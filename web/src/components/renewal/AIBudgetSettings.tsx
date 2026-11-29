@@ -1,4 +1,4 @@
-import { DollarSign, Bell, AlertTriangle, RotateCcw, Save } from 'lucide-react';
+import { DollarSign, Bell, RotateCcw, Save } from 'lucide-react';
 import { useAIBudgetStore } from '../../store';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Button } from '../ui/Button';

@@ -1,10 +1,9 @@
 import { useMemo, useState } from 'react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Badge } from '../ui/Badge';
-import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
 import { count, type RiskStudentRow } from '../../lib/renewal';
-import { TrendingDown, AlertTriangle, CheckCircle, UserX, Clock, Target, Award } from 'lucide-react';
+import { TrendingDown, AlertTriangle, CheckCircle, UserX, Clock } from 'lucide-react';
 
 /** 风险等级 */
 export type RiskLevel = 'high' | 'medium' | 'low' | 'unknown';

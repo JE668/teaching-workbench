@@ -1,8 +1,7 @@
 import { useMemo, useState, useCallback } from 'react';
-import { ChevronUp, ChevronDown, Search, Download, Filter, ArrowUpDown } from 'lucide-react';
+import { ChevronUp, ChevronDown, Search, Download, Filter } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import { cn } from '../../lib/utils';
-import { GRID_STATUS_META, type GridStatus, type MentorMatrix, type TeacherGradeMatrix, type GroupGradeMatrix, type MatrixCellData } from '../../lib/renewal';
+import { type MentorMatrix, type TeacherGradeMatrix, type GroupGradeMatrix, type MatrixCellData } from '../../lib/renewal';
 import CellDetailModal from './CellDetailModal';
 
 /** 矩阵数据适配器：把三种矩阵统一转为 MatrixCellData[] */
@@ -18,8 +17,6 @@ function adaptMatrix(
   const cols = type === 'mentor' ? (matrix as MentorMatrix).managers
     : type === 'grade' ? (matrix as TeacherGradeMatrix).grades
     : (matrix as GroupGradeMatrix).grades;
-  const cells = matrix.cells;
-
   return rows.flatMap(rowKey => {
     const rowCells = cols.map(colKey => {
       let cell;
@@ -238,7 +235,6 @@ export default function MatrixHeatmap({
   const formatCount = (count: number) => count === 0 ? '—' : String(count);
 
   const headerLabel = type === 'mentor' ? '教师' : type === 'grade' ? '教师' : '科组';
-  const colHeaderLabel = type === 'mentor' ? '学管' : '年级';
 
   return (
     <Card className="h-full">

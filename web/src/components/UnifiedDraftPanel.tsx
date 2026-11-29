@@ -23,7 +23,7 @@ import { Badge } from './ui/Badge';
 import { Button } from './ui/Button';
 import { EmptyState } from './ui/EmptyState';
 import Modal from './ui/Modal';
-import { Skeleton, SkeletonText } from './ui/Skeleton';
+import { SkeletonText } from './ui/Skeleton';
 import { cn } from '../lib/utils';
 
 export interface UnifiedDraftPanelProps<TContent extends object = DraftContent> {

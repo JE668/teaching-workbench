@@ -1,6 +1,4 @@
-import { renewalDb } from './db.js';
-import { getTeacherStats, getGroupComparison, getManagerPerf, getFunnel, getRiskStudentsPage, getStudentStatusSummary, getMentorMatrix, getTeacherGradeMatrix, getGroupGradeMatrix, getRateOverview, getMultiPeriodComparison, getAvailableStatMonths, getAvailableCenters, type TeacherStatFull, type GroupSummary, type ManagerPerfDto, type FunnelDto, type RiskStudentPage, type RiskStudentDto, type MentorMatrix, type TeacherGradeMatrix, type GroupGradeMatrix, type RateOverview, type MultiPeriodComparison } from './analytics.js';
-import { log } from '../utils/logger.js';
+import { getTeacherStats, getGroupComparison, getManagerPerf, getFunnel, getRiskStudentsPage, getStudentStatusSummary, getMentorMatrix, getTeacherGradeMatrix, getGroupGradeMatrix, getRateOverview, getMultiPeriodComparison } from './analytics.js';
 
 /**
  * 导出数据结构定义

@@ -1,6 +1,6 @@
 import { renewalDb } from './db.js';
 import type { ManagerProductTargets } from './managerTargetService.js';
-import { normalizeStatus, countByStatus, StandardStatus } from '../shared/statusDictionary.js';
+import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
 
 /**
  * 续费看板指标聚合。
@@ -616,7 +616,6 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
   return gridRows.map(gs => {
     let managerName = '未分配学管';
     let grade: string | null = null;
-    let funnelSourceRow: number | null = null;
     let ambiguous = false;
     let matchedStudentId: string | null = gs.student_id;
 
@@ -638,7 +637,6 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
           } else {
             managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
             grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-            funnelSourceRow = match.source_row;
           }
         }
       } else {
@@ -657,7 +655,6 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
             const match = nameMatches[0];
             managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
             grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-            funnelSourceRow = match.source_row;
             matchedStudentId = match.student_id ?? gs.student_id;
           }
         } else {
@@ -681,7 +678,6 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
           const match = nameMatches[0];
           managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
           grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-          funnelSourceRow = match.source_row;
           matchedStudentId = match.student_id;
         }
       }
@@ -968,7 +964,6 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
   return gridRows.map(gs => {
     let managerName = '未分配学管';
     let grade: string | null = null;
-    let funnelSourceRow: number | null = null;
     let ambiguous = false;
     let matchedStudentId: string | null = gs.student_id;
 
@@ -987,7 +982,6 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
           } else {
             managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
             grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-            funnelSourceRow = match.source_row;
           }
         }
       } else {
@@ -1002,7 +996,6 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
             const match = nameMatches[0];
             managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
             grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-            funnelSourceRow = match.source_row;
             matchedStudentId = match.student_id ?? gs.student_id;
           }
         } else {
@@ -1023,7 +1016,6 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
           const match = nameMatches[0];
           managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
           grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
-          funnelSourceRow = match.source_row;
           matchedStudentId = match.student_id;
         }
       }

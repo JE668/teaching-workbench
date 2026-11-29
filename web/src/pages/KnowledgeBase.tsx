@@ -294,7 +294,7 @@ function ResultCard({ item }: { item: SearchResult }) {
   );
 }
 export default function KnowledgeBase() {
-  const { toast, success, error, info } = useToast();  const [subjectGroup, setSubjectGroup] = useState('数学');
+  const { success, error, info } = useToast();  const [subjectGroup, setSubjectGroup] = useState('数学');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<SearchResult[] | null>(null);

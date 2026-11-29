@@ -62,9 +62,9 @@ export function telemetryMiddleware(req: Request, res: Response, next: NextFunct
     // 结束 Span
     span.setAttribute('http.status_code', statusCode);
     if (statusCode >= 400) {
-      span.setStatus({ code: 2, message: `HTTP ${statusCode}` }); // SpanStatusCode.ERROR
+      span.setStatus({ code: SpanStatusCode.ERROR, message: `HTTP ${statusCode}` });
     } else {
-      span.setStatus({ code: 1 }); // SpanStatusCode.OK
+      span.setStatus({ code: SpanStatusCode.OK });
     }
     span.end();
 
@@ -100,6 +100,6 @@ export function recordSpanError(req: Request, error: Error) {
   const span = getReqSpan(req);
   if (span) {
     span.recordException(error);
-    span.setStatus({ code: 2, message: error.message });
+    span.setStatus({ code: SpanStatusCode.ERROR, message: error.message });
   }
 }

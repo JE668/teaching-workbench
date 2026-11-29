@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { AlertTriangle, Bell, X, DollarSign, TrendingUp, Settings } from 'lucide-react';
+import { AlertTriangle, Bell, X, Settings } from 'lucide-react';
 import { useAIBudgetStore } from '../../store';
 import { api } from '../../api/client';
 import { cn } from '../../lib/utils';
@@ -18,13 +18,10 @@ export default function AIBudgetAlert() {
     dailyBudget,
     currentMonthSpent,
     currentDaySpent,
-    warningThreshold,
-    alertThreshold,
     monthlyUsagePercent,
     dailyUsagePercent,
     isWarning,
     isAlert,
-    setBudget,
     syncFromServer,
   } = useAIBudgetStore();
 

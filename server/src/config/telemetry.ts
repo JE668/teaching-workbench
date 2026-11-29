@@ -2,10 +2,9 @@ import { NodeSDK } from '@opentelemetry/sdk-node';
 import { getNodeAutoInstrumentations } from '@opentelemetry/auto-instrumentations-node';
 import { resourceFromAttributes, type Resource } from '@opentelemetry/resources';
 import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
-import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
 import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
-import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
+import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { trace, metrics, SpanStatusCode, SpanKind } from '@opentelemetry/api';
 
 /**
@@ -64,7 +63,7 @@ export function initTelemetry(serviceName = 'teaching-workbench'): TelemetryHand
 
     sdk = new NodeSDK({
       resource,
-      spanProcessors: otlpExporter ? [new BatchSpanProcessor(otlpExporter)] : [],
+      spanProcessors: otlpExporter ? [new BatchSpanProcessor({ exporter: otlpExporter })] : [],
       // PrometheusExporter 是 PullMetricReader，直接放入 metricReaders 数组
       // （不要包 PeriodicExportingMetricReader，那是给 push 型 exporter 用的）
       metricReaders: [prometheusExporter],

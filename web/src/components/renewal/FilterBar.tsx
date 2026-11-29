@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ChevronDown, Filter, Funnel, X, Calendar, Building2, Users, User, Search, Save, Trash2, SlidersHorizontal } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { Filter, Funnel, X, Calendar, Building2, Save, Trash2, SlidersHorizontal } from 'lucide-react';
 import { api } from '../../api/client';
-import { Card, CardBody } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Select, MultiSelect } from '../ui/Field';
 import { cn } from '../../lib/utils';
@@ -114,7 +113,6 @@ export default function FilterBar({
   const [presets, setPresets] = useState<FilterPreset[]>(() => [...DEFAULT_PRESETS, ...loadCustomPresets()]);
   const [activePresetId, setActivePresetId] = useState<string>('all');
   const [savingPreset, setSavingPreset] = useState<string>('');
-  const [deletingPreset, setDeletingPreset] = useState<string>('');
   const [showPresetManager, setShowPresetManager] = useState(false);
 
   // 从 URL 恢复筛选
@@ -140,15 +138,12 @@ export default function FilterBar({
   // 筛选变化时同步到 URL
   useEffect(() => {
     const next = new URLSearchParams(searchParams);
-    let hasAny = false;
     (Object.entries(filters) as [keyof FilterState, any][]).forEach(([key, value]) => {
       const paramKey = URL_PARAM_PREFIX + key;
       if (Array.isArray(value) && value.length > 0) {
         next.set(paramKey, value.join(','));
-        hasAny = true;
       } else if (value && !Array.isArray(value)) {
         next.set(paramKey, String(value));
-        hasAny = true;
       } else {
         next.delete(paramKey);
       }
@@ -161,37 +156,17 @@ export default function FilterBar({
     }
   }, [filters, searchParams, setSearchParams]);
 
-  // 加载筛选选项（校区、月份、教师、学管等）
+  // 预热筛选选项接口（options 由父组件传入，这里只保证下拉打开时数据已在缓存里）
   const loadOptions = useCallback(async () => {
     if (!reportId) return;
     setIsLoadingOptions(true);
     try {
-      const [centersRes, monthsRes, teacherRes, managerRes] = await Promise.all([
+      await Promise.all([
         api.get('/renewal/analytics/centers'),
         api.get('/renewal/analytics/stat-months'),
         api.get(`/renewal/dashboard/teacher-stats?tab=${currentTab}&reportId=${reportId}`),
         api.get(`/renewal/analytics/manager-perf?reportId=${reportId}`),
       ]);
-
-      const teacherRows = teacherRes.rows || [];
-      const managerRows = managerRes.rows || [];
-
-      const teachers = teacherRows.map((r: any) => ({
-        id: r.teacherStatId || 0,
-        name: r.teacherName || '未命名',
-        subjectGroup: r.subjectGroup,
-      })).filter((t: any) => t.id > 0);
-
-      const managers = managerRows.map((r: any) => ({
-        id: r.managerId || 0,
-        name: r.managerName || '未命名',
-      })).filter((m: any) => m.id > 0);
-
-      const subjectGroups = [...new Set(teacherRows.map((r: any) => r.subjectGroup).filter(Boolean))] as string[];
-      const grades = options.grades || [];
-
-      // Note: options is passed as prop from parent, parent should update based on this data
-      // We could emit an event or callback here if needed
     } catch (e) {
       console.warn('加载筛选选项失败:', e);
     } finally {
@@ -231,7 +206,6 @@ export default function FilterBar({
     setPresets(updated);
     saveCustomPresets(updated.filter(p => !p.isDefault));
     if (activePresetId === id) setActivePresetId('all');
-    setDeletingPreset('');
   }, [presets, activePresetId]);
 
   const hasActiveFilters = Object.entries(filters).some(([key, value]) => {
@@ -414,7 +388,7 @@ export default function FilterBar({
                       {p.name} {p.isDefault && <span className="ml-1 text-xs text-slate-400">(默认)</span>}
                     </button>
                     {!p.isDefault && (
-                      <Button variant="ghost" size="sm" icon={<Trash2 className="h-3 w-3" />} onClick={() => { setDeletingPreset(p.id); setTimeout(() => handleDeletePreset(p.id), 150); }} />
+                      <Button variant="ghost" size="sm" icon={<Trash2 className="h-3 w-3" />} onClick={() => { setTimeout(() => handleDeletePreset(p.id), 150); }} />
                     )}
                   </div>
                 ))}

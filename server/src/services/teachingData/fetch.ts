@@ -7,8 +7,8 @@ import { TeachingDataError, TokenInvalidError } from './errors.js';
 import { externalRequest, parseObject } from './http.js';
 import { TtlLruStore } from './store.js';
 import type {
-  DepartmentKey, FetchSuccess, ScrapeResult, StoredFetch, TeachingCell,
-  TeachingFilters, TeachingMeta, TeachingRow, TeachingStats,
+  DepartmentKey, FetchSuccess, StoredFetch, TeachingCell,
+  TeachingFilters, TeachingRow, TeachingStats,
 } from './types.js';
 
 const fetchResults = new TtlLruStore<StoredFetch>(FETCH_MAX, FETCH_TTL_MS);

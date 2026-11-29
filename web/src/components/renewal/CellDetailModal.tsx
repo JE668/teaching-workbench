@@ -1,11 +1,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import {
-  ChevronLeft, ChevronRight, ChevronUp, ChevronDown,
-  Search, Filter, Download, X, ArrowUpDown,
-  Grid, List, FileText, AlertTriangle, CheckCircle, XCircle,
-  MinusCircle, HelpCircle, User, GraduationCap, Briefcase, Calendar
+  ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Search, Download, X, Grid, List, HelpCircle, User, GraduationCap, Briefcase, Calendar
 } from 'lucide-react';
-import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
@@ -71,14 +67,6 @@ const STATUS_OPTIONS = [
   { value: 'normal', label: '未标记' },
 ];
 
-const SORT_OPTIONS = [
-  { value: 'name', label: '学生姓名' },
-  { value: 'status', label: '状态' },
-  { value: 'grade', label: '年级' },
-  { value: 'enrollDays', label: '在读天数' },
-  { value: 'classLast1', label: '上月课消' },
-  { value: 'classLast2', label: '上上月课消' },
-];
 
 export default function CellDetailModal({
   cell,
@@ -399,14 +387,6 @@ export default function CellDetailModal({
                         const isSelected = selectedStudents.has(studentKey);
                         const status = row.status as GridStatus;
                         const meta = GRID_STATUS_META[status] ?? GRID_STATUS_META.normal;
-                        const textColor = (() => {
-                          const h = meta.hex.replace('#', '');
-                          const r = parseInt(h.slice(0, 2), 16) / 255;
-                          const g = parseInt(h.slice(2, 4), 16) / 255;
-                          const b = parseInt(h.slice(4, 6), 16) / 255;
-                          const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-                          return luminance > 0.5 ? '#1e293b' : '#f8fafc';
-                        })();
                         return (
                           <tr key={idx} className={`hover:bg-slate-50/60 ${isSelected ? 'bg-brand-50/50' : ''}`}>
                             <td className="px-3 py-2">

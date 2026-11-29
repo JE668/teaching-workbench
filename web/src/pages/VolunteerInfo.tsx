@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { GraduationCap, Search, Filter, Download, AlertTriangle, TrendingUp, BarChart3 } from 'lucide-react';
+import { useState } from 'react';
+import { GraduationCap, Search, Download, AlertTriangle, TrendingUp, BarChart3 } from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -7,7 +7,7 @@ import { useToast } from '../components/ui/Toast';
 import { cn } from '../lib/utils';
 
 export default function VolunteerInfo() {
-  const { success, error, info } = useToast();
+  const { success, error } = useToast();
 
   const [activeTab, setActiveTab] = useState<'match' | 'recommend' | 'scores' | 'plans' | 'indicators'>('match');
 

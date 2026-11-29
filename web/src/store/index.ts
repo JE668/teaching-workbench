@@ -102,7 +102,6 @@ export const useAIBudgetStore = create<AIBudgetState>()(
       }),
 
       resetDaily: () => set((state) => {
-        const dailyUsagePercent = 0;
         return {
           currentDaySpent: 0,
           dailyUsagePercent: 0,

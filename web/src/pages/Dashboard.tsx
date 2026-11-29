@@ -10,14 +10,10 @@ import {
   Sparkles,
   Clock,
   Bell,
-  BellRing,
   CheckCircle2,
   ImageIcon,
   TrendingUp,
   Target,
-  Award,
-  Activity,
-  Calendar,
   AlertTriangle,
   ExternalLink,
 } from 'lucide-react';
@@ -54,7 +50,6 @@ interface QuickAction {
 }
 
 export default function Dashboard() {
-  const { success, error, info } = useToast();
   const { preferences, update: updatePreferences } = usePreferences();
   const pendingDays = preferences.pendingDays;
 

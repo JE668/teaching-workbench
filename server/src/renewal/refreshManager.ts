@@ -22,7 +22,6 @@ class RefreshManager extends EventEmitter {
   private lastRefresh: Map<string, number> = new Map();
   private refreshInterval: Map<number, NodeJS.Timeout> = new Map();
   private readonly DEBOUNCE_MS = 2000;
-  private readonly MAX_POLL_INTERVAL = 60000; // 1分钟最大轮询间隔
 
   private constructor() {
     super();

@@ -6,8 +6,6 @@ import { acquireAiSlot, releaseAiSlot, AI_QUEUE_TIMEOUT_MS, withUserAiSlot } fro
 import { startStreamWatchdog } from './streamWatchdog.js';
 import { buildChatRequest } from './promptBuilder.js';
 import { getSharedClient } from './client.js';
-import { recordAiMetrics } from '../aiMetrics.js';
-import { log } from '../../utils/logger.js';
 
 export interface ChatMessage {
   role: 'system' | 'user' | 'assistant';

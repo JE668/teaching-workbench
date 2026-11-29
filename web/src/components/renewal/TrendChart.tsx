@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { cn } from '../../lib/utils';
-import { TrendingUp, BarChart3, Download, RotateCcw } from 'lucide-react';
+import { TrendingUp, Download } from 'lucide-react';
 import { count, pct } from '../../lib/renewal';
 
 /** 多期对比数据点（来自 /analytics/multi-period） */
@@ -86,14 +86,8 @@ function computeComparison(trendPoints: TrendPoint[]) {
     ? ((current.rawValue - previous.rawValue) / Math.abs(previous.rawValue)) * 100
     : null;
 
-  // 同比：找 12 个月前的数据点
-  const currentMonth = current.month;
-  const yoyIndex = trendPoints.findIndex(p => {
-    const pm = parseInt(p.month, 10);
-    const cm = parseInt(currentMonth, 10);
-    return pm === ((cm - 12 - 1) % 12) + 1; // 简化：同比很难在不同年份数据中匹配，返回 null
-  });
-  const yoy = null; // 需要跨年数据支持
+  // 同比暂不支持：需跨年数据匹配，找到 12 个月前数据点后才有意义
+  const yoy = null;
 
   return { mom, yoy };
 }

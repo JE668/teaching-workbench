@@ -1,8 +1,7 @@
 import { useMemo } from 'react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import { cn } from '../../lib/utils';
 import { TrendingUp, Target, Users, AlertTriangle } from 'lucide-react';
-import { count, pct, type FunnelRow } from '../../lib/renewal';
+import { count, type FunnelRow } from '../../lib/renewal';
 
 /** 漏斗图数据点 */
 interface FunnelDataPoint {
@@ -113,7 +112,6 @@ export default function FunnelChart({
           <div className="flex flex-col items-center gap-2" style={{ height }}>
             {overallData.map((stage, i) => {
               const widthPct = (stage.percentage / maxPercentage) * 100;
-              const prevStage = overallData[i - 1];
               return (
                 <div key={stage.label} className="w-full flex items-center gap-3" style={{ minWidth: 280 }}>
                   <div className="w-36 text-right text-sm font-medium text-slate-700 flex-shrink-0">{stage.label}</div>

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload, Filter, BarChart3 } from 'lucide-react';
+import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
 import { api } from '../api/client';
+import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
@@ -152,12 +153,11 @@ export default function RenewalDashboard() {
       teacherCount: number;
     }>;
   } | null>(null);
-  const [comparisonLoading, setComparisonLoading] = useState(false);
   const [showTrendChart, setShowTrendChart] = useState(false);
 
   // Real-time refresh integration
   const toast = useToastManager();
-  const { isConnected, lastEvent, refresh: triggerRefresh } = useAutoRefresh({
+  useAutoRefresh({
     reportId,
     enabled: !!reportId,
     onRefresh: (event: RefreshEvent) => {
@@ -173,6 +173,9 @@ export default function RenewalDashboard() {
     },
     preferSSE: true,
   });
+
+  // 多期对比/趋势图数据源：登录用户的报表序列（后端按 userId + centerName 取）
+  const { user } = useAuth();
 
   const [loadedSections, setLoadedSections] = useState<Set<Section>>(new Set());
   const [pendingSections, setPendingSections] = useState<Set<Section>>(new Set());
@@ -363,7 +366,6 @@ export default function RenewalDashboard() {
 
   // Phase 2: 加载多期对比数据
   const loadComparisonData = useCallback(async (userId: number, centerName?: string) => {
-    setComparisonLoading(true);
     try {
       const response = await api.get(`/renewal/analytics/multi-period?userId=${userId}${centerName ? '&centerName=' + encodeURIComponent(centerName) : ''}&limit=12`);
       if (response.comparison) {
@@ -371,8 +373,6 @@ export default function RenewalDashboard() {
       }
     } catch (e) {
       console.warn('加载多期对比失败:', e);
-    } finally {
-      setComparisonLoading(false);
     }
   }, []);
 
@@ -401,6 +401,13 @@ export default function RenewalDashboard() {
       void loadFilterOptions(reportId, tab);
     }
   }, [loadFilterOptions, reportId, tab]);
+
+  // Phase 2: 多期对比/趋势图数据 —— 登录后按当前报表的学习中心取近 12 期
+  useEffect(() => {
+    if (!user || reportId === null) return;
+    const centerName = reports.find(r => r.reportId === reportId)?.centerName ?? undefined;
+    void loadComparisonData(user.id, centerName ?? undefined);
+  }, [loadComparisonData, reportId, reports, user]);
 
   const selectReport = (id: number) => {
     resetReportData();

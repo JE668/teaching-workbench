@@ -4,7 +4,6 @@
  * 解决：多用户并发 AI 请求时的公平调度、防止单用户饿死、高优抢占低优
  */
 
-import { env } from '../../config/env.js';
 import { log } from '../../utils/logger.js';
 
 /** AI 任务优先级：交互式生成 > 批量任务 > 后台任务 */

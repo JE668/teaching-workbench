@@ -3,16 +3,13 @@
  */
 
 import { acquireAiSlot, releaseAiSlot, AI_QUEUE_TIMEOUT_MS } from './gate.js';
-import { startStreamWatchdog } from './streamWatchdog.js';
-import { buildUserContent, buildRequest } from './promptBuilder.js';
+import { buildUserContent } from './promptBuilder.js';
 import { getClient, getAiConfig } from './client.js';
 import { recordAiMetrics } from '../aiMetrics.js';
-import { log } from '../../utils/logger.js';
 import {
   buildMultimodalPrompt,
   parseMultimodalObservations,
   MULTIMODAL_RESPONSE_FORMAT,
-  MULTIMODAL_OBSERVATIONS_SCHEMA,
 } from './prompt.js';
 import { FollowUpGenerateParams } from './prompt.js';
 

@@ -61,7 +61,7 @@ export const useTheme = create<ThemeState>()(
 // 监听系统主题变化
 if (typeof window !== 'undefined') {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-    const { theme, setTheme } = useTheme.getState();
+    const { theme } = useTheme.getState();
     if (theme === 'system') {
       const resolved = e.matches ? 'dark' : 'light';
       useTheme.setState({ resolvedTheme: resolved });

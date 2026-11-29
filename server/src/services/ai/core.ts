@@ -5,16 +5,14 @@
  * 以及测试注入点
  */
 
-import { withUserAiSlot, AI_QUEUE_TIMEOUT_MS } from './gate.js';
-import { startStreamWatchdog, AiStreamIdleError } from './streamWatchdog.js';
+import { withUserAiSlot } from './gate.js';
+import { startStreamWatchdog } from './streamWatchdog.js';
 import { buildRequest } from './promptBuilder.js';
 import { getClient, getAiConfig } from './client.js';
 import { recordAiMetrics } from '../aiMetrics.js';
-import { log } from '../../utils/logger.js';
-import { countWords, imageToBase64DataUrl, correctionText } from './utils.js';
-import { parseStructuredOutput, structuredToText, followUpWordRangeForParams } from './prompt.js';
-import { FollowUpGenerateParams, FollowUpHistoryItem } from './prompt.js';
-import { env } from '../../config/env.js';
+import { countWords } from './utils.js';
+import { parseStructuredOutput, structuredToText } from './prompt.js';
+import type { FollowUpGenerateParams } from './prompt.js';
 
 // Re-export types
 export type { FollowUpGenerateParams, FollowUpHistoryItem } from './prompt.js';

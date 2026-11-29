@@ -4,7 +4,7 @@ import { Card, CardBody, CardHeader } from './ui/Card';
 import { Button } from './ui/Button';
 import { Badge } from './ui/Badge';
 import { Input } from './ui/Field';
-import { Skeleton, SkeletonText } from './ui/Skeleton';
+import { SkeletonText } from './ui/Skeleton';
 import { useToast } from './ui/Toast';
 import { api } from '../api/client';
 import { saveBlob } from '../lib/utils';

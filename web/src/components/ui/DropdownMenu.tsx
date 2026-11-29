@@ -2,7 +2,6 @@
 
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
-import { ChevronDown, Check } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
 interface DropdownMenuProps {

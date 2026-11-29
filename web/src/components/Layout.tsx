@@ -13,10 +13,8 @@ import {
   GraduationCap,
   Sparkles,
   Menu,
-  X,
   Settings as SettingsIcon,
   FileUp,
-  TrendingUp,
   NotebookPen,
   Activity,
   DatabaseZap,
@@ -28,7 +26,6 @@ import {
   Moon,
   Sun,
   ChevronLeft,
-  ChevronRight,
   ChevronDown,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
