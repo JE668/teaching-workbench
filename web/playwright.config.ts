@@ -36,7 +36,10 @@ export default defineConfig({
     baseURL: WEB_URL,
     // 复用系统 Chrome，不下载 Playwright 自带浏览器
     // （macOS 13 已不被新版 Playwright 支持；CI 的 ubuntu runner 自带 Chrome）
-    channel: 'chrome',
+    // E2E_CHROME_PATH：本地/沙箱没有系统 Chrome 时，指向 Chrome for Testing 的可执行文件
+    ...(process.env.E2E_CHROME_PATH
+      ? { executablePath: process.env.E2E_CHROME_PATH }
+      : { channel: 'chrome' as const }),
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
     trace: 'retain-on-failure',

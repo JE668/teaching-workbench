@@ -175,8 +175,9 @@ test.describe('课后回访生成', () => {
     // 覆盖的每个板块都要传到落库并回显在档案时间线上
     await expect(page.getByText('错题专练', { exact: true })).toBeVisible();
     await expect(page.getByText('成绩分析', { exact: true })).toBeVisible();
-    // 错题专练属常规类，用低调灰底；成绩分析属非常规类，才是紫色突出
-    await expect(page.getByText('错题专练', { exact: true })).toHaveClass(/bg-slate-100/);
+    // 错题专练属常规类 → Badge tone=neutral（新设计系统是 neutral-100 灰底）；
+    // 成绩分析属非常规类 → tone=violet 紫色突出
+    await expect(page.getByText('错题专练', { exact: true })).toHaveClass(/bg-neutral-100/);
     await expect(page.getByText('成绩分析', { exact: true })).toHaveClass(/violet|purple/);
   });
 
