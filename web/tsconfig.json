@@ -23,12 +23,12 @@
     "baseUrl": ".",
     "paths": {
       "@shared/*": [
+        "./src/shared/*",
         "../shared/*"
       ]
     }
   },
   "include": [
-    "src",
-    "../shared/**/*"
+    "src"
   ]
 }
