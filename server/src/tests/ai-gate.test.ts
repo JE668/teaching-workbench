@@ -177,7 +177,7 @@ describe('AI 并发闸门', () => {
     // 生成入口在 ai/index.ts (generateOnce/streamOnce/generateChatOnce/streamChat)，
     // catalogStar/observation 也在各自文件里用 withUserAiSlot/acquireAiSlot。
     const files = await Promise.all(
-      ['services/ai/index.ts', 'services/catalogStar.ts', 'services/observation.ts'].map((f) =>
+      ['services/ai/chat.ts', 'services/ai/multimodal.ts', 'services/ai/examAnalysis.ts', 'services/ai/parentSummary.ts', 'services/ai/studentProfile.ts', 'services/catalogStar.ts', 'services/observation.ts'].map((f) =>
         readFile(new URL('../' + f, import.meta.url), 'utf-8')
       )
     );

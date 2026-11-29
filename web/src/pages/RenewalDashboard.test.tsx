@@ -18,7 +18,11 @@ vi.mock('../api/client', () => ({
     getUser: vi.fn(() => ({ id: 1, username: 'test', createdAt: '' })),
     setTokenFromStorage: vi.fn(),
     clearAuth: vi.fn(),
-    request: vi.fn(),
+    request: vi.fn((path: string) =>
+      path.includes('/ai-metrics/spend')
+        ? Promise.resolve({ monthSpentCny: 0, todaySpentCny: 0 })
+        : Promise.reject(new Error('unexpected request: ' + path))
+    ),
   },
 }));
 

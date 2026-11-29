@@ -3,6 +3,13 @@ import http from 'http';
 import { env } from './config/env.js';
 import { db } from './config/database.js';
 import { createApp } from './app.js';
+import { initTelemetry, isTelemetryEnabled } from './config/telemetry.js';
+
+// OpenTelemetry（可选）：OTEL_ENABLED=1 才启用。
+// 必须在其它 import 触发任何 HTTP/DB 调用之前初始化，自动插桩才能完整覆盖。
+if (isTelemetryEnabled()) {
+  initTelemetry();
+}
 import { seedBuiltInCatalog } from './seed/builtinCatalog.js';
 import { dedupeCourseCatalog } from './utils/catalogDedupe.js';
 import { repairAllUsers } from './services/linkOrphans.js';

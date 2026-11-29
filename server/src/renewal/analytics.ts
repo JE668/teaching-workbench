@@ -1,6 +1,6 @@
 import { renewalDb } from './db.js';
 import type { ManagerProductTargets } from './managerTargetService.js';
-import { normalizeStatus, countByStatus, StandardStatus } from '@shared/statusDictionary.js';
+import { normalizeStatus, countByStatus, StandardStatus } from '../shared/statusDictionary.js';
 
 /**
  * 续费看板指标聚合。

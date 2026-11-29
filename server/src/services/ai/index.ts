@@ -18,8 +18,10 @@
 export { getAiConfig } from '../../config/settings.js';
 
 // ============ 并发闸门 + 优先级队列 (gate.ts) ============
-export {
+export type {
   AiTaskPriority,
+} from './gate.js';
+export {
   MAX_CONCURRENT_AI,
   MAX_CONCURRENT_AI_GLOBAL,
   PRIORITY_LIMITS,
@@ -49,9 +51,11 @@ export {
 } from './promptBuilder.js';
 
 // ============ 通用聊天能力 (chat.ts) ============
-export {
+export type {
   ChatMessage,
   ChatOptions,
+} from './chat.js';
+export {
   generateChatOnce,
   streamChat,
   setChatGenerator,
@@ -62,9 +66,11 @@ export {
 } from './chat.js';
 
 // ============ 多模态观察提取 (multimodal.ts) ============
-export {
+export type {
   MultimodalObservation,
   MultimodalObservationsResult,
+} from './multimodal.js';
+export {
   extractMultimodalObservations,
   parseMultimodalObservations,
   multimodalObservationsToText,

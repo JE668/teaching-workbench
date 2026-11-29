@@ -266,4 +266,75 @@ router.post('/cleanup', (req: AuthenticatedRequest, res) => {
   }
 });
 
+/** 估算单价的模型定价表（元/百万 token）。供 spend 估算用，不追求精确计费——
+ *  服务商调价后在这里补一行即可，未收录模型回退到 DEFAULT_MODEL_PRICE。 */
+const MODEL_PRICES_CNY_PER_MTOKEN: Record<string, { input: number; output: number }> = {
+  'sensenova-6.8-flash-lite': { input: 0.6, output: 1.6 },
+  'gemini-3.8-flash': { input: 1.0, output: 3.0 },
+};
+const DEFAULT_MODEL_PRICE = { input: 1.0, output: 3.0 };
+
+function estimateCostCny(model: string, promptTokens: number, completionTokens: number): number {
+  const price = MODEL_PRICES_CNY_PER_MTOKEN[model] ?? DEFAULT_MODEL_PRICE;
+  return (promptTokens / 1_000_000) * price.input + (completionTokens / 1_000_000) * price.output;
+}
+
+/**
+ * GET /api/ai-metrics/spend?days=30
+ * 按自然日汇总 token 用量并按模型单价折算为人民币估算值。
+ * 供前端 AI 预算告警（月度/今日花费）取真实用量 —— 只做估算，口径写明。
+ */
+router.get('/spend', (req: AuthenticatedRequest, res) => {
+  try {
+    const userId = req.userId!;
+    const days = Math.min(Math.max(parseQueryNumber(req.query.days, 31), 1), 90);
+
+    const rows = db
+      .prepare(
+        `SELECT date(created_at) as day, model,
+           SUM(CASE WHEN status != 'error' THEN prompt_tokens ELSE 0 END) as prompt_tokens,
+           SUM(CASE WHEN status != 'error' THEN completion_tokens ELSE 0 END) as completion_tokens
+         FROM ai_metrics
+         WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
+         GROUP BY date(created_at), model
+         ORDER BY day DESC`
+      )
+      .all(userId, days) as Array<{ day: string; model: string; prompt_tokens: number; completion_tokens: number }>;
+
+    // today 按 +8 小时口径（与 created_at 一致），避免 UTC 边界算错「今日」
+    const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    let month = 0; // 近 30 天滚动
+    let todayCost = 0;
+    const byDay: { day: string; costCny: number; promptTokens: number; completionTokens: number }[] = [];
+    const dayMap = new Map<string, { costCny: number; promptTokens: number; completionTokens: number }>();
+
+    for (const r of rows) {
+      const cost = estimateCostCny(r.model, r.prompt_tokens, r.completion_tokens);
+      const entry = dayMap.get(r.day) ?? { costCny: 0, promptTokens: 0, completionTokens: 0 };
+      entry.costCny += cost;
+      entry.promptTokens += r.prompt_tokens;
+      entry.completionTokens += r.completion_tokens;
+      dayMap.set(r.day, entry);
+      month += cost;
+      if (r.day === today) todayCost = entry.costCny;
+    }
+
+    for (const [day, v] of dayMap) {
+      byDay.push({ day, ...v, costCny: Math.round(v.costCny * 10000) / 10000 });
+    }
+    byDay.sort((a, b) => (a.day < b.day ? 1 : -1));
+
+    res.json({
+      // 估算口径：月 = 近 30 天滚动窗口（非自然月，与告警「本月预算」的滚动语义一致）
+      monthSpentCny: Math.round(month * 10000) / 10000,
+      todaySpentCny: Math.round(todayCost * 10000) / 10000,
+      estimated: true,
+      pricingSource: '内置单价表（元/百万 token），可在 MODEL_PRICES_CNY_PER_MTOKEN 调整',
+      byDay,
+    });
+  } catch (error: any) {
+    res.status(500).json({ error: '获取 AI 花费估算失败', message: error.message });
+  }
+});
+
 export default router;

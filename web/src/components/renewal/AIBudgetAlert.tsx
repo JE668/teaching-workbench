@@ -1,12 +1,14 @@
+import { useEffect } from 'react';
 import { AlertTriangle, Bell, X, DollarSign, TrendingUp, Settings } from 'lucide-react';
 import { useAIBudgetStore } from '../../store';
+import { api } from '../../api/client';
 import { cn } from '../../lib/utils';
 import { Button } from '../ui/Button';
 import { Card, CardBody } from '../ui/Card';
 
 /**
  * AI 成本预算告警组件
- * - 显示当月/今日使用进度
+ * - 显示当月/今日使用进度（挂载时从 /ai-metrics/spend 拉真实用量，失败静默沿用本地值）
  * - 超过阈值时显示预警/告警
  * - 支持一键跳转设置页调整预算
  */
@@ -23,7 +25,24 @@ export default function AIBudgetAlert() {
     isWarning,
     isAlert,
     setBudget,
+    syncFromServer,
   } = useAIBudgetStore();
+
+  // 挂载时同步一次服务端真实用量（token 估算口径）；失败静默——预算告警不该打扰主流程
+  useEffect(() => {
+    let alive = true;
+    api
+      .request<{ monthSpentCny: number; todaySpentCny: number }>('/ai-metrics/spend?days=31')
+      .then((res) => {
+        if (alive && res && typeof res.monthSpentCny === 'number') {
+          syncFromServer(res.monthSpentCny, res.todaySpentCny ?? 0);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [syncFromServer]);
 
   // 计算进度条颜色
   const getProgressColor = (percent: number) => {
@@ -73,6 +92,7 @@ export default function AIBudgetAlert() {
             <p className="mt-1 text-sm text-slate-600">{message}</p>
 
             {/* 进度条 */}
+            <p className="text-[11px] text-slate-400">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex justify-between text-xs text-slate-500 mb-1">

@@ -58,6 +58,8 @@ interface AIBudgetState {
   resetMonthly: () => void;
   setCurrentMonthSpent: (spent: number) => void;
   setCurrentDaySpent: (spent: number) => void;
+  /** 从后端 /ai-metrics/spend 拉取真实用量并同步（估算口径）；失败静默 */
+  syncFromServer: (monthSpentCny: number, todaySpentCny: number) => void;
 }
 
 const defaultAIBudgetState = {
@@ -135,6 +137,21 @@ export const useAIBudgetStore = create<AIBudgetState>()(
           dailyUsagePercent,
           isWarning: state.monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
           isAlert: state.monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
+        };
+      }),
+
+      // 服务端真实用量（按模型单价折算的估算值）整体覆盖本地计数：
+      // 本地 addSpent 只是乐观增量，真实口径以后端 ai_metrics 汇总为准。
+      syncFromServer: (monthSpentCny: number, todaySpentCny: number) => set((state) => {
+        const monthlyUsagePercent = state.monthlyBudget > 0 ? monthSpentCny / state.monthlyBudget : 0;
+        const dailyUsagePercent = state.dailyBudget > 0 ? todaySpentCny / state.dailyBudget : 0;
+        return {
+          currentMonthSpent: monthSpentCny,
+          currentDaySpent: todaySpentCny,
+          monthlyUsagePercent,
+          dailyUsagePercent,
+          isWarning: monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
+          isAlert: monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
         };
       }),
 
