@@ -1,7 +1,7 @@
 import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Table2 } from 'lucide-react';
 import type { TeachingDataResult } from '../../lib/teachingData';
 import { PREVIEW_COLUMNS } from '../../lib/teachingData';
-import Button from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 
 interface ExtractionResultProps {

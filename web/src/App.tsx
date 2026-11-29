@@ -53,6 +53,7 @@ const LessonPlanner = lazy(() => import('./pages/LessonPlanner'));
 const TeachingReview = lazy(() => import('./pages/TeachingReview'));
 const TeachingData = lazy(() => import('./pages/TeachingData'));
 const KnowledgeBase = lazy(() => import('./pages/KnowledgeBase'));
+const VolunteerInfo = lazy(() => import('./pages/VolunteerInfo'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -115,6 +116,7 @@ function AppRoutes() {
           <Route path="lesson-planner" element={<LessonPlanner />} />
           <Route path="review" element={<TeachingReview />} />
           <Route path="teaching-data" element={<TeachingData />} />
+          <Route path="volunteer" element={<VolunteerInfo />} />
           <Route path="knowledge" element={<KnowledgeBase />} />
           <Route path="ai-metrics" element={<AiMetrics />} />
           <Route path="renewal" element={<RenewalDashboard />} />

@@ -50,11 +50,22 @@ export function useRefresh({
   const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const isManualDisconnectRef = useRef(false);
   const enabledRef = useRef(enabled);
+  // 回调一律走 ref：如果直接进 useCallback deps，页面里的内联回调每次渲染都是新引用，
+  // 会放大成「connect 变化 → effect 重跑 → 报错 → setError → 页面重渲染 → connect 又变化」的无限循环
+  // （SSE 连接失败 / fetch 抛错这类同步失败路径会瞬间打爆渲染循环）。
+  const onRefreshRef = useRef(onRefresh);
+  const onConnectRef = useRef(onConnect);
+  const onDisconnectRef = useRef(onDisconnect);
+  const onErrorRef = useRef(onError);
 
   // 保持回调最新
   useEffect(() => {
     enabledRef.current = enabled;
-  }, [enabled]);
+    onRefreshRef.current = onRefresh;
+    onConnectRef.current = onConnect;
+    onDisconnectRef.current = onDisconnect;
+    onErrorRef.current = onError;
+  });
 
   const connect = useCallback(() => {
     if (!reportId || !enabledRef.current) return;
@@ -76,7 +87,7 @@ export function useRefresh({
         setIsConnected(true);
         setError(null);
         reconnectAttemptsRef.current = 0;
-        onConnect?.();
+        onConnectRef.current?.();
       };
 
       es.onmessage = (event) => {
@@ -87,7 +98,7 @@ export function useRefresh({
           // 忽略心跳事件
           if (data.type === 'heartbeat') return;
           
-          onRefresh?.(data);
+          onRefreshRef.current?.(data);
         } catch (err) {
           console.warn('Failed to parse SSE message:', err);
         }
@@ -97,8 +108,8 @@ export function useRefresh({
         console.error('SSE connection error:', err);
         setIsConnected(false);
         setError(new Error('SSE connection failed'));
-        onError?.(new Error('SSE connection failed'));
-        onDisconnect?.();
+        onErrorRef.current?.(new Error('SSE connection failed'));
+        onDisconnectRef.current?.();
 
         // 自动重连逻辑
         if (!isManualDisconnectRef.current && enabledRef.current && reconnectAttemptsRef.current < maxReconnectAttempts) {
@@ -114,14 +125,14 @@ export function useRefresh({
           }, delay);
         } else if (reconnectAttemptsRef.current >= maxReconnectAttempts) {
           setError(new Error('Max reconnection attempts reached'));
-          onError?.(new Error('Max reconnection attempts reached'));
+          onErrorRef.current?.(new Error('Max reconnection attempts reached'));
         }
       };
     } catch (err) {
       setError(err as Error);
-      onError?.(err as Error);
+      onErrorRef.current?.(err as Error);
     }
-  }, [reportId, onRefresh, onConnect, onDisconnect, onError, reconnectInterval, maxReconnectAttempts]);
+  }, [reportId, reconnectInterval, maxReconnectAttempts]);
 
   const disconnect = useCallback(() => {
     isManualDisconnectRef.current = true;
@@ -137,8 +148,8 @@ export function useRefresh({
     }
     
     setIsConnected(false);
-    onDisconnect?.();
-  }, [onDisconnect]);
+    onDisconnectRef.current?.();
+  }, []);
 
   const reconnect = useCallback(() => {
     isManualDisconnectRef.current = false;
@@ -208,6 +219,9 @@ export function usePolling({
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
   const lastHashRef = useRef<string>('');
 
+  const onPollRefreshRef = useRef(onRefresh);
+  onPollRefreshRef.current = onRefresh;
+
   const fetchData = useCallback(async () => {
     if (!reportId) return;
 
@@ -231,7 +245,7 @@ export function usePolling({
           payload: data,
         };
         setLastEvent(event);
-        onRefresh?.(event);
+        onPollRefreshRef.current?.(event);
       }
       
       lastHashRef.current = hash;
@@ -239,7 +253,7 @@ export function usePolling({
     } catch (err) {
       setError(err as Error);
     }
-  }, [reportId, onRefresh]);
+  }, [reportId]);
 
   const start = useCallback(() => {
     if (intervalRef.current) return;

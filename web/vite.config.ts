@@ -40,6 +40,9 @@ export default defineConfig({
   // 业务模块（含 framer-motion，被多个页面共享）交给 Rollup 的动态分块处理，
   // 强行指定会触发 "Manually-specified chunks contain circular dependencies" 警告。
   build: {
+    // FUSE 挂载盘等禁止 unlink 的环境下，清空 dist 会 EPERM。
+    // 改为构建前不强制清空（emptyOutDir 默认行为改为覆盖写入）。
+    emptyOutDir: false,
     rollupOptions: {
       output: {
         // Vite 8 (rolldown) 只接受函数形式的 manualChunks

@@ -1,67 +1,86 @@
-import React from 'react';
-import { Loader2 } from 'lucide-react';
+'use client';
+
+import * as React from 'react';
+import { Slot } from '@radix-ui/react-slot';
+import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '../../lib/utils';
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success' | 'gradient' | 'outline';
-type Size = 'sm' | 'md' | 'lg' | 'icon';
+const buttonVariants = cva(
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-xl text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 active:scale-[0.98]',
+  {
+    variants: {
+      variant: {
+        default: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
+        primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm',
+        destructive: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
+        danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
+        outline: 'border border-neutral-300 bg-white hover:bg-neutral-50 hover:text-slate-900',
+        secondary: 'bg-neutral-100 text-slate-900 hover:bg-neutral-200',
+        ghost: 'hover:bg-neutral-100 hover:text-slate-900',
+        link: 'text-brand-600 underline-offset-4 hover:underline',
+        success: 'bg-emerald-600 text-white hover:bg-emerald-700',
+        warning: 'bg-amber-600 text-white hover:bg-amber-700',
+        gradient: 'bg-gradient-to-r from-brand-600 to-violet-600 text-white shadow-lg hover:from-brand-700 hover:to-violet-700',
+      },
+      size: {
+        default: 'h-10 px-4 py-2',
+        md: 'h-10 px-4 py-2',
+        sm: 'h-9 rounded-lg px-3 text-xs',
+        lg: 'h-11 rounded-xl px-5 text-base',
+        xl: 'h-12 rounded-2xl px-6 text-lg',
+        icon: 'h-10 w-10',
+        iconSm: 'h-8 w-8',
+        iconLg: 'h-12 w-12',
+      },
+    },
+    defaultVariants: {
+      variant: 'default',
+      size: 'default',
+    },
+  }
+);
 
-interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: Variant;
-  size?: Size;
+type ButtonVariant = VariantProps<typeof buttonVariants>['variant'];
+type ButtonSize = VariantProps<typeof buttonVariants>['size'];
+
+export interface ButtonProps
+  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  asChild?: boolean;
   loading?: boolean;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
   icon?: React.ReactNode;
 }
 
-const variants: Record<Variant, string> = {
-  primary:
-    'bg-brand-600 text-white shadow-soft hover:bg-brand-700 active:bg-brand-800 focus-visible:ring-brand-500',
-  gradient:
-    'bg-gradient-to-r from-brand-600 via-violet-600 to-purple-600 text-white shadow-lift hover:brightness-110 active:brightness-95 focus-visible:ring-brand-500',
-  secondary:
-    'bg-slate-100 text-slate-700 hover:bg-slate-200 active:bg-slate-300 focus-visible:ring-slate-400',
-  outline:
-    'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 focus-visible:ring-brand-500',
-  ghost:
-    'text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-400',
-  danger:
-    'bg-red-500 text-white shadow-soft hover:bg-red-600 active:bg-red-700 focus-visible:ring-red-500',
-  success:
-    'bg-emerald-500 text-white shadow-soft hover:bg-emerald-600 active:bg-emerald-700 focus-visible:ring-emerald-500',
-};
+const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
+  ({ className, variant, size, asChild = false, loading, disabled, children, icon, ...props }, ref) => {
+    const Comp = asChild ? Slot : 'button';
+    return (
+      <Comp
+        className={cn(buttonVariants({ variant, size, className }))}
+        ref={ref}
+        disabled={disabled || loading}
+        aria-busy={loading}
+        {...props}
+      >
+        {loading ? (
+          <>
+            <svg className="mr-2 h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M12 2a10 10 0 0 1 10 10" />
+            </svg>
+            <span>加载中...</span>
+          </>
+        ) : (
+          <>
+            {icon && <span className="mr-2">{icon}</span>}
+            {children}
+          </>
+        )}
+      </Comp>
+    );
+  }
+);
+Button.displayName = 'Button';
 
-const sizes: Record<Size, string> = {
-  sm: 'h-8 px-3 text-xs gap-1.5',
-  md: 'h-10 px-4 text-sm gap-2',
-  lg: 'h-12 px-6 text-base gap-2.5',
-  icon: 'h-9 w-9 p-0',
-};
-
-export default function Button({
-  variant = 'primary',
-  size = 'md',
-  loading = false,
-  icon,
-  className,
-  children,
-  disabled,
-  ...props
-}: ButtonProps) {
-  return (
-    <button
-      className={cn(
-        'inline-flex items-center justify-center rounded-xl font-medium',
-        'transition-all duration-200 outline-none',
-        'focus-visible:ring-2 focus-visible:ring-offset-2',
-        'disabled:opacity-50 disabled:pointer-events-none',
-        variants[variant],
-        sizes[size],
-        className
-      )}
-      disabled={disabled || loading}
-      {...props}
-    >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : icon}
-      {children}
-    </button>
-  );
-}
+export { Button, buttonVariants };

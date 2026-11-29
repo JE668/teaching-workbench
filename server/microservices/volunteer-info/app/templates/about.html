@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+
+{% block title %}关于 - 中考志愿填报模拟系统{% endblock %}
+
+{% block content %}
+<div class="max-w-3xl mx-auto">
+ <div class="bg-paper p-10 rounded-3xl border border-slate-200 mb-6">
+  <p class="text-sm font-medium text-cinnabar mb-2">关于本系统</p>
+  <h1 class="font-display text-3xl font-black text-ink mb-6">把志愿填报从「猜」变成「算」</h1>
+  <div class="text-slate-600 leading-relaxed space-y-4 text-base">
+   <p>每年中考放榜后，家长最焦虑的不是分数，而是「这个分数到底能上哪所」。本系统用量化分析把历年录取数据整理成可查询、可模拟的工具，让每个志愿决策都有数据可依。</p>
+   <p>系统的核心是一套「数据 → 引擎 → 界面」的分层架构：数据层整理官方录取线，引擎层做等级校验与分差分析，界面层把结果呈现为冲、稳、保三个区间。</p>
+  </div>
+ </div>
+
+ <div class="grid sm:grid-cols-3 gap-5 mb-6">
+  <div class="bg-paper p-6 rounded-2xl border border-slate-200">
+   <div class="num font-display text-3xl font-black text-cinnabar mb-1">4年</div>
+   <p class="text-sm text-slate-600 font-medium mb-1">数据跨度</p>
+   <p class="text-xs text-slate-400">2023 – 2026 录取数据</p>
+  </div>
+  <div class="bg-paper p-6 rounded-2xl border border-slate-200">
+   <div class="num font-display text-3xl font-black text-inkblue mb-1">40所</div>
+   <p class="text-sm text-slate-600 font-medium mb-1">覆盖学校</p>
+   <p class="text-xs text-slate-400">公办、民办高中</p>
+  </div>
+  <div class="bg-paper p-6 rounded-2xl border border-slate-200">
+   <div class="num font-display text-3xl font-black text-safe mb-1">9类</div>
+   <p class="text-sm text-slate-600 font-medium mb-1">计划类型</p>
+   <p class="text-xs text-slate-400">A类、B类、指标生等</p>
+  </div>
+ </div>
+
+ <div class="bg-paper p-8 rounded-2xl border border-slate-200 mb-6">
+  <h2 class="font-display font-black text-ink text-lg mb-4">理解「一校多线」</h2>
+  <p class="text-slate-600 leading-relaxed mb-4">
+   同一所高中往往有不止一条录取线。收费方式不同，分数线和等级要求也不同——它们相当于<strong>多个独立志愿</strong>：
+  </p>
+  <div class="grid sm:grid-cols-2 gap-3 text-sm">
+   <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+    <span class="inline-block w-2 h-2 rounded-full bg-safe mr-2"></span><strong>公费</strong>
+    <p class="text-slate-500 text-xs mt-1 ml-4">公办，分数最高，通常要求考查科目等级</p>
+   </div>
+   <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+    <span class="inline-block w-2 h-2 rounded-full bg-inkblue mr-2"></span><strong>参公</strong>
+    <p class="text-slate-500 text-xs mt-1 ml-4">民办按公办标准收费，分数线高、有等级要求</p>
+   </div>
+   <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+    <span class="inline-block w-2 h-2 rounded-full bg-stable mr-2"></span><strong>折价自费</strong>
+    <p class="text-slate-500 text-xs mt-1 ml-4">民办折扣收费，纯缴费、无等级要求</p>
+   </div>
+   <div class="p-3 rounded-xl bg-slate-50 border border-slate-100">
+    <span class="inline-block w-2 h-2 rounded-full bg-cinnabar mr-2"></span><strong>自费</strong>
+    <p class="text-slate-500 text-xs mt-1 ml-4">民办全额缴费，多为最低控制线、无等级要求</p>
+   </div>
+  </div>
+ </div>
+
+ <div class="bg-paper p-8 rounded-2xl border border-slate-200">
+  <h2 class="font-display font-black text-ink text-lg mb-3">使用建议</h2>
+  <ol class="text-slate-600 leading-relaxed space-y-2 text-sm list-decimal list-inside">
+   <li>先在「模拟匹配」输入分数与等级，看清每条收费线的冲／稳／保区间。</li>
+   <li>民办校留意「一校多线」提示，参公报不上时可考虑该校折价／自费线。</li>
+   <li>跨年份对比时用「分数换算」统一体育分标尺（2025满分50，2026满分80）。</li>
+   <li>低分段考生关注「模拟匹配」底部自动推荐的中职／技工学校。</li>
+  </ol>
+  <p class="text-xs text-slate-400 italic mt-6">注：模拟结果基于历年数据估算，仅供参考，最终录取以官方公告为准。</p>
+ </div>
+</div>
+{% endblock %}

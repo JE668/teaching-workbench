@@ -11,7 +11,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import Button from '../components/ui/Button';
+import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { cn } from '../lib/utils';

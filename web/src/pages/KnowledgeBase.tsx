@@ -11,7 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
-import Badge from '../components/ui/Badge';
+import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Field';
 import { ListSkeleton } from '../components/ui/Skeleton';
 import { useToast } from '../components/ui/Toast';
@@ -625,7 +625,7 @@ export default function KnowledgeBase() {
       const nextDigest = normalizeDigest(asRecord(data)?.digest);
       if (!nextDigest) throw new Error('周报响应格式异常，未展示不完整结果');
       setDigest(nextDigest);
-      toast('周报摘要已生成');
+      info('周报摘要已生成');
     } catch (err) {
       setDigest(null);
       error(err instanceof Error ? err.message : '生成周报失败');

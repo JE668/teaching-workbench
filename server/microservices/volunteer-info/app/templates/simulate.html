@@ -1,0 +1,604 @@
+{% extends "base.html" %}
+
+{% block title %}模拟匹配 - 中考模拟系统{% endblock %}
+
+{% block content %}
+<div class="max-w-4xl mx-auto py-12">
+ <div class="text-center mb-12">
+ <h1 class="text-3xl font-bold text-slate-900 mb-4">录取可能性模拟</h1>
+ <p class="text-slate-600">输入您的成绩和等级，我们为您分析匹配区间</p>
+ </div>
+
+ <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+ <!-- 输入面板 -->
+ <div class="lg:col-span-1 bg-white p-6 rounded-2xl border border-slate-200 shadow-sm h-fit sticky top-24">
+ <form id="matchForm" class="space-y-6">
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">报考年份</label>
+ <select name="year" id="yearSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+ <option value="2026" selected>2026年</option>
+ <option value="2025">2025年</option>
+ <option value="2024">2024年</option>
+ <option value="2023">2023年</option>
+ </select>
+ </div>
+
+ 
+
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">计划类型</label>
+ <div class="flex gap-4">
+ <label class="flex items-center gap-2 cursor-pointer">
+ <input type="radio" name="type" value="A" checked class="w-4 h-4 text-indigo-600">
+ <span class="text-sm">A类 (物/化)</span>
+ </label>
+ <label class="flex items-center gap-2 cursor-pointer">
+ <input type="radio" name="type" value="B" class="w-4 h-4 text-indigo-600">
+ <span class="text-sm">B类 (历/道)</span>
+ </label>
+ </div>
+ </div>
+
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">文化科总分</label>
+ <input type="number" name="score" id="cultureScore" required placeholder="例如: 530"
+ class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+ <p class="text-xs text-slate-400 mt-1">不含体育分</p>
+ </div>
+
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">体育分数</label>
+ <input type="number" name="pe_score" id="peScore" required placeholder="例如: 48" min="0" max="50" step="0.5"
+ class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+ <p id="peHint" class="text-xs text-slate-400 mt-1">体育满分 50 分</p>
+ </div>
+
+ <div id="gradesContainer" class="space-y-4 p-4 bg-slate-50 rounded-xl border border-slate-200">
+ <span class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">考查科目等级</span>
+ <!-- 科目将由 JS 动态生成 -->
+ </div>
+
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">综合素质评价</label>
+ <select name="comp_quality" class="w-full px-3 py-2 rounded-lg border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+ <option value="A">A</option>
+ <option value="B" selected>B</option>
+ <option value="C">C</option>
+ </select>
+ </div>
+
+ <button type="submit" class="w-full py-3 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200">
+ 开始匹配分析
+ </button>
+ </form>
+ </div>
+
+ <!-- 结果面板 -->
+ <div class="lg:col-span-2 space-y-6">
+ <div id="emptyState" class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center">
+ <div class="text-slate-300 mb-4">
+ <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+ <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3" />
+ </svg>
+ </div>
+ <p class="text-slate-500">请在左侧填写成绩信息，点击匹配按钮查看分析结果</p>
+ </div>
+
+ <div id="resultsArea" class="hidden space-y-8">
+ <div id="scoreSummary" class="bg-indigo-50 p-4 rounded-xl border border-indigo-200 text-sm text-indigo-700"></div>
+
+ <!-- 冲 -->
+ <section>
+ <h3 class="flex items-center gap-2 text-lg font-bold text-rose-600 mb-4">
+ <span class="w-2 h-6 bg-rose-600 rounded-full"></span> 冲
+ </h3>
+ <div id="rushList" class="grid gap-4"></div>
+ </section>
+
+ <!-- 稳 -->
+ <section>
+ <h3 class="flex items-center gap-2 text-lg font-bold text-amber-600 mb-4">
+ <span class="w-2 h-6 bg-amber-600 rounded-full"></span> 稳
+ </h3>
+ <div id="stableList" class="grid gap-4"></div>
+ </section>
+
+ <!-- 保 -->
+ <section>
+ <h3 class="flex items-center gap-2 text-lg font-bold text-emerald-600 mb-4">
+ <span class="w-2 h-6 bg-emerald-600 rounded-full"></span> 保
+ </h3>
+ <div id="backupList" class="grid gap-4"></div>
+ </section>
+
+ <!-- 等级不合格 -->
+ <section id="gradeFailedSection" class="hidden">
+ <h3 class="flex items-center gap-2 text-lg font-bold text-slate-500 mb-4">
+ <span class="w-2 h-6 bg-slate-400 rounded-full"></span> 等级不满足要求 (无法报考)
+ </h3>
+ <!-- C等级警告横幅 -->
+ <div id="cGradeBanner" class="hidden mb-4 p-4 bg-amber-50 border border-amber-300 rounded-xl">
+ <div class="flex gap-3">
+ <span class="text-amber-500 text-xl flex-shrink-0">⚠️</span>
+ <div>
+ <div class="font-bold text-amber-800 text-sm mb-1">考查科目含C等级</div>
+ <div id="cGradeNote" class="text-amber-700 text-xs leading-relaxed"></div>
+ </div>
+ </div>
+ </div>
+ <div id="gradeFailedList" class="grid gap-4 opacity-60"></div>
+ </section>
+
+ <!-- 中职/技工推荐 -->
+ <section id="vocationalSection" class="hidden">
+ <h3 class="flex items-center gap-2 text-lg font-bold text-sky-700 mb-4">
+ <span class="w-2 h-6 bg-sky-500 rounded-full"></span> 中职 / 技工学校推荐
+ </h3>
+ <div id="vocationalFallback" class="hidden mb-3">
+ <p class="text-xs text-amber-600 bg-amber-50 px-3 py-2 rounded-lg border border-amber-200">
+ <span id="vocFallbackText"></span>
+ </p>
+ </div>
+ <p class="text-xs text-slate-500 mb-3">成绩公办竞争力较低，以下中职/技工学校值得考虑：</p>
+ <div id="vocationalList" class="grid grid-cols-1 gap-2"></div>
+ </section>
+ </div>
+ </div>
+ </div>
+</div>
+
+<!-- 学校详情弹窗（Modal） -->
+<div id="schoolModal" class="hidden fixed inset-0 z-50 bg-black/40 items-center justify-center p-4" onclick="if(event.target===this)closeSchoolModal()">
+  <div class="bg-white rounded-2xl max-w-lg w-full max-h-[80vh] overflow-y-auto p-6 shadow-2xl">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="text-lg font-bold text-slate-800">🏫 学校详情</h2>
+      <button onclick="closeSchoolModal()" class="text-slate-400 hover:text-slate-600 text-xl">×</button>
+    </div>
+    <div id="schoolModalBody" class="text-sm space-y-2"></div>
+  </div>
+</div>
+
+<script>
+
+// ── 学校详情弹窗 ──────────────────────────────────────
+async function showSchoolDetail(schoolId, planType) {
+    if (!schoolId) return;
+    const modal = document.getElementById('schoolModal');
+    const body = document.getElementById('schoolModalBody');
+    body.innerHTML = '<p class="text-slate-400 animate-pulse">加载中…</p>';
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    // 从 planType 提取主类别，如 "普通高中-A类计划" → "A类计划"
+    let filterType = '';
+    if (planType) {
+        if (planType.includes('A类')) filterType = 'A类计划';
+        else if (planType.includes('B类')) filterType = 'B类计划';
+        else filterType = planType;
+    }
+    try {
+        const resp = await fetch(`/api/school_detail?school_id=${schoolId}`);
+        const data = await resp.json();
+        if (!data.school) { body.innerHTML = '<p class="text-rose-500">学校数据加载失败</p>'; return; }
+        const s = data.school;
+        let html = `
+            <div class="mb-4">
+                <h3 class="text-lg font-bold text-slate-800">${s.name}</h3>
+                <div class="flex gap-2 mt-1">
+                    <span class="text-xs bg-${s.attr === '公办' ? 'blue' : 'amber'}-50 text-${s.attr === '公办' ? 'blue' : 'amber'}-600 px-2 py-0.5 rounded-full font-semibold">${s.attr}</span>
+                    <span class="text-xs px-2 py-0.5 rounded-full" style="${s.fee_type === '公费' ? 'background:#dcfce7;color:#166534;' : s.fee_type === '自费' ? 'background:#fee2e2;color:#991b1b;' : (s.fee_type||'').indexOf('折价')>=0 ? 'background:#fef9c3;color:#854d0e;' : s.fee_type === '参公' ? 'background:#ede9fe;color:#5b21b6;' : 'background:#f1f5f9;color:#64748b;'}">${s.fee_type || '—'}</span>
+                </div>
+            </div>
+        `;
+        // 只显示对应计划类型的分数线
+        const filteredScores = filterType ? data.scores.filter(sc => sc.plan_type.includes(filterType)) : data.scores;
+        if (filteredScores.length) {
+            html += '<h4 class="font-semibold text-sm text-slate-700 mb-2">📈 '+filterType+'分数线</h4><div class="space-y-1 mb-4">';
+            filteredScores.forEach(sc => {
+                const scDetail = [];
+                const sf = sc.score_fee_type || sc.fee_type || '';
+                if (sf && sf !== '/' && sf !== '—') scDetail.push(sf);
+                const sb = sc.boarding_type || '';
+                if (sb && sb !== '/' && sb !== '—') scDetail.push(sb);
+                const extra = scDetail.length ? ' <span class="text-slate-400">· '+scDetail.join(' ')+'</span>' : '';
+                html += `<div class="flex justify-between items-center text-xs bg-slate-50 px-3 py-2 rounded-lg"><span class="text-slate-600">${sc.year}年${extra}</span><span class="font-bold text-indigo-600">${sc.min_score}</span></div>`;
+            });
+            html += '</div>';
+        }
+        if (data.plans && data.plans.length) {
+            // 按 plan_type + batch 分组，每组内年份倒序
+            const groups = {};
+            data.plans.forEach(p => {
+                const key = p.plan_type + ' · ' + p.batch;
+                if (!groups[key]) groups[key] = [];
+                groups[key].push(p);
+            });
+            // 对每个 key 内的记录按年份降序排列
+            Object.values(groups).forEach(arr => arr.sort((a, b) => b.year - a.year));
+            // 保持原来的 plan_type 出现顺序（也可按 key 排序，但保持原样更自然）
+            html += '<h4 class="font-semibold text-sm text-slate-700 mb-2">📋 历年招生计划</h4>';
+            let groupIdx = 0;
+            // 按 data.plans 中首次出现顺序输出分组（保留 API 返回顺序）
+            const seen = new Set();
+            data.plans.forEach(p => {
+                const key = p.plan_type + ' · ' + p.batch;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const items = groups[key];
+                html += `<div class="mb-3${groupIdx > 0 ? ' mt-3' : ''}">`;
+                html += `<div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1">${key}</div>`;
+                html += `<div class="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">`;
+                items.forEach(p => {
+                    const pDetail = [];
+                    const pf = p.plan_fee_type || '';
+                    if (pf && pf !== '/' && pf !== '—') pDetail.push(pf);
+                    const pb = p.boarding_type || '';
+                    if (pb && pb !== '/' && pb !== '—') pDetail.push(pb);
+                    const ps = pDetail.length ? ' <span class="text-slate-400">· '+pDetail.join(' ')+'</span>' : '';
+                    html += `<div class="flex justify-between items-center text-xs bg-slate-50 px-3 py-2"><span class="text-slate-600">${p.year}年${ps}</span><span class="font-bold text-slate-700">${p.quota}人</span></div>`;
+                });
+                html += `</div></div>`;
+                groupIdx++;
+            });
+        }if (!filteredScores.length && !data.plans?.length) { html += '<p class="text-slate-400 text-sm italic">暂无数据</p>'; }
+        body.innerHTML = html;
+    } catch (err) {
+        body.innerHTML = '<p class="text-rose-500">加载失败: ' + err.message + '</p>';
+    }
+}
+function closeSchoolModal() {
+    const m = document.getElementById('schoolModal');
+    m.classList.add('hidden'); m.classList.remove('flex');
+}
+
+// ── 渲染匹配卡片（概率 + 详情穿透） ──────────────────
+// ── 渲染匹配卡片（方案B: 色系标签） ──────────────────
+function matchLabel(diff) {
+    if (diff < 0) return { label: '冲刺', cls: 'text-rose-600 bg-rose-50 border-rose-200' };
+    if (diff < 10) return { label: '较稳', cls: 'text-amber-600 bg-amber-50 border-amber-200' };
+    return { label: '稳妥', cls: 'text-emerald-600 bg-emerald-50 border-emerald-200' };
+}
+function renderMatchCard(item, colorClass, sameSchoolLines) {
+    const diff = item.diff !== undefined ? item.diff : 0;
+    const ml = matchLabel(diff);
+    const details = [item.batch, item.plan_type].filter(Boolean);
+    if (item.boarding_type && item.boarding_type !== '/') {
+        const btStyle = item.boarding_type === '走读' ? 'background:#fef3c7;color:#92400e;' : 'background:#f1f5f9;color:#64748b;';
+        details.push(`<span style="display:inline-block;padding:0 5px;border-radius:4px;font-weight:600;font-size:11px;line-height:18px;${btStyle}">${item.boarding_type}</span>`);
+    }
+    if (item.fee_type && item.fee_type !== '/') {
+        const ftStyle = item.fee_type === '公费' ? 'background:#dcfce7;color:#166534;' :
+                        item.fee_type === '自费' ? 'background:#fee2e2;color:#991b1b;' :
+                        item.fee_type.indexOf('折价') >= 0 ? 'background:#fef9c3;color:#854d0e;' :
+                        item.fee_type === '参公' ? 'background:#ede9fe;color:#5b21b6;' :
+                        'background:#f1f5f9;color:#64748b;';
+        details.push(`<span style="display:inline-block;padding:0 5px;border-radius:4px;font-weight:600;font-size:11px;line-height:18px;${ftStyle}">${item.fee_type}</span>`);
+    }
+    // 同校多线提示：这所学校还有其它收费条线（一校多线=多校，各自独立志愿）
+    let multiLineTip = '';
+    if (sameSchoolLines && sameSchoolLines.length > 0) {
+        // 一校多线：把同校其它收费线按「条线+分数」列出，帮助家长识别不同门槛入口
+        const others = sameSchoolLines
+            .filter(l => l.min_score)
+            .map(l => `<span class="num">${l.fee_type} ${l.min_score}</span>`)
+            .join('<span class="text-slate-300 mx-1">·</span>');
+        multiLineTip = `<div class="text-[11px] text-inkblue mt-1.5 bg-inkblue/5 border border-inkblue/20 rounded-lg px-2.5 py-1.5">
+            <span class="font-medium">该校另有其它收费线：</span>${others}
+        </div>`;
+    }
+    const diffStr = diff > 0 ? '+'+diff : ''+diff;
+    const barBg = ml.label === '冲刺' ? 'bg-rose-400' : ml.label === '较稳' ? 'bg-amber-400' : 'bg-emerald-400';
+    return `
+    <div class="bg-white rounded-xl border border-slate-200 hover:border-indigo-300 transition-colors overflow-hidden cursor-pointer" onclick="showSchoolDetail('${item.school_id}','${item.plan_type}')">
+        <div class="flex items-stretch">
+            <div class="w-2 flex-shrink-0 ${barBg}" style="opacity:0.7"></div>
+            <div class="flex-1 p-4 flex justify-between items-center">
+                <div class="min-w-0 flex-1">
+                    <div class="font-bold text-slate-800">${item.school_name}</div>
+                    <div class="text-xs text-slate-500 mt-0.5">${details.join(' | ')}</div>
+                    ${multiLineTip}
+                </div>
+                <div class="text-right flex-shrink-0 ml-4 flex items-center gap-3">
+                    <div class="text-center">
+                        <div class="text-lg font-bold ${colorClass}">${item.min_score}</div>
+                        <div class="text-[10px] text-slate-400">${diffStr}</div>
+                    </div>
+                    <div class="text-center">
+                        <span class="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border ${ml.cls}">${ml.label}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>`;
+}const subjectMap = {
+ 'A': { 'bio': '生物', 'geo': '地理', 'his': '历史', 'pol': '道法' },
+ 'B': { 'bio': '生物', 'geo': '地理', 'phy': '物理', 'che': '化学' }
+};
+
+const gradeOptions = ['A+', 'A', 'B+', 'B', 'C'];
+
+function getPeFullScore(year) {
+ return parseInt(year) >= 2026 ? 80 : 50;
+}
+
+function updatePeHint() {
+ const year = document.getElementById('yearSelect').value;
+ const full = getPeFullScore(year);
+ const peInput = document.getElementById('peScore');
+ peInput.max = full;
+ peInput.placeholder = `0 ~ ${full}`;
+ document.getElementById('peHint').textContent = `体育满分 ${full} 分`;
+}
+
+function updateGradeInputs() {
+ const type = document.querySelector('input[name="type"]:checked').value;
+ const container = document.getElementById('gradesContainer');
+ container.innerHTML = '<span class="block text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">考查科目等级</span>';
+
+ Object.entries(subjectMap[type]).forEach(([key, label]) => {
+ const div = document.createElement('div');
+ div.className = 'flex items-center justify-between gap-4';
+ div.innerHTML = `
+ <label class="text-sm text-slate-600">${label}</label>
+ <select name="grade_${key}" class="w-24 px-2 py-1 rounded border border-slate-300 text-sm outline-none focus:ring-2 focus:ring-indigo-500">
+ ${gradeOptions.map(opt => `<option value="${opt}">${opt}</option>`).join('')}
+ </select>
+ `;
+ container.appendChild(div);
+ });
+}
+
+document.querySelectorAll('input[name="type"]').forEach(radio => {
+ radio.addEventListener('change', updateGradeInputs);
+});
+
+
+async function loadVocationalRecommendation(year, cultureScore, peScore, totalScore) {
+    const vocSection = document.getElementById('vocationalSection');
+    const vocList = document.getElementById('vocationalList');
+    const vocFallback = document.getElementById('vocationalFallback');
+    
+    try {
+        const resp = await fetch(`/api/vocational_recommend?year=${year}&score=${cultureScore}&pe_score=${peScore}&total_score=${totalScore}`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        
+        if (data.vocational && data.vocational.length > 0) {
+            vocSection.classList.remove('hidden');
+            vocList.innerHTML = '';
+            
+            if (data.fallback_year) {
+                vocFallback.classList.remove('hidden');
+                let fbNote = `注：${year}年中职分数线尚未公布，以下为${data.fallback_year}年数据。`;
+                if (data.adjusted_total) {
+                    fbNote += ` 体育分已按比例折算（${totalScore}分 → ${data.adjusted_total}分，${data.fallback_year}年满分制）。`;
+                }
+                document.getElementById('vocFallbackText').textContent = fbNote;
+            } else {
+                vocFallback.classList.add('hidden');
+            }
+            
+            let currentType = '';
+            data.vocational.forEach(item => {
+                const typeLabel = item.plan_type === '3+4中本贯通' 
+                    ? '3+4中本贯通' 
+                    : '中职/技工';
+                
+                if (item.plan_type !== currentType) {
+                    currentType = item.plan_type;
+                    const headerDiv = document.createElement('div');
+                    headerDiv.className = 'col-span-full -mb-2 mt-2 first:mt-0';
+                    headerDiv.innerHTML = currentType === '3+4中本贯通'
+                        ? '<span class="inline-block text-xs font-bold text-amber-600 bg-amber-50 px-2 py-0.5 rounded-full">3+4 中本贯通（本科直通）</span>'
+                        : '<span class="inline-block text-xs font-bold text-sky-600 bg-sky-50 px-2 py-0.5 rounded-full">中职 / 技工学校</span>';
+                    vocList.appendChild(headerDiv);
+                }
+                
+                const minScore = item.min_score || 0;
+                const diff = item.diff || 0;
+                const diffStr = diff > 0 ? `+${diff}` : diff;
+                const diffClass = diff >= 20
+                    ? 'text-emerald-600'
+                    : diff >= 0
+                        ? 'text-amber-600'
+                        : 'text-rose-400';
+
+                // 额外信息: 公办/民办、住宿/走读、专业
+                const tags = [];
+                if (item.attr && item.attr !== '/') {
+                    const attrCls = item.attr === '公办' ? 'bg-blue-50 text-blue-600' : 'bg-amber-50 text-amber-600';
+                    tags.push(`<span class="text-xs ${attrCls} px-1.5 py-0.5 rounded font-semibold">${item.attr}</span>`);
+                }
+                if (item.boarding_type && item.boarding_type !== '/') {
+                    const btCls = item.boarding_type === '走读' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600';
+                    tags.push(`<span class="text-xs ${btCls} px-1.5 py-0.5 rounded font-semibold">${item.boarding_type}</span>`);
+                }
+                const tagHtml = tags.length
+                    ? '<div class="text-[10px] text-slate-500 mt-0.5">' + tags.join(' · ') + '</div>'
+                    : '';
+                const majorHtml = item.major_name
+                    ? '<div class="text-[11px] text-indigo-400 mt-1 truncate">📖 ' + item.major_name + '</div>'
+                    : '';
+
+                const el = document.createElement('div');
+                el.className = 'bg-white p-3 rounded-xl border border-slate-100 hover:border-indigo-200 transition-colors';
+                el.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <div class="min-w-0 flex-1">
+                            <div class="font-semibold text-slate-800 text-sm">${item.school_name}</div>
+                            ${tagHtml}
+                            ${majorHtml}
+                        </div>
+                        <div class="text-right flex-shrink-0 ml-3">
+                            <div class="font-bold text-slate-800 text-sm">${minScore}</div>
+                            <div class="text-[10px] ${diffClass}">${diffStr}</div>
+                        </div>
+                    </div>
+                `;
+                vocList.appendChild(el);
+            });
+        }
+    } catch (err) {
+        // 静默失败，不打扰用户
+    }
+}
+
+// 判定是否应显示中职推荐（成绩低的合理阈值）
+function shouldShowVocational(year, totalScore) {
+    // 公办底线约 486（2026）或 463（2025），低于底线+30分即可推荐
+    const thresholds = { 2023: 460, 2024: 440, 2025: 440, 2026: 470 };
+    const threshold = thresholds[year] || 470;
+    return totalScore < threshold;
+}
+
+document.getElementById('matchForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const formData = new FormData(e.target);
+    const params = new URLSearchParams();
+
+    const year = parseInt(formData.get('year'));
+    const cultureScore = parseFloat(formData.get('score')) || 0;
+    const peScore = parseFloat(formData.get('pe_score')) || 0;
+    const totalScore = cultureScore + peScore;
+
+    // 基础校验
+    if (cultureScore <= 0) {
+        alert('请输入文化科总分');
+        return;
+    }
+    if (peScore < 0) {
+        alert('请输入体育分数');
+        return;
+    }
+
+    // 传递所有表单数据
+    for (const [key, value] of formData.entries()) {
+        if (value !== null && value !== undefined && value !== '') {
+            params.append(key, value);
+        }
+    }
+    params.set('pe_score', peScore);
+    params.set('total_score', totalScore);
+    params.set('score', cultureScore);
+    params.set('type', formData.get('type') || 'A');
+    params.set('comp_quality', document.querySelector('select[name="comp_quality"]').value);
+
+
+ try {
+ const resp = await fetch(`/api/match?${params.toString()}`);
+ if (!resp.ok) {
+ throw new Error(`HTTP ${resp.status}`);
+ }
+ const data = await resp.json();
+
+ if (data.error) {
+ alert('错误: ' + data.error);
+ return;
+ }
+
+ document.getElementById('emptyState').classList.add('hidden');
+ document.getElementById('resultsArea').classList.remove('hidden');
+
+ // 获取当前选中的版本（复用前面的声明）
+     // 显示分数汇总
+     document.getElementById('scoreSummary').innerHTML = `
+ 文化科 ${cultureScore} 分 + 体育 ${peScore} 分 = <strong>总分 ${totalScore} 分</strong>
+ <div class="text-[11px] text-indigo-500 mt-1">官方分数线 · 点击学校查看历年明细</div>
+ `;
+
+ const renderList = (list, elementId, colorClass) => {
+ const el = document.getElementById(elementId);
+ el.innerHTML = '';
+ if (list.length === 0) {
+ el.innerHTML = '<p class="text-slate-400 text-sm italic">暂无匹配学校</p>';
+ return;
+ }
+ const maxShow = 4;
+ // 统计同校其它收费条线（一校多线=多校，各自独立志愿，提示用户该校还有更低/更高门槛的线）
+ const allLines = {};
+ [data.rush, data.stable, data.backup].forEach(arr => {
+     (arr||[]).forEach(s => {
+         const key = s.school_id || s.school_name;
+         if (!allLines[key]) allLines[key] = [];
+         allLines[key].push({ fee_type: s.fee_type, min_score: s.min_score, boarding_type: s.boarding_type });
+     });
+ });
+ list.forEach((s, idx) => {
+ // 超出4所的卡片直接加上 hidden 类
+ const hiddenClass = idx >= maxShow ? ' hidden' : '';
+ // 同校其它线（排除当前这条）
+ const key = s.school_id || s.school_name;
+ const others = (allLines[key]||[]).filter(l => !(l.fee_type===s.fee_type && l.min_score===s.min_score && l.boarding_type===s.boarding_type));
+ el.innerHTML += renderMatchCard(s, colorClass, others).replace('class="bg-white', 'class="bg-white'+hiddenClass);
+ });
+ if (list.length > maxShow) {
+ setTimeout(() => { // 等 DOM 渲染完再查
+ const btn = document.createElement('button');
+ btn.textContent = '查看全部 '+list.length+' 所 +';
+ btn.className = 'mt-3 w-full py-2 text-sm text-indigo-500 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-all font-medium';
+ btn.onclick = function() {
+ const cards = Array.from(el.children).filter(c => c.tagName === 'DIV');
+ const hidden = cards.filter(c => c.classList.contains('hidden'));
+ if (hidden.length > 0) {
+ cards.forEach(c => c.classList.remove('hidden'));
+ btn.textContent = '收起 ↑';
+ } else {
+ cards.forEach((c, i) => { if (i >= maxShow) c.classList.add('hidden'); });
+ btn.textContent = '查看全部 '+list.length+' 所 +';
+ }
+ };
+ el.appendChild(btn);
+ }, 0);
+ }
+ }; renderList(data.rush, 'rushList', 'text-rose-600');
+ renderList(data.stable, 'stableList', 'text-amber-600');
+ renderList(data.backup, 'backupList', 'text-emerald-600');
+
+ const failedSection = document.getElementById('gradeFailedSection');
+ if (data.grade_failed && data.grade_failed.length > 0) {
+ failedSection.classList.remove('hidden');
+ const failedList = document.getElementById('gradeFailedList');
+ failedList.innerHTML = '';
+ data.grade_failed.forEach(s => {
+ failedList.innerHTML += `
+ <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 flex justify-between items-center">
+ <div>
+ <div class="font-medium text-slate-600">${s.school_name}</div>
+ <div class="text-xs text-rose-400">${s.grade_reason}</div>
+ </div>
+ <div class="text-slate-400 font-bold">${s.min_score}</div>
+ </div>
+ `;
+ });
+ } else {
+ failedSection.classList.add('hidden');
+ }
+
+ if (data.has_c_grade) {
+ const banner = document.getElementById('cGradeBanner');
+ const note = document.getElementById('cGradeNote');
+ banner.classList.remove('hidden');
+ note.textContent = data.c_grade_note;
+ } else {
+ const banner = document.getElementById('cGradeBanner');
+ if (banner) banner.classList.add('hidden');
+ }
+
+ // ── 中职推荐：成绩较低时自动触发 ──
+ // 条件: 总分低于公办腰部线 或 保底学校少于3所
+ const backupCount = data.backup ? data.backup.length : 0;
+ const showVoc = shouldShowVocational(year, totalScore) || 
+                 (data.rush.length + data.stable.length + backupCount < 5 && totalScore < (year >= 2026 ? 520 : 500));
+ if (showVoc) {
+    loadVocationalRecommendation(year, cultureScore, peScore, totalScore);
+ }
+
+ } catch (err) {
+ alert('请求失败: ' + err.message);
+ }
+};
+
+// 初始化
+updateGradeInputs();
+updatePeHint();
+</script>
+{% endblock %}

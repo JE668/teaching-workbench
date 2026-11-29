@@ -1,7 +1,7 @@
 import { AlertTriangle } from 'lucide-react';
-import EmptyState from '../../components/ui/EmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import Badge from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { count, NOT_AVAILABLE_YET, type RiskStudentRow } from '../../lib/renewal';
 
 /**

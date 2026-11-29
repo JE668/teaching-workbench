@@ -26,8 +26,8 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import { api } from '../api/client';
-import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';

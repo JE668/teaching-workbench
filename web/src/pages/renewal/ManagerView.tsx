@@ -1,7 +1,7 @@
 import { Users, Target, TrendingUp } from 'lucide-react';
-import EmptyState from '../../components/ui/EmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import Badge from '../../components/ui/Badge';
+import { Badge } from '../../components/ui/Badge';
 import { cn } from '../../lib/utils';
 import { clampRatio, count, money, NOT_AVAILABLE_YET, pct, type ManagerPerfRow } from '../../lib/renewal';
 

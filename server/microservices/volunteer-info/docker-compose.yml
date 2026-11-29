@@ -1,0 +1,43 @@
+# Volunteer Info Microservice - Docker Compose 片段
+# 用法：在 teaching-workbench 根目录的 docker-compose.yml 中引用此服务
+# 或使用：docker compose -f docker-compose.yml -f server/microservices/volunteer-info/docker-compose.yml up -d
+
+services:
+  volunteer-info:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: teaching-workbench-volunteer-info
+    expose:
+      - "5932"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=5932
+      - PYTHONUNBUFFERED=1
+    # 数据目录挂载（如需持久化数据库文件）
+    # volumes:
+    #   - ${DATA_PATH:-./data}/volunteer-info:/app/data
+    restart: unless-stopped
+    mem_limit: ${VOLUNTEER_INFO_MEM_LIMIT:-512m}
+    cpus: ${VOLUNTEER_INFO_CPUS:-1.0}
+    stop_grace_period: 15s
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5932/api/volunteer/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - workbench
+
+networks:
+  workbench:
+    external: true
+    name: teaching_workbench_net

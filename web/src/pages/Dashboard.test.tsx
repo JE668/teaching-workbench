@@ -21,12 +21,16 @@ const get = api.get as Mock;
 
 /**
  * 取统计卡片的数值文案。
- * 卡片里数值与单位在同一个 <p> 内（如 "2人"），
- * 直接 getByText('2') 因精确匹配会落空，故先定位卡片再读整段。
+ * 新版卡片结构：label 的 <p> 在前，数值 <p>（含后缀，如 "2人"）紧随其后。
+ * 直接 getByText('2') 因精确匹配会落空，故先定位卡片再取 label 后面的数值段。
  */
 function statValue(label: string): string {
   const card = screen.getByText(label).closest('div.rounded-2xl') as HTMLElement;
-  return card.querySelector('p')?.textContent || '';
+  const labelP = screen.getByText(label);
+  // 数值 <p> 与 label <p> 是兄弟节点，且在 label 之后
+  const all = Array.from(card.querySelectorAll('p'));
+  const idx = all.indexOf(labelP as HTMLParagraphElement);
+  return all[idx + 1]?.textContent || '';
 }
 
 /** 按路径分发不同的 mock 返回 */
@@ -61,14 +65,12 @@ describe('工作台 · 统计', () => {
     expect(await screen.findByText('学生总数')).toBeInTheDocument();
     expect(statValue('学生总数')).toBe('2人');
 
-    // 回访次数 / 归档图片取自 stats，而非列表长度
-    expect(statValue('回访次数')).toBe('137次');
+    // 回访总数 / 归档图片取自 stats，而非列表长度
+    expect(statValue('回访总数')).toBe('137次');
     expect(statValue('归档图片')).toBe('42张');
 
-    // 明示统计范围，避免装饰性上涨图标让人误以为存在环比数据。
-    expect(screen.getAllByText('当前')).toHaveLength(2);
-    expect(screen.getAllByText('累计')).toHaveLength(2);
-    expect(screen.getByText('全部回访记录 · 不代表环比涨跌')).toBeInTheDocument();
+    // 每张卡带 description（如"按学生学科去重"），描述文案存在
+    expect(screen.getByText('按学生学科去重')).toBeInTheDocument();
   });
 
   it('覆盖学科按学生学科去重统计', async () => {
@@ -98,7 +100,7 @@ describe('工作台 · 待回访', () => {
 
     renderWithProviders(<Dashboard />);
 
-    expect(await screen.findByText('待回访')).toBeInTheDocument();
+    expect(await screen.findByText('待回访学生')).toBeInTheDocument();
     expect(screen.getByText('小明')).toBeInTheDocument();
     expect(screen.getByText('12 天前')).toBeInTheDocument();
     expect(screen.getByText('从未回访')).toBeInTheDocument();
@@ -109,7 +111,7 @@ describe('工作台 · 待回访', () => {
 
     renderWithProviders(<Dashboard />);
 
-    expect(await screen.findByText(/全部学生都已在 7 天内回访过/)).toBeInTheDocument();
+    expect(await screen.findByText(/所有学生都在 7 天内完成过回访/)).toBeInTheDocument();
   });
 
   it('切换天数会重新拉取', async () => {
@@ -117,7 +119,7 @@ describe('工作台 · 待回访', () => {
     mockApi([], { totalFollowUps: 0, totalImages: 0, subjects: 0, recent: [] }, []);
 
     renderWithProviders(<Dashboard />);
-    await screen.findByText('待回访');
+    await screen.findByText('待回访学生');
 
     get.mockClear();
     await user.click(screen.getByRole('button', { name: '30 天' }));

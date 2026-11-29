@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import Badge from '../ui/Badge';
-import Button from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
 import { count, type RiskStudentRow } from '../../lib/renewal';
 import { TrendingDown, AlertTriangle, CheckCircle, UserX, Clock, Target, Award } from 'lucide-react';
@@ -347,7 +347,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                         {student.riskScore}
                       </td>
                       <td className="px-4 text-center">
-                        <Badge tone={student.riskLevel === 'high' ? 'danger' : student.riskLevel === 'medium' ? 'warning' : student.riskLevel === 'low' ? 'success' : 'neutral'}>
+                        <Badge variant={student.riskLevel === 'high' ? 'destructive' : student.riskLevel === 'medium' ? 'warning' : student.riskLevel === 'low' ? 'success' : 'default'}>
                           {levelCfg.label}
                         </Badge>
                       </td>
@@ -382,7 +382,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                           {displayFactors.map(f => (
                             <Badge
                               key={f.id}
-                              tone={f.severity === 'high' ? 'danger' : f.severity === 'medium' ? 'warning' : 'success'}
+                              variant={f.severity === 'high' ? 'destructive' : f.severity === 'medium' ? 'warning' : 'success'}
 
                               className="cursor-help"
                               title={f.description}
@@ -391,7 +391,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                             </Badge>
                           ))}
                           {student.riskFactors.length > displayFactors.length && (
-                             <Badge tone="neutral" className="text-xs">+{student.riskFactors.length - displayFactors.length}</Badge>
+                             <Badge variant="default" className="text-xs">+{student.riskFactors.length - displayFactors.length}</Badge>
                           )}
                         </div>
                       </td>

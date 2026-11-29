@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { Card, CardHeader } from './ui/Card';
-import Button from './ui/Button';
+import { Button } from './ui/Button';
 import { Input, Select, Textarea } from './ui/Field';
 import { useToast } from './ui/Toast';
 import {
@@ -106,9 +106,9 @@ export function StudentProfilePanel({
   // 更新画像（教师确认/微调）
   const handleSave = async () => {
     try {
-      const res = await api.patch(`/student-profiles/${studentId}`, formData);
-      setProfile(res.profile);
-      setFormData(res.profile.profile);
+      const res = await api.patch<StudentProfileListItem>(`/student-profiles/${studentId}`, formData);
+      setProfile(res);
+      setFormData(res.profile);
       setEditing(false);
       toast.success('学生画像已更新');
     } catch (error: any) {

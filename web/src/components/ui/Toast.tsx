@@ -1,107 +1,147 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+'use client';
+
+import * as React from 'react';
+import * as ReactDOM from 'react-dom';
+import { X, CheckCircle, AlertCircle, AlertTriangle, Info } from 'lucide-react';
 import { cn } from '../../lib/utils';
 
-type ToastType = 'success' | 'error' | 'info';
+type ToastType = 'success' | 'error' | 'warning' | 'info';
 
-interface ToastItem {
-  id: number;
+interface ToastProps {
+  id: string;
   type: ToastType;
-  message: string;
+  title: string;
+  message?: string;
+  onClose: (id: string) => void;
+  duration?: number;
+  action?: React.ReactNode;
 }
 
-interface ToastContextValue {
-  toast: (message: string, type?: ToastType) => void;
-  success: (message: string) => void;
-  error: (message: string) => void;
-  info: (message: string) => void;
-}
-
-const ToastContext = createContext<ToastContextValue>({} as ToastContextValue);
-
-const styles: Record<ToastType, { ring: string; icon: React.ReactNode }> = {
-  success: {
-    ring: 'ring-emerald-200 bg-white',
-    icon: <CheckCircle2 className="h-5 w-5 text-emerald-500" />,
-  },
-  error: {
-    ring: 'ring-red-200 bg-white',
-    icon: <AlertCircle className="h-5 w-5 text-red-500" />,
-  },
-  info: {
-    ring: 'ring-sky-200 bg-white',
-    icon: <Info className="h-5 w-5 text-sky-500" />,
-  },
+const typeConfig = {
+  success: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  error: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-200' },
+  warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
+  info: { icon: Info, color: 'text-brand-600', bg: 'bg-brand-50', border: 'border-brand-200' },
 };
 
-let seq = 0;
+function Toast({ id, type, title, message, onClose, duration = 5000, action }: ToastProps) {
+  const config = typeConfig[type];
+  const Icon = config.icon;
+
+  // 到时或手动关闭都直接通知 Provider 移除；组件卸载时清理定时器，
+  // 避免环境销毁后仍尝试更新状态。
+  React.useEffect(() => {
+    const timer = setTimeout(() => onClose(id), duration);
+    return () => clearTimeout(timer);
+  }, [id, duration, onClose]);
+
+  return ReactDOM.createPortal(
+    <div
+      className={cn(
+        'fixed bottom-6 right-6 z-[1700] flex w-[360px] max-w-[calc(100vw-2rem)] animate-slide-up',
+        'pointer-events-auto'
+      )}
+    >
+      <div
+        className={cn(
+          'flex items-start gap-3 rounded-xl border p-4 shadow-xl',
+          config.bg,
+          config.border
+        )}
+        role="alert"
+      >
+        <div className="flex-shrink-0 mt-0.5">
+          <Icon className={cn('h-5 w-5', config.color)} />
+        </div>
+        <div className="flex-1 min-w-0 ms-3">
+          <p className="font-semibold text-slate-900">{title}</p>
+          {message && <p className="mt-1 text-sm text-slate-600">{message}</p>}
+        </div>
+        <div className="flex items-center gap-2">
+          {action}
+          <button
+            onClick={() => onClose(id)}
+            className="flex-shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-neutral-100 hover:text-slate-600"
+            aria-label="关闭"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+interface ToastOptions extends Omit<ToastProps, 'id' | 'onClose'> {}
+
+interface ToastContextValue {
+  toast: (options: ToastOptions) => string;
+  dismiss: (id: string) => void;
+  success: (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => string;
+  error: (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => string;
+  warning: (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => string;
+  info: (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => string;
+}
+
+const ToastContext = React.createContext<ToastContextValue | null>(null);
 
 export function ToastProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<ToastItem[]>([]);
-  const timersRef = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const [toasts, setToasts] = React.useState<Array<ToastProps & { id: string }>>([]);
 
-  const remove = useCallback((id: number) => {
-    const timer = timersRef.current.get(id);
-    if (timer !== undefined) clearTimeout(timer);
-    timersRef.current.delete(id);
-    setItems((prev) => prev.filter((t) => t.id !== id));
+  const dismiss = React.useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  useEffect(() => {
-    const timers = timersRef.current;
-    return () => {
-      for (const timer of timers.values()) clearTimeout(timer);
-      timers.clear();
-    };
-  }, []);
+  const toast = React.useCallback((options: ToastOptions) => {
+    const id = Math.random().toString(36).slice(2, 9);
+    setToasts((prev) => [...prev, { ...options, id, onClose: dismiss }]);
+    return id;
+  }, [dismiss]);
 
-  const toast = useCallback(
-    (message: string, type: ToastType = 'info') => {
-      const id = ++seq;
-      setItems((prev) => [...prev, { id, type, message }]);
-      const timer = setTimeout(() => remove(id), 3800);
-      timersRef.current.set(id, timer);
-    },
-    [remove]
-  );
+  const success = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+    return toast({ type: 'success', title, message, ...options });
+  }, [toast]);
 
-  // W5: value 对象每渲染重建会让 23 个消费组件全部重渲染。用 useMemo + useCallback
-  // 把引用固定下来，items 变化时不再触发下游。
-  const success = useCallback((m: string) => toast(m, 'success'), [toast]);
-  const error = useCallback((m: string) => toast(m, 'error'), [toast]);
-  const info = useCallback((m: string) => toast(m, 'info'), [toast]);
-  const value = useMemo(
-    () => ({ toast, success, error, info }),
-    [toast, success, error, info]
-  );
+  const error = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+    return toast({ type: 'error', title, message, ...options });
+  }, [toast]);
+
+  const warning = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+    return toast({ type: 'warning', title, message, ...options });
+  }, [toast]);
+
+  const info = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+    return toast({ type: 'info', title, message, ...options });
+  }, [toast]);
+
+  const contextValue: ToastContextValue = { toast, dismiss, success, error, warning, info };
 
   return (
-    <ToastContext.Provider value={value}>
+    <ToastContext.Provider value={contextValue}>
       {children}
-      <div className="pointer-events-none fixed right-5 top-5 z-[100] flex w-full max-w-sm flex-col gap-2.5">
-        {items.map((t) => (
-          <div
-            key={t.id}
-            className={cn(
-              'pointer-events-auto flex items-start gap-3 rounded-xl px-4 py-3 shadow-lift ring-1 animate-fade-up',
-              styles[t.type].ring
-            )}
-          >
-            <div className="mt-0.5 shrink-0">{styles[t.type].icon}</div>
-            <p className="flex-1 text-sm text-slate-700">{t.message}</p>
-            <button
-              onClick={() => remove(t.id)}
-              className="shrink-0 rounded-md p-0.5 text-slate-300 transition-colors hover:text-slate-500"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        ))}
-      </div>
+      <ToastContainer toasts={toasts} onClose={dismiss} />
     </ToastContext.Provider>
   );
 }
 
+function ToastContainer({ toasts, onClose }: { toasts: Array<ToastProps & { id: string }>; onClose: (id: string) => void }) {
+  if (toasts.length === 0) return null;
+
+  return ReactDOM.createPortal(
+    <div className="fixed bottom-6 right-6 z-[1700] flex flex-col gap-2 w-[360px] max-w-[calc(100vw-2rem)] pointer-events-none">
+      {toasts.map((t) => (
+        <Toast key={t.id} {...t} onClose={onClose} />
+      ))}
+    </div>,
+    document.body
+  );
+}
+
 export function useToast() {
-  return useContext(ToastContext);
+  const context = React.useContext(ToastContext);
+  if (!context) {
+    throw new Error('useToast must be used within a ToastProvider');
+  }
+  return context;
 }

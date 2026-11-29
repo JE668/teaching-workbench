@@ -1,0 +1,345 @@
+{% extends "base.html" %}
+
+{% block title %}指标生分布 - 中考模拟系统{% endblock %}
+
+{% block content %}
+<div class="max-w-[1600px] mx-auto py-12">
+ <div class="text-center mb-12">
+ <h1 class="text-3xl font-bold text-slate-900 mb-4">指标生分布</h1>
+ <p class="text-slate-600">查看各高中指标生分配详情与A类分差，支持按高中筛选和查看初中分配</p>
+ </div>
+
+ <!-- 筛选栏 -->
+ <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
+ <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">年份</label>
+ <select id="yearSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+ <option value="2026" selected>2026年</option>
+ <option value="2025">2025年</option>
+ <option value="2024">2024年</option>
+ <option value="2023">2023年</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">筛选高中</label>
+ <select id="schoolFilter" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+ <option value="">全部高中（汇总）</option>
+ </select>
+ </div>
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">视图</label>
+ <select id="viewMode" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+ <option value="summary">汇总视图（按高中）</option>
+ <option value="detail">明细视图（按初中）</option>
+ </select>
+ </div>
+ <button onclick="fetchData()" class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 whitespace-nowrap">
+ 查询
+ </button>
+ </div>
+ </div>
+
+ <!-- 空状态 -->
+ <div id="emptyState" class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center">
+ <div class="text-slate-300 mb-4">
+ <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+ <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+ </svg>
+ </div>
+ <p class="text-slate-500">请选择查询条件，点击查询按钮</p>
+ </div>
+
+ <!-- 汇总视图 -->
+ <div id="summaryArea" class="hidden">
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-canvas">
+ <h2 class="text-lg font-bold text-inkblue" id="summaryTitle">指标生分布汇总</h2>
+ </div>
+ <div class="overflow-x-auto">
+ <table class="w-full text-sm">
+ <thead class="bg-slate-100 sticky top-0 z-10">
+ <tr class="text-slate-600 font-semibold">
+ <th class="px-4 py-3 text-left sortable" data-sort="school_name" onclick="toggleSort('summary', 'school_name')">高中学校 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center">属性</th>
+ <th class="px-4 py-3 text-center sortable" data-sort="total_quota" onclick="toggleSort('summary', 'total_quota')">指标生人数 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="junior_count" onclick="toggleSort('summary', 'junior_count')">覆盖初中数 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="min_indicator_score" onclick="toggleSort('summary', 'min_indicator_score')">指标分范围 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="a_score" onclick="toggleSort('summary', 'a_score')">A类分数线 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="a_diff" onclick="toggleSort('summary', 'a_diff')">A类分差 <span class="sort-icon"></span></th>
+ </tr>
+ </thead>
+ <tbody id="summaryBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+
+ <!-- 明细视图 -->
+ <div id="detailArea" class="hidden">
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-4 p-4">
+ <div class="flex flex-col sm:flex-row gap-4 items-center">
+ <input type="text" id="juniorSearch" placeholder="搜索初中学校名称..." class="flex-1 px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm" oninput="onDetailFilter()">
+ <span id="detailInfo" class="text-sm text-slate-500 whitespace-nowrap"></span>
+ </div>
+ </div>
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-emerald-50">
+ <h2 class="text-lg font-bold text-emerald-700" id="detailTitle">指标生初中分配明细</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[65vh] overflow-y-auto">
+ <table class="w-full text-sm">
+ <thead class="bg-slate-100 sticky top-0 z-10">
+ <tr class="text-slate-600 font-semibold">
+ <th class="px-4 py-3 text-left sortable" data-sort="school_name" onclick="toggleSort('detail', 'school_name')">高中学校 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-left sortable" data-sort="junior_school" onclick="toggleSort('detail', 'junior_school')">初中学校 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="quota" onclick="toggleSort('detail', 'quota')">分配名额 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="indicator_score" onclick="toggleSort('detail', 'indicator_score')">指标生分数 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="a_score" onclick="toggleSort('detail', 'a_score')">A类计划分数 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="a_diff" onclick="toggleSort('detail', 'a_diff')">分差 <span class="sort-icon"></span></th>
+ </tr>
+ </thead>
+ <tbody id="detailBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+</div>
+
+<script>
+// ── 排序状态 ──
+const sortState = {
+ summary: { field: null, dir: 'asc' },
+ detail:  { field: null, dir: 'asc' },
+};
+
+// ── 数据源 ──
+let summaryData = [];
+let detailData = [];
+let schoolList = [];
+let detailFiltered = [];
+
+async function loadSchoolOptions() {
+ const year = document.getElementById('yearSelect').value;
+ try {
+  const resp = await fetch(`/api/high_schools_for_indicators?year=${year}`);
+  schoolList = await resp.json();
+  const select = document.getElementById('schoolFilter');
+  select.innerHTML = '<option value="">全部高中（汇总）</option>';
+  schoolList.forEach(s => {
+   const opt = document.createElement('option');
+   opt.value = s.school_id;
+   opt.textContent = s.name;
+   select.appendChild(opt);
+  });
+ } catch (err) {
+  console.error('加载高中列表失败', err);
+ }
+}
+
+async function fetchData() {
+ const year = document.getElementById('yearSelect').value;
+ const schoolId = document.getElementById('schoolFilter').value;
+ const mode = document.getElementById('viewMode').value;
+
+ // 切换视图时重置排序
+ if (mode === 'summary') { resetSort('summary'); } else { resetSort('detail'); }
+
+ try {
+  if (mode === 'summary' || !schoolId) {
+   const resp = await fetch(`/api/indicator_distribution?year=${year}`);
+   summaryData = await resp.json();
+   if (!summaryData || summaryData.length === 0) {
+    showEmpty('该年份暂无指标生数据');
+    return;
+   }
+   hideEmpty();
+   document.getElementById('summaryTitle').textContent = `${year}年 指标生分布汇总`;
+   renderSummary(schoolId ? summaryData.filter(r => r.school_id === schoolId) : summaryData);
+   document.getElementById('summaryArea').classList.remove('hidden');
+   document.getElementById('detailArea').classList.add('hidden');
+  }
+
+  if (mode === 'detail' && schoolId) {
+   const resp = await fetch(`/api/indicator_distribution?year=${year}&school_id=${schoolId}`);
+   detailData = await resp.json();
+   if (!detailData || detailData.length === 0) {
+    showEmpty('该高中暂无指标生分配数据');
+    return;
+   }
+   hideEmpty();
+   document.getElementById('detailTitle').textContent = `${year}年 ${detailData[0].school_name} — 指标生初中分配明细`;
+   detailFiltered = detailData;
+   renderDetailTable();
+   document.getElementById('summaryArea').classList.add('hidden');
+   document.getElementById('detailArea').classList.remove('hidden');
+  }
+
+  if (mode === 'detail' && !schoolId) {
+   showEmpty('明细视图请先选择一所高中');
+  }
+ } catch (err) {
+  showEmpty('数据加载失败：' + err.message);
+ }
+}
+
+// ── 排序逻辑 ──
+function getSortValue(item, field) {
+ const v = item[field];
+ if (field === 'school_name' || field === 'junior_school') return v || '';
+ const n = numVal(v);
+ return n !== null ? n : (field === 'a_diff' ? -9999 : (field === 'a_score' ? -9999 : 0));
+}
+
+function toggleSort(view, field) {
+ const st = sortState[view];
+ if (st.field === field) {
+  st.dir = st.dir === 'asc' ? 'desc' : 'asc';
+ } else {
+  st.field = field;
+  st.dir = 'asc';
+ }
+ updateSortIcons(view, field, st.dir);
+ if (view === 'summary') {
+  renderSummary(summaryData);
+ } else {
+  renderDetailTable();
+ }
+}
+
+function resetSort(view) {
+ sortState[view] = { field: null, dir: 'asc' };
+ document.querySelectorAll(`#${view === 'summary' ? 'summaryArea' : 'detailArea'} .sortable .sort-icon`).forEach(el => el.textContent = '');
+}
+
+function updateSortIcons(view, field, dir) {
+ const areaId = view === 'summary' ? 'summaryArea' : 'detailArea';
+ document.querySelectorAll(`#${areaId} .sortable .sort-icon`).forEach(el => el.textContent = '');
+ const th = document.querySelector(`#${areaId} th[data-sort="${field}"] .sort-icon`);
+ if (th) th.textContent = dir === 'asc' ? ' ▲' : ' ▼';
+}
+
+function sortData(data, view) {
+ const st = sortState[view];
+ if (!st.field) return data;
+ const arr = [...data];
+ arr.sort((a, b) => {
+  const va = getSortValue(a, st.field);
+  const vb = getSortValue(b, st.field);
+  if (typeof va === 'string' && typeof vb === 'string') {
+   return st.dir === 'asc' ? va.localeCompare(vb, 'zh') : vb.localeCompare(va, 'zh');
+  }
+  return st.dir === 'asc' ? (va - vb) : (vb - va);
+ });
+ return arr;
+}
+
+function renderSummary(data) {
+ const sorted = sortData(data, 'summary');
+ const tbody = document.getElementById('summaryBody');
+ tbody.innerHTML = '';
+ sorted.forEach(r => {
+  const tr = document.createElement('tr');
+  tr.className = 'hover:bg-slate-50 transition-colors cursor-pointer';
+  tr.onclick = () => {
+   document.getElementById('schoolFilter').value = r.school_id;
+   document.getElementById('viewMode').value = 'detail';
+   fetchData();
+  };
+
+  const attrTag = r.attr === '公办'
+   ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700">公办</span>'
+   : '<span class="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700">民办</span>';
+
+  const aDiff = numVal(r.a_diff);
+  const diffTag = aDiff !== null
+  ? `<span class="font-bold ${aDiff >= 0 ? 'text-emerald-600' : 'text-red-600'}">${aDiff > 0 ? '+' : ''}${aDiff.toFixed(0)} 分</span>`
+  : '<span class="text-slate-300">—</span>';
+
+  const minSc = numVal(r.min_indicator_score);
+  const maxSc = numVal(r.max_indicator_score);
+  const scoreRange = (minSc !== null && maxSc !== null)
+  ? (minSc === maxSc ? `${minSc.toFixed(0)}` : `${minSc.toFixed(0)} ~ ${maxSc.toFixed(0)}`)
+  : '—';
+
+  tr.innerHTML = `
+   <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">${r.school_name}</td>
+   <td class="px-4 py-3 text-center">${attrTag}</td>
+   <td class="px-4 py-3 text-center text-slate-600">${r.total_quota} 人</td>
+   <td class="px-4 py-3 text-center text-slate-600">${r.junior_count} 所</td>
+   <td class="px-4 py-3 text-center font-bold text-inkblue">${scoreRange}</td>
+   <td class="px-4 py-3 text-center text-slate-600">${numVal(r.a_score) !== null ? numVal(r.a_score).toFixed(0) : '—'}</td>
+   <td class="px-4 py-3 text-center">${diffTag}</td>
+  `;
+  tbody.appendChild(tr);
+ });
+}
+
+// 安全取数值
+function numVal(v) {
+ if (v === null || v === undefined || v === '/') return null;
+ const n = Number(v);
+ return isNaN(n) ? null : n;
+}
+
+function onDetailFilter() {
+ const search = (document.getElementById('juniorSearch')?.value || '').trim();
+ detailFiltered = search
+  ? detailData.filter(r => r.junior_school && r.junior_school.includes(search))
+  : detailData;
+ renderDetailTable();
+}
+
+function renderDetailTable() {
+ const sorted = sortData(detailFiltered, 'detail');
+ const tbody = document.getElementById('detailBody');
+ tbody.innerHTML = '';
+ sorted.forEach(r => {
+  const tr = document.createElement('tr');
+  tr.className = 'hover:bg-slate-50 transition-colors';
+
+  const indScore = numVal(r.indicator_score) !== null
+  ? `<span class="font-bold text-inkblue">${numVal(r.indicator_score).toFixed(0)}</span>`
+  : '<span class="text-slate-300">—</span>';
+
+  const aScore = numVal(r.a_score) !== null
+  ? `${numVal(r.a_score).toFixed(0)}`
+  : '<span class="text-slate-300">—</span>';
+
+  let diffTag = '<span class="text-slate-300">—</span>';
+  const d = numVal(r.a_diff);
+  if (d !== null) {
+  const cls = d >= 0 ? 'text-emerald-600' : 'text-red-600';
+  const icon = d > 0 ? '+' : '';
+  diffTag = `<span class="font-bold ${cls}">${icon}${d.toFixed(0)} 分</span>`;
+  }
+
+  tr.innerHTML = `
+   <td class="px-4 py-3 font-medium text-slate-800 whitespace-nowrap">${r.school_name}</td>
+   <td class="px-4 py-3 text-slate-600">${r.junior_school}</td>
+   <td class="px-4 py-3 text-center text-slate-600">${r.quota} 人</td>
+   <td class="px-4 py-3 text-center">${indScore}</td>
+   <td class="px-4 py-3 text-center text-slate-600">${aScore}</td>
+   <td class="px-4 py-3 text-center">${diffTag}</td>
+  `;
+  tbody.appendChild(tr);
+ });
+ document.getElementById('detailInfo').textContent = `共 ${detailFiltered.length} 条`;
+}
+
+function showEmpty(msg) {
+ document.getElementById('emptyState').classList.remove('hidden');
+ document.getElementById('emptyState').querySelector('p').textContent = msg;
+ document.getElementById('summaryArea').classList.add('hidden');
+ document.getElementById('detailArea').classList.add('hidden');
+}
+
+function hideEmpty() {
+ document.getElementById('emptyState').classList.add('hidden');
+}
+
+// 初始化
+loadSchoolOptions();
+document.getElementById('yearSelect').addEventListener('change', () => { loadSchoolOptions(); });
+</script>
+{% endblock %}

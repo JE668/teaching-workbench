@@ -28,7 +28,7 @@ import {
   overallGradeLabel,
 } from '../types/index';
 import { Card, CardHeader } from '../components/ui/Card';
-import Button from '../components/ui/Button';
+import { Button } from '../components/ui/Button';
 import { Input, Select, Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { VoiceButton } from '../components/ui/VoiceButton';

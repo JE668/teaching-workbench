@@ -1,0 +1,308 @@
+{% extends "base.html" %}
+
+{% block title %}招生计划明细 - 中考模拟系统{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl mx-auto py-12">
+ <div class="text-center mb-12">
+ <h1 class="text-3xl font-bold text-slate-900 mb-4">招生计划明细</h1>
+ <p class="text-slate-600">查看各高中各计划类型的招生人数详情</p>
+ </div>
+
+ <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
+ <div class="flex flex-col sm:flex-row gap-4 items-end">
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">查询年份</label>
+ <select id="yearSelect" class="px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+ <option value="2026" selected>2026年</option>
+ <option value="2025">2025年</option>
+ <option value="2024">2024年</option>
+ <option value="2023">2023年</option>
+ </select>
+ </div>
+ <div class="flex-1">
+ <label class="block text-sm font-semibold text-slate-700 mb-2">筛选学校</label>
+ <select id="schoolFilter" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+ <option value="">全部学校（矩阵视图）</option>
+ </select>
+ </div>
+ <button onclick="loadData()" class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 whitespace-nowrap">
+ 查询
+ </button>
+ </div>
+ </div>
+
+ <!-- 空状态 -->
+ <div id="emptyState" class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center">
+ <div class="text-slate-300 mb-4">
+ <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+ <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+ </svg>
+ </div>
+ <p class="text-slate-500">请选择年份并加载数据</p>
+ </div>
+
+ <!-- 矩阵视图（全部学校） -->
+ <div id="matrixArea" class="hidden">
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-canvas">
+ <h2 class="text-lg font-bold text-inkblue" id="matrixTitle">招生计划矩阵</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[70vh] overflow-y-auto">
+ <table class="w-full text-sm">
+ <thead class="bg-slate-100 sticky top-0 z-10" id="matrixHead"></thead>
+ <tbody id="matrixBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+
+ <!-- 详细列表视图（筛选单校） -->
+ <div id="detailArea" class="hidden">
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-canvas">
+ <h2 class="text-lg font-bold text-inkblue" id="detailTitle">招生计划明细</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[70vh] overflow-y-auto">
+ <table class="w-full text-sm">
+ <thead class="bg-slate-100 sticky top-0 z-10">
+ <tr class="text-slate-600 font-semibold">
+ <th class="px-4 py-3 text-left sortable" data-sort="high_school" onclick="toggleSort('detail','high_school')">高中学校 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="school_attr" onclick="toggleSort('detail','school_attr')">学校属性 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="batch" onclick="toggleSort('detail','batch')">批次 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="plan_type" onclick="toggleSort('detail','plan_type')">计划类型 <span class="sort-icon"></span></th>
+ <th class="px-4 py-3 text-center sortable" data-sort="plan_count" onclick="toggleSort('detail','plan_count')">招生人数 <span class="sort-icon"></span></th>
+ </tr>
+ </thead>
+ <tbody id="detailBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+</div>
+
+<script>
+let allData = [];
+
+// ── 排序状态 ──
+const sortState = {
+ detail: { field: null, dir: 'asc' },
+};
+
+function getSortVal(v, field) {
+ if (field === 'high_school' || field === 'school_attr' || field === 'batch' || field === 'plan_type') {
+  return v || '';
+ }
+ if (field === 'plan_count') {
+  const n = parseInt(v);
+  return isNaN(n) ? -999999 : n;
+ }
+ return v || '';
+}
+
+function toggleSort(view, field) {
+ const st = sortState[view];
+ if (st.field === field) {
+  st.dir = st.dir === 'asc' ? 'desc' : 'asc';
+ } else {
+  st.field = field;
+  st.dir = 'asc';
+ }
+ const area = document.getElementById('detailArea');
+ area.querySelectorAll('.sort-icon').forEach(el => el.textContent = '');
+ const icon = area.querySelector(`th[data-sort="${field}"] .sort-icon`);
+ if (icon) icon.textContent = st.dir === 'asc' ? ' ▲' : ' ▼';
+ renderDetailView(document.getElementById('schoolFilter').value);
+}
+
+function sortArray(arr, view) {
+ const st = sortState[view];
+ if (!st.field) return arr;
+ const sorted = [...arr];
+ sorted.sort((a, b) => {
+  const va = getSortVal(a[st.field], st.field);
+  const vb = getSortVal(b[st.field], st.field);
+  if (typeof va === 'string' && typeof vb === 'string') {
+   return st.dir === 'asc' ? va.localeCompare(vb, 'zh') : vb.localeCompare(va, 'zh');
+  }
+  return st.dir === 'asc' ? (va - vb) : (vb - va);
+ });
+ return sorted;
+}
+
+// 页面加载时自动查询
+window.addEventListener('DOMContentLoaded', loadData);
+
+async function loadData() {
+ const year = document.getElementById('yearSelect').value;
+ const schoolFilter = document.getElementById('schoolFilter').value;
+
+ try {
+ const resp = await fetch(`/api/detailed_enrollment?year=${year}`);
+ const data = await resp.json();
+ allData = data;
+
+ if (!data || data.length === 0) {
+ document.getElementById('emptyState').classList.remove('hidden');
+ document.getElementById('matrixArea').classList.add('hidden');
+ document.getElementById('detailArea').classList.add('hidden');
+ document.getElementById('emptyState').querySelector('p').textContent = '未找到相关数据';
+ return;
+ }
+
+ // 填充学校下拉列表
+ const schools = [...new Set(data.map(r => r.high_school))].sort();
+ const select = document.getElementById('schoolFilter');
+ const currentVal = select.value;
+ select.innerHTML = '<option value="">全部学校（矩阵视图）</option>';
+ schools.forEach(name => {
+ const opt = document.createElement('option');
+ opt.value = name;
+ opt.textContent = name;
+ select.appendChild(opt);
+ });
+ if (schools.includes(currentVal)) select.value = currentVal;
+
+ document.getElementById('emptyState').classList.add('hidden');
+
+ if (schoolFilter) {
+ renderDetailView(schoolFilter);
+ } else {
+ renderMatrixView(data);
+ }
+
+ } catch (err) {
+ alert('数据加载失败');
+ }
+}
+
+function renderMatrixView(data) {
+ document.getElementById('matrixArea').classList.remove('hidden');
+ document.getElementById('detailArea').classList.add('hidden');
+ document.getElementById('matrixTitle').textContent = `${document.getElementById('yearSelect').value}年 招生计划矩阵`;
+
+ // 收集所有计划类型
+ const planTypes = [...new Set(data.map(r => r.plan_type))].sort();
+
+ // 按学校分组
+ const schoolMap = {};
+ data.forEach(r => {
+ if (!schoolMap[r.high_school]) {
+ schoolMap[r.high_school] = { attr: r.school_attr };
+ }
+ schoolMap[r.high_school][r.plan_type] = (schoolMap[r.high_school][r.plan_type] || 0) + (r.plan_count || 0);
+ });
+
+ // 渲染表头
+ const thead = document.getElementById('matrixHead');
+ thead.innerHTML = '';
+ const headerTr = document.createElement('tr');
+ headerTr.className = 'text-slate-600 font-semibold';
+ const thSchool = document.createElement('th');
+ thSchool.className = 'px-4 py-3 text-left whitespace-nowrap';
+ thSchool.textContent = '高中学校';
+ headerTr.appendChild(thSchool);
+ const thAttr = document.createElement('th');
+ thAttr.className = 'px-4 py-3 text-center';
+ thAttr.textContent = '属性';
+ headerTr.appendChild(thAttr);
+ planTypes.forEach(pt => {
+ const th = document.createElement('th');
+ th.className = 'px-4 py-3 text-center whitespace-nowrap';
+ th.textContent = pt;
+ headerTr.appendChild(th);
+ });
+ // 合计列
+ const thTotal = document.createElement('th');
+ thTotal.className = 'px-4 py-3 text-center font-bold text-inkblue whitespace-nowrap';
+ thTotal.textContent = '合计';
+ headerTr.appendChild(thTotal);
+ thead.appendChild(headerTr);
+
+ // 渲染数据行
+ const tbody = document.getElementById('matrixBody');
+ tbody.innerHTML = '';
+ const schoolNames = Object.keys(schoolMap).sort();
+ schoolNames.forEach(name => {
+ const tr = document.createElement('tr');
+ tr.className = 'hover:bg-slate-50 transition-colors cursor-pointer';
+ tr.onclick = () => {
+ document.getElementById('schoolFilter').value = name;
+ renderDetailView(name);
+ };
+
+ const tdName = document.createElement('td');
+ tdName.className = 'px-4 py-3 font-medium text-slate-800 whitespace-nowrap';
+ tdName.textContent = name;
+ tr.appendChild(tdName);
+
+ const tdAttr = document.createElement('td');
+ tdAttr.className = 'px-4 py-3 text-center';
+ const attr = schoolMap[name].attr;
+ tdAttr.innerHTML = attr === '公办'
+ ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700">公办</span>'
+ : '<span class="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700">民办</span>';
+ tr.appendChild(tdAttr);
+
+ let total = 0;
+ planTypes.forEach(pt => {
+ const td = document.createElement('td');
+ td.className = 'px-4 py-3 text-center text-slate-600';
+ const val = schoolMap[name][pt];
+ if (val !== undefined && val !== null) {
+ td.textContent = val;
+ total += (val || 0);
+ } else {
+ td.textContent = '—';
+ td.className += ' text-slate-300';
+ }
+ tr.appendChild(td);
+ });
+
+ const tdTotal = document.createElement('td');
+ tdTotal.className = 'px-4 py-3 text-center font-bold text-inkblue';
+ tdTotal.textContent = total || '—';
+ tr.appendChild(tdTotal);
+
+ tbody.appendChild(tr);
+ });
+}
+
+function renderDetailView(schoolName) {
+ sortState.detail.field = null; // reset sort
+ sortState.detail.dir = 'asc';
+ document.getElementById('matrixArea').classList.add('hidden');
+ document.getElementById('detailArea').classList.remove('hidden');
+ document.getElementById('detailTitle').textContent = `${schoolName} — 招生计划明细`;
+
+ const filtered = allData.filter(r => r.high_school === schoolName);
+ const sorted = sortArray(filtered, 'detail');
+ const tbody = document.getElementById('detailBody');
+ tbody.innerHTML = '';
+
+ sorted.forEach(r => {
+ const tr = document.createElement('tr');
+ tr.className = 'hover:bg-slate-50 transition-colors';
+ const attrTag = r.school_attr === '公办'
+ ? '<span class="px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-700">公办</span>'
+ : '<span class="px-2 py-0.5 rounded text-xs font-medium bg-orange-100 text-orange-700">民办</span>';
+ tr.innerHTML = `
+ <td class="px-4 py-3 font-medium text-slate-800">${r.high_school}</td>
+ <td class="px-4 py-3 text-center">${attrTag}</td>
+ <td class="px-4 py-3 text-center text-slate-600">${r.batch || '—'}</td>
+ <td class="px-4 py-3 text-center"><span class="px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-inkblue">${r.plan_type}</span></td>
+ <td class="px-4 py-3 text-center font-bold text-inkblue">${r.plan_count || '—'}</td>
+ `;
+ tbody.appendChild(tr);
+ });
+
+ // 底部返回按钮
+ const backTr = document.createElement('tr');
+ backTr.innerHTML = `<td colspan="5" class="px-4 py-4 text-center"><button onclick="document.getElementById('schoolFilter').value=''; renderMatrixView(allData);" class="text-inkblue hover:text-indigo-800 font-medium text-sm underline">返回矩阵视图</button></td>`;
+ tbody.appendChild(backTr);
+}
+
+// 年份变化时重载
+document.getElementById('yearSelect').addEventListener('change', loadData);
+</script>
+{% endblock %}

@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+
+{% block title %}中考志愿填报模拟系统{% endblock %}
+
+{% block head %}
+<style>
+ .hero-line { stroke-dasharray: 4 4; }
+ .bar-anim { animation: growbar .9s cubic-bezier(.2,.8,.2,1) both; transform-origin: bottom; }
+ @keyframes growbar { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+ .group-card { transition: border-color .18s, transform .18s, box-shadow .18s; }
+ .group-card:hover { transform: translateY(-2px); box-shadow: 0 8px 24px -8px rgba(26,43,74,.18); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-[1400px] mx-auto">
+
+ <!-- ═══ Hero：真实分数线 ═══ -->
+ <div class="bg-paper rounded-3xl border border-slate-200 overflow-hidden mb-10">
+  <div class="grid lg:grid-cols-5">
+   <!-- 左：标题 -->
+   <div class="lg:col-span-2 p-10 flex flex-col justify-center">
+    <p class="text-sm font-medium text-cinnabar mb-3">2026 · 中山市高中阶段招生</p>
+    <h1 class="font-display text-4xl font-black text-ink leading-tight mb-4">
+     用数据<br>算清每一分
+    </h1>
+    <p class="text-slate-600 leading-relaxed mb-6">
+     录取分数线、一校多线（公费／参公／折价／自费）、指标生名额、历年走势——全部量化分析，帮你把「冲、稳、保」填得明明白白。
+    </p>
+    <div class="flex flex-wrap gap-3">
+     <a href="/simulate" class="px-6 py-3 bg-cinnabar text-white rounded-xl font-bold hover:bg-red-700 transition-colors shadow-lg shadow-red-200">
+     开始模拟匹配
+     </a>
+     <a href="/plus" class="px-6 py-3 bg-ink text-white rounded-xl font-bold hover:bg-inkblue transition-colors">
+     Plus 三策略对比
+     </a>
+    </div>
+   </div>
+   <!-- 右：2026 A类前七分数线 -->
+   <div class="lg:col-span-3 bg-gradient-to-br from-slate-50 to-canvas p-8 lg:p-10 border-l border-slate-200">
+    <div class="flex justify-between items-baseline mb-1">
+     <h2 class="font-display font-black text-ink text-lg">2026年 普通高中 A类计划分数线</h2>
+    </div>
+    <p class="text-xs text-slate-400 mb-6">公费条线 · 最低控制线 <span class="num text-cinnabar font-bold">352</span></p>
+    <div class="space-y-3">
+     {% set top7 = [
+       ('中山纪念中学', 580, 100),
+       ('中山市第一中学', 573, 98),
+       ('中山市华侨中学', 571, 97),
+       ('烟洲中学', 559, 95),
+       ('桂山中学', 558, 95),
+       ('永安中学', 556, 94),
+       ('实验中学', 555, 94)
+     ] %}
+     {% for name, score, pct in top7 %}
+     <div class="flex items-center gap-3 bar-anim" style="animation-delay: {{ loop.index0 * 60 }}ms">
+      <span class="w-28 text-sm text-slate-700 truncate">{{ name }}</span>
+      <div class="flex-1 bg-slate-200 rounded-full h-6 relative">
+       <div class="h-6 rounded-full bg-gradient-to-r from-inkblue to-ink flex items-center justify-end pr-2"
+            style="width: {{ pct }}%">
+        <span class="num text-white text-xs font-bold">{{ score }}</span>
+       </div>
+      </div>
+     </div>
+     {% endfor %}
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <!-- ═══ 功能分组 ═══ -->
+ <h2 class="font-display font-black text-ink text-xl mb-4">决策工具</h2>
+ <div class="grid md:grid-cols-3 gap-5 mb-10">
+  {% set tools = [
+    ('/simulate', '录取模拟匹配', '输入分数与考查科目等级，按公费／参公／折价／自费各条线分析冲／稳／保', '#C8382E', '#FDECEA', 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z'),
+    ('/plus', 'Plus 策略模拟', '保守／常规／乐观三套方案横向对比，按分科自动匹配策略', '#2B4C9B', '#E9EEFA', 'M13 10V3L4 14h7v7l9-11h-7z'),
+    ('/volunteer', '模拟志愿填报', '按批次填写志愿表，自动做等级与规则检查', '#1B7A4B', '#E7F4EC', 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z'),
+  ] %}
+  {% for url, title, desc, tint, tintbg, icon in tools %}
+  <a href="{{ url }}" class="group-card p-6 bg-paper rounded-2xl border border-slate-200 block">
+   <div class="w-11 h-11 rounded-xl flex items-center justify-center mb-4" style="background: {{ tintbg }}">
+   <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" style="color: {{ tint }}" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ icon }}" /></svg>
+   </div>
+   <h3 class="font-display font-black text-ink text-lg mb-2">{{ title }}</h3>
+   <p class="text-slate-500 text-sm leading-relaxed">{{ desc }}</p>
+  </a>
+  {% endfor %}
+ </div>
+
+ <h2 class="font-display font-black text-ink text-xl mb-4">数据查询</h2>
+ <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-5 mb-10">
+  {% set queries = [
+    ('/search', '分数线查询', '各校历年录取线，可勾选多校对比', 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z'),
+    ('/convert', '分数换算', '2025(体育50) 与 2026(体育80) 跨年换算', 'M8 7h12m0 0l-4-4m4 4l-4 4M16 17H4m0 0l4 4m-4-4l4-4'),
+    ('/compare', '招生计划', '各校招生计划矩阵透视与历年明细', 'M4 6h16M4 10h16M4 14h16M4 18h16'),
+    ('/analysis', '趋势分析', '2023–2026 各类计划分数线走势图表', 'M3 17l6-6 4 4 8-8m0 0v6m0-6h-6'),
+  ] %}
+  {% for url, title, desc, icon in queries %}
+  <a href="{{ url }}" class="group-card p-5 bg-paper rounded-2xl border border-slate-200 hover:border-cinnabar block">
+   <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-inkblue mb-3" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ icon }}" /></svg>
+   <h3 class="font-display font-black text-ink mb-1.5">{{ title }}</h3>
+   <p class="text-slate-500 text-xs leading-relaxed">{{ desc }}</p>
+  </a>
+  {% endfor %}
+ </div>
+
+ <h2 class="font-display font-black text-ink text-xl mb-4">指标生专题</h2>
+ <div class="grid md:grid-cols-2 gap-5">
+  <a href="/indicator_lookup" class="group-card p-6 bg-paper rounded-2xl border border-slate-200 hover:border-emerald-400 block">
+   <div class="w-11 h-11 bg-safe-50 rounded-xl flex items-center justify-center mb-4">
+   <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-safe" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+   </div>
+   <h3 class="font-display font-black text-ink text-lg mb-2">指标生分数线</h3>
+   <p class="text-slate-500 text-sm leading-relaxed">按初中学校查询目标高中的指标生录取线，与A类统招线做分差对比</p>
+  </a>
+  <a href="/quota" class="group-card p-6 bg-paper rounded-2xl border border-slate-200 hover:border-emerald-400 block">
+   <div class="w-11 h-11 bg-safe-50 rounded-xl flex items-center justify-center mb-4">
+   <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-safe" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2" /></svg>
+   </div>
+   <h3 class="font-display font-black text-ink text-lg mb-2">指标生名额分布</h3>
+   <p class="text-slate-500 text-sm leading-relaxed">各高中指标生名额、覆盖初中数与分数范围的汇总视图</p>
+  </a>
+ </div>
+</div>
+{% endblock %}

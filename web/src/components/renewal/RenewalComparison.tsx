@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDownRight, ArrowUpRight, CalendarRange, Loader2, Minus } from 'lucide-react';
 import { api } from '../../api/client';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import Badge from '../ui/Badge';
-import EmptyState from '../ui/EmptyState';
+import { Badge } from '../ui/Badge';
+import { EmptyState } from '../ui/EmptyState';
 import { count, pct, type ReportSummary } from '../../lib/renewal';
 
 type MetricValue = { current: number | null; previous: number | null; delta: number | null };
@@ -115,7 +115,7 @@ export default function RenewalComparison({ reports, currentReportId, tab }: {
         title="多期对比"
         description="仅对比同一学习中心、同一教师统计表；缺失值不参与零值计算"
         icon={<CalendarRange className="h-5 w-5" />}
-        action={current && <Badge tone="neutral">{current.statMonth || '未识别月份'}</Badge>}
+        action={current && <Badge variant="default">{current.statMonth || '未识别月份'}</Badge>}
       />
       <CardBody className="space-y-5">
         <div className="max-w-xl">

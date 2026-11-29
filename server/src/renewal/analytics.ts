@@ -902,10 +902,156 @@ export function getGroupGradeMatrix(reportId: number): GroupGradeMatrix {
 }
 
 /**
+ * 加载指定 tab 的网格学生（含学管、年级、科组）用于概览统计
+ * 与 loadMentorStudents 类似，但按 tab 筛选 grid_students
+ */
+function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
+  // Get grid students for the specified tab
+  const gridRows = renewalDb.prepare(`
+    SELECT gs.teacher_name, gs.student_name, gs.status, gs.student_id, gs.source_row,
+           gs.teacher_stat_id, gs.slot_index
+    FROM grid_students gs
+    WHERE gs.report_id = ? AND gs.tab = ?
+    ORDER BY gs.slot_index, gs.id
+  `).all(reportId, tab) as any[];
+
+  // Get all funnel students for this report
+  const funnelRows = renewalDb.prepare(`
+    SELECT student_id, student_name, manager_name, grade, source_row
+    FROM student_funnel
+    WHERE report_id = ?
+  `).all(reportId) as any[];
+
+  // Get teacher_stats for subject_group (across all tabs for this report)
+  const teacherStats = new Map<number, { subject_group: string }>();
+  for (const ts of renewalDb.prepare('SELECT id, subject_group FROM teacher_stats WHERE report_id = ?').all(reportId) as any[]) {
+    teacherStats.set(ts.id, { subject_group: ts.subject_group });
+  }
+
+  // Build lookup maps for funnel students - deduplicate by (student_id, manager_name, grade)
+  const funnelByStudentId = new Map<string, any[]>();
+  const funnelByName = new Map<string, any[]>();
+  const funnelNamesWithStudentId = new Set<string>();
+
+  // Track unique combinations to deduplicate
+  const seenFunnelKeys = new Set<string>();
+  for (const f of funnelRows) {
+    const key = `${f.student_id || ''}|${f.manager_name}|${f.grade}`;
+    if (seenFunnelKeys.has(key)) continue;
+    seenFunnelKeys.add(key);
+
+    if (f.student_id) {
+      const arr = funnelByStudentId.get(f.student_id) || [];
+      arr.push(f);
+      funnelByStudentId.set(f.student_id, arr);
+      funnelNamesWithStudentId.add(f.student_name);
+    }
+    const nameArr = funnelByName.get(f.student_name) || [];
+    nameArr.push(f);
+    funnelByName.set(f.student_name, nameArr);
+  }
+
+  // Count grid students by (name, source_row) for ambiguity detection
+  const gridNameSourceCount = new Map<string, number>();
+  for (const gs of gridRows) {
+    const key = `${gs.student_name}|${gs.source_row}`;
+    gridNameSourceCount.set(key, (gridNameSourceCount.get(key) || 0) + 1);
+  }
+
+  // Also count by name only for fallback matching
+  const gridNameCount = new Map<string, number>();
+  for (const gs of gridRows) {
+    gridNameCount.set(gs.student_name, (gridNameCount.get(gs.student_name) || 0) + 1);
+  }
+
+  // Match grid students to funnel students (same logic as loadMentorStudents)
+  return gridRows.map(gs => {
+    let managerName = '未分配学管';
+    let grade: string | null = null;
+    let funnelSourceRow: number | null = null;
+    let ambiguous = false;
+    let matchedStudentId: string | null = gs.student_id;
+
+    // Try exact student_id match first
+    if (gs.student_id) {
+      const matches = funnelByStudentId.get(gs.student_id);
+      if (matches && matches.length > 0) {
+        if (matches.length > 1) {
+          ambiguous = true;
+          managerName = '未分配学管';
+        } else {
+          const match = matches[0];
+          if (match.student_name !== gs.student_name) {
+            ambiguous = true;
+            managerName = '未分配学管';
+          } else {
+            managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
+            grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
+            funnelSourceRow = match.source_row;
+          }
+        }
+      } else {
+        const nameMatches = funnelByName.get(gs.student_name);
+        const funnelHasStudentIdForName = funnelNamesWithStudentId.has(gs.student_name);
+
+        if (nameMatches && nameMatches.length > 0 && !funnelHasStudentIdForName) {
+          if (nameMatches.length > 1 || (gridNameCount.get(gs.student_name) || 0) > 1) {
+            ambiguous = true;
+            managerName = '未分配学管';
+          } else {
+            const match = nameMatches[0];
+            managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
+            grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
+            funnelSourceRow = match.source_row;
+            matchedStudentId = match.student_id ?? gs.student_id;
+          }
+        } else {
+          ambiguous = true;
+          managerName = '未分配学管';
+        }
+      }
+    }
+
+    // Fallback: match by student_name ONLY if grid has NO student_id
+    if (managerName === '未分配学管' && !ambiguous && !gs.student_id) {
+      const nameMatches = funnelByName.get(gs.student_name);
+      if (nameMatches && nameMatches.length > 0) {
+        if (nameMatches.length > 1 || (gridNameSourceCount.get(`${gs.student_name}|${gs.source_row}`) || 0) > 1) {
+          ambiguous = true;
+          managerName = '未分配学管';
+        } else {
+          const match = nameMatches[0];
+          managerName = match.manager_name && match.manager_name.trim() ? match.manager_name : '未分配学管';
+          grade = match.grade && match.grade.trim() ? match.grade : '未分配年级';
+          funnelSourceRow = match.source_row;
+          matchedStudentId = match.student_id;
+        }
+      }
+    }
+
+    const subjectGroup = gs.teacher_stat_id ? teacherStats.get(gs.teacher_stat_id)?.subject_group : null;
+
+    return {
+      teacherName: gs.teacher_name ?? '未分配教师',
+      managerName,
+      subjectGroup: subjectGroup ?? '未知科组',
+      grade,
+      status: gs.status,
+      studentId: matchedStudentId,
+      studentName: gs.student_name,
+      sourceRow: gs.source_row,
+      slotIndex: gs.slot_index,
+      ambiguous,
+    };
+  });
+}
+
+/**
  * 构建单期快照（复用 getRateOverview 逻辑，返回结构化对象供多期对比使用）
+ * 使用指定 tab 的网格学生，确保与科组对比口径一致
  */
 function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSnapshot {
-  const students = loadMentorStudents(reportId);
+  const students = loadTabStudents(reportId, tab);
   const rawStatuses = students.map(s => s.status);
   const counts = countByStatus(rawStatuses);
   const total = students.length;

@@ -1,60 +1,89 @@
-import React from 'react';
+'use client';
+
+import * as React from 'react';
 import { cn } from '../../lib/utils';
 
-interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
-  hover?: boolean;
-}
-
-export function Card({ className, hover, children, ...props }: CardProps) {
-  return (
+const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
     <div
+      ref={ref}
       className={cn(
-        'rounded-2xl border border-slate-200/70 bg-white shadow-card',
-        hover && 'card-hover cursor-pointer',
+        'rounded-2xl border border-neutral-200 bg-white shadow-card transition-all duration-300',
         className
       )}
       {...props}
-    >
-      {children}
-    </div>
-  );
-}
+    />
+  )
+);
+Card.displayName = 'Card';
 
-export function CardHeader({
-  title,
-  description,
-  icon,
-  action,
-  className,
-}: {
-  title: React.ReactNode;
+interface CardHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'title'> {
+  title?: React.ReactNode;
   description?: React.ReactNode;
   icon?: React.ReactNode;
   action?: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <div className={cn('flex items-start justify-between gap-4 border-b border-slate-100 p-5', className)}>
-      <div className="flex items-center gap-3 min-w-0">
-        {icon && (
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-            {icon}
-          </div>
-        )}
-        <div className="min-w-0">
-          <h2 className="truncate font-semibold text-slate-800">{title}</h2>
-          {description && <p className="mt-0.5 truncate text-xs text-slate-400">{description}</p>}
-        </div>
-      </div>
-      {action}
-    </div>
-  );
 }
 
-export function CardBody({ className, children, ...props }: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={cn('p-5', className)} {...props}>
-      {children}
+const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
+  ({ className, title, description, icon, action, ...props }, ref) => (
+    <div
+      ref={ref}
+      className={cn('flex flex-col space-y-1.5 p-6', className)}
+      {...props}
+    >
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex items-start gap-3">
+          {icon && <div className="flex-shrink-0">{icon}</div>}
+          <div>
+            {title && <h2 className="text-lg font-semibold text-slate-900">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+          </div>
+        </div>
+        {action && <div className="flex-shrink-0">{action}</div>}
+      </div>
     </div>
-  );
-}
+  )
+);
+CardHeader.displayName = 'CardHeader';
+
+const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLHeadingElement>>(
+  ({ className, ...props }, ref) => (
+    <h3
+      ref={ref}
+      className={cn('text-lg font-semibold leading-none tracking-tight text-slate-900', className)}
+      {...props}
+    />
+  )
+);
+CardTitle.displayName = 'CardTitle';
+
+const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HTMLParagraphElement>>(
+  ({ className, ...props }, ref) => (
+    <p
+      ref={ref}
+      className={cn('text-sm text-slate-500', className)}
+      {...props}
+    />
+  )
+);
+CardDescription.displayName = 'CardDescription';
+
+const CardBody = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
+    <div ref={ref} className={cn('p-6 pt-0', className)} {...props} />
+  )
+);
+CardBody.displayName = 'CardBody';
+
+const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => (
+    <div
+      ref={ref}
+      className={cn('flex items-center px-6 py-4 border-t border-neutral-100 bg-neutral-50 rounded-b-2xl', className)}
+      {...props}
+    />
+  )
+);
+CardFooter.displayName = 'CardFooter';
+
+export { Card, CardHeader, CardBody, CardFooter, CardTitle, CardDescription };

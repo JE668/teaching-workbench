@@ -250,9 +250,10 @@ async function runRenewalImport(
     workbook, parsedTeachers, parsedPerf, parsedFunnel,
   );
   const hasErrors = issues.some((issue) => issue.severity === 'error');
-  // formula_cache_missing 是预期行为（原表空值按空值导入），不应阻塞 committed 状态
+  // formula_cache_missing 和 formula_error（如汇总行的 #DIV/0!）是预期行为，不应阻塞 committed 状态
+  const nonBlockingWarningTypes = new Set(['formula_cache_missing', 'formula_error']);
   const hasBlockingWarnings = issues.some(
-    (issue) => issue.severity === 'warning' && issue.errorType !== 'formula_cache_missing',
+    (issue) => issue.severity === 'warning' && !nonBlockingWarningTypes.has(issue.errorType),
   );
   const status = hasErrors
     ? 'rejected'

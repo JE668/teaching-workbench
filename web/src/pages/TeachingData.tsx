@@ -4,7 +4,7 @@ import { api } from '../api/client';
 import ConnectionPanel from '../components/teachingData/ConnectionPanel';
 import ExtractionForm from '../components/teachingData/ExtractionForm';
 import ExtractionResult from '../components/teachingData/ExtractionResult';
-import Button from '../components/ui/Button';
+import { Button } from '../components/ui/Button';
 import { Card, CardBody } from '../components/ui/Card';
 import { useToast } from '../components/ui/Toast';
 import type { TeachingDataConfig, TeachingDataFilters, TeachingDataResult } from '../lib/teachingData';

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload, Filter, BarChart3 } from 'lucide-react';
 import { api } from '../api/client';
-import Button from '../components/ui/Button';
-import EmptyState from '../components/ui/EmptyState';
+import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
 import TeacherViewEnhanced from '../components/renewal/TeacherViewEnhanced';
 import GroupViewEnhanced from '../components/renewal/GroupViewEnhanced';
@@ -20,6 +20,7 @@ import TrendChart from '../components/renewal/TrendChart';
 import MultiPeriodComparison from '../components/renewal/MultiPeriodComparison';
 import { downloadCsv } from '../lib/exportCsv';
 import { cn } from '../lib/utils';
+import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import {
   buildRenewalOverview,
   gridLegend,
@@ -99,6 +100,7 @@ export default function RenewalDashboard() {
   const [view, setView] = useState<View>('teacher');
   const [tab, setTab] = useState('stage');
   const [showComparison, setShowComparison] = useState(false);
+  const [dismissedWarning, setDismissedWarning] = useState(false);
 
   const [teacherRows, setTeacherRows] = useState<TeacherStatRow[]>([]);
   const [groupRows, setGroupRows] = useState<GroupSummaryRow[]>([]);
@@ -402,6 +404,7 @@ export default function RenewalDashboard() {
 
   const selectReport = (id: number) => {
     resetReportData();
+    setDismissedWarning(false);
     reportIdRef.current = id;
     setReportId(id);
     replaceReportParam(id);
@@ -585,11 +588,18 @@ export default function RenewalDashboard() {
         </div>
       </div>
 
-      {currentReport?.status === 'committed_with_warnings' && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
-          本批次已提交，但包含警告；看板展示已提交数据。
+      {currentReport?.status === 'committed_with_warnings' && !dismissedWarning && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-center justify-between" role="status">
+          <span>本批次已提交，但包含警告；看板展示已提交数据。</span>
+          <Button variant="ghost" size="sm" onClick={() => setDismissedWarning(true)} className="px-2 py-1">
+            不再提示
+          </Button>
         </div>
       )}
+
+      {/* AI 成本预算告警 */}
+      <AIBudgetAlert />
+
       {reportsError && (
         <SectionFailure label="报表列表" message={reportsError} onRetry={() => void loadReports()} />
       )}

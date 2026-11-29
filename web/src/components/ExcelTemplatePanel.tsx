@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Eye, FileSpreadsheet, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { Card, CardBody, CardHeader } from './ui/Card';
-import Button from './ui/Button';
-import Badge from './ui/Badge';
+import { Button } from './ui/Button';
+import { Badge } from './ui/Badge';
 import { Input } from './ui/Field';
-import { ListSkeleton } from './ui/Skeleton';
+import { Skeleton, SkeletonText } from './ui/Skeleton';
 import { useToast } from './ui/Toast';
 import { api } from '../api/client';
 import { saveBlob } from '../lib/utils';
@@ -367,7 +367,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
     return (
       <Card>
         <CardHeader title="Excel 模板" icon={<FileSpreadsheet className="h-3.5 w-3.5" />} />
-        <CardBody><ListSkeleton rows={3} /></CardBody>
+        <CardBody><SkeletonText lines={3} /></CardBody>
       </Card>
     );
   }
@@ -424,7 +424,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
               >
                 选择 xlsx 文件
               </Button>
-              {fileName ? <Badge tone="success">{fileName}</Badge> : null}
+              {fileName ? <Badge variant="success">{fileName}</Badge> : null}
               {inspecting ? <span className="text-xs text-slate-500">正在读取工作表…</span> : null}
             </div>
 
@@ -446,7 +446,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                       {inspection.sheetNames.map((item) => <option key={item} value={item}>{item}</option>)}
                     </select>
                   </label>
-                  <Badge tone={inspection.truncated ? 'warning' : 'neutral'}>
+                  <Badge variant={inspection.truncated ? 'warning' : 'default'}>
                     {inspection.truncated ? '已截断' : '未截断'}
                   </Badge>
                   <span className="text-xs text-slate-500">
@@ -582,7 +582,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
               (templates ?? []).map((tpl) => (
                 <div key={tpl.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 p-3">
                   <span className="text-sm font-medium text-slate-900">{tpl.name}</span>
-                  <Badge tone="neutral">{tpl.sheetName}</Badge>
+                  <Badge variant="default">{tpl.sheetName}</Badge>
                   <span className="text-xs text-slate-400">{Object.keys(tpl.fieldMappings ?? {}).length} 个映射</span>
                   <span className="ml-auto flex flex-wrap items-center gap-1.5">
                     <Button

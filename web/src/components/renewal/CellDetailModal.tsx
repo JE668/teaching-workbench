@@ -6,8 +6,8 @@ import {
   MinusCircle, HelpCircle, User, GraduationCap, Briefcase, Calendar
 } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
-import Badge from '../ui/Badge';
-import Button from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
 import { GRID_STATUS_META, type GridStatus, type MatrixCellData } from '../../lib/renewal';
 
@@ -225,11 +225,11 @@ export default function CellDetailModal({
         <div className="border-b border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
           <div className="flex items-center gap-3">
             <h3 id="cell-detail-title" className="text-lg font-semibold text-slate-800">{title}</h3>
-            <Badge tone="brand" className="text-xs">${data?.total ?? cell.studentCount} 人</Badge>
+            <Badge variant="brand" className="text-xs">${data?.total ?? cell.studentCount} 人</Badge>
             {data && (
               <>
-                <Badge tone="success" className="text-xs">预存 ${data.summary.prepaidCount} (${data.summary.prepaidRate?.toFixed(1) ?? '—'}%)</Badge>
-                <Badge tone="brand" className="text-xs">续费 ${data.summary.renewedCount} (${data.summary.renewRate?.toFixed(1) ?? '—'}%)</Badge>
+                <Badge variant="success" className="text-xs">预存 ${data.summary.prepaidCount} (${data.summary.prepaidRate?.toFixed(1) ?? '—'}%)</Badge>
+                <Badge variant="brand" className="text-xs">续费 ${data.summary.renewedCount} (${data.summary.renewRate?.toFixed(1) ?? '—'}%)</Badge>
               </>
             )}
           </div>
@@ -331,7 +331,7 @@ export default function CellDetailModal({
                   item.count > 0 && (
                     <Badge
                       key={item.key}
-                      tone={item.key === 'renewed' ? 'success' : item.key === 'prepaid' ? 'violet' : item.key === 'stopped' ? 'warning' : item.key === 'closed' ? 'danger' : item.key === 'grade3' ? 'info' : 'neutral'}
+                      variant={item.key === 'renewed' ? 'success' : item.key === 'prepaid' ? 'brand' : item.key === 'stopped' ? 'warning' : item.key === 'closed' ? 'destructive' : item.key === 'grade3' ? 'info' : 'default'}
                       className="gap-1"
                     >
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: GRID_STATUS_META[item.key as GridStatus]?.hex }} />
@@ -426,7 +426,7 @@ export default function CellDetailModal({
                             </td>
                             <td className="px-3 py-2">
                               <Badge
-                                tone={status === 'renewed' ? 'success' : status === 'prepaid' ? 'violet' : status === 'stopped' ? 'warning' : status === 'closed' ? 'danger' : status === 'grade3' ? 'info' : 'neutral'}
+                                variant={status === 'renewed' ? 'success' : status === 'prepaid' ? 'brand' : status === 'stopped' ? 'warning' : status === 'closed' ? 'destructive' : 'default'}
                                 className="gap-1"
                               >
                                 <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.hex }} />
@@ -479,7 +479,7 @@ export default function CellDetailModal({
                             </td>
                             <td className="px-3 py-2 text-slate-600">
                               {row.type ? (
-                                <Badge tone="neutral" className="text-xs">{row.type}</Badge>
+                                <Badge variant="default" className="text-xs">{row.type}</Badge>
                               ) : (
                                 <span className="text-slate-400">—</span>
                               )}
@@ -544,7 +544,7 @@ export default function CellDetailModal({
                           </div>
                           <div className="mt-3 space-y-2 text-sm">
                             <Badge
-                              tone={status === 'renewed' ? 'success' : status === 'prepaid' ? 'violet' : status === 'stopped' ? 'warning' : status === 'closed' ? 'danger' : status === 'grade3' ? 'info' : 'neutral'}
+                              variant={status === 'renewed' ? 'success' : status === 'prepaid' ? 'brand' : status === 'stopped' ? 'warning' : status === 'closed' ? 'destructive' : 'default'}
                               className="gap-1"
                             >
                               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.hex }} />
@@ -592,7 +592,7 @@ export default function CellDetailModal({
                               <span className="text-xs text-slate-500">系数: {row.coef.toFixed(2)}</span>
                             )}
                             {row.type && (
-                              <Badge tone="neutral" className="text-xs">{row.type}</Badge>
+                              <Badge variant="default" className="text-xs">{row.type}</Badge>
                             )}
                             {row.managerName && (
                               <span className="flex items-center gap-1 text-xs text-slate-500">

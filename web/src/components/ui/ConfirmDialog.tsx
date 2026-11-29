@@ -1,6 +1,6 @@
 import { AlertTriangle } from 'lucide-react';
 import Modal from './Modal';
-import Button from './Button';
+import { Button } from './Button';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -35,7 +35,7 @@ export default function ConfirmDialog({
           <Button variant="outline" onClick={onCancel} disabled={loading}>
             {cancelText}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} loading={loading}>
+          <Button variant={danger ? 'destructive' : 'default'} onClick={onConfirm} loading={loading}>
             {confirmText}
           </Button>
         </>

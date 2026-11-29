@@ -1,11 +1,11 @@
 import { ClipboardPen, Download, Search, UserX } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Card, CardBody, CardHeader } from "../../components/ui/Card";
-import Badge from "../../components/ui/Badge";
+import { Badge } from "../../components/ui/Badge";
 import { count, type RiskStudentRow } from "../../lib/renewal";
 import { downloadCsv } from "../../lib/exportCsv";
 import { api } from "../../api/client";
-import Button from "../ui/Button";
+import { Button } from "../ui/Button";
 import { Select } from "../ui/Field";
 import RiskFollowUpModal, {
   type FollowUpStatus,
@@ -26,13 +26,13 @@ const FOLLOW_UP_LABEL: Record<FollowUpStatus, string> = {
 };
 const FOLLOW_UP_TONE: Record<
   FollowUpStatus,
-  "warning" | "info" | "violet" | "success" | "neutral"
+  "warning" | "info" | "brand" | "success" | "default"
 > = {
   pending: "warning",
   contacted: "info",
-  committed: "violet",
+  committed: "brand",
   renewed: "success",
-  closed: "neutral",
+  closed: "default",
 };
 const STATUS_OPTIONS = [
   { value: "all", label: "全部状态" },
@@ -253,7 +253,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
           title="待关注学生"
           description="接口口径：本月未续费且上月无课消（class_last1 = 0）；跟进记录独立于 Excel 原始状态"
           icon={<UserX className="h-5 w-5" />}
-          action={<Badge tone="warning">{count(rows.length)} 人</Badge>}
+          action={<Badge variant="warning">{count(rows.length)} 人</Badge>}
         />
         <CardBody className="space-y-4 p-4">
           {followUpError && (
@@ -455,7 +455,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                               )
                             ) : record ? (
                               <Badge
-                                tone={FOLLOW_UP_TONE[record.followUpStatus]}
+                                variant={FOLLOW_UP_TONE[record.followUpStatus]}
                               >
                                 {FOLLOW_UP_LABEL[record.followUpStatus]}
                               </Badge>
@@ -471,12 +471,12 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                               <div className="whitespace-nowrap">
                                 <div>{record.nextFollowUpDate}</div>
                                 {distance !== null && distance < 0 && (
-                                  <Badge tone="danger" className="mt-1">
+                                  <Badge variant="destructive" className="mt-1">
                                     逾期 {-distance} 天
                                   </Badge>
                                 )}
                                 {distance === 0 && (
-                                  <Badge tone="warning" className="mt-1">
+                                  <Badge variant="warning" className="mt-1">
                                     今天到期
                                   </Badge>
                                 )}

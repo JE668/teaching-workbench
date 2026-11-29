@@ -1,4 +1,6 @@
-import React from 'react';
+'use client';
+
+import * as React from 'react';
 import { cn } from '../../lib/utils';
 
 interface EmptyStateProps {
@@ -9,15 +11,19 @@ interface EmptyStateProps {
   className?: string;
 }
 
-export default function EmptyState({ icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({ icon, title, description, action, className }: EmptyStateProps): React.ReactElement {
   return (
-    <div className={cn('flex flex-col items-center justify-center px-6 py-16 text-center', className)}>
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-50 to-violet-50 text-brand-400 ring-1 ring-brand-100">
-        {icon}
-      </div>
-      <h3 className="text-sm font-semibold text-slate-700">{title}</h3>
-      {description && <p className="mt-1 max-w-sm text-sm text-slate-400">{description}</p>}
-      {action && <div className="mt-5">{action}</div>}
+    <div className={cn('flex flex-col items-center justify-center py-12 px-6 text-center', className)}>
+      {icon && (
+        <div className="mb-4 text-neutral-300">
+          {typeof icon === 'object' && 'type' in icon
+            ? React.cloneElement(icon as React.ReactElement<{ className?: string }>, { className: 'h-12 w-12 mx-auto text-neutral-300' })
+            : icon}
+        </div>
+      )}
+      <h3 className="mb-2 text-lg font-semibold text-slate-900">{title}</h3>
+      {description && <p className="mb-6 text-sm text-slate-500 max-w-xs">{description}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

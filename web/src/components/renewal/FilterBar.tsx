@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Filter, Funnel, X, Calendar, Building2, Users, User, Search, Save, Trash2, SlidersHorizontal } from 'lucide-react';
 import { api } from '../../api/client';
 import { Card, CardBody } from '../ui/Card';
-import Button from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Select, MultiSelect } from '../ui/Field';
 import { cn } from '../../lib/utils';
 import { useSearchParams } from 'react-router-dom';

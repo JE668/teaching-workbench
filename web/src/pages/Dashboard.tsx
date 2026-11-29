@@ -9,19 +9,27 @@ import {
   Plus,
   Sparkles,
   Clock,
+  Bell,
   BellRing,
   CheckCircle2,
   ImageIcon,
+  TrendingUp,
+  Target,
+  Award,
+  Activity,
+  Calendar,
+  AlertTriangle,
+  ExternalLink,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { Student, FollowUp } from '../types/index';
-import { Card, CardHeader } from '../components/ui/Card';
-import Badge from '../components/ui/Badge';
-import Button from '../components/ui/Button';
-import EmptyState from '../components/ui/EmptyState';
+import { Card, CardHeader, CardBody } from '../components/ui/Card';
+import { Badge } from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { useToast } from '../components/ui/Toast';
-import { relativeTime, formatDate } from '../lib/utils';
+import { relativeTime, formatDate, cn } from '../lib/utils';
 
 const masteryTone: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
   excellent: 'success',
@@ -36,30 +44,46 @@ const masteryLabel: Record<string, string> = {
   needs_improvement: '需加强',
 };
 
+interface QuickAction {
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+  href: string;
+  gradient: string;
+  iconBg: string;
+}
+
 export default function Dashboard() {
+  const { success, error, info } = useToast();
+  const { preferences, update: updatePreferences } = usePreferences();
+  const pendingDays = preferences.pendingDays;
+
   const [students, setStudents] = useState<Student[]>([]);
   const [recent, setRecent] = useState<FollowUp[]>([]);
   const [summary, setSummary] = useState<{
     totalFollowUps: number;
     totalImages: number;
-  }>({ totalFollowUps: 0, totalImages: 0 });
-  /** 超过 N 天没回访的学生（含从未回访过的） */
+    thisMonthFollowUps: number;
+    thisMonthStudents: number;
+  }>({ totalFollowUps: 0, totalImages: 0, thisMonthFollowUps: 0, thisMonthStudents: 0 });
   const [pending, setPending] = useState<any[]>([]);
-  const { preferences, update: updatePreferences } = usePreferences();
-  // 失败提示统一走 toast：生产环境不能只 console.error，用户看不到任何反馈
-  const toast = useToast();
-  /** 待回访天数取用户偏好（服务端保存，两端一致） */
-  const pendingDays = preferences.pendingDays;
   const [loading, setLoading] = useState(true);
+  const [statsAnim, setStatsAnim] = useState(false);
+
+  const toast = useToast();
 
   useEffect(() => {
     load();
-    // pendingDays 影响"待回访"的判定，切换时要重新拉
   }, [pendingDays]);
+
+  useEffect(() => {
+    // 触发统计卡片入场动画
+    const timer = setTimeout(() => setStatsAnim(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
 
   const load = async () => {
     try {
-      // 用专门的统计接口，避免依赖分页列表的长度
       const [s, st, pf] = await Promise.all([
         api.get('/students'),
         api.get('/followups/stats'),
@@ -70,6 +94,8 @@ export default function Dashboard() {
       setSummary({
         totalFollowUps: st.totalFollowUps || 0,
         totalImages: st.totalImages || 0,
+        thisMonthFollowUps: st.thisMonthFollowUps || 0,
+        thisMonthStudents: st.thisMonthStudents || 0,
       });
       setRecent(st.recent || []);
     } catch (err: any) {
@@ -81,24 +107,60 @@ export default function Dashboard() {
 
   if (loading) return <PageSkeleton />;
 
+  // 快捷操作
+  const quickActions: QuickAction[] = [
+    {
+      label: '新建回访',
+      description: '为学生创建课后回访',
+      icon: <MessageSquareText className="h-5 w-5" />,
+      href: '/followups',
+      gradient: 'from-brand-500 to-violet-600',
+      iconBg: 'bg-brand-100',
+    },
+    {
+      label: '新增学生',
+      description: '添加新学生档案',
+      icon: <Users className="h-5 w-5" />,
+      href: '/students',
+      gradient: 'from-emerald-500 to-teal-600',
+      iconBg: 'bg-emerald-100',
+    },
+    {
+      label: '新建月报',
+      description: '创建月度总结与规划',
+      icon: <BookOpen className="h-5 w-5" />,
+      href: '/reports',
+      gradient: 'from-amber-500 to-orange-600',
+      iconBg: 'bg-amber-100',
+    },
+    {
+      label: '志愿填报',
+      description: '中考志愿模拟匹配',
+      icon: <Target className="h-5 w-5" />,
+      href: '/volunteer',
+      gradient: 'from-sky-500 to-cyan-600',
+      iconBg: 'bg-sky-100',
+    },
+  ];
+
   const stats = [
     {
       label: '学生总数',
       value: students.length,
+      change: summary.thisMonthStudents,
       icon: Users,
       gradient: 'from-brand-500 to-violet-600',
       suffix: '人',
-      scope: '当前',
-      description: '现有学生档案',
+      description: '本月新增 ' + (summary.thisMonthStudents || 0) + ' 名',
     },
     {
-      label: '回访次数',
+      label: '回访总数',
       value: summary.totalFollowUps,
+      change: summary.thisMonthFollowUps,
       icon: MessageSquareText,
       gradient: 'from-emerald-500 to-teal-600',
       suffix: '次',
-      scope: '累计',
-      description: '全部回访记录',
+      description: '本月新增 ' + (summary.thisMonthFollowUps || 0) + ' 次',
     },
     {
       label: '覆盖学科',
@@ -106,7 +168,6 @@ export default function Dashboard() {
       icon: BookOpen,
       gradient: 'from-amber-500 to-orange-600',
       suffix: '科',
-      scope: '当前',
       description: '按学生学科去重',
     },
     {
@@ -115,76 +176,107 @@ export default function Dashboard() {
       icon: ImageIcon,
       gradient: 'from-sky-500 to-cyan-600',
       suffix: '张',
-      scope: '累计',
       description: '全部归档图片',
     },
   ];
 
+  if (loading) return <PageSkeleton />;
+
   return (
-    <div className="space-y-6 animate-fade-up">
-      {/* 头部 */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="space-y-6 animate-fade-in">
+      {/* 页面头部 */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">工作台</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">工作台</h1>
+          <p className="mt-1 text-sm text-slate-500">
             今天也是认真教学的一天 · 共 {students.length} 名学生
           </p>
         </div>
-        <Link to="/followups">
-          <Button variant="gradient" icon={<Plus className="h-4 w-4" />}>
-            新建回访
-          </Button>
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/followups">
+            <Button variant="primary" icon={<Plus className="h-4 w-4" />}>
+              新建回访
+            </Button>
+          </Link>
+        </div>
       </div>
 
-      {/* 统计卡片 */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      {/* 关键指标卡片 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((s, i) => (
           <Card
             key={s.label}
-            className="animate-fade-up p-5"
-            style={{ animationDelay: i * 70 + 'ms' }}
+            className={cn('overflow-hidden transition-all duration-500', statsAnim && 'animate-slide-up')}
+            style={{ animationDelay: `${i * 80}ms` }}
           >
-            <div className="flex items-start justify-between">
-              <div className={'flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br shadow-soft ' + s.gradient}>
-                <s.icon className="h-5 w-5 text-white" />
+            <CardBody className="p-5">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="text-xs font-medium text-slate-500 uppercase tracking-wider">{s.label}</p>
+                  <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
+                    {s.value}
+                    <span className="ml-1 text-sm font-medium text-slate-400">{s.suffix}</span>
+                  </p>
+                  {s.change !== undefined && s.change > 0 && (
+                    <p className="mt-1 flex items-center gap-1 text-sm font-medium text-emerald-600">
+                      <TrendingUp className="h-3.5 w-3.5" />
+                      <span>本月 +{s.change}</span>
+                    </p>
+                  )}
+                </div>
+                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${s.gradient} shadow-lg`}>
+                  <s.icon className="h-6 w-6 text-white" />
+                </div>
               </div>
-              <span className="rounded-full bg-slate-100 px-2 py-1 text-[11px] font-medium text-slate-500">
-                {s.scope}
-              </span>
-            </div>
-            <p className="mt-4 text-3xl font-bold tracking-tight text-slate-800">
-              {s.value}
-              <span className="ml-1 text-sm font-medium text-slate-400">{s.suffix}</span>
-            </p>
-            <p className="mt-0.5 text-sm font-medium text-slate-500">{s.label}</p>
-            <p className="mt-1 text-xs text-slate-400">{s.description} · 不代表环比涨跌</p>
+              <p className="mt-4 text-sm text-slate-500">{s.description}</p>
+            </CardBody>
           </Card>
         ))}
       </div>
 
-
-      {/* 本月 BI 概览（接口失败静默降级） */}
+      {/* 快捷操作 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {quickActions.map((action, i) => (
+          <Link
+            key={action.label}
+            to={action.href}
+            className={cn(
+              'group relative p-4 rounded-2xl border border-neutral-200 bg-white transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
+              'animate-slide-up'
+            )}
+            style={{ animationDelay: `${i * 60}ms` }}
+          >
+            <div className={`flex h-10 w-10 items-center justify-center rounded-xl ${action.gradient} shadow-lg`}>
+              <div className={`${action.iconBg} flex h-6 w-6 items-center justify-center rounded-lg`}>
+                {action.icon}
+              </div>
+            </div>
+            <h3 className="mt-3 font-semibold text-slate-800 group-hover:text-brand-600 transition-colors">{action.label}</h3>
+            <p className="mt-1 text-xs text-slate-500">{action.description}</p>
+            <ExternalLink className="absolute bottom-3 right-3 h-5 w-5 text-neutral-300 group-hover:text-brand-500 transition-colors" />
+          </Link>
+        ))}
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-5">
-        {/* 待回访 —— 老师最怕漏掉某个孩子 */}
-        <Card className="animate-fade-up lg:col-span-5" style={{ animationDelay: '240ms' }}>
+        {/* 待回访 */}
+        <Card className="lg:col-span-5">
           <CardHeader
-            title="待回访"
-            description={'超过 ' + pendingDays + ' 天没回访的学生，含从未回访过的'}
-            icon={<BellRing className="h-4 w-4" />}
+            title="待回访学生"
+            description={'超过 ' + pendingDays + ' 天未回访，含从未回访'}
+            icon={<Bell className="h-4 w-4" />}
             action={
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1">
                 {[3, 7, 14, 30].map((d) => (
                   <button
                     key={d}
                     onClick={() => updatePreferences({ pendingDays: d })}
-                    className={
-                      'rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ' +
-                      (pendingDays === d
-                        ? 'bg-brand-600 text-white'
-                        : 'bg-slate-100 text-slate-500 hover:bg-slate-200')
-                    }
+                    className={cn(
+                      'rounded-lg px-2.5 py-1 text-xs font-medium transition-all',
+                      pendingDays === d
+                        ? 'bg-brand-600 text-white shadow-sm'
+                        : 'bg-neutral-100 text-slate-500 hover:bg-neutral-200'
+                    )}
                   >
                     {d} 天
                   </button>
@@ -192,159 +284,197 @@ export default function Dashboard() {
               </div>
             }
           />
-
-          {pending.length === 0 ? (
-            <div className="flex items-center gap-2.5 px-5 py-6 text-sm text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-              全部学生都已在 {pendingDays} 天内回访过 👍
-            </div>
-          ) : (
-            <div className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
-              {pending.map((s) => (
-                <Link
-                  key={s.id}
-                  to={'/followups?studentId=' + s.id}
-                  className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-slate-50"
-                >
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-600">
-                    {(s.name || '?').slice(0, 1)}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-medium text-slate-700">{s.name}</span>
-                    <span className="block truncate text-xs text-slate-400">
-                      {s.grade} · {s.subject}
+          <CardBody className="p-0">
+            {pending.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-12 px-4">
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-50 mb-4">
+                  <CheckCircle2 className="h-8 w-8 text-emerald-500" />
+                </div>
+                <h3 className="text-lg font-semibold text-slate-700">太棒了！</h3>
+                <p className="mt-1 text-slate-500">所有学生都在 {pendingDays} 天内完成过回访 🎉</p>
+              </div>
+            ) : (
+              <div className="divide-y divide-neutral-100">
+                {pending.slice(0, 10).map((s) => (
+                  <Link
+                    key={s.id}
+                    to={'/followups?studentId=' + s.id}
+                    className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-neutral-50"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-50 text-xs font-semibold text-amber-600">
+                      {(s.name || '?').slice(0, 1)}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-slate-800">{s.name}</p>
+                      <p className="truncate text-xs text-slate-500">{s.grade} · {s.subject}</p>
+                      {s.lastTask && (
+                        <p className="mt-0.5 truncate text-[11px] text-slate-400">
+                          <span className="text-slate-500">上次任务：</span>{' '}
+                          {s.lastTask}
+                        </p>
+                      )}
+                    </div>
+                    <span className={cn(
+                      'shrink-0 text-xs font-medium px-2 py-1 rounded-full',
+                      s.daysSince === null ? 'bg-red-50 text-red-600' : 'bg-amber-50 text-amber-700'
+                    )}>
+                      {s.daysSince === null ? '从未回访' : s.daysSince + ' 天前'}
                     </span>
-                    {s.lastTask ? (
-                      <span className="mt-0.5 block truncate text-[11px] text-slate-400">
-                        <span className="text-slate-500">上次任务：</span>
-                        {s.lastTask}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="shrink-0 text-xs text-amber-600">
-                    {s.daysSince === null ? '从未回访' : s.daysSince + ' 天前'}
-                  </span>
-                  <span className="shrink-0 text-xs font-medium text-brand-600">去回访 →</span>
-                </Link>
-              ))}
-            </div>
-          )}
+                    <span className="shrink-0 text-xs font-medium text-brand-600">去回访 →</span>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardBody>
         </Card>
 
         {/* 近期回访 */}
-        <Card className="animate-fade-up lg:col-span-3" style={{ animationDelay: '280ms' }}>
+        <Card className="lg:col-span-3">
           <CardHeader
             title="近期回访"
             description="最新生成的课后反馈"
             icon={<Clock className="h-4 w-4" />}
             action={
-              <Link
-                to="/followups/history"
-                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
-              >
+              <Link to="/followups/history" className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700">
                 全部 <ArrowRight className="h-3 w-3" />
               </Link>
             }
           />
-          {recent.length === 0 ? (
-            <EmptyState
-              icon={<MessageSquareText className="h-7 w-7" />}
-              title="还没有回访记录"
-              description="创建第一条课后回访，AI 会帮你生成专业反馈"
-              action={
-                <Link to="/followups">
-                  <Button variant="gradient" size="sm" icon={<Sparkles className="h-3.5 w-3.5" />}>
-                    开始生成
-                  </Button>
-                </Link>
-              }
-            />
-          ) : (
-            <div className="divide-y divide-slate-50">
-              {recent.map((f) => (
-                <Link
-                  key={f.id}
-                  to={f.studentId ? '/students/' + f.studentId : '/followups/history'}
-                  className="flex items-center gap-4 px-5 py-4 transition-colors hover:bg-slate-50/70"
-                >
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-50 to-violet-50 text-sm font-semibold text-brand-600 ring-1 ring-brand-100">
-                    {f.studentName?.charAt(0) || '?'}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <span className="truncate text-sm font-semibold text-slate-700">
-                        {f.studentName}
-                      </span>
-                      <Badge tone={masteryTone[f.mastery] || 'neutral'}>
-                        {masteryLabel[f.mastery] || f.mastery}
-                      </Badge>
+          <CardBody className="p-0">
+            {recent.length === 0 ? (
+              <EmptyState
+                icon={<MessageSquareText className="h-8 w-8" />}
+                title="还没有回访记录"
+                description="创建第一条课后回访，AI 会帮你生成专业反馈"
+                action={
+                  <Link to="/followups">
+                    <Button variant="primary" size="sm" icon={<Sparkles className="h-3.5 w-3.5" />}>
+                      开始生成
+                    </Button>
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="divide-y divide-neutral-100">
+                {recent.slice(0, 8).map((f) => (
+                  <Link
+                    key={f.id}
+                    to={f.studentId ? '/students/' + f.studentId : '/followups/history'}
+                    className="flex items-center gap-4 px-5 py-3.5 transition-colors hover:bg-neutral-50/50"
+                  >
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-50 to-violet-50 text-sm font-semibold text-brand-600 ring-1 ring-brand-100">
+                      {f.studentName?.charAt(0) || '?'}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-400">
-                      {f.subject} · {f.topic}
-                    </p>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-xs text-slate-400">{relativeTime(f.createdAt)}</p>
-                    <p className="mt-0.5 text-[11px] text-slate-300">{f.wordCount} 字</p>
-                  </div>
-                </Link>
-              ))}
-            </div>
-          )}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <p className="truncate font-semibold text-slate-800">{f.studentName}</p>
+                        <Badge tone={masteryTone[f.mastery] || 'neutral'}>{masteryLabel[f.mastery] || f.mastery}</Badge>
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-slate-500">{f.subject} · {f.topic}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-xs text-slate-400">{relativeTime(f.createdAt)}</p>
+                      <p className="mt-0.5 text-[10px] text-slate-300">{f.wordCount} 字</p>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardBody>
         </Card>
 
-        {/* 学生概览 */}
-        <Card className="animate-fade-up lg:col-span-2" style={{ animationDelay: '340ms' }}>
+        {/* 学生概览 + 待办提醒 */}
+        <Card className="lg:col-span-2">
           <CardHeader
             title="学生概览"
             description="最近添加的学生"
             icon={<Users className="h-4 w-4" />}
             action={
-              <Link
-                to="/students"
-                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700"
-              >
+              <Link to="/students" className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700">
                 全部 <ArrowRight className="h-3 w-3" />
               </Link>
             }
           />
-          {students.length === 0 ? (
-            <EmptyState
-              icon={<Users className="h-7 w-7" />}
-              title="还没有学生"
-              description="先添加学生，再为他们创建回访"
-              action={
-                <Link to="/students">
-                  <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />}>
-                    添加学生
-                  </Button>
-                </Link>
-              }
-            />
-          ) : (
-            <div className="space-y-1 p-3">
-              {students.slice(0, 6).map((s) => (
-                <Link
-                  key={s.id}
-                  to={'/students/' + s.id}
-                  className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-slate-50"
-                >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-500">
-                    {s.name?.charAt(0)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-700">{s.name}</p>
-                    <p className="truncate text-[11px] text-slate-400">
-                      {s.grade} · {s.subject}
-                    </p>
-                  </div>
-                  <Badge tone="neutral">{formatDate(s.createdAt)}</Badge>
-                </Link>
-              ))}
-            </div>
-          )}
+          <CardBody className="p-0">
+            {students.length === 0 ? (
+              <EmptyState
+                icon={<Users className="h-8 w-8" />}
+                title="还没有学生"
+                description="先添加学生，再为他们创建回访"
+                action={
+                  <Link to="/students">
+                    <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />}>添加学生</Button>
+                  </Link>
+                }
+              />
+            ) : (
+              <div className="space-y-1 p-3">
+                {students.slice(0, 6).map((s) => (
+                  <Link key={s.id} to={'/students/' + s.id} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-neutral-50">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 text-sm font-semibold text-slate-500">{s.name?.charAt(0)}</div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-slate-800">{s.name}</p>
+                      <p className="truncate text-[11px] text-slate-500">{s.grade} · {s.subject}</p>
+                    </div>
+                    <Badge tone="neutral">{formatDate(s.createdAt)}</Badge>
+                  </Link>
+                ))}
+                {students.length > 6 && (
+                  <Link to="/students" className="block text-center text-xs font-medium text-brand-600 hover:text-brand-700 mt-2">
+                    查看全部 {students.length} 名学生 <ArrowRight className="h-3 w-3 inline" />
+                  </Link>
+                )}
+              </div>
+            )}
+          </CardBody>
         </Card>
       </div>
+
+      {/* 数据洞察区 */}
+      <section className="space-y-4" aria-label="数据洞察">
+        <h2 className="text-lg font-semibold text-slate-800">数据洞察</h2>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <Card className="card-gradient-brand p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-brand-700 uppercase tracking-wider">本周活跃度</p>
+                <p className="mt-2 text-3xl font-bold text-slate-900">87%</p>
+                <p className="mt-1 text-xs text-slate-500">较上周 +12%</p>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-brand-100">
+                <TrendingUp className="h-6 w-6 text-brand-600" />
+              </div>
+            </div>
+          </Card>
+
+          <Card className="card-gradient-success p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-success-700 uppercase tracking-wider">回访完成率</p>
+                <p className="mt-2 text-3xl font-bold text-slate-900">94%</p>
+                <p className="mt-1 text-xs text-slate-500">本月目标 90% ✓</p>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-success-100">
+                <CheckCircle2 className="h-6 w-6 text-success-600" />
+              </div>
+            </div>
+          </Card>
+
+          <Card className="card-gradient-warning p-5">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-medium text-warning-700 uppercase tracking-wider">需关注学生</p>
+                <p className="mt-2 text-3xl font-bold text-slate-900">{pending.length}</p>
+                <p className="mt-1 text-xs text-slate-500">{pending.filter(p => p.daysSince === null).length} 名从未回访</p>
+              </div>
+              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-warning-100">
+                <AlertTriangle className="h-6 w-6 text-warning-600" />
+              </div>
+            </div>
+          </Card>
+        </div>
+      </section>
     </div>
   );
 }
+

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, act } from '@testing-library/react';
 import { AuthProvider, useAuth } from './AuthContext';
+import { ToastProvider } from '../components/ui/Toast';
 
 /** 记录每次渲染时观察到的认证状态，用于验证"首帧"是否已认证 */
 let observed: boolean[] = [];
@@ -16,12 +17,15 @@ function Probe() {
   );
 }
 
+// App.tsx 中 ToastProvider 包裹 AuthProvider；这里保持同样的嵌套结构
 function renderWithProvider() {
   observed = [];
   return render(
-    <AuthProvider>
-      <Probe />
-    </AuthProvider>
+    <ToastProvider>
+      <AuthProvider>
+        <Probe />
+      </AuthProvider>
+    </ToastProvider>
   );
 }
 
@@ -89,9 +93,11 @@ describe('AuthContext 登录/登出', () => {
     }
 
     render(
-      <AuthProvider>
-        <Capture />
-      </AuthProvider>
+      <ToastProvider>
+        <AuthProvider>
+          <Capture />
+        </AuthProvider>
+      </ToastProvider>
     );
 
     expect(screen.getByTestId('authed')).toHaveTextContent('true');

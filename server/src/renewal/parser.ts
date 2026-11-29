@@ -907,6 +907,8 @@ export function inspectRenewalWorkbookQuality(
         }
         continue;
       }
+      // 只对明细行收集公式问题，跳过汇总/附属统计块（这些通常包含 #DIV/0! 等预期内的公式错误）
+      // 汇总行已在上方 break，这里只处理正常明细行
       for (const [field, col] of Object.entries(PERF_COLS)) {
         collectFormulaIssue(issues, wsPerf, r, col, field);
       }

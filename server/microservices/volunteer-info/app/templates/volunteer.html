@@ -1,0 +1,1110 @@
+{% extends "base.html" %}
+{% block title %}模拟志愿填报{% endblock %}
+{% block head %}
+<style>
+ .vol-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px 24px; margin-bottom: 20px; background: #fff; }
+ .vol-card.highlight { border-color: #6366f1; box-shadow: 0 0 0 1px #6366f1; }
+ .vol-title { font-size: 1.1rem; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+ .vol-row { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; }
+ .vol-label { min-width: 80px; font-size: 0.85rem; font-weight: 600; color: #475569; white-space: nowrap; }
+ .vol-select { flex: 1; min-width: 200px; }
+ .vol-input { flex: 1; min-width: 200px; }
+ .vol-err { color: #dc2626; font-size: 0.8rem; margin-top: 4px; }
+ .vol-warn { color: #d97706; font-size: 0.8rem; margin-top: 4px; }
+ .vol-ok { color: #059669; font-size: 0.8rem; margin-top: 4px; }
+ .badge-pub { background: #dbeafe; color: #1d4ed8; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+ .badge-priv { background: #ffedd5; color: #c2410c; padding: 2px 8px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; }
+ .score-tag { font-size: 0.75rem; color: #6366f1; margin-left: 8px; }
+ .summary-card { background: linear-gradient(135deg, #eef2ff, #e0e7ff); border: 1px solid #c7d2fe; border-radius: 12px; padding: 20px 24px; margin-top: 24px; }
+ .summary-empty { color: #94a3b8; font-style: italic; }
+ .major-input { width: 110px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-5xl mx-auto px-4 py-8">
+ <div class="mb-8">
+ <p class="text-sm font-medium text-cinnabar mb-2">决策工具</p>
+ <h1 class="font-display text-3xl font-black text-ink mb-2">模拟志愿填报</h1>
+ <p class="text-slate-500 text-sm">参照中山市中考志愿表结构，模拟填报各批次志愿。系统自动检查填报规则并给出参考分数线。</p>
+ </div>
+
+ <!-- 考生信息 -->
+ <div class="vol-card">
+ <div class="vol-title">👤 考生信息</div>
+ <div class="vol-row">
+ <span class="vol-label">年份</span>
+ <select id="yearSelect" class="vol-select border rounded-lg px-3 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none">
+ <option value="2026" selected>2026</option>
+ <option value="2025">2025</option>
+ <option value="2024">2024</option>
+ </select>
+ <span class="vol-label" style="margin-left:16px">文化分</span>
+ <input id="cultureScore" type="number" placeholder="如 480" class="border rounded-lg px-3 py-2 text-sm w-28 focus:ring-2 focus:ring-indigo-300 focus:outline-none">
+ <span class="vol-label">体育分</span>
+ <input id="peScore" type="number" placeholder="如 50" class="border rounded-lg px-3 py-2 text-sm w-28 focus:ring-2 focus:ring-indigo-300 focus:outline-none">
+ </div>
+ <div class="mt-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-xs font-semibold text-slate-500 mb-2">考查科目等级 (影响A类计划报考)</div>
+ <div class="flex flex-wrap gap-3">
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">生物</span>
+ <select id="grade_bio" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">地理</span>
+ <select id="grade_geo" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">历史</span>
+ <select id="grade_his" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">道法</span>
+ <select id="grade_pol" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">物理</span>
+ <select id="grade_phy" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ <div class="flex items-center gap-2">
+ <span class="text-xs text-slate-500">化学</span>
+ <select id="grade_che" class="border rounded px-2 py-1 text-xs w-16"><option value="A+">A+</option><option value="A">A</option><option value="B+" selected>B+</option><option value="B">B</option><option value="C">C</option></select>
+ </div>
+ </div>
+ </div>
+ </div>
+
+ <!-- 提前批 -->
+ <div class="vol-card">
+ <div class="vol-title">🔖 提前批</div>
+
+ <!-- 学科特长类（3选1） -->
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">学科特长类 <span class="text-xs text-slate-400 font-normal">（学科类自主招生和外国语班设1个志愿，艺术生设2个志愿，不可兼报）</span></div>
+ <div class="flex gap-4 mb-3 flex-wrap">
+ <label class="flex items-center gap-2 text-sm cursor-pointer">
+ <input type="radio" name="earlyTalentType" value="self" onchange="onTalentTypeChange()"> 学科类自主招生
+ </label>
+ <label class="flex items-center gap-2 text-sm cursor-pointer">
+ <input type="radio" name="earlyTalentType" value="fl" onchange="onTalentTypeChange()"> 外国语班
+ </label>
+ <label class="flex items-center gap-2 text-sm cursor-pointer">
+ <input type="radio" name="earlyTalentType" value="art" onchange="onTalentTypeChange()"> 艺术类
+ </label>
+ </div>
+
+ <!-- 自主招生 -->
+ <div id="talentSelf" class="hidden">
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_self_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+
+ <!-- 外国语班 -->
+ <div id="talentFl" class="hidden">
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_fl_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+
+ <!-- 艺术类 -->
+ <div id="talentArt" class="hidden">
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_art_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ <div class="vol-row">
+ <span class="vol-label">第2志愿</span>
+ <select id="early_art_2" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+
+ <!-- 高水平运动队 -->
+ <div id="talentSport">
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_sport_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ <div class="vol-row">
+ <span class="vol-label">第2志愿</span>
+ <select id="early_sport_2" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+ </div>
+
+ <!-- 指标生 -->
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">指标生 <span class="text-xs text-slate-400 font-normal">（与A类计划第一志愿捆绑，不需手动填报。中山一中分金字山校区和丰山校区，分别与第一批A类计划第一志愿对应。如A类第一志愿学校不属于实行指标生分配的高中学校，则视为自动放弃指标生志愿。）</span></div>
+ <div class="vol-row">
+ <span class="vol-label">指标生志愿</span>
+ <input id="indicator_bound_school" type="text" readonly class="vol-input border rounded-lg px-3 py-2 text-sm bg-slate-100 text-slate-500" value="" placeholder="绑定A类第一志愿后自动显示">
+ </div>
+ </div>
+
+ <!-- 港澳台班 -->
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">港澳台班 <span class="text-xs text-slate-400 font-normal">（设2个志愿；公办含按民办学校参公收费计划志愿不多于1个，民办自费/参公分开填报）</span></div>
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_hw_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ <div class="vol-row">
+ <span class="vol-label">第2志愿</span>
+ <select id="early_hw_2" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ <div id="hwErr" class="vol-err hidden"></div>
+ </div>
+
+ <!-- 3+4中本贯通 -->
+ <div id="early34Area" class="mb-4 p-3 bg-slate-50 rounded-lg hidden">
+ <div class="text-sm font-semibold text-slate-700 mb-2">3+4中本贯通 <span class="text-xs text-slate-400 font-normal">（设1个志愿，共5所职校对接本科院校专业）</span></div>
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="early_34_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+ </div>
+
+ <!-- 第一批 -->
+ <div class="vol-card">
+ <div class="vol-title">📕 第一批</div>
+
+ <!-- B类计划 -->
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">B类计划 <span class="text-xs text-slate-400 font-normal">（设1个志愿，共20所普通高中）</span></div>
+ <div class="vol-row">
+ <span class="vol-label">第1志愿</span>
+ <select id="first_b_1" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ </div>
+ </div>
+
+ <!-- A类计划 -->
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">A类计划 <span class="text-xs text-slate-400 font-normal">（设6个志愿；纪中/一中只录第1志愿，华侨录第1-2志愿；公办住宿含民办参公≤4个；住宿生/走读生分开填报，民办参公/自费分开填报）</span></div>
+ <div id="aVolContainer"></div>
+ <div id="aErr" class="vol-err hidden"></div>
+ <div id="aInfo" class="vol-ok hidden"></div>
+ </div>
+
+ <!-- 中职学校试点专业计划 -->
+ <div class="p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">中职学校试点专业计划 <span class="text-xs text-slate-400 font-normal">（设2个学校志愿，每校6个专业；住宿生/走读生请分开填报）</span></div>
+ <div id="firstVocContainer"></div>
+ </div>
+ </div>
+
+ <!-- 第二批·本市中职学校 -->
+ <div class="vol-card">
+ <div class="vol-title">📘 第二批·本市中职学校</div>
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">本市中职学校 <span class="text-xs text-slate-400 font-normal">（设4个学校志愿，每校6个专业；住宿生/走读生请分开填报）</span></div>
+ <div id="secondVocContainer"></div>
+ </div>
+ </div>
+
+ <!-- 第三批·外市中职学校 -->
+ <div class="vol-card">
+ <div class="vol-title">📗 第三批·外市中职学校</div>
+ <div class="mb-4 p-3 bg-slate-50 rounded-lg">
+ <div class="text-sm font-semibold text-slate-700 mb-2">外市中职学校 <span class="text-xs text-slate-400 font-normal">（设5个学校志愿，每校2个专业；住宿生/走读生请分开填报）</span></div>
+ <div id="thirdVocContainer"></div>
+ </div>
+ </div>
+
+ <!-- 填报汇总 -->
+ <div class="summary-card" id="summaryCard">
+ <div class="vol-title">📊 填报汇总</div>
+ <div id="summaryContent" class="text-sm text-slate-600">
+ <span class="summary-empty">请先选择年份并填报志愿，系统将自动生成汇总与参考分数线。</span>
+ </div>
+ </div>
+
+ <div class="mt-6 flex gap-2 flex-wrap">
+ <button onclick="validateAll()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors">✅ 检查填报规则</button>
+ <button onclick="diagnoseVolunteer()" class="bg-rose-500 hover:bg-rose-600 text-white px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors">🔍 志愿诊断</button>
+ <button onclick="resetAll()" class="bg-slate-200 hover:bg-slate-300 text-slate-700 px-6 py-2.5 rounded-lg text-sm font-semibold transition-colors">🔄 重置</button>
+ </div>
+
+ <!-- 诊断结果 -->
+ <div id="diagnosisPanel" class="hidden mt-6 bg-rose-50 border border-rose-200 rounded-xl p-5">
+ <div class="flex items-center gap-2 mb-4">
+ <span class="text-rose-600 text-lg">🔍</span>
+ <h3 class="font-bold text-slate-800">志愿诊断报告</h3>
+ </div>
+ <div id="diagnosisContent" class="space-y-2"></div>
+ </div>
+</div>
+
+<script>
+// ── 全局数据 ──────────────────────────────────────────
+let OPTS = {};      // API 返回的各批次选项
+let SCORES = {};    // 分数线参考: key = "school_id|plan_type|boarding|fee" → {min_score, ...}
+let IND_SCHOOL_IDS = [];  // 有指标生的学校 ID
+
+// ── 初始化 ────────────────────────────────────────────
+document.addEventListener('DOMContentLoaded', () => {
+ buildAVolRows();
+ buildFirstVocRows();
+ buildSecondVocRows();
+ buildThirdVocRows();
+ loadOptions();
+});
+
+async function loadOptions() {
+ const year = document.getElementById('yearSelect').value;
+ try {
+ const resp = await fetch(`/api/volunteer_options?year=${year}`);
+ OPTS = await resp.json();
+ buildScoreMap();
+ populateSelects();
+ check34Area();
+ } catch (err) {
+ console.error('加载志愿选项失败', err);
+ }
+}
+
+function buildScoreMap() {
+ SCORES = {};
+ (OPTS.scores_ref || []).forEach(s => {
+ const key = [s.school_id, s.plan_type, s.boarding_type || '', s.fee_type || ''].join('|');
+ SCORES[key] = s;
+ });
+}
+
+// ── A类 6志愿行 ──────────────────────────────────────
+function buildAVolRows() {
+ const c = document.getElementById('aVolContainer');
+ c.innerHTML = '';
+ for (let i = 1; i <= 6; i++) {
+ const row = document.createElement('div');
+ row.className = 'vol-row';
+ row.innerHTML = `
+ <span class="vol-label">第${i}志愿</span>
+ <select id="first_a_${i}" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ <span id="first_a_${i}_info" class="score-tag"></span>
+ `;
+ c.appendChild(row);
+ }
+}
+
+// ── 第一批中职学校试点专业计划 ────────────────────────
+function buildFirstVocRows() {
+ const c = document.getElementById('firstVocContainer');
+ c.innerHTML = '';
+ for (let i = 1; i <= 2; i++) {
+ const row = document.createElement('div');
+ row.className = 'vol-row';
+ let majorsHtml = '';
+ for (let m = 1; m <= 6; m++) {
+ majorsHtml += `<input id="first_voc_${i}_major_${m}" type="text" placeholder="专业名称" class="major-input border rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none">`;
+ }
+ row.innerHTML = `
+ <span class="vol-label">第${i}志愿</span>
+ <select id="first_voc_${i}" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ ${majorsHtml}
+ `;
+ c.appendChild(row);
+ }
+}
+
+// ── 第二批本市中职学校 ────────────────────────────────
+function buildSecondVocRows() {
+ const c = document.getElementById('secondVocContainer');
+ c.innerHTML = '';
+ for (let i = 1; i <= 4; i++) {
+ const row = document.createElement('div');
+ row.className = 'vol-row';
+ let majorsHtml = '';
+ for (let m = 1; m <= 6; m++) {
+ majorsHtml += `<input id="second_voc_${i}_major_${m}" type="text" placeholder="专业名称" class="major-input border rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none">`;
+ }
+ row.innerHTML = `
+ <span class="vol-label">第${i}志愿</span>
+ <select id="second_voc_${i}" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ ${majorsHtml}
+ `;
+ c.appendChild(row);
+ }
+}
+
+// ── 第三批外市中职学校 ────────────────────────────────
+function buildThirdVocRows() {
+ const c = document.getElementById('thirdVocContainer');
+ c.innerHTML = '';
+ for (let i = 1; i <= 5; i++) {
+ const row = document.createElement('div');
+ row.className = 'vol-row';
+ let majorsHtml = '';
+ for (let m = 1; m <= 2; m++) {
+ majorsHtml += `<input id="third_voc_${i}_major_${m}" type="text" placeholder="专业名称" class="major-input border rounded-lg px-2 py-2 text-sm focus:ring-2 focus:ring-indigo-300 focus:outline-none">`;
+ }
+ row.innerHTML = `
+ <span class="vol-label">第${i}志愿</span>
+ <select id="third_voc_${i}" class="vol-select border rounded-lg px-3 py-2 text-sm" onchange="onVolChange()">
+ <option value="">— 不填报 —</option>
+ </select>
+ ${majorsHtml}
+ `;
+ c.appendChild(row);
+ }
+}
+
+// ── 填充下拉 ──────────────────────────────────────────
+function populateSelects() {
+ // 提前批各类型
+ populateGroup('early_self', OPTS.early_self || []);
+ populateGroup('early_fl', OPTS.early_fl || []);
+ populateGroup('early_art', OPTS.early_art || []);
+ populateGroup('early_sport', OPTS.early_sport || []);
+ populateGroup('early_hw', OPTS.early_hw || []);
+ populateGroup('early_34', OPTS.early_34 || []);
+ populateGroup('first_b', OPTS.first_b || []);
+ populateAGroup(OPTS.first_a || []);
+
+ // 中职学校（保持原有 group 函数，数据为空数组时显示"暂无数据"）
+ populateVocGroup('first_voc', OPTS.first_vocational || []);
+ populateVocGroup('second_voc', OPTS.second_vocational || []);
+ populateVocGroup('third_voc', OPTS.third_vocational || []);
+
+ IND_SCHOOL_IDS = OPTS.indicator_school_ids || [];
+ // 指标生绑定
+ handleAFirstChange();
+ }
+
+function populateGroup(prefix, items, noDetail) {
+ let idx = 1;
+ while (true) {
+ const sel = document.getElementById(`${prefix}_${idx}`);
+ if (!sel) break;
+ const curVal = sel.value;
+ sel.innerHTML = '<option value="">— 不填报 —</option>';
+ if (!items || items.length === 0) {
+ sel.innerHTML += '<option value="" disabled>暂无数据</option>';
+ idx++;
+ continue;
+ }
+ // 按照学校代码升序排序
+ const sortedItems = [...items].sort((a, b) => (a.school_id || 0) - (b.school_id || 0));
+ const seen = new Set();
+ sortedItems.forEach(item => {
+ const val = noDetail ? item.school_id : `${item.school_id}|${item.boarding_type}|${item.fee_type}`;
+ if (seen.has(val)) return;
+ seen.add(val);
+ const attrBadge = item.attr === '公办' ? '【公办】' : '【民办】';
+ const detail = noDetail ? '' : `(${item.boarding_type}/${item.fee_type})`;
+ const opt = document.createElement('option');
+ opt.value = val;
+ opt.textContent = `${attrBadge} ${item.name} ${detail} [${item.quota}人]`;
+ sel.appendChild(opt);
+ });
+ if (curVal) sel.value = curVal;
+ idx++;
+ }
+}
+
+function populateAGroup(items) {
+ const sortedItems = [...items].sort((a, b) => (a.school_id || 0) - (b.school_id || 0));
+ for (let i = 1; i <= 6; i++) {
+ const sel = document.getElementById(`first_a_${i}`);
+ if (!sel) continue;
+ const curVal = sel.value;
+ sel.innerHTML = '<option value="">— 不填报 —</option>';
+ if (!sortedItems || sortedItems.length === 0) {
+ sel.innerHTML += '<option value="" disabled>暂无数据</option>';
+ continue;
+ }
+ sortedItems.forEach(item => {
+ const val = `${item.school_id}|${item.boarding_type}|${item.fee_type}`;
+ const attrBadge = item.attr === '公办' ? '【公办】' : '【民办】';
+ const detail = `(${item.boarding_type}/${item.fee_type})`;
+ const opt = document.createElement('option');
+ opt.value = val;
+ opt.textContent = `${attrBadge} ${item.name} ${detail} [${item.quota}人]`;
+ sel.appendChild(opt);
+ });
+ if (curVal) sel.value = curVal;
+ }
+}
+
+function populateVocGroup(prefix, items) {
+ let idx = 1;
+ while (true) {
+ const sel = document.getElementById(`${prefix}_${idx}`);
+ if (!sel) break;
+ const curVal = sel.value;
+ sel.innerHTML = '<option value="">— 不填报 —</option>';
+ if (!items || items.length === 0) {
+ sel.innerHTML += '<option value="" disabled>暂无数据</option>';
+ idx++;
+ continue;
+ }
+ const sortedItems = [...items].sort((a, b) => (a.school_id || 0) - (b.school_id || 0));
+ const seen = new Set();
+ sortedItems.forEach(item => {
+ const val = item.school_id;
+ if (seen.has(val)) return;
+ seen.add(val);
+ const attrBadge = item.attr === '公办' ? '【公办】' : '【民办】';
+ const opt = document.createElement('option');
+ opt.value = val;
+ opt.textContent = `${attrBadge} ${item.name} [${item.quota || '?'}人]`;
+ sel.appendChild(opt);
+ });
+ if (curVal) sel.value = curVal;
+ idx++;
+ }
+}
+
+// ── 学科长特长类切换 ──────────────────────────────────
+function onTalentTypeChange() {
+ const type = document.querySelector('input[name="earlyTalentType"]:checked')?.value || '';
+ document.getElementById('talentSelf').classList.toggle('hidden', type !== 'self');
+ document.getElementById('talentFl').classList.toggle('hidden', type !== 'fl');
+ document.getElementById('talentArt').classList.toggle('hidden', type !== 'art');
+ // talentSport 为独立区域，不参与学科特长类切换
+ // 清空未选中的
+ if (type !== 'self') document.getElementById('early_self_1').value = '';
+ if (type !== 'fl') document.getElementById('early_fl_1').value = '';
+ if (type !== 'art') { document.getElementById('early_art_1').value = ''; document.getElementById('early_art_2').value = ''; }
+ if (type !== 'sport') { document.getElementById('early_sport_1').value = ''; document.getElementById('early_sport_2').value = ''; }
+ onVolChange();
+}
+
+// ── A类第1志愿变化 → 自动绑定指标生 ────────────────────
+function handleAFirstChange() {
+ const aFirst = document.getElementById('first_a_1');
+ const indInput = document.getElementById('indicator_bound_school');
+ if (!aFirst || !indInput) return;
+
+ const val = aFirst.value;
+ if (!val) {
+ indInput.value = '';
+ indInput.placeholder = '绑定A类第一志愿后自动显示';
+ return;
+ }
+
+ const schoolId = val.split('|')[0];
+ if (IND_SCHOOL_IDS.includes(schoolId)) {
+ // 提取学校名
+ const opt = aFirst.options[aFirst.selectedIndex];
+ const text = opt ? opt.textContent : '';
+ const nameMatch = text.match(/】\s*(.*?)\s*\(/);
+ const schoolName = nameMatch ? nameMatch[1].trim() : (text.split(' ')[1] || text);
+ indInput.value = schoolName + '（指标生）';
+ indInput.placeholder = '';
+ } else {
+ indInput.value = '';
+ indInput.placeholder = '该学校无指标生计划';
+ }
+}
+
+// ── 3+4区域显示 ──────────────────────────────────────
+function check34Area() {
+ const has34 = (OPTS.early_34 || []).length > 0;
+ document.getElementById('early34Area').classList.toggle('hidden', !has34);
+}
+
+// ── 变更触发汇总 ──────────────────────────────────────
+function onVolChange() {
+ updateSummary();
+ updateAScoreTags();
+ handleAFirstChange();
+}
+
+function updateAScoreTags() {
+ for (let i = 1; i <= 6; i++) {
+ const sel = document.getElementById(`first_a_${i}`);
+ const info = document.getElementById(`first_a_${i}_info`);
+ if (!sel || !info) continue;
+ const val = sel.value;
+ if (!val) { info.textContent = ''; continue; }
+ const [sid, bt, ft] = val.split('|');
+ const score = SCORES[`${sid}|普通高中-A类计划|${bt}|${ft}`];
+ if (score && score.min_score) {
+ info.textContent = `参考 ${score.min_score} 分`;
+ } else {
+ info.textContent = '';
+ }
+ }
+}
+
+// ── 汇总 ──────────────────────────────────────────────
+function updateSummary() {
+ const el = document.getElementById('summaryContent');
+ const lines = [];
+
+ // 提前批
+ const talentType = document.querySelector('input[name="earlyTalentType"]:checked')?.value || '';
+ const talentLabels = { self: '学科类自主招生', fl: '外国语班', art: '艺术类' };
+
+ if (talentType) {
+ lines.push(`<b>提前批·学科长特长类（${talentLabels[talentType]}）</b>`);
+ if (talentType === 'self') lines.push(makeSummaryLine('early_self', 1));
+ else if (talentType === 'fl') lines.push(makeSummaryLine('early_fl', 1));
+ else if (talentType === 'art') { lines.push(makeSummaryLine('early_art', 1)); lines.push(makeSummaryLine('early_art', 2)); }
+
+ }
+
+ const indSchool = document.getElementById('indicator_bound_school').value;
+ if (indSchool) {
+ lines.push(`<b>提前批·指标生</b> → ${indSchool}`);
+ }
+
+ const hw1 = getSelectText('early_hw_1'), hw2 = getSelectText('early_hw_2');
+ if (hw1 || hw2) {
+ lines.push(`<b>提前批·港澳台班</b>`);
+ if (hw1) lines.push(`  第1志愿 → ${hw1}`);
+ if (hw2) lines.push(`  第2志愿 → ${hw2}`);
+ }
+
+ // 高水平运动队（独立于学科特长类）
+ const sp1 = getSelectText('early_sport_1'), sp2 = getSelectText('early_sport_2');
+ if (sp1 || sp2) {
+ lines.push(`<b>提前批·高水平运动队</b>`);
+ if (sp1) lines.push(`  第1志愿 → ${sp1}`);
+ if (sp2) lines.push(`  第2志愿 → ${sp2}`);
+ }
+
+ // 3+4中本贯通
+ const _34 = getSelectText('early_34_1');
+ if (_34) lines.push(`<b>提前批·3+4中本贯通</b> → ${_34}`);
+
+ // 第一批
+ const b1 = getSelectText('first_b_1');
+ if (b1) lines.push(`<b>第一批·B类计划</b> → ${b1}`);
+
+ const aVols = [];
+ for (let i = 1; i <= 6; i++) {
+ const t = getSelectText(`first_a_${i}`);
+ if (t) aVols.push(`  第${i}志愿 → ${t}`);
+ }
+ if (aVols.length) lines.push(`<b>第一批·A类计划</b>\n${aVols.join('\n')}`);
+
+ // 第一批中职学校试点专业计划
+ const vocLines = getVocSummary('first_voc', 2, 6);
+ if (vocLines.length) lines.push(`<b>第一批·中职学校试点专业计划</b>\n${vocLines.join('\n')}`);
+
+ // 第二批本市中职学校
+ const secVocLines = getVocSummary('second_voc', 4, 6);
+ if (secVocLines.length) lines.push(`<b>第二批·本市中职学校</b>\n${secVocLines.join('\n')}`);
+
+ // 第三批外市中职学校
+ const thirdVocLines = getVocSummary('third_voc', 5, 2);
+ if (thirdVocLines.length) lines.push(`<b>第三批·外市中职学校</b>\n${thirdVocLines.join('\n')}`);
+
+ // 分数参考
+ const cultureStr = document.getElementById('cultureScore').value;
+ const peStr = document.getElementById('peScore').value;
+ const culture = parseFloat(cultureStr) || 0;
+ const pe = parseFloat(peStr) || 0;
+ const total = culture + pe;
+
+ if (total > 0) {
+ lines.push('');
+ lines.push(`<b>考生总分 ${total.toFixed(0)} 分</b>（文化 ${culture} + 体育 ${pe}）`);
+ // 简易概率估算 (前端版 logistic)
+ function calcProb(diff) {
+ try { const p = 1 / (1 + Math.exp(-0.18 * (diff - 5))); return Math.round(p * 100); } catch(e) { return diff > 5 ? 100 : 0; }
+ }
+ const allVols = collectAllVolKeys();
+ allVols.forEach(v => {
+ const score = SCORES[v.key];
+ if (score && score.min_score) {
+ const diff = total - score.min_score;
+ const prob = calcProb(diff);
+ let probIcon = '🟢';
+ if (prob < 25) probIcon = '🔴';
+ else if (prob < 50) probIcon = '🟡';
+ else if (prob < 85) probIcon = '🟠';
+ const diffStr = diff >= 0 ? '+'+diff.toFixed(0) : diff.toFixed(0);
+ const probLabel = prob >= 85 ? '稳妥' : prob >= 75 ? '可冲' : prob >= 50 ? '可冲' : prob >= 25 ? '冒险' : '希望渺茫';
+ lines.push(`  ${probIcon} ${v.label}：录取线 ${score.min_score}，差距 ${diffStr}，${probLabel}(${prob}%)`);
+ }
+ });
+ }
+
+ el.innerHTML = lines.length
+ ? lines.join('<br>').replace(/\n/g, '<br>')
+ : '<span class="summary-empty">请先选择年份并填报志愿，系统将自动生成汇总与参考分数线。</span>';
+}
+
+function makeSummaryLine(prefix, idx) {
+ const sel = document.getElementById(`${prefix}_${idx}`);
+ if (!sel || !sel.value) return '';
+ return `  第${idx}志愿 → ${sel.options[sel.selectedIndex].text}`;
+}
+
+function getSelectText(id) {
+ const sel = document.getElementById(id);
+ if (!sel || !sel.value) return '';
+ return sel.options[sel.selectedIndex].text;
+}
+
+function getVocSummary(prefix, count, majorCount) {
+ const lines = [];
+ for (let i = 1; i <= count; i++) {
+ const sel = document.getElementById(`${prefix}_${i}`);
+ if (!sel || !sel.value) continue;
+ const schoolText = sel.options[sel.selectedIndex].text;
+ const majors = [];
+ for (let m = 1; m <= majorCount; m++) {
+ const inp = document.getElementById(`${prefix}_${i}_major_${m}`);
+ if (inp && inp.value.trim()) majors.push(inp.value.trim());
+ }
+ const majorStr = majors.length ? `（专业：${majors.join('、')}）` : '';
+ lines.push(`  第${i}志愿 → ${schoolText} ${majorStr}`);
+ }
+ return lines;
+}
+
+function collectAllVolKeys() {
+ const result = [];
+ // 提前批
+ const talentType = document.querySelector('input[name="earlyTalentType"]:checked')?.value || '';
+ if (talentType === 'self') addVolKey(result, 'early_self', 1, '学科类自主招生', '');
+ else if (talentType === 'fl') addVolKey(result, 'early_fl', 1, '外国语班', '');
+ else if (talentType === 'art') { addVolKey(result, 'early_art', 1, '艺术类', ''); addVolKey(result, 'early_art', 2, '艺术类', ''); }
+
+
+ // 高水平运动队
+ addVolKey(result, 'early_sport', 1, '高水平运动队', '');
+ addVolKey(result, 'early_sport', 2, '高水平运动队', '');
+
+ // 指标生
+ const indInput = document.getElementById('indicator_bound_school');
+ if (indInput && indInput.value) {
+ const aFirstVal = document.getElementById('first_a_1').value;
+ if (aFirstVal) {
+ const schoolId = aFirstVal.split('|')[0];
+ const indKey1 = `${schoolId}|指标生|/|公费`;
+ const indKey2 = `${schoolId}|指标生|住宿|公费`;
+ const aFirstText = document.getElementById('first_a_1').options[document.getElementById('first_a_1').selectedIndex].text;
+ result.push({
+ key: SCORES[indKey1] ? indKey1 : indKey2,
+ label: aFirstText + '（指标生）'
+ });
+ }
+ }
+
+ addVolKey(result, 'early_hw', 1, '港澳台', '');
+ addVolKey(result, 'early_hw', 2, '港澳台', '');
+ addVolKey(result, 'first_b', 1, '普通高中-B类计划', '');
+
+ for (let i = 1; i <= 6; i++) {
+ const sel = document.getElementById(`first_a_${i}`);
+ if (!sel || !sel.value) continue;
+ const [sid, bt, ft] = sel.value.split('|');
+ result.push({ key: `${sid}|普通高中-A类计划|${bt}|${ft}`, label: sel.options[sel.selectedIndex].text });
+ }
+
+ // 中职学校试点专业计划
+ addVocVolKeys(result, 'first_voc', 2, '中职学校试点专业计划');
+ // 本市中职学校
+ addVocVolKeys(result, 'second_voc', 4, '本市中职学校');
+ // 外市中职学校
+ addVocVolKeys(result, 'third_voc', 5, '外市中职学校');
+
+ return result;
+}
+
+function addVolKey(result, prefix, idx, planType, _unused) {
+ const sel = document.getElementById(`${prefix}_${idx}`);
+ if (!sel || !sel.value) return;
+ const val = sel.value;
+ if (val.includes('|')) {
+ const [sid, bt, ft] = val.split('|');
+ result.push({ key: `${sid}|${planType}|${bt}|${ft}`, label: sel.options[sel.selectedIndex].text });
+ } else {
+ result.push({ key: `${val}|${planType}||`, label: sel.options[sel.selectedIndex].text });
+ }
+}
+
+function addVocVolKeys(result, prefix, count, planType) {
+ for (let i = 1; i <= count; i++) {
+ const sel = document.getElementById(`${prefix}_${i}`);
+ if (!sel || !sel.value) continue;
+ result.push({ key: `${sel.value}|${planType}||`, label: sel.options[sel.selectedIndex].text });
+ }
+}
+
+// ── 志愿诊断 ────────────────────────────────────────────
+function diagnoseVolunteer() {
+    const panel = document.getElementById('diagnosisPanel');
+    const content = document.getElementById('diagnosisContent');
+    const warns = [];
+
+    const culture = parseFloat(document.getElementById('cultureScore').value) || 0;
+    const pe = parseFloat(document.getElementById('peScore').value) || 0;
+    const total = culture + pe;
+
+    if (total <= 0) {
+        warns.push({ icon: '⚠️', text: '请先输入文化分和体育分' });
+        panel.classList.remove('hidden');
+        content.innerHTML = warns.map(w => `<p class="text-sm text-rose-700">${w.icon} ${w.text}</p>`).join('');
+        return;
+    }
+
+    // 1. 提前批与A类第1志愿一致检查
+    const talentType = document.querySelector('input[name="earlyTalentType"]:checked')?.value || '';
+    const a1Sel = document.getElementById('first_a_1');
+    if (talentType && a1Sel && a1Sel.value) {
+        const a1School = a1Sel.value.split('|')[0];
+        const talentSchool = (function(){
+            for (const p of ['early_self','early_fl','early_art','early_sport']) {
+                const s = document.getElementById(p+'_1');
+                if (s && s.value) return s.value.includes('|') ? s.value.split('|')[0] : s.value;
+            }
+            return null;
+        })();
+        if (talentSchool && talentSchool !== a1School) {
+            warns.push({ icon: '⚠️', text: '提前批与A类第1志愿学校不一致，建议统一以增加录取概率' });
+        }
+    }
+
+    // 2. A类志愿梯度分析
+    const aVals = [];
+    for (let i = 1; i <= 6; i++) {
+        const sel = document.getElementById('first_a_'+i);
+        if (sel && sel.value) aVals.push({ idx: i, val: sel.value, text: sel.options[sel.selectedIndex].text });
+    }
+
+    if (aVals.length >= 2) {
+        // 0. 纪中/一中只录第1志愿，华侨只录第1-2志愿
+        aVals.forEach((v, idx) => {
+            const [sid, bt, ft] = v.val.split('|');
+            const schoolText = v.text;
+            if ((schoolText.includes('纪念中学') || schoolText.includes('中山一中（金字山）') || schoolText.includes('中山一中（丰山）')) && idx > 0) {
+                warns.push({ icon: '🎯', text: '纪中和中山一中只录取填报第1志愿的考生，第'+(idx+1)+'志愿选择该校无效' });
+            }
+            if (schoolText.includes('华侨中学') && idx > 1) {
+                warns.push({ icon: '🎯', text: '华侨中学只录取填报第1-2志愿的考生，第'+(idx+1)+'志愿选择该校无效' });
+            }
+        });
+
+        let lastScore = Infinity;
+        let risingWarned = false;
+        aVals.forEach((v, idx) => {
+            const [sid, bt, ft] = v.val.split('|');
+            const score = SCORES[sid+'|普通高中-A类计划|'+bt+'|'+ft];
+            if (score && score.min_score) {
+                if (score.min_score > lastScore && !risingWarned) {
+                    warns.push({ icon: '📊', text: '第'+aVals[idx-1].idx+'志愿→第'+v.idx+'志愿分数线不降反升，建议按分数从高到低排序（冲→稳→保）' });
+                    risingWarned = true;
+                }
+                lastScore = score.min_score;
+            }
+        });
+
+        // 保底检查
+        const lastA = aVals[aVals.length - 1];
+        const [lsid, lbt, lft] = lastA.val.split('|');
+        const lastAScore = SCORES[lsid+'|普通高中-A类计划|'+lbt+'|'+lft];
+        if (lastAScore && lastAScore.min_score) {
+            const diff = total - lastAScore.min_score;
+            if (diff < 5) {
+                warns.push({ icon: '🔴', text: '保底志愿（第'+lastA.idx+'志愿）分数线('+lastAScore.min_score+')与你总分('+total+')差距仅'+diff+'分，建议选更低分的学校保底' });
+            } else if (diff < 15) {
+                warns.push({ icon: '🟡', text: '保底志愿（第'+lastA.idx+'志愿）仅超过分数线'+diff+'分，建议再往下调以便更稳妥' });
+            }
+        }
+
+        // 2b. 志愿数太少
+        if (aVals.length < 4) {
+            warns.push({ icon: 'ℹ️', text: '只填了'+aVals.length+'个A类志愿，建议填满6个以增加录取机会' });
+        }
+    }
+
+    // 3. 指标生检查
+    const indInput = document.getElementById('indicator_bound_school');
+    if (indInput && indInput.value) {
+        const aFirstVal = document.getElementById('first_a_1').value;
+        if (aFirstVal) {
+            const schoolId = aFirstVal.split('|')[0];
+            const indScore = SCORES[schoolId+'|指标生|/|公费'] || SCORES[schoolId+'|指标生|住宿|公费'];
+            if (indScore && indScore.min_score && total - indScore.min_score < 0) {
+                warns.push({ icon: 'ℹ️', text: '指标生分数线('+indScore.min_score+')高于你总分('+total+')，指标生志愿可能无效' });
+            }
+        }
+    } else {
+        // 检查A类第1志愿是否错过了指标生
+        const aFirstVal = document.getElementById('first_a_1').value;
+        if (aFirstVal) {
+            const schoolId = aFirstVal.split('|')[0];
+            if (IND_SCHOOL_IDS.includes(schoolId)) {
+                // 指标生应已自动绑定
+            }
+        }
+    }
+
+    // 4. B类计划
+    const bSel = document.getElementById('first_b_1');
+    if (bSel && bSel.value) {
+        const [bsid, bbt, bft] = bSel.value.split('|');
+        const bScore = SCORES[bsid+'|普通高中-B类计划|'+bbt+'|'+bft];
+        if (bScore && bScore.min_score && total - bScore.min_score < -10) {
+            warns.push({ icon: '😅', text: 'B类计划与你总分差距较大（差'+(bScore.min_score-total)+'分），建议选分数更接近的学校' });
+        }
+    }
+
+    // 5. 中职学校提示
+    const vocChecks = [
+        { container: 'firstVocContainer', label: '第一批·中职学校试点专业计划' },
+        { container: 'secondVocContainer', label: '第二批·本市中职学校' },
+        { container: 'thirdVocContainer', label: '第三批·外市中职学校' }
+    ];
+    let vocFilled = false;
+    vocChecks.forEach(vc => {
+        const container = document.getElementById(vc.container);
+        if (!container) return;
+        const selects = container.querySelectorAll('select');
+        for (const s of selects) {
+            if (s.value) { vocFilled = true; break; }
+        }
+    });
+    if (vocFilled) {
+        warns.push({ icon: '💡', text: '填报了中职学校志愿，请确认住宿生/走读生已分开填报，且专业名称填写正确' });
+    }
+
+    // 6. 赌一赌但没保底
+    if (aVals.length <= 2 && total > 0) {
+        warns.push({ icon: '💡', text: '只填了2个A类志愿，如果都录不上就悬了，建议增加志愿数量' });
+    }
+
+    // 渲染
+    if (warns.length === 0) {
+        warns.push({ icon: '✅', text: '志愿结构合理，没有发现问题' });
+    }
+    panel.classList.remove('hidden');
+    content.innerHTML = warns.map(w => {
+        const baseCls = w.icon === '✅' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-white border-rose-200 text-slate-700';
+        return '<div class="flex items-start gap-2 '+baseCls+' rounded-lg px-4 py-3 border text-sm"><span>'+w.icon+'</span><span>'+w.text+'</span></div>';
+    }).join('');
+}
+
+// ── 规则校验 ────────────────────────────────────────────
+function validateAll() {
+ const errs = [];
+ const warns = [];
+
+ // 0. 考查科目等级校验 (影响所有普通高中计划)
+ const grades = {};
+ ("bio", "geo", "his", "pol", "phy", "che").forEach(k => {
+     grades[k] = document.getElementById('grade_'+k).value;
+ });
+ 
+ // 计算等级总分 (A+=5, A=4, B+=3, B=2, C=1)
+ const gradeMap = {"A+": 5, "A": 4, "B+": 3, "B": 2, "C": 1};
+ 
+ const hasC = Object.values(grades).some(g => g === 'C');
+ 
+ // 1. 指标生与A类第1志愿捆绑
+ const indInput = document.getElementById('indicator_bound_school');
+ const a1Val = document.getElementById('first_a_1').value;
+ if (indInput && indInput.value && !a1Val) {
+ errs.push('指标生已绑定学校，但A类第1志愿未填报（需填报同一学校）');
+ }
+ // 如果A类第1志愿有值但指标生为空且该学校有指标生计划
+ if (a1Val && indInput && !indInput.value) {
+ const a1SchoolId = a1Val.split('|')[0];
+ if (IND_SCHOOL_IDS.includes(a1SchoolId)) {
+ errs.push('所选学校有指标生计划，系统已自动绑定指标生志愿，请检查');
+ }
+ }
+
+ // 2. 港澳台公办参公限1
+ const hw1 = document.getElementById('early_hw_1');
+ const hw2 = document.getElementById('early_hw_2');
+ const hwPubs = [];
+ if (hw1.value) {
+ const [sid, bt, ft] = hw1.value.split('|');
+ const item = (OPTS.early_hw || []).find(x => x.school_id === sid && x.boarding_type === bt && x.fee_type === ft);
+ if (item && item.attr === '公办' && (ft === '参公' || ft === '公费')) hwPubs.push(hw1.options[hw1.selectedIndex].text);
+ }
+ if (hw2.value) {
+ const [sid, bt, ft] = hw2.value.split('|');
+ const item = (OPTS.early_hw || []).find(x => x.school_id === sid && x.boarding_type === bt && x.fee_type === ft);
+ if (item && item.attr === '公办' && (ft === '参公' || ft === '公费')) hwPubs.push(hw2.options[hw2.selectedIndex].text);
+ }
+ if (hwPubs.length > 1) errs.push(`港澳台班公办参公合计限报1个，当前选了 ${hwPubs.length} 个`);
+
+ // 3. A类公办住宿+参公≤4
+ let aPubCount = 0;
+ for (let i = 1; i <= 6; i++) {
+ const sel = document.getElementById(`first_a_${i}`);
+ if (!sel || !sel.value) continue;
+ const [sid, bt, ft] = sel.value.split('|');
+ const item = (OPTS.first_a || []).find(x => x.school_id === sid && x.boarding_type === bt && x.fee_type === ft);
+ if (item && item.attr === '公办' && bt === '住宿' && (ft === '参公' || ft === '公费')) aPubCount++;
+ }
+ if (aPubCount > 4) errs.push(`A类公办住宿+参公合计限报4个，当前选了 ${aPubCount} 个`);
+
+ // 4. A类志愿不能重复选同一所学校+住宿/走读+收费组合
+ const aVals = [];
+ for (let i = 1; i <= 6; i++) {
+ const sel = document.getElementById(`first_a_${i}`);
+ if (sel && sel.value) aVals.push(sel.value);
+ }
+ const aDupes = aVals.filter((v, i) => aVals.indexOf(v) !== i);
+ if (aDupes.length) errs.push('A类志愿中存在重复选项');
+
+ // --- 等级校验逻辑 ---
+ const top5Schools = ['纪念中学', '第一中学', '华侨中学', '桂山中学', '华辰实验中学'];
+ const selectedA = [];
+ for (let i = 1; i <= 6; i++) {
+     const sel = document.getElementById(`first_a_${i}`);
+     if (sel && sel.value) {
+         const opt = sel.options[sel.selectedIndex];
+         selectedA.push({ idx: i, text: opt.textContent, val: sel.value });
+     }
+ }
+
+ // A. 考查科目出现 C 不能填报普通高中 (公办/参公)
+ if (hasC) {
+     selectedA.forEach(v => {
+         const [sid, bt, ft] = v.val.split('|');
+         const item = (OPTS.first_a || []).find(x => x.school_id === sid && x.boarding_type === bt && x.fee_type === ft);
+         if (item && (item.attr === '公办' || ft === '参公')) {
+             errs.push(`第${v.idx}志愿【${v.text}】不可选：考查科目出现C等级，无法报考公办或参公计划`);
+         }
+     });
+ }
+
+ // B. 志愿位置限制 (强校验)
+ selectedA.forEach(v => {
+     if ((v.text.includes('纪念中学') || v.text.includes('中山一中')) && v.idx > 1) {
+         errs.push(`第${v.idx}志愿【${v.text}】位置错误：纪念中学和中山一中仅限填报第1志愿`);
+     }
+     if (v.text.includes('华侨中学') && v.idx > 2) {
+         errs.push(`第${v.idx}志愿【${v.text}】位置错误：华侨中学仅限填报第1-2志愿`);
+     }
+ });
+
+ // C. 等级总分校验
+ const gradeScoreA = (gradeMap[grades.bio] || 0) + (gradeMap[grades.geo] || 0) + (gradeMap[grades.his] || 0) + (gradeMap[grades.pol] || 0);
+ selectedA.forEach(v => {
+     const [sid, bt, ft] = v.val.split('|');
+     const item = (OPTS.first_a || []).find(x => x.school_id === sid && x.boarding_type === bt && x.fee_type === ft);
+     if (!item) return;
+     
+     const isTop5 = top5Schools.some(s => v.text.includes(s));
+     const minReq = isTop5 ? 12 : 9;
+     if (gradeScoreA < minReq) {
+         errs.push(`第${v.idx}志愿【${v.text}】不可选：等级总分(${gradeScoreA})未达要求(${minReq})`);
+     }
+ });
+
+ // 5. 分数对比
+ const culture = parseFloat(document.getElementById('cultureScore').value) || 0;
+ const pe = parseFloat(document.getElementById('peScore').value) || 0;
+ const total = culture + pe;
+ if (total > 0) {
+ const allVols = collectAllVolKeys();
+ let prevScore = Infinity;
+ allVols.forEach((v, idx) => {
+ const score = SCORES[v.key];
+ if (score && score.min_score) {
+ if (score.min_score > prevScore + 5) {
+ warns.push(`${v.label} 的分数线(${score.min_score})远低于前序志愿，可能不合理`);
+ }
+ prevScore = score.min_score;
+ }
+ });
+ }
+
+ // 6. 中职学校住宿生/走读生提示
+ const vocSelectors = ['firstVocContainer', 'secondVocContainer', 'thirdVocContainer'];
+ let hasVoc = false;
+ vocSelectors.forEach(id => {
+ const container = document.getElementById(id);
+ if (!container) return;
+ const selects = container.querySelectorAll('select');
+ for (const s of selects) { if (s.value) { hasVoc = true; break; } }
+ });
+ if (hasVoc) {
+ warns.push('中职学校住宿生/走读生请分开填报，确保专业名称准确无误');
+ }
+
+ // 显示结果
+ if (errs.length === 0 && warns.length === 0) {
+ showToast('✅ 填报规则检查通过，未发现违规项');
+ } else {
+ const msg = [
+ ...errs.map(e => `❌ ${e}`),
+ ...warns.map(w => `⚠️ ${w}`)
+ ].join('\n');
+ showToast(msg);
+ }
+}
+
+function showToast(msg) {
+ let t = document.getElementById('volToast');
+ if (!t) {
+ t = document.createElement('div');
+ t.id = 'volToast';
+ t.style.cssText = 'position:fixed;top:20px;right:20px;z-index:9999;max-width:420px;padding:16px 20px;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.15);font-size:0.85rem;white-space:pre-line;transition:opacity 0.3s;';
+ document.body.appendChild(t);
+ }
+ t.textContent = msg;
+ t.style.background = msg.includes('❌') ? '#fef2f2' : '#f0fdf4';
+ t.style.color = msg.includes('❌') ? '#991b1b' : '#166534';
+ t.style.border = msg.includes('❌') ? '1px solid #fca5a5' : '1px solid #86efac';
+ t.style.opacity = 1;
+ clearTimeout(t._timer);
+ t._timer = setTimeout(() => { t.style.opacity = 0; }, 5000);
+}
+
+// ── 重置 ──────────────────────────────────────────────
+function resetAll() {
+ document.querySelectorAll('select').forEach(s => s.value = '');
+ document.querySelectorAll('input[type="radio"]').forEach(r => r.checked = false);
+ document.querySelectorAll('.score-tag').forEach(s => s.textContent = '');
+ document.querySelectorAll('.major-input').forEach(inp => inp.value = '');
+ document.getElementById('talentSelf').classList.add('hidden');
+ document.getElementById('talentFl').classList.add('hidden');
+ document.getElementById('talentArt').classList.add('hidden');
+ document.getElementById('talentSport').classList.add('hidden');
+ document.getElementById('aErr').classList.add('hidden');
+ document.getElementById('aInfo').classList.add('hidden');
+ document.getElementById('hwErr').classList.add('hidden');
+ document.getElementById('cultureScore').value = '';
+ document.getElementById('peScore').value = '';
+ document.getElementById('indicator_bound_school').value = '';
+ document.getElementById('indicator_bound_school').placeholder = '绑定A类第一志愿后自动显示';
+ const a1 = document.getElementById('first_a_1');
+ if (a1) a1.classList.remove('ring-2', 'ring-indigo-400');
+ onVolChange();
+}
+
+// 年份切换时重新加载
+document.getElementById('yearSelect').addEventListener('change', loadOptions);
+</script>
+{% endblock %}

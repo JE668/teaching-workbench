@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Users, Target, DollarSign, Award, Settings2, RotateCcw } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
-import Badge from '../../components/ui/Badge';
-import Button from '../../components/ui/Button';
+import { Badge } from '../../components/ui/Badge';
+import { Button } from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
 import { Input } from '../../components/ui/Field';
 import { useToast } from '../../components/ui/Toast';
@@ -235,7 +235,7 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
         icon={<Target className="h-5 w-5" />}
         action={(
           <div className="flex flex-wrap items-center justify-end gap-2">
-            <Badge tone="brand">{rows.length} 位学管</Badge>
+            <Badge variant="brand">{rows.length} 位学管</Badge>
             <Button size="sm" variant="outline" icon={<Settings2 className="h-4 w-4" />} onClick={openEditor}>
               设置现金流任务
             </Button>
@@ -326,7 +326,7 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
                         <div className="flex items-center gap-2">
                           <span>{money(r.taskAmount)}</span>
                           {adjusted && (
-                            <Badge tone="warning" aria-label={`已调整，Excel 原值 ${money(r.importedTaskAmount)}`}>
+                            <Badge variant="warning" aria-label={`已调整，Excel 原值 ${money(r.importedTaskAmount)}`}>
                               已调整
                             </Badge>
                           )}

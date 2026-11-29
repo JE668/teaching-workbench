@@ -1,5 +1,5 @@
 import { ChevronDown, Users } from 'lucide-react';
-import EmptyState from '../../components/ui/EmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import StudentGrid from '../../components/renewal/StudentGrid';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { cn } from '../../lib/utils';

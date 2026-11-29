@@ -3,7 +3,7 @@ import { CheckCircle2, KeyRound, Link2, LogOut, MessageSquareText } from 'lucide
 import { api } from '../../api/client';
 import type { TwoStepMethod } from '../../lib/teachingData';
 import { useToast } from '../ui/Toast';
-import Button from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select } from '../ui/Field';
 

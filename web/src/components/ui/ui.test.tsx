@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import Button from './Button';
-import Badge from './Badge';
+import { Button } from './Button';
+import { Badge } from './Badge';
 import Modal from './Modal';
 import ConfirmDialog from './ConfirmDialog';
-import EmptyState from './EmptyState';
+import { EmptyState } from './EmptyState';
 import { Input, Select, Textarea } from './Field';
 import { ToastProvider, useToast } from './Toast';
 
@@ -38,8 +38,8 @@ describe('Button', () => {
 
     rerender(<Button variant="danger" size="sm">A</Button>);
     const cls = screen.getByRole('button').className;
-    expect(cls).toMatch(/red-500/);
-    expect(cls).toMatch(/h-8/);
+    expect(cls).toMatch(/bg-red-600/);
+    expect(cls).toMatch(/h-9/);
   });
 });
 
@@ -197,8 +197,14 @@ describe('Toast', () => {
     fireEvent.click(screen.getByRole('button', { name: '成功' }));
     expect(screen.getByText('保存成功')).toBeInTheDocument();
 
+    // Toast 默认 duration=5000ms；提前于 4000ms 时应仍在，超过 5200ms（含 200ms 退场）后应消失
     act(() => {
       vi.advanceTimersByTime(4000);
+    });
+    expect(screen.getByText('保存成功')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
     });
 
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();
@@ -208,8 +214,9 @@ describe('Toast', () => {
     render(<ToastProvider><Trigger /></ToastProvider>);
 
     fireEvent.click(screen.getByRole('button', { name: '成功' }));
-    const toastEl = screen.getByText('保存成功').closest('div')!;
-    const closeBtn = toastEl.querySelector('button')!;
+    // 关闭按钮在带 role="alert" 的内容卡片里
+    const toastCard = screen.getByText('保存成功').closest('[role="alert"]')!;
+    const closeBtn = toastCard.querySelector('button')!;
 
     fireEvent.click(closeBtn);
     expect(screen.queryByText('保存成功')).not.toBeInTheDocument();

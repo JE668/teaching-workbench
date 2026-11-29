@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>{% block title %}中考志愿填报模拟系统{% endblock %}</title>
+ <script src="https://cdn.tailwindcss.com"></script>
+ <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@700;900&display=swap" rel="stylesheet">
+ <script>
+ tailwind.config = {
+   theme: {
+     extend: {
+       colors: {
+         ink: '#1A2B4A',
+         canvas: '#EDF0F7',
+         paper: '#FFFFFF',
+         cinnabar: '#C8382E',
+         inkblue: '#2B4C9B',
+         rush: { DEFAULT: '#C8382E', 50: '#FDECEA', 100: '#FAD6D2' },
+         stable: { DEFAULT: '#B7791F', 50: '#FBF3E3', 100: '#F4E3C0' },
+         safe: { DEFAULT: '#1B7A4B', 50: '#E7F4EC', 100: '#C8E7D5' },
+       },
+       fontFamily: {
+         display: ['"Noto Serif SC"', 'serif'],
+         body: ['"Noto Sans SC"', '"Microsoft YaHei"', 'sans-serif'],
+       },
+     },
+   },
+ };
+ </script>
+ <style>
+ body { font-family: 'Noto Sans SC', 'Microsoft YaHei', sans-serif; }
+ .font-display { font-family: 'Noto Serif SC', serif; }
+ .num { font-variant-numeric: tabular-nums; }
+ /* 顶部导航毛玻璃 */
+ .glass { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(12px); }
+ .nav-link { position: relative; }
+ .nav-link::after {
+ content: '';
+ position: absolute;
+ bottom: -2px;
+ left: 0;
+ width: 0;
+ height: 2px;
+ background: #C8382E;
+ transition: width 0.2s;
+ }
+ .nav-link:hover::after { width: 100%; }
+ .mobile-menu { display: none; }
+ .mobile-menu.open { display: flex; }
+ /* 分数线装饰 */
+ .score-rule {
+   height: 2px;
+   background: linear-gradient(90deg, #C8382E 0%, #C8382E var(--cut, 60%), #D8DEEA var(--cut, 60%), #D8DEEA 100%);
+ }
+ @media (prefers-reduced-motion: reduce) {
+   * { transition: none !important; animation: none !important; }
+ }
+ </style>
+{% block head %}{% endblock %}
+</head>
+<body class="bg-canvas text-ink min-h-screen flex flex-col">
+ <nav class="glass sticky top-0 z-50 border-b border-slate-200 px-6 py-3">
+ <div class="max-w-[1600px] mx-auto flex justify-between items-center">
+ <a href="/" class="flex items-center gap-2">
+ <span class="w-8 h-8 bg-cinnabar rounded-md flex items-center justify-center text-white font-display font-black text-lg leading-none">中</span>
+ <span class="font-display text-xl font-black text-ink tracking-tight">中考志愿<span class="text-cinnabar">模拟</span></span>
+ </a>
+ <!-- 桌面导航 -->
+ <div class="hidden md:flex gap-5 text-sm font-medium items-center">
+ <a href="/simulate" class="nav-link hover:text-cinnabar transition-colors">模拟匹配</a>
+ <a href="/plus" class="nav-link hover:text-cinnabar transition-colors">Plus 策略</a>
+ <a href="/volunteer" class="nav-link hover:text-cinnabar transition-colors">志愿填报</a>
+ <span class="w-px h-4 bg-slate-300"></span>
+ <a href="/search" class="nav-link hover:text-cinnabar transition-colors">分数线</a>
+ <a href="/convert" class="nav-link hover:text-cinnabar transition-colors">分数换算</a>
+ <a href="/compare" class="nav-link hover:text-cinnabar transition-colors">招生计划</a>
+ <span class="w-px h-4 bg-slate-300"></span>
+ <a href="/indicator_lookup" class="nav-link hover:text-cinnabar transition-colors">指标生分数线</a>
+ <a href="/quota" class="nav-link hover:text-cinnabar transition-colors">指标生名额</a>
+ <a href="/analysis" class="nav-link hover:text-cinnabar transition-colors">趋势分析</a>
+ <a href="/about" class="nav-link hover:text-cinnabar transition-colors text-slate-400">关于</a>
+ </div>
+ <!-- 移动端菜单按钮 -->
+ <button id="menuBtn" class="md:hidden p-2 text-ink hover:text-cinnabar" onclick="document.getElementById('mobileMenu').classList.toggle('open')" aria-label="菜单">
+ <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" /></svg>
+ </button>
+ </div>
+ <!-- 移动端导航 -->
+ <div id="mobileMenu" class="mobile-menu flex-col gap-1 pt-3 pb-2 md:hidden text-sm font-medium">
+ <a href="/simulate" class="hover:text-cinnabar transition-colors py-1.5">模拟匹配</a>
+ <a href="/plus" class="hover:text-cinnabar transition-colors py-1.5 font-bold text-cinnabar">Plus 策略模拟</a>
+ <a href="/volunteer" class="hover:text-cinnabar transition-colors py-1.5">模拟志愿填报</a>
+ <div class="h-px bg-slate-200 my-1"></div>
+ <a href="/search" class="hover:text-cinnabar transition-colors py-1.5">分数线查询</a>
+ <a href="/convert" class="hover:text-cinnabar transition-colors py-1.5">分数换算</a>
+ <a href="/compare" class="hover:text-cinnabar transition-colors py-1.5">招生计划</a>
+ <div class="h-px bg-slate-200 my-1"></div>
+ <a href="/indicator_lookup" class="hover:text-cinnabar transition-colors py-1.5">指标生分数线</a>
+ <a href="/quota" class="hover:text-cinnabar transition-colors py-1.5">指标生名额分布</a>
+ <a href="/analysis" class="hover:text-cinnabar transition-colors py-1.5">趋势分析</a>
+ <a href="/about" class="hover:text-cinnabar transition-colors py-1.5 text-slate-400">关于</a>
+ </div>
+ </nav>
+
+ <main class="max-w-[1600px] mx-auto px-6 py-8 flex-1 w-full">
+ {% block content %}{% endblock %}
+ </main>
+
+ <footer class="border-t border-slate-200 py-8 text-center text-slate-400 text-xs">
+ <p class="mb-1">数据仅供参考，最终录取以官方公告为准。</p>
+ <p>&copy; 2026 中考志愿填报模拟系统</p>
+ </footer>
+</body>
+</html>

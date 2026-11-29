@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import type { RiskStudentRow } from '../../lib/renewal';
 import Modal from '../ui/Modal';
-import Button from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Input, Select, Textarea } from '../ui/Field';
 
 export type FollowUpStatus = 'pending' | 'contacted' | 'committed' | 'renewed' | 'closed';

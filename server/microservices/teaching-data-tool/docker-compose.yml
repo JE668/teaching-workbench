@@ -1,0 +1,49 @@
+# teaching-data-service 微服务片段
+# 整合到主 docker-compose.yml 时，请将 services 部分合并到 services: 下
+# 同时将 networks 部分合并到 networks: 下（workbench 网络已存在则无需重复）
+
+services:
+  teaching-data-service:
+    image: ghcr.io/je668/teaching-data-tool:latest
+    container_name: teaching-workbench-teaching-data
+    expose:
+      - "5931"
+    environment:
+      - TZ=Asia/Shanghai
+      - PORT=5931
+      - THREADS=8
+      - MAX_WORKERS=3
+      - LOG_LEVEL=INFO
+      # JWT_SECRET 必须与后端主服务一致，由 .env 透传
+      - JWT_SECRET=${JWT_SECRET}
+      # 校区配置（可选，留空则用内置默认值）
+      - BRANCH_ID=${BRANCH_ID:-}
+      - BRANCH_NAME=${BRANCH_NAME:-}
+      - CAMPUS_ID=${CAMPUS_ID:-}
+      - CAMPUS_NAME=${CAMPUS_NAME:-}
+    user: "${PUID:-1001}:${PGID:-1001}"
+    restart: unless-stopped
+    mem_limit: ${TEACHING_DATA_MEM_LIMIT:-512m}
+    cpus: ${TEACHING_DATA_CPUS:-1.0}
+    stop_grace_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5931/api/teaching-data/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    networks:
+      - workbench
+
+# 网络已在主 compose 中定义，此处仅为引用
+# networks:
+#   workbench:
+#     external: true
+#     name: teaching_workbench_net

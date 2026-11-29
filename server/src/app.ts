@@ -39,6 +39,7 @@ import knowledgeRoutes from './routes/knowledge.js';
 import parentViewRoutes from './routes/parentView.js';
 import lessonPlannerRoutes from './routes/lessonPlanner.js';
 import teachingReviewRoutes from './routes/teachingReview.js';
+import volunteerInfoRoutes from './routes/volunteerInfo.js';
 
 /**
  * 创建 Express 应用（不启动监听）。
@@ -230,7 +231,8 @@ export async function createApp() {
 
   // ========== 路由 ==========
   app.use('/api/auth', authRoutes);
-  app.use('/api/teaching-data', authMiddleware, teachingDataRoutes);
+  app.use('/api/teaching-data', teachingDataRoutes);
+  app.use('/api/volunteer', volunteerInfoRoutes);
   app.use('/api/students', authMiddleware, studentRoutes);
   app.use('/api/followups', authMiddleware, followupRoutes);
   app.use('/api/settings', authMiddleware, settingsRoutes);

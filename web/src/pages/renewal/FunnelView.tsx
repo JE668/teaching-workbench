@@ -1,7 +1,7 @@
 import { Filter, PieChart } from 'lucide-react';
 import FunnelChart from '../../components/renewal/FunnelChart';
 import StatusDonut from '../../components/renewal/StatusDonut';
-import EmptyState from '../../components/ui/EmptyState';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { count, NOT_AVAILABLE_YET, pct, type FunnelRow } from '../../lib/renewal';
 

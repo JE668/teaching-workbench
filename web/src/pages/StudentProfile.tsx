@@ -29,9 +29,9 @@ import {
 } from '../types/index';
 import { buildProgression, TREND_META } from '../lib/progression';
 import { Card, CardHeader } from '../components/ui/Card';
-import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
-import EmptyState from '../components/ui/EmptyState';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';

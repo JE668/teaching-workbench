@@ -9,6 +9,8 @@ import { env } from './env.js';
  * 改完立即生效，不必改 .env 再重启容器。
  */
 
+export type { AiConfig } from './env.js';
+
 /** 各设置的兜底来源（.env / 内置默认） */
 const FALLBACK: Record<string, () => string> = {
   // AI 服务商：sensenova（默认，键沿用 ai.model/baseUrl/apiKey）| gemini-proxy（自建 Gemini 转发代理）

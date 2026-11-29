@@ -2,7 +2,7 @@ import type { FormEvent } from 'react';
 import { Filter, Search, SlidersHorizontal } from 'lucide-react';
 import type { TeachingDataFilters, TeachingDataModel } from '../../lib/teachingData';
 import { academicYearOptions, COURSE_TAG_OPTIONS, defaultColumnType, DEPARTMENT_OPTIONS, MODEL_OPTIONS } from '../../lib/teachingData';
-import Button from '../ui/Button';
+import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select } from '../ui/Field';
 

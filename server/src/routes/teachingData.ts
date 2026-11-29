@@ -1,100 +1,116 @@
-import { Router, type Request, type Response } from 'express';
-import type { ZodType } from 'zod';
-import type { AuthenticatedRequest } from '../types/index.js';
-import {
-  DEFAULT_CAMPUS, MAX_PAGES, PAGE_SIZE, RETRY_TIMES,
-} from '../services/teachingData/constants.js';
-import { asTeachingDataError } from '../services/teachingData/errors.js';
-import { login, sendTwoStepCode, verifyTwoStepCode } from '../services/teachingData/auth.js';
-import { fetchAndStore, getStoredFetch } from '../services/teachingData/fetch.js';
-import { contentDisposition, createWorkbookBuffer } from '../services/teachingData/excel.js';
-import {
-  fetchIdSchema, fetchSchema, loginSchema, twoStepSendSchema, twoStepVerifySchema,
-} from '../services/teachingData/schemas.js';
+import { Router, Request, Response, NextFunction } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
+import { asyncHandler } from '../utils/asyncHandler.js';
+
+/**
+ * 教学数据工具微服务代理路由
+ *
+ * 转发到 microservices/teaching-data-tool (端口 5931)
+ */
 
 const router = Router();
 
-function userId(req: Request): number {
-  const id = (req as AuthenticatedRequest).userId;
-  if (typeof id !== 'number') throw new Error('Authenticated user missing');
-  return id;
+// 微服务基础 URL
+const TEACHING_DATA_SERVICE_URL = process.env.TEACHING_DATA_SERVICE_URL || 'http://localhost:5931';
+const TEACHING_DATA_API_PREFIX = '/api/teaching-data';
+
+/** 代理请求到微服务 */
+async function proxyToService(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+  path: string
+) {
+  try {
+    const url = `${TEACHING_DATA_SERVICE_URL}${TEACHING_DATA_API_PREFIX}${path}`;
+
+    // 构建请求选项
+    const options: RequestInit = {
+      method: req.method,
+      headers: {
+        'Content-Type': 'application/json',
+        // 透传 Authorization 头
+        ...(req.headers.authorization ? { Authorization: req.headers.authorization } : {}),
+      },
+    };
+
+    // GET/HEAD 请求不发送 body
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      options.body = JSON.stringify(req.body);
+    }
+
+    const response = await fetch(url, options);
+
+    // 透传响应状态码
+    res.status(response.status);
+
+    // 透传响应头（排除一些 hop-by-hop 头）
+    const excludedHeaders = ['connection', 'transfer-encoding', 'content-encoding', 'keep-alive'];
+    response.headers.forEach((value, key) => {
+      if (!excludedHeaders.includes(key.toLowerCase())) {
+        res.setHeader(key, value);
+      }
+    });
+
+    // 处理响应体
+    if (response.status === 204) {
+      res.send();
+      return;
+    }
+
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json')) {
+      const data = await response.json();
+      res.json(data);
+    } else {
+      // 二进制流（如 Excel 下载）
+      const buffer = await response.arrayBuffer();
+      res.send(Buffer.from(buffer));
+    }
+  } catch (error) {
+    next(error);
+  }
 }
 
-function parse<T>(schema: ZodType<T>, value: unknown, res: Response): T | undefined {
-  const result = schema.safeParse(value);
-  if (result.success) return result.data;
-  res.status(400).json({
-    error: '请求参数校验失败。',
-    code: 'validation_error',
-    details: result.error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message })),
-  });
-  return undefined;
-}
+/** 健康检查 - 不需要认证 */
+router.get('/health', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/health');
+}));
 
-function sendError(res: Response, error: unknown, fallback?: string): void {
-  const safe = asTeachingDataError(error, fallback);
-  res.status(safe.status).json({ error: safe.message, code: safe.code, ...safe.details });
-}
+/** 获取配置 - 不需要认证（前端初始化用） */
+router.get('/config', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/config');
+}));
 
-router.get('/config', (_req, res) => {
-  res.json({ campus: DEFAULT_CAMPUS, pageSize: PAGE_SIZE, maxPages: MAX_PAGES, retryTimes: RETRY_TIMES });
-});
+/** 登录 - 不需要认证 */
+router.post('/login', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/login');
+}));
 
-router.post('/login', async (req, res) => {
-  const body = parse(loginSchema, req.body, res);
-  if (!body) return;
-  try {
-    res.json(await login(body.username, body.password, userId(req)));
-  } catch (error) {
-    sendError(res, error, 'SSO 暂时不可用，请稍后重试。');
-  }
-});
+/** 二次验证发送 - 不需要认证 */
+router.post('/2step/send', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/2step/send');
+}));
 
-router.post('/two-step/send', async (req, res) => {
-  const body = parse(twoStepSendSchema, req.body, res);
-  if (!body) return;
-  try {
-    res.json(await sendTwoStepCode(body.twoStepId, body.method, body.phone, userId(req)));
-  } catch (error) {
-    sendError(res, error);
-  }
-});
+/** 二次验证验证 - 不需要认证 */
+router.post('/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/2step/verify');
+}));
 
-router.post('/two-step/verify', async (req, res) => {
-  const body = parse(twoStepVerifySchema, req.body, res);
-  if (!body) return;
-  try {
-    res.json(await verifyTwoStepCode(body.twoStepId, body.method, body.code, userId(req)));
-  } catch (error) {
-    sendError(res, error);
-  }
-});
+/** 以下接口需要 JWT 认证 */
+import { authMiddleware } from '../middleware/auth.js';
 
-router.post('/fetch', async (req, res) => {
-  const body = parse(fetchSchema, req.body, res);
-  if (!body) return;
-  try {
-    res.json(await fetchAndStore(body, userId(req)));
-  } catch (error) {
-    sendError(res, error, '教学数据抓取失败，请稍后重试。');
-  }
-});
+/** 抓取数据 - 需要认证 */
+router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxyToService(req, res, next, '/fetch');
+}));
 
-router.get('/download/:fetchId', async (req, res) => {
-  const fetchId = parse(fetchIdSchema, req.params.fetchId, res);
-  if (!fetchId) return;
-  try {
-    const stored = getStoredFetch(fetchId, userId(req));
-    const buffer = await createWorkbookBuffer(stored);
-    res.status(200)
-      .setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-      .setHeader('Content-Disposition', contentDisposition(stored))
-      .setHeader('Content-Length', buffer.length)
-      .setHeader('Cache-Control', 'private, no-store')
-      .send(buffer);
-  } catch (error) {
-    sendError(res, error, '导出失败，请稍后重试。');
-  }
-});
+/** 导出 Excel - 需要认证 */
+router.get('/download', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  // 下载接口保留查询参数
+  const queryString = new URLSearchParams(req.query as Record<string, string>).toString();
+  const path = `/download${queryString ? `?${queryString}` : ''}`;
+  await proxyToService(req, res, next, path);
+}));
 
 export default router;

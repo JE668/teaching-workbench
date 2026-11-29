@@ -1,0 +1,282 @@
+[
+  {
+    "school_id": "2001001",
+    "name": "中山市中山纪念中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001002",
+    "name": "中山市第一中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001003",
+    "name": "中山市华侨中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001004",
+    "name": "中山市实验中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001005",
+    "name": "中山市桂山中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001006",
+    "name": "中山市第二中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001007",
+    "name": "中山市广东博文学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001008",
+    "name": "中山市华辰实验中学",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001009",
+    "name": "中山市杨仙逸中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001010",
+    "name": "中山市龙山中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001011",
+    "name": "中山市小榄中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001012",
+    "name": "中山市东区中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001013",
+    "name": "中山市濠头中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001014",
+    "name": "中山市古镇高级中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001015",
+    "name": "中山市东升高级中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001021",
+    "name": "中山市中港英文学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001023",
+    "name": "中山市民众德恒学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001024",
+    "name": "中山市卓雅外国语学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001025",
+    "name": "中山市三鑫学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001026",
+    "name": "中山市迪茵公学",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001030",
+    "name": "中山市永安中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001031",
+    "name": "中山市烟洲中学",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001032",
+    "name": "中山市西湾外国语学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001033",
+    "name": "中山市光正实验学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001034",
+    "name": "中山市弘科未来学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001035",
+    "name": "中山市黄中高级中学",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001036",
+    "name": "中山市宁徽学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "2001037",
+    "name": "中山市岐江高级中学",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "普通高中"
+  },
+  {
+    "school_id": "8800354",
+    "name": "中山市沙溪理工学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "8800356",
+    "name": "中山市火炬科学技术学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "8800357",
+    "name": "中山市现代职业技术学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "8800366",
+    "name": "中山市建斌职业技术学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "8800370",
+    "name": "中山市中等专业学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "8800676",
+    "name": "中山市第一职业技术学校",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800021",
+    "name": "中山市技师学院",
+    "attr": "公办",
+    "fee_type": "公费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800189",
+    "name": "中山市工贸高级技工学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800229",
+    "name": "中山市德成技工学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800232",
+    "name": "中山市实验技工学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800237",
+    "name": "中山市科技技工学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "中职学校"
+  },
+  {
+    "school_id": "9800238",
+    "name": "中山市华伟技工学校",
+    "attr": "民办",
+    "fee_type": "自费",
+    "school_type": "中职学校"
+  }
+]

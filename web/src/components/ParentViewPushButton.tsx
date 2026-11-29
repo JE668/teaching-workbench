@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { MessageSquareText } from 'lucide-react';
-import Button from './ui/Button';
+import { Button } from './ui/Button';
 import { Input } from './ui/Field';
 import Modal from './ui/Modal';
 

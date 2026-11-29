@@ -19,11 +19,11 @@ import {
   type DraftVersion,
   useDraftHistory,
 } from '../hooks/useDraftHistory';
-import Badge from './ui/Badge';
-import Button from './ui/Button';
-import EmptyState from './ui/EmptyState';
+import { Badge } from './ui/Badge';
+import { Button } from './ui/Button';
+import { EmptyState } from './ui/EmptyState';
 import Modal from './ui/Modal';
-import { ListSkeleton } from './ui/Skeleton';
+import { Skeleton, SkeletonText } from './ui/Skeleton';
 import { cn } from '../lib/utils';
 
 export interface UnifiedDraftPanelProps<TContent extends object = DraftContent> {
@@ -60,9 +60,9 @@ function formatTime(value: string): string {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString('zh-CN', { hour12: false });
 }
 
-function VersionContent({ title, value, tone }: { title: string; value: unknown; tone: string }) {
+function VersionContent({ title, value, className }: { title: string; value: unknown; className?: string }) {
   return (
-    <section className={cn('min-w-0 rounded-xl border p-3', tone)} aria-label={title}>
+    <section className={cn('min-w-0 rounded-xl border p-3', className)} aria-label={title}>
       <h4 className="mb-2 text-xs font-semibold">{title}</h4>
       <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-words font-mono text-xs leading-5">
         {formatValue(value)}
@@ -305,7 +305,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       )}
 
       {history.loading && history.versions.length === 0 ? (
-        <ListSkeleton rows={3} />
+        <SkeletonText lines={3} />
       ) : history.versions.length === 0 ? (
         <EmptyState
           icon={<History className="h-7 w-7" />}
@@ -342,8 +342,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                       <span className="flex flex-wrap items-center gap-1.5">
                         {isBranch ? <GitBranch className="h-3.5 w-3.5 text-violet-600" /> : <History className="h-3.5 w-3.5 text-slate-500" />}
                         <span className="font-medium text-slate-800">v{version.version}</span>
-                        <Badge tone={isBranch ? 'violet' : 'neutral'}>{isBranch ? version.label || '未命名分支' : '主版本'}</Badge>
-                        {isCurrent && <Badge tone="success">当前</Badge>}
+                        <Badge variant={isBranch ? 'brand' : 'default'}>{isBranch ? version.label || '未命名分支' : '主版本'}</Badge>
+                        {isCurrent && <Badge variant="success">当前</Badge>}
                       </span>
                       <span className="mt-1 block truncate text-xs text-slate-500">
                         {version.label && !isBranch ? `${version.label} · ` : ''}{formatTime(version.updated_at)}
@@ -374,7 +374,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                     </h3>
                     <p className="mt-0.5 text-xs text-slate-500">草稿 #{selectedVersion.id} · {formatTime(selectedVersion.updated_at)}</p>
                   </div>
-                  <Badge tone={selectedVersion.is_branch ? 'violet' : 'brand'}>
+                  <Badge variant={selectedVersion.is_branch ? 'brand' : 'default'}>
                     {selectedVersion.is_branch ? 'Incoming 分支' : '主版本节点'}
                   </Badge>
                 </div>
@@ -463,23 +463,23 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             <VersionContent
               title={`Base · ${history.mergePreview.baseVersion === null ? '空基础' : `v${history.mergePreview.baseVersion}`}`}
               value={history.mergePreview.base}
-              tone="border-slate-200 bg-white text-slate-700"
+              className="border-slate-200 bg-white text-slate-700"
             />
             <VersionContent
               title={`Current · v${history.currentDraft?.version ?? '—'}`}
               value={history.mergePreview.current}
-              tone="border-sky-200 bg-sky-50 text-sky-900"
+              className="border-sky-200 bg-sky-50 text-sky-900"
             />
             <VersionContent
               title={`Incoming · 草稿 #${history.mergePreview.branchDraftId}`}
               value={history.mergePreview.incoming}
-              tone="border-violet-200 bg-violet-50 text-violet-900"
+              className="border-violet-200 bg-violet-50 text-violet-900"
             />
           </div>
           <VersionContent
             title={history.conflicts.length ? '合并结果预览（冲突待选择）' : '自动合并结果预览'}
             value={history.resolvedContent}
-            tone="border-emerald-200 bg-emerald-50 text-emerald-900"
+            className="border-emerald-200 bg-emerald-50 text-emerald-900"
           />
         </section>
       )}

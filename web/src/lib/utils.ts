@@ -1,89 +1,119 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
-import { isoDate } from './dateRange';
 
-/** 合并 Tailwind 类名，处理条件与冲突 */
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-/** 校验字数：去除空白与标点符号 */
-export function countWords(text: string): number {
-  return text.replace(/[\s\p{P}\p{S}]/gu, '').length;
+export function localDateStr(date?: Date): string {
+  const d = date ?? new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** 复制文本到剪贴板，兼容非 HTTPS 环境 */
+export function localNowISO(): string {
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${localDateStr(d)} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+/**
+ * 把后端存储的无时区日期串按北京时间（UTC+8）解析。
+ * 后端用 datetime('now','+8 hours') 存挂钟串；若用 new Date(str)
+ * 按浏览器本地时区解析，跨时区的机器会算错相对时间。
+ */
+function parseStoredDate(value: string): Date | null {
+  if (!value) return null;
+  // 纯数字串（无时区标记）：补上 +08:00 偏移解析
+  const m = value.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/);
+  if (m) {
+    const [, y, mo, d, h = '0', mi = '0', s = '0'] = m;
+    return new Date(Date.UTC(+y, +mo - 1, +d, +h - 8, +mi, +s));
+  }
+  const date = new Date(value);
+  return isNaN(date.getTime()) ? null : date;
+}
+
+export function formatDate(dateString?: string | null): string {
+  if (dateString === null || dateString === undefined || dateString === '') return '-';
+  const date = parseStoredDate(dateString);
+  if (!date) return dateString;
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+export function relativeTime(dateString?: string | null): string {
+  if (dateString === null || dateString === undefined || dateString === '') return '-';
+  const date = parseStoredDate(dateString);
+  if (!date) return dateString;
+  const now = new Date();
+  const diffS = Math.floor((now.getTime() - date.getTime()) / 1000);
+
+  if (diffS < 60) return '刚刚';
+  const diffMin = Math.floor(diffS / 60);
+  if (diffMin < 60) return `${diffMin}分钟前`;
+  const diffH = Math.floor(diffMin / 60);
+  if (diffH < 24) return `${diffH}小时前`;
+  const diffD = Math.floor(diffH / 24);
+  if (diffD < 30) return `${diffD}天前`;
+  // 超过 30 天回退为绝对日期
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+}
+
+export function truncate(str: string, length: number): string {
+  if (str.length <= length) return str;
+  return str.slice(0, length) + '...';
+}
+
+/**
+ * 字数统计口径：不含空白与标点（与后端口径一致）。
+ */
+export function countWords(text: string): number {
+  const cleaned = text.replace(/[\s\p{P}\p{S}]/gu, '');
+  return Array.from(cleaned).length;
+}
+
+/**
+ * 复制文本到剪贴板。安全上下文下用 Clipboard API，
+ * 否则回退到 execCommand('copy')。成功返回 true，失败返回 false。
+ */
 export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard && window.isSecureContext) {
       await navigator.clipboard.writeText(text);
       return true;
     }
-    // 回退方案：临时 textarea + execCommand
-    const el = document.createElement('textarea');
-    el.value = text;
-    el.style.position = 'fixed';
-    el.style.opacity = '0';
-    document.body.appendChild(el);
-    el.select();
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.style.position = 'fixed';
+    textarea.style.opacity = '0';
+    document.body.appendChild(textarea);
+    textarea.select();
     const ok = document.execCommand('copy');
-    document.body.removeChild(el);
+    document.body.removeChild(textarea);
     return ok;
   } catch {
     return false;
   }
 }
 
-/** 触发浏览器下载 Blob（用完即释放 objectURL，避免内存泄漏） */
 export function saveBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  // 延后释放，确保下载已开始
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
 
-/** 本地日期 → 'YYYY-MM-DD'。
- * 不能用 toISOString().slice(0,10)：那是 UTC，北京时间凌晨 0-8 点会取到前一天。 */
-export { isoDate as localDateStr } from './dateRange';
-
-/** 当前时刻的本地时间字符串，'YYYY-MM-DD HH:MM:SS'。
- * 与库里 datetime('now','+8 hours') 的格式一致；
- * 直接 toISOString() 会带上 Z 且是 UTC，和库里格式对不上。 */
-export function localNowISO(): string {
-  const d = new Date();
-  return isoDate(d) + ' ' + d.toTimeString().slice(0, 8);
-}
-
-/** 格式化日期：2026-10-08 12:30:00 → 10月8日 */
-export function formatDate(dateStr?: string | null): string {
-  if (!dateStr) return '-';
-  const parts = dateStr.split(' ')[0].split('-');
-  if (parts.length !== 3) return dateStr;
-  return parts[0] + '年' + parseInt(parts[1]) + '月' + parseInt(parts[2]) + '日';
-}
-
-/** 相对时间：刚刚 / 3小时前 / 2天前 */
-export function relativeTime(dateStr?: string | null): string {
-  if (!dateStr) return '-';
-  // 后端存的是北京时间挂钟串（datetime('now','+8 hours')），不带时区后缀。
-  // 'YYYY-MM-DD HH:mm:ss' 直接给 Date 会按【浏览器本地时区】解析 ——
-  // 跨时区出差 / VPN 时偏差数小时，所以显式补 +08:00。
-  const naive = dateStr.replace(' ', 'T');
-  const iso = /[zZ]|[+-]\d{2}:?\d{2}$/.test(naive) ? naive : naive + '+08:00';
-  const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return dateStr;
-  const diff = Date.now() - then;
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return '刚刚';
-  if (min < 60) return min + '分钟前';
-  const hour = Math.floor(min / 60);
-  if (hour < 24) return hour + '小时前';
-  const day = Math.floor(hour / 24);
-  if (day < 30) return day + '天前';
-  return formatDate(dateStr);
-}
+export { clsx } from 'clsx';
+export { twMerge } from 'tailwind-merge';

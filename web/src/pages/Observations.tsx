@@ -10,10 +10,10 @@ import {
   overallGradeLabel,
 } from '../types/index';
 import { Card, CardHeader } from '../components/ui/Card';
-import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import EmptyState from '../components/ui/EmptyState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { Select } from '../components/ui/Field';
 import { ListSkeleton } from '../components/ui/Skeleton';
 import { useToast } from '../components/ui/Toast';

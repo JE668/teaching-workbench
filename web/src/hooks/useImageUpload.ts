@@ -133,10 +133,11 @@ export function useImageUpload(ownerId: number | null): UseImageUploadResult {
           const fd = new FormData();
           fd.append('images', prepared.file);
 
-          const res = await api.upload('/upload', fd);
-          if (res.paths?.length) {
-            if (mountedRef.current) setImages((prev) => [...prev, ...res.paths]);
-            added += res.paths.length;
+          const res = await api.upload<{ paths?: string[] }>('/upload', fd);
+          const paths = res.paths ?? [];
+          if (paths.length) {
+            if (mountedRef.current) setImages((prev) => [...prev, ...paths]);
+            added += paths.length;
           }
         }
 

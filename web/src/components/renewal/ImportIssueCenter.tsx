@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, ChevronRight, Download, Loader2, X } from 'lucide-react';
-import Badge from '../ui/Badge';
-import Button from '../ui/Button';
+import { Badge } from '../ui/Badge';
+import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 
@@ -146,7 +146,7 @@ function IssueRowsTable({ rows }: { rows: ImportErrorRow[] }) {
                   {cellLocation(row)}{row.fieldName ? ` · ${FIELD_LABELS[row.fieldName] || row.fieldName}` : ''}
                 </div>
               </td>
-              <td className="px-5 py-2"><Badge tone={row.severity === 'error' ? 'danger' : 'warning'}>{row.severity === 'error' ? '错误' : '警告'}</Badge></td>
+              <td className="px-5 py-2"><Badge variant={row.severity === 'error' ? 'destructive' : 'warning'}>{row.severity === 'error' ? '错误' : '警告'}</Badge></td>
               <td className="px-5 py-2 text-slate-600">
                 <div>{row.errorMessage}</div>
                 {differences && <div className="mt-1 text-xs font-medium text-amber-700">{differences}</div>}
@@ -178,7 +178,7 @@ function IssueGroup({ group, defaultOpen }: {
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="font-medium text-slate-700">{group.info.label}</span>
-            <Badge tone={group.severity === 'error' ? 'danger' : 'warning'}>{group.rows.length} 条</Badge>
+            <Badge variant={group.severity === 'error' ? 'destructive' : 'warning'}>{group.rows.length} 条</Badge>
           </span>
           <span className="mt-0.5 block text-xs text-slate-400">涉及 {sheetCount} 个 Sheet{open ? '，点击收起' : '，点击展开处理建议与位置'}</span>
         </span>
@@ -254,7 +254,7 @@ export default function ImportIssueCenter({ reportId, loading, rows, error, onRe
         icon={<AlertTriangle className="h-5 w-5" />}
         action={(
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {rows.length > 0 && <Badge tone={errorCount > 0 ? 'danger' : 'warning'}>{rows.length} 条</Badge>}
+            {rows.length > 0 && <Badge variant={errorCount > 0 ? 'destructive' : 'warning'}>{rows.length} 条</Badge>}
             {rows.length > 0 && (
               <Button size="sm" variant="outline" icon={<Download className="h-4 w-4" />} onClick={exportIssues}>
                 下载已记录问题清单

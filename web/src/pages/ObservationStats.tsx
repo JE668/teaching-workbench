@@ -7,7 +7,7 @@ import { Card, CardHeader } from '../components/ui/Card';
 import { Select } from '../components/ui/Field';
 import { FilterBar } from '../components/ui/FilterBar';
 import { ListSkeleton } from '../components/ui/Skeleton';
-import EmptyState from '../components/ui/EmptyState';
+import { EmptyState } from '../components/ui/EmptyState';
 import { useToast } from '../components/ui/Toast';
 import { formatDate, relativeTime } from '../lib/utils';
 import { rangeFromDays, toQueryString, type RangeKey } from '../lib/dateRange';

@@ -38,7 +38,7 @@ export function ReferencePanel({
   onSync,
 }: ReferencePanelProps) {
   const navigate = useNavigate();
-  const { toast } = useToast();
+  const { toast, error: toastError, success: toastSuccess, warning: toastWarning, info: toastInfo } = useToast();
   const [outgoing, setOutgoing] = useState<ContentReference[]>([]);
   const [incoming, setIncoming] = useState<ContentReference[]>([]);
   const [loading, setLoading] = useState(true);
@@ -65,7 +65,7 @@ export function ReferencePanel({
       setOutgoing(outRes.references || []);
       setIncoming(inRes.references || []);
     } catch (err: any) {
-      toast('加载引用失败：' + err.message, 'error');
+      toastError('加载引用失败：' + err.message);
     } finally {
       setLoading(false);
     }
@@ -85,13 +85,13 @@ export function ReferencePanel({
         targetId: parseInt(createForm.targetId, 10),
         refRole: createForm.refRole,
       });
-      toast('引用创建成功', 'success');
+      toastSuccess('引用创建成功');
       setShowCreate(false);
       setCreateForm({ targetType: 'observation', targetId: '', refRole: 'cites' });
       setSearchResults([]);
       loadReferences();
     } catch (err: any) {
-      toast('创建引用失败：' + err.message, 'error');
+      toastError('创建引用失败：' + err.message);
     }
   };
 
@@ -108,10 +108,10 @@ export function ReferencePanel({
           refRole: ref.ref_role,
         }),
       });
-      toast('引用已删除', 'success');
+      toastSuccess('引用已删除');
       loadReferences();
     } catch (err: any) {
-      toast('删除引用失败：' + err.message, 'error');
+      toastError('删除引用失败：' + err.message);
     }
   };
 
@@ -156,12 +156,12 @@ export function ReferencePanel({
     } catch (err: any) {
       if (seq === searchSeq.current) {
         setSearchResults([]);
-        toast('搜索关联内容失败：' + err.message, 'error');
+        toastError('搜索关联内容失败：' + err.message);
       }
     } finally {
       if (seq === searchSeq.current) setSearching(false);
     }
-  }, [toast]);
+  }, [toast, toastError, toastSuccess, toastWarning, toastInfo]);
 
   const handleSync = async (
     ref: ContentReference,
@@ -177,10 +177,10 @@ export function ReferencePanel({
         sourceField,
       });
       onSync?.(result);
-      toast(`已同步到${targetLabel}`, 'success');
+      toastSuccess(`已同步到${targetLabel}`);
       await loadReferences();
     } catch (err: any) {
-      toast('同步引用内容失败：' + err.message, 'error');
+      toastError('同步引用内容失败：' + err.message);
     } finally {
       setSyncingRefId(null);
     }

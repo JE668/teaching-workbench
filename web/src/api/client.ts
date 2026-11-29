@@ -2,6 +2,14 @@ const BASE_URL = '/api';
 
 type UnauthorizedHandler = () => void;
 
+// 简单的 token 估算：中文约 1.5 token/字符，英文约 0.75 token/字符
+export function estimateTokens(text: string): number {
+  const chinese = (text.match(/[一-龥]/g) || []).length;
+  const english = (text.match(/[a-zA-Z]/g) || []).length;
+  const other = text.length - chinese - english;
+  return Math.round(chinese * 1.5 + english * 0.75 + other * 1);
+}
+
 async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(input, init);
@@ -118,7 +126,29 @@ class ApiClient {
     return this.token;
   }
 
-  async request<T = any>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
+  /** 判断是否需要记录 token 用量（AI 生成相关接口） */
+  private shouldTrackTokens(path: string): boolean {
+    return path.startsWith('/followups/generate') ||
+           path.startsWith('/reports/') ||
+           path.startsWith('/observations/') ||
+           path.startsWith('/lesson-plans/') ||
+           path.startsWith('/ai/');
+  }
+
+  /** 记录 token 使用到预算 store */
+  private recordTokenUsage(promptTokens: number, completionTokens: number): void {
+    try {
+      // 简单估算：SenseNova 约 0.002 元/1K tokens (参考价)
+      const totalTokens = promptTokens + completionTokens;
+      const cost = (totalTokens / 1000) * 0.002;
+      const { useAIBudgetStore } = require('../store');
+      useAIBudgetStore.getState().recordUsage(cost);
+    } catch {
+      // store 可能未初始化，静默忽略
+    }
+  }
+
+  async request<T>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
     if (path.startsWith('/api/') || path === '/api') {
       throw new Error('API 路径配置错误：request() 已自动添加 /api 前缀');
     }
@@ -157,13 +187,22 @@ class ApiClient {
     if (response.status === 204) return undefined as T;
     const len = response.headers.get('content-length');
     if (len === '0') return undefined as T;
-    return await response.json();
+    const data = await response.json() as T;
+
+    // 记录 token 使用（仅 AI 生成相关接口）
+    if (this.shouldTrackTokens(path)) {
+      const promptTokens = estimateTokens(JSON.stringify(options.body || ''));
+      const completionTokens = estimateTokens(JSON.stringify(data));
+      this.recordTokenUsage(promptTokens, completionTokens);
+    }
+
+    return data;
     } finally {
       cleanup();
     }
   }
 
-  async upload<T = any>(path: string, formData: FormData, signal?: AbortSignal): Promise<T> {
+  async upload<T>(path: string, formData: FormData, signal?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = {};
     if (this.token) {
       headers['Authorization'] = 'Bearer ' + this.token;
@@ -416,6 +455,12 @@ class ApiClient {
           handlers.onRegenerating?.(data.wordCount);
         } else if (event === 'done') {
           finished = true;
+          // 记录流式生成的 token 使用
+          if (data.content) {
+            const promptTokens = estimateTokens(JSON.stringify(body));
+            const completionTokens = estimateTokens(data.content);
+            this.recordTokenUsage(promptTokens, completionTokens);
+          }
           handlers.onDone?.(data);
         } else if (event === 'error') {
           finished = true;
@@ -569,16 +614,16 @@ class ApiClient {
     return this.request<T>(path, { method: 'POST', body: JSON.stringify(body) });
   }
 
-  put(path: string, body: any) {
-    return this.request(path, { method: 'PUT', body: JSON.stringify(body) });
+  put<T = any>(path: string, body: any): Promise<T> {
+    return this.request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
   }
 
-  patch(path: string, body: any) {
-    return this.request(path, { method: 'PATCH', body: JSON.stringify(body) });
+  patch<T = any>(path: string, body: any): Promise<T> {
+    return this.request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
   }
 
-  delete(path: string) {
-    return this.request(path, { method: 'DELETE' });
+  delete<T = any>(path: string): Promise<T> {
+    return this.request<T>(path, { method: 'DELETE' });
   }
 
   /** 草稿历史相关 API */
@@ -592,11 +637,11 @@ class ApiClient {
   }
 
   async deleteDraftHistory(id: number): Promise<{ success: boolean }> {
-    return this.delete(`/draft/history/${id}`);
+    return this.delete<{ success: boolean }>(`/draft/history/${id}`);
   }
 
   async clearDraftHistory(): Promise<{ success: boolean }> {
-    return this.delete(`/draft/history`);
+    return this.delete<{ success: boolean }>(`/draft/history`);
   }
 }
 

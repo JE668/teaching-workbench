@@ -1,0 +1,508 @@
+{% extends "base.html" %}
+{% block title %}分数线趋势分析{% endblock %}
+
+{% block head %}
+<style>
+.analysis-container { max-width: 1300px; margin: 0 auto; padding: 24px 20px; }
+.analysis-container h1 { font-size: 26px; font-weight: 800; color: #1e293b; margin-bottom: 4px; }
+.analysis-container .subtitle { font-size: 14px; color: #94a3b8; margin-bottom: 28px; }
+
+/* 控制栏 */
+.control-bar {
+    display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 24px; background: #fff;
+    border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.control-bar label { font-size: 13px; font-weight: 600; color: #475569; }
+.control-bar select {
+    padding: 6px 12px; border: 1px solid #d1d5db; border-radius: 8px; font-size: 13px; background: #fff;
+    min-width: 160px;
+}
+.control-bar .filter-group { display: flex; align-items: center; gap: 8px; }
+.control-bar .sep { color: #e2e8f0; font-size: 18px; }
+.btn-analysis {
+    padding: 7px 20px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff;
+    font-size: 13px; cursor: pointer; font-weight: 600; transition: all 0.12s; color: #475569;
+}
+.btn-analysis:hover { border-color: #16a34a; color: #16a34a; }
+.btn-analysis.active { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* 图表卡片 */
+.chart-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px;
+    margin-bottom: 24px; box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.chart-card h2 { font-size: 17px; font-weight: 700; color: #1e293b; margin: 0 0 4px; }
+.chart-card .desc { font-size: 13px; color: #94a3b8; margin-bottom: 16px; }
+.chart-wrap { position: relative; width: 100%; min-height: 380px; }
+
+/* 总结框 */
+.insight-box {
+    background: linear-gradient(135deg, #f0fdf4, #ecfdf5); border: 1px solid #bbf7d0;
+    border-radius: 12px; padding: 18px 22px; margin-bottom: 24px;
+}
+.insight-box .title { font-size: 13px; font-weight: 700; color: #166534; margin-bottom: 8px; }
+.insight-box .content { font-size: 13px; line-height: 1.7; color: #374151; }
+.insight-box .content strong { color: #166534; }
+
+/* 数字卡片 */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 24px; }
+.stat-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 16px 18px; text-align: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.04);
+}
+.stat-card .num { font-size: 28px; font-weight: 900; line-height: 1.2; }
+.stat-card .num.up { color: #dc2626; }
+.stat-card .num.down { color: #16a34a; }
+.stat-card .lbl { font-size: 12px; color: #94a3b8; margin-top: 2px; }
+
+/* 数据表格 */
+.data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.data-table th {
+    position: sticky; top: 0; background: #f8fafc; padding: 10px 12px; text-align: left;
+    font-weight: 700; color: #475569; border-bottom: 2px solid #e2e8f0; white-space: nowrap;
+}
+.data-table td { padding: 8px 12px; border-bottom: 1px solid #f1f5f9; }
+.data-table tr:hover { background: #f8fafc; }
+.data-table .diff-up { color: #dc2626; font-weight: 700; }
+.data-table .diff-down { color: #16a34a; font-weight: 700; }
+.data-table .diff-same { color: #94a3b8; }
+
+.tab-bar { display: flex; gap: 4px; margin-bottom: 20px; background: #f1f5f9; border-radius: 10px; padding: 3px; }
+.tab-btn {
+    padding: 8px 20px; border-radius: 8px; border: none; font-size: 13px; font-weight: 600;
+    cursor: pointer; background: transparent; color: #64748b; transition: all 0.12s;
+}
+.tab-btn:hover { color: #1e293b; }
+.tab-btn.active { background: #fff; color: #16a34a; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+@media (max-width: 768px) {
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    .control-bar { flex-direction: column; align-items: stretch; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="analysis-container">
+    <p style="font-size:0.875rem;font-weight:500;color:#C8382E;margin-bottom:0.5rem;">数据查询</p>
+    <h1 class="font-display" style="font-size:1.875rem;font-weight:900;color:#1A2B4A;margin-bottom:0.75rem;">分数线趋势分析</h1>
+    <div class="subtitle">2024 → 2025 → 2026 三年对比 · 按收费类型&计划类型分维度</div>
+
+    <!-- 关键数字 -->
+    <div class="stat-grid" id="statGrid"></div>
+
+    <!-- Tab: 趋势 / 对比表 -->
+    <div class="tab-bar">
+        <button class="tab-btn active" data-tab="trend">📈 趋势图</button>
+        <button class="tab-btn" data-tab="table">📋 对比表</button>
+        <button class="tab-btn" data-tab="voc">🏫 中职趋势</button>
+        <button class="tab-btn" data-tab="indicator">🎯 指标生配额</button>
+    </div>
+
+    <!-- 控制栏 -->
+    <div class="control-bar" id="controlBar">
+        <div class="filter-group">
+            <label>计划类型</label>
+            <select id="planTypeSelect">
+                <option value="普通高中-A类计划">A 类计划</option>
+                <option value="普通高中-B类计划">B 类计划</option>
+            </select>
+        </div>
+        <span class="sep">|</span>
+        <div class="filter-group">
+            <label>收费类型</label>
+            <select id="feeTypeSelect">
+                <option value="公费">公费</option>
+                <option value="自费">自费</option>
+                <option value="参公">参公</option>
+                <option value="折价自费">折价自费</option>
+            </select>
+        </div>
+        <span class="sep">|</span>
+        <div class="filter-group" id="chartModeGroup">
+            <button class="btn-analysis active" data-mode="line">折线图</button>
+            <button class="btn-analysis" data-mode="bar">柱状图</button>
+            <button class="btn-analysis" data-mode="diff">涨幅对比</button>
+        </div>
+    </div>
+
+    <!-- 洞察提示 -->
+    <div class="insight-box" id="insightBox">
+        <div class="title">💡 关键洞察</div>
+        <div class="content" id="insightContent">加载中…</div>
+    </div>
+
+    <!-- 图表区域 -->
+    <div id="tabTrend" class="tab-content">
+        <div class="chart-card">
+            <h2 id="chartTitle">学校分数线趋势</h2>
+            <div class="desc" id="chartDesc">选择筛选条件查看对应趋势</div>
+            <div class="chart-wrap"><canvas id="mainChart"></canvas></div>
+        </div>
+    </div>
+
+    <!-- 表格区域 -->
+    <div id="tabTable" class="tab-content" style="display:none;">
+        <div class="chart-card" style="overflow-x:auto;">
+            <h2>分数线对比明细</h2>
+            <div class="desc">按学校排序，含 2024·2025·2026 三年分数及同比涨幅</div>
+            <table class="data-table" id="diffTable">
+                <thead>
+                    <tr>
+                        <th>学校名称</th>
+                        <th>收费类型</th>
+                        <th>2024</th>
+                        <th>2025</th>
+                        <th>2026</th>
+                        <th>25→26 涨幅</th>
+                        <th>24→25 涨幅</th>
+                        <th>趋势</th>
+                    </tr>
+                </thead>
+                <tbody id="diffTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 中职区域 -->
+    <div id="tabVoc" class="tab-content" style="display:none;">
+        <div class="chart-card">
+            <h2>中职公办学校分数线趋势</h2>
+            <div class="desc">各学校开设专业平均录取分的三年变化（含公办/民办技工）</div>
+            <div class="chart-wrap"><canvas id="vocChart"></canvas></div>
+        </div>
+        <div class="chart-card" style="overflow-x:auto;">
+            <table class="data-table" id="vocTable"><thead><tr><th>学校</th><th>寄宿</th><th>2023</th><th>2024</th><th>2025</th><th>2026</th><th>25→26</th><th>记录数(26)</th></tr></thead>
+                
+                <tbody id="vocTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- 指标生配额区域 -->
+    <div id="tabIndicator" class="tab-content" style="display:none;">
+        <div class="chart-card">
+            <h2>指标生配额分配趋势</h2>
+            <div class="desc">各公办高中指标生总配额 2023→2026 变化</div>
+            <div class="chart-wrap"><canvas id="indChart"></canvas></div>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script>
+const RAW_DATA = {{ chart_json | safe }};
+
+// ── 工具 ──
+const YEAR_LABELS = ['2023', '2024', '2025', '2026'];
+const COLORS = [
+    '#2563eb', '#dc2626', '#16a34a', '#d97706', '#7c3aed', '#ec4899',
+    '#0891b2', '#84cc16', '#f43f5e', '#6366f1', '#14b8a6', '#eab308',
+    '#a855f7', '#0ea5e9', '#f97316', '#06b6d4'
+];
+function schoolColor(i) { return COLORS[i % COLORS.length]; }
+
+// ── 统计数据 ──
+function computeStats() {
+    const high = RAW_DATA.highschool;
+    // 2026 increased vs 2025
+    let up = 0, down = 0, unchanged = 0, totalDelta = 0, cmp = 0;
+    let maxDelta = {name:'', val:0}, minDelta = {name:'', val:999};
+    for (const r of high) {
+        const s25 = r.scores[2], s26 = r.scores[3];
+        if (s25 != null && s26 != null) {
+            cmp++;
+            const d = s26 - s25;
+            totalDelta += d;
+            if (d > 0) up++;
+            else if (d < 0) down++;
+            else unchanged++;
+            if (d > maxDelta.val) maxDelta = {name: r.name, val: d};
+            if (d < minDelta.val) minDelta = {name: r.name, val: d};
+        }
+    }
+    document.getElementById('statGrid').innerHTML = `
+        <div class="stat-card"><div class="num up">${up}</div><div class="lbl">分数上涨学校</div></div>
+        <div class="stat-card"><div class="num down">${down}</div><div class="lbl">分数下降学校</div></div>
+        <div class="stat-card"><div class="num" style="color:#166534;">${cmp}</div><div class="lbl">可比学校数</div></div>
+        <div class="stat-card"><div class="num" style="color:#2563eb;">${(totalDelta/cmp).toFixed(1)}</div><div class="lbl">平均涨幅</div></div>
+        <div class="stat-card"><div class="num up">${maxDelta.val.toFixed(0)}</div><div class="lbl">最高涨幅 · ${maxDelta.name}</div></div>
+        <div class="stat-card"><div class="num down">${minDelta.val.toFixed(0)}</div><div class="lbl">最低涨幅 · ${minDelta.name}</div></div>
+    `;
+}
+
+// ── 图表渲染 ──
+let mainChart = null, vocChart = null, indChart = null;
+
+function filterData(pt, ft) {
+    const rows = RAW_DATA.highschool.filter(r => r.plan_type === pt && r.fee_type === ft);
+    // Sort by 2026 desc
+    return rows.sort((a, b) => (b.scores[3] || 0) - (a.scores[3] || 0));
+}
+
+function renderMainChart() {
+    const pt = document.getElementById('planTypeSelect').value;
+    const ft = document.getElementById('feeTypeSelect').value;
+    const mode = document.querySelector('#chartModeGroup .btn-analysis.active')?.dataset?.mode || 'line';
+    const data = filterData(pt, ft);
+    const maxSchools = 20;
+    const visible = data.slice(0, maxSchools);
+
+    const ctx = document.getElementById('mainChart').getContext('2d');
+    if (mainChart) mainChart.destroy();
+
+    const ptLabel = pt.includes('A') ? 'A类' : 'B类';
+    document.getElementById('chartTitle').textContent = `${ft} ${ptLabel} 分数线趋势`;
+    document.getElementById('chartDesc').textContent = `共 ${data.length} 条数据，显示前 ${Math.min(maxSchools, data.length)} 所`;
+
+    // Update insight
+    updateInsight(data, pt, ft);
+
+    if (mode === 'diff') {
+        // 涨幅对比柱状图
+        const labels = visible.map(r => r.name.replace('中山市',''));
+        const deltas = visible.map(r => {
+            const s25 = r.scores[2], s26 = r.scores[3];
+            return (s25 != null && s26 != null) ? +(s26 - s25).toFixed(1) : null;
+        });
+        const colors = deltas.map(d => d == null ? '#d1d5db' : d > 0 ? '#dc2626' : '#16a34a');
+
+        mainChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels,
+                datasets: [{
+                    label: '25→26 涨幅',
+                    data: deltas,
+                    backgroundColor: colors,
+                    borderRadius: 4,
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { callbacks: { label: ctx => ctx.raw != null ? `${ctx.raw > 0 ? '+':''}${ctx.raw} 分` : '无数据' }}
+                },
+                scales: {
+                    y: { title: { display: true, text: '涨幅 (分)' }, grid: { color: '#f1f5f9' } },
+                    x: { ticks: { font: { size: 10 } } }
+                }
+            }
+        });
+    } else {
+        const datasets = visible.map((r, i) => ({
+            label: r.name.replace('中山市',''),
+            data: r.scores,
+            borderColor: schoolColor(i),
+            backgroundColor: schoolColor(i) + '22',
+            borderWidth: 2,
+            pointRadius: 3,
+            tension: 0.2,
+            spanGaps: true,
+            fill: false,
+        }));
+
+        mainChart = new Chart(ctx, {
+            type: mode === 'bar' ? 'bar' : 'line',
+            data: { labels: YEAR_LABELS, datasets },
+            options: {
+                responsive: true, maintainAspectRatio: false,
+                interaction: { mode: 'nearest', intersect: false },
+                plugins: {
+                    legend: { position: 'bottom', labels: { font: {size: 11}, boxWidth: 14, padding: 12 } },
+                    tooltip: {
+                        callbacks: {
+                            label: ctx => `${ctx.dataset.label}: ${ctx.raw != null ? ctx.raw + '分' : '无数据'}`
+                        }
+                    }
+                },
+                scales: {
+                    y: { title: { display: true, text: '分数' }, grid: { color: '#f1f5f9' }, min: 300 },
+                    x: { grid: { display: false } }
+                }
+            }
+        });
+    }
+
+    // 更新对比表
+    renderDiffTable();
+}
+
+function renderDiffTable() {
+    const pt = document.getElementById('planTypeSelect').value;
+    const rows = RAW_DATA.highschool
+        .filter(r => r.plan_type === pt)
+        .sort((a, b) => {
+            // Sort by fee_type group then by 2026 desc
+            const ftOrder = { '公费': 0, '参公': 1, '折价自费': 2, '自费': 3 };
+            const oa = ftOrder[a.fee_type] ?? 9;
+            const ob = ftOrder[b.fee_type] ?? 9;
+            if (oa !== ob) return oa - ob;
+            return (b.scores[3] || 0) - (a.scores[3] || 0);
+        });
+
+    let html = '';
+    for (const r of rows) {
+        const s = r.scores;
+        const v25_26 = (s[2] != null && s[3] != null) ? (s[3] - s[2]) : null;
+        const v24_25 = (s[1] != null && s[2] != null) ? (s[2] - s[1]) : null;
+        const diffClass = v25_26 > 0 ? 'diff-up' : (v25_26 < 0 ? 'diff-down' : 'diff-same');
+        const diffClass2 = v24_25 > 0 ? 'diff-up' : (v24_25 < 0 ? 'diff-down' : 'diff-same');
+        const trend = (v25_26 != null && v24_25 != null)
+            ? (v25_26 > v24_25 + 5 ? '📈加速' : (v25_26 < v24_25 - 5 ? '📉放缓' : '➡️持平'))
+            : '—';
+        html += `<tr>
+            <td><strong>${r.name.replace('中山市','')}</strong></td>
+            <td><span class="badge-type" style="font-size:11px;padding:2px 8px;border-radius:999px;background:#f1f5f9;">${r.fee_type}</span></td>
+            <td>${s[1] != null ? s[1] : '—'}</td>
+            <td>${s[2] != null ? s[2] : '—'}</td>
+            <td><strong>${s[3] != null ? s[3] : '—'}</strong></td>
+            <td class="${diffClass}">${v25_26 != null ? (v25_26 > 0 ? '+' : '') + v25_26 : '—'}</td>
+            <td class="${diffClass2}">${v24_25 != null ? (v24_25 > 0 ? '+' : '') + v24_25 : '—'}</td>
+            <td>${trend}</td>
+        </tr>`;
+    }
+    document.getElementById('diffTableBody').innerHTML = html;
+}
+
+function updateInsight(data, pt, ft) {
+    const box = document.getElementById('insightContent');
+    const changes = data.filter(r => r.scores[2] != null && r.scores[3] != null);
+    if (changes.length === 0) { box.textContent = '该筛选项下无完整对比数据。'; return; }
+
+    const deltas = changes.map(r => r.scores[3] - r.scores[2]);
+    const avg = (deltas.reduce((a,b) => a+b, 0) / deltas.length).toFixed(1);
+    const maxItem = changes.reduce((a, b) => (a.scores[3]-a.scores[2]) > (b.scores[3]-b.scores[2]) ? a : b);
+    const minItem = changes.reduce((a, b) => (a.scores[3]-a.scores[2]) < (b.scores[3]-b.scores[2]) ? a : b);
+    const upCount = deltas.filter(d => d > 0).length;
+    const downCount = deltas.filter(d => d < 0).length;
+
+    const ptLabel = pt.includes('A') ? 'A类' : 'B类';
+    box.innerHTML = `<strong>${ft} ${ptLabel}</strong> 共 ${changes.length} 所学校可比：平均涨幅 <strong>+${avg} 分</strong>，
+        ${upCount} 所上涨，${downCount} 所下降。
+        <strong>${maxItem.name.replace('中山市','')}</strong> 涨幅最大（+${(maxItem.scores[3]-maxItem.scores[2]).toFixed(0)}），
+        <strong>${minItem.name.replace('中山市','')}</strong> 降幅最大（${(minItem.scores[3]-minItem.scores[2]).toFixed(0)}）。`;
+}
+
+// ── 中职图表 ──
+function renderVocChart() {
+    const data = RAW_DATA.vocational.filter(r => r.scores.some(v => v != null));
+    const ctx = document.getElementById('vocChart').getContext('2d');
+    if (vocChart) vocChart.destroy();
+
+    const datasets = data.map((r, i) => ({
+        label: (r.name.replace('中山市','')) + ' ' + r.boarding_type,
+        data: r.scores,
+        borderColor: schoolColor(i),
+        backgroundColor: schoolColor(i) + '22',
+        borderWidth: 2,
+        pointRadius: 4,
+        tension: 0.2,
+        spanGaps: true,
+    }));
+
+    vocChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: YEAR_LABELS, datasets },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'nearest', intersect: false },
+            plugins: {
+                legend: { position: 'bottom', labels: { font: {size: 11}, boxWidth: 14, padding: 10 } },
+                tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.raw != null ? ctx.raw + '分' : '无数据'}` } }
+            },
+            scales: {
+                y: { title: { display: true, text: '平均分' }, grid: { color: '#f1f5f9' }, min: 200 },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+
+    // 中职表格
+    let html = '<thead><tr><th>学校</th><th>寄宿</th><th>2023</th><th>2024</th><th>2025</th><th>2026</th><th>25→26</th><th>记录数(26)</th></tr></thead>';
+    for (const r of data) {
+        const s = r.scores;
+        const c = r.counts;
+        const d = (s[2] != null && s[3] != null) ? (s[3] - s[2]).toFixed(1) : '—';
+        const cls = d !== '—' && parseFloat(d) > 0 ? 'diff-up' : (d !== '—' && parseFloat(d) < 0 ? 'diff-down' : '');
+        html += `<tr>
+            <td><strong>${r.name.replace('中山市','')}</strong></td>
+            <td>${r.boarding_type === '住宿' ? '🏠住宿' : (r.boarding_type === '走读' ? '🚶走读' : r.boarding_type)}</td>
+            <td>${s[0] ?? '—'}</td><td>${s[1] ?? '—'}</td><td>${s[2] ?? '—'}</td>
+            <td><strong>${s[3] ?? '—'}</strong></td>
+            <td class="${cls}">${d !== '—' ? (parseFloat(d) > 0 ? '+' : '') + d : '—'}</td>
+            <td>${c != null ? c[3] ?? '—' : '—'}</td>
+        </tr>`;
+    }
+    document.getElementById('vocTableBody').innerHTML = html;
+}
+
+// ── 指标生配额 ──
+function renderIndChart() {
+    const data = RAW_DATA.indicator;
+    const ctx = document.getElementById('indChart').getContext('2d');
+    if (indChart) indChart.destroy();
+
+    const datasets = data.map((r, i) => ({
+        label: r.name.replace('中山市',''),
+        data: r.quotas,
+        borderColor: schoolColor(i),
+        backgroundColor: schoolColor(i) + '22',
+        borderWidth: 2,
+        pointRadius: 3,
+        tension: 0.2,
+        fill: false,
+    }));
+
+    indChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: YEAR_LABELS, datasets },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            interaction: { mode: 'nearest', intersect: false },
+            plugins: {
+                legend: { position: 'bottom', labels: { font: {size: 11}, boxWidth: 14, padding: 10 } }
+            },
+            scales: {
+                y: { title: { display: true, text: '指标生总配额' }, grid: { color: '#f1f5f9' } },
+                x: { grid: { display: false } }
+            }
+        }
+    });
+}
+
+// ── 事件绑定 ──
+document.getElementById('planTypeSelect').addEventListener('change', renderMainChart);
+document.getElementById('feeTypeSelect').addEventListener('change', renderMainChart);
+document.querySelectorAll('#chartModeGroup .btn-analysis').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('#chartModeGroup .btn-analysis').forEach(b => b.classList.remove('active'));
+        this.classList.add('active');
+        renderMainChart();
+    });
+});
+
+// Tab 切换
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+        this.classList.add('active');
+        const tab = this.dataset.tab;
+        document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).style.display = 'block';
+        document.getElementById('controlBar').style.display = (tab === 'trend' || tab === 'table') ? 'flex' : 'none';
+        // Trigger chart render for voc/indicator
+        if (tab === 'voc') { if (!vocChart) renderVocChart(); }
+        if (tab === 'indicator') { if (!indChart) renderIndChart(); }
+        if (tab === 'table') renderDiffTable();
+        if (tab === 'trend') renderMainChart();
+    });
+});
+
+// ── 启动 ──
+computeStats();
+renderMainChart();
+</script>
+{% endblock %}

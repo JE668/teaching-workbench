@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { Student } from '../types';
-import Button from '../components/ui/Button';
-import Badge from '../components/ui/Badge';
-import EmptyState from '../components/ui/EmptyState';
+import { Button } from '../components/ui/Button';
+import { Badge } from '../components/ui/Badge';
+import { EmptyState } from '../components/ui/EmptyState';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import Modal from '../components/ui/Modal';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';

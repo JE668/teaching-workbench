@@ -1,0 +1,692 @@
+{% extends "base.html" %}
+{% block title %}Plus 专业版 - 志愿策略分析{% endblock %}
+
+{% block head %}
+<style>
+* { box-sizing: border-box; }
+
+/* ── 左右两栏布局 ── */
+.main-layout { display: grid; grid-template-columns: 380px minmax(0, 1fr); gap: 24px; align-items: start; }
+@media (max-width:1100px) { .main-layout { grid-template-columns: 1fr; } }
+
+.left-panel { position: sticky; top: 80px; }
+
+/* ── 白底容器 ── */
+.white-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 24px 28px;
+    box-shadow: 0 1px 6px rgba(0,0,0,0.04);
+}
+
+/* ── 步骤头 ── */
+.step-badge { display: flex; align-items: center; gap: 10px; margin-bottom: 18px; }
+.step-badge .num {
+    width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #16a34a, #22c55e);
+    color: #fff; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 800;
+}
+.step-badge .label { font-size: 16px; font-weight: 700; color: #333; }
+
+/* ── 输入行 ── */
+.subject-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 20px; }
+.subject-row { display: flex; align-items: center; gap: 6px; }
+.subject-row .sname { font-size: 13px; font-weight: 600; color: #555; min-width: 40px; }
+.subject-row .sinp {
+    flex: 1; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px;
+    font-weight: 700; text-align: center; outline: none; max-width: 70px;
+    transition: border-color 0.15s;
+}
+.subject-row .sinp:focus { border-color: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,0.12); }
+.subject-row .sunit { font-size: 11px; color: #aaa; min-width: 30px; }
+.subject-row .sformula { font-size: 10px; color: #bbb; }
+
+/* ── 计划类型按钮 ── */
+.pt-row { display: flex; align-items: center; gap: 8px; margin: 14px 0 10px; }
+.pt-btn {
+    padding: 6px 20px; border-radius: 999px; font-size: 14px; font-weight: 700;
+    border: 2px solid #d1d5db; background: #fff; color: #6b7280; cursor: pointer;
+    transition: all 0.15s; line-height: 1.4;
+}
+.pt-btn:hover { border-color: #16a34a; color: #166534; }
+.pt-btn.active { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* ── 等级选择器 ── */
+.grade-strip { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0; }
+.grade-group { display: flex; flex-direction: column; align-items: center; }
+.grade-group .glabel { font-size: 11px; font-weight: 600; color: #888; margin-bottom: 3px; }
+.grade-group .gbtns { display: flex; gap: 2px; }
+.grade-btn {
+    width: 30px; height: 26px; border: 1.5px solid #d1d5db; border-radius: 5px; font-size: 11px;
+    font-weight: 700; cursor: pointer; background: #fff; color: #999;
+    display: flex; align-items: center; justify-content: center; transition: all 0.1s;
+}
+.grade-btn:hover { border-color: #16a34a; color: #166534; }
+.grade-btn.active { background: #16a34a; border-color: #16a34a; color: #fff; }
+
+/* ── 总分条 ── */
+.total-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 10px 16px; margin: 12px 0 16px;
+}
+.total-bar .tb-left { display: flex; align-items: baseline; gap: 6px; }
+.total-bar .tb-left .val { font-size: 26px; font-weight: 900; color: #166534; line-height: 1; }
+.total-bar .tb-left .type { font-size: 13px; font-weight: 700; color: #16a34a; }
+.total-bar .tb-left .detail { font-size: 11px; color: #86efac; }
+.total-bar .tb-toggle { display: flex; gap: 8px; align-items: center; }
+
+/* ── 开关 ── */
+.toggle-wrap { display: flex; align-items: center; gap: 6px; }
+.toggle {
+    width: 38px; height: 22px; border-radius: 999px; background: #d1d5db;
+    cursor: pointer; position: relative; transition: background 0.2s; flex-shrink: 0;
+}
+.toggle.on { background: #16a34a; }
+.toggle .knob {
+    width: 18px; height: 18px; border-radius: 50%; background: #fff;
+    position: absolute; top: 2px; left: 2px; transition: transform 0.2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+}
+.toggle.on .knob { transform: translateX(16px); }
+.toggle-label { font-size: 11px; font-weight: 600; color: #777; }
+
+/* ── 按钮 ── */
+.btn-primary {
+    display: block; width: 100%; padding: 12px 0;
+    background: linear-gradient(135deg, #16a34a, #15803d); color: #fff;
+    border: none; border-radius: 10px; font-size: 16px; font-weight: 700;
+    cursor: pointer; transition: transform 0.12s, box-shadow 0.12s;
+    box-shadow: 0 3px 12px rgba(22,163,74,0.25);
+}
+.btn-primary:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(22,163,74,0.3); }
+.btn-primary:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
+
+/* ── 右侧 ── */
+.right-panel { display: flex; flex-direction: column; gap: 12px; }
+
+/* ── 分数面卡 ── */
+.score-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 20px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+    display: flex; align-items: center; justify-content: space-between;
+}
+.score-card .sc-val { display: flex; align-items: baseline; gap: 6px; }
+.score-card .sc-val .big { font-size: 32px; font-weight: 900; color: #1b5e20; line-height: 1; }
+.score-card .sc-val .unit { font-size: 14px; font-weight: 600; color: #4ade80; }
+.score-card .sc-val .brk { font-size: 11px; color: #94a3b8; }
+.score-card .sc-formula {
+    font-size: 11px; color: #94a3b8; text-align: right; line-height: 1.6;
+}
+.score-card .sc-formula strong { color: #16a34a; }
+
+/* ── 统计条 ── */
+.stat-bar {
+    display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 18px;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+}
+.stat-item { display: flex; align-items: center; gap: 4px; }
+.stat-item .dot { width: 8px; height: 8px; border-radius: 50%; }
+.stat-item .num { font-size: 18px; font-weight: 800; }
+.stat-item .lbl { font-size: 11px; color: #94a3b8; font-weight: 600; }
+.stat-item.rush .dot { background: #f59e0b; } .stat-item.rush .num { color: #d97706; }
+.stat-item.stable .dot { background: #3b82f6; } .stat-item.stable .num { color: #2563eb; }
+.stat-item.backup .dot { background: #22c55e; } .stat-item.backup .num { color: #16a34a; }
+.stat-filtered { font-size: 11px; color: #cbd5e1; cursor: pointer; }
+.stat-filtered:hover { color: #64748b; }
+.stat-filtered .arrow { display: inline-block; transition: transform 0.2s; }
+.stat-filtered .arrow.open { transform: rotate(90deg); }
+
+/* ── 三列容器 ── */
+.three-col {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; flex: 1;
+}
+@media (max-width:1000px) { .three-col { grid-template-columns: 1fr; } }
+
+.col-card {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden;
+    display: flex; flex-direction: column; min-height: 300px;
+}
+.col-card .col-header {
+    padding: 10px 14px; font-size: 14px; font-weight: 800; display: flex;
+    justify-content: space-between; align-items: center;
+}
+.col-card .col-header .cnt { font-size: 12px; font-weight: 600; opacity: 0.7; }
+.col-rush .col-header  { background: #fef9c3; color: #854d0e; border-bottom: 2px solid #fde68a; }
+.col-stable .col-header { background: #dbeafe; color: #1e40af; border-bottom: 2px solid #bfdbfe; }
+.col-backup .col-header { background: #dcfce7; color: #166534; border-bottom: 2px solid #bbf7d0; }
+
+.col-body { max-height: 520px; overflow-y: auto; flex: 1; }
+
+/* ── 学校卡片 ── */
+.school-item {
+    padding: 12px 14px; border-bottom: 1px solid #f1f5f9;
+    transition: background 0.1s; cursor: default;
+}
+.school-item:last-child { border-bottom: none; }
+.school-item:hover { background: #f8fafc; }
+
+.school-item .sname {
+    font-size: 14px; font-weight: 700; color: #1e293b;
+    display: flex; justify-content: space-between; align-items: center;
+}
+.school-item .sname .sc { color: #1e293b; font-weight: 900; font-size: 20px; }
+.school-item .smeta { font-size: 11px; color: #94a3b8; margin-top: 3px; display: flex; flex-wrap: wrap; gap: 3px; }
+.school-item .smeta .tag {
+    padding: 1px 5px; border-radius: 4px; font-size: 10px; font-weight: 600; background: #f1f5f9; color: #64748b;
+}
+.school-item .smeta .diff { margin-left: auto; font-size: 12px; font-weight: 700; }
+.school-item .smeta .diff.pos { color: #16a34a; }
+.school-item .smeta .diff.neg { color: #ef4444; }
+
+/* ── 淡化条目（分数/等级不符） ── */
+.filtered-items { margin-top: 4px; }
+.filtered-items .school-item {
+    opacity: 0.50; padding: 8px 14px;
+}
+.filtered-items .school-item .sname { font-size: 12px; }
+.filtered-items .school-item .sname .sc { font-size: 14px; color: #94a3b8; }
+.filtered-items .school-item .smeta .diff.pos { color: #86efac; }
+.filtered-items .school-item .smeta .diff.neg { color: #fca5a5; }
+
+/* ── 等待区 ── */
+.waiting-area {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 14px;
+    display: flex; align-items: center; justify-content: center;
+    min-height: 500px; color: #cbd5e1; font-size: 14px; text-align: center;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+}
+
+/* ── 中职推荐 ── */
+.voc-section { display: none; }
+.voc-section .voc-header {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+}
+.voc-section .voc-header .bar {
+    width: 6px; height: 22px; background: #0ea5e9; border-radius: 3px; display: inline-block;
+}
+.voc-section .voc-header .title { font-size: 14px; font-weight: 700; color: #1e293b; }
+.voc-hint { font-size: 11px; color: #94a3b8; margin-bottom: 6px; }
+.voc-grid { display: grid; grid-template-columns: 1fr; gap: 5px; }
+.voc-item {
+    display: flex; align-items: center; justify-content: space-between;
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 12px;
+}
+.voc-item .vi-left .vi-name { font-weight: 600; font-size: 13px; color: #1e293b; }
+.voc-item .vi-left .vi-meta { font-size: 11px; color: #94a3b8; margin-top: 1px; }
+.voc-item .vi-right { text-align: right; }
+.voc-item .vi-right .vi-score { font-size: 16px; font-weight: 800; color: #1e293b; }
+.voc-item .vi-right .vi-diff { font-size: 11px; font-weight: 600; }
+
+/* ── loading spinner ── */
+@keyframes spin { 0%{transform:rotate(0)} 100%{transform:rotate(360deg)} }
+.spinner {
+    display: inline-block; width: 28px; height: 28px;
+    border: 3px solid #e2e8f0; border-top-color: #16a34a;
+    border-radius: 50%; animation: spin 0.7s linear infinite;
+}
+
+/* ── badge ── */
+.badge { display: inline-block; padding: 0 5px; border-radius: 3px; font-size: 10px; font-weight: 700; line-height: 18px; }
+.badge-pub  { background: #e0f2fe; color: #0369a1; }
+.badge-priv { background: #fef3c7; color: #92400e; }
+.badge-board { background: #ede9fe; color: #6d28d9; }
+.badge-day  { background: #fef3c7; color: #92400e; }
+.badge-free { background: #dcfce7; color: #166534; }
+.badge-self { background: #fee2e2; color: #991b1b; }
+.badge-zk   { background: #fef9c3; color: #854d0e; }
+.badge-ck   { background: #ede9fe; color: #5b21b6; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="max-w-full mx-auto px-6 py-6">
+    <div class="main-layout">
+        <!-- █ 左栏：输入模块 -->
+        <div class="left-panel">
+            <div class="white-card">
+                <div class="step-badge">
+                    <span class="num">1</span>
+                    <span class="label">输入估分</span>
+                </div>
+
+                <div class="subject-grid">
+                    {% set subjects = [
+                        ('s_yuwen', '语文', 120), ('s_shuxue', '数学', 120),
+                        ('s_yingyu', '英语', 120), ('s_wuli', '物理', 100),
+                        ('s_huaxue', '化学', 100), ('s_lishi', '历史', 100),
+                        ('s_daofa', '道法', 100), ('s_tiyu', '体育', 80)
+                    ] %}
+                    {% for id, name, max in subjects %}
+                    <div class="subject-row">
+                        <span class="sname">{{ name }}</span>
+                        <input class="sinp" id="{{ id }}" type="number" value="{{ '120' if name=='语文' or name=='数学' or name=='英语' else ('100' if max==100 else '80') }}" min="0" max="{{ max }}" oninput="calcTotal()">
+                        <span class="sunit">/{{ max }}</span>
+                        {% if name == '化学' %}<span class="sformula">×90%</span>{% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <!-- 计划类型 -->
+                <div class="pt-row">
+                    <span style="font-size:13px;font-weight:600;color:#555;">计划</span>
+                    <button class="pt-btn active" id="ptA" onclick="switchPlanType('A')">A类</button>
+                    <button class="pt-btn" id="ptB" onclick="switchPlanType('B')">B类</button>
+                </div>
+
+                <!-- 等级 -->
+                <div class="grade-strip" id="gradeStrip"></div>
+
+                <!-- 总分条 -->
+                <div class="total-bar">
+                    <div class="tb-left">
+                        <span class="val" id="totalScoreVal">630</span>
+                        <span class="type" id="totalTypeLabel">A类</span>
+                        <span class="detail" id="totalBreakdown">文化550+体育80</span>
+                    </div>
+                    <div class="tb-toggle">
+                        <div class="toggle-wrap">
+                            <span class="toggle-label">走读</span>
+                            <div class="toggle on" id="acceptDay" onclick="this.classList.toggle('on')"><div class="knob"></div></div>
+                        </div>
+                        <div class="toggle-wrap">
+                            <span class="toggle-label">民办</span>
+                            <div class="toggle on" id="acceptPrivate" onclick="this.classList.toggle('on')"><div class="knob"></div></div>
+                        </div>
+                    </div>
+                </div>
+
+                <button class="btn-primary" id="matchBtn" onclick="runMatch()">⚡ 开始分析</button>
+            </div>
+        </div>
+
+        <!-- █ 右栏 -->
+        <div class="right-panel">
+            <!-- 分数面卡 -->
+            <div class="score-card">
+                <div class="sc-val">
+                    <span class="big" id="totalScoreVal2">630</span>
+                    <span class="unit" id="totalTypeLabel2">A类总分</span>
+                    <span class="brk" id="totalBreakdown2">630/630</span>
+                </div>
+                <div class="sc-formula">
+                    A类: 语+数+英+体+物+化×90%<br>
+                    B类: 语+数+英+体+史+道×90%
+                </div>
+            </div>
+
+            <!-- 统计 + 结果 -->
+            <div id="resultsWrap" style="display:none;">
+                <div class="stat-bar">
+                    <div class="stat-item rush"><span class="dot"></span><span class="num" id="stRush">0</span><span class="lbl">冲</span></div>
+                    <div class="stat-item stable"><span class="dot"></span><span class="num" id="stStable">0</span><span class="lbl">稳</span></div>
+                    <div class="stat-item backup"><span class="dot"></span><span class="num" id="stBackup">0</span><span class="lbl">保</span></div>
+                    <span style="color:#e2e8f0;">|</span>
+                    <span class="stat-filtered" id="statFiltered" onclick="toggleFiltered()">
+                        <span class="arrow" id="filterArrow">▶</span>
+                        <span id="filteredText"></span>
+                    </span>
+                </div>
+
+                <!-- 三列 -->
+                <div class="three-col" id="resultsArea">
+                    <div class="col-card col-rush">
+                        <div class="col-header">冲刺 <span class="cnt" id="cntRush">0</span></div>
+                        <div class="col-body" id="colRush"><div style="text-align:center;padding:30px;color:#d1d5db;font-size:12px;">暂无</div></div>
+                    </div>
+                    <div class="col-card col-stable">
+                        <div class="col-header">稳妥 <span class="cnt" id="cntStable">0</span></div>
+                        <div class="col-body" id="colStable"><div style="text-align:center;padding:30px;color:#d1d5db;font-size:12px;">暂无</div></div>
+                    </div>
+                    <div class="col-card col-backup">
+                        <div class="col-header">保底 <span class="cnt" id="cntBackup">0</span></div>
+                        <div class="col-body" id="colBackup"><div style="text-align:center;padding:30px;color:#d1d5db;font-size:12px;">暂无</div></div>
+                    </div>
+                </div>
+
+                <!-- 中职推荐 -->
+                <div class="white-card voc-section" id="vocSection">
+                    <div class="voc-header">
+                        <span class="bar"></span>
+                        <span class="title">中职 / 技工学校推荐</span>
+                    </div>
+                    <div class="voc-hint" id="vocHint">你的成绩在公办普通高中竞争力较低，以下学校值得考虑：</div>
+                    <div class="voc-grid" id="vocList"></div>
+                </div>
+            </div>
+
+            <div class="waiting-area" id="waitingArea">
+                <div>
+                    填写左侧估分，点击「开始分析」<br>
+                    <span style="font-size:11px;color:#e2e8f0;margin-top:4px;display:block;">基于2026年各校录取分数线</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── 状态 ──
+var ALL_DATA = [], FILTERED = [];
+var curTotal = 0;
+var currentPlanType = 'A';
+var GRADE_OPTIONS = ['A+','A','B+','B','C'];
+var GRADE_SCORE = { 'A+':5, 'A':4, 'B+':3, 'B':2, 'C':1 };
+var GRADE_LABELS = {
+    A: { bio:'生物', geo:'地理', his:'历史', pol:'道法' },
+    B: { bio:'生物', geo:'地理', phy:'物理', che:'化学' }
+};
+
+// ── 科目计算 ──
+function getSubjectScores() {
+    function v(id) { return parseFloat(document.getElementById(id).value) || 0; }
+    var s = {
+        yuwen: v('s_yuwen'), shuxue: v('s_shuxue'), yingyu: v('s_yingyu'),
+        wuli: v('s_wuli'), huaxue: v('s_huaxue'),
+        lishi: v('s_lishi'), daofa: v('s_daofa'),
+        tiyu: v('s_tiyu')
+    };
+    s.cultureA = s.yuwen + s.shuxue + s.yingyu + s.wuli + s.huaxue * 0.9;
+    s.cultureB = s.yuwen + s.shuxue + s.yingyu + s.lishi + s.daofa * 0.9;
+    s.pe = s.tiyu;
+    s.totalA = Math.round(s.cultureA + s.pe);
+    s.totalB = Math.round(s.cultureB + s.pe);
+    return s;
+}
+
+// ── 实时总分 ──
+function calcTotal() {
+    var s = getSubjectScores();
+    var limits = { s_yuwen:120, s_shuxue:120, s_yingyu:120, s_wuli:100, s_huaxue:100, s_lishi:100, s_daofa:100, s_tiyu:80 };
+    var clamped = false;
+    Object.keys(limits).forEach(function(id) {
+        var inp = document.getElementById(id);
+        var raw = parseFloat(inp.value);
+        if (raw > limits[id]) { inp.value = limits[id]; clamped = true; }
+        else if (raw < 0 || isNaN(raw)) { inp.value = 0; clamped = true; }
+    });
+    if (clamped) s = getSubjectScores();
+
+    var isA = currentPlanType === 'A';
+    var culture = isA ? s.cultureA : s.cultureB;
+    var total = isA ? s.totalA : s.totalB;
+    curTotal = total;
+
+    ['totalScoreVal','totalScoreVal2'].forEach(function(id) { document.getElementById(id).textContent = total; });
+    document.getElementById('totalTypeLabel').textContent = isA ? 'A类' : 'B类';
+    document.getElementById('totalTypeLabel2').textContent = (isA ? 'A类' : 'B类') + '总分';
+    document.getElementById('totalBreakdown').textContent = '文化'+Math.round(culture)+'+体育'+s.pe;
+    document.getElementById('totalBreakdown2').textContent = total + '/630';
+}
+
+// ── 等级 ──
+function buildGradeSelectors() {
+    var isA = currentPlanType === 'A';
+    var map = isA ? GRADE_LABELS.A : GRADE_LABELS.B;
+    var strip = document.getElementById('gradeStrip');
+    strip.innerHTML = '';
+    Object.keys(map).forEach(function(key) {
+        var grp = document.createElement('div');
+        grp.className = 'grade-group';
+        var label = document.createElement('span'); label.className='glabel'; label.textContent=map[key]; grp.appendChild(label);
+        var btns = document.createElement('div'); btns.className='gbtns'; btns.id='g_'+key;
+        GRADE_OPTIONS.forEach(function(g) {
+            var btn = document.createElement('span');
+            btn.className = 'grade-btn' + (g==='A+'?' active':'');
+            btn.textContent = g;
+            btn.addEventListener('click', function() {
+                btns.querySelectorAll('.grade-btn').forEach(function(b){b.classList.remove('active')});
+                this.classList.add('active');
+            });
+            btns.appendChild(btn);
+        });
+        grp.appendChild(btns);
+        strip.appendChild(grp);
+    });
+}
+
+function getGrades() {
+    var g = {};
+    var isA = currentPlanType === 'A';
+    var keys = isA ? ['bio','geo','his','pol'] : ['bio','geo','phy','che'];
+    keys.forEach(function(k) {
+        var active = document.querySelector('#g_'+k+' .grade-btn.active');
+        g[k] = active ? active.textContent.trim() : 'B';
+    });
+    return g;
+}
+
+// ── A/B切换 ──
+function switchPlanType(type) {
+    currentPlanType = type;
+    document.getElementById('ptA').className='pt-btn'+(type==='A'?' active':'');
+    document.getElementById('ptB').className='pt-btn'+(type==='B'?' active':'');
+    calcTotal(); buildGradeSelectors();
+}
+
+// ── 标签渲染 ──
+function renderBadges(item) {
+    var h = '';
+    if (item.attr) {
+        if (item.attr==='公办') h += '<span class="badge badge-pub">公办</span>';
+        else if (item.attr==='民办') h += '<span class="badge badge-priv">民办</span>';
+        else h += '<span class="badge" style="background:#f1f5f9;color:#64748b;">'+item.attr+'</span>';
+    }
+    if (item.boarding && item.boarding!=='/') {
+        if (item.boarding==='住宿') h += '<span class="badge badge-board">住宿</span>';
+        else h += '<span class="badge badge-day">'+item.boarding+'</span>';
+    }
+    if (item.fee && item.fee!=='/') {
+        if (item.fee==='公费') h += '<span class="badge badge-free">公费</span>';
+        else if (item.fee==='自费') h += '<span class="badge badge-self">自费</span>';
+        else if (item.fee==='参公') h += '<span class="badge badge-ck">参公</span>';
+        else if (item.fee.indexOf('折价')>=0) h += '<span class="badge badge-zk">折价</span>';
+        else h += '<span class="badge" style="background:#f1f5f9;color:#64748b;">'+item.fee+'</span>';
+    }
+    return h;
+}
+
+function renderSchoolCard(item) {
+    var ptShort = (item.plan_type||'').replace('普通高中-','').replace('A类计划','A类').replace('B类计划','B类');
+    var diffCls = item.diff >= 0 ? 'pos' : 'neg';
+    var diffLabel = item.diff >= 0 ? '高' : '低';
+    return '<div class="school-item">' +
+        '<div class="sname">'+item.school_name+'<span class="sc">'+item.min_score+'</span></div>' +
+        '<div class="smeta">' +
+            '<span class="tag">'+ptShort+'</span>' + renderBadges(item) +
+            (item.grade_reason ? '<span style="color:#ef4444;font-size:9px;margin-left:2px;">'+item.grade_reason+'</span>' : '') +
+            '<span class="diff '+diffCls+'">'+diffLabel+' '+Math.abs(item.diff)+'分</span>' +
+        '</div></div>';
+}
+
+// ── 展开/收起过滤条目 ──
+var showFiltered = false;
+function toggleFiltered() {
+    showFiltered = !showFiltered;
+    document.getElementById('filterArrow').className = 'arrow' + (showFiltered ? ' open' : '');
+    renderColumns();
+}
+
+// ── 大结果集性能优化：每列初始渲染条数 + 加载更多 ──
+var COL_INITIAL_RENDER = 30;   // 每列初始渲染条数
+var colRenderLimits = { rush: COL_INITIAL_RENDER, stable: COL_INITIAL_RENDER, backup: COL_INITIAL_RENDER };
+
+function renderMore(colKey) {
+    colRenderLimits[colKey] += 60;
+    renderColumns();
+}
+
+// ── 渲染三列 ──
+function renderColumns() {
+    var cols = { rush: [], stable: [], backup: [] };
+    FILTERED.forEach(function(d) {
+        if (d.category === 'rush') cols.rush.push(d);
+        else if (d.category === 'stable') cols.stable.push(d);
+        else if (d.category === 'backup') cols.backup.push(d);
+    });
+    ['rush','stable','backup'].forEach(function(k) {
+        cols[k].sort(function(a,b){return b.prob - a.prob});
+    });
+
+    var scoreFail = ALL_DATA.filter(function(d){return d.category==='score_failed'});
+    var gradeFail = ALL_DATA.filter(function(d){return d.category==='grade_failed'});
+    scoreFail.sort(function(a,b){return b.diff - a.diff});
+    gradeFail.sort(function(a,b){return b.prob - a.prob});
+
+    // 统计
+    document.getElementById('stRush').textContent = cols.rush.length;
+    document.getElementById('stStable').textContent = cols.stable.length;
+    document.getElementById('stBackup').textContent = cols.backup.length;
+    document.getElementById('cntRush').textContent = cols.rush.length;
+    document.getElementById('cntStable').textContent = cols.stable.length;
+    document.getElementById('cntBackup').textContent = cols.backup.length;
+
+    // 淡化提示
+    var ftParts = [];
+    if (scoreFail.length > 0) ftParts.push(scoreFail.length+'所分数不符');
+    if (gradeFail.length > 0) ftParts.push(gradeFail.length+'所等级不符');
+    document.getElementById('filteredText').textContent = ftParts.length > 0 ? ftParts.join('、')+'已过滤 ▸' : '全部匹配 ✓';
+
+    // 渲染三列（带初始渲染限制 + 加载更多，防止大结果集卡顿）
+    ['rush','stable','backup'].forEach(function(key) {
+        var el = document.getElementById('col'+key.charAt(0).toUpperCase()+key.slice(1));
+        var items = cols[key];
+        if (items.length === 0) {
+            el.innerHTML = '<div style="text-align:center;padding:30px;color:#d1d5db;font-size:12px;">暂无</div>';
+            return;
+        }
+        // 重置渲染限制（新一次分析时恢复初始值）
+        var limit = colRenderLimits[key];
+        var visible = items.slice(0, limit);
+        var html = visible.map(renderSchoolCard).join('');
+        // 超出渲染上限 → 加"加载更多"按钮
+        if (items.length > limit) {
+            html += '<div style="text-align:center;padding:10px;">' +
+                '<button onclick="renderMore(\''+key+'\')" style="width:90%;padding:7px;border:1px solid #e2e8f0;border-radius:8px;background:#f8fafc;color:#64748b;font-size:12px;font-weight:600;cursor:pointer;">加载更多 '+(items.length-limit)+' 所 ▾</button></div>';
+        }
+        el.innerHTML = html;
+    });
+
+    // Add filtered items at bottom of backup column
+    if (showFiltered) {
+        var allFiltered = [];
+        scoreFail.forEach(function(d){allFiltered.push(d)});
+        gradeFail.forEach(function(d){allFiltered.push(d)});
+        if (allFiltered.length > 0) {
+            var html = '<div class="filtered-items"><div style="padding:6px 14px;font-size:10px;color:#cbd5e1;font-weight:600;background:#fafafa;">▼ 过滤条目</div>';
+            html += allFiltered.map(function(d) {
+                var ptShort = (d.plan_type||'').replace('普通高中-','').replace('A类计划','A类').replace('B类计划','B类');
+                var reasonBadge = d.category === 'score_failed' ? '<span class="badge" style="background:#fee2e2;color:#dc2626;">分数</span>' : '<span class="badge" style="background:#fef3c7;color:#d97706;">等级</span>';
+                var score = d.grade_reason ? '—' : (d.min_score || '—');
+                return '<div class="school-item"><div class="sname">'+d.school_name+reasonBadge+'<span class="sc">'+score+'</span></div></div>';
+            }).join('');
+            html += '</div>';
+            document.getElementById('colBackup').innerHTML += html;
+        }
+    }
+}
+
+// ── 运行匹配 ──
+function runMatch() {
+    var s = getSubjectScores();
+    var isA = currentPlanType === 'A';
+    var culture = Math.round(isA ? s.cultureA : s.cultureB);
+    var grades = getGrades();
+
+    document.getElementById('matchBtn').disabled = true;
+    document.getElementById('matchBtn').textContent = '⏳ 分析中...';
+    document.getElementById('resultsWrap').style.display = 'none';
+    document.getElementById('waitingArea').style.display = 'flex';
+    document.getElementById('waitingArea').innerHTML =
+        '<div><div class="spinner" style="margin-bottom:10px;"></div><p style="color:#999;font-size:13px;">正在计算匹配结果...</p></div>';
+
+    var params = new URLSearchParams({
+        culture_score: culture, pe_score: s.pe, comp_quality: 'B', year: '2026',
+        grade_bio: grades.bio||'B', grade_geo: grades.geo||'B',
+        grade_his: grades.his||'B', grade_pol: grades.pol||'B',
+        grade_phy: grades.phy||'B', grade_che: grades.che||'B',
+    });
+    var strategy = isA ? 'a_only' : 'conservative';
+
+    // 限制返回结果数量，避免大策略（如乐观/全量）渲染上千条导致卡顿
+    params.set('max_results', '150');
+
+    fetch('/api/plus_strategy?' + params + '&strategy=' + strategy)
+    .then(function(r){return r.json()})
+    .then(function(resp) {
+        ALL_DATA = resp.data || [];
+        var acceptDay = document.getElementById('acceptDay').classList.contains('on');
+        var acceptPrivate = document.getElementById('acceptPrivate').classList.contains('on');
+        FILTERED = ALL_DATA.filter(function(d) {
+            if (d.category === 'score_failed' || d.category === 'grade_failed') return false;
+            if (!acceptDay && d.boarding === '走读') return false;
+            if (!acceptPrivate && d.attr === '民办' && d.fee === '自费') return false;
+            return true;
+        });
+        showFiltered = false;
+        // 重置每列渲染限制，新一次分析恢复初始条数
+        colRenderLimits = { rush: COL_INITIAL_RENDER, stable: COL_INITIAL_RENDER, backup: COL_INITIAL_RENDER };
+        document.getElementById('filterArrow').className = 'arrow';
+        renderColumns();
+        document.getElementById('resultsWrap').style.display = 'block';
+        document.getElementById('waitingArea').style.display = 'none';
+
+        // 中职推荐
+        if (curTotal <= 490) {
+            loadVoc();
+        } else {
+            document.getElementById('vocSection').style.display = 'none';
+        }
+    })
+    .catch(function() {
+        document.getElementById('waitingArea').innerHTML =
+            '<div style="padding:40px;color:#ef4444;font-size:14px;">加载失败，请重试</div>';
+    })
+    .finally(function() {
+        document.getElementById('matchBtn').disabled = false;
+        document.getElementById('matchBtn').textContent = '🔄 重新分析';
+    });
+}
+
+// ── 中职推荐 ──
+function loadVoc() {
+    var s = getSubjectScores();
+    var isA = currentPlanType === 'A';
+    var culture = Math.round(isA ? s.cultureA : s.cultureB);
+    var total = curTotal;
+
+    fetch('/api/vocational_recommend?year=2026&score='+culture+'&pe_score='+s.pe+'&total_score='+total)
+    .then(function(r){return r.json()})
+    .then(function(data) {
+        if (!data.vocational || data.vocational.length===0) return;
+        var sec = document.getElementById('vocSection');
+        sec.style.display = 'block';
+        var list = document.getElementById('vocList');
+        list.innerHTML = '';
+
+        var currentType = '';
+        data.vocational.forEach(function(item) {
+            if (item.plan_type !== currentType) {
+                currentType = item.plan_type;
+                var hdr = document.createElement('div');
+                hdr.style.cssText = 'margin:3px 0 2px;';
+                var label = currentType === '3+4中本贯通'
+                    ? '<span style="display:inline-block;font-size:10px;font-weight:700;color:#d97706;background:#fffbeb;padding:1px 8px;border-radius:999px;">3+4 中本贯通</span>'
+                    : '<span style="display:inline-block;font-size:10px;font-weight:700;color:#0284c7;background:#f0f9ff;padding:1px 8px;border-radius:999px;">中职 / 技工</span>';
+                hdr.innerHTML = label;
+                list.appendChild(hdr);
+            }
+            var diff = item.diff||0;
+            var card = document.createElement('div');
+            card.className = 'voc-item';
+            card.innerHTML =
+                '<div class="vi-left"><div class="vi-name">'+item.school_name+'</div><div class="vi-meta">'+(item.major_name||'')+'</div></div>' +
+                '<div class="vi-right"><div class="vi-score">'+(item.min_score||'')+'</div><div class="vi-diff" style="color:'+(diff>=0?'#16a34a':'#ef4444')+';">'+(diff>0?'低':'高')+' '+Math.abs(diff)+'分</div></div>';
+            list.appendChild(card);
+        });
+    })
+    .catch(function(){});
+}
+
+// ── 初始化 ──
+buildGradeSelectors();
+calcTotal();
+</script>
+{% endblock %}

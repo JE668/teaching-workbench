@@ -163,12 +163,15 @@ describe('TeachingReview', () => {
       throw new Error('unexpected request: ' + path);
     });
     renderWithProviders(<TeachingReview />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('月度接口失败');
+    // 页面错误卡（role=alert）与失败 Toast（也是 role=alert）并存，用文本断言
+    expect(await screen.findByText('教学复盘加载失败')).toBeInTheDocument();
+    // 错误文案同时出现在错误卡与 Toast 里，只断言出现即可
+    expect(screen.getAllByText('月度接口失败').length).toBeGreaterThan(0);
     expect(screen.queryByText('回访内容质量')).toBeNull();
     failSummary = false;
     fireEvent.click(screen.getByRole('button', { name: '重新加载' }));
     expect(await screen.findByText('回访内容质量')).toBeInTheDocument();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByText('教学复盘加载失败')).toBeNull();
     expect(request.mock.calls.filter(([path]) => String(path).startsWith('/teaching-review/summary')).length).toBe(2);
   });
 

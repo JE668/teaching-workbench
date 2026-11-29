@@ -1,0 +1,643 @@
+{% extends "base.html" %}
+
+{% block title %}招生计划 - 中考模拟系统{% endblock %}
+
+{% block content %}
+<div class="max-w-[1600px] mx-auto py-12">
+ <div class="text-center mb-12">
+ <h1 class="text-3xl font-bold text-slate-900 mb-4">招生计划</h1>
+ <p class="text-slate-600">矩阵对比各校计划分布 / 查询单校历年计划与差异</p>
+ </div>
+
+ <!-- 筛选栏 -->
+ <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
+ <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
+ <div>
+ <label class="block text-sm font-semibold text-slate-700 mb-2">查询模式</label>
+ <select id="modeSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none" onchange="onModeChange()">
+ <option value="matrix">矩阵对比（全部学校）</option>
+ <option value="school">查询学校（历年+差异）</option>
+ </select>
+ </div>
+ <div id="yearGroup">
+ <label class="block text-sm font-semibold text-slate-700 mb-2">查询年份</label>
+ <select id="yearSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+ <option value="2026" selected>2026年</option>
+ <option value="2025">2025年</option>
+ <option value="2024">2024年</option>
+ <option value="2023">2023年</option>
+ </select>
+ </div>
+ <div id="schoolGroup" class="hidden">
+ <label class="block text-sm font-semibold text-slate-700 mb-2">选择高中</label>
+ <select id="schoolSelect" class="w-full px-3 py-2 rounded-lg border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+ <option value="">-- 请选择高中 --</option>
+ </select>
+ </div>
+ <button onclick="fetchData()" class="px-6 py-2.5 bg-indigo-600 text-white rounded-xl font-bold hover:bg-indigo-700 transition-all shadow-lg shadow-indigo-200 whitespace-nowrap">
+ 查询
+ </button>
+ </div>
+
+ <!-- 快捷查询按钮 -->
+ <div class="flex flex-wrap gap-2 mt-4 pt-4 border-t border-slate-200">
+  <span class="text-xs font-semibold text-slate-500 self-center mr-1 whitespace-nowrap">快捷查询</span>
+  <button onclick="quickSchool('纪中')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">纪中</button>
+  <button onclick="quickSchool('一中')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">一中</button>
+  <button onclick="quickSchool('侨中')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">侨中</button>
+  <button onclick="quickSchool('桂山')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">桂山</button>
+  <button onclick="quickSchool('实验')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">实验</button>
+  <button onclick="quickSchool('烟洲')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">烟洲</button>
+  <button onclick="quickSchool('永安')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">永安</button>
+  <button onclick="quickSchool('龙山')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">龙山</button>
+  <button onclick="quickSchool('二中')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">二中</button>
+  <button onclick="quickSchool('杨仙逸')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">杨仙逸</button>
+  <button onclick="quickSchool('小榄')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">小榄</button>
+  <button onclick="quickSchool('华辰')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">华辰</button>
+  <button onclick="quickSchool('迪茵')" class="px-3 py-1.5 text-xs font-medium rounded-lg bg-canvas text-inkblue hover:bg-slate-100 border border-indigo-200 transition-colors">迪茵</button>
+ </div>
+ </div>
+
+ <!-- 空状态 -->
+ <div id="emptyState" class="bg-white p-12 rounded-2xl border border-dashed border-slate-300 text-center">
+ <div class="text-slate-300 mb-4">
+ <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 mx-auto" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+ <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
+ </svg>
+ </div>
+ <p class="text-slate-500">请选择查询条件，点击查询按钮</p>
+ </div>
+
+ <!-- 矩阵视图 -->
+ <div id="matrixArea" class="hidden">
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-canvas">
+ <h2 class="text-lg font-bold text-inkblue" id="matrixTitle">招生计划矩阵</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[70vh] overflow-y-auto">
+ <table class="w-full text-sm border-collapse">
+ <thead class="bg-slate-100 sticky top-0 z-10" id="matrixHead"></thead>
+ <tbody id="matrixBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+
+ <!-- 单校历年+差异视图 -->
+ <div id="schoolArea" class="hidden">
+ <!-- 历年招生计划矩阵 -->
+ <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden mb-8">
+ <div class="px-6 py-4 border-b border-slate-200 bg-emerald-50">
+ <h2 class="text-lg font-bold text-emerald-700" id="schoolPlanTitle">历年招生计划</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[70vh] overflow-y-auto">
+ <table class="w-full text-sm border-collapse">
+ <thead class="bg-slate-100 sticky top-0 z-10" id="schoolPlanHead"></thead>
+ <tbody id="schoolPlanBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+
+ <!-- 年度差异对比 -->
+ <div id="diffArea" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+ <div class="px-6 py-4 border-b border-slate-200 bg-rush-50">
+ <h2 class="text-lg font-bold text-cinnabar" id="diffTitle">年度差异对比</h2>
+ </div>
+ <div class="overflow-x-auto max-h-[70vh] overflow-y-auto">
+ <table class="w-full text-sm border-collapse">
+ <thead class="bg-slate-100 sticky top-0 z-10" id="diffHead"></thead>
+ <tbody id="diffBody" class="divide-y divide-slate-100"></tbody>
+ </table>
+ </div>
+ </div>
+ </div>
+</div>
+
+<script>
+let allEnrollmentData = [];
+let allSchoolList = []; // {school_id, name}
+
+function onModeChange() {
+ const mode = document.getElementById('modeSelect').value;
+ if (mode === 'matrix') {
+ document.getElementById('yearGroup').classList.remove('hidden');
+ document.getElementById('schoolGroup').classList.add('hidden');
+ } else {
+ document.getElementById('yearGroup').classList.add('hidden');
+ document.getElementById('schoolGroup').classList.remove('hidden');
+ }
+}
+
+async function loadSchoolOptions() {
+ try {
+ const year = document.getElementById('yearSelect').value;
+ const resp = await fetch('/api/detailed_enrollment?year=' + year);
+ const data = await resp.json();
+ const seen = new Map();
+ data.forEach(r => {
+ if (!seen.has(r.school_id)) {
+ seen.set(r.school_id, r.high_school);
+ }
+ });
+ allSchoolList = [...seen.entries()].map(([id, name]) => ({school_id: id, name}));
+ allSchoolList.sort((a, b) => a.school_id.localeCompare(b.school_id));
+
+ const select = document.getElementById('schoolSelect');
+ select.innerHTML = '<option value="">-- 请选择高中 --</option>';
+ allSchoolList.forEach(s => {
+ const opt = document.createElement('option');
+ opt.value = s.school_id;
+ opt.textContent = s.name;
+ select.appendChild(opt);
+ });
+ } catch (err) {
+ console.error('加载学校列表失败', err);
+ }
+}
+
+async function fetchData() {
+ const mode = document.getElementById('modeSelect').value;
+ if (mode === 'matrix') {
+ await fetchMatrix();
+ } else {
+ await fetchSchoolPlans();
+ }
+}
+
+// ── 矩阵对比视图 ──────────────────────────────────────────
+async function fetchMatrix() {
+ const year = document.getElementById('yearSelect').value;
+ try {
+ const resp = await fetch(`/api/detailed_enrollment?year=${year}`);
+ const data = await resp.json();
+ if (!data || data.length === 0) {
+ showEmpty('未找到相关计划数据');
+ return;
+ }
+ hideEmpty();
+ document.getElementById('matrixArea').classList.remove('hidden');
+ document.getElementById('schoolArea').classList.add('hidden');
+ document.getElementById('matrixTitle').textContent = `${year}年 招生计划矩阵`;
+ renderMatrix(data);
+ } catch (err) {
+ showEmpty('数据加载失败');
+ }
+}
+
+// plan_type 简化映射
+const PT_SHORT = {
+ '普通高中-A类计划': 'A类',
+ '普通高中-B类计划': 'B类',
+ '学科类自主招生': '自主招生',
+ '高水平运动队': '体育运动队',
+ '3+4中本贯通': '3+4',
+ '外国语班': '外语',
+ '中职学校': '中职',
+};
+
+function shortPT(pt) { return PT_SHORT[pt] || pt; }
+
+// plan_type 排序权重
+function ptRank(pt) {
+ if (pt.includes('A类')) return 1;
+ if (pt.includes('B类')) return 2;
+ if (pt === '指标生') return 3;
+ if (pt === '学科类自主招生') return 4;
+ if (pt === '艺术类') return 5;
+ if (pt === '高水平运动队') return 6;
+ if (pt === '外国语班') return 7;
+ if (pt === '港澳台') return 8;
+ if (pt === '3+4中本贯通') return 9;
+ if (pt === '中职学校') return 10;
+ return 99;
+}
+
+// 住宿/费用子列键: boarding_type + fee_type 组合
+function subKey(r) {
+ const bt = r.boarding_type && r.boarding_type !== '/' ? r.boarding_type : '';
+ const ft = r.plan_fee_type && r.plan_fee_type !== '/' ? r.plan_fee_type : '';
+ if (bt && ft) return bt + '|' + ft;
+ if (bt) return bt + '|';
+ if (ft) return '|' + ft;
+ return '|';
+}
+
+// 子列显示名简化
+const SUB_SHORT = { '住宿': '住', '走读': '走', '公费': '公', '参公': '参', '自费': '自' };
+
+function shortSub(sk) {
+ const [bt, ft] = sk.split('|');
+ const b = SUB_SHORT[bt] || bt;
+ const f = SUB_SHORT[ft] || ft;
+ if (b && f) return `${b}/${f}`;
+ if (b) return b;
+ if (f) return f;
+ return '—';
+}
+
+// 子列排序权重
+function subSortKey(sk) {
+ const [bt, ft] = sk.split('|');
+ let s = 0;
+ if (bt === '住宿') s = 0;
+ else if (bt === '走读') s = 10;
+ if (ft === '公费' || ft === '参公') s += 0;
+ else if (ft === '自费') s += 2;
+ return s;
+}
+
+// ── 构建层级列结构 ────────────────────────────────────────
+function buildColumnTree(data) {
+ const comboSet = new Set();
+ data.forEach(r => comboSet.add(r.plan_type + '||' + subKey(r)));
+ const ptMap = {};
+ comboSet.forEach(combo => {
+ const [pt, sk] = combo.split('||');
+ if (!ptMap[pt]) ptMap[pt] = new Set();
+ ptMap[pt].add(sk);
+ });
+ const planTypes = Object.keys(ptMap).sort((a, b) => ptRank(a) - ptRank(b));
+ return planTypes.map(pt => {
+ const subs = [...ptMap[pt]].sort((a, b) => subSortKey(a) - subSortKey(b));
+ return {
+ planType: pt,
+ shortName: shortPT(pt),
+ subs: subs.map(sk => ({ subKey: sk, subLabel: shortSub(sk) })),
+ };
+ });
+}
+
+function renderMatrix(data) {
+ const colTree = buildColumnTree(data);
+ const schoolMap = {};
+ data.forEach(r => {
+ const key = r.school_id || r.high_school;
+ if (!schoolMap[key]) {
+ schoolMap[key] = { name: r.high_school, attr: r.school_attr, school_id: key };
+ }
+ const sk = subKey(r);
+ const ck = r.plan_type + '||' + sk;
+ schoolMap[key][ck] = (schoolMap[key][ck] || 0) + (r.plan_count || 0);
+ });
+ const sortedKeys = Object.keys(schoolMap).sort();
+
+ const thead = document.getElementById('matrixHead');
+ thead.innerHTML = '';
+ const row1 = document.createElement('tr');
+ row1.className = 'text-xs font-bold text-slate-500 uppercase tracking-wide';
+ const thSchool = document.createElement('th');
+ thSchool.rowSpan = 2;
+ thSchool.className = 'px-4 py-2 text-left whitespace-nowrap border-b border-slate-200';
+ thSchool.textContent = '高中学校';
+ row1.appendChild(thSchool);
+ const thAttr = document.createElement('th');
+ thAttr.rowSpan = 2;
+ thAttr.className = 'px-3 py-2 text-center whitespace-nowrap border-b border-slate-200';
+ thAttr.textContent = '属性';
+ row1.appendChild(thAttr);
+ const PT_COLORS = {
+ 'A类': 'bg-indigo-100 text-inkblue', 'B类': 'bg-purple-100 text-purple-700',
+ '指标生': 'bg-emerald-100 text-emerald-700', '自主招生': 'bg-cyan-100 text-cyan-700',
+ '艺术类': 'bg-pink-100 text-pink-700', '体育运动队': 'bg-amber-100 text-cinnabar',
+ '外语': 'bg-teal-100 text-teal-700', '港澳台': 'bg-orange-100 text-orange-700',
+ '3+4': 'bg-lime-100 text-lime-700', '中职': 'bg-gray-100 text-gray-700',
+ };
+ function ptColor(sn) { for (const [k,v] of Object.entries(PT_COLORS)) { if (sn.includes(k)) return v; } return 'bg-slate-100 text-slate-600'; }
+ colTree.forEach(group => {
+ const th = document.createElement('th');
+ th.colSpan = group.subs.length;
+ th.className = 'px-2 py-2 text-center whitespace-nowrap border-b border-slate-200 border-l border-slate-200';
+ th.innerHTML = `<span class="px-2 py-0.5 rounded text-xs font-bold ${ptColor(group.shortName)}">${group.shortName}</span>`;
+ row1.appendChild(th);
+ });
+ const thTotal1 = document.createElement('th');
+ thTotal1.rowSpan = 2;
+ thTotal1.className = 'px-3 py-2 text-center font-bold text-inkblue whitespace-nowrap border-b border-slate-200';
+ thTotal1.textContent = '合计';
+ row1.appendChild(thTotal1);
+ thead.appendChild(row1);
+
+ const row2 = document.createElement('tr');
+ row2.className = 'text-xs text-slate-500 font-medium';
+ colTree.forEach(group => {
+ group.subs.forEach((sub, idx) => {
+ const th = document.createElement('th');
+ th.className = 'px-2 py-1.5 text-center whitespace-nowrap border-b border-slate-200' + (idx === 0 ? ' border-l border-slate-200' : '');
+ th.textContent = sub.subLabel;
+ row2.appendChild(th);
+ });
+ });
+ thead.appendChild(row2);
+
+ const tbody = document.getElementById('matrixBody');
+ tbody.innerHTML = '';
+ sortedKeys.forEach(key => {
+ const info = schoolMap[key];
+ const tr = document.createElement('tr');
+ tr.className = 'hover:bg-slate-50 transition-colors cursor-pointer';
+ tr.onclick = () => {
+ document.getElementById('modeSelect').value = 'school';
+ onModeChange();
+ const sel = document.getElementById('schoolSelect');
+ for (let i = 0; i < sel.options.length; i++) {
+ if (sel.options[i].value === info.school_id) { sel.selectedIndex = i; break; }
+ }
+ fetchSchoolPlans();
+ };
+ let html = `<td class="px-4 py-2.5 font-medium text-slate-800 whitespace-nowrap">${info.name}</td>`;
+ html += `<td class="px-3 py-2.5 text-center whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-xs font-medium ${info.attr === '公办' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700'}">${info.attr || '—'}</span></td>`;
+ let total = 0;
+ let colIdx = 0;
+ colTree.forEach(group => {
+ group.subs.forEach(sub => {
+ const ck = group.planType + '||' + sub.subKey;
+ const val = info[ck];
+ if (val) { html += `<td class="px-2 py-2.5 text-center text-slate-600${colIdx === 0 ? ' border-l border-slate-200' : ''}">${val}</td>`; total += val; }
+ else { html += `<td class="px-2 py-2.5 text-center text-slate-300${colIdx === 0 ? ' border-l border-slate-200' : ''}">—</td>`; }
+ colIdx++;
+ }); colIdx = 0;
+ });
+ html += `<td class="px-3 py-2.5 text-center font-bold text-inkblue">${total || '—'}</td>`;
+ tr.innerHTML = html;
+ tbody.appendChild(tr);
+ });
+
+ const totalRow = document.createElement('tr');
+ totalRow.className = 'bg-indigo-100 font-bold text-slate-800 border-t-2 border-indigo-300';
+ const totals = { total: 0 };
+ colTree.forEach(group => { group.subs.forEach(sub => {
+ const ck = group.planType + '||' + sub.subKey;
+ let colTotal = 0;
+ sortedKeys.forEach(key => { colTotal += schoolMap[key][ck] || 0; });
+ totals[ck] = colTotal; totals.total += colTotal;
+ }); });
+ let totalHtml = '<td class="px-4 py-2.5 font-bold text-indigo-800">合计</td>';
+ totalHtml += '<td class="px-3 py-2.5 text-center"></td>';
+ let colIdx = 0;
+ colTree.forEach(group => { group.subs.forEach(sub => {
+ const val = totals[group.planType + '||' + sub.subKey];
+ totalHtml += `<td class="px-2 py-2.5 text-center font-bold text-inkblue${colIdx === 0 ? ' border-l border-slate-200' : ''}">${val || '—'}</td>`;
+ colIdx++;
+ }); colIdx = 0; });
+ totalHtml += `<td class="px-3 py-2.5 text-center font-bold text-indigo-800">${totals.total || '—'}</td>`;
+ totalRow.innerHTML = totalHtml;
+ tbody.appendChild(totalRow);
+}
+
+// ── 单校历年+差异视图 ──────────────────────────────────────
+async function fetchSchoolPlans() {
+ const schoolId = document.getElementById('schoolSelect').value;
+ if (!schoolId) { alert('请选择一所高中'); return; }
+ try {
+ const resp = await fetch(`/api/school_plans?school_id=${encodeURIComponent(schoolId)}`);
+ const data = await resp.json();
+ if (!data || data.length === 0) { showEmpty('未找到该学校的历年计划数据'); return; }
+ hideEmpty();
+ document.getElementById('matrixArea').classList.add('hidden');
+ document.getElementById('schoolArea').classList.remove('hidden');
+ const schoolName = data[0].school_name.replace(/\([^)]*\)$/, '');
+ document.getElementById('schoolPlanTitle').textContent = `${schoolName} — 历年招生计划`;
+ document.getElementById('diffTitle').textContent = `${schoolName} — 年度差异对比`;
+ renderSchoolPlans(data);
+ renderDiff(data);
+ } catch (err) { showEmpty('数据加载失败'); }
+}
+
+function renderSchoolPlans(data) {
+ const years = [...new Set(data.map(r => r.year))].sort((a, b) => b - a);
+ const colTree = buildColumnTree(data);
+ const pivotDetail = {}; const pivotMerged = {};
+ data.forEach(r => {
+ const sk = subKey(r); const ckBase = r.plan_type + '||' + sk; const campus = r.campus || ''; const ck = ckBase + '||' + campus;
+ if (!pivotDetail[ck]) pivotDetail[ck] = {}; pivotDetail[ck][r.year] = (pivotDetail[ck][r.year] || 0) + r.quota;
+ if (!pivotMerged[ckBase]) pivotMerged[ckBase] = {}; pivotMerged[ckBase][r.year] = (pivotMerged[ckBase][r.year] || 0) + r.quota;
+ });
+ function getCampuses(ckBase) { return Object.keys(pivotDetail).filter(k => k.startsWith(ckBase+'||')).map(k => k.split('||').slice(-1)[0]).filter(c=>c!=='').sort((a,b)=>{const r={'金字山校区':0,'丰山校区':1};return (r[a]??99)-(r[b]??99);}); }
+
+ const thead = document.getElementById('schoolPlanHead'); thead.innerHTML = '';
+ const htr = document.createElement('tr');
+ const thType = document.createElement('th'); thType.className='px-4 py-2 text-left whitespace-nowrap border-b border-slate-200'; thType.textContent='计划类型'; htr.appendChild(thType);
+ years.forEach(y => { const th = document.createElement('th'); th.className='px-4 py-2 text-center whitespace-nowrap border-b border-slate-200'; th.textContent=y+'年'; htr.appendChild(th); });
+ thead.appendChild(htr);
+
+ const tbody = document.getElementById('schoolPlanBody'); tbody.innerHTML = '';
+ colTree.forEach(group => { group.subs.forEach(sub => {
+ const ckBase = group.planType + '||' + sub.subKey; const campuses = getCampuses(ckBase); const hasSplit = campuses.length > 1;
+ const isFirstInGroup = (sub === group.subs[0]);
+ let labelHtml = '';
+ if (group.subs.length === 1) labelHtml = `<span class="px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-inkblue">${group.shortName}</span>`;
+ else if (isFirstInGroup) labelHtml = `<span class="px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-inkblue">${group.shortName}</span> <span class="text-xs text-slate-400">${sub.subLabel}</span>`;
+ else labelHtml = `<span class="pl-14 text-xs text-slate-400">${sub.subLabel}</span>`;
+ if (hasSplit) {
+ campuses.forEach((campus, ci) => {
+ const tr = document.createElement('tr'); tr.className='hover:bg-slate-50 transition-colors';
+ const label = labelHtml + ` <span class="text-xs text-amber-600 font-medium">(${campus.replace('校区','')})</span>`;
+ let html = `<td class="px-4 py-2 whitespace-nowrap">${label}</td>`;
+ const ck = ckBase + '||' + campus;
+ years.forEach(y => { const cv=pivotDetail[ck]?.[y]; const mv=pivotMerged[ckBase]?.[y];
+ if (cv!==undefined) html+=`<td class="px-4 py-2 text-center font-medium text-slate-600">${cv}</td>`;
+ else if (ci===0 && mv!==undefined) html+=`<td class="px-4 py-2 text-center text-slate-600" rowspan="${campuses.length}">${mv}</td>`;
+ else html+=`<td class="px-4 py-2 text-center text-slate-300">—</td>`; });
+ tr.innerHTML = html; tbody.appendChild(tr);
+ });
+ } else {
+ const tr = document.createElement('tr'); tr.className='hover:bg-slate-50 transition-colors';
+ let html = `<td class="px-4 py-2 whitespace-nowrap">${labelHtml}</td>`;
+ years.forEach(y => { const val = pivotMerged[ckBase]?.[y]; html += val!==undefined ? `<td class="px-4 py-2 text-center text-slate-600">${val}</td>` : `<td class="px-4 py-2 text-center text-slate-300">—</td>`; });
+ tr.innerHTML = html; tbody.appendChild(tr);
+ }
+ }); });
+
+ const totalRow = document.createElement('tr'); totalRow.className='bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300';
+ const totalsByYear = {}; Object.values(pivotMerged).forEach(ym=>{Object.entries(ym).forEach(([y,q])=>{totalsByYear[y]=(totalsByYear[y]||0)+q;})});
+ let totalHtml = '<td class="px-4 py-2.5 font-bold text-indigo-800">合计</td>';
+ years.forEach(y=>{totalHtml+=`<td class="px-4 py-2.5 text-center font-bold text-inkblue">${totalsByYear[y]||'—'}</td>`});
+ totalRow.innerHTML=totalHtml; tbody.appendChild(totalRow);
+}
+
+// ── 差异对比（可排序） ─────────────────────────────────────
+let _diffRows = [];
+let _diffNewer = '', _diffOlder = '';
+const _diffSortState = { field: null, dir: 'asc' };
+
+function sortDiffRows() {
+ if (!_diffSortState.field) return _diffRows;
+ const sorted = [..._diffRows];
+ sorted.sort((a, b) => {
+  const va = a[_diffSortState.field], vb = b[_diffSortState.field];
+  if (typeof va === 'string' && typeof vb === 'string') return _diffSortState.dir === 'asc' ? va.localeCompare(vb, 'zh') : vb.localeCompare(va, 'zh');
+  return _diffSortState.dir === 'asc' ? (va - vb) : (vb - va);
+ });
+ return sorted;
+}
+
+function toggleDiffSort(field) {
+ if (_diffSortState.field === field) _diffSortState.dir = _diffSortState.dir === 'asc' ? 'desc' : 'asc';
+ else { _diffSortState.field = field; _diffSortState.dir = 'asc'; }
+ document.querySelectorAll('#diffArea .sort-icon').forEach(el => el.textContent = '');
+ const icon = document.querySelector(`#diffHead th[data-sort="${CSS.escape(field)}"] .sort-icon`);
+ if (icon) icon.textContent = _diffSortState.dir === 'asc' ? ' ▲' : ' ▼';
+ renderDiffTable();
+}
+
+function pushDiffRow(labelHtml, newVal, oldVal, diffVal, pctStr) {
+ const parseN = v => { const n = Number(v); return isNaN(n) ? (v === '—' ? null : v) : n; };
+ const nn = parseN(newVal), no = parseN(oldVal);
+ _diffRows.push({
+  label: labelHtml.replace(/<[^>]*>/g,''),
+  labelHtml, newVal: nn, oldVal: no,
+  diff: typeof nn==='number' && typeof no==='number' ? nn - no : (nn ?? 0) - (no ?? 0),
+  pctStr,
+  newHtml: newVal === undefined || newVal === null ? '—' : String(newVal),
+  oldHtml: oldVal === undefined || oldVal === null ? '—' : String(oldVal),
+ });
+}
+
+function renderDiffTable() {
+ const sorted = sortDiffRows();
+ const tbody = document.getElementById('diffBody'); tbody.innerHTML = '';
+ sorted.forEach(r => {
+  let dc = 'text-slate-600', di = '';
+  if (r.diff > 0) { dc = 'text-red-600'; di = '+'; }
+  else if (r.diff < 0) { dc = 'text-emerald-600'; di = ''; }
+  const tr = document.createElement('tr'); tr.className = 'hover:bg-slate-50 transition-colors';
+  tr.innerHTML = `
+   <td class="px-4 py-2 whitespace-nowrap">${r.labelHtml}</td>
+   <td class="px-3 py-2 text-center text-slate-600">${r.newHtml}</td>
+   <td class="px-3 py-2 text-center text-slate-600">${r.oldHtml}</td>
+   <td class="px-3 py-2 text-center font-bold ${dc}">${di}${Number.isFinite(r.diff) ? r.diff : '—'}</td>
+   <td class="px-3 py-2 text-center ${dc}">${r.pctStr}</td>
+  `;
+  tbody.appendChild(tr);
+ });
+ // 合计
+ const totalRow = document.createElement('tr'); totalRow.className='bg-slate-100 font-bold text-slate-800 border-t-2 border-slate-300';
+ let sOld = 0, sNew = 0;
+ _diffRows.forEach(r => { if (typeof r.newVal==='number') sNew += r.newVal; if (typeof r.oldVal==='number') sOld += r.oldVal; });
+ const tDiff = sNew - sOld;
+ const tdc = tDiff > 0 ? 'text-red-600' : (tDiff < 0 ? 'text-emerald-600' : 'text-slate-600');
+ const tdi = tDiff > 0 ? '+' : '';
+ const tpct = sOld ? ((tDiff/sOld)*100).toFixed(1)+'%' : (sNew ? '新增' : '—');
+ totalRow.innerHTML = `
+  <td class="px-4 py-2.5 font-bold text-indigo-800">合计</td>
+  <td class="px-3 py-2.5 text-center font-bold text-inkblue">${sNew || '—'}</td>
+  <td class="px-3 py-2.5 text-center font-bold text-slate-600">${sOld || '—'}</td>
+  <td class="px-3 py-2.5 text-center font-bold ${tdc}">${tdi}${tDiff}</td>
+  <td class="px-3 py-2.5 text-center ${tdc}">${tpct}</td>
+ `;
+ tbody.appendChild(totalRow);
+}
+
+function renderDiff(data) {
+ const years = [...new Set(data.map(r => r.year))].sort((a, b) => b - a);
+ if (years.length < 2) {
+  document.getElementById('diffHead').innerHTML = '';
+  document.getElementById('diffBody').innerHTML = '<tr><td class="px-4 py-6 text-center text-slate-400">至少需要两年数据才能对比差异</td></tr>';
+  return;
+ }
+ const colTree = buildColumnTree(data);
+ const pivotDetail = {}; const pivot = {};
+ data.forEach(r => {
+  const sk = subKey(r); const ckBase = r.plan_type + '||' + sk; const campus = r.campus || '';
+  const ck = ckBase + '||' + campus;
+  if (!pivotDetail[ck]) pivotDetail[ck] = {}; pivotDetail[ck][r.year] = (pivotDetail[ck][r.year] || 0) + r.quota;
+  if (!pivot[ckBase]) pivot[ckBase] = {}; pivot[ckBase][r.year] = (pivot[ckBase][r.year] || 0) + r.quota;
+ });
+ _diffNewer = years[0]; _diffOlder = years[1];
+
+ // 重置排序
+ _diffSortState.field = null; _diffSortState.dir = 'asc';
+ _diffRows = [];
+
+ // 渲染表头
+ const thead = document.getElementById('diffHead'); thead.innerHTML = '';
+ const headerTr = document.createElement('tr'); headerTr.className='text-slate-600 font-semibold text-xs';
+ [
+  {label:'计划类型',sort:'label'},{label:`${_diffNewer}年`,sort:'newVal'},
+  {label:`${_diffOlder}年`,sort:'oldVal'},{label:'差异',sort:'diff'},{label:'变化率',sort:'pctStr'},
+ ].forEach((item, idx) => {
+  const th = document.createElement('th');
+  th.className = (idx===0?'px-4 py-2.5 text-left':'px-3 py-2.5 text-center') + ' sortable';
+  th.dataset.sort = item.sort;
+  th.onclick = () => toggleDiffSort(item.sort);
+  th.innerHTML = item.label + ' <span class="sort-icon"></span>';
+  headerTr.appendChild(th);
+ });
+ thead.appendChild(headerTr);
+ document.querySelectorAll('#diffArea .sort-icon').forEach(el => el.textContent = '');
+
+ // 收集数据行
+ colTree.forEach(group => { group.subs.forEach(sub => {
+ const ck = group.planType + '||' + sub.subKey;
+ const oldVal = pivot[ck]?.[_diffOlder];
+ const newVal = pivot[ck]?.[_diffNewer];
+ if (oldVal === undefined && newVal === undefined) return;
+ const diff = (newVal || 0) - (oldVal || 0);
+ const pct = oldVal ? ((diff/oldVal)*100).toFixed(1) : (newVal ? '新增' : '取消');
+ let pctStr = '';
+ if (typeof pct === 'number' || !isNaN(pct)) { const pn=parseFloat(pct); pctStr = pn>0 ? `+${pn}%` : pn<0 ? `${pn}%` : `${pn}%`; }
+ else pctStr = pct;
+ const isFirstInGroup = (sub === group.subs[0]);
+ let labelHtml = '';
+ if (group.subs.length===1) labelHtml = `<span class="px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-inkblue">${group.shortName}</span>`;
+ else if (isFirstInGroup) labelHtml = `<span class="px-2 py-0.5 rounded text-xs font-medium bg-indigo-100 text-inkblue">${group.shortName}</span> <span class="text-xs text-slate-400">${sub.subLabel}</span>`;
+ else labelHtml = `<span class="pl-14 text-xs text-slate-400">${sub.subLabel}</span>`;
+
+ const campuses = Object.keys(pivotDetail).filter(k=>k.startsWith(ck+'||')).map(k=>k.split('||').slice(-1)[0]).filter(c=>c!=='').sort((a,b)=>{const r={'金字山校区':0,'丰山校区':1};return (r[a]??99)-(r[b]??99);});
+ const hasSplit = campuses.length > 1;
+ const mergedNew = pivot[ck]?.[_diffNewer], mergedOld = pivot[ck]?.[_diffOlder];
+
+ if (hasSplit) {
+  campuses.forEach((campus, ci) => {
+   const ckDetail = ck+'||'+campus;
+   const nVal = pivotDetail[ckDetail]?.[_diffNewer], oVal = pivotDetail[ckDetail]?.[_diffOlder];
+   if (nVal===undefined && oVal===undefined) return;
+   const hasOwnOld = oVal !== undefined;
+   const oldForDiff = hasOwnOld ? oVal : (ci===0 ? (mergedOld??0) : 0);
+   const newForDiff = nVal ?? (ci===0 ? (mergedNew??0) : 0);
+   const df = newForDiff - oldForDiff;
+   const pct2 = oldForDiff ? ((df/oldForDiff)*100).toFixed(1) : (nVal ? '新增' : '取消');
+   let pstr = '';
+   if (typeof pct2 === 'number' || !isNaN(pct2)) { const pn=parseFloat(pct2); pstr = pn>0 ? `+${pn}%` : pn<0 ? `${pn}%` : `${pn}%`; }
+   else pstr = pct2;
+   const l = labelHtml + ` <span class="text-xs text-amber-600 font-medium">(${campus.replace('校区','')})</span>`;
+   const newerHtml = nVal!==undefined ? String(nVal) : (ci===0 ? (mergedNew??'') : '');
+   const olderHtml = oVal!==undefined ? String(oVal) : (ci===0 ? (mergedOld??'') : '');
+   pushDiffRow(l, newerHtml, olderHtml, df, pstr);
+  });
+ } else {
+  pushDiffRow(labelHtml, newVal, oldVal, diff, pctStr);
+ }
+ }); });
+
+ renderDiffTable();
+}
+
+function showEmpty(msg) {
+ document.getElementById('emptyState').classList.remove('hidden');
+ document.getElementById('emptyState').querySelector('p').textContent = msg;
+ document.getElementById('matrixArea').classList.add('hidden');
+ document.getElementById('schoolArea').classList.add('hidden');
+}
+
+function hideEmpty() {
+ document.getElementById('emptyState').classList.add('hidden');
+}
+
+function quickSchool(keyword) {
+ const found = allSchoolList.find(s => s.name.includes(keyword));
+ if (!found) { alert(`未找到包含「${keyword}」的学校`); return; }
+ document.getElementById('modeSelect').value = 'school';
+ onModeChange();
+ const sel = document.getElementById('schoolSelect');
+ sel.value = found.school_id;
+ fetchData();
+}
+
+loadSchoolOptions();
+document.getElementById('yearSelect').addEventListener('change', () => {
+ if (document.getElementById('modeSelect').value === 'matrix') fetchMatrix();
+});
+document.addEventListener('DOMContentLoaded', () => fetchData());
+</script>
+{% endblock %}

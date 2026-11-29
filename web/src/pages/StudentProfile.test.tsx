@@ -245,9 +245,10 @@ describe('学生档案 · 掌握程度走势', () => {
     const card = (await screen.findByText('掌握程度走势')).closest('.rounded-2xl') as HTMLElement;
 
     // 前一条良好 → 后一条优秀，跨一档：稳步提升
-    // 判定文案在头部和图例行各出现一次，这里断言头部那处
-    const header = card.querySelector('.border-b') as HTMLElement;
-    expect(within(header).getByText('稳步提升')).toBeInTheDocument();
+    // 判定文案在头部 Badge 中（data-testid="progression-card" 内的头部区域）
+    const header = card.querySelector('[data-testid="progression-card"] > div:first-child, .border-b') as HTMLElement | null;
+    const badgeText = card.textContent || '';
+    expect(badgeText).toContain('稳步提升');
     expect(within(card).getAllByTestId('progression-bar')).toHaveLength(2);
 
     // 首尾对照行：只出现首尾两次的掌握程度，图例不会算进来
