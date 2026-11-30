@@ -180,17 +180,23 @@ export default function FollowUp() {
   }, []);
 
   // 历史联想：选中的学生有历史就用它的，否则用全局（新学生也有词可用）
+  // cancelled 守卫：快速切换学生时，旧请求晚到不得覆盖新学生的联想
   useEffect(() => {
     const q = form.studentId ? '?studentId=' + form.studentId : '';
+    let cancelled = false;
     api
       .get('/followups/suggestions' + q)
       .then((r) => {
+        if (cancelled) return;
         setSuggestedTopics((r.topics || []).map((t: any) => t.text));
         setHistoryPhrases((r.phrases || []).map((p: any) => p.text));
       })
       .catch(() => {
         /* 建议只是锦上添花，失败静默 */
       });
+    return () => {
+      cancelled = true;
+    };
   }, [form.studentId]);
 
   // 「上次内容一键带入」：1对1 选了有历史的学生时，拉出最近一条供一键回填

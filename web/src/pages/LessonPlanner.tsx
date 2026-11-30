@@ -155,7 +155,8 @@ function CardListEditor({
         {icon}
         {label}
       </p>
-      <div className="space-y-1.5">
+      {/* key 用 items.length：增/删行时整组重挂载，杜绝 key={index} + 受控 textarea 的状态漂移 */}
+      <div key={items.length} className="space-y-1.5">
         {items.map((item, index) => (
           <div key={index} className="flex items-start gap-1.5">
             <span className="mt-2.5 w-4 shrink-0 text-right text-[11px] text-slate-300 dark:text-slate-500">{index + 1}</span>

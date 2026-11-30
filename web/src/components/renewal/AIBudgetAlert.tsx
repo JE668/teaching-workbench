@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Bell, X, Settings } from 'lucide-react';
 import { useAIBudgetStore } from '../../store';
 import { api } from '../../api/client';
@@ -12,6 +12,27 @@ import { Card, CardBody } from '../ui/Card';
  * - 超过阈值时显示预警/告警
  * - 支持一键跳转设置页调整预算
  */
+
+/** 暂时隐藏的 localStorage 键：{ [标题]: 隐藏截止时间戳 } */
+const DISMISS_KEY = 'ai-budget-dismissed';
+
+/** 读取隐藏记录；解析失败或形状异常一律按「未隐藏」处理，不让坏数据挡住告警 */
+function readDismissedMap(): Record<string, number> {
+  try {
+    const raw = localStorage.getItem(DISMISS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
 export default function AIBudgetAlert() {
   const {
     monthlyBudget,
@@ -40,6 +61,9 @@ export default function AIBudgetAlert() {
       alive = false;
     };
   }, [syncFromServer]);
+
+  // 「暂时隐藏」状态：点击后本地即时生效（不再整页刷新）；超过 24h 自动恢复显示
+  const [dismissedMap, setDismissedMap] = useState<Record<string, number>>(readDismissedMap);
 
   // 计算进度条颜色
   const getProgressColor = (percent: number) => {
@@ -76,6 +100,9 @@ export default function AIBudgetAlert() {
   if (!status) return null;
 
   const { icon: Icon, color, bg, title, message, actionLabel } = status;
+
+  // 该级别的告警已被暂时隐藏且在有效期内 → 不渲染（升级/降级到新级别时不受影响）
+  if (dismissedMap[title] > Date.now()) return null;
 
   return (
     <Card className={cn('mb-4', bg)}>
@@ -141,12 +168,14 @@ export default function AIBudgetAlert() {
                 size="sm"
                 icon={<X className="h-3.5 w-3.5" />}
                 onClick={() => {
-                  // 暂时隐藏：记录到 localStorage，24小时后恢复
-                  const dismissed = JSON.parse(localStorage.getItem('ai-budget-dismissed') || '{}');
-                  dismissed[status.title] = Date.now() + 24 * 60 * 60 * 1000;
-                  localStorage.setItem('ai-budget-dismissed', JSON.stringify(dismissed));
-                  // 这里简单刷新触发重新计算
-                  window.location.reload();
+                  // 暂时隐藏：写入 localStorage（24h 后自动恢复）+ 本地状态即时重渲染，不再整页刷新
+                  const next = { ...dismissedMap, [title]: Date.now() + 24 * 60 * 60 * 1000 };
+                  setDismissedMap(next);
+                  try {
+                    localStorage.setItem(DISMISS_KEY, JSON.stringify(next));
+                  } catch {
+                    /* 存储不可用时仅内存隐藏，刷新后恢复，可接受 */
+                  }
                 }}
                 className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="暂时隐藏"
