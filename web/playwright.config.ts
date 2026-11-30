@@ -3,10 +3,16 @@ import { defineConfig } from '@playwright/test';
 const AI_PORT = 3999; // 模拟 SenseNova
 const API_PORT = 3111; // 后端（避开开发常用的 3000）
 const WEB_PORT = 4173; // 前端 preview
+const VOLUNTEER_PORT = 5932; // 志愿填报 Flask 微服务
+const TEACHING_DATA_PORT = 5931; // 教学数据 Flask 微服务
 
 const AI_URL = 'http://127.0.0.1:' + AI_PORT;
 const API_URL = 'http://127.0.0.1:' + API_PORT;
 const WEB_URL = 'http://127.0.0.1:' + WEB_PORT;
+
+// 微服务共用一个 venv；venv 缺失（全新 checkout）时先自举，避免 e2e:full 单命令失效
+const VENV_BOOTSTRAP =
+  'test -x ../server/microservices/.venv/bin/python || (python3 -m venv ../server/microservices/.venv && ../server/microservices/.venv/bin/pip install --quiet -r ../server/microservices/teaching-data-tool/requirements.txt)';
 
 const isCI = !!process.env.CI;
 
@@ -90,6 +96,22 @@ export default defineConfig({
       stdout: 'ignore',
       stderr: 'pipe',
       env: { E2E_API_TARGET: API_URL },
+    },
+    // 志愿填报微服务（静态 JSON 数据，2023-2026 中山数据）
+    {
+      command: 'bash -c "' + VENV_BOOTSTRAP + '; cd ../server/microservices/volunteer-info && PORT=' + VOLUNTEER_PORT + ' ../.venv/bin/python app.py"',
+      url: 'http://127.0.0.1:' + VOLUNTEER_PORT + '/api/volunteer/health',
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
+    },
+    // 教学数据微服务（pandas 重依赖，venv 自举较慢时首次 e2e 会多花一两分钟）
+    {
+      command: 'bash -c "' + VENV_BOOTSTRAP + '; cd ../server/microservices/teaching-data-tool && PORT=' + TEACHING_DATA_PORT + ' ../.venv/bin/python data_tool.py"',
+      url: 'http://127.0.0.1:' + TEACHING_DATA_PORT + '/api/teaching-data/health',
+      reuseExistingServer: false,
+      stdout: 'ignore',
+      stderr: 'pipe',
     },
   ],
 });

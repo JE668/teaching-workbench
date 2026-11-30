@@ -20,14 +20,14 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-xs font-medium text-slate-700 mb-1.5">
+          <label htmlFor={inputId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
             {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
           </label>
         )}
         <div className="relative">
           {leftIcon && (
-            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
               {leftIcon}
             </div>
           )}
@@ -35,12 +35,12 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             type={type}
             id={inputId}
             className={cn(
-              'flex h-10 w-full rounded-xl border bg-white px-4 text-sm text-slate-900 placeholder:text-neutral-400',
+              'flex h-10 w-full rounded-xl border bg-white dark:bg-slate-900 px-4 text-sm text-slate-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-slate-500',
               'transition-all duration-200',
-              'placeholder:text-neutral-400',
+              'placeholder:text-neutral-400 dark:placeholder:text-slate-500',
               'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
-              'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50',
-              'border-neutral-200 hover:border-neutral-300',
+              'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50 dark:disabled:bg-slate-800',
+              'border-neutral-200 dark:border-slate-700/60 hover:border-neutral-300 dark:hover:border-slate-600',
               'px-4',
               leftIcon && 'pl-10',
               rightIcon && 'pr-10',
@@ -53,7 +53,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
             {...props}
           />
           {rightIcon && (
-            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400">
+            <div className="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none text-slate-400 dark:text-slate-500">
               {rightIcon}
             </div>
           )}
@@ -64,7 +64,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} className="mt-1.5 text-xs text-slate-500">
+          <p id={helperId} className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
             {helperText}
           </p>
         )}
@@ -89,7 +89,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={textareaId} className="block text-xs font-medium text-slate-700 mb-1.5">
+          <label htmlFor={textareaId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
             {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
           </label>
@@ -97,10 +97,10 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           id={textareaId}
           className={cn(
-            'w-full rounded-xl border border-neutral-200 bg-white px-4 py-3 text-sm text-slate-900 placeholder:text-neutral-400',
+            'w-full rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-4 py-3 text-sm text-slate-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-slate-500',
             'transition-all duration-200',
             'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
-            'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50',
+            'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50 dark:disabled:bg-slate-800',
             'resize-y min-h-[100px]',
             className
           )}
@@ -116,7 +116,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} className="mt-1.5 text-xs text-slate-500">
+          <p id={helperId} className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
             {helperText}
           </p>
         )}
@@ -143,7 +143,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={selectId} className="block text-xs font-medium text-slate-700 mb-1.5">
+          <label htmlFor={selectId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
             {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
           </label>
@@ -151,10 +151,10 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         <select
           id={selectId}
           className={cn(
-            'w-full h-10 rounded-xl border border-neutral-200 bg-white px-4 py-2 text-sm text-slate-900',
+            'w-full h-10 rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-4 py-2 text-sm text-slate-900 dark:text-white',
             'transition-all duration-200',
             'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
-            'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50',
+            'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50 dark:disabled:bg-slate-800',
             'pr-10 appearance-none',
             'bg-[url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 fill=%27none%27 viewBox=%270 0 20 20%27%3e%3cpath stroke=%27%236b7280%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 stroke-width=%271.5%27 d=%27M6 8l4 4 4-4%27/%3e%3c/svg%3e")]',
             'bg-[right_0.75rem_center] bg-no-repeat bg-[length:1.5rem_1.5rem]',
@@ -183,7 +183,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
           </p>
         )}
         {helperText && !error && (
-          <p id={helperId} className="mt-1.5 text-xs text-slate-500">
+          <p id={helperId} className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
             {helperText}
           </p>
         )}
@@ -202,7 +202,7 @@ const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
     return (
       <label
         ref={ref}
-        className={cn('block text-xs font-medium text-slate-700 mb-1.5', className)}
+        className={cn('block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5', className)}
         {...props}
       >
         {children}

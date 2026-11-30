@@ -167,11 +167,11 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
       <Card className="h-full">
         <CardBody className="py-16">
           <div className="text-center">
-            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100">
-              <Users className="h-8 w-8 text-slate-300" />
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 dark:bg-slate-800">
+              <Users className="h-8 w-8 text-slate-300 dark:text-slate-500" />
             </div>
-            <h3 className="mb-1 text-lg font-medium text-slate-600">没有解析到学管业绩</h3>
-            <p className="text-sm text-slate-400">确认表格包含「学管业绩统计表」sheet（表头在第 3-4 行，数据第 5 行起）</p>
+            <h3 className="mb-1 text-lg font-medium text-slate-600 dark:text-slate-300">没有解析到学管业绩</h3>
+            <p className="text-sm text-slate-400 dark:text-slate-500">确认表格包含「学管业绩统计表」sheet（表头在第 3-4 行，数据第 5 行起）</p>
           </div>
         </CardBody>
       </Card>
@@ -244,40 +244,40 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
       />
       <CardBody className="space-y-6 p-4">
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">团队现金流</p>
-            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-800">{money(totals.cashflow)}</p>
-            <p className="mt-1 text-xs text-slate-400">有效任务 {money(totals.task)} · 完成率 {pct(completionRate)}</p>
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">团队现金流</p>
+            <p className="mt-1 text-2xl font-bold tabular-nums text-slate-800 dark:text-slate-100">{money(totals.cashflow)}</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">有效任务 {money(totals.task)} · 完成率 {pct(completionRate)}</p>
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">续生人数</p>
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">续生人数</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-emerald-600">{count(totals.renewed)}</p>
-            <p className="mt-1 text-xs text-slate-400">带生 {count(totals.tutored)} 人</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">带生 {count(totals.tutored)} 人</p>
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">平均单产</p>
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">平均单产</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-brand-600">{money(averagePerStudent)}</p>
-            <p className="mt-1 text-xs text-slate-400">团队现金流 / 实际学生数 {count(totals.actualStudents)}</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">团队现金流 / 实际学生数 {count(totals.actualStudents)}</p>
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50 p-4">
-            <p className="text-xs uppercase tracking-wide text-slate-500">达标人数</p>
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
+            <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">达标人数</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-brand-600">
               {completionRows.length > 0 ? `${achievedCount} / ${completionRows.length}` : '—'}
             </p>
-            <p className="mt-1 text-xs text-slate-400">仅有完成率数据的学管 · 完成率 ≥ 100%</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">仅有完成率数据的学管 · 完成率 ≥ 100%</p>
           </div>
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-            <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
+            <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <DollarSign className="h-4 w-4 text-emerald-500" />
               现金流 TOP 10（高→低）
             </h4>
             <BarList rows={cashflowRanking} compact />
           </div>
-          <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-            <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
+            <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <Award className="h-4 w-4 text-amber-500" />
               完成率 TOP 10（高→低）
             </h4>
@@ -285,12 +285,12 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
           </div>
         </div>
 
-        <section aria-labelledby="manager-detail-heading" className="overflow-hidden rounded-xl border border-slate-200">
-          <h3 id="manager-detail-heading" className="border-b border-slate-100 bg-white px-4 py-3 text-sm font-semibold text-slate-700">学管业绩明细</h3>
+        <section aria-labelledby="manager-detail-heading" className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700/60">
+          <h3 id="manager-detail-heading" className="border-b border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 py-3 text-sm font-semibold text-slate-700 dark:text-slate-200">学管业绩明细</h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1100px] whitespace-nowrap text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">排名</th>
                   <th className="px-4 py-3 font-medium">学管</th>
                   <th className="px-4 py-3 font-medium">续费汇总</th>
@@ -304,25 +304,25 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
                   <th className="px-4 py-3 font-medium">带生单产</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r, i) => {
                   const adjusted = r.importedTaskAmount !== undefined && r.taskAmount !== r.importedTaskAmount;
                   return (
-                    <tr key={r.managerName + ':' + i} className="transition-colors hover:bg-slate-50/60">
+                    <tr key={r.managerName + ':' + i} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="px-4 py-3">
                         <span className={cn(
                           'flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-                          i === 0 ? 'bg-amber-100 text-amber-700' : i < 3 ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400',
+                          i === 0 ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300' : i < 3 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500',
                         )}>
                           {i + 1}
                         </span>
                       </td>
-                      <td className="px-4 py-3 font-medium text-slate-700">{r.managerName}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{money(r.renew.total)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{money(r.newsign.total)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.renewedCount)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{pct(r.renewRate)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700" title={adjusted ? `Excel 原值：${money(r.importedTaskAmount)}` : undefined}>
+                      <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{r.managerName}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{money(r.renew.total)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{money(r.newsign.total)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.renewedCount)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{pct(r.renewRate)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200" title={adjusted ? `Excel 原值：${money(r.importedTaskAmount)}` : undefined}>
                         <div className="flex items-center gap-2">
                           <span>{money(r.taskAmount)}</span>
                           {adjusted && (
@@ -332,20 +332,20 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 font-bold tabular-nums text-slate-800">{money(r.cashflowTotal)}</td>
+                      <td className="px-4 py-3 font-bold tabular-nums text-slate-800 dark:text-slate-100">{money(r.cashflowTotal)}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
-                          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100" aria-hidden="true">
+                          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
                             <div
                               className={cn('h-full rounded-full transition-all duration-500', (r.completionRate ?? 0) >= 100 ? 'bg-emerald-500' : (r.completionRate ?? 0) >= 80 ? 'bg-sky-500' : 'bg-amber-500')}
                               style={{ width: Math.max(0, Math.min(100, clampRatio(r.completionRate, 100))) + '%' }}
                             />
                           </div>
-                          <span className="tabular-nums text-slate-600">{pct(r.completionRate)}</span>
+                          <span className="tabular-nums text-slate-600 dark:text-slate-300">{pct(r.completionRate)}</span>
                         </div>
                       </td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.actualStudents)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{money(r.perStudent)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.actualStudents)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{money(r.perStudent)}</td>
                     </tr>
                   );
                 })}
@@ -354,15 +354,15 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
           </div>
         </section>
 
-        <section aria-labelledby="product-cashflow-heading" className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <div className="border-b border-slate-100 px-4 py-4">
-            <h3 id="product-cashflow-heading" className="text-sm font-semibold text-slate-800">分产品现金流</h3>
-            <p className="mt-1 text-xs text-slate-500">实际现金流 = 续费 + 新签；完成率 = 实际现金流 ÷ 产品目标，缺失值显示 —</p>
+        <section aria-labelledby="product-cashflow-heading" className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900">
+          <div className="border-b border-slate-100 dark:border-slate-700 px-4 py-4">
+            <h3 id="product-cashflow-heading" className="text-sm font-semibold text-slate-800 dark:text-slate-100">分产品现金流</h3>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">实际现金流 = 续费 + 新签；完成率 = 实际现金流 ÷ 产品目标，缺失值显示 —</p>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[960px] whitespace-nowrap text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th scope="col" className="px-4 py-3 font-medium">学管</th>
                   <th scope="col" className="px-4 py-3 font-medium">产品</th>
                   <th scope="col" className="px-4 py-3 font-medium">续费</th>
@@ -372,19 +372,19 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
                   <th scope="col" className="px-4 py-3 font-medium">完成率</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.flatMap((row, rowIndex) => PRODUCTS.map(product => {
                   const actual = row.productCashflow?.[product.key] ?? null;
                   const target = row.productTargets?.[product.key] ?? null;
                   return (
-                    <tr key={`${row.managerName}:${rowIndex}:${product.key}`} aria-label={`${row.managerName} ${product.label}现金流`} className="transition-colors hover:bg-slate-50/60">
-                      <th scope="row" className="px-4 py-3 font-medium text-slate-700">{product.key === 'one2one' ? row.managerName : ''}</th>
-                      <td className="px-4 py-3 text-slate-600">{product.label}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-500">{money(row.renew[product.key])}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-500">{money(row.newsign[product.key])}</td>
-                      <td className="px-4 py-3 font-semibold tabular-nums text-slate-800">{money(actual)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{money(target)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{pct(productCompletion(actual, target))}</td>
+                    <tr key={`${row.managerName}:${rowIndex}:${product.key}`} aria-label={`${row.managerName} ${product.label}现金流`} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <th scope="row" className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{product.key === 'one2one' ? row.managerName : ''}</th>
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{product.label}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-500 dark:text-slate-400">{money(row.renew[product.key])}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-500 dark:text-slate-400">{money(row.newsign[product.key])}</td>
+                      <td className="px-4 py-3 font-semibold tabular-nums text-slate-800 dark:text-slate-100">{money(actual)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{money(target)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{pct(productCompletion(actual, target))}</td>
                     </tr>
                   );
                 }))}
@@ -402,10 +402,10 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
         size="xl"
         footer={<Button type="button" variant="ghost" disabled={saving} onClick={() => setEditorOpen(false)}>关闭</Button>}
       >
-        <div className="overflow-x-auto rounded-xl border border-slate-200">
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700/60">
           <table className="w-full min-w-[1080px] text-left text-sm">
             <caption className="sr-only">逐学管编辑总任务和四产品现金流目标</caption>
-            <thead className="bg-slate-50 text-xs text-slate-500">
+            <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
               <tr>
                 <th scope="col" className="px-3 py-3 font-medium">学管</th>
                 <th scope="col" className="px-3 py-3 font-medium">总任务</th>
@@ -413,10 +413,10 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
                 <th scope="col" className="px-3 py-3 font-medium">操作</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {rows.map((row, index) => (
                 <tr key={`${row.managerName}:${index}`}>
-                  <th scope="row" className="whitespace-nowrap px-3 py-3 font-medium text-slate-700">{row.managerName}</th>
+                  <th scope="row" className="whitespace-nowrap px-3 py-3 font-medium text-slate-700 dark:text-slate-200">{row.managerName}</th>
                   <td className="min-w-36 px-3 py-3">
                     <Input
                       aria-label={`${row.managerName} 总任务`}
@@ -470,10 +470,10 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
             </tbody>
           </table>
         </div>
-        <p className="mt-3 text-xs leading-5 text-slate-500">
+        <p className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
           每位学管独立保存；「恢复 Excel」会清除该学管的总任务与四产品人工覆盖并立即保存。所有金额须为非负有限数。
         </p>
-        {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">{error}</div>}
+        {error && <div role="alert" className="mt-4 rounded-xl bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-600">{error}</div>}
       </Modal>
     </Card>
   );

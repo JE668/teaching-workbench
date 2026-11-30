@@ -8,7 +8,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
     <div
       ref={ref}
       className={cn(
-        'rounded-2xl border border-neutral-200 bg-white shadow-card transition-all duration-300',
+        'rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 shadow-card transition-all duration-300',
         className
       )}
       {...props}
@@ -35,8 +35,8 @@ const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
         <div className="flex items-start gap-3">
           {icon && <div className="flex-shrink-0">{icon}</div>}
           <div>
-            {title && <h2 className="text-lg font-semibold text-slate-900">{title}</h2>}
-            {description && <p className="mt-0.5 text-sm text-slate-500">{description}</p>}
+            {title && <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>}
+            {description && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
           </div>
         </div>
         {action && <div className="flex-shrink-0">{action}</div>}
@@ -50,7 +50,7 @@ const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HT
   ({ className, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn('text-lg font-semibold leading-none tracking-tight text-slate-900', className)}
+      className={cn('text-lg font-semibold leading-none tracking-tight text-slate-900 dark:text-white', className)}
       {...props}
     />
   )
@@ -61,7 +61,7 @@ const CardDescription = React.forwardRef<HTMLParagraphElement, React.HTMLAttribu
   ({ className, ...props }, ref) => (
     <p
       ref={ref}
-      className={cn('text-sm text-slate-500', className)}
+      className={cn('text-sm text-slate-500 dark:text-slate-400', className)}
       {...props}
     />
   )
@@ -79,7 +79,7 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
   ({ className, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('flex items-center px-6 py-4 border-t border-neutral-100 bg-neutral-50 rounded-b-2xl', className)}
+      className={cn('flex items-center px-6 py-4 border-t border-neutral-100 dark:border-slate-800 bg-neutral-50 dark:bg-slate-800 rounded-b-2xl', className)}
       {...props}
     />
   )

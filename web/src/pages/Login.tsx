@@ -66,7 +66,7 @@ export default function Login() {
   };
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-900/50">
       {/* ===== 左侧品牌面板 ===== */}
       <div className="relative hidden w-[46%] overflow-hidden bg-gradient-to-br from-brand-700 via-violet-700 to-purple-800 lg:flex lg:flex-col">
         {/* 装饰光斑 */}
@@ -126,20 +126,20 @@ export default function Login() {
             <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-violet-600 shadow-lift">
               <GraduationCap className="h-8 w-8 text-white" />
             </div>
-            <h1 className="text-xl font-bold text-slate-800">教学工作台</h1>
+            <h1 className="text-xl font-bold text-slate-800 dark:text-slate-100">教学工作台</h1>
           </div>
 
           <div className="mb-6">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-800">
+            <h2 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
               {isRegister ? '创建账号' : '欢迎回来'}
             </h2>
-            <p className="mt-1 text-sm text-slate-400">
+            <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
               {isRegister ? '注册后即可开始管理学生与回访' : '登录以继续您的教学工作'}
             </p>
           </div>
 
           {/* 模式切换 */}
-          <div className="mb-6 flex gap-1 rounded-xl bg-slate-100 p-1">
+          <div className="mb-6 flex gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
             {[
               { label: '登录', value: false },
               { label: '注册', value: true },
@@ -150,8 +150,8 @@ export default function Login() {
                 className={cn(
                   'flex-1 rounded-lg py-2 text-sm font-medium transition-all duration-200',
                   isRegister === tab.value
-                    ? 'bg-white text-brand-700 shadow-soft'
-                    : 'text-slate-500 hover:text-slate-700'
+                    ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-soft'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                 )}
               >
                 {tab.label}
@@ -195,7 +195,7 @@ export default function Login() {
             )}
 
             {error && (
-              <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100 animate-fade-in">
+              <div className="rounded-xl bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-600 ring-1 ring-red-100 animate-fade-in">
                 {error}
               </div>
             )}
@@ -214,10 +214,10 @@ export default function Login() {
 
           {/* 仅在开发环境提示默认账号，避免生产环境泄露默认凭据 */}
           {!isRegister && import.meta.env.DEV && (
-            <div className="mt-6 rounded-xl bg-slate-50 px-4 py-3 text-center ring-1 ring-slate-100">
-              <p className="text-xs text-slate-400">
+            <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-center ring-1 ring-slate-100 dark:ring-slate-800">
+              <p className="text-xs text-slate-400 dark:text-slate-500">
                 开发环境默认账号
-                <span className="ml-1.5 font-mono font-medium text-slate-600">admin / 123456</span>
+                <span className="ml-1.5 font-mono font-medium text-slate-600 dark:text-slate-300">admin / 123456</span>
               </p>
             </div>
           )}

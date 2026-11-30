@@ -234,11 +234,11 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
       <Card className="h-full">
         <CardHeader title="风险学员" icon={<UserX className="h-5 w-5" />} />
         <CardBody className="py-16 text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-            <UserX className="w-8 h-8 text-slate-300" />
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+            <UserX className="w-8 h-8 text-slate-300 dark:text-slate-500" />
           </div>
-          <h3 className="text-lg font-medium text-slate-600 mb-1">暂无风险学员数据</h3>
-          <p className="text-sm text-slate-400">当前报表无待关注学生明细</p>
+          <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">暂无风险学员数据</h3>
+          <p className="text-sm text-slate-400 dark:text-slate-500">当前报表无待关注学生明细</p>
         </CardBody>
       </Card>
     );
@@ -257,14 +257,14 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                 placeholder="搜索姓名/ID/学管/年级…"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-56 h-8 rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400"
+                className="w-56 h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400"
               />
-              <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+              <svg className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
             </div>
             <select
               value={filterLevel}
               onChange={e => setFilterLevel(e.target.value as any)}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400"
+              className="h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-sm text-slate-700 dark:text-slate-200 focus:border-brand-400"
             >
               <option value="all">全部等级</option>
               <option value="high">高危</option>
@@ -280,10 +280,10 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
           {(['high', 'medium', 'low', 'unknown'] as RiskLevel[]).map(level => {
             const cfg = RISK_LEVEL_CONFIG[level];
             const levelColor: Record<RiskLevel, { bg: string; text: string; hover: string; shadow: string }> = {
-              high: { bg: 'bg-red-600', text: 'text-red-700', hover: 'hover:bg-red-100', shadow: 'shadow-red-500/25' },
-              medium: { bg: 'bg-amber-600', text: 'text-amber-700', hover: 'hover:bg-amber-100', shadow: 'shadow-amber-500/25' },
-              low: { bg: 'bg-emerald-600', text: 'text-emerald-700', hover: 'hover:bg-emerald-100', shadow: 'shadow-emerald-500/25' },
-              unknown: { bg: 'bg-slate-600', text: 'text-slate-700', hover: 'hover:bg-slate-100', shadow: 'shadow-slate-500/25' },
+              high: { bg: 'bg-red-600', text: 'text-red-700 dark:text-red-300', hover: 'hover:bg-red-100 dark:hover:bg-red-900/40', shadow: 'shadow-red-500/25' },
+              medium: { bg: 'bg-amber-600', text: 'text-amber-700 dark:text-amber-300', hover: 'hover:bg-amber-100 dark:hover:bg-amber-900/40', shadow: 'shadow-amber-500/25' },
+              low: { bg: 'bg-emerald-600', text: 'text-emerald-700 dark:text-emerald-300', hover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900/40', shadow: 'shadow-emerald-500/25' },
+              unknown: { bg: 'bg-slate-600', text: 'text-slate-700 dark:text-slate-200', hover: 'hover:bg-slate-100 dark:hover:bg-slate-800', shadow: 'shadow-slate-500/25' },
             };
             const colors = levelColor[level];
             return (
@@ -298,11 +298,11 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                 )}
                 aria-pressed={filterLevel === level}
               >
-                <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-xs', filterLevel === level ? 'bg-white/20' : 'bg-white/50')} style={{ color: cfg.color }}>
+                <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-xs', filterLevel === level ? 'bg-white/20' : 'bg-white/50 dark:bg-slate-800/50')} style={{ color: cfg.color }}>
                   {cfg.icon}
                 </span>
                 <span>{cfg.label}</span>
-                <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold', filterLevel === level ? 'bg-white/30' : 'bg-white/50')}>
+                <span className={cn('px-1.5 py-0.5 rounded-full text-[10px] font-bold', filterLevel === level ? 'bg-white/30' : 'bg-white/50 dark:bg-slate-800/50')}>
                   {dist[level]}
                 </span>
               </button>
@@ -311,11 +311,11 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
         </div>
 
         {/* 列表 */}
-        <div className="rounded-lg border border-slate-200 overflow-hidden">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-700/60 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[800px] text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium w-14 text-center">评分</th>
                   <th className="px-4 py-3 font-medium w-10 text-center">等级</th>
                   <th className="px-4 py-3 font-medium">学生</th>
@@ -328,7 +328,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                   <th className="px-4 py-3 font-medium w-40">风险因子</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filtered.map((student, idx) => {
                   const levelCfg = RISK_LEVEL_CONFIG[student.riskLevel];
                   const topFactors = student.riskFactors.filter(f => f.severity === 'high').slice(0, 2);
@@ -338,7 +338,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                   return (
                     <tr
                       key={student.studentKey || idx}
-                      className={cn('hover:bg-slate-50/60 transition-colors cursor-pointer', compact && 'py-2', !compact && 'py-3')}
+                      className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors cursor-pointer', compact && 'py-2', !compact && 'py-3')}
                       onClick={() => onStudentClick?.(student)}
                       style={{ borderLeft: `4px solid ${levelCfg.color}` }}
                     >
@@ -350,21 +350,21 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                           {levelCfg.label}
                         </Badge>
                       </td>
-                      <td className="px-4 font-medium text-slate-800">
+                      <td className="px-4 font-medium text-slate-800 dark:text-slate-100">
                         {student.studentName}
-                        {student.studentId && <span className="ml-2 text-xs text-slate-400">ID: {student.studentId}</span>}
+                        {student.studentId && <span className="ml-2 text-xs text-slate-400 dark:text-slate-500">ID: {student.studentId}</span>}
                       </td>
-                      <td className="px-4 text-slate-600">{student.managerName || '—'}</td>
-                      <td className="px-4 text-center text-slate-600">{student.grade || '—'}</td>
-                      <td className="px-4 text-slate-600 truncate max-w-[180px]">{student.courseProduct || '—'}</td>
-                      <td className="px-4 text-center text-slate-600 tabular-nums">{count(student.enrollDays)}</td>
+                      <td className="px-4 text-slate-600 dark:text-slate-300">{student.managerName || '—'}</td>
+                      <td className="px-4 text-center text-slate-600 dark:text-slate-300">{student.grade || '—'}</td>
+                      <td className="px-4 text-slate-600 dark:text-slate-300 truncate max-w-[180px]">{student.courseProduct || '—'}</td>
+                      <td className="px-4 text-center text-slate-600 dark:text-slate-300 tabular-nums">{count(student.enrollDays)}</td>
                       <td className="px-4 text-center">
                         {student.classLast1 !== null && student.classLast1 !== undefined ? (
                           <span className={cn('font-medium', student.classLast1 > 0 ? 'text-emerald-600' : 'text-red-600')}>
                             {count(student.classLast1)}
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
                         )}
                       </td>
                       <td className="px-4 text-center">
@@ -373,7 +373,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                             {count(student.classLast2)}
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
                         )}
                       </td>
                       <td className="px-4">
@@ -401,7 +401,7 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
             </table>
           </div>
           {filtered.length === 0 && (
-            <div className="p-8 text-center text-slate-400">
+            <div className="p-8 text-center text-slate-400 dark:text-slate-500">
               {searchQuery ? `未找到匹配 "${searchQuery}" 的学员` : `无 ${filterLevel === 'all' ? '' : RISK_LEVEL_CONFIG[filterLevel].label} 等级学员`}
             </div>
           )}

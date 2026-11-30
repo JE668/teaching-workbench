@@ -140,22 +140,22 @@ function ModalContent({
         aria-describedby={description ? descriptionId : undefined}
         tabIndex={-1}
         className={cn(
-          'relative flex w-full flex-col overflow-hidden rounded-2xl bg-white shadow-modal',
+          'relative flex w-full flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-modal',
           sizeClasses[size],
           'max-h-[calc(100vh-2rem)]',
           'animate-scale-in'
         )}
       >
         {hasHeader && (
-          <div className="flex items-start justify-between gap-4 border-b border-neutral-100 px-6 py-4">
+          <div className="flex items-start justify-between gap-4 border-b border-neutral-100 dark:border-slate-800 px-6 py-4">
             <div>
               {title && (
-                <h2 id={titleId} className="text-lg font-semibold text-slate-900">
+                <h2 id={titleId} className="text-lg font-semibold text-slate-900 dark:text-white">
                   {title}
                 </h2>
               )}
               {description && (
-                <p id={descriptionId} className="mt-0.5 text-sm text-slate-500">
+                <p id={descriptionId} className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
                   {description}
                 </p>
               )}
@@ -164,7 +164,7 @@ function ModalContent({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-neutral-100 hover:text-slate-600"
+                className="rounded-lg p-1.5 text-slate-400 dark:text-slate-500 transition-colors hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="关闭"
               >
                 <X className="h-5 w-5" />
@@ -174,7 +174,7 @@ function ModalContent({
         )}
         <div className="flex-1 overflow-y-auto px-6 py-5">{children}</div>
         {footer && (
-          <div className="flex justify-end gap-3 border-t border-neutral-100 bg-neutral-50/50 px-6 py-4 rounded-b-2xl">
+          <div className="flex justify-end gap-3 border-t border-neutral-100 dark:border-slate-800 bg-neutral-50/50 px-6 py-4 rounded-b-2xl">
             {footer}
           </div>
         )}

@@ -376,9 +376,9 @@ export default function Settings() {
   if (loading) {
     return (
       <div className="space-y-6 animate-fade-up">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800">设置</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
         <Card className="p-5">
-          <p className="text-sm text-slate-400">加载中…</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">加载中…</p>
         </Card>
       </div>
     );
@@ -387,8 +387,8 @@ export default function Settings() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800">设置</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
+        <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
           这里的修改保存在数据库中，立即生效，无需重启容器；留空则沿用 .env 的配置。设置跟随账号：每个账号独立保存，互不影响
         </p>
       </div>
@@ -410,7 +410,7 @@ export default function Settings() {
               options={AI_PROVIDERS}
               disabled={switching}
             />
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {form.provider === 'gemini-proxy'
                 ? '你自建的 Gemini 转发代理（OpenAI 兼容）；Key 与模型独立保存，切回来配置不丢'
                 : 'SenseNova 官方平台'}
@@ -463,7 +463,7 @@ export default function Settings() {
               </button>
             )}
 
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {modelsFailed
                 ? '⚠ 没能获取到模型列表，已切换为手动输入'
                 : modelSource === 'api'
@@ -494,7 +494,7 @@ export default function Settings() {
                 label: EFFORT_LABELS[v] || v,
               }))}
             />
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {selectedModel
                 ? '档位来自「' + selectedModel.name + '」官方文档；none 为关闭思考（最快）'
                 : '等级越高，模型"想"得越久，文案更细致但更慢'}
@@ -503,9 +503,9 @@ export default function Settings() {
 
           {/* 该模型不支持读图时的提示：本项目会把作业照片发给模型 */}
           {selectedModel && selectedModel.vision === false && (
-            <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 p-3.5 ring-1 ring-amber-200">
+            <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3.5 ring-1 ring-amber-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-              <p className="text-xs leading-relaxed text-amber-700">
+              <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                 「{selectedModel.name}」不支持读取图片 ——
                 上传课堂作业照片时，AI 将无法参考照片内容，只能依据文字描述生成。
                 建议选择带"多模态"字样的模型。
@@ -520,7 +520,7 @@ export default function Settings() {
               onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
               placeholder={form.provider === 'gemini-proxy' ? 'https://your-gemini-proxy.example.com/v1' : 'https://token.sensenova.cn/v1'}
             />
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {overridden.includes(form.provider === 'gemini-proxy' ? 'ai.geminiProxy.baseUrl' : 'ai.baseUrl')
                 ? '已自定义，优先级高于 .env —— 改 .env 不会再变这里'
                 : '沿用 .env 中的配置，改 .env 会自动生效'}
@@ -534,7 +534,7 @@ export default function Settings() {
               onChange={(e) => setForm({ ...form, timeoutMs: e.target.value })}
               placeholder="60000"
             />
-            <p className="mt-1 text-xs text-slate-400">5 秒 ~ 5 分钟。网络慢可适当调大</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">5 秒 ~ 5 分钟。网络慢可适当调大</p>
           </div>
 
           <div>
@@ -564,7 +564,7 @@ export default function Settings() {
               ) : (
                 <Badge tone="warning">未配置，无法生成回访</Badge>
               )}
-              <span className="text-slate-400">出于安全考虑，密钥不会回显完整内容</span>
+              <span className="text-slate-400 dark:text-slate-500">出于安全考虑，密钥不会回显完整内容</span>
             </div>
           </div>
 
@@ -580,8 +580,8 @@ export default function Settings() {
           </div>
 
           {overridden.length > 0 && (
-            <div className="rounded-xl bg-slate-50 p-3.5 ring-1 ring-slate-100">
-              <p className="mb-2 text-xs font-medium text-slate-500">
+            <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3.5 ring-1 ring-slate-100 dark:ring-slate-800">
+              <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 以下项已被自定义（未列出的项沿用 .env）
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -590,19 +590,19 @@ export default function Settings() {
                     key={k}
                     onClick={() => clearOverride(k)}
                     title="点击恢复为 .env 中的配置"
-                    className="rounded-full bg-white px-2.5 py-1 text-xs text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-100"
+                    className="rounded-full bg-white dark:bg-slate-900 px-2.5 py-1 text-xs text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800"
                   >
                     {k.replace(/^ai\.geminiProxy\./, 'geminiProxy.').replace(/^ai\./, '')} ✕
                   </button>
                 ))}
                 <button
                   onClick={clearAllOverrides}
-                  className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-200 transition-colors hover:bg-brand-100"
+                  className="rounded-full bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-600 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
                 >
                   全部恢复为 .env
                 </button>
               </div>
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
                 自定义项的优先级高于 .env —— 自定义了就改不动 .env。想跟着 .env 走就点上面的 ✕ 清掉
               </p>
             </div>
@@ -622,14 +622,14 @@ export default function Settings() {
           icon={<BookOpen className="h-4 w-4" />}
         />
         <div className="space-y-4 p-5">
-          <p className="text-sm leading-relaxed text-slate-500">
+          <p className="text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             目录是机构级共享数据。如果你导入过自己的一套课程规划、条目数一直居高不下，
             可以一键清掉自己导入的部分，只留随镜像发版的系统内置课程。
           </p>
-          <div className="rounded-xl bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-500">
-            <span className="font-medium text-slate-600">会清除：</span>
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+            <span className="font-medium text-slate-600 dark:text-slate-300">会清除：</span>
             所有你自己导入的课程条目与导入记录（系统内置那份不受影响）<br />
-            <span className="font-medium text-slate-600">会保留：</span>
+            <span className="font-medium text-slate-600 dark:text-slate-300">会保留：</span>
             月度总结与课堂观察本身不动，它们指向被删课程的课时来源会自动改指到内置同名课
           </div>
           <Button
@@ -680,8 +680,8 @@ export default function Settings() {
         <div className="space-y-4 p-5">
           <div className="flex items-start justify-between gap-4">
             <div>
-              <p className="text-sm font-medium text-slate-700">G + 字母导航键</p>
-              <p className="mt-1 text-xs leading-relaxed text-slate-500">
+              <p className="text-sm font-medium text-slate-700 dark:text-slate-200">G + 字母导航键</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                 例如 G F 跳到课后回访。默认关闭；开启后也需要先点击页面空白处，在输入框里输入时不会触发。
               </p>
             </div>
@@ -691,11 +691,11 @@ export default function Settings() {
               aria-checked={preferences.navShortcutsEnabled}
               aria-label="G + 字母导航键开关"
               onClick={() => updatePreferences({ navShortcutsEnabled: !preferences.navShortcutsEnabled })}
-              className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-300"
+              className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:focus-visible:ring-brand-800/60"
             >
               <span
                 className={
-                  'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200 ' +
+                  'inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-900 shadow transition-transform duration-200 ' +
                   (preferences.navShortcutsEnabled ? 'translate-x-6' : 'translate-x-1')
                 }
               />
@@ -705,8 +705,8 @@ export default function Settings() {
             className={
               'rounded-xl px-3.5 py-3 text-xs leading-relaxed ring-1 ' +
               (preferences.navShortcutsEnabled
-                ? 'bg-amber-50 text-amber-700 ring-amber-200'
-                : 'bg-brand-50 text-brand-700 ring-brand-200')
+                ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 ring-amber-200'
+                : 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50')
             }
           >
             {preferences.navShortcutsEnabled
@@ -751,7 +751,7 @@ export default function Settings() {
             修改密码
           </Button>
 
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-400 dark:text-slate-500">
             需要先验证当前密码 —— 避免登录凭证泄露后被直接改密夺号
           </p>
         </div>

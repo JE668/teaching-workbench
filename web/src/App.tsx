@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useEffect, useRef, useState, useMemo } from 'react';
+import React, { Suspense, lazy, useEffect, useRef, useMemo } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider, useToast } from './components/ui/Toast';
@@ -8,6 +8,7 @@ import { emitAppCommand } from './lib/appEvents';
 import Layout from './components/Layout';
 import { CommandPalette } from './components/ui/CommandPalette';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { useUIStore } from './store';
 import {
   BookOpenCheck,
   Copy,
@@ -83,10 +84,10 @@ function LoadingFallback() {
     <div
       role="status"
       aria-label="页面加载中"
-      className="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50"
+      className="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-900/50"
     >
-      <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 border-t-brand-600" />
-      <p className="text-sm text-slate-400">加载中…</p>
+      <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 dark:border-slate-700/60 border-t-brand-600" />
+      <p className="text-sm text-slate-400 dark:text-slate-500">加载中…</p>
     </div>
   );
 }
@@ -135,7 +136,8 @@ function ShortcutsProvider({ children }: { children: React.ReactNode }) {
   // 这里的返回值不参与渲染，解构出来只会变成死变量。
   useToast();
   usePreferences();
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  // 命令面板开关走全局 store：Layout 帮助按钮（快捷键 ⌘K 同源）也能打开
+  const { paletteOpen, setPaletteOpen } = useUIStore();
 
   // 页面级动作（需要根据当前路由动态注册）
   const navigate = useNavigate();

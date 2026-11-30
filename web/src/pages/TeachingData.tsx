@@ -89,7 +89,8 @@ export default function TeachingData() {
     if (!result || !filters) return;
     setDownloading(true);
     try {
-      const file = await api.downloadFile('/teaching-data/download/' + encodeURIComponent(result.fetchId));
+      // 上游用 query 传 fetch_id（/download?fetch_id=...），不是路径参数
+      const file = await api.downloadFile('/teaching-data/download?fetch_id=' + encodeURIComponent(result.fetchId));
       const model = MODEL_OPTIONS.find((item) => item.value === filters.modelType)?.label || '教学数据';
       const filename = '晓教育_' + model + '_' + new Date().toISOString().slice(0, 10) + '.xlsx';
       saveDownloadedFile(file.blob, file.filename || filename);
@@ -109,19 +110,19 @@ export default function TeachingData() {
 
   return (
     <div className="mx-auto max-w-[1500px] space-y-6 p-4 sm:p-6">
-      <header className="overflow-hidden rounded-3xl border border-brand-100 bg-gradient-to-br from-brand-50 via-white to-violet-50 p-6 shadow-soft sm:p-8">
+      <header className="overflow-hidden rounded-3xl border border-brand-100 dark:border-brand-900 bg-gradient-to-br from-brand-50 dark:from-brand-950/40 via-white to-violet-50 dark:to-violet-950/30 p-6 shadow-soft sm:p-8">
         <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-3xl">
-            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100">
+            <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/80 dark:bg-slate-900/80 px-3 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-brand-100 dark:ring-brand-800/50">
               <DatabaseZap className="h-3.5 w-3.5" /> 教学运营工具
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">教学数据提取</h1>
-            <p className="mt-3 text-sm leading-6 text-slate-600 sm:text-base">连接晓教育平台，提取课堂反馈、个辅方案、阶段评估和课前备课明细，预览后导出完整 Excel。</p>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">教学数据提取</h1>
+            <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">连接晓教育平台，提取课堂反馈、个辅方案、阶段评估和课前备课明细，预览后导出完整 Excel。</p>
           </div>
           <ol className="grid grid-cols-3 gap-2 lg:w-[390px]" aria-label="提取步骤">
             {steps.map((step, index) => (
-              <li key={step.label} className={'rounded-2xl border bg-white/80 p-3 text-center ' + (step.done ? 'border-emerald-200 text-emerald-800' : 'border-slate-200 text-slate-500')}>
-                <span className={'mx-auto flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ' + (step.done ? 'bg-emerald-100' : 'bg-slate-100')}>{index + 1}</span>
+              <li key={step.label} className={'rounded-2xl border bg-white/80 dark:bg-slate-900/80 p-3 text-center ' + (step.done ? 'border-emerald-200 dark:border-emerald-900/50 text-emerald-800' : 'border-slate-200 dark:border-slate-700/60 text-slate-500 dark:text-slate-400')}>
+                <span className={'mx-auto flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold ' + (step.done ? 'bg-emerald-100 dark:bg-emerald-900/40' : 'bg-slate-100 dark:bg-slate-800')}>{index + 1}</span>
                 <span className="mt-2 block text-xs font-medium">{step.label}</span>
               </li>
             ))}
@@ -142,14 +143,14 @@ export default function TeachingData() {
                 <Button type="button" variant="outline" icon={<RefreshCw className="h-4 w-4" />} onClick={() => setConfigVersion((value) => value + 1)}>重新加载配置</Button>
               </>
             ) : (
-              <><RefreshCw className="h-6 w-6 animate-spin text-brand-500" /><p className="text-sm text-slate-500">正在加载提取配置…</p></>
+              <><RefreshCw className="h-6 w-6 animate-spin text-brand-500" /><p className="text-sm text-slate-500 dark:text-slate-400">正在加载提取配置…</p></>
             )}
           </CardBody>
         </Card>
       )}
 
       {busy && (
-        <div className="flex items-center justify-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 p-4 text-sm text-brand-800" role="status">
+        <div className="flex items-center justify-center gap-3 rounded-2xl border border-brand-100 dark:border-brand-900 bg-brand-50 p-4 text-sm text-brand-800 dark:text-brand-300" role="status">
           <RefreshCw className="h-4 w-4 animate-spin" /> 正在分页提取并整理数据，多科组或较大日期范围可能需要几分钟。
         </div>
       )}
@@ -157,8 +158,8 @@ export default function TeachingData() {
       {result && !busy && <ExtractionResult result={result} downloading={downloading} onDownload={download} />}
 
       {!result && !busy && config && (
-        <div className="flex items-start gap-3 rounded-2xl border border-slate-200 bg-white p-4 text-xs leading-5 text-slate-500">
-          <CloudDownload className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" />
+        <div className="flex items-start gap-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
+          <CloudDownload className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
           <p>单页提取上限 {config.pageSize} 条，单个科组最多扫描 {config.maxPages} 页，失败页自动重试 {config.retryTimes} 次。结果仅短期保留，请及时下载 Excel。</p>
         </div>
       )}

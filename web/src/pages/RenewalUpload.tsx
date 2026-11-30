@@ -233,8 +233,8 @@ export default function RenewalUpload() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-800">续费统计表上传</h1>
-        <p className="mt-1 text-sm text-slate-400">
+        <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费统计表上传</h1>
+        <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
           上传你在 Excel 里已做好的续费统计汇总表（含 16 个 sheet），系统解析后即可出图。
         </p>
       </div>
@@ -252,23 +252,23 @@ export default function RenewalUpload() {
             onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') inputRef.current?.click(); }}
             className={cn(
               'flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors',
-              dragActive ? 'border-brand-400 bg-brand-50/60' : 'border-slate-200 bg-slate-50/50 hover:border-brand-300 hover:bg-brand-50/30',
+              dragActive ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30' : 'border-slate-200 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40 hover:border-brand-300 hover:bg-brand-50/30',
             )}
           >
-            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-500 ring-1 ring-brand-100">
+            <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-500 ring-1 ring-brand-100 dark:ring-brand-800/50">
               <FileUp className="h-6 w-6" />
             </div>
-            <p className="text-sm font-medium text-slate-700">
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
               {picked ? picked.name : '把续费统计表拖到这里，或点击选择文件'}
             </p>
-            <p className="mt-1 text-xs text-slate-400">
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
               {picked ? fileSize(picked.size) : '仅支持 xlsx / xls，单文件不超过 60MB'}
             </p>
             <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={pick} />
           </div>
 
           <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-400">上传后先展示识别结果与对账警告；相同文件重复上传会定位到原批次。</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">上传后先展示识别结果与对账警告；相同文件重复上传会定位到原批次。</p>
             <Button onClick={doUpload} loading={uploading} disabled={!picked} icon={<FileUp className="h-4 w-4" />}>
               {uploading ? '解析中…' : '上传并解析'}
             </Button>
@@ -285,12 +285,12 @@ export default function RenewalUpload() {
                 : <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-medium text-slate-700">
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                     {doneHasIssues ? '解析完成，请先核对' : '解析完成'}：{doneReport.fileName}
                   </p>
                   {deduplicated && <Badge tone="info">原批次</Badge>}
                 </div>
-                <p className="mt-0.5 text-xs text-slate-400">
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                   {doneReport.centerName ? doneReport.centerName + ' · ' : ''}
                   {doneReport.statMonth || '未识别月份'} · 解析行数 {doneReport.rowCount ?? '—'} · 待核对 {doneReport.errorCount} 条
                 </p>
@@ -301,15 +301,15 @@ export default function RenewalUpload() {
                     ['非毕业班预存', reconciliation?.nongradPrepaid],
                     ['学管人数', reconciliation?.managerCount],
                   ] as const).map(([label, value]) => (
-                    <div key={label} className="rounded-xl bg-slate-50 px-3 py-3">
-                      <p className="text-xs text-slate-400">{label}</p>
-                      <p className="mt-1 text-lg font-semibold text-slate-700">{value ?? '—'}</p>
+                    <div key={label} className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3 py-3">
+                      <p className="text-xs text-slate-400 dark:text-slate-500">{label}</p>
+                      <p className="mt-1 text-lg font-semibold text-slate-700 dark:text-slate-200">{value ?? '—'}</p>
                     </div>
                   ))}
                 </div>
                 {reconciliationError && <p className="mt-2 text-xs text-amber-600">批次已保存，对账摘要加载失败；请进入看板后重试。</p>}
                 <div className="mt-4">
-                  <Link to={'/renewal?reportId=' + doneReport.reportId} className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700">
+                  <Link to={'/renewal?reportId=' + doneReport.reportId} className="inline-flex items-center gap-1 text-sm font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300">
                     <TrendingUp className="h-4 w-4" /> 查看这个批次的看板
                   </Link>
                 </div>
@@ -336,7 +336,7 @@ export default function RenewalUpload() {
         <CardHeader title="历史批次" description="点击待核对数量查看问题位置；删除为整批回滚" icon={<CheckCircle2 className="h-5 w-5" />} />
         <CardBody className="p-0">
           {loading ? (
-            <div className="flex items-center justify-center py-10 text-sm text-slate-400">
+            <div className="flex items-center justify-center py-10 text-sm text-slate-400 dark:text-slate-500">
               <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 加载中…
             </div>
           ) : reports.length === 0 ? (
@@ -348,7 +348,7 @@ export default function RenewalUpload() {
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500">
+                <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="px-5 py-3 font-medium">文件</th>
                     <th className="px-5 py-3 font-medium">月份</th>
@@ -358,17 +358,17 @@ export default function RenewalUpload() {
                     <th className="px-5 py-3 text-right font-medium">操作</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {reports.map((r) => (
-                    <tr key={r.reportId} className={cn('hover:bg-slate-50/60', latest && r.reportId === latest.reportId && 'bg-brand-50/40')}>
+                    <tr key={r.reportId} className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', latest && r.reportId === latest.reportId && 'bg-brand-50/40')}>
                       <td className="px-5 py-3">
-                        <div className="max-w-[320px] truncate font-medium text-slate-700" title={r.fileName}>{r.fileName}</div>
-                        <div className="text-xs text-slate-400">
+                        <div className="max-w-[320px] truncate font-medium text-slate-700 dark:text-slate-200" title={r.fileName}>{r.fileName}</div>
+                        <div className="text-xs text-slate-400 dark:text-slate-500">
                           {r.centerName || '-'} · {fileSize(r.fileSize)}
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-slate-600">{r.statMonth || '-'}</td>
-                      <td className="px-5 py-3 text-slate-600">{r.rowCount ?? '-'}</td>
+                      <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{r.statMonth || '-'}</td>
+                      <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{r.rowCount ?? '-'}</td>
                       <td className="px-5 py-3">
                         {r.status === 'processing' ? (
                           <Badge tone="info">解析中</Badge>
@@ -384,7 +384,7 @@ export default function RenewalUpload() {
                           <Badge tone="success">正常</Badge>
                         )}
                       </td>
-                      <td className="px-5 py-3 text-slate-600">{relativeTime(r.uploadedAt)}</td>
+                      <td className="px-5 py-3 text-slate-600 dark:text-slate-300">{relativeTime(r.uploadedAt)}</td>
                       <td className="px-5 py-3 text-right">
                         <Button variant="ghost" size="sm" icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => removeReport(r.reportId)}>
                           删除

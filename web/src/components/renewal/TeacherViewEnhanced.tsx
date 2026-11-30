@@ -106,27 +106,27 @@ function StagePrepaidRates({ rows }: { rows: TeacherStatRow[] }) {
   });
 
   return (
-    <section aria-label="学段预存率" className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+    <section aria-label="学段预存率" className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800">学段预存率</h3>
-        <p className="text-xs text-slate-500">预存人数 ÷ 同学段在读人数（先汇总人数，再计算比例）</p>
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">学段预存率</h3>
+        <p className="text-xs text-slate-500 dark:text-slate-400">预存人数 ÷ 同学段在读人数（先汇总人数，再计算比例）</p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         {stages.map(stage => (
-          <div key={stage.label} role="group" aria-label={stage.label + '预存率'} className="rounded-lg bg-slate-50/80 p-3 ring-1 ring-slate-100">
+          <div key={stage.label} role="group" aria-label={stage.label + '预存率'} className="rounded-lg bg-slate-50/80 p-3 ring-1 ring-slate-100 dark:ring-slate-800">
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm font-medium text-slate-700">{stage.label}</span>
-              <span className="text-lg font-semibold tabular-nums text-slate-800">
+              <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{stage.label}</span>
+              <span className="text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100">
                 {stage.rate === null ? '—' : stage.rate.toFixed(1) + '%'}
               </span>
             </div>
-            <p className="mt-1 text-xs tabular-nums text-slate-500">
+            <p className="mt-1 text-xs tabular-nums text-slate-500 dark:text-slate-400">
               预存 {count(stage.prepaid)} 人 ÷ 在读 {count(stage.enrolled)} 人
             </p>
             {stage.rate === null ? (
-              <p className="mt-2 text-xs text-slate-400">在读基数为 0，比例不适用</p>
+              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">在读基数为 0，比例不适用</p>
             ) : (
-              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200" aria-hidden="true">
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true">
                 <div className={cn('h-full rounded-full', stage.barClass)} style={{ width: Math.max(0, Math.min(100, stage.rate)) + '%' }} />
               </div>
             )}
@@ -159,34 +159,34 @@ function TeacherRow({
   return (
     <>
       <tr
-        className={cn('hover:bg-slate-50/60 transition-colors whitespace-nowrap', hasStudentDetails && 'cursor-pointer')}
+        className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors whitespace-nowrap', hasStudentDetails && 'cursor-pointer')}
         onClick={hasStudentDetails ? onToggle : undefined}
       >
-        <td className="px-4 py-3 font-medium text-slate-700">
+        <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">
           <div className="flex items-center gap-2">
             <ChevronDown
-              className={cn('h-4 w-4 text-slate-400 transition-transform', detailsOpen && 'rotate-180')}
+              className={cn('h-4 w-4 text-slate-400 dark:text-slate-500 transition-transform', detailsOpen && 'rotate-180')}
               aria-hidden="true"
             />
             {name}
           </div>
         </td>
-        <td className="px-4 py-3 text-slate-600">{r.subjectGroup || '—'}</td>
-        <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.baseCount)}</td>
+        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.subjectGroup || '—'}</td>
+        <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.baseCount)}</td>
         {cols.map(col => (
-          <td key={col.key} className="px-4 py-3 tabular-nums text-slate-600">
+          <td key={col.key} className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
             {col.isRate ? pct(col.get(r)) : count(col.get(r))}
           </td>
         ))}
-        <td className="px-4 py-3 tabular-nums text-slate-700 font-medium">{count(r.renewedCount)}</td>
-        <td className="px-4 py-3 tabular-nums font-semibold text-slate-700">{pct(r.renewRate)}</td>
+        <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200 font-medium">{count(r.renewedCount)}</td>
+        <td className="px-4 py-3 tabular-nums font-semibold text-slate-700 dark:text-slate-200">{pct(r.renewRate)}</td>
         <td className="px-4 py-3 tabular-nums">
           {r.incentiveGap !== null && r.incentiveGap !== undefined ? (
             <span className={cn('font-medium', r.incentiveGap > 0 ? 'text-amber-600' : 'text-emerald-600')}>
               {count(r.incentiveGap)}
             </span>
           ) : (
-            <span className="text-slate-400">—</span>
+            <span className="text-slate-400 dark:text-slate-500">—</span>
           )}
         </td>
         <td className="px-4 py-3" aria-label="学生状态">
@@ -199,16 +199,16 @@ function TeacherRow({
                   event.stopPropagation();
                   onToggle();
                 }}
-                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700"
+                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 hover:text-brand-700 dark:hover:text-brand-300"
               >
                 {detailsOpen ? '收起' : '查看'} {r.students.length} 名学生明细
                 <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', detailsOpen && 'rotate-180')} aria-hidden="true" />
               </button>
             ) : !detailsMissing ? (
-              <span className="text-xs text-slate-400">无学生明细</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">无学生明细</span>
             ) : null}
             {detailsMissing && (
-              <span className="inline-flex items-center gap-1 text-xs text-amber-700">
+              <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
                 <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {hasStudentDetails ? '部分学生明细缺失' : '学生明细缺失'}：统计 {r.studentCount} 人，已返回 {r.students.length} 条
               </span>
@@ -219,7 +219,7 @@ function TeacherRow({
       {detailsOpen && (
         <tr className="bg-slate-50/30">
           <td colSpan={colSpan} className="px-4 pb-4">
-            <div className="ml-10 border-l-2 border-slate-200 pl-4">
+            <div className="ml-10 border-l-2 border-slate-200 dark:border-slate-700/60 pl-4">
               <StudentGrid students={r.students} />
             </div>
           </td>
@@ -239,7 +239,7 @@ function MatrixLegend() {
             style={{ backgroundColor: GRID_STATUS_META[s].hex }}
             aria-hidden="true"
           />
-          <span className="text-xs text-slate-500">{GRID_STATUS_META[s].label}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">{GRID_STATUS_META[s].label}</span>
         </span>
       ))}
     </div>
@@ -261,7 +261,7 @@ function MatrixCellDetail({ cell, type, onClose }: { cell: MentorMatrixCell | Te
   return (
     <Modal open onClose={onClose} title={title} description={cell.studentCount + ' 名学生 · 预存 ' + cell.prepaidCount + ' · 续费 ' + cell.renewedCount} size="md">
       <div className="space-y-4">
-        <div className="flex items-center gap-4 text-sm text-slate-500 flex-wrap">
+        <div className="flex items-center gap-4 text-sm text-slate-500 dark:text-slate-400 flex-wrap">
           <span className="flex items-center gap-1.5">
             <span className="w-3 h-3 rounded-full bg-purple-200" aria-hidden="true"></span>
             <span>预存 {cell.prepaidCount} 人 ({pct(prepaidRate)})</span>
@@ -271,26 +271,26 @@ function MatrixCellDetail({ cell, type, onClose }: { cell: MentorMatrixCell | Te
             <span>续费 {cell.renewedCount} 人 ({pct(renewRate)})</span>
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="w-3 h-3 rounded-full bg-slate-200" aria-hidden="true"></span>
+            <span className="w-3 h-3 rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
             <span>学生总数 {cell.studentCount} 人</span>
           </span>
         </div>
 
-        <div className="rounded-lg border border-slate-200 overflow-hidden max-h-96 overflow-y-auto">
+        <div className="rounded-lg border border-slate-200 dark:border-slate-700/60 overflow-hidden max-h-96 overflow-y-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0">
-              <tr className="border-b border-slate-200">
+            <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0">
+              <tr className="border-b border-slate-200 dark:border-slate-700/60">
                 <th className="px-3 py-2 text-left font-medium">学生</th>
                 <th className="px-3 py-2 text-left font-medium">状态</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {cell.students.map((s, idx) => {
                 const meta = GRID_STATUS_META[s.status as GridStatus] ?? GRID_STATUS_META.normal;
                 const textColor = textColorForHex(meta.hex);
                 return (
-                  <tr key={idx} className="hover:bg-slate-50/60">
-                    <td className="px-3 py-2 font-medium text-slate-700">{s.name}</td>
+                  <tr key={idx} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">{s.name}</td>
                     <td className="px-3 py-2">
                       <span
                         className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium"
@@ -410,11 +410,11 @@ export default function TeacherViewEnhanced({
         <CardHeader title="教师明细" icon={<Users className="h-5 w-5" />} action={<MatrixLegend />} />
         <CardBody className="py-16">
           <div className="text-center">
-            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-              <Users className="w-8 h-8 text-slate-300" />
+            <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+              <Users className="w-8 h-8 text-slate-300 dark:text-slate-500" />
             </div>
-            <h3 className="text-lg font-medium text-slate-600 mb-1">当前统计表暂无教师明细</h3>
-            <p className="text-sm text-slate-400">接口已成功返回空列表，可切换统计表 tab 或报表批次</p>
+            <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">当前统计表暂无教师明细</h3>
+            <p className="text-sm text-slate-400 dark:text-slate-500">接口已成功返回空列表，可切换统计表 tab 或报表批次</p>
           </div>
         </CardBody>
       </Card>
@@ -439,7 +439,7 @@ export default function TeacherViewEnhanced({
                     onClick={() => setTab(t)}
                     className={cn(
                       'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                      tab === t ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                      tab === t ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700',
                     )}
                   >
                     {TAB_LABELS[t] || t}
@@ -449,8 +449,8 @@ export default function TeacherViewEnhanced({
               {tab === 'mentor' && (
                 <>
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-slate-500">矩阵视图：</span>
-                    <div className="flex rounded-lg bg-slate-100 p-1" role="radiogroup" aria-label="矩阵维度切换">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">矩阵视图：</span>
+                    <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1" role="radiogroup" aria-label="矩阵维度切换">
                       {(['mentor', 'grade', 'group'] as const).map(view => (
                         <button
                           key={view}
@@ -461,8 +461,8 @@ export default function TeacherViewEnhanced({
                           className={cn(
                             'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                             matrixView === view
-                              ? 'bg-white text-brand-600 shadow-sm'
-                              : 'text-slate-600 hover:text-slate-800',
+                              ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm'
+                              : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100',
                           )}
                         >
                           {view === 'mentor' ? '教师×学管' : view === 'grade' ? '教师×年级' : '科组×年级'}
@@ -482,21 +482,21 @@ export default function TeacherViewEnhanced({
 
           {/* Rate Panel */}
           {tab === 'mentor' && rateOverview && (
-            <div className="rounded-xl bg-white border border-slate-200 p-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-3">
+            <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 p-4">
+              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
                 <Target className="h-4 w-4 text-brand-600" />
                 续存概览
               </h3>
-              <p className="-mt-1 mb-3 text-xs text-slate-500">排序规则：{rankingRuleText(rateMode)}</p>
+              <p className="-mt-1 mb-3 text-xs text-slate-500 dark:text-slate-400">排序规则：{rankingRuleText(rateMode)}</p>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="md:col-span-2">
-                  <h4 className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-2">学管维度</h4>
+                  <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">学管维度</h4>
                   <div className="space-y-2">
                     {rankedManagers.map(m => (
-                      <div key={m.managerName} className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+                      <div key={m.managerName} className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-100 dark:border-slate-700">
                         <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-slate-700">{m.managerName}</span>
-                          <div className="flex items-center gap-4 text-xs text-slate-500">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">{m.managerName}</span>
+                          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                             <span className="flex items-center gap-1">
                               <span className="w-2 h-2 rounded-full bg-purple-500" aria-hidden="true" />
                               预存 {count(m.prepaidCount)} 人 · {pct(m.prepaidRate)}
@@ -507,7 +507,7 @@ export default function TeacherViewEnhanced({
                             </span>
                           </div>
                         </div>
-                        <div className="mt-2 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div className="mt-2 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-gradient-to-r from-purple-500 to-emerald-500 rounded-full"
                             style={{ width: rateBarWidth(rateMode === 'pre' ? m.prepaidRate : m.renewRate) }}
@@ -518,13 +518,13 @@ export default function TeacherViewEnhanced({
                   </div>
                 </div>
                 <div>
-                  <h4 className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-2">科组维度</h4>
+                  <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">科组维度</h4>
                   <div className="space-y-2">
                     {rankedGroups.map(g => (
-                      <div key={g.subjectGroup} className="rounded-lg bg-slate-50 p-3 border border-slate-100">
+                      <div key={g.subjectGroup} className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-100 dark:border-slate-700">
                         <div className="flex items-center justify-between text-sm">
-                          <span className="font-medium text-slate-700">{g.subjectGroup}</span>
-                          <div className="flex items-center gap-4 text-xs text-slate-500">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">{g.subjectGroup}</span>
+                          <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
                             <span className="flex items-center gap-1">
                               <span className="w-2 h-2 rounded-full bg-purple-500" aria-hidden="true" />
                               预存 {count(g.prepaidCount)} 人 · {pct(g.prepaidRate)}
@@ -535,7 +535,7 @@ export default function TeacherViewEnhanced({
                             </span>
                           </div>
                         </div>
-                        <div className="mt-2 h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                        <div className="mt-2 h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                           <div
                             className="h-full bg-gradient-to-r from-purple-500 to-emerald-500 rounded-full"
                             style={{ width: rateBarWidth(rateMode === 'pre' ? g.prepaidRate : g.renewRate) }}
@@ -547,8 +547,8 @@ export default function TeacherViewEnhanced({
                 </div>
               </div>
               <div className="mt-4 flex items-center gap-2">
-                <span className="text-xs text-slate-500">排序：</span>
-                <div className="flex rounded-lg bg-slate-100 p-1" role="radiogroup" aria-label="预存/续费切换">
+                <span className="text-xs text-slate-500 dark:text-slate-400">排序：</span>
+                <div className="flex rounded-lg bg-slate-100 dark:bg-slate-800 p-1" role="radiogroup" aria-label="预存/续费切换">
                   {(['pre', 'renew'] as const).map(mode => (
                     <button
                       key={mode}
@@ -559,8 +559,8 @@ export default function TeacherViewEnhanced({
                       className={cn(
                         'rounded-md px-3 py-1.5 text-xs font-medium transition-colors',
                         rateMode === mode
-                          ? 'bg-white text-brand-600 shadow-sm'
-                          : 'text-slate-600 hover:text-slate-800',
+                          ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-sm'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100',
                       )}
                     >
                       {mode === 'pre' ? '预存率优先' : '续费率优先'}
@@ -573,65 +573,65 @@ export default function TeacherViewEnhanced({
 
           {/* 学管维度提供教师×学管/年级匹配矩阵 */}
           {tab === 'mentor' && (
-          <div className="rounded-xl bg-white border border-slate-200 p-4">
+          <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 p-4">
             <div className="mb-4">
-              <h3 className="text-sm font-semibold text-slate-800">
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 {matrixView === 'mentor' ? '教师 × 学管匹配矩阵' : matrixView === 'grade' ? '教师 × 年级分布' : '科组 × 年级分布'}
               </h3>
-              <p className="mt-1 text-xs text-slate-500">每格为学生数；预 = 预存，续 = 已续费。点击单元格可查看学生明细。</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">每格为学生数；预 = 预存，续 = 已续费。点击单元格可查看学生明细。</p>
             </div>
             {matrixLoading ? (
               <div className="flex items-center justify-center py-8">
                 <div className="animate-spin rounded-full h-6 w-6 border-2 border-brand-500 border-t-transparent" />
-                <span className="ml-2 text-sm text-slate-500">加载矩阵中…</span>
+                <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">加载矩阵中…</span>
               </div>
             ) : (
               <>
                 {matrixView === 'mentor' && mentorMatrix && (
                   <div
-                    className="overflow-x-auto rounded-lg border border-slate-200"
+                    className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60"
                     role="region"
                     aria-label="教师 × 学管匹配矩阵，可横向滚动"
                     tabIndex={0}
                   >
                     <table className="w-full text-left text-sm min-w-max">
-                      <caption className="border-b border-slate-100 bg-slate-50/70 px-3 py-2 text-left text-xs text-slate-500">
-                        <span className="font-medium text-slate-700">共 {mentorMatrix.managers.length} 名学管</span>
+                      <caption className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 px-3 py-2 text-left text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-medium text-slate-700 dark:text-slate-200">共 {mentorMatrix.managers.length} 名学管</span>
                         <span className="ml-2">左右滑动查看全部学管列，教师列固定显示</span>
                       </caption>
-                      <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0 z-10">
-                        <tr className="border-b border-slate-200">
-                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 border-r border-slate-200">教师</th>
+                      <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
+                        <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-slate-700/60">教师</th>
                           {mentorMatrix.managers.map(m => (
                             <th key={m} className="px-3 py-2 font-medium text-center min-w-[120px] whitespace-nowrap">{m}</th>
                           ))}
                           <th className="px-3 py-2 font-medium text-center min-w-[120px]">合计</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {mentorMatrix.teachers.map(teacher => {
                           const rowCells = mentorMatrix.managers.map(manager => {
                             const cell = mentorMatrix.cells.find(c => c.teacherName === teacher && c.managerName === manager);
                             return cell ? (
                               <td
                                 key={manager}
-                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 transition-colors"
+                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 dark:hover:bg-brand-900/25 transition-colors"
                                 onClick={() => openCellDetail(cell, 'mentor')}
                                 title={cell.studentCount + ' 人 · 预存 ' + cell.prepaidCount + ' · 续费 ' + cell.renewedCount}
                               >
-                                <div className="font-medium text-slate-800">{cell.studentCount}</div>
+                                <div className="font-medium text-slate-800 dark:text-slate-100">{cell.studentCount}</div>
                                 <div className="flex justify-center gap-1 text-xs">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {cell.prepaidCount}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {cell.renewedCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {cell.prepaidCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 mt-0.5">
+                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
                               </td>
                             ) : (
-                              <td key={manager} className="px-3 py-2 text-center text-slate-300">—</td>
+                              <td key={manager} className="px-3 py-2 text-center text-slate-300 dark:text-slate-500">—</td>
                             );
                           });
 
@@ -641,43 +641,43 @@ export default function TeacherViewEnhanced({
                           const totalRenewed = teacherTotal.reduce((s, c) => s + c.renewedCount, 0);
 
                           return (
-                            <tr key={teacher} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="px-3 py-2 font-medium text-slate-700 sticky left-0 z-10 bg-white border-r border-slate-200">
+                            <tr key={teacher} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors">
+                              <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700/60">
                                 {teacher}
                               </td>
                               {rowCells}
-                              <td className="px-3 py-2 text-center font-medium text-slate-700 bg-slate-50/50 border-l border-slate-200">
+                              <td className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-900/40 border-l border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             </tr>
                           );
                         })}
-                        <tr className="bg-slate-100 font-semibold">
-                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 border-r border-slate-200">合计</td>
+                        <tr className="bg-slate-100 dark:bg-slate-800 font-semibold">
+                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700/60">合计</td>
                           {mentorMatrix.managers.map(manager => {
                             const colCells = mentorMatrix.cells.filter(c => c.managerName === manager);
                             const totalStudents = colCells.reduce((s, c) => s + c.studentCount, 0);
                             const totalPrepaid = colCells.reduce((s, c) => s + c.prepaidCount, 0);
                             const totalRenewed = colCells.reduce((s, c) => s + c.renewedCount, 0);
                             return (
-                              <td key={manager} className="px-3 py-2 text-center border-t border-slate-200">
+                              <td key={manager} className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             );
                           })}
-                          <td className="px-3 py-2 text-center border-t border-slate-200 border-l border-slate-200 bg-slate-200">
+                          <td className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60 border-l border-slate-200 dark:border-slate-700/60 bg-slate-200 dark:bg-slate-700">
                             <div>{mentorMatrix.totalStudents}</div>
                             <div className="flex justify-center gap-1 text-xs mt-0.5">
-                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {mentorMatrix.totalPrepaid}</span>
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {mentorMatrix.totalRenewed}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {mentorMatrix.totalPrepaid}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {mentorMatrix.totalRenewed}</span>
                             </div>
                           </td>
                         </tr>
@@ -686,41 +686,41 @@ export default function TeacherViewEnhanced({
                   </div>
                 )}
                 {matrixView === 'grade' && teacherGradeMatrix && !matrixLoading && (
-                  <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60">
                     <table className="w-full text-left text-sm min-w-max">
-                      <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0 z-10">
-                        <tr className="border-b border-slate-200">
-                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 border-r border-slate-200">教师</th>
+                      <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
+                        <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-slate-700/60">教师</th>
                           {teacherGradeMatrix.grades.map(g => (
                             <th key={g} className="px-3 py-2 font-medium text-center min-w-[120px]">{g}</th>
                           ))}
                           <th className="px-3 py-2 font-medium text-center min-w-[120px]">合计</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {teacherGradeMatrix.teachers.map(teacher => {
                           const rowCells = teacherGradeMatrix.grades.map(grade => {
                             const cell = teacherGradeMatrix.cells.find(c => c.teacherName === teacher && c.grade === grade);
                             return cell ? (
                               <td
                                 key={grade}
-                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 transition-colors"
+                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 dark:hover:bg-brand-900/25 transition-colors"
                                 onClick={() => openCellDetail(cell, 'grade')}
                                 title={cell.studentCount + ' 人 · 预存 ' + cell.prepaidCount + ' · 续费 ' + cell.renewedCount}
                               >
-                                <div className="font-medium text-slate-800">{cell.studentCount}</div>
+                                <div className="font-medium text-slate-800 dark:text-slate-100">{cell.studentCount}</div>
                                 <div className="flex justify-center gap-1 text-xs">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {cell.prepaidCount}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {cell.renewedCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {cell.prepaidCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 mt-0.5">
+                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
                               </td>
                             ) : (
-                              <td key={grade} className="px-3 py-2 text-center text-slate-300">—</td>
+                              <td key={grade} className="px-3 py-2 text-center text-slate-300 dark:text-slate-500">—</td>
                             );
                           });
                           const teacherTotal = teacherGradeMatrix.cells.filter(c => c.teacherName === teacher);
@@ -728,43 +728,43 @@ export default function TeacherViewEnhanced({
                           const totalPrepaid = teacherTotal.reduce((s, c) => s + c.prepaidCount, 0);
                           const totalRenewed = teacherTotal.reduce((s, c) => s + c.renewedCount, 0);
                           return (
-                            <tr key={teacher} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="px-3 py-2 font-medium text-slate-700 sticky left-0 z-10 bg-white border-r border-slate-200">
+                            <tr key={teacher} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors">
+                              <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700/60">
                                 {teacher}
                               </td>
                               {rowCells}
-                              <td className="px-3 py-2 text-center font-medium text-slate-700 bg-slate-50/50 border-l border-slate-200">
+                              <td className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-900/40 border-l border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             </tr>
                           );
                         })}
-                        <tr className="bg-slate-100 font-semibold">
-                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 border-r border-slate-200">合计</td>
+                        <tr className="bg-slate-100 dark:bg-slate-800 font-semibold">
+                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700/60">合计</td>
                           {teacherGradeMatrix.grades.map(grade => {
                             const colCells = teacherGradeMatrix.cells.filter(c => c.grade === grade);
                             const totalStudents = colCells.reduce((s, c) => s + c.studentCount, 0);
                             const totalPrepaid = colCells.reduce((s, c) => s + c.prepaidCount, 0);
                             const totalRenewed = colCells.reduce((s, c) => s + c.renewedCount, 0);
                             return (
-                              <td key={grade} className="px-3 py-2 text-center border-t border-slate-200">
+                              <td key={grade} className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             );
                           })}
-                          <td className="px-3 py-2 text-center border-t border-slate-200 border-l border-slate-200 bg-slate-200">
+                          <td className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60 border-l border-slate-200 dark:border-slate-700/60 bg-slate-200 dark:bg-slate-700">
                             <div>{teacherGradeMatrix.totalStudents}</div>
                             <div className="flex justify-center gap-1 text-xs mt-0.5">
-                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {teacherGradeMatrix.totalPrepaid}</span>
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {teacherGradeMatrix.totalRenewed}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {teacherGradeMatrix.totalPrepaid}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {teacherGradeMatrix.totalRenewed}</span>
                             </div>
                           </td>
                         </tr>
@@ -773,41 +773,41 @@ export default function TeacherViewEnhanced({
                   </div>
                 )}
                 {matrixView === 'group' && groupGradeMatrix && !matrixLoading && (
-                  <div className="overflow-x-auto rounded-lg border border-slate-200">
+                  <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60">
                     <table className="w-full text-left text-sm min-w-max">
-                      <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0 z-10">
-                        <tr className="border-b border-slate-200">
-                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 border-r border-slate-200">科组</th>
+                      <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
+                        <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                          <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-slate-700/60">科组</th>
                           {groupGradeMatrix.grades.map(g => (
                             <th key={g} className="px-3 py-2 font-medium text-center min-w-[120px]">{g}</th>
                           ))}
                           <th className="px-3 py-2 font-medium text-center min-w-[120px]">合计</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                         {groupGradeMatrix.subjectGroups.map(group => {
                           const rowCells = groupGradeMatrix.grades.map(grade => {
                             const cell = groupGradeMatrix.cells.find(c => c.subjectGroup === group && c.grade === grade);
                             return cell ? (
                               <td
                                 key={grade}
-                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 transition-colors"
+                                className="px-3 py-2 text-center relative cursor-pointer hover:bg-brand-50/50 dark:hover:bg-brand-900/25 transition-colors"
                                 onClick={() => openCellDetail(cell, 'group')}
                                 title={cell.studentCount + ' 人 · 预存 ' + cell.prepaidCount + ' · 续费 ' + cell.renewedCount}
                               >
-                                <div className="font-medium text-slate-800">{cell.studentCount}</div>
+                                <div className="font-medium text-slate-800 dark:text-slate-100">{cell.studentCount}</div>
                                 <div className="flex justify-center gap-1 text-xs">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {cell.prepaidCount}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {cell.renewedCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {cell.prepaidCount}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 mt-0.5">
+                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
                               </td>
                             ) : (
-                              <td key={grade} className="px-3 py-2 text-center text-slate-300">—</td>
+                              <td key={grade} className="px-3 py-2 text-center text-slate-300 dark:text-slate-500">—</td>
                             );
                           });
                           const groupTotal = groupGradeMatrix.cells.filter(c => c.subjectGroup === group);
@@ -815,43 +815,43 @@ export default function TeacherViewEnhanced({
                           const totalPrepaid = groupTotal.reduce((s, c) => s + c.prepaidCount, 0);
                           const totalRenewed = groupTotal.reduce((s, c) => s + c.renewedCount, 0);
                           return (
-                            <tr key={group} className="hover:bg-slate-50/60 transition-colors">
-                              <td className="px-3 py-2 font-medium text-slate-700 sticky left-0 z-10 bg-white border-r border-slate-200">
+                            <tr key={group} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors">
+                              <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700/60">
                                 {group}
                               </td>
                               {rowCells}
-                              <td className="px-3 py-2 text-center font-medium text-slate-700 bg-slate-50/50 border-l border-slate-200">
+                              <td className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-900/40 border-l border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             </tr>
                           );
                         })}
-                        <tr className="bg-slate-100 font-semibold">
-                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 border-r border-slate-200">合计</td>
+                        <tr className="bg-slate-100 dark:bg-slate-800 font-semibold">
+                          <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700/60">合计</td>
                           {groupGradeMatrix.grades.map(grade => {
                             const colCells = groupGradeMatrix.cells.filter(c => c.grade === grade);
                             const totalStudents = colCells.reduce((s, c) => s + c.studentCount, 0);
                             const totalPrepaid = colCells.reduce((s, c) => s + c.prepaidCount, 0);
                             const totalRenewed = colCells.reduce((s, c) => s + c.renewedCount, 0);
                             return (
-                              <td key={grade} className="px-3 py-2 text-center border-t border-slate-200">
+                              <td key={grade} className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60">
                                 <div>{totalStudents}</div>
                                 <div className="flex justify-center gap-1 text-xs mt-0.5">
-                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {totalPrepaid}</span>
-                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {totalRenewed}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {totalPrepaid}</span>
+                                  <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {totalRenewed}</span>
                                 </div>
                               </td>
                             );
                           })}
-                          <td className="px-3 py-2 text-center border-t border-slate-200 border-l border-slate-200 bg-slate-200">
+                          <td className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60 border-l border-slate-200 dark:border-slate-700/60 bg-slate-200 dark:bg-slate-700">
                             <div>{groupGradeMatrix.totalStudents}</div>
                             <div className="flex justify-center gap-1 text-xs mt-0.5">
-                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 {groupGradeMatrix.totalPrepaid}</span>
-                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 {groupGradeMatrix.totalRenewed}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {groupGradeMatrix.totalPrepaid}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {groupGradeMatrix.totalRenewed}</span>
                             </div>
                           </td>
                         </tr>
@@ -860,7 +860,7 @@ export default function TeacherViewEnhanced({
                   </div>
                 )}
                 {(matrixView === 'mentor' && !mentorMatrix && !matrixLoading) || (matrixView === 'grade' && !teacherGradeMatrix && !matrixLoading) || (matrixView === 'group' && !groupGradeMatrix && !matrixLoading) ? (
-                  <div className="py-8 text-center text-slate-400">暂无矩阵数据</div>
+                  <div className="py-8 text-center text-slate-400 dark:text-slate-500">暂无矩阵数据</div>
                 ) : null}
               </>
             )}
@@ -868,13 +868,13 @@ export default function TeacherViewEnhanced({
           )}
 
           {incompleteDetailCount > 0 && (
-            <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="note" aria-label="学生明细数据质量提示">
+            <div className="flex items-start gap-2 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-300" role="note" aria-label="学生明细数据质量提示">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" aria-hidden="true" />
               <p>数据质量提示：{incompleteDetailCount} 名教师的统计人数与已返回学生明细条数不一致。缺失明细不代表真实无学生，排名仍使用接口统计字段。</p>
             </div>
           )}
 
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             教师表格与主榜单排序：{rankingRuleText(teacherRankingMode)}；榜单条形长度按人数显示，名次由上述规则决定。
           </p>
 
@@ -882,8 +882,8 @@ export default function TeacherViewEnhanced({
           {visibleRankings.length > 0 ? (
             <div className="grid gap-4 lg:grid-cols-2">
               {visibleRankings.map(section => (
-                <div key={section.key} className="rounded-xl bg-slate-50/50 p-4 border border-slate-100">
-                  <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-3">
+                <div key={section.key} className="rounded-xl bg-slate-50/50 dark:bg-slate-900/40 p-4 border border-slate-100 dark:border-slate-700">
+                  <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
                     {section.key === 'gap'
                       ? <AlertCircle className="h-4 w-4 text-amber-500" />
                       : <TrendingUp className="h-4 w-4 text-emerald-500" />}
@@ -892,7 +892,7 @@ export default function TeacherViewEnhanced({
                   {section.rows.length > 0 ? (
                     <BarList rows={section.rows} maxValue={section.maxValue} compact />
                   ) : (
-                    <div className="rounded-xl bg-emerald-50/60 px-4 py-6 text-center text-sm text-emerald-700 ring-1 ring-emerald-100">
+                    <div className="rounded-xl bg-emerald-50/60 px-4 py-6 text-center text-sm text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-100 dark:ring-emerald-900/50">
                       已提供差额数据的教师均无正向缺口
                     </div>
                   )}
@@ -900,18 +900,18 @@ export default function TeacherViewEnhanced({
               ))}
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">当前表未提供可排名的指标</p>
+            <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">当前表未提供可排名的指标</p>
           )}
 
           {/* 明细表格 */}
-          <div className="rounded-xl border border-slate-200 overflow-hidden">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 overflow-hidden">
             {tab === 'stage' || tab === 'hours' ? (
-              <p className="border-b border-slate-100 bg-slate-50/70 px-4 py-2 text-right text-xs text-slate-500">左右滑动查看完整明细列</p>
+              <p className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-2 text-right text-xs text-slate-500 dark:text-slate-400">左右滑动查看完整明细列</p>
             ) : null}
             <div className="overflow-x-auto" role="region" aria-label="教师明细，可横向滚动" tabIndex={0}>
               <table className="w-full min-w-max text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500">
-                  <tr className="border-b border-slate-200 whitespace-nowrap">
+                <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-slate-200 dark:border-slate-700/60 whitespace-nowrap">
                     <th className="px-4 py-3 font-medium">教师</th>
                     <th className="px-4 py-3 font-medium">科组</th>
                     <th className="px-4 py-3 font-medium">基数</th>
@@ -924,7 +924,7 @@ export default function TeacherViewEnhanced({
                     <th className="px-4 py-3 font-medium" aria-label="学生状态"><span className="sr-only">学生状态</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {rankedRows.map((r, idx) => {
                     const name = teacherDisplayName(r);
                     const rowKey = r.teacherStatId !== undefined

@@ -137,10 +137,10 @@ export default function ParentView() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-6" aria-busy="true" aria-live="polite">
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900/50 px-6" aria-busy="true" aria-live="polite">
         <div className="text-center">
           <Loader2 className="mx-auto h-9 w-9 animate-spin text-brand-600" />
-          <p className="mt-4 text-sm font-medium text-slate-600">正在打开学习反馈…</p>
+          <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-300">正在打开学习反馈…</p>
         </div>
       </main>
     );
@@ -148,15 +148,15 @@ export default function ParentView() {
 
   if (loadError || !view) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 px-5 py-12">
-        <section className="w-full max-w-md rounded-3xl bg-white p-8 text-center shadow-soft ring-1 ring-slate-100">
-          <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${loadError?.unavailable ? 'bg-amber-50 text-amber-600' : 'bg-red-50 text-red-500'}`}>
+      <main className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900/50 px-5 py-12">
+        <section className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-8 text-center shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
+          <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${loadError?.unavailable ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-red-50 dark:bg-red-900/30 text-red-500'}`}>
             {loadError?.unavailable ? <Clock3 className="h-7 w-7" /> : <AlertCircle className="h-7 w-7" />}
           </div>
-          <h1 className="mt-5 text-xl font-semibold text-slate-800">
+          <h1 className="mt-5 text-xl font-semibold text-slate-800 dark:text-slate-100">
             {loadError?.unavailable ? '暂时无法查看' : '加载没有成功'}
           </h1>
-          <p className="mt-3 text-sm leading-6 text-slate-500">
+          <p className="mt-3 text-sm leading-6 text-slate-500 dark:text-slate-400">
             {loadError?.message || '暂时没有可展示的内容，请联系老师。'}
           </p>
           {!loadError?.unavailable && (
@@ -174,7 +174,7 @@ export default function ParentView() {
   }
 
   return (
-    <main className="min-h-screen bg-[#f6f8fc] pb-12 text-slate-800">
+    <main className="min-h-screen bg-[#f6f8fc] pb-12 text-slate-800 dark:text-slate-100">
       <div className="bg-gradient-to-br from-brand-700 via-brand-600 to-violet-600 pb-20 pt-8 text-white sm:pt-12">
         <div className="mx-auto max-w-3xl px-5">
           <div className="flex items-center gap-2 text-sm text-white/80">
@@ -196,22 +196,22 @@ export default function ParentView() {
 
       <div className="mx-auto -mt-10 max-w-3xl space-y-5 px-4 sm:px-5">
         {!hasContent && (
-          <section className="rounded-3xl bg-white px-6 py-12 text-center shadow-soft ring-1 ring-slate-100">
-            <FileText className="mx-auto h-10 w-10 text-slate-300" />
-            <h2 className="mt-4 text-lg font-semibold text-slate-700">老师暂未填写学习反馈</h2>
-            <p className="mt-2 text-sm text-slate-400">内容整理后会展示在这里，您也可以先在下方给老师留言。</p>
+          <section className="rounded-3xl bg-white dark:bg-slate-900 px-6 py-12 text-center shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
+            <FileText className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-500" />
+            <h2 className="mt-4 text-lg font-semibold text-slate-700 dark:text-slate-200">老师暂未填写学习反馈</h2>
+            <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">内容整理后会展示在这里，您也可以先在下方给老师留言。</p>
           </section>
         )}
 
         {(progress.length > 0 || hasContent) && (
-          <section className="rounded-3xl bg-white p-5 shadow-soft ring-1 ring-slate-100 sm:p-7">
+          <section className="rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-soft ring-1 ring-slate-100 dark:ring-slate-800 sm:p-7">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 text-emerald-600">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600">
                 <TrendingUp className="h-5 w-5" />
               </span>
               <div>
                 <h2 className="text-lg font-semibold">关键进展</h2>
-                <p className="mt-0.5 text-xs text-slate-400">这一阶段值得肯定的成长</p>
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">这一阶段值得肯定的成长</p>
               </div>
             </div>
             {progress.length > 0 ? (
@@ -219,79 +219,79 @@ export default function ParentView() {
                 {progress.map((item, index) => (
                   <li key={`progress-${index}`} className="flex items-start gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3.5">
                     <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
-                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{item}</span>
+                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 px-4 py-4 text-sm text-slate-400">暂无关键进展记录</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-400 dark:text-slate-500">暂无关键进展记录</p>
             )}
           </section>
         )}
 
         {(focusAreas.length > 0 || hasContent) && (
-          <section className="rounded-3xl bg-white p-5 shadow-soft ring-1 ring-slate-100 sm:p-7">
+          <section className="rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-soft ring-1 ring-slate-100 dark:ring-slate-800 sm:p-7">
             <div className="flex items-center gap-3">
-              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+              <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-amber-50 dark:bg-amber-900/30 text-amber-600">
                 <Target className="h-5 w-5" />
               </span>
               <div>
                 <h2 className="text-lg font-semibold">重点关注</h2>
-                <p className="mt-0.5 text-xs text-slate-400">接下来一起留意的方向</p>
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">接下来一起留意的方向</p>
               </div>
             </div>
             {focusAreas.length > 0 ? (
               <ul className="mt-5 space-y-3">
                 {focusAreas.map((item, index) => (
-                  <li key={`focus-${index}`} className="flex items-start gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0">
+                  <li key={`focus-${index}`} className="flex items-start gap-3 border-b border-slate-100 dark:border-slate-700 pb-3 last:border-0 last:pb-0">
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{item}</span>
+                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 px-4 py-4 text-sm text-slate-400">暂无重点关注事项</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-400 dark:text-slate-500">暂无重点关注事项</p>
             )}
           </section>
         )}
 
         {actionForParent && (
-          <section className="overflow-hidden rounded-3xl bg-white shadow-soft ring-1 ring-slate-100">
-            <div className="flex items-center gap-3 border-b border-brand-50 bg-brand-50/60 px-5 py-4 sm:px-7">
+          <section className="overflow-hidden rounded-3xl bg-white dark:bg-slate-900 shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
+            <div className="flex items-center gap-3 border-b border-brand-50 bg-brand-50/60 dark:bg-brand-900/30 px-5 py-4 sm:px-7">
               <Lightbulb className="h-5 w-5 text-brand-600" />
               <h2 className="text-lg font-semibold">下周关注与家庭行动</h2>
             </div>
-            <p className="whitespace-pre-wrap px-5 py-6 text-sm leading-7 text-slate-700 sm:px-7">{actionForParent}</p>
+            <p className="whitespace-pre-wrap px-5 py-6 text-sm leading-7 text-slate-700 dark:text-slate-200 sm:px-7">{actionForParent}</p>
           </section>
         )}
 
         {teacherNote && (
-          <section className="rounded-3xl bg-gradient-to-br from-violet-50 to-white p-5 shadow-soft ring-1 ring-violet-100 sm:p-7">
-            <div className="flex items-center gap-2 text-violet-700">
+          <section className="rounded-3xl bg-gradient-to-br from-violet-50 dark:from-violet-950/30 to-white p-5 shadow-soft ring-1 ring-violet-100 dark:ring-violet-900/40 sm:p-7">
+            <div className="flex items-center gap-2 text-violet-700 dark:text-violet-300">
               <Sparkles className="h-5 w-5" />
               <h2 className="font-semibold">老师寄语</h2>
             </div>
-            <blockquote className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700">{teacherNote}</blockquote>
+            <blockquote className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-200">{teacherNote}</blockquote>
           </section>
         )}
 
-        <section className="rounded-3xl bg-white p-5 shadow-soft ring-1 ring-slate-100 sm:p-7">
+        <section className="rounded-3xl bg-white dark:bg-slate-900 p-5 shadow-soft ring-1 ring-slate-100 dark:ring-slate-800 sm:p-7">
           <div className="flex items-center gap-3">
-            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 dark:bg-sky-900/30 text-sky-600">
               <MessageSquareText className="h-5 w-5" />
             </span>
             <div>
               <h2 className="text-lg font-semibold">给老师留言</h2>
-              <p className="mt-0.5 text-xs text-slate-400">您的想法会帮助老师更好地陪伴孩子</p>
+              <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">您的想法会帮助老师更好地陪伴孩子</p>
             </div>
           </div>
 
           {view.parentFeedback ? (
-            <div className="mt-5 rounded-2xl bg-emerald-50 p-4 ring-1 ring-emerald-100" role="status">
-              <p className="flex items-center gap-2 text-sm font-medium text-emerald-700">
+            <div className="mt-5 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 p-4 ring-1 ring-emerald-100 dark:ring-emerald-900/50" role="status">
+              <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                 <Check className="h-4 w-4" /> 反馈已提交，老师可以在工作台查看
               </p>
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700">{view.parentFeedback}</p>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{view.parentFeedback}</p>
             </div>
           ) : (
             <form className="mt-5" onSubmit={(event) => void submitFeedback(event)}>
@@ -303,10 +303,10 @@ export default function ParentView() {
                 maxLength={1000}
                 rows={4}
                 placeholder="例如：孩子最近在家练习时……"
-                className="w-full resize-y rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-brand-400 focus:bg-white focus:ring-2 focus:ring-brand-100"
+                className="w-full resize-y rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-sm leading-6 text-slate-700 dark:text-slate-200 outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-800/50"
               />
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-400">{feedbackLength}/1000</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">{feedbackLength}/1000</span>
                 <button
                   type="submit"
                   disabled={feedbackInvalid || feedbackSending}
@@ -317,7 +317,7 @@ export default function ParentView() {
                 </button>
               </div>
               {feedbackError && (
-                <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 px-3 py-2.5 text-xs leading-5 text-red-600" role="alert">
+                <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 dark:bg-red-900/30 px-3 py-2.5 text-xs leading-5 text-red-600" role="alert">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {feedbackError}
                 </p>
               )}
@@ -325,7 +325,7 @@ export default function ParentView() {
           )}
         </section>
 
-        <p className="pt-2 text-center text-xs leading-5 text-slate-400">
+        <p className="pt-2 text-center text-xs leading-5 text-slate-400 dark:text-slate-500">
           此页面由老师生成，仅用于本次学习沟通，请勿转发给无关人员。
         </p>
       </div>

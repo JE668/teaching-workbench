@@ -372,11 +372,11 @@ export const MULTIMODAL_OBSERVATION_TYPE_LABELS: Record<MultimodalObservationTyp
 
 export const MULTIMODAL_OBSERVATION_TYPE_COLORS: Record<MultimodalObservationType, string> = {
   question_type: 'bg-blue-100 text-blue-700',
-  mistake: 'bg-red-100 text-red-700',
-  teacher_mark: 'bg-purple-100 text-purple-700',
-  handwriting: 'bg-green-100 text-green-700',
-  key_info: 'bg-amber-100 text-amber-700',
-  other: 'bg-slate-100 text-slate-700',
+  mistake: 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-300',
+  teacher_mark: 'bg-purple-100 text-purple-700 dark:text-purple-300',
+  handwriting: 'bg-green-100 text-green-700 dark:text-green-300',
+  key_info: 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300',
+  other: 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200',
 };
 
 // ============ 双向引用 + 变更通知 ============

@@ -53,21 +53,21 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
     : 0;
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" aria-labelledby="dimension-chart-title">
+    <section className="rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-5 shadow-sm" aria-labelledby="dimension-chart-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="dimension-chart-title" className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+          <h3 id="dimension-chart-title" className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
             <BarChart3 className="h-4 w-4 text-brand-600" aria-hidden="true" />
             {title}
           </h3>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
             {isHourView
               ? `按 ${rows.length} 位教师的学生网格五档分组汇总，新增续费学生不重复计入`
               : `按 ${rows.length} 位教师明细汇总，不重复计入科组小计与学习中心总计`}
           </p>
         </div>
-        <div className="flex items-center gap-4 text-xs text-slate-500" aria-label="图例">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300" />在读人数</span>
+        <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400" aria-label="图例">
+          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />在读人数</span>
           <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-500" />预存人数</span>
         </div>
       </div>
@@ -80,31 +80,31 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
               role="img"
               aria-label={item.label + '：在读 ' + formatCount(item.enrolled) + ' 人，预存 ' + formatCount(item.prepaid) + ' 人'}
             >
-              <div className="text-sm font-medium text-slate-700">{item.label}</div>
+              <div className="text-sm font-medium text-slate-700 dark:text-slate-200">{item.label}</div>
               <div className="space-y-2">
                 <div className="flex items-center gap-3">
-                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100">
-                    <div className="h-full rounded-full bg-slate-300" style={{ width: ((item.enrolled ?? 0) / maxEnrolled * 100) + '%' }} />
+                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / maxEnrolled * 100) + '%' }} />
                   </div>
-                  <span className="w-16 text-right text-xs tabular-nums text-slate-600">{formatCount(item.enrolled)} 人</span>
+                  <span className="w-16 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{formatCount(item.enrolled)} 人</span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-violet-50">
+                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-violet-50 dark:bg-violet-900/40">
                     <div className="h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / maxEnrolled * 100) + '%' }} />
                   </div>
-                  <span className="w-16 text-right text-xs font-medium tabular-nums text-violet-700">{formatCount(item.prepaid)} 人</span>
+                  <span className="w-16 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">{formatCount(item.prepaid)} 人</span>
                 </div>
               </div>
             </div>
           ))}
         </div>
       ) : (
-        <p className="mt-5 rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+        <p className="mt-5 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
           {isHourView ? '当前报表缺少可识别的课时学生网格，空值未按 0 人统计' : '当前报表未提供该维度的拆分数据'}
         </p>
       )}
       {isHourView && hasData && missingHourTeachers > 0 && (
-        <p role="note" className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+        <p role="note" className="mt-4 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
           另有 {missingHourTeachers} 位教师缺少可识别的课时学生网格，未按 0 人计入。
         </p>
       )}

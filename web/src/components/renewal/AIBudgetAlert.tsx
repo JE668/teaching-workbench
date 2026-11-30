@@ -53,7 +53,7 @@ export default function AIBudgetAlert() {
       return {
         icon: AlertTriangle,
         color: 'text-red-600',
-        bg: 'bg-red-50 border-red-200',
+        bg: 'bg-red-50 dark:bg-red-900/30 border-red-200 dark:border-red-900/50',
         title: '预算告警',
         message: '本月 AI 成本已达预算上限，建议暂停使用或调高预算。',
         actionLabel: '调整预算',
@@ -63,7 +63,7 @@ export default function AIBudgetAlert() {
       return {
         icon: Bell,
         color: 'text-amber-600',
-        bg: 'bg-amber-50 border-amber-200',
+        bg: 'bg-amber-50 dark:bg-amber-900/30 border-amber-200 dark:border-amber-900/50',
         title: '预算预警',
         message: `本月 AI 成本已使用 ${Math.round(monthlyUsagePercent * 100)}% 预算，请注意控制。`,
         actionLabel: '查看详情',
@@ -85,18 +85,18 @@ export default function AIBudgetAlert() {
             <Icon className={cn('h-5 w-5', color)} />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-            <p className="mt-1 text-sm text-slate-600">{message}</p>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+            <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{message}</p>
 
             {/* 进度条 */}
-            <p className="text-[11px] text-slate-400">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
             <div className="mt-3 space-y-3">
               <div>
-                <div className="flex justify-between text-xs text-slate-500 mb-1">
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                   <span>本月预算</span>
                   <span>¥{currentMonthSpent.toFixed(2)} / ¥{monthlyBudget.toFixed(2)} ({Math.round(monthlyUsagePercent * 100)}%)</span>
                 </div>
-                <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
                     className="h-full transition-all duration-300"
                     style={{
@@ -107,11 +107,11 @@ export default function AIBudgetAlert() {
                 </div>
               </div>
               <div>
-                <div className="flex justify-between text-xs text-slate-500 mb-1">
+                <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                   <span>今日预算</span>
                   <span>¥{currentDaySpent.toFixed(2)} / ¥{dailyBudget.toFixed(2)} ({Math.round(dailyUsagePercent * 100)}%)</span>
                 </div>
-                <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+                <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
                     className="h-full transition-all duration-300"
                     style={{
@@ -148,7 +148,7 @@ export default function AIBudgetAlert() {
                   // 这里简单刷新触发重新计算
                   window.location.reload();
                 }}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="暂时隐藏"
               />
             </div>

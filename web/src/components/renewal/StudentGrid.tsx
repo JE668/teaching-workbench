@@ -16,7 +16,7 @@ function textColorForHex(hex: string): string {
   const g = parseInt(h.slice(2, 4), 16) / 255;
   const b = parseInt(h.slice(4, 6), 16) / 255;
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.5 ? 'text-slate-900' : 'text-white';
+  return luminance > 0.5 ? 'text-slate-900 dark:text-white' : 'text-white';
 }
 
 /**
@@ -27,7 +27,7 @@ function textColorForHex(hex: string): string {
  */
 export default function StudentGrid({ students }: { students: StudentCell[] }) {
   if (!students || students.length === 0) {
-    return <span className="text-xs text-slate-400">—</span>;
+    return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
   }
 
   return (

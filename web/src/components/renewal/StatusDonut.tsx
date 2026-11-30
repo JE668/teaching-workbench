@@ -32,12 +32,12 @@ export default function StatusDonut({
     return (
       <div className={cn('flex items-center justify-center py-8', className)}>
         <div className="text-center">
-          <div className={`w-${cfg.width / 4} h-${cfg.height / 4} mx-auto mb-2 rounded-full bg-slate-100 flex items-center justify-center`}>
-            <svg className="w-6 h-6 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <div className={`w-${cfg.width / 4} h-${cfg.height / 4} mx-auto mb-2 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center`}>
+            <svg className="w-6 h-6 text-slate-300 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
           </div>
-          <p className="text-sm text-slate-400">暂无学生状态数据</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">暂无学生状态数据</p>
         </div>
       </div>
     );
@@ -109,8 +109,8 @@ export default function StatusDonut({
           className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none"
           style={{ fontSize: size === 'sm' ? '0.65rem' : size === 'md' ? '0.85rem' : '1.1rem' }}
         >
-          <span className="font-bold tabular-nums text-slate-800">{total}</span>
-          <span className="text-slate-400 uppercase tracking-wider" style={{ fontSize: '0.55em' }}>总人数</span>
+          <span className="font-bold tabular-nums text-slate-800 dark:text-slate-100">{total}</span>
+          <span className="text-slate-400 dark:text-slate-500 uppercase tracking-wider" style={{ fontSize: '0.55em' }}>总人数</span>
         </div>
       </div>
 
@@ -125,8 +125,8 @@ export default function StatusDonut({
                 key={seg.status}
                 className={cn(
                   'flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 transition-colors',
-                  interactive && 'cursor-pointer hover:bg-slate-50',
-                  isHovered && 'bg-brand-50/50',
+                  interactive && 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50',
+                  isHovered && 'bg-brand-50/50 dark:bg-brand-900/25',
                 )}
                 onMouseEnter={() => { if (interactive) setHoveredStatus(seg.status); }}
                 onMouseLeave={() => { if (interactive) setHoveredStatus(null); }}
@@ -137,11 +137,11 @@ export default function StatusDonut({
                     className={cn('shrink-0 h-3 w-3 rounded-sm flex-shrink-0', isHovered && 'ring-2 ring-offset-1', 'ring-' + ringColor)}
                     style={{ backgroundColor: meta.hex }}
                   />
-                  <span className={cn('truncate font-medium text-slate-700', isHovered && 'text-brand-600')}>{meta.label}</span>
+                  <span className={cn('truncate font-medium text-slate-700 dark:text-slate-200', isHovered && 'text-brand-600')}>{meta.label}</span>
                 </span>
-                <span className="shrink-0 flex items-center gap-1.5 text-slate-600">
+                <span className="shrink-0 flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                   <span className="font-semibold tabular-nums">{seg.value}</span>
-                  <span className="text-slate-400">{seg.pct.toFixed(1)}%</span>
+                  <span className="text-slate-400 dark:text-slate-500">{seg.pct.toFixed(1)}%</span>
                 </span>
               </li>
             );

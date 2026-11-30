@@ -46,7 +46,7 @@ export function Avatar({
   return (
     <div
       className={cn(
-        'inline-flex shrink-0 items-center justify-center overflow-hidden bg-neutral-100',
+        'inline-flex shrink-0 items-center justify-center overflow-hidden bg-neutral-100 dark:bg-slate-800',
         shapeClasses[shape],
         sizeClasses[size],
         className
@@ -98,7 +98,7 @@ export function AvatarGroup({
             'flex items-center justify-center border-2 border-white',
             shapeClasses.circle,
             sizeClasses[size as 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'],
-            'bg-white font-medium text-neutral-600'
+            'bg-white dark:bg-slate-900 font-medium text-neutral-600'
           )}
         >
           +{remainingCount}

@@ -51,11 +51,12 @@ coverage/
 # Python 缓存
 __pycache__/
 
-# 调试占位测试文件（沙箱禁止删除，重写为占位；本地可直接删）
-web/src/pages/__*-dbg*.test.tsx
-web/src/store/__debug*.test.ts
-web/src/pages/__*debug*.test.tsx
-web/src/pages/__stu-dbg*.test.tsx
-web/src/components/ui/__toast-debug.test.tsx
-# 旧构建产物备份
-web/dist-old-*/
+# 本地微服务（npm run dev:services）：venv 与运行日志
+server/microservices/.venv/
+.service-logs/
+
+# UI 截图取证（本地复核用，不进库）
+web/ui-shots/
+web/ui-shots-before/
+web/ui-shots*.cjs
+web/ui-probe*.cjs

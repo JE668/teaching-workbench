@@ -9,28 +9,60 @@ interface DropdownMenuProps {
   trigger?: React.ReactNode;
 }
 
+const DROP_GAP = 6;
+
 const DropdownMenu = ({ children, trigger }: DropdownMenuProps) => {
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
+  const [pos, setPos] = React.useState<{ top: number; right: number } | null>(null);
+
+  // 以触发器为锚点定位弹层（fixed + top/right 内联样式），滚动/缩放时跟随
+  const positionMenu = React.useCallback(() => {
+    const triggerEl = ref.current;
+    if (!triggerEl) return;
+    const r = triggerEl.getBoundingClientRect();
+    setPos({
+      top: r.bottom + DROP_GAP,
+      right: Math.max(8, window.innerWidth - r.right),
+    });
+  }, []);
+
+  const toggle = React.useCallback(() => {
+    setOpen(prev => {
+      const next = !prev;
+      if (next) positionMenu();
+      return next;
+    });
+  }, [positionMenu]);
 
   React.useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (ref.current && !ref.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
+    if (!open) return;
+    const onClickOutside = (event: MouseEvent) => {
+      if (ref.current && !ref.current.contains(event.target as Node)) setOpen(false);
     };
-
-    if (open) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [open]);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onClickOutside);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', positionMenu, true);
+    window.addEventListener('resize', positionMenu);
+    return () => {
+      document.removeEventListener('mousedown', onClickOutside);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', positionMenu, true);
+      window.removeEventListener('resize', positionMenu);
+    };
+  }, [open, positionMenu]);
 
   return (
     <div className="relative inline-block" ref={ref}>
-      <div onClick={() => setOpen(!open)}>{trigger}</div>
-      {open && ReactDOM.createPortal(
-        <div className="fixed z-50 mt-1.5 min-w-[160px] rounded-xl border border-neutral-200 bg-white py-1 shadow-lg animate-scale-in">
+      <div onClick={toggle}>{trigger}</div>
+      {open && pos && ReactDOM.createPortal(
+        <div
+          className="fixed z-50 min-w-[160px] rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 py-1 shadow-lg animate-scale-in"
+          style={{ top: pos.top, right: pos.right }}
+        >
           {children}
         </div>,
         document.body
@@ -51,27 +83,27 @@ const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemPro
     <button
       ref={ref}
       className={cn(
-        'flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 transition-colors',
-        'hover:bg-neutral-100 focus:bg-neutral-100 focus:outline-none',
+        'flex w-full items-center gap-2 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 transition-colors',
+        'hover:bg-neutral-100 dark:hover:bg-slate-800 focus:bg-neutral-100 dark:focus:bg-slate-800 focus:outline-none',
         'rounded-lg',
-        destructive && 'text-red-600 hover:bg-red-50',
+        destructive && 'text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30',
         inset && 'pl-8'
       )}
       {...props}
     >
       {icon && <span className="flex h-4 w-4 shrink-0">{icon}</span>}
       <span className="flex-1 text-left">{children}</span>
-      {shortcut && <span className="ml-auto text-xs text-slate-400">{shortcut}</span>}
+      {shortcut && <span className="ml-auto text-xs text-slate-400 dark:text-slate-500">{shortcut}</span>}
     </button>
   )
 );
 DropdownMenuItem.displayName = 'DropdownMenuItem';
 
-interface DropdownMenuSeparatorProps extends React.HTMLAttributes<HTMLDivElement> {}
+interface DropdownMenuSeparatorProps extends React.HTMLAttributes<HTMLHRElement> {}
 
 const DropdownMenuSeparator = React.forwardRef<HTMLHRElement, DropdownMenuSeparatorProps>(
   ({ className, ...props }, ref) => (
-    <hr ref={ref} className={cn('h-px bg-neutral-200 my-1', className)} {...props} />
+    <hr ref={ref} className={cn('h-px bg-neutral-200 dark:bg-slate-700 my-1', className)} {...props} />
   )
 );
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
@@ -84,7 +116,7 @@ const DropdownMenuLabel = React.forwardRef<HTMLDivElement, DropdownMenuLabelProp
   ({ className, inset, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('px-3 py-1 text-xs font-semibold text-slate-500 uppercase tracking-wider', inset && 'pl-8', className)}
+      className={cn('px-3 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider', inset && 'pl-8', className)}
       {...props}
     />
   )

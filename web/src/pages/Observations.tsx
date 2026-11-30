@@ -114,8 +114,8 @@ export default function Observations() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">听评课</h1>
-          <p className="mt-1 text-sm text-slate-400">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">听评课</h1>
+          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
             旁听 1对1 课堂 · 记录实录 · AI 生成评课报告 · 复制进「听评课表」
           </p>
         </div>
@@ -179,24 +179,24 @@ export default function Observations() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-100 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">被听课老师</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">课题</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">课型</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">听课时间</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">等级</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">状态</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400">操作</th>
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">被听课老师</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">课题</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">课型</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">听课时间</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">等级</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">状态</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
                 {items.map((o) => (
-                  <tr key={o.id} className="group transition-colors hover:bg-slate-50/70">
+                  <tr key={o.id} className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
                     <td className="px-6 py-4">
-                      <p className="text-sm font-semibold text-slate-700">{o.teacherName}</p>
+                      <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{o.teacherName}</p>
                     </td>
                     <td className="px-6 py-4">
-                      <Link to={'/observations/' + o.id} className="text-sm font-medium text-slate-700 hover:text-brand-600">
+                      <Link to={'/observations/' + o.id} className="text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-brand-600">
                         {o.topic}
                       </Link>
                       {o.report ? (
@@ -208,12 +208,12 @@ export default function Observations() {
                     <td className="px-6 py-4">
                       <Badge tone="violet">{lessonTypeLabel(o.lessonType)}</Badge>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-500">{o.observedAt ? formatDate(o.observedAt) : '—'}</td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">{o.observedAt ? formatDate(o.observedAt) : '—'}</td>
                     <td className="px-6 py-4">
                       {o.overallGrade ? (
                         <Badge tone="brand">{overallGradeLabel(o.overallGrade)}</Badge>
                       ) : (
-                        <span className="text-sm text-slate-300">—</span>
+                        <span className="text-sm text-slate-300 dark:text-slate-500">—</span>
                       )}
                     </td>
                     <td className="px-6 py-4">
@@ -226,14 +226,14 @@ export default function Observations() {
                         <Link
                           to={'/observations/' + o.id}
                           title="查看 / 编辑"
-                          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-600"
                         >
                           <ClipboardCheck className="h-4 w-4" />
                         </Link>
                         <button
                           onClick={() => setDeleteTarget(o)}
                           title="删除"
-                          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -247,7 +247,7 @@ export default function Observations() {
                       <Button size="sm" variant="outline" loading={loadingMore} onClick={() => load(lessonTypeFilter || undefined, page + 1, true)}>
                         加载更多
                       </Button>
-                      <p className="mt-2 text-xs text-slate-400">
+                      <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
                         已显示 {items.length} / {total} 条
                       </p>
                     </td>

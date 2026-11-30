@@ -33,14 +33,23 @@ function statValue(label: string): string {
   return all[idx + 1]?.textContent || '';
 }
 
-/** 按路径分发不同的 mock 返回 */
+/** 按路径分发不同的 mock 返回。summary 默认按服务端语义从 students 数组派生（count + 学科去重 + 最近 6），可用第 4 参覆盖 */
 function mockApi(
   students: unknown[],
   stats: Record<string, unknown>,
-  pending: unknown[] = []
+  pending: unknown[] = [],
+  summaryOverride?: { total: number; subjects: number; recent: unknown[] }
 ) {
   get.mockImplementation((path: string) => {
-    if (path === '/students') return Promise.resolve({ students });
+    if (path === '/students/summary') {
+      const list = students as { subject?: string }[];
+      const summary = summaryOverride ?? {
+        total: list.length,
+        subjects: new Set(list.map((s) => s.subject)).size,
+        recent: list.slice(0, 6),
+      };
+      return Promise.resolve(summary);
+    }
     if (path === '/followups/stats') return Promise.resolve(stats);
     if (path.startsWith('/students/needs-followup')) return Promise.resolve({ students: pending });
     return Promise.reject(new Error('unexpected path: ' + path));
@@ -88,6 +97,24 @@ describe('工作台 · 统计', () => {
     expect(await screen.findByText('覆盖学科')).toBeInTheDocument();
     // 数学 + 英语，去重后为 2
     expect(statValue('覆盖学科')).toBe('2科');
+  });
+
+  it('学生总数/覆盖学科来自 /students/summary 聚合接口（不再拉全量列表）', async () => {
+    mockApi(
+      [makeStudent({ id: 1, subject: '数学' })],
+      { totalFollowUps: 0, totalImages: 0, subjects: 0, recent: [] },
+      [],
+      // 故意与列表不一致：验证组件用的是聚合返回值，而不是本地数组
+      { total: 99, subjects: 7, recent: [] }
+    );
+
+    renderWithProviders(<Dashboard />);
+
+    expect(await screen.findByText('学生总数')).toBeInTheDocument();
+    expect(statValue('学生总数')).toBe('99人');
+    expect(statValue('覆盖学科')).toBe('7科');
+    expect(get.mock.calls.some((c) => c[0] === '/students/summary')).toBe(true);
+    expect(get.mock.calls.some((c) => c[0] === '/students')).toBe(false);
   });
 });
 

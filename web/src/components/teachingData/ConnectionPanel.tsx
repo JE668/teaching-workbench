@@ -96,7 +96,7 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
     setBusy('send');
     setLocalError('');
     try {
-      const response = await api.post<{ message?: string }>('/teaching-data/two-step/send', {
+      const response = await api.post<{ message?: string }>('/teaching-data/2step/send', {
         twoStepId,
         method,
       });
@@ -117,7 +117,7 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
     setBusy('verify');
     setLocalError('');
     try {
-      const response = await api.post<LoginResponse>('/teaching-data/two-step/verify', {
+      const response = await api.post<LoginResponse>('/teaching-data/2step/verify', {
         twoStepId,
         code: code.trim(),
       });
@@ -137,14 +137,14 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
         title="连接晓教育平台"
         description="账号密码、手动 Token 和二次验证任选适用方式；连接仅保留在当前页面内存中"
         action={connected ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" /> 已连接
           </span>
         ) : undefined}
       />
       <CardBody>
         {connected ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-emerald-900">现在可以设置筛选条件并提取数据。刷新页面后需重新连接。</p>
             <Button type="button" variant="outline" size="sm" icon={<LogOut className="h-4 w-4" />} onClick={onDisconnect}>
               断开连接
@@ -152,14 +152,14 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
           </div>
         ) : (
           <div className="space-y-5">
-            <div className="flex w-fit rounded-xl bg-slate-100 p-1" aria-label="连接方式">
+            <div className="flex w-fit rounded-xl bg-slate-100 dark:bg-slate-800 p-1" aria-label="连接方式">
               {(['account', 'manual'] as const).map((item) => (
                 <button
                   key={item}
                   type="button"
                   aria-pressed={mode === item}
                   onClick={() => { setMode(item); setLocalError(''); setTwoStepId(''); setMessage(''); }}
-                  className={'rounded-lg px-4 py-2 text-sm font-medium transition ' + (mode === item ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-500 hover:text-slate-800')}
+                  className={'rounded-lg px-4 py-2 text-sm font-medium transition ' + (mode === item ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100')}
                 >
                   {item === 'account' ? '账号登录' : '手动 Token'}
                 </button>
@@ -181,11 +181,11 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
             </form>
 
             {twoStepId && mode === 'account' && (
-              <form onSubmit={verifyCode} className="space-y-4 rounded-xl border border-brand-100 bg-brand-50/50 p-4">
+              <form onSubmit={verifyCode} className="space-y-4 rounded-xl border border-brand-100 dark:border-brand-900 bg-brand-50/50 dark:bg-brand-900/25 p-4">
                 <div className="flex items-center gap-2 text-sm font-semibold text-brand-900">
                   <MessageSquareText className="h-4 w-4" /> 二次验证
                 </div>
-                {message && <p className="text-sm text-brand-800">{message}</p>}
+                {message && <p className="text-sm text-brand-800 dark:text-brand-300">{message}</p>}
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px_auto] md:items-end">
                   <Input label="验证码" value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="请输入收到的验证码" />
                   <Select label="接收方式" value={method} onChange={(event) => setMethod(event.target.value as TwoStepMethod)} options={methods.map((item) => ({ value: item, label: item === 'sms' ? '短信' : '企业微信' }))} />
@@ -195,8 +195,8 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
               </form>
             )}
 
-            {localError && <p role="alert" className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-700">{localError}</p>}
-            <p className="text-xs leading-5 text-slate-500">密码、Token、验证码不会写入浏览器存储；提取结果按当前工作台账号隔离。</p>
+            {localError && <p role="alert" className="rounded-xl border border-red-100 dark:border-red-900/60 bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-700 dark:text-red-300">{localError}</p>}
+            <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">密码、Token、验证码不会写入浏览器存储；提取结果按当前工作台账号隔离。</p>
           </div>
         )}
       </CardBody>

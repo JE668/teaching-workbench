@@ -20,7 +20,7 @@ const GRADE_CHIPS: { key: keyof TeacherStat['grades']; label: string; dot: strin
   { key: 'good', label: '良', dot: 'bg-sky-500' },
   { key: 'pass', label: '合格', dot: 'bg-amber-500' },
   { key: 'needs_work', label: '待提高', dot: 'bg-rose-500' },
-  { key: 'ungraded', label: '未评', dot: 'bg-slate-300' },
+  { key: 'ungraded', label: '未评', dot: 'bg-slate-300 dark:bg-slate-600' },
 ];
 
 export default function ObservationStats() {
@@ -93,12 +93,12 @@ export default function ObservationStats() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100">
+        <Link to="/observations" className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">老师统计</h1>
-          <p className="mt-0.5 text-sm text-slate-400">按被听课老师看听课次数与评价等级分布</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师统计</h1>
+          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">按被听课老师看听课次数与评价等级分布</p>
         </div>
       </div>
 
@@ -118,32 +118,32 @@ export default function ObservationStats() {
               <Users className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-slate-800">{rows.length}</p>
-              <p className="text-xs text-slate-400">被听课老师</p>
+              <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{rows.length}</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">被听课老师</p>
             </div>
           </div>
         </Card>
         <Card>
           <div className="flex items-center gap-3 p-5">
-            <div className="rounded-xl bg-emerald-50 p-3 text-emerald-600">
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-900/30 p-3 text-emerald-600">
               <BarChart3 className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-slate-800">{totalObs}</p>
-              <p className="text-xs text-slate-400">听评课次数</p>
+              <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{totalObs}</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">听评课次数</p>
             </div>
           </div>
         </Card>
         <Card>
           <div className="flex items-center gap-3 p-5">
-            <div className="rounded-xl bg-amber-50 p-3 text-amber-600">
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3 text-amber-600">
               <CalendarDays className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-slate-800">
+              <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
                 {latest ? formatDate(latest) : '—'}
               </p>
-              <p className="text-xs text-slate-400">最近一次听课</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">最近一次听课</p>
             </div>
           </div>
         </Card>
@@ -180,10 +180,10 @@ export default function ObservationStats() {
             <div>
               <div className="mb-2 flex items-end justify-between">
                 <p className="flex items-baseline gap-1.5">
-                  <span className="text-3xl font-bold tracking-tight text-slate-800">
+                  <span className="text-3xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
                     {Math.round(cov.coverage * 100)}%
                   </span>
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
                     近 {covDays} 天内 {cov.observedCount}/{cov.totalTeachers} 位老师被听过
                   </span>
                 </p>
@@ -192,7 +192,7 @@ export default function ObservationStats() {
                 ) : null}
               </div>
               <div
-                className="h-2 overflow-hidden rounded-full bg-slate-100"
+                className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
                 role="progressbar"
                 aria-valuenow={Math.round(cov.coverage * 100)}
                 aria-valuemin={0}
@@ -207,13 +207,13 @@ export default function ObservationStats() {
             </div>
 
             {cov.unobserved.length === 0 ? (
-              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-700">
+              <p className="flex items-center gap-2 rounded-xl bg-emerald-50 dark:bg-emerald-900/30 p-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                 <PartyPopper className="h-4 w-4 shrink-0" />
                 所有老师最近 {covDays} 天都被听过课了
               </p>
             ) : (
               <div data-testid="coverage-unobserved">
-                <p className="mb-2 text-sm font-medium text-slate-700">
+                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                   这些老师近 {covDays} 天还没被听过
                 </p>
                 <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
@@ -221,11 +221,11 @@ export default function ObservationStats() {
                     <div
                       key={t.teacherId}
                       data-testid={'coverage-teacher-' + t.teacherId}
-                      className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 px-3.5 py-2.5 ring-1 ring-slate-100"
+                      className="flex items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3.5 py-2.5 ring-1 ring-slate-100 dark:ring-slate-800"
                     >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-semibold text-slate-700">{t.teacherName}</p>
-                        <p className="truncate text-xs text-slate-400">
+                        <p className="truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{t.teacherName}</p>
+                        <p className="truncate text-xs text-slate-400 dark:text-slate-500">
                           {t.subject
                             ? t.subject + ' · '
                             : ''
@@ -239,13 +239,13 @@ export default function ObservationStats() {
                             'shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ' +
                             (t.daysSince >= covDays * 2
                               ? 'bg-rose-50 text-rose-600'
-                              : 'bg-amber-50 text-amber-600')
+                              : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600')
                           }
                         >
                           {t.daysSince} 天
                         </span>
                       ) : (
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-500">
+                        <span className="shrink-0 rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                           从未
                         </span>
                       )}
@@ -278,20 +278,20 @@ export default function ObservationStats() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-100 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">老师</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">科目</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400">听课次数</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">等级分布</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400">最近听课</th>
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">老师</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">科目</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">听课次数</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">等级分布</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">最近听课</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
                 {rows.map((r) => (
-                  <tr key={r.teacherId} className="hover:bg-slate-50/70">
-                    <td className="px-6 py-4 text-sm font-semibold text-slate-700">{r.teacherName}</td>
-                    <td className="px-6 py-4 text-sm text-slate-500">{r.subject || '—'}</td>
-                    <td className="px-6 py-4 text-right text-sm font-semibold text-slate-700">{r.obsCount}</td>
+                  <tr key={r.teacherId} className="hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
+                    <td className="px-6 py-4 text-sm font-semibold text-slate-700 dark:text-slate-200">{r.teacherName}</td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">{r.subject || '—'}</td>
+                    <td className="px-6 py-4 text-right text-sm font-semibold text-slate-700 dark:text-slate-200">{r.obsCount}</td>
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap gap-2">
                         {GRADE_CHIPS.map((c) => {
@@ -301,7 +301,7 @@ export default function ObservationStats() {
                               key={c.key}
                               className={
                                 'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ring-1 ' +
-                                (n > 0 ? 'bg-white text-slate-600 ring-slate-200' : 'bg-slate-50 text-slate-300 ring-slate-100')
+                                (n > 0 ? 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700' : 'bg-slate-50 dark:bg-slate-900/50 text-slate-300 dark:text-slate-500 ring-slate-100 dark:ring-slate-800')
                               }
                             >
                               <span className={'h-1.5 w-1.5 rounded-full ' + c.dot} />
@@ -311,7 +311,7 @@ export default function ObservationStats() {
                         })}
                       </div>
                     </td>
-                    <td className="px-6 py-4 text-right text-sm text-slate-500">
+                    <td className="px-6 py-4 text-right text-sm text-slate-500 dark:text-slate-400">
                       {r.lastObservedAt ? relativeTime(r.lastObservedAt) : '—'}
                     </td>
                   </tr>

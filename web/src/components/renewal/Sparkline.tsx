@@ -99,7 +99,7 @@ export default function Sparkline({ data, tone = 'brand', width = 120, height = 
         )}
       </svg>
       <div className="flex flex-col items-end text-right min-w-0">
-        <span className="text-xs font-semibold tabular-nums text-slate-700">{data[data.length - 1]}</span>
+        <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">{data[data.length - 1]}</span>
         <span className={`text-[10px] font-medium ${change >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
           {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(1)}%
         </span>

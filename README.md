@@ -164,6 +164,27 @@ cd web && npm install && npm run dev
 
 访问 http://localhost:5173 ，默认账号 admin / 123456
 
+### 本地微服务（志愿填报 / 教学数据）
+
+「志愿填报模拟」和「教学数据提取」两个页面由两个独立的 Flask 微服务支撑：
+
+| 微服务 | 端口 | 说明 |
+|--------|------|------|
+| `server/microservices/volunteer-info` | 5932 | 志愿填报（分数线/计划/指标/模拟匹配），数据为静态 JSON（2023-2026 中山） |
+| `server/microservices/teaching-data-tool` | 5931 | 教学平台数据抓取（需 pandas 等依赖） |
+
+主后端（3111）只是它们的代理。本地不启动微服务时，对应页面会明确提示
+「上游服务未运行（…）本地开发请先运行 npm run dev:services」，而不是静默空表：
+
+```bash
+npm run dev:services          # 首次自动建 venv + 装依赖（约 1-3 分钟），之后秒起
+npm run dev:services:status   # 查看 5931/5932 状态
+npm run dev:services:stop     # 停止
+```
+
+> Docker 部署（`docker-compose`）里两个微服务是独立容器，不需要本脚本。
+> E2E 则由 Playwright `webServer` 自动拉起（见下节），同样无需手动启动。
+
 ## NAS Docker 部署
 
 ### 前置条件
@@ -332,9 +353,9 @@ Internet → 域名 → Lucky (反代+SSL)
 
 | 层级 | 技术 | 用例数 | 命令 |
 |------|------|--------|------|
-| 后端 | Node 内置 test runner + 原生 fetch（零额外依赖） | 784 | `cd server && npm test` |
-| 前端 | Vitest + Testing Library + jsdom | 447 | `cd web && npm test` |
-| 端到端 | Playwright（复用系统 Chrome，串行执行） | 67 | `cd web && npm run e2e:full` |
+| 后端 | Node 内置 test runner + 原生 fetch（零额外依赖） | 992 | `cd server && npm test` |
+| 前端 | Vitest + Testing Library + jsdom | 556 | `cd web && npm test` |
+| 端到端 | Playwright（复用系统 Chrome，串行执行） | 88 | `cd web && npm run e2e:full` |
 
 > CI 顺序：后端测试 + 前端测试 → E2E → 构建镜像。
 > **任一环节失败都不会发布镜像。**
@@ -349,7 +370,7 @@ cd web && npm run test:e2e:local   # 即 e2e:full 的别名
 ```
 
 前置条件只有两个：系统装了 Chrome（用例走 `channel: 'chrome'`，不下载 Playwright 浏览器），
-且 3111 / 3999 / 4173 三个端口没被占用（`e2e:full` 会先自动杀掉残留进程）。
+且 3111 / 3999 / 4173 / 5931 / 5932 五个端口没被占用（`e2e:full` 会先自动杀掉残留进程）。
 
 跑完报告在 `web/playwright-report/index.html`，浏览器打开即可看每步截图与 trace。
 
@@ -366,8 +387,10 @@ cd web && npx playwright test --headed specs/auth.spec.ts
 
 E2E 用独立的 `server/.e2e-data` 数据库（`E2E_FRESH_DB=1` 每轮全量重建），
 AI 走 `e2e/mock-sensenova.cjs` 模拟流式协议——**不碰开发数据、不耗真实额度**。
-三个服务（模拟 AI :3999 → 后端 :3111 → 前端 preview :4173）由 Playwright `webServer`
-自动拉起、跑完自动回收，不需要手动起任何进程。
+五个服务（模拟 AI :3999 → 后端 :3111 → 前端 preview :4173 + 志愿 :5932 + 教学数据 :5931）
+由 Playwright `webServer` 自动拉起、跑完自动回收，不需要手动起任何进程。
+微服务依赖 `server/microservices/.venv`，venv 缺失时 webServer 会自动创建并装依赖
+（全新 checkout 首轮会因此多花一两分钟）。
 
 ### 后端测试覆盖
 

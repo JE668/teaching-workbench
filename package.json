@@ -12,6 +12,9 @@
     "check:assets": "bash scripts/check-deploy-assets.sh",
     "test": "npm --prefix server test && npm --prefix web test",
     "test:coverage": "npm --prefix server run test:coverage && npm --prefix web run test:coverage",
-    "typecheck": "npm --prefix server run typecheck && npm --prefix web run typecheck"
+    "typecheck": "npm --prefix server run typecheck && npm --prefix web run typecheck",
+    "dev:services": "bash scripts/dev-services.sh start",
+    "dev:services:stop": "bash scripts/dev-services.sh stop",
+    "dev:services:status": "bash scripts/dev-services.sh status"
   }
 }

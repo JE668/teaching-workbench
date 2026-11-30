@@ -41,10 +41,10 @@ export function Progress({
   return (
     <div className={cn('w-full', className)} {...props}>
       <div className="flex items-center justify-between gap-2 mb-1">
-        <span className="text-xs font-medium text-slate-600">{label}</span>
-        {showLabel && <span className="text-xs font-mono text-slate-500">{percentageString}</span>}
+        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{label}</span>
+        {showLabel && <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{percentageString}</span>}
       </div>
-      <div className={cn('relative w-full overflow-hidden rounded-full bg-neutral-200', sizeClasses[size])}>
+      <div className={cn('relative w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-slate-700', sizeClasses[size])}>
         <div
           className={cn('h-full rounded-full transition-all duration-500 ease-out', variantClasses[variant])}
           style={{ width: `${percentageString}` }}

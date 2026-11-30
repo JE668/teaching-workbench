@@ -251,10 +251,10 @@ function SimilarityBar({ value }: { value: number }) {
   const percent = Math.max(0, Math.min(100, Math.round(value * 100)));
   return (
     <div className="flex items-center gap-2">
-      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100">
+      <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div className="h-full rounded-full bg-brand-500" style={{ width: percent + '%' }} />
       </div>
-      <span className="text-xs tabular-nums text-slate-500">{percent}%</span>
+      <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">{percent}%</span>
     </div>
   );
 }
@@ -262,11 +262,11 @@ function SimilarityBar({ value }: { value: number }) {
 function BulletList({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <p className="mb-1 text-xs font-medium text-slate-500">{title}</p>
+      <p className="mb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{title}</p>
       {items.length === 0 ? (
-        <p className="text-sm text-slate-400">暂无内容</p>
+        <p className="text-sm text-slate-400 dark:text-slate-500">暂无内容</p>
       ) : (
-        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700">
+        <ul className="list-disc space-y-1 pl-5 text-sm text-slate-700 dark:text-slate-200">
           {items.map((bulletText, bulletIndex) => (
             <li key={title + '-' + bulletIndex}>{bulletText}</li>
           ))}
@@ -280,16 +280,16 @@ function ResultCard({ item }: { item: SearchResult }) {
   const tone = SOURCE_TONES[item.source_type] ?? 'neutral';
   const meta = parseMeta(item.metadata_json);
   return (
-    <div className="rounded-lg border border-slate-200 p-3">
+    <div className="rounded-lg border border-slate-200 dark:border-slate-700/60 p-3">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Badge tone={tone}>{SOURCE_LABELS[item.source_type] ?? item.source_type}</Badge>
-        <span className="text-xs text-slate-500">#{item.source_id}</span>
-        {meta.student_name ? <span className="text-xs text-slate-500">{meta.student_name}</span> : null}
+        <span className="text-xs text-slate-500 dark:text-slate-400">#{item.source_id}</span>
+        {meta.student_name ? <span className="text-xs text-slate-500 dark:text-slate-400">{meta.student_name}</span> : null}
         <span className="ml-auto">
           <SimilarityBar value={item.similarity} />
         </span>
       </div>
-      <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700">{item.chunk_text}</p>
+      <p className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{item.chunk_text}</p>
     </div>
   );
 }
@@ -670,11 +670,11 @@ export default function KnowledgeBase() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900">
+          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900 dark:text-white">
             <BookOpen className="h-5 w-5 text-brand-600" />
             教研组知识库
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             把本人或已加入教研组的回访、月报和听评课记录向量化，按语义检索教学话术、相似学情与本周重点。
           </p>
         </div>
@@ -712,7 +712,7 @@ export default function KnowledgeBase() {
                 })),
               ]}
             />
-            <div className={'rounded-xl border px-3 py-2 text-sm ' + (selectedGroup ? 'border-brand-200 bg-brand-50 text-brand-800' : 'border-slate-200 bg-slate-50 text-slate-600')}>
+            <div className={'rounded-xl border px-3 py-2 text-sm ' + (selectedGroup ? 'border-brand-200 dark:border-brand-900 bg-brand-50 text-brand-800 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300')}>
               {selectedGroup ? (
                 <p><strong>共享范围：{selectedGroup.name}</strong> · {selectedGroup.member_count} 名成员 · 仅该组已加入成员的本科目内容参与检索。</p>
               ) : (
@@ -722,9 +722,9 @@ export default function KnowledgeBase() {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <section className="rounded-xl border border-slate-200 p-3">
-              <h2 className="text-sm font-medium text-slate-800">创建教研组</h2>
-              <p className="mt-1 text-xs text-slate-500">创建后自动成为 owner，并获得只能使用一次的邀请码。</p>
+            <section className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
+              <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">创建教研组</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">创建后自动成为 owner，并获得只能使用一次的邀请码。</p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Input
                   label="新教研组名称"
@@ -750,9 +750,9 @@ export default function KnowledgeBase() {
               </button>
             </section>
 
-            <section className="rounded-xl border border-slate-200 p-3">
-              <h2 className="text-sm font-medium text-slate-800">加入已有教研组</h2>
-              <p className="mt-1 text-xs text-slate-500">输入组内成员安全转交的一次性邀请码；加入后原邀请码立即失效。</p>
+            <section className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
+              <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">加入已有教研组</h2>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">输入组内成员安全转交的一次性邀请码；加入后原邀请码立即失效。</p>
               <Input
                 label="一次性邀请码"
                 value={joinCode}
@@ -765,7 +765,7 @@ export default function KnowledgeBase() {
                 type="button"
                 onClick={() => void handleJoinGroup()}
                 disabled={groupBusy !== null}
-                className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 disabled:opacity-60"
+                className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60"
               >
                 {groupBusy === 'join' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
                 加入教研组
@@ -774,18 +774,18 @@ export default function KnowledgeBase() {
           </div>
 
           {selectedGroup?.role === 'owner' ? (
-            <section className="mt-4 rounded-xl border border-slate-200 p-3" aria-label="教研组管理">
+            <section className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700/60 p-3" aria-label="教研组管理">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-sm font-medium text-slate-800">教研组管理</h2>
-                  <p className="mt-1 text-xs text-slate-500">仅 owner 可查看成员和维护邀请码；移除成员后，该成员立即失去共享访问权限。</p>
+                  <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">教研组管理</h2>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">仅 owner 可查看成员和维护邀请码；移除成员后，该成员立即失去共享访问权限。</p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => void loadGroupMembers()}
                     disabled={selectedGroupManagementBusy !== null}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 disabled:opacity-60"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60"
                   >
                     {selectedGroupManagementBusy?.action === 'members' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
                     {selectedGroupManagementBusy?.action === 'members' ? '加载成员中' : groupMembers?.groupId === selectedGroup.id ? '刷新成员' : '查看成员'}
@@ -794,7 +794,7 @@ export default function KnowledgeBase() {
                     type="button"
                     onClick={() => void handleRotateJoinCode()}
                     disabled={selectedGroupManagementBusy !== null}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 text-xs font-medium text-amber-700 disabled:opacity-60"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-3 text-xs font-medium text-amber-700 dark:text-amber-300 disabled:opacity-60"
                   >
                     {selectedGroupManagementBusy?.action === 'rotate' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                     {selectedGroupManagementBusy?.action === 'rotate' ? '轮换中' : '轮换邀请码'}
@@ -803,7 +803,7 @@ export default function KnowledgeBase() {
                     type="button"
                     onClick={() => void handleRevokeJoinCode()}
                     disabled={selectedGroupManagementBusy !== null}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-xs font-medium text-red-700 disabled:opacity-60"
+                    className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 text-xs font-medium text-red-700 dark:text-red-300 disabled:opacity-60"
                   >
                     {selectedGroupManagementBusy?.action === 'revoke' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                     {selectedGroupManagementBusy?.action === 'revoke' ? '撤销中' : '撤销邀请码'}
@@ -811,53 +811,53 @@ export default function KnowledgeBase() {
                 </div>
               </div>
               {groupManagementError?.groupId === selectedGroup.id ? (
-                <p className="mt-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700" role="alert">
+                <p className="mt-3 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-xs text-red-700 dark:text-red-300" role="alert">
                   {groupManagementError.message}
                 </p>
               ) : null}
               {groupMembers?.groupId === selectedGroup.id ? (
-                <ul className="mt-3 divide-y divide-slate-100 rounded-lg border border-slate-200" aria-label="组成员列表">
+                <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700/60" aria-label="组成员列表">
                   {groupMembers.rows.map((member) => {
                     const removing = selectedGroupManagementBusy?.action === 'remove' && selectedGroupManagementBusy.memberId === member.user_id;
                     return (
                       <li key={member.user_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
-                        <span className="font-medium text-slate-800">{member.username}</span>
-                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs text-slate-600">{member.role}</span>
-                        <span className="text-xs text-slate-400">加入时间：{member.joined_at || '未提供'}</span>
+                        <span className="font-medium text-slate-800 dark:text-slate-100">{member.username}</span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs text-slate-600 dark:text-slate-300">{member.role}</span>
+                        <span className="text-xs text-slate-400 dark:text-slate-500">加入时间：{member.joined_at || '未提供'}</span>
                         {member.role === 'member' ? (
                           <button
                             type="button"
                             onClick={() => void handleRemoveGroupMember(member)}
                             disabled={selectedGroupManagementBusy !== null}
-                            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-red-200 px-2 py-1 text-xs font-medium text-red-700 disabled:opacity-60"
+                            className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-900/50 px-2 py-1 text-xs font-medium text-red-700 dark:text-red-300 disabled:opacity-60"
                           >
                             {removing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
                             {removing ? '移除中' : '移除成员 ' + member.username}
                           </button>
                         ) : member.role === 'owner' ? (
-                          <span className="ml-auto text-xs text-slate-400">owner 不可移除</span>
+                          <span className="ml-auto text-xs text-slate-400 dark:text-slate-500">owner 不可移除</span>
                         ) : null}
                       </li>
                     );
                   })}
                 </ul>
               ) : selectedGroupManagementBusy?.action !== 'members' ? (
-                <p className="mt-3 text-xs text-slate-400">点击「查看成员」从服务端加载当前组的实际成员。</p>
+                <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">点击「查看成员」从服务端加载当前组的实际成员。</p>
               ) : (
-                <p className="mt-3 text-xs text-slate-500" role="status">正在加载当前组成员…</p>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400" role="status">正在加载当前组成员…</p>
               )}
             </section>
           ) : null}
 
           {oneTimeJoinCode && oneTimeJoinCode.groupId === selectedGroup?.id ? (
-            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+            <div className="mt-4 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900" role="status">
               <div className="flex items-center justify-between gap-3">
                 <p className="font-medium">
                   {oneTimeJoinCode.kind === 'rotated' ? '新一次性邀请码（旧码已失效，仅本次显示）' : '一次性邀请码（仅本次显示，请通过安全渠道发送）'}
                 </p>
                 <button type="button" onClick={() => setOneTimeJoinCode(null)} className="text-xs underline">关闭邀请码</button>
               </div>
-              <code className="mt-2 block break-all rounded bg-white px-2 py-1.5 text-xs">{oneTimeJoinCode.code}</code>
+              <code className="mt-2 block break-all rounded bg-white dark:bg-slate-900 px-2 py-1.5 text-xs">{oneTimeJoinCode.code}</code>
               <p className="mt-2 text-xs">
                 {oneTimeJoinCode.kind === 'rotated'
                   ? '旧邀请码已失效；新邀请码只可由一位新成员使用，关闭或刷新后无法再次查看。'
@@ -895,14 +895,14 @@ export default function KnowledgeBase() {
             </button>
           </div>
           {searchedAt ? (
-            <p className="mt-2 text-xs text-slate-400">
+            <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
               检索于 {searchedAt} · 科组 {effectiveSubjectGroup} · {selectedGroup ? '共享组' : '仅本人'}
             </p>
           ) : null}
           {results === null ? (
-            <p className="mt-4 text-sm text-slate-400">输入一句话，从{selectedGroup ? '当前共享组成员' : '本人'}的历史记录里找最接近的片段。</p>
+            <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">输入一句话，从{selectedGroup ? '当前共享组成员' : '本人'}的历史记录里找最接近的片段。</p>
           ) : results.length === 0 ? (
-            <div className="mt-4 rounded-lg border border-dashed border-slate-200 p-6 text-center text-sm text-slate-500">
+            <div className="mt-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-700/60 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
               没有达到相似度阈值的片段。{selectedGroup ? '可由组内成员在个人范围维护自己的索引。' : '可以先点下方「增量索引」把最新内容入库。'}
             </div>
           ) : (
@@ -926,7 +926,7 @@ export default function KnowledgeBase() {
                 type="button"
                 onClick={() => void handleIndex('incremental')}
                 disabled={indexing !== null || selectedGroup !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 transition hover:bg-slate-50 dark:hover:bg-slate-900/50 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {indexing === 'incremental' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -939,7 +939,7 @@ export default function KnowledgeBase() {
                 type="button"
                 onClick={() => void handleIndex('rebuild')}
                 disabled={indexing !== null || selectedGroup !== null}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-700 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-3 py-1.5 text-xs font-medium text-amber-700 dark:text-amber-300 transition hover:bg-amber-100 dark:hover:bg-amber-900/40 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {indexing === 'rebuild' ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -956,23 +956,23 @@ export default function KnowledgeBase() {
             <ListSkeleton rows={2} />
           ) : stats ? (
             <div className="grid gap-4 sm:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">知识片段</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{stats.total_chunks}</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">知识片段</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{stats.total_chunks}</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">覆盖学生</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{stats.unique_students}</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">覆盖学生</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{stats.unique_students}</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">最近索引</p>
-                <p className="mt-1 text-sm text-slate-700">{stats.latest_indexed ?? '尚未索引'}</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">最近索引</p>
+                <p className="mt-1 text-sm text-slate-700 dark:text-slate-200">{stats.latest_indexed ?? '尚未索引'}</p>
               </div>
-              <div className="rounded-xl bg-slate-50 p-3">
-                <p className="text-xs text-slate-500">来源构成</p>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
+                <p className="text-xs text-slate-500 dark:text-slate-400">来源构成</p>
                 <div className="mt-1 flex flex-wrap gap-1">
                   {stats.by_source_type.length === 0 ? (
-                    <span className="text-sm text-slate-400">—</span>
+                    <span className="text-sm text-slate-400 dark:text-slate-500">—</span>
                   ) : (
                     stats.by_source_type.map((row) => (
                       <Badge key={row.source_type} tone="neutral">
@@ -984,11 +984,11 @@ export default function KnowledgeBase() {
               </div>
             </div>
           ) : (
-            <p className="text-sm text-slate-400">还没有该科组的索引数据。</p>
+            <p className="text-sm text-slate-400 dark:text-slate-500">还没有该科组的索引数据。</p>
           )}
 
           {lastJob ? (
-            <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-600">
+            <div className="mt-4 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 p-3 text-xs text-slate-600 dark:text-slate-300">
               处理 {lastJob.processed} 条 · 跳过 {lastJob.skipped} 条 · 失败 {lastJob.failed} 条
               {lastJob.errors.length > 0 ? (
                 <span className="ml-2 text-rose-600">{lastJob.errors.slice(0, 3).join('；')}</span>
@@ -1023,28 +1023,28 @@ export default function KnowledgeBase() {
           <CardBody>
             <div className="grid grid-cols-2 gap-3">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500">开始日期</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">开始日期</span>
                 <input
                   type="date"
                   value={digestRange.start}
                   onChange={(e) => setDigestRange({ ...digestRange, start: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500">结束日期</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">结束日期</span>
                 <input
                   type="date"
                   value={digestRange.end}
                   onChange={(e) => setDigestRange({ ...digestRange, end: e.target.value })}
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400"
                 />
               </label>
             </div>
 
             {digest ? (
-              <div className="mt-4 space-y-4 rounded-xl border border-slate-200 p-4">
-                <p className="text-xs text-slate-500">
+              <div className="mt-4 space-y-4 rounded-xl border border-slate-200 dark:border-slate-700/60 p-4">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   {digest.subject_group} · {digest.period.start} 至 {digest.period.end}
                 </p>
                 <BulletList title="本周核心话题" items={digest.key_topics} />
@@ -1053,7 +1053,7 @@ export default function KnowledgeBase() {
                 <BulletList title="改进建议" items={digest.recommendations} />
               </div>
             ) : (
-              <p className="mt-4 flex items-center gap-2 text-sm text-slate-400">
+              <p className="mt-4 flex items-center gap-2 text-sm text-slate-400 dark:text-slate-500">
                 <Lightbulb className="h-4 w-4" />
                 选好日期后点「生成周报」，会用组内这段时间的片段汇总一份摘要。
               </p>
@@ -1089,23 +1089,23 @@ export default function KnowledgeBase() {
             </div>
             <div className="mt-3 space-y-3">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500">薄弱点（逗号分隔）</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">薄弱点（逗号分隔）</span>
                 <input
                   type="text"
                   value={similarInput.weakPoints}
                   onChange={(e) => setSimilarInput({ ...similarInput, weakPoints: e.target.value })}
                   placeholder="分数运算, 应用题建模"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400"
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500">优势点（逗号分隔）</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">优势点（逗号分隔）</span>
                 <input
                   type="text"
                   value={similarInput.strongPoints}
                   onChange={(e) => setSimilarInput({ ...similarInput, strongPoints: e.target.value })}
                   placeholder="几何直观, 逻辑推理"
-                  className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400"
+                  className="w-full rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400"
                 />
               </label>
               <button
@@ -1120,15 +1120,15 @@ export default function KnowledgeBase() {
             </div>
 
             {similarStudents === null ? (
-              <p className="mt-4 text-sm text-slate-400">填好画像后检索，能看到历史上处理过类似情况的学生与当时的片段。</p>
+              <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">填好画像后检索，能看到历史上处理过类似情况的学生与当时的片段。</p>
             ) : similarStudents.length === 0 ? (
-              <p className="mt-4 text-sm text-slate-400">没有找到相似的学情记录。</p>
+              <p className="mt-4 text-sm text-slate-400 dark:text-slate-500">没有找到相似的学情记录。</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {similarStudents.map((student) => (
-                  <div key={student.student_id} className="rounded-xl border border-slate-200 p-3">
+                  <div key={student.student_id} className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium text-slate-900">{student.student_name}</span>
+                      <span className="text-sm font-medium text-slate-900 dark:text-white">{student.student_name}</span>
                       <Badge tone="neutral">{student.grade}</Badge>
                       <span className="ml-auto">
                         <SimilarityBar value={student.similarity} />
@@ -1137,7 +1137,7 @@ export default function KnowledgeBase() {
                     {student.matching_chunks.slice(0, 2).map((chunk) => (
                       <p
                         key={chunk.id}
-                        className="mt-2 line-clamp-3 rounded-lg bg-slate-50 p-2 text-xs leading-5 text-slate-600"
+                        className="mt-2 line-clamp-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2 text-xs leading-5 text-slate-600 dark:text-slate-300"
                       >
                         {chunk.chunk_text}
                       </p>

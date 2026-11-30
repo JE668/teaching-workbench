@@ -189,6 +189,24 @@ router.get('/needs-followup', (req: any, res) => {
   }
 });
 
+// 聚合摘要：工作台只需要总数和学科数，不必拉全量学生行（学生越多全量列表越浪费）
+// 必须放在 /:id 之前，避免 'summary' 被当成学生 id
+router.get('/summary', (req: any, res) => {
+  try {
+    const userId = req.userId;
+    const row = db.prepare(
+      'SELECT COUNT(*) AS total, COUNT(DISTINCT subject) AS subjects FROM students WHERE user_id = ?'
+    ).get(userId) as { total: number; subjects: number };
+    // 工作台"最近学生"卡片只需 6 条，不再让前端拉全量
+    const recent = db.prepare(
+      'SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC LIMIT 6'
+    ).all(userId) as StudentRow[];
+    res.json({ total: row.total, subjects: row.subjects, recent: mapStudents(recent) });
+  } catch (error: any) {
+    res.status(500).json({ error: '获取学生摘要失败', message: error.message });
+  }
+});
+
 router.get('/:id/profile', (req: any, res) => {
   try {
     const userId = req.userId;

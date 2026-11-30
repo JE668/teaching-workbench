@@ -255,7 +255,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
   const body = (
     <div className={cn('space-y-4', className)} aria-label="草稿版本与分支">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm text-slate-600">
+        <div className="flex items-center gap-2 text-sm text-slate-600 dark:text-slate-300">
           <History className="h-4 w-4 text-brand-600" />
           <span>
             {history.currentDraft
@@ -291,14 +291,14 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       </div>
 
       {history.error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm text-red-700 dark:text-red-300" role="alert">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="flex-1">{history.error}</span>
           <button type="button" className="text-xs underline" onClick={history.clearError}>关闭</button>
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700" role="status">
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300" role="status">
           <Check className="h-4 w-4" />
           {notice}
         </div>
@@ -316,8 +316,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
         <div className="grid gap-4 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.4fr)]">
           <section className="min-w-0" aria-label="版本树">
             <div className="mb-2 flex items-center gap-2">
-              <GitFork className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-semibold text-slate-700">版本树</h3>
+              <GitFork className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-200">版本树</h3>
             </div>
             <ol className="max-h-[30rem] space-y-1 overflow-y-auto pr-1">
               {[...history.versions].reverse().map((version) => {
@@ -326,7 +326,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                 const parent = history.versions.find((candidate) => candidate.id === parentId);
                 const isCurrent = history.currentDraft?.id === version.id && !isBranch;
                 return (
-                  <li key={version.id} className={cn(isBranch && 'ml-5 border-l border-violet-200 pl-3')}>
+                  <li key={version.id} className={cn(isBranch && 'ml-5 border-l border-violet-200 dark:border-violet-900/40 pl-3')}>
                     <button
                       type="button"
                       aria-label={`v${version.version} ${isBranch ? version.label || '未命名分支' : '主版本'}`}
@@ -335,17 +335,17 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                       className={cn(
                         'w-full rounded-xl border px-3 py-2.5 text-left transition-colors',
                         selectedVersionId === version.id
-                          ? 'border-brand-300 bg-brand-50 ring-1 ring-brand-200'
-                          : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50',
+                          ? 'border-brand-300 bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50'
+                          : 'border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                       )}
                     >
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {isBranch ? <GitBranch className="h-3.5 w-3.5 text-violet-600" /> : <History className="h-3.5 w-3.5 text-slate-500" />}
-                        <span className="font-medium text-slate-800">v{version.version}</span>
+                        {isBranch ? <GitBranch className="h-3.5 w-3.5 text-violet-600" /> : <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />}
+                        <span className="font-medium text-slate-800 dark:text-slate-100">v{version.version}</span>
                         <Badge variant={isBranch ? 'brand' : 'default'}>{isBranch ? version.label || '未命名分支' : '主版本'}</Badge>
                         {isCurrent && <Badge variant="success">当前</Badge>}
                       </span>
-                      <span className="mt-1 block truncate text-xs text-slate-500">
+                      <span className="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">
                         {version.label && !isBranch ? `${version.label} · ` : ''}{formatTime(version.updated_at)}
                       </span>
                       {parent && (
@@ -360,25 +360,25 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             </ol>
           </section>
 
-          <section className="min-w-0 rounded-2xl border border-slate-200 bg-slate-50/60 p-4" aria-label="版本详情">
+          <section className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-900/50 p-4" aria-label="版本详情">
             {!selectedVersion ? (
-              <div className="flex h-full min-h-40 items-center justify-center text-center text-sm text-slate-500">
+              <div className="flex h-full min-h-40 items-center justify-center text-center text-sm text-slate-500 dark:text-slate-400">
                 选择左侧版本以查看真实内容，或创建分支、回滚、合并。
               </div>
             ) : (
               <div className="space-y-3">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <h3 className="font-semibold text-slate-800">
+                    <h3 className="font-semibold text-slate-800 dark:text-slate-100">
                       v{selectedVersion.version} · {selectedVersion.label || (selectedVersion.is_branch ? '分支' : '主版本')}
                     </h3>
-                    <p className="mt-0.5 text-xs text-slate-500">草稿 #{selectedVersion.id} · {formatTime(selectedVersion.updated_at)}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">草稿 #{selectedVersion.id} · {formatTime(selectedVersion.updated_at)}</p>
                   </div>
                   <Badge variant={selectedVersion.is_branch ? 'brand' : 'default'}>
                     {selectedVersion.is_branch ? 'Incoming 分支' : '主版本节点'}
                   </Badge>
                 </div>
-                <pre className="max-h-56 overflow-auto rounded-xl border border-slate-200 bg-white p-3 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-700">
+                <pre className="max-h-56 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-3 whitespace-pre-wrap break-words font-mono text-xs leading-5 text-slate-700 dark:text-slate-200">
                   {formatValue(selectedVersion.content)}
                 </pre>
                 <div className="flex flex-wrap gap-2">
@@ -420,7 +420,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                 </div>
                 {branchFormOpen && (
                   <form
-                    className="flex flex-col gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 sm:flex-row sm:items-end"
+                    className="flex flex-col gap-2 rounded-xl border border-violet-200 dark:border-violet-900/40 bg-violet-50 dark:bg-violet-900/40 p-3 sm:flex-row sm:items-end"
                     onSubmit={(event) => {
                       event.preventDefault();
                       void createBranch();
@@ -435,7 +435,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                         required
                         autoFocus
                         placeholder="例如：家长沟通备选稿"
-                        className="mt-1 h-9 w-full rounded-lg border border-violet-200 bg-white px-3 text-sm text-slate-800 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100"
+                        className="mt-1 h-9 w-full rounded-lg border border-violet-200 dark:border-violet-900/40 bg-white dark:bg-slate-900 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/40"
                       />
                     </label>
                     <Button type="submit" size="sm" loading={history.pendingAction === 'branch'} disabled={busy || !branchLabel.trim()}>
@@ -450,12 +450,12 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       )}
 
       {history.mergePreview && (
-        <section className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/40 p-4" aria-label="三方合并预览">
+        <section className="space-y-3 rounded-2xl border border-sky-200 dark:border-sky-900/50 bg-sky-50/40 p-4" aria-label="三方合并预览">
           <div>
-            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
               <GitMerge className="h-4 w-4 text-sky-600" />三方合并预览
             </h3>
-            <p className="mt-1 text-xs leading-5 text-slate-500">
+            <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
               以下均来自已加载的服务端版本；Base 为分叉点，Current 为当前主版本，Incoming 为选中分支。自动合并结果以服务端响应为准。
             </p>
           </div>
@@ -463,23 +463,23 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             <VersionContent
               title={`Base · ${history.mergePreview.baseVersion === null ? '空基础' : `v${history.mergePreview.baseVersion}`}`}
               value={history.mergePreview.base}
-              className="border-slate-200 bg-white text-slate-700"
+              className="border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200"
             />
             <VersionContent
               title={`Current · v${history.currentDraft?.version ?? '—'}`}
               value={history.mergePreview.current}
-              className="border-sky-200 bg-sky-50 text-sky-900"
+              className="border-sky-200 dark:border-sky-900/50 bg-sky-50 dark:bg-sky-900/30 text-sky-900"
             />
             <VersionContent
               title={`Incoming · 草稿 #${history.mergePreview.branchDraftId}`}
               value={history.mergePreview.incoming}
-              className="border-violet-200 bg-violet-50 text-violet-900"
+              className="border-violet-200 dark:border-violet-900/40 bg-violet-50 dark:bg-violet-900/40 text-violet-900"
             />
           </div>
           <VersionContent
             title={history.conflicts.length ? '合并结果预览（冲突待选择）' : '自动合并结果预览'}
             value={history.resolvedContent}
-            className="border-emerald-200 bg-emerald-50 text-emerald-900"
+            className="border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30 text-emerald-900"
           />
         </section>
       )}
@@ -488,11 +488,11 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
         <section className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/60 p-4" aria-label="合并冲突列表">
           <div>
             <h3 className="text-sm font-semibold text-amber-900">服务端返回 {history.conflicts.length} 个合并冲突</h3>
-            <p className="mt-1 text-xs text-amber-800">逐字段明确选择一项；未选择的字段不会提交。</p>
+            <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">逐字段明确选择一项；未选择的字段不会提交。</p>
           </div>
           {history.conflicts.map((conflict, index) => (
-            <fieldset key={conflict.path} className="rounded-xl border border-amber-200 bg-white p-3">
-              <legend className="px-1 font-mono text-xs font-semibold text-slate-800">冲突字段：{conflict.path}</legend>
+            <fieldset key={conflict.path} className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-white dark:bg-slate-900 p-3">
+              <legend className="px-1 font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">冲突字段：{conflict.path}</legend>
               <div className="grid gap-2 md:grid-cols-3">
                 {choiceLabels.map((choice) => (
                   <label
@@ -500,11 +500,11 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                     className={cn(
                       'cursor-pointer rounded-xl border p-3 transition-colors',
                       history.resolutions[conflict.path] === choice.value
-                        ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-200'
-                        : 'border-slate-200 hover:bg-slate-50',
+                        ? 'border-brand-400 bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50'
+                        : 'border-slate-200 dark:border-slate-700/60 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
-                    <span className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                    <span className="flex items-center gap-2 text-sm font-medium text-slate-800 dark:text-slate-100">
                       <input
                         type="radio"
                         name={`conflict-${index}`}
@@ -515,8 +515,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                       />
                       {choice.label}
                     </span>
-                    <span className="mt-0.5 block text-xs text-slate-400">{choice.hint}</span>
-                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-slate-700">
+                    <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{choice.hint}</span>
+                    <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-slate-700 dark:text-slate-200">
                       {formatValue(conflict[choice.value])}
                     </pre>
                   </label>
@@ -525,7 +525,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             </fieldset>
           ))}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-amber-800">
+            <span className="text-xs text-amber-800 dark:text-amber-300">
               {allConflictsResolved ? '所有冲突均已选择，可以提交。' : '请为每个字段选择 Base、Current 或 Incoming。'}
             </span>
             <Button type="button" size="sm" loading={history.pendingAction === 'resolve'} disabled={busy || !allConflictsResolved} onClick={() => void resolve()}>
@@ -536,7 +536,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       )}
 
       {busy && (
-        <div className="flex items-center gap-2 text-xs text-slate-500" role="status">
+        <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400" role="status">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />正在处理版本操作，请勿重复提交…
         </div>
       )}

@@ -44,16 +44,16 @@ function StatTile({
 }) {
   const tones = {
     brand: 'bg-brand-50 text-brand-600',
-    info: 'bg-sky-50 text-sky-600',
-    success: 'bg-emerald-50 text-emerald-600',
+    info: 'bg-sky-50 dark:bg-sky-900/30 text-sky-600',
+    success: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600',
   };
   return (
     <Card className="p-5">
       <div className="flex items-center gap-4">
         <div className={cn('flex h-10 w-10 items-center justify-center rounded-xl', tones[tone])}>{icon}</div>
         <div>
-          <div className="text-2xl font-semibold text-slate-800">{value}</div>
-          <div className="text-xs text-slate-400">{label}</div>
+          <div className="text-2xl font-semibold text-slate-800 dark:text-slate-100">{value}</div>
+          <div className="text-xs text-slate-400 dark:text-slate-500">{label}</div>
         </div>
       </div>
     </Card>
@@ -206,8 +206,8 @@ export default function Reports() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800">月度总结与课程规划</h1>
-          <p className="mt-1 text-sm text-slate-500">按学生按月出总结与规划，阶测安排可自动推算</p>
+          <h1 className="text-2xl font-semibold text-slate-800 dark:text-slate-100">月度总结与课程规划</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">按学生按月出总结与规划，阶测安排可自动推算</p>
         </div>
         <Button icon={<Plus className="h-4 w-4" />} onClick={() => setShowNew(true)}>
           新建月份
@@ -246,7 +246,7 @@ export default function Reports() {
           }
         />
         <CardBody className="p-0">
-          <div className="grid grid-cols-1 gap-3 border-b border-slate-100 p-4 md:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 border-b border-slate-100 dark:border-slate-700 p-4 md:grid-cols-4">
             <Input
               type="month"
               value={yearMonth}
@@ -282,7 +282,7 @@ export default function Reports() {
           </div>
 
           {loading ? (
-            <div className="p-10 text-center text-sm text-slate-500">加载中…</div>
+            <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>
           ) : filtered.length === 0 ? (
             <EmptyState
               icon={<BookOpenCheck className="h-8 w-8" />}
@@ -299,7 +299,7 @@ export default function Reports() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50/60 text-left text-xs text-slate-500">
+                  <tr className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/50 text-left text-xs text-slate-500 dark:text-slate-400">
                     <th className="px-4 py-3 font-medium">学生</th>
                     <th className="px-4 py-3 font-medium">月份</th>
                     <th className="px-4 py-3 font-medium">学期</th>
@@ -311,30 +311,30 @@ export default function Reports() {
                 </thead>
                 <tbody>
                   {filtered.map((r) => (
-                    <tr key={r.id} className="border-b border-slate-50 transition hover:bg-brand-50/30">
+                    <tr key={r.id} className="border-b border-slate-50 dark:border-slate-800 transition hover:bg-brand-50/30">
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <GraduationCap className="h-4 w-4 text-brand-500" />
-                          <span className="font-medium text-slate-800">{r.student_name}</span>
+                          <span className="font-medium text-slate-800 dark:text-slate-100">{r.student_name}</span>
                           {(r.grade || r.subject) && (
-                            <span className="text-xs text-slate-400">
+                            <span className="text-xs text-slate-400 dark:text-slate-500">
                               {[r.grade, r.subject].filter(Boolean).join(' · ')}
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{formatYearMonth(r.year_month)}</td>
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{formatYearMonth(r.year_month)}</td>
                       <td className="px-4 py-3">
                         <Badge tone="brand">{r.term || '未定'}</Badge>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className={cn('h-4 w-4', r.summary_enabled ? 'text-emerald-500' : 'text-slate-300')} />
-                          <CheckCircle2 className={cn('h-4 w-4', r.plan_enabled ? 'text-emerald-500' : 'text-slate-300')} />
+                          <CheckCircle2 className={cn('h-4 w-4', r.summary_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500')} />
+                          <CheckCircle2 className={cn('h-4 w-4', r.plan_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500')} />
                         </div>
                       </td>
-                      <td className="px-4 py-3 text-slate-700">{r.item_count}</td>
-                      <td className="px-4 py-3 text-xs text-slate-400">{(r.updated_at || '').slice(0, 16)}</td>
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{r.item_count}</td>
+                      <td className="px-4 py-3 text-xs text-slate-400 dark:text-slate-500">{(r.updated_at || '').slice(0, 16)}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
                           <Link to={`/reports/${r.id}`}>
@@ -382,7 +382,7 @@ export default function Reports() {
                             aria-label="克隆"
                             onClick={() => setShowClone(r)}
                           >
-                            <Copy className="h-4 w-4 text-slate-400" />
+                            <Copy className="h-4 w-4 text-slate-400 dark:text-slate-500" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -578,44 +578,44 @@ function StudentProgressModal({
   const summary = rows ? summarizeTrajectory(rows) : null;
 
   const rateTone = (rate: number | null) =>
-    rate == null ? 'text-slate-300' : rate >= 80 ? 'text-emerald-600' : rate >= 50 ? 'text-amber-600' : 'text-red-500';
+    rate == null ? 'text-slate-300 dark:text-slate-500' : rate >= 80 ? 'text-emerald-600' : rate >= 50 ? 'text-amber-600' : 'text-red-500';
 
   return (
     <Modal open={!!student} onClose={onClose} title={'跨月进度 · ' + (student?.name || '')} size="lg">
       {loading ? (
-        <div className="p-10 text-center text-sm text-slate-400">加载中…</div>
+        <div className="p-10 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
       ) : !rows || rows.length === 0 ? (
         <div className="p-10 text-center">
-          <p className="text-sm text-slate-400">这个学生还没有月度报告，先新建一份再来看进度。</p>
+          <p className="text-sm text-slate-400 dark:text-slate-500">这个学生还没有月度报告，先新建一份再来看进度。</p>
         </div>
       ) : (
         <div className="space-y-4">
           {/* 汇总 */}
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-slate-50 px-4 py-3 text-sm">
-            <span className="text-slate-500">
-              报告 <b className="text-slate-800">{summary!.months}</b> 份
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-sm">
+            <span className="text-slate-500 dark:text-slate-400">
+              报告 <b className="text-slate-800 dark:text-slate-100">{summary!.months}</b> 份
             </span>
-            <span className="text-slate-500">
-              规划合计 <b className="text-slate-800">{summary!.planned}</b> 门
+            <span className="text-slate-500 dark:text-slate-400">
+              规划合计 <b className="text-slate-800 dark:text-slate-100">{summary!.planned}</b> 门
             </span>
-            <span className="text-slate-500">
-              已完成 <b className="text-slate-800">{summary!.completed}</b> 门
+            <span className="text-slate-500 dark:text-slate-400">
+              已完成 <b className="text-slate-800 dark:text-slate-100">{summary!.completed}</b> 门
             </span>
-            <span className="text-slate-500">
+            <span className="text-slate-500 dark:text-slate-400">
               完成率 <b className={rateTone(summary!.rate)}>{summary!.rate == null ? '—' : summary!.rate + '%'}</b>
             </span>
-            <span className="text-slate-500">
+            <span className="text-slate-500 dark:text-slate-400">
               累计漏上 <b className="text-red-500">{summary!.missed}</b> 门
             </span>
-            <span className="text-slate-500">
-              累计补上 <b className="text-slate-800">{summary!.extraTaught}</b> 门
+            <span className="text-slate-500 dark:text-slate-400">
+              累计补上 <b className="text-slate-800 dark:text-slate-100">{summary!.extraTaught}</b> 门
             </span>
           </div>
 
           {/* 月度轨迹表 */}
-          <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-100">
+          <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-700">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-50 text-xs text-slate-400">
+              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-400 dark:text-slate-500">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">月份</th>
                   <th className="px-3 py-2 text-left font-medium">规划 → 完成</th>
@@ -627,21 +627,21 @@ function StudentProgressModal({
               </thead>
               <tbody>
                 {rows.map((r) => (
-                  <tr key={r.yearMonth} className="border-b border-slate-50 last:border-0">
+                  <tr key={r.yearMonth} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5">
-                      <div className="font-medium text-slate-800">{formatYearMonth(r.yearMonth)}</div>
-                      {r.term && <div className="text-xs text-slate-400">{r.term}</div>}
+                      <div className="font-medium text-slate-800 dark:text-slate-100">{formatYearMonth(r.yearMonth)}</div>
+                      {r.term && <div className="text-xs text-slate-400 dark:text-slate-500">{r.term}</div>}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200">
                       {r.planned > 0 ? (
                         <span>
                           {r.completed}/{r.planned}
                           {r.baseMonth && (
-                            <span className="ml-1 text-xs text-slate-400">（基准 {formatYearMonth(r.baseMonth)}）</span>
+                            <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">（基准 {formatYearMonth(r.baseMonth)}）</span>
                           )}
                         </span>
                       ) : (
-                        <span className="text-xs text-slate-300" title="上一份报告里没有规划课程">
+                        <span className="text-xs text-slate-300 dark:text-slate-500" title="上一份报告里没有规划课程">
                           无规划基准
                         </span>
                       )}
@@ -651,27 +651,27 @@ function StudentProgressModal({
                     </td>
                     <td className="px-3 py-2.5">
                       {r.missed.length === 0 ? (
-                        <span className="text-slate-300">—</span>
+                        <span className="text-slate-300 dark:text-slate-500">—</span>
                       ) : (
                         <span className="text-red-500">{r.missed.join('、')}</span>
                       )}
                     </td>
                     <td className="px-3 py-2.5">
                       {r.extraTaught.length === 0 ? (
-                        <span className="text-slate-300">—</span>
+                        <span className="text-slate-300 dark:text-slate-500">—</span>
                       ) : (
-                        <span className="text-slate-500">{r.extraTaught.join('、')}</span>
+                        <span className="text-slate-500 dark:text-slate-400">{r.extraTaught.join('、')}</span>
                       )}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700">
-                      {r.examCount > 0 ? r.examCount : <span className="text-slate-300">—</span>}
+                    <td className="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200">
+                      {r.examCount > 0 ? r.examCount : <span className="text-slate-300 dark:text-slate-500">—</span>}
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-400 dark:text-slate-500">
             对比基准是上一份报告的课程规划：先按来源课程匹配，手输的课按内容文本匹配。跳月时以实际存在的上一份报告为准。
           </p>
         </div>

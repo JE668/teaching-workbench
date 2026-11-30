@@ -59,7 +59,7 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(
     return (
       <div
         ref={ref}
-        className={cn('inline-flex h-10 items-center justify-center rounded-xl bg-neutral-100 p-1', className)}
+        className={cn('inline-flex h-10 items-center justify-center rounded-xl bg-neutral-100 dark:bg-slate-800 p-1', className)}
         role="tablist"
         aria-orientation="horizontal"
         {...props}
@@ -69,9 +69,9 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(
             ? React.cloneElement(child as React.ReactElement<{ className?: string }>, {
                 className: cn(
                   'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
-                  'text-slate-500 hover:text-slate-900 hover:bg-white',
+                  'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                  'data-[state=active]:bg-white data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
+                  'data-[state=active]:bg-white dark:bg-slate-900 data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
                   (child.props as { className?: string } | undefined)?.className
                 )
               })
@@ -102,9 +102,9 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
         data-state={isActive ? 'active' : 'inactive'}
         className={cn(
           'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
-          'text-slate-500 hover:text-slate-900 hover:bg-white',
+          'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-          'data-[state=active]:bg-white data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
+          'data-[state=active]:bg-white dark:bg-slate-900 data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
           className
         )}
         {...props}
@@ -132,7 +132,7 @@ const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
       <div
         ref={ref}
         className={cn(
-          'mt-4 ring-1 ring-neutral-200 rounded-xl bg-white p-4',
+          'mt-4 ring-1 ring-neutral-200 dark:ring-slate-700 rounded-xl bg-white dark:bg-slate-900 p-4',
           'animate-fade-in',
           className
         )}

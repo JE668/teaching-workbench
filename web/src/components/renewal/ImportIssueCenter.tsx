@@ -126,7 +126,7 @@ function detailText(details: ImportIssueDetails): string {
 function IssueRowsTable({ rows }: { rows: ImportErrorRow[] }) {
   return (
     <table className="w-full text-left text-sm">
-      <thead className="bg-slate-50 text-xs text-slate-500">
+      <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
         <tr>
           <th className="px-5 py-2.5 font-medium">Sheet</th>
           <th className="px-5 py-2.5 font-medium">位置</th>
@@ -134,22 +134,22 @@ function IssueRowsTable({ rows }: { rows: ImportErrorRow[] }) {
           <th className="px-5 py-2.5 font-medium">原因</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100">
+      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
         {rows.map((row, index) => {
           const differences = detailText(row.details);
           return (
             <tr key={`${row.sheetName}-${row.rowNumber}-${row.columnNumber}-${row.errorType}-${index}`}>
-              <td className="px-5 py-2 text-slate-600">{row.sheetName || '—'}</td>
-              <td className="px-5 py-2 text-slate-600">
+              <td className="px-5 py-2 text-slate-600 dark:text-slate-300">{row.sheetName || '—'}</td>
+              <td className="px-5 py-2 text-slate-600 dark:text-slate-300">
                 <div>{row.rowNumber == null ? '—' : `第 ${row.rowNumber} 行${row.columnNumber == null ? '' : ` · 第 ${row.columnNumber} 列`}`}</div>
-                <div className="mt-0.5 text-xs text-slate-400">
+                <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                   {cellLocation(row)}{row.fieldName ? ` · ${FIELD_LABELS[row.fieldName] || row.fieldName}` : ''}
                 </div>
               </td>
               <td className="px-5 py-2"><Badge variant={row.severity === 'error' ? 'destructive' : 'warning'}>{row.severity === 'error' ? '错误' : '警告'}</Badge></td>
-              <td className="px-5 py-2 text-slate-600">
+              <td className="px-5 py-2 text-slate-600 dark:text-slate-300">
                 <div>{row.errorMessage}</div>
-                {differences && <div className="mt-1 text-xs font-medium text-amber-700">{differences}</div>}
+                {differences && <div className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">{differences}</div>}
               </td>
             </tr>
           );
@@ -169,30 +169,30 @@ function IssueGroup({ group, defaultOpen }: {
   const sheetCount = new Set(group.rows.map((row) => row.sheetName || '未指定 Sheet')).size;
   return (
     <details
-      className="rounded-xl border border-slate-200 bg-white open:border-slate-300"
+      className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 open:border-slate-300 dark:open:border-slate-600"
       open={open}
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       <summary className="flex cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-        <ChevronRight className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} />
+        <ChevronRight className={`h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500 transition-transform ${open ? 'rotate-90' : ''}`} />
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
-            <span className="font-medium text-slate-700">{group.info.label}</span>
+            <span className="font-medium text-slate-700 dark:text-slate-200">{group.info.label}</span>
             <Badge variant={group.severity === 'error' ? 'destructive' : 'warning'}>{group.rows.length} 条</Badge>
           </span>
-          <span className="mt-0.5 block text-xs text-slate-400">涉及 {sheetCount} 个 Sheet{open ? '，点击收起' : '，点击展开处理建议与位置'}</span>
+          <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">涉及 {sheetCount} 个 Sheet{open ? '，点击收起' : '，点击展开处理建议与位置'}</span>
         </span>
       </summary>
       {open && (
-        <div className="border-t border-slate-100">
-          <p className="bg-amber-50/60 px-4 py-3 text-xs leading-5 text-amber-800">
+        <div className="border-t border-slate-100 dark:border-slate-700">
+          <p className="bg-amber-50/60 px-4 py-3 text-xs leading-5 text-amber-800 dark:text-amber-300">
             <span className="font-medium">处理建议：</span>{group.info.advice}
           </p>
           <div className="max-h-80 overflow-auto">
             <IssueRowsTable rows={visibleRows} />
           </div>
           {group.rows.length > 20 && (
-            <div className="border-t border-slate-100 px-4 py-3 text-center">
+            <div className="border-t border-slate-100 dark:border-slate-700 px-4 py-3 text-center">
               <Button size="sm" variant="ghost" onClick={() => setShowAll((value) => !value)}>
                 {showAll ? '仅显示前 20 个位置' : `展开全部 ${group.rows.length} 个位置`}
               </Button>
@@ -266,7 +266,7 @@ export default function ImportIssueCenter({ reportId, loading, rows, error, onRe
       />
       <CardBody className="p-0">
         {loading ? (
-          <div role="status" className="flex items-center justify-center px-5 py-8 text-sm text-slate-400">
+          <div role="status" className="flex items-center justify-center px-5 py-8 text-sm text-slate-400 dark:text-slate-500">
             <Loader2 className="mr-2 h-4 w-4 animate-spin" /> 正在加载批次 #{reportId} 的问题明细…
           </div>
         ) : error ? (
@@ -275,14 +275,14 @@ export default function ImportIssueCenter({ reportId, loading, rows, error, onRe
             <Button size="sm" variant="outline" onClick={onRetry}>重试加载错误明细</Button>
           </div>
         ) : rows.length === 0 ? (
-          <p className="px-5 py-8 text-center text-sm text-slate-400">该批次没有导入问题明细</p>
+          <p className="px-5 py-8 text-center text-sm text-slate-400 dark:text-slate-500">该批次没有导入问题明细</p>
         ) : (
           <div className="space-y-4 p-4 sm:p-5">
             <div className="grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="导入问题汇总">
-              <div className="rounded-xl bg-slate-50 px-3 py-3"><p className="text-xs text-slate-400">已记录问题</p><p className="mt-1 text-lg font-semibold text-slate-700">{rows.length}</p></div>
-              <div className="rounded-xl bg-red-50 px-3 py-3"><p className="text-xs text-red-500">阻断错误</p><p className="mt-1 text-lg font-semibold text-red-700">{errorCount}</p></div>
-              <div className="rounded-xl bg-amber-50 px-3 py-3"><p className="text-xs text-amber-600">警告</p><p className="mt-1 text-lg font-semibold text-amber-700">{warningCount}</p></div>
-              <div className="rounded-xl bg-slate-50 px-3 py-3"><p className="text-xs text-slate-400">涉及 Sheet</p><p className="mt-1 text-lg font-semibold text-slate-700">{sheetCount}</p></div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3 py-3"><p className="text-xs text-slate-400 dark:text-slate-500">已记录问题</p><p className="mt-1 text-lg font-semibold text-slate-700 dark:text-slate-200">{rows.length}</p></div>
+              <div className="rounded-xl bg-red-50 dark:bg-red-900/30 px-3 py-3"><p className="text-xs text-red-500">阻断错误</p><p className="mt-1 text-lg font-semibold text-red-700 dark:text-red-300">{errorCount}</p></div>
+              <div className="rounded-xl bg-amber-50 dark:bg-amber-900/30 px-3 py-3"><p className="text-xs text-amber-600">警告</p><p className="mt-1 text-lg font-semibold text-amber-700 dark:text-amber-300">{warningCount}</p></div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3 py-3"><p className="text-xs text-slate-400 dark:text-slate-500">涉及 Sheet</p><p className="mt-1 text-lg font-semibold text-slate-700 dark:text-slate-200">{sheetCount}</p></div>
             </div>
             {formulaCacheCount > 0 && (
               <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs leading-5 text-blue-800">
@@ -292,11 +292,11 @@ export default function ImportIssueCenter({ reportId, loading, rows, error, onRe
             {rows.length <= 20 ? (
               <div className="space-y-4">
                 {groups.map((group) => (
-                  <p key={group.key} className="rounded-xl bg-amber-50/60 px-4 py-3 text-xs leading-5 text-amber-800">
+                  <p key={group.key} className="rounded-xl bg-amber-50/60 px-4 py-3 text-xs leading-5 text-amber-800 dark:text-amber-300">
                     <span className="font-medium">{group.info.label}：</span>{group.info.advice}
                   </p>
                 ))}
-                <div className="max-h-96 overflow-auto rounded-xl border border-slate-200">
+                <div className="max-h-96 overflow-auto rounded-xl border border-slate-200 dark:border-slate-700/60">
                   <IssueRowsTable rows={groups.flatMap((group) => group.rows)} />
                 </div>
               </div>

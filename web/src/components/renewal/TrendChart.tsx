@@ -158,11 +158,11 @@ export default function TrendChart({
       <Card className="h-full">
         <CardHeader title={title || '多期趋势'} icon={<TrendingUp className="h-5 w-5" />} />
         <CardBody className="py-16 text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-            <TrendingUp className="w-8 h-8 text-slate-300" />
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+            <TrendingUp className="w-8 h-8 text-slate-300 dark:text-slate-500" />
           </div>
-          <h3 className="text-lg font-medium text-slate-600 mb-1">暂无多期对比数据</h3>
-          <p className="text-sm text-slate-400">需上传多期报表并选择同一校区</p>
+          <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">暂无多期对比数据</h3>
+          <p className="text-sm text-slate-400 dark:text-slate-500">需上传多期报表并选择同一校区</p>
         </CardBody>
       </Card>
     );
@@ -179,17 +179,17 @@ export default function TrendChart({
             <select
               value={selectedMetric}
               onChange={e => { const k = e.target.value as MetricKey; setSelectedMetric(k); onMetricChange?.(k); }}
-              className="h-8 rounded-lg border border-slate-200 bg-white px-3 text-sm text-slate-700 focus:border-brand-400"
+              className="h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-sm text-slate-700 dark:text-slate-200 focus:border-brand-400"
             >
               {METRIC_DEFINITIONS.map(m => (
                 <option key={m.key} value={m.key}>${m.label} (${m.unit})</option>
               ))}
             </select>
-            <label className="flex items-center gap-1.5 text-xs text-slate-500 cursor-pointer">
-              <input type="checkbox" checked={showTargets} onChange={e => setShowTargets(e.target.checked)} className="rounded border-slate-300 text-brand-600" />
+            <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
+              <input type="checkbox" checked={showTargets} onChange={e => setShowTargets(e.target.checked)} className="rounded border-slate-300 dark:border-slate-600 text-brand-600" />
               显示目标线
             </label>
-            <button className="p-1.5 rounded hover:bg-slate-100 text-slate-500" aria-label="导出趋势数据">
+            <button className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" aria-label="导出趋势数据">
               <Download className="h-4 w-4" />
             </button>
           </div>
@@ -199,16 +199,16 @@ export default function TrendChart({
         {/* 同比/环比指标卡 */}
         {showComparison && comparison && (
           <div className="mb-4 flex flex-wrap gap-3">
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 ring-1 ring-slate-100">
-              <span className="text-xs text-slate-500">环比</span>
-              <span className={cn('text-sm font-semibold', comparison.mom !== null && comparison.mom > 0 ? 'text-emerald-600' : comparison.mom !== null && comparison.mom < 0 ? 'text-red-600' : 'text-slate-600')}>
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800">
+              <span className="text-xs text-slate-500 dark:text-slate-400">环比</span>
+              <span className={cn('text-sm font-semibold', comparison.mom !== null && comparison.mom > 0 ? 'text-emerald-600' : comparison.mom !== null && comparison.mom < 0 ? 'text-red-600' : 'text-slate-600 dark:text-slate-300')}>
                 {comparison.mom !== null ? `${comparison.mom > 0 ? '+' : ''}${comparison.mom.toFixed(1)}%` : '—'}
               </span>
-              <span className="text-xs text-slate-400">vs 上月</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">vs 上月</span>
             </div>
-            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 ring-1 ring-slate-100">
-              <span className="text-xs text-slate-500">最新值</span>
-              <span className="text-sm font-semibold text-slate-800">
+            <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800">
+              <span className="text-xs text-slate-500 dark:text-slate-400">最新值</span>
+              <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">
                 {validPoints.length ? metricDef.format(validPoints[validPoints.length - 1].value) : '—'}
               </span>
             </div>
@@ -303,7 +303,7 @@ export default function TrendChart({
           </svg>
 
           {/* X 轴标签 */}
-          <div className="flex justify-between px-2 mt-1 text-xs text-slate-500" style={{ width: '100%', maxWidth: width, margin: '0 auto' }}>
+          <div className="flex justify-between px-2 mt-1 text-xs text-slate-500 dark:text-slate-400" style={{ width: '100%', maxWidth: width, margin: '0 auto' }}>
             {validPoints.map((p, i) => (
               <span key={i} style={{ width: `${100 / (validPoints.length - 1 || 1)}%`, textAlign: i === 0 ? 'left' : i === validPoints.length - 1 ? 'right' : 'center' }}>
                 {p.label}
@@ -313,11 +313,11 @@ export default function TrendChart({
         </div>
 
         {/* 数据表格 */}
-        <div className="mt-6 rounded-lg border border-slate-200 overflow-hidden">
+        <div className="mt-6 rounded-lg border border-slate-200 dark:border-slate-700/60 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[500px] text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">月份</th>
                   <th className="px-4 py-3 font-medium text-right">${metricDef.label}</th>
                   <th className="px-4 py-3 font-medium text-right">环比</th>
@@ -325,7 +325,7 @@ export default function TrendChart({
                   <th className="px-4 py-3 font-medium">上传时间</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {trendData.slice().reverse().map((p, i) => {
                   const mom = i < trendData.length - 1
                     ? trendData[trendData.length - 2 - i]?.rawValue
@@ -334,24 +334,24 @@ export default function TrendChart({
                     ? ((p.rawValue - mom) / Math.abs(mom)) * 100
                     : null;
                   return (
-                    <tr key={p.month} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3 font-medium text-slate-700">${p.label}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-slate-800">
-                        {p.value !== null ? metricDef.format(p.value) : <span className="text-slate-400">—</span>}
+                    <tr key={p.month} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">${p.label}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-800 dark:text-slate-100">
+                        {p.value !== null ? metricDef.format(p.value) : <span className="text-slate-400 dark:text-slate-500">—</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {momPct !== null ? (
-                          <span className={cn('font-medium', momPct > 0 ? 'text-emerald-600' : momPct < 0 ? 'text-red-600' : 'text-slate-600')}>
+                          <span className={cn('font-medium', momPct > 0 ? 'text-emerald-600' : momPct < 0 ? 'text-red-600' : 'text-slate-600 dark:text-slate-300')}>
                             {momPct > 0 ? '+' : ''}${momPct.toFixed(1)}%
                           </span>
                         ) : (
-                          <span className="text-slate-400">—</span>
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-slate-600">
+                      <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                         {snapshots.find(s => s.statMonth === p.month)?.centerName || '—'}
                       </td>
-                      <td className="px-4 py-3 text-slate-500">
+                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400">
                         {snapshots.find(s => s.statMonth === p.month)?.uploadedAt?.slice(0, 10) || '—'}
                       </td>
                     </tr>

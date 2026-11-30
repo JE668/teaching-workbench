@@ -89,11 +89,11 @@ export default function FunnelChart({
       <Card className="h-full">
         <CardHeader title={title || '续生漏斗'} icon={<Users className="h-5 w-5" />} />
         <CardBody className="py-16 text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-            <TrendingUp className="w-8 h-8 text-slate-300" />
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+            <TrendingUp className="w-8 h-8 text-slate-300 dark:text-slate-500" />
           </div>
-          <h3 className="text-lg font-medium text-slate-600 mb-1">暂无漏斗数据</h3>
-          <p className="text-sm text-slate-400">当前报表无学管漏斗明细</p>
+          <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">暂无漏斗数据</h3>
+          <p className="text-sm text-slate-400 dark:text-slate-500">当前报表无学管漏斗明细</p>
         </CardBody>
       </Card>
     );
@@ -105,7 +105,7 @@ export default function FunnelChart({
       <CardBody className="space-y-6">
         {/* 总览漏斗 */}
         <div className="space-y-4">
-          <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
             <Target className="h-4 w-4 text-brand-600" />
             整体转化漏斗
           </h4>
@@ -114,10 +114,10 @@ export default function FunnelChart({
               const widthPct = (stage.percentage / maxPercentage) * 100;
               return (
                 <div key={stage.label} className="w-full flex items-center gap-3" style={{ minWidth: 280 }}>
-                  <div className="w-36 text-right text-sm font-medium text-slate-700 flex-shrink-0">{stage.label}</div>
+                  <div className="w-36 text-right text-sm font-medium text-slate-700 dark:text-slate-200 flex-shrink-0">{stage.label}</div>
                   <div className="flex-1 relative h-12" role="img" aria-label={`${stage.label}: ${count(stage.value)} 人, 占首阶段 ${stage.percentage.toFixed(1)}%`}>
                     <div
-                      className="absolute inset-0 rounded-lg bg-slate-100"
+                      className="absolute inset-0 rounded-lg bg-slate-100 dark:bg-slate-800"
                       style={{ width: '100%' }}
                     />
                     <div
@@ -138,7 +138,7 @@ export default function FunnelChart({
                       )}
                     </div>
                   </div>
-                  <div className="w-24 text-left text-sm text-slate-500 flex-shrink-0">
+                  <div className="w-24 text-left text-sm text-slate-500 dark:text-slate-400 flex-shrink-0">
                     {stage.percentage.toFixed(1)}%
                   </div>
                 </div>
@@ -149,8 +149,8 @@ export default function FunnelChart({
 
         {/* 分组漏斗 */}
         {grouped && funnelData.length > 1 && (
-          <div className="border-t border-slate-200 pt-6 space-y-4">
-            <h4 className="text-sm font-semibold text-slate-700 flex items-center gap-2">
+          <div className="border-t border-slate-200 dark:border-slate-700/60 pt-6 space-y-4">
+            <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-600" />
               学管分组漏斗（仅显示学员数 &gt;
             </h4>
@@ -159,10 +159,10 @@ export default function FunnelChart({
                 .filter(g => g.totalStudents > 0)
                 .sort((a, b) => b.totalStudents - a.totalStudents)
                 .map(group => (
-                  <div key={group.managerName} className="rounded-xl border border-slate-200 bg-slate-50/50 p-4">
-                    <h5 className="font-medium text-slate-800 mb-3 flex items-center justify-between">
+                  <div key={group.managerName} className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40 p-4">
+                    <h5 className="font-medium text-slate-800 dark:text-slate-100 mb-3 flex items-center justify-between">
                       <span>{group.managerName}</span>
-                      <span className="text-xs text-slate-500">{count(group.totalStudents)} 人</span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">{count(group.totalStudents)} 人</span>
                     </h5>
                     <div className="space-y-2" style={{ height: 180 }}>
                       {group.data.map((stage, i) => {
@@ -171,8 +171,8 @@ export default function FunnelChart({
                           : 0;
                         return (
                           <div key={stage.label} className="flex items-center gap-2">
-                            <div className="w-20 text-xs text-slate-600 truncate">{stage.label}</div>
-                            <div className="flex-1 relative h-6 bg-slate-200 rounded">
+                            <div className="w-20 text-xs text-slate-600 dark:text-slate-300 truncate">{stage.label}</div>
+                            <div className="flex-1 relative h-6 bg-slate-200 dark:bg-slate-700 rounded">
                               <div
                                 className="absolute inset-y-0 left-0 rounded h-full transition-all duration-300 flex items-center justify-start px-1.5"
                                 style={{
@@ -186,7 +186,7 @@ export default function FunnelChart({
                                 </span>
                               </div>
                             </div>
-                            <div className="w-16 text-right text-xs text-slate-500">{widthPct.toFixed(1)}%</div>
+                            <div className="w-16 text-right text-xs text-slate-500 dark:text-slate-400">{widthPct.toFixed(1)}%</div>
                           </div>
                         );
                       })}
@@ -198,12 +198,12 @@ export default function FunnelChart({
         )}
 
         {/* 关键指标卡片 */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-200 pt-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-200 dark:border-slate-700/60 pt-4">
           {overallData.slice(1).map((stage, i) => (
-            <div key={stage.label} className="rounded-lg bg-white border border-slate-100 p-3">
-              <p className="text-xs text-slate-500">{stage.label}</p>
-              <p className="text-xl font-bold text-slate-800 tabular-nums">{count(stage.value)}</p>
-              <p className="text-xs text-slate-400">
+            <div key={stage.label} className="rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-700 p-3">
+              <p className="text-xs text-slate-500 dark:text-slate-400">{stage.label}</p>
+              <p className="text-xl font-bold text-slate-800 dark:text-slate-100 tabular-nums">{count(stage.value)}</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">
                 {stage.conversionRate !== null
                   ? `转化率 ${stage.conversionRate.toFixed(1)}%`
                   : `占比 ${stage.percentage.toFixed(1)}%`}

@@ -42,7 +42,7 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
       <CardBody>
         <form onSubmit={submit} className="space-y-6">
           <div>
-            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800"><Filter className="h-4 w-4" /> 业务模块</div>
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100"><Filter className="h-4 w-4" /> 业务模块</div>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4" role="group" aria-label="业务模块">
               {MODEL_OPTIONS.map((option) => (
                 <button
@@ -50,10 +50,10 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
                   type="button"
                   aria-pressed={value.modelType === option.value}
                   onClick={() => chooseModel(option.value)}
-                  className={'rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ' + (value.modelType === option.value ? 'border-brand-400 bg-brand-50 shadow-sm' : 'border-slate-200 bg-white hover:border-brand-200 hover:bg-slate-50')}
+                  className={'rounded-2xl border p-4 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ' + (value.modelType === option.value ? 'border-brand-400 bg-brand-50 shadow-sm' : 'border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 hover:border-brand-200 dark:hover:border-brand-900 hover:bg-slate-50 dark:hover:bg-slate-900/50')}
                 >
-                  <span className={'block text-sm font-semibold ' + (value.modelType === option.value ? 'text-brand-800' : 'text-slate-800')}>{option.label}</span>
-                  <span className="mt-1 block text-xs leading-5 text-slate-500">{option.description}</span>
+                  <span className={'block text-sm font-semibold ' + (value.modelType === option.value ? 'text-brand-800 dark:text-brand-300' : 'text-slate-800 dark:text-slate-100')}>{option.label}</span>
+                  <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">{option.description}</span>
                 </button>
               ))}
             </div>
@@ -78,13 +78,13 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
 
           {value.modelType === 'prepare' && (
             <fieldset>
-              <legend className="mb-3 text-sm font-semibold text-slate-800">课程标签（不勾选表示全部）</legend>
+              <legend className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">课程标签（不勾选表示全部）</legend>
               <div className="flex flex-wrap gap-3">
                 {COURSE_TAG_OPTIONS.map((tag) => (
-                  <label key={tag.value} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-700 transition hover:border-brand-300 hover:bg-brand-50">
+                  <label key={tag.value} className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700/60 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 transition hover:border-brand-300 hover:bg-brand-50">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                      className="h-4 w-4 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500"
                       checked={value.courseTags.includes(tag.value)}
                       onChange={() => update('courseTags', value.courseTags.includes(tag.value) ? value.courseTags.filter((item) => item !== tag.value) : [...value.courseTags, tag.value])}
                     />
@@ -95,9 +95,9 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
             </fieldset>
           )}
 
-          <details className="rounded-xl border border-slate-200 bg-slate-50/70 p-4">
-            <summary className="cursor-pointer text-sm font-medium text-slate-700">校区匹配设置</summary>
-            <p className="mt-2 text-xs text-slate-500">默认使用源工具的校区配置；仅在平台组织信息变化时调整。</p>
+          <details className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/70 dark:bg-slate-900/50 p-4">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">校区匹配设置</summary>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">默认使用源工具的校区配置；仅在平台组织信息变化时调整。</p>
             <div className="mt-4 grid gap-4 md:grid-cols-2">
               <Input label="分公司 ID" value={value.branchId} onChange={(event) => update('branchId', event.target.value)} required />
               <Input label="分公司名称" value={value.branchName} onChange={(event) => update('branchName', event.target.value)} required />
@@ -106,9 +106,9 @@ export default function ExtractionForm({ value, onChange, onSubmit, connected, b
             </div>
           </details>
 
-          {!connected && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">请先在上方连接晓教育平台，再开始提取。</p>}
-          <div className="flex flex-col gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs leading-5 text-slate-500">多科组会并行提取；失败页和空科组会在结果中明确标注。</p>
+          {!connected && <p className="rounded-xl bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-300">请先在上方连接晓教育平台，再开始提取。</p>}
+          <div className="flex flex-col gap-3 border-t border-slate-100 dark:border-slate-700 pt-5 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">多科组会并行提取；失败页和空科组会在结果中明确标注。</p>
             <Button type="submit" size="lg" loading={busy} disabled={!connected} icon={<Search className="h-4 w-4" />}>
               {busy ? '正在提取，请保持页面打开' : '开始提取数据'}
             </Button>

@@ -638,4 +638,14 @@ def download():
 
 
 # 导出 Flask app 对象供 WSGI 服务器使用
-# 移除了内置的服务器启动代码
+# 本地 / e2e 直接启动：PORT=5931 python3 data_tool.py（waitress，多线程）
+if __name__ == "__main__":
+    import os as _os
+    from waitress import serve as _serve
+
+    _serve(
+        app,
+        host=_os.environ.get("HOST", "0.0.0.0"),
+        port=int(_os.environ.get("PORT", 5931)),
+        threads=8,
+    )

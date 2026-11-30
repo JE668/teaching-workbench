@@ -179,9 +179,32 @@ export async function createApp() {
   });
 
   // ========== 健康检查 ==========
-  app.get('/health', (req, res) => {
+  // 附带两个 Flask 微服务（志愿 5932 / 教学数据 5931）的存活探测：
+  // 它们挂掉时页面功能会静默降级（503 提示），这里让 /health 一眼可见。
+  const probeService = async (
+    name: string,
+    envKey: string,
+    defaultUrl: string,
+    healthPath: string
+  ): Promise<boolean> => {
+    try {
+      const base = (process.env[envKey] || defaultUrl).replace(/\/+$/, '');
+      const resp = await fetch(base + healthPath, {
+        signal: AbortSignal.timeout(800),
+      });
+      return resp.ok;
+    } catch {
+      return false;
+    }
+  };
+
+  app.get('/health', async (req, res) => {
     try {
       db.prepare('SELECT 1').get();
+      const [volunteerRes, teachingDataRes] = await Promise.allSettled([
+        probeService('volunteer', 'VOLUNTEER_SERVICE_URL', 'http://localhost:5932', '/api/volunteer/health'),
+        probeService('teachingData', 'TEACHING_DATA_SERVICE_URL', 'http://localhost:5931', '/api/teaching-data/health'),
+      ]);
       res.json({
         status: 'ok',
         timestamp: new Date().toISOString(),
@@ -190,6 +213,11 @@ export async function createApp() {
         // 构建时的 git 提交号，烤进镜像（Dockerfile 的 ARG BUILD_SHA）。
         // 确认线上是不是最新代码就看这个，别靠「我记得我部署过」。
         build: process.env.BUILD_SHA || 'dev',
+        // 微服务存活状态（本地开发未启动时为 down，对应功能页会提示先 npm run dev:services）
+        services: {
+          volunteer: volunteerRes.status === 'fulfilled' && volunteerRes.value ? 'up' : 'down',
+          teachingData: teachingDataRes.status === 'fulfilled' && teachingDataRes.value ? 'up' : 'down',
+        },
         // e2e 守护：测试实例带 testEnv 标记。playwright globalSetup 断言它，
         // 挡住「复用到一台非 test 模式的残留后端 → 内置目录 seed 灌进库、
         // 全量行数断言崩掉」这类事故（本地真实踩过：残留 dev 后端被

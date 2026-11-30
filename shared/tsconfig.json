@@ -1,0 +1,17 @@
+{
+  // 根 shared/ 是唯一事实源（CI 预拷贝到 server/src/shared 与 web/src/shared）。
+  // 这里给共享模块补一份最小 tsconfig，让「类型检查」在真源目录本身就能跑，
+  // 而不再依赖两个消费方各自的 include/paths 配置。
+  // 消费方（server / web）各自保持已有的 module 解析策略，不受本文件影响。
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "isolatedModules": true
+  },
+  "include": ["*.ts"]
+}

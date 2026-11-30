@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "clean": "rm -rf dist && echo 'dist 已清空（emptyOutDir=false 的产物不会自动清理，构建前跑一次可回收陈旧 chunk）'",
     "preview": "vite preview",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
@@ -17,7 +18,7 @@
     "e2e:prepare": "node -e \"require('fs').rmSync('../server/.e2e-data',{recursive:true,force:true})\" && npm run typecheck:e2e && npm run build --prefix ../server && vite build",
     "e2e": "npm run e2e:kill && playwright test",
     "e2e:full": "npm run e2e:kill && npm run e2e:prepare && playwright test",
-    "e2e:kill": "lsof -tiTCP:3111,3999,4173 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true",
+    "e2e:kill": "lsof -tiTCP:3111,3999,4173,5931,5932 -sTCP:LISTEN 2>/dev/null | xargs kill 2>/dev/null || true",
     "test:e2e:local": "npm run e2e:full",
     "typecheck:strict": "bash scripts/check-dead-code.sh"
   },

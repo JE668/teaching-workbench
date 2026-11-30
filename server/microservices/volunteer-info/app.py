@@ -80,7 +80,8 @@ def get_plans():
 def get_scores():
     """获取某年份、某类型的分数线"""
     year = _safe_int(request.args.get("year"), 2025)
-    plan_type = request.args.get("type", "A")
+    # 前端传小写 "all"，兼容大写 "ALL" 与其他 code；统一转大写后匹配
+    plan_type = (request.args.get("type") or "A").strip().upper()
 
     TYPE_CN = {
         "IND": "指标生",
@@ -107,8 +108,9 @@ def get_scores():
 def get_indicators():
     """获取指标分配数据"""
     year = _safe_int(request.args.get("year"), 2025)
-    junior_school = request.args.get("junior_school", "")
-    school_id = request.args.get("school_id", "")
+    # 前端传 camelCase juniorSchool / schoolId，兼容下划线形式
+    junior_school = request.args.get("juniorSchool") or request.args.get("junior_school", "")
+    school_id = request.args.get("schoolId") or request.args.get("school_id", "")
 
     if junior_school:
         data = repository.get_indicators_by_junior(junior_school, year)
@@ -143,10 +145,16 @@ def match():
     """
     data = request.get_json() or {}
 
-    user_score = _safe_float(data.get("user_score"), 0)
-    user_grades = data.get("user_grades", {})
+    # 前端传 camelCase（totalScore/score/planType/grades），兼容下划线形式
+    user_score = _safe_float(
+        data.get("user_score") if data.get("user_score") is not None
+        else data.get("totalScore") if data.get("totalScore") is not None
+        else data.get("score"),
+        0,
+    )
+    user_grades = data.get("user_grades") or data.get("grades") or {}
     year = _safe_int(data.get("year"), 2025)
-    plan_type = data.get("plan_type", "A")
+    plan_type = data.get("planType") or data.get("plan_type") or "A"
 
     if user_score <= 0:
         return jsonify({"error": "user_score is required and must be > 0"}), 400
@@ -172,7 +180,13 @@ def recommend():
     """
     data = request.get_json() or {}
 
-    user_score = _safe_float(data.get("user_score"), 0)
+    # 前端传 {year, score}，兼容 user_score / totalScore
+    user_score = _safe_float(
+        data.get("user_score") if data.get("user_score") is not None
+        else data.get("score") if data.get("score") is not None
+        else data.get("totalScore"),
+        0,
+    )
     year = _safe_int(data.get("year"), 2026)
 
     if user_score <= 0:

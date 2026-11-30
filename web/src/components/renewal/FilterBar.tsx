@@ -261,14 +261,14 @@ export default function FilterBar({
     <div className="space-y-4">
       {/* 头部：当前报表信息 + 关闭按钮 */}
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3 text-sm text-slate-600">
-          <Building2 className="h-4 w-4 text-slate-400" />
-          <span className="font-medium text-slate-800">{centerName || '未知校区'}</span>
-          <span className="text-slate-300">·</span>
-          <Calendar className="h-4 w-4 text-slate-400" />
-          <span className="font-medium text-slate-800">{statMonth}月</span>
-          <span className="text-slate-300">·</span>
-          <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 text-slate-600 capitalize">{currentTab}</span>
+        <div className="flex items-center gap-3 text-sm text-slate-600 dark:text-slate-300">
+          <Building2 className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+          <span className="font-medium text-slate-800 dark:text-slate-100">{centerName || '未知校区'}</span>
+          <span className="text-slate-300 dark:text-slate-500">·</span>
+          <Calendar className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+          <span className="font-medium text-slate-800 dark:text-slate-100">{statMonth}月</span>
+          <span className="text-slate-300 dark:text-slate-500">·</span>
+          <span className="px-2 py-0.5 rounded-full text-xs bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 capitalize">{currentTab}</span>
         </div>
         <Button variant="ghost" size="sm" icon={<X className="h-4 w-4" />} onClick={() => setOpen(false)} aria-label="关闭筛选器" />
       </div>
@@ -325,24 +325,24 @@ export default function FilterBar({
       </div>
 
       {/* Tab 切换 */}
-      <div className="flex items-center gap-2 pt-2 border-t border-slate-100">
-        <span className="text-xs text-slate-500">学段：</span>
+      <div className="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
+        <span className="text-xs text-slate-500 dark:text-slate-400">学段：</span>
         <button
           onClick={() => setTab('stage')}
-          className={cn('px-3 py-1.5 rounded-full text-sm font-medium transition-colors', currentTab === 'stage' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50')}
+          className={cn('px-3 py-1.5 rounded-full text-sm font-medium transition-colors', currentTab === 'stage' ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50')}
         >
           学段
         </button>
         <button
           onClick={() => setTab('incentive')}
-          className={cn('px-3 py-1.5 rounded-full text-sm font-medium transition-colors', currentTab === 'incentive' ? 'bg-brand-600 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50')}
+          className={cn('px-3 py-1.5 rounded-full text-sm font-medium transition-colors', currentTab === 'incentive' ? 'bg-brand-600 text-white' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50')}
         >
           激励口径
         </button>
       </div>
 
       {/* 操作按钮 */}
-      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100">
+      <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-700">
         <Button onClick={onApply} disabled={isLoadingOptions}>
           {isLoadingOptions ? '加载中…' : '应用筛选'}
         </Button>
@@ -360,10 +360,10 @@ export default function FilterBar({
         </Button>
 
         {/* 多期对比 / 趋势图切换 */}
-        <Button variant="outline" icon={<Calendar className="h-4 w-4" />} onClick={onCompare} className={cn(comparisonOpen && 'bg-brand-50 ring-brand-200 text-brand-700')}>
+        <Button variant="outline" icon={<Calendar className="h-4 w-4" />} onClick={onCompare} className={cn(comparisonOpen && 'bg-brand-50 ring-brand-200 dark:ring-brand-800/50 text-brand-700 dark:text-brand-300')}>
           多期对比
         </Button>
-        <Button variant="outline" icon={<Funnel className="h-4 w-4" />} onClick={onTrend} className={cn(trendOpen && 'bg-brand-50 ring-brand-200 text-brand-700')}>
+        <Button variant="outline" icon={<Funnel className="h-4 w-4" />} onClick={onTrend} className={cn(trendOpen && 'bg-brand-50 ring-brand-200 dark:ring-brand-800/50 text-brand-700 dark:text-brand-300')}>
           趋势图
         </Button>
 
@@ -373,19 +373,19 @@ export default function FilterBar({
             预设
           </Button>
           {showPresetManager && (
-            <div className="absolute right-0 top-full mt-1 z-10 w-72 rounded-lg border bg-white shadow-lg p-3 ring-1 ring-black ring-opacity-5">
+            <div className="absolute right-0 top-full mt-1 z-10 w-72 rounded-lg border bg-white dark:bg-slate-900 shadow-lg p-3 ring-1 ring-black ring-opacity-5">
               <div className="mb-2 flex items-center justify-between">
-                <h4 className="font-medium text-slate-800">筛选预设</h4>
+                <h4 className="font-medium text-slate-800 dark:text-slate-100">筛选预设</h4>
                 <Button variant="ghost" size="sm" icon={<X className="h-4 w-4" />} onClick={() => setShowPresetManager(false)} />
               </div>
               <div className="space-y-1 max-h-48 overflow-auto">
                 {presets.map(p => (
-                  <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50">
+                  <div key={p.id} className="flex items-center gap-2 p-2 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-900/50">
                     <button
                       onClick={() => applyPreset(p)}
-                      className={cn('flex-1 text-left text-sm', activePresetId === p.id ? 'font-medium text-brand-700' : 'text-slate-700')}
+                      className={cn('flex-1 text-left text-sm', activePresetId === p.id ? 'font-medium text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}
                     >
-                      {p.name} {p.isDefault && <span className="ml-1 text-xs text-slate-400">(默认)</span>}
+                      {p.name} {p.isDefault && <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">(默认)</span>}
                     </button>
                     {!p.isDefault && (
                       <Button variant="ghost" size="sm" icon={<Trash2 className="h-3 w-3" />} onClick={() => { setTimeout(() => handleDeletePreset(p.id), 150); }} />
@@ -393,14 +393,14 @@ export default function FilterBar({
                   </div>
                 ))}
               </div>
-              <div className="mt-2 pt-2 border-t border-slate-100">
+              <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700">
                 <input
                   type="text"
                   placeholder="新预设名称…"
                   value={savingPreset}
                   onChange={e => setSavingPreset(e.target.value)}
                   onKeyDown={e => e.key === 'Enter' && handleSavePreset(savingPreset)}
-                  className="w-full px-2 py-1.5 text-sm border border-slate-200 rounded-lg focus:border-brand-400 focus:outline-none"
+                  className="w-full px-2 py-1.5 text-sm border border-slate-200 dark:border-slate-700/60 rounded-lg focus:border-brand-400 focus:outline-none"
                   autoFocus
                 />
               </div>

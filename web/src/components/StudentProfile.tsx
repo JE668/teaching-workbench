@@ -134,7 +134,7 @@ export function StudentProfilePanel({
   if (loading) {
     return (
       <Card>
-        <div className="p-8 text-center text-sm text-slate-400 flex items-center justify-center gap-2">
+        <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500 flex items-center justify-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
           加载学生画像…
         </div>
@@ -152,9 +152,9 @@ export function StudentProfilePanel({
           icon={<Brain className="h-4 w-4" />}
         />
         <div className="p-5 space-y-4">
-          <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600 space-y-2">
+          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-4 text-sm text-slate-600 dark:text-slate-300 space-y-2">
             <p>暂无该学生的画像数据。</p>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               点击下方按钮，系统将聚合该学生近 6 个月的所有教学数据（回访、月报、听评课、知识点掌握、错因分析），
               由 AI 生成包含学习风格、强弱项、动机驱动、节奏偏好、沟通风格、专注时长、作业配合度、家长参与度等维度的结构化画像。
             </p>
@@ -203,7 +203,7 @@ export function StudentProfilePanel({
               </Button>
             )}
             {!editing && profile.confirmedByTeacher && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 text-green-700 text-xs">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 text-xs">
                 <CheckCircle className="h-3 w-3" />
                 教师已确认
               </span>
@@ -215,25 +215,25 @@ export function StudentProfilePanel({
       <div className="p-5 space-y-5">
         {/* 置信度指示器 */}
         <div className="flex items-center gap-3">
-          <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+          <div className="flex-1 h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div
               className="h-full bg-gradient-to-r from-brand-500 to-brand-600 transition-all duration-500"
               style={{ width: `${Math.round(profile.confidence * 100)}%` }}
             />
           </div>
-          <span className="text-sm font-medium text-slate-600">
+          <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
             画像可信度: {Math.round(profile.confidence * 100)}%
           </span>
-          <span className="text-xs text-slate-400">生成于 {new Date(profile.generatedAt).toLocaleString()}</span>
+          <span className="text-xs text-slate-400 dark:text-slate-500">生成于 {new Date(profile.generatedAt).toLocaleString()}</span>
         </div>
 
         {/* 教师备注 */}
         {profile.teacherNotes && (
-          <div className="rounded-lg bg-amber-50 border border-amber-100 p-3">
+          <div className="rounded-lg bg-amber-50 dark:bg-amber-900/30 border border-amber-100 dark:border-amber-900/60 p-3">
             <div className="flex items-center gap-2 text-sm">
               <AlertCircle className="h-4 w-4 text-amber-600" />
-              <span className="font-medium text-amber-800">教师备注：</span>
-              <span className="text-amber-700">{profile.teacherNotes}</span>
+              <span className="font-medium text-amber-800 dark:text-amber-300">教师备注：</span>
+              <span className="text-amber-700 dark:text-amber-300">{profile.teacherNotes}</span>
             </div>
           </div>
         )}
@@ -366,7 +366,7 @@ export function StudentProfilePanel({
         </div>
 
         {/* 更新时间 */}
-        <p className="text-xs text-slate-400 text-right">
+        <p className="text-xs text-slate-400 dark:text-slate-500 text-right">
           画像更新于 {new Date(profile.generatedAt).toLocaleString()}
           {profile.confirmedByTeacher && ' · 已由教师确认'}
         </p>
@@ -413,16 +413,16 @@ function ProfileDimensionCard({
 }: ProfileDimensionCardProps) {
   const colorClasses: Record<string, string> = {
     blue: 'bg-blue-50 text-blue-700 border-blue-100',
-    purple: 'bg-purple-50 text-purple-700 border-purple-100',
-    green: 'bg-green-50 text-green-700 border-green-100',
-    orange: 'bg-orange-50 text-orange-700 border-orange-100',
-    indigo: 'bg-indigo-50 text-indigo-700 border-indigo-100',
-    pink: 'bg-pink-50 text-pink-700 border-pink-100',
-    teal: 'bg-teal-50 text-teal-700 border-teal-100',
+    purple: 'bg-purple-50 text-purple-700 dark:text-purple-300 border-purple-100',
+    green: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
+    orange: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 border-orange-100 dark:border-orange-900/60',
+    indigo: 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 border-indigo-100',
+    pink: 'bg-pink-50 dark:bg-pink-900/40 text-pink-700 border-pink-100',
+    teal: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 border-teal-100',
     rose: 'bg-rose-50 text-rose-700 border-rose-100',
   };
 
-  const cls = colorClasses[color] || 'bg-slate-50 text-slate-700 border-slate-100';
+  const cls = colorClasses[color] || 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700';
 
   if (!editing) {
     return (
@@ -432,8 +432,8 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 uppercase tracking-wider">{title}</p>
-            <p className="font-medium text-slate-800 truncate">{value}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider">{title}</p>
+            <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{value}</p>
           </div>
         </div>
       </div>
@@ -450,7 +450,7 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 uppercase tracking-wider mb-2">{title}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
             <Input
               value={currentValue}
               onChange={(e) => setFormData({ ...formData, [field]: e.target.value.split('、').filter(Boolean) })}
@@ -472,7 +472,7 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 uppercase tracking-wider mb-2">{title}</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
             <Select
               value={currentValue}
               onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
@@ -494,7 +494,7 @@ function ProfileDimensionCard({
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs text-slate-400 uppercase tracking-wider mb-2">{title}</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
           <Input
             type={type}
             value={currentValue}
@@ -537,18 +537,18 @@ function ProfileListCard({
   field,
 }: ProfileListCardProps) {
   const colorClasses: Record<string, string> = {
-    green: 'bg-green-50 text-green-700 border-green-100',
-    red: 'bg-red-50 text-red-700 border-red-100',
+    green: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
+    red: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-100 dark:border-red-900/60',
   };
 
-  const cls = colorClasses[color] || 'bg-slate-50 text-slate-700 border-slate-100';
+  const cls = colorClasses[color] || 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700';
 
   if (!editing) {
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-center gap-2 mb-3">
           {icon}
-          <h4 className="font-medium text-slate-800">{title}</h4>
+          <h4 className="font-medium text-slate-800 dark:text-slate-100">{title}</h4>
         </div>
         <div className="flex flex-wrap gap-2">
           {items.length > 0 ? (
@@ -558,7 +558,7 @@ function ProfileListCard({
               </span>
             ))
           ) : (
-            <span className="text-sm text-slate-400">暂无</span>
+            <span className="text-sm text-slate-400 dark:text-slate-500">暂无</span>
           )}
         </div>
       </div>
@@ -571,7 +571,7 @@ function ProfileListCard({
     <div className={`rounded-xl border ${cls} p-4`}>
       <div className="flex items-center gap-2 mb-3">
         {icon}
-        <h4 className="font-medium text-slate-800">{title}</h4>
+        <h4 className="font-medium text-slate-800 dark:text-slate-100">{title}</h4>
       </div>
       <Textarea
         value={currentValue}

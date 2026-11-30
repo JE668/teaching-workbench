@@ -65,7 +65,7 @@ export function ParentViewPushButton({ disabled, loading, onPush }: ParentViewPu
             disabled={loading}
           />
           {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
-          <p className="text-xs leading-5 text-slate-500">
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">
             需在服务端配置公众号与模板参数；配置小程序 AppID 后，模板消息会附带本页面的原生小程序卡片。
           </p>
         </form>

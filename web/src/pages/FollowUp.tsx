@@ -840,8 +840,8 @@ export default function FollowUp() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">课后回访</h1>
-          <p className="mt-1 text-sm text-slate-400">填写课堂信息，AI 生成规范的课后反馈</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">课后回访</h1>
+          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">填写课堂信息，AI 生成规范的课后反馈</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {/* 跨设备同步状态：让用户知道"手机上传的图会不会自动出现" */}
@@ -855,10 +855,10 @@ export default function FollowUp() {
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs shadow-soft ring-1',
               !connected
-                ? 'bg-slate-50 text-slate-400 ring-slate-100'
+                ? 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 ring-slate-100 dark:ring-slate-800'
                 : peerCount > 0
-                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                : 'bg-white text-slate-500 ring-slate-100'
+                ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
+                : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800'
             )}
           >
             {connected ? (
@@ -875,9 +875,9 @@ export default function FollowUp() {
             </span>
           </div>
 
-          <div className="flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs shadow-soft ring-1 ring-slate-100">
+          <div className="flex items-center gap-2 rounded-xl bg-white dark:bg-slate-900 px-3.5 py-2 text-xs shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
             <Sparkles className="h-3.5 w-3.5 text-brand-500" />
-            <span className="font-medium text-slate-600">{providerLabel}</span>
+            <span className="font-medium text-slate-600 dark:text-slate-300">{providerLabel}</span>
           </div>
 
           {/* 草稿历史按钮 */}
@@ -890,8 +890,8 @@ export default function FollowUp() {
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
               showHistoryPanel
-                ? 'bg-brand-50 text-brand-700 ring-brand-200 shadow-soft'
-                : 'bg-white text-slate-600 ring-slate-100 hover:bg-slate-50'
+                ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
             )}
             title={showHistoryPanel ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
           >
@@ -940,7 +940,7 @@ export default function FollowUp() {
               {/* 覆盖板块：学校新规一次回访要覆盖 5 个以上板块，勾选几个内容里就写几段 */}
               <div>
                 <div className="mb-2 flex items-baseline justify-between gap-2">
-                  <p className="text-sm font-medium text-slate-700">覆盖板块</p>
+                  <p className="text-sm font-medium text-slate-700 dark:text-slate-200">覆盖板块</p>
                   <span
                     className={cn(
                       'text-xs font-medium',
@@ -964,8 +964,8 @@ export default function FollowUp() {
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === DEFAULT_FOLLOWUP_MODULES.length &&
                         DEFAULT_FOLLOWUP_MODULES.every(m => form.modules.includes(m))
-                        ? 'bg-emerald-50 text-emerald-700 ring-emerald-200 shadow-soft'
-                        : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
+                        ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200 shadow-soft'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
                     )}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -979,8 +979,8 @@ export default function FollowUp() {
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === 4 &&
                         (['mistake_drill', 'grade_analysis', 'stage_test', 'plan_adjust'] as const).every(m => form.modules.includes(m))
-                        ? 'bg-amber-50 text-amber-700 ring-amber-200 shadow-soft'
-                        : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
+                        ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 ring-amber-200 shadow-soft'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
                     )}
                   >
                     <TrendingUp className="h-3.5 w-3.5" />
@@ -994,8 +994,8 @@ export default function FollowUp() {
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === 2 &&
                         (['class_content', 'homework_assign'] as const).every(m => form.modules.includes(m))
-                        ? 'bg-sky-50 text-sky-700 ring-sky-200 shadow-soft'
-                        : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50'
+                        ? 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 ring-sky-200 shadow-soft'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
                     )}
                   >
                     <Zap className="h-3.5 w-3.5" />
@@ -1005,8 +1005,8 @@ export default function FollowUp() {
                 {FOLLOWUP_MODULE_GROUPS.map((g) => (
                   <div key={g.group} className="mb-2.5">
                     <div className="mb-1.5 flex flex-wrap items-baseline gap-x-2">
-                      <span className="text-xs font-semibold text-slate-600">{g.group}</span>
-                      <span className="text-xs text-slate-400">{g.hint}</span>
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">{g.group}</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-500">{g.hint}</span>
                     </div>
                     <div className="grid grid-cols-4 gap-1.5">
                       {g.modules.map((m) => {
@@ -1022,7 +1022,7 @@ export default function FollowUp() {
                               'rounded-lg px-2 py-1.5 text-xs font-medium ring-1 transition-all duration-200',
                               on
                                 ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                                : 'bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100'
+                                : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                             )}
                           >
                             {m.label}
@@ -1032,7 +1032,7 @@ export default function FollowUp() {
                     </div>
                   </div>
                 ))}
-                <p className="mt-1 text-xs leading-relaxed text-slate-400">
+                <p className="mt-1 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
                   每个板块在内容里单独成一段；建议勾选 {FOLLOWUP_MIN_BLOCKS} 个以上（学校口径），
                   少于 {FOLLOWUP_MIN_BLOCKS} 个也能生成。
                 </p>
@@ -1040,7 +1040,7 @@ export default function FollowUp() {
 
               {/* 课程类型 */}
               <div>
-                <p className="mb-2 text-sm font-medium text-slate-700">课程类型</p>
+                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">课程类型</p>
                 <div className="grid grid-cols-2 gap-2">
                   {COURSE_TYPES.map((c) => {
                     const on = form.courseType === c.value;
@@ -1053,7 +1053,7 @@ export default function FollowUp() {
                           'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
                           on
                             ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                            : 'bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100'
+                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                         )}
                       >
                         {c.label}
@@ -1061,7 +1061,7 @@ export default function FollowUp() {
                     );
                   })}
                 </div>
-                <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
                   {COURSE_TYPES.find((c) => c.value === form.courseType)?.hint}
                 </p>
               </div>
@@ -1070,10 +1070,10 @@ export default function FollowUp() {
                 /* ===== 小组课：多选学生 ===== */
                 <div>
                   <div className="mb-2 flex items-center justify-between">
-                    <p className="text-sm font-medium text-slate-700">
+                    <p className="text-sm font-medium text-slate-700 dark:text-slate-200">
                       选择学生 <span className="text-red-500">*</span>
                     </p>
-                    <span data-testid="selected-count" className="text-xs text-slate-400">
+                    <span data-testid="selected-count" className="text-xs text-slate-400 dark:text-slate-500">
                       已选 <span className="font-semibold text-brand-600">{selectedIds.length}</span> 人
                     </span>
                   </div>
@@ -1085,7 +1085,7 @@ export default function FollowUp() {
                         {groups.map((g) => (
                           <span
                             key={g.id}
-                            className="group inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-2.5 pr-1.5 text-xs font-medium text-brand-700 ring-1 ring-brand-200"
+                            className="group inline-flex items-center gap-1 rounded-full bg-brand-50 py-1 pl-2.5 pr-1.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50"
                           >
                             <button
                               type="button"
@@ -1099,7 +1099,7 @@ export default function FollowUp() {
                               type="button"
                               onClick={() => deleteGroup(g.id, g.name)}
                               title="删除该分组"
-                              className="rounded-full p-0.5 text-brand-400 transition-colors hover:bg-brand-200 hover:text-brand-800"
+                              className="rounded-full p-0.5 text-brand-400 transition-colors hover:bg-brand-200 dark:hover:bg-brand-900/60 hover:text-brand-800 dark:hover:text-brand-300"
                             >
                               <X className="h-3 w-3" />
                             </button>
@@ -1110,7 +1110,7 @@ export default function FollowUp() {
                           <button
                             type="button"
                             onClick={() => setShowGroupSave(true)}
-                            className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-500 transition-colors hover:bg-slate-200"
+                            className="rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
                           >
                             ＋ 存为分组
                           </button>
@@ -1128,7 +1128,7 @@ export default function FollowUp() {
                               if (e.key === 'Escape') setShowGroupSave(false);
                             }}
                             placeholder="如：周六上午三年级班"
-                            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
                           />
                           <button
                             type="button"
@@ -1143,7 +1143,7 @@ export default function FollowUp() {
                               setShowGroupSave(false);
                               setNewGroupName('');
                             }}
-                            className="rounded-lg px-2 py-1.5 text-xs text-slate-400 hover:text-slate-600"
+                            className="rounded-lg px-2 py-1.5 text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
                           >
                             取消
                           </button>
@@ -1153,11 +1153,11 @@ export default function FollowUp() {
                   )}
 
                   {students.length === 0 ? (
-                    <p className="rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-400">
+                    <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-xs text-slate-400 dark:text-slate-500">
                       还没有学生，请先到「学生管理」添加
                     </p>
                   ) : (
-                    <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl bg-slate-50 p-2 ring-1 ring-slate-100">
+                    <div className="max-h-52 space-y-1.5 overflow-y-auto rounded-xl bg-slate-50 dark:bg-slate-900/50 p-2 ring-1 ring-slate-100 dark:ring-slate-800">
                       {students.map((s) => {
                         const on = selectedIds.includes(s.id);
                         return (
@@ -1168,20 +1168,20 @@ export default function FollowUp() {
                             aria-pressed={on}
                             className={cn(
                               'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
-                              on ? 'bg-brand-50 ring-1 ring-brand-200' : 'hover:bg-white'
+                              on ? 'bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50' : 'hover:bg-white dark:hover:bg-slate-900'
                             )}
                           >
                             <span
                               className={cn(
                                 'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                                on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 bg-white'
+                                on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
                               )}
                             >
                               {on && <Check className="h-3 w-3" />}
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-slate-700">{s.name}</span>
-                              <span className="block truncate text-[11px] text-slate-400">
+                              <span className="block truncate text-sm font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
+                              <span className="block truncate text-[11px] text-slate-400 dark:text-slate-500">
                                 {s.grade} · {s.subject}
                               </span>
                             </span>
@@ -1191,7 +1191,7 @@ export default function FollowUp() {
                     </div>
                   )}
 
-                  <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
                     小组课文案不含任何学生姓名，保存时会为每位选中的学生各归档一条相同内容。
                     有分组时点一下即全选，再取消请假的同学即可。
                   </p>
@@ -1214,7 +1214,7 @@ export default function FollowUp() {
                     <button
                       type="button"
                       onClick={applyLast}
-                      className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-700 ring-1 ring-brand-100 transition-colors hover:bg-brand-100"
+                      className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-100 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
                     >
                       <History className="h-3.5 w-3.5 text-brand-500" />
                       带入上次回访（
@@ -1270,7 +1270,7 @@ export default function FollowUp() {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-medium text-slate-700">本次回访涵盖</p>
+                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">本次回访涵盖</p>
                 <div className="grid grid-cols-3 gap-2">
                   {SESSION_COUNTS.map((n) => {
                     const on = form.sessionCount === n;
@@ -1283,7 +1283,7 @@ export default function FollowUp() {
                           'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
                           on
                             ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                            : 'bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100'
+                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
                         )}
                       >
                         {n} 次课
@@ -1292,7 +1292,7 @@ export default function FollowUp() {
                   })}
                 </div>
                 {form.sessionCount > 1 && (
-                  <p className="mt-2 text-xs leading-relaxed text-slate-400">
+                  <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
                     将把最近 {form.sessionCount} 次课作为一个阶段整体反馈。
                     课程内容可填这几次课的主题合集（如「分数加减法、分数乘法」）。
                   </p>
@@ -1353,7 +1353,7 @@ export default function FollowUp() {
 
                 {/* 手机上敲中文很慢，常用描述点一下即可插入 */}
                 <div className="mt-2 flex items-center justify-between">
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">
                     常用短语{historyPhrases.length > 0 ? '（含你历史里的用词）' : ''}
                   </span>
                   <button
@@ -1368,7 +1368,7 @@ export default function FollowUp() {
                         ? '当前：历史用词 + 内置通用词。点击改为只用历史'
                         : '当前：只用你的历史用词。点击恢复内置通用词'
                     }
-                    className="text-xs text-slate-400 underline-offset-2 transition-colors hover:text-brand-600 hover:underline"
+                    className="text-xs text-slate-400 dark:text-slate-500 underline-offset-2 transition-colors hover:text-brand-600 hover:underline"
                   >
                     {preferences.phraseMode === 'mixed' ? '含内置通用词' : '仅用我的历史'}
                   </button>
@@ -1376,7 +1376,7 @@ export default function FollowUp() {
 
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
                   {mergedPhrases.length === 0 ? (
-                    <p className="text-xs text-slate-400">
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
                       还没有历史记录 —— 写过几条回访后，会自动学会你的常用用词
                     </p>
                   ) : (
@@ -1394,9 +1394,9 @@ export default function FollowUp() {
                             'rounded-full px-2.5 py-1 text-xs ring-1 transition-colors',
                             active
                               ? p.tone === 'good'
-                                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
-                                : 'bg-amber-50 text-amber-700 ring-amber-200'
-                              : 'bg-white text-slate-500 ring-slate-200 hover:bg-slate-50'
+                                ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
+                                : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 ring-amber-200'
+                              : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
                           )}
                         >
                           {p.text}
@@ -1408,7 +1408,7 @@ export default function FollowUp() {
               </div>
 
               <div>
-                <p className="mb-2 text-sm font-medium text-slate-700">
+                <p className="mb-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                   掌握程度 <span className="text-red-500">*</span>
                 </p>
                 <div className="grid grid-cols-4 gap-2">
@@ -1422,9 +1422,9 @@ export default function FollowUp() {
                         className={cn(
                           'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
                           MASTERY_TONE[m.value],
-                          'data-[on=false]:bg-slate-50 data-[on=false]:text-slate-500 data-[on=false]:ring-slate-200',
+                          'data-[on=false]:bg-slate-50 dark:bg-slate-900/50 data-[on=false]:text-slate-500 dark:text-slate-400 data-[on=false]:ring-slate-200 dark:ring-slate-700',
                           'data-[on=true]:text-white data-[on=true]:shadow-soft',
-                          'hover:data-[on=false]:bg-slate-100'
+                          'hover:data-[on=false]:bg-slate-100 dark:bg-slate-800'
                         )}
                       >
                         {m.label}
@@ -1491,24 +1491,24 @@ export default function FollowUp() {
                 className={cn(
                   'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200',
                   dragging
-                    ? 'border-brand-400 bg-brand-50/60'
-                    : 'border-slate-200 hover:border-brand-300 hover:bg-slate-50/60'
+                    ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30'
+                    : 'border-slate-200 dark:border-slate-700/60 hover:border-brand-300 hover:bg-slate-50/60 dark:hover:bg-slate-900/50'
                 )}
               >
                 {uploading ? (
                   <>
                     <UploadCloud className="mb-2 h-7 w-7 animate-pulse text-brand-400" />
-                    <p className="text-sm text-slate-500">上传中…</p>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">上传中…</p>
                   </>
                 ) : (
                   <>
                     <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-brand-50">
                       <ImagePlus className="h-5 w-5 text-brand-500" />
                     </div>
-                    <p className="text-sm font-medium text-slate-600">
+                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
                       {isTouch ? '拍照或从相册选择' : '点击上传或粘贴图片'}
                     </p>
-                    <p className="mt-1 text-xs text-slate-400">支持 JPG / PNG / WebP，单张最大 10MB</p>
+                    <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">支持 JPG / PNG / WebP，单张最大 10MB</p>
                   </>
                 )}
 
@@ -1521,7 +1521,7 @@ export default function FollowUp() {
                         e.stopPropagation();
                         cameraRef.current?.click();
                       }}
-                      className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 ring-1 ring-brand-200"
+                      className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50"
                     >
                       <Camera className="h-3.5 w-3.5" />
                       拍照
@@ -1559,7 +1559,7 @@ export default function FollowUp() {
               {images.length > 0 && (
                 <div className="mt-3 grid grid-cols-4 gap-2.5">
                   {images.map((img, i) => (
-                    <div key={i} className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-slate-200">
+                    <div key={i} className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
                       <img
                         src={'/uploads/' + img}
                         alt={'图片 ' + (i + 1)}
@@ -1608,9 +1608,9 @@ export default function FollowUp() {
               </div>
 
               {!canGenerate && (
-                <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-amber-50 px-4 py-3 ring-1 ring-amber-100">
+                <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 px-4 py-3 ring-1 ring-amber-100 dark:ring-amber-900/50">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-                  <p className="text-xs leading-relaxed text-amber-700">
+                  <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
                     请先填写学生姓名、课程主题和课堂表现，然后即可生成回访内容。
                   </p>
                 </div>
@@ -1636,7 +1636,7 @@ export default function FollowUp() {
                 <div className="mt-2 flex items-center justify-center gap-3">
                   <button
                     onClick={cancelGenerate}
-                    className="text-xs font-medium text-slate-400 underline-offset-2 transition-colors hover:text-slate-600 hover:underline"
+                    className="text-xs font-medium text-slate-400 dark:text-slate-500 underline-offset-2 transition-colors hover:text-slate-600 dark:hover:text-slate-300 hover:underline"
                   >
                     取消生成
                   </button>
@@ -1655,11 +1655,11 @@ export default function FollowUp() {
               )}
 
               {generationError && !generating && (
-                <div className="mt-3 p-3 rounded-xl bg-red-50 ring-1 ring-red-100">
+                <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 ring-1 ring-red-100">
                   <div className="flex items-start gap-2">
                     <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
                     <div className="flex-1">
-                      <p className="text-xs font-medium text-red-700">AI 生成失败</p>
+                      <p className="text-xs font-medium text-red-700 dark:text-red-300">AI 生成失败</p>
                       <p className="mt-1 text-xs text-red-600 font-mono">{generationError.message}</p>
                       {generationError.status && (
                         <p className="mt-1 text-xs text-red-500">HTTP {generationError.status}</p>
@@ -1667,7 +1667,7 @@ export default function FollowUp() {
                       {generationError.detail && (
                         <details className="mt-2">
                           <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                          <pre className="mt-1 text-[10px] text-red-400 bg-red-100 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                          <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                             {JSON.stringify(generationError.detail, null, 2)}
                           </pre>
                         </details>
@@ -1697,8 +1697,8 @@ export default function FollowUp() {
                       className={cn(
                         'rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
                         wordsOk
-                          ? 'bg-emerald-50 text-emerald-600 ring-emerald-200'
-                          : 'bg-amber-50 text-amber-600 ring-amber-200'
+                          ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 ring-emerald-200'
+                          : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 ring-amber-200'
                       )}
                     >
                       {words} 字
@@ -1708,7 +1708,7 @@ export default function FollowUp() {
                     <button
                       onClick={handleCopy}
                       title="复制全文"
-                      className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200"
+                      className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
                     >
                       <Copy className="h-3.5 w-3.5" />
                       复制
@@ -1718,7 +1718,7 @@ export default function FollowUp() {
                       <button
                         onClick={() => handleShare()}
                         title="分享到微信等应用"
-                        className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200 transition-colors hover:bg-brand-100"
+                        className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
                       >
                         <Share2 className="h-3.5 w-3.5" />
                         分享
@@ -1729,7 +1729,7 @@ export default function FollowUp() {
                       onClick={() => void createParentViewLink()}
                       disabled={!savedFollowupId || creatingParentView}
                       title={savedFollowupId ? '生成家长查阅链接并复制，有效期 30 天' : '请先保存回访，再生成家长链接'}
-                      className="flex items-center gap-1 rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-medium text-violet-700 ring-1 ring-violet-200 transition-colors hover:bg-violet-100 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex items-center gap-1 rounded-lg bg-violet-50 dark:bg-violet-900/40 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300 ring-1 ring-violet-200 transition-colors hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {creatingParentView ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
                       家长链接
@@ -1742,7 +1742,7 @@ export default function FollowUp() {
                     <button
                       onClick={() => void openApplyClass()}
                       title="把这份回访的主题/表现/内容套用到同班同学，再逐个微调"
-                      className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 ring-1 ring-brand-200 transition-colors hover:bg-brand-100"
+                      className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
                     >
                       <Users className="h-3.5 w-3.5" />
                       套用到同班
@@ -1758,7 +1758,7 @@ export default function FollowUp() {
                         }
                         setEditing(!editing);
                       }}
-                      className="flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200"
+                      className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
                     >
                       {editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
                       {editing ? '完成' : '编辑'}
@@ -1770,9 +1770,9 @@ export default function FollowUp() {
               />
               <div className="p-5">
                 {!wordsOk && !generating && (
-                  <div className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 ring-1 ring-amber-100">
+                  <div className="mb-3 flex items-start gap-2 rounded-xl bg-amber-50 dark:bg-amber-900/30 px-3.5 py-2.5 ring-1 ring-amber-100 dark:ring-amber-900/50">
                     <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
-                    <p className="text-xs text-amber-700">
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
                       {`当前 ${words} 字，需 ${wordRange.min}–${wordRange.max} 字（${form.modules.length} 个板块）可点击「重新生成」或手动编辑。`}
                     </p>
                   </div>
@@ -1797,12 +1797,12 @@ export default function FollowUp() {
                     aria-label="课后回访内容"
                     data-sync-field="draft"
                     placeholder="在这里直接修改回访内容"
-                    className="w-full resize-none rounded-xl border border-slate-200 px-4 py-3 text-sm leading-relaxed outline-none transition-all focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10"
+                    className="w-full resize-none rounded-xl border border-slate-200 dark:border-slate-700/60 px-4 py-3 text-sm leading-relaxed outline-none transition-all focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10"
                   />
                 ) : (
                   <div
                     data-testid="generated-content"
-                    className="whitespace-pre-wrap rounded-xl bg-slate-50 px-4 py-3.5 text-sm leading-[1.9] text-slate-700 ring-1 ring-slate-100"
+                    className="whitespace-pre-wrap rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3.5 text-sm leading-[1.9] text-slate-700 dark:text-slate-200 ring-1 ring-slate-100 dark:ring-slate-800"
                   >
                     {content}
                   </div>
@@ -1820,12 +1820,12 @@ export default function FollowUp() {
                 </Button>
 
                 {/* 一天补写多份时，省掉"跳转→返回"的往返 */}
-                <label className="mt-2.5 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-500">
+                <label className="mt-2.5 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <input
                     type="checkbox"
                     checked={keepGoing}
                     onChange={(e) => setKeepGoing(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                    className="h-3.5 w-3.5 rounded border-slate-300 dark:border-slate-600 text-brand-600 focus:ring-brand-500"
                   />
                   保存后继续填下一个学生（不跳转）
                 </label>
@@ -1906,7 +1906,7 @@ export default function FollowUp() {
                     <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
                   </div>
                 ) : draftHistory.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400">
+                  <div className="text-center py-8 text-slate-400 dark:text-slate-500">
                     <History className="mx-auto h-10 w-10 mb-2 opacity-50" />
                     <p className="text-sm">暂无草稿历史</p>
                     <p className="text-xs mt-1">编辑内容时会自动记录</p>
@@ -1917,31 +1917,31 @@ export default function FollowUp() {
                       <li
                         key={item.id}
                         onClick={() => restoreDraft(item)}
-                        className="group relative p-3 rounded-xl bg-slate-50 ring-1 ring-slate-100 hover:bg-slate-100 hover:ring-slate-200 transition-all cursor-pointer"
+                        className="group relative p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:ring-slate-200 dark:hover:ring-slate-700 transition-all cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-2 pr-8">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 text-xs mb-1">
-                              <span className="font-medium text-slate-700 truncate">
+                              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
                                 {item.payload?.form?.studentName || item.payload?.form?.topic || '未命名草稿'}
                               </span>
-                              <span className="text-slate-400 whitespace-nowrap">
+                              <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">
                                 {relativeTime(item.createdAt)}
                               </span>
                               <span
                                 className={cn(
                                   'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
                                   item.source === 'ai'
-                                    ? 'bg-purple-50 text-purple-700 ring-purple-200'
+                                    ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
                                     : item.source === 'manual'
-                                    ? 'bg-brand-50 text-brand-700 ring-brand-200'
-                                    : 'bg-slate-50 text-slate-600 ring-slate-200'
+                                    ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
+                                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700'
                                 )}
                               >
                                 {item.source === 'ai' ? 'AI' : item.source === 'manual' ? '手动' : '自动'}
                               </span>
                             </div>
-                            <div className="text-[11px] text-slate-500 line-clamp-2">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
                               {item.payload?.content
                                 ? item.payload.content.slice(0, 80) + '…'
                                 : item.payload?.draft
@@ -1955,13 +1955,13 @@ export default function FollowUp() {
                                 {item.payload.form.modules.slice(0, 4).map((m: FollowUpModule) => (
                                   <span
                                     key={m}
-                                    className="rounded px-1.5 py-0.5 text-[10px] bg-white text-slate-500 ring-1 ring-slate-200"
+                                    className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700"
                                   >
                                     {FOLLOWUP_MODULE_LABELS[m] || m}
                                   </span>
                                 ))}
                                 {item.payload.form.modules.length > 4 && (
-                                  <span className="rounded px-1.5 py-0.5 text-[10px] bg-white text-slate-400 ring-1 ring-slate-200">
+                                  <span className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500 ring-1 ring-slate-200 dark:ring-slate-700">
                                     +{item.payload.form.modules.length - 4}
                                   </span>
                                 )}
@@ -1971,13 +1971,13 @@ export default function FollowUp() {
                           <button
                             type="button"
                             onClick={(e) => deleteDraft(item.id, e)}
-                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-opacity p-1"
+                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 dark:text-slate-500 hover:text-red-500 transition-opacity p-1"
                             aria-label="删除此历史记录"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
                           <span>点击恢复此版本</span>
                           <RotateCcw className="h-3 w-3" />
                         </div>
@@ -2000,7 +2000,7 @@ export default function FollowUp() {
         size="md"
         footer={
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-400 dark:text-slate-500">
               {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
             </span>
             <div className="flex gap-2">
@@ -2020,8 +2020,8 @@ export default function FollowUp() {
         <div className="space-y-4">
           {/* 选要套用哪部分 */}
           <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-500">选择要套用的部分</p>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">选择要套用的部分</p>
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2030,13 +2030,13 @@ export default function FollowUp() {
                 disabled={!form.topic.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">课程主题</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">课程主题</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {form.topic.trim() ? '把这份主题套用过去' : '本回访主题为空，无可套用'}
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2045,13 +2045,13 @@ export default function FollowUp() {
                 disabled={!form.performance.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">课堂表现</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">课堂表现</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {form.performance.trim() ? '把这份表现套用过去' : '本回访表现为空，无可套用'}
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2060,13 +2060,13 @@ export default function FollowUp() {
                 disabled={!content.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">回访内容</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">回访内容</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {content.trim() ? '把这份内容套用过去' : '本回访内容为空，无可套用'}
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2075,32 +2075,32 @@ export default function FollowUp() {
                 disabled={!form.mastery.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">掌握程度</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">掌握程度</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {form.mastery.trim() ? '把这份掌握程度套用过去' : '本回访掌握程度为空，无可套用'}
                 </span>
               </span>
             </label>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               图片/学生姓名/年级学科等各自不同的字段不会被套用。
             </p>
           </div>
 
           {/* 同班同学列表 */}
           <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-500">同班同学</p>
+            <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">同班同学</p>
             {loadingClassmates ? (
-              <p className="text-xs text-slate-400">查询中…</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">查询中…</p>
             ) : classmates.length === 0 ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 dark:text-slate-500">
                 没有同班同学。只有同年级·学科·学期的回访才会出现在这里。
               </p>
             ) : (
               <ul className="max-h-40 space-y-1 overflow-auto">
                 {classmates.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
-                    <span className="text-slate-700">{c.studentName}</span>
-                    <span className="text-slate-400">
+                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs">
+                    <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
+                    <span className="text-slate-400 dark:text-slate-500">
                       {c.hasTopic ? '有主题' : '无主题'} · {c.hasPerformance ? '有表现' : '无表现'} ·
                       {c.hasContent ? '有内容' : '无内容'} · {c.hasMastery ? '有掌握' : '无掌握'}
                     </span>
@@ -2139,7 +2139,7 @@ export default function FollowUp() {
           {/* 观察列表 */}
           <div className="space-y-2 max-h-96 overflow-y-auto">
             {observations.length === 0 ? (
-              <div className="text-center py-8 text-slate-400">
+              <div className="text-center py-8 text-slate-400 dark:text-slate-500">
                 <p className="text-sm">未识别出观察信息</p>
                 <p className="text-xs mt-1">可能是图片模糊或内容关联度不高</p>
               </div>
@@ -2147,7 +2147,7 @@ export default function FollowUp() {
               observations.map((obs, idx) => (
                 <div
                   key={idx}
-                  className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 ring-1 ring-slate-100"
+                  className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800"
                 >
                   <span
                     className={cn(
@@ -2161,11 +2161,11 @@ export default function FollowUp() {
                   {/* 详情编辑 */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs text-slate-400">图片 {obs.evidence_image_index + 1}</span>
+                      <span className="text-xs text-slate-400 dark:text-slate-500">图片 {obs.evidence_image_index + 1}</span>
                       <button
                         type="button"
                         onClick={() => setObservations((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-300 hover:text-red-500 transition-colors p-1"
+                        className="text-slate-300 dark:text-slate-500 hover:text-red-500 transition-colors p-1"
                         aria-label="删除此观察"
                       >
                         <X className="h-3.5 w-3.5" />
@@ -2175,7 +2175,7 @@ export default function FollowUp() {
                       value={obs.detail}
                       onChange={(e) => setObservations((prev) => prev.map((o, i) => i === idx ? { ...o, detail: e.target.value } : o))}
                       rows={2}
-                      className="w-full resize-none rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+                      className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
                       placeholder="观察详情"
                     />
                   </div>
@@ -2193,7 +2193,7 @@ export default function FollowUp() {
             ])}
           >
             <span className="flex items-center justify-center gap-1.5">
-              <span className="h-4 w-4 rounded-full border border-dashed border-slate-300" />
+              <span className="h-4 w-4 rounded-full border border-dashed border-slate-300 dark:border-slate-600" />
               添加观察
             </span>
           </Button>
@@ -2201,11 +2201,11 @@ export default function FollowUp() {
           {/* 观察文本预览 */}
           {observations.length > 0 && (
             <details className="group">
-              <summary className="flex items-center justify-between cursor-pointer text-xs text-slate-500 hover:text-slate-700">
+              <summary className="flex items-center justify-between cursor-pointer text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
                 <span>生成的观察文本预览（将作为上下文传给 AI）</span>
                 <span className="transition-transform group-open:rotate-180">▼</span>
               </summary>
-              <div className="mt-2 p-3 rounded-lg bg-slate-50 text-xs text-slate-600 whitespace-pre-wrap font-mono max-h-40 overflow-auto">
+              <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-mono max-h-40 overflow-auto">
                 {observations
                   .map((obs) => `【${MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}】图片${obs.evidence_image_index + 1}：${obs.detail}`)
                   .join('\n')}

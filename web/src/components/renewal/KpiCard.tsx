@@ -25,13 +25,13 @@ export interface KpiCardProps {
 }
 
 const TONES = {
-  brand: { icon: 'bg-brand-50 text-brand-600', bar: 'bg-brand-500', value: 'text-slate-800', trend: 'text-brand-600', ring: 'ring-brand-500/20' },
-  emerald: { icon: 'bg-emerald-50 text-emerald-600', bar: 'bg-emerald-500', value: 'text-emerald-600', trend: 'text-emerald-600', ring: 'ring-emerald-500/20' },
-  violet: { icon: 'bg-violet-50 text-violet-600', bar: 'bg-violet-500', value: 'text-violet-600', trend: 'text-violet-600', ring: 'ring-violet-500/20' },
-  amber: { icon: 'bg-amber-50 text-amber-600', bar: 'bg-amber-500', value: 'text-amber-600', trend: 'text-amber-600', ring: 'ring-amber-500/20' },
-  red: { icon: 'bg-red-50 text-red-600', bar: 'bg-red-500', value: 'text-red-600', trend: 'text-red-600', ring: 'ring-red-500/20' },
-  sky: { icon: 'bg-sky-50 text-sky-600', bar: 'bg-sky-500', value: 'text-sky-600', trend: 'text-sky-600', ring: 'ring-sky-500/20' },
-  slate: { icon: 'bg-slate-50 text-slate-600', bar: 'bg-slate-500', value: 'text-slate-600', trend: 'text-slate-600', ring: 'ring-slate-500/20' },
+  brand: { icon: 'bg-brand-50 text-brand-600', bar: 'bg-brand-500', value: 'text-slate-800 dark:text-slate-100', trend: 'text-brand-600', ring: 'ring-brand-500/20' },
+  emerald: { icon: 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600', bar: 'bg-emerald-500', value: 'text-emerald-600', trend: 'text-emerald-600', ring: 'ring-emerald-500/20' },
+  violet: { icon: 'bg-violet-50 dark:bg-violet-900/40 text-violet-600', bar: 'bg-violet-500', value: 'text-violet-600', trend: 'text-violet-600', ring: 'ring-violet-500/20' },
+  amber: { icon: 'bg-amber-50 dark:bg-amber-900/30 text-amber-600', bar: 'bg-amber-500', value: 'text-amber-600', trend: 'text-amber-600', ring: 'ring-amber-500/20' },
+  red: { icon: 'bg-red-50 dark:bg-red-900/30 text-red-600', bar: 'bg-red-500', value: 'text-red-600', trend: 'text-red-600', ring: 'ring-red-500/20' },
+  sky: { icon: 'bg-sky-50 dark:bg-sky-900/30 text-sky-600', bar: 'bg-sky-500', value: 'text-sky-600', trend: 'text-sky-600', ring: 'ring-sky-500/20' },
+  slate: { icon: 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300', bar: 'bg-slate-500', value: 'text-slate-600 dark:text-slate-300', trend: 'text-slate-600 dark:text-slate-300', ring: 'ring-slate-500/20' },
 } as const;
 
 const PROGRESS_TONES = {
@@ -85,14 +85,14 @@ export default function KpiCard({
 
   return (
     <div className={cn(
-      'rounded-2xl border border-slate-200/70 bg-white p-5 shadow-card transition-all duration-200 hover:shadow-card-hover',
+      'rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-card transition-all duration-200 hover:shadow-card-hover',
       className,
     )}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-slate-500 tracking-wide uppercase">{label}</span>
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase">{label}</span>
               {/* 数据新鲜度指示器 */}
               <span
                 className={cn(
@@ -111,19 +111,19 @@ export default function KpiCard({
             )}
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className={cn('text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-400')}>
+            <span className={cn('text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-400 dark:text-slate-500')}>
               {value}
             </span>
             {unit && !isUnavailable && (
-              <span className="text-lg font-medium text-slate-400 self-end mb-1">{unit}</span>
+              <span className="text-lg font-medium text-slate-400 dark:text-slate-500 self-end mb-1">{unit}</span>
             )}
           </div>
-          {hint && <div className="mt-1.5 text-xs text-slate-400">{hint}</div>}
+          {hint && <div className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">{hint}</div>}
           {trend && (
             <div className="mt-2.5 flex items-center gap-1.5">
               <span className={cn(
                 'text-xs font-medium flex items-center gap-0.5',
-                trend.value > 0 ? 'text-emerald-600' : trend.value < 0 ? 'text-red-600' : 'text-slate-400',
+                trend.value > 0 ? 'text-emerald-600' : trend.value < 0 ? 'text-red-600' : 'text-slate-400 dark:text-slate-500',
               )}>
                 {trend.value > 0 ? (
                   <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
@@ -140,7 +140,7 @@ export default function KpiCard({
                 )}
                 {trend.value > 0 ? '+' : ''}{Math.abs(trend.value).toFixed(1)}%
               </span>
-              <span className="text-xs text-slate-400">{trend.label}</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">{trend.label}</span>
             </div>
           )}
           {/* Sparkline 迷你趋势图 */}
@@ -154,12 +154,12 @@ export default function KpiCard({
       {progress !== undefined && !isUnavailable && (
         <div className="mt-3.5">
           <div className="flex items-center justify-between text-[10px] font-medium mb-1">
-            <span className="text-slate-400">进度</span>
-            <span className={cn('text-slate-600', progress >= 80 ? 'text-emerald-600' : progress >= 60 ? 'text-amber-600' : 'text-red-600')}>
+            <span className="text-slate-400 dark:text-slate-500">进度</span>
+            <span className={cn('text-slate-600 dark:text-slate-300', progress >= 80 ? 'text-emerald-600' : progress >= 60 ? 'text-amber-600' : 'text-red-600')}>
               {Math.round(progress)}%
             </span>
           </div>
-          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
+          <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
             <div
               className={cn('h-full rounded-full transition-all duration-700 ease-out', progressColor)}
               style={{ width: Math.max(0, Math.min(100, progress)) + '%' }}

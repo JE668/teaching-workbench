@@ -35,7 +35,7 @@ export default function GroupView({ rows, tab, setTab }: { rows: GroupSummaryRow
                 onClick={() => setTab(t)}
                 className={cn(
                   'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                  tab === t ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                  tab === t ? 'bg-brand-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700',
                 )}
               >
                 {TAB_LABELS[t] || t}
@@ -54,7 +54,7 @@ export default function GroupView({ rows, tab, setTab }: { rows: GroupSummaryRow
         ) : (
           <div className="grid gap-6 lg:grid-cols-2">
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-slate-700">续科人数排名（{TAB_LABELS[tab] || tab}表）</h3>
+              <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">续科人数排名（{TAB_LABELS[tab] || tab}表）</h3>
               <BarList
                 rows={renewedRows.map((r, i) => ({
                   label: r.subjectGroup,
@@ -67,11 +67,11 @@ export default function GroupView({ rows, tab, setTab }: { rows: GroupSummaryRow
               />
             </div>
             <div>
-              <h3 className="mb-3 text-sm font-semibold text-slate-700">激励差额（正值 = 还差）</h3>
+              <h3 className="mb-3 text-sm font-semibold text-slate-700 dark:text-slate-200">激励差额（正值 = 还差）</h3>
               {!hasGapData ? (
-                <div className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">当前表未提供80%目标差额数据</div>
+                <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">当前表未提供80%目标差额数据</div>
               ) : gapPositive.length === 0 ? (
-                <div className="rounded-xl bg-emerald-50/60 px-4 py-6 text-center text-sm text-emerald-700 ring-1 ring-emerald-100">
+                <div className="rounded-xl bg-emerald-50/60 px-4 py-6 text-center text-sm text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-100 dark:ring-emerald-900/50">
                   所有科组都已达标，没有缺口
                 </div>
               ) : (

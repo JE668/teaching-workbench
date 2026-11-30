@@ -89,8 +89,8 @@ describe('TeachingData', () => {
     const user = userEvent.setup();
     postMock.mockImplementation(async (path: string) => {
       if (path === '/teaching-data/login') return { needTwoStep: true, twoStepId: 'two-step-id', methods: ['sms', 'wx'], message: '请选择验证方式' };
-      if (path === '/teaching-data/two-step/send') return { message: '短信验证码已发送' };
-      if (path === '/teaching-data/two-step/verify') return { token: 'verified-upstream-token' };
+      if (path === '/teaching-data/2step/send') return { message: '短信验证码已发送' };
+      if (path === '/teaching-data/2step/verify') return { token: 'verified-upstream-token' };
       throw new Error('unexpected request');
     });
     renderWithProviders(<TeachingData />);
@@ -108,8 +108,8 @@ describe('TeachingData', () => {
 
     expect(postMock.mock.calls.map((call) => call[0])).toEqual([
       '/teaching-data/login',
-      '/teaching-data/two-step/send',
-      '/teaching-data/two-step/verify',
+      '/teaching-data/2step/send',
+      '/teaching-data/2step/verify',
     ]);
     expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', code: '123456' });
     expect(JSON.stringify(localStorage)).not.toContain('verified-upstream-token');
@@ -162,7 +162,7 @@ describe('TeachingData', () => {
     await screen.findByText('数学一组');
     await user.click(screen.getByRole('button', { name: '下载完整 Excel' }));
 
-    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith('/teaching-data/download/fetch-owner-bound'));
+    await waitFor(() => expect(downloadMock).toHaveBeenCalledWith('/teaching-data/download?fetch_id=fetch-owner-bound'));
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(await screen.findByText('Excel 已下载')).toBeInTheDocument();
   });

@@ -208,11 +208,11 @@ export default function CellDetailModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" onClick={onClose} role="dialog" aria-modal="true" aria-labelledby="cell-detail-title">
-      <div className="w-full max-w-6xl max-h-[90vh] bg-white rounded-2xl shadow-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
+      <div className="w-full max-w-6xl max-h-[90vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl overflow-hidden flex flex-col" onClick={e => e.stopPropagation()}>
         {/* Header */}
-        <div className="border-b border-slate-200 px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50">
+        <div className="border-b border-slate-200 dark:border-slate-700/60 px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
           <div className="flex items-center gap-3">
-            <h3 id="cell-detail-title" className="text-lg font-semibold text-slate-800">{title}</h3>
+            <h3 id="cell-detail-title" className="text-lg font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
             <Badge variant="brand" className="text-xs">${data?.total ?? cell.studentCount} 人</Badge>
             {data && (
               <>
@@ -226,20 +226,20 @@ export default function CellDetailModal({
               <Download className="h-4 w-4 mr-1" />
               导出 CSV
             </Button>
-            <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 text-slate-500" aria-label="关闭">
+            <button onClick={onClose} className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400" aria-label="关闭">
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
         {/* Toolbar */}
-        <div className="border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-3 bg-white">
+        <div className="border-b border-slate-200 dark:border-slate-700/60 px-4 py-3 flex flex-wrap items-center gap-3 bg-white dark:bg-slate-900">
           <div className="flex items-center gap-2">
-            <label className="text-xs text-slate-500">状态筛选：</label>
+            <label className="text-xs text-slate-500 dark:text-slate-400">状态筛选：</label>
             <select
               value={statusFilter}
               onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setStatusFilter(e.target.value); setPage(1); }}
-              className="w-36 h-9 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700 focus:border-brand-400"
+              className="w-36 h-9 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:border-brand-400"
             >
               {STATUS_OPTIONS.map(opt => (
                 <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -247,11 +247,11 @@ export default function CellDetailModal({
             </select>
           </div>
           <div className="flex items-center gap-2 ml-auto">
-            <label className="text-xs text-slate-500">每页：</label>
+            <label className="text-xs text-slate-500 dark:text-slate-400">每页：</label>
             <select
               value={String(pageSize)}
               onChange={(e: React.ChangeEvent<HTMLSelectElement>) => { setPageSize(Number(e.target.value)); setPage(1); }}
-              className="w-24 h-9 rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-sm text-slate-700 focus:border-brand-400"
+              className="w-24 h-9 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-2 py-1.5 text-sm text-slate-700 dark:text-slate-200 focus:border-brand-400"
             >
               <option value="25">25</option>
               <option value="50">50</option>
@@ -259,26 +259,26 @@ export default function CellDetailModal({
             </select>
           </div>
           <div className="relative flex-1 max-w-md ml-auto">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
             <input
               type="search"
               placeholder="搜索姓名、编号、年级、产品…"
               value={searchQuery}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => { setSearchQuery(e.target.value); setPage(1); }}
-              className="w-full h-9 rounded-lg border border-slate-200 bg-white pl-10 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400"
+              className="w-full h-9 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 pl-10 pr-3 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400"
             />
           </div>
           <div className="flex items-center gap-1">
             <button
               onClick={() => setViewMode('table')}
-              className={`p-2 rounded ${viewMode === 'table' ? 'bg-brand-50 text-brand-600' : 'text-slate-400 hover:bg-slate-100'}`}
+              className={`p-2 rounded ${viewMode === 'table' ? 'bg-brand-50 text-brand-600' : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
               aria-label="表格视图"
             >
               <Grid className="h-4 w-4" />
             </button>
             <button
               onClick={() => setViewMode('cards')}
-              className={`p-2 rounded ${viewMode === 'cards' ? 'bg-brand-50 text-brand-600' : 'text-slate-400 hover:bg-slate-100'}`}
+              className={`p-2 rounded ${viewMode === 'cards' ? 'bg-brand-50 text-brand-600' : 'text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800'}`}
               aria-label="卡片视图"
             >
               <List className="h-4 w-4" />
@@ -291,15 +291,15 @@ export default function CellDetailModal({
           {loading && (
             <div className="flex items-center justify-center py-16">
               <div className="animate-spin rounded-full h-8 w-8 border-2 border-brand-500 border-t-transparent" />
-              <span className="ml-3 text-sm text-slate-500">加载学生明细中…</span>
+              <span className="ml-3 text-sm text-slate-500 dark:text-slate-400">加载学生明细中…</span>
             </div>
           )}
 
           {!loading && data && displayRows.length === 0 && (
             <div className="text-center py-16">
-              <HelpCircle className="w-12 h-12 mx-auto text-slate-300 mb-3" />
-              <h4 className="text-lg font-medium text-slate-600 mb-1">无匹配学生</h4>
-              <p className="text-sm text-slate-400">请尝试调整筛选条件或搜索关键词</p>
+              <HelpCircle className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-500 mb-3" />
+              <h4 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">无匹配学生</h4>
+              <p className="text-sm text-slate-400 dark:text-slate-500">请尝试调整筛选条件或搜索关键词</p>
             </div>
           )}
 
@@ -307,7 +307,7 @@ export default function CellDetailModal({
             <>
               {/* Status Distribution Bar */}
               <div className="mb-4 flex flex-wrap items-center gap-2 text-xs">
-                <span className="font-medium text-slate-700">状态分布：</span>
+                <span className="font-medium text-slate-700 dark:text-slate-200">状态分布：</span>
                 {[
                   { key: 'renewed', count: data.summary.renewedCount, label: '已续费' },
                   { key: 'prepaid', count: data.summary.prepaidCount, label: '已预存' },
@@ -331,16 +331,16 @@ export default function CellDetailModal({
 
               {/* Table View */}
               {viewMode === 'table' && (
-                <div className="rounded-lg border border-slate-200 overflow-hidden">
+                <div className="rounded-lg border border-slate-200 dark:border-slate-700/60 overflow-hidden">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0 z-10">
-                      <tr className="border-b border-slate-200">
+                    <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
+                      <tr className="border-b border-slate-200 dark:border-slate-700/60">
                         <th className="px-3 py-2 text-left w-10">
                           <input
                             type="checkbox"
                             checked={selectedStudents.size === displayRows.length && displayRows.length > 0}
                             onChange={toggleSelectAll}
-                            className="rounded border-slate-300"
+                            className="rounded border-slate-300 dark:border-slate-600"
                             aria-label="全选"
                           />
                         </th>
@@ -381,28 +381,28 @@ export default function CellDetailModal({
                         <th className="px-3 py-2 text-left">科组</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {displayRows.map((row, idx) => {
                         const studentKey = row.studentId || row.studentName;
                         const isSelected = selectedStudents.has(studentKey);
                         const status = row.status as GridStatus;
                         const meta = GRID_STATUS_META[status] ?? GRID_STATUS_META.normal;
                         return (
-                          <tr key={idx} className={`hover:bg-slate-50/60 ${isSelected ? 'bg-brand-50/50' : ''}`}>
+                          <tr key={idx} className={`hover:bg-slate-50/60 dark:hover:bg-slate-900/50 ${isSelected ? 'bg-brand-50/50 dark:bg-brand-900/25' : ''}`}>
                             <td className="px-3 py-2">
                               <input
                                 type="checkbox"
                                 checked={isSelected}
                                 onChange={() => toggleSelect(studentKey)}
-                                className="rounded border-slate-300"
+                                className="rounded border-slate-300 dark:border-slate-600"
                               />
                             </td>
-                            <td className="px-3 py-2 font-medium text-slate-700">
+                            <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">
                               <div className="flex items-center gap-2">
-                                <User className="h-4 w-4 text-slate-300" />
+                                <User className="h-4 w-4 text-slate-300 dark:text-slate-500" />
                                 <span>{row.studentName}</span>
                               </div>
-                              {row.studentId && <span className="text-xs text-slate-400">ID: {row.studentId}</span>}
+                              {row.studentId && <span className="text-xs text-slate-400 dark:text-slate-500">ID: {row.studentId}</span>}
                             </td>
                             <td className="px-3 py-2">
                               <Badge
@@ -416,72 +416,72 @@ export default function CellDetailModal({
                             <td className="px-3 py-2">
                               {row.grade ? (
                                 <div className="flex items-center gap-1.5">
-                                  <GraduationCap className="h-3.5 w-3.5 text-slate-400" />
+                                  <GraduationCap className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                                   <span>{row.grade}</span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
                               {row.enrollDays !== null ? row.enrollDays : '—'}
                             </td>
-                            <td className="px-3 py-2 text-slate-600 truncate max-w-[150px]">
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300 truncate max-w-[150px]">
                               {row.courseProduct ? (
                                 <div className="flex items-center gap-1.5">
-                                  <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+                                  <Briefcase className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                                   <span>{row.courseProduct}</span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
                               {row.classLast1 !== null ? (
                                 <span className={cn('font-medium', row.classLast1 > 0 ? 'text-emerald-600' : 'text-red-600')}>
                                   {row.classLast1}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                            <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">
                               {row.classLast2 !== null ? (
                                 <span className={cn('font-medium', row.classLast2 > 0 ? 'text-emerald-600' : 'text-red-600')}>
                                   {row.classLast2}
                                 </span>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-slate-600">
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                               {row.coef !== null ? row.coef.toFixed(2) : '—'}
                             </td>
-                            <td className="px-3 py-2 text-slate-600">
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                               {row.type ? (
                                 <Badge variant="default" className="text-xs">{row.type}</Badge>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-slate-600">
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                               {row.managerName ? (
                                 <div className="flex items-center gap-1.5">
-                                  <User className="h-3.5 w-3.5 text-slate-400" />
+                                  <User className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                                   <span>{row.managerName}</span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
-                            <td className="px-3 py-2 text-slate-600">
+                            <td className="px-3 py-2 text-slate-600 dark:text-slate-300">
                               {row.subjectGroup ? (
                                 <div className="flex items-center gap-1.5">
-                                  <Briefcase className="h-3.5 w-3.5 text-slate-400" />
+                                  <Briefcase className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
                                   <span>{row.subjectGroup}</span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400">—</span>
+                                <span className="text-slate-400 dark:text-slate-500">—</span>
                               )}
                             </td>
                           </tr>
@@ -503,23 +503,23 @@ export default function CellDetailModal({
                     return (
                       <div
                         key={idx}
-                        className={`rounded-lg border ${isSelected ? 'border-brand-300 bg-brand-50/50' : 'border-slate-200'} hover:shadow-md transition-shadow`}
+                        className={`rounded-lg border ${isSelected ? 'border-brand-300 bg-brand-50/50 dark:bg-brand-900/25' : 'border-slate-200 dark:border-slate-700/60'} hover:shadow-md transition-shadow`}
                         onClick={() => toggleSelect(studentKey)}
                       >
                         <div className="p-3">
                           <div className="flex items-start justify-between gap-2">
                             <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 font-medium text-slate-700 truncate">
-                                <User className="h-4 w-4 text-slate-300 flex-shrink-0" />
+                              <div className="flex items-center gap-2 font-medium text-slate-700 dark:text-slate-200 truncate">
+                                <User className="h-4 w-4 text-slate-300 dark:text-slate-500 flex-shrink-0" />
                                 <span className="truncate">{row.studentName}</span>
                               </div>
-                              {row.studentId && <span className="text-xs text-slate-400">ID: {row.studentId}</span>}
+                              {row.studentId && <span className="text-xs text-slate-400 dark:text-slate-500">ID: {row.studentId}</span>}
                             </div>
                             <input
                               type="checkbox"
                               checked={isSelected}
                               onChange={e => { e.stopPropagation(); toggleSelect(studentKey); }}
-                              className="rounded border-slate-300 mt-0.5 flex-shrink-0"
+                              className="rounded border-slate-300 dark:border-slate-600 mt-0.5 flex-shrink-0"
                             />
                           </div>
                           <div className="mt-3 space-y-2 text-sm">
@@ -530,58 +530,58 @@ export default function CellDetailModal({
                               <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.hex }} />
                               {meta.label}
                             </Badge>
-                            <div className="flex flex-wrap gap-2 text-xs text-slate-600">
+                            <div className="flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">
                               {row.grade && (
-                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50">
+                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-900/50">
                                   <GraduationCap className="h-3 w-3" />
                                   {row.grade}
                                 </span>
                               )}
                               {row.enrollDays !== null && (
-                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50">
+                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-900/50">
                                   <Calendar className="h-3 w-3" />
                                   {row.enrollDays}天
                                 </span>
                               )}
                               {row.courseProduct && (
-                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 truncate max-w-[120px]">
+                                <span className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-50 dark:bg-slate-900/50 truncate max-w-[120px]">
                                   <Briefcase className="h-3 w-3" />
                                   {row.courseProduct}
                                 </span>
                               )}
                             </div>
-                            <div className="flex items-center gap-3 text-xs text-slate-500">
+                            <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                               <span className="flex items-center gap-1">
-                                <span className="text-slate-400">上月</span>
+                                <span className="text-slate-400 dark:text-slate-500">上月</span>
                                 {row.classLast1 !== null ? (
                                   <span className={cn('font-medium', row.classLast1 > 0 ? 'text-emerald-600' : 'text-red-600')}>
                                     {row.classLast1}
                                   </span>
-                                ) : <span className="text-slate-400">—</span>}
+                                ) : <span className="text-slate-400 dark:text-slate-500">—</span>}
                               </span>
                               <span className="flex items-center gap-1">
-                                <span className="text-slate-400">上上月</span>
+                                <span className="text-slate-400 dark:text-slate-500">上上月</span>
                                 {row.classLast2 !== null ? (
                                   <span className={cn('font-medium', row.classLast2 > 0 ? 'text-emerald-600' : 'text-red-600')}>
                                     {row.classLast2}
                                   </span>
-                                ) : <span className="text-slate-400">—</span>}
+                                ) : <span className="text-slate-400 dark:text-slate-500">—</span>}
                               </span>
                             </div>
                             {row.coef !== null && (
-                              <span className="text-xs text-slate-500">系数: {row.coef.toFixed(2)}</span>
+                              <span className="text-xs text-slate-500 dark:text-slate-400">系数: {row.coef.toFixed(2)}</span>
                             )}
                             {row.type && (
                               <Badge variant="default" className="text-xs">{row.type}</Badge>
                             )}
                             {row.managerName && (
-                              <span className="flex items-center gap-1 text-xs text-slate-500">
+                              <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                                 <User className="h-3 w-3" />
                                 {row.managerName}
                               </span>
                             )}
                             {row.subjectGroup && (
-                              <span className="flex items-center gap-1 text-xs text-slate-500">
+                              <span className="flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
                                 <Briefcase className="h-3 w-3" />
                                 {row.subjectGroup}
                               </span>
@@ -597,7 +597,7 @@ export default function CellDetailModal({
               {/* Pagination */}
               {totalPages > 1 && (
                 <div className="mt-4 flex items-center justify-between">
-                  <div className="text-sm text-slate-600">
+                  <div className="text-sm text-slate-600 dark:text-slate-300">
                     第 {page} / {totalPages} 页，共 {data.total} 条
                   </div>
                   <div className="flex items-center gap-1">

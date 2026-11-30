@@ -116,7 +116,7 @@ function Sparkline({ data, color = 'brand', height = 40, metric = 'calls' }: {
   height?: number;
   metric?: 'calls' | 'tokens' | 'latency' | 'success_rate' | 'errors';
 }) {
-  if (!data.length) return <div className={`h-${height} text-slate-300`} />;
+  if (!data.length) return <div className={`h-${height} text-slate-300 dark:text-slate-500`} />;
   const values = data.map(d => {
     switch (metric) {
       case 'tokens': return d.tokens || 0;
@@ -161,9 +161,9 @@ function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle 
     <Card className="p-4">
       <div className="flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-1.5 text-slate-500 text-xs font-medium">{label}</div>
-          <div className="mt-1 text-2xl font-bold text-slate-900">{value}</div>
-          {subtitle && <div className="mt-0.5 text-xs text-slate-400">{subtitle}</div>}
+          <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-medium">{label}</div>
+          <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{value}</div>
+          {subtitle && <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtitle}</div>}
         </div>
         <div className="p-2 bg-brand-50 rounded-xl text-brand-500">{icon}</div>
       </div>
@@ -195,21 +195,21 @@ function EndpointRow({ endpoint, stats, onClick }: {
   const presentation = endpointPresentation(endpoint.endpoint);
 
   return (
-    <tr className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 cursor-pointer" onClick={onClick}>
+    <tr className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40 cursor-pointer" onClick={onClick}>
       <td className="px-3 py-2.5">
-        <div className="font-medium text-slate-700 truncate max-w-[240px]">{presentation.label}</div>
-        <div className="text-xs text-slate-400">{presentation.description}</div>
-        <div className="text-xs text-slate-400">最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}</div>
+        <div className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">{presentation.label}</div>
+        <div className="text-xs text-slate-400 dark:text-slate-500">{presentation.description}</div>
+        <div className="text-xs text-slate-400 dark:text-slate-500">最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}</div>
       </td>
-      <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
           <span className="font-medium">{fmtNum(endpoint.calls)}</span>
-          <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-16 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div className="h-full bg-brand-500" style={{ width: callPct + '%' }} />
           </div>
         </div>
       </td>
-      <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
           <span className="font-medium">{endpoint.successRate.toFixed(1)}%</span>
           <Badge tone={endpoint.successRate >= 95 ? 'success' : endpoint.successRate >= 80 ? 'warning' : 'danger'}>
@@ -217,23 +217,23 @@ function EndpointRow({ endpoint, stats, onClick }: {
           </Badge>
         </div>
       </td>
-      <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
           <span className="font-medium">{fmtTime(endpoint.avgLatencyMs)}</span>
-          <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-16 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div className="h-full bg-amber-500" style={{ width: latencyPct + '%' }} />
           </div>
         </div>
       </td>
-      <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
           <span className="font-medium">{fmtNum(endpoint.totalTokens)}</span>
-          <div className="w-16 h-1.5 bg-slate-100 rounded-full overflow-hidden">
+          <div className="w-16 h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
             <div className="h-full bg-emerald-500" style={{ width: tokenPct + '%' }} />
           </div>
         </div>
       </td>
-      <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
+      <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <span>{endpoint.avgWordCount || '—'}</span>
       </td>
     </tr>
@@ -341,12 +341,12 @@ export default function AiMetrics() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800">
+          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800 dark:text-slate-100">
             <BarChart3 className="text-brand-500" size={22} />
             AI 调用成本/性能看板
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400">
-            基于最近 {days} 天的 ai_metrics 数据 · 仅统计不记业务敏感内容
+          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
+            基于最近 {days} 天的 AI 调用统计 · 仅记录用量，不含业务敏感内容
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -405,7 +405,7 @@ export default function AiMetrics() {
       </div>
 
       {/* Tab 切换 */}
-      <div className="flex flex-wrap gap-1 bg-slate-50 rounded-xl p-1">
+      <div className="flex flex-wrap gap-1 bg-slate-50 dark:bg-slate-900/50 rounded-xl p-1">
         {[
           { key: 'overview', label: '概览', icon: <BarChart3 size={14} /> },
           { key: 'endpoints', label: '业务对比', icon: <Zap size={14} /> },
@@ -418,8 +418,8 @@ export default function AiMetrics() {
             className={cn(
               'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
               activeTab === t.key
-                ? 'bg-white text-brand-600 shadow-soft'
-                : 'text-slate-500 hover:text-slate-700 hover:bg-slate-100'
+                ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-soft'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
             )}
           >
             {t.icon} {t.label}
@@ -461,7 +461,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
                   <th className="px-3 py-2 font-medium">分组</th>
                   <th className="px-3 py-2 font-medium text-right">调用次数</th>
                   <th className="px-3 py-2 font-medium text-right">成功率</th>
@@ -475,20 +475,20 @@ export default function AiMetrics() {
               </thead>
               <tbody>
                 {summary.map((r, i) => (
-                  <tr key={r.group} className={cn('border-b border-slate-50 last:border-0', i % 2 === 0 ? 'bg-slate-50/30' : '')}>
-                    <td className="px-3 py-2 font-medium text-slate-700 truncate max-w-[240px]">{groupBy === 'endpoint' ? endpointPresentation(r.group).label : r.group}</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{fmtNum(r.calls)}</td>
+                  <tr key={r.group} className={cn('border-b border-slate-50 dark:border-slate-800 last:border-0', i % 2 === 0 ? 'bg-slate-50/30' : '')}>
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">{groupBy === 'endpoint' ? endpointPresentation(r.group).label : r.group}</td>
+                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtNum(r.calls)}</td>
                     <td className="px-3 py-2 text-right">
                       <Badge tone={r.successRate >= 95 ? 'success' : r.successRate >= 80 ? 'warning' : 'danger'}>
                         {r.successRate.toFixed(1)}%
                       </Badge>
                     </td>
-                    <td className="px-3 py-2 text-right text-slate-500">{r.errorRate.toFixed(1)}%</td>
-                    <td className="px-3 py-2 text-right text-slate-500">{r.retryRate.toFixed(1)}%</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{fmtTime(r.avg_latency_ms)}</td>
-                    <td className="px-3 py-2 text-right text-slate-600">{fmtNum(r.total_tokens)}</td>
-                    <td className="px-3 py-2 text-right text-slate-500">{r.avg_word_count ? Math.round(r.avg_word_count) : '—'}</td>
-                    <td className="px-3 py-2 text-right text-xs text-slate-400">{r.last_call.slice(0, 16)}</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.errorRate.toFixed(1)}%</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.retryRate.toFixed(1)}%</td>
+                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtTime(r.avg_latency_ms)}</td>
+                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtNum(r.total_tokens)}</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.avg_word_count ? Math.round(r.avg_word_count) : '—'}</td>
+                    <td className="px-3 py-2 text-right text-xs text-slate-400 dark:text-slate-500">{r.last_call.slice(0, 16)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -505,7 +505,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
                   <th className="px-3 py-2 font-medium">业务类型</th>
                   <th className="px-3 py-2 font-medium text-right">调用次数</th>
                   <th className="px-3 py-2 font-medium text-right">成功率 / 错误率</th>
@@ -538,7 +538,7 @@ export default function AiMetrics() {
             <Sparkline data={timeseries} color="brand" height={288} metric={metric} />
           </div>
           {firstPeriod && lastPeriod && (
-            <div className="mt-2 flex justify-between text-xs text-slate-400">
+            <div className="mt-2 flex justify-between text-xs text-slate-400 dark:text-slate-500">
               <span>{firstPeriod}</span>
               <span>{lastPeriod}</span>
             </div>
@@ -556,7 +556,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
                   <th className="px-3 py-2 font-medium">时间</th>
                   <th className="px-3 py-2 font-medium">业务类型</th>
                   <th className="px-3 py-2 font-medium">模型</th>
@@ -567,13 +567,13 @@ export default function AiMetrics() {
               </thead>
               <tbody>
                 {errors.map((e, i) => (
-                  <tr key={e.created_at + i} className="border-b border-slate-50 last:border-0">
-                    <td className="px-3 py-2 text-xs text-slate-400">{e.created_at.slice(0, 19).replace('T', ' ')}</td>
-                    <td className="px-3 py-2 font-medium text-slate-700">{endpointPresentation(e.endpoint).label}</td>
-                    <td className="px-3 py-2 text-xs text-slate-500">{e.provider}/{e.model}</td>
-                    <td className="px-3 py-2 text-slate-600 max-w-xs truncate" title={e.error_message}>{e.error_message || '未知错误'}</td>
-                    <td className="px-3 py-2 text-right text-slate-500">{e.retry_count}</td>
-                    <td className="px-3 py-2 text-right text-slate-500">{fmtTime(e.latency_ms)}</td>
+                  <tr key={e.created_at + i} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
+                    <td className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500">{e.created_at.slice(0, 19).replace('T', ' ')}</td>
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">{endpointPresentation(e.endpoint).label}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{e.provider}/{e.model}</td>
+                    <td className="px-3 py-2 text-slate-600 dark:text-slate-300 max-w-xs truncate" title={e.error_message}>{e.error_message || '未知错误'}</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{e.retry_count}</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{fmtTime(e.latency_ms)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -583,9 +583,9 @@ export default function AiMetrics() {
       ) : (
         <Card>
           <div className="py-12 text-center">
-            <BarChart3 size={32} className="mx-auto text-slate-300" />
-            <p className="mt-3 text-slate-500">暂无数据</p>
-            <p className="mt-1 text-xs text-slate-400">最近 {days} 天没有 AI 调用记录</p>
+            <BarChart3 size={32} className="mx-auto text-slate-300 dark:text-slate-500" />
+            <p className="mt-3 text-slate-500 dark:text-slate-400">暂无数据</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">最近 {days} 天没有 AI 调用记录</p>
           </div>
         </Card>
       )}
@@ -626,7 +626,7 @@ export default function AiMetrics() {
       >
         <div className="space-y-3">
           <div>
-            <label className="block text-sm font-medium text-slate-700 mb-1">保留天数</label>
+            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">保留天数</label>
             <Select
               value={cleanupDays}
               onChange={e => setCleanupDays(e.target.value)}
@@ -637,7 +637,7 @@ export default function AiMetrics() {
                 { value: '90', label: '90 天（默认）' },
               ]}
             />
-            <p className="mt-1 text-xs text-slate-400">只删 ai_metrics 表，不影响回访、报告、目录等业务数据</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">仅清除 AI 用量统计数据，不影响回访、报告、目录等业务数据</p>
           </div>
         </div>
       </Modal>

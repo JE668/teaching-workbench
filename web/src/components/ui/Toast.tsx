@@ -18,10 +18,10 @@ interface ToastProps {
 }
 
 const typeConfig = {
-  success: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50', border: 'border-emerald-200' },
-  error: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50', border: 'border-red-200' },
-  warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50', border: 'border-amber-200' },
-  info: { icon: Info, color: 'text-brand-600', bg: 'bg-brand-50', border: 'border-brand-200' },
+  success: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-900/30', border: 'border-emerald-200 dark:border-emerald-900/50' },
+  error: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-900/30', border: 'border-red-200 dark:border-red-900/50' },
+  warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-900/30', border: 'border-amber-200 dark:border-amber-900/50' },
+  info: { icon: Info, color: 'text-brand-600', bg: 'bg-brand-50', border: 'border-brand-200 dark:border-brand-900' },
 };
 
 function Toast({ id, type, title, message, onClose, duration = 5000, action }: ToastProps) {
@@ -54,14 +54,14 @@ function Toast({ id, type, title, message, onClose, duration = 5000, action }: T
           <Icon className={cn('h-5 w-5', config.color)} />
         </div>
         <div className="flex-1 min-w-0 ms-3">
-          <p className="font-semibold text-slate-900">{title}</p>
-          {message && <p className="mt-1 text-sm text-slate-600">{message}</p>}
+          <p className="font-semibold text-slate-900 dark:text-white">{title}</p>
+          {message && <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{message}</p>}
         </div>
         <div className="flex items-center gap-2">
           {action}
           <button
             onClick={() => onClose(id)}
-            className="flex-shrink-0 rounded-lg p-1.5 text-slate-400 hover:bg-neutral-100 hover:text-slate-600"
+            className="flex-shrink-0 rounded-lg p-1.5 text-slate-400 dark:text-slate-500 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
             aria-label="关闭"
           >
             <X className="h-4 w-4" />

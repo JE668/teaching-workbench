@@ -77,7 +77,7 @@ export default function TeacherView({ rows, tab, setTab, expanded, toggleTeacher
                 onClick={() => setTab(t)}
                 className={cn(
                   'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-                  tab === t ? 'bg-brand-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+                  tab === t ? 'bg-brand-600 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700',
                 )}
               >
                 {TAB_LABELS[t] || t}
@@ -96,7 +96,7 @@ export default function TeacherView({ rows, tab, setTab, expanded, toggleTeacher
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">教师</th>
                   <th className="px-4 py-2.5 font-medium">科组</th>
@@ -110,7 +110,7 @@ export default function TeacherView({ rows, tab, setTab, expanded, toggleTeacher
                   <th className="px-4 py-2.5 font-medium">学生色块</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r, idx) => {
                   const name = r.teacherName || ('行 ' + idx);
                   return (
@@ -144,32 +144,32 @@ function TeacherRow({ r, name, open, cols, colSpan, onToggle }: {
 }) {
   return (
     <>
-      <tr className={cn('align-top hover:bg-slate-50/60', open && 'bg-brand-50/30')}>
+      <tr className={cn('align-top hover:bg-slate-50/60 dark:hover:bg-slate-900/50', open && 'bg-brand-50/30')}>
         <td className="px-4 py-3">
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={open}
-            className="flex items-center gap-1.5 font-medium text-slate-700 hover:text-brand-600"
+            className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200 hover:text-brand-600"
             title={open ? '收起学生色块' : '展开学生色块'}
           >
-            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform', !open && '-rotate-90')} />
+            <ChevronDown className={cn('h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500 transition-transform', !open && '-rotate-90')} />
             <span>{name}</span>
           </button>
-          {r.teacherNo && <div className="mt-0.5 pl-5 text-xs text-slate-400">{r.teacherNo}</div>}
+          {r.teacherNo && <div className="mt-0.5 pl-5 text-xs text-slate-400 dark:text-slate-500">{r.teacherNo}</div>}
         </td>
-        <td className="px-4 py-3 text-slate-600">{r.subjectGroup || '-'}</td>
-        <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.baseCount)}</td>
+        <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.subjectGroup || '-'}</td>
+        <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.baseCount)}</td>
         {cols.map(col => (
-          <td key={col.key} className="px-4 py-3 tabular-nums text-slate-600">
+          <td key={col.key} className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
             {col.isRate ? pct(col.get(r)) : count(col.get(r))}
           </td>
         ))}
-        <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.renewedCount)}</td>
-        <td className="px-4 py-3 tabular-nums font-medium text-slate-700">{pct(r.renewRate)}</td>
+        <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.renewedCount)}</td>
+        <td className="px-4 py-3 tabular-nums font-medium text-slate-700 dark:text-slate-200">{pct(r.renewRate)}</td>
         <td className="px-4 py-3 tabular-nums">
           {r.incentiveGap === null || r.incentiveGap === undefined ? (
-            <span className="text-slate-400">—</span>
+            <span className="text-slate-400 dark:text-slate-500">—</span>
           ) : (
             <span className={cn('font-medium', r.incentiveGap > 0 ? 'text-amber-600' : 'text-emerald-600')}>
               {count(r.incentiveGap)}
@@ -177,13 +177,13 @@ function TeacherRow({ r, name, open, cols, colSpan, onToggle }: {
           )}
         </td>
         <td className="max-w-[280px] px-4 py-3">
-          {r.studentCount > 0 ? <StudentGrid students={r.students} /> : <span className="text-xs text-slate-400">—</span>}
+          {r.studentCount > 0 ? <StudentGrid students={r.students} /> : <span className="text-xs text-slate-400 dark:text-slate-500">—</span>}
         </td>
       </tr>
       {open && (
-        <tr className="bg-slate-50/60">
+        <tr className="bg-slate-50/60 dark:bg-slate-900/50">
           <td colSpan={colSpan} className="px-6 py-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500 dark:text-slate-400">
               <span className="font-medium">{r.teacherName || name} 的学生色块明细</span>
               <span>{r.students.length} 人</span>
               <StudentGrid students={r.students} />

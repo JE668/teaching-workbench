@@ -40,7 +40,7 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
           onClick={() => setTab(t)}
           className={cn(
             'rounded-lg px-3 py-1.5 text-xs font-medium transition-colors',
-            tab === t ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 text-slate-600 hover:bg-slate-200',
+            tab === t ? 'bg-brand-600 text-white shadow-sm' : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700',
           )}
         >
           {TAB_LABELS[t] || t}
@@ -55,9 +55,9 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
         <CardHeader title="科组对比" icon={<FolderTree className="h-5 w-5" />} action={tabs} />
         <CardBody className="py-16">
           <div className="text-center">
-            <FolderTree className="mx-auto mb-4 h-10 w-10 text-slate-300" />
-            <h3 className="mb-1 text-lg font-medium text-slate-600">当前统计表暂无科组明细</h3>
-            <p className="text-sm text-slate-400">接口已成功返回空列表；这不代表科组已达标</p>
+            <FolderTree className="mx-auto mb-4 h-10 w-10 text-slate-300 dark:text-slate-500" />
+            <h3 className="mb-1 text-lg font-medium text-slate-600 dark:text-slate-300">当前统计表暂无科组明细</h3>
+            <p className="text-sm text-slate-400 dark:text-slate-500">接口已成功返回空列表；这不代表科组已达标</p>
           </div>
         </CardBody>
       </Card>
@@ -95,26 +95,26 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
         {visibleSections.length > 0 && (
           <div className="grid gap-4 lg:grid-cols-2">
             {visibleSections.map(section => (
-              <div key={section.key} className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <div key={section.key} className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
+                <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
                   {section.key === 'gap' ? <AlertCircle className="h-4 w-4 text-amber-500" /> : <TrendingUp className="h-4 w-4 text-emerald-500" />}
                   {section.title}
                 </h4>
                 {section.rows.length > 0 ? (
                   <BarList rows={section.rows} compact />
                 ) : (
-                  <p className="py-5 text-center text-sm text-slate-500">已提供差额数据的科组均无正向缺口</p>
+                  <p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">已提供差额数据的科组均无正向缺口</p>
                 )}
               </div>
             ))}
           </div>
         )}
 
-        <div className="overflow-hidden rounded-xl border border-slate-200">
+        <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700/60">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="border-b border-slate-200">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">排名</th>
                   <th className="px-4 py-3 font-medium">科组</th>
                   <th className="px-4 py-3 font-medium">老师数</th>
@@ -126,20 +126,20 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
                   {showGap && <th className="px-4 py-3 font-medium">激励差额</th>}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.slice().sort((a, b) => (b.baseCount ?? -1) - (a.baseCount ?? -1)).map((r, i) => (
-                  <tr key={`${r.subjectGroup}:${i}`} className="transition-colors hover:bg-slate-50/60">
+                  <tr key={`${r.subjectGroup}:${i}`} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                     <td className="px-4 py-3">
-                      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold', i < 3 ? 'bg-slate-100 text-slate-600' : 'bg-slate-50 text-slate-400')}>{i + 1}</span>
+                      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold', i < 3 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500')}>{i + 1}</span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-700">{r.subjectGroup || '未分组'}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{r.teacherCount}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.baseCount)}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{count(r.prepaidCount)}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{pct(r.prepaidRate)}</td>
-                    {showRenewal && <td className="px-4 py-3 tabular-nums font-medium text-slate-700">{count(r.renewedCount)}</td>}
-                    {showRenewal && <td className="px-4 py-3 tabular-nums font-semibold text-slate-700">{pct(r.renewRate)}</td>}
-                    {showGap && <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.incentiveGap)}</td>}
+                    <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{r.subjectGroup || '未分组'}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{r.teacherCount}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.baseCount)}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{count(r.prepaidCount)}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{pct(r.prepaidRate)}</td>
+                    {showRenewal && <td className="px-4 py-3 tabular-nums font-medium text-slate-700 dark:text-slate-200">{count(r.renewedCount)}</td>}
+                    {showRenewal && <td className="px-4 py-3 tabular-nums font-semibold text-slate-700 dark:text-slate-200">{pct(r.renewRate)}</td>}
+                    {showGap && <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.incentiveGap)}</td>}
                   </tr>
                 ))}
               </tbody>

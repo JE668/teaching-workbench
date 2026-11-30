@@ -150,10 +150,10 @@ export default function ExecutiveSummary({
             <Calendar className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="text-lg font-semibold text-slate-800">
+            <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">
               {currentReport?.centerName || currentReport?.fileName || '续费看板'}
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm text-slate-500 dark:text-slate-400">
               {currentReport?.statMonth ? `统计月份：${currentReport.statMonth}` : '月份未识别'}
               {reportId && reports.length > 1 && ` · 共 ${reports.length} 份报表`}
             </p>
@@ -208,8 +208,8 @@ export default function ExecutiveSummary({
 
       {/* 关键洞察 */}
       {insights.length > 0 && (
-        <div className="rounded-2xl border border-slate-200/70 bg-white p-4 shadow-card">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 mb-3">
+        <div className="rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-card">
+          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
             <TrendingUp className="h-4 w-4 text-brand-600" />
             关键洞察
           </h3>
@@ -219,26 +219,26 @@ export default function ExecutiveSummary({
                 key={i}
                 className={cn(
                   'rounded-xl p-3.5 border transition-colors',
-                  insight.tone === 'emerald' && 'bg-emerald-50 border-emerald-100',
-                  insight.tone === 'brand' && 'bg-brand-50 border-brand-100',
-                  insight.tone === 'amber' && 'bg-amber-50 border-amber-100',
-                  insight.tone === 'red' && 'bg-red-50 border-red-100',
+                  insight.tone === 'emerald' && 'bg-emerald-50 dark:bg-emerald-900/30 border-emerald-100 dark:border-emerald-900/60',
+                  insight.tone === 'brand' && 'bg-brand-50 border-brand-100 dark:border-brand-900',
+                  insight.tone === 'amber' && 'bg-amber-50 dark:bg-amber-900/30 border-amber-100 dark:border-amber-900/60',
+                  insight.tone === 'red' && 'bg-red-50 dark:bg-red-900/30 border-red-100 dark:border-red-900/60',
                 )}
               >
                 <div className="flex items-start gap-2.5">
                   <span className={cn('flex-shrink-0 flex h-7 w-7 items-center justify-center rounded-lg', {
-                    'bg-emerald-100 text-emerald-600': insight.tone === 'emerald',
-                    'bg-brand-100 text-brand-600': insight.tone === 'brand',
-                    'bg-amber-100 text-amber-600': insight.tone === 'amber',
-                    'bg-red-100 text-red-600': insight.tone === 'red',
+                    'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-600': insight.tone === 'emerald',
+                    'bg-brand-100 dark:bg-brand-900/50 text-brand-600': insight.tone === 'brand',
+                    'bg-amber-100 dark:bg-amber-900/40 text-amber-600': insight.tone === 'amber',
+                    'bg-red-100 dark:bg-red-900/40 text-red-600': insight.tone === 'red',
                   })}>
                     {insight.icon}
                   </span>
-                  <p className={cn('text-sm text-slate-700 leading-relaxed', {
+                  <p className={cn('text-sm text-slate-700 dark:text-slate-200 leading-relaxed', {
                     'text-emerald-800': insight.tone === 'emerald',
-                    'text-brand-800': insight.tone === 'brand',
-                    'text-amber-800': insight.tone === 'amber',
-                    'text-red-800': insight.tone === 'red',
+                    'text-brand-800 dark:text-brand-300': insight.tone === 'brand',
+                    'text-amber-800 dark:text-amber-300': insight.tone === 'amber',
+                    'text-red-800 dark:text-red-300': insight.tone === 'red',
                   })}>
                     {insight.text}
                   </p>

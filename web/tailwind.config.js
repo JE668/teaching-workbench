@@ -1,6 +1,9 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
+  // class 策略：由 useTheme + index.html 的防闪烁脚本把 light/dark 类挂在 <html> 上，
+  // 而不是跟随系统媒体查询——用户手动选择后不再被系统偏好覆盖。
+  darkMode: 'class',
   theme: {
     extend: {
       fontFamily: {

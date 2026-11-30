@@ -254,8 +254,8 @@ export function clampRatio(numerator: number | null, denominator: number | null)
 
 /** 排名样式：前三名给底色（榜单场景），其余无底色 */
 export function rankStyle(index: number): string {
-  if (index === 0) return 'bg-amber-50';
-  if (index === 1) return 'bg-slate-50';
+  if (index === 0) return 'bg-amber-50 dark:bg-amber-900/30';
+  if (index === 1) return 'bg-slate-50 dark:bg-slate-900/50';
   if (index === 2) return 'bg-sky-50/60';
   return '';
 }

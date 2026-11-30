@@ -21,7 +21,6 @@ import {
   Library,
   GraduationCap as GraduationCapIcon,
   TrendingUp as TrendingUpIcon,
-  Bell,
   HelpCircle,
   Moon,
   Sun,
@@ -33,6 +32,7 @@ import { cn } from '../lib/utils';
 import { OfflineBanner } from './OfflineBanner';
 import { useUIStore } from '../store';
 import { useTheme } from '../hooks/useTheme';
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from './ui/DropdownMenu';
 
 const navItems = [
   { to: '/', label: '工作台', icon: LayoutDashboard, end: true },
@@ -53,27 +53,30 @@ const navItems = [
   { to: '/settings', label: '设置', icon: SettingsIcon },
 ];
 
-// 导航分组
+// 导航分组（显式引用，避免 slice 下标漂移）
+const byPath = (to: string) => navItems.find((n) => n.to === to)!;
 const navGroups = [
   {
-    label: '核心教学',
-    items: navItems.slice(0, 7), // 工作台到听评课
+    label: '工作台',
+    items: [byPath('/')], // 工作台（置顶，视觉上当入口）
   },
   {
-    label: '教学规划',
-    items: navItems.slice(7, 12), // 课程目录到教学数据提取
+    label: '教学服务',
+    items: ['/students', '/followups', '/followups/history', '/catalog', '/reports', '/lesson-planner', '/knowledge']
+      .map(byPath), // 学生管理、课后回访、回访历史、课程目录、月度总结规划、AI 备课助手、教研知识库
   },
   {
-    label: '招生志愿',
-    items: navItems.slice(12, 14), // 志愿填报到知识库
+    label: '教学管理',
+    items: ['/observations', '/review', '/teaching-data', '/ai-metrics', '/renewal']
+      .map(byPath), // 听评课、教学复盘、教学数据提取、AI 指标看板、续费看板
   },
   {
-    label: '数据分析',
-    items: navItems.slice(14, 16), // AI指标到续费
+    label: '政策相关',
+    items: [byPath('/volunteer')], // 志愿填报模拟
   },
   {
-    label: '系统',
-    items: navItems.slice(16), // 设置
+    label: '系统设置',
+    items: [byPath('/renewal/upload'), byPath('/settings')], // 续费上传、设置
   },
 ];
 
@@ -83,7 +86,7 @@ function Layout() {
   const location = useLocation();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
-  const { sidebarCollapsed, toggleSidebarCollapsed } = useUIStore();
+  const { sidebarCollapsed, toggleSidebarCollapsed, setPaletteOpen } = useUIStore();
 
   // 路由变化时关闭移动端抽屉
   useEffect(() => {
@@ -99,9 +102,9 @@ function Layout() {
 
   // 侧边栏内容
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white border-r border-neutral-200">
+    <div className="flex h-full flex-col bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60">
       {/* 品牌区域 */}
-      <div className="flex items-center gap-3 px-4 py-4 border-b border-neutral-100">
+      <div className="flex items-center gap-3 px-4 py-4 border-b border-neutral-100 dark:border-slate-800">
         {!sidebarCollapsed && (
           <div className="relative flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 via-violet-600 to-purple-600 shadow-lg">
             <GraduationCap className="h-5 w-5 text-white" />
@@ -112,15 +115,15 @@ function Layout() {
         )}
         {!sidebarCollapsed && (
           <div className="min-w-0 flex-1 overflow-hidden">
-            <h1 className="truncate text-sm font-bold tracking-tight text-slate-800">教学工作台</h1>
-            <p className="truncate text-[11px] text-slate-400">1对1教师服务系统</p>
+            <h1 className="truncate text-sm font-bold tracking-tight text-slate-800 dark:text-slate-100">教学工作台</h1>
+            <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">1对1教师服务系统</p>
           </div>
         )}
         <button
           onClick={toggleSidebarCollapsed}
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors',
-            'text-slate-400 hover:bg-neutral-100 hover:text-slate-600',
+            'text-slate-400 dark:text-slate-500 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300',
             sidebarCollapsed && 'rotate-180'
           )}
           aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
@@ -134,7 +137,7 @@ function Layout() {
         {navGroups.map((group, groupIndex) => (
           <div key={group.label} className="animate-slide-up" style={{ animationDelay: `${groupIndex * 50}ms` }}>
             {!sidebarCollapsed && (
-              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
                 {group.label}
               </p>
             )}
@@ -148,8 +151,8 @@ function Layout() {
                     'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
                     isActive
-                      ? 'bg-gradient-to-r from-brand-50 to-violet-50 text-brand-700 shadow-sm'
-                      : 'text-slate-500 hover:bg-neutral-50 hover:text-slate-800'
+                      ? 'bg-gradient-to-r from-brand-50 dark:from-brand-950/40 to-violet-50 dark:to-violet-950/30 text-brand-700 dark:text-brand-300 shadow-sm'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
                   )
                 }
                 title={sidebarCollapsed ? label : undefined}
@@ -162,7 +165,7 @@ function Layout() {
                     <Icon
                       className={cn(
                         'h-[18px] w-[18px] shrink-0 transition-colors',
-                        isActive ? 'text-brand-600' : 'text-slate-400 group-hover:text-slate-600'
+                        isActive ? 'text-brand-600' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
                       )}
                       aria-hidden="true"
                     />
@@ -176,14 +179,14 @@ function Layout() {
       </nav>
 
       {/* 底部信息 */}
-      <div className="border-t border-neutral-100 p-3">
+      <div className="border-t border-neutral-100 dark:border-slate-800 p-3">
         {!sidebarCollapsed && (
-          <div className="mx-3 mb-3 rounded-xl bg-gradient-to-br from-slate-50 to-brand-50/60 p-3 ring-1 ring-neutral-100">
-            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600">
+          <div className="mx-3 mb-3 rounded-xl bg-gradient-to-br from-slate-50 dark:from-slate-800 to-brand-50/60 p-3 ring-1 ring-neutral-100 dark:ring-slate-800">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
               <Sparkles className="h-3.5 w-3.5 text-brand-500" />
               SenseNova AI
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
               回访内容由多模态大模型生成，支持图片理解
             </p>
           </div>
@@ -191,15 +194,15 @@ function Layout() {
 
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
           <div className={cn(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white shadow-soft',
+            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-soft',
             sidebarCollapsed && 'mx-auto'
           )}>
             {initial}
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-700">{user?.username || '用户'}</p>
-              <p className="truncate text-[11px] text-slate-400">教师账号</p>
+              <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{user?.username || '用户'}</p>
+              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">教师账号</p>
             </div>
           )}
           <button
@@ -207,7 +210,7 @@ function Layout() {
             title="退出登录"
             className={cn(
               'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
-              'text-slate-400 hover:bg-red-50 hover:text-red-500',
+              'text-slate-400 dark:text-slate-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500',
               sidebarCollapsed && 'mx-auto'
             )}
             aria-label="退出登录"
@@ -219,41 +222,53 @@ function Layout() {
     </div>
   );
 
+  const themeButton = (
+    <button
+      onClick={toggleTheme}
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+      aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+    >
+      {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+    </button>
+  );
+
+  const userAvatar = (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-soft">
+      {user?.username?.charAt(0).toUpperCase() || 'U'}
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-neutral-50 transition-all duration-300">
+    <div className="min-h-screen bg-neutral-50 dark:bg-slate-800 transition-all duration-300">
       {/* 顶部导航栏 - 桌面端隐藏，移动端显示 */}
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200/80 bg-white/80 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 px-4 py-3 backdrop-blur lg:hidden">
         <button
           onClick={() => setDrawerOpen(true)}
           aria-label="打开导航菜单"
           aria-expanded={drawerOpen}
           aria-controls="mobile-drawer"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-600 hover:bg-neutral-100"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-600 dark:text-slate-300 hover:bg-neutral-100 dark:hover:bg-slate-800"
         >
           <Menu className="h-5 w-5" />
         </button>
         <div className="flex-1 flex items-center justify-center">
-          <span className="text-sm font-bold text-slate-800">教学工作台</span>
+          <span className="text-sm font-bold text-slate-800 dark:text-slate-100">教学工作台</span>
         </div>
-        <div className="flex h-9 w-9 shrink-0" />
+        {themeButton}
+        {userAvatar}
       </header>
 
-      {/* 桌面端固定侧边栏 */}
+      {/* 桌面端固定侧边栏（移动端隐藏，由抽屉代替） */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out bg-white border-r border-neutral-200',
-          'lg:block',
+          'fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60',
+          'hidden lg:block',
           sidebarCollapsed ? 'w-16' : 'w-64'
         )}
         aria-label="主导航"
       >
         {sidebarContent}
       </aside>
-
-      {/* 侧边栏折叠状态下的悬浮提示 */}
-      {sidebarCollapsed && (
-        <div className="fixed inset-y-0 left-16 z-20 lg:block w-full h-screen bg-transparent" />
-      )}
 
       {/* 移动端抽屉 */}
       {drawerOpen && (
@@ -267,7 +282,7 @@ function Layout() {
             id="mobile-drawer"
             role="navigation"
             aria-label="导航菜单"
-            className="fixed inset-y-0 left-0 z-50 w-[280px] animate-fade-in lg:hidden"
+            className="fixed inset-y-0 left-0 z-50 w-[280px] bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60 shadow-2xl animate-slide-in-left lg:hidden"
           >
             {sidebarContent}
           </aside>
@@ -275,47 +290,52 @@ function Layout() {
       )}
 
       {/* 顶部工具栏 - 桌面端 */}
-      <header className="hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-neutral-200/80 lg:bg-white/80 lg:px-6 lg:py-3 lg:backdrop-blur">
+      <header className="hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-neutral-200/80 dark:lg:border-slate-800 lg:bg-white/80 dark:lg:bg-slate-900/80 lg:px-6 lg:py-3 lg:backdrop-blur">
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           {/* 主题切换 */}
+          {themeButton}
+
+          {/* 帮助（命令面板） */}
           <button
-            onClick={toggleTheme}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-500 hover:bg-neutral-100 hover:text-slate-700"
-            aria-label={theme === 'dark' ? '切换到浅色模式' : '切换到深色模式'}
+            onClick={() => setPaletteOpen(true)}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+            aria-label="打开命令面板"
+            title="命令面板（⌘K）"
           >
-            {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
-          </button>
-
-          {/* 通知 */}
-          <div className="relative">
-            <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-500 hover:bg-neutral-100 hover:text-slate-700">
-              <Bell className="h-5 w-5" />
-            </button>
-          </div>
-
-          {/* 帮助 */}
-          <button className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors text-slate-500 hover:bg-neutral-100 hover:text-slate-700">
             <HelpCircle className="h-5 w-5" />
           </button>
 
           {/* 用户菜单 */}
-          <div className="relative ml-2">
-            <button
-              className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-neutral-50"
-            >
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-soft">
-                {user?.username?.charAt(0).toUpperCase() || 'U'}
-              </div>
-              <span className="text-sm font-medium text-slate-700 hidden sm:block">{user?.username}</span>
-              <ChevronDown className="h-4 w-4 text-slate-400" />
-            </button>
+          <div className="ml-2">
+            <DropdownMenu trigger={
+              <button className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800" aria-label="用户菜单">
+                {userAvatar}
+                <span className="text-sm font-medium text-slate-700 dark:text-slate-200 hidden sm:block">{user?.username}</span>
+                <ChevronDown className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+              </button>
+            }>
+              <DropdownMenuLabel>{user?.username || '用户'} · 教师账号</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem icon={<SettingsIcon className="h-4 w-4" />} onClick={() => { setDrawerOpen(false); navigate('/settings'); }}>
+                系统设置
+              </DropdownMenuItem>
+              <DropdownMenuItem destructive icon={<LogOut className="h-4 w-4" />} onClick={handleLogout}>
+                退出登录
+              </DropdownMenuItem>
+            </DropdownMenu>
           </div>
         </div>
       </header>
 
       {/* 主内容区域 */}
-      <main className="transition-all duration-300 lg:ml-64" style={{ marginLeft: sidebarCollapsed ? '4rem' : '16rem' }}>
+      <main
+        className={cn(
+          'min-h-screen transition-all duration-300',
+          'bg-gradient-to-b from-slate-100/70 via-neutral-50 to-neutral-50 dark:from-slate-950 dark:via-slate-900/60 dark:to-slate-950',
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+        )}
+      >
         <div className="container animate-fade-in">
           <OfflineBanner />
           <Outlet />

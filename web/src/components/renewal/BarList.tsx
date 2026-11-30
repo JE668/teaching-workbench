@@ -54,7 +54,7 @@ export default function BarList({
   compact?: boolean;
 }) {
   if (rows.length === 0) {
-    return <div className="py-8 text-center text-sm text-slate-400">暂无数据</div>;
+    return <div className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">暂无数据</div>;
   }
 
   const globalMax = maxValue ?? Math.max(...rows.map(r => Math.abs(r.rawValue)), 1);
@@ -72,7 +72,7 @@ export default function BarList({
           ? MEDAL_COLORS[i]
           : barColor || BAR_COLORS[i % BAR_COLORS.length];
 
-        const valueColor = isNegative ? 'text-red-600' : 'text-slate-800';
+        const valueColor = isNegative ? 'text-red-600' : 'text-slate-800 dark:text-slate-100';
         const ratio = globalMax > 0 ? Math.min(100, (Math.abs(row.rawValue) / globalMax) * 100) : 0;
 
         return (
@@ -86,7 +86,7 @@ export default function BarList({
             )}
           >
             <div className="flex items-baseline justify-between gap-3">
-              <span className={cn('min-w-0 truncate text-sm font-medium text-slate-700', compact && 'text-xs')}>
+              <span className={cn('min-w-0 truncate text-sm font-medium text-slate-700 dark:text-slate-200', compact && 'text-xs')}>
                 {isTopThree && (
                   <span className="inline-flex items-center justify-center w-5 h-5 mr-1.5 rounded text-[10px] font-bold text-white" style={{ background: MEDAL_COLORS[i] }}>
                     {i + 1}
@@ -100,9 +100,9 @@ export default function BarList({
                 </span>
               )}
             </div>
-            {row.hint && <div className={cn('mt-1 text-xs text-slate-400', compact && 'hidden sm:block')}>{row.hint}</div>}
+            {row.hint && <div className={cn('mt-1 text-xs text-slate-400 dark:text-slate-500', compact && 'hidden sm:block')}>{row.hint}</div>}
             <div
-              className={cn('mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100', compact && 'h-1.5 mt-1')}
+              className={cn('mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800', compact && 'h-1.5 mt-1')}
               aria-hidden="true"
               role="img"
               aria-label={`${row.label} ${ratio.toFixed(0)}%`}

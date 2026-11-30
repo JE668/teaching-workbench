@@ -81,10 +81,10 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
 
   return (
     <div>
-      <label className="mb-1.5 block text-sm font-medium text-slate-700">关联目录课时</label>
+      <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-200">关联目录课时</label>
       {selected ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 bg-brand-50/50 px-3 py-2">
-          <span className="min-w-0 truncate text-sm text-brand-700">
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-brand-200 dark:border-brand-900 bg-brand-50/50 dark:bg-brand-900/25 px-3 py-2">
+          <span className="min-w-0 truncate text-sm text-brand-700 dark:text-brand-300">
             <span className="font-medium">{selected.content}</span>
             {(selected.section || selected.grade || selected.subject || selected.term) && (
               <span className="ml-1.5 text-xs text-brand-500/80">
@@ -97,7 +97,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
           <button
             type="button"
             onClick={() => onChange('')}
-            className="shrink-0 text-xs text-slate-400 hover:text-slate-600"
+            className="shrink-0 text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
           >
             清除
           </button>
@@ -105,28 +105,28 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
       ) : (
         <>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="搜课程内容 / 章节 / 年级学科"
-              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100"
+              className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-800/50"
             />
           </div>
           {shown.length > 0 && shown.length <= 50 && (
-            <ul className="mt-1.5 max-h-44 overflow-y-auto rounded-xl border border-slate-100">
+            <ul className="mt-1.5 max-h-44 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-700">
               {shown.map((c) => (
-                <li key={c.id} className="border-b border-slate-50 last:border-0">
+                <li key={c.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
                   <button
                     type="button"
                     onClick={() => {
                       onChange(String(c.id));
                       setQ('');
                     }}
-                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-50"
+                    className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-900/50"
                   >
-                    <span className="min-w-0 truncate text-slate-700">{c.content}</span>
-                    <span className="shrink-0 text-xs text-slate-400">
+                    <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{c.content}</span>
+                    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
                       {[c.grade, c.subject, c.term, c.type].filter(Boolean).join(' · ')}
                     </span>
                   </button>
@@ -135,7 +135,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
             </ul>
           )}
           {shown.length > 50 ? (
-            <p className="mt-1.5 text-xs text-slate-400">匹配 {shown.length} 门，继续输入缩小范围</p>
+            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">匹配 {shown.length} 门，继续输入缩小范围</p>
           ) : null}
         </>
       )}
@@ -493,14 +493,14 @@ export default function ObservationEdit() {
     <div className="space-y-6 animate-fade-up">
       {/* 头部 */}
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100">
+        <Link to="/observations" className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             {isNew ? '新建听课记录' : '听课记录详情'}
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400">
+          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
             记录课堂实录 → AI 生成评课 → 复制进「星火个性化教学听评课表」
           </p>
         </div>
@@ -521,10 +521,10 @@ export default function ObservationEdit() {
           <div className="flex items-center gap-1.5 text-xs">
             <span
               className={`inline-block h-2 w-2 rounded-full ${
-                syncConnected ? 'bg-green-500' : 'bg-slate-300'
+                syncConnected ? 'bg-green-500' : 'bg-slate-300 dark:bg-slate-600'
               }`}
             />
-            <span className="text-slate-500">
+            <span className="text-slate-500 dark:text-slate-400">
               {syncConnected ? (peerCount > 0 ? `已同步 · ${peerCount} 台设备在线` : '已同步') : '同步中…'}
             </span>
           </div>
@@ -533,7 +533,7 @@ export default function ObservationEdit() {
 
       {loading ? (
         <Card>
-          <div className="p-8 text-center text-sm text-slate-400">加载中…</div>
+          <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
         </Card>
       ) : (
         <>
@@ -683,13 +683,13 @@ export default function ObservationEdit() {
                       onClick={() => set('overallGrade', on ? '' : g.value)}
                       className={
                         'rounded-xl px-3 py-2.5 text-left ring-1 transition-colors ' +
-                        (on ? 'bg-brand-50 ring-brand-300' : 'bg-white ring-slate-200 hover:bg-slate-50')
+                        (on ? 'bg-brand-50 ring-brand-300 dark:ring-brand-800/60' : 'bg-white dark:bg-slate-900 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50')
                       }
                     >
-                      <span className={'block text-sm font-semibold ' + (on ? 'text-brand-700' : 'text-slate-700')}>
+                      <span className={'block text-sm font-semibold ' + (on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}>
                         {g.label}
                       </span>
-                      <span className={'block text-xs leading-tight ' + (on ? 'text-brand-600' : 'text-slate-400')}>
+                      <span className={'block text-xs leading-tight ' + (on ? 'text-brand-600' : 'text-slate-400 dark:text-slate-500')}>
                         {GRADE_HINTS[g.value]}
                       </span>
                     </button>
@@ -771,7 +771,7 @@ export default function ObservationEdit() {
                   disabled={generating}
                   spellCheck={false}
                   data-sync-field="report"
-                  className="w-full rounded-xl bg-slate-50 p-4 font-sans text-sm leading-relaxed text-slate-700 ring-1 ring-slate-100 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 disabled:opacity-60"
+                  className="w-full rounded-xl bg-slate-50 dark:bg-slate-900/50 p-4 font-sans text-sm leading-relaxed text-slate-700 dark:text-slate-200 ring-1 ring-slate-100 dark:ring-slate-800 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-800/50 disabled:opacity-60"
                   style={{ whiteSpace: 'pre-wrap', fontFamily: 'inherit' }}
                 />
 
@@ -794,11 +794,11 @@ export default function ObservationEdit() {
 
                 {/* 生成时间（等级在上方「总体评价等级」区改） */}
                 {reportAt ? (
-                  <p className="text-xs text-slate-400">报告生成于 {relativeTime(reportAt)}</p>
+                  <p className="text-xs text-slate-400 dark:text-slate-500">报告生成于 {relativeTime(reportAt)}</p>
                 ) : null}
               </div>
             ) : (
-              <div className="p-5 text-sm text-slate-400">
+              <div className="p-5 text-sm text-slate-400 dark:text-slate-500">
                 还没有评课报告。填写课堂情况记录（或点语音口述）、选定总体评价等级，再点「AI 生成评课」。
               </div>
             )}

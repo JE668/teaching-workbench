@@ -79,9 +79,9 @@ function SectionFailure({ label, message, onRetry }: { label: string; message: s
   return (
     <Card className="p-8 text-center" role="alert">
       <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-amber-500" />
-      <h2 className="text-base font-semibold text-slate-700">{label}加载失败</h2>
-      <p className="mt-2 text-sm text-slate-500">{message}</p>
-      <p className="mt-1 text-xs text-slate-400">空响应与请求失败分开处理；可单独重试本模块</p>
+      <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">{label}加载失败</h2>
+      <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{message}</p>
+      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">空响应与请求失败分开处理；可单独重试本模块</p>
       <Button className="mt-4" variant="outline" onClick={onRetry}>重试{label}</Button>
     </Card>
   );
@@ -523,7 +523,7 @@ export default function RenewalDashboard() {
   if (reportsLoaded && reports.length === 0 && !reportsError) {
     return (
       <div className="space-y-6">
-        <h1 className="text-xl font-semibold text-slate-800">续费看板</h1>
+        <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费看板</h1>
         <Card>
           <EmptyState
             icon={<TrendingUp className="h-7 w-7" />}
@@ -541,7 +541,7 @@ export default function RenewalDashboard() {
       return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;
     }
     if (!currentLoaded) {
-      return <div className="py-16 text-center text-sm text-slate-400">{currentPending ? '加载中…' : '等待报表数据…'}</div>;
+      return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{currentPending ? '加载中…' : '等待报表数据…'}</div>;
     }
     if (view === 'teacher') {
       return <TeacherViewEnhanced
@@ -572,14 +572,14 @@ export default function RenewalDashboard() {
       <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-800">续费看板</h1>
-          <p className="mt-1 text-sm text-slate-500">默认学段口径；总览、榜单与明细使用同一统计表数据</p>
+          <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费看板</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">默认学段口径；总览、榜单与明细使用同一统计表数据</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={reportId ?? ''}
             onChange={event => selectReport(Number(event.target.value))}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none"
+            className="rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 shadow-sm focus:border-brand-400 focus:outline-none"
             aria-label="选择报表批次"
           >
             {reportId === null && <option value="">请选择报表</option>}
@@ -596,7 +596,7 @@ export default function RenewalDashboard() {
       </div>
 
       {currentReport?.status === 'committed_with_warnings' && !dismissedWarning && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 flex items-center justify-between" role="status">
+        <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-300 flex items-center justify-between" role="status">
           <span>本批次已提交，但包含警告；看板展示已提交数据。</span>
           <Button variant="ghost" size="sm" onClick={() => setDismissedWarning(true)} className="px-2 py-1">
             不再提示
@@ -611,7 +611,7 @@ export default function RenewalDashboard() {
         <SectionFailure label="报表列表" message={reportsError} onRetry={() => void loadReports()} />
       )}
       {reportId === null && !reportsError && (
-        <div className="py-16 text-center text-sm text-slate-400">{reportsLoading ? '加载报表列表…' : '暂无可展示批次'}</div>
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{reportsLoading ? '加载报表列表…' : '暂无可展示批次'}</div>
       )}
 
       {reportId !== null && (
@@ -632,7 +632,7 @@ export default function RenewalDashboard() {
                 onClick={() => setView(item.key)}
                 className={cn(
                   'rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                  view === item.key ? 'bg-brand-600 text-white shadow-soft' : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50',
+                  view === item.key ? 'bg-brand-600 text-white shadow-soft' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                 )}
               >
                 {item.label}
@@ -640,10 +640,10 @@ export default function RenewalDashboard() {
             ))}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500" role="group" aria-label="学生状态图例">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400" role="group" aria-label="学生状态图例">
             {gridLegend().map(item => (
               <span key={item.status} className="group flex items-center gap-1.5" title={item.label}>
-                <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-slate-200" style={{ backgroundColor: item.hex }} aria-hidden="true" />
+                <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-slate-200 dark:ring-slate-700" style={{ backgroundColor: item.hex }} aria-hidden="true" />
                 <span>{item.label}</span>
               </span>
             ))}
@@ -672,8 +672,8 @@ export default function RenewalDashboard() {
           />
 
           {backgroundErrors.length > 0 && (
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4" role="alert">
-              <p className="text-sm font-medium text-amber-800">部分数据更新失败，页面保留各模块上次成功数据</p>
+            <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 p-4" role="alert">
+              <p className="text-sm font-medium text-amber-800 dark:text-amber-300">部分数据更新失败，页面保留各模块上次成功数据</p>
               <div className="mt-2 flex flex-wrap gap-2">
                 {backgroundErrors.map(([section, message]) => (
                   <Button key={section} size="sm" variant="outline" onClick={() => retry(section)} title={message}>
@@ -684,7 +684,7 @@ export default function RenewalDashboard() {
             </div>
           )}
 
-          {currentLoaded && currentPending && <p className="text-xs text-slate-400" role="status">正在刷新，当前显示上次成功数据…</p>}
+          {currentLoaded && currentPending && <p className="text-xs text-slate-400 dark:text-slate-500" role="status">正在刷新，当前显示上次成功数据…</p>}
           {renderCurrentView()}
 
           {/* Phase 2: 多期趋势图 */}

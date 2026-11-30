@@ -26,7 +26,7 @@ export function VoiceButton({ onText, lang = 'zh-CN' }: VoiceButtonProps) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {active && interim ? (
-        <span className="max-w-[160px] truncate text-[11px] italic text-slate-400">{interim}…</span>
+        <span className="max-w-[160px] truncate text-[11px] italic text-slate-400 dark:text-slate-500">{interim}…</span>
       ) : null}
       <button
         type="button"
@@ -35,8 +35,8 @@ export function VoiceButton({ onText, lang = 'zh-CN' }: VoiceButtonProps) {
         className={cn(
           'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ring-1 transition-colors',
           active
-            ? 'bg-red-50 text-red-600 ring-red-200'
-            : 'bg-slate-50 text-slate-500 ring-slate-200 hover:bg-slate-100'
+            ? 'bg-red-50 dark:bg-red-900/30 text-red-600 ring-red-200'
+            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
         )}
         aria-pressed={active}
       >

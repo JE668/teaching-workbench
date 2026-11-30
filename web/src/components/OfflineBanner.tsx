@@ -18,7 +18,7 @@ export function OfflineBanner() {
   return (
     <div
       role="status"
-      className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm leading-snug text-amber-800"
+      className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-3.5 py-2.5 text-sm leading-snug text-amber-800 dark:text-amber-300"
     >
       <WifiOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
       <span>

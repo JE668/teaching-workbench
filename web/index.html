@@ -18,6 +18,28 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // 首屏防闪烁（FOUC）：在 React 挂载前根据持久化的主题决定 <html> 的 light/dark 类。
+      // 读取 zustand persist 的 'theme-storage'（{"state":{"theme":"light|dark|system"},"version":0}）；
+      // system 或未设置时回退到系统偏好。
+      (function () {
+        var theme = null;
+        try {
+          var raw = localStorage.getItem('theme-storage');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            theme = parsed && parsed.state && parsed.state.theme;
+          }
+        } catch (e) { /* 解析失败按 system 处理 */ }
+        var resolved;
+        if (theme === 'light' || theme === 'dark') {
+          resolved = theme;
+        } else {
+          resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        }
+        document.documentElement.classList.add(resolved);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

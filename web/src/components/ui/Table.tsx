@@ -44,7 +44,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
     <tr
       ref={ref}
       className={cn(
-        'border-b border-neutral-200 transition-colors hover:bg-neutral-50/50 data-[state=selected]:bg-brand-50',
+        'border-b border-neutral-200 dark:border-slate-700/60 transition-colors hover:bg-neutral-50/50 data-[state=selected]:bg-brand-50',
         className
       )}
       {...props}
@@ -58,7 +58,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
     <th
       ref={ref}
       className={cn(
-        'h-12 px-4 text-left align-middle font-semibold text-xs font-semibold text-slate-500 uppercase tracking-wider bg-neutral-50/50',
+        'h-12 px-4 text-left align-middle font-semibold text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-neutral-50/50',
         className
       )}
       {...props}
@@ -80,7 +80,7 @@ TableCell.displayName = 'TableCell';
 
 const TableCaption = React.forwardRef<HTMLTableCaptionElement, React.HTMLAttributes<HTMLTableCaptionElement>>(
   ({ className, ...props }, ref) => (
-    <caption ref={ref} className={cn('mt-4 text-sm text-slate-500', className)} {...props} />
+    <caption ref={ref} className={cn('mt-4 text-sm text-slate-500 dark:text-slate-400', className)} {...props} />
   )
 );
 TableCaption.displayName = 'TableCaption';

@@ -39,8 +39,8 @@ export default function FunnelView({
           <FunnelChart rows={rows} />
           {statusRows.length > 0 && (
             <>
-              <div className="my-6 h-px bg-slate-100" />
-              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-700">
+              <div className="my-6 h-px bg-slate-100 dark:bg-slate-800" />
+              <h3 className="mb-4 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
                 <PieChart className="h-4 w-4 text-brand-500" /> 学生色块状态分布
               </h3>
               <StatusDonut rows={statusRows} />
@@ -57,7 +57,7 @@ export default function FunnelView({
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-xs text-slate-500">
+                <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="px-4 py-2.5 font-medium">学管</th>
                     <th className="px-4 py-2.5 font-medium">学生</th>
@@ -67,15 +67,15 @@ export default function FunnelView({
                     <th className="px-4 py-2.5 font-medium">续生率</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {rows.map((r, i) => (
-                    <tr key={r.managerName + ':' + i} className="hover:bg-slate-50/60">
-                      <td className="px-4 py-3 font-medium text-slate-700">{r.managerName}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.students)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-600">{count(r.classedLast2)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-600">{count(r.classedLast1)}</td>
-                      <td className="px-4 py-3 tabular-nums text-slate-700">{count(r.renewed)}</td>
-                      <td className="px-4 py-3 tabular-nums font-semibold text-slate-800">{pct(r.renewRate)}</td>
+                    <tr key={r.managerName + ':' + i} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{r.managerName}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.students)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{count(r.classedLast2)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{count(r.classedLast1)}</td>
+                      <td className="px-4 py-3 tabular-nums text-slate-700 dark:text-slate-200">{count(r.renewed)}</td>
+                      <td className="px-4 py-3 tabular-nums font-semibold text-slate-800 dark:text-slate-100">{pct(r.renewRate)}</td>
                     </tr>
                   ))}
                 </tbody>

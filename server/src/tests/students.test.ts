@@ -37,6 +37,35 @@ describe('学生 CRUD', () => {
     assert.ok(res.body.students.length >= 1);
   });
 
+  test('GET /summary 返回聚合摘要 + 最近 6 条（不返回全量列表）', async () => {
+    // 独立用户，避免其他测试的数据污染计数
+    const t2 = await createUser('summary-teacher');
+    await createStudent(t2, { name: '聚合甲', subject: '数学' });
+    await createStudent(t2, { name: '聚合乙', subject: '数学' });
+    await createStudent(t2, { name: '聚合丙', subject: '英语' });
+
+    const res = await req('GET', '/api/students/summary', { token: t2 });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.total, 3, 'total 应为学生总数');
+    assert.equal(res.body.subjects, 2, 'subjects 应为去重学科数（数学/英语）');
+    assert.ok(Array.isArray(res.body.recent));
+    assert.equal(res.body.recent.length, 3, 'recent 应包含全部（≤6）');
+    assert.ok(res.body.recent[0].name, 'recent 应是完整学生映射（camelCase）');
+    assert.equal(res.body.students, undefined, '不应返回全量 students 列表');
+  });
+
+  test('GET /summary 的 recent 上限为 6 条', async () => {
+    const t3 = await createUser('summary-6');
+    for (let i = 1; i <= 8; i++) {
+      await createStudent(t3, { name: '批量' + i, subject: i % 2 === 0 ? '语文' : '数学' });
+    }
+    const res = await req('GET', '/api/students/summary', { token: t3 });
+    assert.equal(res.status, 200);
+    assert.equal(res.body.total, 8);
+    assert.equal(res.body.recent.length, 6, 'recent 必须截断到 6 条');
+    assert.equal(res.body.subjects, 2);
+  });
+
   test('获取单个学生', async () => {
     const s = await createStudent(token, { name: '李四' });
     const res = await req('GET', '/api/students/' + s.id, { token });

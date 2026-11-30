@@ -151,16 +151,16 @@ function CardListEditor({
 }) {
   return (
     <div>
-      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+      <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
         {icon}
         {label}
       </p>
       <div className="space-y-1.5">
         {items.map((item, index) => (
           <div key={index} className="flex items-start gap-1.5">
-            <span className="mt-2.5 w-4 shrink-0 text-right text-[11px] text-slate-300">{index + 1}</span>
+            <span className="mt-2.5 w-4 shrink-0 text-right text-[11px] text-slate-300 dark:text-slate-500">{index + 1}</span>
             <textarea
-              className="min-h-[34px] w-full resize-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+              className="min-h-[34px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-sm text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
               rows={Math.max(1, Math.ceil(item.length / 42))}
               value={item}
               placeholder={placeholder}
@@ -172,7 +172,7 @@ function CardListEditor({
             />
             <button
               type="button"
-              className="mt-1.5 shrink-0 text-slate-300 hover:text-red-500"
+              className="mt-1.5 shrink-0 text-slate-300 dark:text-slate-500 hover:text-red-500"
               aria-label={'删除' + label}
               onClick={() => onChange(items.filter((_, i) => i !== index))}
             >
@@ -183,7 +183,7 @@ function CardListEditor({
       </div>
       <button
         type="button"
-        className="mt-1.5 flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700"
+        className="mt-1.5 flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
         onClick={() => onChange([...items, ''])}
       >
         <Plus className="h-3.5 w-3.5" />
@@ -214,15 +214,15 @@ function WeekSummaryRow({
       onClick={onToggle}
       className={cn(
         'flex w-full items-center gap-3 px-4 py-3 text-left transition',
-        open ? 'bg-brand-50/60' : 'bg-white hover:bg-slate-50/70'
+        open ? 'bg-brand-50/60 dark:bg-brand-900/30' : 'bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-900/50'
       )}
     >
       <Target className="h-4 w-4 shrink-0 text-brand-500" />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-slate-800">
+        <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
           第 {week.week} 周 · {week.title}
         </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400">
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 dark:text-slate-500">
           <span>{week.objectives.length} 个目标</span>
           <span>{week.activities.length} 个活动</span>
           <span>{homeworks.basic.length + homeworks.advanced.length + homeworks.challenge.length} 道作业</span>
@@ -232,13 +232,13 @@ function WeekSummaryRow({
       <span
         className={cn(
           'shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium',
-          diff === 0 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+          diff === 0 ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600'
         )}
       >
         {minutes}/{planMinutes} 分
         {diff !== 0 && (diff > 0 ? ' 超' : ' 差') + Math.abs(diff)}
       </span>
-      <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 transition', open && 'rotate-180')} />
+      <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500 transition', open && 'rotate-180')} />
     </button>
   );
 }
@@ -512,7 +512,7 @@ export default function LessonPlanner() {
           />
           <div className="space-y-4 p-4">
             {draft.isMine === false ? (
-              <p className="rounded-lg bg-sky-50 p-3 text-xs text-sky-700">
+              <p className="rounded-lg bg-sky-50 dark:bg-sky-900/30 p-3 text-xs text-sky-700 dark:text-sky-300">
                 这是其他教师已确认的共享教案。源教案不可修改或删除；请选择目标学生并克隆后再编辑。
               </p>
             ) : null}
@@ -534,13 +534,13 @@ export default function LessonPlanner() {
             </div>
             </fieldset>
             {draft.modelMetadata?.usedFallback ? (
-              <p className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-700">
+              <p className="flex items-start gap-2 rounded-lg bg-amber-50 dark:bg-amber-900/30 p-3 text-xs text-amber-700 dark:text-amber-300">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 这份教案来自本地兜底模板，并非模型生成结果，请逐项核对后再用于课堂。
               </p>
             ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 p-3">
-              <div className="flex rounded-lg bg-white p-1 shadow-sm" aria-label="教案视图">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
+              <div className="flex rounded-lg bg-white dark:bg-slate-900 p-1 shadow-sm" aria-label="教案视图">
                 {(['week', 'day'] as const).map((mode) => (
                   <button
                     key={mode}
@@ -552,7 +552,7 @@ export default function LessonPlanner() {
                     }}
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
-                      viewMode === mode ? 'bg-brand-600 text-white' : 'text-slate-500 hover:text-slate-800'
+                      viewMode === mode ? 'bg-brand-600 text-white' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100'
                     )}
                   >
                     {mode === 'week' ? '周视图' : '日视图（每次课）'}
@@ -562,7 +562,7 @@ export default function LessonPlanner() {
               {viewMode === 'day' ? (
                 <select
                   aria-label="选择课时"
-                  className="max-w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700"
+                  className="max-w-full rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
                   value={openWeek ?? draft.plan.weekly_lesson_plans[0]?.week ?? 1}
                   onChange={(event) => setOpenWeek(Number(event.target.value))}
                 >
@@ -572,7 +572,7 @@ export default function LessonPlanner() {
                 </select>
               ) : null}
               {viewMode === 'day' ? (
-                <p className="w-full text-[11px] text-slate-400">当前教案每周一次课；日视图用于逐课时编辑，不代表已安排具体日期。</p>
+                <p className="w-full text-[11px] text-slate-400 dark:text-slate-500">当前教案每周一次课；日视图用于逐课时编辑，不代表已安排具体日期。</p>
               ) : null}
             </div>
             <fieldset disabled={draft.isMine === false} className="min-w-0 space-y-3">
@@ -594,13 +594,13 @@ export default function LessonPlanner() {
                   );
                 })}
             </fieldset>
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-4">
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-700 pt-4">
               {draft.isMine !== false ? <Button variant="ghost" className="mr-auto text-red-600" onClick={() => void remove()}>
                 <Trash2 className="mr-1 h-4 w-4" />删除教案
               </Button> : null}
               <select
                 aria-label="克隆目标学生"
-                className="h-9 max-w-40 rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-600"
+                className="h-9 max-w-40 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-2 text-xs text-slate-600 dark:text-slate-300"
                 value={cloneStudentId}
                 onChange={(event) => setCloneStudentId(event.target.value)}
               >
@@ -653,17 +653,17 @@ export default function LessonPlanner() {
                     className={cn(
                       'w-full rounded-xl border px-3 py-2.5 text-left transition',
                       selectedId === plan.id
-                        ? 'border-brand-300 bg-brand-50/60 ring-1 ring-brand-200'
-                        : 'border-slate-200/70 bg-white hover:border-brand-200 hover:bg-slate-50/60'
+                        ? 'border-brand-300 bg-brand-50/60 dark:bg-brand-900/30 ring-1 ring-brand-200 dark:ring-brand-800/50'
+                        : 'border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-brand-200 dark:hover:border-brand-900 hover:bg-slate-50/60 dark:hover:bg-slate-900/50'
                     )}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{plan.title}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700 dark:text-slate-200">{plan.title}</span>
                       <Badge tone={plan.status === 'confirmed' ? 'success' : 'neutral'}>
                         {plan.status === 'confirmed' ? '已确认' : '草稿'}
                       </Badge>
                     </div>
-                    <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-400">
+                    <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
                       <span>{plan.month}</span>
                       <span>{plan.weekCount} 周</span>
                       {plan.studentName && <span>{plan.studentName}</span>}
@@ -693,24 +693,24 @@ function ActivityEditor({
   onRemove: () => void;
 }) {
   return (
-    <div className="rounded-xl border border-slate-200/70 bg-white p-3">
+    <div className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
       <div className="flex items-center gap-2">
-        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 text-[11px] font-semibold text-brand-700">
+        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-brand-100 dark:bg-brand-900/50 text-[11px] font-semibold text-brand-700 dark:text-brand-300">
           {index + 1}
         </span>
         <input
-          className="min-w-0 flex-1 rounded-lg border border-transparent px-1.5 py-1 text-sm font-medium text-slate-800 outline-none hover:border-slate-200 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+          className="min-w-0 flex-1 rounded-lg border border-transparent px-1.5 py-1 text-sm font-medium text-slate-800 dark:text-slate-100 outline-none hover:border-slate-200 dark:hover:border-slate-700/60 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
           value={activity.name}
           placeholder="活动名称"
           onChange={(event) => onChange({ ...activity, name: event.target.value })}
         />
-        <label className="flex shrink-0 items-center gap-1 text-[11px] text-slate-400">
+        <label className="flex shrink-0 items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
           分钟
           <input
             type="number"
             min={1}
             max={240}
-            className="w-16 rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 outline-none focus:border-brand-400"
+            className="w-16 rounded-lg border border-slate-200 dark:border-slate-700/60 px-2 py-1 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400"
             value={activity.duration_minutes}
             onChange={(event) =>
               onChange({ ...activity, duration_minutes: floorMinutes(Number(event.target.value)) })
@@ -719,7 +719,7 @@ function ActivityEditor({
         </label>
         <button
           type="button"
-          className="shrink-0 text-slate-300 hover:text-red-500"
+          className="shrink-0 text-slate-300 dark:text-slate-500 hover:text-red-500"
           aria-label="删除活动"
           onClick={onRemove}
         >
@@ -728,18 +728,18 @@ function ActivityEditor({
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <div>
-          <p className="mb-1 text-[11px] font-medium text-slate-400">老师做什么</p>
+          <p className="mb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">老师做什么</p>
           <textarea
-            className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+            className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
             rows={2}
             value={activity.teacher_activity}
             onChange={(event) => onChange({ ...activity, teacher_activity: event.target.value })}
           />
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-medium text-slate-400">学生做什么</p>
+          <p className="mb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">学生做什么</p>
           <textarea
-            className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+            className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
             rows={2}
             value={activity.student_activity}
             onChange={(event) => onChange({ ...activity, student_activity: event.target.value })}
@@ -792,14 +792,14 @@ function WeekEditor({
     }
   };
   return (
-    <div className={cn('overflow-hidden rounded-2xl border', open ? 'border-brand-200' : 'border-slate-200/70')}>
+    <div className={cn('overflow-hidden rounded-2xl border', open ? 'border-brand-200 dark:border-brand-900' : 'border-slate-200/70 dark:border-slate-800')}>
       <WeekSummaryRow week={week} planMinutes={planMinutes} open={open} onToggle={onToggle} />
       {open && (
-        <div className="space-y-5 border-t border-slate-100 bg-white p-4">
+        <div className="space-y-5 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-900 p-4">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-500">本周主题</label>
+            <label className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">本周主题</label>
             <input
-              className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+              className="w-full rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
               value={week.title}
               onChange={(event) => onChange({ title: event.target.value })}
             />
@@ -830,13 +830,13 @@ function WeekEditor({
           </div>
 
           <div>
-            <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700">
+            <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <Layers className="h-3.5 w-3.5 text-brand-500" />
               课堂活动
-              <span className="text-[11px] font-normal text-slate-400">合计 {minutes} 分钟</span>
+              <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">合计 {minutes} 分钟</span>
             </h4>
             {week.activities.length === 0 ? (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-400">这一周还没有排活动。</p>
+              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-400 dark:text-slate-500">这一周还没有排活动。</p>
             ) : (
               <div className="space-y-2">
                 {week.activities.map((activity, aIndex) => (
@@ -856,7 +856,7 @@ function WeekEditor({
             )}
             <button
               type="button"
-              className="mt-1.5 flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700"
+              className="mt-1.5 flex items-center gap-1 text-xs text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
               onClick={() =>
                 onChange({
                   activities: [
@@ -870,25 +870,25 @@ function WeekEditor({
               添加活动
             </button>
             {minutes !== planMinutes && (
-              <p className="mt-1 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-700">
+              <p className="mt-1 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
                 活动合计 {minutes} 分钟，课时是 {planMinutes} 分钟（
                 {diff > 0 ? "超出 " + diff : "还差 " + -diff} 分钟）
               </p>
             )}
           </div>
           <div>
-            <h4 className="mb-2 text-sm font-semibold text-slate-700">配套练习</h4>
+            <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">配套练习</h4>
             {week.exercises.length === 0 && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-400">暂无练习。</p>
+              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-400 dark:text-slate-500">暂无练习。</p>
             )}
             <div className="space-y-2">
               {week.exercises.map((exercise, eIndex) => (
-                <div key={eIndex} className="rounded-xl border border-slate-200/70 bg-white p-3">
+                <div key={eIndex} className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-3">
                   <div className="flex items-start gap-2">
-                    <span className="mt-1 text-[11px] text-slate-300">{eIndex + 1}.</span>
+                    <span className="mt-1 text-[11px] text-slate-300 dark:text-slate-500">{eIndex + 1}.</span>
                     <div className="min-w-0 flex-1 space-y-1.5">
                       <textarea
-                        className="min-h-[36px] w-full resize-none rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
+                        className="min-h-[36px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
                         rows={2}
                         placeholder="题目"
                         value={exercise.question}
@@ -899,7 +899,7 @@ function WeekEditor({
                         }}
                       />
                       <textarea
-                        className="min-h-[28px] w-full resize-none rounded-lg border border-slate-200 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-emerald-800 outline-none focus:border-emerald-400"
+                        className="min-h-[28px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 bg-emerald-50/40 px-2.5 py-1.5 text-xs text-emerald-800 outline-none focus:border-emerald-400"
                         rows={2}
                         placeholder="答案"
                         value={exercise.answer}
@@ -916,12 +916,12 @@ function WeekEditor({
             </div>
           </div>
           <div>
-            <h4 className="mb-2 text-sm font-semibold text-slate-700">分层作业</h4>
+            <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">分层作业</h4>
             <div className="grid gap-3 sm:grid-cols-3">
               {LAYER_LABELS.map((layer) => (
                 <div
                   key={layer.key}
-                  className="rounded-xl border border-slate-200/70 bg-white p-3"
+                  className="rounded-xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-3"
                   onDragOver={(event) => {
                     event.preventDefault();
                     event.dataTransfer.dropEffect = 'move';
@@ -936,7 +936,7 @@ function WeekEditor({
                           draggable
                           aria-hidden="true"
                           title="拖拽到其他作业分层"
-                          className="mt-1 cursor-grab select-none text-xs tracking-tighter text-slate-300 active:cursor-grabbing"
+                          className="mt-1 cursor-grab select-none text-xs tracking-tighter text-slate-300 dark:text-slate-500 active:cursor-grabbing"
                           onDragStart={(event) => {
                             event.dataTransfer.effectAllowed = 'move';
                             event.dataTransfer.setData('application/x-lesson-homework', JSON.stringify({ source: layer.key, sourceIndex: hIndex }));
@@ -945,7 +945,7 @@ function WeekEditor({
                           ⋮⋮
                         </span>
                         <textarea
-                          className="min-h-[30px] w-full resize-none rounded-lg border border-slate-200 px-2 py-1 text-xs text-slate-700 outline-none focus:border-brand-400"
+                          className="min-h-[30px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2 py-1 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400"
                           rows={1}
                           value={item}
                           onChange={(event) => {
@@ -959,7 +959,7 @@ function WeekEditor({
                         <select
                           aria-label={'移动' + layer.label + '作业' + (hIndex + 1)}
                           title="移动到其他分层"
-                          className="mt-1 w-12 shrink-0 rounded border border-slate-200 bg-white px-1 py-0.5 text-[10px] text-slate-500"
+                          className="mt-1 w-12 shrink-0 rounded border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400"
                           value={layer.key}
                           onChange={(event) => moveHomework(layer.key, hIndex, event.target.value as keyof LayeredHomework)}
                         >
@@ -967,7 +967,7 @@ function WeekEditor({
                         </select>
                         <button
                           type="button"
-                          className="mt-1 shrink-0 text-slate-300 hover:text-red-500"
+                          className="mt-1 shrink-0 text-slate-300 dark:text-slate-500 hover:text-red-500"
                           aria-label="删除作业"
                           onClick={() => {
                             const homework = { ...week.layered_homework };
@@ -982,7 +982,7 @@ function WeekEditor({
                   </div>
                   <button
                     type="button"
-                    className="mt-1 flex items-center gap-0.5 text-[11px] text-brand-600 hover:text-brand-700"
+                    className="mt-1 flex items-center gap-0.5 text-[11px] text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
                     onClick={() => {
                       const homework = { ...week.layered_homework };
                       homework[layer.key] = [...homework[layer.key], ""];

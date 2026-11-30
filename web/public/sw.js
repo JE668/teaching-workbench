@@ -12,7 +12,7 @@
  * 登录和任何需要联网的操作仍然要联网。
  */
 
-const CACHE = 'tw-static-v1';
+const CACHE = 'tw-static-v2'; // 升版：清掉旧版 index.html 缓存，让在线用户拿到最新壳
 
 // Vite 产物文件名带内容哈希，改代码即换名，所以缓存不会串版本
 const IMMUTABLE = /^\/(assets\/.+|icon-\d+\.png|apple-touch-icon\.png|manifest\.webmanifest)$;/;

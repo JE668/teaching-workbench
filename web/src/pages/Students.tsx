@@ -162,8 +162,8 @@ export default function Students() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800">学生管理</h1>
-          <p className="mt-1 text-sm text-slate-400">共 {students.length} 名学生</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">学生管理</h1>
+          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">共 {students.length} 名学生</p>
         </div>
         <Button variant="gradient" icon={<UserPlus className="h-4 w-4" />} onClick={openCreate}>
           添加学生
@@ -177,12 +177,12 @@ export default function Students() {
           icon={<Users className="h-4 w-4" />}
           action={
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="搜索姓名 / 学科 / 年级"
-                className="h-9 w-60 rounded-xl border border-slate-200 bg-white pl-9 pr-3 text-sm outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10"
+                className="h-9 w-60 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm outline-none transition-all placeholder:text-slate-400 dark:placeholder:text-slate-500 hover:border-slate-300 dark:hover:border-slate-600 focus:border-brand-400 focus:ring-4 focus:ring-brand-500/10"
               />
             </div>
           }
@@ -209,28 +209,28 @@ export default function Students() {
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b border-slate-100 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">学生</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">学科</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">联系方式</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">备注</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400">建档</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400">操作</th>
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">学生</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">学科</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">联系方式</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">备注</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">建档</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">操作</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-50">
+              <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
                 {students.map((s) => (
-                  <tr key={s.id} className="group transition-colors hover:bg-slate-50/70">
+                  <tr key={s.id} className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
                     <td className="px-6 py-4">
                       <Link to={'/students/' + s.id} className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-50 to-violet-50 text-sm font-semibold text-brand-600 ring-1 ring-brand-100">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-50 dark:from-brand-950/40 to-violet-50 dark:to-violet-950/30 text-sm font-semibold text-brand-600 ring-1 ring-brand-100 dark:ring-brand-800/50">
                           {s.name?.charAt(0)}
                         </div>
                         <div>
-                          <p className="text-sm font-semibold text-slate-700 transition-colors group-hover:text-brand-600">
+                          <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors group-hover:text-brand-600">
                             {s.name}
                           </p>
-                          <p className="text-[11px] text-slate-400">{s.grade}</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500">{s.grade}</p>
                         </div>
                       </Link>
                     </td>
@@ -239,45 +239,45 @@ export default function Students() {
                     </td>
                     <td className="px-6 py-4">
                       {s.phone ? (
-                        <span className="flex items-center gap-1.5 text-sm text-slate-600">
-                          <Phone className="h-3.5 w-3.5 text-slate-300" />
+                        <span className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
+                          <Phone className="h-3.5 w-3.5 text-slate-300 dark:text-slate-500" />
                           {s.phone}
                         </span>
                       ) : (
-                        <span className="text-sm text-slate-300">—</span>
+                        <span className="text-sm text-slate-300 dark:text-slate-500">—</span>
                       )}
                     </td>
                     <td className="max-w-[200px] px-6 py-4">
                       {s.notes ? (
-                        <span className="flex items-center gap-1.5 text-sm text-slate-500">
-                          <StickyNote className="h-3.5 w-3.5 shrink-0 text-slate-300" />
+                        <span className="flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400">
+                          <StickyNote className="h-3.5 w-3.5 shrink-0 text-slate-300 dark:text-slate-500" />
                           <span className="truncate">{s.notes}</span>
                         </span>
                       ) : (
-                        <span className="text-sm text-slate-300">—</span>
+                        <span className="text-sm text-slate-300 dark:text-slate-500">—</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-400">{formatDate(s.createdAt)}</td>
+                    <td className="px-6 py-4 text-xs text-slate-400 dark:text-slate-500">{formatDate(s.createdAt)}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                         <Link
                           to={'/students/' + s.id}
                           title="查看档案"
-                          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-600"
                         >
                           <FolderOpen className="h-4 w-4" />
                         </Link>
                         <button
                           onClick={() => openEdit(s)}
                           title="编辑"
-                          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => setDeleteTarget(s)}
                           title="删除"
-                          className="rounded-lg p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

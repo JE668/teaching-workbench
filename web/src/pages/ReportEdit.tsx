@@ -122,8 +122,8 @@ const PLAN_COLS: { key: CellKey; label: string; width: string; list?: string[] }
 ];
 
 const cellInputCls =
-  'h-8 w-full rounded-lg border border-transparent bg-transparent px-2 text-xs text-slate-700 ' +
-  'hover:border-slate-200 focus:border-brand-400 focus:bg-white focus:ring-1 focus:ring-brand-100 outline-none transition';
+  'h-8 w-full rounded-lg border border-transparent bg-transparent px-2 text-xs text-slate-700 dark:text-slate-200 ' +
+  'hover:border-slate-200 dark:hover:border-slate-700/60 focus:border-brand-400 focus:bg-white dark:focus:bg-slate-900 focus:ring-1 focus:ring-brand-100 dark:focus:ring-brand-800/50 outline-none transition';
 
 /** '2026-09' → '9月' */
 function monthLabel(yearMonth: string): string {
@@ -201,13 +201,13 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
       aria-label={label}
       onClick={() => onChange(!checked)}
       className={cn(
-        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-300',
-        checked ? 'bg-brand-600' : 'bg-slate-300'
+        'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:focus-visible:ring-brand-800/60',
+        checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'
       )}
     >
       <span
         className={cn(
-          'inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform duration-200',
+          'inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-900 shadow transition-transform duration-200',
           checked ? 'translate-x-6' : 'translate-x-1'
         )}
       />
@@ -924,15 +924,15 @@ export default function ReportEdit() {
   }
 
   if (loading) {
-    return <div className="flex h-64 items-center justify-center text-sm text-slate-500">加载中…</div>;
+    return <div className="flex h-64 items-center justify-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>;
   }
   if (!report) {
     return (
       <div className="space-y-4">
-        <Link to="/reports" className="inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-brand-600">
+        <Link to="/reports" className="inline-flex items-center gap-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-brand-600">
           <ArrowLeft className="h-4 w-4" /> 返回报告列表
         </Link>
-        <Card className="p-10 text-center text-sm text-slate-500">没有找到这块报告，可能已经被删除了</Card>
+        <Card className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">没有找到这块报告，可能已经被删除了</Card>
       </div>
     );
   }
@@ -941,20 +941,20 @@ export default function ReportEdit() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/reports" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700" aria-label="返回列表">
+          <Link to="/reports" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 dark:text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200" aria-label="返回列表">
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-800">{report.student_name}</h1>
-              <span className="text-sm text-slate-400">{formatYearMonth(report.year_month)}</span>
+              <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">{report.student_name}</h1>
+              <span className="text-sm text-slate-400 dark:text-slate-500">{formatYearMonth(report.year_month)}</span>
               {(report.grade || report.subject) && (
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-400 dark:text-slate-500">
                   {[report.grade, report.subject].filter(Boolean).join(' · ')}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-slate-400">
+            <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
               共 {items.length} 条 · 最后更新 {(report.updated_at || '').slice(0, 16)}
             </p>
           </div>
@@ -1034,8 +1034,8 @@ export default function ReportEdit() {
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
               showHistoryPanel
-                ? 'bg-brand-50 text-brand-700 ring-brand-200 shadow-soft'
-                : 'bg-white text-slate-600 ring-slate-100 hover:bg-slate-50'
+                ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
             )}
             title={showHistoryPanel ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
           >
@@ -1059,13 +1059,13 @@ export default function ReportEdit() {
 
       {/* 方向 B：上月规划了、本月却没上的课，提示老师一键顺延，省去人工核对两张表 */}
       {undelivered.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-4 py-3">
           <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-amber-800">
+            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
               上月规划了 {undelivered.length} 门课本月没上
             </p>
-            <p className="mt-0.5 truncate text-xs text-amber-700">
+            <p className="mt-0.5 truncate text-xs text-amber-700 dark:text-amber-300">
               {undelivered.map((c) => c.content).join('、')}
             </p>
           </div>
@@ -1081,7 +1081,7 @@ export default function ReportEdit() {
         </div>
       )}
 
-      {savingText && <div className="text-xs text-slate-400">正在保存…</div>}
+      {savingText && <div className="text-xs text-slate-400 dark:text-slate-500">正在保存…</div>}
 
       <Panel
         title="月度总结"
@@ -1138,17 +1138,17 @@ export default function ReportEdit() {
         body={
           <>
             {aiError && aiField === 'summary' && (
-              <div className="mb-3 p-3 rounded-xl bg-red-50 ring-1 ring-red-100 animate-fade-up">
+              <div className="mb-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 ring-1 ring-red-100 animate-fade-up">
                 <div className="flex items-start gap-2">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
                   <div className="flex-1">
-                    <p className="text-xs font-medium text-red-700">AI 生成失败</p>
+                    <p className="text-xs font-medium text-red-700 dark:text-red-300">AI 生成失败</p>
                     <p className="mt-1 text-xs text-red-600 font-mono">{aiError.message}</p>
                     {aiError.status && <p className="mt-1 text-xs text-red-500">HTTP {aiError.status}</p>}
                     {aiError.detail && (
                       <details className="mt-2">
                         <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                        <pre className="mt-1 text-[10px] text-red-400 bg-red-100 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                        <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                           {JSON.stringify(aiError.detail, null, 2)}
                         </pre>
                       </details>
@@ -1220,17 +1220,17 @@ export default function ReportEdit() {
       body={
         <>
           {aiError && aiField === 'plan' && (
-            <div className="mb-3 p-3 rounded-xl bg-red-50 ring-1 ring-red-100 animate-fade-up">
+            <div className="mb-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 ring-1 ring-red-100 animate-fade-up">
               <div className="flex items-start gap-2">
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-red-500" />
                 <div className="flex-1">
-                  <p className="text-xs font-medium text-red-700">AI 生成失败</p>
+                  <p className="text-xs font-medium text-red-700 dark:text-red-300">AI 生成失败</p>
                   <p className="mt-1 text-xs text-red-600 font-mono">{aiError.message}</p>
                   {aiError.status && <p className="mt-1 text-xs text-red-500">HTTP {aiError.status}</p>}
                   {aiError.detail && (
                     <details className="mt-2">
                       <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                      <pre className="mt-1 text-[10px] text-red-400 bg-red-100 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                      <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                         {JSON.stringify(aiError.detail, null, 2)}
                       </pre>
                     </details>
@@ -1243,29 +1243,29 @@ export default function ReportEdit() {
 
           {/* 方向 E：按轨道推荐「下月该上什么」，老师点选确认而非手动翻目录 */}
           {nextCourses !== null && (
-            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
-              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500">
+            <div className="mt-3 rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 p-3">
+              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <Sparkles className="h-3.5 w-3.5" /> 按轨道推荐 · 下月该上什么
               </div>
               {nextCourses.length === 0 ? (
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-slate-400 dark:text-slate-500">
                   课程目录里没有匹配本报告（年级/学科/学期）的课，先确认目录或报告的年级学科学期。
                 </p>
               ) : (
                 <ul className="space-y-1.5">
                   {nextCourses.map((s) => (
                     <li key={s.track || '(未分轨)'} className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="w-16 shrink-0 font-medium text-slate-600">
+                      <span className="w-16 shrink-0 font-medium text-slate-600 dark:text-slate-300">
                         {s.track || '未分轨'}
                       </span>
                       {s.finished ? (
-                        <span className="text-slate-400">本轨道已上完（{s.totalCount}门）</span>
+                        <span className="text-slate-400 dark:text-slate-500">本轨道已上完（{s.totalCount}门）</span>
                       ) : s.course ? (
                         <>
-                          <span className="text-slate-400">
+                          <span className="text-slate-400 dark:text-slate-500">
                             {s.takenCount}/{s.totalCount}
                           </span>
-                          <span className="flex-1 min-w-0 truncate text-slate-700">
+                          <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-slate-200">
                             {s.course.content}
                             {s.course.difficulty ? `（${s.course.difficulty}）` : ''}
                           </span>
@@ -1289,7 +1289,7 @@ export default function ReportEdit() {
           )}
           {examItems.length > 0 && (
             <div>
-              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500">
+              <div className="mb-2 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
                 <CalendarDays className="h-3.5 w-3.5" /> 阶测安排（{examItems.length}）
               </div>
               <ExamRows items={examItems} onPatch={patchItem} onRemove={removeItem} onMove={moveItem} />
@@ -1311,12 +1311,12 @@ export default function ReportEdit() {
             {loadingKnowledge ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
-                <span className="ml-2 text-sm text-slate-500">加载知识图谱中…</span>
+                <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">加载知识图谱中…</span>
               </div>
             ) : knowledgeRadar ? (
               <>
                 {/* Tab 切换 */}
-                <div className="flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist">
+                <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1" role="tablist">
                   <button
                     role="tab"
                     aria-selected={activeKnowledgeTab === 'radar'}
@@ -1324,8 +1324,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeKnowledgeTab === 'radar'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     知识雷达
@@ -1337,8 +1337,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeKnowledgeTab === 'weak'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     薄弱点（{weakPoints.length}）
@@ -1350,8 +1350,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeKnowledgeTab === 'remedial'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     补缺推荐（{remedialExercises.length}）
@@ -1365,7 +1365,7 @@ export default function ReportEdit() {
                       {(['concept', 'skill', 'method', 'habit'] as KnowledgePointCategory[]).map((cat) => (
                         <div
                           key={cat}
-                          className="rounded-xl p-4 ring-1 ring-slate-100 bg-white"
+                          className="rounded-xl p-4 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900"
                         >
                           <div className="flex items-center gap-2 mb-3">
                             <span
@@ -1377,17 +1377,17 @@ export default function ReportEdit() {
                             >
                               {KNOWLEDGE_CATEGORY_ICONS[cat]}
                             </span>
-                            <span className="font-medium text-slate-700">{KNOWLEDGE_CATEGORY_LABELS[cat]}</span>
+                            <span className="font-medium text-slate-700 dark:text-slate-200">{KNOWLEDGE_CATEGORY_LABELS[cat]}</span>
                           </div>
                           <div className="space-y-2">
                             {knowledgeRadar[cat].map((point, idx) => (
                               <div key={idx} className="flex items-center gap-2 text-xs">
                                 <div className="flex-1 min-w-0">
                                   <div className="flex justify-between mb-0.5">
-                                    <span className="truncate text-slate-600">{point.name}</span>
-                                    <span className="text-slate-400 font-mono">{Math.round(point.mastery)}%</span>
+                                    <span className="truncate text-slate-600 dark:text-slate-300">{point.name}</span>
+                                    <span className="text-slate-400 dark:text-slate-500 font-mono">{Math.round(point.mastery)}%</span>
                                   </div>
-                                  <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                     <div
                                       className="h-full rounded-full transition-all duration-500"
                                       style={{
@@ -1400,7 +1400,7 @@ export default function ReportEdit() {
                               </div>
                             ))}
                             {knowledgeRadar[cat].length === 0 && (
-                              <p className="text-xs text-slate-400 text-center py-2">暂无知识点</p>
+                              <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-2">暂无知识点</p>
                             )}
                           </div>
                         </div>
@@ -1413,9 +1413,9 @@ export default function ReportEdit() {
                         const points = knowledgeRadar[cat];
                         const avg = points.length > 0 ? Math.round(points.reduce((s, p) => s + p.mastery, 0) / points.length) : 0;
                         return (
-                          <div key={cat} className="rounded-xl p-3 ring-1 ring-slate-100 bg-white">
+                          <div key={cat} className="rounded-xl p-3 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                             <div className="text-2xl font-bold" style={{ color: KNOWLEDGE_CATEGORY_COLORS[cat] }}>{avg}%</div>
-                            <div className="text-xs text-slate-500">{KNOWLEDGE_CATEGORY_LABELS[cat]} 平均掌握度</div>
+                            <div className="text-xs text-slate-500 dark:text-slate-400">{KNOWLEDGE_CATEGORY_LABELS[cat]} 平均掌握度</div>
                           </div>
                         );
                       })}
@@ -1427,15 +1427,15 @@ export default function ReportEdit() {
                 {activeKnowledgeTab === 'weak' && (
                   <div className="space-y-2">
                     {weakPoints.length === 0 ? (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-                        <Target className="mb-2 h-8 w-8 text-slate-300" />
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                        <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无薄弱点，太棒了！</p>
                       </div>
                     ) : (
                       weakPoints.map((wp, idx) => (
                         <div
                           key={idx}
-                          className="rounded-xl p-3 ring-1 ring-slate-100 bg-white hover:ring-brand-200 transition"
+                          className="rounded-xl p-3 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 hover:ring-brand-200 dark:hover:ring-brand-800/50 transition"
                         >
                           <div className="flex items-start gap-3">
                             <div
@@ -1449,7 +1449,7 @@ export default function ReportEdit() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between">
-                                <span className="font-medium text-slate-700 truncate">{wp.point_name}</span>
+                                <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{wp.point_name}</span>
                                 <span
                                   className="px-2 py-0.5 text-[10px] font-medium rounded-full ring-1 ring-inset"
                                   style={{
@@ -1461,7 +1461,7 @@ export default function ReportEdit() {
                                   {KNOWLEDGE_CATEGORY_LABELS[wp.point_category]}
                                 </span>
                               </div>
-                              <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
+                              <div className="mt-1 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                                 <span className="flex items-center gap-1">
                                   <span className="font-mono" style={{ color: KNOWLEDGE_CATEGORY_COLORS[wp.point_category] }}>{Math.round(wp.mastery_level)}%</span> 掌握度
                                 </span>
@@ -1469,7 +1469,7 @@ export default function ReportEdit() {
                                   ⚠ {wp.evidence_count} 次薄弱记录
                                 </span>
                               </div>
-                              <p className="mt-1.5 text-xs text-slate-500">{wp.evidence_count}</p>
+                              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">{wp.evidence_count}</p>
                             </div>
                           </div>
                         </div>
@@ -1482,15 +1482,15 @@ export default function ReportEdit() {
                 {activeKnowledgeTab === 'remedial' && (
                   <div className="space-y-2">
                     {remedialExercises.length === 0 ? (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-                        <Target className="mb-2 h-8 w-8 text-slate-300" />
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                        <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无补缺推荐</p>
                       </div>
                     ) : (
                       remedialExercises.map((re, idx) => (
                         <div
                           key={idx}
-                          className="rounded-xl p-3 ring-1 ring-slate-100 bg-white hover:ring-brand-200 transition"
+                          className="rounded-xl p-3 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 hover:ring-brand-200 dark:hover:ring-brand-800/50 transition"
                         >
                           <div className="flex items-start gap-3">
                             <div
@@ -1504,7 +1504,7 @@ export default function ReportEdit() {
                             </div>
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center justify-between">
-                                <span className="font-medium text-slate-700 truncate">{re.content}</span>
+                                <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{re.content}</span>
                                 <span
                                   className="px-2 py-0.5 text-[10px] font-medium rounded-full ring-1 ring-inset"
                                   style={{
@@ -1516,8 +1516,8 @@ export default function ReportEdit() {
                                   {KNOWLEDGE_CATEGORY_LABELS.skill}
                                 </span>
                               </div>
-                              <p className="mt-1 text-xs text-slate-500 line-clamp-2">{re.content}</p>
-                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
+                              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{re.content}</p>
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 dark:text-slate-500">
                                 <span className="flex items-center gap-1">
                                   关联：{re.track}
                                 </span>
@@ -1537,8 +1537,8 @@ export default function ReportEdit() {
                 )}
               </>
             ) : (
-              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-                <Target className="mb-2 h-8 w-8 text-slate-300" />
+              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                 <p>暂无知识图谱数据</p>
               </div>
             )}
@@ -1558,12 +1558,12 @@ export default function ReportEdit() {
             {loadingExamAnalysis ? (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
-                <span className="ml-2 text-sm text-slate-500">加载阶测分析中…</span>
+                <span className="ml-2 text-sm text-slate-500 dark:text-slate-400">加载阶测分析中…</span>
               </div>
             ) : examAnalysis ? (
               <>
                 {/* Tab 切换 */}
-                <div className="flex gap-1 rounded-lg bg-slate-100 p-1" role="tablist">
+                <div className="flex gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 p-1" role="tablist">
                   <button
                     role="tab"
                     aria-selected={activeExamTab === 'distribution'}
@@ -1571,8 +1571,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeExamTab === 'distribution'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     错因分布
@@ -1584,8 +1584,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeExamTab === 'review'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     复习微计划
@@ -1597,8 +1597,8 @@ export default function ReportEdit() {
                     className={cn(
                       'rounded-md px-3 py-1.5 text-xs font-medium transition',
                       activeExamTab === 'class-focus'
-                        ? 'bg-white text-brand-700 shadow-sm'
-                        : 'text-slate-500 hover:text-slate-700'
+                        ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
                     )}
                   >
                     全班重点
@@ -1610,7 +1610,7 @@ export default function ReportEdit() {
                   <div className="space-y-4">
                     {/* 一级标签分布 */}
                     <div>
-                      <h4 className="mb-2 text-xs font-medium text-slate-500">一级错因分布</h4>
+                      <h4 className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">一级错因分布</h4>
                       <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                         {Object.entries(MISTAKE_TAG_TAXONOMY).map(([primary, secondaries]) => {
                           const count = examAnalysis.summary.tag_distribution[primary] || 0;
@@ -1619,12 +1619,12 @@ export default function ReportEdit() {
                           const color = MISTAKE_TAG_COLORS[primary] || 'bg-slate-500';
                           const icon = MISTAKE_TAG_ICONS[primary] || '•';
                           return (
-                            <div key={primary} className="rounded-xl p-3 ring-1 ring-slate-100 bg-white">
+                            <div key={primary} className="rounded-xl p-3 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                               <div className="flex items-center gap-2 mb-1">
                                 <span className="text-lg">{icon}</span>
-                                <span className="font-medium text-slate-700">{primary}</span>
+                                <span className="font-medium text-slate-700 dark:text-slate-200">{primary}</span>
                               </div>
-                              <div className="h-2 rounded-full bg-slate-100 overflow-hidden">
+                              <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                 <div
                                   className="h-full rounded-full transition-all duration-500"
                                   style={{
@@ -1634,7 +1634,7 @@ export default function ReportEdit() {
                                 />
                               </div>
                               <div className="mt-1 flex items-center justify-between text-xs">
-                                <span className="text-slate-500">{count} / {total} 题</span>
+                                <span className="text-slate-500 dark:text-slate-400">{count} / {total} 题</span>
                                 <span className="font-mono font-medium" style={{ color: color.replace('bg-', '').replace('-500', '-500') }}>
                                   {pct}%
                                 </span>
@@ -1647,7 +1647,7 @@ export default function ReportEdit() {
 
                     {/* 二级标签分布 */}
                     <div>
-                      <h4 className="mb-2 text-xs font-medium text-slate-500">二级错因明细</h4>
+                      <h4 className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">二级错因明细</h4>
                       <div className="space-y-2">
                         {Object.entries(examAnalysis.summary.secondary_distribution || {}).map(([tag, count]) => {
                           let primaryCategory = '';
@@ -1661,14 +1661,14 @@ export default function ReportEdit() {
                           const total = examAnalysis.summary.analyzed_questions || 1;
                           const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                           return (
-                            <div key={tag} className="rounded-lg p-2 ring-1 ring-slate-100 bg-white">
+                            <div key={tag} className="rounded-lg p-2 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                               <div className="flex items-center justify-between mb-1">
-                                <span className="text-xs font-medium text-slate-700">{tag}</span>
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">{tag}</span>
                                 <span className="text-xs font-mono font-medium" style={{ color: color.replace('bg-', '').replace('-500', '-500') }}>
                                   {count} 题 ({pct}%)
                                 </span>
                               </div>
-                              <div className="h-1.5 rounded-full bg-slate-100 overflow-hidden">
+                              <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                 <div
                                   className="h-full rounded-full"
                                   style={{
@@ -1685,16 +1685,16 @@ export default function ReportEdit() {
 
                     {/* 题目级错因详情 */}
                     <div>
-                      <h4 className="mb-2 text-xs font-medium text-slate-500">题目级错因详情</h4>
+                      <h4 className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">题目级错因详情</h4>
                       <div className="space-y-2 max-h-64 overflow-y-auto">
                         {examAnalysis.analyses.map((a, idx) => (
-                          <div key={idx} className="rounded-lg p-2 ring-1 ring-slate-100 bg-white">
+                          <div key={idx} className="rounded-lg p-2 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                             <div className="flex items-start gap-2">
-                              <span className="shrink-0 text-xs font-mono text-slate-400 w-6">Q{a.question_index + 1}</span>
+                              <span className="shrink-0 text-xs font-mono text-slate-400 dark:text-slate-500 w-6">Q{a.question_index + 1}</span>
                               <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-1.5 text-xs text-slate-600 mb-1">
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-violet-50 text-violet-700">{a.question_type}</span>
-                                  <span className="text-[10px] text-slate-400">置信度 {Math.round(a.confidence * 100)}%</span>
+                                <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mb-1">
+                                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-violet-50 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">{a.question_type}</span>
+                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">置信度 {Math.round(a.confidence * 100)}%</span>
                                 </div>
                                 <div className="flex flex-wrap gap-1 mb-1">
                                   {a.mistake_tags.map((tag, ti) => {
@@ -1717,12 +1717,12 @@ export default function ReportEdit() {
                                     );
                                   })}
                                 </div>
-                                <p className="text-xs text-slate-600 line-clamp-2">{a.root_cause}</p>
+                                <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">{a.root_cause}</p>
                                 <div className="mt-1 flex flex-wrap gap-1">
                                   {a.review_actions.map((action, ai) => (
                                     <span
                                       key={ai}
-                                      className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200"
+                                      className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200"
                                     >
                                       {action}
                                     </span>
@@ -1740,7 +1740,7 @@ export default function ReportEdit() {
                 {/* 复习微计划 */}
                 {activeExamTab === 'review' && (
                   <div className="space-y-4">
-                    <p className="text-sm text-slate-600">
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
                       基于错因分析生成的个性化复习微计划，建议在下次阶测前完成：
                     </p>
                     <div className="space-y-2">
@@ -1785,7 +1785,7 @@ export default function ReportEdit() {
                           };
                           const tips = reviewTips[primary] || ['针对性练习相关题型', '复盘错题根因', '考前重点速览'];
                           return (
-                            <div key={primary} className="rounded-xl p-3 ring-1 ring-slate-100 bg-white">
+                            <div key={primary} className="rounded-xl p-3 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                               <div className="flex items-start gap-2 mb-2">
                                 <div
                                   className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-medium"
@@ -1798,15 +1798,15 @@ export default function ReportEdit() {
                                 </div>
                                 <div className="flex-1">
                                   <div className="flex items-center justify-between">
-                                    <span className="font-medium text-slate-700">{primary}</span>
+                                    <span className="font-medium text-slate-700 dark:text-slate-200">{primary}</span>
                                     <span className="text-xs font-mono" style={{ color: color.replace('bg-', '').replace('-500', '-700') }}>
                                       {count} 题
                                     </span>
                                   </div>
-                                  <p className="mt-0.5 text-xs text-slate-500">涉及二级标签：{secondaries.join('、')}</p>
+                                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">涉及二级标签：{secondaries.join('、')}</p>
                                 </div>
                               </div>
-                              <ul className="space-y-1 text-xs text-slate-600 pl-4">
+                              <ul className="space-y-1 text-xs text-slate-600 dark:text-slate-300 pl-4">
                                 {tips.map((tip, ti) => (
                                   <li key={ti} className="flex items-start gap-1">
                                     <span className="shrink-0 text-emerald-500">→</span>
@@ -1819,7 +1819,7 @@ export default function ReportEdit() {
                         })}
                     </div>
                     {Object.keys(examAnalysis.summary.tag_distribution || {}).length === 0 && (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                         <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-400" />
                         <p>暂无明显错因，建议保持现有复习节奏</p>
                       </div>
@@ -1832,11 +1832,11 @@ export default function ReportEdit() {
                   <div className="space-y-4">
                     {examTrend.length > 0 ? (
                       <>
-                        <p className="text-sm text-slate-600">
+                        <p className="text-sm text-slate-600 dark:text-slate-300">
                           基于该生历史 {examTrend.length} 次阶测错因趋势，结合本次分析，建议全班重点关注：
                         </p>
                         <div>
-                          <h4 className="mb-2 text-xs font-medium text-slate-500">个人历史高频错因 Top 3</h4>
+                          <h4 className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">个人历史高频错因 Top 3</h4>
                           {(() => {
                             const trendAgg: Record<string, number> = {};
                             examTrend.forEach((t) => {
@@ -1857,11 +1857,11 @@ export default function ReportEdit() {
                             }
                             const color = primaryCategory ? MISTAKE_TAG_COLORS[primaryCategory] : 'bg-slate-500';
                             return (
-                              <div key={tag} className="flex items-center gap-2 rounded-lg p-2 ring-1 ring-slate-100 bg-white">
+                              <div key={tag} className="flex items-center gap-2 rounded-lg p-2 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                                 <span className="w-6 text-center font-medium text-brand-600">#{idx + 1}</span>
-                                <span className="flex-1 text-sm font-medium text-slate-700">{tag}</span>
+                                <span className="flex-1 text-sm font-medium text-slate-700 dark:text-slate-200">{tag}</span>
                                 <div className="flex items-center gap-2">
-                                  <div className="flex-1 h-1.5 rounded-full bg-slate-100 overflow-hidden" style={{ maxWidth: '120px' }}>
+                                  <div className="flex-1 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden" style={{ maxWidth: '120px' }}>
                                     <div
                                       className="h-full rounded-full"
                                       style={{
@@ -1870,7 +1870,7 @@ export default function ReportEdit() {
                                       }}
                                     />
                                   </div>
-                                  <span className="text-xs font-mono text-slate-500 w-16 text-right">{count} 次</span>
+                                  <span className="text-xs font-mono text-slate-500 dark:text-slate-400 w-16 text-right">{count} 次</span>
                                 </div>
                               </div>
                             );
@@ -1878,7 +1878,7 @@ export default function ReportEdit() {
                         </div>
 
                         <div>
-                          <h4 className="mb-2 text-xs font-medium text-slate-500">本次阶测需警惕的错因（对比历史）</h4>
+                          <h4 className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">本次阶测需警惕的错因（对比历史）</h4>
                           <div className="space-y-2">
                             {Object.entries(examAnalysis.summary.tag_distribution || {})
                               .filter(([, count]) => count > 0)
@@ -1889,7 +1889,7 @@ export default function ReportEdit() {
                                 const isRising = count > avgTrend * 1.2;
                                 const color = MISTAKE_TAG_COLORS[primary] || 'bg-slate-500';
                                 return (
-                                  <div key={primary} className="rounded-lg p-2 ring-1 ring-slate-100 bg-white">
+                                  <div key={primary} className="rounded-lg p-2 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                                     <div className="flex items-center justify-between">
                                       <div className="flex items-center gap-2">
                                         <span
@@ -1903,12 +1903,12 @@ export default function ReportEdit() {
                                           {primary}
                                         </span>
                                         {isRising && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-50 text-red-600 ring-1 ring-red-200">
+                                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-50 dark:bg-red-900/30 text-red-600 ring-1 ring-red-200">
                                             上升趋势 ⚠
                                           </span>
                                         )}
                                       </div>
-                                      <div className="flex items-center gap-3 text-xs text-slate-500">
+                                      <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
                                         <span>本次：<span className="font-mono" style={{ color: color.replace('bg-', '').replace('-500', '-700') }}>{count}</span></span>
                                         <span>历史均值：<span className="font-mono">{avgTrend.toFixed(1)}</span></span>
                                       </div>
@@ -1919,8 +1919,8 @@ export default function ReportEdit() {
                           </div>
                         </div>
 
-                        <div className="rounded-xl p-3 bg-brand-50 ring-1 ring-brand-200">
-                          <h4 className="mb-2 text-xs font-medium text-brand-700 flex items-center gap-1">
+                        <div className="rounded-xl p-3 bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50">
+                          <h4 className="mb-2 text-xs font-medium text-brand-700 dark:text-brand-300 flex items-center gap-1">
                             <span>💡</span> 建议全班同步行动
                           </h4>
                           <ul className="space-y-1 text-xs text-brand-600">
@@ -1932,8 +1932,8 @@ export default function ReportEdit() {
                         </div>
                       </>
                     ) : (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-                        <Target className="mb-2 h-8 w-8 text-slate-300" />
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                        <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无历史阶测数据，无法生成趋势对比</p>
                         <p className="text-xs mt-1">积累 2 次以上阶测后可查看趋势分析</p>
                       </div>
@@ -1942,8 +1942,8 @@ export default function ReportEdit() {
                 )}
               </>
             ) : (
-              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-                <AlertCircle className="mb-2 h-8 w-8 text-slate-300" />
+              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                <AlertCircle className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                 <p>暂无阶测错因分析数据</p>
                 <p className="text-xs mt-1">添加阶测明细后，系统将自动分析错因分布</p>
               </div>
@@ -2050,7 +2050,7 @@ export default function ReportEdit() {
         size="md"
         footer={
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-400 dark:text-slate-500">
               {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
             </span>
             <div className="flex gap-2">
@@ -2070,8 +2070,8 @@ export default function ReportEdit() {
         <div className="space-y-4">
           {/* 选要套用哪部分 */}
           <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-500">选择要套用的部分</p>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">选择要套用的部分</p>
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2080,13 +2080,13 @@ export default function ReportEdit() {
                 disabled={!report?.summary_intro?.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">本月总结</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">本月总结</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {report?.summary_intro?.trim() ? '把这份总结的公共描述套用过去' : '本报告总结为空，无可套用'}
                 </span>
               </span>
             </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 bg-white cursor-pointer hover:bg-slate-50">
+            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
               <input
                 type="checkbox"
                 className="mt-0.5 h-4 w-4 accent-brand-500"
@@ -2095,32 +2095,32 @@ export default function ReportEdit() {
                 disabled={!report?.plan_intro?.trim()}
               />
               <span className="flex-1">
-                <span className="block text-sm text-slate-700">本月规划</span>
-                <span className="block text-xs text-slate-400">
+                <span className="block text-sm text-slate-700 dark:text-slate-200">本月规划</span>
+                <span className="block text-xs text-slate-400 dark:text-slate-500">
                   {report?.plan_intro?.trim() ? '把这份规划的公共描述套用过去' : '本报告规划为空，无可套用'}
                 </span>
               </span>
             </label>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               课程明细不套用 —— 每个学生的出勤和完成度各自不同，套用后可再逐个微调。
             </p>
           </div>
 
           {/* 同班同学列表 */}
           <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-500">同班同学</p>
+            <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">同班同学</p>
             {loadingClassmates ? (
-              <p className="text-xs text-slate-400">查询中…</p>
+              <p className="text-xs text-slate-400 dark:text-slate-500">查询中…</p>
             ) : classmates.length === 0 ? (
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-400 dark:text-slate-500">
                 没有同班同学。只有同年级·学科·学期·月份的报告才会出现在这里。
               </p>
             ) : (
               <ul className="max-h-40 space-y-1 overflow-auto">
                 {classmates.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 text-xs">
-                    <span className="text-slate-700">{c.studentName}</span>
-                    <span className="text-slate-400">
+                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs">
+                    <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
+                    <span className="text-slate-400 dark:text-slate-500">
                       {c.hasSummary ? '有总结' : '无总结'} · {c.hasPlan ? '有规划' : '无规划'}
                     </span>
                   </li>
@@ -2167,7 +2167,7 @@ export default function ReportEdit() {
                     <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
                   </div>
                 ) : draftHistory.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400">
+                  <div className="text-center py-8 text-slate-400 dark:text-slate-500">
                     <History className="mx-auto h-10 w-10 mb-2 opacity-50" />
                     <p className="text-sm">暂无草稿历史</p>
                     <p className="text-xs mt-1">编辑内容时会自动记录</p>
@@ -2178,31 +2178,31 @@ export default function ReportEdit() {
                       <li
                         key={item.id}
                         onClick={() => restoreDraft(item)}
-                        className="group relative p-3 rounded-xl bg-slate-50 ring-1 ring-slate-100 hover:bg-slate-100 hover:ring-slate-200 transition-all cursor-pointer"
+                        className="group relative p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:ring-slate-200 dark:hover:ring-slate-700 transition-all cursor-pointer"
                       >
                         <div className="flex items-start justify-between gap-2 pr-8">
                           <div className="min-w-0 flex-1">
                             <div className="flex items-center gap-2 text-xs mb-1">
-                              <span className="font-medium text-slate-700 truncate">
+                              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
                                 {item.payload?.summaryIntro || item.payload?.planIntro || '月度总结/规划草稿'}
                               </span>
-                              <span className="text-slate-400 whitespace-nowrap">
+                              <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">
                                 {new Date(item.createdAt).toLocaleString('zh-CN')}
                               </span>
                               <span
                                 className={cn(
                                   'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
                                   item.source === 'ai'
-                                    ? 'bg-purple-50 text-purple-700 ring-purple-200'
+                                    ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
                                     : item.source === 'manual'
-                                    ? 'bg-brand-50 text-brand-700 ring-brand-200'
-                                    : 'bg-slate-50 text-slate-600 ring-slate-200'
+                                    ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
+                                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700'
                                 )}
                               >
                                 {item.source === 'ai' ? 'AI' : item.source === 'manual' ? '手动' : '自动'}
                               </span>
                             </div>
-                            <div className="text-[11px] text-slate-500 line-clamp-2">
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
                               {item.payload?.summaryIntro
                                 ? item.payload.summaryIntro.slice(0, 80) + '…'
                                 : item.payload?.planIntro
@@ -2213,13 +2213,13 @@ export default function ReportEdit() {
                           <button
                             type="button"
                             onClick={(e) => deleteDraft(item.id, e)}
-                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 hover:text-red-500 transition-opacity p-1"
+                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 dark:text-slate-500 hover:text-red-500 transition-opacity p-1"
                             aria-label="删除此历史记录"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
                         </div>
-                        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-400">
+                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
                           <span>点击恢复此版本</span>
                           <RotateCcw className="h-3 w-3" />
                         </div>
@@ -2289,8 +2289,8 @@ function Panel({
         <CardBody className="space-y-4 p-4">
           {intro}
           {empty ? (
-            <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400">
-              <CheckCircle2 className="mb-2 h-6 w-6 text-slate-300" />
+            <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+              <CheckCircle2 className="mb-2 h-6 w-6 text-slate-300 dark:text-slate-500" />
               还没有内容
             </div>
           ) : (
@@ -2334,7 +2334,7 @@ function ItemTable({
       {/* 批量操作栏（仅当有出勤/作业等列时显示） */}
       {items.length > 1 && cols.some((c) => ['attendance', 'notes_done', 'mistakes_done', 'homework_done'].includes(c.key)) && (
         <div className="flex items-center justify-between mb-2 px-1">
-          <span className="text-xs text-slate-400">
+          <span className="text-xs text-slate-400 dark:text-slate-500">
             {items.length} 条课程
           </span>
           <div className="flex items-center gap-1.5">
@@ -2343,7 +2343,7 @@ function ItemTable({
                 type="button"
                 onClick={() => void batchUpdate('attendance', '✅️')}
                 disabled={batchUpdating !== null}
-                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 disabled:opacity-50"
+                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50"
                 title="全部标记为已出勤"
               >
                 {batchUpdating === 'attendance' ? '处理中…' : '✓ 全部出勤'}
@@ -2354,7 +2354,7 @@ function ItemTable({
                 type="button"
                 onClick={() => void batchUpdate('notes_done', '✅️')}
                 disabled={batchUpdating !== null}
-                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 disabled:opacity-50"
+                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50"
                 title="全部标记为笔记已完成"
               >
                 {batchUpdating === 'notes_done' ? '处理中…' : '📝 全部笔记'}
@@ -2365,7 +2365,7 @@ function ItemTable({
                 type="button"
                 onClick={() => void batchUpdate('homework_done', '✅️')}
                 disabled={batchUpdating !== null}
-                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 disabled:opacity-50"
+                className="rounded-lg bg-brand-50 px-2 py-1 text-xs text-brand-600 hover:bg-brand-100 dark:hover:bg-brand-900/50 disabled:opacity-50"
                 title="全部标记为作业已完成"
               >
                 {batchUpdating === 'homework_done' ? '处理中…' : '📚 全部作业'}
@@ -2375,7 +2375,7 @@ function ItemTable({
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-slate-100">
+      <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-700">
       {cols.map((c) =>
         c.list ? (
           <datalist key={'dl-' + c.key} id={`list-${c.list.join()}`}>
@@ -2387,7 +2387,7 @@ function ItemTable({
       )}
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-slate-100 bg-slate-50/70 text-left text-slate-500">
+          <tr className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 text-left text-slate-500 dark:text-slate-400">
             {cols.map((c) => (
               <th key={c.key} className="whitespace-nowrap px-2 py-2 font-medium">
                 {c.label}
@@ -2398,7 +2398,7 @@ function ItemTable({
         </thead>
         <tbody>
           {items.map((item, idx) => (
-            <tr key={item.id} className="border-b border-slate-50 last:border-0 hover:bg-brand-50/20">
+            <tr key={item.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-brand-50/20">
               {cols.map((c) => (
                 <td key={c.key} className={cn('p-0.5', c.width)}>
                   <CellInput
@@ -2412,13 +2412,13 @@ function ItemTable({
               ))}
               <td className="p-0.5">
                 <div className="flex items-center justify-end gap-0.5">
-                  <button className="rounded p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30" disabled={idx === 0} onClick={() => void onMove(item.id, 'up')} aria-label="上移" title="上移">
+                  <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300 disabled:opacity-30" disabled={idx === 0} onClick={() => void onMove(item.id, 'up')} aria-label="上移" title="上移">
                     <ChevronUp className="h-3.5 w-3.5" />
                   </button>
-                  <button className="rounded p-1 text-slate-300 hover:bg-slate-100 hover:text-slate-600 disabled:opacity-30" disabled={idx === items.length - 1} onClick={() => void onMove(item.id, 'down')} aria-label="下移" title="下移">
+                  <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300 disabled:opacity-30" disabled={idx === items.length - 1} onClick={() => void onMove(item.id, 'down')} aria-label="下移" title="下移">
                     <ChevronDown className="h-3.5 w-3.5" />
                   </button>
-                  <button className="rounded p-1 text-slate-300 hover:bg-red-50 hover:text-red-500" onClick={() => void onRemove(item.id)} aria-label="删除" title="删除">
+                  <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500" onClick={() => void onRemove(item.id)} aria-label="删除" title="删除">
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
@@ -2446,7 +2446,7 @@ function ExamRows({
   return (
     <div className="space-y-1.5">
       {items.map((item, idx) => (
-        <div key={item.id} className="flex items-center gap-2 rounded-xl border border-violet-100 bg-violet-50/40 px-2 py-1">
+        <div key={item.id} className="flex items-center gap-2 rounded-xl border border-violet-100 dark:border-violet-900/50 bg-violet-50/40 px-2 py-1">
           <Badge tone="violet" className="shrink-0">
             阶测
           </Badge>
@@ -2457,13 +2457,13 @@ function ExamRows({
             <CellInput value={item.scheduled_at} type="date" ariaLabel="阶测时间" onCommit={(v) => void onPatch(item.id, 'scheduled_at', v)} />
           </div>
           <div className="flex shrink-0 items-center gap-0.5">
-            <button className="rounded p-1 text-slate-300 hover:bg-white hover:text-slate-600 disabled:opacity-30" disabled={idx === 0} onClick={() => void onMove(item.id, 'up')} aria-label="上移" title="上移">
+            <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-600 dark:hover:text-slate-300 disabled:opacity-30" disabled={idx === 0} onClick={() => void onMove(item.id, 'up')} aria-label="上移" title="上移">
               <ChevronUp className="h-3.5 w-3.5" />
             </button>
-            <button className="rounded p-1 text-slate-300 hover:bg-white hover:text-slate-600 disabled:opacity-30" disabled={idx === items.length - 1} onClick={() => void onMove(item.id, 'down')} aria-label="下移" title="下移">
+            <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-white dark:hover:bg-slate-900 hover:text-slate-600 dark:hover:text-slate-300 disabled:opacity-30" disabled={idx === items.length - 1} onClick={() => void onMove(item.id, 'down')} aria-label="下移" title="下移">
               <ChevronDown className="h-3.5 w-3.5" />
             </button>
-            <button className="rounded p-1 text-slate-300 hover:bg-white hover:text-red-500" onClick={() => void onRemove(item.id)} aria-label="删除" title="删除">
+            <button className="rounded p-1 text-slate-300 dark:text-slate-500 hover:bg-white dark:hover:bg-slate-900 hover:text-red-500" onClick={() => void onRemove(item.id)} aria-label="删除" title="删除">
               <Trash2 className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -2700,9 +2700,9 @@ function CoursePicker({
         picked.size > 0 ? (
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-sm">
-              <span className="font-medium text-slate-700">已选 {picked.size} 门课</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200">已选 {picked.size} 门课</span>
               {picked.size > 1 && (
-                <span className="text-xs text-slate-400">
+                <span className="text-xs text-slate-400 dark:text-slate-500">
                   {pickedPool.filter((c) => picked.has(c.id)).slice(0, 3).map((c) => c.content).join('、')}
                   {picked.size > 3 && '…'}
                 </span>
@@ -2724,7 +2724,7 @@ function CoursePicker({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400">已选 {picked.size} 门课</span>
+            <span className="text-xs text-slate-400 dark:text-slate-500">已选 {picked.size} 门课</span>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
                 取消
@@ -2775,15 +2775,15 @@ function CoursePicker({
 
         {/* 常用课程快捷栏 */}
         {showRecent && recentCourses.length > 0 && !showAll && (
-          <div className="rounded-xl border border-slate-200 bg-slate-50/50 p-2">
+          <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40 p-2">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-xs font-medium text-slate-500">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 <span className="mr-1">📌</span>常用课程（点击快速选择）
               </span>
               <button
                 type="button"
                 onClick={() => setShowRecent(false)}
-                className="text-xs text-slate-400 hover:text-slate-600"
+                className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
               >
                 收起
               </button>
@@ -2801,10 +2801,10 @@ function CoursePicker({
                     className={cn(
                       'rounded-lg px-2 py-1 text-xs transition',
                       isAdded
-                        ? 'bg-slate-100 text-slate-300 cursor-not-allowed'
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-300 dark:text-slate-500 cursor-not-allowed'
                         : isPicked
-                        ? 'bg-brand-100 text-brand-700 ring-1 ring-brand-300'
-                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-brand-50'
+                        ? 'bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 ring-1 ring-brand-300 dark:ring-brand-800/60'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-brand-50'
                     )}
                   >
                     {c.content.length > 20 ? c.content.slice(0, 20) + '…' : c.content}
@@ -2817,7 +2817,7 @@ function CoursePicker({
         )}
 
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="truncate text-slate-400">
+          <span className="truncate text-slate-400 dark:text-slate-500">
             {scopeText} · 共 {total} 门{truncated ? '，仅显示前 ' + courses.length + ' 门' : ''}
           </span>
           <Button variant="ghost" size="sm" onClick={() => void toggleShowAll()} aria-label="查看全部课程">
@@ -2825,11 +2825,11 @@ function CoursePicker({
           </Button>
         </div>
 
-        <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-100">
+        <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-700">
           {loading ? (
-            <div className="p-8 text-center text-sm text-slate-400">加载中…</div>
+            <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
           ) : courses.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400">
+            <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">
               这个范围里没有匹配的课程。
               {hasFilter && (
                 <button onClick={resetAll} className="ml-1 text-brand-600 hover:underline">
@@ -2851,9 +2851,9 @@ function CoursePicker({
                     <tr
                       key={c.id}
                       className={cn(
-                        'border-b border-slate-50 last:border-0',
-                        added ? 'text-slate-300' : 'cursor-pointer hover:bg-slate-50',
-                        picked.has(c.id) && 'bg-brand-50/60'
+                        'border-b border-slate-50 dark:border-slate-800 last:border-0',
+                        added ? 'text-slate-300 dark:text-slate-500' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50',
+                        picked.has(c.id) && 'bg-brand-50/60 dark:bg-brand-900/30'
                       )}
                       onClick={() => toggle(c)}
                       aria-disabled={added}
@@ -2868,15 +2868,15 @@ function CoursePicker({
                           aria-label="选择"
                         />
                       </td>
-                      <td className="px-2 py-1.5 text-slate-700">
+                      <td className="px-2 py-1.5 text-slate-700 dark:text-slate-200">
                         {c.content}
-                        {added && <span className="ml-1.5 text-[11px] text-slate-300">已添加</span>}
+                        {added && <span className="ml-1.5 text-[11px] text-slate-300 dark:text-slate-500">已添加</span>}
                       </td>
-                      <td className="w-16 px-2 py-1.5 text-slate-400">{c.term}</td>
-                      <td className="w-20 px-2 py-1.5 text-slate-400">{c.type}</td>
-                      <td className="w-16 px-2 py-1.5 text-slate-400">{c.score}</td>
-                      <td className="w-20 px-2 py-1.5 text-slate-400">{c.difficulty}</td>
-                      <td className="w-24 truncate px-2 py-1.5 text-slate-400">{c.textbook}</td>
+                      <td className="w-16 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.term}</td>
+                      <td className="w-20 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.type}</td>
+                      <td className="w-16 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.score}</td>
+                      <td className="w-20 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.difficulty}</td>
+                      <td className="w-24 truncate px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.textbook}</td>
                     </tr>
                   );
                 })}

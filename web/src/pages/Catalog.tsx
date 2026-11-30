@@ -149,7 +149,7 @@ function UsageChip({
       type="button"
       onClick={onShow}
       title="点一下看是哪些学生、上过还是听课"
-      className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-brand-100"
+      className="mt-1 inline-flex shrink-0 items-center gap-1 rounded-full bg-brand-50 px-1.5 py-0.5 text-[11px] font-medium text-brand-600 hover:bg-brand-100 dark:hover:bg-brand-900/50"
     >
       <UserCheck size={11} />
       {parts.join(' · ')}
@@ -168,19 +168,19 @@ function UsageDialog({ course, usage, onClose }: { course: CatalogCourse | null;
   ].filter(Boolean);
   return (
     <Modal open title={'「' + course.content + '」上过哪些课'} onClose={onClose} footer={null}>
-      <p className="text-sm text-slate-500">{parts.length ? parts.join(' · ') : '还没有记录'}</p>
+      <p className="text-sm text-slate-500 dark:text-slate-400">{parts.length ? parts.join(' · ') : '还没有记录'}</p>
       {u.entries.length ? (
-        <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-100">
+        <div className="mt-3 max-h-72 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-700">
           {u.entries.map((e, i) => (
             <div
               key={e.report_id + ':' + i}
-              className="flex items-center justify-between gap-2 border-b border-slate-50 px-3 py-2 text-sm last:border-0"
+              className="flex items-center justify-between gap-2 border-b border-slate-50 dark:border-slate-800 px-3 py-2 text-sm last:border-0"
             >
-              <span className="font-medium text-slate-700">
+              <span className="font-medium text-slate-700 dark:text-slate-200">
                 {e.student_name || '未填姓名'}
-                {e.source === 'observation' && <span className="ml-1.5 text-xs font-normal text-slate-400">（听课）</span>}
+                {e.source === 'observation' && <span className="ml-1.5 text-xs font-normal text-slate-400 dark:text-slate-500">（听课）</span>}
               </span>
-              <span className="flex items-center gap-2 text-xs text-slate-400">
+              <span className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
                 {e.year_month}
                 <Badge tone={e.source === 'observation' ? 'success' : e.kind === 'summary' ? 'brand' : 'info'}>
                   {e.source === 'observation' ? '听课' : e.kind === 'summary' ? '已上' : '计划'}
@@ -190,7 +190,7 @@ function UsageDialog({ course, usage, onClose }: { course: CatalogCourse | null;
           ))}
         </div>
       ) : (
-        <p className="mt-3 text-sm text-slate-400">还没有学生上过这门课。</p>
+        <p className="mt-3 text-sm text-slate-400 dark:text-slate-500">还没有学生上过这门课。</p>
       )}
     </Modal>
   );
@@ -219,7 +219,7 @@ function progressOf(usage: Record<string, CourseUsage>, courseId: number): Cours
 /** 进度模式下的行内标记：已上（哪几个月）/ 计划（哪几个月）/ 未上 */
 function ProgressBadge({ progress }: { progress: CourseProgress }) {
   if (progress.kind === 'none') {
-    return <span className="text-[11px] text-slate-300">未上</span>;
+    return <span className="text-[11px] text-slate-300 dark:text-slate-500">未上</span>;
   }
   const taught = progress.kind === 'taught';
   const label = taught ? '已上' : '计划';
@@ -228,7 +228,7 @@ function ProgressBadge({ progress }: { progress: CourseProgress }) {
       title={label + '：' + progress.months.join('、')}
       className={cn(
         'mt-1 inline-flex max-w-full items-center truncate rounded-full px-1.5 py-0.5 text-[11px] font-medium',
-        taught ? 'bg-emerald-50 text-emerald-700' : 'bg-info-50 text-info-700'
+        taught ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' : 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300'
       )}
     >
       {label + (progress.months.length ? ' ' + progress.months.join('、') : '')}
@@ -266,16 +266,16 @@ function CourseGroupCard({
 
   return (
     <Card className="overflow-hidden">
-      <div className="border-b border-slate-100 bg-slate-50/60 px-4 py-2 text-sm font-medium text-slate-600">
+      <div className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/50 px-4 py-2 text-sm font-medium text-slate-600 dark:text-slate-300">
         {name}
-        <span className="ml-2 text-xs font-normal text-slate-400">
+        <span className="ml-2 text-xs font-normal text-slate-400 dark:text-slate-500">
           {list.length} 条{visible < list.length ? ' · 已显示 ' + shown : ''}
         </span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-400">
+            <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
               <th className="hidden px-3 py-2 font-medium sm:table-cell">序号</th>
               <th className="px-3 py-2 font-medium">辅导内容</th>
               <th className="px-3 py-2 font-medium">课程类型</th>
@@ -286,10 +286,10 @@ function CourseGroupCard({
           </thead>
           <tbody>
             {list.slice(0, shown).map((c) => (
-              <tr key={c.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50">
-                <td className="hidden px-3 py-2 text-slate-400 sm:table-cell">{c.seq}</td>
+              <tr key={c.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40">
+                <td className="hidden px-3 py-2 text-slate-400 dark:text-slate-500 sm:table-cell">{c.seq}</td>
                 <td className="px-3 py-2">
-                  <span className="font-medium text-slate-700">{c.content}</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-200">{c.content}</span>
                   {inProgressMode ? (
                     <ProgressBadge progress={progressOf(usage, c.id)} />
                   ) : (
@@ -301,16 +301,16 @@ function CourseGroupCard({
                 <td className="px-3 py-2">
                   <Badge tone={c.type === '专题' ? 'brand' : c.type === '预习' ? 'info' : 'neutral'}>{c.type || '—'}</Badge>
                 </td>
-                <td className="hidden px-3 py-2 text-slate-500 md:table-cell">{c.score || '—'}</td>
+                <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 md:table-cell">{c.score || '—'}</td>
                 <td className="px-3 py-2 text-amber-500">{c.difficulty || '—'}</td>
-                <td className="hidden px-3 py-2 text-slate-500 md:table-cell">{c.textbook || '—'}</td>
+                <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 md:table-cell">{c.textbook || '—'}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {printing ? null : rest > 0 ? (
-        <div className="border-t border-slate-100 px-4 py-2">
+        <div className="border-t border-slate-100 dark:border-slate-700 px-4 py-2">
           <Button
             variant="ghost"
             size="sm"
@@ -320,7 +320,7 @@ function CourseGroupCard({
           </Button>
         </div>
       ) : visible > GROUP_PAGE_SIZE ? (
-        <div className="border-t border-slate-100 px-4 py-2">
+        <div className="border-t border-slate-100 dark:border-slate-700 px-4 py-2">
           <Button variant="ghost" size="sm" onClick={() => setVisible(GROUP_PAGE_SIZE)}>
             收起
           </Button>
@@ -701,17 +701,17 @@ export default function Catalog() {
 
       {/* 打印页头：屏幕上看不到 */}
       <div className="print-show hidden border-b-2 border-slate-800 pb-2">
-        <div className="text-lg font-bold text-slate-900">课程目录{scopeText ? ' · ' + scopeText : ''}</div>
-        <div className="mt-0.5 text-xs text-slate-500">共 {filtered.length} 课</div>
+        <div className="text-lg font-bold text-slate-900 dark:text-white">课程目录{scopeText ? ' · ' + scopeText : ''}</div>
+        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">共 {filtered.length} 课</div>
       </div>
 
       <div className="print-hide flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800">
+          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800 dark:text-slate-100">
             <BookOpen className="text-brand-500" size={22} />
             课程目录
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400">
+          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
             从「全年课程体系目录」Excel 批量导入，供课程总结与课程规划取数
           </p>
         </div>
@@ -740,11 +740,11 @@ export default function Catalog() {
           { label: '导入次数', value: imports.length, icon: <Upload size={15} /> },
         ].map((s) => (
           <Card key={s.label} className="px-4 py-3">
-            <div className="flex items-center gap-2 text-slate-400">
+            <div className="flex items-center gap-2 text-slate-400 dark:text-slate-500">
               {s.icon}
               <span className="text-xs">{s.label}</span>
             </div>
-            <div className="mt-1 text-xl font-semibold text-slate-800">{loading ? '—' : s.value}</div>
+            <div className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">{loading ? '—' : s.value}</div>
           </Card>
         ))}
       </div>
@@ -756,9 +756,9 @@ export default function Catalog() {
             description="全部本地过滤，不用来回请求；条件存在地址栏里，刷新不丢也能分享"
           />
           {students.length > 0 && (
-            <div className="border-b border-slate-100 bg-slate-50/40 px-4 py-2.5">
+            <div className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/40 px-4 py-2.5">
               <div className="flex items-center gap-2">
-                <span className="shrink-0 text-xs font-medium text-slate-500">看谁进度</span>
+                <span className="shrink-0 text-xs font-medium text-slate-500 dark:text-slate-400">看谁进度</span>
                 <Select
                   aria-label="按学生查看课程进度"
                   value={student}
@@ -767,7 +767,7 @@ export default function Catalog() {
                   placeholder="全部学生（看总用量）"
                 />
                 {student && activeStudentName ? (
-                  <span className="truncate text-xs text-slate-400">
+                  <span className="truncate text-xs text-slate-400 dark:text-slate-500">
                     {activeStudentName} · 已上 {progressCounts?.taught ?? 0} · 计划 {progressCounts?.planned ?? 0} · 未上 {progressCounts?.none ?? 0}
                   </span>
                 ) : null}
@@ -875,7 +875,7 @@ export default function Catalog() {
       ) : (
         <div className="space-y-3">
           <div className="print-hide px-1">
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               共 {filtered.length} 条
               {catalogTruncated ? (
                 <span className="ml-1 text-amber-600">（目录超大，仅加载前 {courses.length} 条，未全量加载）</span>
@@ -885,18 +885,18 @@ export default function Catalog() {
                   ·{' '}
                   <span className="font-medium text-emerald-600">已上 {progressCounts.taught}</span>
                   {' · '}
-                  <span className="font-medium text-info-600">计划 {progressCounts.planned}</span>
+                  <span className="font-medium text-sky-600">计划 {progressCounts.planned}</span>
                   {' · '}
-                  <span className="font-medium text-slate-400">未上 {progressCounts.none}</span>
+                  <span className="font-medium text-slate-400 dark:text-slate-500">未上 {progressCounts.none}</span>
                 </span>
               ) : (
                 <span className="ml-1" data-testid="usage-stats">
                   ·{' '}
                   <span className="font-medium text-emerald-600">已上过 {usageStats.taught}</span>
                   {' · '}
-                  <span className="font-medium text-info-600">仅规划/旁听 {usageStats.partial}</span>
+                  <span className="font-medium text-sky-600">仅规划/旁听 {usageStats.partial}</span>
                   {' · '}
-                  <span className="font-medium text-slate-400">从未使用 {usageStats.unused}</span>
+                  <span className="font-medium text-slate-400 dark:text-slate-500">从未使用 {usageStats.unused}</span>
                 </span>
               )}
             </p>
@@ -942,8 +942,8 @@ export default function Catalog() {
             }
           />
           {deletableImports.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 bg-slate-50/60 px-4 py-2.5">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/50 px-4 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <input
                   type="checkbox"
                   className="accent-brand-600"
@@ -965,7 +965,7 @@ export default function Catalog() {
               </Button>
             </div>
           )}
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
             {imports.map((im) => (
               <div key={im.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 <div className="flex items-center gap-3">
@@ -983,7 +983,7 @@ export default function Catalog() {
                   )}
                   <FileSpreadsheet size={18} className="text-emerald-500" />
                   <div>
-                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700">
+                    <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
                       {im.filename}
                       <Badge tone="neutral">{im.band}</Badge>
                       {im.is_builtin ? (
@@ -992,7 +992,7 @@ export default function Catalog() {
                         im.importer && <Badge tone="neutral">{im.importer}</Badge>
                       )}
                     </div>
-                    <div className="mt-0.5 text-xs text-slate-400">
+                    <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                       {im.created_at} · 解析 {im.courses_total} 条 · 新增 {im.courses_imported} 条
                       {im.courses_duplicated > 0 && ' · 跳过重复 ' + im.courses_duplicated + ' 条'}
                       {im.failed_sheets.length > 0 && (
@@ -1002,7 +1002,7 @@ export default function Catalog() {
                   </div>
                 </div>
                 {im.is_builtin ? (
-                  <span className="text-xs text-slate-400">随镜像发版，不能删除</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">随镜像发版，不能删除</span>
                 ) : (
                   <Button
                     variant="danger"
@@ -1066,29 +1066,29 @@ export default function Catalog() {
             />
           </div>
           <div>
-            <span className="mb-1 block text-sm font-medium text-slate-700">
+            <span className="mb-1 block text-sm font-medium text-slate-700 dark:text-slate-200">
               Excel 文件 <span className="text-red-400">*</span>
             </span>
             <input
               ref={fileRef}
               type="file"
               accept=".xlsx"
-              className="block w-full text-sm text-slate-500 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-600 hover=file:bg-brand-100"
+              className="block w-full text-sm text-slate-500 dark:text-slate-400 file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-sm file:font-medium file:text-brand-600 hover=file:bg-brand-100 dark:file:bg-brand-900/50"
               onChange={(e) => setPickedFile(e.target.files?.[0] || null)}
               data-testid="catalog-file-input"
             />
           </div>
 
           {pickedFile && (
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-slate-400 dark:text-slate-500">
               已选择 {pickedFile.name}（{(pickedFile.size / 1024).toFixed(0)} KB）
             </p>
           )}
 
           {importResult && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-900/50 p-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="font-medium text-slate-700">
+                <span className="font-medium text-slate-700 dark:text-slate-200">
                   {importResult.dryRun ? '预览结果' : '导入结果'}
                 </span>
                 <Badge tone="brand">{importResult.coursesTotal} 条课程</Badge>
@@ -1106,7 +1106,7 @@ export default function Catalog() {
               <div className="mt-3 max-h-64 overflow-y-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="text-left text-slate-400">
+                    <tr className="text-left text-slate-400 dark:text-slate-500">
                       <th className="py-1 pr-2 font-medium">sheet</th>
                       <th className="py-1 pr-2 font-medium">年级</th>
                       <th className="py-1 pr-2 font-medium">学科</th>
@@ -1116,11 +1116,11 @@ export default function Catalog() {
                   </thead>
                   <tbody>
                     {(importResult.sheets || []).map((s) => (
-                      <tr key={s.sheet} className="border-t border-slate-100">
-                        <td className="py-1 pr-2 text-slate-600">{s.sheet}</td>
-                        <td className="py-1 pr-2 text-slate-500">{s.grade}</td>
-                        <td className="py-1 pr-2 text-slate-500">{s.subject}</td>
-                        <td className="py-1 pr-2 text-slate-500">{s.courses}</td>
+                      <tr key={s.sheet} className="border-t border-slate-100 dark:border-slate-700">
+                        <td className="py-1 pr-2 text-slate-600 dark:text-slate-300">{s.sheet}</td>
+                        <td className="py-1 pr-2 text-slate-500 dark:text-slate-400">{s.grade}</td>
+                        <td className="py-1 pr-2 text-slate-500 dark:text-slate-400">{s.subject}</td>
+                        <td className="py-1 pr-2 text-slate-500 dark:text-slate-400">{s.courses}</td>
                         <td className="py-1">
                           {s.error ? (
                             <span title={s.error} className="text-red-400">未解析</span>

@@ -82,11 +82,11 @@ export default function MultiPeriodComparison({ snapshots, currentReportId }: Mu
   }, [sortedSnapshots, currentReportId]);
 
   const formatDiff = (diff: number | null) => {
-    if (diff === null) return <span className="text-slate-400">—</span>;
+    if (diff === null) return <span className="text-slate-400 dark:text-slate-500">—</span>;
     const icon = diff > 0 ? <TrendingUp className="h-3.5 w-3.5 text-emerald-600" /> :
               diff < 0 ? <TrendingDown className="h-3.5 w-3.5 text-rose-600" /> :
-              <Minus className="h-3.5 w-3.5 text-slate-400" />;
-    const color = diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-400';
+              <Minus className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />;
+    const color = diff > 0 ? 'text-emerald-600' : diff < 0 ? 'text-rose-600' : 'text-slate-400 dark:text-slate-500';
     return (
       <span className={cn('flex items-center gap-1 font-medium', color)}>
         {icon}
@@ -103,15 +103,15 @@ export default function MultiPeriodComparison({ snapshots, currentReportId }: Mu
 
   return (
     <Card className="overflow-hidden">
-      <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-        <h3 className="text-sm font-semibold text-slate-800">多期数据对比</h3>
-        <span className="text-xs text-slate-500">{sortedSnapshots.length} 个统计月份</span>
+      <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-700/60 flex items-center justify-between">
+        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">多期数据对比</h3>
+        <span className="text-xs text-slate-500 dark:text-slate-400">{sortedSnapshots.length} 个统计月份</span>
       </div>
 
       <div className="overflow-x-auto">
         <table className="w-full text-sm" role="table">
           <thead>
-            <tr className="bg-slate-50 text-left text-xs font-medium text-slate-500 uppercase tracking-wider">
+            <tr className="bg-slate-50 dark:bg-slate-900/50 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
               {columns.map(col => (
                 <th key={col.key} className={cn('px-3 py-2.5', col.width)}>
                   {col.label}
@@ -119,30 +119,30 @@ export default function MultiPeriodComparison({ snapshots, currentReportId }: Mu
               ))}
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
             {rows.map((row, index) => (
               <tr
                 key={row.reportId}
                 className={cn(
                   'transition-colors',
-                  row.isCurrent ? 'bg-brand-50' : index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'
+                  row.isCurrent ? 'bg-brand-50' : index % 2 === 0 ? 'bg-white dark:bg-slate-900' : 'bg-slate-50/50 dark:bg-slate-900/40'
                 )}
               >
-                <td className="px-3 py-2.5 font-medium text-slate-800">
+                <td className="px-3 py-2.5 font-medium text-slate-800 dark:text-slate-100">
                   {row.statMonth}
                   {row.isCurrent && (
-                    <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-medium bg-brand-100 text-brand-700 rounded-full">
+                    <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-medium bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 rounded-full">
                       当前
                     </span>
                   )}
                 </td>
-                <td className="px-3 py-2.5 text-slate-600">{row.teacherCount}</td>
-                <td className="px-3 py-2.5 text-slate-600">{(row.overview.baseCount ?? 0).toLocaleString()}</td>
-                <td className="px-3 py-2.5 text-slate-600">{(row.overview.prepaidCount ?? 0).toLocaleString()}</td>
+                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{row.teacherCount}</td>
+                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{(row.overview.baseCount ?? 0).toLocaleString()}</td>
+                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{(row.overview.prepaidCount ?? 0).toLocaleString()}</td>
                 <td className={cn('px-3 py-2.5 font-medium', getRateColor(row.prepaidRate))}>
                   {row.prepaidRate.toFixed(1)}%
                 </td>
-                <td className="px-3 py-2.5 text-slate-600">{(row.overview.renewedCount ?? 0).toLocaleString()}</td>
+                <td className="px-3 py-2.5 text-slate-600 dark:text-slate-300">{(row.overview.renewedCount ?? 0).toLocaleString()}</td>
                 <td className={cn('px-3 py-2.5 font-medium', getRateColor(row.renewRate))}>
                   {row.renewRate.toFixed(1)}%
                 </td>
@@ -158,9 +158,9 @@ export default function MultiPeriodComparison({ snapshots, currentReportId }: Mu
       </div>
 
       {currentSnapshot && previousSnapshot && (
-        <div className="px-4 py-3 bg-slate-50 border-t border-slate-200">
-          <p className="text-xs text-slate-600">
-            <strong className="text-slate-800">环比 {previousSnapshot.statMonth}：</strong>{' '}
+        <div className="px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border-t border-slate-200 dark:border-slate-700/60">
+          <p className="text-xs text-slate-600 dark:text-slate-300">
+            <strong className="text-slate-800 dark:text-slate-100">环比 {previousSnapshot.statMonth}：</strong>{' '}
             预存率 {(currentSnapshot.overview.baseCount ?? 0) > 0
               ? (((currentSnapshot.overview.prepaidCount ?? 0) / (currentSnapshot.overview.baseCount ?? 1)) * 100 -
                  ((previousSnapshot.overview.prepaidCount ?? 0) / (previousSnapshot.overview.baseCount ?? 1)) * 100).toFixed(1)

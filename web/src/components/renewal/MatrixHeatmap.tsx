@@ -178,11 +178,11 @@ export default function MatrixHeatmap({
       <Card className="h-full">
         <CardHeader title={title || '匹配矩阵'} />
         <CardBody className="py-16 text-center">
-          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 flex items-center justify-center">
-            <Filter className="w-8 h-8 text-slate-300" />
+          <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+            <Filter className="w-8 h-8 text-slate-300 dark:text-slate-500" />
           </div>
-          <h3 className="text-lg font-medium text-slate-600 mb-1">暂无矩阵数据</h3>
-          <p className="text-sm text-slate-400">当前报表未生成该维度矩阵</p>
+          <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">暂无矩阵数据</h3>
+          <p className="text-sm text-slate-400 dark:text-slate-500">当前报表未生成该维度矩阵</p>
         </CardBody>
       </Card>
     );
@@ -244,21 +244,21 @@ export default function MatrixHeatmap({
           <div className="flex items-center gap-2">
             {showSort && (
               <div className="flex items-center gap-1.5" role="group" aria-label="排序与着色">
-                <span className="text-xs text-slate-500">着色：</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">着色：</span>
                 <select
                   value={colorBy}
                   onChange={e => setColorBy(e.target.value as any)}
-                  className="text-xs rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 focus:border-brand-400"
+                  className="text-xs rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-2 py-1 text-slate-700 dark:text-slate-200 focus:border-brand-400"
                 >
                   {Object.entries(COLOR_LABELS).map(([key, label]) => (
                     <option key={key} value={key}>{label}</option>
                   ))}
                 </select>
-                <span className="text-xs text-slate-500 ml-2">排序：</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400 ml-2">排序：</span>
                 <select
                   value={sortBy}
                   onChange={e => setSortBy(e.target.value as any)}
-                  className="text-xs rounded-lg border border-slate-200 bg-white px-2 py-1 text-slate-700 focus:border-brand-400"
+                  className="text-xs rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-2 py-1 text-slate-700 dark:text-slate-200 focus:border-brand-400"
                 >
                   <option value="label">名称</option>
                   <option value="students">学生数</option>
@@ -267,7 +267,7 @@ export default function MatrixHeatmap({
                 </select>
                 <button
                   onClick={() => setSortDir(d => d === 'asc' ? 'desc' : 'asc')}
-                  className="p-1 rounded hover:bg-slate-100 text-slate-500"
+                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400"
                   aria-label={sortDir === 'asc' ? '降序' : '升序'}
                 >
                   {sortDir === 'asc' ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
@@ -280,13 +280,13 @@ export default function MatrixHeatmap({
                 placeholder="搜索行标签…"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-48 sm:w-56 h-8 rounded-lg border border-slate-200 bg-white pl-9 pr-3 text-sm text-slate-700 placeholder:text-slate-400 focus:border-brand-400"
+                className="w-48 sm:w-56 h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 pl-9 pr-3 text-sm text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400"
               />
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400 dark:text-slate-500" />
             </div>
             {showExport && (
               <button
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50"
                 onClick={() => exportMatrix(adaptedCells, rowKeys, colKeys, type)}
               >
                 <Download className="h-3.5 w-3.5" />
@@ -300,20 +300,20 @@ export default function MatrixHeatmap({
         {loading && (
           <div className="flex items-center justify-center py-12">
             <div className="animate-spin rounded-full h-8 w-8 border-2 border-brand-500 border-t-transparent" />
-            <span className="ml-3 text-sm text-slate-500">加载矩阵中…</span>
+            <span className="ml-3 text-sm text-slate-500 dark:text-slate-400">加载矩阵中…</span>
           </div>
         )}
 
         {!loading && (
           <>
             {/* 色阶图例 */}
-            <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500" aria-label="热力图色阶">
-              <span className="font-medium text-slate-700">色阶（${COLOR_LABELS[colorBy]}）：</span>
+            <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400" aria-label="热力图色阶">
+              <span className="font-medium text-slate-700 dark:text-slate-200">色阶（${COLOR_LABELS[colorBy]}）：</span>
               <div className="flex items-center gap-1">
                 {colorScale.map((color, i) => (
                   <div
                     key={i}
-                    className="w-6 h-4 rounded border border-slate-200"
+                    className="w-6 h-4 rounded border border-slate-200 dark:border-slate-700/60"
                     style={{ backgroundColor: color }}
                     title={`${Math.round(minVal + (maxVal - minVal) * (i / (colorScale.length - 1)))} ${colorBy.includes('Rate') ? '%' : '人'}`}
                   />
@@ -322,40 +322,40 @@ export default function MatrixHeatmap({
             </div>
 
             {/* 矩阵表格 */}
-            <div className="overflow-x-auto rounded-lg border border-slate-200" role="region" aria-label={`${title || '矩阵'} 可横向滚动`} tabIndex={0}>
+            <div className="overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-700/60" role="region" aria-label={`${title || '矩阵'} 可横向滚动`} tabIndex={0}>
               <table className="w-full text-left text-sm min-w-max">
-                <thead className="bg-slate-50 text-xs text-slate-500 sticky top-0 z-10">
-                  <tr className="border-b border-slate-200">
-                    <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 border-r border-slate-200 min-w-[140px]">
+                <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
+                  <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                    <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-slate-700/60 min-w-[140px]">
                       ${headerLabel}
-                      <span className="ml-1 text-[10px] text-slate-400">(${filteredRowKeys.length}/${rowKeys.length})</span>
+                      <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">(${filteredRowKeys.length}/${rowKeys.length})</span>
                     </th>
                     {colKeys.map(col => (
                       <th key={col} className="px-3 py-2 font-medium text-center min-w-[110px] whitespace-nowrap">
                         ${col}
-                        <div className="text-[10px] font-normal text-slate-400 mt-0.5">
+                        <div className="text-[10px] font-normal text-slate-400 dark:text-slate-500 mt-0.5">
                           ${formatCount(colTotals.get(col)?.students ?? 0)} 人
                         </div>
                       </th>
                     ))}
-                    <th className="px-3 py-2 font-medium text-center min-w-[110px] border-l border-slate-200 bg-slate-50/50 sticky right-0 z-20">
+                    <th className="px-3 py-2 font-medium text-center min-w-[110px] border-l border-slate-200 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/40 sticky right-0 z-20">
                       合计
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredRowKeys.map(rowKey => {
                     const total = rowTotals.get(rowKey);
                     return (
-                      <tr key={rowKey} className="hover:bg-slate-50/60 transition-colors">
-                        <td className="px-3 py-2 font-medium text-slate-700 sticky left-0 z-10 bg-white border-r border-slate-200">
+                      <tr key={rowKey} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors">
+                        <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700/60">
                           ${rowKey}
                         </td>
                         {colKeys.map(col => {
                           const cell = adaptedCells.find(c => c.rowKey === rowKey && c.colKey === col);
                           if (!cell || cell.studentCount === 0) {
                             return (
-                              <td key={col} className="px-3 py-2 text-center text-slate-300">—</td>
+                              <td key={col} className="px-3 py-2 text-center text-slate-300 dark:text-slate-500">—</td>
                             );
                           }
                           const val = colorBy === 'students' ? cell.studentCount
@@ -381,8 +381,8 @@ export default function MatrixHeatmap({
                                 ${formatCount(cell.studentCount)}
                               </div>
                               <div className="flex justify-center gap-1 text-[10px] mt-0.5" style={{ color: textColor }}>
-                                <span className="px-1 py-0.5 rounded bg-white/70 backdrop-blur-sm">预 ${formatCount(cell.prepaidCount)}</span>
-                                <span className="px-1 py-0.5 rounded bg-white/70 backdrop-blur-sm">续 ${formatCount(cell.renewedCount)}</span>
+                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">预 ${formatCount(cell.prepaidCount)}</span>
+                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">续 ${formatCount(cell.renewedCount)}</span>
                               </div>
                               {(cell.prepaidRate !== null || cell.renewRate !== null) && (
                                 <div className="text-[9px] mt-0.5" style={{ color: textColor }}>
@@ -392,36 +392,36 @@ export default function MatrixHeatmap({
                             </td>
                           );
                         })}
-                        <td className="px-3 py-2 text-center font-medium text-slate-700 bg-slate-50/50 border-l border-slate-200 sticky right-0 z-10">
+                        <td className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-900/40 border-l border-slate-200 dark:border-slate-700/60 sticky right-0 z-10">
                           <div>${formatCount(total?.students ?? 0)}</div>
                           <div className="flex justify-center gap-1 text-xs mt-0.5">
-                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 ${formatCount(total?.prepaid ?? 0)}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 ${formatCount(total?.renewed ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${formatCount(total?.prepaid ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${formatCount(total?.renewed ?? 0)}</span>
                           </div>
                         </td>
                       </tr>
                     );
                   })}
                   {/* 列合计行 */}
-                  <tr className="bg-slate-100 font-semibold">
-                    <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 border-r border-slate-200">合计</td>
+                  <tr className="bg-slate-100 dark:bg-slate-800 font-semibold">
+                    <td className="px-3 py-2 sticky left-0 z-10 bg-slate-100 dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700/60">合计</td>
                     {colKeys.map(col => {
                       const total = colTotals.get(col);
                       return (
-                        <td key={col} className="px-3 py-2 text-center border-t border-slate-200">
+                        <td key={col} className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60">
                           <div>${formatCount(total?.students ?? 0)}</div>
                           <div className="flex justify-center gap-1 text-xs mt-0.5">
-                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 ${formatCount(total?.prepaid ?? 0)}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 ${formatCount(total?.renewed ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${formatCount(total?.prepaid ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${formatCount(total?.renewed ?? 0)}</span>
                           </div>
                         </td>
                       );
                     })}
-                    <td className="px-3 py-2 text-center border-t border-slate-200 border-l border-slate-200 bg-slate-200 sticky right-0 z-10">
+                    <td className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60 border-l border-slate-200 dark:border-slate-700/60 bg-slate-200 dark:bg-slate-700 sticky right-0 z-10">
                       <div>${adaptedCells.reduce((s, c) => s + c.studentCount, 0)}</div>
                       <div className="flex justify-center gap-1 text-xs mt-0.5">
-                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700">预 ${adaptedCells.reduce((s, c) => s + c.prepaidCount, 0)}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-700">续 ${adaptedCells.reduce((s, c) => s + c.renewedCount, 0)}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${adaptedCells.reduce((s, c) => s + c.prepaidCount, 0)}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${adaptedCells.reduce((s, c) => s + c.renewedCount, 0)}</span>
                       </div>
                     </td>
                   </tr>
@@ -430,7 +430,7 @@ export default function MatrixHeatmap({
             </div>
 
             {searchQuery && filteredRowKeys.length === 0 && (
-              <div className="mt-4 text-center text-sm text-slate-400">未找到匹配 "${searchQuery}" 的行</div>
+              <div className="mt-4 text-center text-sm text-slate-400 dark:text-slate-500">未找到匹配 "${searchQuery}" 的行</div>
             )}
           </>
         )}

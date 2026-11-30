@@ -28,7 +28,7 @@ export default function RiskView({ rows }: { rows: RiskStudentRow[] }) {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
+              <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-2.5 font-medium">学管</th>
                   <th className="px-4 py-2.5 font-medium">学生</th>
@@ -41,17 +41,17 @@ export default function RiskView({ rows }: { rows: RiskStudentRow[] }) {
                   <th className="px-4 py-2.5 font-medium">信号</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((r, i) => (
-                  <tr key={r.studentId || r.studentName + ':' + i} className="hover:bg-slate-50/60">
-                    <td className="px-4 py-3 text-slate-600">{r.managerName || '-'}</td>
-                    <td className="px-4 py-3 font-medium text-slate-700">{r.studentName}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.studentId || '-'}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.grade || '-'}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{count(r.enrollDays)}</td>
-                    <td className="px-4 py-3 tabular-nums text-slate-600">{r.coef ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-600">{r.type || '-'}</td>
-                    <td className="max-w-[220px] truncate px-4 py-3 text-slate-600" title={r.courseProduct || ''}>{r.courseProduct || '-'}</td>
+                  <tr key={r.studentId || r.studentName + ':' + i} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.managerName || '-'}</td>
+                    <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{r.studentName}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.studentId || '-'}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.grade || '-'}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{count(r.enrollDays)}</td>
+                    <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{r.coef ?? '-'}</td>
+                    <td className="px-4 py-3 text-slate-600 dark:text-slate-300">{r.type || '-'}</td>
+                    <td className="max-w-[220px] truncate px-4 py-3 text-slate-600 dark:text-slate-300" title={r.courseProduct || ''}>{r.courseProduct || '-'}</td>
                     <td className="px-4 py-3">
                       {r.classLast2 === 1 ? (
                         <Badge tone="warning">上月消失</Badge>

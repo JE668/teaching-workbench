@@ -259,7 +259,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
           {followUpError && (
             <div
               role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 dark:bg-red-900/30 px-4 py-3 text-sm text-red-600"
             >
               <span>{followUpError}</span>
               <Button
@@ -279,7 +279,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
               {
                 label: "未记录",
                 value: summary.unrecorded,
-                tone: "text-slate-700",
+                tone: "text-slate-700 dark:text-slate-200",
               },
               { label: "已逾期", value: summary.overdue, tone: "text-red-600" },
               {
@@ -295,9 +295,9 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-slate-100 bg-slate-50/70 px-4 py-3"
+                className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50 px-4 py-3"
               >
-                <div className="text-xs text-slate-500">{item.label}</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">{item.label}</div>
                 <div
                   className={`mt-1 text-2xl font-semibold tabular-nums ${item.tone}`}
                 >
@@ -309,12 +309,12 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <label className="relative block md:col-span-2 xl:col-span-1">
               <span className="sr-only">搜索学生、学管、课程或跟进内容</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder="搜索学生或跟进内容"
-                className="h-10 w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100"
+                className="h-10 w-full rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 py-2 pl-9 pr-3 text-sm outline-none transition focus:border-brand-400 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-800/50"
               />
             </label>
             <Select
@@ -350,7 +350,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
               导出筛选结果
             </Button>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
             <span>
               显示 {filteredRows.length} / {rows.length}{" "}
               人；已逾期和今天到期只统计仍在跟进中的记录
@@ -361,7 +361,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
               dueFilter !== "all") && (
               <button
                 type="button"
-                className="font-medium text-brand-600 hover:text-brand-700"
+                className="font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
                 onClick={() => {
                   setQuery("");
                   setStatusFilter("all");
@@ -374,17 +374,17 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
             )}
           </div>
           {filteredRows.length === 0 ? (
-            <p className="rounded-xl bg-slate-50 px-4 py-12 text-center text-sm text-slate-500">
+            <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-12 text-center text-sm text-slate-500 dark:text-slate-400">
               {rows.length === 0
                 ? "接口已成功返回空列表，当前没有符合该口径的学生"
                 : "没有匹配筛选条件的学生"}
             </p>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200">
+            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700/60">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs text-slate-500">
-                    <tr className="border-b border-slate-200">
+                  <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
+                    <tr className="border-b border-slate-200 dark:border-slate-700/60">
                       <th className="px-4 py-3 font-medium">学管</th>
                       <th className="px-4 py-3 font-medium">学生 ID</th>
                       <th className="px-4 py-3 font-medium">学生</th>
@@ -401,7 +401,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                       <th className="px-4 py-3 font-medium">操作</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {pageRows.map((row, index) => {
                       const record = records[row.studentKey];
                       const distance =
@@ -414,39 +414,39 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                             row.studentKey ||
                             `${row.studentId}:${row.sourceRow}:${index}`
                           }
-                          className="hover:bg-slate-50/60"
+                          className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50"
                         >
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {row.managerName || "—"}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-slate-600">
+                          <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
                             {row.studentId || "—"}
                           </td>
-                          <td className="px-4 py-3 font-medium text-slate-700">
+                          <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">
                             {row.studentName || "—"}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {row.grade || "—"}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {row.courseProduct || "—"}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-slate-600">
+                          <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
                             {count(row.enrollDays)}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-slate-600">
+                          <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
                             {count(row.coef)}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {row.type || "—"}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-slate-600">
+                          <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
                             {count(row.classLast2)}
                           </td>
-                          <td className="px-4 py-3 tabular-nums text-slate-600">
+                          <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">
                             {count(row.classLast1)}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {!followUpsReady ? (
                               followUpLoadState === "loading" ? (
                                 "加载中…"
@@ -463,10 +463,10 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                               "未记录"
                             )}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {followUpsReady ? record?.owner || "—" : "—"}
                           </td>
-                          <td className="px-4 py-3 text-slate-600">
+                          <td className="px-4 py-3 text-slate-600 dark:text-slate-300">
                             {record?.nextFollowUpDate ? (
                               <div className="whitespace-nowrap">
                                 <div>{record.nextFollowUpDate}</div>
@@ -507,7 +507,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
                 </table>
               </div>
               {totalPages > 1 && (
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/60 px-4 py-3 text-xs text-slate-500">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-900/50 px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
                   <span>
                     第 {currentPage} / {totalPages} 页，每页 {pageSize}{" "}
                     人；筛选与导出仍覆盖全部 {filteredRows.length} 人

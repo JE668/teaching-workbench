@@ -196,7 +196,7 @@ export function ReferencePanel({
           <Link2 className="w-5 h-5 text-gray-500" />
           <h3 className="font-medium text-gray-900 dark:text-gray-100">{title}</h3>
           {pendingCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 px-2 py-0.5 text-xs text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">
               <BellRing className="h-3 w-3" /> {pendingCount} 条来源更新
             </span>
           )}
@@ -316,11 +316,11 @@ function ReferenceItem({ reference: ref, isOutgoing, onNavigate, onDelete, onSyn
       </div>
       {canSync && (
         <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gray-200 pt-3 dark:border-gray-600">
-          <select aria-label="同步来源字段" value={sourceField} onChange={(event) => setSourceField(event.target.value as 'report' | 'class_notes')} className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-500 dark:bg-gray-800">
+          <select aria-label="同步来源字段" value={sourceField} onChange={(event) => setSourceField(event.target.value as 'report' | 'class_notes')} className="rounded border border-gray-300 bg-white dark:bg-slate-900 px-2 py-1 text-xs dark:border-gray-500 dark:bg-gray-800">
             <option value="report">评课报告</option><option value="class_notes">课堂笔记</option>
           </select>
           <span className="text-xs text-gray-400">同步到</span>
-          <select aria-label="同步目标区块" value={targetField} onChange={(event) => setTargetField(event.target.value as 'summary_intro' | 'plan_intro')} className="rounded border border-gray-300 bg-white px-2 py-1 text-xs dark:border-gray-500 dark:bg-gray-800">
+          <select aria-label="同步目标区块" value={targetField} onChange={(event) => setTargetField(event.target.value as 'summary_intro' | 'plan_intro')} className="rounded border border-gray-300 bg-white dark:bg-slate-900 px-2 py-1 text-xs dark:border-gray-500 dark:bg-gray-800">
             <option value="summary_intro">月度总结</option><option value="plan_intro">课程规划</option>
           </select>
           <button disabled={syncing} onClick={() => onSync(ref, targetField, sourceField)} className="inline-flex items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50">
@@ -363,7 +363,7 @@ function CreateReferenceModal({ form, onFormChange, onClose, onSubmit, searchRes
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50" role="dialog" aria-modal="true" aria-label="添加引用">
-      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white shadow-xl dark:bg-gray-800">
+      <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl bg-white dark:bg-slate-900 shadow-xl dark:bg-gray-800">
         <div className="flex items-center justify-between p-4 border-b dark:border-gray-700">
           <h3 className="text-lg font-semibold">添加引用</h3>
           <button onClick={onClose} aria-label="关闭添加引用" className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"><X className="h-5 w-5" /></button>
@@ -371,7 +371,7 @@ function CreateReferenceModal({ form, onFormChange, onClose, onSubmit, searchRes
         <div className="p-4 space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">目标类型</label>
-            <select value={form.targetType} onChange={(event) => onFormChange({ ...form, targetType: event.target.value as EntityType, targetId: '' })} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100">
+            <select value={form.targetType} onChange={(event) => onFormChange({ ...form, targetType: event.target.value as EntityType, targetId: '' })} className="w-full rounded-lg border border-gray-300 bg-white dark:bg-slate-900 px-3 py-2 text-gray-900 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100">
               {allowedTargetTypes.map((type) => <option key={type} value={type}>{ENTITY_TYPE_LABELS[type]}</option>)}
             </select>
           </div>
@@ -379,7 +379,7 @@ function CreateReferenceModal({ form, onFormChange, onClose, onSubmit, searchRes
             <div>
               <label className="mb-1 block text-sm font-medium text-gray-700 dark:text-gray-200">搜索最近记录</label>
               <div className="flex gap-2">
-                <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') onSearch(form.targetType, query); }} placeholder="输入标题、学生或 ID" className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700" />
+                <input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === 'Enter') onSearch(form.targetType, query); }} placeholder="输入标题、学生或 ID" className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white dark:bg-slate-900 px-3 py-2 text-sm dark:border-gray-600 dark:bg-gray-700" />
                 <button onClick={() => onSearch(form.targetType, query)} disabled={searching} className="inline-flex items-center gap-1 rounded-lg border border-gray-300 px-3 text-sm dark:border-gray-600"><Search className="h-4 w-4" />搜索</button>
               </div>
               <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
@@ -393,11 +393,11 @@ function CreateReferenceModal({ form, onFormChange, onClose, onSubmit, searchRes
           )}
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">目标 ID</label>
-            <input type="number" min="1" value={form.targetId} onChange={(event) => onFormChange({ ...form, targetId: event.target.value })} placeholder="选择上方记录或输入明确 ID" className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700" />
+            <input type="number" min="1" value={form.targetId} onChange={(event) => onFormChange({ ...form, targetId: event.target.value })} placeholder="选择上方记录或输入明确 ID" className="w-full rounded-lg border border-gray-300 bg-white dark:bg-slate-900 px-3 py-2 dark:border-gray-600 dark:bg-gray-700" />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 dark:text-gray-200 mb-1">引用关系</label>
-            <select value={form.refRole} onChange={(event) => onFormChange({ ...form, refRole: event.target.value as RefRole })} className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
+            <select value={form.refRole} onChange={(event) => onFormChange({ ...form, refRole: event.target.value as RefRole })} className="w-full rounded-lg border border-gray-300 bg-white dark:bg-slate-900 px-3 py-2 dark:border-gray-600 dark:bg-gray-700">
               <option value="cites">引用</option><option value="derives_from">衍生自</option><option value="supplements">补充</option>
             </select>
           </div>

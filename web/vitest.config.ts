@@ -16,6 +16,11 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
     restoreMocks: true,
+    // jsdom 环境创建占默认池约 1/3 耗时（107 个文件各建一次）。
+    // vmThreads 保持每文件隔离，但环境创建成本大幅下降：实测 599 用例
+    // 8.99s -> 5.09s（-43%）。CI 仍用 --pool=forks 显式覆盖（保守不动），
+    // 本地开发与本地覆盖率走这里。
+    pool: 'vmThreads',
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'json-summary'],

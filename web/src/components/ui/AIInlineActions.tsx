@@ -196,24 +196,24 @@ export function AIInlineActions({
     >
       {/* 结果预览模式 */}
       {result && (
-        <div className="bg-white rounded-xl shadow-lg ring-1 ring-slate-200 p-3 min-w-[280px] max-w-[400px]">
+        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 p-3 min-w-[280px] max-w-[400px]">
           <div className="flex items-start justify-between gap-2 mb-2">
-            <p className="text-sm font-medium text-slate-700">AI 生成结果</p>
+            <p className="text-sm font-medium text-slate-700 dark:text-slate-200">AI 生成结果</p>
             <button
               onClick={() => setResult(null)}
-              className="text-slate-400 hover:text-slate-600 p-0.5"
+              className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 p-0.5"
               aria-label="关闭预览"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
-          <div className="bg-slate-50 rounded-lg p-3 mb-3 max-h-48 overflow-y-auto">
-            <p className="text-sm text-slate-700 whitespace-pre-wrap">{result}</p>
+          <div className="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 mb-3 max-h-48 overflow-y-auto">
+            <p className="text-sm text-slate-700 dark:text-slate-200 whitespace-pre-wrap">{result}</p>
           </div>
           <div className="flex items-center justify-end gap-2">
             <button
               onClick={copyResult}
-              className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-brand-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+              className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 hover:text-brand-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
             >
               <Copy className="h-3.5 w-3.5" />
               复制
@@ -231,7 +231,7 @@ export function AIInlineActions({
 
       {/* 动作选择模式 */}
       {!result && (
-        <div className="bg-white rounded-xl shadow-lg ring-1 ring-slate-200 p-1.5 flex items-center gap-0.5">
+        <div className="bg-white dark:bg-slate-900 rounded-xl shadow-lg ring-1 ring-slate-200 dark:ring-slate-700 p-1.5 flex items-center gap-0.5">
           {Object.entries(ACTION_CONFIG).map(([action, config]) => (
             <button
               key={action}
@@ -239,7 +239,7 @@ export function AIInlineActions({
               disabled={loadingAction !== null}
               className={cn(
                 'relative flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150',
-                'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white',
                 'disabled:opacity-50 disabled:cursor-not-allowed',
                 'focus:outline-none focus:ring-2 focus:ring-brand-500'
               )}

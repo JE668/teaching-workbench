@@ -77,13 +77,19 @@ echo "✅ engines 声明齐全（node >=22.12.0 <27）"
 # ===== 5. shared 三处副本必须一致 =====
 # 根目录 shared/ 是唯一事实源；CI 的 cp -r shared 会盖副本，本地副本漂移
 # 意味着「本地测的和 CI 跑的不是同一份模板」。
-for f in promptTemplates.ts reportTemplate.ts; do
-  diff -q "shared/$f" "server/src/shared/$f" \
-    || fail "server/src/shared/$f 与根目录 shared/$f 不一致（根目录才是事实源，请同步后提交）"
-  diff -q "shared/$f" "web/src/shared/$f" \
-    || fail "web/src/shared/$f 与根目录 shared/$f 不一致（根目录才是事实源，请同步后提交）"
+# 遍历根目录全部文件（含 tsconfig.json），不再逐个点名——新增共享文件时门禁自动覆盖。
+SHARED_COUNT=0
+for f in shared/*; do
+  [ -f "$f" ] || continue
+  SHARED_COUNT=$((SHARED_COUNT + 1))
+  rel=${f#shared/}
+  diff -q "$f" "server/src/shared/$rel" \
+    || fail "server/src/shared/$rel 与根目录 $f 不一致（根目录才是事实源，请同步后提交）"
+  diff -q "$f" "web/src/shared/$rel" \
+    || fail "web/src/shared/$rel 与根目录 $f 不一致（根目录才是事实源，请同步后提交）"
 done
-echo "✅ shared 副本一致"
+[ "$SHARED_COUNT" -ge 4 ] || fail "shared/ 下只有 $SHARED_COUNT 个文件，疑似误删共享文件"
+echo "✅ shared 副本一致（$SHARED_COUNT 个文件）"
 
 # ===== 6. nginx 静态校验 + 真实容器验收入口 =====
 # 本脚本只做静态防回退；镜像发布前由 frontend-container-smoke.sh 真正启动容器验收。

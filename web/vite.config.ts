@@ -34,8 +34,8 @@ export default defineConfig({
     alias: [
       // 优先用 src/shared 内的镜像副本（Docker 构建上下文里只有 web/，
       // CI 在构建前 cp -r shared web/src/shared）；本地兜底回仓库根 shared/
-      { find: '@shared', replacement: path.resolve(__dirname, 'src/shared') },
-      { find: '@shared', replacement: path.resolve(__dirname, '../shared') },
+      { find: '@shared', replacement: path.resolve(import.meta.dirname, 'src/shared') },
+      { find: '@shared', replacement: path.resolve(import.meta.dirname, '../shared') },
     ],
   },
   // 路由级分包之后，再手动切一层 vendor，避免每个页面 chunk 都各自重复打包 react。
