@@ -101,7 +101,7 @@ export async function suggestMasteryStars(
     let text: string;
     try {
       text = await generatorImpl(userId, prompt);
-    } catch (error: any) {
+    } catch (error: unknown) {
       // 翻译失败原因再抛，让上层给用户看得懂的中文提示
       throw Object.assign(new Error(describeAiError(error).message), {
         batch: i + 1,

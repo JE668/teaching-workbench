@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import { validateBody } from '../utils/validation.js';
 import { groupCreateSchema, groupUpdateSchema } from '../utils/schemas.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -77,8 +78,8 @@ router.get('/', (req: AuthenticatedRequest, res) => {
       .all(req.userId!) as GroupRow[];
 
     res.json({ groups: rows.map((r) => mapGroup(req.userId!, r)) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取分组失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取分组失败', message: errMsg(error) });
   }
 });
 
@@ -108,8 +109,8 @@ router.post('/', validateBody(groupCreateSchema), (req: AuthenticatedRequest, re
 
     const row = db.prepare('SELECT * FROM groups WHERE id = ?').get(result.lastInsertRowid) as GroupRow;
     res.json({ group: mapGroup(userId, row) });
-  } catch (error: any) {
-    res.status(500).json({ error: '创建分组失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '创建分组失败', message: errMsg(error) });
   }
 });
 
@@ -152,8 +153,8 @@ router.put('/:id', validateBody(groupUpdateSchema), (req: AuthenticatedRequest, 
       return res.status(404).json({ error: '分组不存在或已删除' });
     }
     res.json({ group: mapGroup(userId, row) });
-  } catch (error: any) {
-    res.status(500).json({ error: '更新分组失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '更新分组失败', message: errMsg(error) });
   }
 });
 
@@ -166,8 +167,8 @@ router.delete('/:id', (req: AuthenticatedRequest, res) => {
 
     if (result.changes === 0) return res.status(404).json({ error: '分组不存在' });
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除分组失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除分组失败', message: errMsg(error) });
   }
 });
 

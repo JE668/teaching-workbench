@@ -17,6 +17,7 @@ import { log } from '../utils/logger.js';
 import { z } from 'zod';
 import { getStudentProfileForGeneration } from '../services/ai/studentProfile.js';
 import { generateAndSaveLessonPlan, type LessonPlanRecord } from '../services/ai/lessonPlanner.js';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 月度总结 / 课程规划的 AI 编写。
@@ -265,16 +266,16 @@ router.post('/:id/ai/stream', asyncHandler(async (req: AuthenticatedRequest, res
           content = retryContent;
           wordCount = retryWords;
         }
-      } catch (retryError: any) {
-        log.warn({ err: retryError.message }, '报告 AI 重试失败，保留首轮结果');
+      } catch (retryError: unknown) {
+        log.warn({ err: errMsg(retryError) }, '报告 AI 重试失败，保留首轮结果');
       }
     }
 
     phase = 'done';
     send('phase', { phase, message: '生成完成' }, { id: 'phase-done' });
     send('done', { content, wordCount });
-  } catch (error: any) {
-    const message = String(error?.message || 'AI 生成失败');
+  } catch (error: unknown) {
+    const message = String(errMsg(error) || 'AI 生成失败');
     log.error({ error: message, reportId: id, field }, '月度总结 / 规划 AI 生成失败');
     send('error', { error: 'AI 生成失败，请稍后再试' });
   } finally {
@@ -329,8 +330,8 @@ router.post('/:id/generate-lesson-plans', asyncHandler(async (req: Authenticated
         requirements: parsed.data.requirements,
       });
       plans.push(plan);
-    } catch (error: any) {
-      failures.push({ studentId, message: String(error?.message || '教案生成失败') });
+    } catch (error: unknown) {
+      failures.push({ studentId, message: String(errMsg(error) || '教案生成失败') });
     }
   }
 

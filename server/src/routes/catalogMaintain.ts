@@ -6,6 +6,7 @@ import {
   dedupeCourseCatalog,
   resetCatalogToBuiltIn,
 } from '../utils/catalogDedupe.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -41,8 +42,8 @@ router.post('/dedupe', (req: AuthenticatedRequest, res) => {
   if (!requireFirstAdmin(req, res)) return;
   try {
     res.json(dedupeCourseCatalog({ force: true }));
-  } catch (error: any) {
-    res.status(500).json({ error: '清理重复课程失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '清理重复课程失败', message: errMsg(error) });
   }
 });
 
@@ -58,8 +59,8 @@ router.post('/reset-to-builtin', async (req: AuthenticatedRequest, res) => {
   if (!requireFirstAdmin(req, res)) return;
   try {
     res.json(await resetCatalogToBuiltIn());
-  } catch (error: any) {
-    res.status(500).json({ error: '清理已导入课程失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '清理已导入课程失败', message: errMsg(error) });
   }
 });
 

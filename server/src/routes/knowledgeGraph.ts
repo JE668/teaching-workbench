@@ -11,6 +11,7 @@ import {
   getWeakPoints,
   recommendRemedialExercises,
 } from '../services/ai/index.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -66,8 +67,8 @@ router.post(
         subject: result.subject,
         grade: result.grade,
       });
-    } catch (error: any) {
-      log.error({ err: error.message, userId }, '知识点抽取失败');
+    } catch (error: unknown) {
+      log.error({ err: errMsg(error), userId }, '知识点抽取失败');
       res.status(500).json({ error: '知识点抽取失败，请稍后重试' });
     }
   })
@@ -110,8 +111,8 @@ router.post(
     try {
       const result = await upsertKnowledgePoints(userId, studentId, subject, grade, points, reportId);
       res.json({ created: result.created, updated: result.updated });
-    } catch (error: any) {
-      log.error({ err: error.message, userId, studentId }, '知识点保存失败');
+    } catch (error: unknown) {
+      log.error({ err: errMsg(error), userId, studentId }, '知识点保存失败');
       res.status(500).json({ error: '知识点保存失败' });
     }
   })
@@ -143,8 +144,8 @@ router.get(
     try {
       const radar = await getKnowledgeRadar(userId, studentId, subject);
       res.json(radar);
-    } catch (error: any) {
-      log.error({ err: error.message, userId, studentId }, '知识雷达获取失败');
+    } catch (error: unknown) {
+      log.error({ err: errMsg(error), userId, studentId }, '知识雷达获取失败');
       res.status(500).json({ error: '知识雷达获取失败' });
     }
   })
@@ -177,8 +178,8 @@ router.get(
     try {
       const weakPoints = await getWeakPoints(userId, studentId, subject, limit);
       res.json({ points: weakPoints });
-    } catch (error: any) {
-      log.error({ err: error.message, userId, studentId }, '薄弱点获取失败');
+    } catch (error: unknown) {
+      log.error({ err: errMsg(error), userId, studentId }, '薄弱点获取失败');
       res.status(500).json({ error: '薄弱点获取失败' });
     }
   })
@@ -211,8 +212,8 @@ router.get(
     try {
       const exercises = await recommendRemedialExercises(userId, studentId, subject, limit);
       res.json({ exercises });
-    } catch (error: any) {
-      log.error({ err: error.message, userId, studentId }, '补缺题目推荐失败');
+    } catch (error: unknown) {
+      log.error({ err: errMsg(error), userId, studentId }, '补缺题目推荐失败');
       res.status(500).json({ error: '补缺题目推荐失败' });
     }
   })

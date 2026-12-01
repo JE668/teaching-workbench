@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { assertTestDataIsolation } from './testDataIsolation.js';
+import { errMsg } from '../utils/error.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -43,8 +44,8 @@ function resolveJwtSecret(): string {
         return saved;
       }
     }
-  } catch (err: any) {
-    console.warn('[SECURITY] 读取 .jwt_secret 失败: ' + err.message);
+  } catch (err: unknown) {
+    console.warn('[SECURITY] 读取 .jwt_secret 失败: ' + errMsg(err));
   }
 
   // 自动生成强随机密钥并持久化
@@ -56,9 +57,9 @@ function resolveJwtSecret(): string {
       '[SECURITY] 未检测到 JWT_SECRET，已自动生成强随机密钥并保存到 data/.jwt_secret。\n' +
       '           如需自行管理，请在 .env 中设置 JWT_SECRET（openssl rand -hex 32）。'
     );
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.warn(
-      '[SECURITY] 已为本次进程生成临时密钥，但持久化失败: ' + err.message + '\n' +
+      '[SECURITY] 已为本次进程生成临时密钥，但持久化失败: ' + errMsg(err) + '\n' +
       '           容器重启后登录状态会失效，建议显式设置 JWT_SECRET。'
     );
     return generated;

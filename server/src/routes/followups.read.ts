@@ -3,6 +3,7 @@ import { db } from '../config/database.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { mapFollowUp, mapFollowUps, parseImages, normalizeSessionCount, normalizeCourseType,
   normalizeFollowUpModule } from '../utils/mappers.js';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 只读查询路由：列表 / 统计 / 历史建议 / 单条。
@@ -104,8 +105,8 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
       followups: mapFollowUps(rows),
       pagination: { page: p, pageSize: ps, total, totalPages },
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取回访列表失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取回访列表失败', message: errMsg(error) });
   }
 });
 
@@ -131,8 +132,8 @@ router.get('/stats', (req: AuthenticatedRequest, res: Response) => {
       subjects: [...new Set(rows.map((r) => r.subject))].length,
       recent: mapFollowUps(recent),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取统计失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取统计失败', message: errMsg(error) });
   }
 });
 
@@ -182,8 +183,8 @@ router.get('/suggestions', (req: AuthenticatedRequest, res: Response) => {
       topics: rank(topicCount, 12),
       phrases: rank(phraseCount, 12),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取历史建议失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取历史建议失败', message: errMsg(error) });
   }
 });
 
@@ -227,8 +228,8 @@ router.get('/last', (req: AuthenticatedRequest, res: Response) => {
         createdAt: row.created_at,
       },
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取最近回访失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取最近回访失败', message: errMsg(error) });
   }
 });
 
@@ -262,8 +263,8 @@ router.get('/:id/batch', (req: AuthenticatedRequest, res: Response) => {
         followups: mapFollowUps(members),
       },
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取批次信息失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取批次信息失败', message: errMsg(error) });
   }
 });
 
@@ -277,8 +278,8 @@ router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
       return res.status(404).json({ error: '回访记录不存在' });
     }
     res.json({ followup: mapFollowUp(row) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取回访信息失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取回访信息失败', message: errMsg(error) });
   }
 });
 

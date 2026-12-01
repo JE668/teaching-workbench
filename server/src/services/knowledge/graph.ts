@@ -4,6 +4,7 @@
 import { db } from '../../config/database.js';
 import { getClient, getAiConfig, withUserAiSlot } from '../ai/index.js';
 import { recordAiMetrics } from '../aiMetrics.js';
+import { errMsg } from '../../utils/error.js';
 
 /**
  * 知识点类别枚举
@@ -159,8 +160,8 @@ export async function extractKnowledgePoints(params: {
               type: 'image_url',
               image_url: { url: imagePath }, // 简化处理，实际可能需要转 base64
             });
-          } catch (error: any) {
-            console.warn({ image: imagePath, err: error.message }, '图片加载失败');
+          } catch (error: unknown) {
+            console.warn({ image: imagePath, err: errMsg(error) }, '图片加载失败');
           }
         }
       }
@@ -204,7 +205,7 @@ export async function extractKnowledgePoints(params: {
         subject: params.subject,
         grade: params.grade,
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       await recordAiMetrics({
         userId: 0,
         provider: config.provider,
@@ -212,7 +213,7 @@ export async function extractKnowledgePoints(params: {
         endpoint: 'knowledge_extraction',
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
       throw error;
     }

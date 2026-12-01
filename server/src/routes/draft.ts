@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import { recordDraftHistory } from './draftHistory.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -90,8 +91,8 @@ router.get('/', (req: AuthenticatedRequest, res) => {
       updatedAt: draft?.updatedAt ?? null,
       onlineClients: onlineClients(req.userId!),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '读取草稿失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '读取草稿失败', message: errMsg(error) });
   }
 });
 
@@ -122,8 +123,8 @@ router.put('/', (req: AuthenticatedRequest, res) => {
     broadcast(userId, clientId, 'draft', { payload, from: clientId, at: Date.now() });
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '保存草稿失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '保存草稿失败', message: errMsg(error) });
   }
 });
 
@@ -136,8 +137,8 @@ router.delete('/', (req: AuthenticatedRequest, res) => {
     broadcast(userId, req.body?.clientId, 'cleared', { from: req.body?.clientId });
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '清空草稿失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '清空草稿失败', message: errMsg(error) });
   }
 });
 

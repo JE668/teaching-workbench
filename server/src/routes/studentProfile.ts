@@ -42,7 +42,7 @@ router.get('/:studentId', (req: AuthenticatedRequest, res: Response) => {
       return res.status(404).json({ error: '学生画像不存在，请先生成' });
     }
     res.json({ profile });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取学生画像失败');
   }
 });
@@ -67,7 +67,7 @@ router.post('/:studentId/generate', asyncHandler(async (req: AuthenticatedReques
     recordChangeEvent('student_profile', profile.id, ['created'], 1, userId);
 
     res.json({ profile });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '生成学生画像失败');
   }
 }));
@@ -116,7 +116,7 @@ router.patch('/:studentId', (req: AuthenticatedRequest, res: Response) => {
     recordChangeEvent('student_profile', profile.id, ['updated'], 2, userId);
 
     res.json({ profile });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '更新学生画像失败');
   }
 });
@@ -127,7 +127,7 @@ router.post('/batch-generate', asyncHandler(async (req: AuthenticatedRequest, re
     const userId = req.userId!;
     const results = await buildAllStudentProfiles(userId);
     res.json({ results });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '批量生成学生画像失败');
   }
 }));
@@ -169,7 +169,7 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
     }));
 
     res.json({ profiles: parsed });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取学生画像列表失败');
   }
 });

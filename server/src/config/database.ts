@@ -5,6 +5,7 @@ import bcrypt from 'bcryptjs';
 import { env } from './env.js';
 import { log } from '../utils/logger.js';
 import { migrateUp } from '../migrations/runner.js';
+import { errMsg } from '../utils/error.js';
 
 const dbPath = path.join(env.DATA_DIR, 'teaching.db');
 
@@ -212,10 +213,10 @@ function migrateSettingsPerUser(): void {
       db.exec('ALTER TABLE settings RENAME TO settings_global_backup');
     });
     migrate();
-  } catch (err: any) {
+  } catch (err: unknown) {
     // 半迁移态比启动失败更糟：RENAME 后 INSERT 失败会让 hasLegacy 幂等检测永久失效，
     // 下次启动行为取决于残骸形态。这里 fail fast，让运维看到明确的启动报错。
-    log.error({ err: err.message }, 'settings → settings_user 迁移失败，拒绝启动');
+    log.error({ err: errMsg(err) }, 'settings → settings_user 迁移失败，拒绝启动');
     throw err;
   }
 }

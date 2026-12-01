@@ -221,7 +221,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
       )
       .all(...params) as ReportRow[];
     res.json({ reports: rows.map(mapReport) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取月度报告失败');
   }
 });
@@ -272,7 +272,7 @@ router.post('/', (req: AuthenticatedRequest, res) => {
       report: mapReport({ ...created, student_name: student.name }),
       duplicated: false,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '创建月度报告失败');
   }
 });
@@ -298,7 +298,7 @@ router.get('/:id', (req: AuthenticatedRequest, res, next) => {
       .prepare('SELECT * FROM report_items WHERE report_id = ? AND user_id = ? ORDER BY sort, id')
       .all(id, req.userId!) as ReportItemRow[];
     res.json({ report: mapReport(row), items: items.map(mapItem) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取月度报告失败');
   }
 });
@@ -353,7 +353,7 @@ router.get('/:id/undelivered', (req: AuthenticatedRequest, res) => {
 
     const undelivered = diffPlannedVsTaught(toContinuity(prevItems), toContinuity(curItems));
     res.json({ prevReportId: prev.id, undelivered });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '核对上月规划失败');
   }
 });
@@ -416,7 +416,7 @@ router.get('/:id/next-courses', (req: AuthenticatedRequest, res) => {
 
     const suggestions = suggestNextCourses(catalog, takenCourseIds);
     res.json({ suggestions, takenCount: takenCourseIds.length });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '推荐下月课程失败');
   }
 });
@@ -463,7 +463,7 @@ router.get('/:id/classmates', (req: AuthenticatedRequest, res) => {
       hasPlan: !!(r.plan_intro && String(r.plan_intro).trim()),
     }));
     res.json({ classmates });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '查询同班同学失败');
   }
 });
@@ -567,7 +567,7 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ updated, studentIds: targets.map((t) => t.id) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '套用到同班失败');
   }
 });
@@ -618,7 +618,7 @@ router.get('/:id/xlsx', async (req: AuthenticatedRequest, res) => {
     );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '导出 Excel 失败');
   }
 });
@@ -640,7 +640,7 @@ router.get('/excel-templates', (req: AuthenticatedRequest, res) => {
       updatedAt: t.updatedAt,
     }));
     res.json({ templates: safeTemplates });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取模板列表失败');
   }
 });
@@ -650,7 +650,7 @@ router.post('/excel-templates/inspect', async (req: AuthenticatedRequest, res) =
   try {
     const result = await inspectTemplate(req.body?.fileBase64, req.body?.sheetName);
     res.json(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof ExcelTemplateInspectError) {
       return res.status(error.statusCode).json({ error: error.message });
     }
@@ -680,7 +680,7 @@ router.post('/excel-templates', async (req: AuthenticatedRequest, res) => {
     const id = createExcelTemplate(userId, validName, fileBlob, fieldMappings, inspection.sheetName);
     const template = getExcelTemplateById(id, userId)!;
     res.json({ template: { ...template, fileBlob: undefined } });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof ExcelTemplateInspectError) {
       return res.status(error.statusCode).json({ error: error.message });
     }
@@ -698,7 +698,7 @@ router.get('/excel-templates/:id', (req: AuthenticatedRequest, res) => {
     if (!template) return res.status(404).json({ error: '模板不存在' });
     const { fileBlob, ...metadata } = template;
     res.json({ template: { ...metadata, fileBase64: fileBlob.toString('base64') } });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取模板失败');
   }
 });
@@ -730,7 +730,7 @@ router.put('/excel-templates/:id', async (req: AuthenticatedRequest, res) => {
     updateExcelTemplate(id, userId, updates);
     const template = getExcelTemplateById(id, userId)!;
     res.json({ template: { ...template, fileBlob: undefined } });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof ExcelTemplateInspectError) {
       return res.status(error.statusCode).json({ error: error.message });
     }
@@ -747,7 +747,7 @@ router.delete('/excel-templates/:id', (req: AuthenticatedRequest, res) => {
     const ok = deleteExcelTemplate(id, userId);
     if (!ok) return res.status(404).json({ error: '模板不存在' });
     res.json({ deleted: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '删除模板失败');
   }
 });
@@ -898,7 +898,7 @@ router.post('/:reportId/excel-templates/:templateId/generate', async (req: Authe
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${report.student_name}_${report.year_month}_${template.name}.xlsx`)}`);
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '生成 Excel 失败');
   }
 });
@@ -932,7 +932,7 @@ router.post('/excel-templates/:id/preview', (req: AuthenticatedRequest, res) => 
       parsed[cellAddr] = { type, path, details };
     }
     res.json({ template: { id: template.id, name: template.name, sheetName: template.sheetName }, mappings: parsed });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '预览映射失败');
   }
 });
@@ -976,7 +976,7 @@ router.patch('/:id', (req: AuthenticatedRequest, res) => {
     recordChangeEvent('report', id, ['updated'], 2, req.userId!);
 
     res.json({ report: mapReport(loadReport(id, userId)!) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '更新失败');
   }
 });
@@ -1047,7 +1047,7 @@ router.post('/:id/exams', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ term: report.term, startDate: span.startDate, endDate: span.endDate, suggestions, inserted });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '生成阶测安排失败');
   }
 });
@@ -1087,7 +1087,7 @@ router.post('/:id/items/move', (req: AuthenticatedRequest, res) => {
       .prepare('SELECT * FROM report_items WHERE report_id = ? AND user_id = ? ORDER BY sort, id')
       .all(reportId, userId) as ReportItemRow[];
     res.json({ moved: result.moved, items: list.map(mapItem) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '排序失败');
   }
 });
@@ -1140,7 +1140,7 @@ router.post('/:id/items', (req: AuthenticatedRequest, res) => {
     recordChangeEvent('report', reportId, ['updated'], 2, req.userId!);
 
     res.json({ item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(id) as ReportItemRow | undefined) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '新增明细失败');
   }
 });
@@ -1192,7 +1192,7 @@ router.patch('/:id/items/:itemId', (req: AuthenticatedRequest, res) => {
     recordChangeEvent('report', reportId, ['updated'], 2, req.userId!);
 
     res.json({ item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(itemId) as ReportItemRow | undefined) });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '更新明细失败');
   }
 });
@@ -1216,7 +1216,7 @@ router.delete('/:id/items/:itemId', (req: AuthenticatedRequest, res) => {
     recordChangeEvent('report', reportId, ['updated'], 2, req.userId!);
 
     res.json({ deleted: changes });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '删除明细失败');
   }
 });
@@ -1244,7 +1244,7 @@ router.delete('/:id', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ deleted: removed.reports, itemsDeleted: removed.items });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '删除失败');
   }
 });

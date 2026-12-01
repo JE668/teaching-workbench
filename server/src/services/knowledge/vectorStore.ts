@@ -1,6 +1,7 @@
 import { db } from '../../config/database.js';
 import { getAiConfig, getSharedClient, withUserAiSlot } from '../ai/index.js';
 import { recordAiMetrics } from '../aiMetrics.js';
+import { errMsg } from '../../utils/error.js';
 
 /** 向量维度（OpenAI text-embedding-3-small 为 1536，text-embedding-ada-002 为 1536） */
 export const EMBEDDING_DIM = 1536;
@@ -415,7 +416,7 @@ export async function generateWeeklyDigest(params: {
       });
 
       return parsed;
-    } catch (error: any) {
+    } catch (error: unknown) {
       await recordAiMetrics({
         userId,
         provider: config.provider,
@@ -423,7 +424,7 @@ export async function generateWeeklyDigest(params: {
         endpoint: 'weekly_digest',
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
       throw error;
     }

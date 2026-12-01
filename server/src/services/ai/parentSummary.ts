@@ -3,6 +3,7 @@ import { getAiConfig, getSharedClient, withUserAiSlot } from '../ai/index.js';
 import { recordAiMetrics } from '../aiMetrics.js';
 import { recordChangeEvent } from '../content/references.js';
 import crypto from 'crypto';
+import { errMsg } from '../../utils/error.js';
 
 /** 家长视图结构 */
 export interface ParentViewData {
@@ -99,7 +100,7 @@ export async function generateParentView(
       });
 
       return parsed;
-    } catch (error: any) {
+    } catch (error: unknown) {
       await recordAiMetrics({
         userId,
         provider: config.provider,
@@ -107,7 +108,7 @@ export async function generateParentView(
         endpoint: 'parent_view',
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
       throw error;
     }

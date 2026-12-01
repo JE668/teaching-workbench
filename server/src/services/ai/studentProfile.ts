@@ -2,6 +2,7 @@ import { db } from '../../config/database.js';
 import { log } from '../../utils/logger.js';
 import { withAiSlot, AiTaskPriority, getClient, getAiConfig, recordAiMetrics, countWords, imageToBase64DataUrl } from '../ai/index.js';
 import { getOcrText } from '../ocr.js';
+import { errMsg } from '../../utils/error.js';
 
 // 学生画像结构定义
 export interface StudentProfile {
@@ -322,8 +323,8 @@ export async function buildProfileUserContent(userId: number, prompt: string, im
         type: 'image_url',
         image_url: { url: await imageToBase64DataUrl(imagePath, userId) },
       });
-    } catch (error: any) {
-      log.warn({ userId, imagePath, err: error.message }, '学生画像图片加载失败，跳过该图片');
+    } catch (error: unknown) {
+      log.warn({ userId, imagePath, err: errMsg(error) }, '学生画像图片加载失败，跳过该图片');
     }
   }
   content.push({
@@ -472,8 +473,8 @@ export function getStudentProfile(userId: number, studentId: number): (StudentPr
 export function getStudentProfileForGeneration(userId: number, studentId: number): ReturnType<typeof getStudentProfile> {
   try {
     return getStudentProfile(userId, studentId);
-  } catch (error: any) {
-    log.warn({ userId, studentId, error: error?.message }, '学生画像读取失败，本次生成不注入画像');
+  } catch (error: unknown) {
+    log.warn({ userId, studentId, error: errMsg(error) }, '学生画像读取失败，本次生成不注入画像');
     return null;
   }
 }
@@ -514,9 +515,9 @@ export async function buildAllStudentProfiles(userId: number): Promise<Array<{ s
     try {
       await buildStudentProfile(userId, s.id, s.name);
       results.push({ studentId: s.id, studentName: s.name, success: true });
-    } catch (error: any) {
-      log.error({ userId, studentId: s.id, error: error.message }, '学生画像生成失败');
-      results.push({ studentId: s.id, studentName: s.name, success: false, error: error.message });
+    } catch (error: unknown) {
+      log.error({ userId, studentId: s.id, error: errMsg(error) }, '学生画像生成失败');
+      results.push({ studentId: s.id, studentName: s.name, success: false, error: errMsg(error) });
     }
   }
   return results;

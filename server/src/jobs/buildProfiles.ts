@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url';
 import { db } from '../config/database.js';
 import { buildAllStudentProfiles } from '../services/ai/studentProfile.js';
 import { log } from '../utils/logger.js';
+import { errMsg } from '../utils/error.js';
 
 export function parseProfileJobArgs(argv: string[]): number[] | undefined {
   const ids = new Set<number>();
@@ -32,9 +33,9 @@ export async function runProfileBuildJob(userIds?: number[]): Promise<{ users: n
       students += results.length;
       succeeded += results.filter((result) => result.success).length;
       failed += results.filter((result) => !result.success).length;
-    } catch (error: any) {
+    } catch (error: unknown) {
       failed += 1;
-      log.error({ userId, error: error?.message }, '离线画像任务处理用户失败');
+      log.error({ userId, error: errMsg(error) }, '离线画像任务处理用户失败');
     }
   }
   return { users: ids.length, students, succeeded, failed };
@@ -46,8 +47,8 @@ if (isMain) {
     const summary = await runProfileBuildJob(parseProfileJobArgs(process.argv.slice(2)));
     console.log(JSON.stringify(summary));
     if (summary.failed > 0) process.exitCode = 1;
-  } catch (error: any) {
-    console.error(error?.message || '离线画像任务失败');
+  } catch (error: unknown) {
+    console.error(errMsg(error) || '离线画像任务失败');
     process.exitCode = 1;
   } finally {
     db.close();

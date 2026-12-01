@@ -46,7 +46,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
       }));
     }
     res.json({ drafts: result });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取草稿列表失败');
   }
 });
@@ -88,7 +88,7 @@ router.get('/:entityType/:entityId/current', (req: AuthenticatedRequest, res) =>
         updated_at: draft.updated_at,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取草稿失败');
   }
 });
@@ -124,7 +124,7 @@ router.get('/:entityType/:entityId/versions', (req: AuthenticatedRequest, res) =
         updated_at: v.updated_at,
       })),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取版本历史失败');
   }
 });
@@ -148,7 +148,7 @@ router.get('/:entityType/:entityId/graph', (req: AuthenticatedRequest, res) => {
 
     const graph = getDraftGraph(userId, entityType, entityId);
     res.json({ graph });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取版本图失败');
   }
 });
@@ -188,7 +188,7 @@ router.post('/:entityType/:entityId', (req: AuthenticatedRequest, res) => {
         updated_at: draft.updated_at,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '保存草稿失败');
   }
 });
@@ -239,7 +239,7 @@ router.post('/:entityType/:entityId/branch', (req: AuthenticatedRequest, res) =>
         updated_at: draft.updated_at,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '创建分支失败');
   }
 });
@@ -276,7 +276,7 @@ router.post('/:entityType/:entityId/merge', (req: AuthenticatedRequest, res) => 
         conflicts: result.conflicts,
       });
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '合并失败');
   }
 });
@@ -323,7 +323,7 @@ router.post('/:entityType/:entityId/resolve-merge', (req: AuthenticatedRequest, 
         updated_at: draft.updated_at,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '解决冲突合并失败');
   }
 });
@@ -367,7 +367,7 @@ router.post('/:entityType/:entityId/rollback', (req: AuthenticatedRequest, res) 
         updated_at: draft.updated_at,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '回滚失败');
   }
 });
@@ -398,7 +398,7 @@ router.delete('/:entityType/:entityId/:draftId', (req: AuthenticatedRequest, res
       return res.status(404).json({ error: '草稿不存在' });
     }
     res.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '删除草稿失败');
   }
 });
@@ -422,7 +422,7 @@ router.delete('/:entityType/:entityId', (req: AuthenticatedRequest, res) => {
 
     const count = deleteEntityDrafts(userId, entityType, entityId);
     res.json({ success: true, deletedCount: count });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '清空草稿失败');
   }
 });

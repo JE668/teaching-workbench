@@ -15,6 +15,7 @@ import { commitImages } from '../services/imageLifecycle.js';
 import { validateBody } from '../utils/validation.js';
 import { followUpCreateSchema, followUpUpdateSchema } from '../utils/schemas.js';
 import { recordChangeEvent } from '../services/content/references.js';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 写操作路由：创建（1对1 + 小组课）/ 更新 / 删除。
@@ -196,8 +197,8 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
       createdStudent,
       backfilled,
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '保存回访失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '保存回访失败', message: errMsg(error) });
   }
 });
 
@@ -291,8 +292,8 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
 
     const row = db.prepare('SELECT * FROM followups WHERE id = ?').get(followupId);
     res.json({ followup: mapFollowUp(row) });
-  } catch (error: any) {
-    res.status(500).json({ error: '更新回访失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '更新回访失败', message: errMsg(error) });
   }
 });
 
@@ -363,8 +364,8 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res: Response) =>
     }
 
     res.json({ updated, studentIds: targets.map((t) => t.id) });
-  } catch (error: any) {
-    res.status(500).json({ error: '套用到同班失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '套用到同班失败', message: errMsg(error) });
   }
 });
 
@@ -402,8 +403,8 @@ router.get('/:id/classmates', (req: AuthenticatedRequest, res: Response) => {
       createdAt: String(r.created_at || ''),
     }));
     res.json({ classmates });
-  } catch (error: any) {
-    res.status(500).json({ error: '查询同班同学失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '查询同班同学失败', message: errMsg(error) });
   }
 });
 
@@ -422,8 +423,8 @@ router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
     recordChangeEvent('followup', followupId, ['deleted'], 2, req.userId!);
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除回访失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除回访失败', message: errMsg(error) });
   }
 });
 

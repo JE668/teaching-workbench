@@ -14,6 +14,7 @@ import {
   readRaw,
 } from '../config/settings.js';
 import { assertSafeOutboundUrl } from '../utils/outboundUrl.js';
+import { errMsg, errName } from '../utils/error.js';
 
 const router = Router();
 
@@ -305,11 +306,11 @@ async function fetchAvailableModels(userId: number): Promise<{
           };
         }
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       return {
         models: builtinFor(config.provider),
         source: 'builtin',
-        error: err?.name === 'AbortError' ? '查询模型列表超时' : err?.message || '无法连接模型服务',
+        error: errName(err) === 'AbortError' ? '查询模型列表超时' : errMsg(err) || '无法连接模型服务',
         current: config.model,
       };
     } finally {
@@ -325,12 +326,12 @@ router.get('/models', async (req: AuthenticatedRequest, res) => {
   try {
     const result = await fetchAvailableModels(req.userId!);
     res.json(result);
-  } catch (error: any) {
+  } catch (error: unknown) {
     // 任何意外都不该让设置页打不开
     res.json({
       models: builtinFor(getSetting('ai.provider', req.userId!) || 'sensenova'),
       source: 'builtin',
-      error: error?.message || '获取模型列表失败',
+      error: errMsg(error) || '获取模型列表失败',
     });
   }
 });
@@ -372,8 +373,8 @@ router.get('/', (req: AuthenticatedRequest, res) => {
         defaults: getFallbackDefaults(),
       },
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '读取设置失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '读取设置失败', message: errMsg(error) });
   }
 });
 
@@ -415,8 +416,8 @@ router.put('/', async (req: AuthenticatedRequest, res) => {
       if ((key === 'ai.baseUrl' || key === 'ai.geminiProxy.baseUrl') && value) {
         try {
           await assertSafeOutboundUrl(value);
-        } catch (err: any) {
-          if (err?.name === 'UnsafeUrlError') return res.status(400).json({ error: err.message });
+        } catch (err: unknown) {
+          if (errName(err) === 'UnsafeUrlError') return res.status(400).json({ error: errMsg(err) });
           throw err;
         }
       }
@@ -467,8 +468,8 @@ router.put('/', async (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ success: true, updated: Object.keys(patch) });
-  } catch (error: any) {
-    res.status(500).json({ error: '保存设置失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '保存设置失败', message: errMsg(error) });
   }
 });
 

@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
+import { errMsg } from '../utils/error.js';
 
 /** draft_history 表精简投影 */
 interface DraftHistoryRow {
@@ -110,8 +111,8 @@ router.get('/history', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ history });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取草稿历史失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取草稿历史失败', message: errMsg(error) });
   }
 });
 
@@ -142,8 +143,8 @@ router.post('/history/:id/restore', (req: AuthenticatedRequest, res) => {
     recordDraftHistory(userId, payload, 'manual', clientId);
 
     res.json({ success: true, payload });
-  } catch (error: any) {
-    res.status(500).json({ error: '回滚失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '回滚失败', message: errMsg(error) });
   }
 });
 
@@ -158,8 +159,8 @@ router.delete('/history/:id', (req: AuthenticatedRequest, res) => {
     ).run(historyId, userId);
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除历史失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除历史失败', message: errMsg(error) });
   }
 });
 
@@ -173,8 +174,8 @@ router.delete('/history', (req: AuthenticatedRequest, res) => {
     ).run(userId);
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '清空历史失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '清空历史失败', message: errMsg(error) });
   }
 });
 

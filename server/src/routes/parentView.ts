@@ -77,7 +77,7 @@ router.post('/followup/:id', authMiddleware, validateParentOpenId, async (req: A
     const result = await generateAndStoreParentView(userId, 'followup', followupId, expiresDays);
     const data = await buildParentViewResponse(result, req.body?.parentOpenId);
     res.json({ success: true, data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, 'Failed to generate parent view');
   }
 });
@@ -96,7 +96,7 @@ router.post('/report/:id', authMiddleware, validateParentOpenId, async (req: Aut
     const result = await generateAndStoreParentView(userId, 'report', reportId, expiresDays);
     const data = await buildParentViewResponse(result, req.body?.parentOpenId);
     res.json({ success: true, data });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, 'Failed to generate parent view');
   }
 });
@@ -124,7 +124,7 @@ router.get('/:token', async (req: Request, res: Response) => {
         parentFeedback: result.parentFeedback,
       },
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, 'Failed to get parent view');
   }
 });
@@ -138,7 +138,7 @@ router.post('/:token/read', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Parent view not found or expired' });
     }
     res.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, 'Failed to mark as read');
   }
 });
@@ -162,7 +162,7 @@ router.post('/:token/feedback', async (req: Request, res: Response) => {
       return res.status(404).json({ error: 'Parent view not found or expired' });
     }
     res.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, 'Failed to submit feedback');
   }
 });

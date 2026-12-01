@@ -22,6 +22,7 @@ import { readPreferences } from '../services/preferences.js';
 import { log } from '../utils/logger.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { recordChangeEvent } from '../services/content/references.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -227,8 +228,8 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
       observations: mapObservations(rows),
       pagination: { page: p, pageSize: ps, total, totalPages },
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取听评课列表失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取听评课列表失败', message: errMsg(error) });
   }
 });
 
@@ -267,8 +268,8 @@ router.post('/', validateBody(observationCreateSchema), (req: AuthenticatedReque
 
     const row = fetchWithTeacher(userId, result.lastInsertRowid as number);
     res.json({ observation: mapObservation(row, row?.teacher_name ?? null) });
-  } catch (error: any) {
-    res.status(500).json({ error: '创建听评课记录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '创建听评课记录失败', message: errMsg(error) });
   }
 });
 
@@ -337,8 +338,8 @@ router.get('/teacher-stats', (req: AuthenticatedRequest, res: Response) => {
       },
     }));
     res.json({ teachers });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取老师统计失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取老师统计失败', message: errMsg(error) });
   }
 });
 
@@ -364,8 +365,8 @@ router.get('/reply-metrics', (req: AuthenticatedRequest, res: Response) => {
       replied: Number(row?.replied || 0),
       total: Number(row?.total || 0),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取回复闭环统计失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取回复闭环统计失败', message: errMsg(error) });
   }
 });
 
@@ -431,8 +432,8 @@ router.get('/coverage', (req: AuthenticatedRequest, res: Response) => {
       observed,
       unobserved,
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取听课覆盖率失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取听课覆盖率失败', message: errMsg(error) });
   }
 });
 
@@ -444,8 +445,8 @@ router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
     const row = fetchWithTeacher(userId, id);
     if (!row) return res.status(404).json({ error: '听评课记录不存在' });
     res.json({ observation: mapObservation(row, row.teacher_name ?? null) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取听评课记录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取听评课记录失败', message: errMsg(error) });
   }
 });
 
@@ -493,8 +494,8 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
 
     const row = fetchWithTeacher(userId, id);
     res.json({ observation: mapObservation(row, row?.teacher_name ?? null) });
-  } catch (error: any) {
-    res.status(500).json({ error: '更新听评课记录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '更新听评课记录失败', message: errMsg(error) });
   }
 });
 
@@ -510,8 +511,8 @@ router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
     if (result.changes === 0) return res.status(404).json({ error: '听评课记录不存在' });
     recordChangeEvent('observation', id, ['deleted'], 2, req.userId!);
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除听评课记录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除听评课记录失败', message: errMsg(error) });
   }
 });
 
@@ -549,7 +550,7 @@ router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
     ).run(report, suggested, id, userId);
 
     res.json({ report, suggestedGrade: suggested, overallGrade: gradeToStore });
-  } catch (error: any) {
+  } catch (error: unknown) {
     const { httpStatus, message } = describeAiError(error);
     log.error({ httpStatus, error: message }, '评课生成失败');
     res.status(httpStatus).json({ error: message });
@@ -616,7 +617,7 @@ router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest,
     ).run(report, suggested, id, userId);
 
     send('done', { report, suggestedGrade: suggested, overallGrade: gradeToStore });
-  } catch (error: any) {
+  } catch (error: unknown) {
     const { message } = describeAiError(error);
     log.error({ error: message }, '评课流式生成失败');
     send('error', { error: message });
@@ -645,8 +646,8 @@ router.patch('/:id/report', (req: AuthenticatedRequest, res: Response) => {
 
     db.prepare('UPDATE observations SET report = ? WHERE id = ? AND user_id = ?').run(report.trim(), id, userId);
     res.json({ report: report.trim() });
-  } catch (error: any) {
-    res.status(500).json({ error: '保存评课报告失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '保存评课报告失败', message: errMsg(error) });
   }
 });
 
@@ -686,9 +687,9 @@ router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${fname}`);
     res.send(buf);
-  } catch (error: any) {
-    log.error({ error: error.message }, '导出听评课 Word 失败');
-    res.status(500).json({ error: '导出 Word 失败', message: error.message });
+  } catch (error: unknown) {
+    log.error({ error: errMsg(error) }, '导出听评课 Word 失败');
+    res.status(500).json({ error: '导出 Word 失败', message: errMsg(error) });
   }
 });
 

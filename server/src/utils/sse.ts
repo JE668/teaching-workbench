@@ -1,6 +1,7 @@
 import type { Response, Request } from 'express';
 import { log } from './logger.js';
 import { db } from '../config/database.js';
+import { errMsg } from '../utils/error.js';
 
 export const STREAM_RETENTION_MS = 15 * 60 * 1000;
 
@@ -154,8 +155,8 @@ export function persistChunk(streamId: string, seq: number, delta: string, phase
       INSERT OR IGNORE INTO ai_stream_chunks (stream_id, seq, delta, phase)
       VALUES (?, ?, ?, ?)
     `).run(streamId, seq, delta, phase);
-  } catch (error: any) {
-    log.error({ streamId, seq, error: error.message }, 'SSE 续传：持久化 chunk 失败');
+  } catch (error: unknown) {
+    log.error({ streamId, seq, error: errMsg(error) }, 'SSE 续传：持久化 chunk 失败');
   }
 }
 
@@ -171,7 +172,7 @@ export function cleanupStream(streamId: string): void {
 export function cleanupChunks(streamId: string): void {
   try {
     db.prepare('DELETE FROM ai_stream_chunks WHERE stream_id = ?').run(streamId);
-  } catch (error: any) {
-    log.error({ streamId, error: error.message }, 'SSE 续传：清理 chunk 失败');
+  } catch (error: unknown) {
+    log.error({ streamId, error: errMsg(error) }, 'SSE 续传：清理 chunk 失败');
   }
 }

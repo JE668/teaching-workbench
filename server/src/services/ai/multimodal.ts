@@ -12,6 +12,7 @@ import {
   MULTIMODAL_RESPONSE_FORMAT,
 } from './prompt.js';
 import { FollowUpGenerateParams } from './prompt.js';
+import { errMsg } from '../../utils/error.js';
 
 export interface MultimodalObservation {
   type: 'question_type' | 'mistake' | 'teacher_mark' | 'handwriting' | 'key_info' | 'other';
@@ -72,7 +73,7 @@ export async function extractMultimodalObservations(
       wordCount: 0,
     });
     return parsed;
-  } catch (error: any) {
+  } catch (error: unknown) {
     await recordAiMetrics({
       userId,
       provider: config.provider,
@@ -80,7 +81,7 @@ export async function extractMultimodalObservations(
       endpoint,
       latencyMs: Date.now() - start,
       status: 'error',
-      errorMessage: error.message,
+      errorMessage: errMsg(error),
     });
     throw error;
   } finally {

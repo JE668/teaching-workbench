@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { db } from '../../config/database.js';
 import { getAiConfig, recordAiMetrics, runChatOnce } from './index.js';
+import { errMsg } from '../../utils/error.js';
 
 const text = (max = 2000) => z.string().trim().min(1).max(max);
 const list = (max = 12) => z.array(text(1200)).min(1).max(max);
@@ -384,8 +385,8 @@ export async function generateLessonPlan(userId: number, rawInput: LessonPlanner
         ...(parsed ? {} : { fallbackReason: 'invalid_or_noncompliant_model_output' }),
       },
     };
-  } catch (error: any) {
-    await recordAiMetrics({ userId, provider: config.provider, model: config.model, endpoint: 'lesson_planner_generate', latencyMs: Date.now() - startedAt, status: 'error', errorMessage: error.message });
+  } catch (error: unknown) {
+    await recordAiMetrics({ userId, provider: config.provider, model: config.model, endpoint: 'lesson_planner_generate', latencyMs: Date.now() - startedAt, status: 'error', errorMessage: errMsg(error) });
     throw error;
   }
 }

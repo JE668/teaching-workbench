@@ -78,7 +78,7 @@ router.post('/groups', (req: AuthenticatedRequest, res: Response) => {
       joinCode,
       notice: '邀请码仅显示这一次，且只能由一位新成员使用；请通过安全渠道发送。',
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] Create group error', '创建教研组失败');
   }
 });
@@ -118,7 +118,7 @@ router.post('/groups/join', (req: AuthenticatedRequest, res: Response) => {
       group: getGroupSummary(outcome.groupId, userId),
       alreadyMember: outcome.alreadyMember,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] Join group error', '加入教研组失败');
   }
 });
@@ -149,7 +149,7 @@ router.get('/groups/:groupId/members', (req: AuthenticatedRequest, res: Response
        ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, u.username, m.user_id`
     ).all(groupId);
     return res.json({ groupId, members });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] List group members error', '获取教研组成员失败');
   }
 });
@@ -173,7 +173,7 @@ router.post('/groups/:groupId/join-code/rotate', (req: AuthenticatedRequest, res
       joinCode,
       notice: '新邀请码仅显示这一次，且只能由一位新成员使用；旧邀请码已失效。',
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] Rotate join code error', '轮换教研组邀请码失败');
   }
 });
@@ -192,7 +192,7 @@ router.delete('/groups/:groupId/join-code', (req: AuthenticatedRequest, res: Res
       ).run(groupId);
     })();
     return res.json({ group: getGroupSummary(groupId, userId), revoked: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] Revoke join code error', '撤销教研组邀请码失败');
   }
 });
@@ -216,7 +216,7 @@ router.delete('/groups/:groupId/members/:memberId', (req: AuthenticatedRequest, 
       if (removed.changes !== 1) throw new KnowledgeError('成员移除失败', 409);
     })();
     return res.json({ group: getGroupSummary(groupId, userId), removedMemberId: memberId });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] Remove group member error', '移除教研组成员失败');
   }
 });
@@ -245,7 +245,7 @@ router.get('/search', async (req: AuthenticatedRequest, res: Response) => {
     });
 
     res.json({ results });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Search error', '搜索知识库失败');
   }
 });
@@ -273,7 +273,7 @@ router.get('/weekly-digest', async (req: AuthenticatedRequest, res: Response) =>
     });
 
     res.json({ digest });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Weekly digest error', '生成每周摘要失败');
   }
 });
@@ -301,7 +301,7 @@ router.get('/high-quality-examples', async (req: AuthenticatedRequest, res: Resp
     });
 
     res.json({ examples });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] High quality examples error', '获取高质量示例失败');
   }
 });
@@ -330,7 +330,7 @@ router.post('/similar-students', async (req: AuthenticatedRequest, res: Response
     });
 
     res.json({ similar });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Similar students error', '查找相似学生失败');
   }
 });
@@ -356,7 +356,7 @@ router.post('/index/incremental', async (req: AuthenticatedRequest, res: Respons
     await recordChangeEvent('knowledge_index', 0, ['incremental_index', JSON.stringify({ subjectGroup, since, types })], 1, req.userId!);
 
     res.json({ status });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Incremental index error', '更新知识库索引失败');
   }
 });
@@ -376,7 +376,7 @@ router.post('/index/rebuild', async (req: AuthenticatedRequest, res: Response) =
     await recordChangeEvent('knowledge_index', 0, ['rebuild_index', JSON.stringify({ subjectGroup })], 1, req.userId!);
 
     res.json({ status });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Rebuild index error', '重建知识库索引失败');
   }
 });
@@ -413,7 +413,7 @@ router.post('/index/single', async (req: AuthenticatedRequest, res: Response) =>
     await recordChangeEvent('knowledge_chunk', 0, [`indexed:${type}:${id}`], 1, req.userId!);
 
     res.json({ indexed: count });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Single index error', '索引知识内容失败');
   }
 });
@@ -437,7 +437,7 @@ router.delete('/index/source', async (req: AuthenticatedRequest, res: Response) 
     await recordChangeEvent('knowledge_chunk', 0, [`deleted:${type}:${id}`], 1, req.userId!);
 
     res.json({ deleted });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Delete source index error', '删除知识来源索引失败');
   }
 });
@@ -458,7 +458,7 @@ router.get('/stats', async (req: AuthenticatedRequest, res: Response) => {
 
     const groupId = parseOptionalGroupId(req.query.groupId);
     res.json(getKnowledgeStats({ userId, subjectGroup: String(subjectGroup), groupId }));
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondKnowledgeError(res, error, '[Knowledge] Stats error', '获取知识库统计失败');
   }
 });

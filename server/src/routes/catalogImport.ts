@@ -19,6 +19,7 @@ import ExcelJS from 'exceljs';
 import { db } from '../config/database.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { parseCatalogWorkbook, type Band } from '../utils/catalogParse.js';
+import { errMsg } from '../utils/error.js';
 
 /** catalog_imports 行 + 导入者用户名（LEFT JOIN 投影） */
 interface CatalogImportRow {
@@ -252,8 +253,8 @@ router.post('/import', (req: AuthenticatedRequest, res) => {
         failedSheets: parsed.failedSheets,
         sheets: preview,
       });
-    } catch (error: any) {
-      res.status(500).json({ error: '导入失败', message: error.message });
+    } catch (error: unknown) {
+      res.status(500).json({ error: '导入失败', message: errMsg(error) });
     }
   });
 });
@@ -279,8 +280,8 @@ router.get('/imports', (req: AuthenticatedRequest, res) => {
         failed_sheets: safeParse(r.failed_sheets),
       })),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '查询导入历史失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '查询导入历史失败', message: errMsg(error) });
   }
 });
 
@@ -348,8 +349,8 @@ router.delete('/imports/batch', (req: AuthenticatedRequest, res) => {
     })();
 
     res.json({ deleted, removed: removedIds, skipped });
-  } catch (error: any) {
-    res.status(500).json({ error: '批量删除失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '批量删除失败', message: errMsg(error) });
   }
 });
 
@@ -376,8 +377,8 @@ router.delete('/imports/:id', (req: AuthenticatedRequest, res) => {
       return n;
     })();
     res.json({ deleted: removed });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除失败', message: errMsg(error) });
   }
 });
 

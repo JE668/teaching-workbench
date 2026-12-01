@@ -11,6 +11,7 @@ import { createWorker } from 'tesseract.js';
 import { db } from '../config/database.js';
 import { log } from '../utils/logger.js';
 import { env } from '../config/env.js';
+import { errMsg } from '../utils/error.js';
 
 // 全局 worker 单例（懒加载）
 let workerPromise: Promise<any> | null = null;
@@ -51,8 +52,8 @@ export async function ocrImage(imagePath: string): Promise<string> {
     const worker = await getWorker();
     const { data } = await worker.recognize(imagePath);
     return (data.text || '').trim();
-  } catch (error: any) {
-    log.warn({ image: imagePath, err: error.message }, 'OCR 识别失败');
+  } catch (error: unknown) {
+    log.warn({ image: imagePath, err: errMsg(error) }, 'OCR 识别失败');
     return '';
   }
 }

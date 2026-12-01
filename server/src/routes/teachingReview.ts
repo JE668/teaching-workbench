@@ -556,7 +556,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
         '小组掌握度和月报 delta 只覆盖有对应记录的学生，卡片标注样本数；无记录不当作 0。',
       ],
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取复盘总览失败');
   }
 });
@@ -628,7 +628,7 @@ router.get('/students', (req: AuthenticatedRequest, res) => {
       coldCount: coverage.totalStudents - coveredStudents,
       returnedCount: rows.length,
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取学生覆盖度失败');
   }
 });
@@ -689,7 +689,7 @@ router.get('/trend', (req: AuthenticatedRequest, res) => {
     });
 
     res.json({ months, points });
-  } catch (error: any) {
+  } catch (error: unknown) {
     respondInternalError(res, error, '获取产出趋势失败');
   }
 });

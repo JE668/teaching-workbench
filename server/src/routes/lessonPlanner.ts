@@ -64,7 +64,7 @@ router.post('/generate', async (req: AuthenticatedRequest, res) => {
   try {
     const plan = await generateAndSaveLessonPlan(req.userId!, parsed.data);
     return res.status(201).json({ plan });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof LessonPlannerInputError) return res.status(error.statusCode).json({ error: error.message });
     const described = describeAiError(error, req.userId!);
     if (described.httpStatus === 500) return respondInternalError(res, error, '生成教案失败');
@@ -81,7 +81,7 @@ router.post('/:id/clone', (req: AuthenticatedRequest, res) => {
     const plan = cloneLessonPlan(req.userId!, id, parsed.data);
     if (!plan) return res.status(404).json({ error: '教案不存在或无权克隆' });
     return res.status(201).json({ plan });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondInternalError(res, error, '克隆教案失败');
   }
 });
@@ -91,7 +91,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
   if (!parsed.success) return validationError(res, parsed);
   try {
     return res.json(listLessonPlans(req.userId!, parsed.data));
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondInternalError(res, error, '获取教案列表失败');
   }
 });
@@ -103,7 +103,7 @@ router.get('/:id', (req: AuthenticatedRequest, res) => {
     const plan = getLessonPlanById(req.userId!, id);
     if (!plan) return res.status(404).json({ error: '教案不存在' });
     return res.json({ plan });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondInternalError(res, error, '获取教案详情失败');
   }
 });
@@ -121,7 +121,7 @@ router.put('/:id', (req: AuthenticatedRequest, res) => {
     const plan = updateLessonPlan(req.userId!, id, { ...parsed.data, plan: document.data });
     if (!plan) return res.status(404).json({ error: '教案不存在' });
     return res.json({ plan });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof LessonPlannerInputError) return res.status(error.statusCode).json({ error: error.message });
     return respondInternalError(res, error, '保存教案失败');
   }
@@ -133,7 +133,7 @@ router.delete('/:id', (req: AuthenticatedRequest, res) => {
   try {
     if (!deleteLessonPlan(req.userId!, id)) return res.status(404).json({ error: '教案不存在' });
     return res.json({ success: true });
-  } catch (error: any) {
+  } catch (error: unknown) {
     return respondInternalError(res, error, '删除教案失败');
   }
 });

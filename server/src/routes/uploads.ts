@@ -14,6 +14,7 @@ import {
 } from '../services/imageLifecycle.js';
 import { saveOcrResults, ocrImage } from '../services/ocr.js';
 import { resolveOwnedUploadRelPath } from '../services/ai/utils.js';
+import { errMsg } from '../utils/error.js';
 
 const router = Router();
 
@@ -179,8 +180,8 @@ router.post('/upload', uploadLimiter, (req: AuthenticatedRequest, res) => {
           results.push({ path: rel, text });
         }
         await saveOcrResults(userId, results);
-      } catch (e: any) {
-        log.warn({ err: e.message }, '后台 OCR 失败');
+      } catch (e: unknown) {
+        log.warn({ err: errMsg(e) }, '后台 OCR 失败');
       }
     });
 
@@ -205,8 +206,8 @@ router.delete('/upload', (req: AuthenticatedRequest, res) => {
       return res.status(400).json({ error: '只能删除自己未保存的暂存图片' });
     }
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除图片失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除图片失败', message: errMsg(error) });
   }
 });
 

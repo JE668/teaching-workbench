@@ -11,6 +11,7 @@
 
 import { db } from '../config/database.js';
 import { log } from '../utils/logger.js';
+import { errMsg } from '../utils/error.js';
 
 export interface AiMetricsRecord {
   userId: number;
@@ -57,8 +58,8 @@ export async function recordAiMetrics(record: AiMetricsRecord): Promise<void> {
       record.wordRangeMin ?? null,
       record.wordRangeMax ?? null
     );
-  } catch (error: any) {
-    log.warn({ err: error.message }, 'AI 指标记录失败');
+  } catch (error: unknown) {
+    log.warn({ err: errMsg(error) }, 'AI 指标记录失败');
   }
 }
 
@@ -84,8 +85,8 @@ export function getAiMetricsSummary(userId: number, days = 30): any {
        GROUP BY provider, model, endpoint
        ORDER BY last_call DESC`
     ).all(userId, days);
-  } catch (error: any) {
-    log.warn({ err: error.message }, '获取 AI 指标统计失败');
+  } catch (error: unknown) {
+    log.warn({ err: errMsg(error) }, '获取 AI 指标统计失败');
     return [];
   }
 }
@@ -102,8 +103,8 @@ export function getRecentAiErrors(userId: number, limit = 20): any {
        ORDER BY created_at DESC
        LIMIT ?`
     ).all(userId, limit);
-  } catch (error: any) {
-    log.warn({ err: error.message }, '获取 AI 错误记录失败');
+  } catch (error: unknown) {
+    log.warn({ err: errMsg(error) }, '获取 AI 错误记录失败');
     return [];
   }
 }
@@ -128,8 +129,8 @@ export function cleanupAiMetrics(retainDays = 90, userId?: number): number {
          ${userId === undefined ? '' : 'AND user_id = ?'}`
     ).run(...(userId === undefined ? [days] : [days, userId]));
     return info.changes;
-  } catch (error: any) {
-    log.warn({ err: error.message }, '清理 AI 指标失败');
+  } catch (error: unknown) {
+    log.warn({ err: errMsg(error) }, '清理 AI 指标失败');
     return 0;
   }
 }

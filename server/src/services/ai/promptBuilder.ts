@@ -42,8 +42,8 @@ export async function buildUserContent(
         type: 'image_url',
         image_url: { url: await imageToBase64DataUrl(imagePath, userId) },
       });
-    } catch (error: any) {
-      log.warn({ image: imagePath, err: error.message }, '图片加载失败');
+    } catch (error: unknown) {
+      log.warn({ image: imagePath, err: errMsg(error) }, '图片加载失败');
     }
   }
 
@@ -99,6 +99,7 @@ export async function buildRequest(
 
 /** 通用聊天请求体构建 */
 import { getAiConfig } from '../../config/settings.js';
+import { errMsg } from '../../utils/error.js';
 
 export function buildChatRequest(
   userId: number,

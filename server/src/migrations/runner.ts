@@ -12,6 +12,7 @@
 import { db } from '../config/database.js';
 import { log } from '../utils/logger.js';
 import type { Database } from 'better-sqlite3';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 迁移接口
@@ -128,9 +129,9 @@ export async function migrateUp(options: { dryRun?: boolean } = {}): Promise<{ a
 
       applied.push(`${migration.version} - ${migration.description}`);
       log.info({ version: migration.version }, '迁移应用成功');
-    } catch (error: any) {
-      log.error({ version: migration.version, error: error.message }, '迁移失败');
-      throw new Error(`迁移 ${migration.version} 失败: ${error.message}`);
+    } catch (error: unknown) {
+      log.error({ version: migration.version, error: errMsg(error) }, '迁移失败');
+      throw new Error(`迁移 ${migration.version} 失败: ${errMsg(error)}`);
     }
   }
 
@@ -183,9 +184,9 @@ export async function migrateDown(targetSeq: number): Promise<string[]> {
 
       rolledBack.push(`${migration.version} - ${migration.description}`);
       log.info({ version: migration.version }, '迁移回滚成功');
-    } catch (error: any) {
-      log.error({ version: migration.version, error: error.message }, '回滚失败');
-      throw new Error(`回滚 ${migration.version} 失败: ${error.message}`);
+    } catch (error: unknown) {
+      log.error({ version: migration.version, error: errMsg(error) }, '回滚失败');
+      throw new Error(`回滚 ${migration.version} 失败: ${errMsg(error)}`);
     }
   }
 

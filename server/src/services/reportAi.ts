@@ -6,6 +6,7 @@ import { COMMON_RULES } from '../shared/promptTemplates.js';
 import { recordAiMetrics } from './aiMetrics.js';
 import type { StudentProfilePromptData } from './ai/studentProfileContext.js';
 import { formatStudentProfileForPrompt } from './ai/studentProfileContext.js';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 月度总结与课程规划的 AI 编写。
@@ -438,7 +439,7 @@ export async function* streamReportAi(userId: number, p: ReportAiParams, externa
       status: 'success',
       wordCount: countWords(fullContent),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!recorded) {
       await recordAiMetrics({
         userId,
@@ -447,7 +448,7 @@ export async function* streamReportAi(userId: number, p: ReportAiParams, externa
         endpoint,
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
     }
     throw error;
@@ -476,7 +477,7 @@ export async function generateReportAiOnce(
       wordCount: countWords(content),
     });
     return content;
-  } catch (error: any) {
+  } catch (error: unknown) {
     await recordAiMetrics({
       userId,
       provider: config.provider,
@@ -484,7 +485,7 @@ export async function generateReportAiOnce(
       endpoint,
       latencyMs: Date.now() - start,
       status: 'error',
-      errorMessage: error.message,
+      errorMessage: errMsg(error),
     });
     throw error;
   }

@@ -8,6 +8,7 @@ import { toMarkdown, toCsv, contentDisposition } from '../services/export.js';
 import { validateBody } from '../utils/validation.js';
 import { studentCreateSchema, studentUpdateSchema } from '../utils/schemas.js';
 import { parseSections } from '../utils/sections.js';
+import { errMsg } from '../utils/error.js';
 
 interface StudentRow {
   id: number;
@@ -63,8 +64,8 @@ router.get('/', (req: AuthenticatedRequest, res) => {
     const userId = req.userId!
     const rows = db.prepare('SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC').all(userId) as StudentRow[];
     res.json({ students: mapStudents(rows) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取学生列表失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取学生列表失败', message: errMsg(error) });
   }
 });
 
@@ -83,8 +84,8 @@ router.get('/search', (req: AuthenticatedRequest, res) => {
     ).all(userId, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`) as StudentRow[];
 
     res.json({ students: mapStudents(rows) });
-  } catch (error: any) {
-    res.status(500).json({ error: '搜索学生失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '搜索学生失败', message: errMsg(error) });
   }
 });
 
@@ -185,8 +186,8 @@ router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ students, days });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取待回访学生失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取待回访学生失败', message: errMsg(error) });
   }
 });
 
@@ -203,8 +204,8 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
       'SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC LIMIT 6'
     ).all(userId) as StudentRow[];
     res.json({ total: row.total, subjects: row.subjects, recent: mapStudents(recent) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取学生摘要失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取学生摘要失败', message: errMsg(error) });
   }
 });
 
@@ -234,8 +235,8 @@ router.get('/:id/profile', (req: AuthenticatedRequest, res) => {
     };
 
     res.json({ student: mapStudent(studentRow), followups, stats });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取学生档案失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取学生档案失败', message: errMsg(error) });
   }
 });
 
@@ -283,8 +284,8 @@ router.get('/:id/export', (req: AuthenticatedRequest, res) => {
     res.setHeader('Content-Type', contentType);
     res.setHeader('Content-Disposition', contentDisposition(student, format));
     res.send(body);
-  } catch (error: any) {
-    res.status(500).json({ error: '导出失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '导出失败', message: errMsg(error) });
   }
 });
 
@@ -298,8 +299,8 @@ router.get('/:id', (req: AuthenticatedRequest, res) => {
       return res.status(404).json({ error: '学生不存在' });
     }
     res.json({ student: mapStudent(row) });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取学生信息失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取学生信息失败', message: errMsg(error) });
   }
 });
 
@@ -329,8 +330,8 @@ router.post('/', validateBody(studentCreateSchema), (req: AuthenticatedRequest, 
       linkedFollowUps: linked,
       skippedAmbiguous: skippedNames,
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '创建学生失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '创建学生失败', message: errMsg(error) });
   }
 });
 
@@ -370,8 +371,8 @@ router.put('/:id', validateBody(studentUpdateSchema), (req: AuthenticatedRequest
     }
 
     res.json({ student: mapStudent(row), linkedFollowUps });
-  } catch (error: any) {
-    res.status(500).json({ error: '更新学生失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '更新学生失败', message: errMsg(error) });
   }
 });
 
@@ -387,8 +388,8 @@ router.delete('/:id', (req: AuthenticatedRequest, res) => {
     }
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '删除学生失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除学生失败', message: errMsg(error) });
   }
 });
 

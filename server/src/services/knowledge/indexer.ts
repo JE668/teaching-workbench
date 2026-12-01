@@ -1,6 +1,7 @@
 import { db } from '../../config/database.js';
 import { generateEmbedding, serializeEmbedding } from './vectorStore.js';
 import { recordChangeEvent } from '../../services/content/references.js';
+import { errMsg } from '../../utils/error.js';
 
 /** 索引任务状态 */
 export interface IndexJobStatus {
@@ -70,8 +71,8 @@ async function indexSourceItem(params: {
           chunk_length: textChunk.length,
         }),
       });
-    } catch (error: any) {
-      console.error(`[Indexer] Failed to index chunk for ${sourceType}#${sourceId}:`, error.message);
+    } catch (error: unknown) {
+      console.error(`[Indexer] Failed to index chunk for ${sourceType}#${sourceId}:`, errMsg(error));
     }
   }
 
@@ -238,9 +239,9 @@ export async function incrementalIndex(params: {
         const count = await indexFollowup(userId, f.id);
         if (count > 0) status.processed++;
         else status.skipped++;
-      } catch (error: any) {
+      } catch (error: unknown) {
         status.failed++;
-        status.errors.push(`followup ${f.id}: ${error.message}`);
+        status.errors.push(`followup ${f.id}: ${errMsg(error)}`);
       }
     }
   }
@@ -259,9 +260,9 @@ export async function incrementalIndex(params: {
         const count = await indexObservation(userId, o.id);
         if (count > 0) status.processed++;
         else status.skipped++;
-      } catch (error: any) {
+      } catch (error: unknown) {
         status.failed++;
-        status.errors.push(`observation ${o.id}: ${error.message}`);
+        status.errors.push(`observation ${o.id}: ${errMsg(error)}`);
       }
     }
   }
@@ -281,9 +282,9 @@ export async function incrementalIndex(params: {
         const count = await indexReport(userId, r.id);
         if (count > 0) status.processed++;
         else status.skipped++;
-      } catch (error: any) {
+      } catch (error: unknown) {
         status.failed++;
-        status.errors.push(`report ${r.id}: ${error.message}`);
+        status.errors.push(`report ${r.id}: ${errMsg(error)}`);
       }
     }
   }

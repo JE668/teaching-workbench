@@ -13,6 +13,7 @@ import { recordAiMetrics } from '../aiMetrics.js';
 import { countWords } from './utils.js';
 import { parseStructuredOutput, structuredToText } from './prompt.js';
 import type { FollowUpGenerateParams } from './prompt.js';
+import { errMsg } from '../../utils/error.js';
 
 // Re-export types
 export type { FollowUpGenerateParams, FollowUpHistoryItem } from './prompt.js';
@@ -51,7 +52,7 @@ export async function generateOnce(
         wordCount: countWords(text),
       });
       return { structured, text, wordCount: countWords(text) };
-    } catch (error: any) {
+    } catch (error: unknown) {
       await recordAiMetrics({
         userId,
         provider: config.provider,
@@ -59,7 +60,7 @@ export async function generateOnce(
         endpoint,
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
       throw error;
     }
@@ -112,7 +113,7 @@ export async function* streamOnce(
       status: 'success',
       wordCount: countWords(fullContent),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!recorded) {
       await recordAiMetrics({
         userId,
@@ -121,7 +122,7 @@ export async function* streamOnce(
         endpoint,
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
     }
     throw error;

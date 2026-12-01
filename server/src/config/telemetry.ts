@@ -6,6 +6,7 @@ import { PrometheusExporter } from '@opentelemetry/exporter-prometheus';
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace';
 import { trace, metrics, SpanStatusCode, SpanKind } from '@opentelemetry/api';
+import { errMsg } from '../utils/error.js';
 
 /**
  * OpenTelemetry 初始化配置
@@ -161,12 +162,12 @@ export async function withSpan<T>(
       const result = await fn(span);
       span.setStatus({ code: SpanStatusCode.OK });
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       span.setStatus({
         code: SpanStatusCode.ERROR,
-        message: error?.message ?? String(error),
+        message: errMsg(error) ?? String(error),
       });
-      span.recordException(error);
+      span.recordException(error instanceof Error ? error : new Error(String(error)));
       throw error;
     } finally {
       span.end();

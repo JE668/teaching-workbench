@@ -17,6 +17,7 @@ import {
   buildCatalogFilename,
   type CatalogExcelInput,
 } from '../utils/catalogExcel.js';
+import { errMsg } from '../utils/error.js';
 
 /** course_catalog 表完整行结构（SELECT * 返回的形状） */
 interface CatalogCourseRow {
@@ -124,8 +125,8 @@ router.get('/courses', (req: AuthenticatedRequest, res) => {
     // total 是**未截断**的匹配条数，rows.length 才是实际返回的。
     // 以前直接写 rows.length，一旦超过 limit 就会把「少了几千条」报成「就这么点」。
     res.json({ courses: rows.map(mapCourse), total, rows: rows.length });
-  } catch (error: any) {
-    res.status(500).json({ error: '查询课程目录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '查询课程目录失败', message: errMsg(error) });
   }
 });
 
@@ -185,8 +186,8 @@ router.get('/xlsx', async (req: AuthenticatedRequest, res) => {
     );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
-  } catch (error: any) {
-    res.status(500).json({ error: '导出课程目录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '导出课程目录失败', message: errMsg(error) });
   }
 });
 
@@ -249,8 +250,8 @@ router.get('/usage', (req: AuthenticatedRequest, res) => {
       });
     }
     res.json({ usage });
-  } catch (error: any) {
-    res.status(500).json({ error: '查询课程使用情况失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '查询课程使用情况失败', message: errMsg(error) });
   }
 });
 
@@ -363,8 +364,8 @@ router.post('/courses/suggest-stars', (req: AuthenticatedRequest, res: Response)
       );
 
       send('done', result);
-    } catch (error: any) {
-      send('error', { error: String(error?.message || 'AI 定档失败'), batch: error?.batch || null });
+    } catch (error: unknown) {
+      send('error', { error: String(errMsg(error) || 'AI 定档失败'), batch: ((error as { batch?: unknown }) || {})?.batch || null });
     } finally {
       if (!res.writableEnded) res.end();
     }
@@ -420,8 +421,8 @@ router.get('/facets', (req: AuthenticatedRequest, res) => {
       textbooks: distinct('textbook', compareZh),
       sheets: values('sheet').filter((v) => v !== '').sort(compareZh),
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '查询筛选项失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '查询筛选项失败', message: errMsg(error) });
   }
 });
 
@@ -454,8 +455,8 @@ router.patch('/courses/:id', (req: AuthenticatedRequest, res) => {
     if (!r.changes) return res.status(404).json({ error: '课程不存在' });
 
     res.json({ course: mapCourse(db.prepare('SELECT * FROM course_catalog WHERE id = ?').get(id) as CatalogCourseRow) });
-  } catch (error: any) {
-    res.status(500).json({ error: '更新失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '更新失败', message: errMsg(error) });
   }
 });
 

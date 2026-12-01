@@ -3,6 +3,7 @@ import { recordAiMetrics } from './aiMetrics.js';
 import { getAiConfig } from '../config/settings.js';
 import { OVERALL_GRADE_LABELS } from '../utils/mappers.js';
 import { log } from '../utils/logger.js';
+import { errMsg } from '../utils/error.js';
 
 /**
  * 听评课（独立于课后回访）。
@@ -205,7 +206,7 @@ export async function runObservationGeneration(userId: number, p: ObservationRep
       wordCount: countWords(report),
     });
     return report;
-  } catch (error: any) {
+  } catch (error: unknown) {
     await recordAiMetrics({
       userId,
       provider: config.provider,
@@ -213,7 +214,7 @@ export async function runObservationGeneration(userId: number, p: ObservationRep
       endpoint: 'observation_once',
       latencyMs: Date.now() - startedAt,
       status: 'error',
-      errorMessage: error.message,
+      errorMessage: errMsg(error),
     });
     throw error;
   }
@@ -325,7 +326,7 @@ export async function* runObservationStream(
       status: 'success',
       wordCount: countWords(fullReport),
     });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (!recorded) {
       await recordAiMetrics({
         userId,
@@ -334,7 +335,7 @@ export async function* runObservationStream(
         endpoint: 'observation_stream',
         latencyMs: Date.now() - startedAt,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
     }
     throw error;

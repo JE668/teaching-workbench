@@ -57,7 +57,7 @@ router.post('/analyze', asyncHandler(async (req: AuthenticatedRequest, res) => {
     });
 
     res.json({ success: true, data: result });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error, userId: req.userId }, '阶测错因分析失败');
     if (error instanceof ExamAnalysisImageError) {
       return res.status(error.statusCode).json({ error: error.message });

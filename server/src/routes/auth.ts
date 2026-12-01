@@ -11,6 +11,7 @@ import { mapUser } from '../utils/mappers.js';
 import { validateBody } from '../utils/validation.js';
 import { registerSchema, loginSchema, changePasswordSchema } from '../utils/schemas.js';
 import { readPreferences, normalizePreferences, savePreferences } from '../services/preferences.js';
+import { errMsg } from '../utils/error.js';
 
 /** users 表完整行结构 */
 interface UserRow {
@@ -78,8 +79,8 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
     setMediaCookie(req, res, Number(userId));
 
     res.json({ token, user });
-  } catch (error: any) {
-    res.status(500).json({ error: '注册失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '注册失败', message: errMsg(error) });
   }
 });
 
@@ -111,8 +112,8 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
     setMediaCookie(req, res, Number(user.id));
 
     res.json({ token, user: publicUser });
-  } catch (error: any) {
-    res.status(500).json({ error: '登录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '登录失败', message: errMsg(error) });
   }
 });
 
@@ -154,8 +155,8 @@ router.put('/password', authMiddleware, validateBody(changePasswordSchema), asyn
     clearMediaCookie(res);
 
     res.json({ success: true });
-  } catch (error: any) {
-    res.status(500).json({ error: '修改密码失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '修改密码失败', message: errMsg(error) });
   }
 });
 
@@ -163,8 +164,8 @@ router.put('/password', authMiddleware, validateBody(changePasswordSchema), asyn
 router.get('/preferences', authMiddleware, (req: AuthenticatedRequest, res) => {
   try {
     res.json({ preferences: readPreferences(req.userId!) });
-  } catch (error: any) {
-    res.status(500).json({ error: '读取偏好失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '读取偏好失败', message: errMsg(error) });
   }
 });
 
@@ -174,8 +175,8 @@ router.put('/preferences', authMiddleware, (req: AuthenticatedRequest, res) => {
     const next = normalizePreferences(req.body, readPreferences(userId));
     savePreferences(userId, next);
     res.json({ preferences: next });
-  } catch (error: any) {
-    res.status(500).json({ error: '保存偏好失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '保存偏好失败', message: errMsg(error) });
   }
 });
 
@@ -193,8 +194,8 @@ router.get('/me', authMiddleware, (req: AuthenticatedRequest, res) => {
     const userId = req.userId!
     const user = mapUser(db.prepare('SELECT id, username, created_at FROM users WHERE id = ?').get(userId));
     res.json({ user });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取用户信息失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取用户信息失败', message: errMsg(error) });
   }
 });
 

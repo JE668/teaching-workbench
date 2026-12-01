@@ -8,6 +8,7 @@ import { Router } from 'express';
 import { db } from '../config/database.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { cleanupAiMetrics } from '../services/aiMetrics.js';
+import { errMsg } from '../utils/error.js';
 
 /** ai_metrics 聚合行（/summary 用） */
 interface AiMetricAggRow {
@@ -112,8 +113,8 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
     }));
 
     res.json({ summary, days, groupBy });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取 AI 指标摘要失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取 AI 指标摘要失败', message: errMsg(error) });
   }
 });
 
@@ -169,8 +170,8 @@ router.get('/timeseries', (req: AuthenticatedRequest, res) => {
     }));
 
     res.json({ data, days, interval, metric });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取 AI 指标时间序列失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取 AI 指标时间序列失败', message: errMsg(error) });
   }
 });
 
@@ -198,8 +199,8 @@ router.get('/errors', (req: AuthenticatedRequest, res) => {
       .all(userId, days, limit) as AiMetricTrendRow[];
 
     res.json({ errors: rows, limit, days });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取 AI 错误记录失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取 AI 错误记录失败', message: errMsg(error) });
   }
 });
 
@@ -246,8 +247,8 @@ router.get('/endpoints', (req: AuthenticatedRequest, res) => {
     }));
 
     res.json({ endpoints, days });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取端点统计失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取端点统计失败', message: errMsg(error) });
   }
 });
 
@@ -261,8 +262,8 @@ router.post('/cleanup', (req: AuthenticatedRequest, res) => {
     const days = Math.min(Math.max(Math.floor(parseBodyNumber(req.body?.days, 90)), 7), 365);
     const deleted = cleanupAiMetrics(days, req.userId!);
     res.json({ deleted, days });
-  } catch (error: any) {
-    res.status(500).json({ error: '清理 AI 指标失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '清理 AI 指标失败', message: errMsg(error) });
   }
 });
 
@@ -332,8 +333,8 @@ router.get('/spend', (req: AuthenticatedRequest, res) => {
       pricingSource: '内置单价表（元/百万 token），可在 MODEL_PRICES_CNY_PER_MTOKEN 调整',
       byDay,
     });
-  } catch (error: any) {
-    res.status(500).json({ error: '获取 AI 花费估算失败', message: error.message });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '获取 AI 花费估算失败', message: errMsg(error) });
   }
 });
 

@@ -6,6 +6,7 @@ import { getClient, getAiConfig, withUserAiSlot } from '../ai/index.js';
 import { recordAiMetrics } from '../aiMetrics.js';
 import { db } from '../../config/database.js';
 import { imageToBase64DataUrl } from './utils.js';
+import { errMsg } from '../../utils/error.js';
 
 /**
  * 错因标签体系（一级: 二级数组）
@@ -207,8 +208,8 @@ export async function analyzeExam(
   for (const imagePath of params.images ?? []) {
     try {
       imageDataUrls.push(await imageToBase64DataUrl(imagePath, userId));
-    } catch (error: any) {
-      const message = error?.message || '图片读取失败';
+    } catch (error: unknown) {
+      const message = errMsg(error) || '图片读取失败';
       const statusCode = message.includes('无权访问') || message.includes('当前用户') ? 403 : 400;
       throw new ExamAnalysisImageError(message, statusCode);
     }
@@ -297,7 +298,7 @@ export async function analyzeExam(
       });
 
       return result;
-    } catch (error: any) {
+    } catch (error: unknown) {
       await recordAiMetrics({
         userId,
         provider: config.provider,
@@ -305,7 +306,7 @@ export async function analyzeExam(
         endpoint: 'exam_analysis',
         latencyMs: Date.now() - start,
         status: 'error',
-        errorMessage: error.message,
+        errorMessage: errMsg(error),
       });
       throw error;
     }

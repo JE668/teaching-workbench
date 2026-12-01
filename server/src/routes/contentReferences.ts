@@ -74,7 +74,7 @@ router.post('/', (req: AuthenticatedRequest, res: Response) => {
     }
 
     res.json({ success: true, refId });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '创建引用失败');
     res.status(500).json({ error: '创建引用失败' });
   }
@@ -104,7 +104,7 @@ router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
 
     const count = createReferences(req.userId!, refs);
     res.json({ success: true, created: count });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '批量创建引用失败');
     res.status(500).json({ error: '批量创建引用失败' });
   }
@@ -135,7 +135,7 @@ router.get('/outgoing/:entityType/:entityId', async (req: AuthenticatedRequest, 
     }));
 
     res.json({ references: enriched });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '获取出链失败');
     res.status(500).json({ error: '获取出链失败' });
   }
@@ -158,7 +158,7 @@ router.post('/:id/sync', (req: AuthenticatedRequest, res: Response) => {
     };
     const result = syncObservationToReport(req.userId!, referenceId, targetField, sourceField);
     res.json({ success: true, ...result });
-  } catch (error: any) {
+  } catch (error: unknown) {
     if (error instanceof ReferenceSyncError) {
       return res.status(error.statusCode).json({ error: error.message });
     }
@@ -191,7 +191,7 @@ router.get('/incoming/:entityType/:entityId', async (req: AuthenticatedRequest, 
     }));
 
     res.json({ references: enriched });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '获取入链失败');
     res.status(500).json({ error: '获取入链失败' });
   }
@@ -223,7 +223,7 @@ router.delete('/', (req: AuthenticatedRequest, res: Response) => {
 
     const ok = deleteReference(sourceType, sourceId, targetType, targetId, refRole);
     res.json({ success: ok });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '删除引用失败');
     res.status(500).json({ error: '删除引用失败' });
   }
@@ -240,7 +240,7 @@ router.get('/change-events', (req: AuthenticatedRequest, res: Response) => {
     const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
     const events = getUnnotifiedChanges(limit, req.userId!);
     res.json({ events });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '获取变更事件失败');
     res.status(500).json({ error: '获取变更事件失败' });
   }
@@ -269,7 +269,7 @@ router.post('/change-events/mark-notified', (req: AuthenticatedRequest, res: Res
 
     const count = markChangesNotified(ids, req.userId!);
     res.json({ success: true, marked: count });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '标记变更事件失败');
     res.status(500).json({ error: '标记变更事件失败' });
   }
@@ -295,7 +295,7 @@ router.get('/change-events/:entityType/:entityId', (req: AuthenticatedRequest, r
 
     const events = getEntityChangeHistory(entityType, entityId, limit);
     res.json({ events });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '获取变更历史失败');
     res.status(500).json({ error: '获取变更历史失败' });
   }
@@ -317,7 +317,7 @@ router.post('/change-events/cleanup', (req: AuthenticatedRequest, res: Response)
     const retainDays = parseInt(req.body.retainDays as string) || 90;
     const count = cleanupOldChangeEvents(retainDays);
     res.json({ success: true, deleted: count });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '清理变更事件失败');
     res.status(500).json({ error: '清理变更事件失败' });
   }
@@ -332,7 +332,7 @@ router.get('/stats', (req: AuthenticatedRequest, res: Response) => {
   try {
     const stats = getReferenceStats(req.userId!);
     res.json({ stats });
-  } catch (error: any) {
+  } catch (error: unknown) {
     log.error({ err: error }, '获取引用统计失败');
     res.status(500).json({ error: '获取引用统计失败' });
   }

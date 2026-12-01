@@ -20,6 +20,7 @@ import {
   cleanupOrphanImages,
 } from './services/imageLifecycle.js';
 import { log } from './utils/logger.js';
+import { errMsg } from './utils/error.js';
 
 async function startServer() {
   const app = await createApp();
@@ -37,8 +38,8 @@ async function startServer() {
         '内置课程目录已就位'
       );
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, '内置课程目录灌库失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '内置课程目录灌库失败（不影响启动）');
   }
 
   // ========== 课程目录去重 ==========
@@ -55,8 +56,8 @@ async function startServer() {
         '已合并课程目录里的重复行'
       );
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, '课程目录去重失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '课程目录去重失败（不影响启动）');
   }
 
   // 启动时做一次「孤儿回访」修复：把按姓名能唯一确定的未关联回访
@@ -67,8 +68,8 @@ async function startServer() {
     if (repaired > 0) {
       log.info({ repaired }, '已把未关联的历史回访归位到对应学生档案');
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, '历史回访归位失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '历史回访归位失败（不影响启动）');
   }
 
   // ========== 图片目录整理（幂等，可重复执行） ==========
@@ -79,8 +80,8 @@ async function startServer() {
     if (migrated.movedFiles > 0 || migrated.renamedDirs > 0) {
       log.info({ movedFiles: migrated.movedFiles, renamedDirs: migrated.renamedDirs }, '已迁移历史图片目录到账户名目录');
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, '历史目录迁移失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '历史目录迁移失败（不影响启动）');
   }
 
   // 2) 清理：过期的暂存图（没保存回访的）+ 没有任何记录引用的孤儿文件。
@@ -91,8 +92,8 @@ async function startServer() {
     if (staged + orphans > 0) {
       log.info({ staged, orphans }, '已清理过期暂存图与无引用孤儿文件');
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, '清理失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '清理失败（不影响启动）');
   }
 
   // ========== AI 指标保留期清理 ==========
@@ -104,8 +105,8 @@ async function startServer() {
     if (removed > 0) {
       log.info({ removed, retainDays: env.AI_METRICS_RETAIN_DAYS }, '已清理超保留期的 AI 指标');
     }
-  } catch (err: any) {
-    log.warn({ err: err.message }, 'AI 指标清理失败（不影响启动）');
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, 'AI 指标清理失败（不影响启动）');
   }
   // 每日定时再清一次（长驻进程跨天累积）。unref 让它不阻止进程退出。
   const aiMetricsCleanupTimer = setInterval(
@@ -113,8 +114,8 @@ async function startServer() {
       try {
         const removed = cleanupAiMetrics(env.AI_METRICS_RETAIN_DAYS);
         if (removed > 0) log.info({ removed }, '定时清理超保留期的 AI 指标');
-      } catch (err: any) {
-        log.warn({ err: err.message }, '定时清理 AI 指标失败');
+      } catch (err: unknown) {
+        log.warn({ err: errMsg(err) }, '定时清理 AI 指标失败');
       }
     },
     24 * 60 * 60 * 1000
@@ -129,8 +130,8 @@ async function startServer() {
       if (staged + orphans > 0) {
         log.info({ staged, orphans }, '定时清理：过期暂存图与孤儿文件');
       }
-    } catch (err: any) {
-      log.warn({ err: err.message }, '定时清理失败');
+    } catch (err: unknown) {
+      log.warn({ err: errMsg(err) }, '定时清理失败');
     }
   }, 24 * 60 * 60 * 1000);
   gcTimer.unref?.();

@@ -30,6 +30,7 @@ import {
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { followUpGenerateSchema } from '../utils/schemas.js';
 import { getStudentProfileForGeneration } from '../services/ai/studentProfile.js';
+import { errMsg, errName } from '../utils/error.js';
 
 /**
  * AI 生成路由（不落库，由前端确认后再保存）：
@@ -127,7 +128,7 @@ router.post('/generate', validateBody(followUpGenerateSchema), asyncHandler(asyn
     const { structured, text, wordCount } = await runFollowUpGeneration(req.userId!, params);
 
     res.json({ structured, content: text, wordCount });
-  } catch (error: any) {
+  } catch (error: unknown) {
     const { httpStatus, message } = describeAiError(error);
     log.error({ httpStatus, error: message }, 'AI 生成失败');
     res.status(httpStatus).json({ error: message });
@@ -229,8 +230,8 @@ router.post('/generate/stream', validateBody(followUpGenerateSchema), asyncHandl
           structured = retryResult.structured;
           full = retryResult.text;
         }
-      } catch (retryError: any) {
-        log.warn({ err: retryError.message }, '结构化重试失败');
+      } catch (retryError: unknown) {
+        log.warn({ err: errMsg(retryError) }, '结构化重试失败');
       }
     }
 
@@ -242,8 +243,8 @@ router.post('/generate/stream', validateBody(followUpGenerateSchema), asyncHandl
     send('phase', { phase, message: '生成完成' }, { id: 'phase-done' });
     finishStreamSession(streamId, 'done', { event: 'done', data: donePayload });
     send('done', donePayload);
-  } catch (error: any) {
-    if (sse.isGone() || abort.signal.aborted || error?.name === 'AbortError') {
+  } catch (error: unknown) {
+    if (sse.isGone() || abort.signal.aborted || errName(error) === 'AbortError') {
       markInterrupted();
       return;
     }
@@ -272,7 +273,7 @@ router.post('/extract-observations', validateBody(followUpGenerateSchema), async
     const observationText = multimodalObservationsToText(observations);
 
     res.json({ observations, observationText });
-  } catch (error: any) {
+  } catch (error: unknown) {
     const { httpStatus, message } = describeAiError(error);
     log.error({ httpStatus, error: message }, '多模态观察提取失败');
     res.status(httpStatus).json({ error: message });

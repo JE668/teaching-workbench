@@ -1,5 +1,6 @@
 import { db } from '../../config/database.js';
 import { log } from '../../utils/logger.js';
+import { errMsg } from '../../utils/error.js';
 
 export type EntityType = 'observation' | 'followup' | 'report' | 'student_profile' | 'knowledge_index' | 'knowledge_chunk' | 'parent_view';
 export type RefRole = 'cites' | 'derives_from' | 'supplements';
@@ -104,8 +105,8 @@ export function createReference(
       return result.lastInsertRowid as number;
     }
     return null; // 已存在
-  } catch (error: any) {
-    log.error({ error: error.message }, '创建引用失败');
+  } catch (error: unknown) {
+    log.error({ error: errMsg(error) }, '创建引用失败');
     return null;
   }
 }
@@ -284,8 +285,8 @@ export function recordChangeEvent(
 
     log.debug({ userId, entityType, entityId, changedFields, version }, '记录变更事件');
     return result.lastInsertRowid as number;
-  } catch (error: any) {
-    log.error({ error: error.message }, '记录变更事件失败');
+  } catch (error: unknown) {
+    log.error({ error: errMsg(error) }, '记录变更事件失败');
     return null;
   }
 }
