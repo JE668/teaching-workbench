@@ -440,7 +440,7 @@ router.get('/coverage', (req: AuthenticatedRequest, res: Response) => {
 router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const row = fetchWithTeacher(userId, id);
     if (!row) return res.status(404).json({ error: '听评课记录不存在' });
     res.json({ observation: mapObservation(row, row.teacher_name ?? null) });
@@ -453,7 +453,7 @@ router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
 router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const existing = db.prepare('SELECT * FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as ObservationRow | undefined;
     if (!existing) return res.status(404).json({ error: '听评课记录不存在' });
 
@@ -502,7 +502,7 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
 router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const result = db.prepare('DELETE FROM observations WHERE id = ? AND user_id = ?').run(
       id,
       userId
@@ -519,7 +519,7 @@ router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
 router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const row = fetchWithTeacher(userId, id);
     if (!row) return res.status(404).json({ error: '听评课记录不存在' });
 
@@ -559,7 +559,7 @@ router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
 /** SSE 流式生成评课报告（边生成边下发；结束时落库） */
 router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   const userId = req.userId!;
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(String(req.params.id), 10);
   const row = fetchWithTeacher(userId, id);
   if (!row) return res.status(404).json({ error: '听评课记录不存在' });
 
@@ -633,7 +633,7 @@ router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest,
 router.patch('/:id/report', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: '听评课记录 ID 无效' });
 
     const existing = db.prepare('SELECT id FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as { id: number } | undefined;
@@ -654,7 +654,7 @@ router.patch('/:id/report', (req: AuthenticatedRequest, res: Response) => {
 router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const row = fetchWithTeacher(userId, id);
     if (!row) return res.status(404).json({ error: '听评课记录不存在' });
     if (!row.report) return res.status(400).json({ error: '尚未生成评课报告，无法导出 Word' });

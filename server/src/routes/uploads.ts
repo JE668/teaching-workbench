@@ -228,11 +228,11 @@ router.get('/images/:userId/:filename', (req: AuthenticatedRequest, res) => {
   // 两个参数都必须是【单层】路径：ownerParam 是 baseDir 下的一层目录，
   // filename 是该目录下的一个文件。这样 ../ 和 a/b 都在入口就被挡掉，
   // 不依赖 Express 恰好不把 / 放进 path param 这个实现细节。
-  const ownerDir = path.resolve(baseDir, ownerParam ?? '');
+  const ownerDir = path.resolve(baseDir, String(ownerParam ?? ''));
   if (path.dirname(ownerDir) !== baseDir) {
     return res.status(400).json({ error: '非法路径' });
   }
-  const target = path.resolve(ownerDir, filename ?? '');
+  const target = path.resolve(ownerDir, String(filename ?? ''));
   if (path.dirname(target) !== ownerDir) {
     return res.status(400).json({ error: '非法路径' });
   }

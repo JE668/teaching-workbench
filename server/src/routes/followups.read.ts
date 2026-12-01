@@ -239,7 +239,7 @@ router.get('/last', (req: AuthenticatedRequest, res: Response) => {
 router.get('/:id/batch', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const followupId = parseInt(req.params.id, 10);
+    const followupId = parseInt(String(req.params.id), 10);
     const f = db
       .prepare('SELECT id, batch_id FROM followups WHERE id = ? AND user_id = ?')
       .get(followupId, userId) as BatchIdRow | undefined;
@@ -271,7 +271,7 @@ router.get('/:id/batch', (req: AuthenticatedRequest, res: Response) => {
 router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const followupId = parseInt(req.params.id, 10);
+    const followupId = parseInt(String(req.params.id), 10);
     const row = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as FollowUpRow | undefined;
     if (!row) {
       return res.status(404).json({ error: '回访记录不存在' });

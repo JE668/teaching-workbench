@@ -73,7 +73,7 @@ router.post('/generate', async (req: AuthenticatedRequest, res) => {
 });
 
 router.post('/:id/clone', (req: AuthenticatedRequest, res) => {
-  const id = numericId(req.params.id);
+  const id = numericId(String(req.params.id));
   if (!id) return res.status(400).json({ error: '教案 ID 必须为正整数' });
   const parsed = cloneSchema.safeParse(req.body === undefined ? {} : req.body);
   if (!parsed.success) return validationError(res, parsed);
@@ -97,7 +97,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
 });
 
 router.get('/:id', (req: AuthenticatedRequest, res) => {
-  const id = numericId(req.params.id);
+  const id = numericId(String(req.params.id));
   if (!id) return res.status(400).json({ error: '教案 ID 必须为正整数' });
   try {
     const plan = getLessonPlanById(req.userId!, id);
@@ -109,7 +109,7 @@ router.get('/:id', (req: AuthenticatedRequest, res) => {
 });
 
 router.put('/:id', (req: AuthenticatedRequest, res) => {
-  const id = numericId(req.params.id);
+  const id = numericId(String(req.params.id));
   if (!id) return res.status(400).json({ error: '教案 ID 必须为正整数' });
   const parsed = updateSchema.safeParse(req.body);
   if (!parsed.success) return validationError(res, parsed);
@@ -128,7 +128,7 @@ router.put('/:id', (req: AuthenticatedRequest, res) => {
 });
 
 router.delete('/:id', (req: AuthenticatedRequest, res) => {
-  const id = numericId(req.params.id);
+  const id = numericId(String(req.params.id));
   if (!id) return res.status(400).json({ error: '教案 ID 必须为正整数' });
   try {
     if (!deleteLessonPlan(req.userId!, id)) return res.status(404).json({ error: '教案不存在' });

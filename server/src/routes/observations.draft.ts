@@ -63,7 +63,7 @@ function broadcast(userId: number, observationId: number, excludeClientId: strin
  */
 router.get('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
   const userId = req.userId!;
-  const observationId = parseInt(req.params.id, 10);
+  const observationId = parseInt(String(req.params.id), 10);
   if (!Number.isFinite(observationId)) {
     return res.status(400).json({ error: '无效的记录 ID' });
   }
@@ -86,7 +86,7 @@ router.get('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
  */
 router.put('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
   const userId = req.userId!;
-  const observationId = parseInt(req.params.id, 10);
+  const observationId = parseInt(String(req.params.id), 10);
   if (!Number.isFinite(observationId)) {
     return res.status(400).json({ error: '无效的记录 ID' });
   }
@@ -130,7 +130,7 @@ router.put('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
  */
 router.delete('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
   const userId = req.userId!;
-  const observationId = parseInt(req.params.id, 10);
+  const observationId = parseInt(String(req.params.id), 10);
   if (!Number.isFinite(observationId)) {
     return res.status(400).json({ error: '无效的记录 ID' });
   }
@@ -160,7 +160,7 @@ router.delete('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
  */
 router.get('/:id/draft/stream', (req: AuthenticatedRequest, res: Response) => {
   const userId = req.userId!;
-  const observationId = parseInt(req.params.id, 10);
+  const observationId = parseInt(String(req.params.id), 10);
   if (!Number.isFinite(observationId)) {
     return res.status(400).json({ error: '无效的记录 ID' });
   }

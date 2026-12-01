@@ -69,7 +69,7 @@ actionRouter.put('/risk-followups/:studentKey', handle('保存风险跟进失败
   const reportId = reportIdOf(req.query.reportId);
   const record = upsertRiskFollowup(
     reportId,
-    req.params.studentKey,
+    String(req.params.studentKey),
     req.body,
     userIdOf(req),
   );

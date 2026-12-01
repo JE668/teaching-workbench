@@ -67,7 +67,7 @@ export async function buildParentViewResponse(
 router.post('/followup/:id', authMiddleware, validateParentOpenId, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const followupId = parseInt(req.params.id, 10);
+    const followupId = parseInt(String(req.params.id), 10);
     const expiresDays = req.body.expiresDays || 30;
 
     if (isNaN(followupId)) {
@@ -86,7 +86,7 @@ router.post('/followup/:id', authMiddleware, validateParentOpenId, async (req: A
 router.post('/report/:id', authMiddleware, validateParentOpenId, async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const reportId = parseInt(req.params.id, 10);
+    const reportId = parseInt(String(req.params.id), 10);
     const expiresDays = req.body.expiresDays || 30;
 
     if (isNaN(reportId)) {
@@ -104,7 +104,7 @@ router.post('/report/:id', authMiddleware, validateParentOpenId, async (req: Aut
 // GET /api/parent-view/:token - 通过 token 获取家长视图（无需登录，公开访问）
 router.get('/:token', async (req: Request, res: Response) => {
   try {
-    const { token } = req.params;
+    const token = String(req.params.token);
     const result = await getParentViewByToken(token);
 
     if (!result) {
@@ -132,7 +132,7 @@ router.get('/:token', async (req: Request, res: Response) => {
 // POST /api/parent-view/:token/read - 家长标记已读
 router.post('/:token/read', async (req: Request, res: Response) => {
   try {
-    const { token } = req.params;
+    const token = String(req.params.token);
     const updated = await markParentViewRead(token);
     if (!updated) {
       return res.status(404).json({ error: 'Parent view not found or expired' });
@@ -146,7 +146,7 @@ router.post('/:token/read', async (req: Request, res: Response) => {
 // POST /api/parent-view/:token/feedback - 家长提交反馈（我有疑问）
 router.post('/:token/feedback', async (req: Request, res: Response) => {
   try {
-    const { token } = req.params;
+    const token = String(req.params.token);
     const { feedback } = req.body;
 
     if (!feedback || typeof feedback !== 'string' || feedback.trim().length === 0) {

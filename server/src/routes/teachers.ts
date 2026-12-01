@@ -77,7 +77,7 @@ router.post('/', validateBody(teacherCreateSchema), (req: AuthenticatedRequest, 
 
 router.delete('/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const id = parseInt(req.params.id, 10);
+    const id = parseInt(String(req.params.id), 10);
     const result = db
       .prepare('DELETE FROM teachers WHERE id = ? AND user_id = ?')
       .run(id, req.userId!);

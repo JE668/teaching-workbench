@@ -139,7 +139,7 @@ router.get('/groups', (req: AuthenticatedRequest, res: Response) => {
 router.get('/groups/:groupId/members', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const groupId = parseRouteId(req.params.groupId, 'groupId');
+    const groupId = parseRouteId(String(req.params.groupId), 'groupId');
     requireGroupOwner(groupId, userId);
     const members = db.prepare(
       `SELECT m.user_id, u.username, m.role, m.joined_at
@@ -158,7 +158,7 @@ router.get('/groups/:groupId/members', (req: AuthenticatedRequest, res: Response
 router.post('/groups/:groupId/join-code/rotate', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const groupId = parseRouteId(req.params.groupId, 'groupId');
+    const groupId = parseRouteId(String(req.params.groupId), 'groupId');
     const joinCode = randomBytes(32).toString('base64url');
     db.transaction(() => {
       requireGroupOwner(groupId, userId);
@@ -182,7 +182,7 @@ router.post('/groups/:groupId/join-code/rotate', (req: AuthenticatedRequest, res
 router.delete('/groups/:groupId/join-code', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const groupId = parseRouteId(req.params.groupId, 'groupId');
+    const groupId = parseRouteId(String(req.params.groupId), 'groupId');
     db.transaction(() => {
       requireGroupOwner(groupId, userId);
       db.prepare(
@@ -200,8 +200,8 @@ router.delete('/groups/:groupId/join-code', (req: AuthenticatedRequest, res: Res
 router.delete('/groups/:groupId/members/:memberId', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const groupId = parseRouteId(req.params.groupId, 'groupId');
-    const memberId = parseRouteId(req.params.memberId, 'memberId');
+    const groupId = parseRouteId(String(req.params.groupId), 'groupId');
+    const memberId = parseRouteId(String(req.params.memberId), 'memberId');
     db.transaction(() => {
       requireGroupOwner(groupId, userId);
       const target = db.prepare(

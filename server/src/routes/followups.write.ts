@@ -205,7 +205,7 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
 router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const followupId = parseInt(req.params.id, 10);
+    const followupId = parseInt(String(req.params.id), 10);
     const { studentId, studentName, grade, subject, topic, performance, mastery, images, content, syncBatch } = req.body;
 
     const existing = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as FollowUpRow | undefined;
@@ -411,7 +411,7 @@ router.get('/:id/classmates', (req: AuthenticatedRequest, res: Response) => {
 router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const followupId = parseInt(req.params.id, 10);
+    const followupId = parseInt(String(req.params.id), 10);
 
     const result = db.prepare('DELETE FROM followups WHERE id = ? AND user_id = ?').run(followupId, userId);
     if (result.changes === 0) {

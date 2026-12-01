@@ -60,7 +60,7 @@ router.get('/:entityType/:entityId/current', (req: AuthenticatedRequest, res) =>
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
       return res.status(400).json({ error: '无效的实体类型' });
@@ -101,7 +101,7 @@ router.get('/:entityType/:entityId/versions', (req: AuthenticatedRequest, res) =
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
       return res.status(400).json({ error: '无效的实体类型' });
@@ -137,7 +137,7 @@ router.get('/:entityType/:entityId/graph', (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
       return res.status(400).json({ error: '无效的实体类型' });
@@ -161,7 +161,7 @@ router.post('/:entityType/:entityId', (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
     const { content, label } = req.body as { content: any; label?: string };
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
@@ -202,7 +202,7 @@ router.post('/:entityType/:entityId/branch', (req: AuthenticatedRequest, res) =>
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
     const { baseDraftId, label, content } = req.body as {
       baseDraftId: number;
       label: string;
@@ -253,7 +253,7 @@ router.post('/:entityType/:entityId/merge', (req: AuthenticatedRequest, res) => 
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
     const { branchDraftId } = req.body as { branchDraftId: number };
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
@@ -290,7 +290,7 @@ router.post('/:entityType/:entityId/resolve-merge', (req: AuthenticatedRequest, 
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
     const { branchDraftId, resolvedContent } = req.body as {
       branchDraftId: number;
       resolvedContent: any;
@@ -337,7 +337,7 @@ router.post('/:entityType/:entityId/rollback', (req: AuthenticatedRequest, res) 
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
     const { targetVersion } = req.body as { targetVersion: number };
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
@@ -380,8 +380,8 @@ router.delete('/:entityType/:entityId/:draftId', (req: AuthenticatedRequest, res
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
-    const draftId = parseInt(req.params.draftId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
+    const draftId = parseInt(String(req.params.draftId), 10);
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
       return res.status(400).json({ error: '无效的实体类型' });
@@ -411,7 +411,7 @@ router.delete('/:entityType/:entityId', (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.userId!;
     const entityType = req.params.entityType as EntityType;
-    const entityId = req.params.entityId === 'new' ? null : parseInt(req.params.entityId, 10);
+    const entityId = req.params.entityId === 'new' ? null : parseInt(String(req.params.entityId), 10);
 
     if (!['followup', 'report', 'observation'].includes(entityType)) {
       return res.status(400).json({ error: '无效的实体类型' });

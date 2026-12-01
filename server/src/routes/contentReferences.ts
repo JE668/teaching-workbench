@@ -117,7 +117,7 @@ router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
 router.get('/outgoing/:entityType/:entityId', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const entityType = req.params.entityType as EntityType;
-    const entityId = parseInt(req.params.entityId, 10);
+    const entityId = parseInt(String(req.params.entityId), 10);
 
     if (!['observation', 'followup', 'report'].includes(entityType) || !Number.isFinite(entityId)) {
       return res.status(400).json({ error: '参数无效' });
@@ -174,7 +174,7 @@ router.post('/:id/sync', (req: AuthenticatedRequest, res: Response) => {
 router.get('/incoming/:entityType/:entityId', async (req: AuthenticatedRequest, res: Response) => {
   try {
     const entityType = req.params.entityType as EntityType;
-    const entityId = parseInt(req.params.entityId, 10);
+    const entityId = parseInt(String(req.params.entityId), 10);
 
     if (!['observation', 'followup', 'report'].includes(entityType) || !Number.isFinite(entityId)) {
       return res.status(400).json({ error: '参数无效' });
@@ -282,7 +282,7 @@ router.post('/change-events/mark-notified', (req: AuthenticatedRequest, res: Res
 router.get('/change-events/:entityType/:entityId', (req: AuthenticatedRequest, res: Response) => {
   try {
     const entityType = req.params.entityType as EntityType;
-    const entityId = parseInt(req.params.entityId, 10);
+    const entityId = parseInt(String(req.params.entityId), 10);
     const limit = Math.min(parseInt(req.query.limit as string) || 50, 200);
 
     if (!['observation', 'followup', 'report'].includes(entityType) || !Number.isFinite(entityId)) {

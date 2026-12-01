@@ -36,7 +36,7 @@ function getProfileResponse(userId: number, studentId: number) {
 router.get('/:studentId', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const studentId = parseInt(req.params.studentId, 10);
+    const studentId = parseInt(String(req.params.studentId), 10);
     const profile = getProfileResponse(userId, studentId);
     if (!profile) {
       return res.status(404).json({ error: '学生画像不存在，请先生成' });
@@ -51,7 +51,7 @@ router.get('/:studentId', (req: AuthenticatedRequest, res: Response) => {
 router.post('/:studentId/generate', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const studentId = parseInt(req.params.studentId, 10);
+    const studentId = parseInt(String(req.params.studentId), 10);
 
     // 校验学生归属
     const student = db.prepare('SELECT id, name FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as { id: number; name: string } | undefined;
@@ -76,7 +76,7 @@ router.post('/:studentId/generate', asyncHandler(async (req: AuthenticatedReques
 router.patch('/:studentId', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
-    const studentId = parseInt(req.params.studentId, 10);
+    const studentId = parseInt(String(req.params.studentId), 10);
 
     const allowedFields = [
       'learning_style',
