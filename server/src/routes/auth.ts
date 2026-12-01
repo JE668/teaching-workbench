@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import { db } from '../config/database.js';
@@ -119,7 +120,7 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
  * 修改密码。
  * 必须校验当前密码 —— 否则 token 泄露后可直接改密码夺取账号。
  */
-router.put('/password', authMiddleware, validateBody(changePasswordSchema), async (req: any, res) => {
+router.put('/password', authMiddleware, validateBody(changePasswordSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const { currentPassword, newPassword } = req.body || {};
 
@@ -133,7 +134,7 @@ router.put('/password', authMiddleware, validateBody(changePasswordSchema), asyn
       return res.status(400).json({ error: '新密码不能与当前密码相同' });
     }
 
-    const user = db.prepare('SELECT id, password FROM users WHERE id = ?').get(req.userId) as { id: number; password: string } | undefined;
+    const user = db.prepare('SELECT id, password FROM users WHERE id = ?').get(req.userId!) as { id: number; password: string } | undefined;
     if (!user) return res.status(404).json({ error: '用户不存在' });
 
     if (!(await bcrypt.compare(String(currentPassword), user.password))) {
@@ -159,17 +160,17 @@ router.put('/password', authMiddleware, validateBody(changePasswordSchema), asyn
 });
 
 
-router.get('/preferences', authMiddleware, (req: any, res) => {
+router.get('/preferences', authMiddleware, (req: AuthenticatedRequest, res) => {
   try {
-    res.json({ preferences: readPreferences(req.userId) });
+    res.json({ preferences: readPreferences(req.userId!) });
   } catch (error: any) {
     res.status(500).json({ error: '读取偏好失败', message: error.message });
   }
 });
 
-router.put('/preferences', authMiddleware, (req: any, res) => {
+router.put('/preferences', authMiddleware, (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const next = normalizePreferences(req.body, readPreferences(userId));
     savePreferences(userId, next);
     res.json({ preferences: next });
@@ -187,9 +188,9 @@ router.post('/logout', (req, res) => {
 });
 
 // 获取当前用户信息（需要登录）
-router.get('/me', authMiddleware, (req: any, res) => {
+router.get('/me', authMiddleware, (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const user = mapUser(db.prepare('SELECT id, username, created_at FROM users WHERE id = ?').get(userId));
     res.json({ user });
   } catch (error: any) {

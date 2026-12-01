@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import { validateBody } from '../utils/validation.js';
 import { groupCreateSchema, groupUpdateSchema } from '../utils/schemas.js';
@@ -69,22 +70,22 @@ function mapGroup(userId: number, row: GroupRow) {
 }
 
 /** 列出全部分组 */
-router.get('/', (req: any, res) => {
+router.get('/', (req: AuthenticatedRequest, res) => {
   try {
     const rows = db
       .prepare('SELECT * FROM groups WHERE user_id = ? ORDER BY created_at DESC, id DESC')
-      .all(req.userId) as GroupRow[];
+      .all(req.userId!) as GroupRow[];
 
-    res.json({ groups: rows.map((r) => mapGroup(req.userId, r)) });
+    res.json({ groups: rows.map((r) => mapGroup(req.userId!, r)) });
   } catch (error: any) {
     res.status(500).json({ error: '获取分组失败', message: error.message });
   }
 });
 
 /** 新建分组 */
-router.post('/', validateBody(groupCreateSchema), (req: any, res) => {
+router.post('/', validateBody(groupCreateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const name = String(req.body?.name || '').trim();
     const ids = parseIds(JSON.stringify(req.body?.studentIds || []));
 
@@ -113,10 +114,10 @@ router.post('/', validateBody(groupCreateSchema), (req: any, res) => {
 });
 
 /** 更新分组（改名或改成员） */
-router.put('/:id', validateBody(groupUpdateSchema), (req: any, res) => {
+router.put('/:id', validateBody(groupUpdateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const groupId = parseInt(req.params.id, 10);
+    const userId = req.userId!
+    const groupId = parseInt(String(req.params.id), 10);
     const existing = db.prepare('SELECT * FROM groups WHERE id = ? AND user_id = ?').get(groupId, userId) as GroupRow | undefined;
     if (!existing) return res.status(404).json({ error: '分组不存在' });
 
@@ -157,11 +158,11 @@ router.put('/:id', validateBody(groupUpdateSchema), (req: any, res) => {
 });
 
 /** 删除分组 */
-router.delete('/:id', (req: any, res) => {
+router.delete('/:id', (req: AuthenticatedRequest, res) => {
   try {
     const result = db
       .prepare('DELETE FROM groups WHERE id = ? AND user_id = ?')
-      .run(parseInt(req.params.id, 10), req.userId);
+      .run(parseInt(String(req.params.id), 10), req.userId!);
 
     if (result.changes === 0) return res.status(404).json({ error: '分组不存在' });
     res.json({ success: true });

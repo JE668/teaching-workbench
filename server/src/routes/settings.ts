@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import {
   SETTING_KEYS,
@@ -320,7 +321,7 @@ async function fetchAvailableModels(userId: number): Promise<{
 }
 
 /** 可用模型列表（设置页下拉框的数据源） */
-router.get('/models', async (req: any, res) => {
+router.get('/models', async (req: AuthenticatedRequest, res) => {
   try {
     const result = await fetchAvailableModels(req.userId!);
     res.json(result);
@@ -347,7 +348,7 @@ const SECRET_KEYS = ['ai.apiKey', 'ai.geminiProxy.apiKey'];
  * 读取设置。
  * 密钥不回传明文，只给掩码 + 是否已配置，避免接口泄露。
  */
-router.get('/', (req: any, res) => {
+router.get('/', (req: AuthenticatedRequest, res) => {
   try {
     const effective = getAllSettings(req.userId!);
 
@@ -377,7 +378,7 @@ router.get('/', (req: any, res) => {
 });
 
 /** 更新设置（只接受白名单键） */
-router.put('/', async (req: any, res) => {
+router.put('/', async (req: AuthenticatedRequest, res) => {
   try {
     const body = req.body || {};
     const patch: Record<string, string> = {};

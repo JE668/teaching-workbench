@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import { recordDraftHistory } from './draftHistory.js';
 
@@ -81,13 +82,13 @@ function readDraft(userId: number): { payload: any; updatedAt: string } | null {
 }
 
 /** 读取当前草稿 */
-router.get('/', (req: any, res) => {
+router.get('/', (req: AuthenticatedRequest, res) => {
   try {
-    const draft = readDraft(req.userId);
+    const draft = readDraft(req.userId!);
     res.json({
       draft: draft?.payload ?? null,
       updatedAt: draft?.updatedAt ?? null,
-      onlineClients: onlineClients(req.userId),
+      onlineClients: onlineClients(req.userId!),
     });
   } catch (error: any) {
     res.status(500).json({ error: '读取草稿失败', message: error.message });
@@ -95,9 +96,9 @@ router.get('/', (req: any, res) => {
 });
 
 /** 保存草稿并广播到其它设备 */
-router.put('/', (req: any, res) => {
+router.put('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const { clientId, payload } = req.body || {};
 
     if (!payload || typeof payload !== 'object') {
@@ -127,9 +128,9 @@ router.put('/', (req: any, res) => {
 });
 
 /** 清空草稿（归档成功后调用），并通知其它设备 */
-router.delete('/', (req: any, res) => {
+router.delete('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     db.prepare('DELETE FROM drafts WHERE user_id = ?').run(userId);
 
     broadcast(userId, req.body?.clientId, 'cleared', { from: req.body?.clientId });
@@ -144,8 +145,8 @@ router.delete('/', (req: any, res) => {
  * 实时订阅（SSE）。
  * 事件：ready / draft / cleared / ping
  */
-router.get('/stream', (req: any, res) => {
-  const userId = req.userId;
+router.get('/stream', (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!
   const clientId = String(req.query.clientId || 'unknown');
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

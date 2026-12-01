@@ -1,4 +1,5 @@
 import express from 'express';
+import { AuthenticatedRequest } from './types/index.js';
 import crypto from 'crypto';
 import cors from 'cors';
 import path from 'path';
@@ -148,10 +149,10 @@ export async function createApp() {
   //
   // 暂存区路由：/uploads/_staging/<账户名>/<文件>（上传后、保存前的图片）。
   // 3 段路径不会命中下面 2 段的正式路由，必须显式注册。
-  app.get('/uploads/_staging/:owner/:filename', requireMediaAuth, (req: any, res) => {
+  app.get('/uploads/_staging/:owner/:filename', requireMediaAuth, (req: AuthenticatedRequest, res) => {
     const { owner, filename } = req.params;
     const staging = path.resolve(env.UPLOAD_DIR, '_staging');
-    const target = path.resolve(staging, owner, filename);
+    const target = path.resolve(staging, String(owner ?? ''), String(filename ?? ''));
 
     if (!target.startsWith(staging + path.sep)) {
       return res.status(400).json({ error: '非法路径' });
@@ -163,10 +164,10 @@ export async function createApp() {
   });
 
   // 正式归档路由：/uploads/<目录名>/<文件>（账户名，或历史的数字 ID）
-  app.get('/uploads/:userId/:filename', requireMediaAuth, (req: any, res) => {
+  app.get('/uploads/:userId/:filename', requireMediaAuth, (req: AuthenticatedRequest, res) => {
     const { userId, filename } = req.params;
     const baseDir = path.resolve(env.UPLOAD_DIR);
-    const target = path.resolve(baseDir, userId, filename);
+    const target = path.resolve(baseDir, String(userId ?? ''), String(filename ?? ''));
 
     // 防止 ../ 路径穿越
     if (!target.startsWith(baseDir + path.sep)) {

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 import { linkOrphansByName } from '../services/linkOrphans.js';
 import { StudentCreate, StudentUpdate } from '../types/index.js';
@@ -57,9 +58,9 @@ interface LatestFollowUp {
 const router = Router();
 
 // 获取学生列表
-router.get('/', (req: any, res) => {
+router.get('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const rows = db.prepare('SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC').all(userId) as StudentRow[];
     res.json({ students: mapStudents(rows) });
   } catch (error: any) {
@@ -68,9 +69,9 @@ router.get('/', (req: any, res) => {
 });
 
 // 搜索学生（必须放在 /:id 之前，避免被参数路由捕获）
-router.get('/search', (req: any, res) => {
+router.get('/search', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const keyword = (req.query.keyword as string) || '';
 
     if (!keyword) {
@@ -92,9 +93,9 @@ router.get('/search', (req: any, res) => {
  * 待回访学生：超过 N 天没有回访记录的（含从未回访过的）。
  * 老师最怕漏掉某个孩子 —— 仪表盘只显示总数，不告诉"谁该联系了"。
  */
-router.get('/needs-followup', (req: any, res) => {
+router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const days = Math.min(365, Math.max(1, parseInt(req.query.days as string, 10) || 7));
 
     interface FollowUpRow {
@@ -191,9 +192,9 @@ router.get('/needs-followup', (req: any, res) => {
 
 // 聚合摘要：工作台只需要总数和学科数，不必拉全量学生行（学生越多全量列表越浪费）
 // 必须放在 /:id 之前，避免 'summary' 被当成学生 id
-router.get('/summary', (req: any, res) => {
+router.get('/summary', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const row = db.prepare(
       'SELECT COUNT(*) AS total, COUNT(DISTINCT subject) AS subjects FROM students WHERE user_id = ?'
     ).get(userId) as { total: number; subjects: number };
@@ -207,10 +208,10 @@ router.get('/summary', (req: any, res) => {
   }
 });
 
-router.get('/:id/profile', (req: any, res) => {
+router.get('/:id/profile', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const studentId = parseInt(req.params.id);
+    const userId = req.userId!
+    const studentId = parseInt(String(req.params.id), 10);
 
     const studentRow = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId);
     if (!studentRow) {
@@ -242,10 +243,10 @@ router.get('/:id/profile', (req: any, res) => {
  * 导出学生档案
  * GET /api/students/:id/export?format=md|csv&from=YYYY-MM-DD&to=YYYY-MM-DD
  */
-router.get('/:id/export', (req: any, res) => {
+router.get('/:id/export', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const studentId = parseInt(req.params.id);
+    const userId = req.userId!
+    const studentId = parseInt(String(req.params.id), 10);
     const { format = 'md', from, to } = req.query;
 
     if (format !== 'md' && format !== 'csv') {
@@ -288,10 +289,10 @@ router.get('/:id/export', (req: any, res) => {
 });
 
 // 获取单个学生
-router.get('/:id', (req: any, res) => {
+router.get('/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const studentId = parseInt(req.params.id);
+    const userId = req.userId!
+    const studentId = parseInt(String(req.params.id), 10);
     const row = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId);
     if (!row) {
       return res.status(404).json({ error: '学生不存在' });
@@ -303,9 +304,9 @@ router.get('/:id', (req: any, res) => {
 });
 
 // 创建学生
-router.post('/', validateBody(studentCreateSchema), (req: any, res) => {
+router.post('/', validateBody(studentCreateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const { name, grade, subject, phone, notes } = req.body as StudentCreate;
 
     if (!name || !grade || !subject) {
@@ -334,10 +335,10 @@ router.post('/', validateBody(studentCreateSchema), (req: any, res) => {
 });
 
 // 更新学生
-router.put('/:id', validateBody(studentUpdateSchema), (req: any, res) => {
+router.put('/:id', validateBody(studentUpdateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const studentId = parseInt(req.params.id);
+    const userId = req.userId!
+    const studentId = parseInt(String(req.params.id), 10);
     const { name, grade, subject, phone, notes } = req.body as StudentUpdate;
 
     const existing = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as StudentRow | undefined;
@@ -375,10 +376,10 @@ router.put('/:id', validateBody(studentUpdateSchema), (req: any, res) => {
 });
 
 // 删除学生
-router.delete('/:id', (req: any, res) => {
+router.delete('/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const studentId = parseInt(req.params.id);
+    const userId = req.userId!
+    const studentId = parseInt(String(req.params.id), 10);
 
     const result = db.prepare('DELETE FROM students WHERE id = ? AND user_id = ?').run(studentId, userId);
     if (result.changes === 0) {

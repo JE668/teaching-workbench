@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
 
 /** draft_history 表精简投影 */
@@ -78,9 +79,9 @@ export function recordDraftHistory(
 }
 
 /** 获取草稿历史列表 */
-router.get('/history', (req: any, res) => {
+router.get('/history', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
     const limit = Math.min(parseInt(req.query.limit as string) || MAX_HISTORY, 50);
 
     const rows = db.prepare(
@@ -115,10 +116,10 @@ router.get('/history', (req: any, res) => {
 });
 
 /** 回滚到指定历史版本 */
-router.post('/history/:id/restore', (req: any, res) => {
+router.post('/history/:id/restore', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const historyId = parseInt(req.params.id);
+    const userId = req.userId!
+    const historyId = parseInt(String(req.params.id), 10);
     const clientId = req.body?.clientId;
 
     const row = db.prepare(
@@ -147,10 +148,10 @@ router.post('/history/:id/restore', (req: any, res) => {
 });
 
 /** 删除指定历史版本 */
-router.delete('/history/:id', (req: any, res) => {
+router.delete('/history/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
-    const historyId = parseInt(req.params.id);
+    const userId = req.userId!
+    const historyId = parseInt(String(req.params.id), 10);
 
     db.prepare(
       `DELETE FROM draft_history WHERE id = ? AND user_id = ?`
@@ -163,9 +164,9 @@ router.delete('/history/:id', (req: any, res) => {
 });
 
 /** 清空所有历史 */
-router.delete('/history', (req: any, res) => {
+router.delete('/history', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId;
+    const userId = req.userId!
 
     db.prepare(
       `DELETE FROM draft_history WHERE user_id = ?`
