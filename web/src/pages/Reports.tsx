@@ -247,10 +247,16 @@ export default function Reports() {
         />
         <CardBody className="p-0">
           <div className="grid grid-cols-1 gap-3 border-b border-slate-100 dark:border-slate-700 p-4 md:grid-cols-4">
-            <Input
-              type="month"
+            <Select
               value={yearMonth}
               onChange={(e) => setYearMonth(e.target.value)}
+              placeholder="全部月份"
+              options={[
+                { value: '', label: '全部月份' },
+                ...Array.from(new Set(reports.map((r) => r.year_month)))
+                  .sort((a, b) => b.localeCompare(a))
+                  .map((m) => ({ value: m, label: formatYearMonth(m) })),
+              ]}
               aria-label="月份"
             />
             <Select

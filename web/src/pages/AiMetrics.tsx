@@ -73,9 +73,9 @@ interface AiError {
 }
 
 const GROUP_BY_OPTIONS = [
-  { value: 'endpoint', label: '按业务类型（回访/总结/规划）' },
-  { value: 'provider', label: '按服务商' },
-  { value: 'model', label: '按模型' },
+  { value: 'endpoint', label: '业务类型（回访/总结/规划）' },
+  { value: 'provider', label: '服务商' },
+  { value: 'model', label: '模型' },
 ];
 
 const INTERVAL_OPTIONS = [
@@ -341,7 +341,7 @@ export default function AiMetrics() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800 dark:text-slate-100">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             <BarChart3 className="text-brand-500" size={22} />
             AI 调用成本/性能看板
           </h1>
@@ -441,7 +441,7 @@ export default function AiMetrics() {
             value={groupBy}
             onChange={e => setGroupBy(e.target.value)}
             options={GROUP_BY_OPTIONS}
-            className="w-56"
+            className="w-64"
             aria-label="分组方式"
           />
         )}

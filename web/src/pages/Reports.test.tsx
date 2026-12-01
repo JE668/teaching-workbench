@@ -109,8 +109,8 @@ describe('月度总结规划 · 列表渲染', () => {
     mockApi([makeReport({ id: 51 })]);
     renderReportsWithRoutes();
     await waitFor(() => expect(reportRow('李小明')).toBeInTheDocument());
-    // 月份经 formatYearMonth 渲染为中文格式
-    expect(screen.getByText('2026年9月')).toBeInTheDocument();
+    // 月份经 formatYearMonth 渲染为中文格式（限定 td：月份筛选下拉的 option 也含同样文本）
+    expect(screen.getByText('2026年9月', { selector: 'td' })).toBeInTheDocument();
     expect(screen.getByText('初二 · 物理')).toBeInTheDocument();
     // 学期 Badge（学期下拉的 option 也含"秋季"，用 Badge 样式限定）
     expect(screen.getByText('秋季', { selector: 'span, td span' })).toBeInTheDocument();

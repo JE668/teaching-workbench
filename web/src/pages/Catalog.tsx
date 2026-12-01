@@ -707,7 +707,7 @@ export default function Catalog() {
 
       <div className="print-hide flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-800 dark:text-slate-100">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             <BookOpen className="text-brand-500" size={22} />
             课程目录
           </h1>

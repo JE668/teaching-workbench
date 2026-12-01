@@ -451,6 +451,11 @@ export default function LessonPlanner() {
 
   return (
     <div className="space-y-6">
+      {/* 页头：与其他页面保持一致的标题层级 */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">AI 备课助手</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">生成按周拆好的结构化教案，逐周修改确认后归档</p>
+      </div>
       <Card>
         <CardHeader
           title="备课参数"

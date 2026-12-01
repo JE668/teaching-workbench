@@ -670,7 +670,7 @@ export default function KnowledgeBase() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-xl font-semibold text-slate-900 dark:text-white">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
             <BookOpen className="h-5 w-5 text-brand-600" />
             教研组知识库
           </h1>

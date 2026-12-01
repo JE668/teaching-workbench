@@ -233,7 +233,7 @@ export default function RenewalUpload() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费统计表上传</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费统计表上传</h1>
         <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
           上传你在 Excel 里已做好的续费统计汇总表（含 16 个 sheet），系统解析后即可出图。
         </p>

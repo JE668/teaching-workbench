@@ -523,7 +523,7 @@ export default function RenewalDashboard() {
   if (reportsLoaded && reports.length === 0 && !reportsError) {
     return (
       <div className="space-y-6">
-        <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费看板</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费看板</h1>
         <Card>
           <EmptyState
             icon={<TrendingUp className="h-7 w-7" />}
@@ -572,7 +572,7 @@ export default function RenewalDashboard() {
       <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">续费看板</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">默认学段口径；总览、榜单与明细使用同一统计表数据</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
