@@ -5,6 +5,15 @@ export interface User {
   createdAt: string;
 }
 
+// 草稿历史条目（服务端 /drafts/history 显式构造的固定外壳；payload 是业务侧动态 JSON 块）
+export interface DraftHistoryEntry {
+  id: number;
+  payload: Record<string, any>;
+  createdAt: string;
+  source: string;
+  clientId: string | null;
+}
+
 // 学生类型
 export interface Student {
   id: number;

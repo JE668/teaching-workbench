@@ -47,6 +47,7 @@ import {
   MultimodalObservation,
   MULTIMODAL_OBSERVATION_TYPE_LABELS,
   MULTIMODAL_OBSERVATION_TYPE_COLORS,
+  DraftHistoryEntry,
 } from '../types/index';
 import { deriveNickname } from '../lib/nickname';
 import {
@@ -154,7 +155,7 @@ export default function FollowUp() {
   const [saving, setSaving] = useState(false);
   const [providerLabel, setProviderLabel] = useState('SenseNova 多模态');
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
-  const [draftHistory, setDraftHistory] = useState<any[]>([]);
+  const [draftHistory, setDraftHistory] = useState<DraftHistoryEntry[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
   // 多模态观察提取
   const [observations, setObservations] = useState<MultimodalObservation[]>([]);
@@ -330,7 +331,7 @@ export default function FollowUp() {
     }
   };
 
-  const restoreDraft = async (item: any) => {
+  const restoreDraft = async (item: DraftHistoryEntry) => {
     try {
       const res = await api.restoreDraftHistory(item.id);
       if (res.success && res.payload) {

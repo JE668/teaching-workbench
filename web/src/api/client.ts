@@ -1,5 +1,7 @@
 const BASE_URL = '/api';
 
+import type { DraftHistoryEntry, User } from '../types/index';
+
 type UnauthorizedHandler = () => void;
 
 // 简单的 token 估算：中文约 1.5 token/字符，英文约 0.75 token/字符
@@ -13,8 +15,8 @@ export function estimateTokens(text: string): number {
 async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
   try {
     return await fetch(input, init);
-  } catch (error: any) {
-    if (error?.name === 'AbortError') throw error;
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') throw error;
     throw new Error('网络连接失败，请检查网络后重试');
   }
 }
@@ -56,7 +58,7 @@ const DEFAULT_TIMEOUTS = {
 
 class ApiClient {
   private token: string | null = null;
-  private user: any = null;
+  private user: User | null = null;
   private onUnauthorized: UnauthorizedHandler | null = null;
 
   /**
@@ -110,7 +112,7 @@ class ApiClient {
     return this.user;
   }
 
-  setUser(user: any) {
+  setUser(user: User) {
     this.user = user;
     localStorage.setItem('user', JSON.stringify(user));
   }
@@ -317,12 +319,12 @@ class ApiClient {
    */
   async streamPost(
     path: string,
-    body: any,
+    body: unknown,
     handlers: {
       onDelta?: (text: string) => void;
       onRegenerating?: (wordCount: number) => void;
       onDone?: (payload: { content: string; wordCount: number; regenerated: boolean }) => void;
-      onError?: (message: string, error?: { status?: number; detail?: any }) => void;
+      onError?: (message: string, error?: { status?: number; detail?: unknown }) => void;
     },
     signal?: AbortSignal
   ): Promise<void> {
@@ -391,8 +393,8 @@ class ApiClient {
           body: JSON.stringify(body),
           signal,
         });
-      } catch (error: any) {
-        if (error?.name === 'AbortError' || signal?.aborted) throw error;
+      } catch (error) {
+        if ((error instanceof Error && error.name === 'AbortError') || signal?.aborted) throw error;
         if (resumeEnabled && streamId && resumeAttempts < maxResumeAttempts) {
           await waitBeforeResume();
           continue;
@@ -415,7 +417,7 @@ class ApiClient {
           continue;
         }
         if (res.status === 401) this.handleUnauthorized(path, !!this.token);
-        const e = new Error(err.error || '请求失败') as Error & { status?: number; detail?: any };
+        const e = new Error(err.error || '请求失败') as Error & { status?: number; detail?: unknown };
         e.status = res.status;
         e.detail = err;
         throw e;
@@ -482,8 +484,8 @@ class ApiClient {
           }
         }
         if (buffer.trim()) dispatch(buffer);
-      } catch (error: any) {
-        if (error?.name === 'AbortError' || signal?.aborted) throw error;
+      } catch (error) {
+        if ((error instanceof Error && error.name === 'AbortError') || signal?.aborted) throw error;
         if (!resumeEnabled || !streamId) throw error;
         // reader 的网络错误与正常 EOF 一样进入下面的有限次续传。
       } finally {
@@ -610,15 +612,15 @@ class ApiClient {
     return this.request<T>(path);
   }
 
-  post<T = any>(path: string, body: any): Promise<T> {
+  post<T = any>(path: string, body: unknown): Promise<T> {
     return this.request<T>(path, { method: 'POST', body: JSON.stringify(body) });
   }
 
-  put<T = any>(path: string, body: any): Promise<T> {
+  put<T = any>(path: string, body: unknown): Promise<T> {
     return this.request<T>(path, { method: 'PUT', body: JSON.stringify(body) });
   }
 
-  patch<T = any>(path: string, body: any): Promise<T> {
+  patch<T = any>(path: string, body: unknown): Promise<T> {
     return this.request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
   }
 
@@ -627,12 +629,12 @@ class ApiClient {
   }
 
   /** 草稿历史相关 API */
-  async getDraftHistory(limit?: number): Promise<{ history: any[] }> {
+  async getDraftHistory(limit?: number): Promise<{ history: DraftHistoryEntry[] }> {
     const params = limit ? `?limit=${limit}` : '';
     return this.request(`/draft/history${params}`);
   }
 
-  async restoreDraftHistory(id: number, clientId?: string): Promise<{ success: boolean; payload: any }> {
+  async restoreDraftHistory(id: number, clientId?: string): Promise<{ success: boolean; payload: Record<string, any> }> {
     return this.post(`/draft/history/${id}/restore`, { clientId });
   }
 

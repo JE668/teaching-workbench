@@ -61,6 +61,7 @@ import {
   MISTAKE_TAG_COLORS,
   MISTAKE_TAG_ICONS,
 } from '../types/reports';
+import type { DraftHistoryEntry } from '../types/index';
 
 import {
   CARRY_OVER_MARKER,
@@ -135,7 +136,7 @@ export default function ReportEdit() {
 
   // 草稿历史
   const [showHistoryPanel, setShowHistoryPanel] = useState(false);
-  const [draftHistory, setDraftHistory] = useState<any[]>([]);
+  const [draftHistory, setDraftHistory] = useState<DraftHistoryEntry[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
 
   // 请求序号：切换报告 id 时旧响应可能后到，必须丢弃（否则 B 页显示 A 的内容）
@@ -604,7 +605,7 @@ export default function ReportEdit() {
     }
   };
 
-  const restoreDraft = async (item: any) => {
+  const restoreDraft = async (item: DraftHistoryEntry) => {
     try {
       const res = await api.restoreDraftHistory(item.id);
       if (res.success && res.payload) {
@@ -672,7 +673,8 @@ export default function ReportEdit() {
           },
           onError: (msg, err) => {
             const status = err?.status;
-            const detail = err?.detail;
+            // detail 来自服务端 SSE 事件（动态形状），按错误详情结构断言
+            const detail = err?.detail as AiErrorDetail | undefined;
             setAiError({
               status,
               detail,
