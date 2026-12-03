@@ -160,7 +160,10 @@ export async function createApp() {
     if (!fs.existsSync(target)) {
       return res.status(404).json({ error: '图片不存在' });
     }
-    res.sendFile(target);
+    // dotfiles: 'allow' 是必须的：send 默认把路径中任何以 . 开头的【段】当 dotfile 拒掉（404），
+    // 而 DATA_DIR 完全可能带点（本地 e2e 用 .e2e-data、容器里可用 .data）。
+    // 路径穿越在上面已经用 startsWith 拦过，这里放开 dotfile 不会扩大可读范围。
+    res.sendFile(target, { dotfiles: 'allow' });
   });
 
   // 正式归档路由：/uploads/<目录名>/<文件>（账户名，或历史的数字 ID）
@@ -176,7 +179,7 @@ export async function createApp() {
     if (!fs.existsSync(target)) {
       return res.status(404).json({ error: '图片不存在' });
     }
-    res.sendFile(target);
+    res.sendFile(target, { dotfiles: 'allow' });
   });
 
   // ========== 健康检查 ==========

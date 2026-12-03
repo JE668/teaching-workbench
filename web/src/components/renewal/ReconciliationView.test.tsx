@@ -1,0 +1,72 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import ReconciliationView from './ReconciliationView';
+import type { RenewalRecon } from '../../lib/renewal';
+
+function makeRecon(overrides: Partial<RenewalRecon> = {}): RenewalRecon {
+  return {
+    reportId: 1,
+    perfTotal: 100000,
+    subjectRenewedHours: 0,
+    lines: [
+      { tier: 'strict', label: '业绩合计（续费合同业绩）', amount: 100000, evidence: ['个人业绩统计 20 行 · 全额计入 KPI'] },
+      { tier: 'explained', label: '预存转化', amount: 6000, evidence: ['上月预存转续费 12 笔 × 500 元'] },
+      { tier: 'pending', label: '待确认差额', amount: 94000, evidence: ['不并入任一口径，等人工核对'] },
+    ],
+    pending: 88180,
+    pendingFromPerf: 88180,
+    gapBreakdown: [
+      { kind: 'extra_product', student: '陈思源', person: '林碧桃', productType: '小班', amount: 7080, reason: '小班不在个性化计划内，属额外签约' },
+      { kind: 'unplanned_student', student: '严芷慧', person: '郑淼林', productType: '一对一', amount: 500, reason: '续费分配里没有这名学生，整笔为超出计划' },
+    ],
+    byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
+    byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
+    ...overrides,
+  };
+}
+
+describe('业绩对账三档', () => {
+  it('三档口径分别展示，不合成一个数', () => {
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getByText('业绩合计（续费合同业绩）')).toBeInTheDocument();
+    expect(screen.getByTestId('tier-explained')).toHaveTextContent('预存转化');
+    expect(screen.getByTestId('tier-pending')).toHaveTextContent('待确认差额');
+  });
+
+  it('待确认差额给出「不进 KPI」的处置说明', () => {
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getByText(/待确认差额 .* 暂不并入业绩口径与续生率口径/)).toBeInTheDocument();
+  });
+
+  it('按人员与产品拆分，人员带工号', () => {
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getAllByText('郑淼林').length).toBeGreaterThan(0);
+    expect(screen.getByText('X49763')).toBeInTheDocument();
+    expect(screen.getAllByText('一对一').length).toBeGreaterThan(0);
+  });
+
+  it('待确认差额为 0 时不显示处置说明', () => {
+    const recon = makeRecon({ pending: 0, lines: makeRecon().lines.slice(0, 2) });
+    render(<ReconciliationView recon={recon} />);
+    expect(screen.queryByText(/暂不并入业绩口径/)).not.toBeInTheDocument();
+  });
+
+  it('差额拆到学生级：计划外产品与无计划签约分别标注成因', () => {
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getByText('差额拆解 · 学生级')).toBeInTheDocument();
+    expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
+    expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('小班不在个性化计划内');
+    expect(screen.getByTestId('gap-unplanned_student')).toHaveTextContent('严芷慧');
+  });
+
+  it('没有拆解明细时不渲染拆解卡片，避免空表占位', () => {
+    render(<ReconciliationView recon={makeRecon({ gapBreakdown: [] })} />);
+    expect(screen.queryByText('差额拆解 · 学生级')).not.toBeInTheDocument();
+  });
+
+  it('没有业绩与科次数据时给出空态', () => {
+    const recon = makeRecon({ perfTotal: 0, subjectRenewedHours: 0, lines: [], pending: 0, byProduct: [], byPerson: [] });
+    render(<ReconciliationView recon={recon} />);
+    expect(screen.getByText('本批次没有可用于对账的业绩或科次数据')).toBeInTheDocument();
+  });
+});

@@ -91,6 +91,21 @@ function buildWorkbook(): ExcelJS.Workbook {
     wsR.getRow(r).getCell(18).value = row[6];    // R 本月是否续费
   });
 
+  // ===== 定金券：第 1 行扁平表头；第 4 行是夹在数据区的重复表头杂行（金额列='金额'），解析必须跳过 =====
+  const wsD = wb.addWorksheet('定金券');
+  const dHeader = ['分公司', '学习中心', '建券员工', '金额', '客户手机号', '建券时间', '使用状态', '使用/退款时间', '关联合同编号', '支付状态', '关联学生ID', '关联学生', '学生年级', '意向使用年级', '备注'];
+  dHeader.forEach((h, i) => wsD.getRow(1).getCell(i + 1).value = h);
+  [
+    ['B01', '小榄龙山', '王员工', 500, '13800000001', '2026-10-12', '正常', null, null, '已支付', 'S001', '学生F', '初一', '初二', ''],
+    ['B01', '小榄龙山', '王员工', 1000, '13800000002', '2026-10-20', '正常', null, null, '未支付', 'S002', '学生G', '初二', '初三', '催一下'],
+    ['B01', '小榄龙山', '赵员工', 500, '13800000003', '2026-11-01', '已使用', '2026-11-05', 'HT2026-01', '已支付', 'S003', '学生H', '高三', '高一', ''],
+    ['B01', '小榄龙山', '赵员工', 50, '13800000004', '2026-11-03', '正常', null, null, '已取消', null, null, null, '高一', '客户流失'],
+    ['金额', '学习中心', '建券员工', '金额', '客户手机号', '建券时间', '使用状态', '使用/退款时间', '关联合同编号', '支付状态', '关联学生ID', '关联学生', '学生年级', '意向使用年级', '备注'],
+    ['B01', '小榄龙山', '王员工', 600, '13800000005', '2026-11-08', '正常', null, null, '未支付', 'S001', '学生F', '初一', '初二', '杂行之后仍要计入'],
+  ].forEach((row, i) => {
+    row.forEach((v, j) => { if (v !== null) wsD.getRow(2 + i).getCell(j + 1).value = v; });
+  });
+
   // ===== 学管业绩统计表：表头两行，数据第 5 行起 =====
   const wsP = wb.addWorksheet('学管业绩统计表');
   wsP.getRow(5).getCell(1).value = '张学管';
@@ -102,6 +117,93 @@ function buildWorkbook(): ExcelJS.Workbook {
   wsP.getRow(5).getCell(15).value = 500000; // O 任务
   wsP.getRow(5).getCell(16).value = 420000; // P 现金流合计
   wsP.getRow(5).getCell(17).value = '84%';  // Q 完成率
+
+  // ===== 个人业绩统计：第 4 行基础列 + 金额列表头，数据第 5 行起；「总业绩」重名时取最左（个人业绩组合计）=====
+  const wsAP = wb.addWorksheet('个人业绩统计');
+  // 与真实文件一致：R4 基础列(cols 1-11) + R5 金额列(cols 12-17)，R6 空行，数据从 R7 起。
+  // buildHeaderMap(ws, 4) 会合并 R4+R5 两行表头，因此金额表头必须落在 R5（而非 R4），
+  // 否则会与第一行数据行(R5)合并、污染「总业绩」键名，导致 findCol 落到空的同名重复列。
+  const apBase = ['集团', '分公司', '学习中心', '业绩人员', '归属部门', '业绩来源', '签单人', '合同年级', '学生', '合同类型', '产品类型'];
+  apBase.forEach((h, i) => wsAP.getRow(4).getCell(i + 1).value = h);
+  const apAmt = ['新签合同业绩', '续费合同业绩', '收款业绩', '退费责任业绩', '总业绩', '总业绩'];
+  apAmt.forEach((h, i) => wsAP.getRow(5).getCell(12 + i).value = h);
+  const apData = [
+    ['甲', '续费合同', '学生A', '初一', '个性化', 10000, 20000, 30000],
+    ['乙', '续费合同', '学生B', '初二', '个性化', 5000, 15000, 20000],
+  ];
+  apData.forEach((row, i) => {
+    const r = 7 + i;
+    wsAP.getRow(r).getCell(4).value = row[0] as string;
+    wsAP.getRow(r).getCell(10).value = row[1] as string;
+    wsAP.getRow(r).getCell(9).value = row[2] as string;
+    wsAP.getRow(r).getCell(8).value = row[3] as string;
+    wsAP.getRow(r).getCell(11).value = row[4] as string;
+    wsAP.getRow(r).getCell(12).value = row[5] as number;
+    wsAP.getRow(r).getCell(13).value = row[6] as number;
+    wsAP.getRow(r).getCell(16).value = row[7] as number;
+  });
+
+  // ===== 续结比：第 1 行扁平表头；新增结课/新增续费 事件 =====
+  const wsCE = wb.addWorksheet('续结比');
+  const ceHeader = ['学生科目', '结课时间', '年月', '科组', '科目', '学生编号', '学生', '状态', '年级', '学管师', '老师'];
+  ceHeader.forEach((h, i) => wsCE.getRow(1).getCell(i + 1).value = h);
+  const ceData = [
+    ['2026-10月', '数学', '学生W1', '新增结课', '初一', '张经理'],
+    ['2026-10月', '英语', '学生W2', '新增结课', '初二', '张经理'],
+    ['2026-11月', '语文', '学生W3', '新增续费', '初三', '张经理'],
+  ];
+  ceData.forEach((row, i) => {
+    const r = 2 + i;
+    wsCE.getRow(r).getCell(3).value = row[0] as string;
+    wsCE.getRow(r).getCell(5).value = row[1] as string;
+    wsCE.getRow(r).getCell(7).value = row[2] as string;
+    wsCE.getRow(r).getCell(8).value = row[3] as string;
+    wsCE.getRow(r).getCell(9).value = row[4] as string;
+    wsCE.getRow(r).getCell(10).value = row[5] as string;
+  });
+
+  // ===== 在册科次明细：第 1 行扁平表头；学生×科目 剩余课时 =====
+  const wsRH = wb.addWorksheet('在册科次明细');
+  const rhHeader = ['学生', '学生ID', '年级', '在读学校', '学生状态', '科目', '科目状态', '科目剩余小时'];
+  rhHeader.forEach((h, i) => wsRH.getRow(1).getCell(i + 1).value = h);
+  const rhData = [
+    ['学生W1', 'S001', '初一', '一中', '在读', '数学', '在读', 2],
+    ['学生W1', 'S001', '初一', '一中', '在读', '英语', '在读', 1],
+    ['学生W2', 'S002', '初二', '二中', '停课', '数学', '停课', 8],
+    ['学生W3', 'S003', '初三', '三中和', '在读', '数学', '在读', 28],
+  ];
+  rhData.forEach((row, i) => {
+    const r = 2 + i;
+    row.forEach((v, j) => wsRH.getRow(r).getCell(j + 1).value = v as string | number);
+  });
+
+  // ===== 预排课程：第 1 行扁平表头；按 月份×老师 聚合课消 =====
+  const wsPC = wb.addWorksheet('预排课程');
+  const pcHeader = ['上课日期', '学管姓名', '老师姓名', '学生姓名', '年级', '科目', '预排小时', '实际小时', '课程状态'];
+  pcHeader.forEach((h, i) => wsPC.getRow(1).getCell(i + 1).value = h);
+  const pcData = [
+    [new Date(2026, 9, 5), '张经理', '甲', '学生W1', '初一', '数学', 3, 3, '已结算'],
+    [new Date(2026, 9, 12), '张经理', '甲', '学生W2', '初二', '英语', 5, 0, '未上课'],
+    [new Date(2026, 10, 3), '张经理', '乙', '学生W3', '初三', '语文', 2, 2, '已结算'],
+  ];
+  pcData.forEach((row, i) => {
+    const r = 2 + i;
+    row.forEach((v, j) => wsPC.getRow(r).getCell(j + 1).value = v as string | number | Date);
+  });
+
+  // ===== 续费分配：第 1 行扁平表头；学科列里是老师姓名；amount=0 的行不计入计划目标池 =====
+  const wsPA = wb.addWorksheet('续费分配');
+  const paHeader = ['学生', '年级', '学管', '语文', '数学', '英语', '科次', '续费课时', '续个性化金额', '续1对1金额', '续1对多金额', '续班课金额'];
+  paHeader.forEach((h, i) => wsPA.getRow(1).getCell(i + 1).value = h);
+  const paData = [
+    ['学生P1', '初一', '王学管', '甲', null, null, 2, 10, 30000, 25000, 5000, 0],
+    ['学生P2', '初二', '张学管', null, '乙', null, 1, 8, 20000, 20000, 0, 0],
+    ['学生P3', '初三', '王学管', null, null, '丙', 1, 4, 0, 0, 0, 0],
+  ];
+  paData.forEach((row, i) => {
+    const r = 2 + i;
+    row.forEach((v, j) => { if (v !== null) wsPA.getRow(r).getCell(j + 1).value = v as string | number; });
+  });
 
   return wb;
 }
@@ -167,6 +269,76 @@ describe('续费看板', () => {
     assert.equal(byName['学生D'], 'grade3', '在读学生明细年级高三');
   });
 
+  test('定金券明细：跳过夹行表头，聚合漏斗与意向年级', async () => {
+    const r = await req('GET', '/api/renewal/analytics/deposit-overview', { token });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const o = r.body.overview as any;
+    assert.equal(o.totalCoupons, 5, '第 5 条数据行是夹行表头，必须跳过');
+    assert.equal(o.totalAmount, 2650);
+    assert.deepEqual(o.paid, { count: 2, amount: 1000 });
+    assert.deepEqual(o.unpaid, { count: 2, amount: 1600 });
+    assert.deepEqual(o.cancelled, { count: 1, amount: 50 });
+    assert.deepEqual(o.used, { count: 1, amount: 500 });
+    assert.deepEqual(o.unused, { count: 4, amount: 2150 });
+    assert.equal(o.linkedStudents, 4, '未关联学生的券不计入 linkedStudents');
+    const chushi = o.byIntendedGrade.find((g: any) => g.grade === '初二');
+    assert.equal(chushi.count, 2);
+    assert.equal(chushi.amount, 1100);
+    const kouichi = o.byIntendedGrade.find((g: any) => g.grade === '高一');
+    assert.equal(kouichi.amount, 550);
+    const rows = o.rows as any[];
+    assert.ok(rows.every((row) => row.amount > 0));
+    assert.ok(rows.some((row) => row.remark === '杂行之后仍要计入'), '杂行之后数据要正常解析');
+  });
+
+  test('续费全景：计划vs实际 + 续结比 + 待续费窗口 + 课消趋势', async () => {
+    const r = await req('GET', '/api/renewal/analytics/panorama', { token });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const o = r.body.overview as any;
+    // 计划：amount>0 的两行，学生P3（金额为 0）只进名单不进目标池
+    assert.equal(o.plan.amount, 50000);
+    assert.equal(o.plan.students, 2);
+    assert.equal(o.plan.keci, 3);
+    assert.equal(o.plan.keshi, 18);
+    assert.deepEqual(o.plan.byProduct, { oneToOne: 45000, oneToMany: 5000, classCourse: 0 });
+    const wang = o.plan.byManager.find((m: any) => m.manager === '王学管');
+    assert.equal(wang.amount, 30000);
+    // 实际：个人业绩组合计（「总业绩」重名取最左列）
+    assert.equal(o.actual.amount, 50000);
+    assert.equal(o.actual.contracts, 2);
+    assert.deepEqual(o.achievement, 1);
+    // 续结比：2 结课 / 1 续费
+    assert.equal(o.closeEvents.total, 3);
+    assert.equal(o.closeEvents.closes, 2);
+    assert.equal(o.closeEvents.renewals, 1);
+    assert.deepEqual(o.closeEvents.rate, 0.5);
+    const m10 = o.closeEvents.byMonth.find((m: any) => m.month === '2026-10月');
+    assert.deepEqual(m10, { month: '2026-10月', closes: 2, renewals: 0 });
+    // 窗口：仅 在读 学生按学生维度汇总剩余课时（W1=3h, W3=28h；W2 停课排除）
+    assert.equal(o.window.activeStudents, 2);
+    assert.equal(o.window.subjectRows, 4);
+    assert.deepEqual(o.window.buckets.map((b: any) => b.count), [1, 0, 0, 1, 0]);
+    // 课消：预排 10h / 实际 5h（未上课行实际为 0，不算课消），执行率 50%
+    assert.equal(o.consumption.totalSessions, 3);
+    assert.equal(o.consumption.totalScheduled, 10);
+    assert.equal(o.consumption.totalActual, 5);
+    assert.equal(o.consumption.executionRate, 0.5);
+    const c10 = o.consumption.byMonth.find((m: any) => m.month === '2026-10');
+    assert.equal(c10.sessions, 2);
+    assert.equal(c10.unsettled, 1, '未上课的课程要计入 unsettled');
+    assert.equal(c10.actualHours, 3, '未上课行不计实际课时');
+    assert.equal(o.consumption.topTeachers[0].actualHours, 3, '老师甲 3h 排在最前');
+  });
+
+  test('续费窗口明细：剩余课时升序', async () => {
+    const r = await req('GET', '/api/renewal/analytics/window', { token });
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    const rows = r.body.rows as any[];
+    assert.equal(rows.length, 4);
+    assert.deepEqual(rows.map((x) => x.remainingHours), [1, 2, 8, 28]);
+    assert.equal(rows[0].studentName, '学生W1');
+    assert.equal(rows[0].subject, '英语');
+  });
   test('学生网格状态分布', async () => {
     const r = await req('GET', '/api/renewal/analytics/student-status', { token });
     assert.equal(r.status, 200);
@@ -240,6 +412,9 @@ describe('续费看板', () => {
       '/api/renewal/analytics/funnel',
       '/api/renewal/analytics/risk-list',
       '/api/renewal/analytics/student-status',
+      '/api/renewal/analytics/deposit-overview',
+      '/api/renewal/analytics/panorama',
+      '/api/renewal/analytics/window',
     ];
     for (const path of paths) {
       const separator = path.includes('?') ? '&' : '?';

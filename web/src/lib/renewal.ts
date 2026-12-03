@@ -395,3 +395,248 @@ export interface RateOverview {
     renewRate: number;
   }>;
 }
+
+/** 定金券明细行（接口 DTO，与 server getDepositOverview 对应） */
+export interface DepositCouponRow {
+  id: number;
+  employee: string | null;
+  amount: number;
+  createdAt: string | null;
+  useStatus: string | null;
+  useRefundAt: string | null;
+  contractNo: string | null;
+  payStatus: string | null;
+  studentId: string | null;
+  studentName: string | null;
+  grade: string | null;
+  intendedGrade: string | null;
+  remark: string | null;
+}
+
+/** 定金券总览 */
+export interface DepositOverview {
+  totalCoupons: number;
+  totalAmount: number;
+  paid: { count: number; amount: number };
+  unpaid: { count: number; amount: number };
+  cancelled: { count: number; amount: number };
+  unused: { count: number; amount: number };
+  used: { count: number; amount: number };
+  linkedStudents: number;
+  byIntendedGrade: Array<{ grade: string; count: number; amount: number }>;
+  byPayStatus: Array<{ payStatus: string; count: number; amount: number }>;
+  rows: DepositCouponRow[];
+}
+
+/** 续费全景总览（接口 DTO，与 server getPanoramaOverview 对应） */
+export interface PanoramaOverview {
+  plan: {
+    amount: number;
+    students: number;
+    keci: number;
+    keshi: number;
+    byProduct: { oneToOne: number; oneToMany: number; classCourse: number };
+    byManager: { manager: string; amount: number; students: number }[];
+  };
+  actual: {
+    amount: number;
+    contracts: number;
+    byPerson: { person: string; amount: number; contracts: number }[];
+  };
+  /** 实际/计划；计划为 0 时 null */
+  achievement: number | null;
+  closeEvents: {
+    total: number;
+    closes: number;
+    renewals: number;
+    rate: number | null;
+    byMonth: { month: string; closes: number; renewals: number }[];
+    byManager: { manager: string; closes: number; renewals: number }[];
+  };
+  window: {
+    activeStudents: number;
+    subjectRows: number;
+    buckets: { label: string; count: number }[];
+  };
+  consumption: {
+    totalSessions: number;
+    totalScheduled: number;
+    totalActual: number;
+    executionRate: number | null;
+    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number }[];
+    topTeachers: { teacher: string; sessions: number; actualHours: number }[];
+  };
+}
+
+/** 续费窗口明细行（接口 DTO，与 server WindowRowDto 对应） */
+export interface RenewalWindowRow {
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  school: string | null;
+  subject: string | null;
+  studentStatus: string | null;
+  subjectStatus: string | null;
+  remainingHours: number;
+  stopDate: string | null;
+}
+
+/** 续科率表格（学生×科目）染色结论 */
+export type SubjectColor = 'purple' | 'green' | 'none';
+
+/**
+ * 紫绿口径（用户 2026-12 定的唯一口径，与后端 resolveSubjectColor 同义）：
+ *   紫 = 该学生该科目本月已续科（科目级事实，永远压过绿）
+ *   绿 = 该科目未续，但该学生本月整体已续费
+ *   无色 = 其余（含「未知」，未知不是「否」，不能染色）
+ */
+export const SUBJECT_COLOR_META: Record<SubjectColor, { label: string; hex: string }> = {
+  purple: { label: '该科已续', hex: '#8b5cf6' },
+  green: { label: '本科未续·整生已续', hex: '#16a34a' },
+  none: { label: '未续', hex: '#CBD5E1' },
+};
+
+/** 续科率表格行（接口 DTO，与 server SubjectRenewalDto 对应） */
+export interface SubjectRenewalRow {
+  studentId: string;
+  studentName: string;
+  teacher: string;
+  teacherNo: string | null;
+  manager: string | null;
+  grade: string | null;
+  subjectGroup: string | null;
+  subject: string | null;
+  remainingHours: number | null;
+  remainingSegment: string | null;
+  lastMonthSubjectStatus: string | null;
+  courseProduct: string | null;
+  subjectRenewed: number | null;
+  studentRenewed: number | null;
+  renewProduct: string | null;
+  renewHours: number | null;
+  color: SubjectColor;
+  matchedStudent: boolean;
+  sourceRow: number;
+}
+
+/** 续科率总览（接口 DTO，与 server SubjectRenewalOverview 对应） */
+export interface SubjectRenewalOverview {
+  reportId: number;
+  rows: SubjectRenewalRow[];
+  summary: {
+    rows: number;
+    students: number;
+    multiSubjectStudents: number;
+    purpleRows: number;
+    purpleStudents: number;
+    greenRows: number;
+    greenStudents: number;
+    noneRows: number;
+    unknownRows: number;
+    renewedStudents: number;
+    matchedStudents: number;
+  };
+  bySubject: { subject: string; rows: number; purple: number; green: number; none: number }[];
+}
+
+/** 对账三档（与 server ReconTier 一致） */
+export type ReconTier = 'strict' | 'explained' | 'pending';
+
+export interface ReconLineDto {
+  tier: ReconTier;
+  label: string;
+  amount: number;
+  evidence: string[];
+}
+
+/** 待确认差额向下拆到学生级的一条原因（与 server ReconGapLine 一致） */
+export interface ReconGapLine {
+  /** extra_product 计划内学生多签了计划外产品；unplanned_student 计划表里没有这名学生；prepaid_transfer 预存转续费 */
+  kind: 'extra_product' | 'unplanned_student' | 'prepaid_transfer';
+  student: string;
+  person: string;
+  productType: string;
+  amount: number;
+  reason: string;
+}
+
+/** 业绩 ↔ 续课对账（接口 DTO，与 server RenewalReconDto 对应） */
+export interface RenewalRecon {
+  reportId: number;
+  perfTotal: number;
+  subjectRenewedHours: number;
+  lines: ReconLineDto[];
+  pending: number;
+  /** 待确认差额的学生级拆解；核清后逐条销账，不整块摊 */
+  gapBreakdown: ReconGapLine[];
+  /** 仅由业绩表内部推出的差额（业绩 - 续费分配计划额），与 pending 同口径时互相校验 */
+  pendingFromPerf: number;
+  byProduct: { productType: string; amount: number; contracts: number }[];
+  byPerson: { person: string; personNo: string | null; amount: number; contracts: number }[];
+}
+
+/**
+ * 三档口径元信息。待确认档用暖灰而非红色：
+ * 它是「还没有解释的差额」，不是「出错了」，红色会让学管以为业绩被扣。
+ */
+export const RECON_TIER_META: Record<ReconTier, { label: string; hint: string; className: string }> = {
+  strict: { label: '业绩合计', hint: '网页导出的续费合同业绩，全额计入 KPI', className: 'bg-brand-500' },
+  explained: { label: '可解释', hint: '上月预存转续费，不进续生率表属正常', className: 'bg-sky-500' },
+  pending: { label: '待确认', hint: '尚无解释的差额，不进任何 KPI，等人工核对', className: 'bg-amber-500' },
+};
+
+/** 拆解原因档位元信息：三种成因分别给不同色，便于学管一眼看出该找谁 */
+export const RECON_GAP_KIND_META: Record<
+  ReconGapLine['kind'],
+  { label: string; hint: string; className: string }
+> = {
+  extra_product: {
+    label: '计划外产品',
+    hint: '学生有本次续费计划，但多签了小班/其他产品',
+    className: 'bg-violet-500',
+  },
+  unplanned_student: {
+    label: '无计划签约',
+    hint: '续费分配表里没有这名学生，整笔都在计划外',
+    className: 'bg-sky-500',
+  },
+  prepaid_transfer: {
+    label: '预存转续费',
+    hint: '上月预存本月转续费，不进续生率表属正常',
+    className: 'bg-emerald-500',
+  },
+};
+
+/** 计划 vs 实际一行（续费分配 sheet ↔ 个人业绩统计 sheet，按学管姓名聚合） */
+export interface PlanVsActualRow {
+  manager: string;
+  planAmount: number;
+  planStudents: number;
+  planKeci: number;
+  planHours: number;
+  actualAmount: number;
+  actualContracts: number;
+  /** 实际 - 计划，正为超额、负为缺口 */
+  gap: number;
+  /** 达成率 0–100；计划为 0 时为 null，不编造数值 */
+  rate: number | null;
+}
+
+export interface PlanVsActualOverview {
+  reportId: number;
+  rows: PlanVsActualRow[];
+  totals: {
+    planAmount: number;
+    planStudents: number;
+    planKeci: number;
+    planHours: number;
+    actualAmount: number;
+    actualContracts: number;
+    gap: number;
+    rate: number | null;
+  };
+  /** 分配了但业绩里没签到的金额 */
+  unclaimedPlanAmount: number;
+  /** 业绩里有但计划没分配的金额 */
+  unplannedActualAmount: number;
+}
