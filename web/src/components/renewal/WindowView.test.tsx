@@ -1,0 +1,76 @@
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import WindowView from './WindowView';
+import type { RenewalWindowRow } from '../../lib/renewal';
+
+function makeRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
+  return {
+    studentName: '学生A',
+    studentId: 'S001',
+    grade: '初一',
+    school: '一中',
+    subject: '数学',
+    studentStatus: '在读',
+    subjectStatus: '在读',
+    remainingHours: 3,
+    stopDate: null,
+    ...overrides,
+  };
+}
+
+function makeRows(): RenewalWindowRow[] {
+  return [
+    makeRow({ studentName: '学生A', subject: '英语', remainingHours: 1 }),
+    makeRow({ studentName: '学生A', subject: '数学', remainingHours: 2 }),
+    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20' }),
+    makeRow({ studentName: '学生C', studentId: 'S003', grade: '初三', subject: '语文', remainingHours: 28 }),
+    makeRow({ studentName: '学生D', studentId: 'S004', grade: '初二', subject: '物理', remainingHours: 15 }),
+    makeRow({ studentName: '学生E', studentId: 'S005', grade: '初一', subject: '化学', remainingHours: 45 }),
+  ];
+}
+
+describe('WindowView', () => {
+  it('渲染五张 KPI 卡（人数口径 = 在读学生，按该生全部科目合计）', () => {
+    render(<WindowView rows={makeRows()} />);
+    expect(screen.getByText('在读学生')).toBeInTheDocument();
+    // 学生A=3h(≤5)、学生C=28h、学生D=15h、学生E=45h；学生B 停课不计
+    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getByText('高危 ≤5h')).toBeInTheDocument();
+    // 「1」同时出现在高危 KPI 值与页脚「显示 1 / 6 个科次」的文本节点里
+    expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
+    // 临期 ≤10h：只有 学生A
+    expect(screen.getByText('临期 ≤10h')).toBeInTheDocument();
+    expect(screen.getByText('剩余总课时')).toBeInTheDocument();
+    // 全部 6 个科次剩余合计：1+2+8+28+15+45
+    expect(screen.getByText('99h')).toBeInTheDocument();
+  });
+
+  it('明细按剩余课时升序，状态渲染为徽标', () => {
+    render(<WindowView rows={makeRows()} />);
+    expect(screen.getByText('剩余课时明细')).toBeInTheDocument();
+    expect(screen.getByText('1h')).toBeInTheDocument();
+    expect(screen.getByText('28h')).toBeInTheDocument();
+    expect(screen.getAllByText('在读').length).toBeGreaterThanOrEqual(5);
+    expect(screen.getAllByText('停课').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('2026-11-20')).toBeInTheDocument();
+  });
+
+  it('阈值 chips 按单科剩余课时过滤', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    // 行数：全部 6；≤5 → 1h,2h = 2；≤10 → +8h = 3；≤20 → +15h = 4
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '≤5 课时' }));
+    expect(screen.getByText('显示 2 / 6 个科次')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '≤10 课时' }));
+    expect(screen.getByText('显示 3 / 6 个科次')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '≤20 课时' }));
+    expect(screen.getByText('显示 4 / 6 个科次')).toBeInTheDocument();
+  });
+
+  it('空数据时显示空状态', () => {
+    render(<WindowView rows={[]} />);
+    expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
+  });
+});

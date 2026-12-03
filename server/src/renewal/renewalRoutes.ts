@@ -25,6 +25,12 @@ import {
   getTeacherGradeMatrix,
   getGroupGradeMatrix,
   getRateOverview,
+  getDepositOverview,
+  getPanoramaOverview,
+  getWindowList,
+  getSubjectRenewal,
+  getRenewalRecon,
+  getPlanVsActual,
   getMultiPeriodComparison,
   getAvailableStatMonths,
   getAvailableCenters,
@@ -239,6 +245,48 @@ router.get('/analytics/rate-overview', asyncHandler(async (req: AuthenticatedReq
   const tab = String(req.query.tab || 'mentor');
   const overview = getRateOverview(reportId, tab);
   res.json({ overview });
+}));
+
+/** 定金券总览（漏斗聚合 + 意向年级分布 + 明细） */
+router.get('/analytics/deposit-overview', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ overview: getDepositOverview(reportId) });
+}));
+
+/** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课消趋势） */
+router.get('/analytics/panorama', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ overview: getPanoramaOverview(reportId) });
+}));
+
+/** 续费窗口明细（学生×科目 剩余课时升序） */
+router.get('/analytics/window', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ rows: getWindowList(reportId) });
+}));
+
+/** 续科率表格（学生×科目）+ 紫绿染色：紫=该科已续，绿=该科未续但整生已续 */
+router.get('/analytics/subject-renewal', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ overview: getSubjectRenewal(reportId) });
+}));
+
+/** 业绩对账三档：strict 业绩合计 / explained 预存转化 / pending 待确认 */
+router.get('/analytics/recon', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ recon: getRenewalRecon(reportId) });
+}));
+
+/** 计划 vs 实际：续费分配（学管计划）↔ 个人业绩统计（实际签约） */
+router.get('/analytics/plan-vs-actual', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ overview: getPlanVsActual(reportId) });
 }));
 
 /** 科组对比 */

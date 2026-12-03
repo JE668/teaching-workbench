@@ -99,28 +99,6 @@ router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
     const userId = req.userId!
     const days = Math.min(365, Math.max(1, parseInt(req.query.days as string, 10) || 7));
 
-    interface FollowUpRow {
-      id: number;
-      user_id: number;
-      student_id: number | null;
-      student_name: string;
-      grade: string;
-      subject: string;
-      topic: string;
-      performance: string;
-      mastery: string;
-      session_count: number;
-      course_type: string;
-      module: string;
-      images: string;
-      content: string;
-      word_count: number;
-      batch_id: string | null;
-      created_at: string;
-      updated_at: string;
-      last_at: string | null;
-    }
-
     // created_at 统一存北京时间字符串（datetime('now','+8 hours')），
       // new Date(...) 解析出来的 epoch 相当于「把北京墙上时钟当 UTC 解读」，
       // 比真实时刻多 8 小时。所以这里的 now 也必须是同一个坐标系里的值，

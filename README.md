@@ -182,6 +182,12 @@ npm run dev:services:status   # 查看 5931/5932 状态
 npm run dev:services:stop     # 停止
 ```
 
+> **JWT_SECRET 必须与主后端一致。** 教学数据的 `/fetch`、`/download` 会用同一把密钥校验主后端签发的令牌；
+> 不一致时页面只显示「服务配置错误：JWT_SECRET 未设置」这类 500。`dev-services.sh` 会按
+> `$JWT_SECRET` → `.env` → `${DATA_DIR:-server/data}/.jwt_secret` 的顺序自动取，无需手工导出；
+> 但**密钥在服务启动时才读入进程**，如果主后端换了 `DATA_DIR`（例如 `DATA_DIR=server/.e2e-data`），
+> 记得 `npm run dev:services:stop` 再 start 一次，否则表现为「一直提示登录已失效」。
+>
 > Docker 部署（`docker-compose`）里两个微服务是独立容器，不需要本脚本。
 > E2E 则由 Playwright `webServer` 自动拉起（见下节），同样无需手动启动。
 

@@ -1,0 +1,247 @@
+import { Activity, BadgeCheck, Hourglass, Target, TrendingUp } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { EmptyState } from '../../components/ui/EmptyState';
+import BarList from './BarList';
+import KpiCard, { type KpiFreshness } from './KpiCard';
+import { cn } from '../../lib/utils';
+import { type PanoramaOverview } from '../../lib/renewal';
+
+/** 续费计划是万元级，沿用「¥元」整数字符串，避免「万」单位在小数下失真。 */
+function yuan(value: number): string {
+  return '¥' + Math.round(value).toLocaleString('zh-CN');
+}
+
+function pct(value: number | null): string {
+  return value === null ? '—' : Math.round(value * 100) + '%';
+}
+
+interface Props {
+  overview: PanoramaOverview;
+  /** 数据新鲜度，由看板按报表 uploadedAt 计算传入 */
+  freshness?: KpiFreshness;
+}
+
+/**
+ * 续费全景 — 把 5 张「计划/结果」sheet 合成一张作战地图：
+ * 计划(续费分配) vs 实际(个人业绩) 达成、续结比(结课/续费事件)、
+ * 待续费窗口(在册科次剩余课时) 与课消趋势(预排课程)。
+ */
+export default function PanoramaView({ overview, freshness }: Props) {
+  const { plan, actual, achievement, closeEvents, window: win, consumption } = overview;
+
+  if (
+    plan.amount === 0 && actual.amount === 0 && closeEvents.total === 0 &&
+    win.subjectRows === 0 && consumption.totalSessions === 0
+  ) {
+    return (
+      <Card className="h-full">
+        <CardHeader title="续费全景" description="计划 vs 实际 · 续结比 · 待续费窗口 · 课消趋势" icon={<Target className="h-5 w-5" />} />
+        <CardBody className="p-4">
+          <EmptyState
+            icon={<Target className="h-7 w-7" />}
+            title="本批次没有全景数据"
+            description="工作簿缺少「续费分配 / 个人业绩统计 / 续结比 / 在册科次明细 / 预排课程」sheet，或表中没有有效数据。"
+          />
+        </CardBody>
+      </Card>
+    );
+  }
+
+  // 计划 vs 实际：按「学管/业绩人员」名字并集对齐（同一批人，两个 sheet 命名一致）
+  const names = new Set<string>([
+    ...plan.byManager.map(item => item.manager),
+    ...actual.byPerson.map(item => item.person),
+  ]);
+  const planByName = new Map(plan.byManager.map(item => [item.manager, item]));
+  const actualByName = new Map(actual.byPerson.map(item => [item.person, item]));
+  const alignRows = Array.from(names).map(name => {
+    const p = planByName.get(name);
+    const a = actualByName.get(name);
+    return {
+      name,
+      planAmount: p?.amount ?? 0,
+      planStudents: p?.students ?? 0,
+      actualAmount: a?.amount ?? 0,
+      contracts: a?.contracts ?? 0,
+      rate: p && p.amount > 0 ? (a?.amount ?? 0) / p.amount : null,
+    };
+  }).sort((a, b) => b.actualAmount - a.actualAmount || b.planAmount - a.planAmount);
+
+  const maxAlign = Math.max(...alignRows.map(r => Math.max(r.planAmount, r.actualAmount)), 1);
+  const bucketRows = win.buckets.map(b => ({
+    label: b.label,
+    value: b.count + ' 人',
+    rawValue: b.count,
+    ratio: 0,
+    hint: '在读学生 · 按该生全部科目剩余课时合计',
+  }));
+  const monthRows = closeEvents.byMonth.map(m => ({
+    label: m.month,
+    value: m.renewals + ' 续 / ' + m.closes + ' 结',
+    rawValue: m.renewals + m.closes,
+    ratio: 0,
+    hint: m.closes > 0 ? '续结比 ' + Math.round((m.renewals / m.closes) * 100) + '%' : '本月无新增结课',
+  }));
+  const consumeMonthRows = consumption.byMonth.map(m => ({
+    label: m.month,
+    value: m.actualHours + 'h / ' + m.scheduledHours + 'h',
+    rawValue: m.actualHours,
+    ratio: 0,
+    hint: m.sessions + ' 节 · 未上课 ' + m.unsettled + ' 节' + (m.scheduledHours > 0 ? ' · 执行 ' + Math.round((m.actualHours / m.scheduledHours) * 100) + '%' : ''),
+  }));
+  const teacherRows = consumption.topTeachers.map(t => ({
+    label: t.teacher,
+    value: t.actualHours + 'h',
+    rawValue: t.actualHours,
+    ratio: 0,
+    hint: t.sessions + ' 节',
+  }));
+
+  const achievementTone = achievement === null ? 'slate' : achievement >= 1 ? 'emerald' : achievement >= 0.8 ? 'amber' : 'red';
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <KpiCard
+          label="计划目标"
+          value={yuan(plan.amount)}
+          tone="brand"
+          freshness={freshness}
+          icon={<Target className="h-4 w-4" />}
+          hint={plan.students + ' 人 · ' + plan.keci + ' 科次 · ' + plan.keshi + ' 课时'}
+        />
+        <KpiCard
+          label="已签实际"
+          value={yuan(actual.amount)}
+          tone="emerald"
+          freshness={freshness}
+          icon={<BadgeCheck className="h-4 w-4" />}
+          hint={actual.contracts + ' 份合同'}
+        />
+        <KpiCard
+          label="目标达成率"
+          value={pct(achievement)}
+          tone={achievementTone}
+          freshness={freshness}
+          icon={<TrendingUp className="h-4 w-4" />}
+          progress={achievement === null ? undefined : Math.min(100, Math.round(achievement * 100))}
+          progressTone={achievement !== null && achievement >= 1 ? 'success' : 'warning'}
+          hint={achievement === null ? '计划金额为 0，无法计算' : '实际 / 计划'}
+        />
+        <KpiCard
+          label="续结比"
+          value={closeEvents.renewals + ' : ' + closeEvents.closes}
+          tone="amber"
+          freshness={freshness}
+          icon={<Hourglass className="h-4 w-4" />}
+          hint={'新增续费 : 新增结课 · 比率 ' + pct(closeEvents.rate)}
+        />
+        <KpiCard
+          label="待续费窗口"
+          value={win.activeStudents + ' 人'}
+          tone="sky"
+          freshness={freshness}
+          icon={<Activity className="h-4 w-4" />}
+          hint={win.subjectRows + ' 个科次 · ≤5h ' + (win.buckets[0]?.count ?? 0) + ' 人高危'}
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="计划 vs 实际（按学管）"
+          description="左条为续费分配的计划金额，右条为个人业绩的已签合同金额；达成率按人单独计算"
+          icon={<Target className="h-5 w-5" />}
+        />
+        <CardBody className="p-0">
+          <div className="max-h-[420px] overflow-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                  <th className="px-4 py-3 font-medium">学管 / 业绩人员</th>
+                  <th className="px-4 py-3 text-right font-medium">计划金额</th>
+                  <th className="px-4 py-3 text-right font-medium">实际金额</th>
+                  <th className="px-4 py-3 text-right font-medium">合同数</th>
+                  <th className="px-4 py-3 text-right font-medium">达成率</th>
+                  <th className="w-[36%] px-4 py-3 font-medium">对比</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {alignRows.map(row => (
+                  <tr key={row.name} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                    <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.name}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.planAmount > 0 ? yuan(row.planAmount) : '—'}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{row.actualAmount > 0 ? yuan(row.actualAmount) : '—'}</td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts > 0 ? row.contracts + ' 份' : '—'}</td>
+                    <td className={cn(
+                      'px-4 py-2.5 text-right tabular-nums font-medium',
+                      row.rate === null ? 'text-slate-400 dark:text-slate-500'
+                        : row.rate >= 1 ? 'text-emerald-600 dark:text-emerald-400'
+                        : row.rate >= 0.8 ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-red-600 dark:text-red-400',
+                    )}>
+                      {pct(row.rate)}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <div className="flex flex-col gap-1">
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                          <div className="h-full rounded-full bg-brand-500" style={{ width: (row.planAmount / maxAlign) * 100 + '%' }} />
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" aria-hidden="true">
+                          <div className="h-full rounded-full bg-emerald-500" style={{ width: (row.actualAmount / maxAlign) * 100 + '%' }} />
+                        </div>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </CardBody>
+      </Card>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader title="续结比（按月）" description="新增续费 : 新增结课；比率越高说明流失越可控" icon={<Hourglass className="h-5 w-5" />} />
+          <CardBody className="p-4">
+            {monthRows.length > 0
+              ? <BarList rows={monthRows} barColor="bg-amber-500" />
+              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有续结比事件</div>}
+            {closeEvents.byManager.length > 0 && (
+              <div className="mt-4 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                {closeEvents.byManager.map(m => (
+                  <Badge key={m.manager} variant="neutral">{m.manager} {m.renewals}续/{m.closes}结</Badge>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="课消趋势（按月）" description="预排课程的实际课消；未上课节数单独标出" icon={<Activity className="h-5 w-5" />} />
+          <CardBody className="p-4">
+            {consumeMonthRows.length > 0
+              ? <BarList rows={consumeMonthRows} barColor="bg-sky-500" />
+              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有预排课程数据</div>}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="待续费窗口分布" description="在读学生按「全部科目剩余课时合计」分档；越左越紧迫" icon={<Hourglass className="h-5 w-5" />} />
+          <CardBody className="p-4">
+            <BarList rows={bucketRows} barColor="bg-violet-500" />
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="课消 Top 教师" description="按实际课消课时排序（前 10 名）" icon={<TrendingUp className="h-5 w-5" />} />
+          <CardBody className="p-4">
+            {teacherRows.length > 0
+              ? <BarList rows={teacherRows} barColor="bg-emerald-500" />
+              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有课消数据</div>}
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}
