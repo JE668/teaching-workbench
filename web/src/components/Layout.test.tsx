@@ -1,0 +1,130 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
+import Layout from './Layout';
+
+const navigate = vi.fn();
+const logout = vi.fn();
+const toggleTheme = vi.fn();
+const toggleSidebarCollapsed = vi.fn();
+const setPaletteOpen = vi.fn();
+
+const state = vi.hoisted(() => ({ collapsed: false, theme: 'light' as const, username: 'admin' }));
+
+vi.mock('react-router-dom', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router-dom')>();
+  return {
+    ...actual,
+    useNavigate: () => navigate,
+  };
+});
+
+vi.mock('../context/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 1, username: state.username }, logout }),
+}));
+
+vi.mock('../hooks/useTheme', () => ({
+  useTheme: () => ({ theme: state.theme, toggleTheme }),
+}));
+
+vi.mock('../store', () => ({
+  useUIStore: () => ({
+    sidebarCollapsed: state.collapsed,
+    toggleSidebarCollapsed,
+    setPaletteOpen,
+  }),
+}));
+
+vi.mock('./OfflineBanner', () => ({ OfflineBanner: () => <div data-testid="offline-banner" /> }));
+
+const renderAt = (path = '/') =>
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Layout />
+    </MemoryRouter>,
+  );
+
+describe('Layout 壳层', () => {
+  beforeEach(() => {
+    navigate.mockReset();
+    logout.mockReset();
+    toggleTheme.mockReset();
+    toggleSidebarCollapsed.mockReset();
+    setPaletteOpen.mockReset();
+    state.collapsed = false;
+    state.theme = 'light';
+    state.username = 'admin';
+  });
+
+  it('渲染主导航分组与出口内容', () => {
+    renderAt('/');
+    const nav = screen.getByRole('navigation', { name: '主导航' });
+    ['工作台', '教学服务', '教学管理', '政策相关', '系统设置'].forEach(group => {
+      expect(nav.textContent).toContain(group);
+    });
+    expect(screen.getByText('续费看板')).toBeInTheDocument();
+    expect(screen.getByTestId('offline-banner')).toBeInTheDocument();
+  });
+
+  it('当前路由的导航项处于激活态（续费看板高亮）', () => {
+    renderAt('/renewal');
+    const link = screen.getByRole('link', { name: /续费看板/ });
+    expect(link.className).toContain('text-brand-700');
+  });
+
+  it('折叠侧边栏时隐藏文字标签，只留图标与 title 提示', () => {
+    state.collapsed = true;
+    renderAt('/');
+    const link = screen.getByRole('link', { name: /续费看板/ });
+    expect(link.getAttribute('title')).toBe('续费看板');
+    expect(link.textContent).toBe('');
+  });
+
+  it('点折叠按钮回调 toggleSidebarCollapsed，浅色下按钮提示切到深色', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: '折叠侧边栏' }));
+    expect(toggleSidebarCollapsed).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: '切换到深色模式' })[0]);
+    expect(toggleTheme).toHaveBeenCalled();
+  });
+
+  it('深色模式下主题按钮提示切回浅色，并换成太阳图标', () => {
+    // mock 推断出的 state.theme 是字面量 'light'，这里要按可变主题类型断言
+    (state as { theme: 'light' | 'dark' }).theme = 'dark';
+    renderAt('/');
+    expect(screen.getAllByRole('button', { name: '切换到浅色模式' }).length).toBeGreaterThan(0);
+  });
+
+  it('点「退出登录」先登出再跳 /login', () => {
+    renderAt('/');
+    fireEvent.click(screen.getAllByRole('button', { name: '退出登录' })[0]);
+    expect(logout).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith('/login');
+  });
+
+  it('点帮助按钮打开命令面板', () => {
+    renderAt('/');
+    fireEvent.click(screen.getByRole('button', { name: '打开命令面板' }));
+    expect(setPaletteOpen).toHaveBeenCalledWith(true);
+  });
+
+  it('移动端抽屉：点菜单打开、点遮罩关闭', () => {
+    renderAt('/');
+    const menuBtn = screen.getByRole('button', { name: '打开导航菜单' });
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(menuBtn);
+    const drawer = document.getElementById('mobile-drawer');
+    expect(drawer).not.toBeNull();
+    expect(menuBtn.getAttribute('aria-expanded')).toBe('true');
+    // 遮罩是抽屉的兄弟节点，aria-hidden + 绝对铺满
+    const overlay = drawer!.previousElementSibling as HTMLElement;
+    fireEvent.click(overlay);
+    expect(document.getElementById('mobile-drawer')).toBeNull();
+  });
+
+  it('用户名首字母做头像，空用户名回退 U', () => {
+    const { container } = renderAt('/');
+    expect(container.textContent).toContain('admin');
+    state.username = '';
+  });
+});

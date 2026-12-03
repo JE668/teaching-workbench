@@ -1,4 +1,4 @@
-import React from 'react';
+import { useState } from 'react';
 import { GRID_STATUS_META, GRID_STATUS_ORDER, type GridStatus } from '../../lib/renewal';
 import { cn } from '../../lib/utils';
 
@@ -25,6 +25,7 @@ export default function StatusDonut({
   onStatusClick,
   className,
 }: StatusDonutProps) {
+  const [hoveredStatus, setHoveredStatus] = useState<GridStatus | null>(null);
   const total = rows.reduce((sum, r) => sum + (r.count || 0), 0);
   const cfg = SIZE_CONFIG[size];
 
@@ -32,7 +33,8 @@ export default function StatusDonut({
     return (
       <div className={cn('flex items-center justify-center py-8', className)}>
         <div className="text-center">
-          <div className={`w-${cfg.width / 4} h-${cfg.height / 4} mx-auto mb-2 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center`}>
+          {/* 尺寸走行内样式：w-20 这类动态拼接的类名不会被 Tailwind 扫到，永远不生效 */}
+          <div className="mx-auto mb-2 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center" style={{ width: cfg.width / 2, height: cfg.height / 2 }}>
             <svg className="w-6 h-6 text-slate-300 dark:text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
             </svg>
@@ -56,7 +58,6 @@ export default function StatusDonut({
     return seg;
   }).filter((seg): seg is { status: GridStatus; value: number; len: number; offset: number; pct: number } => seg !== null);
 
-  const [hoveredStatus, setHoveredStatus] = React.useState<GridStatus | null>(null);
 
   return (
     <div className={cn('flex flex-wrap items-center gap-4 lg:gap-6', className)}>
@@ -119,7 +120,6 @@ export default function StatusDonut({
           {segments.map((seg) => {
             const meta = GRID_STATUS_META[seg.status] ?? GRID_STATUS_META.normal;
             const isHovered = hoveredStatus === seg.status;
-            const ringColor = meta.hex.replace('#', '');
             return (
               <li
                 key={seg.status}
@@ -134,7 +134,7 @@ export default function StatusDonut({
               >
                 <span className="flex items-center gap-2 min-w-0 flex-1">
                   <span
-                    className={cn('shrink-0 h-3 w-3 rounded-sm flex-shrink-0', isHovered && 'ring-2 ring-offset-1', 'ring-' + ringColor)}
+                    className={cn('shrink-0 h-3 w-3 rounded-sm', isHovered && 'ring-2 ring-offset-1 ring-slate-400 dark:ring-slate-500')}
                     style={{ backgroundColor: meta.hex }}
                   />
                   <span className={cn('truncate font-medium text-slate-700 dark:text-slate-200', isHovered && 'text-brand-600')}>{meta.label}</span>

@@ -88,6 +88,38 @@
 | 3 体验运维 | 784 全过 | 447 全过 | compose 资源上限、README 对齐 |
 | 4 可维护 | 784 全过 | 447 全过 | 命令总线 6 用例 + 静态守卫 |
 | 5 升级 | 覆盖率门槛 88/75/88 | 覆盖率门槛 64/62/52/53 | .nvmrc=26、Dependabot |
+| 6 AI 装配层 | 1040 全过，行 90.00 / 分支 79.78 | 597 全过 | 修并发槽位泄漏；promptBuilder 9.76%→97.56% |
+| 7 前端覆盖 | 1040 全过 | 786 全过，行 72.32 / 分支 61.77 | 21 个测试文件；0% 文件清零；修 5 处渲染缺陷 |
+
+## 批次 6 · AI 装配层（P1，2026-12 追加）
+
+- [x] 6.1 修 `server/src/services/ai/multimodal.ts` 并发槽位泄漏
+  - 现象：`acquireAiSlot` 之后、`try` 之外调 `getClient`；未配 KEY 或 baseUrl 非法时它抛错，`releaseAiSlot` 永不执行
+  - 后果：单用户 interactive 上限 2，两次配置错误后该账号所有生成都卡在排队，2 分钟后统一报「AI 排队等待超过 2 分钟」，真实原因（未配 KEY）完全看不到
+  - 修法：把 `getClient` 包进 try/catch，catch 里先 `releaseAiSlot(userId, 'interactive')` 再原样抛出
+- [x] 6.2 补 `server/src/tests/prompt-builder.test.ts`（13 用例）
+  - `buildUserContent`：内容块顺序（提示词 → OCR → 图片 → 看图要求）、空 OCR 不产生空壳段落、坏图走原字节兜底且不中断、文件缺失只跳过该张、越权路径被拒
+  - `buildRequest`：默认 max_tokens 2000 / temperature 0.7、stream、structured 换 system 并挂 json_schema、correction 进入 user 内容
+  - `buildChatRequest`：缺省 1600 / 0.7，`temperature: 0` 这类 0 值不能被默认值吞掉
+- [x] 6.3 补 `server/src/tests/multimodal-observations.test.ts`（5 用例）
+  - 未配 SENSENOVA / GEMINI_PROXY 的报错文案
+  - 「连续 4 次失败后仍能立刻进入下一轮」——6.1 的回归护栏（泄漏时第 3 次会挂在 120s 排队上）
+  - `parseMultimodalObservations` 对坏 JSON 返 null 而不是抛错
+
+## 批次 7 · 前端覆盖率与零覆盖组件（P1，2026-12 追加）
+
+- [x] 7.1 修五处「从未被用例覆盖所以从未被发现」的真实缺陷
+  - `web/src/components/renewal/MatrixHeatmap.tsx`、`web/src/components/renewal/CellDetailModal.tsx`：JSX 文本里写了模板字符串字面量，界面直接显示美元花括号；全部换成 `{expr}` 表达式，搜索无结果提示改中文引号
+  - `web/src/components/renewal/FunnelChart.tsx`：小标题被截断成「学管分组漏斗（仅显示学员数 &gt;」，改为「学管分组漏斗（仅显示有学员的学管）」
+  - `web/src/components/renewal/StatusDonut.tsx`：`useState` 写在 `if (total === 0) return` 之后，违反 Hooks 顺序（空数据切回有数据直接崩）；已提到组件顶部，另修两处永不生效的动态 Tailwind 类名
+  - `web/src/components/renewal/RiskScoring.tsx`：拼接式类名 `bg-${...}` Tailwind 扫不到，改为 `chipBg` 直接携带实色值
+  - `web/src/lib/design-tokens.ts`：brand400 `#819bfb` → `#819bfd`（与 CSS 对齐）、`transitions.bounce` 400ms → 500ms（400ms 不在 duration 档位内）
+- [x] 7.2 新增 21 个测试文件，web 用例 597 → 786，**0% 覆盖文件清零**
+  - renewal 域：MatrixHeatmap / CellDetailModal / charts（FunnelChart + StatusDonut）/ RiskScoring / MultiPeriodComparison / FunnelViewEnhanced / TeacherView / views / legacy-views
+  - 全局：Layout / App / PageSkeleton / ObservationReplyBoard / VolunteerInfo（含 recommend、id 两个分支文件）
+  - lib 与 ui：dropFiles / design-tokens（TS 与 CSS 逐色对齐）/ primitives / ui-overlays / theme / AIInlineActions
+- [x] 7.3 覆盖率门槛上调：行 59→70、语句 57→68、函数 49→60、分支 47→59（实测 72.32 / 69.68 / 62.22 / 61.77，留约 2 点余量防误红）
+- 踩坑记录（留给下一个人）：jsdom 没有 `Blob.text()`、没有 `DataTransfer`；`fireEvent.click` 同步返回，异步渲染必须 `await act(async () => {})` 或 `waitFor`；用 console 探针会改变时序让用例假通过；`vi.mock` 工厂里用未 import 的组件会 `ReferenceError: X is not defined`。
 
 ## 延后项说明（不是漏做）
 

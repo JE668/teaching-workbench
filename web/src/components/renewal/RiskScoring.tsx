@@ -279,11 +279,12 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
         <div className="flex flex-wrap gap-3" role="group" aria-label="风险等级分布">
           {(['high', 'medium', 'low', 'unknown'] as RiskLevel[]).map(level => {
             const cfg = RISK_LEVEL_CONFIG[level];
-            const levelColor: Record<RiskLevel, { bg: string; text: string; hover: string; shadow: string }> = {
-              high: { bg: 'bg-red-600', text: 'text-red-700 dark:text-red-300', hover: 'hover:bg-red-100 dark:hover:bg-red-900/40', shadow: 'shadow-red-500/25' },
-              medium: { bg: 'bg-amber-600', text: 'text-amber-700 dark:text-amber-300', hover: 'hover:bg-amber-100 dark:hover:bg-amber-900/40', shadow: 'shadow-amber-500/25' },
-              low: { bg: 'bg-emerald-600', text: 'text-emerald-700 dark:text-emerald-300', hover: 'hover:bg-emerald-100 dark:hover:bg-emerald-900/40', shadow: 'shadow-emerald-500/25' },
-              unknown: { bg: 'bg-slate-600', text: 'text-slate-700 dark:text-slate-200', hover: 'hover:bg-slate-100 dark:hover:bg-slate-800', shadow: 'shadow-slate-500/25' },
+            // 未选中态底色走行内样式：拼接出来的 bg-red-50 这类类名 Tailwind 扫不到，永远不生效
+            const levelColor: Record<RiskLevel, { bg: string; text: string; shadow: string; chipBg: string }> = {
+              high: { bg: 'bg-red-600', text: 'text-red-700 dark:text-red-300', shadow: 'shadow-red-500/25', chipBg: '#FEF2F2' },
+              medium: { bg: 'bg-amber-600', text: 'text-amber-700 dark:text-amber-300', shadow: 'shadow-amber-500/25', chipBg: '#FFFBEB' },
+              low: { bg: 'bg-emerald-600', text: 'text-emerald-700 dark:text-emerald-300', shadow: 'shadow-emerald-500/25', chipBg: '#ECFDF5' },
+              unknown: { bg: 'bg-slate-600', text: 'text-slate-700 dark:text-slate-200', shadow: 'shadow-slate-500/25', chipBg: '#F8FAFC' },
             };
             const colors = levelColor[level];
             return (
@@ -294,9 +295,10 @@ export default function RiskScoredList({ students, onStudentClick, compact = fal
                   'flex items-center gap-2 px-3 py-1.5 rounded-full text-sm font-medium transition-all',
                   filterLevel === level
                     ? `${colors.bg} text-white ${colors.shadow}`
-                    : `bg-${colors.text.replace('text-', 'bg-').replace('-700', '-50')} ${colors.text} ${colors.hover}`,
+                    : colors.text,
                 )}
                 aria-pressed={filterLevel === level}
+                style={filterLevel === level ? undefined : { backgroundColor: colors.chipBg }}
               >
                 <span className={cn('flex h-5 w-5 items-center justify-center rounded-full text-xs', filterLevel === level ? 'bg-white/20' : 'bg-white/50 dark:bg-slate-800/50')} style={{ color: cfg.color }}>
                   {cfg.icon}

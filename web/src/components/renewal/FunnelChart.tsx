@@ -152,7 +152,7 @@ export default function FunnelChart({
           <div className="border-t border-slate-200 dark:border-slate-700/60 pt-6 space-y-4">
             <h4 className="text-sm font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-2">
               <AlertTriangle className="h-4 w-4 text-amber-600" />
-              学管分组漏斗（仅显示学员数 &gt;
+              学管分组漏斗（仅显示有学员的学管）
             </h4>
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {funnelData
@@ -165,7 +165,7 @@ export default function FunnelChart({
                       <span className="text-xs text-slate-500 dark:text-slate-400">{count(group.totalStudents)} 人</span>
                     </h5>
                     <div className="space-y-2" style={{ height: 180 }}>
-                      {group.data.map((stage, i) => {
+                      {group.data.map(stage => {
                         const widthPct = group.data[0].value > 0
                           ? (stage.value / group.data[0].value) * 100
                           : 0;
@@ -199,7 +199,7 @@ export default function FunnelChart({
 
         {/* 关键指标卡片 */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 border-t border-slate-200 dark:border-slate-700/60 pt-4">
-          {overallData.slice(1).map((stage, i) => (
+          {overallData.slice(1).map(stage => (
             <div key={stage.label} className="rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-700 p-3">
               <p className="text-xs text-slate-500 dark:text-slate-400">{stage.label}</p>
               <p className="text-xl font-bold text-slate-800 dark:text-slate-100 tabular-nums">{count(stage.value)}</p>

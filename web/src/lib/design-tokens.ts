@@ -11,7 +11,7 @@ export const colors = {
     100: '#e0e9ff',
     200: '#c7d7fe',
     300: '#a5bdfd',
-    400: '#819bfb',
+    400: '#819bfd', // 与 design-tokens.css 对齐（原 #819bfb 是手误，CSS 里一直是 d）
     500: '#6366f1', // 主品牌色
     600: '#4f46e5',
     700: '#4338ca',
@@ -227,7 +227,7 @@ export const animation = {
     normal: '200ms cubic-bezier(0.4, 0, 0.2, 1)',
     slow: '300ms cubic-bezier(0.4, 0, 0.2, 1)',
     spring: '300ms cubic-bezier(0.34, 1.56, 0.64, 1)',
-    bounce: '400ms cubic-bezier(0.68, -0.55, 0.265, 1.55)',
+    bounce: '500ms cubic-bezier(0.68, -0.55, 0.265, 1.55)', // 500ms = duration.slower，别写不进 duration 的野值
   },
 } as const;
 

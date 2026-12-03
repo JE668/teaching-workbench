@@ -308,7 +308,7 @@ export default function MatrixHeatmap({
           <>
             {/* 色阶图例 */}
             <div className="mb-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400" aria-label="热力图色阶">
-              <span className="font-medium text-slate-700 dark:text-slate-200">色阶（${COLOR_LABELS[colorBy]}）：</span>
+              <span className="font-medium text-slate-700 dark:text-slate-200">{'色阶（'}{COLOR_LABELS[colorBy]}{'）：'}</span>
               <div className="flex items-center gap-1">
                 {colorScale.map((color, i) => (
                   <div
@@ -327,14 +327,14 @@ export default function MatrixHeatmap({
                 <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400 sticky top-0 z-10">
                   <tr className="border-b border-slate-200 dark:border-slate-700/60">
                     <th className="px-3 py-2 font-medium sticky left-0 z-20 bg-slate-50 dark:bg-slate-900/50 border-r border-slate-200 dark:border-slate-700/60 min-w-[140px]">
-                      ${headerLabel}
-                      <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">(${filteredRowKeys.length}/${rowKeys.length})</span>
+                      {headerLabel}
+                      <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-500">({filteredRowKeys.length}/{rowKeys.length})</span>
                     </th>
                     {colKeys.map(col => (
                       <th key={col} className="px-3 py-2 font-medium text-center min-w-[110px] whitespace-nowrap">
-                        ${col}
+                        {col}
                         <div className="text-[10px] font-normal text-slate-400 dark:text-slate-500 mt-0.5">
-                          ${formatCount(colTotals.get(col)?.students ?? 0)} 人
+                          {formatCount(colTotals.get(col)?.students ?? 0)} 人
                         </div>
                       </th>
                     ))}
@@ -349,7 +349,7 @@ export default function MatrixHeatmap({
                     return (
                       <tr key={rowKey} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50 transition-colors">
                         <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 sticky left-0 z-10 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-700/60">
-                          ${rowKey}
+                          {rowKey}
                         </td>
                         {colKeys.map(col => {
                           const cell = adaptedCells.find(c => c.rowKey === rowKey && c.colKey === col);
@@ -378,25 +378,26 @@ export default function MatrixHeatmap({
                               onKeyDown={e => (e.key === 'Enter' || e.key === ' ') && handleCellClick(cell!)}
                             >
                               <div className="font-medium" style={{ color: textColor }}>
-                                ${formatCount(cell.studentCount)}
+                                {formatCount(cell.studentCount)}
                               </div>
                               <div className="flex justify-center gap-1 text-[10px] mt-0.5" style={{ color: textColor }}>
-                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">预 ${formatCount(cell.prepaidCount)}</span>
-                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">续 ${formatCount(cell.renewedCount)}</span>
+                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">预 {formatCount(cell.prepaidCount)}</span>
+                                <span className="px-1 py-0.5 rounded bg-white/70 dark:bg-slate-900/70 backdrop-blur-sm">续 {formatCount(cell.renewedCount)}</span>
                               </div>
                               {(cell.prepaidRate !== null || cell.renewRate !== null) && (
                                 <div className="text-[9px] mt-0.5" style={{ color: textColor }}>
-                                  ${cell.prepaidRate !== null ? '预 ' + cell.prepaidRate.toFixed(1) + '%' : '—'} · ${cell.renewRate !== null ? '续 ' + cell.renewRate.toFixed(1) + '%' : '—'}
+                                  {cell.prepaidRate !== null ? '预 ' + cell.prepaidRate.toFixed(1) + '%' : '—'}{' · '}
+                                  {cell.renewRate !== null ? '续 ' + cell.renewRate.toFixed(1) + '%' : '—'}
                                 </div>
                               )}
                             </td>
                           );
                         })}
                         <td className="px-3 py-2 text-center font-medium text-slate-700 dark:text-slate-200 bg-slate-50/50 dark:bg-slate-900/40 border-l border-slate-200 dark:border-slate-700/60 sticky right-0 z-10">
-                          <div>${formatCount(total?.students ?? 0)}</div>
+                          <div>{formatCount(total?.students ?? 0)}</div>
                           <div className="flex justify-center gap-1 text-xs mt-0.5">
-                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${formatCount(total?.prepaid ?? 0)}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${formatCount(total?.renewed ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {formatCount(total?.prepaid ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {formatCount(total?.renewed ?? 0)}</span>
                           </div>
                         </td>
                       </tr>
@@ -409,19 +410,19 @@ export default function MatrixHeatmap({
                       const total = colTotals.get(col);
                       return (
                         <td key={col} className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60">
-                          <div>${formatCount(total?.students ?? 0)}</div>
+                          <div>{formatCount(total?.students ?? 0)}</div>
                           <div className="flex justify-center gap-1 text-xs mt-0.5">
-                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${formatCount(total?.prepaid ?? 0)}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${formatCount(total?.renewed ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {formatCount(total?.prepaid ?? 0)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {formatCount(total?.renewed ?? 0)}</span>
                           </div>
                         </td>
                       );
                     })}
                     <td className="px-3 py-2 text-center border-t border-slate-200 dark:border-slate-700/60 border-l border-slate-200 dark:border-slate-700/60 bg-slate-200 dark:bg-slate-700 sticky right-0 z-10">
-                      <div>${adaptedCells.reduce((s, c) => s + c.studentCount, 0)}</div>
+                      <div>{adaptedCells.reduce((s, c) => s + c.studentCount, 0)}</div>
                       <div className="flex justify-center gap-1 text-xs mt-0.5">
-                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 ${adaptedCells.reduce((s, c) => s + c.prepaidCount, 0)}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 ${adaptedCells.reduce((s, c) => s + c.renewedCount, 0)}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:text-purple-300">预 {adaptedCells.reduce((s, c) => s + c.prepaidCount, 0)}</span>
+                        <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {adaptedCells.reduce((s, c) => s + c.renewedCount, 0)}</span>
                       </div>
                     </td>
                   </tr>
@@ -430,7 +431,7 @@ export default function MatrixHeatmap({
             </div>
 
             {searchQuery && filteredRowKeys.length === 0 && (
-              <div className="mt-4 text-center text-sm text-slate-400 dark:text-slate-500">未找到匹配 "${searchQuery}" 的行</div>
+              <div className="mt-4 text-center text-sm text-slate-400 dark:text-slate-500">未找到匹配 “{searchQuery}” 的行</div>
             )}
           </>
         )}

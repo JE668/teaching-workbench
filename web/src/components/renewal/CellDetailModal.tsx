@@ -213,11 +213,16 @@ export default function CellDetailModal({
         <div className="border-b border-slate-200 dark:border-slate-700/60 px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
           <div className="flex items-center gap-3">
             <h3 id="cell-detail-title" className="text-lg font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
-            <Badge variant="brand" className="text-xs">${data?.total ?? cell.studentCount} 人</Badge>
+            {/* 这里曾经把模板字符串直接写进 JSX 文本，界面上显示的是字面的 "$..."，人数永远是错的 */}
+            <Badge variant="brand" className="text-xs">{data?.total ?? cell.studentCount} 人</Badge>
             {data && (
               <>
-                <Badge variant="success" className="text-xs">预存 ${data.summary.prepaidCount} (${data.summary.prepaidRate?.toFixed(1) ?? '—'}%)</Badge>
-                <Badge variant="brand" className="text-xs">续费 ${data.summary.renewedCount} (${data.summary.renewRate?.toFixed(1) ?? '—'}%)</Badge>
+                <Badge variant="success" className="text-xs">
+                  预存 {data.summary.prepaidCount} ({data.summary.prepaidRate?.toFixed(1) ?? '—'}%)
+                </Badge>
+                <Badge variant="brand" className="text-xs">
+                  续费 {data.summary.renewedCount} ({data.summary.renewRate?.toFixed(1) ?? '—'}%)
+                </Badge>
               </>
             )}
           </div>
@@ -323,7 +328,7 @@ export default function CellDetailModal({
                       className="gap-1"
                     >
                       <span className="w-2 h-2 rounded-full" style={{ backgroundColor: GRID_STATUS_META[item.key as GridStatus]?.hex }} />
-                      ${item.label} ${item.count}
+                      {item.label} {item.count}
                     </Badge>
                   )
                 ))}
