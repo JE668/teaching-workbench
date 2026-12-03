@@ -54,6 +54,25 @@ describe('图片上传', () => {
     assert.ok(buf.length > 0, '图片内容不应为空');
   });
 
+  test('存储路径中含点目录时图片仍可读（回归：DATA_DIR=.e2e-data 时读取 500）', async () => {
+    // send 默认把路径中任何以 . 开头的【段】当 dotfile → 404，
+    // 于是「上传 200、读取 500」。本地与 CI 的 DATA_DIR 恰好是 .e2e-data。
+    // 关键：send 只把【绝对路径】拆段判 dotfile，URL 里的段它管不到
+    // （/:userId 段带点会先被归属校验拦成 403）。
+    // 所以只要 env.UPLOAD_DIR 本身带点（本地/CI 就是 .e2e-data），
+    // 哪怕文件名普通，也会整条 404 → 被 errorHandler 变成 500。
+    // 这里用真实的 UPLOAD_DIR 复现一次；不带点时同样必须能读到（不 500）。
+    const up = await req('POST', '/api/upload', { token, raw: pngForm() });
+    const rel = up.body.paths[0] as string;
+
+    const dotted = env.UPLOAD_DIR.split(path.sep).some((seg) => seg.startsWith('.') && seg.length > 1);
+    const res = await fetch(url('/uploads/' + rel), { headers: { Cookie: mediaCookie } });
+    assert.notEqual(res.status, 500, '读取图片不应返回 500，实际 ' + res.status);
+    if (dotted) {
+      assert.equal(res.status, 200, 'UPLOAD_DIR 含点段（' + env.UPLOAD_DIR + '）时仍应能读到图，实际 ' + res.status);
+    }
+  });
+
   test('非图片类型被拒绝', async () => {
     const fd = new FormData();
     fd.append('images', new Blob(['not an image'], { type: 'text/plain' }), 'note.txt');

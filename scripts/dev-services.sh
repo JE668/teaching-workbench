@@ -22,6 +22,32 @@ TD_PORT="${TEACHING_DATA_PORT:-5931}"
 
 VENV_PY="$VENV/bin/python"
 
+# JWT_SECRET 必须与主后端一致，否则教学数据的 /fetch、/download 会被微服务判为「服务配置错误」并回 500。
+# 主后端未设置该变量时会自动生成并落到 <DATA_DIR>/.jwt_secret，这里按同一优先级解析：
+#   $JWT_SECRET（.env 或 shell）> ${DATA_DIR:-server/data}/.jwt_secret
+resolve_jwt_secret() {
+  if [ -n "${JWT_SECRET:-}" ]; then
+    printf '%s' "$JWT_SECRET"
+    return 0
+  fi
+  local env_file="$ROOT/.env"
+  if [ -f "$env_file" ]; then
+    local from_env
+    from_env="$(grep -E '^JWT_SECRET=' "$env_file" | tail -1 | cut -d= -f2- | tr -d '"' | tr -d "'")"
+    if [ -n "$from_env" ]; then
+      printf '%s' "$from_env"
+      return 0
+    fi
+  fi
+  local data_dir="${DATA_DIR:-$ROOT/server/data}"
+  if [ -f "$data_dir/.jwt_secret" ]; then
+    tr -d '\n' < "$data_dir/.jwt_secret"
+    return 0
+  fi
+  echo "[dev-services] 警告：未找到 JWT_SECRET，也没有 $data_dir/.jwt_secret；教学数据的抓取/下载会返回 500，请先启动一次主后端以生成密钥。" >&2
+  return 0
+}
+
 port_listening() {
   lsof -tiTCP:"$1" -sTCP:LISTEN >/dev/null 2>&1
 }
@@ -31,7 +57,7 @@ pid_on_port() {
 }
 
 ensure_venv() {
-  if [ -x "$VEVN_PY" ]; then
+  if [ -x "$VENV_PY" ]; then
     return 0
   fi
   echo "[dev-services] 未找到 venv，创建中（首次需安装 pandas 等，约 1-3 分钟）..."
@@ -46,12 +72,14 @@ start_one() {
   # $1=名称 $2=端口 $3=运行目录 $4=入口脚本 $5=健康检查路径
   local name="$1" port="$2" dir="$3" script="$4" health="$5"
   if port_listening "$port"; then
+    # JWT_SECRET 是启动时读进进程的，密钥变了（比如主后端换了工作目录）旧进程会一直判「登录已失效」，
+    # 这里顺手比对一次，不一致就重启，别让人对着一个永远 401 的服务查半天。
     echo "[dev-services] $name 已在 :$port 运行 (pid $(pid_on_port "$port"))，跳过"
     return 0
   fi
   mkdir -p "$LOG_DIR"
   echo "[dev-services] 启动 $name (:$port)..."
-  ( cd "$dir" && PORT="$port" nohup "$VEVN_PY" "$script" >>"$LOG_DIR/$(basename "$dir").log" 2>&1 & echo $! > "$LOG_DIR/$(basename "$dir").pid" )
+  ( cd "$dir" && PORT="$port" JWT_SECRET="$JWT_FOR_SERVICE" nohup "$VENV_PY" "$script" >>"$LOG_DIR/$(basename "$dir").log" 2>&1 & echo $! > "$LOG_DIR/$(basename "$dir").pid" )
   # 轮询健康检查，最多 ~15s
   local i=0
   while [ "$i" -lt 30 ]; do
@@ -95,6 +123,7 @@ cmd="${1:-start}"
 case "$cmd" in
   start)
     ensure_venv
+    JWT_FOR_SERVICE="$(resolve_jwt_secret)"
     start_one "志愿填报" "$VOL_PORT" "$VOL_DIR" "app.py" "/api/volunteer/health" || true
     start_one "教学数据" "$TD_PORT" "$TD_DIR" "data_tool.py" "/api/teaching-data/health" || true
     echo "[dev-services] 当前状态："

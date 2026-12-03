@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Palette, Users, Layers, CircleSlash, ListTree } from 'lucide-react';
+import { Palette, Users, Layers, ListTree } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { cn } from '../../lib/utils';

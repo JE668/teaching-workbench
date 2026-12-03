@@ -168,6 +168,165 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_student_funnel_report ON student_funnel(report_id);
 
+  -- 定金券明细（定金漏斗/回款机会数据源）
+  CREATE TABLE IF NOT EXISTS renewal_deposit_coupon (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    employee TEXT,
+    amount REAL,
+    created_at TEXT,
+    use_status TEXT,
+    use_refund_at TEXT,
+    contract_no TEXT,
+    pay_status TEXT,
+    student_id TEXT,
+    student_name TEXT,
+    grade TEXT,
+    intended_grade TEXT,
+    remark TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_deposit_coupon_report ON renewal_deposit_coupon(report_id);
+
+  -- 续费计划（「续费分配」sheet：学生×老师 的续费目标金额/课时/产品形态）
+  CREATE TABLE IF NOT EXISTS renewal_plan_allocation (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    subject TEXT,
+    teacher TEXT,
+    keci_count INTEGER,
+    keshi REAL,
+    amount REAL,
+    amount_1v1 REAL,
+    amount_1vmany REAL,
+    amount_class REAL,
+    -- 科均课时 = keshi / keci_count；科均产能 = 单科次续费金额。两者原表自带，
+    -- 存原值不做推导，避免和学管手工分配的数字对不上。
+    keshi_per_keci REAL,
+    capacity_per_keci REAL,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_plan_alloc_report ON renewal_plan_allocation(report_id);
+
+  -- 续费实际（「个人业绩统计」sheet：业绩人员的合同级续费签约）
+  CREATE TABLE IF NOT EXISTS renewal_actual_perf (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    person TEXT,
+    contract_type TEXT,
+    student TEXT,
+    contract_grade TEXT,
+    product_type TEXT,
+    new_amount REAL,
+    renew_amount REAL,
+    total_amount REAL,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_actual_perf_report ON renewal_actual_perf(report_id);
+
+  -- 续结比（「续结比」sheet：学生×科目 的新增结课/新增续费事件）
+  CREATE TABLE IF NOT EXISTS renewal_close_event (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    student_name TEXT,
+    student_id TEXT,
+    subject TEXT,
+    manager TEXT,
+    teacher TEXT,
+    month TEXT,
+    status TEXT,
+    grade TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_close_event_report ON renewal_close_event(report_id);
+
+  -- 在册科次明细（「在册科次明细」sheet：学生×科目 的剩余课时与状态）
+  CREATE TABLE IF NOT EXISTS renewal_remaining_hours (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    student_name TEXT,
+    student_id TEXT,
+    grade TEXT,
+    school TEXT,
+    subject TEXT,
+    student_status TEXT,
+    subject_status TEXT,
+    remaining_hours REAL,
+    stop_date TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_remaining_hours_report ON renewal_remaining_hours(report_id);
+
+  -- 课消汇总（「预排课程」sheet 按 月份×老师 聚合）
+  CREATE TABLE IF NOT EXISTS renewal_consumption_monthly (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    month TEXT,
+    teacher TEXT,
+    sessions INTEGER,
+    scheduled_hours REAL,
+    actual_hours REAL,
+    unsettled INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_consumption_report ON renewal_consumption_monthly(report_id);
+
+  -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
+  -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
+  -- 教师统计表里的学生网格只有谁跟谁，没有科目，不能用它推科目级续科。
+  -- subject_renewed: 1=是 | 0=否 | NULL=空/未知（"未知"不是"否"，必须留空）
+  CREATE TABLE IF NOT EXISTS renewal_subject_detail (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    teacher TEXT,
+    teacher_no TEXT,
+    manager TEXT,
+    grade TEXT,
+    subject_group TEXT,
+    subject TEXT,
+    remaining_hours REAL,
+    remaining_segment TEXT,
+    last_month_subject_status TEXT,
+    course_product TEXT,
+    subject_renewed INTEGER,
+    renew_product TEXT,
+    renew_hours REAL,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_subject_detail_report ON renewal_subject_detail(report_id);
+  CREATE INDEX IF NOT EXISTS idx_subject_detail_student ON renewal_subject_detail(report_id, student_id);
+  CREATE INDEX IF NOT EXISTS idx_subject_detail_subject ON renewal_subject_detail(report_id, subject);
+
+  -- 续生率学生明细（系统导出的「续生率-学生明细(实时)」）
+  -- 与 student_funnel 同源不同表：funnel 读的是人工总表，这里是系统导出，
+  -- 两者口径不一致时以本表为准（导出值是导出那一刻的真值，不含公式）。
+  -- renew_time 非空 与 renewed=1 在本系统实测完全等价，可作期间归属的证据列。
+  CREATE TABLE IF NOT EXISTS renewal_student_detail (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    student_id TEXT NOT NULL,
+    student_name TEXT NOT NULL,
+    manager TEXT,
+    grade TEXT,
+    first_enroll_date TEXT,
+    enroll_days INTEGER,
+    coef REAL,
+    type TEXT,
+    course_product TEXT,
+    class_last1 INTEGER,
+    class_last2 INTEGER,
+    renewed INTEGER,
+    renew_time TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_student_detail_report ON renewal_student_detail(report_id);
+  CREATE INDEX IF NOT EXISTS idx_student_detail_student ON renewal_student_detail(report_id, student_id);
+  CREATE INDEX IF NOT EXISTS idx_student_detail_renewed ON renewal_student_detail(report_id, renewed);
+
   -- 导入错误明细
   CREATE TABLE IF NOT EXISTS renewal_import_error (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -199,6 +358,9 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_import_error', 'column_number', 'INTEGER');
   ensureColumn('renewal_import_error', 'field_name', 'TEXT');
   ensureColumn('renewal_import_error', 'details_json', 'TEXT');
+  ensureColumn('renewal_actual_perf', 'person_no', 'TEXT');
+  ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
+  ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
 
   database.exec(`
     CREATE INDEX IF NOT EXISTS idx_grid_students_teacher_stat ON grid_students(teacher_stat_id);
