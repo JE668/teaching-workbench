@@ -1950,7 +1950,8 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
   const subjectRenewedHours = round2(Number(subjectRow?.hours) || 0);
   // 注意：续科率导出在本月操作完成前「本月是否续科」全为否、续费小时全为 0。
   // 这个数只能拿来交叉核对，不能并进待确认差额，否则会把整笔业绩都算成差额。
-  const subjectRows = Number(subjectRow?.rows) || 0;
+  // （科次行数只用于日志排查，不参与任何口径计算）
+  void subjectRow?.rows;
 
   const byProductMap = new Map<string, { productType: string; amount: number; contracts: number }>();
   const byPersonMap = new Map<string, { person: string; personNo: string | null; amount: number; contracts: number }>();

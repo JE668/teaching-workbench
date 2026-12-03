@@ -115,7 +115,8 @@ test('上游 500 原样透传状态码与 JSON', async () => {
   const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
   await echoProxy!({ method: 'GET', headers: {}, query: {}, body: {} } as any, r, next, '/boom500');
   assert.equal(cap.statusCode, 500);
-  assert.deepEqual(cap.json, { error: 'boom' });
+  assert.equal(cap.json.error, 'boom');
+  assert.ok(cap.json.hint, '500 透传应带日志位置提示');
 });
 
 test('二进制响应走 arrayBuffer 分支', async () => {
