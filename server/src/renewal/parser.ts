@@ -170,13 +170,84 @@ const TEACHER_STUDENT_COLS = {
 /** 在读学生明细 sheet 列位置（第 1 行表头） */
 const STUDENT_DETAIL_COLS = { student: 10, studentId: 11, grade: 12 }; // J/K/L
 
+
+/** 工作表某行的表头文本，用于指纹识别 */
+function headerTexts(ws: ExcelJS.Worksheet, row: number): string[] {
+  const texts: string[] = [];
+  const last = Math.min(ws.columnCount, 40);
+  for (let col = 1; col <= last; col++) {
+    const text = normHeader(readCell(ws, row, col));
+    if (text) texts.push(text);
+  }
+  return texts;
+}
+
+/**
+ * 按「别名 + 表头指纹」定位 sheet。
+ *
+ * 系统导出与用户手工总表的 sheet 名不同：导出是「续科率(5分钟)-科次明细」，
+ * 总表叫「续科率」；个人业绩统计导出后只剩一个「Sheet1」。只按总表名硬匹配，
+ * 拿到导出文件就是静默全空 —— rowCount 0、status 照样 committed，台账上看不出异常。
+ *
+ * 顺序：别名精确 → 别名包含 → 表头指纹（前 6 行逐行试，指纹须同行全部命中）。
+ * 认不出返回 null，交给调用方报 missing_sheet：宁可显式报错，不静默交空表。
+ */
+export function findSheet(
+  workbook: ExcelJS.Workbook,
+  aliases: readonly string[],
+  fingerprints: readonly string[] = [],
+): ExcelJS.Worksheet | null {
+  const wanted = aliases.map((alias) => normHeader(alias)).filter(Boolean);
+  for (const alias of wanted) {
+    const exact = workbook.getWorksheet(alias);
+    if (exact) return exact;
+  }
+  const sheets: ExcelJS.Worksheet[] = [];
+  workbook.eachSheet((ws) => { sheets.push(ws); });
+  for (const alias of wanted) {
+    for (const ws of sheets) {
+      if (normHeader(ws.name).includes(alias)) return ws;
+    }
+  }
+  if (fingerprints.length === 0) return null;
+  const marks = fingerprints.map((f) => normHeader(f)).filter(Boolean);
+  if (marks.length === 0) return null;
+  for (const ws of sheets) {
+    for (let headerRow = 1; headerRow <= 6; headerRow++) {
+      const texts = headerTexts(ws, headerRow);
+      if (texts.length === 0) continue;
+      // 指纹必须同一行全部命中：半命中多半是数据行或另一张表，不能拿来认人
+      if (marks.every((mark) => texts.some((text) => text.includes(mark)))) return ws;
+    }
+  }
+  return null;
+}
+/** 系统导出与总表里同一张表的 sheet 名可能不同，这里统一登记别名与表头指纹 */
+export const SHEET_ALIASES = {
+  teacherStudent: { aliases: ['老师学生', '教师学生'], fingerprints: ['学生', '学生状态'] },
+  xuke: { aliases: ['续科率', '续科率(5分钟)-科次明细'], fingerprints: ['老师', '学生', '科目', '本月是否续科'] },
+  studentDetail: { aliases: ['在读学生明细', '学生明细'], fingerprints: ['学生', '年级'] },
+  funnel: { aliases: ['续生率', '续生率-学生明细(实时)'], fingerprints: ['学生', '本月是否续费'] },
+  managerStudents: { aliases: ['学管学生'], fingerprints: ['学生姓名', '学管师'] },
+  managerPerf: { aliases: ['学管业绩统计表', '学管业绩'], fingerprints: ['学管', '续生数'] },
+  depositCoupon: { aliases: ['定金券'], fingerprints: ['建券员工', '金额'] },
+  planAllocation: { aliases: ['续费分配'], fingerprints: ['学生', '续个性化金额'] },
+  actualPerf: { aliases: ['个人业绩统计', 'Sheet1'], fingerprints: ['业绩人员', '合同类型', '续费合同业绩'] },
+  closeEvent: { aliases: ['续结比'], fingerprints: ['学生', '状态'] },
+  remainingHours: { aliases: ['在册科次明细'], fingerprints: ['科目', '学生状态'] },
+  consumption: { aliases: ['预排课程'], fingerprints: ['上课日期', '老师姓名'] },
+} as const;
+
 /** 归一化表头文本：去换行/空格，便于关键词匹配 */
 function normHeader(v: unknown): string {
   return v === null || v === undefined ? '' : String(v).replace(/[\s\u3000\n]/g, '');
 }
 
+/** 公式无缓存结果的标记（对外导出，供质检与排查使用） */
+export const FORMULA_NO_CACHE = '\u0000formula_no_cache';
+
 /** 读单元格为 string | number | null（公式取 result，日期格式化） */
-function readCell(ws: ExcelJS.Worksheet, row: number, col: number): string | number | null {
+export function readCell(ws: ExcelJS.Worksheet, row: number, col: number): string | number | null {
   const cell = ws.getRow(row).getCell(col);
   const val = cell.value;
   if (val === null || val === undefined) return null;
@@ -190,11 +261,20 @@ function readCell(ws: ExcelJS.Worksheet, row: number, col: number): string | num
     // ExcelJS 4.4.0 的 FormulaValue.value 用真值判断复制 result，导致数值 0
     // 和空字符串从公开 value 中消失；底层 model 仍保留 Excel 的原始缓存。
     // 优先读公开 value，缺失时回退 model，避免把有效的 0 当成无数据。
-    if ('result' in val || cell.model.result !== undefined) {
+    // hasFormula 这里必须一起判：ExcelJS 读 <f> 无 <v> 的单元格时，公开 value 里只剩
+    // formula 键，model.result 是 undefined —— 只判 result 会整支跳过，落到末尾 return null，
+    // 哨兵根本发不出来。带公式但拿不到 result，才算「无缓存」。
+    const hasFormula = Boolean(
+      cell.model.formula || (cell.model as { sharedFormula?: string }).sharedFormula || 'formula' in val,
+    );
+    if ('result' in val || cell.model.result !== undefined || hasFormula) {
       const r = 'result' in val
         ? (val as { result: unknown }).result
         : cell.model.result;
-      if (r === null || r === undefined) return null;
+      // 公式单元格没有缓存结果（WPS 存盘、程序生成、或从网页粘贴的 xlsx 都不会写 <v>）
+      // 不能当成「空值」：空值是一条好的业务事实，无缓存是我们没资格解读这条公式。
+      // 返回带标记的哨兵串，导入层据此把该列判为「不可用」而不是「全为否」。
+      if (r === null || r === undefined) return FORMULA_NO_CACHE;
       if (r instanceof Date) return formatDate(r);
       if (typeof r === 'object' && 'error' in r) return null;
       if (typeof r === 'string' && r.trim().startsWith('#')) return null;
@@ -227,6 +307,8 @@ function formatDate(d: Date): string {
 /** 转数字；字符串里的百分号（如 '85.71%'）先剥掉 */
 function toNum(v: string | number | null): number | null {
   if (v === null || v === undefined) return null;
+  // 公式无缓存哨兵：语义是「不可解读」，绝不是 0。别落到下面 Number('\u0000...') = NaN 的巧合上
+  if (v === FORMULA_NO_CACHE) return null;
   if (typeof v === 'number') return v;
   const s = v.trim().replace(/%/g, '').replace(/,/g, '');
   if (s === '' || s === '-' || s === '/') return null;
@@ -252,11 +334,14 @@ function readHeader(ws: ExcelJS.Worksheet, row: number, col: number): string {
 }
 
 /** 合并两行表头，例如「在读人数」+「非毕业班」→「在读人数非毕业班」。 */
-function buildHeaderMap(ws: ExcelJS.Worksheet, headerRow: number): Map<string, number> {
+function buildHeaderMap(ws: ExcelJS.Worksheet, headerRow: number, mergeSubRow = true): Map<string, number> {
   const map = new Map<string, number>();
   for (let col = 1; col <= ws.columnCount; col++) {
     const top = readHeader(ws, headerRow, col);
-    const sub = readHeader(ws, headerRow + 1, col);
+    // mergeSubRow=false 用于「单行表头 + 第 2 行即数据」的扁平 sheet：
+    // 若把第 2 行（数据）并入表头，会把键名污染成「学生学生W1」这类串，
+    // 令 findCol('学生') 误中「学生科目」等更短的同含「学生」列。
+    const sub = mergeSubRow ? readHeader(ws, headerRow + 1, col) : '';
     const text = top === sub ? top : [top, sub].filter(Boolean).join('');
     // 相同文本保留最左列；精确/包含匹配在 findCol 中再排序。
     if (text && !map.has(text)) map.set(text, col);
@@ -295,6 +380,61 @@ type RenewedMap = Map<string, boolean>;
 type PrepaidNameMap = Map<string, boolean>;
 /** 学生姓名 → 唯一学生编号；多来源冲突时删除映射，保留身份不明确。 */
 type StudentIdMap = Map<string, string>;
+
+/**
+ * 判定某个「学生×科目」行该标什么色（用户口径 C，紫优先于绿）：
+ *   紫 —— 这一科本月续了（本月是否续科 = 是）；
+ *   绿 —— 这一科没续，但这个人整体续了（续生率里本月是否续费 = 是）；
+ *   无色 —— 两者都不是，或身份对不上（宁可不标，不猜）。
+ *
+ * 紫是「科目级事实」，绿是「学生级事实」：一名学生完全可能数学续了、英语没续，
+ * 而整单续费是成立的 —— 那时数学格紫、英语格绿着色，逻辑才自洽。
+ */
+export type SubjectColor = 'purple' | 'green' | 'none';
+
+export function resolveSubjectColor(
+  subjectRenewed: number | null,
+  studentRenewed: number | null,
+): SubjectColor {
+  if (subjectRenewed === 1) return 'purple';
+  if (subjectRenewed === 0 && studentRenewed === 1) return 'green';
+  return 'none';
+}
+
+/**
+ * 把「学生×科目」行与「学生」行按学生ID对齐，算出每行的颜色。
+ * 返回逐行的对账结果：命中/未命中、以及未命中原因（用于页面上那张回填角标）。
+ * 只按学生ID关联，不按姓名：同名不同人不会串色，同人不同字段名也能连上。
+ */
+export interface SubjectColorJoin {
+  row: SubjectRenewalRow;
+  color: SubjectColor;
+  /** 这张表的学生ID 在续生率里找到了没有 */
+  matchedStudent: boolean;
+  /** 续生率里该生的「本月是否续费」，未命中为 null */
+  studentRenewed: number | null;
+}
+
+export function joinSubjectColors(
+  subjects: SubjectRenewalRow[],
+  students: StudentRenewalRow[],
+): SubjectColorJoin[] {
+  const renewedByStudentId = new Map<string, number | null>();
+  for (const s of students) {
+    if (s.studentId) renewedByStudentId.set(s.studentId, s.renewed);
+  }
+  return subjects.map((row) => {
+    const matched = renewedByStudentId.has(row.studentId);
+    const studentRenewed = matched ? renewedByStudentId.get(row.studentId) ?? null : null;
+    return {
+      row,
+      color: resolveSubjectColor(row.subjectRenewed, studentRenewed),
+      matchedStudent: matched,
+      studentRenewed,
+    };
+  });
+}
+
 
 /**
  * 复刻 Excel 条件格式的学生网格颜色判定链。
@@ -352,7 +492,7 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
     studentIdMap.set(student, studentId);
   };
   const prepaidNameMap: PrepaidNameMap = new Map();
-  const wsTS = workbook.getWorksheet('老师学生');
+  const wsTS = findSheet(workbook, SHEET_ALIASES.teacherStudent.aliases);
   if (wsTS) {
     for (let r = 2; r <= wsTS.rowCount; r++) {
       const teacher = readCell(wsTS, r, TEACHER_STUDENT_COLS.teacher);
@@ -371,7 +511,7 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
 
   const renewedMap: RenewedMap = new Map();
   const prepaidPairMap: PrepaidPairMap = new Map();
-  const wsXK = workbook.getWorksheet('续科率');
+  const wsXK = findSheet(workbook, SHEET_ALIASES.xuke.aliases);
   if (wsXK) {
     for (let r = 2; r <= wsXK.rowCount; r++) {
       const teacher = readCell(wsXK, r, XUKE_COLS.teacher);
@@ -389,7 +529,7 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
   }
 
   const gradeMap: GradeMap = new Map();
-  const wsSD = workbook.getWorksheet('在读学生明细');
+  const wsSD = findSheet(workbook, SHEET_ALIASES.studentDetail.aliases);
   if (wsSD) {
     for (let r = 2; r <= wsSD.rowCount; r++) {
       const student = readCell(wsSD, r, STUDENT_DETAIL_COLS.student);
@@ -403,7 +543,7 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
   }
 
   // 续生率是学管漏斗的主来源；同一学生在两个来源都有编号时以主来源为准。
-  const wsFunnel = workbook.getWorksheet('续生率');
+  const wsFunnel = findSheet(workbook, SHEET_ALIASES.funnel.aliases);
   if (wsFunnel) {
     for (let r = 2; r <= wsFunnel.rowCount; r++) {
       const student = readCell(wsFunnel, r, FUNNEL_COLS.student_name);
@@ -471,11 +611,15 @@ export function parseTeacherStats(
 
       // 学生网格按状态分成多个区块，区块之间常有十几列空白；不能在连续 3 空列后停止。
       // 扫描完整 80 列配置范围，保留原列位置作为 slot，避免漏掉后续状态区块的学生。
-      // 模板里的数组公式、0 占位、空串和非字符串均按空单元格处理。
       const students: { name: string; status: GridStatus; slot: number; studentId: string | null }[] = [];
       for (let col = cfg.gridStartCol; col < cfg.gridStartCol + 80; col++) {
         const name = readCell(ws, r, col);
         if (typeof name !== 'string' || name === '') continue;
+        // 模板里的数组公式、0 占位、空串和非字符串均按空单元格处理。
+        // 但「公式在、缓存空」不是空槽，是 readCell 明确标出的不可解读值（FORMULA_NO_CACHE，带 NUL 前缀）。
+        // 旧注释把两者混为一谈，正是 158 个公式占位格被静默吞掉、汇总与明细对不上的根因。
+        // 这里只挡真空槽，哨兵原样往下走，最终落到质检里显式可见，而不是悄悄变成一名学生。
+        if (typeof name !== 'string' || name === '' || name === FORMULA_NO_CACHE || name.trim() === '') continue;
         students.push({
           name,
           status: resolveStudentStatus(teacherName, name, colorCtx),
@@ -525,7 +669,7 @@ export interface ManagerPerfRow {
 
 /** 解析学管业绩统计表 */
 export function parseManagerPerf(workbook: ExcelJS.Workbook): ManagerPerfRow[] {
-  const ws = workbook.getWorksheet('学管业绩统计表');
+  const ws = findSheet(workbook, SHEET_ALIASES.managerPerf.aliases);
   if (!ws) return [];
   const rows: ManagerPerfRow[] = [];
 
@@ -586,7 +730,7 @@ export interface FunnelRow {
  * 并要求学生姓名非空 —— 自然跳过辅助块行。
  */
 export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
-  const ws = workbook.getWorksheet('续生率');
+  const ws = findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints);
   if (!ws) return [];
   const rows: FunnelRow[] = [];
 
@@ -595,6 +739,19 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
     if (v === '否') return 0;
     return null;
   };
+
+  // 「本月是否续费」列位置：优先按第 1 行表头精确定位。部分工作簿在
+  // 「上2个月是否有课消」与「本月是否续费」之间插入了「续生来源」等辅助列，
+  // 固定列号会读到相邻列（全部非是/否）导致 renewed 恒为 0。找不到该表头时
+  // 回退 FUNNEL_COLS.renewed，兼容无此表头的旧工作簿与测试夹具。
+  let renewedCol = FUNNEL_COLS.renewed;
+  for (let c = 1; c <= ws.columnCount; c++) {
+    const h = normHeader(readCell(ws, 1, c));
+    if (h && h.includes('本月是否续费')) {
+      renewedCol = c;
+      break;
+    }
+  }
 
   for (let r = 2; r <= ws.rowCount; r++) {
     const studentName = readCell(ws, r, FUNNEL_COLS.student_name);
@@ -617,7 +774,7 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
       courseProduct: (() => { const t = readCell(ws, r, FUNNEL_COLS.course_product); return typeof t === 'string' ? t : null; })(),
       classLast1: yesNo(readCell(ws, r, FUNNEL_COLS.class_last1)),
       classLast2: yesNo(readCell(ws, r, FUNNEL_COLS.class_last2)),
-      renewed: yesNo(readCell(ws, r, FUNNEL_COLS.renewed)),
+      renewed: yesNo(readCell(ws, r, renewedCol)),
       sourceRow: r,
     });
   }
@@ -626,7 +783,7 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
 
   // 部分工作簿的「续生率」只有表头，学管关系保存在「学管学生」A:L。
   // 仅在主来源没有任何学生行时回退，避免两个来源混合后重复或口径漂移。
-  const wsManager = workbook.getWorksheet('学管学生');
+  const wsManager = findSheet(workbook, SHEET_ALIASES.managerStudents.aliases);
   if (!wsManager) return rows;
   for (let r = 2; r <= wsManager.rowCount; r++) {
     const studentName = readCell(wsManager, r, 1);
@@ -654,6 +811,638 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
   return rows;
 }
 
+/** 定金券明细行（定金漏斗 / 回款机会数据源） */
+export interface DepositCouponRow {
+  employee: string | null;
+  amount: number;
+  createdAt: string | null;
+  useStatus: string | null;
+  useRefundAt: string | null;
+  contractNo: string | null;
+  payStatus: string | null;
+  studentId: string | null;
+  studentName: string | null;
+  grade: string | null;
+  intendedGrade: string | null;
+  remark: string | null;
+  sourceRow: number;
+}
+
+/**
+ * 解析定金券明细（第 1 行扁平表头，buildHeaderMap 按表头文本定位列，不依赖列序）。
+ * 实际工作簿的数据区中间可能夹一行重复表头（金额列值为「金额」），
+ * 以「金额为正数」作为有效行判定，自然跳过杂行与空行。
+ * 未关联学生的券（customer-only）照常入库，studentName 为 null。
+ */
+export function parseDepositCoupon(workbook: ExcelJS.Workbook): DepositCouponRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.depositCoupon.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    employee: findCol(headerMap, ['建券员工']),
+    amount: findCol(headerMap, ['金额']),
+    createdAt: findCol(headerMap, ['建券时间']),
+    useStatus: findCol(headerMap, ['使用状态']),
+    useRefundAt: findCol(headerMap, ['使用', '退款', '时间']),
+    contractNo: findCol(headerMap, ['关联合同编号']),
+    payStatus: findCol(headerMap, ['支付状态']),
+    studentId: findCol(headerMap, ['关联学生ID']),
+    studentName: findCol(headerMap, ['关联学生']),
+    grade: findCol(headerMap, ['学生年级']),
+    intendedGrade: findCol(headerMap, ['意向使用年级']),
+    remark: findCol(headerMap, ['备注']),
+  };
+  if (col.amount === null) return [];
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const rows: DepositCouponRow[] = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const amount = toNum(readCell(ws, r, col.amount));
+    if (amount === null || amount <= 0) continue;
+    rows.push({
+      employee: text(r, col.employee),
+      amount,
+      createdAt: text(r, col.createdAt),
+      useStatus: text(r, col.useStatus),
+      useRefundAt: text(r, col.useRefundAt),
+      contractNo: text(r, col.contractNo),
+      payStatus: text(r, col.payStatus),
+      studentId: text(r, col.studentId),
+      studentName: text(r, col.studentName),
+      grade: text(r, col.grade),
+      intendedGrade: text(r, col.intendedGrade),
+      remark: text(r, col.remark),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+
+/** 续费计划行（「续费分配」sheet：学生×老师的续费目标） */
+export interface PlanAllocationRow {
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  subject: string | null;
+  teacher: string | null;
+  keciCount: number;
+  keshi: number;
+  /** 科均课时：原表自带，等于 keshi / keciCount，保留原值便于和学管对账 */
+  keshiPerKeci: number;
+  /** 科均产能：单个科次对应的续费金额，是学管做分配时的产能口径 */
+  capacityPerKeci: number;
+  amount: number;
+  amount1v1: number;
+  amount1vMany: number;
+  amountClass: number;
+  sourceRow: number;
+}
+
+/**
+ * 解析续费分配（第 1 行扁平表头）。学科列（语文..历史）里是老师姓名，
+ * 取非空学科列合成 subject/teacher。金额列本周期多为空（0），保留全部有学生名的行，
+ * 聚合时按 amount>0 计算目标池。
+ */
+export function parsePlanAllocation(workbook: ExcelJS.Workbook): PlanAllocationRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.planAllocation.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    student: findCol(headerMap, ['学生']),
+    grade: findCol(headerMap, ['年级']),
+    manager: findCol(headerMap, ['学管']),
+    keci: findCol(headerMap, ['科次']),
+    keshi: findCol(headerMap, ['续费课时']),
+    keshiPerKeci: findCol(headerMap, ['科均课时']),
+    capacityPerKeci: findCol(headerMap, ['科均产能']),
+    amount: findCol(headerMap, ['续个性化金额']),
+    amount1v1: findCol(headerMap, ['续1对1金额']),
+    amount1vMany: findCol(headerMap, ['续1对多金额']),
+    amountClass: findCol(headerMap, ['续班课金额']),
+  };
+  if (col.student === null || col.amount === null) return [];
+  const SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '地理', '政治', '历史'];
+  const subjectCols = SUBJECTS.map(s => findCol(headerMap, [s])).filter((c): c is number => c !== null);
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const rows: PlanAllocationRow[] = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const student = text(r, col.student);
+    if (!student || student === '学生') continue;
+    const subjects: string[] = [];
+    const teachers: string[] = [];
+    for (const c of subjectCols) {
+      const t = text(r, c);
+      if (t) {
+        const subjectName = SUBJECTS.find(s => findCol(headerMap, [s]) === c);
+        subjects.push(subjectName || t);
+        teachers.push(t);
+      }
+    }
+    const num = (c: number | null): number => {
+      if (c === null) return 0;
+      const n = toNum(readCell(ws, r, c));
+      return n === null || n < 0 ? 0 : n;
+    };
+    rows.push({
+      studentName: student,
+      grade: text(r, col.grade),
+      manager: text(r, col.manager),
+      subject: subjects.length ? subjects.join('/') : null,
+      teacher: teachers.length ? [...new Set(teachers)].join('/') : null,
+      keciCount: num(col.keci),
+      keshi: num(col.keshi),
+      keshiPerKeci: num(col.keshiPerKeci),
+      capacityPerKeci: num(col.capacityPerKeci),
+      amount: num(col.amount),
+      amount1v1: num(col.amount1v1),
+      amount1vMany: num(col.amount1vMany),
+      amountClass: num(col.amountClass),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+/** 续费实际行（「个人业绩统计」sheet：业绩人员的合同级续费签约） */
+export interface ActualPerfRow {
+  person: string;
+  /** 工号：原文本写作「姓名(X49763)」，拆出来才能和续科率/续生率的「学管师工号」对上。 */
+  personNo: string | null;
+  contractType: string | null;
+  student: string | null;
+  contractGrade: string | null;
+  productType: string | null;
+  newAmount: number;
+  renewAmount: number;
+  totalAmount: number;
+  sourceRow: number;
+}
+
+/**
+ * 解析个人业绩统计（双层表头：第 4 行基础列 + 第 5 行金额列，buildHeaderMap 合并）。
+ * 数据从第 5 行起扫描，跳过空行与杂行（业绩人员缺失）。「总业绩」存在重名（个人业绩组 vs 总业绩组），
+ * buildHeaderMap 保留最左列 = 个人业绩组合计，即该人员的新签+续费个人总额，正是我们要的口径。
+ */
+/** 个人业绩统计的表头行固定在第 4 行（第 1 行标题、第 3 行分组、第 ilyn5 行金额） */
+export const ACTUAL_PERF_HEADER_ROW = 4;
+
+export function parseActualPerf(workbook: ExcelJS.Workbook): ActualPerfRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.actualPerf.aliases, SHEET_ALIASES.actualPerf.fingerprints);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, ACTUAL_PERF_HEADER_ROW);
+  const col = {
+    person: findCol(headerMap, ['业绩人员']),
+    contractType: findCol(headerMap, ['合同类型']),
+    student: findCol(headerMap, ['学生']),
+    contractGrade: findCol(headerMap, ['合同年级']),
+    productType: findCol(headerMap, ['产品类型']),
+    newAmount: findCol(headerMap, ['新签合同业绩']),
+    renewAmount: findCol(headerMap, ['续费合同业绩']),
+    totalAmount: findCol(headerMap, ['总业绩']),
+  };
+  if (col.person === null || col.totalAmount === null) return [];
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const num = (row: number, c: number | null): number => {
+    if (c === null) return 0;
+    const n = toNum(readCell(ws, row, c));
+    return n === null || n < 0 ? 0 : n;
+  };
+  const rows: ActualPerfRow[] = [];
+  for (let r = 5; r <= ws.rowCount; r++) {
+    const rawPerson = text(r, col.person);
+    if (!rawPerson || rawPerson === '业绩人员') continue;
+    const person = rawPerson.split('(')[0].trim();
+    if (!person) continue;
+    const noMatch = rawPerson.match(/[\(（]\s*([A-Za-z]{0,3}\d{3,})\s*[\)）]/);
+    const personNo = noMatch ? noMatch[1] : null;
+    rows.push({
+      person,
+      personNo,
+      contractType: text(r, col.contractType),
+      student: text(r, col.student),
+      contractGrade: text(r, col.contractGrade),
+      productType: text(r, col.productType),
+      newAmount: num(r, col.newAmount),
+      renewAmount: num(r, col.renewAmount),
+      totalAmount: num(r, col.totalAmount),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+/** 续结比事件行（「续结比」sheet：学生×科目的新增结课/新增续费） */
+export interface CloseEventRow {
+  studentName: string;
+  studentId: string | null;
+  subject: string | null;
+  manager: string | null;
+  teacher: string | null;
+  month: string | null;
+  status: string;
+  grade: string | null;
+  sourceRow: number;
+}
+
+export function parseCloseEvents(workbook: ExcelJS.Workbook): CloseEventRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.closeEvent.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    student: findCol(headerMap, ['学生']),
+    studentId: findCol(headerMap, ['学生编号']),
+    subject: findCol(headerMap, ['科目']),
+    manager: findCol(headerMap, ['学管师']),
+    teacher: findCol(headerMap, ['老师']),
+    month: findCol(headerMap, ['年月']),
+    status: findCol(headerMap, ['状态']),
+    grade: findCol(headerMap, ['年级']),
+  };
+  if (col.student === null || col.status === null) return [];
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const rows: CloseEventRow[] = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const student = text(r, col.student);
+    const status = text(r, col.status);
+    if (!student || student === '学生' || !status || status === '状态') continue;
+    rows.push({
+      studentName: student,
+      studentId: text(r, col.studentId),
+      subject: text(r, col.subject),
+      manager: text(r, col.manager),
+      teacher: text(r, col.teacher),
+      month: text(r, col.month),
+      status,
+      grade: text(r, col.grade),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+/** 在册科次行（「在册科次明细」sheet：学生×科目 剩余课时与状态） */
+export interface RemainingHoursRow {
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  school: string | null;
+  subject: string | null;
+  studentStatus: string | null;
+  subjectStatus: string | null;
+  remainingHours: number;
+  stopDate: string | null;
+  sourceRow: number;
+}
+
+export function parseRemainingHours(workbook: ExcelJS.Workbook): RemainingHoursRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.remainingHours.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    student: findCol(headerMap, ['学生']),
+    studentId: findCol(headerMap, ['学生ID']),
+    grade: findCol(headerMap, ['年级']),
+    school: findCol(headerMap, ['在读学校']),
+    subject: findCol(headerMap, ['科目']),
+    studentStatus: findCol(headerMap, ['学生状态']),
+    subjectStatus: findCol(headerMap, ['科目状态']),
+    hours: findCol(headerMap, ['科目剩余小时']),
+    stopDate: findCol(headerMap, ['科目停结课日期']),
+  };
+  if (col.student === null || col.hours === null) return [];
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const rows: RemainingHoursRow[] = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const student = text(r, col.student);
+    if (!student || student === '学生') continue;
+    const h = toNum(readCell(ws, r, col.hours));
+    rows.push({
+      studentName: student,
+      studentId: text(r, col.studentId),
+      grade: text(r, col.grade),
+      school: text(r, col.school),
+      subject: text(r, col.subject),
+      studentStatus: text(r, col.studentStatus),
+      subjectStatus: text(r, col.subjectStatus),
+      remainingHours: h === null ? 0 : h,
+      stopDate: text(r, col.stopDate),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+/** 课消月度聚合行（「预排课程」sheet 按 月份×老师 聚合） */
+export interface ConsumptionMonthlyRow {
+  month: string;
+  teacher: string;
+  sessions: number;
+  scheduledHours: number;
+  actualHours: number;
+  unsettled: number;
+}
+
+export function parseConsumptionMonthly(workbook: ExcelJS.Workbook): ConsumptionMonthlyRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.consumption.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    date: findCol(headerMap, ['上课日期']),
+    teacher: findCol(headerMap, ['老师姓名']),
+    scheduled: findCol(headerMap, ['预排小时']),
+    actual: findCol(headerMap, ['实际小时']),
+    status: findCol(headerMap, ['课程状态']),
+  };
+  if (col.date === null || col.teacher === null) return [];
+  const agg = new Map<string, { teacher: string; sessions: number; scheduled: number; actual: number; unsettled: number }>();
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const date = readCell(ws, r, col.date);
+    const teacher = readCell(ws, r, col.teacher);
+    if (date === null || teacher === null) continue;
+    const month = String(date).slice(0, 7);
+    if (!/\d{4}-\d{2}/.test(month)) continue;
+    const key = month + '|' + String(teacher);
+    let bucket = agg.get(key);
+    if (!bucket) {
+      bucket = { teacher: String(teacher), sessions: 0, scheduled: 0, actual: 0, unsettled: 0 };
+      agg.set(key, bucket);
+    }
+    bucket.sessions += 1;
+    const s = col.scheduled !== null ? toNum(readCell(ws, r, col.scheduled)) : null;
+    const a = col.actual !== null ? toNum(readCell(ws, r, col.actual)) : null;
+    if (s !== null) bucket.scheduled += s;
+    if (a !== null) bucket.actual += a;
+    const status = col.status !== null ? readCell(ws, r, col.status) : null;
+    if (status === '未上课') bucket.unsettled += 1;
+  }
+  const rows: ConsumptionMonthlyRow[] = [];
+  for (const [key, b] of Array.from(agg.entries()).sort()) {
+    const month = key.split('|')[0];
+    rows.push({
+      month,
+      teacher: b.teacher,
+      sessions: b.sessions,
+      scheduledHours: Math.round(b.scheduled * 10) / 10,
+      actualHours: Math.round(b.actual * 10) / 10,
+      unsettled: b.unsettled,
+    });
+  }
+  return rows;
+}
+/**
+ * 原始导出表解析（系统直接导出的 xlsx，不是用户加工过的总表）。
+ *
+ * 三张导出表与总表的差异：
+ *  1. sheet 名带后缀：续科率是「续科率(5分钟)-科次明细」，总表里叫「续科率」；
+ *     个人业绩统计导出后只有一个「Sheet1」。
+ *  2. 列序完全不同：导出续科率 26 列（本月是否续科在第 22 列），总表续科率 61 列。
+ *     所以以下解析器一律按表头文本定位列，不硬编码列号。
+ *  3. 导出值是「导出那一刻系统里的真值」，不含公式。总表是用户在 Excel 里用公式裁决的结果，
+ *     公式缺缓存就成空值 —— 这是看板对不上的根因。
+ */
+export interface SubjectRenewalRow {
+  /** 学生编号，与续生率的学生编号同源，是三表唯一的硬关联键 */
+  studentId: string;
+  studentName: string;
+  teacher: string;
+  teacherNo: string | null;
+  manager: string | null;
+  grade: string | null;
+  subjectGroup: string | null;
+  subject: string | null;
+  remainingHours: number | null;
+  remainingSegment: string | null;
+  lastMonthSubjectStatus: string | null;
+  courseProduct: string | null;
+  /** 本月是否续科：是=1 否=0；导出里非「是/否」（空、未知）一律 null，不猜 */
+  subjectRenewed: number | null;
+  renewProduct: string | null;
+  renewHours: number | null;
+  sourceRow: number;
+}
+
+function toYesNo(v: string | number | null): number | null {
+  if (typeof v !== 'string') return null;
+  const t = v.trim();
+  if (t === '是') return 1;
+  if (t === '否') return 0;
+  return null;
+}
+
+/** 按表头文本取列：关键词按序命中即取，全不中返回 null */
+function colByKeywords(headerMap: Map<string, number>, keywords: string[]): number | null {
+  for (const keyword of keywords) {
+    const hit = findCol(headerMap, [keyword]);
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
+/** 列优先于关键词：同名列存在时直接认它，避免关键词之间互相抢（学生ID / 学生 / 学生姓名） */
+function colByPreferred(headerMap: Map<string, number>, name: string, keywords: string[]): number | null {
+  if (headerMap.has(name)) return headerMap.get(name)!;
+  return colByKeywords(headerMap, keywords);
+}
+
+const INDEX_COLS: Array<[string, string, string[]]> = [
+  ['studentId', '学生ID', ['学生编号', '学号', 'studentid']],
+  ['studentName', '学生', ['学生姓名']],
+  ['teacher', '老师', ['授课教师', '教师']],
+  ['teacherNo', '老师工号', []],
+  ['manager', '学管师', []],
+  ['grade', '年级', []],
+  ['subjectGroup', '科组', []],
+  ['subject', '科目', []],
+  ['remainingHours', '月初科目剩余小时', ['剩余小时']],
+  ['remainingSegment', '剩余小时分段', []],
+  ['lastMonthSubjectStatus', '上月末科目状态', []],
+  ['courseProduct', '课消产品类别', []],
+  ['subjectRenewed', '本月是否续科', []],
+  ['renewProduct', '续费产品类别', ['续费产品']],
+  ['renewHours', '续费小时', []],
+];
+
+/** 前 5 行里找表头行：同时出现「学生」和「科目」的那一行 */
+function sniffHeaderRow(ws: ExcelJS.Worksheet, required: string[], maxRow = 5): number {
+  for (let r = 1; r <= Math.min(maxRow, ws.rowCount); r++) {
+    const texts = headerTexts(ws, r);
+    if (required.every((word) => texts.some((text) => text.includes(word)))) return r;
+  }
+  return 0;
+}
+
+/**
+ * 解析系统导出的「续科率(5分钟)-科次明细」。粒度是 学生×科目，一名学生可有多行。
+ * 表头行在前 5 行内嗅探，避免导出模板加标题行就整体失效。
+ */
+export function parseXukeDetail(workbook: ExcelJS.Workbook): SubjectRenewalRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.xuke.aliases, SHEET_ALIASES.xuke.fingerprints);
+  if (!ws) return [];
+  const headerRow = sniffHeaderRow(ws, ['学生', '科目']);
+  if (headerRow === 0) return [];
+  const headerMap = buildHeaderMap(ws, headerRow, false);
+  const cols = new Map<string, number>();
+  for (const [field, name, keywords] of INDEX_COLS) {
+    const col = colByPreferred(headerMap, name, keywords);
+    if (col !== null) cols.set(field, col);
+  }
+  if (!cols.has('studentId') || !cols.has('studentName')) return [];
+
+  const text = (row: number, field: string): string | null => {
+    const col = cols.get(field);
+    if (col === undefined) return null;
+    const v = readCell(ws, row, col);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const num = (row: number, field: string): number | null => {
+    const col = cols.get(field);
+    if (col === undefined) return null;
+    return toNum(readCell(ws, row, col));
+  };
+  const rows: SubjectRenewalRow[] = [];
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    const studentName = text(r, 'studentName');
+    if (!studentName || studentName === '学生') continue;
+    // 学生ID 是这张表在三表里唯一的身份锚点，缺了就丢掉：不能靠姓名补，同名会串行
+    const studentId = toIdentifier(text(r, 'studentId'));
+    if (!studentId) continue;
+    rows.push({
+      studentId,
+      studentName,
+      teacher: text(r, 'teacher') ?? '',
+      teacherNo: text(r, 'teacherNo'),
+      manager: text(r, 'manager'),
+      grade: text(r, 'grade'),
+      subjectGroup: text(r, 'subjectGroup'),
+      subject: text(r, 'subject'),
+      remainingHours: num(r, 'remainingHours'),
+      remainingSegment: text(r, 'remainingSegment'),
+      lastMonthSubjectStatus: text(r, 'lastMonthSubjectStatus'),
+      courseProduct: text(r, 'courseProduct'),
+      subjectRenewed: toYesNo(text(r, 'subjectRenewed')),
+      renewProduct: text(r, 'renewProduct'),
+      renewHours: num(r, 'renewHours'),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
+/** 续生率导出的一行（学生粒度）：这里同时取出「本月是否续费」与续费时间，用于与学生×科目联查 */
+export interface StudentRenewalRow {
+  studentId: string;
+  studentName: string;
+  manager: string | null;
+  grade: string | null;
+  firstEnrollDate: string | null;
+  enrollDays: number | null;
+  coef: number | null;
+  type: string | null;
+  courseProduct: string | null;
+  classLast1: number | null;
+  classLast2: number | null;
+  renewed: number | null;
+  renewTime: string | null;
+  sourceRow: number;
+}
+
+const FUNNEL_EXPORT_COLS: Array<[string, string[]]> = [
+  ['studentId', ['学生编号', '学生ID']],
+  ['studentName', ['学生']],
+  ['manager', ['学管师']],
+  ['grade', ['年级']],
+  ['firstEnrollDate', ['首次报读个性化日期', '首次报读']],
+  ['enrollDays', ['报读时长']],
+  ['coef', ['系数']],
+  ['type', ['类型']],
+  ['courseProduct', ['课消产品']],
+  ['classLast1', ['上1个月是否有课消', '上1个月']],
+  ['classLast2', ['上2个月是否有课消', '上2个月']],
+  ['renewed', ['本月是否续费']],
+  ['renewTime', ['续费时间']],
+];
+
+/**
+ * 解析系统导出的「续生率-学生明细(实时)」（学生粒度，学生编号唯一）。
+ * 这一张是把续科率里的「学生ID」翻译成「这个人到底续没续」的唯一依据。
+ */
+export function parseStudentRenewalDetail(workbook: ExcelJS.Workbook): StudentRenewalRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints);
+  if (!ws) return [];
+  const headerRow = sniffHeaderRow(ws, ['学生'], 5) || 1;
+  const headerMap = buildHeaderMap(ws, headerRow, false);
+  const cols = new Map<string, number>();
+  for (const [field, keywords] of FUNNEL_EXPORT_COLS) {
+    const col = colByKeywords(headerMap, keywords);
+    if (col !== null) cols.set(field, col);
+  }
+  if (!cols.has('studentId') || !cols.has('studentName')) return [];
+
+  const text = (row: number, field: string, col: number): string | null => {
+    const v = readCell(ws, row, col);
+    void text;
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  // 可选列一律按「有没有定位到列」判空，绝不把缺列写成列号 0 —— getCell(0) 会抛越界而不是返回 null。
+  const optText = (row: number, field: string): string | null => {
+    const c = cols.get(field);
+    if (c === undefined) return null;
+    const v = readCell(ws, row, c);
+    return typeof v === 'string' && v !== '' ? v : null;
+  };
+  const optNum = (row: number, field: string): number | null => {
+    const c = cols.get(field);
+    return c === undefined ? null : toNum(readCell(ws, row, c));
+  };
+  const optYesNo = (row: number, field: string): number | null => {
+    const c = cols.get(field);
+    return c === undefined ? null : toYesNo(text(row, field, c));
+  };
+  const rows: StudentRenewalRow[] = [];
+  const idCol = cols.get('studentId')!;
+  const nameCol = cols.get('studentName')!;
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    const studentName = text(r, 'studentName', nameCol);
+    if (!studentName || studentName === '学生') continue;
+    rows.push({
+      studentId: toIdentifier(readCell(ws, r, idCol)) ?? '',
+      studentName,
+      manager: optText(r, 'manager'),
+      grade: optText(r, 'grade'),
+      firstEnrollDate: optText(r, 'firstEnrollDate'),
+      enrollDays: optNum(r, 'enrollDays'),
+      coef: optNum(r, 'coef'),
+      type: optText(r, 'type'),
+      courseProduct: optText(r, 'courseProduct'),
+      classLast1: optYesNo(r, 'classLast1'),
+      classLast2: optYesNo(r, 'classLast2'),
+      renewed: optYesNo(r, 'renewed'),
+      renewTime: optText(r, 'renewTime'),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
 
 export type RenewalIssueSeverity = 'warning' | 'error';
 
@@ -750,9 +1539,9 @@ export function inspectRenewalWorkbookQuality(
       ws: workbook.getWorksheet(cfg.sheet) || workbook.getWorksheet(cfg.sheet.trim()),
     }))
     .filter((item): item is { cfg: TabConfig; ws: ExcelJS.Worksheet } => Boolean(item.ws));
-  const wsFunnel = workbook.getWorksheet('续生率');
-  const wsManagerStudents = workbook.getWorksheet('学管学生');
-  const wsPerf = workbook.getWorksheet('学管业绩统计表');
+  const wsFunnel = findSheet(workbook, SHEET_ALIASES.funnel.aliases);
+  const wsManagerStudents = findSheet(workbook, SHEET_ALIASES.managerStudents.aliases);
+  const wsPerf = findSheet(workbook, SHEET_ALIASES.managerPerf.aliases);
 
   if (teacherSheets.length === 0) {
     pushQualityIssue(issues, {
@@ -1011,7 +1800,7 @@ export function extractReportMeta(workbook: ExcelJS.Workbook): { statMonth: stri
     }
   }
 
-  const ws = workbook.getWorksheet('续生率');
+  const ws = findSheet(workbook, SHEET_ALIASES.funnel.aliases);
   if (!ws) return { statMonth: null, centerName: null };
 
   let statMonth = null;
