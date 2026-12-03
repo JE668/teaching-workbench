@@ -36,9 +36,17 @@ export async function extractMultimodalObservations(
   endpoint = 'multimodal_observations'
 ): Promise<MultimodalObservationsResult> {
   await acquireAiSlot('interactive', AI_QUEUE_TIMEOUT_MS, userId);
-  const config = getAiConfig(userId);
-  const ai = getClient(userId, config);
   const start = Date.now();
+  const config = getAiConfig(userId);
+  let ai;
+  try {
+    // 放在 try 里：配置缺失（未配 KEY）或地址非法时也必须归还槽位，
+    // 否则一次配置错误就会永久吃掉一个并发名额，之后所有人都在排队。
+    ai = getClient(userId, config);
+  } catch (error) {
+    releaseAiSlot(userId, 'interactive');
+    throw error;
+  }
   try {
     const body: any = {
       model: config.model,
