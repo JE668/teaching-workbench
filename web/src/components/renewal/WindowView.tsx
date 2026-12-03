@@ -1,0 +1,216 @@
+import { useMemo, useState } from 'react';
+import { AlarmClock, Hourglass, Users, Wallet } from 'lucide-react';
+import { Badge } from '../../components/ui/Badge';
+import { Card, CardBody, CardHeader } from '../../components/ui/Card';
+import { EmptyState } from '../../components/ui/EmptyState';
+import KpiCard, { type KpiFreshness } from './KpiCard';
+import { cn } from '../../lib/utils';
+import { type RenewalWindowRow } from '../../lib/renewal';
+
+/** 续费窗口 — 学生×科目 剩余课时明细。
+ *  口径：数据来自「在册科次明细」sheet，按剩余课时升序；
+ *  阈值 chips 按单科剩余课时过滤；KPI 里的人数口径 = 该生全部科目合计（在读学生）。
+ */
+
+type Threshold = 'all' | 't5' | 't10' | 't20';
+
+const THRESHOLDS: { key: Threshold; label: string; match: (h: number) => boolean }[] = [
+  { key: 'all', label: '全部', match: () => true },
+  { key: 't5', label: '≤5 课时', match: h => h <= 5 },
+  { key: 't10', label: '≤10 课时', match: h => h <= 10 },
+  { key: 't20', label: '≤20 课时', match: h => h <= 20 },
+];
+
+const STATUS_BADGE: Record<string, { variant: 'success' | 'warning' | 'info' | 'neutral'; label: string }> = {
+  在读: { variant: 'success', label: '在读' },
+  停课: { variant: 'warning', label: '停课' },
+  待开课: { variant: 'info', label: '待开课' },
+};
+
+function statusBadge(status: string | null) {
+  const cfg = (status && STATUS_BADGE[status]) || { variant: 'neutral' as const, label: status || '未知' };
+  return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
+}
+
+/** 课时合计可能带浮点噪声（13019.249999…），统一保留 1 位小数、整数不带小数点。 */
+function fmtHours(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+interface Props {
+  rows: RenewalWindowRow[];
+  /** 数据新鲜度，由看板按报表 uploadedAt 计算传入 */
+  freshness?: KpiFreshness;
+}
+
+export default function WindowView({ rows, freshness }: Props) {
+  const [threshold, setThreshold] = useState<Threshold>('all');
+
+  // KPI 人数口径：只统计「在读」学生，按该生全部科目剩余课时合计分档
+  const stats = useMemo(() => {
+    const active = new Map<string, number>();
+    for (const row of rows) {
+      if (row.studentStatus !== '在读') continue;
+      const key = row.studentId || row.studentName;
+      active.set(key, (active.get(key) ?? 0) + row.remainingHours);
+    }
+    const totals = Array.from(active.values());
+    const hours = (total: number) => (total > 0 ? totals.reduce((s, t) => s + Math.min(t, total), 0) : 0);
+    return {
+      activeStudents: totals.length,
+      t5: totals.filter(t => t <= 5).length,
+      t10: totals.filter(t => t <= 10).length,
+      t20: totals.filter(t => t <= 20).length,
+      totalRemaining: rows.reduce((s, r) => s + r.remainingHours, 0),
+      allRows: rows.length,
+      // 保留给潜在图表：各档「总课时」
+      hourT5: hours(5),
+      hourT10: hours(10),
+    };
+  }, [rows]);
+
+  if (rows.length === 0) {
+    return (
+      <Card className="h-full">
+        <CardHeader title="续费窗口" description="剩余课时明细 · 越靠左越该催" icon={<Hourglass className="h-5 w-5" />} />
+        <CardBody className="p-4">
+          <EmptyState
+            icon={<Hourglass className="h-7 w-7" />}
+            title="本批次没有在册科次数据"
+            description="工作簿缺少「在册科次明细」sheet 或表中没有有效科次记录。"
+          />
+        </CardBody>
+      </Card>
+    );
+  }
+
+  const activeMatch = THRESHOLDS.find(t => t.key === threshold) ?? THRESHOLDS[0];
+  const visible = rows.filter(r => activeMatch.match(r.remainingHours));
+
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+        <KpiCard
+          label="在读学生"
+          value={String(stats.activeStudents)}
+          tone="brand"
+          freshness={freshness}
+          icon={<Users className="h-4 w-4" />}
+          hint={stats.allRows + ' 个科次 · 按学生×科目'}
+        />
+        <KpiCard
+          label="高危 ≤5h"
+          value={String(stats.t5)}
+          tone="red"
+          freshness={freshness}
+          icon={<AlarmClock className="h-4 w-4" />}
+          hint="剩余课时合计 ≤5 · 本周就该谈"
+        />
+        <KpiCard
+          label="临期 ≤10h"
+          value={String(stats.t10)}
+          tone="amber"
+          freshness={freshness}
+          icon={<Hourglass className="h-4 w-4" />}
+          hint="剩余课时合计 ≤10（含高危）"
+        />
+        <KpiCard
+          label="预警 ≤20h"
+          value={String(stats.t20)}
+          tone="sky"
+          freshness={freshness}
+          icon={<Hourglass className="h-4 w-4" />}
+          hint="剩余课时合计 ≤20（含临期）"
+        />
+        <KpiCard
+          label="剩余总课时"
+          value={fmtHours(stats.totalRemaining) + 'h'}
+          tone="violet"
+          freshness={freshness}
+          icon={<Wallet className="h-4 w-4" />}
+          hint={'平均 ' + (stats.activeStudents > 0 ? (stats.totalRemaining / stats.activeStudents).toFixed(1) : '0') + 'h/人（全部科次）'}
+        />
+      </div>
+
+      <Card>
+        <CardHeader
+          title="剩余课时明细"
+          description="按剩余课时升序；阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」"
+          icon={<Hourglass className="h-5 w-5" />}
+        />
+        <CardBody className="p-4">
+          <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="剩余课时阈值筛选">
+            {THRESHOLDS.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setThreshold(item.key)}
+                aria-pressed={threshold === item.key}
+                className={cn(
+                  'rounded-full px-3.5 py-1.5 text-xs font-medium transition-colors',
+                  threshold === item.key
+                    ? 'bg-brand-600 text-white shadow-soft'
+                    : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="max-h-[560px] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
+            <table className="w-full text-left text-sm">
+              <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
+                <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                  <th className="px-4 py-3 font-medium">学生</th>
+                  <th className="px-4 py-3 font-medium">年级</th>
+                  <th className="px-4 py-3 font-medium">在读学校</th>
+                  <th className="px-4 py-3 font-medium">科目</th>
+                  <th className="px-4 py-3 text-right font-medium">剩余课时</th>
+                  <th className="px-4 py-3 font-medium">学生状态</th>
+                  <th className="px-4 py-3 font-medium">科目状态</th>
+                  <th className="px-4 py-3 font-medium">停/结课日期</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {visible.map(row => {
+                  const key = row.studentId || row.studentName + '|' + (row.subject || '');
+                  return (
+                    <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
+                      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subject || '—'}</td>
+                      <td className={cn(
+                        'px-4 py-2.5 text-right tabular-nums font-semibold',
+                        row.remainingHours <= 5 ? 'text-red-600 dark:text-red-400'
+                          : row.remainingHours <= 10 ? 'text-amber-600 dark:text-amber-400'
+                          : 'text-slate-700 dark:text-slate-200',
+                      )}>
+                        {fmtHours(row.remainingHours)}h
+                      </td>
+                      <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
+                      <td className="px-4 py-2.5">{statusBadge(row.subjectStatus)}</td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
+                    </tr>
+                  );
+                })}
+                {visible.length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      当前阈值下没有科次
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+            显示 {visible.length} / {rows.length} 个科次
+          </p>
+        </CardBody>
+      </Card>
+    </div>
+  );
+}

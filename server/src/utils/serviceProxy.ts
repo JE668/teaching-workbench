@@ -1,4 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
+import { log } from './logger.js';
 
 /**
  * 微服务统一代理层
@@ -8,6 +9,7 @@ import { Request, Response, NextFunction } from 'express';
  *  - 非 GET 透传 JSON body
  *  - 透传 Authorization 头（JWT 由上游自行校验）
  *  - 上游不可达（ECONNREFUSED 等）时返回 503 + 中文可操作提示，而不是泛化 500
+ *  - 上游明确返回 500 时补一句「日志落在哪」，避免前端只能看到裸的「内部服务器错误」
  */
 
 interface ServiceProxyOptions {
@@ -37,6 +39,13 @@ const UNREACHABLE_CODES = new Set([
 function extractErrorCode(error: unknown): string {
   const e = error as { code?: unknown; cause?: { code?: unknown } } | null;
   return String(e?.code ?? e?.cause?.code ?? '');
+}
+
+/** 告诉用户去哪看上游日志：本地是 .service-logs/<目录>.log，容器里是 docker logs <容器名> */
+function logTailHint(serviceName: string): string {
+  return serviceName.includes('教学数据')
+    ? '本地 .service-logs/teaching-data-tool.log；容器 docker logs teaching-workbench-teaching-data --tail 50'
+    : '本地 .service-logs/volunteer-info.log；容器 docker logs teaching-workbench-volunteer-info --tail 50';
 }
 
 function buildQueryString(query: Record<string, unknown>): string {
@@ -96,7 +105,20 @@ export function createServiceProxy(options: ServiceProxyOptions) {
 
       const contentType = upstream.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
-        const data = await upstream.json();
+        const data = (await upstream.json()) as unknown;
+        if (upstream.status >= 500) {
+          // 上游的 500 正文往往只有一句 error，用户从前端看不到该去哪查日志 → 这里补一句
+          const hint = '｜服务端日志位置：' + logTailHint(serviceName);
+          const body = data as { error?: unknown; hint?: unknown } | null;
+          if (body && typeof body === 'object' && typeof body.error === 'string' && !body.hint) {
+            body.hint = hint.replace('｜', '');
+          }
+          log.error(
+            '[serviceProxy] ' + serviceName + ' 返回 ' + upstream.status + '：' +
+            (body && typeof body === 'object' && typeof body.error === 'string' ? body.error : '（无 error 字段）') +
+            '｜目标 ' + target + '｜userId=' + String((req as { userId?: unknown }).userId ?? '-')
+          );
+        }
         res.json(data);
       } else {
         // 二进制流（Excel 下载等）
@@ -104,6 +126,13 @@ export function createServiceProxy(options: ServiceProxyOptions) {
         res.send(Buffer.from(buffer));
       }
     } catch (error) {
+      // 上游响应已开始发送、只是我们转发时失败（例如 upstream.json() 解析到半截 JSON），
+      // status 已经写进 socket 了，再 next(error) 只会变成「响应头已发送」的二次崩溃。
+      if (res.headersSent) {
+        log.error('[serviceProxy] ' + serviceName + ' 响应已开始发送，转发失败：' + String(error));
+        if (!res.writableEnded) res.end();
+        return;
+      }
       if (UNREACHABLE_CODES.has(extractErrorCode(error))) {
         let hostPort = 'localhost';
         try {
