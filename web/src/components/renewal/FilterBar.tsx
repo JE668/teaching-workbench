@@ -231,6 +231,16 @@ export default function FilterBar({
     );
   };
 
+  // 折叠态的摘要：只列非默认项，一行说完，不让用户点开筛��面板才知道筛了什么
+  const activeParts: string[] = [];
+  if (filters.centerIds.length) activeParts.push(filters.centerIds.length === 1 ? (options.centers.find(c => c.id === filters.centerIds[0])?.name || '1 个校区') : filters.centerIds.length + ' 个校区');
+  if (filters.statMonths.length) activeParts.push(filters.statMonths.map(m => m + '月').join('/'));
+  if (filters.teacherIds.length) activeParts.push(filters.teacherIds.length === 1 ? (options.teachers.find(t => t.id === filters.teacherIds[0])?.name || '1 位教师') : filters.teacherIds.length + ' 位教师');
+  if (filters.managerIds.length) activeParts.push(filters.managerIds.length === 1 ? (options.managers.find(m => m.id === filters.managerIds[0])?.name || '1 位学管') : filters.managerIds.length + ' 位学管');
+  if (filters.subjectGroups.length) activeParts.push(filters.subjectGroups.length === 1 ? filters.subjectGroups[0] : filters.subjectGroups.length + ' 个科组');
+  if (filters.grades.length) activeParts.push(filters.grades.length === 1 ? filters.grades[0] : filters.grades.length + ' 个年级');
+  const filterSummary = activeParts.length === 0 ? '全部' : activeParts.join(' · ');
+
   if (!open) {
     return (
       <div className="flex items-center gap-2">
@@ -239,9 +249,13 @@ export default function FilterBar({
           size="sm"
           icon={<SlidersHorizontal className="h-4 w-4" />}
           onClick={() => setOpen(true)}
-          className={cn(hasActiveFilters && 'ring-2 ring-brand-500 bg-brand-50')}
+          aria-expanded={false}
+          className={cn('text-slate-600 dark:text-slate-300', hasActiveFilters && 'ring-2 ring-brand-500 bg-brand-50 dark:bg-brand-950/40')}
         >
-          筛选器 {hasActiveFilters && <span className="ml-1.5 h-1.5 w-1.5 rounded-full bg-brand-500" />}
+          {/* 折叠态自己说清「现在筛了什么」，不必再点开才知道 */}
+          <span>筛选</span>
+          <span className="ml-1 text-slate-400 dark:text-slate-500">{filterSummary}</span>
+          {hasActiveFilters && <span aria-hidden className="ml-1.5 h-1.5 w-1.5 rounded-full bg-brand-500" />}
         </Button>
         {comparisonOpen && (
           <Button variant="outline" size="sm" icon={<Calendar className="h-4 w-4" />} onClick={onCompare}>

@@ -154,8 +154,11 @@ export const shadows = {
 // ============ 字体系统 ============
 export const typography = {
   fontFamily: {
-    sans: 'var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif',
-    mono: 'var(--font-mono), ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace',
+    // 与 design-tokens.css 的 --font-sans / --font-mono 保持一致（两者都在 :root 中定义）。
+    // 注意：不要写 'var(--font-sans), ...' 这种把变量当普通值拼接的形式——一旦变量缺失，
+    // 整条 font-family 会失效并回退到浏览器默认衬线体（见 --font-sans 缺失导致的全站 Times 事故）。
+    sans: 'var(--font-sans)',
+    mono: 'var(--font-mono)',
   },
 
   fontSize: {

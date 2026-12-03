@@ -6,6 +6,7 @@ import { TAB_LABELS, TAB_ORDER, count, pct, rankStyle, GRID_STATUS_META, type Te
 import BarList, { BarListRow } from './BarList';
 import StudentGrid from './StudentGrid';
 import DimensionChart from './DimensionChart';
+import MetricNotes from './MetricNotes';
 import Modal from '../../components/ui/Modal';
 import { HOUR_BUCKETS, hourBucketCounts } from '../../lib/hourBuckets';
 import { rankByRenewalMetric, type RenewalRankingMode } from '../../lib/renewalRanking';
@@ -477,6 +478,8 @@ export default function TeacherViewEnhanced({
           }
         />
         <CardBody className="space-y-6 p-4">
+          {/* 口径说明紧贴图表上方：先交代「谁除谁」，再看图，70.5% 与 68.6% 的落差就不会被读成错误 */}
+          <MetricNotes tab={tab} />
           <DimensionChart rows={rows} tab={tab} />
           {tab === 'stage' && <StagePrepaidRates rows={rows} />}
 

@@ -82,7 +82,7 @@ export default function BarList({
               'group rounded-lg px-3 py-2.5 transition-colors',
               compact && 'px-2.5 py-1.5',
               row.className,
-              isTopThree && 'bg-amber-50/50',
+              isTopThree && 'bg-amber-50/50 dark:bg-amber-500/10',
             )}
           >
             <div className="flex items-baseline justify-between gap-3">

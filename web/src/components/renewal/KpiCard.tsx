@@ -2,6 +2,9 @@ import React from 'react';
 import { cn } from '../../lib/utils';
 import Sparkline from './Sparkline';
 
+/** 数据新鲜度：live=1 小时内 recent=1 天内 stale=更旧 unknown=无时间信息 */
+export type KpiFreshness = 'live' | 'recent' | 'stale' | 'unknown';
+
 export interface KpiCardProps {
   label: string;
   value: string;
@@ -16,7 +19,7 @@ export interface KpiCardProps {
   /** 迷你趋势图数据点（建议 12-24 个点） */
   sparkline?: number[];
   /** 数据新鲜度：'live' | 'recent' | 'stale' | 'unknown' */
-  freshness?: 'live' | 'recent' | 'stale' | 'unknown';
+  freshness?: KpiFreshness;
   /** 单位后缀（如 '人'、'万'、'%'），显示在数值右侧小字 */
   unit?: string;
   /** 色调主题 */
@@ -42,11 +45,12 @@ const PROGRESS_TONES = {
   auto: 'bg-brand-500',
 } as const;
 
+/** 新鲜度只在页头说一次；卡内退化成标签旁的极淡描边圆点，颜色只在需要警觉时出现。 */
 const FRESHNESS_CONFIG = {
-  live: { dot: 'bg-emerald-500', label: '实时', title: '数据为最新上传批次' },
-  recent: { dot: 'bg-sky-500', label: '分钟前', title: '数据在 1 小时内更新' },
+  live: { dot: 'bg-emerald-500/70', label: '实时', title: '数据为最新上传批次' },
+  recent: { dot: 'bg-slate-300 dark:bg-slate-600', label: '近一小时', title: '数据在 1 小时内更新' },
   stale: { dot: 'bg-amber-500', label: '较旧', title: '数据超过 1 小时未更新' },
-  unknown: { dot: 'bg-slate-400', label: '未知', title: '无法确定数据时间' },
+  unknown: { dot: 'bg-slate-300 dark:bg-slate-600', label: '时间未知', title: '无法确定数据时间' },
 } as const;
 
 /**
@@ -85,24 +89,23 @@ export default function KpiCard({
 
   return (
     <div className={cn(
-      'rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-card transition-all duration-200 hover:shadow-card-hover',
+      'rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-card transition-shadow duration-200 hover:shadow-card-hover',
       className,
     )}>
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tracking-wide uppercase">{label}</span>
-              {/* 数据新鲜度指示器 */}
-              <span
-                className={cn(
-                  'flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-medium text-white',
-                  freshnessCfg.dot,
-                )}
-                title={freshnessCfg.title}
-              >
-                {freshnessCfg.label}
-              </span>
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-xs font-medium tracking-wide text-slate-500 dark:text-slate-400">{label}</span>
+              {/* 新鲜度：一行四张卡不再各挂一颗彩色胶囊，改为标签旁的默认灰点，仅 stale 会亮琥珀 */}
+              {freshness !== 'recent' && (
+                <span
+                  className={cn('h-1.5 w-1.5 flex-shrink-0 rounded-full', freshnessCfg.dot)}
+                  title={freshnessCfg.title}
+                  aria-label={freshnessCfg.label}
+                  role="img"
+                />
+              )}
             </div>
             {icon && (
               <span className={cn('flex-shrink-0 flex h-9 w-9 items-center justify-center rounded-xl', t.icon, t.ring)}>

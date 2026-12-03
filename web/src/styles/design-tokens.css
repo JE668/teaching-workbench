@@ -78,6 +78,7 @@
   --border-default: #cbd5e1;
   --border-dark: #94a3b8;
   --border-focus: #6366f1;
+  --border-color: #e2e8f0;  /* 别名：遗留组件（.divider/.input 等）深色边框 */
 
   /* 文字 */
   --text-primary: #0f172a;
@@ -135,8 +136,12 @@
   --shadow-glow-danger: 0 0 0 1px #ef4444, 0 0 20px 5px rgb(239 68 68 / 0.3);
 
   /* ============ 字体系统 ============ */
-  --font-family-sans: var(--font-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-family-mono: var(--font-mono), ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* 基础字体栈（--font-family-* 引用）。若这些变量缺失，font-family 声明会整体失效，
+     浏览器回退到默认衬线体（Times），导致大字 KPI 出现 3px 竖向裁切（"文字溢出"）。 */
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --font-family-sans: var(--font-sans);
+  --font-family-mono: var(--font-mono);
 
   --font-size-2xs: 0.625rem;   /* 10px */
   --font-size-xs: 0.75rem;       /* 12px */
@@ -324,6 +329,7 @@
     --border-light: #334155;
     --border-default: #475569;
     --border-dark: #64748b;
+    --border-color: #334155;
 
     --bg-brand: #1e1b4b;
     --bg-brand-hover: #312e81;

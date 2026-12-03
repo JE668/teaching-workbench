@@ -190,7 +190,7 @@ describe('TeacherViewEnhanced', () => {
     for (const [label, enrolled, prepaid] of expected) {
       expect(screen.getByRole('columnheader', { name: `${label}课时在读` })).toBeInTheDocument();
       expect(screen.getByRole('columnheader', { name: `${label}课时预存` })).toBeInTheDocument();
-      expect(screen.getByRole('img', { name: `${label} 课时：在读 ${enrolled} 人，预存 ${prepaid} 人` })).toBeInTheDocument();
+      expect(screen.getByRole('img', { name: new RegExp('^' + label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ' 课时：在读 ' + enrolled + ' 人，预存 ' + prepaid + ' 人') })).toBeInTheDocument();
     }
   });
 

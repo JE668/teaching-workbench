@@ -336,7 +336,11 @@ function Layout() {
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
         )}
       >
-        <div className="container animate-fade-in">
+        {/* 原来这里是 .container：max-width 1400px + 居中 + 左右 32px。
+            宽屏下内容被左侧 256px 固定侧栏一推，正好顶到侧栏边上；
+            窗宽不足 1400+256 时更糟，连留白都被挤掉。
+            改成只留呼吸留白、不设上限 —— 看板是数据密度型页面，它要的是宽度不是留白。 */}
+        <div className="animate-fade-in px-4 py-6 sm:px-5 lg:px-6 xl:px-8">
           <OfflineBanner />
           <Outlet />
         </div>

@@ -11,6 +11,14 @@ import GroupViewEnhanced from '../components/renewal/GroupViewEnhanced';
 import ManagerViewEnhanced from '../components/renewal/ManagerViewEnhanced';
 import FunnelViewEnhanced from '../components/renewal/FunnelViewEnhanced';
 import RiskViewEnhanced from '../components/renewal/RiskViewEnhanced';
+import DepositView from '../components/renewal/DepositView';
+import PanoramaView from '../components/renewal/PanoramaView';
+import WindowView from '../components/renewal/WindowView';
+import SubjectRenewalTable from '../components/renewal/SubjectRenewalTable';
+import ReconciliationView from '../components/renewal/ReconciliationView';
+import PlanVsActualView from '../components/renewal/PlanVsActualView';
+import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
+import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
 import RenewalComparison from '../components/renewal/RenewalComparison';
 import FilterBar, { FilterState } from '../components/renewal/FilterBar';
@@ -25,6 +33,7 @@ import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import {
   buildRenewalOverview,
   gridLegend,
+  type DepositOverview,
   type FunnelRow,
   type GroupGradeMatrix,
   type GroupSummaryRow,
@@ -35,9 +44,15 @@ import {
   type RiskStudentRow,
   type TeacherGradeMatrix,
   type TeacherStatRow,
+  type PanoramaOverview,
+  type RenewalWindowRow,
+  type SubjectRenewalOverview,
+  type RenewalRecon,
+  type PlanVsActualOverview,
+  SUBJECT_COLOR_META,
 } from '../lib/renewal';
-type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices';
-type View = "teacher" | "group" | "manager" | "funnel" | "risk";
+type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices' | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan';
+type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan";
 
 
 const VIEWS: { key: View; label: string }[] = [
@@ -46,7 +61,16 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'manager', label: '学管业绩' },
   { key: 'funnel', label: '课消与续费' },
   { key: 'risk', label: '待关注学生' },
+  { key: 'deposit', label: '定金券' },
+  { key: 'panorama', label: '续费全景' },
+  { key: 'subject', label: '续科率染色' },
+  { key: 'recon', label: '业绩对账' },
+  { key: 'plan', label: '计划 vs 实际' },
+  { key: 'window', label: '续费窗口' },
 ];
+
+/** 页头只要「键 → 中文名」，查表不到就回落成键本身，不抛错。 */
+const viewLabel = (key: DashboardViewKey): string => VIEWS.find(item => item.key === key)?.label ?? key;
 const SECTION_LABEL: Record<Section, string> = {
   teacher: '教师统计',
   group: '科组对比',
@@ -55,6 +79,12 @@ const SECTION_LABEL: Record<Section, string> = {
   risk: '风险清单',
   status: '学生状态汇总',
   matrices: '学管与年级矩阵',
+  deposit: '定金券',
+  panorama: '续费全景',
+  window: '续费窗口',
+  subject: '续科率染色',
+  recon: '业绩对账',
+  plan: '计划 vs 实际',
 };
 const ALL_SECTIONS = Object.keys(SECTION_LABEL) as Section[];
 const VIEW_SECTION: Record<View, Section> = {
@@ -63,6 +93,12 @@ const VIEW_SECTION: Record<View, Section> = {
   manager: 'manager',
   funnel: 'funnel',
   risk: 'risk',
+  deposit: 'deposit',
+  panorama: 'panorama',
+  window: 'window',
+  subject: 'subject',
+  recon: 'recon',
+  plan: 'plan',
 };
 
 function responseRows<T>(response: unknown): T[] {
@@ -113,6 +149,12 @@ export default function RenewalDashboard() {
   const [teacherGradeMatrix, setTeacherGradeMatrix] = useState<TeacherGradeMatrix | null>(null);
   const [groupGradeMatrix, setGroupGradeMatrix] = useState<GroupGradeMatrix | null>(null);
   const [rateOverview, setRateOverview] = useState<RateOverview | null>(null);
+  const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
+  const [panorama, setPanorama] = useState<PanoramaOverview | null>(null);
+  const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
+  const [subjectOverview, setSubjectOverview] = useState<SubjectRenewalOverview | null>(null);
+  const [recon, setRecon] = useState<RenewalRecon | null>(null);
+  const [planOverview, setPlanOverview] = useState<PlanVsActualOverview | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   // Phase 2: 全局筛选器状态
@@ -180,7 +222,7 @@ export default function RenewalDashboard() {
   const [loadedSections, setLoadedSections] = useState<Set<Section>>(new Set());
   const [pendingSections, setPendingSections] = useState<Set<Section>>(new Set());
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
-  const requestRefs = useRef<Record<Section, number>>({ teacher: 0, group: 0, manager: 0, funnel: 0, risk: 0, status: 0, matrices: 0 });
+  const requestRefs = useRef<Record<Section, number>>({ teacher: 0, group: 0, manager: 0, funnel: 0, risk: 0, status: 0, matrices: 0, deposit: 0, panorama: 0, window: 0, subject: 0, recon: 0, plan: 0 });
   const reportsRequestRef = useRef(0);
   const reportIdRef = useRef<number | null>(null);
   const tabRef = useRef(tab);
@@ -204,6 +246,9 @@ export default function RenewalDashboard() {
     setTeacherGradeMatrix(null);
     setGroupGradeMatrix(null);
     setRateOverview(null);
+    setDepositOverview(null);
+    setPanorama(null);
+    setWindowRows([]);
     setExpanded(new Set());
     setLoadedSections(new Set());
     setPendingSections(new Set());
@@ -275,6 +320,30 @@ export default function RenewalDashboard() {
         setTeacherGradeMatrix((teacherGrade as { matrix?: TeacherGradeMatrix | null }).matrix ?? null);
         setGroupGradeMatrix((groupGrade as { matrix?: GroupGradeMatrix | null }).matrix ?? null);
         setRateOverview((rate as { overview?: RateOverview | null }).overview ?? null);
+      } else if (section === 'deposit') {
+        const response = await api.get(`/renewal/analytics/deposit-overview?reportId=${id}`);
+        if (!isCurrent()) return;
+        setDepositOverview((response as { overview?: DepositOverview | null }).overview ?? null);
+      } else if (section === 'panorama') {
+        const response = await api.get(`/renewal/analytics/panorama?reportId=${id}`);
+        if (!isCurrent()) return;
+        setPanorama((response as { overview?: PanoramaOverview | null }).overview ?? null);
+      } else if (section === 'plan') {
+        const response = await api.get(`/renewal/analytics/plan-vs-actual?reportId=${id}`);
+        if (!isCurrent()) return;
+        setPlanOverview((response as { overview?: PlanVsActualOverview | null }).overview ?? null);
+      } else if (section === 'recon') {
+        const response = await api.get(`/renewal/analytics/recon?reportId=${id}`);
+        if (!isCurrent()) return;
+        setRecon((response as { recon?: RenewalRecon | null }).recon ?? null);
+      } else if (section === 'subject') {
+        const response = await api.get(`/renewal/analytics/subject-renewal?reportId=${id}`);
+        if (!isCurrent()) return;
+        setSubjectOverview((response as { overview?: SubjectRenewalOverview | null }).overview ?? null);
+      } else if (section === 'window') {
+        const response = await api.get(`/renewal/analytics/window?reportId=${id}`);
+        if (!isCurrent()) return;
+        setWindowRows(responseRows<RenewalWindowRow>(response));
       } else {
         let response: unknown;
         if (section === 'teacher') response = await api.get(`/renewal/dashboard/teacher-stats?tab=${currentTab}&reportId=${id}`);
@@ -389,11 +458,15 @@ export default function RenewalDashboard() {
     };
   }, [loadAll, reportId, tab]);
 
+  // 按需视图（风险清单 / 定金券）：切到对应 tab 才加载，避免初始请求
   useEffect(() => {
-    if (reportId === null || view !== 'risk') return;
-    if (loadedSections.has('risk') || pendingSections.has('risk') || errors.risk) return;
-    void loadSection('risk', reportId, tabRef.current);
-  }, [errors.risk, loadSection, loadedSections, pendingSections, reportId, view]);
+    const lazy: Section | null = view === 'risk' ? 'risk' : view === 'deposit' ? 'deposit'
+      : view === 'panorama' ? 'panorama' : view === 'window' ? 'window'
+        : view === 'subject' ? 'subject' : view === 'recon' ? 'recon' : view === 'plan' ? 'plan' : null;
+    if (reportId === null || lazy === null) return;
+    if (loadedSections.has(lazy) || pendingSections.has(lazy) || errors[lazy]) return;
+    void loadSection(lazy, reportId, tabRef.current);
+  }, [errors, loadSection, loadedSections, pendingSections, reportId, view]);
 
   // Phase 2: 报表变更时加载筛选器选项
   useEffect(() => {
@@ -429,6 +502,12 @@ export default function RenewalDashboard() {
     if (target !== null) {
       const requests = [loadAll(target, tabRef.current)];
       if (view === 'risk') requests.push(loadSection('risk', target, tabRef.current));
+      if (view === 'deposit') requests.push(loadSection('deposit', target, tabRef.current));
+      if (view === 'panorama') requests.push(loadSection('panorama', target, tabRef.current));
+      if (view === 'window') requests.push(loadSection('window', target, tabRef.current));
+      if (view === 'subject') requests.push(loadSection('subject', target, tabRef.current));
+      if (view === 'recon') requests.push(loadSection('recon', target, tabRef.current));
+      if (view === 'plan') requests.push(loadSection('plan', target, tabRef.current));
       await Promise.all(requests);
     }
     setRefreshing(false);
@@ -449,7 +528,21 @@ export default function RenewalDashboard() {
   };
 
   const overview = useMemo(() => buildRenewalOverview(teacherRows), [teacherRows]);
+
   const currentReport = reports.find(report => report.reportId === reportId);
+  // 数据新鲜度：按当前批次的 uploadedAt 计算（1 小时内 live / 1 天内 recent / 更旧 stale）。
+  // 服务端返回 'YYYY-MM-DD HH:MM:SS'（UTC+8，无 T），补上时区标记后解析。
+  const dataFreshness = useMemo<KpiFreshness>(() => {
+    const raw = currentReport?.uploadedAt;
+    if (!raw) return 'unknown';
+    const iso = raw.includes('T') ? raw : raw.replace(' ', 'T') + '+08:00';
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return 'unknown';
+    const diffMin = (Date.now() - t) / 60000;
+    if (diffMin < 60) return 'live';
+    if (diffMin < 1440) return 'recent';
+    return 'stale';
+  }, [currentReport]);
   const currentSection = VIEW_SECTION[view];
   const currentLoaded = loadedSections.has(currentSection);
   const currentError = errors[currentSection];
@@ -510,6 +603,61 @@ export default function RenewalDashboard() {
         { label: '上2个月有课消', value: row => row.classedLast2 }, { label: '上1个月有课消', value: row => row.classedLast1 },
         { label: '本月已续费', value: row => row.renewed }, { label: '续费率（%）', value: row => row.renewRate },
       ], funnelRows);
+    } else if (view === 'deposit') {
+      downloadCsv(prefix, [
+        { label: '建券员工', value: row => row.employee }, { label: '建券时间', value: row => row.createdAt },
+        { label: '金额', value: row => row.amount }, { label: '支付状态', value: row => row.payStatus },
+        { label: '使用状态', value: row => row.useStatus }, { label: '关联学生', value: row => row.studentName },
+        { label: '学生年级', value: row => row.grade }, { label: '意向使用年级', value: row => row.intendedGrade },
+        { label: '关联合同编号', value: row => row.contractNo }, { label: '备注', value: row => row.remark },
+      ], depositOverview ? depositOverview.rows : []);
+    } else if (view === 'panorama' && panorama) {
+      downloadCsv(`${prefix}-计划vs实际`, [
+        { label: '学管/业绩人员', value: row => row.name },
+        { label: '计划金额', value: row => row.planAmount },
+        { label: '计划学生数', value: row => row.planStudents },
+        { label: '实际金额', value: row => row.actualAmount },
+        { label: '合同数', value: row => row.contracts },
+        { label: '达成率', value: row => (row.rate === null ? '' : (row.rate * 100).toFixed(1) + '%') },
+      ], (function () {
+        const names = new Set<string>([
+          ...panorama.plan.byManager.map(item => item.manager),
+          ...panorama.actual.byPerson.map(item => item.person),
+        ]);
+        const planByName = new Map(panorama.plan.byManager.map(item => [item.manager, item]));
+        const actualByName = new Map(panorama.actual.byPerson.map(item => [item.person, item]));
+        return Array.from(names).map(name => {
+          const p = planByName.get(name);
+          const a = actualByName.get(name);
+          return {
+            name,
+            planAmount: p?.amount ?? 0,
+            planStudents: p?.students ?? 0,
+            actualAmount: a?.amount ?? 0,
+            contracts: a?.contracts ?? 0,
+            rate: p && p.amount > 0 ? (a?.amount ?? 0) / p.amount : null,
+          };
+        }).sort((a, b) => b.actualAmount - a.actualAmount);
+      })());
+    } else if (view === 'subject') {
+      downloadCsv(prefix, [
+        { label: '学生', value: row => row.studentName }, { label: '学生ID', value: row => row.studentId },
+        { label: '老师', value: row => row.teacher }, { label: '科目', value: row => row.subject },
+        { label: '学管师', value: row => row.manager }, { label: '年级', value: row => row.grade },
+        { label: '剩余课时', value: row => row.remainingHours },
+        { label: '上月科目状态', value: row => row.lastMonthSubjectStatus },
+        { label: '本月是否续科', value: row => row.subjectRenewed },
+        { label: '整生续费', value: row => (row.matchedStudent ? row.studentRenewed : '未匹配') },
+        { label: '染色', value: row => SUBJECT_COLOR_META[row.color].label },
+      ], subjectOverview?.rows ?? []);
+    } else if (view === 'window') {
+      downloadCsv(prefix, [
+        { label: '学生', value: row => row.studentName }, { label: '学生ID', value: row => row.studentId },
+        { label: '年级', value: row => row.grade }, { label: '在读学校', value: row => row.school },
+        { label: '科目', value: row => row.subject }, { label: '剩余课时', value: row => row.remainingHours },
+        { label: '学生状态', value: row => row.studentStatus }, { label: '科目状态', value: row => row.subjectStatus },
+        { label: '停/结课日期', value: row => row.stopDate },
+      ], windowRows);
     } else {
       downloadCsv(prefix, [
         { label: '学生ID', value: row => row.studentId }, { label: '学生', value: row => row.studentName },
@@ -564,47 +712,42 @@ export default function RenewalDashboard() {
       onSaved={(rows: ManagerPerfRow[]) => setManagerRows(rows)}
     />;
     if (view === 'funnel') return <FunnelViewEnhanced rows={funnelRows} />;
+    if (view === 'deposit') return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null;
+    if (view === 'panorama') return panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null;
+    if (view === 'window') return windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null;
+    if (view === 'subject') return subjectOverview ? <SubjectRenewalTable overview={subjectOverview} /> : null;
+    if (view === 'recon') return recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null;
+    if (view === 'plan') return planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null;
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
   };
+
+  // 批次操作区：从原来页面顶部那一行搬进 DashboardHeader 的 actions 插槽，
+  // 标题、批次、导出、刷新收成同一行，首屏不再出现两层标题。
+  const batchActions = (
+    <div className="flex flex-wrap items-center gap-2">
+      <select
+        value={reportId ?? ''}
+        onChange={event => selectReport(Number(event.target.value))}
+        className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
+        aria-label="选择报表批次"
+      >
+        {reportId === null && <option value="">请选择报表</option>}
+        {reports.map(report => (
+          <option key={report.reportId} value={report.reportId}>
+            {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
+          </option>
+        ))}
+      </select>
+      {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
+      <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
+      <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
+    </div>
+  );
 
   return (
     <ToastProvider position="top-right" maxToasts={5}>
       <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费看板</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">默认学段口径；总览、榜单与明细使用同一统计表数据</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={reportId ?? ''}
-            onChange={event => selectReport(Number(event.target.value))}
-            className="rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-700 dark:text-slate-200 shadow-sm focus:border-brand-400 focus:outline-none"
-            aria-label="选择报表批次"
-          >
-            {reportId === null && <option value="">请选择报表</option>}
-            {reports.map(report => (
-              <option key={report.reportId} value={report.reportId}>
-                {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
-              </option>
-            ))}
-          </select>
-          {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
-          <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
-          <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
-        </div>
-      </div>
-
-      {currentReport?.status === 'committed_with_warnings' && !dismissedWarning && (
-        <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-4 py-3 text-sm text-amber-800 dark:text-amber-300 flex items-center justify-between" role="status">
-          <span>本批次已提交，但包含警告；看板展示已提交数据。</span>
-          <Button variant="ghost" size="sm" onClick={() => setDismissedWarning(true)} className="px-2 py-1">
-            不再提示
-          </Button>
-        </div>
-      )}
-
-      {/* AI 成本预算告警 */}
+      {/* AI 成本预算告警：与批次数据无关，不随报表加载状态消失 */}
       <AIBudgetAlert />
 
       {reportsError && (
@@ -616,38 +759,29 @@ export default function RenewalDashboard() {
 
       {reportId !== null && (
         <>
+          {/* 页头骨架：主标签分组 + 图例只在教师统计出现 + 更新时刻/警告只说一次 */}
+          <DashboardHeader
+            view={view}
+            onViewChange={setView}
+            labelOf={viewLabel}
+            legend={gridLegend()}
+            uploadedAt={currentReport?.uploadedAt}
+            warningCount={currentReport?.status === 'committed_with_warnings' ? (currentReport.errorCount || 1) : 0}
+            errorCount={currentReport?.errorCount || 0}
+            warningsDismissed={dismissedWarning}
+            onDismissWarnings={() => setDismissedWarning(true)}
+            actions={batchActions}
+          />
+
+          {/* 总览 KPI 紧贴页头：先看「谁在看」，再看「在看什么数字」 */}
           {(view === 'teacher' || view === 'group') && loadedSections.has('teacher') && (
-            <RenewalOverviewKpis tab={tab} overview={overview} />
+            <RenewalOverviewKpis tab={tab} overview={overview} freshness={dataFreshness} />
           )}
           {showComparison && (view === 'teacher' || view === 'group') && (
             <RenewalComparison reports={reports} currentReportId={reportId} tab={tab} />
           )}
 
-          <div role="tablist" aria-label="看板视图" className="flex flex-wrap gap-1.5">
-            {VIEWS.map(item => (
-              <button
-                key={item.key}
-                role="tab"
-                aria-selected={view === item.key}
-                onClick={() => setView(item.key)}
-                className={cn(
-                  'rounded-full px-4 py-2 text-sm font-medium transition-colors',
-                  view === item.key ? 'bg-brand-600 text-white shadow-soft' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400" role="group" aria-label="学生状态图例">
-            {gridLegend().map(item => (
-              <span key={item.status} className="group flex items-center gap-1.5" title={item.label}>
-                <span className="h-2.5 w-2.5 rounded-sm ring-1 ring-slate-200 dark:ring-slate-700" style={{ backgroundColor: item.hex }} aria-hidden="true" />
-                <span>{item.label}</span>
-              </span>
-            ))}
-          </div>
+          {/* 批次警告已收进 DashboardHeader 的琥珀气泡，不再占一整行 */}
 
           {/* Phase 2: 全局筛选器 */}
           <FilterBar

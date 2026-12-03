@@ -1,5 +1,5 @@
 import { AlertTriangle, Target, TrendingUp, Users } from 'lucide-react';
-import KpiCard from './KpiCard';
+import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import {
   TAB_LABELS,
@@ -12,10 +12,12 @@ import {
 interface Props {
   tab: string;
   overview: RenewalOverview;
+  /** 数据新鲜度，由调用方按报表 uploadedAt 计算传入；缺省 unknown */
+  freshness?: KpiFreshness;
 }
 
 /** 总览只在这里渲染；所有数值由当前 tab 的同一份教师明细计算。 */
-export default function RenewalOverviewKpis({ tab, overview }: Props) {
+export default function RenewalOverviewKpis({ tab, overview, freshness }: Props) {
   const source = `${TAB_LABELS[tab] || tab}表 · ${overview.sourceRows} 位教师明细合计`;
   const hasBase = overview.baseCount !== null && overview.baseCount > 0;
   const cards = [
@@ -25,6 +27,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
       value={count(overview.baseCount)}
       tone="brand"
       icon={<Users className="h-4 w-4" />}
+      freshness={freshness}
       hint={source}
     />,
   ];
@@ -36,6 +39,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
         label="已预存（总）"
         value={count(overview.prepaidCount)}
         tone="violet"
+        freshness={freshness}
         icon={<Target className="h-4 w-4" />}
         progress={hasBase && overview.prepaidCount !== null ? clampRatio(overview.prepaidCount, overview.baseCount) : undefined}
         hint={overview.prepaidCount === null ? '当前学段表未提供总预存列' : source}
@@ -45,6 +49,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
         label="总预存率"
         value={pct(overview.prepaidRate)}
         tone="violet"
+        freshness={freshness}
         icon={<TrendingUp className="h-4 w-4" />}
         hint={overview.prepaidRate === null ? '总预存或有效学生基数缺失' : `${count(overview.prepaidCount)} / ${count(overview.baseCount)} · 分子分母同源`}
       />,
@@ -53,6 +58,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
         label="非毕业班预存"
         value={count(overview.nonGradPrepaidCount)}
         tone="emerald"
+        freshness={freshness}
         icon={<Target className="h-4 w-4" />}
         hint={overview.nonGradPrepaidCount === null ? '当前学段表未提供该列' : '不含初三、高三 · 学段表明细合计'}
       />,
@@ -64,6 +70,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
         label="已预存"
         value={count(overview.prepaidCount)}
         tone="violet"
+        freshness={freshness}
         icon={<Target className="h-4 w-4" />}
         progress={hasBase && overview.prepaidCount !== null ? clampRatio(overview.prepaidCount, overview.baseCount) : undefined}
         hint={overview.prepaidRate === null ? '预存率 —' : `预存率 ${pct(overview.prepaidRate)} · 分子分母同源`}
@@ -73,6 +80,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
         label="已续科"
         value={count(overview.renewedCount)}
         tone="emerald"
+        freshness={freshness}
         icon={<TrendingUp className="h-4 w-4" />}
         progress={hasBase && overview.renewedCount !== null ? clampRatio(overview.renewedCount, overview.baseCount) : undefined}
         hint={overview.renewRate === null ? '续科率 —' : `续科率 ${pct(overview.renewRate)} · ${count(overview.renewedCount)} / ${count(overview.baseCount)}`}
@@ -85,6 +93,7 @@ export default function RenewalOverviewKpis({ tab, overview }: Props) {
           label="激励差额"
           value={count(overview.incentiveGap)}
           tone="amber"
+          freshness={freshness}
           icon={<AlertTriangle className="h-4 w-4" />}
           hint={overview.incentiveGap === null ? '当前激励表未提供该列' : '正值 = 距目标还差人数 · 同表合计'}
         />,

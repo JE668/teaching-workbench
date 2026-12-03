@@ -16,7 +16,8 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
-    font-family: var(--font-family-sans);
+    /* 回退栈内联：即使 --font-family-sans 解析失败也不会整体回退到浏览器默认衬线体 */
+    font-family: var(--font-family-sans, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
     font-size: 16px;
     line-height: var(--line-height-normal);
     -webkit-text-size-adjust: 100%;
@@ -25,7 +26,7 @@
   body {
     background: var(--bg-secondary);
     color: var(--text-primary);
-    font-family: var(--font-family-sans);
+    font-family: var(--font-family-sans, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
     font-size: var(--font-size-base);
     line-height: var(--line-height-normal);
     font-weight: var(--font-weight-normal);

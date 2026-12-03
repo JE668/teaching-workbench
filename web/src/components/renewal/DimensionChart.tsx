@@ -46,7 +46,11 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
 
   if (!definitions) return null;
   const title = tab === 'stage' ? '学段学生与预存分布' : '课时学生与预存分布';
-  const maxEnrolled = Math.max(...data.map(item => item.enrolled ?? 0), 1);
+  const rawMax = Math.max(...data.map(item => Math.max(item.enrolled ?? 0, item.prepaid ?? 0)), 1);
+  // 刻度取整到「好读的数」，让网格线落在 50/100/150 这类整数上，而不是 242 这种原始最大值
+  const step = rawMax <= 50 ? 10 : rawMax <= 120 ? 20 : rawMax <= 300 ? 50 : rawMax <= 1200 ? 200 : 500;
+  const axisMax = Math.ceil(rawMax / step) * step;
+  const ticks = Array.from({ length: Math.round(axisMax / step) + 1 }, (_, i) => i * step);
   const hasData = data.some(item => item.enrolled !== null || item.prepaid !== null);
   const missingHourTeachers = isHourView
     ? rows.filter(row => hourBucketCounts(row, HOUR_BUCKETS[0]).enrolled === null).length
@@ -73,30 +77,63 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
       </div>
       {hasData ? (
         <div className="mt-5 space-y-5">
-          {data.map(item => (
-            <div
-              key={item.label}
-              className="grid gap-2 sm:grid-cols-[96px_1fr] sm:items-center"
-              role="img"
-              aria-label={item.label + '：在读 ' + formatCount(item.enrolled) + ' 人，预存 ' + formatCount(item.prepaid) + ' 人'}
-            >
-              <div className="text-sm font-medium text-slate-700 dark:text-slate-200">{item.label}</div>
-              <div className="space-y-2">
-                <div className="flex items-center gap-3">
-                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                    <div className="h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / maxEnrolled * 100) + '%' }} />
+          {/* 有刻度、有网格线，比较「242 对 166」不用靠脑补 */}
+          <div className="grid gap-2 sm:grid-cols-[96px_1fr_104px]">
+            <div />
+            <div className="relative hidden h-4 sm:block" aria-hidden>
+              {ticks.map(tick => (
+                <span
+                  key={tick}
+                  className="absolute -translate-x-1/2 text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
+                  style={{ left: (tick / axisMax) * 100 + '%' }}
+                >
+                  {tick}
+                </span>
+              ))}
+            </div>
+            <div className="hidden text-right text-[10px] uppercase tracking-wide text-slate-400 sm:block dark:text-slate-500">预存率</div>
+          </div>
+          {data.map(item => {
+            const ratio = item.enrolled && item.prepaid !== null && item.enrolled > 0
+              ? Math.round((item.prepaid / item.enrolled) * 1000) / 10
+              : null;
+            return (
+              <div
+                key={item.label}
+                className="grid gap-2 sm:grid-cols-[96px_1fr_104px] sm:items-center"
+                role="img"
+                aria-label={item.label + '：在读 ' + formatCount(item.enrolled) + ' 人，预存 ' + formatCount(item.prepaid) + ' 人' + (ratio === null ? '' : '，预存率 ' + ratio + '%')}
+              >
+                <div className="text-sm font-medium text-slate-700 dark:text-slate-200">{item.label}</div>
+                <div className="space-y-2">
+                  <div className="relative">
+                    <div className="pointer-events-none absolute inset-0" aria-hidden>
+                      {ticks.map(tick => (
+                        <span key={tick} className="absolute inset-y-0 w-px bg-slate-100 dark:bg-slate-800" style={{ left: (tick / axisMax) * 100 + '%' }} />
+                      ))}
+                    </div>
+                    <div className="space-y-2">
+                      <div className="flex items-center gap-3">
+                        <div className="h-3 flex-1 overflow-hidden rounded-full">
+                          <div className="h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / axisMax * 100) + '%' }} />
+                        </div>
+                        <span className="w-14 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{formatCount(item.enrolled)}</span>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <div className="h-3 flex-1 overflow-hidden rounded-full">
+                          <div className="h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / axisMax * 100) + '%' }} />
+                        </div>
+                        <span className="w-14 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">{formatCount(item.prepaid)}</span>
+                      </div>
+                    </div>
                   </div>
-                  <span className="w-16 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{formatCount(item.enrolled)} 人</span>
                 </div>
-                <div className="flex items-center gap-3">
-                  <div className="h-3 flex-1 overflow-hidden rounded-full bg-violet-50 dark:bg-violet-900/40">
-                    <div className="h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / maxEnrolled * 100) + '%' }} />
-                  </div>
-                  <span className="w-16 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">{formatCount(item.prepaid)} 人</span>
+                <div className="text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  {ratio === null ? '—' : <span className="font-semibold text-slate-700 dark:text-slate-200">{ratio.toFixed(1)}%</span>}
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       ) : (
         <p className="mt-5 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">
