@@ -74,6 +74,13 @@
   - 三处兼容补丁：① `@layer base` 开头把裸 border 默认色兜回 gray-200（v4 preflight 改成 currentColor，项目有 12 处只写 `border`）；② `tailwind.config.js` 把 v3 的 sm/DEFAULT/md/lg/xl/2xl 阴影逐档钉回（v4 整体上移一档），并补上一直空转的 `card-hover`；③ `borderRadius.sm` 钉回 `0.125rem`（v4 走 `--radius-sm`，图例 8~12px 小方块会被磨圆）
   - 两处真回归（v4 暴露出的 v3 隐性依赖）：`components/Layout.tsx:184` 侧栏 AI 卡只有 `dark:from-slate-800` 没有 `dark:to-*`，v4 拆开渐变变量后深色下变亮板，补 `dark:to-slate-900`；`pages/Catalog.tsx:687` 的 `space-y-5` 首子节点是 `display:none` 的打印 `<style>`，v3 的 space-y 给"隐藏兄弟"也算间距所以首块有 20px，v4 失去这 20px 整页上移 —— 打印样式搬到 `index.css` 的 `@media print`，容器改 `flex flex-col gap-5 pt-5`
   - 代价：CSS raw 106,313 → 151,765（+43%）、gzip 17,449 → 23,373（+34%）。打印样式 v3/v4 计算值逐项一致
+- [x] 5.5c (分支 `chore/design-tokens`) 补回 v3 从未落地产物的运行时令牌
+  - 问题：`index.css` 里有 20 多条活规则在引用那批变量，变量缺失 → 整条声明失效：入场动画 `.animate-slide-up/-down/-slide-in-left` 根本不执行、`.card-gradient-brand` 渲染成白底、`.input/.table/.modal/.tab` 的尺寸与文字色全丢。这不是新设计，是修失效样式
+  - 做法：在 `@layer base` 里新增 `:root` 令牌块（70 个声明），语义与 `src/styles/design-tokens.css` 逐项对齐；不删任何组件规则（删 124 个未用 class 只省 5.2% 字节，却丢掉设计系统词表）
+  - 三处刻意留白：① 不声明 `--radius-sm/md/lg/xl`（与 Tailwind theme 同名，会盖掉 config 里钉回的 `rounded-sm = 2px`）；② 不声明任何 `--color-*`（由 `tailwind.config.js` 的 colors 提供）；③ 不声明 `--line-height-normal/relaxed`（补 1.5 会让全站基线整体下移 2px，属独立排版评审）
+  - 两处踩过的坑：`--font-family-sans: var(--font-sans)` 会静默失效（v4 只出 `--default-font-family`，没有 `--font-sans`）→ 必须直写完整字体栈；补上背景令牌后 `.dark .card` 那批遗留白底规则突然生效、把 `#f8fafc` 刷到深色页 → 必须同时新增 `.dark` 作用域的同名深色值
+  - 验证：前端 822 用例、`tsc --noEmit`、`check-dead-code.sh` 全过；浅色 5 页 + 深色 5 页像素回归：浅色 max 42 / >8 像素 ≤0.12%、深色 0.02%~0.14%（差异集中在「深色下原本是纯黑的文字现在变 slate-100」，属预期修正）；引用未定义变量的顶规则 10 → 3
+  - 代价：CSS raw 151,765 → 154,650（+1.9%）、gzip 23,373 → 24,290（+3.9%），换来约 20 条样式恢复生效
 - [ ] 5.5b Express 5 / React Router 7 data API（仍待评估，本次未动）
 
 ## 不做（明确记录理由）
@@ -96,6 +103,8 @@
 | 5 升级 | 覆盖率门槛 88/75/88 | 覆盖率门槛 64/62/52/53 | .nvmrc=26、Dependabot |
 | 6 AI 装配层 | 1040 全过，行 90.00 / 分支 79.78 | 597 全过 | 修并发槽位泄漏；promptBuilder 9.76%→97.56% |
 | 7 前端覆盖 | 1040 全过 | 786 全过，行 72.32 / 分支 61.77 | 21 个测试文件；0% 文件清零；修 5 处渲染缺陷 |
+| 5.5a Tailwind 4 | 1045 全过 | 816 全过 | 双端 tsc 通过；像素回归 max=36 |
+| 5.5c 设计令牌 | 1045 全过（未动后端） | 822 全过 | tsc + check-dead-code 通过；像素回归浅色 max=42 / 深色 ≤0.14% |
 
 ## 批次 6 · AI 装配层（P1，2026-12 追加）
 

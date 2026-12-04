@@ -15,6 +15,117 @@
 @source './**/*.{ts,tsx,js,jsx}';
 
 @layer base {
+  /* ============ 设计令牌（v3 遗留、从未落地产物的运行时变量） ============
+     背景：v3 时代 design-tokens.css 排在 @tailwind 之后属非法位置，被 PostCSS 丢弃，
+     所以这批变量从未进入产物。index.css 里 20 多条活规则引用它们，解析为空即整条声明
+     失效：入场动画（.animate-slide-up/-down/-slide-in-left）根本不执行、
+     .card-gradient-brand 变成白底、.input/.table/.modal/.tab 的尺寸与文字色全部缺失。
+     缺失清单原为 72 个，这里声明 70 个——刻意略去 --line-height-normal/relaxed（见下）。
+     这里只补声明，不改任何组件规则——语义与 web/src/styles/design-tokens.css 逐项对齐。
+     刻意不声明 --radius-sm/md/lg/xl 与 --color-*：前者与 Tailwind theme 同名（会盖掉
+     tailwind.config.js 的 borderRadius 覆盖），后者由 config 的 colors 提供。 */
+  :root {
+    /* 文字 */
+    --text-primary: #0f172a;
+    --text-secondary: #475569;
+    --text-tertiary: #94a3b8;
+    --text-link: #6366f1;
+    --text-link-hover: #4f46e5;
+
+    /* 背景与边框 */
+    --bg-secondary: #f8fafc;
+    --border-color: #e2e8f0;
+
+    /* 字号 / 行高 / 字距（Tailwind 侧用 --text-* / --leading-*，不冲突） */
+    --font-size-xs: 0.75rem;
+    --font-size-sm: 0.875rem;
+    --font-size-base: 1rem;
+    --font-size-lg: 1.125rem;
+    /* 这里刻意不补 --line-height-normal / --line-height-relaxed：
+       html/body 的 line-height 现在写的是 var(--line-height-normal)，变量缺失时属
+       "computed-value 阶段非法" → 等价 unset → 继承到 normal（≈1.2）。一旦补上 1.5，
+       全站文字基线整体下移约 2px（实测首屏 1.36% 像素差、含侧栏与每张卡），
+       属独立排版评审，不混进这次「修失效样式」的改动里。 */
+    --letter-spacing-wide: 0.025em;
+
+    /* 字体族：必须写完整栈，不能写成 var(--font-sans)——v4 的 theme 里没有这个变量
+       （它是 v3 的键名），引用它会解析为空、整条 font-family 失效、回退到浏览器默认栈。
+       这里是 tailwind.config.js 的 fontFamily.sans 原样拷贝，保证与 font-sans 工具类同源。 */
+    --font-family-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+    --font-family-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+    /* 间距 */
+    --space-1: 0.25rem;
+    --space-2: 0.5rem;
+    --space-3: 0.75rem;
+    --space-4: 1rem;
+    --space-5: 1.25rem;
+    --space-6: 1.5rem;
+    --space-12: 3rem;
+
+    --radius-full: 9999px;
+
+    /* 阴影 */
+    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08);
+    --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+    --shadow-dropdown: 0 10px 40px -10px rgb(0 0 0 / 0.15), 0 2px 10px -2px rgb(0 0 0 / 0.1);
+    --shadow-modal: 0 25px 50px -12px rgb(0 0 0 / 0.25);
+    --shadow-glow-success: 0 0 0 1px #22c55e, 0 0 20px 5px rgb(34 197 94 / 0.3);
+    --shadow-glow-danger: 0 0 0 1px #ef4444, 0 0 20px 5px rgb(239 68 68 / 0.3);
+
+    /* 动效 */
+    --duration-fast: 150ms;
+    --duration-normal: 200ms;
+    --duration-slow: 300ms;
+    --easing-in: cubic-bezier(0.4, 0, 1, 1);
+    --easing-out: cubic-bezier(0, 0, 0.2, 1);
+    --easing-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+    --transition-normal: 200ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    /* 层级 */
+    --z-dropdown: 1000;
+    --z-modal: 1300;
+    --z-toast: 1700;
+
+    /* 组件尺寸 */
+    --btn-height-xs: 28px;
+    --btn-height-sm: 36px;
+    --btn-height-md: 44px;
+    --btn-height-lg: 52px;
+    --btn-height-xl: 60px;
+    --btn-padding-xs: 0 8px;
+    --btn-padding-sm: 0 12px;
+    --btn-padding-md: 0 16px;
+    --btn-padding-lg: 0 24px;
+    --btn-padding-xl: 0 32px;
+    --btn-font-size-xs: 12px;
+    --btn-font-size-sm: 13px;
+    --btn-font-size-md: 14px;
+    --btn-font-size-lg: 15px;
+    --btn-font-size-xl: 16px;
+    --input-height-xs: 28px;
+    --input-height-sm: 36px;
+    --input-height-md: 44px;
+    --input-height-lg: 52px;
+
+    /* 布局 */
+    --container-max-width: 1400px;
+    --container-padding: 1rem;
+    --container-padding-sm: 1.5rem;
+    --container-padding-lg: 2rem;
+
+    /* 渐变 */
+    --gradient-brand: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+    --gradient-brand-hover: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+    --gradient-brand-soft: linear-gradient(135deg, #f0f4ff 0%, #e0e9ff 100%);
+    --gradient-brand-hover-soft: linear-gradient(135deg, #e0e9ff 0%, #c7d7fe 100%);
+    --gradient-success: linear-gradient(135deg, #22c55e 0%, #16a34a 100%);
+    --gradient-warning: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    --gradient-danger: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+    --gradient-info: linear-gradient(135deg, #3b82f6 0%, #2563eb 100%);
+  }
+
   /* v4 的 preflight 把 border 的默认色改成 currentColor（v3 是 gray-200）。
      项目里有 12 处只写 border 不带色，不补这条会全部变成深色描边。 */
   *,
@@ -1320,6 +1431,30 @@
   }
 }
 
+
+  /* ============ 深色模式令牌 ============
+     下面那批「遗留白底组件」规则是 v3 写的、当年因变量缺失而整条失效。补上亮色令牌后
+     它们会突然生效并把 #f8fafc / #0f172a 这类亮色打到深色页面上，所以在 .dark 作用域
+     里重定义同一批令牌。类选择器 .dark 的 :root 覆盖优先级足够（同自定义属性、后者胜）。 */
+  .dark {
+    --text-primary: #f1f5f9;
+    --text-secondary: #cbd5e1;
+    --text-tertiary: #94a3b8;
+    --text-link: #818cf8;
+    --text-link-hover: #a5b4fc;
+
+    /* 这两个必须给深色值。不写的话，下面 ".dark .card, .dark .toast ..." 那批遗留规则
+       会去读 :root 里的浅色值（#f8fafc / #e2e8f0），把白底白框刷到深色页面上。
+       实测：删掉它们对像素基线没有影响（那批规则覆盖的元素都另有 dark: 工具类兜底），
+       但留着是更安全的一侧——将来新增的无 dark: 类载体不会刷白。 */
+    --bg-secondary: #0f172a;
+    --border-color: #1e293b;
+
+    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
+    --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+    --shadow-dropdown: 0 10px 40px -10px rgb(0 0 0 / 0.6), 0 2px 10px -2px rgb(0 0 0 / 0.5);
+    --shadow-modal: 0 25px 50px -12px rgb(0 0 0 / 0.7);
+  }
 
   /* ============ 深色模式：遗留白底组件 ============ */
   .dark .input,
