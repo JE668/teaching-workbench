@@ -180,8 +180,11 @@ function Layout() {
 
       {/* 底部信息 */}
       <div className="border-t border-neutral-100 dark:border-slate-800 p-3">
+        {/* 深色态必须同时给 dark:to-*：Tailwind 4 把 from/to 拆成两个独立变量，
+            只写 dark:from-slate-800 时浅色侧的 to-brand-50/60 仍然生效，
+            侧栏底部这张卡在深色下会变成一块浅蓝灰板（v3 靠整组 stops 覆盖才没露出来） */}
         {!sidebarCollapsed && (
-          <div className="mx-3 mb-3 rounded-xl bg-gradient-to-br from-slate-50 dark:from-slate-800 to-brand-50/60 p-3 ring-1 ring-neutral-100 dark:ring-slate-800">
+          <div className="mx-3 mb-3 rounded-xl bg-gradient-to-br from-slate-50 dark:from-slate-800 to-brand-50/60 dark:to-slate-900 p-3 ring-1 ring-neutral-100 dark:ring-slate-800">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-600 dark:text-slate-300">
               <Sparkles className="h-3.5 w-3.5 text-brand-500" />
               SenseNova AI

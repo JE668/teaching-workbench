@@ -33,12 +33,27 @@ export default {
         },
       },
       boxShadow: {
+        // v4 把阴影刻度整体上移了一档（旧的 shadow 变成 shadow-sm）。
+        // 这里把 v3 的量值原样钉住，迁移就只是换加载方式，不让任何一处阴影变重。
+        sm: '0 1px 2px 0 rgb(0 0 0 / 0.05)',
+        DEFAULT: '0 1px 3px 0 rgb(0 0 0 / 0.1), 0 1px 2px -1px rgb(0 0 0 / 0.1)',
+        md: '0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1)',
+        lg: '0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)',
+        xl: '0 20px 25px -5px rgb(0 0 0 / 0.1), 0 8px 10px -6px rgb(0 0 0 / 0.1)',
+        '2xl': '0 25px 50px -12px rgb(0 0 0 / 0.25)',
         soft: '0 1px 2px 0 rgb(15 23 42 / 0.04), 0 1px 3px 0 rgb(15 23 42 / 0.06)',
         card: '0 1px 3px 0 rgb(15 23 42 / 0.04), 0 4px 12px -2px rgb(15 23 42 / 0.06)',
+        // KpiCard 一直在用 hover:shadow-card-hover，但 config 从来没定义过这个键，
+        // 类名一直是空转（v3 时代就不生效）。补上，顺手让悬停真的有反馈。
+        'card-hover': '0 4px 12px 0 rgb(15 23 42 / 0.10), 0 2px 4px -2px rgb(15 23 42 / 0.10)',
         lift: '0 8px 24px -6px rgb(79 70 229 / 0.18), 0 2px 6px -2px rgb(15 23 42 / 0.08)',
         glow: '0 0 0 1px rgb(99 102 241 / 0.12), 0 8px 28px -8px rgb(99 102 241 / 0.35)',
       },
       borderRadius: {
+        // 钉住 v3 的 rounded-sm（2px）。v4 的 rounded-sm 走 var(--radius-sm)，
+        // 而本项目 design-tokens.css 里 --radius-sm 是 6px 且未进 @layer，
+        // 会盖过 theme 变量——图例小方块（8~12px）会被磨成近圆形。
+        sm: '0.125rem',
         xl: '0.75rem',
         '2xl': '1rem',
         '3xl': '1.25rem',
