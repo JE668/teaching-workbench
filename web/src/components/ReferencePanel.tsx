@@ -385,7 +385,7 @@ function CreateReferenceModal({ form, onFormChange, onClose, onSubmit, searchRes
               <div className="mt-2 max-h-40 space-y-1 overflow-y-auto">
                 {searching ? <p className="py-2 text-center text-xs text-gray-400">搜索中…</p> : searchResults.length ? searchResults.map((item) => (
                   <button key={item.id} onClick={() => onFormChange({ ...form, targetId: String(item.id) })} className={`w-full rounded border px-3 py-2 text-left text-xs hover:border-blue-500 ${String(item.id) === form.targetId ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-600'}`}>
-                    <span className="mr-2 text-gray-400">#${item.id}</span>{item.title}
+                    <span className="mr-2 text-gray-400">#{item.id}</span>{item.title}
                   </button>
                 )) : <p className="py-2 text-center text-xs text-gray-400">暂无匹配记录，可输入明确 ID</p>}
               </div>

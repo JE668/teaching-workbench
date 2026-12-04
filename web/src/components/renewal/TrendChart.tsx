@@ -182,7 +182,7 @@ export default function TrendChart({
               className="h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-sm text-slate-700 dark:text-slate-200 focus:border-brand-400"
             >
               {METRIC_DEFINITIONS.map(m => (
-                <option key={m.key} value={m.key}>${m.label} (${m.unit})</option>
+                <option key={m.key} value={m.key}>{m.label}（{m.unit}）</option>
               ))}
             </select>
             <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 cursor-pointer">
@@ -319,7 +319,7 @@ export default function TrendChart({
               <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">月份</th>
-                  <th className="px-4 py-3 font-medium text-right">${metricDef.label}</th>
+                  <th className="px-4 py-3 font-medium text-right">{metricDef.label}</th>
                   <th className="px-4 py-3 font-medium text-right">环比</th>
                   <th className="px-4 py-3 font-medium">校区</th>
                   <th className="px-4 py-3 font-medium">上传时间</th>
@@ -335,14 +335,14 @@ export default function TrendChart({
                     : null;
                   return (
                     <tr key={p.month} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
-                      <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">${p.label}</td>
+                      <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{p.label}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-slate-800 dark:text-slate-100">
                         {p.value !== null ? metricDef.format(p.value) : <span className="text-slate-400 dark:text-slate-500">—</span>}
                       </td>
                       <td className="px-4 py-3 text-right">
                         {momPct !== null ? (
                           <span className={cn('font-medium', momPct > 0 ? 'text-emerald-600' : momPct < 0 ? 'text-red-600' : 'text-slate-600 dark:text-slate-300')}>
-                            {momPct > 0 ? '+' : ''}${momPct.toFixed(1)}%
+                            {momPct > 0 ? '+' : ''}{momPct.toFixed(1)}%
                           </span>
                         ) : (
                           <span className="text-slate-400 dark:text-slate-500">—</span>

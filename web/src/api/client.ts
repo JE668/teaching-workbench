@@ -1,6 +1,7 @@
 const BASE_URL = '/api';
 
 import type { DraftHistoryEntry, User } from '../types/index';
+import { useAIBudgetStore } from '../store';
 
 type UnauthorizedHandler = () => void;
 
@@ -143,8 +144,9 @@ class ApiClient {
       // 简单估算：SenseNova 约 0.002 元/1K tokens (参考价)
       const totalTokens = promptTokens + completionTokens;
       const cost = (totalTokens / 1000) * 0.002;
-      const { useAIBudgetStore } = require('../store');
-      useAIBudgetStore.getState().recordUsage(cost);
+      // 曾用 require('../store') 取 store —— 浏览器 ESM 下没有 require，
+      // 且 store 上根本没有 recordUsage 方法，整段被 catch 吞掉，等于从未记账。
+      useAIBudgetStore.getState().addSpent(cost);
     } catch {
       // store 可能未初始化，静默忽略
     }

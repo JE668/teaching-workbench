@@ -9,7 +9,22 @@ import { z } from 'zod';
  *    normalize* 函数，保持行为不变。
  *  - 一律 .catchall(z.unknown())，保留 handler 可能用到的额外字段。
  *  - 错误信息用中文，与现有 400 提示一致。
+ *
+ * 听评课与设置两类 schema 已经下沉到 shared/schemas.ts（前后端同一份约束），
+ * 这里 re-export，保持既有 import 路径不变。
  */
+
+export {
+  observationCreateSchema,
+  observationUpdateSchema,
+  settingsPatchSchema,
+  AI_PROVIDERS,
+  EFFORT_LEVELS,
+  AI_TIMEOUT_MIN_MS,
+  AI_TIMEOUT_MAX_MS,
+  AI_MODEL_MAX_LEN,
+  AI_PROMPT_STYLE_MAX_LEN,
+} from '../shared/schemas.js';
 
 const reqd = (msg = '该项为必填项') => z.string().trim().min(1, msg);
 
@@ -89,51 +104,11 @@ export const followUpUpdateSchema = z
   })
   .catchall(z.unknown());
 
-// ============ 听评课（独立于回访） ============
+// ============ 老师 ============
 export const teacherCreateSchema = z
   .object({
     name: reqd('请填写老师姓名'),
     subject: z.string().trim().optional().nullable(),
-  })
-  .catchall(z.unknown());
-
-export const observationCreateSchema = z
-  .object({
-    topic: reqd('请填写课题'),
-    // courseId：故意不收窄。课题手输、目录里查不到时留空，用户填错了不该连整张评课表都存不了，
-    // 所以这里先全收，交给 numOrNull 统一归一成「正整数或 null」。
-    courseId: z.unknown().optional(),
-    teacherId: z.union([z.number(), z.coerce.number(), z.null()]).optional(),
-    lessonType: z.string().optional(),
-    observedAt: z.string().trim().optional().nullable(),
-    grade: z.string().trim().optional().nullable(),
-    subject: z.string().trim().optional().nullable(),
-    level: z.string().trim().optional().nullable(),
-    studentName: z.string().trim().optional().nullable(),
-    classNotes: z.string().optional(),
-    overallGrade: z.string().optional().nullable(),
-    status: z.string().optional(),
-    teacherReply: z.string().optional(),
-  })
-  .catchall(z.unknown());
-
-export const observationUpdateSchema = z
-  .object({
-    topic: z.string().trim().optional(),
-    // courseId：故意不收窄。课题手输、目录里查不到时留空，用户填错了不该连整张评课表都存不了，
-    // 所以这里先全收，交给 numOrNull 统一归一成「正整数或 null」。
-    courseId: z.unknown().optional(),
-    teacherId: z.union([z.number(), z.coerce.number(), z.null()]).optional(),
-    lessonType: z.string().optional(),
-    observedAt: z.string().trim().optional().nullable(),
-    grade: z.string().trim().optional().nullable(),
-    subject: z.string().trim().optional().nullable(),
-    level: z.string().trim().optional().nullable(),
-    studentName: z.string().trim().optional().nullable(),
-    classNotes: z.string().optional(),
-    overallGrade: z.string().optional().nullable(),
-    status: z.string().optional(),
-    teacherReply: z.string().optional(),
   })
   .catchall(z.unknown());
 

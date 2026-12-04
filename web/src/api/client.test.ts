@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { api } from './client';
+import { useAIBudgetStore } from '../store';
 
 // Mock fetch
 global.fetch = vi.fn();
@@ -97,10 +98,12 @@ describe('ApiClient', () => {
         headers: { get: () => '50' },
       });
 
+      const before = useAIBudgetStore.getState().currentMonthSpent;
       await api.post('/followups/generate', { studentName: '测试', topic: '数学' });
-      // 验证 recordTokenUsage 被调用（通过检查 fetch 调用后的副作用）
-      // 实际测试需要 mock store，这里只验证不报错
-      expect(true).toBe(true);
+      // 真的去 store 里对账：以前这里是 expect(true).toBe(true)，
+      // 上面用 require 取 store 的写法早就失效也没人发现。
+      const after = useAIBudgetStore.getState().currentMonthSpent;
+      expect(after).toBeGreaterThan(before);
     });
   });
 

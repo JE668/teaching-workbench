@@ -411,24 +411,30 @@ function ProfileDimensionCard({
   placeholder,
   isArray,
 }: ProfileDimensionCardProps) {
-  const colorClasses: Record<string, string> = {
-    blue: 'bg-blue-50 text-blue-700 border-blue-100',
-    purple: 'bg-purple-50 text-purple-700 dark:text-purple-300 border-purple-100',
-    green: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
-    orange: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 border-orange-100 dark:border-orange-900/60',
-    indigo: 'bg-indigo-50 dark:bg-indigo-900/40 text-indigo-700 border-indigo-100',
-    pink: 'bg-pink-50 dark:bg-pink-900/40 text-pink-700 border-pink-100',
-    teal: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 border-teal-100',
-    rose: 'bg-rose-50 text-rose-700 border-rose-100',
+  // 图标底色必须整类名写死。原来用 cls.replace('50','100').replace('700','600') 派生，
+  // Tailwind 只扫源码里的完整字面量，bg-pink-100 / text-teal-600 这些从未进产物 CSS，
+  // 图标底色一直是透明的。
+  const PALETTE: Record<string, { box: string; icon: string }> = {
+    blue: { box: 'bg-blue-50 text-blue-700 border-blue-100', icon: 'bg-blue-100 text-blue-600' },
+    purple: { box: 'bg-purple-50 text-purple-700 dark:text-purple-300 border-purple-100', icon: 'bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300' },
+    green: { box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60', icon: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300' },
+    orange: { box: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 border-orange-100 dark:border-orange-900/60', icon: 'bg-orange-100 dark:bg-orange-900/50 text-orange-600 dark:text-orange-300' },
+    indigo: { box: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: 'bg-indigo-100 text-indigo-600' },
+    pink: { box: 'bg-pink-50 dark:bg-pink-900/40 text-pink-700 border-pink-100', icon: 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-300' },
+    teal: { box: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 border-teal-100', icon: 'bg-teal-100 dark:bg-teal-900/50 text-teal-600 dark:text-teal-300' },
+    rose: { box: 'bg-rose-50 text-rose-700 border-rose-100', icon: 'bg-rose-100 text-rose-600' },
   };
 
-  const cls = colorClasses[color] || 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700';
+  const tone = PALETTE[color]
+    || { box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700', icon: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' };
+  const cls = tone.box;
+  const iconCls = tone.icon;
 
   if (!editing) {
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${cls.replace('50', '100').replace('700', '600')}`}>
+          <div className={`p-2 rounded-lg ${iconCls}`}>
             {icon}
           </div>
           <div className="flex-1 min-w-0">
@@ -446,7 +452,7 @@ function ProfileDimensionCard({
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${cls.replace('50', '100').replace('700', '600')}`}>
+          <div className={`p-2 rounded-lg ${iconCls}`}>
             {icon}
           </div>
           <div className="flex-1 min-w-0">
@@ -468,7 +474,7 @@ function ProfileDimensionCard({
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${cls.replace('50', '100').replace('700', '600')}`}>
+          <div className={`p-2 rounded-lg ${iconCls}`}>
             {icon}
           </div>
           <div className="flex-1 min-w-0">
@@ -490,7 +496,7 @@ function ProfileDimensionCard({
   return (
     <div className={`rounded-xl border ${cls} p-4`}>
       <div className="flex items-start gap-3">
-        <div className={`p-2 rounded-lg ${cls.replace('50', '100').replace('700', '600')}`}>
+        <div className={`p-2 rounded-lg ${iconCls}`}>
           {icon}
         </div>
         <div className="flex-1 min-w-0">
@@ -536,12 +542,16 @@ function ProfileListCard({
   setFormData,
   field,
 }: ProfileListCardProps) {
-  const colorClasses: Record<string, string> = {
-    green: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
-    red: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-100 dark:border-red-900/60',
+  // 同样的道理：chip 底色整类名写死，别用 replace 派生出不存在的类名
+  const PALETTE: Record<string, { box: string; chip: string }> = {
+    green: { box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60', chip: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300' },
+    red: { box: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-100 dark:border-red-900/60', chip: 'bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-300' },
   };
 
-  const cls = colorClasses[color] || 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700';
+  const tone = PALETTE[color]
+    || { box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700', chip: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' };
+  const cls = tone.box;
+  const iconCls = tone.chip;
 
   if (!editing) {
     return (
@@ -553,7 +563,7 @@ function ProfileListCard({
         <div className="flex flex-wrap gap-2">
           {items.length > 0 ? (
             items.map((item, idx) => (
-              <span key={idx} className={`px-2.5 py-1 rounded-full text-xs ${cls.replace('50', '100').replace('700', '600')}`}>
+              <span key={idx} className={`px-2.5 py-1 rounded-full text-xs ${iconCls}`}>
                 {item}
               </span>
             ))

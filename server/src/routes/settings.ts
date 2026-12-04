@@ -14,6 +14,8 @@ import {
   readRaw,
 } from '../config/settings.js';
 import { assertSafeOutboundUrl } from '../utils/outboundUrl.js';
+import { validateBody } from '../utils/validation.js';
+import { settingsPatchSchema, AI_PROVIDERS, EFFORT_LEVELS, AI_TIMEOUT_MIN_MS, AI_TIMEOUT_MAX_MS } from '../utils/schemas.js';
 import { errMsg, errName } from '../utils/error.js';
 
 const router = Router();
@@ -340,7 +342,7 @@ router.get('/models', async (req: AuthenticatedRequest, res) => {
  * 思考等级白名单 —— 各模型支持的档位不一致（文档确认的全集）：
  * 多数模型 low/medium/high/max，GLM 另有 minimal/xhigh，均可设 none 关闭思考。
  */
-const EFFORT_LEVELS = ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'];
+// 思考等级白名单来自 shared/schemas.ts（与前端下拉、PUT 校验共用一份）
 
 /** 需要脱敏的键 */
 const SECRET_KEYS = ['ai.apiKey', 'ai.geminiProxy.apiKey'];
@@ -379,7 +381,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
 });
 
 /** 更新设置（只接受白名单键） */
-router.put('/', async (req: AuthenticatedRequest, res) => {
+router.put('/', validateBody(settingsPatchSchema), async (req: AuthenticatedRequest, res) => {
   try {
     const body = req.body || {};
     const patch: Record<string, string> = {};
@@ -397,15 +399,17 @@ router.put('/', async (req: AuthenticatedRequest, res) => {
 
       value = String(value ?? '').trim();
 
-      if (key === 'ai.reasoningEffort' && value && !EFFORT_LEVELS.includes(value)) {
+      // 值本身的合法性已由 settingsPatchSchema 挡住（同一份约束前端也用），
+      // 这里只留需要 IO 的检查：SSRF 探测在下面，白名单在循环上。
+      if (key === 'ai.reasoningEffort' && value && !(EFFORT_LEVELS as readonly string[]).includes(value)) {
         return res.status(400).json({ error: '不支持的思考等级: ' + value });
       }
-      if (key === 'ai.provider' && value && !['sensenova', 'gemini-proxy'].includes(value)) {
+      if (key === 'ai.provider' && value && !(AI_PROVIDERS as readonly string[]).includes(value)) {
         return res.status(400).json({ error: '未知的 AI 服务商: ' + value });
       }
       if (key === 'ai.timeoutMs' && value) {
         const ms = parseInt(value, 10);
-        if (!Number.isFinite(ms) || ms < 5000 || ms > 300000) {
+        if (!Number.isFinite(ms) || ms < AI_TIMEOUT_MIN_MS || ms > AI_TIMEOUT_MAX_MS) {
           return res.status(400).json({ error: '超时时间需在 5-300 秒之间' });
         }
       }

@@ -24,7 +24,6 @@ import {
   TrendingUp,
   Zap,
   Users,
-  RotateCcw,
   Link2,
 } from 'lucide-react';
 import { api } from '../api/client';
@@ -47,7 +46,6 @@ import {
   MultimodalObservation,
   MULTIMODAL_OBSERVATION_TYPE_LABELS,
   MULTIMODAL_OBSERVATION_TYPE_COLORS,
-  DraftHistoryEntry,
 } from '../types/index';
 import { deriveNickname } from '../lib/nickname';
 import {
@@ -58,6 +56,7 @@ import {
   appendPhrase,
 } from '../lib/draft';
 import { useDraftSync, DraftPayload } from '../hooks/useDraftSync';
+import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { useImageUpload } from '../hooks/useImageUpload';
 import { useGroupManagement } from '../hooks/useGroupManagement';
@@ -71,11 +70,12 @@ import { Input, Select, Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import Modal from '../components/ui/Modal';
 import { ReferencePanel } from '../components/ReferencePanel';
+import { DraftHistoryPanel } from '../components/DraftHistoryPanel';
 import { StudentProfilePanel } from '../components/StudentProfile';
 import { ParentViewPushButton } from '../components/ParentViewPushButton';
 import UnifiedDraftPanel from '../components/UnifiedDraftPanel';
 import { countWords, copyText, cn, relativeTime } from '../lib/utils';
-import { Loader2, Trash2, Archive } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import { extractDroppedImages } from '../lib/dropFiles';
 import { VoiceButton } from '../components/ui/VoiceButton';
 
@@ -154,9 +154,6 @@ export default function FollowUp() {
   const [draft, setDraft] = useState(() => restored?.draft || '');
   const [saving, setSaving] = useState(false);
   const [providerLabel, setProviderLabel] = useState('SenseNova 多模态');
-  const [showHistoryPanel, setShowHistoryPanel] = useState(false);
-  const [draftHistory, setDraftHistory] = useState<DraftHistoryEntry[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
   // 多模态观察提取
   const [observations, setObservations] = useState<MultimodalObservation[]>([]);
   const [extractingObservations, setExtractingObservations] = useState(false);
@@ -170,6 +167,31 @@ export default function FollowUp() {
   const [copyContent, setCopyContent] = useState(true);
   const [copyMastery, setCopyMastery] = useState(true);
   const [applyingClass, setApplyingClass] = useState(false);
+
+  // 草稿历史面板：列历史 / 恢复 / 删除 / 清空都在 useDraftHistoryPanel 里（与月度报告页共用一份实现），
+  // 这里只交代「恢复出来的 payload 怎么落回本页状态」。
+  const historyPanel = useDraftHistoryPanel({
+    // 历史表是按用户存的，不区分页面：报告草稿也会出现在这里。
+    // 只列回访自己的（有 form / content / draft），否则点开会把报告 payload 当回访套进来。
+    filter: (item) => {
+      const p = item.payload as Record<string, unknown>;
+      return !!(p.form || p.content || p.draft) && !p.summaryIntro && !p.planIntro;
+    },
+    applyRestored: (payload) => {
+      const p = payload as {
+        form?: Partial<FormState>;
+        images?: typeof images;
+        selectedIds?: number[];
+        content?: string;
+        draft?: string;
+      };
+      if (p.form) setForm((prev) => ({ ...prev, ...p.form }));
+      setImages(p.images || []);
+      setSelectedIds(p.selectedIds || []);
+      setContent(p.content || '');
+      setDraft(p.draft || '');
+    },
+  });
 
   useEffect(() => {
     api.get('/students').then((r) => setStudents(r.students || [])).catch(() => {});
@@ -317,49 +339,6 @@ export default function FollowUp() {
       toast.info('已恢复上次未保存的内容');
     }
   }, [restored]);
-
-  // 草稿历史相关函数
-  const loadDraftHistory = async () => {
-    setLoadingHistory(true);
-    try {
-      const res = await api.getDraftHistory(20);
-      setDraftHistory(res.history || []);
-    } catch (err: any) {
-      toast.error('加载草稿历史失败：' + err.message);
-    } finally {
-      setLoadingHistory(false);
-    }
-  };
-
-  const restoreDraft = async (item: DraftHistoryEntry) => {
-    try {
-      const res = await api.restoreDraftHistory(item.id);
-      if (res.success && res.payload) {
-        // 恢复表单数据
-        setForm((prev) => ({ ...prev, ...res.payload.form }));
-        setImages(res.payload.images || []);
-        setSelectedIds(res.payload.selectedIds || []);
-        setContent(res.payload.content || '');
-        setDraft(res.payload.draft || '');
-        setShowHistoryPanel(false);
-        toast.success('已恢复到 ' + relativeTime(item.createdAt) + ' 的版本');
-      }
-    } catch (err: any) {
-      toast.error('恢复失败：' + err.message);
-    }
-  };
-
-  const deleteDraft = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm('确定删除这条历史记录吗？')) return;
-    try {
-      await api.deleteDraftHistory(id);
-      setDraftHistory((prev) => prev.filter((h) => h.id !== id));
-      toast.success('已删除');
-    } catch (err: any) {
-      toast.error('删除失败：' + err.message);
-    }
-  };
 
   // 生成耗时计时：让用户知道请求在跑，而不是卡死
   useEffect(() => {
@@ -832,16 +811,15 @@ export default function FollowUp() {
           <button
             type="button"
             onClick={() => {
-              setShowHistoryPanel(!showHistoryPanel);
-              if (!showHistoryPanel) loadDraftHistory();
+              historyPanel.toggle();
             }}
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
-              showHistoryPanel
+              historyPanel.open
                 ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
             )}
-            title={showHistoryPanel ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
+            title={historyPanel.open ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
           >
             <History className="h-3.5 w-3.5" />
             <span className="font-medium">草稿历史</span>
@@ -856,19 +834,6 @@ export default function FollowUp() {
           />
         </div>
       </div>
-
-      {/* 草稿历史侧边面板 */}
-      {showHistoryPanel &&
-        createPortal(
-          <div
-            className="fixed inset-0 z-50 lg:hidden"
-            onClick={() => setShowHistoryPanel(false)}
-            aria-hidden="true"
-          >
-            <div className="absolute inset-0 bg-black/30" />
-          </div>,
-          document.body
-        )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ===== 左侧：信息录入 ===== */}
@@ -1819,125 +1784,45 @@ export default function FollowUp() {
       )}
 
       {/* 草稿历史侧边栏（桌面端） */}
-      {showHistoryPanel && (
-        <aside className="fixed right-0 top-0 h-full w-96 lg:static lg:h-auto lg:w-auto lg:grid-cols-1" style={{ zIndex: 40 }}>
-          <div className="lg:col-span-1">
-            <Card className="h-full flex flex-col">
-              <CardHeader
-                title="草稿历史"
-                description="最近 20 条自动保存记录，点击可恢复"
-                icon={<Archive className="h-4 w-4" />}
-                action={
-                  draftHistory.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm('确定清空所有草稿历史吗？')) return;
-                        try {
-                          await api.clearDraftHistory();
-                          setDraftHistory([]);
-                          toast.success('已清空历史');
-                        } catch (err: any) {
-                          toast.error('清空失败：' + err.message);
-                        }
-                      }}
-                      className="text-xs text-red-500 hover:underline"
+      <DraftHistoryPanel
+        state={historyPanel}
+        renderMeta={(item) => {
+          const payload = item.payload as {
+            form?: { studentName?: string; topic?: string; performance?: string; modules?: FollowUpModule[] };
+            content?: string;
+            draft?: string;
+          };
+          const modules = payload?.form?.modules || [];
+          return {
+            title: payload?.form?.studentName || payload?.form?.topic || '未命名草稿',
+            preview: payload?.content
+              ? payload.content.slice(0, 80) + '…'
+              : payload?.draft
+              ? payload.draft.slice(0, 80) + '…'
+              : payload?.form?.performance
+              ? payload.form.performance.slice(0, 80) + '…'
+              : '无内容预览',
+            extra:
+              modules.length > 0 ? (
+                <div className="mt-1.5 flex flex-wrap gap-1">
+                  {modules.slice(0, 4).map((m) => (
+                    <span
+                      key={m}
+                      className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700"
                     >
-                      清空全部
-                    </button>
-                  ) : null
-                }
-              />
-              <div className="flex-1 overflow-y-auto p-4">
-                {loadingHistory ? (
-                  <div className="flex items-center justify-center h-32">
-                    <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
-                  </div>
-                ) : draftHistory.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400 dark:text-slate-500">
-                    <History className="mx-auto h-10 w-10 mb-2 opacity-50" />
-                    <p className="text-sm">暂无草稿历史</p>
-                    <p className="text-xs mt-1">编辑内容时会自动记录</p>
-                  </div>
-                ) : (
-                  <ul className="space-y-3" role="list">
-                    {draftHistory.map((item) => (
-                      <li
-                        key={item.id}
-                        onClick={() => restoreDraft(item)}
-                        className="group relative p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:ring-slate-200 dark:hover:ring-slate-700 transition-all cursor-pointer"
-                      >
-                        <div className="flex items-start justify-between gap-2 pr-8">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 text-xs mb-1">
-                              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
-                                {item.payload?.form?.studentName || item.payload?.form?.topic || '未命名草稿'}
-                              </span>
-                              <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                {relativeTime(item.createdAt)}
-                              </span>
-                              <span
-                                className={cn(
-                                  'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
-                                  item.source === 'ai'
-                                    ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
-                                    : item.source === 'manual'
-                                    ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
-                                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700'
-                                )}
-                              >
-                                {item.source === 'ai' ? 'AI' : item.source === 'manual' ? '手动' : '自动'}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                              {item.payload?.content
-                                ? item.payload.content.slice(0, 80) + '…'
-                                : item.payload?.draft
-                                ? item.payload.draft.slice(0, 80) + '…'
-                                : item.payload?.form?.performance
-                                ? item.payload.form.performance.slice(0, 80) + '…'
-                                : '无内容预览'}
-                            </div>
-                            {item.payload?.form?.modules?.length && (
-                              <div className="mt-1.5 flex flex-wrap gap-1">
-                                {item.payload.form.modules.slice(0, 4).map((m: FollowUpModule) => (
-                                  <span
-                                    key={m}
-                                    className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700"
-                                  >
-                                    {FOLLOWUP_MODULE_LABELS[m] || m}
-                                  </span>
-                                ))}
-                                {item.payload.form.modules.length > 4 && (
-                                  <span className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500 ring-1 ring-slate-200 dark:ring-slate-700">
-                                    +{item.payload.form.modules.length - 4}
-                                  </span>
-                                )}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => deleteDraft(item.id, e)}
-                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 dark:text-slate-500 hover:text-red-500 transition-opacity p-1"
-                            aria-label="删除此历史记录"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
-                          <span>点击恢复此版本</span>
-                          <RotateCcw className="h-3 w-3" />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </Card>
-          </div>
-        </aside>
-      )}
+                      {FOLLOWUP_MODULE_LABELS[m] || m}
+                    </span>
+                  ))}
+                  {modules.length > 4 && (
+                    <span className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-400 dark:text-slate-500 ring-1 ring-slate-200 dark:ring-slate-700">
+                      +{modules.length - 4}
+                    </span>
+                  )}
+                </div>
+              ) : null,
+          };
+        }}
+      />
 
       {/* ① 套用到同班弹窗 */}
       <Modal
@@ -2164,11 +2049,11 @@ export default function FollowUp() {
       </Modal>
 
       {/* 移动端抽屉遮罩 */}
-      {showHistoryPanel &&
+      {historyPanel.open &&
         createPortal(
           <div
             className="fixed inset-0 z-50 lg:hidden"
-            onClick={() => setShowHistoryPanel(false)}
+            onClick={() => historyPanel.close()}
             aria-hidden="true"
           >
             <div className="absolute inset-0 bg-black/30" />

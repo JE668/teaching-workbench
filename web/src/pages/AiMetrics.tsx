@@ -116,7 +116,8 @@ function Sparkline({ data, color = 'brand', height = 40, metric = 'calls' }: {
   height?: number;
   metric?: 'calls' | 'tokens' | 'latency' | 'success_rate' | 'errors';
 }) {
-  if (!data.length) return <div className={`h-${height} text-slate-300 dark:text-slate-500`} />;
+  // 高度是运行时数值，Tailwind 扫不到 `h-${height}` 这类拼接类名，只能用行内样式
+  if (!data.length) return <div style={{ height }} className="text-slate-300 dark:text-slate-500" />;
   const values = data.map(d => {
     switch (metric) {
       case 'tokens': return d.tokens || 0;

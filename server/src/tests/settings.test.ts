@@ -611,3 +611,44 @@ describe('可用模型列表', () => {
     assert.equal((await req('GET', '/api/settings/models')).status, 401);
   });
 });
+
+describe('应用设置 · shared schema 校验（与前端同一份）', () => {
+  let token: string;
+  before(async () => {
+    token = await createUser('shared-schema-settings');
+  });
+
+  test('超时非数字被拦在 schema 层（不是 parseInt 的 NaN 兜底）', async () => {
+    const res = await req('PUT', '/api/settings', { token, body: { 'ai.timeoutMs': 'abc' } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /超时时间/);
+  });
+
+  test('风格偏好超过 500 字被拦', async () => {
+    const res = await req('PUT', '/api/settings', {
+      token,
+      body: { 'ai.prompt.style': '字'.repeat(501) },
+    });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /500/);
+  });
+
+  test('模型名超过 100 字被拦', async () => {
+    const res = await req('PUT', '/api/settings', { token, body: { 'ai.model': 'm'.repeat(101) } });
+    assert.equal(res.status, 400);
+    assert.match(res.body.error, /模型名过长/);
+  });
+
+  test('数字型入参不被 schema 拒（前端表单偶尔直接给 number）', async () => {
+    const res = await req('PUT', '/api/settings', { token, body: { 'ai.timeoutMs': 60000 } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+  });
+
+  test('空串仍表示清掉覆盖，schema 放行', async () => {
+    const res = await req('PUT', '/api/settings', { token, body: { 'ai.model': '' } });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    const read = await req('GET', '/api/settings', { token });
+    assert.ok(!read.body.overridden.includes('ai.model'));
+  });
+});
+

@@ -9,6 +9,8 @@ import { Input, Select, Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { usePreferences } from '../hooks/usePreferences';
 import { useAuth } from '../context/AuthContext';
+import { validatePayload } from '../lib/validation';
+import { settingsPatchSchema } from '@shared/schemas.js';
 
 /** 档位文案（依据官方文档；各模型支持的档位不同，下拉里按所选模型过滤） */
 const EFFORT_LABELS: Record<string, string> = {
@@ -252,6 +254,14 @@ export default function Settings() {
 
       if (Object.keys(patch).length === 0) {
         toast.info('没有需要保存的改动');
+        return;
+      }
+
+      // 提交前先按 shared/schemas.ts 校验：超时越界、模型名过长这些
+      // 现在当场就能提示，不必等一次 400 往返（文案与后端同一份）。
+      const checked = validatePayload(settingsPatchSchema, patch);
+      if (!checked.ok) {
+        toast.error(checked.message);
         return;
       }
 

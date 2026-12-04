@@ -14,6 +14,8 @@ import {
   Search,
 } from 'lucide-react';
 import { api } from '../api/client';
+import { validatePayload } from '../lib/validation';
+import { observationCreateSchema } from '@shared/schemas.js';
 import { useObservationDraftSync, ObservationDraftPayload } from '../hooks/useObservationDraftSync';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import {
@@ -330,8 +332,13 @@ export default function ObservationEdit() {
       teacherReply: form.teacherReply,
     };
 
-    // URL 上还没有 id 但记录已经建过（新建后点了「AI 生成评课」）→ 走更新，不再新建
+    // 新建前按 shared/schemas.ts 校验：课题必填这条与后端同一份文案，
+    // 空课题在本地就被挡下，不会先建出一条空记录再被 400 打回。
     const targetId = recordId ?? localId;
+    if (!targetId) {
+      const checked = validatePayload(observationCreateSchema, payload);
+      if (!checked.ok) throw new Error(checked.message);
+    }
     if (targetId) {
       const r = await api.put('/observations/' + targetId, payload);
       setReport(r.observation.report || '');

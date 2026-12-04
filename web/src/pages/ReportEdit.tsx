@@ -14,8 +14,6 @@ import {
   Trash2,
   AlertCircle,
   History,
-  Archive,
-  RotateCcw,
   Loader2,
   Users,
   Target,
@@ -26,7 +24,7 @@ import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { Card, CardBody, CardHeader } from '../components/ui/Card';
+import { Card, CardBody } from '../components/ui/Card';
 import { Select, Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -35,6 +33,8 @@ import { StudentProfilePanel } from '../components/StudentProfile';
 import { ParentViewPushButton } from '../components/ParentViewPushButton';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
 import UnifiedDraftPanel from '../components/UnifiedDraftPanel';
+import { DraftHistoryPanel } from '../components/DraftHistoryPanel';
+import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
 import { cn, copyText, saveBlob } from '../lib/utils';
 import { downloadReportCard, type ReportCardBlock, type ReportCardInput } from '../lib/reportCard';
@@ -61,7 +61,6 @@ import {
   MISTAKE_TAG_COLORS,
   MISTAKE_TAG_ICONS,
 } from '../types/reports';
-import type { DraftHistoryEntry } from '../types/index';
 
 import {
   CARRY_OVER_MARKER,
@@ -131,13 +130,31 @@ export default function ReportEdit() {
   const [examTrend, setExamTrend] = useState<StudentMistakeTrendItem[]>([]);
   const [loadingExamAnalysis, setLoadingExamAnalysis] = useState(false);
   const [activeExamTab, setActiveExamTab] = useState<'distribution' | 'review' | 'class-focus'>('distribution');
+  // 草稿历史面板：与课后回访页共用 useDraftHistoryPanel + DraftHistoryPanel，
+  // 这里只交代恢复出来的 payload 怎么落回报告状态（总结 / 规划 / 结语 / 明细行）。
+  const historyPanel = useDraftHistoryPanel({
+    // 历史表是按用户存的，回访草稿也会混进来；报告页只认自己的那几种 payload。
+    filter: (item) => {
+      const p = item.payload as Record<string, unknown>;
+      return !!(p.summaryIntro || p.planIntro || p.items) && !p.form;
+    },
+    applyRestored: (payload) => {
+      const p = payload as {
+        summaryIntro?: string;
+        planIntro?: string;
+        farewell?: string;
+        items?: ReportItem[];
+      };
+      if (p.summaryIntro) setReport((prev) => (prev ? ({ ...prev, summaryIntro: p.summaryIntro } as MonthlyReport) : prev));
+      if (p.planIntro) setReport((prev) => (prev ? ({ ...prev, planIntro: p.planIntro } as MonthlyReport) : prev));
+      if (p.farewell) setReport((prev) => (prev ? ({ ...prev, farewell: p.farewell } as MonthlyReport) : prev));
+      if (p.items) setItems(p.items);
+    },
+    formatTime: (createdAt) => new Date(createdAt).toLocaleString('zh-CN'),
+  });
+
   type AiErrorDetail = { error?: string; message?: string; [key: string]: unknown };
   const [aiError, setAiError] = useState<{ status?: number; detail?: AiErrorDetail; message: string } | null>(null);
-
-  // 草稿历史
-  const [showHistoryPanel, setShowHistoryPanel] = useState(false);
-  const [draftHistory, setDraftHistory] = useState<DraftHistoryEntry[]>([]);
-  const [loadingHistory, setLoadingHistory] = useState(false);
 
   // 请求序号：切换报告 id 时旧响应可能后到，必须丢弃（否则 B 页显示 A 的内容）
   const reloadSeq = useRef(0);
@@ -592,49 +609,6 @@ export default function ReportEdit() {
     }
   }
 
-  // 草稿历史相关函数
-  const loadDraftHistory = async () => {
-    setLoadingHistory(true);
-    try {
-      const res = await api.getDraftHistory(20);
-      setDraftHistory(res.history || []);
-    } catch (err: any) {
-      toast.error('加载草稿历史失败：' + err.message);
-    } finally {
-      setLoadingHistory(false);
-    }
-  };
-
-  const restoreDraft = async (item: DraftHistoryEntry) => {
-    try {
-      const res = await api.restoreDraftHistory(item.id);
-      if (res.success && res.payload) {
-        // 恢复总结/规划文本
-        if (res.payload.summaryIntro) setReport((prev) => prev ? ({ ...prev, summaryIntro: res.payload.summaryIntro } as MonthlyReport) : prev);
-        if (res.payload.planIntro) setReport((prev) => prev ? ({ ...prev, planIntro: res.payload.planIntro } as MonthlyReport) : prev);
-        if (res.payload.farewell) setReport((prev) => prev ? ({ ...prev, farewell: res.payload.farewell } as MonthlyReport) : prev);
-        // 恢复明细行
-        if (res.payload.items) setItems(res.payload.items);
-        setShowHistoryPanel(false);
-        toast.success('已恢复到 ' + new Date(item.createdAt).toLocaleString('zh-CN') + ' 的版本');
-      }
-    } catch (err: any) {
-      toast.error('恢复失败：' + err.message);
-    }
-  };
-
-  const deleteDraft = async (id: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (!window.confirm('确定删除这条历史记录吗？')) return;
-    try {
-      await api.deleteDraftHistory(id);
-      setDraftHistory((prev) => prev.filter((h) => h.id !== id));
-      toast.success('已删除');
-    } catch (err: any) {
-      toast.error('删除失败：' + err.message);
-    }
-  };
-
   /**
    * AI 编写「本月总结」或「本月规划」，流式写进对应输入框。
    * 材料是这块报告自己的课程明细 + 该学生最近的课后回访，所以两段不会雷同。
@@ -890,16 +864,15 @@ export default function ReportEdit() {
           <button
             type="button"
             onClick={() => {
-              setShowHistoryPanel(!showHistoryPanel);
-              if (!showHistoryPanel) loadDraftHistory();
+              historyPanel.toggle();
             }}
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
-              showHistoryPanel
+              historyPanel.open
                 ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
                 : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
             )}
-            title={showHistoryPanel ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
+            title={historyPanel.open ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
           >
             <History className="h-3.5 w-3.5" />
             <span className="font-medium">草稿历史</span>
@@ -1994,112 +1967,26 @@ export default function ReportEdit() {
       </Modal>
 
       {/* 草稿历史侧边栏（桌面端） */}
-      {showHistoryPanel && (
-        <aside className="fixed right-0 top-0 h-full w-96 lg:static lg:h-auto lg:w-auto lg:grid-cols-1" style={{ zIndex: 40 }}>
-          <div className="lg:col-span-1">
-            <Card className="h-full flex flex-col">
-              <CardHeader
-                title="草稿历史"
-                description="最近 20 条自动保存记录，点击可恢复"
-                icon={<Archive className="h-4 w-4" />}
-                action={
-                  draftHistory.length > 0 ? (
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        if (!window.confirm('确定清空所有草稿历史吗？')) return;
-                        try {
-                          await api.clearDraftHistory();
-                          setDraftHistory([]);
-                          toast.success('已清空历史');
-                        } catch (err: any) {
-                          toast.error('清空失败：' + err.message);
-                        }
-                      }}
-                      className="text-xs text-red-500 hover:underline"
-                    >
-                      清空全部
-                    </button>
-                  ) : null
-                }
-              />
-              <div className="flex-1 overflow-y-auto p-4">
-                {loadingHistory ? (
-                  <div className="flex items-center justify-center h-32">
-                    <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
-                  </div>
-                ) : draftHistory.length === 0 ? (
-                  <div className="text-center py-8 text-slate-400 dark:text-slate-500">
-                    <History className="mx-auto h-10 w-10 mb-2 opacity-50" />
-                    <p className="text-sm">暂无草稿历史</p>
-                    <p className="text-xs mt-1">编辑内容时会自动记录</p>
-                  </div>
-                ) : (
-                  <ul className="space-y-3" role="list">
-                    {draftHistory.map((item) => (
-                      <li
-                        key={item.id}
-                        onClick={() => restoreDraft(item)}
-                        className="group relative p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:ring-slate-200 dark:hover:ring-slate-700 transition-all cursor-pointer"
-                      >
-                        <div className="flex items-start justify-between gap-2 pr-8">
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 text-xs mb-1">
-                              <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
-                                {item.payload?.summaryIntro || item.payload?.planIntro || '月度总结/规划草稿'}
-                              </span>
-                              <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">
-                                {new Date(item.createdAt).toLocaleString('zh-CN')}
-                              </span>
-                              <span
-                                className={cn(
-                                  'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
-                                  item.source === 'ai'
-                                    ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
-                                    : item.source === 'manual'
-                                    ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
-                                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700'
-                                )}
-                              >
-                                {item.source === 'ai' ? 'AI' : item.source === 'manual' ? '手动' : '自动'}
-                              </span>
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                              {item.payload?.summaryIntro
-                                ? item.payload.summaryIntro.slice(0, 80) + '…'
-                                : item.payload?.planIntro
-                                ? item.payload.planIntro.slice(0, 80) + '…'
-                                : '无内容预览'}
-                            </div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={(e) => deleteDraft(item.id, e)}
-                            className="absolute right-2 top-2 opacity-0 group-hover:opacity-100 text-slate-300 dark:text-slate-500 hover:text-red-500 transition-opacity p-1"
-                            aria-label="删除此历史记录"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                        <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
-                          <span>点击恢复此版本</span>
-                          <RotateCcw className="h-3 w-3" />
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </Card>
-          </div>
-        </aside>
-      )}
+      <DraftHistoryPanel
+        state={historyPanel}
+        renderMeta={(item) => {
+          const payload = item.payload as { summaryIntro?: string; planIntro?: string };
+          return {
+            title: payload?.summaryIntro || payload?.planIntro || '月度总结/规划草稿',
+            preview: payload?.summaryIntro
+              ? payload.summaryIntro.slice(0, 80) + '…'
+              : payload?.planIntro
+              ? payload.planIntro.slice(0, 80) + '…'
+              : '无内容预览',
+          };
+        }}
+      />
 
       {/* 移动端抽屉遮罩 */}
-      {showHistoryPanel && (
+      {historyPanel.open && (
         <div
           className="fixed inset-0 z-50 lg:hidden"
-          onClick={() => setShowHistoryPanel(false)}
+          onClick={() => historyPanel.close()}
           aria-hidden="true"
         >
           <div className="absolute inset-0 bg-black/30" />
