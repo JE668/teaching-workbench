@@ -219,6 +219,10 @@ export interface RateOverview {
     prepaidRate: number;
     renewRate: number;
   }>;
+  /** 教师明细表自身的人数合计（科次口径，同一学生多科会重复计），与前四组学生口径分开命名 */
+  teacherBaseCount: number;
+  teacherPrepaidCount: number;
+  teacherRenewedCount: number;
 }
 
 /** 多期对比：单期指标快照 */
@@ -275,7 +279,7 @@ export interface MultiPeriodQuery {
   months?: string[];  // 指定月份，如 ['2026-09', '2026-10', '2026-11']
 }
 
-const TABS = new Set(['incentive', 'stage', 'mentor', 'hours']);
+export const TABS = new Set(['incentive', 'stage', 'mentor', 'hours']);
 
 function assertTab(tab: string): string {
   if (!TABS.has(tab)) throw new Error('未知的统计表 tab: ' + tab);
@@ -1065,26 +1069,11 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
   };
 
   const managerStats = aggregateBy(student => student.managerName);
-  const groupRows = renewalDb.prepare(`
-    SELECT subject_group,
-           COALESCE(SUM(base_count), 0) AS base_count,
-           COALESCE(SUM(prepaid_count), 0) AS prepaid_count,
-           COALESCE(SUM(renewed_count), 0) AS renewed_count,
-           COALESCE(SUM(prepaid_count), 0) * 100.0 / NULLIF(COALESCE(SUM(base_count), 0), 0) AS prepaid_rate,
-           COALESCE(SUM(renewed_count), 0) * 100.0 / NULLIF(COALESCE(SUM(base_count), 0), 0) AS renew_rate
-    FROM teacher_stats
-    WHERE report_id = ? AND tab = ?
-    GROUP BY subject_group
-  `).all(reportId, tab) as any[];
-
-  const groupStats = new Map<string, Aggregate>();
-  for (const row of groupRows) {
-    groupStats.set(row.subject_group ?? '未知科组', {
-      baseCount: row.base_count,
-      prepaidCount: row.prepaid_count,
-      renewedCount: row.renewed_count,
-    });
-  }
+  // 科组维度必须和顶层、学管维度用同一套口径（同一个学生集合的状态计数）。
+  // 这里曾改成 SUM(teacher_stats)，于是顶层 renewedCount=0（学生状态里没人标 renewed）
+  // 而科组卡片显示 33 人，同屏两套分子，看起来就是"数据错误"。
+  // 教师明细的科次合计另有 teacherBaseCount 等字段单独暴露，不再混进学生口径。
+  const groupStats = aggregateBy(student => student.subjectGroup);
 
   const withRates = (stat: Aggregate) => ({
     baseCount: stat.baseCount,
@@ -1224,8 +1213,14 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
   let params: (string | number)[] = [reportId];
 
   if (type === 'mentor') {
-    whereClause = `gs.teacher_name = ? AND gs.manager_name = ?`;
-    params.push(rowKey, colKey);
+    // grid_students 没有 manager_name 列（学管关系只存在于续生率）。
+    // 之前这里按 gs.manager_name 过滤，SQLite 直接抛 no such column，三种下钻全 500。
+    // 现在按 student_id 到续生率里取学管，无编号的旧行回退按姓名匹配。
+    whereClause = `gs.tab = 'mentor' AND gs.teacher_name = ? AND (
+      gs.student_id IN (SELECT student_id FROM student_funnel WHERE report_id = ? AND manager_name = ?)
+      OR (gs.student_id IS NULL AND gs.student_name IN (SELECT student_name FROM student_funnel WHERE report_id = ? AND manager_name = ?))
+    )`;
+    params.push(rowKey, reportId, colKey, reportId, colKey);
   } else if (type === 'grade') {
     whereClause = `gs.teacher_name = ? AND sf.grade = ?`;
     params.push(rowKey, colKey);
@@ -1266,7 +1261,10 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
     gs.student_id, gs.student_name, gs.status,
     sf.grade, sf.enroll_days, sf.course_product,
     sf.class_last1, sf.class_last2, sf.coef, sf.type,
-    gs.manager_name, gs.subject_group
+    (SELECT sf2.manager_name FROM student_funnel sf2
+      WHERE sf2.report_id = gs.report_id AND sf2.student_id = gs.student_id
+      LIMIT 1) AS manager_name,
+    gs.subject_group
   FROM grid_students gs
   LEFT JOIN student_funnel sf ON sf.report_id = gs.report_id AND sf.student_id = gs.student_id
   WHERE gs.report_id = ? AND ${whereClause}
@@ -1286,7 +1284,7 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
     classLast2: r.class_last2,
     coef: r.coef,
     type: r.type,
-    managerName: r.manager_name,
+    managerName: r.manager_name ?? (type === 'mentor' ? colKey : null),
     subjectGroup: r.subject_group,
   }));
 
@@ -1344,6 +1342,14 @@ export function getAvailableCenters(userId: number): string[] {
 /** 整体续费概览（预交/到期/续费/流失率环形图数据）。 */
 export function getRateOverview(reportId: number, tab: string = 'mentor'): RateOverview {
   const snapshot = buildPeriodSnapshot(reportId, tab);
+  // 教师明细是「教师 × 科次」粒度：这张表的续生/续科人数合计只做科次口径展示，
+  // 不能拿去当学生人数（同一学生多科会重复计）。
+  const teacherTotals = renewalDb.prepare(`
+    SELECT COALESCE(SUM(base_count), 0) AS base,
+           COALESCE(SUM(prepaid_count), 0) AS prepaid,
+           COALESCE(SUM(renewed_count), 0) AS renewed
+    FROM teacher_stats WHERE report_id = ? AND tab = ?
+  `).get(reportId, tab) as { base: number; prepaid: number; renewed: number };
   return {
     total: snapshot.totalStudents,
     prepaidCount: snapshot.prepaidCount,
@@ -1363,20 +1369,45 @@ export function getRateOverview(reportId: number, tab: string = 'mentor'): RateO
     },
     byManager: snapshot.byManager,
     byGroup: snapshot.byGroup,
+    teacherBaseCount: teacherTotals.base,
+    teacherPrepaidCount: teacherTotals.prepaid,
+    teacherRenewedCount: teacherTotals.renewed,
   };
 }
 
 /** 学生网格颜色状态分布（全部 4 个 tab 合并）
  * 返回原始网格颜色状态（renewed/prepaid/stopped/closed/grade3/normal），
  * 用于前端图例展示，不做业务归一化。 */
-export function getStudentStatusSummary(reportId: number): { status: string; count: number }[] {
-  const rows = renewalDb.prepare(`
-    SELECT status, COUNT(*) AS cnt FROM grid_students
-    WHERE report_id = ?
-    GROUP BY status
-    ORDER BY cnt DESC
-  `).all(reportId) as { status: string; cnt: number }[];
-  return rows.map(r => ({ status: r.status, count: r.cnt }));
+const STATUS_PRIORITY = ['renewed', 'prepaid', 'stopped', 'closed', 'grade3', 'normal'];
+
+export function getStudentStatusSummary(reportId: number, tab?: string): { status: string; count: number }[] {
+  // 同一份工作簿有 4 个 tab（激励/学段/学管/课时），每个 tab 都把同一批学生列一遍；
+  // 直接 GROUP BY 会把 4 份加总成 1300 人。这里按学生身份去重：
+  // 优先用 student_id，没有编号时用姓名；同一学生多 tab 状态不一致时按优先级取最"往前"的那个。
+  const rows = (tab
+    ? renewalDb.prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ? AND tab = ?`).all(reportId, tab)
+    : renewalDb.prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ?`).all(reportId)
+  ) as { tab: string; status: string; student_id: string | null; student_name: string }[];
+
+  const statusByStudent = new Map<string, string>();
+  for (const r of rows) {
+    const key = r.student_id ? 'sid:' + r.student_id : 'nm:' + r.student_name;
+    const prev = statusByStudent.get(key);
+    if (!prev || STATUS_PRIORITY.indexOf(r.status) < STATUS_PRIORITY.indexOf(prev)) {
+      statusByStudent.set(key, r.status);
+    }
+  }
+
+  const counts = new Map<string, number>();
+  for (const status of statusByStudent.values()) {
+    counts.set(status, (counts.get(status) ?? 0) + 1);
+  }
+  // 数量相同时按状态优先级排（续费→预存→停课→结课→高三→在读），
+  // 否则图例顺序取决于 Map 插入顺序，同一份数据在不同进程里会换位置。
+  return Array.from(counts.entries())
+    .map(([status, count]) => ({ status, count }))
+    .sort((a, b) => b.count - a.count
+      || STATUS_PRIORITY.indexOf(a.status) - STATUS_PRIORITY.indexOf(b.status));
 }
 
 /** 定金券明细行（接口 DTO） */
@@ -1419,6 +1450,17 @@ function gradeRank(grade: string | null): number {
   return idx === -1 ? GRADE_ORDER.length : idx;
 }
 
+/** 定金券里「一行多学生」用的分隔符与占位写法 */
+const DEPOSIT_PLACEHOLDER = /^(空|未知|无|—|-|\/)$/;
+
+function splitLinkedTokens(raw: string | null): string[] {
+  if (!raw) return [];
+  return String(raw)
+    .split(/[,，、;；]/)
+    .map((t) => t.trim())
+    .filter((t) => t !== '' && !DEPOSIT_PLACEHOLDER.test(t) && !t.includes('(线索)'));
+}
+
 export function getDepositOverview(reportId: number): DepositOverview {
   const rows = renewalDb.prepare(`
     SELECT id, employee, amount, created_at, use_status, use_refund_at, contract_no,
@@ -1434,7 +1476,9 @@ export function getDepositOverview(reportId: number): DepositOverview {
   const cancelled = { count: 0, amount: 0 };
   const unused = { count: 0, amount: 0 };
   const used = { count: 0, amount: 0 };
-  let linkedStudents = 0;
+  // 关联学生可能是「一行拼多个」：STU261106000357,空,空,空 / 唐思彤,唐梓淳,家长(线索),未知(线索)
+  // 按整串去重会把 254 行当成 254 人，也会把「空」「家长(线索)」算成学生。
+  const linkedSet = new Set<string>();
   const gradeAgg = new Map<string, { count: number; amount: number }>();
   const payAgg = new Map<string, { count: number; amount: number }>();
   const dtos: DepositCouponDto[] = [];
@@ -1453,7 +1497,12 @@ export function getDepositOverview(reportId: number): DepositOverview {
     if (useStatus === '已使用') { used.count += 1; used.amount += amount; }
     else { unused.count += 1; unused.amount += amount; }
 
-    if (r.student_name) linkedStudents += 1;
+    const linkedIds = splitLinkedTokens(r.student_id);
+    if (linkedIds.length > 0) {
+      for (const token of linkedIds) linkedSet.add('id:' + token);
+    } else {
+      for (const token of splitLinkedTokens(r.student_name)) linkedSet.add('nm:' + token);
+    }
 
     const g = gradeAgg.get(intendedGrade) ?? { count: 0, amount: 0 };
     g.count += 1; g.amount += amount; gradeAgg.set(intendedGrade, g);
@@ -1488,7 +1537,7 @@ export function getDepositOverview(reportId: number): DepositOverview {
     totalCoupons: dtos.length,
     totalAmount,
     paid, unpaid, cancelled, unused, used,
-    linkedStudents,
+    linkedStudents: linkedSet.size,
     byIntendedGrade,
     byPayStatus,
     rows: dtos,

@@ -243,6 +243,39 @@ function normHeader(v: unknown): string {
   return v === null || v === undefined ? '' : String(v).replace(/[\s\u3000\n]/g, '');
 }
 
+/**
+ * 导出表里的占位符：不是数据，是「这一格没填」的另一种写法。
+ * 原样入库会让「未知」变成一个学管、「-」变成一次续费时间。
+ */
+const PLACEHOLDER_TEXTS = new Set(['-', '—', '－', '/', '未知', '空', '无', 'N/A', 'NA', 'n/a']);
+
+function isPlaceholder(value: unknown): boolean {
+  return typeof value === 'string' && PLACEHOLDER_TEXTS.has(value.trim());
+}
+
+/** 占位符 → null，其余 trim 后原样返回。用于学管/时间/产品这类自由文本列。 */
+function textOrNull(value: string | number | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const text = String(value).trim();
+  if (text === '' || isPlaceholder(text)) return null;
+  return text;
+}
+
+/**
+ * 「一行多学生」的单元格：按逗号拆开、丢占位符、去重后拼回。
+ * 定金券的「关联学生/关联学生ID/学生年级」是逗号拼接的多值（唐思彤,唐梓淳,家长(线索),未知(线索)），
+ * 原样入库会让前端把整串显示成一个学生名、把「空」当成一个人。
+ */
+function cleanListText(value: string | null, dropLeadHint = false): string | null {
+  if (!value) return null;
+  const tokens = String(value)
+    .split(/[,，、;；]/)
+    .map((t) => t.trim())
+    .filter((t) => t !== '' && !isPlaceholder(t) && !(dropLeadHint && t.includes('线索')));
+  const unique = Array.from(new Set(tokens));
+  return unique.length > 0 ? unique.join(',') : null;
+}
+
 /** 公式无缓存结果的标记（对外导出，供质检与排查使用） */
 export const FORMULA_NO_CACHE = '\u0000formula_no_cache';
 
@@ -294,9 +327,8 @@ export function readCell(ws: ExcelJS.Worksheet, row: number, col: number): strin
 }
 
 function toIdentifier(value: string | number | null): string | null {
-  if (value === null || value === undefined) return null;
-  const text = String(value).trim();
-  return text === '' ? null : text;
+  // '-' / '未知' / '空' 是导出表的空值写法：当成 ID 会让「未知」成为一个真实学生
+  return textOrNull(value);
 }
 
 function formatDate(d: Date): string {
@@ -368,6 +400,63 @@ function findCol(headerMap: Map<string, number>, keywords: string[]): number | n
   return candidates[0]?.[1] ?? null;
 }
 
+/** 续科率 sheet 的五个关键列 */
+export interface XukeColumns {
+  teacher: number;
+  student: number;
+  studentId: number;
+  renewed: number;
+  prepaid: number;
+}
+
+/**
+ * 续科率 sheet 可能并排摆着两整套 27 列块（左块从 A 起、右块从 AG 起），两块表头同名。
+ * 教师统计表的 COUNTIFS 公式读的是右块（AL / BB），而哪个块是本期快照没有固定答案，
+ * 所以按数据选：取「本月是否续科」列有效取值（是/否）最多的块，平局取最靠右的那块 ——
+ * 否则某次导出只回填了一侧时，会静默读到另一侧的全「否」，紫色直接归零。
+ * 嗅不到表头（旧工作簿/测试夹具从第 2 行就写数据）返回 null，调用方回退 XUKE_COLS。
+ */
+export function resolveXukeColumns(ws: ExcelJS.Worksheet): XukeColumns | null {
+  const headerRow = sniffHeaderRow(ws, ['学生', '科目']);
+  if (headerRow === 0) return null;
+  const renewedCols: number[] = [];
+  for (let col = 1; col <= ws.columnCount; col++) {
+    if (readHeader(ws, headerRow, col) === '本月是否续科') renewedCols.push(col);
+  }
+  if (renewedCols.length === 0) return null;
+
+  const nearest = (target: number, names: string[]): number | null => {
+    let best: number | null = null;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let col = 1; col <= ws.columnCount; col++) {
+      if (!names.includes(readHeader(ws, headerRow, col))) continue;
+      const dist = Math.abs(col - target);
+      if (dist < bestDist) { best = col; bestDist = dist; }
+    }
+    return best;
+  };
+
+  let chosen: XukeColumns | null = null;
+  let chosenScore = -1;
+  for (const renewed of renewedCols) {
+    let score = 0;
+    for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+      const v = readCell(ws, r, renewed);
+      if (v === '是' || v === '否') score += 1;
+    }
+    if (score < chosenScore) continue;
+    const student = nearest(renewed, ['学生']);
+    const studentId = nearest(renewed, ['学生ID', '学生编号']);
+    const teacher = nearest(renewed, ['老师', '教师', '授课教师']);
+    const prepaid = nearest(renewed, ['预存']);
+    if (student && studentId && teacher && prepaid) {
+      chosen = { teacher, student, studentId, renewed, prepaid };
+      chosenScore = score;
+    }
+  }
+  return chosen;
+}
+
 /** 老师姓名 → 年级（用于高三标记） */
 type GradeMap = Map<string, string>;
 /** (老师&学生) → 学生状态（在读/结课/停课） */
@@ -421,7 +510,11 @@ export function joinSubjectColors(
 ): SubjectColorJoin[] {
   const renewedByStudentId = new Map<string, number | null>();
   for (const s of students) {
-    if (s.studentId) renewedByStudentId.set(s.studentId, s.renewed);
+    if (!s.studentId) continue;
+    // 同一学生出现多行时不能后行覆盖前行：只要有一行是「是」，这个人就是已续费
+    const prev = renewedByStudentId.get(s.studentId);
+    if (prev === 1) continue;
+    renewedByStudentId.set(s.studentId, s.renewed === 1 ? 1 : (prev ?? s.renewed));
   }
   return subjects.map((row) => {
     const matched = renewedByStudentId.has(row.studentId);
@@ -513,12 +606,14 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
   const prepaidPairMap: PrepaidPairMap = new Map();
   const wsXK = findSheet(workbook, SHEET_ALIASES.xuke.aliases);
   if (wsXK) {
+    // 左右两个 27 列块并存时按数据挑块；挑不到才回退固定列号
+    const xkCols = resolveXukeColumns(wsXK) ?? XUKE_COLS;
     for (let r = 2; r <= wsXK.rowCount; r++) {
-      const teacher = readCell(wsXK, r, XUKE_COLS.teacher);
-      const student = readCell(wsXK, r, XUKE_COLS.student);
-      const studentId = toIdentifier(readCell(wsXK, r, XUKE_COLS.studentId));
-      const renewed = readCell(wsXK, r, XUKE_COLS.renewed);
-      const prepaid = readCell(wsXK, r, XUKE_COLS.prepaid);
+      const teacher = readCell(wsXK, r, xkCols.teacher);
+      const student = readCell(wsXK, r, xkCols.student);
+      const studentId = toIdentifier(readCell(wsXK, r, xkCols.studentId));
+      const renewed = readCell(wsXK, r, xkCols.renewed);
+      const prepaid = readCell(wsXK, r, xkCols.prepaid);
       if (typeof student !== 'string' || student === '') continue;
       collectStudentId(student, studentId);
       if (renewed === '是') renewedMap.set(student, true);
@@ -551,6 +646,7 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
       collectStudentId(student, studentId);
     }
   }
+
 
   return { statusMap, renewedMap, prepaidPairMap, prepaidNameMap, gradeMap, studentIdMap };
 }
@@ -740,41 +836,50 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
     return null;
   };
 
-  // 「本月是否续费」列位置：优先按第 1 行表头精确定位。部分工作簿在
-  // 「上2个月是否有课消」与「本月是否续费」之间插入了「续生来源」等辅助列，
-  // 固定列号会读到相邻列（全部非是/否）导致 renewed 恒为 0。找不到该表头时
-  // 回退 FUNNEL_COLS.renewed，兼容无此表头的旧工作簿与测试夹具。
-  let renewedCol = FUNNEL_COLS.renewed;
-  for (let c = 1; c <= ws.columnCount; c++) {
-    const h = normHeader(readCell(ws, 1, c));
-    if (h && h.includes('本月是否续费')) {
-      renewedCol = c;
-      break;
-    }
+  // 全部列都按表头定位。系统导出的「续生率-学生明细(实时)」在
+  // 「上2个月是否有课消」与「本月是否续费」之间插了「续生来源」，只给 renewed 兜底
+  // 会让 student_id/类型/课消这几列整体错位一列，读到的全是邻近列的值。
+  // 表头嗅不出来（旧工作簿/测试夹具从第 2 行就写数据）时才回退 FUNNEL_COLS 固定列号。
+  // 用「学生编号 / 学生ID」这种不可能是学生姓名的表头判定表头行：
+  // 用 ['学生'] 嗅探会把第一行数据「学生A」当成表头，整行被跳过。
+  let headerRow = 0;
+  for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
+    const texts = headerTexts(ws, r);
+    if (texts.some((t) => t === '学生编号' || t === '学生ID')) { headerRow = r; break; }
   }
+  const headerMap = headerRow > 0 ? buildHeaderMap(ws, headerRow, false) : new Map<string, number>();
+  const pick = (name: string, keywords: string[], fallback: number): number =>
+    colByPreferred(headerMap, name, keywords) ?? fallback;
+  const cManager = pick('学管师', ['学管师'], FUNNEL_COLS.manager_name);
+  const cStudentId = pick('学生编号', ['学生ID', '学号'], FUNNEL_COLS.student_id);
+  const cStudent = pick('学生', ['学生姓名'], FUNNEL_COLS.student_name);
+  const cGrade = pick('年级', ['年级'], FUNNEL_COLS.grade);
+  const cFirst = pick('首次报读个性化日期', ['首次报读'], FUNNEL_COLS.first_enroll_date);
+  const cDays = pick('报读时长', ['报读时长'], FUNNEL_COLS.enroll_days);
+  const cCoef = pick('系数', ['系数'], FUNNEL_COLS.coef);
+  const cType = pick('类型', ['类型'], FUNNEL_COLS.type);
+  const cProduct = pick('课消产品', ['课消产品'], FUNNEL_COLS.course_product);
+  const cLast1 = pick('上1个月是否有课消', ['上1个月'], FUNNEL_COLS.class_last1);
+  const cLast2 = pick('上2个月是否有课消', ['上2个月'], FUNNEL_COLS.class_last2);
+  const cRenewed = pick('本月是否续费', ['本月是否续费'], FUNNEL_COLS.renewed);
 
-  for (let r = 2; r <= ws.rowCount; r++) {
-    const studentName = readCell(ws, r, FUNNEL_COLS.student_name);
-    if (typeof studentName !== 'string' || studentName === '') continue;
-
-    const mgr = readCell(ws, r, FUNNEL_COLS.manager_name);
-    const sid = readCell(ws, r, FUNNEL_COLS.student_id);
-    const grade = readCell(ws, r, FUNNEL_COLS.grade);
-    const firstDate = readCell(ws, r, FUNNEL_COLS.first_enroll_date);
+  for (let r = (headerRow > 0 ? headerRow : 1) + 1; r <= ws.rowCount; r++) {
+    const studentName = textOrNull(readCell(ws, r, cStudent));
+    if (!studentName || studentName === '学生') continue;
 
     rows.push({
-      managerName: typeof mgr === 'string' ? mgr : null,
-      studentId: toIdentifier(sid),
+      managerName: textOrNull(readCell(ws, r, cManager)),
+      studentId: toIdentifier(readCell(ws, r, cStudentId)),
       studentName,
-      grade: typeof grade === 'string' ? grade : null,
-      firstEnrollDate: typeof firstDate === 'string' ? firstDate : null,
-      enrollDays: toNum(readCell(ws, r, FUNNEL_COLS.enroll_days)),
-      coef: toNum(readCell(ws, r, FUNNEL_COLS.coef)),
-      type: (() => { const t = readCell(ws, r, FUNNEL_COLS.type); return typeof t === 'string' ? t : null; })(),
-      courseProduct: (() => { const t = readCell(ws, r, FUNNEL_COLS.course_product); return typeof t === 'string' ? t : null; })(),
-      classLast1: yesNo(readCell(ws, r, FUNNEL_COLS.class_last1)),
-      classLast2: yesNo(readCell(ws, r, FUNNEL_COLS.class_last2)),
-      renewed: yesNo(readCell(ws, r, renewedCol)),
+      grade: textOrNull(readCell(ws, r, cGrade)),
+      firstEnrollDate: textOrNull(readCell(ws, r, cFirst)),
+      enrollDays: toNum(readCell(ws, r, cDays)),
+      coef: toNum(readCell(ws, r, cCoef)),
+      type: textOrNull(readCell(ws, r, cType)),
+      courseProduct: textOrNull(readCell(ws, r, cProduct)),
+      classLast1: yesNo(readCell(ws, r, cLast1)),
+      classLast2: yesNo(readCell(ws, r, cLast2)),
+      renewed: yesNo(readCell(ws, r, cRenewed)),
       sourceRow: r,
     });
   }
@@ -837,7 +942,19 @@ export interface DepositCouponRow {
 export function parseDepositCoupon(workbook: ExcelJS.Workbook): DepositCouponRow[] {
   const ws = findSheet(workbook, SHEET_ALIASES.depositCoupon.aliases);
   if (!ws) return [];
-  const headerMap = buildHeaderMap(ws, 1, false);
+  // 该 sheet 可能有两段表头：第一段后面跟着几条只有金额/状态的空壳行，
+  // 真正的明细从第二段表头之后开始。列映射统一用第一段（列序一致），
+  // 但「最后一段表头之前、且没有建券员工也没有建券时间」的行判为空壳跳过。
+  const headerRows: number[] = [];
+  for (let r = 1; r <= ws.rowCount; r++) {
+    const texts = headerTexts(ws, r);
+    if (texts.includes('金额') && texts.some((t) => t.includes('建券员工') || t.includes('关联学生'))) {
+      headerRows.push(r);
+    }
+  }
+  const headerRow = headerRows[0] ?? 1;
+  const lastHeaderRow = headerRows.length > 0 ? headerRows[headerRows.length - 1] : 0;
+  const headerMap = buildHeaderMap(ws, headerRow, false);
   const col = {
     employee: findCol(headerMap, ['建券员工']),
     amount: findCol(headerMap, ['金额']),
@@ -853,26 +970,30 @@ export function parseDepositCoupon(workbook: ExcelJS.Workbook): DepositCouponRow
     remark: findCol(headerMap, ['备注']),
   };
   if (col.amount === null) return [];
-  const text = (row: number, c: number | null): string | null => {
-    if (c === null) return null;
-    const v = readCell(ws, row, c);
-    return typeof v === 'string' && v !== '' ? v : null;
-  };
+  // 占位符（'-'/'未知'/'空'）是「没填」，不是「填了这么个值」
+  const text = (row: number, c: number | null): string | null => (
+    c === null ? null : textOrNull(readCell(ws, row, c))
+  );
   const rows: DepositCouponRow[] = [];
-  for (let r = 2; r <= ws.rowCount; r++) {
+  for (let r = headerRow + 1; r <= ws.rowCount; r++) {
+    if (headerRows.includes(r)) continue;
     const amount = toNum(readCell(ws, r, col.amount));
     if (amount === null || amount <= 0) continue;
+    const employee = text(r, col.employee);
+    const createdAt = text(r, col.createdAt);
+    // 表头块之间的空壳行：有金额，但没有建券人也没有建券时间 —— 不是一张券
+    if (lastHeaderRow > 0 && r < lastHeaderRow && !employee && !createdAt) continue;
     rows.push({
-      employee: text(r, col.employee),
+      employee,
       amount,
-      createdAt: text(r, col.createdAt),
+      createdAt,
       useStatus: text(r, col.useStatus),
       useRefundAt: text(r, col.useRefundAt),
       contractNo: text(r, col.contractNo),
       payStatus: text(r, col.payStatus),
-      studentId: text(r, col.studentId),
-      studentName: text(r, col.studentName),
-      grade: text(r, col.grade),
+      studentId: cleanListText(text(r, col.studentId)),
+      studentName: cleanListText(text(r, col.studentName), true),
+      grade: cleanListText(text(r, col.grade)),
       intendedGrade: text(r, col.intendedGrade),
       remark: text(r, col.remark),
       sourceRow: r,
@@ -1306,13 +1427,22 @@ export function parseXukeDetail(workbook: ExcelJS.Workbook): SubjectRenewalRow[]
     const col = colByPreferred(headerMap, name, keywords);
     if (col !== null) cols.set(field, col);
   }
+  // 同名表头并排两个块时，INDEX_COLS 的精确匹配会固定取最左那块；
+  // 用按数据挑出来的块覆盖这五列，避免读到未回填的旧快照。
+  const block = resolveXukeColumns(ws);
+  if (block) {
+    cols.set('teacher', block.teacher);
+    cols.set('studentName', block.student);
+    cols.set('studentId', block.studentId);
+    cols.set('subjectRenewed', block.renewed);
+  }
   if (!cols.has('studentId') || !cols.has('studentName')) return [];
 
   const text = (row: number, field: string): string | null => {
     const col = cols.get(field);
     if (col === undefined) return null;
-    const v = readCell(ws, row, col);
-    return typeof v === 'string' && v !== '' ? v : null;
+    // 占位符（'-'/'未知'/'空'）是「没填」，不是「填了这么个值」
+    return textOrNull(readCell(ws, row, col));
   };
   const num = (row: number, field: string): number | null => {
     const col = cols.get(field);
@@ -1389,7 +1519,13 @@ const FUNNEL_EXPORT_COLS: Array<[string, string[]]> = [
 export function parseStudentRenewalDetail(workbook: ExcelJS.Workbook): StudentRenewalRow[] {
   const ws = findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints);
   if (!ws) return [];
-  const headerRow = sniffHeaderRow(ws, ['学生'], 5) || 1;
+  // 用「学生编号 / 学生ID」判定表头行：用 ['学生'] 会把首行数据「学生A」当表头
+  let headerRow = 0;
+  for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
+    const texts = headerTexts(ws, r);
+    if (texts.some((t) => t === '学生编号' || t === '学生ID')) { headerRow = r; break; }
+  }
+  if (headerRow === 0) return [];
   const headerMap = buildHeaderMap(ws, headerRow, false);
   const cols = new Map<string, number>();
   for (const [field, keywords] of FUNNEL_EXPORT_COLS) {
@@ -1399,16 +1535,13 @@ export function parseStudentRenewalDetail(workbook: ExcelJS.Workbook): StudentRe
   if (!cols.has('studentId') || !cols.has('studentName')) return [];
 
   const text = (row: number, field: string, col: number): string | null => {
-    const v = readCell(ws, row, col);
-    void text;
-    return typeof v === 'string' && v !== '' ? v : null;
+    void field;
+    return textOrNull(readCell(ws, row, col));
   };
   // 可选列一律按「有没有定位到列」判空，绝不把缺列写成列号 0 —— getCell(0) 会抛越界而不是返回 null。
   const optText = (row: number, field: string): string | null => {
     const c = cols.get(field);
-    if (c === undefined) return null;
-    const v = readCell(ws, row, c);
-    return typeof v === 'string' && v !== '' ? v : null;
+    return c === undefined ? null : textOrNull(readCell(ws, row, c));
   };
   const optNum = (row: number, field: string): number | null => {
     const c = cols.get(field);
@@ -1776,7 +1909,67 @@ export function inspectRenewalWorkbookQuality(
  * 纯函数、无模块级状态（多次上传/测试不会串数据）。
  * 标题区在前 3 行，扫一遍找「XX学习中心」和「YYYY年MM月」。
  */
+function parseMonthText(text: string): string | null {
+  const m = text.match(/(\d{4})\s*[-年/.]?\s*(\d{1,2})\s*月?/);
+  if (!m) return null;
+  const month = Number(m[2]);
+  if (!Number.isFinite(month) || month < 1 || month > 12) return null;
+  return m[1] + '-' + String(month).padStart(2, '0');
+}
+
+/**
+ * 从数据行读「统计月份 / 月份」列。
+ * 这一列是导出时逐行写入的真值（如 2026-12月）；标题区的「26-27年秋寒续生统计(26/11/27)」
+ * 是导出时间戳，把 11 月读成统计月份会整体错一个月。所以数据列优先，标题只兜底。
+ */
+function readDataMeta(
+  ws: ExcelJS.Worksheet,
+  monthHeader: string,
+  centerHeader: string,
+): { statMonth: string | null; centerName: string | null } | null {
+  for (let headerRow = 1; headerRow <= Math.min(3, ws.rowCount); headerRow++) {
+    const headerMap = buildHeaderMap(ws, headerRow, false);
+    if (!headerMap.has(monthHeader)) continue;
+    const monthCol = headerMap.get(monthHeader)!;
+    const centerCol = headerMap.get(centerHeader);
+    let statMonth: string | null = null;
+    let centerName: string | null = null;
+    for (let r = headerRow + 1; r <= Math.min(ws.rowCount, headerRow + 20); r++) {
+      if (!statMonth) {
+        const v = readCell(ws, r, monthCol);
+        if (typeof v === 'string' || typeof v === 'number') statMonth = parseMonthText(String(v));
+      }
+      if (!centerName && centerCol !== undefined) {
+        const v = textOrNull(readCell(ws, r, centerCol));
+        if (v && v.includes('学习中心')) centerName = v;
+      }
+      if (statMonth && centerName) break;
+    }
+    if (statMonth || centerName) return { statMonth, centerName };
+  }
+  return null;
+}
+
 export function extractReportMeta(workbook: ExcelJS.Workbook): { statMonth: string | null; centerName: string | null } {
+  const fromXuke = (() => {
+    const ws = findSheet(workbook, SHEET_ALIASES.xuke.aliases, SHEET_ALIASES.xuke.fingerprints);
+    return ws ? readDataMeta(ws, '统计月份', '学习中心') : null;
+  })();
+  const fromFunnel = (() => {
+    const ws = findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints);
+    return ws ? readDataMeta(ws, '月份', '学习中心') : null;
+  })();
+  const dataStatMonth = fromXuke?.statMonth ?? fromFunnel?.statMonth ?? null;
+  const dataCenterName = fromXuke?.centerName ?? fromFunnel?.centerName ?? null;
+  if (dataStatMonth && dataCenterName) return { statMonth: dataStatMonth, centerName: dataCenterName };
+  const fallback = extractTitleMeta(workbook);
+  return {
+    statMonth: dataStatMonth ?? fallback.statMonth,
+    centerName: dataCenterName ?? fallback.centerName,
+  };
+}
+
+function extractTitleMeta(workbook: ExcelJS.Workbook): { statMonth: string | null; centerName: string | null } {
   const wsTitle = workbook.getWorksheet('教师统计表(激励)') || workbook.getWorksheet('教师统计表 (学段)');
   if (wsTitle) {
     for (let r = 1; r <= Math.min(3, wsTitle.rowCount); r++) {

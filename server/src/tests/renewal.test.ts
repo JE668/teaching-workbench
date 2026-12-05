@@ -280,7 +280,8 @@ describe('续费看板', () => {
     assert.deepEqual(o.cancelled, { count: 1, amount: 50 });
     assert.deepEqual(o.used, { count: 1, amount: 500 });
     assert.deepEqual(o.unused, { count: 4, amount: 2150 });
-    assert.equal(o.linkedStudents, 4, '未关联学生的券不计入 linkedStudents');
+    // 同一学生可持多张券（学生F 有 2 张）：按学生去重，未关联学生的券不计
+    assert.equal(o.linkedStudents, 3, '关联学生按人去重，未关联学生的券不计入');
     const chushi = o.byIntendedGrade.find((g: any) => g.grade === '初二');
     assert.equal(chushi.count, 2);
     assert.equal(chushi.amount, 1100);

@@ -378,6 +378,10 @@ export interface RateOverview {
     prepaidRate: number;
     renewRate: number;
   };
+  /** 教师明细表自身合计（教师×科次口径，同一学生多科会重复计），与上面的学生口径分开命名 */
+  teacherBaseCount: number;
+  teacherPrepaidCount: number;
+  teacherRenewedCount: number;
   byManager: Array<{
     managerName: string;
     baseCount: number;

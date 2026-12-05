@@ -35,6 +35,7 @@ import {
   getAvailableStatMonths,
   getAvailableCenters,
   getCellDetail,
+  TABS,
 } from './analytics.js';
 import type { ExportOptions } from './exportService.js';
 import { generateExportBuffer } from './excelExport.js';
@@ -416,7 +417,13 @@ router.get('/analytics/student-status', (req: AuthenticatedRequest, res) => {
     res.status(404).json({ error: '还没有上传任何续费统计表' });
     return;
   }
-  res.json({ reportId, rows: getStudentStatusSummary(reportId) });
+  // tab 可选：不传则跨 tab 按学生去重（在读学生口径），传了则只看该 tab
+  const tab = req.query.tab ? String(req.query.tab) : undefined;
+  if (tab && !TABS.has(tab)) {
+    res.status(400).json({ error: '未知的统计表类型' });
+    return;
+  }
+  res.json({ reportId, tab: tab ?? null, rows: getStudentStatusSummary(reportId, tab) });
 });
 
 /** 多期对比：趋势数据（支持按校区、月份筛选） */

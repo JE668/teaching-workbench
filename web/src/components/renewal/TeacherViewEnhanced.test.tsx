@@ -256,6 +256,9 @@ describe('TeacherViewEnhanced', () => {
       renewedRate: 40,
       lostRate: 10,
       overall: { baseCount: 20, prepaidCount: 10, renewedCount: 8, prepaidRate: 50, renewRate: 40 },
+      teacherBaseCount: 20,
+      teacherPrepaidCount: 10,
+      teacherRenewedCount: 8,
       byManager: [
         { managerName: '学管高续科率', baseCount: 20, prepaidCount: 9, renewedCount: 2, prepaidRate: 50, renewRate: 90 },
         { managerName: '学管高预存率', baseCount: 20, prepaidCount: 1, renewedCount: 1, prepaidRate: 90, renewRate: 10 },

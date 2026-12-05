@@ -175,16 +175,17 @@ export default function ExecutiveSummary({
       {/* 核心 KPI 卡片 */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard
-          label="学生基数"
+          label="学生人次（科次）"
           value={totals?.hasBase ? count(totals.base) : '—'}
-          hint={totals?.hasBase ? `当前 ${currentTab === 'incentive' ? '激励' : currentTab === 'stage' ? '学段' : currentTab === 'mentor' ? '学管' : '课时'} 表合计` : '源表未提供此列'}
+          hint={totals?.hasBase ? `当前 ${currentTab === 'incentive' ? '激励' : currentTab === 'stage' ? '学段' : currentTab === 'mentor' ? '学管' : '课时'} 表合计 · 教师×科次口径` : '源表未提供此列'}
           icon={<Users className="h-4 w-4" />}
           tone="brand"
         />
         <KpiCard
-          label="已续科"
+          // 教师明细里这一列在激励表是续科人数、学段/学管/课时表是续生数，都不等于去重后的学生数
+          label={currentTab === 'incentive' ? '已续科人次' : '已续生人次'}
           value={totals?.hasRenewed ? count(totals.renewed) : '—'}
-          hint={totals?.hasRenewed ? `续科率 ${pct(renewRate)}` : '源表未提供此列'}
+          hint={totals?.hasRenewed ? `续科率 ${pct(renewRate)} · 教师×科次口径` : '源表未提供此列'}
           icon={<TrendingUp className="h-4 w-4" />}
           progress={totals?.hasRenewed ? clampRatio(totals.renewed, totals.base) : undefined}
           tone="emerald"
