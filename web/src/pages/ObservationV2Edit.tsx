@@ -12,9 +12,7 @@ import {
   LESSON_TYPES,
   OVERALL_GRADES,
   OBSERVATION_STATUS,
-  GRADES,
   SUBJECTS,
-  overallGradeLabel,
   ObservationV2Item,
 } from '../types/index';
 import {
@@ -488,11 +486,12 @@ export default function ObservationV2Edit() {
                 value={form.observedAt}
                 onChange={(e) => set('observedAt', e.target.value)}
               />
-              <Input
+              <Select
                 label="学科"
                 value={form.subject}
                 onChange={(e) => set('subject', e.target.value)}
-                placeholder="如：数学"
+                placeholder="选填"
+                options={SUBJECTS.map((s) => ({ value: s, label: s }))}
               />
               <Select
                 label="课程课型"
