@@ -253,6 +253,16 @@ function isPlaceholder(value: unknown): boolean {
   return typeof value === 'string' && PLACEHOLDER_TEXTS.has(value.trim());
 }
 
+/**
+ * 公式整列下拉留下的空壳行：单元格是数字 0（或被当字符串读出的 "0"），不是 ID / 姓名。
+ * 导出模板在最后一条数据之后继续向下填充公式，结果会变成一串 0，
+ * 原样入库就变成「226 个学生 0」，在染色表里渲染成一屏空方块。
+ */
+function isZeroToken(value: string | null): boolean {
+  if (value === null) return false;
+  return /^0+(?:[.．]0+)?$/.test(value.trim());
+}
+
 /** 占位符 → null，其余 trim 后原样返回。用于学管/时间/产品这类自由文本列。 */
 function textOrNull(value: string | number | null | undefined): string | null {
   if (value === null || value === undefined) return null;
@@ -407,6 +417,11 @@ export interface XukeColumns {
   studentId: number;
   renewed: number;
   prepaid: number;
+  /**
+   * 同一块内的其余字段列（科目/年级/学管/剩余小时/续费产品…），键是 INDEX_COLS 的 field。
+   * 必须和 renewed 同块：左块取科目、右块取续科标记，会把 A 块的学生配到 B 块的续科结果上。
+   */
+  block: Map<string, number>;
 }
 
 /**
@@ -425,13 +440,37 @@ export function resolveXukeColumns(ws: ExcelJS.Worksheet): XukeColumns | null {
   }
   if (renewedCols.length === 0) return null;
 
-  const nearest = (target: number, names: string[]): number | null => {
+  /** 表头是否属于这个字段（精确名 或 关键词全含） */
+  const matchesField = (col: number, name: string, keywords: string[]): boolean => {
+    const text = readHeader(ws, headerRow, col);
+    if (text === '') return false;
+    if (text === normHeader(name)) return true;
+    const words = keywords.map(normHeader).filter(Boolean);
+    return words.length > 0 && words.every((word) => text.includes(word));
+  };
+
+  // 一个块是 27 列宽；超出这个距离说明是另一块的同名列
+  const BLOCK_SPAN = 32;
+  const nearestField = (target: number, name: string, keywords: string[]): number | null => {
+    // 精确同名优先：关键词「剩余小时」同时命中「月初科目剩余小时」(48) 与「剩余小时分段」(49)，
+    // 只按距离取最近会把时长读成档位（49 离续科列更近）。
+    const exactName = normHeader(name);
+    const exact: number[] = [];
+    const loose: number[] = [];
+    for (let col = 1; col <= ws.columnCount; col++) {
+      const text = readHeader(ws, headerRow, col);
+      if (text === '') continue;
+      if (text === exactName) exact.push(col);
+      else if (matchesField(col, name, keywords)) loose.push(col);
+    }
+    const pool = exact.length > 0 ? exact : loose;
     let best: number | null = null;
     let bestDist = Number.POSITIVE_INFINITY;
-    for (let col = 1; col <= ws.columnCount; col++) {
-      if (!names.includes(readHeader(ws, headerRow, col))) continue;
+    for (const col of pool) {
       const dist = Math.abs(col - target);
-      if (dist < bestDist) { best = col; bestDist = dist; }
+      if (dist > BLOCK_SPAN || dist >= bestDist) continue;
+      best = col;
+      bestDist = dist;
     }
     return best;
   };
@@ -445,12 +484,19 @@ export function resolveXukeColumns(ws: ExcelJS.Worksheet): XukeColumns | null {
       if (v === '是' || v === '否') score += 1;
     }
     if (score < chosenScore) continue;
-    const student = nearest(renewed, ['学生']);
-    const studentId = nearest(renewed, ['学生ID', '学生编号']);
-    const teacher = nearest(renewed, ['老师', '教师', '授课教师']);
-    const prepaid = nearest(renewed, ['预存']);
+    const block = new Map<string, number>();
+    for (const [field, name, keywords] of INDEX_COLS) {
+      const col = nearestField(renewed, name, keywords);
+      if (col !== null) block.set(field, col);
+    }
+    const student = block.get('studentName');
+    const studentId = block.get('studentId');
+    const teacher = block.get('teacher');
+    // 「预存」不是 INDEX_COLS 的字段（续科率明细不落这一列），单独就近取，仍属于同一块
+    const prepaid = nearestField(renewed, '预存', ['预存']);
     if (student && studentId && teacher && prepaid) {
-      chosen = { teacher, student, studentId, renewed, prepaid };
+      block.set('prepaid', prepaid);
+      chosen = { teacher, student, studentId, renewed, prepaid, block };
       chosenScore = score;
     }
   }
@@ -1431,10 +1477,14 @@ export function parseXukeDetail(workbook: ExcelJS.Workbook): SubjectRenewalRow[]
   // 用按数据挑出来的块覆盖这五列，避免读到未回填的旧快照。
   const block = resolveXukeColumns(ws);
   if (block) {
+    // 整块覆盖，不是只覆盖五列：科目/年级/学管等若还取左块列号，
+    // 就会出现「右块的学生ID + 左块的科目」，一行数据横跨两张快照。
+    for (const [field, col] of block.block) cols.set(field, col);
     cols.set('teacher', block.teacher);
     cols.set('studentName', block.student);
     cols.set('studentId', block.studentId);
     cols.set('subjectRenewed', block.renewed);
+    cols.set('prepaid', block.prepaid);
   }
   if (!cols.has('studentId') || !cols.has('studentName')) return [];
 
@@ -1456,6 +1506,8 @@ export function parseXukeDetail(workbook: ExcelJS.Workbook): SubjectRenewalRow[]
     // 学生ID 是这张表在三表里唯一的身份锚点，缺了就丢掉：不能靠姓名补，同名会串行
     const studentId = toIdentifier(text(r, 'studentId'));
     if (!studentId) continue;
+    // 公式填充残迹：ID 是 0 且姓名也是 0（或根本没有科目），不是一条学生记录
+    if (isZeroToken(studentId) && (isZeroToken(studentName) || !text(r, 'subject'))) continue;
     rows.push({
       studentId,
       studentName,
@@ -1557,8 +1609,11 @@ export function parseStudentRenewalDetail(workbook: ExcelJS.Workbook): StudentRe
   for (let r = headerRow + 1; r <= ws.rowCount; r++) {
     const studentName = text(r, 'studentName', nameCol);
     if (!studentName || studentName === '学生') continue;
+    const studentId = toIdentifier(readCell(ws, r, idCol)) ?? '';
+    // 公式整列下拉的残迹行（ID 与姓名都是 0）不是学生
+    if (isZeroToken(studentId) && isZeroToken(studentName)) continue;
     rows.push({
-      studentId: toIdentifier(readCell(ws, r, idCol)) ?? '',
+      studentId,
       studentName,
       manager: optText(r, 'manager'),
       grade: optText(r, 'grade'),

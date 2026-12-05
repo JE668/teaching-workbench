@@ -243,6 +243,19 @@ describe('TeacherViewEnhanced', () => {
     expect(screen.getByText(/教师表格与主榜单排序：预存率降序 → 预存人数降序/)).toBeInTheDocument();
   });
 
+  it('比率榜只收基数 ≥ 5 人次的教师，避免 1 人 100% 霸榜', () => {
+    render(<Fixture rows={[
+      teacherRow({ teacherName: '一个学生全预存', baseCount: 1, prepaidCount: 1, prepaidRate: 100, students: [], studentCount: 0 }),
+      teacherRow({ teacherName: '基数够', baseCount: 8, prepaidCount: 4, prepaidRate: 50, students: [], studentCount: 0 }),
+    ]} />);
+
+    const heading = screen.getByRole('heading', { name: '预存率优先 TOP 10' });
+    const items = within(heading.parentElement!).getAllByRole('listitem');
+    expect(items).toHaveLength(1);
+    expect(items[0]).toHaveTextContent('基数够');
+    expect(screen.getByText(/比率榜只收基数 ≥ 5 人次的教师/)).toBeInTheDocument();
+  });
+
   it('学管与科组随预存/续费切换按当前模式排序，并同时展示人数和率', async () => {
     const user = userEvent.setup();
     const rateOverview: RateOverview = {

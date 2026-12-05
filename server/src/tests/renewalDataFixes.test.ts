@@ -143,3 +143,27 @@ test('续生率列按表头定位：多了「续生来源」也不串列，占�
   assert.equal(detail[1].renewTime, null);
   assert.equal(detail[1].manager, null);
 });
+
+test('续科率末尾的公式 0 残迹行不算学生，且科目与续科标记同块', () => {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('续科率');
+  // 真实汇总工作簿：左块 A..AA、右块 AG..BI，两块表头同名、内容是两批学生
+  setCells(ws, 1, {
+    6: '老师', 8: '学生', 9: '学生ID', 15: '科目', 22: '本月是否续科', 27: '预存',
+    33: '统计月份', 38: '老师', 40: '学生', 41: '学生ID', 47: '科目', 54: '本月是否续科', 59: '预存',
+  });
+  // 一条真数据：左块写英语、右块写数学；选定右块后科目必须跟着续科标记一起取右块
+  setCells(ws, 2, {
+    6: '丁玉敏', 8: '甲', 9: 'S1', 15: '英语', 22: '否',
+    33: '2026-12月', 38: '丁玉敏', 40: '甲', 41: 'S1', 47: '数学', 54: '是',
+  });
+  // 第 3、4 行是公式整列下拉的残迹：整行都是 0（真实批次里曾入库 226 行「学生 0」）
+  setCells(ws, 3, { 33: 0, 38: 0, 40: 0, 41: 0, 47: 0, 54: 0 });
+  setCells(ws, 4, { 33: 0, 38: 0, 40: 0, 41: 0, 47: 0, 54: 0 });
+
+  const rows = parseXukeDetail(wb);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].studentId, 'S1');
+  assert.equal(rows[0].subject, '数学');
+  assert.equal(rows[0].subjectRenewed, 1);
+});
