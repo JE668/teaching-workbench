@@ -4,13 +4,18 @@
 
 services:
   teaching-data-service:
-    image: ghcr.io/je668/teaching-data-tool:latest
+    # 必须用 workbench 集成版镜像（5931 + JWT 鉴权 + /api/teaching-data 前缀）。
+    # 上游仓库那个 ghcr.io/je668/teaching-data-tool:latest 是 5930 + TOOL_PASSCODE 的
+    # 未集成版本，network 与鉴权都对不上，接线后会一直 503/401。
+    image: ghcr.io/je668/teaching-workbench-teaching-data:${TAG:-latest}
+    # 想从源码构建：docker compose -f docker-compose.yml -f docker-compose.build.yml build
     container_name: teaching-workbench-teaching-data
     expose:
       - "5931"
     environment:
       - TZ=Asia/Shanghai
       - PORT=5931
+      - HOST=0.0.0.0
       - THREADS=8
       - MAX_WORKERS=3
       - PAGE_WORKERS=1
@@ -31,6 +36,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
+      # python:3.12-slim 没有 wget/curl，只能用镜像自带解释器探活
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5931/api/teaching-data/health', timeout=3)"]
       interval: 30s
       timeout: 5s

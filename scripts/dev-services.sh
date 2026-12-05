@@ -61,11 +61,17 @@ ensure_venv() {
     return 0
   fi
   echo "[dev-services] 未找到 venv，创建中（首次需安装 pandas 等，约 1-3 分钟）..."
-  mkdir -p "$(dirname "$VEVN")"
-  python3 -m venv "$VEVN"
-  "$VEVN/bin/pip" install --quiet --upgrade pip
-  "$VEVN/bin/pip" install --quiet -r "$TD_DIR/requirements.txt"
-  echo "[dev-services] venv 就绪：$VEVN"
+  mkdir -p "$(dirname "$VENV")"
+  python3 -m venv "$VENV"
+  # 两个微服务的依赖取并集：之前只装了教学数据的 requirements，
+  # 志愿填报要的 gunicorn / 志愿侧依赖缺失时它照样起（app.run），
+  # 但换 gunicorn 或多装依赖的那天会一头雾水。
+  "$VENV/bin/pip" install --quiet --upgrade pip
+  "$VENV/bin/pip" install --quiet -r "$TD_DIR/requirements.txt"
+  if [ -f "$VOL_DIR/requirements.txt" ]; then
+    "$VENV/bin/pip" install --quiet -r "$VOL_DIR/requirements.txt"
+  fi
+  echo "[dev-services] venv 就绪：$VENV"
 }
 
 start_one() {

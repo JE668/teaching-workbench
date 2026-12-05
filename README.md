@@ -200,11 +200,34 @@ npm run dev:services:stop     # 停止
 
 ### 部署步骤
 
-#### 1. 克隆代码到 NAS
+#### 1. 准备部署目录（只需要编排文件，不需要源码）
+
+四个服务全部使用 GHCR 上发布好的镜像，**部署机上不需要 `git clone` 整个仓库**：
 
 ```bash
-git clone https://github.com/je668/teaching-workbench.git
-cd teaching-workbench
+mkdir -p /vol1/1000/Docker/teaching-workbench && cd /vol1/1000/Docker/teaching-workbench
+# 只需要这两个文件（从仓库下载或手写）
+#   docker-compose.yml
+#   .env           ← 从 .env.production.example 复制（见下一步）
+```
+
+> **为什么不能留 `build:`。** 早期 compose 里两个微服务写的是
+> `build: context: ./server/microservices/xxx`。飞牛 NAS 的 Docker 界面只放 compose 文件、
+> 不放源码，于是每次部署都在构建阶段失败：
+>
+> ```
+> unable to prepare context: path ".../server/microservices/volunteer-info" not found
+> ```
+>
+> compose 项目的状态变成「构建失败，容器 0」，up 整体失败、旧容器继续跑，
+> 后端也就一直拿不到 `TEACHING_DATA_SERVICE_URL`，教学数据页长期 503
+> 「上游服务未运行（localhost:5931）」。现在两个微服务也走 GHCR 镜像，这条路径彻底消失。
+
+想在开发机从源码构建镜像时，叠加 `docker-compose.build.yml`：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml build
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d
 ```
 
 #### 2. 配置环境变量（API Key 写这里）
@@ -304,9 +327,16 @@ bash scripts/restore.sh 20261101-033000
 2. 构建前端 Docker 镜像 → 推送到 GHCR
 3. 使用 git SHA 和 latest 双标签，支持精确回滚
 
-镜像地址:
+镜像地址（四个服务都是预构建镜像，部署机上不需要源码）:
 - 后端: ghcr.io/je668/teaching-workbench-backend:latest
 - 前端: ghcr.io/je668/teaching-workbench-frontend:latest
+- 教学数据微服务: ghcr.io/je668/teaching-workbench-teaching-data:latest
+- 志愿填报微服务: ghcr.io/je668/teaching-workbench-volunteer-info:latest
+
+微服务镜像在推送前会真起容器验收（`scripts/verify/microservice-container-smoke.sh`）：
+非 root 运行、用 compose 同一条 python 探针等 healthy、再逐个断言 `/health`、
+教学数据 `/config` 与调试页模板/静态资源、志愿填报 schools/plans/scores 返回体。
+任一失败就不推镜像 —— 否则部署机上只会看到「上游服务未运行」这类无从排查的症状。
 
 > **⚠️ 自己手动构建后端镜像时注意（Node 26 + better-sqlite3@13）**
 >

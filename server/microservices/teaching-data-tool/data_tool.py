@@ -259,11 +259,22 @@ TWO_STEP_TTL = 600       # 二次验证会话有效期（秒）
 
 # --- 校区 / 分支机构配置 ---
 # 默认值用于小榄龙山学习中心；换校区时优先用环境变量，前端也可临时覆盖
+def _env(name, fallback):
+    """环境变量取值：空串/纯空白视为未设置。
+
+    compose 里写 ${BRANCH_ID:-} 时变量一定存在（只是值为空），
+    os.environ.get(name, fallback) 会返回 ""，校区就变成全空的假 ID，
+    抓取"成功"但一条数据都没有 —— 比不设置更难排查。
+    """
+    raw = os.environ.get(name)
+    return raw.strip() if raw and raw.strip() else fallback
+
+
 DEFAULT_CAMPUS = {
-    "branchId":  os.environ.get("BRANCH_ID",  "ff808081482d0c3801482d2a301a0003"),
-    "branchName": os.environ.get("BRANCH_NAME", "中山分公司"),
-    "campusId":  os.environ.get("CAMPUS_ID",  "ORG0000000706"),
-    "campusName": os.environ.get("CAMPUS_NAME", "小榄龙山学习中心"),
+    "branchId":  _env("BRANCH_ID",  "ff808081482d0c3801482d2a301a0003"),
+    "branchName": _env("BRANCH_NAME", "中山分公司"),
+    "campusId":  _env("CAMPUS_ID",  "ORG0000000706"),
+    "campusName": _env("CAMPUS_NAME", "小榄龙山学习中心"),
 }
 
 # --- 抓取参数 ---

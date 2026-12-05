@@ -3,23 +3,25 @@
 
 services:
   # ====== 教学数据提取微服务 ======
+  # 镜像由 CI 构建并推送到 GHCR；部署机上不需要源码目录（NAS 只有 compose 文件）。
+  # 想从源码构建：docker compose -f docker-compose.yml -f docker-compose.build.yml build
   teaching-data-service:
-    build:
-      context: ./server/microservices/teaching-data-tool
-      dockerfile: Dockerfile
+    image: ghcr.io/je668/teaching-workbench-teaching-data:${TAG:-latest}
     container_name: teaching-workbench-teaching-data
     expose:
       - "5931"
     environment:
-      - NODE_ENV=production
       - TZ=Asia/Shanghai
       - PORT=5931
       - HOST=0.0.0.0
+      # 容器以非 root 运行：HOME 默认不可写，pandas/openpyxl 建临时目录会报错
+      - HOME=/tmp
       - JWT_SECRET=${JWT_SECRET}
-      - BRANCH_ID=${BRANCH_ID}
-      - BRANCH_NAME=${BRANCH_NAME}
-      - CAMPUS_ID=${CAMPUS_ID}
-      - CAMPUS_NAME=${CAMPUS_NAME}
+      # 用 :- 让 .env 缺省时不告警；空值由 data_tool.py 回落内置校区（小榄龙山/中山分公司）
+      - BRANCH_ID=${BRANCH_ID:-}
+      - BRANCH_NAME=${BRANCH_NAME:-}
+      - CAMPUS_ID=${CAMPUS_ID:-}
+      - CAMPUS_NAME=${CAMPUS_NAME:-}
       - PAGE_SIZE=50
       - MAX_PAGES=200
       - RETRY_TIMES=3
@@ -27,8 +29,8 @@ services:
       - PAGE_WORKERS=${PAGE_WORKERS:-1}
       - SCRAPE_DEADLINE=${SCRAPE_DEADLINE:-120}
     user: "${PUID:-1001}:${PGID:-1001}"
-    volumes:
-      - ${DATA_PATH:-./data}:/app/data
+    # 不挂 /app/data：抓取结果只存在进程内存（DATA_STORE，上限 20 条），
+    # 挂宿主目录没有收益，反而会让 Docker 在目录不存在时以 root 建目录。
     restart: unless-stopped
     mem_limit: 512m
     cpus: 1.0
@@ -36,7 +38,8 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5931/api/teaching-data/health"]
+      # python:3.12-slim 里没有 wget/curl，健康探针必须用镜像自带的解释器
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5931/api/teaching-data/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -51,21 +54,20 @@ services:
 
   # ====== 志愿填报模拟微服务 ======
   volunteer-info-service:
-    build:
-      context: ./server/microservices/volunteer-info
-      dockerfile: Dockerfile
+    image: ghcr.io/je668/teaching-workbench-volunteer-info:${TAG:-latest}
     container_name: teaching-workbench-volunteer-info
     expose:
       - "5932"
     environment:
-      - NODE_ENV=production
       - TZ=Asia/Shanghai
       - PORT=5932
       - HOST=0.0.0.0
+      - HOME=/tmp
       - JWT_SECRET=${JWT_SECRET}
     user: "${PUID:-1001}:${PGID:-1001}"
-    volumes:
-      - ${DATA_PATH:-./data}:/app/data
+    # 故意不挂 /app/data：志愿填报的 JSON 数据是随镜像发版的静态文件
+    # （src/repository.py 读 dirname(__file__)/../data），把宿主目录盖上去会让
+    # schools/plans/scores 全部返回 []，而 healthcheck 仍然 healthy —— 页面空白却查不出原因。
     restart: unless-stopped
     mem_limit: 256m
     cpus: 0.5
@@ -73,7 +75,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5932/api/volunteer/health"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5932/api/volunteer/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3
