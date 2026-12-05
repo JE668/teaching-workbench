@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
 import { api } from '../api/client';
@@ -21,7 +21,6 @@ import DashboardHeader, { type DashboardViewKey } from '../components/renewal/Da
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
 import RenewalComparison from '../components/renewal/RenewalComparison';
-import FilterBar, { FilterState } from '../components/renewal/FilterBar';
 import { useAutoRefresh } from '../hooks/useRefresh';
 import { ToastProvider, useToastManager } from '../components/Toast';
 import type { RefreshEvent } from '../hooks/useRefresh';
@@ -156,33 +155,6 @@ export default function RenewalDashboard() {
   const [recon, setRecon] = useState<RenewalRecon | null>(null);
   const [planOverview, setPlanOverview] = useState<PlanVsActualOverview | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-
-  // Phase 2: 全局筛选器状态
-  const [filters, setFilters] = useState<FilterState>({
-    centerIds: [],
-    statMonths: [],
-    teacherIds: [],
-    managerIds: [],
-    subjectGroups: [],
-    grades: [],
-    tab: 'incentive',
-  });
-  const [filterOptions, setFilterOptions] = useState<{
-    centers: { id: number; name: string }[];
-    statMonths: string[];
-    teachers: { id: number; name: string; subjectGroup?: string }[];
-    managers: { id: number; name: string }[];
-    subjectGroups: string[];
-    grades: string[];
-  }>({
-    centers: [],
-    statMonths: [],
-    teachers: [],
-    managers: [],
-    subjectGroups: [],
-    grades: [],
-  });
-  const [filterPanelOpen, setFilterPanelOpen] = useState(false);
 
   // Phase 2: 多期对比数据
   const [comparisonData, setComparisonData] = useState<{
@@ -393,46 +365,6 @@ export default function RenewalDashboard() {
     await Promise.all(sections.map(section => loadSection(section, id, currentTab)));
   }, [loadSection]);
 
-  // Phase 2: 加载筛选器选项
-  const loadFilterOptions = useCallback(async (id: number, currentTab: string) => {
-    try {
-      const [centersRes, monthsRes, teacherRes, managerRes] = await Promise.all([
-        api.get('/renewal/analytics/centers'),
-        api.get('/renewal/analytics/stat-months'),
-        api.get(`/renewal/dashboard/teacher-stats?tab=${currentTab}&reportId=${id}`),
-        api.get(`/renewal/analytics/manager-perf?reportId=${id}`),
-      ]);
-
-      const teacherRows = teacherRes.rows || [];
-      const managerRows = managerRes.rows || [];
-
-      const teachers = teacherRows.map((r: any) => ({
-        id: r.teacherStatId || 0,
-        name: r.teacherName || '未命名',
-        subjectGroup: r.subjectGroup,
-      })).filter((t: any) => t.id > 0);
-
-      const managers = managerRows.map((r: any) => ({
-        id: r.managerId || 0,
-        name: r.managerName || '未命名',
-      })).filter((m: any) => m.id > 0);
-
-      const subjectGroups = [...new Set(teacherRows.map((r: any) => r.subjectGroup).filter(Boolean))] as string[];
-      const grades = [...new Set(teacherRows.map((r: any) => r.extra?.grade).filter(Boolean))] as string[];
-
-      setFilterOptions({
-        centers: centersRes.centers || [],
-        statMonths: monthsRes.months || [],
-        teachers,
-        managers,
-        subjectGroups,
-        grades,
-      });
-    } catch (e) {
-      console.warn('加载筛选选项失败:', e);
-    }
-  }, []);
-
   // Phase 2: 加载多期对比数据
   const loadComparisonData = useCallback(async (userId: number, centerName?: string) => {
     try {
@@ -467,13 +399,6 @@ export default function RenewalDashboard() {
     if (loadedSections.has(lazy) || pendingSections.has(lazy) || errors[lazy]) return;
     void loadSection(lazy, reportId, tabRef.current);
   }, [errors, loadSection, loadedSections, pendingSections, reportId, view]);
-
-  // Phase 2: 报表变更时加载筛选器选项
-  useEffect(() => {
-    if (reportId !== null) {
-      void loadFilterOptions(reportId, tab);
-    }
-  }, [loadFilterOptions, reportId, tab]);
 
   // Phase 2: 多期对比/趋势图数据 —— 登录后按当前报表的学习中心取近 12 期
   useEffect(() => {
@@ -684,6 +609,27 @@ export default function RenewalDashboard() {
     );
   }
 
+  // 懒加载视图的三态：失败给重试、加载中给提示、加载完但确实没数据给空态。
+  // 早先这些分支统一 return null，点过去就是整页空白，和「这张表本来就没有」看不出区别。
+  const renderLazyView = (content: ReactNode) => {
+    if (content) return content;
+    if (currentError) {
+      return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;
+    }
+    if (currentPending || !currentLoaded) {
+      return <p role="status" className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在加载{SECTION_LABEL[currentSection]}…</p>;
+    }
+    return (
+      <Card>
+        <EmptyState
+          title={`本批次没有${SECTION_LABEL[currentSection]}数据`}
+          description="汇总工作簿里没有这张 Sheet，或该表本身为空；换一个批次或补传后再看。"
+          action={<Button variant="outline" onClick={() => retry(currentSection)}>重新加载</Button>}
+        />
+      </Card>
+    );
+  };
+
   const renderCurrentView = () => {
     if (currentError && !currentLoaded) {
       return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;
@@ -712,12 +658,12 @@ export default function RenewalDashboard() {
       onSaved={(rows: ManagerPerfRow[]) => setManagerRows(rows)}
     />;
     if (view === 'funnel') return <FunnelViewEnhanced rows={funnelRows} />;
-    if (view === 'deposit') return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null;
-    if (view === 'panorama') return panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null;
-    if (view === 'window') return windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null;
-    if (view === 'subject') return subjectOverview ? <SubjectRenewalTable overview={subjectOverview} /> : null;
-    if (view === 'recon') return recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null;
-    if (view === 'plan') return planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null;
+    if (view === 'deposit') return renderLazyView(depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null);
+    if (view === 'panorama') return renderLazyView(panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null);
+    if (view === 'window') return renderLazyView(windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
+    if (view === 'subject') return renderLazyView(subjectOverview ? <SubjectRenewalTable overview={subjectOverview} /> : null);
+    if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null);
+    if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
   };
 
@@ -739,6 +685,7 @@ export default function RenewalDashboard() {
         ))}
       </select>
       {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
+      {(view === 'teacher' || view === 'group') && <Button variant={showTrendChart ? 'secondary' : 'outline'} size="md" icon={<TrendingUp className="h-4 w-4" />} onClick={() => setShowTrendChart(value => !value)}>多期趋势</Button>}
       <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
     </div>
@@ -782,28 +729,6 @@ export default function RenewalDashboard() {
           )}
 
           {/* 批次警告已收进 DashboardHeader 的琥珀气泡，不再占一整行 */}
-
-          {/* Phase 2: 全局筛选器 */}
-          <FilterBar
-            filters={filters}
-            setFilters={setFilters}
-            options={filterOptions}
-            currentTab={tab}
-            setTab={selectTab}
-            reportId={reportId}
-            centerName={currentReport?.centerName || ''}
-            statMonth={currentReport?.statMonth || ''}
-            open={filterPanelOpen}
-            setOpen={setFilterPanelOpen}
-            onApply={() => {
-              const id = reportIdRef.current;
-              if (id !== null) void loadAll(id, tabRef.current);
-            }}
-            onCompare={() => setShowComparison(prev => !prev)}
-            comparisonOpen={showComparison}
-            onTrend={() => setShowTrendChart(prev => !prev)}
-            trendOpen={showTrendChart}
-          />
 
           {backgroundErrors.length > 0 && (
             <div className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 p-4" role="alert">

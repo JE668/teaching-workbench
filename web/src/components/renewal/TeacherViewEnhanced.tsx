@@ -365,7 +365,13 @@ export default function TeacherViewEnhanced({
     className: rankStyle(i),
   }));
 
-  const prepaidRanking: BarListRow[] = prepaidRows.slice(0, 10).map((r, i) => ({
+  // 比率榜的最小基数：1 个学生预存就是 100%，这种行会长期霸榜且没有决策价值。
+  // 只影响「比率优先」榜单，绝对人数榜照旧（人数少自然排在后面）。
+  const MIN_RATE_BASE = 5;
+  const rateEligibleRows = teacherRankingMode === 'pre'
+    ? prepaidRows.filter(r => finiteMetric(r.baseCount) >= MIN_RATE_BASE)
+    : prepaidRows;
+  const prepaidRanking: BarListRow[] = rateEligibleRows.slice(0, 10).map((r, i) => ({
     label: teacherDisplayName(r),
     value: count(r.prepaidCount),
     rawValue: finiteMetric(r.prepaidCount),
@@ -478,8 +484,8 @@ export default function TeacherViewEnhanced({
           }
         />
         <CardBody className="space-y-6 p-4">
-          {/* 口径说明紧贴图表上方：先交代「谁除谁」，再看图，70.5% 与 68.6% 的落差就不会被读成错误 */}
-          <MetricNotes tab={tab} />
+          {/* 口径说明紧贴图表上方：先交代「谁除谁」，再看图，总口径与学段口径的落差就不会被读成错误 */}
+          <MetricNotes tab={tab} rows={rows} />
           <DimensionChart rows={rows} tab={tab} />
           {tab === 'stage' && <StagePrepaidRates rows={rows} />}
 
@@ -880,7 +886,7 @@ export default function TeacherViewEnhanced({
           )}
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            教师表格与主榜单排序：{rankingRuleText(teacherRankingMode)}；榜单条形长度按人数显示，名次由上述规则决定。
+            教师表格与主榜单排序：{rankingRuleText(teacherRankingMode)}；榜单条形长度按人数显示，名次由上述规则决定。比率榜只收基数 ≥ {MIN_RATE_BASE} 人次的教师 —— 1 人 100% 不构成结论。
           </p>
 
           {/* 每个 tab 只展示有接口字段支撑的榜单。 */}

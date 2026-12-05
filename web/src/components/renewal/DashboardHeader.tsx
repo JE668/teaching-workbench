@@ -6,7 +6,8 @@
  * RenewalDashboard 时，冲突面就只剩 import 和一段渲染。
  *
  * 三处刻意的取舍：
- *   1. 11 个 tab 不再平铺。主标签只放最常看的 6 个，长尾三张表收进「分析 ▾」，
+ *   1. 11 个 tab 不再平铺。主标签放最常看的 8 个（含定金券 —— 它是学管每周都要回的），
+ *      长尾三张表（续科率染色 / 业绩对账 / 计划 vs 实际）收进「分析 ▾」，
  *      导航有了主次，首屏那一整行也让给了数据。
  *   2. 原来每个视图头顶都挂一排「实时」胶囊，一屏复读四五次，信息量为零。
  *      现在全局只说一次：标题右边的「更新于 12-03 08:52」。
@@ -28,11 +29,11 @@ export interface ViewNavItem {
 /** 主标签分组：组内第一个键就是默认落点 */
 export const NAV_GROUPS: { label: string; icon: ReactNode; views: DashboardViewKey[] }[] = [
   { label: '教学分析', icon: <ChartColumn className="h-3.5 w-3.5" aria-hidden />, views: ['teacher', 'group', 'manager', 'funnel'] },
-  { label: '重点跟进', icon: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />, views: ['risk', 'deposit'] },
+  { label: '重点跟进', icon: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />, views: ['risk'] },
   { label: '续费分析', icon: <BarChart3 className="h-3.5 w-3.5" aria-hidden />, views: ['subject', 'recon', 'plan'] },
 ];
 
-const MAIN_VIEWS: DashboardViewKey[] = ['teacher', 'group', 'manager', 'funnel', 'risk', 'panorama', 'window'];
+const MAIN_VIEWS: DashboardViewKey[] = ['teacher', 'group', 'manager', 'funnel', 'risk', 'deposit', 'panorama', 'window'];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   teacher: '按老师聚合学段学生与预存，看谁在漏',

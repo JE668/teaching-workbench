@@ -312,8 +312,7 @@ describe('续费看板 · 基础渲染', () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectTeacherVisible();
-    await user.click(screen.getByRole('button', { name: /分析/ }));
-    await user.click(screen.getByRole('menuitem', { name: '定金券' }));
+    await user.click(screen.getByRole('tab', { name: '定金券' }));
     await waitFor(() => expect(screen.getByText('券面值总额')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('意向使用年级分布')).toBeInTheDocument());
     // 明细行内容
