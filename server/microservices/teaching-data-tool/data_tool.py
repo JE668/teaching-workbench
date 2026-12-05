@@ -4,6 +4,7 @@ import pandas as pd
 import time
 import io
 import os
+import re
 import uuid
 import base64
 import threading
@@ -12,7 +13,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from functools import wraps
 
-# 导入 JWT 验证工具
+# JWT：workbench 主服务签发的令牌，代理层原样透传 Authorization
 import jwt
 
 app = Flask(__name__)
@@ -23,10 +24,10 @@ logging.basicConfig(
 )
 log = logging.getLogger("data_tool")
 
-# --- 核心配置 ---
+# --- 🎯 核心配置 ---
 URL_CONFIG = {
     "feedback": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/feedback/detail",
-    "tutorplan": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/tutorplan/detail",
+    "tutorplan": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/tutorplan/detail", 
     "evaluate_analysis": "https://teaching.xiaojiaoyu100.com/tea_api/v1/mon/evaluateanalysis/detail",
     "prepare": "https://teaching.xiaojiaoyu100.com/tea_api/management/statistics/v2/1v1/prepare-leasons/details"
 }
@@ -65,15 +66,74 @@ COLUMN_ORDER = [
     "计划数", "完成数", "创建时间", "更新时间", "备注",
 ]
 
+# 跨词词组（键为小写连写）：先把 ontime / signin / schoolyear 这类连续片段整体
+# 翻掉，避免逐词拼出"签到入时间""学年年"这类怪列名。贪心时优先匹配长词组。
+FIELD_PHRASES = {
+    "ontime": "按时", "signin": "签到", "signout": "签退",
+    "schoolyear": "学年", "coursehour": "课时",
+}
+# 词级词典：兜底翻译字典里没收录的英文字段（按驼峰/下划线拆词后逐词翻译）。
+# 只收录"整词翻译不粘连"的词；遇到纯未知词原样保留，保证不翻出乱码或丢列。
+WORD_LABELS = {
+    "course": "课程", "teacher": "教师", "student": "学生", "stu": "学生",
+    "subject": "科目", "grade": "年级", "class": "班级", "branch": "分公司",
+    "campus": "学习中心", "department": "科组", "section": "校区",
+    "state": "状态", "status": "状态", "count": "人数", "num": "数", "rate": "率",
+    "upload": "上传", "must": "应", "not": "未", "time": "时间", "date": "日期",
+    "total": "总", "evaluate": "评估", "tutor": "个辅", "plan": "计划",
+    "finish": "完成", "create": "创建", "update": "更新", "remark": "备注",
+    "exam": "考试", "term": "学期", "feedback": "反馈", "prepare": "备课",
+    "new": "新", "hour": "课时", "no": "编号", "type": "类型", "tag": "标签",
+    "name": "名称", "id": "ID", "content": "内容", "url": "链接",
+    "attendance": "考勤", "sign": "签到", "listen": "听课",
+    "homework": "作业", "score": "成绩", "level": "等级",
+    "start": "开始", "end": "结束", "code": "编码",
+    "phone": "手机号", "sex": "性别", "age": "年龄", "week": "周", "month": "月",
+    "amount": "金额", "price": "价格", "order": "订单", "product": "产品",
+    "goods": "商品", "refund": "退费", "pay": "支付",
+}
+
+def _split_words(name):
+    """把驼峰 / 下划线 / 中划线命名字段拆成小写词列表：courseName -> [course, name]。"""
+    s = re.sub(r"[_\-]+", " ", str(name))
+    s = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", s)   # 驼峰处插空格
+    return [w.lower() for w in s.split() if w]
+
+def _auto_label(name):
+    """词级兜底翻译：把未收录的英文字段拼成可读中文；一个词都翻不出则保留原名。
+    先拆词，再从左到右贪心匹配最长片段（先跨词词组后单词），避免"签到入时间"怪列名。"""
+    words = _split_words(name)
+    if not words:
+        return str(name)
+    parts, translated, i, n = [], 0, 0, len(words)
+    while i < n:
+        hit = None
+        for L in (3, 2, 1):   # 最长优先：连续 3 / 2 / 1 个词
+            if i + L <= n:
+                seg = "".join(words[i:i + L])
+                zh = FIELD_PHRASES.get(seg) if L > 1 else (FIELD_PHRASES.get(seg) or WORD_LABELS.get(seg))
+                if zh:
+                    hit = zh
+                    i += L
+                    break
+        if hit is None:
+            parts.append(words[i])
+            i += 1
+        else:
+            parts.append(hit)
+            translated += 1
+    return "".join(parts) if translated > 0 else str(name)
+
 def _localize_df(df):
-    """列名换中文，并按 COLUMN_ORDER 排；表头容错：驼峰/下划线两种写法都认。"""
+    """列名换中文，并按 COLUMN_ORDER 排；表头容错：驼峰/下划线两种写法都认。
+    顺序：显式字典 → 词级兜底 → 原名，保证任何字段都尽量是中文且不丢列。"""
     if df is None or df.empty:
         return df
     snake = lambda s: "".join(["_" + c.lower() if c.isupper() else c for c in s])
     renamed = {}
     for c in df.columns:
-        label = COLUMN_LABELS.get(c) or COLUMN_LABELS.get(snake(c))
-        if label:
+        label = COLUMN_LABELS.get(c) or COLUMN_LABELS.get(snake(c)) or _auto_label(c)
+        if label and label != c:
             renamed[c] = label
     df = df.rename(columns=renamed)
     known = [c for c in COLUMN_ORDER if c in df.columns]
@@ -84,9 +144,97 @@ DATA_STORE = {}  # fetch_id -> {"rows": [...], "meta": {...}}
 DATA_STORE_MAX = 20
 DATA_STORE_LOCK = threading.Lock()   # Flask 多线程下保护 DATA_STORE / TWO_STEP_SESSIONS
 
+# --- workbench 集成层 ---------------------------------------------------
+# 本副本被 teaching-workbench 反向代理，与上游独立部署的差别全集中在这里：
+#   1. 业务路由统一挂 /api/teaching-data 前缀（serviceProxy 的 prefix 约定）
+#   2. /fetch、/download 用主服务签发的 JWT 鉴权，取代上游的 TOOL_PASSCODE
+#   3. 同一套逻辑再裸挂一份（无前缀），供自带调试页使用，仅回环地址可访问
+#   4. 响应同时给出 snake_case（上游）与 camelCase（workbench 前端）两套字段名
+API_PREFIX = "/api/teaching-data"
+
 # JWT 配置：从环境变量读取，与 teaching-workbench 主服务共用
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 JWT_ALGORITHM = "HS256"
+
+# 上游的口令校验在这里不启用：鉴权已交给 JWT，留着两套只会互相打架。
+TOOL_PASSCODE = ""
+
+if not JWT_SECRET:
+    log.warning("JWT_SECRET 未设置：/fetch 与 /download 会返回 500，请通过环境变量或 server/data/.jwt_secret 提供")
+
+
+def require_jwt_auth(f):
+    """要求 JWT 认证的装饰器，复用 teaching-workbench 的 JWT 逻辑。"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if not JWT_SECRET:
+            log.error("JWT_SECRET 未配置，无法验证令牌")
+            return jsonify({"error": "服务配置错误：JWT_SECRET 未设置"}), 500
+
+        auth_header = request.headers.get("Authorization", "")
+        if not auth_header.startswith("Bearer "):
+            return jsonify({"error": "未提供认证令牌"}), 401
+
+        token = auth_header.split(" ", 1)[1]
+        try:
+            decoded = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+            request.user_id = decoded.get("userId")
+            request.user_iat = decoded.get("iat")
+        except jwt.ExpiredSignatureError:
+            return jsonify({"error": "登录已过期，请重新登录", "reason": "expired"}), 401
+        except jwt.InvalidTokenError:
+            return jsonify({"error": "登录状态已失效，请重新登录", "reason": "invalid"}), 401
+
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+def _is_local_request():
+    """裸路由（无前缀）只给回环地址用：容器内调试页 / 本机 curl。
+    5931 一旦被映射出去，裸路由不能成为绕过 JWT 的后门。"""
+    return (request.remote_addr or "") in ("127.0.0.1", "::1", "localhost")
+
+
+def api_route(rule, auth=False, **options):
+    """同一份 handler 同时挂到 /api/teaching-data/<rule> 与裸 <rule>。
+
+    - 前缀路由：给 teaching-workbench 主服务代理调用，auth=True 时强制校验 JWT。
+    - 裸路由：只给 debug 页 / 本机 curl 用，非回环来源直接 404；因为只有回环可达，
+      不再重复校验 JWT（浏览器跳转下载带不了 Authorization 头，否则下载必然 401）。
+    """
+    def decorator(fn):
+        guarded = require_jwt_auth(fn) if auth else fn
+        app.add_url_rule(API_PREFIX + rule, fn.__name__ + "__prefixed", guarded, **options)
+
+        @wraps(fn)
+        def bare(*args, **kwargs):
+            if not _is_local_request():
+                return jsonify({"error": "接口不存在"}), 404
+            return fn(*args, **kwargs)
+        app.add_url_rule(rule, fn.__name__ + "__bare", bare, **options)
+        return fn
+    return decorator
+
+
+# 调试页的静态资源：页面在 /api/teaching-data/ 时浏览器按相对路径取 static/app.js
+@app.route(API_PREFIX + "/static/<path:filename>")
+def prefixed_static(filename):
+    from flask import send_from_directory
+    return send_from_directory(app.static_folder, filename)
+
+
+@app.errorhandler(Exception)
+def _handle_unexpected(error):
+    """任何未捕获异常都回 JSON。Flask 默认回 HTML 500 页，代理层拿到它只能
+    给用户一句「内部服务器错误」，日志里的真实原因谁都看不到。"""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(error, HTTPException):
+        return error
+    log.exception("未捕获异常 path=%s", request.path)
+    return jsonify({
+        "error": "教学数据服务内部错误：" + type(error).__name__ + ": " + str(error),
+        "hint": "本地日志 .service-logs/teaching-data-tool.log；容器 docker logs teaching-workbench-teaching-data --tail 50",
+    }), 500
 
 # --- 晓教育统一登录（员工账号中心）自动登录配置 ---
 # 链路：POST /v2/user/signin（密码 RSA 加密）→ 拿 next(含 code) → 跟随 302 →
@@ -124,38 +272,14 @@ MAX_PAGES = int(os.environ.get("MAX_PAGES", "200"))   # 单科组最大翻页数
 MAX_WORKERS = int(os.environ.get("MAX_WORKERS", "3"))   # 同时抓几个科组
 RETRY_TIMES = 3                                      # 单页失败重试次数
 RETRY_BACKOFF = 0.5                                  # 退避基数：0.5s / 1s / 2s
+SCRAPE_DEADLINE = int(os.environ.get("SCRAPE_DEADLINE", "120"))   # 整轮抓取总时限（秒），超时提前收尾避免前端无限等待
+PAGE_WORKERS = int(os.environ.get("PAGE_WORKERS", "1"))           # 科组内分页并发数：1=串行（默认，稳）；调大可加速但更易触发平台限流
 
 class TokenInvalid(Exception):
     """平台返回 401/403：Token 失效，继续请求没有意义，直接中止整轮抓取。"""
     pass
 
-# --- JWT 验证装饰器 ---
-def require_jwt_auth(f):
-    """要求 JWT 认证的装饰器，复用 teaching-workbench 的 JWT 逻辑"""
-    @wraps(f)
-    def decorated_function(*args, **kwargs):
-        if not JWT_SECRET:
-            log.error("JWT_SECRET 未配置，无法验证令牌")
-            return jsonify({"error": "服务配置错误：JWT_SECRET 未设置"}), 500
-
-        auth_header = request.headers.get("Authorization", "")
-        if not auth_header.startswith("Bearer "):
-            return jsonify({"error": "未提供认证令牌"}), 401
-
-        token = auth_header.split(" ")[1]
-        try:
-            # 显式锁定算法白名单：不写的话 jwt.verify 会接受令牌头里声明的任意算法
-            decoded = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-            request.user_id = decoded.get("userId")
-            request.user_iat = decoded.get("iat")
-        except jwt.ExpiredSignatureError:
-            return jsonify({"error": "登录已过期，请重新登录", "reason": "expired"}), 401
-        except jwt.InvalidTokenError:
-            return jsonify({"error": "登录状态已失效，请重新登录", "reason": "invalid"}), 401
-
-        return f(*args, **kwargs)
-    return decorated_function
-
+# --- 高颜值 HTML 模板 V5.1 ---
 
 # --- 后端抓取逻辑 ---
 
@@ -177,58 +301,126 @@ def _post_page(session, url, payload, headers):
                 time.sleep(RETRY_BACKOFF * (2 ** attempt))
     raise last_err
 
-def _scrape_dept(session, url, headers, base_payload, dept, col_label, p):
-    """抓一个科组的全部分页，返回 (rows, errors, ok_pages, failed_pages, truncated)。"""
+def _build_page_payload(base_payload, dept, p, page):
+    """组装某一页的请求体。"""
+    payload = dict(base_payload)
+    payload["baseCriteriaDto"] = {"pageNum": page, "pageSize": PAGE_SIZE}
+    payload["departmentId"] = dept["id"]
+    payload["departmentName"] = dept["name"]
+    if p["modelType"] == "evaluate_analysis":
+        payload.update({"examType": p.get("examType", ""), "schoolYear": p["schoolYear"], "term": p["term"]})
+    else:
+        payload.update({"startDate": p["startDate"], "endDate": p["endDate"]})
+        if p["modelType"] == "prepare" and p.get("courseTags"):
+            payload["courseTags"] = p["courseTags"]
+    return payload
+
+def _fetch_page(session, url, headers, payload):
+    """抓单页并返回 criteria；401/403 抛 TokenInvalid。"""
+    return (_post_page(session, url, payload, headers).get("data") or {}).get("criteria") or {}
+
+def _tag_rows(items, dept, col_label):
+    """给明细补 科组 / 统计口径 标记。"""
+    for it in items:
+        it["科组"] = dept["name"]
+        if col_label:
+            it["统计口径"] = col_label
+    return items
+
+def _scrape_dept(session, url, headers, base_payload, dept, col_label, p, deadline=None):
+    """抓一个科组的全部分页，返回 (rows, errors, ok_pages, failed_pages, truncated)。
+    先抓第 1 页拿到 totalPage；PAGE_WORKERS>1 时用线程池并发抓 2..N 页，否则串行。"""
     rows, errors = [], []
     ok_pages = failed_pages = 0
-    page, total_page, dept_failed, truncated = 1, None, False, False
-    while True:
-        if page > MAX_PAGES:
-            errors.append(f"{dept['name']} 超过 {MAX_PAGES} 页上限，已停止（结果可能不完整）")
-            truncated = True
-            break
+    truncated = False
 
-        payload = dict(base_payload)
-        payload["baseCriteriaDto"] = {"pageNum": page, "pageSize": PAGE_SIZE}
-        payload["departmentId"] = dept["id"]
-        payload["departmentName"] = dept["name"]
-        if p["modelType"] == "evaluate_analysis":
-            payload.update({"examType": p.get("examType", ""), "schoolYear": p["schoolYear"], "term": p["term"]})
-        else:
-            payload.update({"startDate": p["startDate"], "endDate": p["endDate"]})
-            if p["modelType"] == "prepare" and p.get("courseTags"):
-                payload["courseTags"] = p["courseTags"]
+    # --- 第 1 页：拿 totalPage 与首批数据 ---
+    try:
+        criteria = _fetch_page(session, url, headers, _build_page_payload(base_payload, dept, p, 1))
+    except TokenInvalid:
+        raise
+    except Exception as e:
+        failed_pages += 1
+        errors.append(f"{dept['name']} 第1页失败（已重试{RETRY_TIMES}次）：{type(e).__name__}: {e}")
+        log.warning("抓取失败 %s 第1页：%s", dept["name"], e)
+        return rows, errors, ok_pages, failed_pages, truncated   # 第一页失败，总页数未知，放弃该科组
 
+    ok_pages += 1
+    total_page = criteria.get("totalPage") or 1
+    items = criteria.get("result") or []
+    rows.extend(_tag_rows(items, dept, col_label))
+
+    if total_page <= 1 or not items:
+        return rows, errors, ok_pages, failed_pages, truncated
+
+    # --- 剩余页 2..N ---
+    remaining = list(range(2, min(total_page, MAX_PAGES) + 1))
+    if PAGE_WORKERS > 1 and len(remaining) > 1:
+        # 并发抓：每个线程独立 Session（requests.Session 非线程安全）
+        def fetch_one(pg):
+            if deadline is not None and time.time() > deadline:
+                return pg, None, "deadline"
+            s = requests.Session()
+            try:
+                return pg, _fetch_page(s, url, headers, _build_page_payload(base_payload, dept, p, pg)), None
+            except TokenInvalid:
+                raise
+            except Exception as e:
+                return pg, None, e
+            finally:
+                s.close()
+
+        workers = min(PAGE_WORKERS, len(remaining))
+        pool = ThreadPoolExecutor(max_workers=workers)
+        page_results = {}
         try:
-            criteria = (_post_page(session, url, payload, headers).get("data") or {}).get("criteria") or {}
-        except TokenInvalid:
-            raise                                  # 交给 /fetch 统一提示「Token 已过期」
-        except Exception as e:                     # 单页彻底失败不放弃整个科组
-            failed_pages += 1
-            dept_failed = True
-            errors.append(f"{dept['name']} 第{page}页失败（已重试{RETRY_TIMES}次）：{type(e).__name__}: {e}")
-            log.warning("抓取失败 %s 第%s页：%s", dept["name"], page, e)
-            if total_page is None:
-                break                              # 第一页就失败，总页数未知，只能放弃该科组
-            page += 1                              # 已知总页数 → 跳过这页继续
-            if page > total_page:
-                break
-            continue
+            futures = {pool.submit(fetch_one, pg): pg for pg in remaining}
+            for fut in as_completed(futures):
+                pg = futures[fut]
+                try:
+                    _, crit, err = fut.result()
+                except TokenInvalid:
+                    pool.shutdown(wait=False, cancel_futures=True)
+                    raise
+                if err is None:
+                    page_results[pg] = crit
+                else:
+                    failed_pages += 1
+                    errors.append(f"{dept['name']} 第{pg}页失败：{type(err).__name__}: {err}" if err != "deadline"
+                                  else f"{dept['name']} 达到整轮时限 {SCRAPE_DEADLINE}s，第{pg}页未抓取")
+                    log.warning("抓取失败 %s 第%s页：%s", dept["name"], pg, err)
+        finally:
+            pool.shutdown(wait=True)
 
-        ok_pages += 1
-        items = criteria.get("result") or []
-        total_page = criteria.get("totalPage") or 1
-        if not items:
-            break
-        for i in items:
-            i["科组"] = dept["name"]
-            if col_label:
-                i["统计口径"] = col_label
-        rows.extend(items)
-        if page >= total_page:
-            break
-        page += 1
-        time.sleep(0.05)                           # 轻微限速，避免被平台当异常流量
+        ok_pages += len(page_results)
+        # 按页序号还原顺序，保证 Excel 行序稳定
+        for pg in sorted(page_results):
+            rows.extend(_tag_rows(page_results[pg].get("result") or [], dept, col_label))
+        if any("时限" in e for e in errors):
+            truncated = True
+    else:
+        # 串行抓（默认）：稳定、对平台友好
+        for pg in remaining:
+            if deadline is not None and time.time() > deadline:
+                errors.append(f"{dept['name']} 达到整轮时限 {SCRAPE_DEADLINE}s，已提前收尾（结果可能不完整）")
+                truncated = True
+                break
+            try:
+                crit = _fetch_page(session, url, headers, _build_page_payload(base_payload, dept, p, pg))
+            except TokenInvalid:
+                raise
+            except Exception as e:
+                failed_pages += 1
+                errors.append(f"{dept['name']} 第{pg}页失败（已重试{RETRY_TIMES}次）：{type(e).__name__}: {e}")
+                log.warning("抓取失败 %s 第%s页：%s", dept["name"], pg, e)
+                continue
+            ok_pages += 1
+            page_items = crit.get("result") or []
+            if not page_items:
+                break
+            rows.extend(_tag_rows(page_items, dept, col_label))
+            time.sleep(0.05)   # 轻微限速，避免被平台当异常流量
+
     return rows, errors, ok_pages, failed_pages, truncated
 
 
@@ -278,11 +470,12 @@ def scrape_worker(p):
         ct, col_label, base_payload, dept, _ = job
         session = requests.Session()       # Session 不是线程安全的，每个科组一个
         try:
-            return _scrape_dept(session, target_url, headers, base_payload, dept, col_label, p)
+            return _scrape_dept(session, target_url, headers, base_payload, dept, col_label, p, deadline)
         finally:
             session.close()
 
     buckets, all_errors = [], []
+    deadline = time.time() + SCRAPE_DEADLINE   # 整轮统一时限，所有科组共享
     workers = max(1, min(MAX_WORKERS, len(jobs)))
     pool = ThreadPoolExecutor(max_workers=workers)
     try:
@@ -311,19 +504,20 @@ def scrape_worker(p):
     return results, all_errors, stats
 
 
-# --- API 路由（所有路由以 /api/teaching-data/ 为前缀）---
-
-@app.route('/api/teaching-data/health')
+@api_route('/health')
 def health():
-    """健康检查端点"""
+    """健康检查：serviceProxy 与 compose healthcheck 都打这里（不带前缀的老路径已废弃）。"""
     return jsonify({
         "status": "healthy",
         "service": "teaching-data-service",
-        "version": "1.0.0"
+        "version": "6.0.0",
     })
 
 
-@app.route('/api/teaching-data/config')
+@api_route('/')
+def index(): return render_template('index.html')
+
+@api_route('/config')
 def config():
     """前端初始化用：默认校区与抓取参数（不含任何密钥）。"""
     return jsonify({
@@ -331,14 +525,19 @@ def config():
         "pageSize": PAGE_SIZE,
         "maxPages": MAX_PAGES,
         "retryTimes": RETRY_TIMES,
+        "deadline": SCRAPE_DEADLINE,
+        "pageWorkers": PAGE_WORKERS,
+        # workbench 侧鉴权走 JWT（代理层透传 Authorization），不再使用访问口令
+        "passcodeRequired": bool(TOOL_PASSCODE),
+        "jwtRequired": True,
     })
 
-
-@app.route('/api/teaching-data/login', methods=['POST'])
+@api_route('/login', methods=['POST'])
 def login():
     """账号密码自动登录：换取 access-token，免去手动 F12 抄 token。"""
     p = request.json or {}
-    username = (p.get('username') or '').strip()
+    # workbench 前端发 account，上游网页发 username：两个都认，别再让用户吃 400
+    username = (p.get('username') or p.get('account') or '').strip()
     password = p.get('password') or ''
     if not username or not password:
         return jsonify({"error": "请输入账号和密码。"}), 400
@@ -393,6 +592,7 @@ def login():
                 resp = s.get(loc if loc.startswith('http') else SSO_BASE + loc,
                              timeout=15, allow_redirects=False)
                 continue
+            break
         # 账密正确但需要二次验证：暂存会话，前端弹出验证码面板
         if landed_auth:
             two_step_id = uuid.uuid4().hex[:12]
@@ -400,10 +600,11 @@ def login():
             # 清理过期会话
             for k in [k for k, v in TWO_STEP_SESSIONS.items() if time.time() - v["ts"] > TWO_STEP_TTL]:
                 TWO_STEP_SESSIONS.pop(k, None)
+            need_msg = "该账号开启了二次验证，请选择短信验证码或企业微信验证码。"
             return jsonify({
-                "need_2step": True, "twoStepId": two_step_id,
+                "need_2step": True, "needTwoStep": True, "twoStepId": two_step_id,
                 "methods": ["sms", "wx"],
-                "msg": "该账号开启了二次验证，请选择短信验证码或企业微信验证码。"
+                "msg": need_msg, "message": need_msg,
             })
         # 正常链路：code 从 next 或最终 URL 解析
         q = parse_qs(urlparse(next_path).query)
@@ -428,7 +629,6 @@ def login():
 
     return jsonify({"token": token})
 
-
 def _get_2step_session(two_step_id):
     """取二次验证暂存会话，过期/不存在返回 None。"""
     entry = TWO_STEP_SESSIONS.get(two_step_id or '')
@@ -437,7 +637,6 @@ def _get_2step_session(two_step_id):
         return None
     entry["ts"] = time.time()
     return entry["session"]
-
 
 def _finish_login(s, redirect_uri):
     """二次验证通过后：从 redirect_uri 解析最终 code → 换 access-token。"""
@@ -464,8 +663,7 @@ def _finish_login(s, redirect_uri):
         return None, "授权码已失效或换取 token 未返回。"
     return token, None
 
-
-@app.route('/api/teaching-data/2step/send', methods=['POST'])
+@api_route('/2step/send', methods=['POST'])
 def two_step_send():
     """发送二次验证码：method=sms 需带手机号（须与账号绑定手机号一致）；method=wx 推送到企业微信。"""
     p = request.json or {}
@@ -489,10 +687,10 @@ def two_step_send():
         return jsonify({"error": f"发送验证码失败: {type(e).__name__}: {e}"}), 502
     if not res.get('success'):
         return jsonify({"error": res.get('msg') or "验证码发送失败。"}), 401
-    return jsonify({"sent": True, "msg": res.get('msg') or "验证码已发送，请查收。"})
+    sent_msg = res.get('msg') or "验证码已发送，请查收。"
+    return jsonify({"sent": True, "msg": sent_msg, "message": sent_msg})
 
-
-@app.route('/api/teaching-data/2step/verify', methods=['POST'])
+@api_route('/2step/verify', methods=['POST'])
 def two_step_verify():
     """提交二次验证码，通过后自动换取 access-token。method=sms 短信码 / wx 企业微信推送码。"""
     p = request.json or {}
@@ -519,9 +717,7 @@ def two_step_verify():
     TWO_STEP_SESSIONS.pop(p.get('twoStepId') or '', None)  # 用完即弃
     return jsonify({"token": token})
 
-
-@app.route('/api/teaching-data/fetch', methods=['POST'])
-@require_jwt_auth
+@api_route('/fetch', methods=['POST'], auth=True)
 def fetch():
     p = request.json or {}
     # 参数校验：缺字段时给明确提示，而不是 500
@@ -575,26 +771,36 @@ def fetch():
 
     mapping = {'科组': '所属组', 'teacherName': '教师', 'courseDate': '日期', 'studentName': '学生', 'stateName': '状态', 'courseTagName': '课程标签', '统计口径': '统计口径'}
     preview = [{mapping.get(k, k): v for k, v in row.items() if k in mapping} for row in rows]
+    # 两套字段名同时给：上游调试页读 snake_case，workbench 前端读 camelCase。
+    # 只给一套的话另一侧会 undefined，历史上就是这里统计全 0 / 直接崩。
+    payload_stats = {**stats, "elapsed": round(elapsed, 2)}
+    payload_stats.update({
+        "okPages": stats.get("ok_pages", 0),
+        "failedPages": stats.get("failed_pages", 0),
+        "emptyDepartments": stats.get("empty_depts", []),
+        "truncated": stats.get("truncated", []),
+        "elapsedSeconds": round(elapsed, 2),
+    })
     return jsonify({
         "data": preview, "total": len(rows), "fetchId": fetch_id,
         "warnings": errors,
-        "stats": {**stats, "elapsed": round(elapsed, 2)},
+        "stats": payload_stats,
     })
 
-
-@app.route('/api/teaching-data/download')
-@require_jwt_auth
+@api_route('/download', auth=True)
 def download():
+    """导出抓取结果。format=xlsx（默认，两种口径拆多 sheet）/ csv（单表，UTF-8 BOM 便于 Excel 打开）。"""
     fetch_id = request.args.get('fetch_id', '')
+    fmt = (request.args.get('format') or 'xlsx').lower()
     with DATA_STORE_LOCK:
         entry = DATA_STORE.get(fetch_id)
-    if not entry: return "查询结果已过期或不存在，请重新查询后再导出。", 400
+    if not entry:
+        return jsonify({"error": "查询结果已过期或不存在，请重新查询后再导出。"}), 400
     meta = entry['meta']
 
     m_name = {"feedback": "课堂反馈", "tutorplan": "个辅方案", "evaluate_analysis": "阶段评估", "prepare": "课前备课"}.get(meta['modelType'], "数据")
     d_name = {"all": "全科组", "math": "数学组", "science": "理综组", "arts": "文科组"}.get(meta['dept'], "")
 
-    # 口径后缀：覆盖率统计/新学生备课会体现在文件名里，避免和考核率文件混淆
     col_name = {
         "total_must_upload_num": "覆盖率统计",
         "total_upload_num": "覆盖率统计",
@@ -616,11 +822,15 @@ def download():
             tag_str = "_" + "_".join([tag_map[t] for t in meta['courseTags']])
         suffix = f"{meta['startDate']}_至_{meta['endDate']}{tag_str}"
 
-    filename = f"{m_name}_{d_name}_{suffix}.xlsx"
-    out = io.BytesIO()
     rows = entry['rows']
-    # 两种口径都抓时（阶段评估 both），按 统计口径 拆成两个工作表
-    if any('统计口径' in row for row in rows):
+    ext = 'csv' if fmt == 'csv' else 'xlsx'
+    filename = f"{m_name}_{d_name}_{suffix}.{ext}"
+    out = io.BytesIO()
+
+    if fmt == 'csv':
+        df = _localize_df(pd.DataFrame(rows))
+        df.to_csv(out, index=False, encoding='utf-8-sig')
+    elif any('统计口径' in row for row in rows):
         col_order = {"考核率": 0, "覆盖率": 1}
         groups = {}
         for row in rows:
@@ -628,24 +838,24 @@ def download():
         with pd.ExcelWriter(out, engine='openpyxl') as writer:
             for label in sorted(groups, key=lambda k: col_order.get(k, 9)):
                 df = _localize_df(pd.DataFrame(groups[label]))
-                sheet = f"{label}统计"[:31]  # Excel 工作表名上限 31 字符
+                sheet = f"{label}统计"[:31]
                 df.to_excel(writer, sheet_name=sheet, index=False)
     else:
         df = _localize_df(pd.DataFrame(rows))
         with pd.ExcelWriter(out, engine='openpyxl') as writer: df.to_excel(writer, index=False)
     out.seek(0)
-    return send_file(out, as_attachment=True, download_name=filename)
+    mimetype = 'text/csv' if fmt == 'csv' else 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    return send_file(out, as_attachment=True, download_name=filename, mimetype=mimetype)
 
-
-# 导出 Flask app 对象供 WSGI 服务器使用
-# 本地 / e2e 直接启动：PORT=5931 python3 data_tool.py（waitress，多线程）
-if __name__ == "__main__":
-    import os as _os
-    from waitress import serve as _serve
-
-    _serve(
-        app,
-        host=_os.environ.get("HOST", "0.0.0.0"),
-        port=int(_os.environ.get("PORT", 5931)),
-        threads=8,
-    )
+if __name__ == '__main__':
+    # 5931 是 workbench 代理约定端口；默认绑回环，容器里由 compose 显式给 HOST=0.0.0.0
+    port = int(os.environ.get("PORT", "5931"))
+    host = os.environ.get("HOST", "127.0.0.1")
+    # 默认用 waitress（多线程 WSGI，比 Flask 开发服务器稳），装了就用，没装退回 app.run
+    try:
+        from waitress import serve
+        log.info("waitress 启动 http://%s:%s", host, port)
+        serve(app, host=host, port=port, threads=int(os.environ.get("THREADS", "8")))
+    except ImportError:
+        log.warning("未安装 waitress，使用 Flask 开发服务器（生产环境请 pip install waitress）")
+        app.run(host=host, port=port, threaded=True)

@@ -24,6 +24,8 @@ services:
       - MAX_PAGES=200
       - RETRY_TIMES=3
       - MAX_WORKERS=3
+      - PAGE_WORKERS=${PAGE_WORKERS:-1}
+      - SCRAPE_DEADLINE=${SCRAPE_DEADLINE:-120}
     user: "${PUID:-1001}:${PGID:-1001}"
     volumes:
       - ${DATA_PATH:-./data}:/app/data

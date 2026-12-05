@@ -4,4 +4,5 @@ pandas==3.1.1
 openpyxl==3.1.5
 pycryptodome==4.6.0
 waitress==3.0.2
+# workbench 集成层：校验主服务签发的 JWT（上游独立部署走 TOOL_PASSCODE，不需要）
 pyjwt==2.10.1
