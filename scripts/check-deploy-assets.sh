@@ -64,6 +64,90 @@ done
 [ -z "$MISSING" ] || fail "docker-compose.yml 用到的变量在 .env.production.example 缺失:$MISSING"
 echo "✅ .env.production.example 覆盖 compose 全部变量"
 
+# ===== 3.5 微服务必须用预构建镜像，不能依赖部署机上的源码 =====
+# 事故复盘：docker-compose.yml 里两个微服务写成 build: ./server/microservices/xxx，
+# 但 NAS 上只放了 compose 文件、没有源码目录，compose 直接报
+#   unable to prepare context: path ".../server/microservices/volunteer-info" not found
+# 整个项目变成「构建失败，容器 0」，连本来健康的后端都被判成需要重建；
+# 教学数据页从此长期 503「上游服务未运行（localhost:5931）」。
+# 现在：默认文件只用 image（由 CI 推送 GHCR），源码构建走 docker-compose.build.yml 叠加。
+for svc in teaching-data-service volunteer-info-service; do
+  block=$(python3 - "$svc" <<'PY'
+import sys, yaml
+svc = sys.argv[1]
+d = yaml.safe_load(open('docker-compose.yml'))['services'][svc]
+print('|'.join([d.get('image', ''), 'build' if 'build' in d else 'image-only']))
+PY
+)
+  img=${block%%|*}
+  mode=${block##*|}
+  case "$img" in
+    ghcr.io/je668/teaching-workbench-*:*) ;;
+    *) fail "docker-compose.yml 的 $svc 必须有 GHCR 镜像（部署机没有源码可 build），实际: ${img:-空}" ;;
+  esac
+  [ "$mode" = "image-only" ] \
+    || fail "docker-compose.yml 的 $svc 仍带 build: —— 部署机会尝试从源码构建并整体失败；源码构建请用 docker-compose.build.yml"
+done
+
+# build 覆盖文件必须真的能提供两个上下文，且指向真实存在的目录
+for ctx in server/microservices/teaching-data-tool server/microservices/volunteer-info; do
+  [ -f "$ctx/Dockerfile" ] || fail "源码构建上下文缺 Dockerfile: $ctx/Dockerfile"
+  grep -q "context: ./$ctx" docker-compose.build.yml \
+    || fail "docker-compose.build.yml 未声明 build context ./$ctx"
+done
+echo "✅ 微服务走 GHCR 预构建镜像（部署机无需源码），源码构建由 build 覆盖文件提供"
+
+# ===== 3.6 微服务健康探针必须能在 python:3.12-slim 里执行 =====
+# python:3.12-slim 只有 ca-certificates/netbase/tzdata，没有 wget 也没有 curl。
+# 用 wget 写探针 → 容器永远 unhealthy → backend 的 depends_on service_healthy
+# 永远不满足 → 整个栈起不来，日志里只有一句 "wget: not found"。
+if python3 - <<'PY'
+import sys, yaml
+# 主 compose 与两份独立片段都要查：片段被人单独拿去 up 时同样是坏的
+files = [
+    'docker-compose.yml',
+    'server/microservices/teaching-data-tool/docker-compose.yml',
+    'server/microservices/volunteer-info/docker-compose.yml',
+]
+bad = []
+for f in files:
+    for name, svc in (yaml.safe_load(open(f)) or {}).get('services', {}).items():
+        if not name.endswith('-service'):
+            continue
+        test = (svc.get('healthcheck') or {}).get('test') or []
+        joined = ' '.join(str(t) for t in test)
+        if 'wget' in joined or 'curl' in joined:
+            bad.append(f + ':' + name)
+        if 'urllib' not in joined:
+            bad.append(f + ':' + name + '(未用 python 探针)')
+print(' '.join(bad))
+sys.exit(1 if bad else 0)
+PY
+then :; else fail "微服务 healthcheck 用了镜像里不存在的 wget/curl，或没走 python urllib 探针"; fi
+echo "✅ 微服务健康探针可在 slim 镜像内执行"
+
+# 片段文件不能残留上游未集成版镜像（5930 + TOOL_PASSCODE，网络与鉴权都对不上）
+# 只看 image: 行，注释里提到旧镜像名是允许的（文档要解释为什么不能用它）
+if grep -hE '^\s*image:.*ghcr\.io/je668/teaching-data-tool' server/microservices/*/docker-compose.yml docker-compose.yml 2>/dev/null | grep -q .; then
+  fail "compose 仍引用上游未集成镜像 ghcr.io/je668/teaching-data-tool（5930 + TOOL_PASSCODE），应为 teaching-workbench-teaching-data"
+fi
+echo "✅ compose 片段只引用 workbench 集成版镜像"
+
+# ===== 3.7 微服务镜像必须由 CI 构建并推送 =====
+# 发布链缺这一步时，compose 里写好的 image 在 GHCR 上根本不存在，
+# 部署机 pull 直接 404 —— 症状与「微服务没启动」完全一样。
+for svc in teaching-data volunteer-info; do
+  grep -q "ghcr.io/je668/teaching-workbench-$svc:latest" .github/workflows/docker-publish.yml \
+    || fail "docker-publish.yml 未构建/推送 workbench-$svc 镜像（compose 引用的镜像将不存在）"
+done
+grep -q 'microservice-container-smoke.sh' .github/workflows/docker-publish.yml \
+  || fail "微服务镜像推送前未接入真实容器验收"
+[ -x scripts/verify/microservice-container-smoke.sh ] \
+  || fail "缺少可执行的 scripts/verify/microservice-container-smoke.sh"
+grep -q 'teaching-data-service volunteer-info-service' deploy.sh \
+  || fail "deploy.sh 的 pull 漏了两个微服务镜像（部署机拉不到新版，页面会 503）"
+echo "✅ 微服务镜像发布链与部署拉取路径完整"
+
 # ===== 4. package.json 必须声明 Node 版本下限，且与实际要求一致 =====
 # 历史事故：engines 写 >=20，但 better-sqlite3@13 要求 >=22.12 —— Node 20 用户
 # npm install 能装完，到 node-gyp 编译时才崩，报错与版本无关，极难排查。

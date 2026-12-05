@@ -3,20 +3,20 @@
 # 或使用：docker compose -f docker-compose.yml -f server/microservices/volunteer-info/docker-compose.yml up -d
 
 services:
-  volunteer-info:
-    build:
-      context: .
-      dockerfile: Dockerfile
+  volunteer-info-service:
+    # workbench 集成版镜像由 CI 推 GHCR；部署机不需要源码（用 build 会在没有源码的
+    # NAS 上直接 "unable to prepare context ... not found"，整个项目构建失败）
+    image: ghcr.io/je668/teaching-workbench-volunteer-info:${TAG:-latest}
     container_name: teaching-workbench-volunteer-info
     expose:
       - "5932"
     environment:
       - TZ=Asia/Shanghai
       - PORT=5932
+      - HOST=0.0.0.0
       - PYTHONUNBUFFERED=1
-    # 数据目录挂载（如需持久化数据库文件）
-    # volumes:
-    #   - ${DATA_PATH:-./data}/volunteer-info:/app/data
+    # 故意不挂 /app/data：JSON 数据随镜像发版（src/repository.py 读 dirname(__file__)/../data），
+    # 宿主目录盖上去会让接口全部返回空数组而 health 依然 healthy。
     restart: unless-stopped
     mem_limit: ${VOLUNTEER_INFO_MEM_LIMIT:-512m}
     cpus: ${VOLUNTEER_INFO_CPUS:-1.0}
@@ -24,7 +24,7 @@ services:
     security_opt:
       - no-new-privileges:true
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:5932/api/volunteer/health"]
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:5932/api/volunteer/health', timeout=3)"]
       interval: 30s
       timeout: 5s
       retries: 3

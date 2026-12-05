@@ -160,7 +160,10 @@ if [ "$DO_ROLLBACK" = true ]; then
         ;;
     esac
     log "回滚到版本: $LAST_TAG"
-    TAG="$LAST_TAG" docker compose -f "$COMPOSE_FILE" pull backend frontend
+    # 四个服务全部是预构建镜像（微服务也从 GHCR 拉），回滚要一起换回旧 SHA
+    TAG="$LAST_TAG" docker compose -f "$COMPOSE_FILE" pull backend frontend \
+      teaching-data-service volunteer-info-service \
+      || error "回滚镜像拉取失败（TAG=$LAST_TAG）——确认该 SHA 的四个镜像都在 GHCR 上，且 NAS 已登录或镜像为 public"
     TAG="$LAST_TAG" docker compose -f "$COMPOSE_FILE" up -d --remove-orphans
     verify_deployment "回滚"
   else
@@ -208,9 +211,13 @@ else
   log "已用 --no-backup 跳过部署前备份"
 fi
 
-log "拉取 backend/frontend 镜像（由 Compose 统一解析 TAG 与 .env）..."
+log "拉取 backend/frontend 与两个微服务镜像（由 Compose 统一解析 TAG 与 .env）..."
 # 不再自行 grep TAG 后 docker pull：pull 与 up 必须共享 Compose 的环境展开。
-docker compose -f "$COMPOSE_FILE" pull backend frontend
+# 微服务必须一起 pull：它们不再是 build 服务，漏拉会让 up 拿旧镜像/不存在镜像，
+# 表现为教学数据页 503「上游服务未运行」。
+docker compose -f "$COMPOSE_FILE" pull backend frontend \
+  teaching-data-service volunteer-info-service \
+  || error "镜像拉取失败。两个微服务镜像是 CI 推到 GHCR 的 teaching-workbench-teaching-data / -volunteer-info；若 404/unauthorized：先在 main 跑一次 Build & Publish Docker Images，再把 GHCR 上这两个包（新包默认 private）设为 public，或在 NAS 上 docker login ghcr.io"
 
 # ====== 老版本数据迁移（命名卷 → 目录）======
 # 早期版本用 Docker 命名卷 teaching_workbench_db 存数据。

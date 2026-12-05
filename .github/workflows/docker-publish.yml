@@ -221,6 +221,85 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # ===== 微服务镜像（NAS 只放 compose，不再从源码 build）=====
+  # 事故：docker-compose.yml 里微服务用 build: ./server/microservices/xxx，
+  # 而 NAS 上只有 compose 文件、没有源码目录 → compose 报
+  # "unable to prepare context: path ... not found" → 整个项目「构建失败，容器 0」，
+  # 连带本来健康的后端都被判为需要重建；教学数据页长期 503
+  # 「上游服务未运行（localhost:5931）」。现在微服务也走 GHCR 预构建镜像。
+  build-microservices:
+    name: Build & Verify Microservices
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: [test, deploy-assets]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GHCR
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build Teaching Data Image
+        uses: docker/build-push-action@v7
+        timeout-minutes: 12
+        with:
+          context: ./server/microservices/teaching-data-tool
+          # 先加载到本地做真实容器验收，通过后才推送
+          load: true
+          push: false
+          tags: |
+            ghcr.io/je668/teaching-workbench-teaching-data:latest
+            ghcr.io/je668/teaching-workbench-teaching-data:${{ github.sha }}
+          cache-from: type=gha,scope=teaching-data
+          cache-to: type=gha,mode=max,scope=teaching-data
+          labels: |
+            org.opencontainers.image.title=teaching-workbench-teaching-data
+            org.opencontainers.image.description=教学数据提取微服务
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Build Volunteer Info Image
+        uses: docker/build-push-action@v7
+        timeout-minutes: 12
+        with:
+          context: ./server/microservices/volunteer-info
+          load: true
+          push: false
+          tags: |
+            ghcr.io/je668/teaching-workbench-volunteer-info:latest
+            ghcr.io/je668/teaching-workbench-volunteer-info:${{ github.sha }}
+          cache-from: type=gha,scope=volunteer-info
+          cache-to: type=gha,mode=max,scope=volunteer-info
+          labels: |
+            org.opencontainers.image.title=teaching-workbench-volunteer-info
+            org.opencontainers.image.description=志愿填报模拟微服务
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      # python:3.12-slim 里没有 wget/curl：容器内探针必须用 python，
+      # 宿主机侧才用 curl。探针跑通才允许推镜像。
+      - name: Verify Microservice Containers
+        timeout-minutes: 5
+        run: |
+          bash scripts/verify/microservice-container-smoke.sh \
+            "ghcr.io/je668/teaching-workbench-teaching-data:${{ github.sha }}" \
+            "ghcr.io/je668/teaching-workbench-volunteer-info:${{ github.sha }}"
+
+      - name: Push Verified Microservice Images
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          for svc in teaching-data volunteer-info; do
+            docker push "ghcr.io/je668/teaching-workbench-${svc}:${{ github.sha }}"
+            docker push "ghcr.io/je668/teaching-workbench-${svc}:latest"
+          done
+
   build-backend:
     name: Build & Push Backend
     # PR 阶段只验证测试与 E2E，镜像发布留给 main / tag

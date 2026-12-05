@@ -27,6 +27,11 @@ COPY data_tool.py .
 COPY templates ./templates
 COPY static ./static
 
+# 容器以非 root（compose 的 PUID/PGID）运行，源码与静态文件必须可读。
+# 仓库里这些文件若被检出成 600，非 root 读不到时 health 仍 healthy，
+# 但调试页与抓取接口全部 500 —— 症状和「服务没启动」几乎一样。
+RUN chmod -R a+r /app/data_tool.py /app/templates /app/static
+
 EXPOSE 5931
 
 # waitress 由 data_tool.py 内部启动（多线程 WSGI）

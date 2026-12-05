@@ -1,0 +1,13 @@
+# 构建上下文瘦身（只影响 docker build 的传输，不影响仓库）
+# data/ 不能排除：schools/plans/scores/indicator_quotas 是随镜像发版的静态数据源。
+__pycache__/
+*.pyc
+deprecated_*.py
+*.md
+docker-compose.yml
+vercel.json
+api/
+app/
+middleware.ts
+sync_excel_all.py
+2026年中山市高中阶段学校招生志愿表.docx
