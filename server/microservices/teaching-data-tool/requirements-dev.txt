@@ -1,0 +1,4 @@
+# 开发/测试依赖（生产环境无需安装）
+# 用法：pip install -r requirements-dev.txt && python -m pytest tests/ -v
+-r requirements.txt
+pytest==8.3.4

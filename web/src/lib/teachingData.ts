@@ -14,6 +14,12 @@ export interface TeachingDataConfig {
   pageSize: number;
   maxPages: number;
   retryTimes: number;
+  /** 整轮抓取总时限（秒），旧版微服务不返回 */
+  deadline?: number;
+  /** 科组内分页并发数，旧版微服务不返回 */
+  pageWorkers?: number;
+  /** 是否要求 JWT（workbench 集成层固定 true），旧版微服务返回口令标志 */
+  jwtRequired?: boolean;
 }
 
 export interface TeachingDataFilters extends CampusConfig {

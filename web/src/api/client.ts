@@ -71,9 +71,16 @@ class ApiClient {
     this.onUnauthorized = handler;
   }
 
-  /** 登录/注册接口自身的 401 是「账号或密码错误」，不能当成掉线 */
+  /**
+   * 这个 401 是不是「顶掉工作台登录态」的信号。
+   * 两类不触发：
+   *  - /auth/login、/auth/register：401 就是账号密码错，重登会死循环
+   *  - /teaching-data/*：那是晓教育平台的 401（平台账号密码错 / 上游 token 过期），
+   *    跟工作台登录态无关；以前会顺手把人踢下线，用户在「连接教学平台」里输错一次
+   *    公司账号，整个工作台就登出了
+   */
   private isAuthPath(path: string) {
-    return path.startsWith('/auth/login') || path.startsWith('/auth/register');
+    return path.startsWith('/auth/login') || path.startsWith('/auth/register') || path.startsWith('/teaching-data/');
   }
 
   /**

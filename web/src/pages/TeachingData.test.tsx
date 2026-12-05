@@ -100,6 +100,11 @@ describe('TeachingData', () => {
     await user.click(screen.getByRole('button', { name: '登录并连接' }));
 
     expect(await screen.findByText('请选择验证方式')).toBeInTheDocument();
+    // 短信二次验证必须带账号绑定手机号，否则平台侧直接 400
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+    expect(await screen.findByText('短信验证需要填写账号绑定的手机号')).toBeInTheDocument();
+    expect(postMock).toHaveBeenCalledTimes(1);
+    await user.type(screen.getByLabelText('账号绑定手机号'), '13800138000');
     await user.click(screen.getByRole('button', { name: '发送验证码' }));
     expect(await screen.findByText('短信验证码已发送')).toBeInTheDocument();
     await user.type(screen.getByLabelText('验证码'), '123456');
@@ -111,7 +116,8 @@ describe('TeachingData', () => {
       '/teaching-data/2step/send',
       '/teaching-data/2step/verify',
     ]);
-    expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', code: '123456' });
+    expect(postMock.mock.calls[1][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000' });
+    expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000', code: '123456' });
     expect(JSON.stringify(localStorage)).not.toContain('verified-upstream-token');
     expect(JSON.stringify(localStorage)).not.toContain('account-password');
   });

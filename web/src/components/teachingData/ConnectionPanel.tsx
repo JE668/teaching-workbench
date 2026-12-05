@@ -7,12 +7,15 @@ import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input, Select } from '../ui/Field';
 
+/** 微服务同时返回 snake_case（上游遗留）与 camelCase（工作台契约）两套字段名 */
 interface LoginResponse {
   token?: string;
   needTwoStep?: boolean;
+  need_2step?: boolean;
   twoStepId?: string;
   methods?: TwoStepMethod[];
   message?: string;
+  msg?: string;
 }
 
 interface ConnectionPanelProps {
@@ -30,6 +33,7 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
   const [twoStepId, setTwoStepId] = useState('');
   const [methods, setMethods] = useState<TwoStepMethod[]>([]);
   const [method, setMethod] = useState<TwoStepMethod>('sms');
+  const [phone, setPhone] = useState('');
   const [code, setCode] = useState('');
   const [message, setMessage] = useState('');
   const [localError, setLocalError] = useState('');
@@ -73,12 +77,12 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
         account: account.trim(),
         password,
       });
-      if (response.needTwoStep) {
+      if (response.needTwoStep || response.need_2step) {
         setTwoStepId(response.twoStepId || '');
         const available: TwoStepMethod[] = response.methods?.length ? response.methods : ['sms'];
         setMethods(available);
         setMethod(available[0]);
-        setMessage(response.message || '账号验证通过，请完成二次验证');
+        setMessage(response.message || response.msg || '账号验证通过，请完成二次验证');
       } else if (response.token) {
         acceptToken(response.token);
       } else {
@@ -93,14 +97,20 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
 
   async function sendCode() {
     if (!twoStepId) return;
+    // 短信验证码必须由服务端带上账号绑定手机号去请求，否则平台侧直接 400
+    if (method === 'sms' && !phone.trim()) {
+      setLocalError('短信验证需要填写账号绑定的手机号');
+      return;
+    }
     setBusy('send');
     setLocalError('');
     try {
-      const response = await api.post<{ message?: string }>('/teaching-data/2step/send', {
+      const response = await api.post<{ message?: string; msg?: string }>('/teaching-data/2step/send', {
         twoStepId,
         method,
+        phone: phone.trim(),
       });
-      setMessage(response.message || '验证码已发送');
+      setMessage(response.message || response.msg || '验证码已发送');
     } catch (reason) {
       fail(reason);
     } finally {
@@ -119,6 +129,8 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
     try {
       const response = await api.post<LoginResponse>('/teaching-data/2step/verify', {
         twoStepId,
+        method,
+        phone: phone.trim(),
         code: code.trim(),
       });
       if (response.token) acceptToken(response.token);
@@ -191,6 +203,9 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
                   <Select label="接收方式" value={method} onChange={(event) => setMethod(event.target.value as TwoStepMethod)} options={methods.map((item) => ({ value: item, label: item === 'sms' ? '短信' : '企业微信' }))} />
                   <Button type="button" variant="outline" loading={busy === 'send'} onClick={sendCode}>发送验证码</Button>
                 </div>
+                {method === 'sms' && (
+                  <Input label="账号绑定手机号" value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" placeholder="短信验证码需与平台绑定手机号一致" />
+                )}
                 <Button type="submit" loading={busy === 'verify'}>完成二次验证</Button>
               </form>
             )}

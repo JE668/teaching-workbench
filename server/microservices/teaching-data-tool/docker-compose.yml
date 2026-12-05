@@ -13,6 +13,8 @@ services:
       - PORT=5931
       - THREADS=8
       - MAX_WORKERS=3
+      - PAGE_WORKERS=1
+      - SCRAPE_DEADLINE=120
       - LOG_LEVEL=INFO
       # JWT_SECRET 必须与后端主服务一致，由 .env 透传
       - JWT_SECRET=${JWT_SECRET}

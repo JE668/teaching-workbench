@@ -1,50 +1,272 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-bs-theme="light">
 <head>
     <meta charset="UTF-8">
-    <title>教学监控明细提取系统 V5.1</title>
-    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.1.3/css/bootstrap.min.css" rel="stylesheet">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>教学数据提取 · 本地服务 V6</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
     <style>
-        :root { --main-blue: #2c7be5; --hover-blue: #1a5ab6; --bg-gray: #f9fbfd; }
-        body { background-color: var(--bg-gray); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
-        .navbar { background-color: #fff; border-bottom: 1px solid #e3ebf6; padding: 1rem 0; box-shadow: 0 2px 4px rgba(0,0,0,0.02); }
-        .card { border: none; border-radius: 0.75rem; box-shadow: 0 0.75rem 1.5rem rgba(18,38,63,.03); margin-top: 1.5rem; }
-        .card-header { background-color: #fff; border-bottom: 1px solid #e3ebf6; padding: 1.25rem; border-radius: 0.75rem 0.75rem 0 0 !important; }
-        .card-title { color: #12263f; font-weight: 700; margin-bottom: 0; }
-        .form-label { color: #95aac9; text-transform: uppercase; font-size: .8125rem; font-weight: 600; letter-spacing: .08em; margin-bottom: 0.5rem; }
-        .form-control, .form-select { border: 1px solid #d2ddec; border-radius: 0.375rem; padding: 0.6rem 0.75rem; color: #12263f; }
-        .btn-primary { background-color: var(--main-blue); border-color: var(--main-blue); font-weight: 600; padding: 0.7rem 1.5rem; transition: all 0.2s; }
-        .btn-primary:hover { background-color: var(--hover-blue); transform: translateY(-1px); }
+        :root {
+            --brand: #4f6ef7;
+            --brand-hover: #3a55e0;
+            --brand-soft: rgba(79, 110, 247, .1);
+            --surface: #ffffff;
+            --bg: #f4f6fb;
+            --border: #e6e9f2;
+            --text: #1c2333;
+            --muted: #7c869d;
+            --radius: 14px;
+            --shadow: 0 4px 24px rgba(28, 35, 51, .06);
+        }
+        [data-bs-theme="dark"] {
+            --brand: #6f8bff;
+            --brand-hover: #8aa2ff;
+            --brand-soft: rgba(111, 139, 255, .16);
+            --surface: #1b1f2a;
+            --bg: #12141c;
+            --border: #2a2f3d;
+            --text: #e8eaf0;
+            --muted: #949bb0;
+            --shadow: 0 4px 24px rgba(0, 0, 0, .3);
+        }
+        * { transition: background-color .2s ease, border-color .2s ease, color .2s ease; }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+            min-height: 100vh;
+        }
+        .navbar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 1030;
+        }
+        .brand-mark {
+            width: 34px; height: 34px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, var(--brand), #8f6ff7);
+            display: grid; place-items: center;
+            color: #fff; font-size: 18px;
+            box-shadow: 0 4px 12px var(--brand-soft);
+        }
+        .brand-name { font-weight: 800; color: var(--text); letter-spacing: -.02em; }
+        .brand-sub { font-size: .72rem; color: var(--muted); }
+        .theme-toggle {
+            border: 1px solid var(--border);
+            background: var(--surface);
+            color: var(--text);
+            border-radius: 10px;
+            width: 38px; height: 38px;
+            display: grid; place-items: center;
+            cursor: pointer;
+        }
+        .theme-toggle:hover { border-color: var(--brand); color: var(--brand); }
+
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            box-shadow: var(--shadow);
+            margin-top: 1.5rem;
+        }
+        .card-header {
+            background: transparent;
+            border-bottom: 1px solid var(--border);
+            padding: 1.1rem 1.4rem;
+            border-radius: var(--radius) var(--radius) 0 0 !important;
+        }
+        .card-title { color: var(--text); font-weight: 700; margin-bottom: 0; font-size: 1.05rem; }
+        .form-label {
+            color: var(--muted);
+            font-size: .78rem;
+            font-weight: 600;
+            letter-spacing: .04em;
+            margin-bottom: .4rem;
+        }
+        .form-control, .form-select {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: .55rem .8rem;
+            color: var(--text);
+        }
+        .form-control:focus, .form-select:focus {
+            background: var(--surface);
+            border-color: var(--brand);
+            color: var(--text);
+            box-shadow: 0 0 0 3px var(--brand-soft);
+        }
+        .btn-brand {
+            background: var(--brand);
+            border: none;
+            color: #fff;
+            font-weight: 600;
+            border-radius: 10px;
+            padding: .6rem 1.4rem;
+            transition: transform .15s, box-shadow .15s, background .15s;
+        }
+        .btn-brand:hover { background: var(--brand-hover); color: #fff; transform: translateY(-1px); box-shadow: 0 6px 16px var(--brand-soft); }
+        .btn-brand:disabled { background: var(--brand); opacity: .6; transform: none; }
+        .btn-ghost {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text);
+            border-radius: 10px;
+        }
+        .btn-ghost:hover { border-color: var(--brand); color: var(--brand); }
+        .btn-ghost.active { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+
+        .info-tip {
+            font-size: .8rem;
+            color: var(--muted);
+            background: var(--brand-soft);
+            border-radius: 10px;
+            padding: 11px 14px;
+            border-left: 3px solid var(--brand);
+            margin-top: 10px;
+            line-height: 1.6;
+        }
+        .info-tip.danger { background: rgba(230, 55, 87, .08); border-left-color: #e63757; color: #c2364d; }
+        [data-bs-theme="dark"] .info-tip.danger { color: #ff8a9c; }
+        .info-tip.warn { background: rgba(245, 166, 35, .1); border-left-color: #f5a623; color: #a86b00; }
+        [data-bs-theme="dark"] .info-tip.warn { color: #ffc46b; }
+
+        .tag-group { background: var(--bg); padding: 14px; border-radius: 10px; border: 1px dashed var(--border); }
+        .form-check-label { font-size: .9rem; color: var(--text); cursor: pointer; }
+        .form-check-input:checked { background-color: var(--brand); border-color: var(--brand); }
+
+        .btn-hero {
+            background: linear-gradient(135deg, var(--brand), #8f6ff7);
+            border: none; color: #fff; font-weight: 700;
+            border-radius: 12px; padding: .85rem;
+            box-shadow: 0 6px 18px var(--brand-soft);
+            transition: transform .15s, box-shadow .15s;
+        }
+        .btn-hero:hover { transform: translateY(-2px); box-shadow: 0 10px 24px var(--brand-soft); color:#fff; }
+        .btn-hero:disabled { opacity: .6; transform: none; }
+
         #loading { display: none; }
+        .progress-thin { height: 4px; border-radius: 4px; background: var(--border); overflow: hidden; }
+        .progress-thin .bar {
+            height: 100%; width: 40%;
+            background: linear-gradient(90deg, transparent, var(--brand), transparent);
+            animation: slide 1.2s infinite;
+        }
+        @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+
+        .stat-row { display: flex; flex-wrap: wrap; gap: .5rem; }
+        .stat-badge {
+            display: inline-flex; align-items: center; gap: .4rem;
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 20px;
+            padding: .3rem .75rem;
+            font-size: .78rem;
+            color: var(--muted);
+            font-weight: 600;
+        }
+        .stat-badge b { color: var(--text); }
+        .stat-badge.warn { background: rgba(255, 193, 7, .12); border-color: rgba(255, 193, 7, .3); }
+        .stat-badge.warn b { color: #b8860b; }
+        .stat-badge.bad { background: rgba(230, 55, 87, .1); border-color: rgba(230, 55, 87, .3); }
+        .stat-badge.bad b { color: #e63757; }
+
+        .table-wrap { max-height: 460px; overflow: auto; border-radius: 0 0 var(--radius) var(--radius); }
+        .preview-table { margin: 0; font-size: .86rem; }
+        .preview-table thead th {
+            position: sticky; top: 0; z-index: 5;
+            background: var(--bg);
+            color: var(--muted);
+            font-size: .72rem;
+            text-transform: uppercase;
+            letter-spacing: .04em;
+            font-weight: 700;
+            padding: .8rem .75rem;
+            border-bottom: 2px solid var(--border);
+            white-space: nowrap;
+            cursor: pointer;
+            user-select: none;
+        }
+        .preview-table thead th:hover { color: var(--brand); }
+        .preview-table thead th .sort-arrow { opacity: .4; font-size: .65rem; margin-left: 3px; }
+        .preview-table thead th.sorted .sort-arrow { opacity: 1; color: var(--brand); }
+        .preview-table tbody td {
+            padding: .6rem .75rem;
+            color: var(--text);
+            border-bottom: 1px solid var(--border);
+            white-space: nowrap;
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .preview-table tbody tr:hover td { background: var(--brand-soft); }
+
+        .toast-container { position: fixed; top: 80px; right: 20px; z-index: 2000; display: flex; flex-direction: column; gap: 10px; }
+        .toast-item {
+            min-width: 300px; max-width: 380px;
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 4px solid var(--brand);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+            padding: 13px 16px;
+            display: flex; align-items: flex-start; gap: 10px;
+            animation: toastIn .3s ease;
+        }
+        .toast-item.success { border-left-color: #2bb673; }
+        .toast-item.error { border-left-color: #e63757; }
+        .toast-item.warn { border-left-color: #f5a623; }
+        .toast-item .t-icon { font-size: 1.1rem; line-height: 1.3; }
+        .toast-item .t-msg { font-size: .86rem; color: var(--text); line-height: 1.5; flex: 1; }
+        .toast-item .t-close {
+            background: none; border: none; color: var(--muted);
+            cursor: pointer; font-size: 1rem; padding: 0; line-height: 1.3;
+        }
+        @keyframes toastIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .toast-item.leaving { animation: toastOut .25s ease forwards; }
+        @keyframes toastOut { to { transform: translateX(40px); opacity: 0; } }
+
+        .section-collapse { color: var(--muted); text-decoration: none; font-size: .85rem; }
+        .section-collapse:hover { color: var(--brand); }
+
         .preview-area { display: none; }
-        .table thead th { background-color: #f9fbfd; color: #95aac9; text-transform: uppercase; font-size: .75rem; letter-spacing: .05em; padding: 1rem; }
-        .token-info { font-size: 0.78rem; color: #e63757; background-color: #fff0f2; padding: 12px; border-radius: 6px; border-left: 4px solid #e63757; margin-top: 10px; }
-        .path-highlight { color: #12263f; font-weight: bold; background: #fff; padding: 1px 4px; border-radius: 3px; border: 1px solid #ffccd5; }
-        /* 标签复选框样式 */
-        .tag-group { background: #f1f4f8; padding: 15px; border-radius: 8px; border: 1px dashed #d2ddec; }
-        .form-check-label { font-size: 0.9rem; color: #4e5e71; cursor: pointer; }
+        .dl-group .btn { border-radius: 10px; font-weight: 600; }
+        .empty-hint { color: var(--muted); font-size: .85rem; }
     </style>
 </head>
 <body>
+    <div class="toast-container" id="toastBox"></div>
+
     <nav class="navbar">
-        <div class="container text-center">
-            <span class="navbar-brand mb-0 h1" style="color: var(--main-blue); font-weight: 800;">📊 EDUCATION DATA HUB v5.1</span>
+        <div class="container">
+            <div class="d-flex align-items-center gap-2">
+                <div class="brand-mark">📊</div>
+                <div>
+                    <div class="brand-name">教学数据中枢</div>
+                    <div class="brand-sub">EDUCATION DATA HUB · V6</div>
+                </div>
+            </div>
+            <button class="theme-toggle" id="themeBtn" title="切换暗色模式">🌙</button>
         </div>
     </nav>
 
     <div class="container mb-5">
         <div class="row justify-content-center">
             <div class="col-xl-10">
+
                 <div class="card">
                     <div class="card-header"><h4 class="card-title">提取任务配置</h4></div>
-                    <div class="card-body">
+                    <div class="card-body p-4">
                         <div class="row g-4">
-                            <!-- Token -->
+
                             <div class="col-12">
                                 <label class="form-label">登录方式</label>
                                 <div class="btn-group btn-group-sm mb-2" role="group">
-                                    <button type="button" class="btn btn-outline-primary active" id="tab-login" onclick="switchLoginTab('login')">🔑 账号密码登录（推荐）</button>
-                                    <button type="button" class="btn btn-outline-primary" id="tab-manual" onclick="switchLoginTab('manual')">📋 手动填 Token</button>
+                                    <button type="button" class="btn btn-ghost active" id="tab-login" onclick="switchLoginTab('login')">🔑 账号密码登录</button>
+                                    <button type="button" class="btn btn-ghost" id="tab-manual" onclick="switchLoginTab('manual')">📋 手动填 Token</button>
                                 </div>
 
                                 <div id="login-panel">
@@ -56,33 +278,30 @@
                                             <input type="password" id="login-password" class="form-control" placeholder="密码" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()">
                                         </div>
                                         <div class="col-md-4">
-                                            <button type="button" class="btn btn-primary w-100" id="login-btn" onclick="doLogin()">获取 Token</button>
+                                            <button type="button" class="btn btn-brand w-100" id="login-btn" onclick="doLogin()">获取 Token</button>
                                         </div>
                                     </div>
-                                    <div class="token-info">
-                                        💡 与员工账号中心同源，密码经 RSA 加密后直连官方接口换取 Token，工具不做存储；Token 只保存在本页内存，刷新后需重新获取。
+                                    <div class="info-tip">
+                                        与员工账号中心同源，密码经 RSA 加密后直连官方接口换取 Token，工具不做存储；Token 只保存在本页内存，刷新后需重新获取。
                                     </div>
                                 </div>
 
                                 <div id="twostep-panel" style="display:none;">
-                                    <div class="alert alert-warning py-2 small" id="ts-msg">该账号开启了二次验证</div>
+                                    <div class="info-tip warn mb-3" id="ts-msg">该账号开启了二次验证</div>
                                     <div class="btn-group w-100 mb-3" role="group">
-                                        <button type="button" class="btn btn-outline-primary active" id="ts-tab-sms" onclick="switch2StepMethod('sms')">📱 短信验证码</button>
-                                        <button type="button" class="btn btn-outline-primary" id="ts-tab-wx" onclick="switch2StepMethod('wx')">💬 企业微信验证码</button>
+                                        <button type="button" class="btn btn-ghost active" id="ts-tab-sms" onclick="switch2StepMethod('sms')">📱 短信验证码</button>
+                                        <button type="button" class="btn btn-ghost" id="ts-tab-wx" onclick="switch2StepMethod('wx')">💬 企业微信验证码</button>
                                     </div>
-                                    <div id="ts-sms-block">
-                                        <div class="mb-2">
-                                            <input type="tel" id="ts-phone" class="form-control" placeholder="账号绑定的手机号" maxlength="11">
-                                        </div>
+                                    <div id="ts-sms-block" class="mb-2">
+                                        <input type="tel" id="ts-phone" class="form-control" placeholder="账号绑定的手机号" maxlength="11">
                                     </div>
-                                    <div class="mb-2">
+                                    <div class="mb-3">
                                         <div class="input-group">
-                                            <input type="text" id="ts-code" class="form-control" placeholder="6 位验证码" maxlength="6"
-                                                   onkeydown="if(event.key==='Enter')verify2Step()">
-                                            <button type="button" class="btn btn-outline-secondary" id="ts-send-btn" onclick="send2StepCode()">发送验证码</button>
+                                            <input type="text" id="ts-code" class="form-control" placeholder="6 位验证码" maxlength="6" onkeydown="if(event.key==='Enter')verify2Step()">
+                                            <button type="button" class="btn btn-ghost" id="ts-send-btn" onclick="send2StepCode()">发送验证码</button>
                                         </div>
                                     </div>
-                                    <button type="button" class="btn btn-primary w-100" id="ts-verify-btn" onclick="verify2Step()">验证并获取 Token</button>
+                                    <button type="button" class="btn btn-brand w-100" id="ts-verify-btn" onclick="verify2Step()">验证并获取 Token</button>
                                     <div class="text-center mt-2">
                                         <a href="#" onclick="return openAuthPage()" class="small text-muted">在新窗口打开平台页面，用企业微信扫码完成验证</a>
                                     </div>
@@ -90,26 +309,25 @@
                                         <a href="#" onclick="return backToLogin()" class="small text-muted">← 返回账号密码</a>
                                     </div>
                                 </div>
+
                                 <div id="manual-panel" style="display:none;">
                                     <input type="text" id="token" class="form-control" placeholder="请输入获取到的 access-token">
-                                    <div class="token-info">
-                                        💡 失效请重新获取：<span class="path-highlight">F12</span> - <span class="path-highlight">网络</span> - <span class="path-highlight">Fetch/XHR</span> - <span class="path-highlight">名称:details</span> - <span class="path-highlight">标头</span> - <span class="path-highlight">access-token</span>
+                                    <div class="info-tip danger">
+                                        失效请重新获取：<b>F12</b> → <b>网络</b> → <b>Fetch/XHR</b> → <b>details</b> → <b>标头</b> → <b>access-token</b>
                                     </div>
                                 </div>
                             </div>
-                            
-                            <!-- 模块 -->
+
                             <div class="col-md-6">
                                 <label class="form-label">功能模块</label>
                                 <select id="modelType" class="form-select" onchange="toggleUI()">
-                                    <option value="feedback">课堂反馈 (Feedback)</option>
-                                    <option value="tutorplan">个辅方案 (Tutor Plan)</option>
-                                    <option value="evaluate_analysis">阶段评估 (Stage Analyze)</option>
-                                    <option value="prepare">课前备课 (Prepare Lessons)</option>
+                                    <option value="feedback">课堂反馈</option>
+                                    <option value="tutorplan">个辅方案</option>
+                                    <option value="evaluate_analysis">阶段评估</option>
+                                    <option value="prepare">课前备课</option>
                                 </select>
                             </div>
-                            
-                            <!-- 科组 -->
+
                             <div class="col-md-6">
                                 <label class="form-label">科组范围</label>
                                 <select id="dept" class="form-select">
@@ -120,9 +338,8 @@
                                 </select>
                             </div>
 
-                            <!-- 课前备课专有：课程标签 (已修正对应关系) -->
                             <div id="prepare-section" class="col-12 mt-3" style="display:none;">
-                                <div class="row col-12 g-3 mb-3">
+                                <div class="row g-3 mb-3">
                                     <div class="col-md-4">
                                         <label class="form-label">备课口径</label>
                                         <select id="prepColType" class="form-select">
@@ -131,54 +348,40 @@
                                         </select>
                                     </div>
                                 </div>
-                                <label class="form-label">课程标签 (支持多选，不选则获取全部数据)</label>
+                                <label class="form-label">课程标签（支持多选，不选则获取全部）</label>
                                 <div class="tag-group d-flex gap-4 flex-wrap">
-                                    <div class="form-check">
-                                        <input class="form-check-input course-tag" type="checkbox" value="3" id="tag3">
-                                        <label class="form-check-label" for="tag3">正常</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input class="form-check-input course-tag" type="checkbox" value="0" id="tag0">
-                                        <label class="form-check-label" for="tag0">代课</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input class="form-check-input course-tag" type="checkbox" value="1" id="tag1">
-                                        <label class="form-check-label" for="tag1">换老师</label>
-                                    </div>
-                                    <div class="form-check">
-                                        <input class="form-check-input course-tag" type="checkbox" value="2" id="tag2">
-                                        <label class="form-check-label" for="tag2">临时加课</label>
-                                    </div>
+                                    <div class="form-check"><input class="form-check-input course-tag" type="checkbox" value="3" id="tag3"><label class="form-check-label" for="tag3">正常</label></div>
+                                    <div class="form-check"><input class="form-check-input course-tag" type="checkbox" value="0" id="tag0"><label class="form-check-label" for="tag0">代课</label></div>
+                                    <div class="form-check"><input class="form-check-input course-tag" type="checkbox" value="1" id="tag1"><label class="form-check-label" for="tag1">换老师</label></div>
+                                    <div class="form-check"><input class="form-check-input course-tag" type="checkbox" value="2" id="tag2"><label class="form-check-label" for="tag2">临时加课</label></div>
                                 </div>
                             </div>
 
-                            <!-- 阶段评估专属 -->
                             <div id="eval-section" class="row col-12 g-3 mt-1" style="display:none;">
-                                <div class="col-md-4">
+                                <div class="col-md-3">
                                     <label class="form-label">学年</label>
                                     <select id="schoolYear" class="form-select"><option value="2025-2026">2025-2026</option><option value="2026-2027">2026-2027</option></select>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-3">
                                     <label class="form-label">学期</label>
                                     <select id="term" class="form-select" onchange="checkTerm()">
                                         <option value="1">上学期</option><option value="2">下学期</option><option value="3">暑假</option><option value="4">寒假</option>
                                     </select>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-3">
                                     <label class="form-label">考试类型</label>
                                     <select id="examType" class="form-select"><option value="">全部</option><option id="mid" value="1">期中测试</option><option id="final" value="2">期末测试</option></select>
                                 </div>
-                                <div class="col-md-4">
+                                <div class="col-md-3">
                                     <label class="form-label">统计口径</label>
                                     <select id="eaColType" class="form-select">
-                                        <option value="both">两种都要（考核率+覆盖率）</option>
-                                        <option value="must_upload_num">仅考核率统计（按教师×科目）</option>
-                                        <option value="total_must_upload_num">仅覆盖率统计（按科次）</option>
+                                        <option value="both">两种都要</option>
+                                        <option value="must_upload_num">仅考核率</option>
+                                        <option value="total_must_upload_num">仅覆盖率</option>
                                     </select>
                                 </div>
                             </div>
 
-                            <!-- 日期选择 -->
                             <div id="date-section" class="row col-12 g-3 mt-1">
                                 <div class="col-md-6">
                                     <label class="form-label">开始日期</label>
@@ -190,39 +393,26 @@
                                 </div>
                             </div>
 
-                            <!-- 校区设置（默认值是当前校区，换校区时改这里） -->
                             <div class="col-12 mt-4">
-                                <a class="small text-muted" data-bs-toggle="collapse" href="#campus-panel" role="button">
+                                <a class="section-collapse" data-bs-toggle="collapse" href="#campus-panel" role="button">
                                     ⚙️ 校区设置（默认：<span id="campus-hint">加载中…</span>）
                                 </a>
                                 <div class="collapse mt-2" id="campus-panel">
                                     <div class="row g-3">
-                                        <div class="col-md-6">
-                                            <label class="form-label">分公司名称</label>
-                                            <input type="text" id="branchName" class="form-control" placeholder="如：中山分公司">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label">分公司 ID</label>
-                                            <input type="text" id="branchId" class="form-control" placeholder="branchId">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label">学习中心名称</label>
-                                            <input type="text" id="campusName" class="form-control" placeholder="如：小榄龙山学习中心">
-                                        </div>
-                                        <div class="col-md-6">
-                                            <label class="form-label">学习中心 ID</label>
-                                            <input type="text" id="campusId" class="form-control" placeholder="campusId">
-                                        </div>
+                                        <div class="col-md-6"><label class="form-label">分公司名称</label><input type="text" id="branchName" class="form-control" placeholder="如：中山分公司"></div>
+                                        <div class="col-md-6"><label class="form-label">分公司 ID</label><input type="text" id="branchId" class="form-control" placeholder="branchId"></div>
+                                        <div class="col-md-6"><label class="form-label">学习中心名称</label><input type="text" id="campusName" class="form-control" placeholder="如：小榄龙山学习中心"></div>
+                                        <div class="col-md-6"><label class="form-label">学习中心 ID</label><input type="text" id="campusId" class="form-control" placeholder="campusId"></div>
                                     </div>
-                                    <div class="form-text mt-2">校区填错的典型表现是「查询成功但 0 条数据」。改完会自动记住，也可用环境变量 BRANCH_ID / CAMPUS_ID 设默认值。</div>
+                                    <div class="empty-hint mt-2">校区填错的典型表现是「查询成功但 0 条数据」。改完会自动记住，也可用环境变量 BRANCH_ID / CAMPUS_ID 设默认值。</div>
                                 </div>
                             </div>
 
-                            <div class="col-12 text-center mt-5">
-                                <button class="btn btn-primary btn-lg w-100" onclick="handleFetch()">⚡ 开始提取数据包</button>
+                            <div class="col-12 text-center mt-4">
+                                <button class="btn btn-hero btn-lg w-100" id="fetch-btn" onclick="handleFetch()">⚡ 开始提取数据</button>
                                 <div id="loading" class="mt-4">
-                                    <div class="spinner-border text-primary" role="status"></div>
-                                    <span class="ms-2 text-primary fw-bold">数据同步中，请保持网络连接...</span>
+                                    <div class="progress-thin mb-2"><div class="bar"></div></div>
+                                    <span class="empty-hint">数据同步中，请保持网络连接…</span>
                                 </div>
                             </div>
                         </div>
@@ -231,21 +421,31 @@
 
                 <div id="result-area" class="preview-area">
                     <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <h4 class="card-title" id="summary-text">预览区域</h4>
-                                <div id="fetch-warnings" class="text-warning small mt-1"></div>
-                            <div id="fetch-stats" class="small text-muted mt-1"></div>
-                            <button class="btn btn-success" onclick="downloadExcel()">📥 下载 Excel 报表</button>
+                        <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+                            <div>
+                                <h4 class="card-title" id="summary-text">提取结果</h4>
+                                <div id="fetch-stats" class="stat-row mt-2"></div>
+                                <div id="fetch-warnings" class="empty-hint mt-1"></div>
+                            </div>
+                            <div class="btn-group dl-group">
+                                <button class="btn btn-brand" onclick="downloadExcel()">📥 Excel</button>
+                                <button class="btn btn-ghost" onclick="downloadCsv()">📄 CSV</button>
+                            </div>
                         </div>
-                        <div class="table-responsive">
-                            <table id="previewTable" class="table table-hover"><thead></thead><tbody></tbody></table>
+                        <div class="table-wrap">
+                            <table id="previewTable" class="table preview-table">
+                                <thead></thead><tbody></tbody>
+                            </table>
                         </div>
+                        <div class="card-footer bg-transparent border-0 text-center pb-3 empty-hint" id="preview-foot"></div>
                     </div>
                 </div>
+
             </div>
         </div>
     </div>
 
-<script src="/static/app.js"></script>
+    <script src="https://cdn.bootcdn.net/ajax/libs/twitter-bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+    <script src="static/app.js"></script>
 </body>
 </html>
