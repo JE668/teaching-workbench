@@ -5,6 +5,7 @@ import {
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
+import { api } from '../../api/client';
 import { GRID_STATUS_META, type GridStatus, type MatrixCellData } from '../../lib/renewal';
 
 export interface CellDetailStudent {
@@ -77,6 +78,7 @@ export default function CellDetailModal({
 }: CellDetailModalProps) {
   const [data, setData] = useState<CellDetailPage | null>(null);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
   const [sortBy, setSortBy] = useState<'name' | 'status' | 'grade' | 'enrollDays' | 'classLast1' | 'classLast2'>('name');
@@ -109,15 +111,13 @@ export default function CellDetailModal({
         sortDir,
         ...(statusFilter && { statusFilter }),
       });
-      const response = await fetch(`/api/renewal/analytics/cell-detail?${params}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const result = await response.json();
-        setData(result);
-      }
-    } catch (error) {
-      console.error('Failed to fetch cell detail:', error);
+      // 走统一 api 客户端：401 会跳登录，错误信息能显示给用户；
+      // 之前用裸 fetch，response.ok 为 false 时静默不 setData，弹窗只剩空白。
+      const result = await api.get<CellDetailPage>(`/renewal/analytics/cell-detail?${params}`);
+      setData(result);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '学生明细加载失败');
     } finally {
       setLoading(false);
     }
@@ -300,7 +300,15 @@ export default function CellDetailModal({
             </div>
           )}
 
-          {!loading && data && displayRows.length === 0 && (
+          {!loading && error && (
+            <div className="text-center py-16">
+              <HelpCircle className="w-12 h-12 mx-auto text-amber-400 mb-3" />
+              <h4 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">学生明细加载失败</h4>
+              <p className="text-sm text-slate-400 dark:text-slate-500">{error}</p>
+            </div>
+          )}
+
+          {!loading && !error && data && displayRows.length === 0 && (
             <div className="text-center py-16">
               <HelpCircle className="w-12 h-12 mx-auto text-slate-300 dark:text-slate-500 mb-3" />
               <h4 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">无匹配学生</h4>

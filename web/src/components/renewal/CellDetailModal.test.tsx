@@ -47,21 +47,22 @@ function makePage(over: Partial<CellDetailPage> = {}): CellDetailPage {
   };
 }
 
-const fetchMock = vi.fn();
+// 弹窗走 api client（而不是裸 fetch），这里替身掉 get 即可，401 的跳转由 client 自己负责
+const getMock = vi.fn();
+vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
 
 beforeEach(() => {
-  fetchMock.mockReset();
-  fetchMock.mockResolvedValue({ ok: true, json: async () => makePage() });
-  vi.stubGlobal('fetch', fetchMock);
+  getMock.mockReset();
+  getMock.mockResolvedValue(makePage());
 });
 
 afterEach(() => {
-  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 // 目标 lib 是 ES2021，没有 Array.prototype.at，用长度取末项
 function lastCallArg() {
-  const calls = fetchMock.mock.calls;
+  const calls = getMock.mock.calls;
   const call = calls[calls.length - 1];
   return call ? call[0] : undefined;
 }
@@ -78,13 +79,14 @@ describe('CellDetailModal', () => {
     render(<CellDetailModal cell={makeCell()} type="mentor" onClose={() => {}} reportId={7} isOpen />);
     expect(screen.getByRole('heading', { name: '张三（教师） × 王五（学管）' })).toBeInTheDocument();
     await screen.findByText('陈一');
-    const url = String(fetchMock.mock.calls[0][0]);
-    expect(url).toContain('/api/renewal/analytics/cell-detail?');
+    const url = String(getMock.mock.calls[0][0]);
+    expect(url).toContain('/renewal/analytics/cell-detail?');
     expect(url).toContain('reportId=7');
     expect(url).toContain('type=mentor');
     expect(url).toContain('rowKey=' + encodeURIComponent('张三'));
     expect(url).toContain('colKey=' + encodeURIComponent('王五'));
-    expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: 'include' });
+    // 单参数：api client 自己补 base、凭证与 401 处理
+    expect(getMock.mock.calls[0]).toHaveLength(1);
   });
 
   it('年级与科组矩阵的标题各自用对维度名', async () => {
@@ -113,17 +115,14 @@ describe('CellDetailModal', () => {
   });
 
   it('数据未到时先显示单元格人数，并给出加载提示', () => {
-    fetchMock.mockReturnValue(new Promise(() => {}));
+    getMock.mockReturnValue(new Promise(() => {}));
     render(<CellDetailModal cell={makeCell({ studentCount: 9 })} type="mentor" onClose={() => {}} reportId={1} isOpen />);
     expect(screen.getByText('9 人')).toBeInTheDocument();
     expect(screen.getByText('加载学生明细中…')).toBeInTheDocument();
   });
 
   it('占比为空时用破折号而不是 NaN', async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => makePage({ summary: { ...makePage().summary, prepaidRate: null, renewRate: null } }),
-    });
+    getMock.mockResolvedValue(makePage({ summary: { ...makePage().summary, prepaidRate: null, renewRate: null } }));
     render(<CellDetailModal cell={makeCell()} type="mentor" onClose={() => {}} reportId={1} isOpen />);
     await screen.findByText('陈一');
     expect(screen.getByText('预存 1 (—%)')).toBeInTheDocument();
@@ -141,12 +140,13 @@ describe('CellDetailModal', () => {
     expect(bar.textContent).not.toMatch(/\$\{/);
   });
 
-  it('请求失败时只记日志，不把半截数据留在界面上', async () => {
-    fetchMock.mockRejectedValue(new Error('network down'));
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  it('请求失败时显示错误提示，不把半截数据留在界面上', async () => {
+    // 曾经这里静默失败：弹窗空白、也没有任何可上报的信息
+    getMock.mockRejectedValue(new Error('network down'));
     render(<CellDetailModal cell={makeCell()} type="mentor" onClose={() => {}} reportId={1} isOpen />);
     await waitFor(() => expect(screen.queryByText('加载学生明细中…')).toBeNull());
-    expect(spy).toHaveBeenCalledWith('Failed to fetch cell detail:', expect.any(Error));
+    expect(screen.getByText('学生明细加载失败')).toBeInTheDocument();
+    expect(screen.getByText('network down')).toBeInTheDocument();
     expect(screen.queryByText('陈一')).toBeNull();
   });
 
@@ -249,10 +249,7 @@ describe('CellDetailModal', () => {
   });
 
   it('多页时显示页码并能翻到下一页', async () => {
-    fetchMock.mockResolvedValue({
-      ok: true,
-      json: async () => makePage({ total: 120, totalPages: 3, page: 1 }),
-    });
+    getMock.mockResolvedValue(makePage({ total: 120, totalPages: 3, page: 1 }));
     render(<CellDetailModal cell={makeCell()} type="mentor" onClose={() => {}} reportId={1} isOpen />);
     await screen.findByText('第 1 / 3 页，共 120 条');
 
@@ -261,7 +258,7 @@ describe('CellDetailModal', () => {
     fireEvent.click(buttons[buttons.length - 1]);
 
     await waitFor(() =>
-      expect(fetchMock.mock.calls.some(c => String(c[0]).includes('page=2'))).toBe(true),
+      expect(getMock.mock.calls.some(c => String(c[0]).includes('page=2'))).toBe(true),
     );
   });
 });

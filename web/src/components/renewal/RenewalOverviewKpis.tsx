@@ -18,12 +18,15 @@ interface Props {
 
 /** 总览只在这里渲染；所有数值由当前 tab 的同一份教师明细计算。 */
 export default function RenewalOverviewKpis({ tab, overview, freshness }: Props) {
-  const source = `${TAB_LABELS[tab] || tab}表 · ${overview.sourceRows} 位教师明细合计`;
+  // 教师明细的行粒度是「教师 × 科次」：直接求和会重复计同一学生的多科，
+  // 所以这里一律叫「人次」，并在提示里点明同一学生多科会重复计，
+  // 避免 330 人次被当成 330 名学生（去重学生数在矩阵与续存概览里）。
+  const source = `${TAB_LABELS[tab] || tab}表 · ${overview.sourceRows} 位教师明细合计（同一学生多科重复计）`;
   const hasBase = overview.baseCount !== null && overview.baseCount > 0;
   const cards = [
     <KpiCard
       key="base"
-      label="学生基数"
+      label="学生人次（科次）"
       value={count(overview.baseCount)}
       tone="brand"
       icon={<Users className="h-4 w-4" />}
@@ -36,7 +39,7 @@ export default function RenewalOverviewKpis({ tab, overview, freshness }: Props)
     cards.push(
       <KpiCard
         key="prepaid"
-        label="已预存（总）"
+        label="已预存人次（总）"
         value={count(overview.prepaidCount)}
         tone="violet"
         freshness={freshness}
@@ -77,7 +80,7 @@ export default function RenewalOverviewKpis({ tab, overview, freshness }: Props)
       />,
       <KpiCard
         key="renewed"
-        label="已续科"
+        label="已续科人次"
         value={count(overview.renewedCount)}
         tone="emerald"
         freshness={freshness}

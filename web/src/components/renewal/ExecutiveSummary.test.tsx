@@ -30,11 +30,11 @@ describe('ExecutiveSummary', () => {
       />,
     );
 
-    expect(card('学生基数').getByText('10')).toBeInTheDocument();
+    expect(card('学生人次（科次）').getByText('10')).toBeInTheDocument();
     expect(card('已预存').getByText('0')).toBeInTheDocument();
     expect(card('已预存').getByText(/总预存（含毕业班）/)).toBeInTheDocument();
-    expect(card('已续科').getByText('—')).toBeInTheDocument();
-    expect(card('已续科').getByText('源表未提供此列')).toBeInTheDocument();
+    expect(card('已续生人次').getByText('—')).toBeInTheDocument();
+    expect(card('已续生人次').getByText('源表未提供此列')).toBeInTheDocument();
     expect(card('80%目标差额').getByText('—')).toBeInTheDocument();
     expect(screen.queryByText(/整体续科率仅/)).not.toBeInTheDocument();
   });

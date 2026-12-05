@@ -491,6 +491,8 @@ export default function TeacherViewEnhanced({
                 续存概览
               </h3>
               <p className="-mt-1 mb-3 text-xs text-slate-500 dark:text-slate-400">排序规则：{rankingRuleText(rateMode)}</p>
+              {/* 顶栏 KPI 是教师明细的科次人次，这里是按学生身份去重的人数：同一学生教两科会在顶栏算两次 */}
+              <p className="-mt-3 mb-3 text-xs text-slate-400 dark:text-slate-500">人数按学生去重统计（同一学生多个老师只算一次）；顶栏为教师明细的科次人次。</p>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="md:col-span-2">
                   <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">学管维度</h4>
