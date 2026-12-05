@@ -684,20 +684,13 @@ export default function Catalog() {
   /** 打印页头用的范围描述：跟导出文件名的口径一致 */
   const scopeText = [grade, subject, term, textbook].filter(Boolean).join(' ');
 
+  // 原用 space-y-5：首个可见块前面还挂着一个 display:none 的兄弟（打印页头）。
+  // Tailwind 3 的 space-y 是「后面的兄弟加 margin-top」，隐藏兄弟也算一个兄弟，
+  // 所以 v3 里首块实际有 20px 上边距；v4 的 space-y 改成「非末位加 margin-bottom」，
+  // 而 display:none 的元素根本不进 flex/间距计算，首块会丢掉这 20px（实测整页上移 20）。
+  // 这里显式 pt-5 把那段间距补回来，再用 gap 管块间距，两种版本像素一致。
   return (
-    <div className="space-y-5">
-      <style>{`
-        @media print {
-          .print-hide { display: none !important; }
-          .print-show { display: block !important; }
-          body { background: #fff !important; }
-          .print-page { padding: 0 !important; margin: 0 !important; }
-          table { font-size: 11px !important; }
-          td, th { padding: 4px 8px !important; }
-          thead { display: table-header-group; }
-          tr { break-inside: avoid; }
-        }
-      `}</style>
+    <div className="flex flex-col gap-5 pt-5">
 
       {/* 打印页头：屏幕上看不到 */}
       <div className="print-show hidden border-b-2 border-slate-800 pb-2">

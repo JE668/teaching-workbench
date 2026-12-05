@@ -68,7 +68,13 @@
 - [x] 5.2 覆盖率进 CI（后端 `--experimental-test-coverage`，先设软门槛）
 - [x] 5.3 Dependabot（npm + GitHub Actions，weekly）
 - [x] 5.4 分包与死依赖：核查发现 `framer-motion` 从未被引用（src / e2e / index.html 均 0 处），已 npm uninstall，白拿一份依赖与产物体积；`exceljs` 是 web 的 devDependency（E2E 读导出文件用）不进产物；`vite.config.ts` 保留 icons / react 两组 manualChunks
-- [ ] 5.5 (另开分支) 评估 Tailwind 4 / Express 5 / React Router 7 data API（单独分支，不在本分支做）
+- [x] 5.5a (分支 `chore/tailwind4`) Tailwind 3.4 → 4.3 迁移实测
+  - 结论：可迁。7 个文件，未改一行业务代码；前端 816 用例、后端 1045 用例、双端 typecheck 全过；5 页浅色 + 8 页深色像素回归收敛到与 v3 一致（max 通道差 36、差异 >8 的像素 < 1%，纯 oklch↔rgb 舍入）
+  - **最要紧的发现：`src/styles/design-tokens.css` 在 v3 里从未生效**。它原本 `@import` 在 `@tailwind` 指令之后，CSS 规范下属于非法位置，PostCSS 直接丢弃 —— v3 产物里 `--font-family-sans` / `--bg-secondary` / `--shadow-card` / `--radius-sm` 一个都没有。v4 若"顺手修好 import 顺序"，会激活文件里 15 处自引用别名（`--bg-secondary: var(--bg-secondary)` 等），自引用解析为空 → `body` 底色与字体栈一起失效（首批截图差到 24.89%~54.60% 就是这个）。故 v4 入口继续不加载它，并在 `src/index.css` 注释里写明原因；`src/styles/tailwind-migration.test.ts` 加静态护栏
+  - 三处兼容补丁：① `@layer base` 开头把裸 border 默认色兜回 gray-200（v4 preflight 改成 currentColor，项目有 12 处只写 `border`）；② `tailwind.config.js` 把 v3 的 sm/DEFAULT/md/lg/xl/2xl 阴影逐档钉回（v4 整体上移一档），并补上一直空转的 `card-hover`；③ `borderRadius.sm` 钉回 `0.125rem`（v4 走 `--radius-sm`，图例 8~12px 小方块会被磨圆）
+  - 两处真回归（v4 暴露出的 v3 隐性依赖）：`components/Layout.tsx:184` 侧栏 AI 卡只有 `dark:from-slate-800` 没有 `dark:to-*`，v4 拆开渐变变量后深色下变亮板，补 `dark:to-slate-900`；`pages/Catalog.tsx:687` 的 `space-y-5` 首子节点是 `display:none` 的打印 `<style>`，v3 的 space-y 给"隐藏兄弟"也算间距所以首块有 20px，v4 失去这 20px 整页上移 —— 打印样式搬到 `index.css` 的 `@media print`，容器改 `flex flex-col gap-5 pt-5`
+  - 代价：CSS raw 106,313 → 151,765（+43%）、gzip 17,449 → 23,373（+34%）。打印样式 v3/v4 计算值逐项一致
+- [ ] 5.5b Express 5 / React Router 7 data API（仍待评估，本次未动）
 
 ## 不做（明确记录理由）
 

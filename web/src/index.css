@@ -1,11 +1,30 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-/* 导入设计令牌 CSS 变量 */
-@import './styles/design-tokens.css';
+/*
+ * Tailwind 4 入口：v3 的三条 @tailwind 指令换成一条 @import。
+ * 配置仍走 tailwind.config.js（@config 引入），这样 brand 色板、阴影、动画
+ * 与 v3 完全同源，迁移只改加载方式不改设计令牌。
+ *
+ * 注意：这里刻意不 @import './styles/design-tokens.css'。
+ * v3 时代它排在 @tailwind 指令之后（CSS 规范下属于非法位置），PostCSS 直接丢弃，
+ * 所以那份变量表从未进过产物——v3 页面实际用的是 Tailwind 自带主题变量。
+ * v4 若把它放到合法位置，会突然激活里面十几个自引用别名
+ * （--shadow-card: var(--shadow-card)、--bg-secondary: var(--bg-secondary) 等），
+ * 反而改变全站底色与字体栈。保持「不加载」才是与 v3 一致的行为。
+ */
+@import 'tailwindcss';
+@config '../tailwind.config.js';
+@source './**/*.{ts,tsx,js,jsx}';
 
 @layer base {
+  /* v4 的 preflight 把 border 的默认色改成 currentColor（v3 是 gray-200）。
+     项目里有 12 处只写 border 不带色，不补这条会全部变成深色描边。 */
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-gray-200, #e5e7eb);
+  }
+
   * {
     margin: 0;
     padding: 0;
@@ -1371,6 +1390,43 @@
 
   .btn {
     border: 1px solid #000;
+  }
+
+  /* 课程目录的打印页头/页脚规则。原本写在 Catalog.tsx 的 <style> 里，
+     那个 <style> 是 space-y 容器的第一个子节点，在 Tailwind 4 下会挤掉一段间距，
+     页面整体上移 20px；移到全局样式表后与 v3 完全一致。 */
+  .print-hide {
+    display: none !important;
+  }
+
+  .print-show {
+    display: block !important;
+  }
+
+  .print-page {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  table {
+    font-size: 11px !important;
+  }
+
+  td,
+  th {
+    padding: 4px 8px !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
   }
 }
 
