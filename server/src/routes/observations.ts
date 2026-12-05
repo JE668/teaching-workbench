@@ -16,8 +16,16 @@ import {
   runObservationStream,
   parseSuggestedGrade,
   describeAiError,
+  type ObservationReportParams,
 } from '../services/observation.js';
 import { parseObservationReport, buildObservationDocx, buildDocxFilename } from '../utils/observationDocx.js';
+import { buildObservationDocxV2 } from '../utils/observationDocxV2.js';
+import { formatObservedAt } from '../utils/observationDocx.js';
+import {
+  normalizeObservationV2Items,
+  parseObservationReportV2,
+  totalScore,
+} from '../shared/observationV2.js';
 import { readPreferences } from '../services/preferences.js';
 import { log } from '../utils/logger.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -52,6 +60,12 @@ interface ObservationRow {
   created_at: string;
   updated_at: string;
   course_id: number | null;
+  // v2 表字段（老库由 ensureColumn 补列，值可能为 null/undefined）
+  form_version: string | null;
+  campus: string | null;
+  subject_group: string | null;
+  score_json: string | null;
+  total_score: number | null;
 }
 
 /** fetchWithTeacher 返回行：observations.* + teacher_name（LEFT JOIN 可能为 NULL） */
@@ -161,7 +175,25 @@ function readFields(body: any, userId: number): Record<string, any> {
     overallGrade: normalizeOverallGrade(body?.overallGrade),
     status: STATUS_VALUES.has(body?.status) ? String(body.status) : 'draft',
     teacherReply: body?.teacherReply != null ? String(body.teacherReply) : '',
+    // v2 表字段。formVersion 不传 → undefined（PUT 保留原值，POST 落默认 v1）
+    formVersion: body?.formVersion === 'v2' ? 'v2' : body?.formVersion === 'v1' ? 'v1' : undefined,
+    campus: body?.campus !== undefined ? str(body.campus, 60) || null : undefined,
+    subjectGroup: body?.subjectGroup !== undefined ? str(body.subjectGroup, 60) || null : undefined,
+    // 得分结构：优先 scoreItems，兼容旧名 scores。不传 → undefined（保留原值）
+    scoreItems: body?.scoreItems !== undefined || body?.scores !== undefined
+      ? normalizeObservationV2Items(body?.scoreItems !== undefined ? body.scoreItems : body.scores)
+      : undefined,
   };
+}
+
+/**
+ * 得分结构 → 库里那两列（score_json 存 JSON、total_score 存相加结果）。
+ * 一个分都没打时 total_score 落 null 而不是 0：v1 记录和"还没打分"的 v2 记录
+ * 都不该出现在"总分 0 分"这种看起来像"评了 0 分"的统计里。
+ */
+function scoreColumns(items: ReturnType<typeof normalizeObservationV2Items>) {
+  const any = items.some((it) => typeof it.score === 'number');
+  return { score_json: JSON.stringify(items), total_score: any ? totalScore(items) : null };
 }
 
 /** 列出（支持按 老师/课型/科目/状态/时间 过滤） */
@@ -187,6 +219,11 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
     if (typeof req.query.subject === 'string' && req.query.subject) {
       clauses.push('o.subject = ?');
       params.push(req.query.subject);
+    }
+    // 表版本过滤：v2 列表只看 v2，v1 列表不该混进新版记录（反之亦然）
+    if (req.query.formVersion === 'v1' || req.query.formVersion === 'v2') {
+      clauses.push("COALESCE(o.form_version, 'v1') = ?");
+      params.push(req.query.formVersion);
     }
     if (typeof req.query.from === 'string' && req.query.from) {
       // 不套 date()：observed_at 存的是 YYYY-MM-DD 字面量（用户手填日期），
@@ -240,12 +277,15 @@ router.post('/', validateBody(observationCreateSchema), (req: AuthenticatedReque
     const f = readFields(req.body, userId);
     if (!f.topic) return res.status(400).json({ error: '请填写课题' });
 
+    const sc = scoreColumns(f.scoreItems || normalizeObservationV2Items([]));
+
     const result = db
       .prepare(
         `INSERT INTO observations
          (user_id, teacher_id, topic, course_id, lesson_type, observed_at, grade, subject, level,
-          student_name, class_notes, overall_grade, status, teacher_reply)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          student_name, class_notes, overall_grade, status, teacher_reply,
+          form_version, campus, subject_group, score_json, total_score)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         userId,
@@ -261,7 +301,12 @@ router.post('/', validateBody(observationCreateSchema), (req: AuthenticatedReque
         f.classNotes,
         f.overallGrade,
         f.status,
-        f.teacherReply
+        f.teacherReply,
+        f.formVersion || 'v1',
+        f.campus ?? null,
+        f.subjectGroup ?? null,
+        sc.score_json,
+        sc.total_score
       );
 
     recordChangeEvent('observation', Number(result.lastInsertRowid), ['created'], 1, req.userId!);
@@ -474,6 +519,16 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
       overall_grade: req.body?.overallGrade !== undefined ? f.overallGrade : existing.overall_grade,
       status: req.body?.status !== undefined ? f.status : existing.status,
       teacher_reply: req.body?.teacherReply !== undefined ? f.teacherReply : existing.teacher_reply,
+      // v2 字段：只有显式传了才改。得分重算 total，没传就整对保留。
+      form_version: f.formVersion !== undefined ? f.formVersion : existing.form_version,
+      campus: f.campus !== undefined ? f.campus : existing.campus,
+      subject_group: f.subjectGroup !== undefined ? f.subjectGroup : existing.subject_group,
+      score_json:
+        f.scoreItems !== undefined
+          ? scoreColumns(f.scoreItems).score_json
+          : existing.score_json ?? '[]',
+      total_score:
+        f.scoreItems !== undefined ? scoreColumns(f.scoreItems).total_score : existing.total_score,
     };
 
     db.prepare(
@@ -481,12 +536,14 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
         teacher_id = ?, topic = ?, course_id = ?, lesson_type = ?, observed_at = ?,
         grade = ?, subject = ?, level = ?, student_name = ?,
         class_notes = ?, overall_grade = ?, status = ?, teacher_reply = ?,
+        form_version = ?, campus = ?, subject_group = ?, score_json = ?, total_score = ?,
         updated_at = datetime('now','+8 hours')
        WHERE id = ? AND user_id = ?`
     ).run(
       next.teacher_id, next.topic, next.course_id, next.lesson_type, next.observed_at,
       next.grade, next.subject, next.level, next.student_name,
       next.class_notes, next.overall_grade, next.status, next.teacher_reply,
+      next.form_version, next.campus, next.subject_group, next.score_json, next.total_score,
       id, userId
     );
 
@@ -537,17 +594,34 @@ router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
       studentName: row.student_name,
       classNotes: row.class_notes || '',
       overallGrade: chosenGrade ?? toGrade(row.overall_grade),
+      formVersion: row.form_version === 'v2' ? 'v2' : 'v1',
+      campus: row.campus,
+      subjectGroup: row.subject_group,
     });
 
     const suggested = parseSuggestedGrade(report);
     const gradeToStore = chosenGrade ?? row.overall_grade ?? suggested;
 
-    db.prepare(
-      `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
-        overall_grade = COALESCE(overall_grade, ?),
-        updated_at = datetime('now','+8 hours')
-       WHERE id = ? AND user_id = ?`
-    ).run(report, suggested, id, userId);
+    // v2：AI 生成的是「8 板块得分 + 两块长文本」，同时把结构化得分落进 score_json，
+    // 页面才能直接显示分数格（只存正文的话，用户每次生成完都得手动把分数敲回表格）
+    const v2 = row.form_version === 'v2' ? parseObservationReportV2(report) : null;
+    if (v2) {
+      const sc = scoreColumns(normalizeObservationV2Items(v2.items));
+      db.prepare(
+        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+          overall_grade = COALESCE(overall_grade, ?),
+          score_json = ?, total_score = ?,
+          updated_at = datetime('now','+8 hours')
+         WHERE id = ? AND user_id = ?`
+      ).run(report, suggested, sc.score_json, sc.total_score, id, userId);
+    } else {
+      db.prepare(
+        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+          overall_grade = COALESCE(overall_grade, ?),
+          updated_at = datetime('now','+8 hours')
+         WHERE id = ? AND user_id = ?`
+      ).run(report, suggested, id, userId);
+    }
 
     res.json({ report, suggestedGrade: suggested, overallGrade: gradeToStore });
   } catch (error: unknown) {
@@ -586,7 +660,7 @@ router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest,
   try {
     // 生成前用户已选定的等级优先（AI 据此调整整份评课的内容口径）。
     const chosenGrade = normalizeOverallGrade(req.body?.overallGrade);
-    const params = {
+    const params: ObservationReportParams = {
       teacherName: row.teacher_name || (row.teacher_id ? '老师' : '被听课老师'),
       topic: row.topic || '',
       lessonTypeLabel: LESSON_TYPE_LABELS[normalizeLessonType(row.lesson_type)] || '其他',
@@ -597,6 +671,9 @@ router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest,
       studentName: row.student_name,
       classNotes: row.class_notes || '',
       overallGrade: chosenGrade ?? toGrade(row.overall_grade),
+      formVersion: row.form_version === 'v2' ? 'v2' : 'v1',
+      campus: row.campus,
+      subjectGroup: row.subject_group,
     };
 
     let full = '';
@@ -609,14 +686,34 @@ router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest,
     const report = full.trim();
     const suggested = parseSuggestedGrade(report);
     const gradeToStore = chosenGrade ?? row.overall_grade ?? suggested;
-    db.prepare(
-      `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
-        overall_grade = COALESCE(overall_grade, ?),
-        updated_at = datetime('now','+8 hours')
-       WHERE id = ? AND user_id = ?`
-    ).run(report, suggested, id, userId);
 
-    send('done', { report, suggestedGrade: suggested, overallGrade: gradeToStore });
+    // v2：流式生成同样是「8 板块打分」，结构化得分一并落库（理由同上一条路由）
+    const v2 = row.form_version === 'v2' ? parseObservationReportV2(report) : null;
+    if (v2) {
+      const sc = scoreColumns(normalizeObservationV2Items(v2.items));
+      db.prepare(
+        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+          overall_grade = COALESCE(overall_grade, ?),
+          score_json = ?, total_score = ?,
+          updated_at = datetime('now','+8 hours')
+         WHERE id = ? AND user_id = ?`
+      ).run(report, suggested, sc.score_json, sc.total_score, id, userId);
+      send('done', {
+        report,
+        suggestedGrade: suggested,
+        overallGrade: gradeToStore,
+        scoreItems: normalizeObservationV2Items(v2.items),
+        totalScore: sc.total_score,
+      });
+    } else {
+      db.prepare(
+        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+          overall_grade = COALESCE(overall_grade, ?),
+          updated_at = datetime('now','+8 hours')
+         WHERE id = ? AND user_id = ?`
+      ).run(report, suggested, id, userId);
+      send('done', { report, suggestedGrade: suggested, overallGrade: gradeToStore });
+    }
   } catch (error: unknown) {
     const { message } = describeAiError(error);
     log.error({ error: message }, '评课流式生成失败');
@@ -658,6 +755,49 @@ router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
     const id = parseInt(String(req.params.id), 10);
     const row = fetchWithTeacher(userId, id);
     if (!row) return res.status(404).json({ error: '听评课记录不存在' });
+
+    // ===== v2 表：8 板块打分 + 两块纵向合并大格，走另一套模板 =====
+    if (row.form_version === 'v2') {
+      const items = normalizeObservationV2Items(row.score_json);
+      const parsedV2 = parseObservationReportV2(row.report || '');
+      const hasScore = items.some((it) => typeof it.score === 'number');
+      // 分数以结构化的 score_json 为准（它才是页面上填的那份），正文只取两块长文本。
+      // score_json 一个分都没有时才回落到正文解析 —— 兼容早期只写了正文的记录。
+      const scores = hasScore ? items.map((it) => it.score) : parsedV2.items.map((it) => it.score);
+      if (!scores.some((s) => typeof s === 'number') && !parsedV2.highlight && !parsedV2.optimize) {
+        return res.status(400).json({ error: '尚未填写评分与评语，无法导出 Word' });
+      }
+
+      // 表头「听课人和听课时间:」：听课人优先用设置里的签名，没填回落登录用户名
+      const pref = readPreferences(userId);
+      const me = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
+      const observerName = (pref.signature || me?.username || '').trim();
+      const observerTime = [observerName, formatObservedAt(row.observed_at || '')]
+        .filter((s) => s && s.length > 0)
+        .join(' ');
+
+      const buf = await buildObservationDocxV2({
+        campus: row.campus || '小榄龙山学习中心',
+        teacher: row.teacher_name || '',
+        subject: row.subject || '',
+        type: LESSON_TYPE_LABELS[normalizeLessonType(row.lesson_type)] || '其他',
+        group: row.subject_group || '',
+        student: row.student_name || '',
+        topic: row.topic || '',
+        observerTime,
+        scores,
+        highlight: parsedV2.highlight,
+        optimize: parsedV2.optimize,
+        // 签名格写被听课老师姓名（用户指定：老师在这张纸上签字确认自己被听过）
+        signature: row.teacher_name || '',
+      });
+
+      const fnameV2 = encodeURIComponent(buildDocxFilename(row.observed_at || '', row.teacher_name || ''));
+      res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+      res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${fnameV2}`);
+      return res.send(buf);
+    }
+
     if (!row.report) return res.status(400).json({ error: '尚未生成评课报告，无法导出 Word' });
 
     // 评课人签名：优先用「设置」里填的签名，没填则回落登录用户名

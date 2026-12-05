@@ -87,6 +87,15 @@ export const observationCreateSchema = z
     overallGrade: z.string().optional().nullable(),
     status: z.string().optional(),
     teacherReply: z.string().optional(),
+    // ===== 听评课表 v2（A4 横向 13 行）=====
+    // 表版本：v1 = 原来的 8 项评价格子，v2 = 8 板块打分 + 两块纵向合并大格
+    formVersion: z.enum(['v1', 'v2']).optional(),
+    campus: z.string().trim().optional().nullable(),
+    subjectGroup: z.string().trim().optional().nullable(),
+    // 8 个板块得分与得分依据。结构由 normalizeObservationV2Items 收口，
+    // 这里不写死数组长度 —— 前端改版加板块时不该因为 schema 太窄整张表存不了
+    scoreItems: z.unknown().optional(),
+    scores: z.unknown().optional(),
   })
   .catchall(z.unknown());
 
@@ -105,5 +114,10 @@ export const observationUpdateSchema = z
     overallGrade: z.string().optional().nullable(),
     status: z.string().optional(),
     teacherReply: z.string().optional(),
+    formVersion: z.enum(['v1', 'v2']).optional(),
+    campus: z.string().trim().optional().nullable(),
+    subjectGroup: z.string().trim().optional().nullable(),
+    scoreItems: z.unknown().optional(),
+    scores: z.unknown().optional(),
   })
   .catchall(z.unknown());

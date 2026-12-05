@@ -19,8 +19,11 @@ cd "$(dirname "$0")/.."
 fail() { echo "::error::$1" >&2; exit 1; }
 
 # ===== 1. Word 模板必须打进生产镜像 =====
+# 两张表两套模板：按 observations.form_version 分流导出，缺哪个就是那条分支线上 500。
 test -f server/templates/observation-template.docx \
   || fail "缺少 Word 模板文件 server/templates/observation-template.docx"
+test -f server/templates/observation-template-v2.docx \
+  || fail "缺少 Word 模板文件 server/templates/observation-template-v2.docx（新版听评课导出会 500）"
 
 grep -q 'COPY --from=build /app/templates ./templates' server/Dockerfile \
   || fail "server/Dockerfile 未 COPY templates/ —— 生产镜像缺失 Word 模板，导出会 500"

@@ -26,6 +26,7 @@ import {
   Sun,
   ChevronLeft,
   ChevronDown,
+  ClipboardList,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
@@ -40,6 +41,7 @@ const navItems = [
   { to: '/followups', label: '课后回访', icon: MessageSquarePlus },
   { to: '/followups/history', label: '回访历史', icon: History },
   { to: '/observations', label: '听评课', icon: Eye },
+  { to: '/observations-v2', label: '听评课（新版表）', icon: ClipboardList },
   { to: '/catalog', label: '课程目录', icon: BookOpen },
   { to: '/reports', label: '月度总结规划', icon: CalendarRange },
   { to: '/lesson-planner', label: 'AI 备课助手', icon: NotebookPen },
@@ -67,8 +69,8 @@ const navGroups = [
   },
   {
     label: '教学管理',
-    items: ['/observations', '/review', '/teaching-data', '/ai-metrics', '/renewal']
-      .map(byPath), // 听评课、教学复盘、教学数据提取、AI 指标看板、续费看板
+    items: ['/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics', '/renewal']
+      .map(byPath), // 听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板、续费看板
   },
   {
     label: '政策相关',

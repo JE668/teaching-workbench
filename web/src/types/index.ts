@@ -1,3 +1,7 @@
+import type { ObservationV2Item } from '@shared/observationV2.js';
+
+export type { ObservationV2Item };
+
 // 用户类型
 export interface User {
   id: number;
@@ -293,6 +297,16 @@ export interface Observation {
   status: string;
   /** 老师对评课的回应（可选） */
   teacherReply: string;
+  /** 表版本：v1 = 原 8 项评价格子；v2 = A4 横向 13 行 8 板块打分表 */
+  formVersion: 'v1' | 'v2';
+  /** 校区（v2 表头；v1 为 null） */
+  campus: string | null;
+  /** 科组（v2 表头；v1 为 null） */
+  subjectGroup: string | null;
+  /** v2 的 8 个板块得分与得分依据（v1 记录为全空结构） */
+  scoreItems: ObservationV2Item[];
+  /** v2 总分 = 各板块已打分之和（v1 为 null） */
+  totalScore: number | null;
   createdAt: string;
   updatedAt: string;
 }

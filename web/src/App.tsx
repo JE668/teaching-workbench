@@ -43,6 +43,8 @@ const Observations = lazy(() => import('./pages/Observations'));
 const ObservationEdit = lazy(() => import('./pages/ObservationEdit'));
 const ObservationStats = lazy(() => import('./pages/ObservationStats'));
 const ObservationReplyBoard = lazy(() => import('./pages/ObservationReplyBoard'));
+const ObservationV2List = lazy(() => import('./pages/ObservationV2List'));
+const ObservationV2Edit = lazy(() => import('./pages/ObservationV2Edit'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Catalog = lazy(() => import('./pages/Catalog'));
 const Reports = lazy(() => import('./pages/Reports'));
@@ -110,6 +112,10 @@ function AppRoutes() {
           <Route path="observations/stats" element={<ObservationStats />} />
           <Route path="observations/reply-board" element={<ObservationReplyBoard />} />
           <Route path="observations/:id" element={<ObservationEdit />} />
+          {/* 新版表（8 板块打分制）：独立路由，与旧表并存不互扰 */}
+          <Route path="observations-v2" element={<ObservationV2List />} />
+          <Route path="observations-v2/new" element={<ObservationV2Edit />} />
+          <Route path="observations-v2/:id" element={<ObservationV2Edit />} />
           <Route path="settings" element={<Settings />} />
           <Route path="catalog" element={<Catalog />} />
           <Route path="reports" element={<Reports />} />

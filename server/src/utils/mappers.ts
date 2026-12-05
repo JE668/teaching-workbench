@@ -1,4 +1,5 @@
 import { Student, FollowUp, UserPublic, Teacher, Observation, FollowUpModule } from '../types/index.js';
+import { normalizeObservationV2Items } from '../shared/observationV2.js';
 
 /**
  * 数据库行 (snake_case) → API 响应 (camelCase)
@@ -266,6 +267,12 @@ export function mapObservation(row: any, teacherName?: string | null): Observati
     overallGrade: normalizeOverallGrade(row.overall_grade),
     status: row.status || 'draft',
     teacherReply: row.teacher_reply ?? '',
+    // v2 表：form_version 为空的老行一律按 v1 解释（老库没这列时 row.form_version 是 undefined）
+    formVersion: row.form_version === 'v2' ? 'v2' : 'v1',
+    campus: row.campus ?? null,
+    subjectGroup: row.subject_group ?? null,
+    scoreItems: normalizeObservationV2Items(row.score_json),
+    totalScore: typeof row.total_score === 'number' ? row.total_score : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
