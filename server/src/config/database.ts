@@ -547,6 +547,19 @@ export async function initDatabase() {
   // 听评课记录关联到的目录课时（可空：课题手输、目录里查不到时留空）
   ensureColumn('observations', 'course_id', 'INTEGER');
 
+  // ===== 听评课表 v2（A4 横向 13 行：8 板块打分 + 两块纵向合并大格）=====
+  // 新旧两种表格在同一个模块里并存：form_version 决定列表页归哪边、Word 导出走哪套模板。
+  // 存量记录一律 'v1'，所以这个默认值必须写死，不能用空串。
+  ensureColumn('observations', 'form_version', "TEXT NOT NULL DEFAULT 'v1'");
+  // 校区 / 科组：v2 表头要印，v1 没有这两格，允许为空。
+  ensureColumn('observations', 'campus', 'TEXT');
+  ensureColumn('observations', 'subject_group', 'TEXT');
+  // score_json：8 个板块的 { score, comment } 数组。得分依据只存系统、屏幕显示，
+  // 不进 Word，所以必须留在这里 —— 报告正文里虽然有，但正文是可手改的，结构要单独存一份。
+  ensureColumn('observations', 'score_json', "TEXT NOT NULL DEFAULT '[]'");
+  // 总分另存一列：列表页排序/统计要用，不想每次解析 score_json
+  ensureColumn('observations', 'total_score', 'INTEGER');
+
   // 内置课程目录标记：机构级参考数据随镜像发版，所有账号共享，不能被删除
   ensureColumn('catalog_imports', 'is_builtin', 'INTEGER NOT NULL DEFAULT 0');
   ensureColumn('catalog_imports', 'courses_updated', 'INTEGER NOT NULL DEFAULT 0');

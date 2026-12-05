@@ -4,6 +4,12 @@ import { getAiConfig } from '../config/settings.js';
 import { OVERALL_GRADE_LABELS } from '../utils/mappers.js';
 import { log } from '../utils/logger.js';
 import { errMsg } from '../utils/error.js';
+import { OBSERVATION_V2_BLOCKS } from '../shared/observationV2.js';
+
+/** 按表版本选提示词：v1 走 8 项评语、v2 走 8 板块打分 */
+function promptFor(p: ObservationReportParams): string {
+  return p.formVersion === 'v2' ? buildObservationPromptV2(p) : buildObservationPrompt(p);
+}
 
 /**
  * 听评课（独立于课后回访）。
@@ -39,6 +45,11 @@ export interface ObservationReportParams {
   classNotes: string;
   /** 生成前用户已选定的总体评价等级；AI 据此调整内容口径，不再自行判断 */
   overallGrade?: Grade | null;
+  /** 表版本：v2 走「8 板块打分 + 两块长文本」的提示词与输出格式 */
+  formVersion?: 'v1' | 'v2';
+  /** v2 表头信息（只在 formVersion='v2' 时用） */
+  campus?: string | null;
+  subjectGroup?: string | null;
 }
 
 /** 各等级对应的内容口径 —— 选等级不只是改一行结论，整份评课的详略都要跟它走 */
@@ -166,6 +177,108 @@ export function buildObservationPrompt(p: ObservationReportParams): string {
   ].join('\n');
 }
 
+/**
+ * v2 表（A4 横向 13 行）的评课提示词。
+ *
+ * 与 v1 的差别不在语气，在**产出形态**：v2 表要的是「8 个板块各自一个分数 +
+ * 一块亮点、一块待优化」，不是 8 句定性评语。所以：
+ *
+ * - 分数必须落在 0..该板块满分，且大体符合总分等级（选了合格就不可能 95 分）；
+ * - 每个板块跟一句「得分依据」，说明这个分是怎么来的（这句只进系统，不印进 Word，
+ *   但用户要在屏幕上核对，所以必须写具体，不能写"表现良好"）；
+ * - 亮点与待优化是两块**连续长文本**，各写 3-5 句，会被压成一段塞进纵向合并格，
+ *   所以句间用句号分，不要自己编小标题、不要编号。
+ */
+export function buildObservationPromptV2(p: ObservationReportParams): string {
+  const ctx: string[] = [];
+  ctx.push('- 被听课老师：' + (p.teacherName || '（未填）'));
+  ctx.push('- 课题：' + p.topic);
+  ctx.push('- 课型：' + p.lessonTypeLabel);
+  if (p.campus) ctx.push('- 校区：' + p.campus);
+  if (p.subjectGroup) ctx.push('- 科组：' + p.subjectGroup);
+  if (p.observedAt) ctx.push('- 听课时间：' + p.observedAt);
+  if (p.grade) ctx.push('- 年级：' + p.grade);
+  if (p.subject) ctx.push('- 科目：' + p.subject);
+  if (p.level) ctx.push('- 学生水平：' + p.level);
+
+  const notes = p.classNotes || '（课堂情况记录为空：请依据课题、课型与学生水平，给出与该课型常规情形相符的评价，不要声明信息缺失）';
+
+  const gradeLabel = p.overallGrade ? OVERALL_GRADE_LABELS[p.overallGrade] : null;
+  const gradeBlock: string[] = gradeLabel
+    ? [
+        '# 总体评价等级（你已确定，不要改判）',
+        '这节课的总体评价等级为「' + gradeLabel + '」。',
+        GRADE_TONE[p.overallGrade!],
+        '各板块得分必须与这个等级相称：优秀 90 分以上、良好 80-89、合格 70-79、有待提高 70 以下（满分 100）。',
+        '',
+      ]
+    : [];
+
+  const blockLines = OBSERVATION_V2_BLOCKS.map(
+    (b) => b.label + '（满分' + b.full + '）：'
+  );
+
+  return [
+    '# 角色',
+    '你是一位经验丰富的教研员，擅长旁听 1对1 课堂并现场按评分表打分、写评语。',
+    '',
+    '# 任务',
+    '根据下面老师提供的课后课堂情况记录，还原并评价这节课的实际授课情况，按给定的评分表逐板块打分并写出得分依据。',
+    '打分必须具体到这节课的实际表现，避免"较好""基本合理"这类空泛判断；分数与依据要能对上。',
+    '整份内容假定是你坐在听课现场、依据自己对这节课的观察当场写下的。',
+    '',
+    '# 听课信息',
+    ...ctx,
+    '',
+    '# 老师提供的课堂情况记录（评课的主要依据）',
+    notes,
+    '',
+    ...gradeBlock,
+    '# 评分表（8 个板块，满分合计 100，顺序与 Word 表一致）',
+    ...OBSERVATION_V2_BLOCKS.map(
+      (b, i) =>
+        i + 1 + '、' + b.label + '：满分 ' + b.full + ' 分。' +
+        (i === 0 ? '看导入是否自然、能否唤起已有经验、是否指向本课目标。' : '') +
+        (i === 1 ? '看知识讲解是否准确、结构是否清晰、例题梯度是否合理、有没有讲透。' : '') +
+        (i === 2 ? '看是否抓住学生真实卡点做针对性突破，而不是把讲过的再讲一遍。' : '') +
+        (i === 3 ? '看当堂练习与反馈是否到位、学生是否真的会做、有没有留够内化时间。' : '') +
+        (i === 4 ? '看语言是否准确简洁、术语是否规范、语速与停顿是否便于理解。' : '') +
+        (i === 5 ? '看课堂气氛是否专注投入、师生互动是否顺畅、学生敢不敢提问。' : '') +
+        (i === 6 ? '看板书（含白板/讲义）是否结构清楚、重点突出、可回看。' : '') +
+        (i === 7 ? '看本课在方法或内容设计上的独特之处，是否有可迁移的创新。' : '')
+    ),
+    '',
+    '# 硬性要求（务必遵守）',
+    '1. 这是 1对1 课堂（仅 1 名老师 + 1 名学生），全程严禁出现"小组讨论、小组合作、同学们、多名学生、全班"等集体口径。',
+    '2. 统一称"学生"，不要出现任何具体学生姓名。',
+    '3. 严禁出现"记录中未体现""未提及""从记录无法判断""信息不足"这类自我声明缺失的说法。' +
+      '某个板块缺少具体细节时，依据整节课的总体表现和总体评价等级合理补充，不要声明缺失。',
+    '4. 只围绕课堂本身展开。不要出现"回访""反馈""沟通""课后回访""据回访""根据老师记录"等字样，' +
+      '也不要引用老师提供的记录作为信息来源 —— 所有结论都写成你自己在课堂上观察到的。',
+    '5. 措辞专业、就事论事、以改进为目的。避免对学生施加心理压力的表述，避免指责或情绪化的措辞。',
+    '6. 只输出纯文本：**禁止**任何 Markdown 标记（#、*、-、>、`）、代码块、表情符号。',
+    '7. 每个板块给一个**整数**得分，不得超过该板块满分，也不要给 0 分（0 分表示完全没有该环节）。',
+    '8. 每个板块跟一行「得分依据：」，写 1-2 句，必须点出这节课的具体做法，不许写"表现良好""基本达标"这类空话。',
+    '9. 亮点记录、待优化点 / 建议各写 3-5 句连续文字，句间用句号分隔，**不要编号、不要小标题、不要分行列举**' +
+      '（会被压成一段填进 Word 的合并格）。待优化点要具体到"怎么改"，不要只说"需加强"。',
+    '10. 总分必须等于 8 个板块得分之和。',
+    '11. 直接输出正文，不要任何前言、结语或额外说明，全程中文。',
+    '',
+    '# 输出格式（务必按此排版）',
+    '【板块评分】',
+    ...blockLines,
+    '得分依据：……',
+    '',
+    '【亮点记录】',
+    '……',
+    '',
+    '【待优化点 / 建议】',
+    '……',
+    '',
+    '【总分】……',
+  ].join('\n');
+}
+
 /** 从生成的报告里解析 AI 建议的总体评价等级，供前端预勾选 */
 export function parseSuggestedGrade(report: string): 'excellent' | 'good' | 'pass' | 'needs_work' | null {
   if (!report) return null;
@@ -235,7 +348,7 @@ export async function generateObservationReport(
           role: 'system',
           content: '你是一位资深教研员，擅长 1对1 课堂听评课。评价具体、可落地，不空谈。',
         },
-        { role: 'user', content: buildObservationPrompt(p) },
+        { role: 'user', content: promptFor(p) },
       ],
       max_tokens: 4000,
       temperature: 0.5,
@@ -272,7 +385,7 @@ export async function* streamObservationGeneration(
           role: 'system',
           content: '你是一位资深教研员，擅长 1对1 课堂听评课。评价具体、可落地，不空谈。',
         },
-        { role: 'user', content: buildObservationPrompt(p) },
+        { role: 'user', content: promptFor(p) },
       ],
       max_tokens: 4000,
       temperature: 0.5,
