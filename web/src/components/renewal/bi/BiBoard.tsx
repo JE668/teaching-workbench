@@ -124,25 +124,27 @@ const GRADE_RANK: Record<string, number> = {
 };
 function gradeRank(grade: string) { return GRADE_RANK[grade] ?? 99; }
 
-function FilterSelect({ label, value, onChange, options }: {
+function FilterSelect({ label, value, onChange, options, hint }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   options: string[];
+  hint?: string;
 }) {
   return (
     <label className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
       {label}
-      <select value={value} onChange={(event) => onChange(event.target.value)}
+      <select value={value} aria-label={label} onChange={(event) => onChange(event.target.value)}
         className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
         <option value="all">全部</option>
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
+      {hint && <span className="text-[10px] text-slate-300 dark:text-slate-600">{hint}</span>}
     </label>
   );
 }
 
-/** 漏斗带：四段共用一条时间轴，预存是续生 / 续科之前的那一步。深色带撑起大屏的视觉重心。 */
+/** 漏斗带：四段共用一条时间轴，预存是续生 / 续科之前的那一步。浅色卡 + 顶部四色标尺，和白版面同色系。 */
 function PipelineStrip({ data }: { data: BiOverview }) {
   const { deposit, funnel, subject, cashflow } = data;
   const stages = [
@@ -150,57 +152,61 @@ function PipelineStrip({ data }: { data: BiOverview }) {
       key: 'deposit', tag: '01', label: '预存',
       value: money(deposit.paidAmount), unit: deposit.paidCount + ' 张已支付',
       sub: '建券 ' + deposit.coupons + ' 张 · 覆盖 ' + deposit.matchedStudents + ' 名学生',
-      dot: 'bg-sky-400', bar: 'bg-sky-400', width: deposit.paidCount > 0 ? Math.min(100, (deposit.matchedStudents / Math.max(1, funnel.base)) * 100) : 0,
+      dot: 'bg-sky-500', bar: 'bg-sky-500', width: deposit.paidCount > 0 ? Math.min(100, (deposit.matchedStudents / Math.max(1, funnel.base)) * 100) : 0,
     },
     {
       key: 'funnel', tag: '02', label: '续生',
       value: pctOrDash(funnel.rate), unit: funnel.renewed + ' / ' + funnel.base + ' 人',
       sub: '上 1 月有课消 ' + funnel.classLast1 + ' 人 · 未续 ' + (funnel.base - funnel.renewed) + ' 人',
-      dot: 'bg-violet-400', bar: 'bg-violet-400', width: funnel.rate ?? 0,
+      dot: 'bg-violet-500', bar: 'bg-violet-500', width: funnel.rate ?? 0,
     },
     {
       key: 'subject', tag: '03', label: '续科',
       value: subject.courses > 0 ? pctOrDash((subject.purple / subject.courses) * 100) : '—',
       unit: subject.purple + ' / ' + subject.courses + ' 科次',
       sub: '紫 ' + subject.purpleStudents + ' 人 · 绿 ' + subject.greenStudents + ' 人',
-      dot: 'bg-emerald-400', bar: 'bg-emerald-400', width: subject.courses > 0 ? (subject.purple / subject.courses) * 100 : 0,
+      dot: 'bg-emerald-500', bar: 'bg-emerald-500', width: subject.courses > 0 ? (subject.purple / subject.courses) * 100 : 0,
     },
     {
       key: 'cash', tag: '04', label: '现金流',
       value: money(cashflow.total), unit: '达成 ' + pctOrDash(cashflow.completion),
       sub: '目标 ' + money(cashflow.task) + ' · ' + cashflow.contracts + ' 份合同',
-      dot: 'bg-amber-400', bar: 'bg-amber-400', width: cashflow.completion ?? 0,
+      dot: 'bg-amber-500', bar: 'bg-amber-500', width: cashflow.completion ?? 0,
     },
   ];
 
   return (
-    <div className="relative overflow-hidden rounded-2xl bg-slate-950 shadow-[0_24px_48px_-32px_rgba(15,23,42,0.85)] ring-1 ring-white/10">
-      <div className="pointer-events-none absolute -left-28 -top-32 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
-      <div className="pointer-events-none absolute -right-20 -top-28 h-56 w-56 rounded-full bg-emerald-500/15 blur-3xl" />
-      <div className="relative grid divide-y divide-white/10 sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0">
+    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_18px_40px_-32px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex h-1 w-full">
+        <span className="h-full flex-1 bg-sky-400" />
+        <span className="h-full flex-1 bg-violet-400" />
+        <span className="h-full flex-1 bg-emerald-400" />
+        <span className="h-full flex-1 bg-amber-400" />
+      </div>
+      <div className="grid divide-y divide-slate-100 sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0 dark:divide-slate-800">
         {stages.map((stage) => (
           <div key={stage.key} className="px-5 py-4">
             <div className="flex items-center gap-2">
               <span className={cn('h-1.5 w-1.5 rounded-full', stage.dot)} />
-              <span className="text-[11px] font-medium tracking-wide text-slate-300">{stage.label}</span>
-              <span className="ml-auto text-[10px] font-semibold tracking-[0.2em] text-slate-600">{stage.tag}</span>
+              <span className="text-[11px] font-medium tracking-wide text-slate-500 dark:text-slate-400">{stage.label}</span>
+              <span className="ml-auto text-[10px] font-semibold tracking-[0.2em] text-slate-300 dark:text-slate-600">{stage.tag}</span>
             </div>
-            <p className="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-white">{stage.value}</p>
-            <p className="mt-1.5 text-[11px] text-slate-400">{stage.unit}</p>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10">
+            <p className="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-slate-900 dark:text-white">{stage.value}</p>
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{stage.unit}</p>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div className={cn('h-full rounded-full', stage.bar)} style={{ width: Math.min(100, stage.width) + '%' }} />
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{stage.sub}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">{stage.sub}</p>
           </div>
         ))}
       </div>
-      <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/10 bg-white/[0.03] px-5 py-2.5 text-[11px] leading-relaxed text-slate-400">
-        <span className="font-medium text-slate-200">预存 → 续生</span>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-slate-100 bg-slate-50/70 px-5 py-2.5 text-[11px] leading-relaxed text-slate-500 dark:border-slate-800 dark:bg-slate-800/40 dark:text-slate-400">
+        <span className="font-medium text-slate-700 dark:text-slate-200">预存 → 续生</span>
         <span>已支付券覆盖 {deposit.matchedStudents} 人，续费 {deposit.matchedRenewed} 人</span>
-        <span className="rounded bg-emerald-400/15 px-1.5 py-0.5 font-semibold tabular-nums text-emerald-300">{pctOrDash(deposit.matchedRate)}</span>
-        <span className="text-slate-600">|</span>
+        <span className="rounded bg-emerald-50 px-1.5 py-0.5 font-semibold tabular-nums text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">{pctOrDash(deposit.matchedRate)}</span>
+        <span className="text-slate-300 dark:text-slate-600">|</span>
         <span>未覆盖 {deposit.nonDepositBase} 人，续费 {deposit.nonDepositRenewed} 人</span>
-        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-slate-300">{pctOrDash(deposit.nonDepositRate)}</span>
+        <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold tabular-nums text-slate-600 dark:bg-slate-700/50 dark:text-slate-300">{pctOrDash(deposit.nonDepositRate)}</span>
       </div>
     </div>
   );
@@ -549,11 +555,17 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
     return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   }, [rows]);
 
+  /** 老师列表跟着科组走：选了科组就只列这个科组的老师，避免选到「数学组 + 英语老师」这种空组合 */
   const teachers = useMemo(() => {
     const stat = new Map<string, number>();
-    rows.forEach((row) => stat.set(row.teacher, (stat.get(row.teacher) ?? 0) + 1));
+    rows.forEach((row) => {
+      if (group !== 'all' && row.subjectGroup !== group) return;
+      const name = (row.teacher ?? '').trim();
+      if (!name) return;
+      stat.set(name, (stat.get(name) ?? 0) + 1);
+    });
     return [...stat.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-  }, [rows]);
+  }, [rows, group]);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim();
@@ -763,9 +775,18 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <FilterSelect label="科组" value={group} options={groups}
-              onChange={(value) => { setGroup(value); setPage(0); }} />
+              onChange={(value) => {
+                setGroup(value);
+                setPage(0);
+                // 切科组后，原老师不在这个科组里就清掉，别让两个筛选叠成空结果
+                if (value !== 'all' && teacher !== 'all'
+                  && !rows.some((row) => row.subjectGroup === value && row.teacher === teacher)) {
+                  setTeacher('all');
+                }
+              }} />
             <FilterSelect label="老师" value={teacher} options={teachers}
-              onChange={(value) => { setTeacher(value); setPage(0); }} />
+              onChange={(value) => { setTeacher(value); setPage(0); }}
+              hint={group === 'all' ? undefined : '仅 ' + group} />
             <input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }}
               placeholder="搜学生 / 学生ID"
               className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
