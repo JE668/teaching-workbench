@@ -451,6 +451,11 @@ async function runRenewalImport(
     renewalDb.prepare(`
       UPDATE renewal_report SET row_count = ?, error_count = ?, status = ? WHERE id = ?
     `).run(rowCount, issues.length, status, reportId);
+    // 覆盖式上传：同一账号只保留最新一批。旧批次的明细表都挂在 renewal_report(id)
+    // 的 FK CASCADE 上，删主行即可整批清空；失败的批次（rejected）也一并清掉，
+    // 免得下拉里堆一串同名文件让用户不知道看哪份。
+    renewalDb.prepare('DELETE FROM renewal_report WHERE uploaded_by = ? AND id <> ?')
+      .run(uploadedBy, reportId);
   });
   try {
     run();

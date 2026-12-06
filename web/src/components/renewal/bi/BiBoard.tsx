@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, ArrowRight, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, Users } from 'lucide-react';
+import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
@@ -17,6 +17,7 @@ import {
   type HeatRowTotal,
   type StackItem,
 } from './BiCharts';
+import DrillDrawer, { type DrillPayload, type ManagerDrillRow } from './DrillDrawer';
 
 export type BiViewKey = 'funnel' | 'subject' | 'manager';
 
@@ -30,6 +31,7 @@ export interface BiOverview {
   deposit: {
     coupons: number; amount: number; paidCount: number; paidAmount: number; usedCount: number; usedAmount: number;
     linkedStudents: number; matchedStudents: number; matchedRenewed: number; matchedRate: number | null;
+    matchedIds?: string[];
     nonDepositBase: number; nonDepositRenewed: number; nonDepositRate: number | null;
     byEmployee: { employee: string; coupons: number; amount: number; paid: number; used: number }[];
     byIntendedGrade: { grade: string; coupons: number; amount: number }[];
@@ -46,7 +48,7 @@ export interface BiOverview {
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
     tutored: number; perStudent: number | null; avgOrder: number | null;
     byProduct: { product: string; amount: number }[];
-    byManager: { manager: string; cashflow: number; task: number; completion: number | null; contracts: number; renewed: number; perStudent: number | null }[];
+    byManager: ManagerDrillRow[];
   };
   heatmap: {
     subject: BiHeatMatrix;
@@ -60,6 +62,8 @@ interface BiHeatMatrix {
   cols: string[];
   cells: HeatCell[];
   rowTotals: HeatRowTotal[];
+  foldedRows?: string[];
+  foldedBase?: number;
 }
 
 const PAGE_SIZE = 20;
@@ -76,7 +80,14 @@ const FILTERS = [
 ] as const;
 type FilterKey = typeof FILTERS[number]['key'];
 
-function pctOrDash(value: number | null) { return value === null ? '—' : value.toFixed(1) + '%'; }
+function pctOrDash(value: number | null | undefined) { return value === null || value === undefined ? '—' : value.toFixed(1) + '%'; }
+
+/** 剩余小时并成三档，与后端热力图的列口径一致 */
+function hoursBucket(hours: number) {
+  if (hours < 24) return '0-24 小时';
+  if (hours < 40) return '24-40 小时';
+  return '40 小时以上';
+}
 
 /** 热力图某一列的合计率，用来写「课时越多越难续」这类结论句 */
 function heatColumn(matrix: { cells: HeatCell[] }, col: string) {
@@ -107,13 +118,31 @@ function heatVerdict(
 
 /** 年级按学段顺序排，字母序会把「初一」排到「三年级」前面。数据里没有的年级给 99 排最后。 */
 const GRADE_RANK: Record<string, number> = {
-  三年级: 1, 四年级: 2, 五年级: 3, 六年级: 4,
+  一年级: 0, 二年级: 0.5, 三年级: 1, 四年级: 2, 五年级: 3, 六年级: 4,
   初一: 5, 初二: 6, 初三: 7,
   高一: 8, 高二: 9, 高三: 10,
 };
 function gradeRank(grade: string) { return GRADE_RANK[grade] ?? 99; }
 
-/** 漏斗带：四段共用一条时间轴，预存是续生 / 续科之前的那一步。 */
+function FilterSelect({ label, value, onChange, options }: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: string[];
+}) {
+  return (
+    <label className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+      {label}
+      <select value={value} onChange={(event) => onChange(event.target.value)}
+        className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+        <option value="all">全部</option>
+        {options.map((option) => <option key={option} value={option}>{option}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** 漏斗带：四段共用一条时间轴，预存是续生 / 续科之前的那一步。深色带撑起大屏的视觉重心。 */
 function PipelineStrip({ data }: { data: BiOverview }) {
   const { deposit, funnel, subject, cashflow } = data;
   const stages = [
@@ -121,84 +150,131 @@ function PipelineStrip({ data }: { data: BiOverview }) {
       key: 'deposit', tag: '01', label: '预存',
       value: money(deposit.paidAmount), unit: deposit.paidCount + ' 张已支付',
       sub: '建券 ' + deposit.coupons + ' 张 · 覆盖 ' + deposit.matchedStudents + ' 名学生',
-      tone: 'text-sky-600 dark:text-sky-400', bar: 'bg-sky-500', width: 100,
+      dot: 'bg-sky-400', bar: 'bg-sky-400', width: deposit.paidCount > 0 ? Math.min(100, (deposit.matchedStudents / Math.max(1, funnel.base)) * 100) : 0,
     },
     {
       key: 'funnel', tag: '02', label: '续生',
       value: pctOrDash(funnel.rate), unit: funnel.renewed + ' / ' + funnel.base + ' 人',
       sub: '上 1 月有课消 ' + funnel.classLast1 + ' 人 · 未续 ' + (funnel.base - funnel.renewed) + ' 人',
-      tone: 'text-violet-600 dark:text-violet-400', bar: 'bg-violet-500', width: funnel.rate ?? 0,
+      dot: 'bg-violet-400', bar: 'bg-violet-400', width: funnel.rate ?? 0,
     },
     {
       key: 'subject', tag: '03', label: '续科',
-      value: subject.courses > 0 ? pctOrDash((subject.purple / subject.courses) * 100) : '—', unit: subject.purple + ' / ' + subject.courses + ' 科次',
+      value: subject.courses > 0 ? pctOrDash((subject.purple / subject.courses) * 100) : '—',
+      unit: subject.purple + ' / ' + subject.courses + ' 科次',
       sub: '紫 ' + subject.purpleStudents + ' 人 · 绿 ' + subject.greenStudents + ' 人',
-      tone: 'text-emerald-600 dark:text-emerald-400', bar: 'bg-emerald-500', width: subject.courses > 0 ? (subject.purple / subject.courses) * 100 : 0,
+      dot: 'bg-emerald-400', bar: 'bg-emerald-400', width: subject.courses > 0 ? (subject.purple / subject.courses) * 100 : 0,
     },
     {
       key: 'cash', tag: '04', label: '现金流',
       value: money(cashflow.total), unit: '达成 ' + pctOrDash(cashflow.completion),
       sub: '目标 ' + money(cashflow.task) + ' · ' + cashflow.contracts + ' 份合同',
-      tone: 'text-amber-600 dark:text-amber-400', bar: 'bg-amber-500', width: cashflow.completion ?? 0,
+      dot: 'bg-amber-400', bar: 'bg-amber-400', width: cashflow.completion ?? 0,
     },
   ];
 
   return (
-    <Card className="overflow-hidden">
-      <div className="grid gap-px bg-slate-100 dark:bg-slate-800 sm:grid-cols-2 xl:grid-cols-4">
-        {stages.map((stage, index) => (
-          <div key={stage.key} className="relative bg-white p-4 dark:bg-slate-900">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium tracking-wider text-slate-400 dark:text-slate-500">{stage.tag}</span>
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">{stage.label}</span>
+    <div className="relative overflow-hidden rounded-2xl bg-slate-950 shadow-[0_24px_48px_-32px_rgba(15,23,42,0.85)] ring-1 ring-white/10">
+      <div className="pointer-events-none absolute -left-28 -top-32 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl" />
+      <div className="pointer-events-none absolute -right-20 -top-28 h-56 w-56 rounded-full bg-emerald-500/15 blur-3xl" />
+      <div className="relative grid divide-y divide-white/10 sm:grid-cols-2 xl:grid-cols-4 xl:divide-x xl:divide-y-0">
+        {stages.map((stage) => (
+          <div key={stage.key} className="px-5 py-4">
+            <div className="flex items-center gap-2">
+              <span className={cn('h-1.5 w-1.5 rounded-full', stage.dot)} />
+              <span className="text-[11px] font-medium tracking-wide text-slate-300">{stage.label}</span>
+              <span className="ml-auto text-[10px] font-semibold tracking-[0.2em] text-slate-600">{stage.tag}</span>
             </div>
-            <p className={cn('mt-2 text-2xl font-semibold tabular-nums', stage.tone)}>{stage.value}</p>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{stage.unit}</p>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+            <p className="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-white">{stage.value}</p>
+            <p className="mt-1.5 text-[11px] text-slate-400">{stage.unit}</p>
+            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/10">
               <div className={cn('h-full rounded-full', stage.bar)} style={{ width: Math.min(100, stage.width) + '%' }} />
             </div>
-            <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{stage.sub}</p>
-            {index < stages.length - 1 && (
-              <ArrowRight className="absolute -right-2 top-1/2 hidden h-4 w-4 -translate-y-1/2 text-slate-300 dark:text-slate-600 xl:block" />
-            )}
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{stage.sub}</p>
           </div>
         ))}
       </div>
-      <div className="border-t border-slate-100 bg-slate-50/70 px-4 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-400">
-        预存 → 续生：已支付券覆盖的 {deposit.matchedStudents} 名学生里 {deposit.matchedRenewed} 人本月续费（{pctOrDash(deposit.matchedRate)}）；
-        其余 {deposit.nonDepositBase} 人续费 {deposit.nonDepositRenewed} 人（{pctOrDash(deposit.nonDepositRate)}）。
+      <div className="relative flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-white/10 bg-white/[0.03] px-5 py-2.5 text-[11px] leading-relaxed text-slate-400">
+        <span className="font-medium text-slate-200">预存 → 续生</span>
+        <span>已支付券覆盖 {deposit.matchedStudents} 人，续费 {deposit.matchedRenewed} 人</span>
+        <span className="rounded bg-emerald-400/15 px-1.5 py-0.5 font-semibold tabular-nums text-emerald-300">{pctOrDash(deposit.matchedRate)}</span>
+        <span className="text-slate-600">|</span>
+        <span>未覆盖 {deposit.nonDepositBase} 人，续费 {deposit.nonDepositRenewed} 人</span>
+        <span className="rounded bg-white/10 px-1.5 py-0.5 font-semibold tabular-nums text-slate-300">{pctOrDash(deposit.nonDepositRate)}</span>
       </div>
-    </Card>
+    </div>
+  );
+}
+
+/** 板块之间的小节标题：给大屏一个从上到下的阅读顺序，不抢卡片标题。 */
+function SectionHead({ index, title, hint }: { index: string; title: string; hint?: string }) {
+  return (
+    <div className="flex items-center gap-3 pt-1">
+      <span className="text-[11px] font-semibold tabular-nums text-brand-500">{index}</span>
+      <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{title}</span>
+      {hint && <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500">{hint}</span>}
+      <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent dark:from-slate-800" />
+    </div>
   );
 }
 
 function PanelTitle({ title, description, icon }: { title: string; description: string; icon?: React.ReactNode }) {
-  return <CardHeader title={title} description={description} icon={icon} className="pb-2" />;
+  return <CardHeader title={title} description={description} icon={icon} className="px-5 pb-1 pt-4" />;
 }
 
 /** 续生率：预存与未预存的转化差，是这块板最该被看见的一行。 */
-function FunnelPanel({ data, students, loading }: { data: BiOverview; students: RateStudentRow[]; loading: boolean }) {
+function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
+  data: BiOverview;
+  students: RateStudentRow[];
+  subjectRows: SubjectRenewalRow[];
+  loading: boolean;
+  onDrill: (payload: DrillPayload) => void;
+}) {
   const { funnel, deposit } = data;
   const [filter, setFilter] = useState<FilterKey>('all');
   const [keyword, setKeyword] = useState('');
+  const [manager, setManager] = useState('all');
   const [page, setPage] = useState(0);
+
+  const managers = useMemo(() => {
+    const names = new Set<string>();
+    students.forEach((student) => names.add(student.managerName || '未分配'));
+    return [...names].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }, [students]);
+
+  /** 学生 id → 全部科次剩余小时之和，热力图点进来时用来分档 */
+  const studentHours = useMemo(() => {
+    const map = new Map<string, number>();
+    subjectRows.forEach((row) => {
+      const id = row.studentId;
+      if (!id) return;
+      map.set(id, (map.get(id) ?? 0) + (row.remainingHours || 0));
+    });
+    return map;
+  }, [subjectRows]);
+
+  const foldedGrades = data.heatmap.student.foldedRows ?? [];
+  const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim();
     return students.filter((student) => {
       if (kw && !student.studentName.includes(kw) && !(student.studentId ?? '').includes(kw)) return false;
+      if (manager !== 'all' && (student.managerName || '未分配') !== manager) return false;
       if (filter === 'renewed') return student.renewed;
       if (filter === 'pending') return !student.renewed;
       if (filter === 'active') return !student.renewed && student.classLast1 > 0;
       return true;
     });
-  }, [students, filter, keyword]);
+  }, [students, filter, keyword, manager]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
   const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
 
-  const gradeBuckets = [...funnel.byGrade].sort((a, b) => gradeRank(a.key) - gradeRank(b.key) || b.base - a.base);
+  const gradeBuckets = [...funnel.byGrade]
+    .filter((grade) => grade.base > 0 && grade.key !== '其他年级')
+    .sort((a, b) => gradeRank(a.key) - gradeRank(b.key) || b.base - a.base);
   const gradeItems: StackItem[] = gradeBuckets.map(grade => ({
     label: grade.key,
     segments: [
@@ -210,24 +286,56 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
   const pending = funnel.base - funnel.renewed;
   const lowHours = heatColumn(data.heatmap.student, '0-24 小时');
   const highHours = heatColumn(data.heatmap.student, '40 小时以上');
+  const managerRows = [...funnel.byManager].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
+
+  function drillGrade(row: string) {
+    const target = row === '其他年级' ? foldedGrades : [row];
+    onDrill({ kind: 'students', title: row + ' · 续生明细', subtitle: '年级下钻', rows: students.filter((student) => target.includes(student.grade ?? '未知年级')) });
+  }
+
+  function drillHeat(row: string, col: string) {
+    const target = row === '其他年级' ? foldedGrades : [row];
+    onDrill({
+      kind: 'students',
+      title: row + ' × ' + col,
+      subtitle: '续生率明细',
+      rows: students.filter((student) => {
+        const id = student.studentId ?? '';
+        if (!target.includes(student.grade ?? '未知年级')) return false;
+        if (!studentHours.has(id)) return false;
+        return hoursBucket(studentHours.get(id) ?? 0) === col;
+      }),
+    });
+  }
+
+  function drillManager(name: string) {
+    onDrill({ kind: 'students', title: name + ' · 续费名单', subtitle: '学管下钻', rows: students.filter((student) => (student.managerName || '未分配') === name) });
+  }
 
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="学生基数" value={count(funnel.base)} unit="人" tone="brand" icon={<Users className="h-4 w-4" />} hint="续生率-学生明细去重，不是学生×科目人次" />
         <KpiCard label="本月已续费" value={count(funnel.renewed)} unit="人" tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint="本月是否续费 = 是" />
-        <KpiCard label="续生率" value={pctOrDash(funnel.rate)} tone="violet" icon={<Activity className="h-4 w-4" />} hint={count(funnel.renewed) + ' / ' + count(funnel.base)} progress={funnel.rate ?? 0} progressTone="brand" />
-        <KpiCard label="未续费" value={count(pending)} unit="人" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={'其中近 1 月有课消 ' + students.filter(s => !s.renewed && s.classLast1 > 0).length + ' 人'} />
+        <KpiCard label="带生量" value={count(funnel.classLast1)} unit="人" tone="sky" icon={<Activity className="h-4 w-4" />} hint="上 1 月有课消，这批最该先跟" />
+        <KpiCard label="未续费" value={count(pending)} unit="人" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={'占基数 ' + pctOrDash(funnel.base > 0 ? (pending / funnel.base) * 100 : null) + ' · 近 1 月有课消 ' + students.filter(s => !s.renewed && s.classLast1 > 0).length + ' 人'} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      <SectionHead index="01" title="转化结构" hint="预存 → 续生，同一批学生的两段转化" />
+      <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="预存 × 续生" description="预存是续生之前的一步：已支付定金券的学生，续生率高出数倍" icon={<BadgeDollarSign className="h-5 w-5 text-sky-500" />} />
-          <CardBody className="pt-2">
-            <CompareBars rows={[
-              { label: '已预存学生', value: deposit.matchedRate, base: deposit.matchedStudents, color: SKY, hint: deposit.matchedRenewed + ' / ' + deposit.matchedStudents + ' 人本月续费' },
-              { label: '未预存学生', value: deposit.nonDepositRate, base: deposit.nonDepositBase, color: GRAY, hint: deposit.nonDepositRenewed + ' / ' + deposit.nonDepositBase + ' 人本月续费' },
-            ]} />
+          <CardBody className="px-5 pb-4 pt-2">
+            <CompareBars
+              rows={[
+                { label: '已预存学生', value: deposit.matchedRate, base: deposit.matchedStudents, color: SKY, hint: deposit.matchedRenewed + ' / ' + deposit.matchedStudents + ' 人本月续费' },
+                { label: '未预存学生', value: deposit.nonDepositRate, base: deposit.nonDepositBase, color: GRAY, hint: deposit.nonDepositRenewed + ' / ' + deposit.nonDepositBase + ' 人本月续费' },
+              ]}
+              onPick={(label) => {
+                const rows = students.filter(student => depositIds.has(student.studentId ?? '') === (label === '已预存学生'));
+                onDrill({ kind: 'students', title: label, subtitle: '预存口径下钻', rows });
+              }}
+            />
             <div className="mt-4 grid grid-cols-3 gap-2">
               <BiStat label="已支付定金券" value={count(deposit.paidCount) + ' 张'} hint={money(deposit.paidAmount)} tone="sky" />
               <BiStat label="已核销" value={count(deposit.usedCount) + ' 张'} hint={money(deposit.usedAmount)} tone="emerald" />
@@ -243,7 +351,7 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
 
         <Card>
           <PanelTitle title="续费结构" description={'分母与分子同源：学生明细 ' + count(funnel.base) + ' 人'} icon={<Users className="h-5 w-5 text-violet-500" />} />
-          <CardBody className="pt-2">
+          <CardBody className="px-5 pb-4 pt-2">
             <Donut
               data={[
                 { label: '已续费', value: funnel.renewed, color: PURPLE },
@@ -251,6 +359,12 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
               ]}
               centerValue={pctOrDash(funnel.rate)}
               centerLabel="续生率"
+              onPick={(label) => onDrill({
+                kind: 'students',
+                title: label + '学生',
+                subtitle: '续费结构下钻',
+                rows: students.filter(student => student.renewed === (label === '已续费')),
+              })}
             />
             <div className="mt-4 grid grid-cols-2 gap-2">
               <BiStat label="上 1 月有课消" value={count(funnel.classLast1)} hint="最该先跟的一批" />
@@ -260,24 +374,36 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      <SectionHead index="02" title="结构拆解" hint="年级与课时厚度，先看差异，再落到名单" />
+      <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <PanelTitle title="年级分布" description="每根柱 = 该年级学生数，柱内拆已续 / 未续" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
-          <CardBody className="pt-2">
-            <StackedColumns items={gradeItems} topLabels={gradeBuckets.map(grade => count(grade.base))} />
-            <ColumnAxis labels={gradeItems.map(item => item.label)} />
-            <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />已续</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
-            </div>
+          <PanelTitle title="年级分布" description="每根柱 = 该年级学生数，柱内拆已续 / 未续 · 点柱看名单" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2">
+            {gradeItems.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有年级数据</p>
+            ) : (
+              <>
+                <StackedColumns items={gradeItems} topLabels={gradeBuckets.map(grade => count(grade.base))} onPick={drillGrade} />
+                <ColumnAxis labels={gradeItems.map(item => item.label)} />
+                <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />已续</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
+                </div>
+              </>
+            )}
           </CardBody>
         </Card>
 
         <Card>
-          <PanelTitle title="学管续生榜" description="按学生基数排序，率只作参考" />
-          <CardBody className="space-y-3 pt-2">
-            {funnel.byManager.map((row) => (
-              <div key={row.key}>
+          <PanelTitle title="学管续生榜" description="按续生率降序 · 未分配的挂账学生不参与排名 · 点一行看名单" />
+          <CardBody className="space-y-3 px-5 pb-4 pt-2">
+            {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">还没有学管数据</p>}
+            {managerRows.map((row) => (
+              <div key={row.key} role="button" tabIndex={0}
+                onClick={() => drillManager(row.key)}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') drillManager(row.key); }}
+                className="cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              >
                 <div className="flex items-baseline justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-200">{row.key}</span>
                   <span className="tabular-nums text-slate-500 dark:text-slate-400">
@@ -296,17 +422,20 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
       <Card>
         <PanelTitle
           title="年级 × 剩余课时"
-          description="格内是续生率 + 学生数，行尾是该年级整体"
+          description="格内是续生率 + 学生数，行尾是该年级整体 · 点一格看这批学生"
           icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
         />
-        <CardBody className="pt-2">
+        <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
             rows={data.heatmap.student.rows}
             cols={data.heatmap.student.cols}
             cells={data.heatmap.student.cells}
             rowTotals={data.heatmap.student.rowTotals}
+            foldedRows={data.heatmap.student.foldedRows}
+            foldedBase={data.heatmap.student.foldedBase}
             unit="人"
             caption={data.heatmap.note}
+            onPick={drillHeat}
           />
           <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
             {heatVerdict(lowHours, highHours, '学生续生率')}
@@ -314,9 +443,10 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
         </CardBody>
       </Card>
 
+      <SectionHead index="03" title="动作清单" hint="率只是结果，名单才是动作" />
       <Card>
         <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作'} />
-        <CardBody className="pt-2">
+        <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {FILTERS.map(item => (
               <button key={item.key} type="button"
@@ -328,9 +458,13 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
                 {item.label}
               </button>
             ))}
-            <input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }}
-              placeholder="搜学生 / 学生ID"
-              className="ml-auto w-44 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            <div className="ml-auto flex items-center gap-2">
+              <FilterSelect label="学管" value={manager} options={managers}
+                onChange={(value) => { setManager(value); setPage(0); }} />
+              <input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }}
+                placeholder="搜学生 / 学生ID"
+                className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            </div>
           </div>
           {loading ? (
             <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">加载名单…</p>
@@ -343,14 +477,14 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
                       <th className="py-2 pr-3 font-medium">学生</th>
                       <th className="py-2 pr-3 font-medium">学管</th>
                       <th className="py-2 pr-3 font-medium">年级</th>
-                      <th className="py-2 pr-3 font-medium">在读天数</th>
-                      <th className="py-2 pr-3 font-medium">上 1 月课消</th>
-                      <th className="py-2 font-medium">状态</th>
+                      <th className="py-2 pr-3 text-right font-medium">在读天数</th>
+                      <th className="py-2 pr-3 text-right font-medium">上 1 月课消</th>
+                      <th className="py-2 text-right font-medium">状态</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((student) => (
-                      <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                      <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 even:bg-slate-50/40 dark:border-slate-800/60 dark:even:bg-slate-800/20">
                         <td className="py-2 pr-3">
                           <span className="font-medium text-slate-700 dark:text-slate-200">{student.studentName}</span>
                           <span className="ml-1.5 text-[10px] text-slate-400">{student.studentId}</span>
@@ -393,23 +527,65 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
 }
 
 /** 续科率：紫 / 绿不是两个率，是两种「已续」的证据强度。 */
-function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: SubjectRenewalRow[]; loading: boolean }) {
+function SubjectPanel({ data, rows, students, loading, onDrill }: {
+  data: BiOverview;
+  rows: SubjectRenewalRow[];
+  students: RateStudentRow[];
+  loading: boolean;
+  onDrill: (payload: DrillPayload) => void;
+}) {
   const { subject, deposit } = data;
   const rate = subject.courses > 0 ? (subject.purple / subject.courses) * 100 : null;
+  const [group, setGroup] = useState('all');
+  const [teacher, setTeacher] = useState('all');
+  const [keyword, setKeyword] = useState('');
+  const [page, setPage] = useState(0);
 
-  const bySubject: StackItem[] = subject.bySubject.map(item => ({
-    label: item.subject,
-    segments: [
-      { label: '紫·该科已续', value: item.purple, color: PURPLE },
-      { label: '绿·整生已续', value: item.green, color: GREEN },
-      { label: '未续', value: item.none, color: GRAY },
-    ],
-  }));
+  const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
+
+  const groups = useMemo(() => {
+    const set = new Set<string>();
+    rows.forEach((row) => { if (row.subjectGroup) set.add(row.subjectGroup); });
+    return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  }, [rows]);
+
+  const teachers = useMemo(() => {
+    const stat = new Map<string, number>();
+    rows.forEach((row) => stat.set(row.teacher, (stat.get(row.teacher) ?? 0) + 1));
+    return [...stat.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
+  }, [rows]);
+
+  const filtered = useMemo(() => {
+    const kw = keyword.trim();
+    return rows.filter((row) => {
+      if (group !== 'all' && row.subjectGroup !== group) return false;
+      if (teacher !== 'all' && row.teacher !== teacher) return false;
+      if (kw && !row.studentName.includes(kw) && !(row.studentId ?? '').includes(kw)) return false;
+      return true;
+    });
+  }, [rows, group, teacher, keyword]);
+
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const current = Math.min(page, pageCount - 1);
+  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
+
+  const bySubject: StackItem[] = subject.bySubject
+    .filter((item) => item.courses > 0 && item.subject !== '其他' && item.subject !== '未知')
+    .map(item => ({
+      label: item.subject,
+      segments: [
+        { label: '紫·该科已续', value: item.purple, color: PURPLE },
+        { label: '绿·整生已续', value: item.green, color: GREEN },
+        { label: '未续', value: item.none, color: GRAY },
+      ],
+    }));
 
   const lowHours = heatColumn(data.heatmap.subject, '0-24 小时');
   const highHours = heatColumn(data.heatmap.subject, '40 小时以上');
+  const foldedGrades = data.heatmap.subject.foldedRows ?? [];
 
   const subjectGradeItems: StackItem[] = [...subject.byGrade]
+    .filter((item) => item.courses > 0 && item.grade !== '其他年级')
     .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses)
     .map(item => ({
       label: item.grade,
@@ -420,39 +596,81 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
       ],
     }));
 
+  function drillSubject(subjectName: string) {
+    onDrill({ kind: 'subjects', title: subjectName + ' · 科次明细', subtitle: '科目下钻', rows: rows.filter((row) => row.subject === subjectName) });
+  }
+
+  function drillGrade(grade: string) {
+    const target = grade === '其他年级' ? foldedGrades : [grade];
+    onDrill({ kind: 'subjects', title: grade + ' · 科次明细', subtitle: '年级下钻', rows: rows.filter((row) => target.includes(row.grade ?? '未知年级')) });
+  }
+
+  function drillHeat(row: string, col: string) {
+    const target = row === '其他年级' ? foldedGrades : [row];
+    onDrill({
+      kind: 'subjects',
+      title: row + ' × ' + col,
+      subtitle: '续科率明细',
+      rows: rows.filter((item) => target.includes(item.grade ?? '未知年级') && hoursBucket(item.remainingHours || 0) === col),
+    });
+  }
+
+  function drillDeposit(label: string) {
+    const wantDeposit = label.startsWith('已预存');
+    onDrill({
+      kind: 'subjects',
+      title: label,
+      subtitle: '预存口径下钻',
+      rows: rows.filter((row) => depositIds.has(row.studentId ?? '') === wantDeposit),
+    });
+  }
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="续科率" value={pctOrDash(rate)} tone="violet" icon={<Activity className="h-4 w-4" />} hint={subject.purple + ' / ' + subject.courses + ' 科次'} progress={rate ?? 0} progressTone="brand" />
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="涉及学生" value={count(subject.students)} unit="人" tone="brand" icon={<Users className="h-4 w-4" />} hint={'续科率 ' + pctOrDash(rate) + ' · ' + subject.courses + ' 科次'} />
         <KpiCard label="紫 · 该科已续" value={count(subject.purple)} unit="科次" tone="violet" icon={<CheckCircle2 className="h-4 w-4" />} hint={subject.purpleStudents + ' 名学生至少续了一科'} />
         <KpiCard label="绿 · 整生已续" value={count(subject.green)} unit="科次" tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'该科未续但整生已续费 · ' + subject.greenStudents + ' 人'} />
         <KpiCard label="未续科次" value={count(subject.none)} unit="科次" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={subject.unknown > 0 ? '另有未知 ' + subject.unknown + ' 科次，未知不算否' : '未知 0 科次'} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      <SectionHead index="01" title="结构拆解" hint="科目、年级、预存三个切面" />
+      <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
-          <CardBody className="pt-2">
-            <StackedColumns
-              items={bySubject}
-              topLabels={subject.bySubject.map(item => item.courses > 0 ? Math.round((item.purple / item.courses) * 100) + '%' : null)}
-            />
-            <ColumnAxis labels={bySubject.map(item => item.label)} />
-            <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />紫 · 该科已续</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GREEN }} />绿 · 整生已续</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
-            </div>
+          <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2">
+            {bySubject.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有科目数据</p>
+            ) : (
+              <>
+                <StackedColumns
+                  items={bySubject}
+                  topLabels={subject.bySubject
+                    .filter((item) => item.courses > 0 && item.subject !== '其他' && item.subject !== '未知')
+                    .map(item => item.courses > 0 ? Math.round((item.purple / item.courses) * 100) + '%' : null)}
+                  onPick={drillSubject}
+                />
+                <ColumnAxis labels={bySubject.map(item => item.label)} />
+                <div className="mt-3 flex flex-wrap items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />紫 · 该科已续</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GREEN }} />绿 · 整生已续</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
+                </div>
+              </>
+            )}
           </CardBody>
         </Card>
 
         <Card>
-          <PanelTitle title="预存 × 续科" description="预存过的学生，单科也在续" icon={<BadgeDollarSign className="h-5 w-5 text-sky-500" />} />
-          <CardBody className="pt-2">
-            <CompareBars rows={[
-              { label: '已预存学生的科次', value: subject.depositRate, base: subject.depositCourses, color: SKY, hint: subject.depositRenewed + ' / ' + subject.depositCourses + ' 科次已续' },
-              { label: '未预存学生的科次', value: subject.otherRate, base: subject.otherCourses, color: GRAY, hint: subject.otherRenewed + ' / ' + subject.otherCourses + ' 科次已续' },
-            ]} />
+          <PanelTitle title="预存 × 续科" description="预存过的学生，单科也在续 · 点一条看科次" icon={<BadgeDollarSign className="h-5 w-5 text-sky-500" />} />
+          <CardBody className="px-5 pb-4 pt-2">
+            <CompareBars
+              rows={[
+                { label: '已预存学生的科次', value: subject.depositRate, base: subject.depositCourses, color: SKY, hint: subject.depositRenewed + ' / ' + subject.depositCourses + ' 科次已续' },
+                { label: '未预存学生的科次', value: subject.otherRate, base: subject.otherCourses, color: GRAY, hint: subject.otherRenewed + ' / ' + subject.otherCourses + ' 科次已续' },
+              ]}
+              onPick={drillDeposit}
+            />
             <div className="mt-4 grid grid-cols-2 gap-2">
               <BiStat label="涉及学生" value={count(subject.students)} hint="续科率表去重" />
               <BiStat label="预存覆盖学生" value={count(deposit.matchedStudents)} hint="已支付券 ∩ 续生率" />
@@ -461,27 +679,34 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <PanelTitle title="年级分布" description="按科次看哪个年级在续，柱内拆紫 / 绿 / 未续" />
-          <CardBody className="pt-2">
-            <StackedColumns
-              items={subjectGradeItems}
-              height={150}
-              topLabels={subjectGradeItems.map(item => count(item.segments.reduce((sum, seg) => sum + seg.value, 0)))}
-            />
-            <ColumnAxis labels={subjectGradeItems.map(item => item.label)} />
-            <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />紫 · 该科已续</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GREEN }} />绿 · 整生已续</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
-            </div>
+          <PanelTitle title="年级分布" description="按科次看哪个年级在续，柱内拆紫 / 绿 / 未续 · 点柱看科次" />
+          <CardBody className="px-5 pb-4 pt-2">
+            {subjectGradeItems.length === 0 ? (
+              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有年级数据</p>
+            ) : (
+              <>
+                <StackedColumns
+                  items={subjectGradeItems}
+                  height={150}
+                  topLabels={subjectGradeItems.map(item => count(item.segments.reduce((sum, seg) => sum + seg.value, 0)))}
+                  onPick={drillGrade}
+                />
+                <ColumnAxis labels={subjectGradeItems.map(item => item.label)} />
+                <div className="mt-3 flex items-center gap-4 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: PURPLE }} />紫 · 该科已续</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GREEN }} />绿 · 整生已续</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />未续</span>
+                </div>
+              </>
+            )}
           </CardBody>
         </Card>
 
         <Card>
           <PanelTitle title="染色规则" description="只有两种颜色，因为只有两种已续的证据" />
-          <CardBody className="space-y-3 pt-2 text-sm">
+          <CardBody className="space-y-3 px-5 pb-4 pt-2 text-sm">
             <div className="flex gap-3 rounded-xl border border-violet-100 bg-violet-50/60 p-3 dark:border-violet-900/40 dark:bg-violet-900/20">
               <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: PURPLE }} />
               <div>
@@ -507,20 +732,24 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
         </Card>
       </div>
 
+      <SectionHead index="02" title="交叉视图" hint="课时厚度 × 年级，格子越深越该谈" />
       <Card>
         <PanelTitle
           title="年级 × 剩余课时"
-          description="格内是该年级这个课时段的续科率 + 科次数，行尾是该年级整体"
+          description="格内是该年级这个课时段的续科率 + 科次数，行尾是该年级整体 · 点一格看科次"
           icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
         />
-        <CardBody className="pt-2">
+        <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
             rows={data.heatmap.subject.rows}
             cols={data.heatmap.subject.cols}
             cells={data.heatmap.subject.cells}
             rowTotals={data.heatmap.subject.rowTotals}
+            foldedRows={data.heatmap.subject.foldedRows}
+            foldedBase={data.heatmap.subject.foldedBase}
             unit="科次"
             caption={data.heatmap.note}
+            onPick={drillHeat}
           />
           <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
             {heatVerdict(lowHours, highHours, '科次续科率')}
@@ -528,69 +757,119 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
         </CardBody>
       </Card>
 
+      <SectionHead index="03" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
-        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度'} />
-        <CardBody className="pt-2">
+        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度 · 可按科组 / 老师筛'} />
+        <CardBody className="px-5 pb-4 pt-2">
+          <div className="mb-3 flex flex-wrap items-center gap-2">
+            <FilterSelect label="科组" value={group} options={groups}
+              onChange={(value) => { setGroup(value); setPage(0); }} />
+            <FilterSelect label="老师" value={teacher} options={teachers}
+              onChange={(value) => { setTeacher(value); setPage(0); }} />
+            <input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }}
+              placeholder="搜学生 / 学生ID"
+              className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">筛出 {filtered.length} 科次</span>
+          </div>
           {loading ? (
             <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">加载明细…</p>
           ) : (
-            <div className="max-h-[420px] overflow-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-400 dark:bg-slate-900 dark:text-slate-500">
-                  <tr className="border-b border-slate-100 dark:border-slate-800">
-                    <th className="py-2 pr-3 font-medium">学生</th>
-                    <th className="py-2 pr-3 font-medium">科目</th>
-                    <th className="py-2 pr-3 font-medium">老师</th>
-                    <th className="py-2 pr-3 font-medium">学管</th>
-                    <th className="py-2 pr-3 font-medium">剩余课时</th>
-                    <th className="py-2 font-medium">染色</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(0, 200).map((row) => (
-                    <tr key={row.studentId + row.subject + row.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
-                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
-                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.subject ?? '—'}</td>
-                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
-                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.remainingHours)}</td>
-                      <td className="py-2">
-                        <span className="inline-flex items-center gap-1.5">
-                          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.color].hex }} />
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400">{SUBJECT_COLOR_META[row.color].label}</span>
-                        </span>
-                      </td>
+            <>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                    <tr className="border-b border-slate-100 dark:border-slate-800">
+                      <th className="py-2 pr-3 font-medium">学生</th>
+                      <th className="py-2 pr-3 font-medium">科组 / 科目</th>
+                      <th className="py-2 pr-3 font-medium">老师</th>
+                      <th className="py-2 pr-3 font-medium">学管</th>
+                      <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
+                      <th className="py-2 pl-2 font-medium">染色</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              {rows.length > 200 && <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">仅显示前 200 行，完整数据请用「导出当前视图」。</p>}
-            </div>
+                  </thead>
+                  <tbody>
+                    {visible.map((row) => (
+                      <tr key={row.studentId + row.subject + row.sourceRow} className="border-b border-slate-50 last:border-0 even:bg-slate-50/40 dark:border-slate-800/60 dark:even:bg-slate-800/20">
+                        <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                        <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
+                          {row.subject ?? '—'}
+                          <span className="ml-1 text-[10px] text-slate-400">{row.subjectGroup}</span>
+                        </td>
+                        <td className="whitespace-nowrap py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
+                        <td className="whitespace-nowrap py-2 pr-3 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">{count(row.remainingHours)}</td>
+                        <td className="py-2">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.color].hex }} />
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{SUBJECT_COLOR_META[row.color].label}</span>
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                    {visible.length === 0 && (
+                      <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">没有符合条件的科次</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+                <span>筛出 {filtered.length} 科次 · 第 {current + 1} / {pageCount} 页</span>
+                <div className="flex gap-2">
+                  <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}
+                    className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40 dark:border-slate-700">上一页</button>
+                  <button type="button" disabled={current >= pageCount - 1} onClick={() => setPage(current + 1)}
+                    className="rounded-md border border-slate-200 px-2 py-1 disabled:opacity-40 dark:border-slate-700">下一页</button>
+                </div>
+              </div>
+            </>
           )}
         </CardBody>
       </Card>
+
+      <p className="sr-only">{students.length} 名学生参与续科关联</p>
     </div>
   );
 }
 
-function CashflowPanel({ data }: { data: BiOverview }) {
+const PRODUCT_KEY: Record<string, 'one2one' | 'one2many' | 'small' | 'other'> = {
+  '1 对 1': 'one2one',
+  '1 对多': 'one2many',
+  '班课': 'small',
+  '其他': 'other',
+};
+
+function CashflowPanel({ data, students, onDrill }: {
+  data: BiOverview;
+  students: RateStudentRow[];
+  onDrill: (payload: DrillPayload) => void;
+}) {
   const { cashflow, deposit } = data;
   const maxCash = Math.max(1, ...cashflow.byManager.map(item => item.cashflow));
 
+  function drillManagers(title: string, rows: ManagerDrillRow[]) {
+    onDrill({ kind: 'managers', title, subtitle: '学管现金流', rows });
+  }
+
+  function drillManagerStudents(manager: string) {
+    onDrill({ kind: 'students', title: manager + ' · 续费名单', subtitle: '学管下钻', rows: students.filter((student) => (student.managerName || '未分配') === manager) });
+  }
+
   return (
-    <div className="space-y-5">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="现金流合计" value={money(cashflow.total)} tone="amber" icon={<BadgeDollarSign className="h-4 w-4" />} hint={'目标 ' + money(cashflow.task)} />
-        <KpiCard label="目标达成率" value={pctOrDash(cashflow.completion)} tone="emerald" icon={<Activity className="h-4 w-4" />} progress={cashflow.completion ?? 0} hint={cashflow.renewedStudents + ' 名续费学生'} />
+    <div className="space-y-4">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <KpiCard label="目标缺口" value={money(Math.max(0, cashflow.task - cashflow.total))} tone="amber" icon={<Activity className="h-4 w-4" />} hint={'目标 ' + money(cashflow.task) + ' · 已收 ' + money(cashflow.total)} />
+        <KpiCard label="单均合同" value={money(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'达成率 ' + pctOrDash(cashflow.completion) + ' · ' + cashflow.renewedStudents + ' 名续费学生'} />
         <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={'单均 ' + money(cashflow.avgOrder)} />
         <KpiCard label="人均单产" value={money(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-3">
+      <SectionHead index="01" title="达成与结构" hint="目标缺口、产品构成与预存前置动作" />
+      <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card>
-          <PanelTitle title="目标达成" description="现金流 / 有效任务" />
-          <CardBody className="pt-1">
-            <Gauge value={cashflow.completion} label="达成率" caption={money(cashflow.total) + ' / ' + money(cashflow.task)} />
+          <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
+          <CardBody className="px-5 pb-4 pt-2">
+            <Gauge value={cashflow.completion} label="达成率" caption={money(cashflow.total) + ' / ' + money(cashflow.task)}
+              onPick={() => drillManagers('目标达成 · 学管明细', cashflow.byManager)} />
             <div className="mt-2 grid grid-cols-2 gap-2">
               <BiStat label="现金流" value={money(cashflow.total)} tone="amber" />
               <BiStat label="目标" value={money(cashflow.task)} />
@@ -599,8 +878,8 @@ function CashflowPanel({ data }: { data: BiOverview }) {
         </Card>
 
         <Card>
-          <PanelTitle title="产品结构" description="按现金流金额" />
-          <CardBody className="pt-2">
+          <PanelTitle title="产品结构" description="按现金流金额 · 点一段看学管分布" />
+          <CardBody className="px-5 pb-4 pt-2">
             <Donut
               data={cashflow.byProduct.map((item, index) => ({
                 label: item.product,
@@ -609,13 +888,27 @@ function CashflowPanel({ data }: { data: BiOverview }) {
               }))}
               centerValue={money(cashflow.total)}
               centerLabel="现金流"
+              onPick={(label) => {
+                const key = PRODUCT_KEY[label];
+                onDrill({
+                  kind: 'product',
+                  title: '产品结构 · ' + label,
+                  subtitle: '现金流按学管拆分',
+                  product: label,
+                  rows: cashflow.byManager.map((row) => ({
+                    manager: row.manager,
+                    amount: key ? row.productCashflow?.[key] ?? 0 : 0,
+                    total: row.cashflow,
+                  })),
+                });
+              }}
             />
           </CardBody>
         </Card>
 
         <Card>
           <PanelTitle title="预存 → 收款" description="定金券是现金流的前置动作" />
-          <CardBody className="space-y-2 pt-2">
+          <CardBody className="space-y-2 px-5 pb-4 pt-2">
             <BiStat label="建券总额" value={money(deposit.amount)} hint={deposit.coupons + ' 张'} tone="sky" />
             <BiStat label="已支付" value={money(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
             <BiStat label="已核销" value={money(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 核销率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
@@ -624,12 +917,17 @@ function CashflowPanel({ data }: { data: BiOverview }) {
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <SectionHead index="02" title="学管拆解" hint="谁在扛现金流，谁的带生效率更高" />
+      <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card>
-          <PanelTitle title="学管现金流" description="条形 = 实际现金流，右侧写达成率" />
-          <CardBody className="space-y-3 pt-2">
+          <PanelTitle title="学管现金流" description="条形 = 实际现金流，右侧写达成率 · 点一行看名单" />
+          <CardBody className="space-y-3 px-5 pb-4 pt-2">
             {cashflow.byManager.map((row) => (
-              <div key={row.manager}>
+              <div key={row.manager} role="button" tabIndex={0}
+                onClick={() => drillManagerStudents(row.manager)}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') drillManagerStudents(row.manager); }}
+                className="cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              >
                 <div className="flex items-baseline justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-200">{row.manager}</span>
                   <span className="tabular-nums text-slate-500 dark:text-slate-400">
@@ -645,36 +943,56 @@ function CashflowPanel({ data }: { data: BiOverview }) {
         </Card>
 
         <Card>
-          <PanelTitle title="学管明细" description="合同数来自个人业绩统计，一行一份" />
-          <CardBody className="pt-2">
-            <table className="w-full text-left text-xs">
-              <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2 pr-3 font-medium">学管</th>
-                  <th className="py-2 pr-3 font-medium">现金流</th>
-                  <th className="py-2 pr-3 font-medium">合同</th>
-                  <th className="py-2 pr-3 font-medium">续费学生</th>
-                  <th className="py-2 font-medium">人均</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cashflow.byManager.map((row) => (
-                  <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
-                    <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.manager}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed}</td>
-                    <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{money(row.perStudent)}</td>
+          <PanelTitle title="学管明细" description="合同数来自个人业绩统计，一行一份 · 续生率与单产同分母（带生量）" />
+          <CardBody className="px-5 pb-4 pt-2">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                  <tr className="border-b border-slate-100 dark:border-slate-800">
+                    <th className="py-2 pr-3 font-medium">学管</th>
+                    <th className="py-2 pr-3 font-medium">现金流</th>
+                    <th className="py-2 pr-3 font-medium">合同</th>
+                    <th className="py-2 pr-3 font-medium">续费 / 带生</th>
+                    <th className="py-2 pr-3 font-medium">续生率</th>
+                    <th className="py-2 font-medium">带生单产</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {cashflow.byManager.map((row) => (
+                    <tr key={row.manager}
+                      className="border-b border-slate-50 transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40">
+                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
+                        <button type="button" onClick={() => drillManagerStudents(row.manager)}
+                          title="查看该学管的学生名单"
+                          className="rounded font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+                          {row.manager}
+                        </button>
+                      </td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pctOrDash(row.rate)}</td>
+                      <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money(row.perStudent)}</td>
+                    </tr>
+                  ))}
+                  {cashflow.byManager.length === 0 && (
+                    <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">还没有学管业绩数据</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </CardBody>
         </Card>
       </div>
     </div>
   );
 }
+
+const VIEW_TITLE: Record<BiViewKey, { title: string; hint: string }> = {
+  funnel: { title: '续生率', hint: '同一批学生，预存过的人续费概率高数倍' },
+  subject: { title: '续科率', hint: '紫 = 该科已续，绿 = 本科未续但整生已续' },
+  manager: { title: '现金流', hint: '学管维度的收款、达成与带生效率' },
+};
 
 /** BI 大板：一个取数入口，三块视图共享同一条预存 → 续生 → 续科 → 现金流漏斗。 */
 export default function BiBoard({ reportId, view }: { reportId: number; view: BiViewKey }) {
@@ -683,22 +1001,22 @@ export default function BiBoard({ reportId, view }: { reportId: number; view: Bi
   const [subjectRows, setSubjectRows] = useState<SubjectRenewalRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [drill, setDrill] = useState<DrillPayload | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError(null);
+    setDrill(null);
     Promise.all([
       api.get('/renewal/analytics/bi?reportId=' + reportId),
       api.get('/renewal/analytics/rate-students?reportId=' + reportId),
-      view === 'subject' ? api.get('/renewal/analytics/subject-renewal?reportId=' + reportId) : Promise.resolve(null),
+      api.get('/renewal/analytics/subject-renewal?reportId=' + reportId),
     ]).then(([biResponse, studentResponse, subjectResponse]) => {
       if (cancelled) return;
       setData((biResponse as { overview: BiOverview }).overview);
       setStudents((studentResponse as { rows?: RateStudentRow[] }).rows ?? []);
-      if (subjectResponse) {
-        setSubjectRows((subjectResponse as { overview?: { rows?: SubjectRenewalRow[] } }).overview?.rows ?? []);
-      }
+      setSubjectRows((subjectResponse as { overview?: { rows?: SubjectRenewalRow[] } }).overview?.rows ?? []);
     }).catch((err: unknown) => {
       if (cancelled) return;
       setError(err instanceof Error ? err.message : 'BI 数据加载失败');
@@ -706,7 +1024,7 @@ export default function BiBoard({ reportId, view }: { reportId: number; view: Bi
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [reportId, view]);
+  }, [reportId]);
 
   if (error) {
     return (
@@ -721,12 +1039,31 @@ export default function BiBoard({ reportId, view }: { reportId: number; view: Bi
     return <p className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在汇总续生 / 续科 / 现金流…</p>;
   }
 
+  const head = VIEW_TITLE[view];
+
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-500">Renewal BI</p>
+          <h2 className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">{head.title}</h2>
+          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{head.hint}</p>
+        </div>
+        <p className="text-[11px] text-slate-400 dark:text-slate-500">点任意图表 / 榜单 / 表格行可下钻到学生与科次明细</p>
+      </div>
+
       <PipelineStrip data={data} />
-      {view === 'funnel' && <FunnelPanel data={data} students={students} loading={loading && students.length === 0} />}
-      {view === 'subject' && <SubjectPanel data={data} rows={subjectRows} loading={loading && subjectRows.length === 0} />}
-      {view === 'manager' && <CashflowPanel data={data} />}
+      {view === 'funnel' && (
+        <FunnelPanel data={data} students={students} subjectRows={subjectRows}
+          loading={loading} onDrill={setDrill} />
+      )}
+      {view === 'subject' && (
+        <SubjectPanel data={data} rows={subjectRows} students={students}
+          loading={loading} onDrill={setDrill} />
+      )}
+      {view === 'manager' && <CashflowPanel data={data} students={students} onDrill={setDrill} />}
+
+      <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>
   );
 }

@@ -448,17 +448,26 @@ describe('续费看板', () => {
     assert.equal((otherAfterUpload.body.reports as any[]).length, 1);
     assert.equal((otherAfterUpload.body.reports[0] as any).reportId, otherUpload.body.report.reportId);
 
+    // 上传改为覆盖式：同一账号只保留最新一批，旧批次连同明细一起下线
+    const ownerAfterSecond = await req('GET', '/api/renewal/reports', { token });
+    assert.equal((ownerAfterSecond.body.reports as any[]).length, 1);
+    assert.equal((ownerAfterSecond.body.reports[0] as any).reportId, ownerSecond.body.report.reportId);
+    const replacedReport = await req('GET', '/api/renewal/reports/' + reportId + '/errors', { token });
+    assert.equal(replacedReport.status, 404, '被覆盖的旧批次应已删除');
+
     const cleanup = await req('DELETE', '/api/renewal/reports/' + ownerSecond.body.report.reportId, { token });
     assert.equal(cleanup.status, 200);
     const ownerAfterCleanup = await req('GET', '/api/renewal/reports', { token });
-    assert.equal((ownerAfterCleanup.body.reports as any[]).length, 1);
-    assert.equal((ownerAfterCleanup.body.reports[0] as any).reportId, reportId);
+    assert.equal((ownerAfterCleanup.body.reports as any[]).length, 0);
     const otherSurvives = await req('GET', '/api/renewal/reports/' + otherUpload.body.report.reportId + '/errors', { token: otherToken });
     assert.equal(otherSurvives.status, 200);
   });
 
   test('删除报表后明细级联清空', async () => {
+    const up = await uploadWorkbook(buildWorkbook(), '级联删除.xlsx');
+    assert.equal(up.status, 201);
     const list = await req('GET', '/api/renewal/reports', { token });
+    assert.equal((list.body.reports as any[]).length, 1);
     const reportId = (list.body.reports[0] as any).reportId as number;
     const del = await req('DELETE', '/api/renewal/reports/' + reportId, { token });
     assert.equal(del.status, 200);
