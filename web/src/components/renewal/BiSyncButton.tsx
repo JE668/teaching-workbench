@@ -308,7 +308,8 @@ export default function BiSyncButton({ onSynced, className }: Props) {
   const toneOf = (tone: 'ok' | 'warn' | 'idle'): string => (tone === 'warn'
     ? 'text-amber-600 dark:text-amber-400'
     : tone === 'ok'
-      ? 'text-emerald-600 dark:text-emerald-400'
+      // 绿色既被读成「刚同步成功」又被读成「数据健康」，两种含义都不该由颜色单独承担；颜色只留给要人处理的事
+      ? 'text-slate-600 dark:text-slate-300'
       : 'text-slate-500 dark:text-slate-400');
 
   const state = describeSyncState(summary);

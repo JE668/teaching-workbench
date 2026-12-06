@@ -50,8 +50,12 @@ describe('describeSyncState', () => {
   });
 
   it('超过一天降级为警告色，但文字仍说清多久以前', () => {
-    expect(describeSyncState(summary({ ageMinutes: 60 * 26 }))).toEqual({ text: '同步于 1 天前', tone: 'warn' });
-    expect(describeSyncState(summary({ ageMinutes: 30 }))).toEqual({ text: '同步于 30 分钟前', tone: 'ok' });
+    expect(describeSyncState(summary({ ageMinutes: 60 * 26 }))).toEqual({ text: '续科/续生 1 天前', tone: 'warn' });
+    expect(describeSyncState(summary({ ageMinutes: 30 }))).toEqual({ text: '续科/续生 30 分钟前', tone: 'ok' });
+  });
+
+  it('文字自带数据源名词，和业绩并列时不至于左边无从指认', () => {
+    expect(describeSyncState(summary({ ageMinutes: 0 })).text).toBe('续科/续生 刚刚');
   });
 });
 
