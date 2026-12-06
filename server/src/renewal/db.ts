@@ -358,6 +358,51 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     duration_ms INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_bi_sync_user ON renewal_bi_sync(uploaded_by, id DESC);
+
+  -- 实时个人业绩（Boss 校长 getContractBonusStaff）：合同级明细，只做快照不覆盖 Excel。
+  -- 与 renewal_actual_perf 分表的原因：Excel 导入的行是「用户当时粘贴的那一刻」，
+  -- 实时行是「上一分钟」，两者必须能同时留在库里被比较，而不是后写覆盖先写。
+  CREATE TABLE IF NOT EXISTS renewal_live_perf (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    uploaded_by INTEGER,
+    stat_month TEXT,
+    person TEXT,
+    person_no TEXT,
+    campus TEXT,
+    sign_staff TEXT,
+    organization TEXT,
+    student TEXT,
+    grade TEXT,
+    contract_type TEXT,
+    product_type TEXT,
+    new_amount REAL,
+    renew_amount REAL,
+    refund_amount REAL,
+    live_income_amount REAL,
+    live_refund_amount REAL,
+    total_amount REAL,
+    bonus_type TEXT,
+    source_row INTEGER,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  CREATE INDEX IF NOT EXISTS idx_live_perf_report ON renewal_live_perf(report_id);
+  CREATE INDEX IF NOT EXISTS idx_live_perf_month ON renewal_live_perf(uploaded_by, stat_month);
+
+  -- Boss 业绩同步日志
+  CREATE TABLE IF NOT EXISTS renewal_boss_sync (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
+    uploaded_by INTEGER,
+    stat_month TEXT,
+    status TEXT NOT NULL,
+    message TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    perf_rows INTEGER NOT NULL DEFAULT 0,
+    total_amount REAL NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_boss_sync_user ON renewal_boss_sync(uploaded_by, id DESC);
   `;
   database.exec(sql);
 

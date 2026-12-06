@@ -44,6 +44,14 @@ import { generateExportBuffer } from './excelExport.js';
 import { refreshManager } from './refreshManager.js';
 import { ManagerTargetError, saveManagerTargets } from './managerTargetService.js';
 import { runBiSync, getBiSyncSummary } from './biSync.js';
+import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
+import {
+  readBossSession,
+  probeBossSession,
+  clearBossSession,
+  saveBossSessionFromCookieHeader,
+  saveBossSessionFromCookieArray,
+} from './bossClient.js';
 import {
   clearSession,
   currentSumMonth,
@@ -333,6 +341,57 @@ router.delete('/bi/session', asyncHandler(async (req: AuthenticatedRequest, res)
   res.json({ ok: true, summary: getBiSyncSummary(req.userId!) });
 }));
 
+// ------------------------------------------------------- Boss 个人业绩实时同步
+
+const bossSyncLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 12,
+  message: '业绩同步过于频繁，请稍后再试',
+});
+
+/** 手动同步当月实时业绩（写 renewal_live_perf，不碰 Excel 的个人业绩行）。 */
+router.post('/boss/sync', bossSyncLimiter, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const raw = (req.body ?? {}).statMonth;
+  let statMonth: string | undefined;
+  if (raw !== undefined && raw !== null && raw !== '') {
+    if (typeof raw !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
+      return res.status(400).json({ error: 'statMonth 需形如 2026-12' });
+    }
+    statMonth = raw;
+  }
+  const result = await runBossSync(req.userId!, { statMonth });
+  if (result.status === 'succeeded') return res.json(result);
+  const status = result.status === 'auth_expired' ? 409 : 502;
+  return res.status(status).json({ ...result, code: result.status });
+}));
+
+router.get('/boss/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  res.json(getBossSyncSummary(req.userId!));
+}));
+
+router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { cookie?: unknown; cookies?: unknown; orgId?: unknown };
+  const orgId = typeof body.orgId === 'string' && body.orgId.trim() ? body.orgId.trim() : undefined;
+  try {
+    if (typeof body.cookie === 'string' && body.cookie.trim()) {
+      saveBossSessionFromCookieHeader(body.cookie, orgId);
+    } else if (Array.isArray(body.cookies)) {
+      saveBossSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId);
+    } else {
+      return res.status(400).json({ error: '请提供 cookie 字符串或 cookies 数组' });
+    }
+  } catch (error) {
+    return res.status(400).json({ error: (error as Error).message });
+  }
+  const probe = await probeBossSessionSafe();
+  res.json({ ok: true, probe, summary: getBossSyncSummary(req.userId!) });
+}));
+
+router.delete('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  clearBossSession();
+  res.json({ ok: true, summary: getBossSyncSummary(req.userId!) });
+}));
+
 /** 续生率名单（每生一行，给「谁没续」下钻用） */
 router.get('/analytics/rate-students', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
@@ -554,6 +613,18 @@ function resolveReportId(raw: unknown, userId: number): number | null {
     reportId = latestReportId(userId);
   }
   return reportId && ownsReport(reportId, userId) ? reportId : null;
+}
+
+/** 存完 cookie 立刻探一次（Boss 侧），返回该月可见的业绩条数。 */
+async function probeBossSessionSafe(): Promise<{ ok: boolean; records?: number; message?: string }> {
+  const session = readBossSession();
+  if (!session) return { ok: false, message: '还没有保存 Boss 会话' };
+  try {
+    const probe = await probeBossSession(session, currentStatMonth());
+    return { ok: true, records: probe.records };
+  } catch (error) {
+    return { ok: false, message: (error as Error).message };
+  }
 }
 
 /** 存完 cookie 立刻探一次，让用户知道「这串 cookie 到底还能不能用」。 */

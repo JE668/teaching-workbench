@@ -2566,6 +2566,10 @@ export interface BiOverview {
     tutored: number;
     perStudent: number | null;
     avgOrder: number | null;
+    /** live = 实时业绩快照；excel = 批次里粘贴的个人业绩统计 */
+    perfSource: 'live' | 'excel';
+    /** 实时业绩最后一次同步时刻（UTC+8 文本），excel 口径为 null */
+    perfSyncedAt: string | null;
     byProduct: { product: string; amount: number }[];
     byManager: {
       manager: string;
@@ -2595,6 +2599,61 @@ export interface BiOverview {
  * 预存不单独成板：它是漏斗第一段，用「已支付」券的学生 ID 与后两段联表，
  * 回答「预存的人后来续了没有」。
  */
+
+/** 实时业绩的按人聚合（Boss 同步写入 renewal_live_perf）。没有快照返回 null。 */
+interface LivePerfAgg {
+  rows: number;
+  total: number;
+  contracts: number;
+  product: { one2one: number; one2many: number; small: number; other: number };
+  byPerson: Map<string, { cash: number; contracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  syncedAt: string | null;
+}
+
+function liveProductKey(productType: string | null): 'one2one' | 'one2many' | 'small' | 'other' {
+  const label = (productType ?? '').trim();
+  if (label === '一对一') return 'one2one';
+  if (label === '一对多') return 'one2many';
+  if (label === '小班') return 'small';
+  return 'other';
+}
+
+function livePerfAgg(reportId: number): LivePerfAgg | null {
+  const rows = renewalDb.prepare(`
+    SELECT person, product_type, renew_amount, total_amount, fetched_at
+    FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
+  `).all(reportId) as Array<{ person: string | null; product_type: string | null; renew_amount: number | null; total_amount: number | null; fetched_at: string | null }>;
+  if (rows.length === 0) return null;
+  const agg: LivePerfAgg = {
+    rows: rows.length,
+    total: 0,
+    contracts: 0,
+    product: { one2one: 0, one2many: 0, small: 0, other: 0 },
+    byPerson: new Map(),
+    syncedAt: null,
+  };
+  for (const r of rows) {
+    const cash = Number(r.total_amount) || 0;
+    const isRenewContract = (Number(r.renew_amount) || 0) > 0;
+    agg.total += cash;
+    if (isRenewContract) agg.contracts += 1;
+    const key = liveProductKey(r.product_type);
+    agg.product[key] += cash;
+    const person = (r.person ?? '').trim();
+    if (!person) continue;
+    const item = agg.byPerson.get(person) ?? {
+      cash: 0, contracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
+    };
+    item.cash += cash;
+    if (isRenewContract) item.contracts += 1;
+    item.product[key] += cash;
+    agg.byPerson.set(person, item);
+    if (r.fetched_at) agg.syncedAt = agg.syncedAt && agg.syncedAt > r.fetched_at ? agg.syncedAt : r.fetched_at;
+  }
+  agg.total = Math.round(agg.total * 100) / 100;
+  return agg;
+}
+
 export function getBiOverview(reportId: number, userId: number): BiOverview {
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
@@ -2681,38 +2740,73 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
     gradeSubj.set(key, item);
   }
 
-  const totalCash = managerPerf.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
+  // 业绩口径：有实时快照（Boss 同步）就用它，否则回落 Excel 粘贴的「个人业绩统计」。
+  // 两者差的是「哪一刻」，任务额始终来自 Excel 批次或手工目标，不受影响。
+  // 注意：实时行里可能有人在 Excel 学管表里不存在（签单但不是学管），
+  // 这类人补成独立行，否则明细加总对不上总额。
+  const live = livePerfAgg(reportId);
   const totalTask = managerPerf.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0);
   const renewedStudents = managerPerf.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0);
   const tutored = managerPerf.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0);
   const product = { one2one: 0, one2many: 0, small: 0, other: 0 };
-  managerPerf.forEach((m) => {
-    product.one2one += m.productCashflow?.one2one ?? 0;
-    product.one2many += m.productCashflow?.one2many ?? 0;
-    product.small += m.productCashflow?.small ?? 0;
-    product.other += m.productCashflow?.other ?? 0;
-  });
+  if (live) {
+    product.one2one = live.product.one2one;
+    product.one2many = live.product.one2many;
+    product.small = live.product.small;
+    product.other = live.product.other;
+  } else {
+    managerPerf.forEach((m) => {
+      product.one2one += m.productCashflow?.one2one ?? 0;
+      product.one2many += m.productCashflow?.one2many ?? 0;
+      product.small += m.productCashflow?.small ?? 0;
+      product.other += m.productCashflow?.other ?? 0;
+    });
+  }
+  const totalCash = live ? live.total : managerPerf.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
+  const excelContracts = [...contractsByPerson.values()].reduce((a, b) => a + b, 0);
+  const totalContracts = live ? live.contracts : excelContracts;
 
   const cashByManager = managerPerf.map((m) => {
     const person = (m.managerName || '').trim();
+    const hit = live?.byPerson.get(person);
+    const cashflow = hit ? hit.cash : (m.cashflowTotal ?? 0);
     return {
       manager: person,
-      cashflow: m.cashflowTotal ?? 0,
+      cashflow,
       task: m.taskAmount ?? 0,
       completion: m.completionRate ?? null,
-      contracts: contractsByPerson.get(person) ?? 0,
+      contracts: hit ? hit.contracts : (contractsByPerson.get(person) ?? 0),
       renewed: m.renewedCount ?? 0,
       tutored: m.tutoredCount ?? 0,
       rate: (m.tutoredCount ?? 0) > 0 ? ((m.renewedCount ?? 0) / m.tutoredCount!) * 100 : null,
-      perStudent: (m.tutoredCount ?? 0) > 0 ? (m.cashflowTotal ?? 0) / m.tutoredCount! : null,
-      productCashflow: {
+      perStudent: (m.tutoredCount ?? 0) > 0 ? cashflow / m.tutoredCount! : null,
+      productCashflow: hit ? { ...hit.product } : {
         one2one: m.productCashflow?.one2one ?? 0,
         one2many: m.productCashflow?.one2many ?? 0,
         small: m.productCashflow?.small ?? 0,
         other: m.productCashflow?.other ?? 0,
       },
     };
-  }).sort((a, b) => b.cashflow - a.cashflow);
+  });
+  if (live) {
+    const known = new Set(cashByManager.map((row) => row.manager));
+    live.byPerson.forEach((v, person) => {
+      if (known.has(person)) return;
+      cashByManager.push({
+        manager: person,
+        cashflow: v.cash,
+        task: 0,
+        completion: null,
+        contracts: v.contracts,
+        renewed: 0,
+        tutored: 0,
+        rate: null,
+        perStudent: null,
+        productCashflow: { ...v.product },
+      });
+    });
+  }
+  cashByManager.sort((a, b) => b.cashflow - a.cashflow);
 
   return {
     funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, byGrade },
@@ -2760,13 +2854,13 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       total: totalCash,
       task: totalTask,
       completion: totalTask > 0 ? (totalCash / totalTask) * 100 : null,
-      contracts: [...contractsByPerson.values()].reduce((a, b) => a + b, 0),
+      contracts: totalContracts,
       renewedStudents,
       tutored,
       perStudent: tutored > 0 ? totalCash / tutored : null,
-      avgOrder: [...contractsByPerson.values()].reduce((a, b) => a + b, 0) > 0
-        ? totalCash / [...contractsByPerson.values()].reduce((a, b) => a + b, 0)
-        : null,
+      avgOrder: totalContracts > 0 ? totalCash / totalContracts : null,
+      perfSource: live ? 'live' : 'excel',
+      perfSyncedAt: live?.syncedAt ?? null,
       byProduct: [
         { product: '1 对 1', amount: product.one2one },
         { product: '1 对多', amount: product.one2many },
