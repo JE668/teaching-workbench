@@ -1932,6 +1932,8 @@ export interface SubjectRenewalDto {
   manager: string | null;
   grade: string | null;
   subjectGroup: string | null;
+  /** 大科组（大数科组 / 大理科组 / 大文科组）：科组的上层分组，续科率按它拆三块 */
+  bigSubjectGroup: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -1967,6 +1969,20 @@ export interface SubjectRenewalOverview {
     matchedStudents: number;
   };
   bySubject: Array<{ subject: string; rows: number; purple: number; green: number; none: number }>;
+  /** 大科组维度：三个大科组的续科率（unknown 单列，不当「否」） */
+  byBigGroup: SubjectBigGroupStat[];
+}
+
+/** 大科组口径：rate = purple / (rows - unknown)，未知科次不进分母 */
+export interface SubjectBigGroupStat {
+  bigGroup: string;
+  rows: number;
+  purple: number;
+  green: number;
+  none: number;
+  unknown: number;
+  students: number;
+  rate: number | null;
 }
 
 function colorOf(subjectRenewed: number | null, studentRenewed: number | null): 'purple' | 'green' | 'none' {
@@ -2000,6 +2016,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       manager: r.manager ?? null,
       grade: r.grade ?? null,
       subjectGroup: r.subject_group ?? null,
+      bigSubjectGroup: r.big_subject_group ?? null,
       subject: r.subject ?? null,
       remainingHours: r.remaining_hours === null ? null : Number(r.remaining_hours),
       remainingSegment: r.remaining_segment ?? null,
@@ -2035,6 +2052,32 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     bySubject.set(key, item);
   });
 
+  const byBigGroup = new Map<string, SubjectBigGroupStat>();
+  const bigGroupStudents = new Map<string, Set<string>>();
+  rows.forEach((r) => {
+    const key = (r.bigSubjectGroup ?? '').trim() || '未标注大科组';
+    const item = byBigGroup.get(key) ?? { bigGroup: key, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
+    item.rows += 1;
+    if (r.subjectRenewed === null) item.unknown += 1;
+    else item[r.color] += 1;
+    byBigGroup.set(key, item);
+    const set = bigGroupStudents.get(key) ?? new Set<string>();
+    set.add(r.studentId);
+    bigGroupStudents.set(key, set);
+  });
+  const bigGroupOrder = ['大数科组', '大理科组', '大文科组'];
+  const bigGroupStat: SubjectBigGroupStat[] = [...byBigGroup.values()]
+    .map((item) => {
+      const base = item.rows - item.unknown;
+      return { ...item, students: bigGroupStudents.get(item.bigGroup)?.size ?? 0, rate: base > 0 ? (item.purple / base) * 100 : null };
+    })
+    .sort((a, b) => {
+      const ai = bigGroupOrder.indexOf(a.bigGroup);
+      const bi = bigGroupOrder.indexOf(b.bigGroup);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
+      return b.rows - a.rows;
+    });
+
   let purpleStudents = 0;
   let greenStudents = 0;
   studentColor.forEach((c) => { if (c === 'purple') purpleStudents += 1; else if (c === 'green') greenStudents += 1; });
@@ -2056,6 +2099,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       matchedStudents: [...new Set(rows.map((r) => r.studentId))].filter((id) => renewedById.has(id)).length,
     },
     bySubject: [...bySubject.values()].sort((a, b) => b.rows - a.rows),
+    byBigGroup: bigGroupStat,
   };
 }
 
@@ -2556,6 +2600,8 @@ export interface BiOverview {
     otherRate: number | null;
     bySubject: { subject: string; courses: number; purple: number; green: number; none: number }[];
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
+    /** 大科组（大数 / 大理 / 大文）续科率：三大块分开看，别让小学科拉平均 */
+    byBigGroup: SubjectBigGroupStat[];
   };
   cashflow: {
     total: number;
@@ -2652,6 +2698,119 @@ function livePerfAgg(reportId: number): LivePerfAgg | null {
   }
   agg.total = Math.round(agg.total * 100) / 100;
   return agg;
+}
+
+/** 产品类型归一成看板上那四个中文标签，下钻与图表共用同一套词 */
+export function perfProductLabel(productType: string | null): string {
+  const key = liveProductKey(productType);
+  if (key === 'one2one') return '1 对 1';
+  if (key === 'one2many') return '1 对多';
+  if (key === 'small') return '班课';
+  return '其他';
+}
+
+export interface PerfDetailRow {
+  person: string;
+  personNo: string | null;
+  student: string;
+  grade: string | null;
+  contractType: string | null;
+  productType: string;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+  signStaff: string | null;
+}
+
+export interface PerfDetailOverview {
+  /** live = 实时业绩快照；excel = 批次里粘贴的个人业绩统计 */
+  source: 'live' | 'excel';
+  syncedAt: string | null;
+  rows: PerfDetailRow[];
+  summary: { rows: number; students: number; total: number; renewTotal: number; refundTotal: number };
+}
+
+/**
+ * 学生级续费金额明细：现金流卡片点开的「这一笔是谁交的」。
+ * 聚合卡片只能告诉你某学管做了多少钱，说不清每笔合同的金额构成，这里是那层合同级证据。
+ * 排序按金额降序：先看大单，退费单用颜色标出来。
+ */
+export function getPerfDetail(
+  reportId: number,
+  opts: { person?: string | null; product?: string | null; keyword?: string | null } = {},
+): PerfDetailOverview {
+  const live = renewalDb.prepare(`
+    SELECT person, person_no, student, grade, contract_type, product_type,
+           new_amount, renew_amount, refund_amount, total_amount, sign_staff, fetched_at
+    FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
+  `).all(reportId) as any[];
+
+  let source: 'live' | 'excel' = 'live';
+  let syncedAt: string | null = null;
+  let rows: PerfDetailRow[];
+
+  if (live.length > 0) {
+    rows = live.map((r) => ({
+      person: String(r.person ?? '').trim() || '未标注业绩人员',
+      personNo: r.person_no ?? null,
+      student: String(r.student ?? '').trim() || '未标注学生',
+      grade: r.grade ?? null,
+      contractType: r.contract_type ?? null,
+      productType: perfProductLabel(r.product_type),
+      newAmount: Number(r.new_amount) || 0,
+      renewAmount: Number(r.renew_amount) || 0,
+      refundAmount: Number(r.refund_amount) || 0,
+      totalAmount: Number(r.total_amount) || 0,
+      signStaff: r.sign_staff ?? null,
+    }));
+    for (const r of live) if (r.fetched_at) syncedAt = syncedAt && syncedAt > r.fetched_at ? syncedAt : r.fetched_at;
+  } else {
+    source = 'excel';
+    const excel = renewalDb.prepare(`
+      SELECT person, person_no, student, contract_grade, contract_type, product_type,
+             new_amount, renew_amount, total_amount
+      FROM renewal_actual_perf WHERE report_id = ? ORDER BY source_row, id
+    `).all(reportId) as any[];
+    rows = excel.map((r) => ({
+      person: String(r.person ?? '').trim() || '未标注业绩人员',
+      personNo: r.person_no ?? null,
+      student: String(r.student ?? '').trim() || '未标注学生',
+      grade: r.contract_grade ?? null,
+      contractType: r.contract_type ?? null,
+      productType: perfProductLabel(r.product_type),
+      newAmount: Number(r.new_amount) || 0,
+      renewAmount: Number(r.renew_amount) || 0,
+      refundAmount: 0,
+      totalAmount: Number(r.total_amount) || 0,
+      signStaff: null,
+    }));
+  }
+
+  const person = (opts.person ?? '').trim();
+  const product = (opts.product ?? '').trim();
+  const kw = (opts.keyword ?? '').trim().toLowerCase();
+  const filtered = rows.filter((r) => {
+    if (person && r.person !== person) return false;
+    if (product && r.productType !== product) return false;
+    if (kw && !r.student.toLowerCase().includes(kw) && !r.person.toLowerCase().includes(kw)) return false;
+    return true;
+  }).sort((a, b) => b.totalAmount - a.totalAmount);
+
+  const students = new Set(filtered.map((r) => r.person + '|' + r.student));
+  const sum = (pick: (r: PerfDetailRow) => number) => Math.round(filtered.reduce((acc, r) => acc + pick(r), 0) * 100) / 100;
+  return {
+    source,
+    syncedAt,
+    rows: filtered,
+    summary: {
+      rows: filtered.length,
+      students: students.size,
+      total: sum((r) => r.totalAmount),
+      renewTotal: sum((r) => r.renewAmount),
+      refundTotal: sum((r) => r.refundAmount),
+    },
+  };
 }
 
 export function getBiOverview(reportId: number, userId: number): BiOverview {
@@ -2849,6 +3008,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       byGrade: [...gradeSubj.entries()]
         .map(([grade, v]) => ({ grade, ...v }))
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
+      byBigGroup: subject.byBigGroup,
     },
     cashflow: {
       total: totalCash,

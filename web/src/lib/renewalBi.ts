@@ -145,3 +145,42 @@ export function describeBossSyncState(summary: BossSyncSummary | null): { text: 
   if (summary.ageMinutes > STALE_MINUTES) return { text, tone: 'warn' };
   return { text, tone: 'ok' };
 }
+
+/**
+ * 账号直登：一次输入账号密码，服务端换出 BI 与 Boss 两个会话。
+ *
+ * 为什么仍然保留 Cookie 粘贴：SSO 可能要求短信/企业微信二次验证，
+ * 那一步的字段名是逆向推断的，万一撞不上，贴 Cookie 是唯一不会把人卡死的退路。
+ */
+export interface SsoLoginResponse {
+  ok: boolean;
+  needTwoStep?: boolean;
+  twoStepId?: string;
+  methods?: string[];
+  phoneMask?: string;
+  message?: string;
+  shouldPassCaptcha?: boolean;
+  account?: string;
+  bi?: { authorized: boolean; message?: string };
+  boss?: { authorized: boolean; message?: string };
+  summary?: BiSyncSummary;
+  bossSummary?: BossSyncSummary;
+}
+
+export async function ssoLogin(account: string, password: string): Promise<SsoLoginResponse> {
+  return api.post<SsoLoginResponse>('/renewal/sso/login', { account, password });
+}
+
+export async function ssoSendCode(twoStepId: string, method: string, phone?: string): Promise<{ ok: boolean; message: string }> {
+  return api.post('/renewal/sso/2step/send', { twoStepId, method, phone });
+}
+
+export async function ssoVerifyCode(twoStepId: string, code: string, method: string, phone?: string): Promise<SsoLoginResponse> {
+  return api.post<SsoLoginResponse>('/renewal/sso/2step/verify', { twoStepId, code, method, phone });
+}
+
+
+/** 退路里的退路：贴一条 SSO Cookie，服务端换出 BI 与 Boss 两边会话。 */
+export async function ssoAdoptCookie(cookie: string): Promise<SsoLoginResponse> {
+  return api.post<SsoLoginResponse>('/renewal/sso/adopt', { cookie });
+}

@@ -535,6 +535,8 @@ export interface SubjectRenewalRow {
   manager: string | null;
   grade: string | null;
   subjectGroup: string | null;
+  /** 大科组（大数 / 大理 / 大文）：科组的上层分组；旧批次数据没有这一列，故可选 */
+  bigSubjectGroup?: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;

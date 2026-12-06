@@ -24,21 +24,33 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 
 ## 授权
 
-页头「同步 BI」右侧的状态文字点开，面板里有两条 Cookie 输入：
+页头「同步 BI」右侧的状态文字点开，面板有两个 tab：**账号登录**（默认）与 **粘贴 Cookie**（退路）。
 
-**BI（续科 / 续生）**
+### 账号登录（推荐）
 
-1. 浏览器登录 `bi.xiaojiaoyu100.com`；
-2. DevTools → Network → 任意一条 `/api/v2.0` 请求 → Request Headers → 复制整行 `Cookie` 的值；
-3. 粘贴保存，服务端立刻探活（`/vodka/count`），返回当月科次数。
+1. 填小教育的工号/手机号 + 密码（与「教学数据提取」同一套账号）；
+2. 服务端复刻登录页的三步网络调用：密码用登录页里那把 2048 位 RSA 公钥按 PKCS#1 v1.5 加密 →
+   `POST /v2/user/signin` → 拿 SSO cookie → `/oauth2/bi` 换 BI token、`/oauth2/boss` 换 Boss 的
+   `SPRING-SESSION-ID`；
+3. 成功后自动各同步一次；密码不落库、不写日志，只在这一次请求的内存里存在。
 
-**Boss（个人业绩）**
+SSO 可能要求短信/企业微信二次验证：面板会切到验证码输入，`POST /api/renewal/sso/2step/send`
+发码、`/2step/verify` 校验后继续换会话。这一步的字段名是从前端包逆向推断的，若撞不上，
+面板会提示并让人走下面的 Cookie 退路。
 
-1. 浏览器登录 `xhboss.xiaojiaoyu100.com`（与 BI 同一套员工账号，登录其一另一边也能进）；
-2. 打开「个人业绩统计」页面，Network 里找任意 `/eduboss/*.do` 请求，复制整行 `Cookie`；
-3. **必须包含 `SPRING-SESSION-ID`** —— Boss 的会话键在这个 cookie 里，
-   只复制浏览器 cookie 面板里那三个（`session_ac_ex_prd` 等）会拿到 60 字节的空壳 HTML；
-4. 粘贴保存，服务端立刻探活，返回当月记录数（如 188）。
+SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时走不通，同样退到 Cookie。
+
+### 粘贴 Cookie（退路）
+
+**只贴 SSO 一条**：在 `login.xiaojiaoyu100.com` 任一请求头复制整行 Cookie，
+服务端用同一套兑换链换出 BI + Boss 两边会话（`POST /api/renewal/sso/adopt`）。
+
+**分别贴两边**（最老的路径，仍然保留）：
+
+1. BI：登录 `bi.xiaojiaoyu100.com`，DevTools → Network → 任意 `/api/v2.0` 请求 → 复制整行 `Cookie`，
+   保存后立刻探活（`/vodka/count`），返回当月科次数；
+2. Boss：登录 `xhboss.xiaojiaoyu100.com`，打开「个人业绩统计」，复制任意 `/eduboss/*.do` 的
+   `Cookie`；**必须含 `SPRING-SESSION-ID`**，否则只拿到 60 字节空壳 HTML。
 
 存储位置：`$DATA_DIR/bi-session.json` 与 `$DATA_DIR/boss-session.json`，权限 0600，
 不写日志、不进版本库。`DELETE /api/renewal/bi/session` / `/api/renewal/boss/session` 分别清除。
@@ -91,12 +103,18 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 | GET | `/api/renewal/boss/status` | 业绩同步状态与最近同步时刻 |
 | POST | `/api/renewal/boss/session` | 存 Boss Cookie，存完立即探活（返回记录数） |
 | DELETE | `/api/renewal/boss/session` | 清除业绩授权 |
+| POST | `/api/renewal/sso/login` | 账号密码登录，一次换出 BI + Boss 会话 |
+| POST | `/api/renewal/sso/2step/send` | 发二次验证码（sms / wx） |
+| POST | `/api/renewal/sso/2step/verify` | 校验验证码，通过后继续换会话 |
+| POST | `/api/renewal/sso/adopt` | 用一条 SSO Cookie 换两边会话（免账号密码的退路） |
 
 同步接口统一限流：10 分钟 12 次。
 
 ## 排查
 
-- 状态显示「BI 授权已过期」/「业绩授权已过期」→ 重新粘贴对应 Cookie。
+- 状态显示「BI 授权已过期」/「业绩授权已过期」→ 重新用账号登录（或贴一条 SSO Cookie）。
+- 账号登录报「用户不存在或密码不正确」→ 密码本身错，不是链路错：SSO 已正常收下加密后的口令。
+- 账号登录报「服务端这次要求滑块验证」→ 该次登录被风控要求过滑块，走 Cookie 退路。
 - 业绩探活只有 0 条 → 检查 Cookie 里有没有 `SPRING-SESSION-ID`。
 - 状态是「上次同步失败」且 message 提到行数波动 → 先看上游该月数据是否被权限收缩，
   确认无误后用 `runBiSync(userId, { force: true })` / `runBossSync(userId, { statMonth, force: true })` 覆盖。

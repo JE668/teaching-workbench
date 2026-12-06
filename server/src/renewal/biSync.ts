@@ -134,9 +134,9 @@ function writeSnapshot(reportId: number, snapshot: BiSnapshot, mergedIntoExcel: 
   const insSubject = renewalDb.prepare(`
     INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group,
-       subject, remaining_hours, remaining_segment, last_month_subject_status, course_product,
-       subject_renewed, renew_product, renew_hours, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       big_subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
+       course_product, subject_renewed, renew_product, renew_hours, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const insStudent = renewalDb.prepare(`
     INSERT INTO renewal_student_detail
@@ -152,7 +152,7 @@ function writeSnapshot(reportId: number, snapshot: BiSnapshot, mergedIntoExcel: 
     for (const r of snapshot.subjectRows) {
       insSubject.run(
         reportId, r.studentId, r.studentName, r.teacher, r.teacherNo, r.manager, r.grade, r.subjectGroup,
-        r.subject, r.remainingHours, r.remainingSegment, r.lastMonthSubjectStatus, r.courseProduct,
+        r.bigSubjectGroup, r.subject, r.remainingHours, r.remainingSegment, r.lastMonthSubjectStatus, r.courseProduct,
         r.subjectRenewed, r.renewProduct, r.renewHours, r.sourceRow,
       );
     }

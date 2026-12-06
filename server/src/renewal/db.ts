@@ -288,6 +288,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     manager TEXT,
     grade TEXT,
     subject_group TEXT,
+    -- 大科组（大数科组 / 大理科组 / 大文科组）：续科率按科组拆分的唯一来源
+    big_subject_group TEXT,
     subject TEXT,
     remaining_hours REAL,
     remaining_segment TEXT,
@@ -426,6 +428,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
+  ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
 
   database.exec(`
     CREATE INDEX IF NOT EXISTS idx_grid_students_teacher_stat ON grid_students(teacher_stat_id);

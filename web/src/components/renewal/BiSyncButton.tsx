@@ -20,6 +20,10 @@ import {
   isAuthExpiredError,
   saveBiSessionCookie,
   saveBossSessionCookie,
+  ssoAdoptCookie,
+  ssoLogin,
+  ssoSendCode,
+  ssoVerifyCode,
   triggerBiSync,
   triggerBossSync,
   type BiSyncSummary,
@@ -42,7 +46,15 @@ export default function BiSyncButton({ onSynced, className }: Props) {
   const [panelOpen, setPanelOpen] = useState(false);
   const [cookie, setCookie] = useState('');
   const [bossCookie, setBossCookie] = useState('');
-  const [saving, setSaving] = useState<'bi' | 'boss' | null>(null);
+  const [saving, setSaving] = useState<'bi' | 'boss' | 'sso' | null>(null);
+  /** 授权面板的两个入口：账号直登优先，Cookie 粘贴留作退路 */
+  const [authTab, setAuthTab] = useState<'account' | 'cookie'>('account');
+  const [account, setAccount] = useState('');
+  const [password, setPassword] = useState('');
+  const [ssoBusy, setSsoBusy] = useState<'login' | 'send' | 'verify' | null>(null);
+  const [twoStep, setTwoStep] = useState<{ id: string; method: string; mask?: string } | null>(null);
+  const [code, setCode] = useState('');
+  const [ssoCookie, setSsoCookie] = useState('');
   const [hint, setHint] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -179,6 +191,105 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     }
   }, [bossCookie, cookie, loadStatus, runBossSync, runSync]);
 
+  /** 账号登录成功后的统一收尾：刷新状态 → 自动各同步一次 → 关面板 */
+  const afterSsoOk = useCallback(async (result: Awaited<ReturnType<typeof ssoLogin>>) => {
+    if (result.summary) setSummary(result.summary);
+    if (result.bossSummary) setBoss(result.bossSummary);
+    setPanelOpen(false);
+    setPassword('');
+    setCookie('');
+    setBossCookie('');
+    setTwoStep(null);
+    setCode('');
+    const biOk = result.bi?.authorized === true;
+    const bossOk = result.boss?.authorized === true;
+    if (!biOk && !bossOk) {
+      setError('登录成功，但两个系统的会话都没换出来：' + [result.bi?.message, result.boss?.message].filter(Boolean).join(' / '));
+      return;
+    }
+    setHint('账号登录成功：' + [biOk ? 'BI 续科/续生' : null, bossOk ? 'Boss 业绩' : null].filter(Boolean).join(' + ') + '，正在同步…');
+    await loadStatus();
+    try {
+      if (biOk) await runSync();
+      if (bossOk) await runBossSync();
+    } finally {
+      setBusy(null);
+    }
+  }, [loadStatus, runBossSync, runSync]);
+
+  const handleSsoLogin = useCallback(async () => {
+    if (!account.trim() || !password) { setError('请填写账号和密码'); return; }
+    setSsoBusy('login');
+    setError(null);
+    setHint(null);
+    try {
+      const result = await ssoLogin(account.trim(), password);
+      if (result.needTwoStep && result.twoStepId) {
+        setTwoStep({ id: result.twoStepId, method: result.methods?.[0] ?? 'sms', mask: result.phoneMask });
+        setHint(result.message ?? '需要二次验证，请获取验证码');
+        return;
+      }
+      if (!result.ok) {
+        setError(result.shouldPassCaptcha
+          ? '服务端这次要求滑块验证，账号直登走不通，请切到「粘贴 Cookie」'
+          : (result.message ?? '登录失败'));
+        return;
+      }
+      await afterSsoOk(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '登录失败');
+    } finally {
+      setSsoBusy(null);
+    }
+  }, [account, afterSsoOk, password]);
+
+  const handleAdoptSso = useCallback(async () => {
+    if (!ssoCookie.trim()) { setError('请粘贴 SSO Cookie'); return; }
+    setSaving('sso');
+    setError(null);
+    setHint(null);
+    try {
+      const result = await ssoAdoptCookie(ssoCookie.trim());
+      if (!result.ok) { setError(result.message ?? '这条 Cookie 换不出会话'); return; }
+      setSsoCookie('');
+      await afterSsoOk(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '授权失败');
+    } finally {
+      setSaving(null);
+    }
+  }, [afterSsoOk, ssoCookie]);
+
+  const handleSendCode = useCallback(async () => {
+    if (!twoStep) return;
+    setSsoBusy('send');
+    setError(null);
+    try {
+      const result = await ssoSendCode(twoStep.id, twoStep.method);
+      if (result.ok) setHint(result.message || '验证码已发送');
+      else setError(result.message || '验证码发送失败');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '验证码发送失败');
+    } finally {
+      setSsoBusy(null);
+    }
+  }, [twoStep]);
+
+  const handleSsoVerify = useCallback(async () => {
+    if (!twoStep || !code.trim()) { setError('请填写验证码'); return; }
+    setSsoBusy('verify');
+    setError(null);
+    try {
+      const result = await ssoVerifyCode(twoStep.id, code.trim(), twoStep.method);
+      if (!result.ok) { setError(result.message ?? '验证码校验失败'); return; }
+      await afterSsoOk(result);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '验证码校验失败');
+    } finally {
+      setSsoBusy(null);
+    }
+  }, [afterSsoOk, code, twoStep]);
+
   const toneOf = (tone: 'ok' | 'warn' | 'idle'): string => (tone === 'warn'
     ? 'text-amber-600 dark:text-amber-400'
     : tone === 'ok'
@@ -239,7 +350,116 @@ export default function BiSyncButton({ onSynced, className }: Props) {
       )}
 
       {panelOpen && (
-        <div className="absolute right-0 top-full z-[1200] mt-2 max-h-[70vh] w-[380px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-modal dark:border-slate-700 dark:bg-slate-900">
+        <div className="absolute right-0 top-full z-[1200] mt-2 max-h-[70vh] w-[400px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-modal dark:border-slate-700 dark:bg-slate-900">
+          <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
+            {(['account', 'cookie'] as const).map(tab => (
+              <button
+                key={tab}
+                type="button"
+                onClick={() => { setAuthTab(tab); setError(null); }}
+                className={cn(
+                  'flex-1 rounded-md px-2 py-1 font-medium transition-colors',
+                  authTab === tab
+                    ? 'bg-white text-slate-800 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+                )}
+              >
+                {tab === 'account' ? '账号登录' : '粘贴 Cookie'}
+              </button>
+            ))}
+          </div>
+
+          {authTab === 'account' && (
+            <div className="mt-3">
+              <p className="font-medium text-slate-800 dark:text-slate-100">用小教育账号登录</p>
+              <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
+                和「教学数据提取」同一套登录：密码只用于换会话，不落库、不写日志。
+                一次登录同时拿到 BI（续科率 / 续生率）与 Boss（个人业绩）两侧的授权，登录完自动各同步一次。
+              </p>
+              <input
+                value={account}
+                onChange={event => setAccount(event.target.value)}
+                placeholder="工号或手机号"
+                aria-label="账号"
+                autoComplete="username"
+                className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+              <input
+                type="password"
+                value={password}
+                onChange={event => setPassword(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Enter') void handleSsoLogin(); }}
+                placeholder="密码"
+                aria-label="密码"
+                autoComplete="current-password"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              />
+              {twoStep ? (
+                <>
+                  <p className="mt-2 text-slate-500 dark:text-slate-400">
+                    二次验证（{twoStep.method === 'wx' ? '企业微信' : '短信'}）{twoStep.mask ? '，发送到 ' + twoStep.mask : ''}
+                  </p>
+                  <div className="mt-1 flex items-center gap-2">
+                    <input
+                      value={code}
+                      onChange={event => setCode(event.target.value)}
+                      onKeyDown={event => { if (event.key === 'Enter') void handleSsoVerify(); }}
+                      placeholder="验证码"
+                      aria-label="验证码"
+                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                    />
+                    <Button variant="outline" size="sm" disabled={ssoBusy !== null} onClick={() => void handleSendCode()}>
+                      {ssoBusy === 'send' ? '发送中…' : '获取验证码'}
+                    </Button>
+                  </div>
+                  <div className="mt-2 flex justify-end">
+                    <Button variant="primary" size="sm" disabled={ssoBusy !== null || !code.trim()} onClick={() => void handleSsoVerify()}>
+                      {ssoBusy === 'verify' ? '验证中…' : '验证并同步'}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="mt-2 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => { setPanelOpen(false); setError(null); }}
+                    className="rounded-md px-2 py-1 text-slate-500 transition-colors hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+                  >
+                    关闭
+                  </button>
+                  <Button variant="primary" size="sm" disabled={ssoBusy !== null} onClick={() => void handleSsoLogin()}>
+                    {ssoBusy === 'login' ? '登录中…' : '登录并同步'}
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {authTab === 'cookie' && (
+            <>
+          <div className="mt-3">
+            <p className="font-medium text-slate-800 dark:text-slate-100">只贴 SSO 的 Cookie（一次管两边）</p>
+            <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
+              在 <span className="font-mono">login.xiaojiaoyu100.com</span> 任一请求里复制整行 Cookie，
+              服务端用它分别换出 BI token 与 Boss 会话，比贴两遍省事。
+            </p>
+            <textarea
+              value={ssoCookie}
+              onChange={event => setSsoCookie(event.target.value)}
+              rows={2}
+              spellCheck={false}
+              placeholder="session_ac_ex_prd=…; sessionac-prd=…"
+              aria-label="SSO Cookie"
+              className="mt-2 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+            />
+            <div className="mt-2 flex justify-end">
+              <Button variant="primary" size="sm" disabled={saving === 'sso'} onClick={() => void handleAdoptSso()}>
+                {saving === 'sso' ? '换会话中…' : '用 SSO Cookie 授权'}
+              </Button>
+            </div>
+          </div>
+
+          <div className="my-3 border-t border-slate-100 pt-3 dark:border-slate-800">
           <p className="font-medium text-slate-800 dark:text-slate-100">BI 授权（续科率 / 续生率）</p>
           <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
             在浏览器登录 <span className="font-mono">bi.xiaojiaoyu100.com</span>，打开 DevTools → Network →
@@ -285,7 +505,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
               className="mt-2 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             />
             <div className="mt-2 flex items-center justify-between">
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="min-w-0 flex-1 truncate pr-2 text-[11px] text-slate-400 dark:text-slate-500">
                 {boss?.message ?? '尚未同步业绩'}
               </span>
               <Button variant="primary" size="sm" disabled={saving === 'boss'} onClick={() => void saveCookie('boss')}>
@@ -293,6 +513,9 @@ export default function BiSyncButton({ onSynced, className }: Props) {
               </Button>
             </div>
           </div>
+          </div>
+            </>
+          )}
 
           {error && <p className="mt-2 text-red-600 dark:text-red-400">{error}</p>}
           {hint && !error && <p className="mt-2 text-emerald-600 dark:text-emerald-400">{hint}</p>}

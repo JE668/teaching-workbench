@@ -7,6 +7,7 @@ import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
+import { ssoAccountLogin, ssoAdoptSsoCookie, ssoSendCode, ssoVerifyCode } from './ssoLogin.js';
 import {
   importRenewalFile,
   listReports,
@@ -28,6 +29,7 @@ import {
   getRateOverview,
   getDepositOverview,
   getBiOverview,
+  getPerfDetail,
   getPanoramaOverview,
   getWindowList,
   getSubjectRenewal,
@@ -387,9 +389,58 @@ router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res)
   res.json({ ok: true, probe, summary: getBossSyncSummary(req.userId!) });
 }));
 
+/**
+ * SSO 账号登录：一次登录同时换出 BI 与 Boss 会话。
+ * 和教学数据提取页面同一套体验——输账号密码，不再让人去 DevTools 复制 Cookie。
+ */
+router.post('/sso/login', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const account = typeof req.body?.account === 'string' ? req.body.account.trim() : '';
+  const password = typeof req.body?.password === 'string' ? req.body.password : '';
+  if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
+  const result = await ssoAccountLogin(account, password);
+  res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+}));
+
+/** 退路：贴一条 SSO Cookie，同样换出两边会话。 */
+router.post('/sso/adopt', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const cookie = typeof req.body?.cookie === 'string' ? req.body.cookie.trim() : '';
+  if (!cookie) return res.status(400).json({ error: '请粘贴 SSO Cookie' });
+  const result = await ssoAdoptSsoCookie(cookie);
+  res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+}));
+
+router.post('/sso/2step/send', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
+  const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
+  if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
+  res.json(await ssoSendCode(twoStepId, method, phone));
+}));
+
+router.post('/sso/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
+  if (!twoStepId || !code) return res.status(400).json({ error: '请填写验证码' });
+  const result = await ssoVerifyCode(twoStepId, code, method, phone);
+  res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+}));
+
 router.delete('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
   clearBossSession();
   res.json({ ok: true, summary: getBossSyncSummary(req.userId!) });
+}));
+
+/** 学生级续费金额明细：现金流卡片点开的合同级证据（按 person / product / keyword 过滤） */
+router.get('/analytics/perf-detail', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json(getPerfDetail(reportId, {
+    person: typeof req.query.person === 'string' ? req.query.person : null,
+    product: typeof req.query.product === 'string' ? req.query.product : null,
+    keyword: typeof req.query.keyword === 'string' ? req.query.keyword : null,
+  }));
 }));
 
 /** 续生率名单（每生一行，给「谁没续」下钻用） */

@@ -20,11 +20,27 @@ export interface ManagerDrillRow {
 
 export interface ProductDrillRow { manager: string; amount: number; total: number }
 
+/** 合同级明细（后端 /renewal/analytics/perf-detail）：一行一份合同，才答得上「这笔钱是谁交的」 */
+export interface PerfDealRow {
+  person: string;
+  personNo?: string | null;
+  student: string;
+  grade: string | null;
+  contractType: string | null;
+  productType: string;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+  signStaff?: string | null;
+}
+
 export type DrillPayload =
   | { kind: 'students'; title: string; subtitle?: string; rows: RateStudentRow[] }
   | { kind: 'subjects'; title: string; subtitle?: string; rows: SubjectRenewalRow[] }
   | { kind: 'managers'; title: string; subtitle?: string; rows: ManagerDrillRow[] }
-  | { kind: 'product'; title: string; subtitle?: string; product: string; rows: ProductDrillRow[] };
+  | { kind: 'product'; title: string; subtitle?: string; product: string; rows: ProductDrillRow[] }
+  | { kind: 'perf'; title: string; subtitle?: string; rows: PerfDealRow[] };
 
 const PAGE = 100;
 
@@ -87,21 +103,35 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
     return [...rows].sort((a, b) => b.amount - a.amount);
   }, [payload, kw]);
 
+  const perfRows = useMemo(() => {
+    if (!payload || payload.kind !== 'perf') return [] as PerfDealRow[];
+    if (!kw) return payload.rows;
+    const lower = kw.toLowerCase();
+    return payload.rows.filter((row) => row.student.toLowerCase().includes(lower)
+      || row.person.toLowerCase().includes(lower) || row.productType.includes(kw));
+  }, [payload, kw]);
+
   if (!payload) return null;
 
   const total = kind === 'students' ? studentRows.length
     : kind === 'subjects' ? subjectRows.length
       : kind === 'managers' ? managerRows.length
-        : productRows.length;
+        : kind === 'perf' ? perfRows.length
+          : productRows.length;
 
   const placeholder = kind === 'students' ? '搜学生 / 学生ID'
     : kind === 'subjects' ? '搜学生 / 科目 / 老师 / 科组'
-      : '搜学管';
+      : kind === 'perf' ? '搜学生 / 学管 / 产品'
+        : '搜学管';
+
+  const perfSum = perfRows.reduce((acc, row) => acc + row.totalAmount, 0);
+  const perfRefund = perfRows.reduce((acc, row) => acc + row.refundAmount, 0);
 
   const visibleStudents = studentRows.slice(0, PAGE);
   const visibleSubjects = subjectRows.slice(0, PAGE);
   const visibleManagers = managerRows.slice(0, PAGE);
   const visibleProducts = productRows.slice(0, PAGE);
+  const visiblePerf = perfRows.slice(0, PAGE);
 
   // 抽屉挂到 body：看板外层有 transform / overflow，固定在内部会被页头压住。
   return createPortal(
@@ -270,6 +300,57 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 ))}
               </tbody>
             </table>
+          )}
+
+          {kind === 'perf' && (
+            <>
+              <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>合同 {count(perfRows.length)} 份</span>
+                <span>现金流 <b className="tabular-nums text-slate-700 dark:text-slate-200">{money(perfSum)}</b></span>
+                {perfRefund !== 0 && <span className="text-rose-600 dark:text-rose-400">含退费 {money(perfRefund)}</span>}
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className={HEAD}>
+                  <tr className="border-b border-slate-100 dark:border-slate-800">
+                    <th className="py-2 pr-3 font-medium">学生</th>
+                    <th className="py-2 pr-3 font-medium">学管 / 签单人</th>
+                    <th className="py-2 pr-3 font-medium">年级</th>
+                    <th className="py-2 pr-3 font-medium">产品</th>
+                    <th className="py-2 pr-3 text-right font-medium">续费金额</th>
+                    <th className="py-2 pr-3 text-right font-medium">退费</th>
+                    <th className="py-2 text-right font-medium">合计</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visiblePerf.length === 0 && (
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">没有匹配的合同</td></tr>
+                  )}
+                  {visiblePerf.map((row, index) => (
+                    <tr key={row.person + row.student + index} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.student}</td>
+                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
+                        {row.person}
+                        {row.signStaff && row.signStaff !== row.person && (
+                          <span className="ml-1 text-[10px] text-slate-400">签 {row.signStaff}</span>
+                        )}
+                      </td>
+                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
+                      <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
+                        {row.productType}
+                        {row.contractType && <span className="ml-1 text-[10px] text-slate-400">{row.contractType}</span>}
+                      </td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{money(row.renewAmount)}</td>
+                      <td className={cn('py-2 pr-3 text-right tabular-nums', row.refundAmount !== 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400')}>
+                        {row.refundAmount !== 0 ? money(row.refundAmount) : '—'}
+                      </td>
+                      <td className={cn('py-2 text-right font-medium tabular-nums', row.totalAmount < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200')}>
+                        {money(row.totalAmount)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           {total > PAGE && (
