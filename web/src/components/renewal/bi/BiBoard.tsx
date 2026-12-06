@@ -190,7 +190,7 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
         </Card>
 
         <Card>
-          <PanelTitle title="续费结构" description="分母与分子同源：学生明细 232 人" icon={<Users className="h-5 w-5 text-violet-500" />} />
+          <PanelTitle title="续费结构" description={'分母与分子同源：学生明细 ' + count(funnel.base) + ' 人'} icon={<Users className="h-5 w-5 text-violet-500" />} />
           <CardBody className="pt-2">
             <Donut
               data={[

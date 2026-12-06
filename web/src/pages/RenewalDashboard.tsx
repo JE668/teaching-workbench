@@ -746,7 +746,8 @@ export default function RenewalDashboard() {
           </option>
         ))}
       </select>
-      {(view === 'funnel' || view === 'manager') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
+      {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
+      {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
       {(view === 'funnel' || view === 'manager') && <Button variant={showTrendChart ? 'secondary' : 'outline'} size="md" icon={<TrendingUp className="h-4 w-4" />} onClick={() => setShowTrendChart(value => !value)}>多期趋势</Button>}
       <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>

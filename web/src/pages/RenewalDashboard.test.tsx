@@ -261,13 +261,10 @@ describe('续费看板 · 现金流', () => {
 });
 
 describe('续费看板 · 多期对比', () => {
-  it('点击多期对比按钮显示对比组件', async () => {
-    const user = userEvent.setup();
+  it('BI 大板不再提供多期对比入口（对比对象是教师统计表，大板里没有这张表）', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /多期对比/ }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole('button', { name: /多期对比/ })[0]);
-    expect(screen.getAllByRole('button', { name: /多期对比/ }).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: /多期对比/ })).toHaveLength(0);
   });
 
   it('多期趋势把后端 periods 转成快照渲染，并按当前 tab 请求', async () => {
