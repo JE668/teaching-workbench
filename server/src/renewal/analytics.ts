@@ -479,18 +479,59 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
   });
 }
 
-/** 续生漏斗 */
+/**
+ * 学生粒度事实的来源切换。
+ *
+ * Excel 导入会同时写两张表：student_funnel（人工总表）与 renewal_student_detail
+ * （系统导出明细）；BI 同步只写后者。两者口径冲突时以「系统导出的那一刻真值」为准，
+ * 所以只要该报告有系统明细，就优先用它 —— 否则 BI 同步完成后，看板数字会因为
+ * 仍在读人工总表而不动，看起来像同步没生效。
+ */
+function prefersStudentDetail(reportId: number): boolean {
+  const hit = renewalDb
+    .prepare('SELECT 1 AS ok FROM renewal_student_detail WHERE report_id = ? LIMIT 1')
+    .get(reportId) as { ok?: number } | undefined;
+  return !!hit;
+}
+
+function toRateStudent(r: any): RateStudentDto {
+  return {
+    studentId: r.student_id ?? null,
+    studentName: String(r.student_name ?? ''),
+    managerName: String(r.manager_name ?? '未分配'),
+    grade: r.grade ?? null,
+    courseProduct: r.course_product ?? null,
+    enrollDays: r.enroll_days === null ? null : Number(r.enroll_days),
+    classLast1: Number(r.class_last1) || 0,
+    classLast2: Number(r.class_last2) || 0,
+    renewed: Number(r.renewed) === 1,
+    sourceRow: Number(r.source_row) || 0,
+  };
+}
+
+/** 续生漏斗（按学管聚合） */
 export function getFunnel(reportId: number): FunnelDto[] {
-  const rows = renewalDb.prepare(`
-    SELECT manager_name, COUNT(*) AS students,
-           SUM(COALESCE(class_last1, 0)) AS classed_last1,
-           SUM(COALESCE(class_last2, 0)) AS classed_last2,
-           SUM(COALESCE(renewed, 0)) AS renewed
-    FROM student_funnel
-    WHERE report_id = ?
-    GROUP BY manager_name
-    ORDER BY COALESCE(source_row, 2147483647), id
-  `).all(reportId) as any[];
+  const rows = (prefersStudentDetail(reportId)
+    ? renewalDb.prepare(`
+        SELECT COALESCE(manager, '未分配') AS manager_name, COUNT(*) AS students,
+               SUM(COALESCE(class_last1, 0)) AS classed_last1,
+               SUM(COALESCE(class_last2, 0)) AS classed_last2,
+               SUM(COALESCE(renewed, 0)) AS renewed
+        FROM renewal_student_detail
+        WHERE report_id = ?
+        GROUP BY COALESCE(manager, '未分配')
+        ORDER BY MIN(COALESCE(source_row, 2147483647)), MIN(id)
+      `).all(reportId)
+    : renewalDb.prepare(`
+        SELECT manager_name, COUNT(*) AS students,
+               SUM(COALESCE(class_last1, 0)) AS classed_last1,
+               SUM(COALESCE(class_last2, 0)) AS classed_last2,
+               SUM(COALESCE(renewed, 0)) AS renewed
+        FROM student_funnel
+        WHERE report_id = ?
+        GROUP BY manager_name
+        ORDER BY COALESCE(source_row, 2147483647), id
+      `).all(reportId)) as any[];
 
   return rows.map(r => ({
     managerName: r.manager_name,
@@ -520,6 +561,18 @@ export interface RateStudentDto {
 }
 
 export function getRateStudents(reportId: number): RateStudentDto[] {
+  if (prefersStudentDetail(reportId)) {
+    const rows = renewalDb.prepare(`
+      SELECT student_id, student_name, COALESCE(manager, '未分配') AS manager_name, grade,
+             course_product, enroll_days,
+             COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
+             COALESCE(renewed, 0) AS renewed, source_row
+      FROM renewal_student_detail WHERE report_id = ?
+      ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
+    `).all(reportId) as any[];
+    return rows.map(toRateStudent);
+  }
+
   const rows = renewalDb.prepare(`
     SELECT student_id, student_name, manager_name, grade, course_product, enroll_days,
            COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
@@ -527,32 +580,28 @@ export function getRateStudents(reportId: number): RateStudentDto[] {
     FROM student_funnel WHERE report_id = ?
     ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
   `).all(reportId) as any[];
-  return rows.map(r => ({
-    studentId: r.student_id ?? null,
-    studentName: String(r.student_name ?? ''),
-    managerName: String(r.manager_name ?? '未分配'),
-    grade: r.grade ?? null,
-    courseProduct: r.course_product ?? null,
-    enrollDays: r.enroll_days === null ? null : Number(r.enroll_days),
-    classLast1: Number(r.class_last1) || 0,
-    classLast2: Number(r.class_last2) || 0,
-    renewed: Number(r.renewed) === 1,
-    sourceRow: Number(r.source_row) || 0,
-  }));
+  return rows.map(toRateStudent);
 }
 
 /** 风险学生分页（未续费且近期无课消） */
 export function getRiskStudentsPage(reportId: number, page: number, pageSize: number): RiskStudentPage {
-  const total = renewalDb.prepare('SELECT COUNT(*) AS cnt FROM student_funnel WHERE report_id = ? AND renewed = 0 AND class_last1 = 0').get(reportId) as { cnt: number };
+  // 与 getRateStudents 同源：有系统明细就用明细，BI 同步后风险名单才跟着更新
+  const source = prefersStudentDetail(reportId)
+    ? { table: 'renewal_student_detail', manager: "COALESCE(manager, '未分配')" }
+    : { table: 'student_funnel', manager: 'manager_name' };
+
+  const total = renewalDb.prepare(
+    `SELECT COUNT(*) AS cnt FROM ${source.table} WHERE report_id = ? AND renewed = 0 AND class_last1 = 0`,
+  ).get(reportId) as { cnt: number };
   const totalCount = total.cnt;
   const totalPages = Math.ceil(totalCount / pageSize);
   const offset = (page - 1) * pageSize;
 
   const rows = renewalDb.prepare(`
-    SELECT manager_name, student_id, student_name, source_row,
+    SELECT ${source.manager} AS manager_name, student_id, student_name, source_row,
            grade, enroll_days, coef, type, course_product,
            class_last1, class_last2
-    FROM student_funnel
+    FROM ${source.table}
     WHERE report_id = ? AND renewed = 0 AND class_last1 = 0
     ORDER BY COALESCE(source_row, 2147483647), id
     LIMIT ? OFFSET ?

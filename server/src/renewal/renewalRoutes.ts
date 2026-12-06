@@ -43,6 +43,15 @@ import type { ExportOptions } from './exportService.js';
 import { generateExportBuffer } from './excelExport.js';
 import { refreshManager } from './refreshManager.js';
 import { ManagerTargetError, saveManagerTargets } from './managerTargetService.js';
+import { runBiSync, getBiSyncSummary } from './biSync.js';
+import {
+  clearSession,
+  currentSumMonth,
+  probeSession,
+  readSession,
+  saveSessionFromCookieArray,
+  saveSessionFromCookieHeader,
+} from './biClient.js';
 
 /**
  * 续费看板路由。
@@ -262,6 +271,66 @@ router.get('/analytics/bi', asyncHandler(async (req: AuthenticatedRequest, res) 
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ overview: getBiOverview(reportId, req.userId!) });
+}));
+
+// ---------------------------------------------------------------- BI 直连同步
+
+// 同步会打 BI 四个接口并整月重写明细，按「重 I/O」限流
+const biSyncLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 12,
+  message: 'BI 同步过于频繁，请稍后再试',
+});
+
+/**
+ * 手动同步：把当月「续科率(5分钟)」与「续生率-学生明细(实时)」拉到本地。
+ * 幂等；失败不破坏上一版数据。
+ */
+router.post('/bi/sync', biSyncLimiter, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const raw = (req.body ?? {}).sumMonth;
+  const sumMonth = raw === undefined || raw === null || raw === '' ? undefined : Number(raw);
+  if (sumMonth !== undefined && (!Number.isInteger(sumMonth) || sumMonth < 200001 || sumMonth > 299912)) {
+    return res.status(400).json({ error: 'sumMonth 需形如 202612' });
+  }
+  const result = await runBiSync(req.userId!, { sumMonth });
+  if (result.status === 'succeeded') return res.json(result);
+  // 注意：BI 的 401 绝不能透成 HTTP 401 —— 前端全局拦截器会把工作台登录态一起清掉
+  const status = result.status === 'auth_expired' ? 409 : 502;
+  return res.status(status).json({ ...result, code: result.status });
+}));
+
+router.get('/bi/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const summary = getBiSyncSummary(userId);
+  const latest = latestReportId(userId);
+  res.json({ ...summary, latestReportId: latest });
+}));
+
+/**
+ * 保存 BI 会话。入参 cookie 可以是 DevTools 里复制的 Cookie 请求头原文，
+ * 也可以是 Playwright 导出的 [{name,value}] 数组。
+ */
+router.post('/bi/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { cookie?: unknown; cookies?: unknown; orgId?: unknown };
+  const orgId = typeof body.orgId === 'string' && body.orgId.trim() ? body.orgId.trim() : undefined;
+  try {
+    if (typeof body.cookie === 'string' && body.cookie.trim()) {
+      saveSessionFromCookieHeader(body.cookie, orgId);
+    } else if (Array.isArray(body.cookies)) {
+      saveSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId);
+    } else {
+      return res.status(400).json({ error: '请提供 cookie 字符串或 cookies 数组' });
+    }
+  } catch (error) {
+    return res.status(400).json({ error: (error as Error).message });
+  }
+  const probe = await probeBiSessionSafe();
+  res.json({ ok: true, probe, summary: getBiSyncSummary(req.userId!) });
+}));
+
+router.delete('/bi/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  clearSession();
+  res.json({ ok: true, summary: getBiSyncSummary(req.userId!) });
 }));
 
 /** 续生率名单（每生一行，给「谁没续」下钻用） */
@@ -485,6 +554,18 @@ function resolveReportId(raw: unknown, userId: number): number | null {
     reportId = latestReportId(userId);
   }
   return reportId && ownsReport(reportId, userId) ? reportId : null;
+}
+
+/** 存完 cookie 立刻探一次，让用户知道「这串 cookie 到底还能不能用」。 */
+async function probeBiSessionSafe(): Promise<{ ok: boolean; total?: number; message?: string }> {
+  const session = readSession();
+  if (!session) return { ok: false, message: '还没有保存 BI 会话' };
+  try {
+    const probe = await probeSession(session, currentSumMonth());
+    return { ok: true, total: probe.total };
+  } catch (error) {
+    return { ok: false, message: (error as Error).message };
+  }
 }
 
 

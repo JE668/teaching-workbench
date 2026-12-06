@@ -81,6 +81,8 @@ export interface ReportSummary {
   errorCount: number;
   status: string;
   uploadedAt: string;
+  /** 该批次最近一次成功的 BI 实时同步时刻（UTC+8）；有它说明续科/续生明细比上传更新 */
+  biSyncedAt?: string | null;
 }
 
 /** 教师统计行（4 个 tab 共用形状，extra 装 tab 特有拆分列） */

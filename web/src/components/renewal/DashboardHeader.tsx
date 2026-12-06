@@ -58,6 +58,8 @@ interface Props {
   legend?: { status: string; label: string; hex: string }[];
   /** 批次上传时刻（服务端 'YYYY-MM-DD HH:MM:SS'，UTC+8） */
   uploadedAt?: string | null;
+  /** 该批次最近一次成功的 BI 实时同步时刻；比上传新时，两个时刻都要摆出来 */
+  biSyncedAt?: string | null;
   /** 本批次提交时带的警告条数（0 表示没有） */
   warningCount?: number;
   /** 明细错误条数，作为警告气泡里的第二行 */
@@ -107,6 +109,7 @@ export default function DashboardHeader({
   labelOf,
   legend = [],
   uploadedAt,
+  biSyncedAt = null,
   warningCount = 0,
   errorCount = 0,
   warningGroups = [],
@@ -129,6 +132,14 @@ export default function DashboardHeader({
 
   const showWarnings = warningCount > 0 && !warningsDismissed;
   const uploadedLabel = formatUploadedAt(uploadedAt);
+  const biLabel = formatUploadedAt(biSyncedAt);
+  // BI 同步往往比 Excel 上传更近：两个时刻都写出来，谁新谁旧一目了然，
+  // 只显示上传时间会让人以为看到的是下午导入的那份静态表。
+  const biIsNewer = !!biLabel && (() => {
+    const a = Date.parse((biSyncedAt ?? '').replace(' ', 'T') + '+08:00');
+    const b = Date.parse((uploadedAt ?? '').replace(' ', 'T') + '+08:00');
+    return Number.isFinite(a) && Number.isFinite(b) ? a > b : true;
+  })();
 
   return (
     <div className="space-y-3">
@@ -144,7 +155,21 @@ export default function DashboardHeader({
                 title="批次上传时刻（UTC+8）"
               >
                 <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                更新于 {uploadedLabel}
+                {biIsNewer ? '表内业绩更新于 ' : '更新于 '}{uploadedLabel}
+              </span>
+            )}
+            {biLabel && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1',
+                  biIsNewer
+                    ? 'bg-sky-50 text-sky-700 ring-sky-100 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900/60'
+                    : 'bg-slate-50 text-slate-500 ring-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-800',
+                )}
+                title="续科率 / 续生率明细最近一次从 BI 实时同步的时刻（UTC+8）"
+              >
+                <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', biIsNewer ? 'bg-sky-500' : 'bg-slate-400')} />
+                BI 同步 {biLabel}
               </span>
             )}
             {showWarnings && (

@@ -341,6 +341,23 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     error_message TEXT NOT NULL,
     details_json TEXT
   );
+
+  -- BI 同步日志（续科率/续生率明细从晓教育 BI 直接拉取，不再手工导表）
+  -- 只记结果，明细本身仍写进 renewal_subject_detail / renewal_student_detail，
+  -- 这样 analytics 层一行都不用改。
+  CREATE TABLE IF NOT EXISTS renewal_bi_sync (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
+    uploaded_by INTEGER,
+    stat_month TEXT,
+    status TEXT NOT NULL,
+    message TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    subject_rows INTEGER NOT NULL DEFAULT 0,
+    student_rows INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0
+  );
+  CREATE INDEX IF NOT EXISTS idx_bi_sync_user ON renewal_bi_sync(uploaded_by, id DESC);
   `;
   database.exec(sql);
 
