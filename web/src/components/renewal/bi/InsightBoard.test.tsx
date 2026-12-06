@@ -66,10 +66,10 @@ async function renderBoard(view: 'risk' | 'capacity') {
 describe('InsightBoard 流失预警', () => {
   it('按剩余课时排序给出挽回名单，并标出停课与已预存', async () => {
     await renderBoard('risk');
-    expect(screen.getByText('厚课时待挽回')).toBeInTheDocument();
+    expect(screen.getByText('大课时待挽回')).toBeInTheDocument();
     expect(screen.getByText('停课学生')).toBeInTheDocument();
     expect(screen.getByText(/钟嘉濠/)).toBeInTheDocument();
-    // 默认只看厚课时，切到「全部未续」才能同时看到两条
+    // 默认只看大课时，切到「全部未续」才能同时看到两条
     fireEvent.click(screen.getByRole('button', { name: '全部未续' }));
     const names = screen.getAllByRole('cell').map((cell) => cell.textContent ?? '');
     expect(names.findIndex((text) => text.includes('钟嘉濠'))).toBeLessThan(names.findIndex((text) => text.includes('杨雨涵')));

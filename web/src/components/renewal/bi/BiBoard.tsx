@@ -953,12 +953,15 @@ function CashflowPanel({ data, reportId, onDrill }: {
       </p>
 
       <SectionHead index="01" title="达成与结构" hint="目标缺口、产品构成与预存前置动作" />
-      <div className="grid items-start gap-4 xl:grid-cols-3">
-        <Card>
+      {/* 三张卡同一行：高度由最高的那张决定，图表区各占一份 flex，底部数字贴底，避免高低不齐 */}
+      <div className="grid gap-4 xl:grid-cols-3">
+        <Card className="flex h-full flex-col">
           <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
-          <CardBody className="px-5 pb-4 pt-2">
-            <Gauge value={cashflow.completion} label="达成率" caption={money(cashflow.total) + ' / ' + money(cashflow.task)}
-              onPick={() => drillManagers('目标达成 · 学管明细', cashflow.byManager)} />
+          <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
+            <div className="flex flex-1 items-center justify-center">
+              <Gauge value={cashflow.completion} label="达成率" caption={money(cashflow.total) + ' / ' + money(cashflow.task)}
+                onPick={() => drillManagers('目标达成 · 学管明细', cashflow.byManager)} />
+            </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <BiStat label="现金流" value={money(cashflow.total)} tone="amber" />
               <BiStat label="目标" value={money(cashflow.task)} />
@@ -966,9 +969,9 @@ function CashflowPanel({ data, reportId, onDrill }: {
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className="flex h-full flex-col">
           <PanelTitle title="产品结构" description="按现金流金额 · 点一段看学生级合同明细" />
-          <CardBody className="px-5 pb-4 pt-2">
+          <CardBody className="flex flex-1 items-center px-5 pb-4 pt-2">
             <Donut
               data={cashflow.byProduct.map((item, index) => ({
                 // 退费可能把某个产品冲成负数（常见于产品类型缺失的退费单），
@@ -984,13 +987,15 @@ function CashflowPanel({ data, reportId, onDrill }: {
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className="flex h-full flex-col">
           <PanelTitle title="预存 → 收款" description="定金券是现金流的前置动作" />
-          <CardBody className="space-y-2 px-5 pb-4 pt-2">
-            <BiStat label="建券总额" value={money(deposit.amount)} hint={deposit.coupons + ' 张'} tone="sky" />
-            <BiStat label="已支付" value={money(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
-            <BiStat label="已核销" value={money(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 核销率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
-            <p className="pt-1 text-[11px] text-slate-400 dark:text-slate-500">核销率低说明券收了钱但还没转成合同，是销售跟进的缺口。</p>
+          <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
+            <div className="flex flex-1 flex-col justify-center gap-2">
+              <BiStat label="建券总额" value={money(deposit.amount)} hint={deposit.coupons + ' 张'} tone="sky" />
+              <BiStat label="已支付" value={money(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
+              <BiStat label="已核销" value={money(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 核销率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
+            </div>
+            <p className="pt-2 text-[11px] text-slate-400 dark:text-slate-500">核销率低说明券收了钱但还没转成合同，是销售跟进的缺口。</p>
           </CardBody>
         </Card>
       </div>
