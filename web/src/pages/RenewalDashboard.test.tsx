@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RenewalDashboard from './RenewalDashboard';
 import { renderWithProviders } from '../test/test-utils';
@@ -250,6 +250,41 @@ function mockApi() {
     if (path.includes('/renewal/analytics/window')) {
       return Promise.resolve({ rows: WINDOW_ROWS });
     }
+    if (path.includes('/renewal/analytics/multi-period')) {
+      return Promise.resolve({
+        comparison: {
+          periods: [
+            {
+              reportId: 2,
+              statMonth: '2026-08',
+              centerName: '测试中心',
+              uploadedAt: '2026-09-01T10:00:00Z',
+              totalStudents: 28,
+              prepaidCount: 20,
+              renewedCount: 14,
+              prepaidRate: 71.4,
+              renewedRate: 50,
+              teacherCount: 5,
+              incentiveGap: 4,
+            },
+            {
+              reportId: 1,
+              statMonth: '2026-09',
+              centerName: '测试中心',
+              uploadedAt: '2026-10-01T10:00:00Z',
+              totalStudents: 30,
+              prepaidCount: 24,
+              renewedCount: 18,
+              prepaidRate: 80,
+              renewedRate: 60,
+              teacherCount: 5,
+              incentiveGap: 6,
+            },
+          ],
+          trends: { totalStudents: [28, 30], prepaidRate: [71.4, 80], renewedRate: [50, 60], lostRate: [0, 0] },
+        },
+      });
+    }
     if (path.includes('/renewal/analytics/subject-renewal')) {
       return Promise.resolve({ overview: SUBJECT_OVERVIEW });
     }
@@ -404,5 +439,21 @@ describe('续费看板 · 多期对比', () => {
     await user.click(screen.getAllByRole('button', { name: /多期对比/ })[0]);
     // 点击后按钮变为激活态（aria-pressed 或仍然存在），断言不抛错即可
     expect(screen.getAllByRole('button', { name: /多期对比/ }).length).toBeGreaterThan(0);
+  });
+
+  it('多期趋势把后端 periods 转成快照渲染，并按当前 tab 请求', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RenewalDashboard />);
+    await expectTeacherVisible();
+    await waitFor(() => expect(screen.getAllByRole('button', { name: /多期趋势/ }).length).toBeGreaterThan(0));
+    await user.click(screen.getAllByRole('button', { name: /多期趋势/ })[0]);
+
+    const region = await screen.findByRole('region', { name: '多期趋势对比' });
+    expect(within(region).getAllByText(/2026-08/).length).toBeGreaterThan(0);
+    expect(within(region).getAllByText(/2026-09/).length).toBeGreaterThan(0);
+
+    const call = get.mock.calls.map(entry => String(entry[0])).find(path => path.includes('multi-period'));
+    expect(call).toBeDefined();
+    expect(call).toContain('tab=');
   });
 });

@@ -242,6 +242,10 @@ export interface PeriodSnapshot {
   lostRate: number;
   overallPrepaidRate: number;
   overallRenewRate: number;
+  /** 教师明细行数（科次口径的教师行数，不是去重后的教师人数） */
+  teacherCount: number;
+  /** 教师明细的激励差额合计，缺数据为 null */
+  incentiveGap: number | null;
   byManager: Array<{
     managerName: string;
     baseCount: number;
@@ -277,6 +281,8 @@ export interface MultiPeriodQuery {
   centerName?: string;
   limit?: number;
   months?: string[];  // 指定月份，如 ['2026-09', '2026-10', '2026-11']
+  /** 统计表类型，默认 mentor。趋势必须与当前看板 tab 一致，否则各 tab 数字互相串。 */
+  tab?: string;
 }
 
 export const TABS = new Set(['incentive', 'stage', 'mentor', 'hours']);
@@ -1091,6 +1097,10 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
     .sort((a, b) => a.subjectGroup.localeCompare(b.subjectGroup));
 
   const report = renewalDb.prepare('SELECT stat_month, center_name, uploaded_at FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null; center_name: string | null; uploaded_at: string } | null;
+  // 教师明细口径单独取出：多期趋势的教师数与激励差额只能用这里，不能拿学生计数顶替
+  const teacherAgg = renewalDb.prepare(
+    'SELECT COUNT(*) AS cnt, SUM(incentive_gap) AS gap FROM teacher_stats WHERE report_id = ? AND tab = ?'
+  ).get(reportId, tab) as { cnt: number; gap: number | null } | undefined;
 
   return {
     reportId,
@@ -1108,6 +1118,8 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
     lostRate: total > 0 ? (counts.lost / total) * 100 : 0,
     overallPrepaidRate: total > 0 ? (counts.prepaid / total) * 100 : 0,
     overallRenewRate: total > 0 ? (counts.renewed / total) * 100 : 0,
+    teacherCount: teacherAgg?.cnt ?? 0,
+    incentiveGap: teacherAgg?.gap ?? null,
     byManager,
     byGroup,
   };
@@ -1116,6 +1128,7 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
 /** 多期对比：按用户、校区、月份筛选报表并生成趋势数据 */
 export function getMultiPeriodComparison(query: MultiPeriodQuery): MultiPeriodComparison {
   const { userId, centerName, limit = 12, months } = query;
+  const snapshotTab = query.tab ? assertTab(query.tab) : 'mentor';
 
   let whereClause = 'WHERE uploaded_by = ?';
   const params: any[] = [userId];
@@ -1139,7 +1152,7 @@ export function getMultiPeriodComparison(query: MultiPeriodQuery): MultiPeriodCo
     LIMIT ?
   `).all(...params, limit) as Array<{ id: number; stat_month: string | null; center_name: string | null; uploaded_at: string }>;
 
-  const periods = reports.map(r => buildPeriodSnapshot(r.id)).reverse(); // 时间正序
+  const periods = reports.map(r => buildPeriodSnapshot(r.id, snapshotTab)).reverse(); // 时间正序
 
   // 趋势数组按时间正序
   const trends = {

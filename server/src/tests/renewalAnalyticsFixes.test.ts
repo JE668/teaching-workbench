@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getCellDetail, getDepositOverview, getRateOverview, getStudentStatusSummary } from '../renewal/analytics.js';
+import { getCellDetail, getDepositOverview, getMultiPeriodComparison, getRateOverview, getStudentStatusSummary } from '../renewal/analytics.js';
 
 /**
  * 概览口径回归：
@@ -99,4 +99,26 @@ test('定金券关联学生按逗号拆开去重，不把「空」和线索算�
   assert.equal(ov.totalCoupons, 2);
   // STU1 / STU2 两个人，而不是 2 行或 6 个 token
   assert.equal(ov.linkedStudents, 2);
+});
+
+
+test('多期趋势按请求的 tab 取数，不拿学管表冒充学段', () => {
+  const id = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET uploaded_by = 9001, stat_month = '2026-12', center_name = '小榄龙山学习中心' WHERE id = ?").run(id);
+  addTeacher(id, 'stage', '甲', '数学组', 2, 1, 1);
+  addTeacher(id, 'mentor', '甲', '数学组', 3, 1, 0);
+  addGrid(id, 'stage', { teacher: '甲', group: '数学组', studentId: 'S1', student: '学生A', status: 'prepaid', slot: 1, sourceRow: 5 });
+  addGrid(id, 'stage', { teacher: '甲', group: '数学组', studentId: 'S2', student: '学生B', status: 'normal', slot: 2, sourceRow: 5 });
+  addGrid(id, 'mentor', { teacher: '甲', group: '数学组', studentId: 'S1', student: '学生A', status: 'prepaid', slot: 1, sourceRow: 5 });
+  addGrid(id, 'mentor', { teacher: '甲', group: '数学组', studentId: 'S2', student: '学生B', status: 'normal', slot: 2, sourceRow: 5 });
+  addGrid(id, 'mentor', { teacher: '甲', group: '数学组', studentId: 'S3', student: '学生C', status: 'normal', slot: 3, sourceRow: 5 });
+
+  const stage = getMultiPeriodComparison({ userId: 9001, tab: 'stage' });
+  assert.equal(stage.periods.length, 1);
+  assert.equal(stage.periods[0].totalStudents, 2);
+
+  const mentor = getMultiPeriodComparison({ userId: 9001 });
+  assert.equal(mentor.periods[0].totalStudents, 3);
+
+  assert.throws(() => getMultiPeriodComparison({ userId: 9001, tab: 'bogus' }), /未知的统计表 tab/);
 });

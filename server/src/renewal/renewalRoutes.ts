@@ -432,9 +432,14 @@ router.get('/analytics/multi-period', asyncHandler(async (req: AuthenticatedRequ
   const centerName = req.query.centerName ? String(req.query.centerName) : undefined;
   const limit = Number(req.query.limit) || 12;
   const months = req.query.months ? String(req.query.months).split(',').map(s => s.trim()).filter(Boolean) : undefined;
+  const tab = req.query.tab ? String(req.query.tab) : undefined;
+  if (tab && !TABS.has(tab)) {
+    res.status(400).json({ error: '未知的统计表类型' });
+    return;
+  }
 
   try {
-    const comparison = getMultiPeriodComparison({ userId, centerName, limit, months });
+    const comparison = getMultiPeriodComparison({ userId, centerName, limit, months, tab });
     res.json({ comparison });
   } catch (err) {
     log.error({ err }, '多期对比读取失败');
