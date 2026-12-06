@@ -400,6 +400,20 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('heading', { name: '科次明细', exact: true })).toBeVisible();
     await expect(page.getByText(/共 3 行 · 学生 × 科目粒度/)).toBeVisible();
 
+    // 科组 → 老师联动：选了科组只列该科组的老师，切科组时清掉不再属于该组的老师
+    const groupSelect = page.getByLabel('科组', { exact: true });
+    const teacherSelect = page.getByLabel('老师', { exact: true });
+    await expect(teacherSelect.locator('option')).toHaveText(['全部', '张明', '李华', '王强']);
+    await groupSelect.selectOption('理科');
+    await expect(teacherSelect.locator('option')).toHaveText(['全部', '张明', '王强']);
+    await teacherSelect.selectOption('王强');
+    await expect(teacherSelect).toHaveValue('王强');
+    await groupSelect.selectOption('文科');
+    await expect(teacherSelect).toHaveValue('all');
+    await expect(teacherSelect.locator('option')).toHaveText(['全部', '李华']);
+    await groupSelect.selectOption('all');
+    await expect(teacherSelect.locator('option')).toHaveText(['全部', '张明', '李华', '王强']);
+
     await expect(page.getByRole('row', { name: /孙小科/ })).toContainText('该科已续');
     await expect(page.getByRole('row', { name: /周小英/ })).toContainText('本科未续·整生已续');
     await expect(page.getByRole('row', { name: /吴小未/ })).toContainText('未续');
