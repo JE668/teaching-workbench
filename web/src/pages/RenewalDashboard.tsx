@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
+import { AlertTriangle, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
