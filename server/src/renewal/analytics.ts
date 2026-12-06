@@ -1494,7 +1494,7 @@ export interface DepositOverview {
   rows: DepositCouponDto[];
 }
 
-const GRADE_ORDER = ['六年级', '初一', '初二', '初三', '高一', '高二', '高三', '学前', '其他'];
+const GRADE_ORDER = ['学前', '一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三', '其他'];
 
 function gradeRank(grade: string | null): number {
   if (!grade) return GRADE_ORDER.length;
@@ -2442,10 +2442,15 @@ export interface BiHeatRowTotal {
 }
 
 export interface BiHeatMatrix {
+  /** 有数据的年级，按学段顺序；「其他年级」不在这里，默认不展示 */
   rows: string[];
   cols: string[];
+  /** 含「其他年级」那一行的格子，前端按需取 */
   cells: BiHeatCell[];
   rowTotals: BiHeatRowTotal[];
+  /** 被并进「其他年级」的年级名，方便前端写「另含三年级等 2 个年级」 */
+  foldedRows: string[];
+  foldedBase: number;
 }
 
 /** 年级 × 剩余课时 的双矩阵：续科率按科次，续生率按学生 */
@@ -2480,6 +2485,8 @@ export interface BiOverview {
     nonDepositBase: number;
     nonDepositRenewed: number;
     nonDepositRate: number | null;
+    /** 已支付券覆盖到的学生 ID（去重），用于「已预存 / 未预存」下钻名单 */
+    matchedIds: string[];
     byEmployee: { employee: string; coupons: number; amount: number; paid: number; used: number }[];
     byIntendedGrade: { grade: string; coupons: number; amount: number }[];
   };
@@ -2517,8 +2524,15 @@ export interface BiOverview {
       task: number;
       completion: number | null;
       contracts: number;
+      /** 续费学生数 = 分子 */
       renewed: number;
+      /** 带生量 = 名下学生（分母），续生率与带生单产都用它 */
+      tutored: number;
+      /** 续费学生 / 带生量 */
+      rate: number | null;
+      /** 现金流 / 带生量 */
       perStudent: number | null;
+      productCashflow: { one2one: number; one2many: number; small: number; other: number };
     }[];
   };
   heatmap: BiHeatmap;
@@ -2559,9 +2573,11 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
     if (s.renewed) ga.renewed += 1;
     gradeAgg.set(grade, ga);
   }
+  // 学管榜按续生率降序；「未分配」是数据缺口不是学管，直接不进榜
   const byManager: BiBucket[] = [...mgrAgg.entries()]
+    .filter(([key]) => key !== '未分配')
     .map(([key, v]) => ({ key, base: v.base, renewed: v.renewed, rate: biRate(v.base, v.renewed) }))
-    .sort((a, b) => b.base - a.base);
+    .sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
   const byGrade: BiBucket[] = [...gradeAgg.entries()]
     .map(([key, v]) => ({ key, base: v.base, renewed: v.renewed, rate: biRate(v.base, v.renewed) }))
     .sort((a, b) => gradeRank(a.key) - gradeRank(b.key) || b.base - a.base);
@@ -2574,14 +2590,15 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   }
   const studentById = new Map<string, RateStudentDto>();
   students.forEach((s) => { if (s.studentId) studentById.set(s.studentId, s); });
-  let matchedStudents = 0;
   let matchedRenewed = 0;
+  const matchedIds: string[] = [];
   depositIds.forEach((id) => {
     const s = studentById.get(id);
     if (!s) return;
-    matchedStudents += 1;
+    matchedIds.push(id);
     if (s.renewed) matchedRenewed += 1;
   });
+  const matchedStudents = matchedIds.length;
   const nonDepositBase = base - matchedStudents;
   const nonDepositRenewed = renewed - matchedRenewed;
 
@@ -2636,7 +2653,15 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       completion: m.completionRate ?? null,
       contracts: contractsByPerson.get(person) ?? 0,
       renewed: m.renewedCount ?? 0,
+      tutored: m.tutoredCount ?? 0,
+      rate: (m.tutoredCount ?? 0) > 0 ? ((m.renewedCount ?? 0) / m.tutoredCount!) * 100 : null,
       perStudent: (m.tutoredCount ?? 0) > 0 ? (m.cashflowTotal ?? 0) / m.tutoredCount! : null,
+      productCashflow: {
+        one2one: m.productCashflow?.one2one ?? 0,
+        one2many: m.productCashflow?.one2many ?? 0,
+        small: m.productCashflow?.small ?? 0,
+        other: m.productCashflow?.other ?? 0,
+      },
     };
   }).sort((a, b) => b.cashflow - a.cashflow);
 
@@ -2656,6 +2681,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       nonDepositBase,
       nonDepositRenewed,
       nonDepositRate: biRate(nonDepositBase, nonDepositRenewed),
+      matchedIds,
       byEmployee: [...empAgg.entries()]
         .map(([employee, v]) => ({ employee, ...v }))
         .sort((a, b) => b.amount - a.amount),
@@ -2752,11 +2778,13 @@ function biHeatMatrix(
     rowAgg.set(row, rowCell);
   }
 
-  const rows = [...rowAgg.keys()]
+  const allRows = [...rowAgg.keys()]
     .sort((a, b) => gradeRank(a) - gradeRank(b) || rowAgg.get(b)!.base - rowAgg.get(a)!.base);
+  // 「其他年级」默认不上屏：cells 仍保留它，前端点「显示」时直接取
+  const rows = allRows.filter((row) => row !== '其他年级');
   const cols = BI_HEAT_COLS.filter((col) => [...agg.keys()].some((key) => key.endsWith('\u0000' + col)));
   const cells: BiHeatCell[] = [];
-  for (const row of rows) {
+  for (const row of allRows) {
     for (const col of cols) {
       const cell = agg.get(row + '\u0000' + col);
       const base = cell?.base ?? 0;
@@ -2764,7 +2792,7 @@ function biHeatMatrix(
       cells.push({ row, col, base, renewed, rate: base > 0 ? (renewed / base) * 100 : null });
     }
   }
-  const rowTotals: BiHeatRowTotal[] = rows.map((row) => {
+  const rowTotals: BiHeatRowTotal[] = allRows.map((row) => {
     const value = rowAgg.get(row)!;
     return {
       row,
@@ -2773,7 +2801,8 @@ function biHeatMatrix(
       rate: value.base > 0 ? (value.renewed / value.base) * 100 : null,
     };
   });
-  return { rows, cols, cells, rowTotals };
+  const folded = [...fold].sort((a, b) => gradeRank(a) - gradeRank(b));
+  return { rows, cols, cells, rowTotals, foldedRows: folded, foldedBase: rowAgg.get('其他年级')?.base ?? 0 };
 }
 
 /**

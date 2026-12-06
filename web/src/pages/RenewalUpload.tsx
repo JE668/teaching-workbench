@@ -42,7 +42,9 @@ function parseIssueDetails(value: unknown): ImportIssueDetails {
  * 续费统计表上传页。
  *
  * 只收一份 xlsx —— 用户在 Excel 里已经做好的汇总表（16 个 sheet）。
- * 上传后后端解析入库，看板页即可出图。一次上传 = 一个批次，可整批删除重传。
+ * 上传后后端解析入库，看板页即可出图。新上传的批次会覆盖上一批（看板只留最新一份）。
+ * 公式缓存缺失（Excel 保存时没写公式结果）是导出文件的常态，不属于需要用户处理的问题，
+ * 上传后的「待核对」只统计其余警告。
  */
 export default function RenewalUpload() {
   const toast = useToast();
@@ -55,6 +57,9 @@ export default function RenewalUpload() {
   const [deduplicated, setDeduplicated] = useState(false);
   const [reconciliation, setReconciliation] = useState<Reconciliation | null>(null);
   const [reconciliationError, setReconciliationError] = useState(false);
+  // 需要用户核对的条数（已排除公式缓存缺失）；null 表示还没数出来，回落到批次总数
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
+  const [ignoredFormulaCount, setIgnoredFormulaCount] = useState(0);
   const [importErrors, setImportErrors] = useState<ImportErrorDetails>({
     reportId: null,
     loading: false,
@@ -102,6 +107,8 @@ export default function RenewalUpload() {
     setDoneReport(null);
     setReconciliation(null);
     setReconciliationError(false);
+    setReviewCount(null);
+    setIgnoredFormulaCount(0);
     clearImportErrors();
   }, [toast, clearImportErrors]);
 
@@ -112,6 +119,8 @@ export default function RenewalUpload() {
       setDoneReport(null);
       setReconciliation(null);
       setReconciliationError(false);
+      setReviewCount(null);
+      setIgnoredFormulaCount(0);
       clearImportErrors();
     }
   }, [clearImportErrors]);
@@ -129,10 +138,21 @@ export default function RenewalUpload() {
       setReconciliation(null);
       setReconciliationError(false);
       clearImportErrors();
-      if (res.deduplicated) toast.info('这份文件已上传过，已定位到原批次');
-      else if (report.errorCount > 0 || report.status === 'committed_with_warnings') toast.info('批次已保存，请先核对导入警告');
-      else toast.success('上传并解析完成');
       setPicked(null);
+      // 公式缓存缺失是导出常态，不进「待核对」：先拉一次明细，只数其余警告
+      let issues: ImportErrorRow[] = [];
+      if (report.errorCount > 0) {
+        issues = await fetchImportIssues(report.reportId).catch(() => []);
+      }
+      const ignored = issues.filter(row => row.errorType === 'formula_cache_missing').length;
+      const meaningful = report.errorCount > 0 && issues.length > 0
+        ? issues.filter(row => row.errorType !== 'formula_cache_missing').length
+        : report.errorCount;
+      setIgnoredFormulaCount(ignored);
+      setReviewCount(meaningful);
+      if (res.deduplicated) toast.info('这份文件已上传过，已定位到原批次');
+      else if (meaningful > 0) toast.info('批次已保存，另有 ' + meaningful + ' 条非公式警告待核对');
+      else toast.success(ignored > 0 ? '上传完成（公式缓存缺失已忽略）' : '上传并解析完成');
       await Promise.all([loadReports(), loadReconciliation(report)]);
       if (report.errorCount > 0) await showErrors(report);
     } catch (err) {
@@ -189,6 +209,28 @@ export default function RenewalUpload() {
     }
   }
 
+  /** 拉解析问题明细（后端 /reports/:id/errors）；上传后的计数与导入问题中心共用 */
+  async function fetchImportIssues(reportId: number): Promise<ImportErrorRow[]> {
+    const res = await api.get('/renewal/reports/' + reportId + '/errors') as { errors: {
+      sheet_name?: string | null; row_number?: number | null; column_number?: number | null;
+      error_type?: string | null; severity?: 'error' | 'warning'; error_message: string;
+      sheetName?: string | null; rowNumber?: number | null; columnNumber?: number | null;
+      errorType?: string | null; errorMessage?: string;
+      field_name?: string | null; details_json?: string | null;
+      fieldName?: string | null; details?: ImportIssueDetails | string | null;
+    }[] };
+    return (res.errors || []).map((e) => ({
+      sheetName: e.sheetName ?? e.sheet_name ?? null,
+      rowNumber: e.rowNumber ?? e.row_number ?? null,
+      columnNumber: e.columnNumber ?? e.column_number ?? null,
+      errorType: e.errorType ?? e.error_type ?? null,
+      severity: e.severity === 'warning' ? 'warning' as const : 'error' as const,
+      errorMessage: e.errorMessage ?? e.error_message,
+      fieldName: e.fieldName ?? e.field_name ?? null,
+      details: parseIssueDetails(e.details ?? e.details_json),
+    }));
+  }
+
   /** 点批次行拉取解析错误明细（后端 /reports/:id/errors） */
   async function showErrors(report: ReportSummary | number) {
     const reportId = typeof report === 'number' ? report : report.reportId;
@@ -196,24 +238,7 @@ export default function RenewalUpload() {
     currentErrorReportIdRef.current = reportId;
     setImportErrors({ reportId, loading: true, rows: [], error: '' });
     try {
-      const res = await api.get('/renewal/reports/' + reportId + '/errors') as { errors: {
-        sheet_name?: string | null; row_number?: number | null; column_number?: number | null;
-        error_type?: string | null; severity?: 'error' | 'warning'; error_message: string;
-        sheetName?: string | null; rowNumber?: number | null; columnNumber?: number | null;
-        errorType?: string | null; errorMessage?: string;
-        field_name?: string | null; details_json?: string | null;
-        fieldName?: string | null; details?: ImportIssueDetails | string | null;
-      }[] };
-      const rows = (res.errors || []).map((e) => ({
-        sheetName: e.sheetName ?? e.sheet_name ?? null,
-        rowNumber: e.rowNumber ?? e.row_number ?? null,
-        columnNumber: e.columnNumber ?? e.column_number ?? null,
-        errorType: e.errorType ?? e.error_type ?? null,
-        severity: e.severity === 'warning' ? 'warning' as const : 'error' as const,
-        errorMessage: e.errorMessage ?? e.error_message,
-        fieldName: e.fieldName ?? e.field_name ?? null,
-        details: parseIssueDetails(e.details ?? e.details_json),
-      }));
+      const rows = await fetchImportIssues(reportId);
       if (requestId !== importErrorRequestRef.current || currentErrorReportIdRef.current !== reportId) return;
       setImportErrors({ reportId, loading: false, rows, error: '' });
     } catch (err) {
@@ -228,7 +253,8 @@ export default function RenewalUpload() {
   }
 
   const latest = reports[0];
-  const doneHasIssues = Boolean(doneReport && (doneReport.errorCount > 0 || doneReport.status === 'committed_with_warnings'));
+  const effectiveReviewCount = reviewCount ?? doneReport?.errorCount ?? 0;
+  const doneHasIssues = Boolean(doneReport && (effectiveReviewCount > 0 || doneReport.status === 'committed_with_warnings'));
 
   return (
     <div className="space-y-6">
@@ -292,7 +318,8 @@ export default function RenewalUpload() {
                 </div>
                 <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
                   {doneReport.centerName ? doneReport.centerName + ' · ' : ''}
-                  {doneReport.statMonth || '未识别月份'} · 解析行数 {doneReport.rowCount ?? '—'} · 待核对 {doneReport.errorCount} 条
+                  {doneReport.statMonth || '未识别月份'} · 解析行数 {doneReport.rowCount ?? '—'} · 待核对 {effectiveReviewCount} 条
+                  {ignoredFormulaCount > 0 && '（已忽略 ' + ignoredFormulaCount + ' 条公式缓存缺失）'}
                 </p>
                 <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" aria-label="上传对账摘要">
                   {([

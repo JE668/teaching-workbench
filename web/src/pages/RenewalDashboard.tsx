@@ -17,12 +17,9 @@ import BiBoard from '../components/renewal/bi/BiBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
-import RenewalComparison from '../components/renewal/RenewalComparison';
 import { useAutoRefresh } from '../hooks/useRefresh';
 import { ToastProvider, useToastManager } from '../components/Toast';
 import type { RefreshEvent } from '../hooks/useRefresh';
-import TrendChart from '../components/renewal/TrendChart';
-import MultiPeriodComparison from '../components/renewal/MultiPeriodComparison';
 import { downloadCsv } from '../lib/exportCsv';
 import type { ImportIssueGroup } from '../lib/renewalWarnings';
 import { cn } from '../lib/utils';
@@ -112,62 +109,6 @@ function SectionFailure({ label, message, onRetry }: { label: string; message: s
   );
 }
 
-/** 图表/对比表使用的快照结构（与后端 PeriodSnapshot 不同，需转换） */
-interface ComparisonSnapshot {
-  reportId: number;
-  statMonth: string;
-  centerName: string | null;
-  uploadedAt: string;
-  overview: {
-    baseCount: number | null;
-    prepaidCount: number | null;
-    renewedCount: number | null;
-    prepaidRate: number | null;
-    renewRate: number | null;
-    incentiveGap: number | null;
-  };
-  teacherCount: number;
-}
-
-interface ServerPeriodSnapshot {
-  reportId: number;
-  statMonth: string | null;
-  centerName: string | null;
-  uploadedAt: string;
-  totalStudents: number;
-  prepaidCount: number;
-  renewedCount: number;
-  prepaidRate: number;
-  renewedRate: number;
-  teacherCount?: number;
-  incentiveGap?: number | null;
-}
-
-/**
- * 后端 { periods, trends } → 图表要的 { snapshots }。
- * 这里曾把整个 comparison 直接塞进 state，组件读 snapshots 得到 undefined，
- * 点「多期趋势」整页白屏（snapshots is not iterable）。
- */
-function toSnapshots(raw: unknown): ComparisonSnapshot[] {
-  const periods = (raw as { periods?: ServerPeriodSnapshot[] } | undefined)?.periods;
-  if (!Array.isArray(periods)) return [];
-  return periods.map(period => ({
-    reportId: period.reportId,
-    statMonth: period.statMonth ?? '未标月份',
-    centerName: period.centerName,
-    uploadedAt: period.uploadedAt,
-    overview: {
-      baseCount: period.totalStudents,
-      prepaidCount: period.prepaidCount,
-      renewedCount: period.renewedCount,
-      prepaidRate: period.prepaidRate,
-      renewRate: period.renewedRate,
-      incentiveGap: period.incentiveGap ?? null,
-    },
-    teacherCount: period.teacherCount ?? 0,
-  }));
-}
-
 export default function RenewalDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchParamsRef = useRef(searchParams);
@@ -181,7 +122,6 @@ export default function RenewalDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   const [view, setView] = useState<View>('funnel');
   const [tab, setTab] = useState('stage');
-  const [showComparison, setShowComparison] = useState(false);
   const [dismissedWarning, setDismissedWarning] = useState(false);
 
   const [teacherRows, setTeacherRows] = useState<TeacherStatRow[]>([]);
@@ -202,9 +142,6 @@ export default function RenewalDashboard() {
   const [planOverview, setPlanOverview] = useState<PlanVsActualOverview | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
-  // Phase 2: 多期对比数据
-  const [comparisonData, setComparisonData] = useState<{ snapshots: ComparisonSnapshot[] } | null>(null);
-  const [showTrendChart, setShowTrendChart] = useState(false);
 
   // Real-time refresh integration
   const toast = useToastManager();
@@ -401,20 +338,6 @@ export default function RenewalDashboard() {
     await Promise.all(sections.map(section => loadSection(section, id, currentTab)));
   }, [loadSection]);
 
-  // 后端 PeriodSnapshot 与图表用的快照结构不同，必须在这里转换。
-  // 之前直接把 { periods, trends } 塞进 state，组件读 snapshots 得到 undefined，
-  // 一点「多期趋势」就整页白屏（snapshots is not iterable）。
-  // Phase 2: 加载多期对比数据
-  // userId 由服务端从令牌解析，前端不再自己拼（曾依赖登录态上下文，缺上下文时趋势图永远不加载）
-  const loadComparisonData = useCallback(async (centerName: string | undefined, currentTab: string) => {
-    try {
-      const response = await api.get(`/renewal/analytics/multi-period?${centerName ? 'centerName=' + encodeURIComponent(centerName) + '&' : ''}limit=12&tab=${currentTab}`);
-      setComparisonData({ snapshots: toSnapshots(response.comparison) });
-    } catch (e) {
-      console.warn('加载多期对比失败:', e);
-    }
-  }, []);
-
   useEffect(() => {
     void loadReports();
     return () => { reportsRequestRef.current += 1; };
@@ -437,13 +360,6 @@ export default function RenewalDashboard() {
     if (loadedSections.has(lazy) || pendingSections.has(lazy) || errors[lazy]) return;
     void loadSection(lazy, reportId, tabRef.current);
   }, [errors, loadSection, loadedSections, pendingSections, reportId, view]);
-
-  // Phase 2: 多期对比/趋势图数据 —— 登录后按当前报表的学习中心取近 12 期
-  useEffect(() => {
-    if (reportId === null) return;
-    const centerName = reports.find(r => r.reportId === reportId)?.centerName ?? undefined;
-    void loadComparisonData(centerName, tab);
-  }, [loadComparisonData, reportId, reports, tab]);
 
   const selectReport = (id: number) => {
     resetReportData();
@@ -506,7 +422,10 @@ export default function RenewalDashboard() {
     api.request<{ summary: { groups: ImportIssueGroup[] } }>(`/renewal/reports/${reportId}/errors`)
       .then(data => {
         if (!alive) return;
-        const groups = Array.isArray(data?.summary?.groups) ? data.summary.groups : [];
+        // 公式缓存缺失是 Excel 导出常态（保存时未写公式结果），不当作需要用户处理的问题：
+        // 158 条这种噪声会把「整表跳过」这类真问题埋掉，所以进页头之前就滤掉。
+        const groups = (Array.isArray(data?.summary?.groups) ? data.summary.groups : [])
+          .filter(group => group.errorType !== 'formula_cache_missing');
         setIssueGroups({
           warnings: groups.filter(group => group.severity === 'warning'),
           errors: groups.filter(group => group.severity === 'error'),
@@ -520,6 +439,11 @@ export default function RenewalDashboard() {
       alive = false;
     };
   }, [reportId]);
+  // 页头警告数按过滤后的分组求和：批次总数里含公式缓存缺失，直接显示会虚高一个量级
+  const reviewWarningCount = useMemo(
+    () => issueGroups.warnings.reduce((sum, group) => sum + group.count, 0),
+    [issueGroups.warnings],
+  );
   // 数据新鲜度：按当前批次的 uploadedAt 计算（1 小时内 live / 1 天内 recent / 更旧 stale）。
   // 服务端返回 'YYYY-MM-DD HH:MM:SS'（UTC+8，无 T），补上时区标记后解析。
   const dataFreshness = useMemo<KpiFreshness>(() => {
@@ -747,8 +671,6 @@ export default function RenewalDashboard() {
         ))}
       </select>
       {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
-      {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
-      {(view === 'funnel' || view === 'manager') && <Button variant={showTrendChart ? 'secondary' : 'outline'} size="md" icon={<TrendingUp className="h-4 w-4" />} onClick={() => setShowTrendChart(value => !value)}>多期趋势</Button>}
       <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
     </div>
@@ -776,7 +698,7 @@ export default function RenewalDashboard() {
             labelOf={viewLabel}
             legend={gridLegend()}
             uploadedAt={currentReport?.uploadedAt}
-            warningCount={currentReport?.status === 'committed_with_warnings' ? (currentReport.errorCount || 1) : 0}
+            warningCount={reviewWarningCount}
             errorCount={issueGroups.errors.reduce((sum, group) => sum + group.count, 0)}
             warningGroups={issueGroups.warnings}
             errorGroups={issueGroups.errors}
@@ -788,9 +710,6 @@ export default function RenewalDashboard() {
           {/* 总览 KPI 紧贴页头：先看「谁在看」，再看「在看什么数字」 */}
           {(view === 'teacher' || view === 'group') && loadedSections.has('teacher') && (
             <RenewalOverviewKpis tab={tab} overview={overview} freshness={dataFreshness} />
-          )}
-          {showComparison && (view === 'teacher' || view === 'group') && (
-            <RenewalComparison reports={reports} currentReportId={reportId} tab={tab} />
           )}
 
           {/* 批次警告已收进 DashboardHeader 的琥珀气泡，不再占一整行 */}
@@ -811,31 +730,6 @@ export default function RenewalDashboard() {
           {currentLoaded && currentPending && <p className="text-xs text-slate-400 dark:text-slate-500" role="status">正在刷新，当前显示上次成功数据…</p>}
           {renderCurrentView()}
 
-          {/* Phase 2: 多期趋势图 */}
-          {showTrendChart && comparisonData && (comparisonData.snapshots.length < 2 ? (
-            <Card className="mt-6 p-6 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
-              {comparisonData.snapshots.length === 0
-                ? '还没有可对比的统计月份。导入上个月的统计表后，这里会出现趋势线。'
-                : '目前只有这一批数据，单个点画不出趋势。导入上个月的统计表后再看环比。'}
-            </Card>
-          ) : (
-            <div className="mt-6" role="region" aria-label="多期趋势对比">
-              <TrendChart
-                snapshots={comparisonData.snapshots}
-                currentReportId={reportId ?? undefined}
-              />
-            </div>
-          ))}
-
-          {/* Phase 2: 多期对比表格 */}
-          {showComparison && comparisonData && (
-            <div className="mt-6" role="region" aria-label="多期数据对比">
-              <MultiPeriodComparison
-                snapshots={comparisonData.snapshots}
-                currentReportId={reportId}
-              />
-            </div>
-          )}
         </>
       )}
     </div>

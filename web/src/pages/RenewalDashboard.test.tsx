@@ -221,8 +221,8 @@ describe('续费看板 · BI 大板骨架', () => {
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
     expect(tabs).toEqual(['续生率', '续科率', '现金流']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
-    expect(screen.getByText('01')).toBeInTheDocument();
-    expect(screen.getByText('预存')).toBeInTheDocument();
+    expect(screen.getAllByText('01').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('预存').length).toBeGreaterThan(0);
   });
 
   it('显示报表选择器（已提交批次出现在下拉里）', async () => {
@@ -251,8 +251,8 @@ describe('续费看板 · 续生率', () => {
     expect(screen.getByText('预存 × 续生')).toBeInTheDocument();
     expect(screen.getByText('已预存学生')).toBeInTheDocument();
     expect(screen.getByText('未预存学生')).toBeInTheDocument();
-    expect(screen.getByText('77.8%')).toBeInTheDocument();
-    expect(screen.getByText('48.4%')).toBeInTheDocument();
+    expect(screen.getAllByText('77.8%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('48.4%').length).toBeGreaterThan(0);
   });
 
   it('名单筛选「未续」后只剩未续费学生', async () => {
@@ -302,20 +302,13 @@ describe('续费看板 · 多期对比', () => {
     expect(screen.queryAllByRole('button', { name: /多期对比/ })).toHaveLength(0);
   });
 
-  it('多期趋势把后端 periods 转成快照渲染，并按当前 tab 请求', async () => {
-    const user = userEvent.setup();
+  it('多期趋势整块下线，不再请求 multi-period', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /多期趋势/ }).length).toBeGreaterThan(0));
-    await user.click(screen.getAllByRole('button', { name: /多期趋势/ })[0]);
-
-    const region = await screen.findByRole('region', { name: '多期趋势对比' });
-    expect(within(region).getAllByText(/2026-11/).length).toBeGreaterThan(0);
-    expect(within(region).getAllByText(/2026-12/).length).toBeGreaterThan(0);
-
+    expect(screen.queryAllByRole('button', { name: /多期趋势/ })).toHaveLength(0);
+    expect(screen.queryByRole('region', { name: '多期趋势对比' })).toBeNull();
     const call = get.mock.calls.map(entry => String(entry[0])).find(path => path.includes('multi-period'));
-    expect(call).toBeDefined();
-    expect(call).toContain('tab=');
+    expect(call).toBeUndefined();
   });
 });
 

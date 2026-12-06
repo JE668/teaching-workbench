@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { X } from 'lucide-react';
+import { cn } from '../../../lib/utils';
+import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+
+/** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
+export interface ManagerDrillRow {
+  manager: string;
+  cashflow: number;
+  task: number;
+  completion: number | null;
+  contracts: number;
+  renewed: number;
+  tutored?: number;
+  rate?: number | null;
+  perStudent?: number | null;
+  productCashflow?: { one2one: number; one2many: number; small: number; other: number };
+}
+
+export interface ProductDrillRow { manager: string; amount: number; total: number }
+
+export type DrillPayload =
+  | { kind: 'students'; title: string; subtitle?: string; rows: RateStudentRow[] }
+  | { kind: 'subjects'; title: string; subtitle?: string; rows: SubjectRenewalRow[] }
+  | { kind: 'managers'; title: string; subtitle?: string; rows: ManagerDrillRow[] }
+  | { kind: 'product'; title: string; subtitle?: string; product: string; rows: ProductDrillRow[] };
+
+const PAGE = 100;
+
+function pct(value: number | null | undefined) {
+  return value === null || value === undefined ? '—' : value.toFixed(1) + '%';
+}
+
+const HEAD = 'sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-400 dark:bg-slate-900 dark:text-slate-500';
+
+/**
+ * 下钻抽屉：图表只负责指出异常，点进来这里才知道是谁。
+ * 右侧滑出、Esc 关闭、带关键字过滤；超过 100 行只渲染前 100 行并提示总数。
+ */
+export default function DrillDrawer({ payload, onClose }: { payload: DrillPayload | null; onClose: () => void }) {
+  const [keyword, setKeyword] = useState('');
+
+  useEffect(() => {
+    setKeyword('');
+  }, [payload]);
+
+  useEffect(() => {
+    if (!payload) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [payload, onClose]);
+
+  const kw = keyword.trim();
+  const kind = payload?.kind;
+
+  const studentRows = useMemo(() => {
+    if (!payload || payload.kind !== 'students') return [] as RateStudentRow[];
+    if (!kw) return payload.rows;
+    return payload.rows.filter((row) => row.studentName.includes(kw) || (row.studentId ?? '').includes(kw));
+  }, [payload, kw]);
+
+  const subjectRows = useMemo(() => {
+    if (!payload || payload.kind !== 'subjects') return [] as SubjectRenewalRow[];
+    if (!kw) return payload.rows;
+    return payload.rows.filter((row) => row.studentName.includes(kw) || (row.studentId ?? '').includes(kw)
+      || (row.subject ?? '').includes(kw) || row.teacher.includes(kw) || (row.subjectGroup ?? '').includes(kw));
+  }, [payload, kw]);
+
+  const managerRows = useMemo(() => {
+    if (!payload || payload.kind !== 'managers') return [] as ManagerDrillRow[];
+    if (!kw) return payload.rows;
+    return payload.rows.filter((row) => row.manager.includes(kw));
+  }, [payload, kw]);
+
+  const productRows = useMemo(() => {
+    if (!payload || payload.kind !== 'product') return [] as ProductDrillRow[];
+    const rows = kw ? payload.rows.filter((row) => row.manager.includes(kw)) : payload.rows;
+    return [...rows].sort((a, b) => b.amount - a.amount);
+  }, [payload, kw]);
+
+  if (!payload) return null;
+
+  const total = kind === 'students' ? studentRows.length
+    : kind === 'subjects' ? subjectRows.length
+      : kind === 'managers' ? managerRows.length
+        : productRows.length;
+
+  const placeholder = kind === 'students' ? '搜学生 / 学生ID'
+    : kind === 'subjects' ? '搜学生 / 科目 / 老师 / 科组'
+      : '搜学管';
+
+  const visibleStudents = studentRows.slice(0, PAGE);
+  const visibleSubjects = subjectRows.slice(0, PAGE);
+  const visibleManagers = managerRows.slice(0, PAGE);
+  const visibleProducts = productRows.slice(0, PAGE);
+
+  // 抽屉挂到 body：看板外层有 transform / overflow，固定在内部会被页头压住。
+  return createPortal(
+    <div className="fixed inset-0 z-[1000] flex justify-end">
+      <button type="button" aria-label="关闭明细" onClick={onClose}
+        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" />
+      <aside
+        role="dialog"
+        aria-label={payload.title}
+        className="relative flex h-full w-full max-w-3xl flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+      >
+        <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">明细下钻</p>
+            <h2 className="mt-1 truncate text-lg font-semibold text-slate-800 dark:text-slate-100">{payload.title}</h2>
+            <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+              {payload.subtitle ? payload.subtitle + ' · ' : ''}共 {count(total)} 条
+            </p>
+          </div>
+          <button type="button" onClick={onClose}
+            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+
+        <div className="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+          <input value={keyword} onChange={(event) => setKeyword(event.target.value)}
+            placeholder={placeholder}
+            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+        </div>
+
+        <div className="flex-1 overflow-auto px-5 py-3">
+          {kind === 'students' && (
+            <table className="w-full text-left text-xs">
+              <thead className={HEAD}>
+                <tr className="border-b border-slate-100 dark:border-slate-800">
+                  <th className="py-2 pr-3 font-medium">学生</th>
+                  <th className="py-2 pr-3 font-medium">学管</th>
+                  <th className="py-2 pr-3 font-medium">年级</th>
+                  <th className="py-2 pr-3 font-medium">上 1 月课消</th>
+                  <th className="py-2 pr-3 font-medium">在读天数</th>
+                  <th className="py-2 font-medium">状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleStudents.length === 0 && (
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">这一格没有数据</td></tr>
+                )}
+                {visibleStudents.map((row) => (
+                  <tr key={(row.studentId ?? '') + row.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                    <td className="py-2 pr-3">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
+                      <span className="ml-1.5 text-[10px] text-slate-400">{row.studentId}</span>
+                    </td>
+                    <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.managerName}</td>
+                    <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.classLast1)}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.enrollDays)}</td>
+                    <td className="py-2">
+                      <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]',
+                        row.renewed ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
+                          : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400')}>
+                        {row.renewed ? '已续费' : '未续费'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {kind === 'subjects' && (
+            <table className="w-full text-left text-xs">
+              <thead className={HEAD}>
+                <tr className="border-b border-slate-100 dark:border-slate-800">
+                  <th className="py-2 pr-3 font-medium">学生</th>
+                  <th className="py-2 pr-3 font-medium">科目</th>
+                  <th className="py-2 pr-3 font-medium">老师</th>
+                  <th className="py-2 pr-3 font-medium">年级</th>
+                  <th className="py-2 pr-3 font-medium">剩余小时</th>
+                  <th className="py-2 font-medium">续科</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleSubjects.length === 0 && (
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">这一格没有数据</td></tr>
+                )}
+                {visibleSubjects.map((row) => (
+                  <tr key={(row.studentId ?? '') + row.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                    <td className="py-2 pr-3">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
+                      <span className="ml-1.5 text-[10px] text-slate-400">{row.studentId}</span>
+                    </td>
+                    <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
+                      {row.subject ?? '—'}
+                      <span className="ml-1 text-[10px] text-slate-400">{row.subjectGroup}</span>
+                    </td>
+                    <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
+                    <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.remainingHours)}</td>
+                    <td className="py-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.color].hex }} />
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{SUBJECT_COLOR_META[row.color].label}</span>
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {kind === 'managers' && (
+            <table className="w-full text-left text-xs">
+              <thead className={HEAD}>
+                <tr className="border-b border-slate-100 dark:border-slate-800">
+                  <th className="py-2 pr-3 font-medium">学管</th>
+                  <th className="py-2 pr-3 font-medium">现金流</th>
+                  <th className="py-2 pr-3 font-medium">合同</th>
+                  <th className="py-2 pr-3 font-medium">续费 / 带生</th>
+                  <th className="py-2 pr-3 font-medium">续生率</th>
+                  <th className="py-2 font-medium">带生单产</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleManagers.length === 0 && (
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">没有匹配的学管</td></tr>
+                )}
+                {visibleManagers.map((row) => (
+                  <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                    <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.manager}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pct(row.rate)}</td>
+                    <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money(row.perStudent)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {kind === 'product' && payload.kind === 'product' && (
+            <table className="w-full text-left text-xs">
+              <thead className={HEAD}>
+                <tr className="border-b border-slate-100 dark:border-slate-800">
+                  <th className="py-2 pr-3 font-medium">学管</th>
+                  <th className="py-2 pr-3 font-medium">{payload.product} 现金流</th>
+                  <th className="py-2 pr-3 font-medium">占其总量</th>
+                  <th className="py-2 font-medium">个人总现金流</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleProducts.length === 0 && (
+                  <tr><td colSpan={4} className="py-10 text-center text-slate-400">该产品本月没有现金流</td></tr>
+                )}
+                {visibleProducts.map((row) => (
+                  <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                    <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.manager}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.amount)}</td>
+                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">
+                      {row.total > 0 ? ((row.amount / row.total) * 100).toFixed(1) + '%' : '—'}
+                    </td>
+                    <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{money(row.total)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+
+          {total > PAGE && (
+            <p className="py-3 text-center text-[11px] text-slate-400 dark:text-slate-500">
+              只显示前 {PAGE} 条，共 {count(total)} 条，用搜索缩小范围。
+            </p>
+          )}
+        </div>
+      </aside>
+    </div>,
+    document.body,
+  );
+}

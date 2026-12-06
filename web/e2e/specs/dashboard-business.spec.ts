@@ -83,6 +83,7 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     deposit: {
       coupons: 22, amount: 110000, paidCount: 15, paidAmount: 75000, usedCount: 3, usedAmount: 15000,
       linkedStudents: 20, matchedStudents: 12, matchedRenewed: 9, matchedRate: 75,
+      matchedIds: ['S001', 'S003'],
       nonDepositBase: 28, nonDepositRenewed: 13, nonDepositRate: 46.4,
       byEmployee: [{ employee: '郑淼林', coupons: 22, amount: 110000, paid: 15, used: 3 }],
       byIntendedGrade: [{ grade: '六年级', coupons: 12, amount: 60000 }],
@@ -102,7 +103,11 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       total: 300000, task: 400000, completion: 75, contracts: 18, renewedStudents: 22,
       tutored: 40, perStudent: 7500, avgOrder: 16666.7,
       byProduct: [{ product: '一对一', amount: 240000 }, { product: '一对多', amount: 60000 }],
-      byManager: [{ manager: '郑淼林', cashflow: 300000, task: 400000, completion: 75, contracts: 18, renewed: 22, perStudent: 13636.4 }],
+      byManager: [{
+        manager: '郑淼林', cashflow: 300000, task: 400000, completion: 75, contracts: 18, renewed: 22,
+        tutored: 40, rate: 55, perStudent: 7500,
+        productCashflow: { one2one: 240000, one2many: 60000, small: 0, other: 0 },
+      }],
     },
     heatmap: {
       subject: {
@@ -135,7 +140,10 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
         rowTotals: [
           { row: '六年级', base: 20, renewed: 12, rate: 60 },
           { row: '初三', base: 20, renewed: 10, rate: 50 },
+          { row: '初一', base: 2, renewed: 0, rate: 0 },
         ],
+        foldedRows: ['初一'],
+        foldedBase: 2,
       },
       note: '续科侧按单科剩余小时分档，续生侧按该生全部科次剩余小时合计分档；虚线格样本 < 5，仅供参考。',
     },
@@ -342,7 +350,8 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('达成 75.0%', { exact: true })).toBeVisible();
     await expect(page.getByText('目标 40.0 万 · 18 份合同', { exact: true })).toBeVisible();
-    await expect(page.getByText(/已支付券覆盖的 12 名学生里 9 人本月续费（75\.0%）/)).toBeVisible();
+    await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
+    await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '预存 × 续生', exact: true })).toBeVisible();
     await expect(page.getByText('9 / 12 人本月续费', { exact: true })).toBeVisible();
@@ -389,7 +398,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByTitle('初三 · 0-24 小时：30 科次，命中 18 科次')).toBeVisible();
     await expect(page.getByText(/课时囤得越多越难续/)).toBeVisible();
     await expect(page.getByRole('heading', { name: '科次明细', exact: true })).toBeVisible();
-    await expect(page.getByText('共 3 行 · 学生 × 科目粒度', { exact: true })).toBeVisible();
+    await expect(page.getByText(/共 3 行 · 学生 × 科目粒度/)).toBeVisible();
 
     await expect(page.getByRole('row', { name: /孙小科/ })).toContainText('该科已续');
     await expect(page.getByRole('row', { name: /周小英/ })).toContainText('本科未续·整生已续');
@@ -407,8 +416,8 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
     await page.getByRole('tab', { name: '现金流', exact: true }).click();
 
-    await expect(page.getByText('现金流合计', { exact: true })).toBeVisible();
-    await expect(page.getByText('目标达成率', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标缺口', { exact: true })).toBeVisible();
+    await expect(page.getByText('单均合同', { exact: true })).toBeVisible();
     await expect(page.getByText('续费合同', { exact: true })).toBeVisible();
     await expect(page.getByText('人均单产', { exact: true })).toBeVisible();
     await expect(page.getByText('分母 = 带生 40 人', { exact: true })).toBeVisible();
@@ -433,7 +442,7 @@ test.describe('看板业务表达浏览器验收', () => {
     expect(errors).toEqual([]);
   });
 
-  test('续费看板支持多期对比与当前视图导出', async ({ page }, testInfo) => {
+  test('续费看板只保留三块 BI 视图并支持当前视图导出', async ({ page }, testInfo) => {
     await loginAsNewUser(page, username('renewaction'));
     await mockRenewal(page);
     const errors: string[] = [];
@@ -441,11 +450,10 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
     await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
 
-    // 教师统计表已不在 BI 大板里，多期对比按钮随之撤出；多期趋势只依赖批次快照，仍然可用
+    // 教师统计表已不在 BI 大板里；多期趋势整块下线（上传改为覆盖式，历史批次不再保留）
     await expect(page.getByRole('button', { name: '多期对比', exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '多期趋势', exact: true }).click();
-    await expect(page.getByRole('region', { name: '多期趋势对比' })).toBeVisible();
-    await expect(page.getByRole('region', { name: '多期趋势对比' })).toContainText('共 2 期数据');
+    await expect(page.getByRole('button', { name: '多期趋势', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('region', { name: '多期趋势对比' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('renewal-trend.png'), fullPage: true, animations: 'disabled' });
 
     const downloadPromise = page.waitForEvent('download');

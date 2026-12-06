@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cn } from '../../../lib/utils';
 
 /** 图表基元：全部用 CSS / SVG 自建，项目没有图表库，避免为几块图引进依赖。 */
@@ -15,12 +16,15 @@ export function Donut({
   centerLabel,
   size = 168,
   thickness = 18,
+  onPick,
 }: {
   data: DonutDatum[];
   centerValue: string;
   centerLabel: string;
   size?: number;
   thickness?: number;
+  /** 点图例里的某一段，带着这一段的名字回调，用来弹明细 */
+  onPick?: (label: string) => void;
 }) {
   const total = data.reduce((sum, item) => sum + Math.max(item.value, 0), 0);
   const radius = (size - thickness) / 2;
@@ -63,7 +67,10 @@ export function Donut({
       </div>
       <ul className="w-full space-y-2">
         {data.map((item) => (
-          <li key={item.label} className="flex items-center gap-2 text-xs">
+          <li key={item.label}
+            onClick={onPick ? () => onPick(item.label) : undefined}
+            className={cn('flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs',
+              onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60')}>
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
             <span className="flex-1 truncate text-slate-600 dark:text-slate-300">{item.label}</span>
             <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{item.value.toLocaleString('zh-CN')}</span>
@@ -83,11 +90,13 @@ export function Gauge({
   label,
   caption,
   size = 220,
+  onPick,
 }: {
   value: number | null;
   label: string;
   caption?: string;
   size?: number;
+  onPick?: () => void;
 }) {
   const ratio = value === null ? 0 : Math.max(0, Math.min(value, 120)) / 120;
   const radius = size / 2 - 16;
@@ -97,7 +106,11 @@ export function Gauge({
   const color = value === null ? '#94a3b8' : value >= 100 ? '#16a34a' : value >= 80 ? '#f59e0b' : '#ef4444';
 
   return (
-    <div className="flex flex-col items-center">
+    <div
+      className={cn('flex flex-col items-center', onPick && 'cursor-pointer')}
+      onClick={onPick}
+      title={onPick ? '点击查看明细' : undefined}
+    >
       <svg width={size} height={size / 2 + 18} viewBox={`0 0 ${size} ${size / 2 + 18}`} role="img" aria-label={label}>
         <path
           d={`M ${cx - radius} ${cy} A ${radius} ${radius} 0 0 1 ${cx + radius} ${cy}`}
@@ -132,12 +145,15 @@ export function StackedColumns({
   height = 170,
   maxTicks = 3,
   topLabels,
+  onPick,
 }: {
   items: StackItem[];
   height?: number;
   maxTicks?: number;
   /** 柱顶一行小字，用来补柱高表达不了的比率（例如每科续科率）。 */
   topLabels?: (string | null)[];
+  /** 点某根柱，带着该柱的名字回调（年级 / 科目名），用来弹明细 */
+  onPick?: (label: string) => void;
 }) {
   const totals = items.map(item => item.segments.reduce((sum, seg) => sum + seg.value, 0));
   const max = Math.max(1, ...totals);
@@ -156,7 +172,13 @@ export function StackedColumns({
           const total = item.segments.reduce((sum, seg) => sum + seg.value, 0);
           const topLabel = topLabels?.[index] ?? null;
           return (
-            <div key={item.label} className="group flex h-full flex-1 flex-col justify-end" title={item.label + ' · ' + total + ' 人次'}>
+            <div
+              key={item.label}
+              onClick={onPick ? () => onPick(item.label) : undefined}
+              className={cn('group flex h-full flex-1 flex-col justify-end rounded-md',
+                onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50')}
+              title={item.label + ' · ' + total + ' 人次' + (onPick ? ' · 点击看明细' : '')}
+            >
               {topLabel && (
                 <span className="mb-1 text-center text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{topLabel}</span>
               )}
@@ -188,14 +210,18 @@ export function ColumnAxis({ labels }: { labels: string[] }) {
 /** 双组对比条：同一指标在两个人群上的横向对比（预存 / 未预存）。 */
 export function CompareBars({
   rows,
+  onPick,
 }: {
   rows: { label: string; value: number | null; base: number; color: string; hint?: string }[];
+  onPick?: (label: string) => void;
 }) {
   const max = Math.max(1, ...rows.map(row => row.value ?? 0));
   return (
     <ul className="space-y-4">
       {rows.map((row) => (
-        <li key={row.label}>
+        <li key={row.label}
+          onClick={onPick ? () => onPick(row.label) : undefined}
+          className={cn(onPick && 'cursor-pointer rounded-lg transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40')}>
           <div className="mb-1.5 flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{row.label}</span>
             <span className="text-sm tabular-nums font-semibold" style={{ color: row.color }}>
@@ -273,6 +299,10 @@ export function Heatmap({
   minBase = 5,
   unit = '',
   caption,
+  foldedRows,
+  foldedBase,
+  foldedLabel = '其他年级',
+  onPick,
 }: {
   rows: string[];
   cols: string[];
@@ -281,9 +311,18 @@ export function Heatmap({
   minBase?: number;
   unit?: string;
   caption?: string;
+  /** 被折起来的小样本行（后端并进「其他年级」的那批），默认不展示 */
+  foldedRows?: string[];
+  foldedBase?: number;
+  foldedLabel?: string;
+  /** 点某一格，带 row / col 回调，用来弹该格的明细 */
+  onPick?: (row: string, col: string) => void;
 }) {
+  const [showFolded, setShowFolded] = useState(false);
   const lookup = new Map(cells.map((cell) => [cell.row + '|' + cell.col, cell]));
   const gridTemplateColumns = '64px repeat(' + cols.length + ', minmax(0, 1fr))' + (rowTotals ? ' 76px' : '');
+  const folded = foldedRows ?? [];
+  const visibleRows = showFolded ? [...rows, ...folded] : rows;
 
   return (
     <div>
@@ -298,11 +337,13 @@ export function Heatmap({
               <span className="text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">合计</span>
             )}
           </div>
-          {rows.map((row) => {
+          {visibleRows.map((row) => {
             const total = rowTotals?.find((item) => item.row === row);
+            const isFolded = folded.includes(row);
             return (
               <div key={row} className="mt-1.5 grid items-center gap-1.5" style={{ gridTemplateColumns }}>
-                <span className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">{row}</span>
+                <span className={cn('truncate text-xs font-medium',
+                  isFolded ? 'text-slate-400 dark:text-slate-500' : 'text-slate-600 dark:text-slate-300')}>{row}</span>
                 {cols.map((col) => {
                   const cell = lookup.get(row + '|' + col);
                   const rate = cell?.rate ?? null;
@@ -313,6 +354,8 @@ export function Heatmap({
                   return (
                     <div
                       key={col}
+                      role={onPick ? 'button' : undefined}
+                      onClick={onPick ? () => onPick(row, col) : undefined}
                       title={base > 0
                         ? row + ' · ' + col + '：' + base + ' ' + unit + '，命中 ' + (cell?.renewed ?? 0) + ' ' + unit
                         : row + ' · ' + col + '：无样本'}
@@ -322,6 +365,7 @@ export function Heatmap({
                         !tint && (base === 0
                           ? 'text-slate-300 dark:text-slate-600'
                           : 'text-slate-400 dark:text-slate-500'),
+                        onPick && 'cursor-pointer hover:ring-2 hover:ring-brand-300/60',
                       )}
                       style={tint ?? undefined}
                     >
@@ -349,8 +393,15 @@ export function Heatmap({
         <div className="h-1.5 w-24 rounded-full"
           style={{ background: 'linear-gradient(90deg, rgb(238, 242, 255), rgb(67, 56, 202))' }} />
         <span className="text-[10px] text-slate-400 dark:text-slate-500">低 → 高</span>
-        <span className="text-[10px] text-slate-400 dark:text-slate-500">虚线格为样本 &lt; {minBase}{unit}，仅供参考</span>
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">虚线格为样本 &lt; {minBase} {unit}，仅供参考</span>
         {caption && <span className="text-[10px] text-slate-400 dark:text-slate-500">{caption}</span>}
+        {folded.length > 0 && (
+          <button type="button" onClick={() => setShowFolded((prev) => !prev)}
+            className="ml-auto rounded-full border border-slate-200 px-2.5 py-0.5 text-[10px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400">
+            {showFolded ? '收起' : '显示'}{foldedLabel}（{folded.length} 个年级
+            {foldedBase ? ' · ' + foldedBase + ' ' + unit : ''}）
+          </button>
+        )}
       </div>
     </div>
   );
