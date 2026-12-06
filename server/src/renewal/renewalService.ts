@@ -41,6 +41,12 @@ export interface ReportSummary {
   errorCount: number;
   status: string;
   uploadedAt: string;
+  /**
+   * 该批次最近一次成功的 BI 实时同步时刻（UTC+8）。
+   * 有它就意味着「续科率 / 续生率明细」不是 Excel 那一刻的快照，而是更近的实时值；
+   * 页头据此把数据时刻展示成真实的新鲜度，而不是骗人地显示上传时间。
+   */
+  biSyncedAt?: string | null;
   /** 同内容重复上传时为 true；新增字段不影响旧调用方。 */
   deduplicated?: boolean;
 }
@@ -512,9 +518,11 @@ export function latestReportId(userId: number): number | null {
 /** 列出当前用户的报表批次（最新在前） */
 export function listReports(userId: number): ReportSummary[] {
   const rows = renewalDb.prepare(`
-    SELECT id, file_name, file_size, stat_month, center_name, row_count,
-           error_count, status, uploaded_at
-    FROM renewal_report WHERE uploaded_by = ? ORDER BY uploaded_at DESC, id DESC
+    SELECT r.id, r.file_name, r.file_size, r.stat_month, r.center_name, r.row_count,
+           r.error_count, r.status, r.uploaded_at,
+           (SELECT MAX(s.fetched_at) FROM renewal_bi_sync s
+             WHERE s.report_id = r.id AND s.status = 'succeeded') AS bi_synced_at
+    FROM renewal_report r WHERE r.uploaded_by = ? ORDER BY r.uploaded_at DESC, r.id DESC
   `).all(userId) as any[];
   return rows.map(r => ({
     reportId: r.id,
@@ -526,6 +534,7 @@ export function listReports(userId: number): ReportSummary[] {
     errorCount: r.error_count,
     status: r.status,
     uploadedAt: r.uploaded_at,
+    biSyncedAt: r.bi_synced_at ?? null,
   }));
 }
 

@@ -14,6 +14,7 @@ import WindowView from '../components/renewal/WindowView';
 import ReconciliationView from '../components/renewal/ReconciliationView';
 import PlanVsActualView from '../components/renewal/PlanVsActualView';
 import BiBoard from '../components/renewal/bi/BiBoard';
+import BiSyncButton from '../components/renewal/BiSyncButton';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
@@ -670,6 +671,8 @@ export default function RenewalDashboard() {
           </option>
         ))}
       </select>
+      {/* BI 同步放在最左：它决定下面所有数字是哪一刻的，比导出更靠前 */}
+      <BiSyncButton onSynced={() => void refresh()} />
       {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
       <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
@@ -698,6 +701,7 @@ export default function RenewalDashboard() {
             labelOf={viewLabel}
             legend={gridLegend()}
             uploadedAt={currentReport?.uploadedAt}
+            biSyncedAt={currentReport?.biSyncedAt ?? null}
             warningCount={reviewWarningCount}
             errorCount={issueGroups.errors.reduce((sum, group) => sum + group.count, 0)}
             warningGroups={issueGroups.warnings}

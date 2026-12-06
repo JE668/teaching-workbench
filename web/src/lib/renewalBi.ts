@@ -1,0 +1,90 @@
+/**
+ * BI 同步的前端契约。
+ *
+ * 这里的每条规则都来自一个具体的失误场景：
+ * - 只显示「已同步」不显示「多久以前」→ 人会把昨天的豆当成今天的；
+ * - 把 BI 的 401 当普通失败弹出 → 用户以为要重新登录工作台，而实际上只需重新授权 BI；
+ * - 同步按钮点完没有反馈 → 分不清是"还在跑"还是"没反应"，于是反复点。
+ *
+ * 所以状态一律收敛成 { text, tone } 三档，组件只负责画。
+ */
+import { api } from '../api/client';
+
+export type BiSyncStatus = 'succeeded' | 'auth_expired' | 'failed' | 'skipped';
+
+export interface BiSyncSummary {
+  status: BiSyncStatus | null;
+  message: string | null;
+  statMonth: string | null;
+  reportId: number | null;
+  syncedAt: string | null;
+  subjectRows: number;
+  studentRows: number;
+  durationMs: number | null;
+  /** 距上次成功同步的分钟数；从未成功过为 null */
+  ageMinutes: number | null;
+  hasSession: boolean;
+  sessionSavedAt: string | null;
+  running: boolean;
+  latestReportId?: number | null;
+}
+
+export interface BiSyncResult {
+  status: BiSyncStatus;
+  message: string;
+  reportId: number | null;
+  statMonth: string | null;
+  subjectRows: number;
+  studentRows: number;
+  durationMs: number;
+}
+
+export type BiTone = 'ok' | 'warn' | 'idle';
+
+/** 超过这个时间就把「同步于」降级成警告色：一天不回数，判断就该打折 */
+const STALE_MINUTES = 24 * 60;
+
+/** 分钟数 → 人话。null 表示从没同步成功过。 */
+export function formatSyncAge(ageMinutes: number | null): string {
+  if (ageMinutes === null || !Number.isFinite(ageMinutes)) return '未同步';
+  if (ageMinutes < 1) return '刚刚';
+  if (ageMinutes < 60) return Math.round(ageMinutes) + ' 分钟前';
+  const hours = ageMinutes / 60;
+  if (hours < 24) return (hours < 10 ? hours.toFixed(1) : String(Math.round(hours))) + ' 小时前';
+  return Math.round(hours / 24) + ' 天前';
+}
+
+/** 同步状态 → 一句话 + 色档。优先级：没授权 > 正在跑 > 上次失败 > 太旧 > 正常。 */
+export function describeSyncState(summary: BiSyncSummary | null): { text: string; tone: BiTone } {
+  if (!summary) return { text: '同步状态未知', tone: 'idle' };
+  if (!summary.hasSession) return { text: 'BI 未授权', tone: 'warn' };
+  if (summary.running) return { text: '同步中…', tone: 'idle' };
+  if (summary.status === 'auth_expired') return { text: 'BI 授权已过期', tone: 'warn' };
+  if (summary.status === 'failed') return { text: '上次同步失败', tone: 'warn' };
+  if (summary.ageMinutes === null) return { text: '未同步', tone: 'warn' };
+  const text = '同步于 ' + formatSyncAge(summary.ageMinutes);
+  if (summary.ageMinutes > STALE_MINUTES) return { text, tone: 'warn' };
+  return { text, tone: 'ok' };
+}
+
+export async function fetchBiSyncStatus(): Promise<BiSyncSummary> {
+  return api.get<BiSyncSummary>('/renewal/bi/status');
+}
+
+/** 手动同步。失败时后端返回 409/502，api 层抛 Error（message 即后端话术）。 */
+export async function triggerBiSync(sumMonth?: number): Promise<BiSyncResult> {
+  return api.post<BiSyncResult>('/renewal/bi/sync', sumMonth ? { sumMonth } : {});
+}
+
+export async function saveBiSessionCookie(cookie: string): Promise<{ ok: boolean; probe?: { total?: number; error?: string }; summary: BiSyncSummary }> {
+  return api.post('/renewal/bi/session', { cookie });
+}
+
+export async function clearBiSession(): Promise<{ ok: boolean; summary: BiSyncSummary }> {
+  return api.delete('/renewal/bi/session');
+}
+
+/** 这句错误是不是「BI 会话过期」——决定要不要立刻把授权入口摆出来 */
+export function isAuthExpiredError(message: string): boolean {
+  return /过期|授权|401|403/.test(message);
+}
