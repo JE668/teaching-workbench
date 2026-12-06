@@ -44,10 +44,12 @@ export function formatUploadedAt(raw: string | undefined | null): string | null 
   const iso = raw.includes('T') ? raw : raw.replace(' ', 'T') + '+08:00';
   const t = Date.parse(iso);
   if (!Number.isFinite(t)) return null;
-  const d = new Date(t);
+  // 服务端写的时间一律是北京时间，展示也必须按北京时间，不能跟着运行环境时区走：
+  // CI 容器是 UTC，用本地 getters 会把 18:45 渲染成 10:45（曾因此让 CI 红过一次）。
+  const d = new Date(t + 8 * 3600 * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes())
-    + ' · 周' + WEEKDAY[d.getDay()];
+  return pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes())
+    + ' · 周' + WEEKDAY[d.getUTCDay()];
 }
 
 interface Props {

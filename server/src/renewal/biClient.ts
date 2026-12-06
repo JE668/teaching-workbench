@@ -114,9 +114,11 @@ export function clearSession(): void {
 
 /** 兼容 Playwright 导出的 [{name,value,domain,...}] 数组。 */
 export function saveSessionFromCookieArray(list: Array<{ name?: string; value?: string }>, orgId = DEFAULT_ORG_ID): BiSession {
+  // name / value 为空串的项拼进请求头会得到「=; 」这种畸形 Cookie，直接丢掉
   const cookies = list
     .filter((c): c is { name: string; value: string } => typeof c?.name === 'string' && typeof c?.value === 'string')
-    .map((c) => ({ name: c.name, value: c.value }));
+    .map((c) => ({ name: c.name.trim(), value: c.value.trim() }))
+    .filter((c) => c.name.length > 0 && c.value.length > 0);
   if (cookies.length === 0) throw new BiAuthError('cookie 数组为空');
   const session: BiSession = { cookies, savedAt: new Date().toISOString(), orgId };
   writeSessionFile(session);

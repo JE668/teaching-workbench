@@ -251,10 +251,17 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
         fetchedAt: snapshot?.fetchedAt ?? null, durationMs: Date.now() - startedAt, message, mergedIntoExcel: false,
       };
     } finally {
-      inFlight = null;
+      // 无会话分支在上面就 return 了，走不到这里；真正的复位统一由外层的 settled 回调做
     }
   })();
-  return inFlight;
+  const pending = inFlight as Promise<BiSyncResult>;
+  // 复位必须覆盖所有出口（包括「没有会话」那条提前 return），否则一次 auth_expired
+  // 之后 inFlight 永远非空，用户保存完 Cookie 再点同步仍然拿到上一次的过期结果。
+  const reset = () => {
+    if (inFlight === pending) inFlight = null;
+  };
+  pending.then(reset, reset);
+  return pending;
 }
 
 export interface BiSyncSummary {
