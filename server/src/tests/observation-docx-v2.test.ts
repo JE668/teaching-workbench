@@ -270,6 +270,45 @@ describe('buildObservationDocxV2（结构断言）', () => {
     assert.equal(rowsOf(xml).length, rowsOf(tplXml).length, '行数变化说明表结构被改');
   });
 
+  test('待优化格去粗体并竖直居中，签名格水平竖直居中', async () => {
+    const buf = await buildObservationDocxV2({
+      campus: '小榄龙山学习中心',
+      teacher: '王老师',
+      subject: '数学',
+      type: '复习课',
+      group: '数学组',
+      student: '初三',
+      topic: '反比例函数的面积模型',
+      observerTime: '黄老师 26.12.05',
+      scores: EXPECTED_SCORES,
+      highlight: '亮点一句',
+      optimize: '综合变式题的难度跨度很大，建议补一两道过渡例题。',
+      signature: '王老师',
+    });
+    const xml = await readDocumentXml(buf);
+    const rows = rowsOf(xml);
+
+    // 待优化点 / 建议：整格去粗，竖直居中；长段落用两端对齐，居中对齐会显得散
+    const optCell = cellsOf(rows[4]).slice(-1)[0];
+    assert.ok(textOf(optCell).includes('过渡例题'), '待优化内容没进格');
+    assert.equal(optCell.includes('<w:b/>'), false, '待优化格仍有加粗 run');
+    assert.match(optCell, /<w:vAlign w:val="center"\/>/, '待优化格未竖直居中');
+    assert.match(optCell, /<w:jc w:val="both"\/>/, '待优化格未两端对齐');
+
+    // 被听课老师签名：横向 + 竖直居中
+    const sigCell = cellsOf(rows[12]).slice(-1)[0];
+    assert.ok(textOf(sigCell).includes('王老师'), '签名没进格');
+    assert.match(sigCell, /<w:vAlign w:val="center"\/>/, '签名格未竖直居中');
+    assert.match(sigCell, /<w:jc w:val="center"\/>/, '签名格未水平居中');
+
+    // 课题列加宽到 2839，13 字课题（「课题：」+10 字）单行放下，不再掉一个「型」到第二行；
+    // 听课人列相应收窄到 2746，两列合计仍是 5585，表宽不变
+    assert.match(cellsOf(rows[2])[2], /<w:tcW w:w="2839"/, '课题列宽不是 2839');
+    assert.match(cellsOf(rows[2])[3], /<w:tcW w:w="2746"/, '听课人列宽不是 2746');
+    // 同一行的标签统一用全角冒号
+    assert.ok(textOf(rows[2]).includes('听课人和听课时间：'), '标签仍是半角冒号');
+  });
+
   test('亮点/待优化写成多段也压成一行', async () => {
     const buf = await buildObservationDocxV2({
       campus: '', teacher: '', subject: '', type: '', group: '', student: '',

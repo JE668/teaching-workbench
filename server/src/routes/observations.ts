@@ -768,7 +768,7 @@ router.get('/:id/docx', async (req: AuthenticatedRequest, res: Response) => {
         return res.status(400).json({ error: '尚未填写评分与评语，无法导出 Word' });
       }
 
-      // 表头「听课人和听课时间:」：听课人优先用设置里的签名，没填回落登录用户名
+      // 表头「听课人和听课时间：」：听课人优先用设置里的签名，没填回落登录用户名
       const pref = readPreferences(userId);
       const me = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
       const observerName = (pref.signature || me?.username || '').trim();
