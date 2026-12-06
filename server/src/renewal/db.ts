@@ -269,7 +269,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     sessions INTEGER,
     scheduled_hours REAL,
     actual_hours REAL,
-    unsettled INTEGER
+    unsettled INTEGER,
+    unsettled_hours REAL
   );
   CREATE INDEX IF NOT EXISTS idx_consumption_report ON renewal_consumption_monthly(report_id);
 
@@ -361,6 +362,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_actual_perf', 'person_no', 'TEXT');
   ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
+  // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
+  ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
 
   database.exec(`
     CREATE INDEX IF NOT EXISTS idx_grid_students_teacher_stat ON grid_students(teacher_stat_id);

@@ -48,8 +48,11 @@ function makeOverview(overrides: Partial<PanoramaOverview> = {}): PanoramaOvervi
       totalSessions: 3,
       totalScheduled: 10,
       totalActual: 5,
-      executionRate: 0.5,
-      byMonth: [{ month: '2026-10', sessions: 3, scheduledHours: 10, actualHours: 5, unsettled: 1 }],
+      totalUnsettled: 1,
+      totalUnsettledHours: 4,
+      executionRate: 0.75,
+      hoursRate: 0.5,
+      byMonth: [{ month: '2026-10', sessions: 3, scheduledHours: 10, actualHours: 5, unsettled: 1, unsettledHours: 4 }],
       topTeachers: [{ teacher: '甲', sessions: 2, actualHours: 5 }],
     },
     ...overrides,
@@ -65,7 +68,8 @@ describe('PanoramaView', () => {
     expect(screen.getByText('目标达成率')).toBeInTheDocument();
     // KPI 值 + 对齐表行内达成率 都可能是 100%
     expect(screen.getAllByText('100%').length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText('续结比')).toBeInTheDocument();
+    // 「续结比」同时出现在口径条与 KPI 标签
+    expect(screen.getAllByText('续结比').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('待续费窗口')).toBeInTheDocument();
   });
 
@@ -95,7 +99,7 @@ describe('PanoramaView', () => {
         achievement: null,
         closeEvents: { total: 0, closes: 0, renewals: 0, rate: null, byMonth: [], byManager: [] },
         window: { activeStudents: 0, subjectRows: 0, buckets: [] },
-        consumption: { totalSessions: 0, totalScheduled: 0, totalActual: 0, executionRate: null, byMonth: [], topTeachers: [] },
+        consumption: { totalSessions: 0, totalScheduled: 0, totalActual: 0, totalUnsettled: 0, totalUnsettledHours: 0, executionRate: null, hoursRate: null, byMonth: [], topTeachers: [] },
       })}
     />);
     expect(screen.getByText('本批次没有全景数据')).toBeInTheDocument();

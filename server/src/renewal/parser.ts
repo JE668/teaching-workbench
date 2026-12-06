@@ -1319,15 +1319,35 @@ export function parseRemainingHours(workbook: ExcelJS.Workbook): RemainingHoursR
   return rows;
 }
 
-/** 课消月度聚合行（「预排课程」sheet 按 月份×老师 聚合） */
+/**
+ * 课消月度聚合行（「预排课程」sheet 按 结算月 × 老师 聚合）。
+ *
+ * 口径（这里改过，之前的算法是错的）：
+ *  - 「预排课程」是**排课导出**，不是扣费流水。整表 6687 行里 2801 行是空占位，
+ *    还有 333 行「未上课」。以前这里不分状态直接相加，等于把「排了但没上」的课时算成课耗，
+ *    所以 2026-11 会显示 2054h，而真正扣掉的只有 2042h。
+ *  - 现在只把 课程状态=已结算 的行计入课耗（sessions / scheduledHours / actualHours），
+ *    未结算的行单独进 unsettled / unsettledHours，只用来算排课执行率，不进课耗。
+ *  - 归月用**扣费时间**（财务认账的口径），没有扣费时间才退回上课日期。
+ */
 export interface ConsumptionMonthlyRow {
+  /** 结算月（扣费时间优先，缺失时用上课日期） */
   month: string;
   teacher: string;
+  /** 已结算课次 */
   sessions: number;
+  /** 已结算课次的预排小时（计划） */
   scheduledHours: number;
+  /** 已结算课次的实扣小时 = 课耗 */
   actualHours: number;
+  /** 未结算课次（未上课 / 待核对 / 空状态），不计入课耗 */
   unsettled: number;
+  /** 未结算课次的预排小时，不计入课耗 */
+  unsettledHours: number;
 }
+
+/** 课程状态里算「已结算」的写法；其余一律视为未结算，宁可少算不虚增 */
+const SETTLED_STATUSES = new Set(['已结算', '已扣费', '结算完成']);
 
 export function parseConsumptionMonthly(workbook: ExcelJS.Workbook): ConsumptionMonthlyRow[] {
   const ws = findSheet(workbook, SHEET_ALIASES.consumption.aliases);
@@ -1335,43 +1355,50 @@ export function parseConsumptionMonthly(workbook: ExcelJS.Workbook): Consumption
   const headerMap = buildHeaderMap(ws, 1, false);
   const col = {
     date: findCol(headerMap, ['上课日期']),
+    feeTime: findCol(headerMap, ['扣费时间']),
     teacher: findCol(headerMap, ['老师姓名']),
     scheduled: findCol(headerMap, ['预排小时']),
     actual: findCol(headerMap, ['实际小时']),
     status: findCol(headerMap, ['课程状态']),
   };
   if (col.date === null || col.teacher === null) return [];
-  const agg = new Map<string, { teacher: string; sessions: number; scheduled: number; actual: number; unsettled: number }>();
+  interface Bucket { teacher: string; sessions: number; scheduled: number; actual: number; unsettled: number; unsettledHours: number }
+  const agg = new Map<string, Bucket>();
   for (let r = 2; r <= ws.rowCount; r++) {
     const date = readCell(ws, r, col.date);
     const teacher = readCell(ws, r, col.teacher);
     if (date === null || teacher === null) continue;
-    const month = String(date).slice(0, 7);
-    if (!/\d{4}-\d{2}/.test(month)) continue;
+    const feeTime = col.feeTime !== null ? readCell(ws, r, col.feeTime) : null;
+    const month = String(feeTime ?? date).slice(0, 7);
+    if (!/^\d{4}-\d{2}$/.test(month)) continue;
     const key = month + '|' + String(teacher);
     let bucket = agg.get(key);
     if (!bucket) {
-      bucket = { teacher: String(teacher), sessions: 0, scheduled: 0, actual: 0, unsettled: 0 };
+      bucket = { teacher: String(teacher), sessions: 0, scheduled: 0, actual: 0, unsettled: 0, unsettledHours: 0 };
       agg.set(key, bucket);
     }
-    bucket.sessions += 1;
     const s = col.scheduled !== null ? toNum(readCell(ws, r, col.scheduled)) : null;
     const a = col.actual !== null ? toNum(readCell(ws, r, col.actual)) : null;
-    if (s !== null) bucket.scheduled += s;
-    if (a !== null) bucket.actual += a;
-    const status = col.status !== null ? readCell(ws, r, col.status) : null;
-    if (status === '未上课') bucket.unsettled += 1;
+    const status = col.status !== null ? String(readCell(ws, r, col.status) ?? '').trim() : '';
+    if (SETTLED_STATUSES.has(status)) {
+      bucket.sessions += 1;
+      if (s !== null) bucket.scheduled += s;
+      if (a !== null) bucket.actual += a;
+    } else {
+      bucket.unsettled += 1;
+      if (s !== null) bucket.unsettledHours += s;
+    }
   }
   const rows: ConsumptionMonthlyRow[] = [];
   for (const [key, b] of Array.from(agg.entries()).sort()) {
-    const month = key.split('|')[0];
     rows.push({
-      month,
+      month: key.split('|')[0],
       teacher: b.teacher,
       sessions: b.sessions,
       scheduledHours: Math.round(b.scheduled * 10) / 10,
       actualHours: Math.round(b.actual * 10) / 10,
       unsettled: b.unsettled,
+      unsettledHours: Math.round(b.unsettledHours * 10) / 10,
     });
   }
   return rows;

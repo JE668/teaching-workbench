@@ -3,6 +3,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import BarList from './BarList';
+import { CaliberStrip, BoardFoot } from './CaliberStrip';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { type PanoramaOverview } from '../../lib/renewal';
@@ -88,7 +89,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
     value: m.actualHours + 'h / ' + m.scheduledHours + 'h',
     rawValue: m.actualHours,
     ratio: 0,
-    hint: m.sessions + ' 节 · 未上课 ' + m.unsettled + ' 节' + (m.scheduledHours > 0 ? ' · 执行 ' + Math.round((m.actualHours / m.scheduledHours) * 100) + '%' : ''),
+    hint: m.sessions + ' 节已结算 · 未结算 ' + m.unsettled + ' 节 / ' + m.unsettledHours + 'h',
   }));
   const teacherRows = consumption.topTeachers.map(t => ({
     label: t.teacher,
@@ -102,6 +103,16 @@ export default function PanoramaView({ overview, freshness }: Props) {
 
   return (
     <div className="space-y-6">
+      <CaliberStrip
+        items={[
+          { label: '计划', value: '续费分配（学管的计划）', note: '金额、科次、课时均来自计划表' },
+          { label: '实际', value: '个人业绩统计（已签合同）', note: '含预存转化，按合同金额全额计' },
+          { label: '续结比', value: '新增续费 : 新增结课', note: '月度事件，不是学生存量' },
+          { label: '课耗', value: '已结算课时', note: '「扣费时间」归月；未结算的排课单独列，不计入课耗' },
+        ]}
+        note="全景是「环节」视图：计划、实际、续结、窗口、课耗各说一件事，不做跨口径的加总校验。"
+      />
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <KpiCard
           label="计划目标"
@@ -218,11 +229,28 @@ export default function PanoramaView({ overview, freshness }: Props) {
         </Card>
 
         <Card>
-          <CardHeader title="课消趋势（按月）" description="预排课程的实际课消；未上课节数单独标出" icon={<Activity className="h-5 w-5" />} />
-          <CardBody className="p-4">
+          <CardHeader title="课消趋势（按月）" description="只统计已结算课时；未结算的排课不计入课消" icon={<Activity className="h-5 w-5" />} />
+          <CardBody className="space-y-4 p-4">
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-lg bg-sky-50 px-2 py-2 dark:bg-sky-900/20">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">已结算课时</p>
+                <p className="text-lg font-bold tabular-nums text-sky-600 dark:text-sky-400">{consumption.totalActual}h</p>
+              </div>
+              <div className="rounded-lg bg-amber-50 px-2 py-2 dark:bg-amber-900/20">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">未结算课时</p>
+                <p className="text-lg font-bold tabular-nums text-amber-600 dark:text-amber-400">{consumption.totalUnsettledHours}h</p>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-2 py-2 dark:bg-slate-900/60">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">课时执行率</p>
+                <p className="text-lg font-bold tabular-nums text-slate-700 dark:text-slate-200">{pct(consumption.hoursRate)}</p>
+              </div>
+            </div>
             {consumeMonthRows.length > 0
               ? <BarList rows={consumeMonthRows} barColor="bg-sky-500" />
               : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有预排课程数据</div>}
+            <BoardFoot>
+              课耗只认已结算的扣费记录；预排课导出里还有未上课的占位行，把它们算进去会让课耗虚高（历史口径曾把 2800 多行空占位计入）。
+            </BoardFoot>
           </CardBody>
         </Card>
 
