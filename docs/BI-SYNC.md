@@ -34,9 +34,20 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
    `SPRING-SESSION-ID`；
 3. 成功后自动各同步一次；密码不落库、不写日志，只在这一次请求的内存里存在。
 
-SSO 可能要求短信/企业微信二次验证：面板会切到验证码输入，`POST /api/renewal/sso/2step/send`
-发码、`/2step/verify` 校验后继续换会话。这一步的字段名是从前端包逆向推断的，若撞不上，
-面板会提示并让人走下面的 Cookie 退路。
+SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别的办法是看授权端点有没有被打回：
+`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，此时面板会切到验证码输入
+（短信 / 企业微信可切换，手机号从 `GET /v2/user/data` 取并打码显示），
+`POST /api/renewal/sso/2step/send` 发码、`/2step/verify` 校验后，SSO 回 `redirect_uri`、会话补全，
+再自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链。端点与请求体都是从登录页前端包（`72f65500` chunk）核出来的：
+
+| 用途 | 调用 |
+| --- | --- |
+| 取用户名/绑定手机号 | `GET /v2/user/data` → `{data:{name,phone}}` |
+| 短信发码 | `POST /v2/oauth2/2step/sms` body `{phone}` |
+| 企业微信发码 | `POST /v2/oauth2/2step/wxMs`（无 body） |
+| 语音发码 | `POST /v2/oauth2/2step/tts`（无 body） |
+| 短信验证 | `POST /v2/oauth2/2step` body `{code}` → `{success, redirect_uri}` |
+| 企业微信验证 | `POST /v2/oauth2/2step/wxMsOAuth` body `{code}` |
 
 SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时走不通，同样退到 Cookie。
 
@@ -114,6 +125,8 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 
 - 状态显示「BI 授权已过期」/「业绩授权已过期」→ 重新用账号登录（或贴一条 SSO Cookie）。
 - 账号登录报「用户不存在或密码不正确」→ 密码本身错，不是链路错：SSO 已正常收下加密后的口令。
+- 账号登录报「SSO 没有下发 BI 授权码（/index/user/info/authenticate）」→ 这是半登录态被误判成失败，
+  旧版本才有；现在会转成二次验证，照面板提示填验证码即可。
 - 账号登录报「服务端这次要求滑块验证」→ 该次登录被风控要求过滑块，走 Cookie 退路。
 - 业绩探活只有 0 条 → 检查 Cookie 里有没有 `SPRING-SESSION-ID`。
 - 状态是「上次同步失败」且 message 提到行数波动 → 先看上游该月数据是否被权限收缩，

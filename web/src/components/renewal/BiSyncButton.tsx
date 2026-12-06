@@ -396,9 +396,28 @@ export default function BiSyncButton({ onSynced, className }: Props) {
               />
               {twoStep ? (
                 <>
-                  <p className="mt-2 text-slate-500 dark:text-slate-400">
-                    二次验证（{twoStep.method === 'wx' ? '企业微信' : '短信'}）{twoStep.mask ? '，发送到 ' + twoStep.mask : ''}
-                  </p>
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <p className="min-w-0 truncate text-slate-500 dark:text-slate-400">
+                      二次验证{twoStep.mask ? '，发送到 ' + twoStep.mask : ''}
+                    </p>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      {([{ key: 'sms', label: '短信' }, { key: 'wx', label: '企业微信' }]).map(option => (
+                        <button
+                          key={option.key}
+                          type="button"
+                          onClick={() => setTwoStep(prev => (prev ? { ...prev, method: option.key } : prev))}
+                          className={cn(
+                            'rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                            twoStep.method === option.key
+                              ? 'bg-brand-50 font-medium text-brand-600 dark:bg-brand-500/15 dark:text-brand-300'
+                              : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200',
+                          )}
+                        >
+                          {option.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <div className="mt-1 flex items-center gap-2">
                     <input
                       value={code}
