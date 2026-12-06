@@ -911,14 +911,16 @@ function CashflowPanel({ data, students, onDrill }: {
           <CardBody className="px-5 pb-4 pt-2">
             <Donut
               data={cashflow.byProduct.map((item, index) => ({
-                label: item.product,
+                // 退费可能把某个产品冲成负数（常见于产品类型缺失的退费单），
+                // 图例上标出来，别让人以为算错了。
+                label: item.amount < 0 ? item.product + '（含退费）' : item.product,
                 value: item.amount,
                 color: [SKY, PURPLE, GREEN, GRAY][index % 4],
               }))}
               centerValue={money(cashflow.total)}
               centerLabel="现金流"
               onPick={(label) => {
-                const key = PRODUCT_KEY[label];
+                const key = PRODUCT_KEY[label.replace('（含退费）', '')];
                 onDrill({
                   kind: 'product',
                   title: '产品结构 · ' + label,
