@@ -62,8 +62,6 @@ export default function FunnelViewEnhanced({ rows, reportId }: Props) {
   }, [reportId]);
 
   const students_ = sumKnown(rows, 'students');
-  const classedLast2 = sumKnown(rows, 'classedLast2');
-  const classedLast1 = sumKnown(rows, 'classedLast1');
   const renewed = sumKnown(rows, 'renewed');
   const overallRenewRate = students_ !== null && students_ > 0 && renewed !== null
     ? (renewed / students_) * 100
