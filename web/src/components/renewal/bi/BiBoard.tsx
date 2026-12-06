@@ -47,6 +47,8 @@ export interface BiOverview {
   cashflow: {
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
     tutored: number; perStudent: number | null; avgOrder: number | null;
+    perfSource?: 'live' | 'excel';
+    perfSyncedAt?: string | null;
     byProduct: { product: string; amount: number }[];
     byManager: ManagerDrillRow[];
   };
@@ -879,10 +881,16 @@ function CashflowPanel({ data, students, onDrill }: {
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="目标缺口" value={money(Math.max(0, cashflow.task - cashflow.total))} tone="amber" icon={<Activity className="h-4 w-4" />} hint={'目标 ' + money(cashflow.task) + ' · 已收 ' + money(cashflow.total)} />
-        <KpiCard label="单均合同" value={money(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'达成率 ' + pctOrDash(cashflow.completion) + ' · ' + cashflow.renewedStudents + ' 名续费学生'} />
+        <KpiCard label="单均合同" value={money(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'分母 = ' + cashflow.contracts + ' 份续费合同'} />
         <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={'单均 ' + money(cashflow.avgOrder)} />
         <KpiCard label="人均单产" value={money(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
       </div>
+
+      <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+        {cashflow.perfSource === 'live'
+          ? '业绩口径：Boss 实时快照' + (cashflow.perfSyncedAt ? '（' + cashflow.perfSyncedAt + '）' : '') + '，合同级明细可直接下钻'
+          : '业绩口径：批次里粘贴的个人业绩统计；点「同步业绩」可换成实时快照'}
+      </p>
 
       <SectionHead index="01" title="达成与结构" hint="目标缺口、产品构成与预存前置动作" />
       <div className="grid items-start gap-4 xl:grid-cols-3">

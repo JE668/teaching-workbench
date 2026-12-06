@@ -88,3 +88,60 @@ export async function clearBiSession(): Promise<{ ok: boolean; summary: BiSyncSu
 export function isAuthExpiredError(message: string): boolean {
   return /过期|授权|401|403/.test(message);
 }
+// ------------------------------------------------------- Boss 实时业绩（xhboss）
+
+export type BossSyncStatus = 'succeeded' | 'auth_expired' | 'failed' | 'never';
+
+export interface BossSyncSummary {
+  status: BossSyncStatus;
+  message: string;
+  statMonth: string | null;
+  reportId: number | null;
+  syncedAt: string | null;
+  perfRows: number;
+  totalAmount: number;
+  durationMs: number | null;
+  ageMinutes: number | null;
+  hasSession: boolean;
+  sessionSavedAt: string | null;
+  running: boolean;
+}
+
+export interface BossSyncResult {
+  status: 'succeeded' | 'auth_expired' | 'failed';
+  message: string;
+  reportId: number | null;
+  statMonth: string | null;
+  perfRows: number;
+  totalAmount: number;
+  durationMs: number;
+}
+
+export async function fetchBossSyncStatus(): Promise<BossSyncSummary> {
+  return api.get<BossSyncSummary>('/renewal/boss/status');
+}
+
+export async function triggerBossSync(statMonth?: string): Promise<BossSyncResult> {
+  return api.post<BossSyncResult>('/renewal/boss/sync', statMonth ? { statMonth } : {});
+}
+
+export async function saveBossSessionCookie(cookie: string): Promise<{ ok: boolean; probe?: { records?: number; message?: string }; summary: BossSyncSummary }> {
+  return api.post('/renewal/boss/session', { cookie });
+}
+
+export async function clearBossSession(): Promise<{ ok: boolean; summary: BossSyncSummary }> {
+  return api.delete('/renewal/boss/session');
+}
+
+/** 业绩状态的文案：与 BI 同一套优先级，只是把名词换掉 */
+export function describeBossSyncState(summary: BossSyncSummary | null): { text: string; tone: BiTone } {
+  if (!summary) return { text: '业绩状态未知', tone: 'idle' };
+  if (!summary.hasSession) return { text: '业绩未授权', tone: 'warn' };
+  if (summary.running) return { text: '业绩同步中…', tone: 'idle' };
+  if (summary.status === 'auth_expired') return { text: '业绩授权已过期', tone: 'warn' };
+  if (summary.status === 'failed') return { text: '上次业绩同步失败', tone: 'warn' };
+  if (summary.status === 'never' || summary.ageMinutes === null) return { text: '业绩未同步', tone: 'warn' };
+  const text = '业绩 ' + formatSyncAge(summary.ageMinutes);
+  if (summary.ageMinutes > STALE_MINUTES) return { text, tone: 'warn' };
+  return { text, tone: 'ok' };
+}

@@ -13,6 +13,7 @@ import { registerSchema, loginSchema, changePasswordSchema } from '../utils/sche
 import { readPreferences, normalizePreferences, savePreferences } from '../services/preferences.js';
 import { errMsg } from '../utils/error.js';
 import { triggerSyncOnLogin } from '../renewal/biSync.js';
+import { triggerBossSyncOnLogin } from '../renewal/bossSync.js';
 
 /** users 表完整行结构 */
 interface UserRow {
@@ -117,6 +118,8 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
     // 登录后自动同步 BI：fire-and-forget，绝不阻塞登录响应。
     // 内部已判断「有会话 + 距上次成功同步 > 30 分钟」，重复登录不会反复刷 BI。
     triggerSyncOnLogin(Number(user.id));
+    // 业绩与续科/续生是两套接口：任一失败不影响另一条，各自 fire-and-forget
+    triggerBossSyncOnLogin(Number(user.id));
   } catch (error: unknown) {
     res.status(500).json({ error: '登录失败', message: errMsg(error) });
   }
