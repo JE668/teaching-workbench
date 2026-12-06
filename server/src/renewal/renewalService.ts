@@ -219,14 +219,14 @@ function insertSubjectDetails(reportId: number, rows: ReturnType<typeof parseXuk
   const ins = renewalDb.prepare(
     `INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group,
-       subject, remaining_hours, remaining_segment, last_month_subject_status, course_product,
-       subject_renewed, renew_product, renew_hours, source_row)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       big_subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
+       course_product, subject_renewed, renew_product, renew_hours, source_row)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   rows.forEach(r => {
     ins.run(
       reportId, r.studentId, r.studentName, r.teacher, r.teacherNo, r.manager, r.grade,
-      r.subjectGroup, r.subject, r.remainingHours, r.remainingSegment,
+      r.subjectGroup, r.bigSubjectGroup, r.subject, r.remainingHours, r.remainingSegment,
       r.lastMonthSubjectStatus, r.courseProduct, r.subjectRenewed, r.renewProduct,
       r.renewHours, r.sourceRow,
     );

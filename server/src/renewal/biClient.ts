@@ -338,6 +338,8 @@ export interface BiSubjectRow {
   manager: string | null;
   grade: string | null;
   subjectGroup: string | null;
+  /** 大科组：BI 明细第 13 列「大科组」，是科组的上层分组（大数/大理/大文） */
+  bigSubjectGroup: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -375,6 +377,7 @@ export function mapSubjectRow(raw: Record<string, unknown>, index: number): BiSu
     manager: biText(raw.study_manager_name),
     grade: biText(raw.grade_name),
     subjectGroup: biText(raw.subject_group_name),
+    bigSubjectGroup: biText(raw.big_subject_group_name),
     subject: biText(raw.subject_name),
     remainingHours: biNumber(raw.begin_remain_quantity),
     remainingSegment: biText(raw.consume_stage_name),

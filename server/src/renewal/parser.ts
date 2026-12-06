@@ -1423,6 +1423,8 @@ export interface SubjectRenewalRow {
   manager: string | null;
   grade: string | null;
   subjectGroup: string | null;
+  /** 大科组：大数科组 / 大理科组 / 大文科组，科组的上层分组 */
+  bigSubjectGroup: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -1466,6 +1468,7 @@ const INDEX_COLS: Array<[string, string, string[]]> = [
   ['manager', '学管师', []],
   ['grade', '年级', []],
   ['subjectGroup', '科组', []],
+  ['bigSubjectGroup', '大科组', []],
   ['subject', '科目', []],
   ['remainingHours', '月初科目剩余小时', ['剩余小时']],
   ['remainingSegment', '剩余小时分段', []],
@@ -1543,6 +1546,7 @@ export function parseXukeDetail(workbook: ExcelJS.Workbook): SubjectRenewalRow[]
       manager: text(r, 'manager'),
       grade: text(r, 'grade'),
       subjectGroup: text(r, 'subjectGroup'),
+      bigSubjectGroup: text(r, 'bigSubjectGroup'),
       subject: text(r, 'subject'),
       remainingHours: num(r, 'remainingHours'),
       remainingSegment: text(r, 'remainingSegment'),

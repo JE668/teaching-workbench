@@ -17,7 +17,7 @@ import {
   type HeatRowTotal,
   type StackItem,
 } from './BiCharts';
-import DrillDrawer, { type DrillPayload, type ManagerDrillRow } from './DrillDrawer';
+import DrillDrawer, { type DrillPayload, type ManagerDrillRow, type PerfDealRow } from './DrillDrawer';
 
 export type BiViewKey = 'funnel' | 'subject' | 'manager';
 
@@ -43,6 +43,8 @@ export interface BiOverview {
     otherCourses: number; otherRenewed: number; otherRate: number | null;
     bySubject: { subject: string; courses: number; purple: number; green: number; none: number }[];
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
+    /** 大科组（大数 / 大理 / 大文）：续科率先按三个大科组看，再看细分科目 */
+    byBigGroup: { bigGroup: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
   };
   cashflow: {
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
@@ -73,6 +75,8 @@ const PURPLE = '#8b5cf6';
 const GREEN = '#16a34a';
 const GRAY = '#cbd5e1';
 const SKY = '#0ea5e9';
+/** 三个大科组固定配色：同一个科组在卡片、条形、图例里必须是同一个颜色 */
+const PACE_TONE: Record<string, string> = { '大数科组': '#6366f1', '大理科组': '#0ea5e9', '大文科组': '#f59e0b' };
 
 const FILTERS = [
   { key: 'all', label: '全部' },
@@ -648,7 +652,53 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         <KpiCard label="未续科次" value={count(subject.none)} unit="科次" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={subject.unknown > 0 ? '另有未知 ' + subject.unknown + ' 科次，未知不算否' : '未知 0 科次'} />
       </div>
 
-      <SectionHead index="01" title="结构拆解" hint="科目、年级、预存三个切面" />
+      <SectionHead index="01" title="大科组" hint="大数 / 大理 / 大文三块，先看哪个科组在拖，再看细分科目" />
+      <div className="grid gap-3 md:grid-cols-3">
+        {(subject.byBigGroup ?? []).filter((item) => item.rows > 0).map((item) => {
+          const tone = PACE_TONE[item.bigGroup] ?? SKY;
+          return (
+            <Card key={item.bigGroup}>
+              <CardBody className="px-4 pb-4 pt-3">
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.bigGroup}</span>
+                  <span className="text-[11px] text-slate-400 dark:text-slate-500">{item.students} 人 / {count(item.rows)} 科次</span>
+                </div>
+                <div className="mt-2 flex items-end gap-2">
+                  <span className="text-2xl font-semibold tabular-nums" style={{ color: tone }}>{pctOrDash(item.rate)}</span>
+                  <span className="pb-1 text-[11px] text-slate-400 dark:text-slate-500">
+                    紫 {count(item.purple)} · 绿 {count(item.green)} · 未续 {count(item.none)}
+                    {item.unknown > 0 ? ' · 未知 ' + item.unknown : ''}
+                  </span>
+                </div>
+                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div className="flex h-full">
+                    <div style={{ width: (item.purple / Math.max(1, item.rows)) * 100 + '%', backgroundColor: PURPLE }} />
+                    <div style={{ width: (item.green / Math.max(1, item.rows)) * 100 + '%', backgroundColor: GREEN }} />
+                    <div className="flex-1" style={{ backgroundColor: GRAY, opacity: 0.35 }} />
+                  </div>
+                </div>
+                <button type="button"
+                  onClick={() => onDrill({
+                    kind: 'subjects',
+                    title: item.bigGroup + ' · 科次明细',
+                    subtitle: '大科组下钻',
+                    rows: rows.filter((row) => ((row.bigSubjectGroup ?? '').trim() || '未标注大科组') === item.bigGroup),
+                  })}
+                  className="mt-3 text-[11px] font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+                  看这个科组的科次明细 →
+                </button>
+              </CardBody>
+            </Card>
+          );
+        })}
+      </div>
+      {(subject.byBigGroup ?? []).every((item) => (item.bigGroup === '未标注大科组' || item.rows === 0)) && (
+        <p className="text-[11px] text-slate-400 dark:text-slate-500">
+          大科组字段还是空的：旧批次没有这一列，重新同步 BI 明细后就有三块。
+        </p>
+      )}
+
+      <SectionHead index="02" title="结构拆解" hint="科目、年级、预存三个切面" />
       <div className="grid items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
@@ -746,7 +796,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         </Card>
       </div>
 
-      <SectionHead index="02" title="交叉视图" hint="课时厚度 × 年级，格子越深越该谈" />
+      <SectionHead index="03" title="交叉视图" hint="课时厚度 × 年级，格子越深越该谈" />
       <Card>
         <PanelTitle
           title="年级 × 剩余课时"
@@ -771,7 +821,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         </CardBody>
       </Card>
 
-      <SectionHead index="03" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
+      <SectionHead index="04" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
         <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度 · 可按科组 / 老师筛'} />
         <CardBody className="px-5 pb-4 pt-2">
@@ -854,27 +904,37 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
   );
 }
 
-const PRODUCT_KEY: Record<string, 'one2one' | 'one2many' | 'small' | 'other'> = {
-  '1 对 1': 'one2one',
-  '1 对多': 'one2many',
-  '班课': 'small',
-  '其他': 'other',
-};
-
-function CashflowPanel({ data, students, onDrill }: {
+function CashflowPanel({ data, reportId, onDrill }: {
   data: BiOverview;
-  students: RateStudentRow[];
+  reportId: number;
   onDrill: (payload: DrillPayload) => void;
 }) {
   const { cashflow, deposit } = data;
   const maxCash = Math.max(1, ...cashflow.byManager.map(item => item.cashflow));
+  const [perfBusy, setPerfBusy] = useState(false);
+
+  /**
+   * 合同级下钻：聚合卡片说的是「某学管做了多少钱」，
+   * 点进来必须能落到每一个学生、每一份合同，否则看板只是好看。
+   */
+  async function openPerf(title: string, opts: { person?: string; product?: string } = {}) {
+    if (perfBusy) return;
+    setPerfBusy(true);
+    try {
+      const query = new URLSearchParams({ reportId: String(reportId) });
+      if (opts.person) query.set('person', opts.person);
+      if (opts.product) query.set('product', opts.product);
+      const res = await api.get<{ rows: PerfDealRow[] }>('/renewal/analytics/perf-detail?' + query.toString());
+      onDrill({ kind: 'perf', title, subtitle: '学生级续费明细 · 按金额降序', rows: res.rows ?? [] });
+    } catch (err) {
+      onDrill({ kind: 'perf', title, subtitle: '取数失败：' + (err as Error).message, rows: [] });
+    } finally {
+      setPerfBusy(false);
+    }
+  }
 
   function drillManagers(title: string, rows: ManagerDrillRow[]) {
     onDrill({ kind: 'managers', title, subtitle: '学管现金流', rows });
-  }
-
-  function drillManagerStudents(manager: string) {
-    onDrill({ kind: 'students', title: manager + ' · 续费名单', subtitle: '学管下钻', rows: students.filter((student) => (student.managerName || '未分配') === manager) });
   }
 
   return (
@@ -907,7 +967,7 @@ function CashflowPanel({ data, students, onDrill }: {
         </Card>
 
         <Card>
-          <PanelTitle title="产品结构" description="按现金流金额 · 点一段看学管分布" />
+          <PanelTitle title="产品结构" description="按现金流金额 · 点一段看学生级合同明细" />
           <CardBody className="px-5 pb-4 pt-2">
             <Donut
               data={cashflow.byProduct.map((item, index) => ({
@@ -919,20 +979,7 @@ function CashflowPanel({ data, students, onDrill }: {
               }))}
               centerValue={money(cashflow.total)}
               centerLabel="现金流"
-              onPick={(label) => {
-                const key = PRODUCT_KEY[label.replace('（含退费）', '')];
-                onDrill({
-                  kind: 'product',
-                  title: '产品结构 · ' + label,
-                  subtitle: '现金流按学管拆分',
-                  product: label,
-                  rows: cashflow.byManager.map((row) => ({
-                    manager: row.manager,
-                    amount: key ? row.productCashflow?.[key] ?? 0 : 0,
-                    total: row.cashflow,
-                  })),
-                });
-              }}
+              onPick={(label) => openPerf('产品结构 · ' + label, { product: label.replace('（含退费）', '') })}
             />
           </CardBody>
         </Card>
@@ -951,12 +998,12 @@ function CashflowPanel({ data, students, onDrill }: {
       <SectionHead index="02" title="学管拆解" hint="谁在扛现金流，谁的带生效率更高" />
       <div className="grid items-start gap-4 xl:grid-cols-2">
         <Card>
-          <PanelTitle title="学管现金流" description="条形 = 实际现金流，右侧写达成率 · 点一行看名单" />
+          <PanelTitle title="学管现金流" description="条形 = 实际现金流，右侧写达成率 · 点一行看学生级合同" />
           <CardBody className="space-y-3 px-5 pb-4 pt-2">
             {cashflow.byManager.map((row) => (
               <div key={row.manager} role="button" tabIndex={0}
-                onClick={() => drillManagerStudents(row.manager)}
-                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') drillManagerStudents(row.manager); }}
+                onClick={() => openPerf(row.manager + ' · 学生续费明细', { person: row.manager })}
+                onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') openPerf(row.manager + ' · 学生续费明细', { person: row.manager }); }}
                 className="cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
               >
                 <div className="flex items-baseline justify-between text-xs">
@@ -993,8 +1040,8 @@ function CashflowPanel({ data, students, onDrill }: {
                     <tr key={row.manager}
                       className="border-b border-slate-50 transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40">
                       <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
-                        <button type="button" onClick={() => drillManagerStudents(row.manager)}
-                          title="查看该学管的学生名单"
+                        <button type="button" onClick={() => openPerf(row.manager + ' · 学生续费明细', { person: row.manager })}
+                          title="查看该学管的合同级明细"
                           className="rounded font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
                           {row.manager}
                         </button>
@@ -1092,7 +1139,7 @@ export default function BiBoard({ reportId, view }: { reportId: number; view: Bi
         <SubjectPanel data={data} rows={subjectRows} students={students}
           loading={loading} onDrill={setDrill} />
       )}
-      {view === 'manager' && <CashflowPanel data={data} students={students} onDrill={setDrill} />}
+      {view === 'manager' && <CashflowPanel data={data} reportId={reportId} onDrill={setDrill} />}
 
       <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>
