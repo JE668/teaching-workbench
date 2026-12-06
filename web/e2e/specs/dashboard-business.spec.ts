@@ -342,7 +342,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
 
     await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveText(['续生率', '续科率', '现金流']);
+    await expect(page.getByRole('tab')).toHaveText(['续生率', '续科率', '现金流', '流失预警', '产能预测']);
     await expect(page.getByText('7.5 万', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('15 张已支付', { exact: true })).toBeVisible();
     await expect(page.getByText('建券 22 张 · 覆盖 12 名学生', { exact: true })).toBeVisible();

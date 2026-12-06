@@ -14,6 +14,7 @@ import WindowView from '../components/renewal/WindowView';
 import ReconciliationView from '../components/renewal/ReconciliationView';
 import PlanVsActualView from '../components/renewal/PlanVsActualView';
 import BiBoard from '../components/renewal/bi/BiBoard';
+import InsightBoard from '../components/renewal/bi/InsightBoard';
 import BiSyncButton from '../components/renewal/BiSyncButton';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
@@ -47,13 +48,15 @@ import {
   SUBJECT_COLOR_META,
 } from '../lib/renewal';
 type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices' | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan';
-type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan";
+type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan" | "followup" | "capacity";
 
 
 const VIEWS: { key: View; label: string }[] = [
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '现金流' },
+  { key: 'followup', label: '流失预警' },
+  { key: 'capacity', label: '产能预测' },
 ];
 
 /** 页头只要「键 → 中文名」，查表不到就回落成键本身，不抛错。 */
@@ -86,6 +89,8 @@ const VIEW_SECTION: Record<View, Section> = {
   subject: 'subject',
   recon: 'recon',
   plan: 'plan',
+  followup: 'risk',
+  capacity: 'risk',
 };
 
 function responseRows<T>(response: unknown): T[] {
@@ -624,6 +629,10 @@ export default function RenewalDashboard() {
     // 三块主视图统一走 /analytics/bi：直接读学生明细去重口径，不再走 grid_students
     if (view === 'funnel' || view === 'subject' || view === 'manager') {
       return reportId === null ? null : <BiBoard reportId={reportId} view={view} />;
+    }
+    if (view === 'followup' || view === 'capacity') {
+      const insightView = view === 'followup' ? 'risk' : 'capacity';
+      return reportId === null ? null : <InsightBoard reportId={reportId} view={insightView} />;
     }
     if (currentError && !currentLoaded) {
       return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;

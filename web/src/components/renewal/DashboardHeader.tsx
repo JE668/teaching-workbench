@@ -13,14 +13,15 @@ import { describeImportIssue, summarizeIssueGroups } from '../../lib/renewalWarn
 
 export type DashboardViewKey =
   | 'teacher' | 'group' | 'manager' | 'funnel' | 'risk'
-  | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan';
+  | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan'
+  | 'followup' | 'capacity';
 
 export interface ViewNavItem {
   key: DashboardViewKey;
   label: string;
 }
 
-export const MAIN_VIEWS: DashboardViewKey[] = ['funnel', 'subject', 'manager'];
+export const MAIN_VIEWS: DashboardViewKey[] = ['funnel', 'subject', 'manager', 'followup', 'capacity'];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   teacher: '按老师聚合学段学生与预存，看谁在漏',
@@ -34,6 +35,8 @@ const VIEW_HINT: Record<DashboardViewKey, string> = {
   subject: '续科率染色 · 紫=该科已续，绿=整生已续',
   recon: '三档对账：业绩合计、可解释差额、待确认差额',
   plan: '续费分配（计划）对个人业绩统计（实际）',
+  followup: '未续费学生按剩余课时排序，谁先打电话',
+  capacity: '教师产能、退费责任、月末外推与预存账龄',
 };
 
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];

@@ -29,6 +29,7 @@ import {
   getRateOverview,
   getDepositOverview,
   getBiOverview,
+  getInsights,
   getPerfDetail,
   getPanoramaOverview,
   getWindowList,
@@ -281,6 +282,16 @@ router.get('/analytics/bi', asyncHandler(async (req: AuthenticatedRequest, res) 
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ overview: getBiOverview(reportId, req.userId!) });
+}));
+
+/**
+ * 洞察五块（流失预警 / 退费 / 教师产能 / 目标预测 / 预存账龄）一次取齐。
+ * 前端两页共用一份响应，避免同一天看板出现两套口径。
+ */
+router.get('/analytics/insights', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (reportId === null) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ insights: getInsights(reportId, req.userId!) });
 }));
 
 // ---------------------------------------------------------------- BI 直连同步
