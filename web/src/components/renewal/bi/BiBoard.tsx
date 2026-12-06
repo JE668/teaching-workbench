@@ -4,7 +4,7 @@ import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { cn } from '../../../lib/utils';
-import { count, money, pct, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import { CompareBars, ColumnAxis, Donut, Gauge, StackedColumns, BiStat, type StackItem } from './BiCharts';
 
 export type BiViewKey = 'funnel' | 'subject' | 'manager';
