@@ -27,6 +27,11 @@ import {
  *    所以这里自己实现就地替换，字号沿用模板原样。
  *
  * 得分格只有约 1.47 × 1.55 cm，只放整数，连「分」字都不带。
+ *
+ * 排版（加粗、竖直居中、列宽）一律以模板为准，代码只做原地替换、不改样式：
+ * 「待优化点 / 建议」整格不加粗并竖直居中、签名格水平竖直居中、课题列宽 2839，
+ * 都由 templates/observation-template-v2.docx 定义，并由 observation-docx-v2.test.ts 的
+ * 「待优化格去粗体并竖直居中，签名格水平竖直居中」用例守住——要调样式请改模板，别在这里加格式补丁。
  */
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
