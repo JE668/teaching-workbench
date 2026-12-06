@@ -215,11 +215,11 @@ beforeEach(() => {
 });
 
 describe('续费看板 · BI 大板骨架', () => {
-  it('导航只保留续生率 / 续科率 / 现金流三块', async () => {
+  it('导航保留续生率 / 续科率 / 现金流 / 流失预警 / 产能预测五块', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
-    expect(tabs).toEqual(['续生率', '续科率', '现金流']);
+    expect(tabs).toEqual(['续生率', '续科率', '现金流', '流失预警', '产能预测']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
     expect(screen.getAllByText('预存').length).toBeGreaterThan(0);

@@ -3148,3 +3148,487 @@ function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[])
   };
 }
 
+
+
+/* ======================= 洞察：流失预警 / 退费 / 教师产能 / 目标预测 / 预存账龄 ======================= */
+
+/**
+ * 三块主视图回答的是「整体怎么样」，这五个小块回答的是「该谁去做什么」。
+ * 所有口径都从已有的同步表里读，不重算业务指标：
+ * - 流失预警：续生率里「本月未续费」的学生，按剩余课时厚度排序（厚课时没续 = 最有价值的挽回对象）
+ * - 退费：Boss 合同级退费责任业绩，按学管 / 产品 / 年级归并
+ * - 教师产能：科次表里的带生量、续科率 + 课耗表里的实际课时
+ * - 目标预测：按已过天数外推月末落点，给学管分配缺口
+ * - 预存账龄：建券月份的转化 + 未用券的账龄，回答「券压了多久」
+ */
+
+/** 一个待挽回学生：课时厚、没续费、还没停课的最优先 */
+export interface InsightRiskStudent {
+  studentId: string | null;
+  studentName: string;
+  manager: string | null;
+  grade: string | null;
+  /** 该生所有科次剩余课时合计 */
+  hours: number;
+  /** 未续的科次数 */
+  pendingCourses: number;
+  subjects: string[];
+  teachers: string[];
+  /** 上 1 个月 / 上 2 个月是否上课（0/1） */
+  classLast1: number;
+  classLast2: number;
+  /** 至少有一个科次处于停课 */
+  stopped: boolean;
+  /** 名下已有「已支付」预存券 */
+  depositPaid: boolean;
+  priority: 'high' | 'normal';
+}
+
+export interface InsightRiskOverview {
+  summary: {
+    pendingStudents: number;
+    highHours: number;
+    hours: number;
+    highHoursAmount: number;
+    stopped: number;
+    depositCovered: number;
+  };
+  byManager: { manager: string; pending: number; highHours: number; hours: number }[];
+  bySubject: { subject: string; pendingCourses: number; hours: number }[];
+  students: InsightRiskStudent[];
+}
+
+export interface InsightRefundRow {
+  person: string;
+  student: string;
+  grade: string | null;
+  productType: string;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+}
+
+export interface InsightRefundOverview {
+  summary: {
+    contracts: number;
+    refundContracts: number;
+    renewAmount: number;
+    refundAmount: number;
+    /** 退费 / 续费金额，百分比 */
+    rate: number | null;
+    netAmount: number;
+  };
+  byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number }[];
+  byProduct: { product: string; renewAmount: number; refundAmount: number; rate: number | null }[];
+  byGrade: { grade: string; renewAmount: number; refundAmount: number; rate: number | null }[];
+  rows: InsightRefundRow[];
+}
+
+export interface InsightTeacherRow {
+  teacher: string;
+  teacherNo: string | null;
+  students: number;
+  courses: number;
+  renewed: number;
+  /** 续科率 = 已续科次 / 科次，百分比 */
+  rate: number | null;
+  remainingHours: number;
+  /** 课耗表里的实际课时（按教师姓名匹配） */
+  consumeHours: number;
+  sessions: number;
+  /** 带生量人均剩余课时，衡量「课时厚度」 */
+  hoursPerStudent: number | null;
+}
+
+export interface InsightTeacherOverview {
+  summary: { teachers: number; students: number; courses: number; rate: number | null; consumeHours: number };
+  rows: InsightTeacherRow[];
+}
+
+export interface InsightForecastOverview {
+  statMonth: string;
+  total: number;
+  task: number;
+  completion: number | null;
+  daysInMonth: number;
+  /** 已过天数；跨月（已结束）记满月，未开始记 0 */
+  elapsedDays: number;
+  projected: number;
+  projectedCompletion: number | null;
+  /** 距离任务还差多少（负数表示超额） */
+  gap: number;
+  /** 时间进度 = 已过天数 / 月天数，百分比 */
+  timeProgress: number;
+  /** 业绩进度 − 时间进度：正数说明跑在时间前面 */
+  paceGap: number;
+  /** 剩余天里每天平均要做到多少才能达标 */
+  dailyNeed: number | null;
+  byManager: { manager: string; cashflow: number; task: number; completion: number | null; gap: number }[];
+}
+
+export interface InsightDepositMonth {
+  month: string;
+  created: number;
+  paid: number;
+  used: number;
+  createdAmount: number;
+  paidAmount: number;
+  usedAmount: number;
+}
+
+export interface InsightDepositOverview {
+  months: InsightDepositMonth[];
+  aging: { bucket: string; count: number; amount: number }[];
+  summary: { unpaid: number; unpaidAmount: number; paidUnused: number; paidUnusedAmount: number };
+}
+
+export interface InsightBundle {
+  risk: InsightRiskOverview;
+  refund: InsightRefundOverview;
+  teacher: InsightTeacherOverview;
+  forecast: InsightForecastOverview;
+  deposit: InsightDepositOverview;
+}
+
+const INSIGHT_HIGH_HOURS = 24;
+
+function insightNum(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value ?? 0);
+  return Number.isFinite(n) ? n : 0;
+}
+
+function insightRate(numerator: number, denominator: number): number | null {
+  return denominator > 0 ? (numerator / denominator) * 100 : null;
+}
+
+function insightSplit(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  return value.split(',').map((part) => part.trim()).filter((part) => part !== '' && part !== 'null');
+}
+
+function riskOverview(reportId: number): InsightRiskOverview {
+  const rows = renewalDb.prepare(
+    `SELECT s.student_id AS studentId, s.student_name AS studentName, s.manager AS manager,
+            s.grade AS grade, COALESCE(s.class_last1,0) AS classLast1, COALESCE(s.class_last2,0) AS classLast2,
+            COALESCE(s.enroll_days,0) AS enrollDays,
+            COALESCE(g.hours,0) AS hours, COALESCE(g.pending,0) AS pendingCourses,
+            g.subjects AS subjects, g.teachers AS teachers, COALESCE(g.stopped,0) AS stopped
+       FROM renewal_student_detail s
+       LEFT JOIN (SELECT student_id,
+                         SUM(COALESCE(remaining_hours,0)) AS hours,
+                         SUM(CASE WHEN subject_renewed = 0 THEN 1 ELSE 0 END) AS pending,
+                         GROUP_CONCAT(DISTINCT subject) AS subjects,
+                         GROUP_CONCAT(DISTINCT teacher) AS teachers,
+                         SUM(CASE WHEN last_month_subject_status = '停课' THEN 1 ELSE 0 END) AS stopped
+                    FROM renewal_subject_detail WHERE report_id = ? GROUP BY student_id) g
+              ON g.student_id = s.student_id
+      WHERE s.report_id = ? AND COALESCE(s.renewed,0) = 0`,
+  ).all(reportId, reportId) as {
+    studentId: string | null; studentName: string; manager: string | null; grade: string | null;
+    classLast1: number; classLast2: number; enrollDays: number; hours: number;
+    pendingCourses: number; subjects: string | null; teachers: string | null; stopped: number;
+  }[];
+
+  const paidIds = new Set<string>(
+    (renewalDb.prepare(
+      `SELECT DISTINCT student_id AS id FROM renewal_deposit_coupon
+        WHERE report_id = ? AND pay_status = '已支付' AND student_id IS NOT NULL`,
+    ).all(reportId) as { id: string }[]).map((row) => row.id.trim()),
+  );
+
+  const students: InsightRiskStudent[] = rows.map((row) => {
+    const stopped = insightNum(row.stopped) > 0;
+    const high = row.hours >= INSIGHT_HIGH_HOURS || stopped;
+    return {
+      studentId: row.studentId,
+      studentName: row.studentName,
+      manager: row.manager,
+      grade: row.grade,
+      hours: Math.round(insightNum(row.hours) * 10) / 10,
+      pendingCourses: insightNum(row.pendingCourses),
+      subjects: insightSplit(row.subjects),
+      teachers: insightSplit(row.teachers),
+      classLast1: insightNum(row.classLast1),
+      classLast2: insightNum(row.classLast2),
+      stopped,
+      depositPaid: !!row.studentId && paidIds.has(row.studentId.trim()),
+      priority: high ? 'high' : 'normal',
+    };
+  });
+
+  students.sort((a, b) => {
+    if (a.priority !== b.priority) return a.priority === 'high' ? -1 : 1;
+    if (b.hours !== a.hours) return b.hours - a.hours;
+    return a.studentName.localeCompare(b.studentName, 'zh-CN');
+  });
+
+  const managerMap = new Map<string, { pending: number; highHours: number; hours: number }>();
+  for (const student of students) {
+    const key = (student.manager ?? '').trim() || '未标注学管';
+    const bucket = managerMap.get(key) ?? { pending: 0, highHours: 0, hours: 0 };
+    bucket.pending += 1;
+    bucket.hours += student.hours;
+    if (student.priority === 'high') bucket.highHours += 1;
+    managerMap.set(key, bucket);
+  }
+
+  const subjectRows = renewalDb.prepare(
+    `SELECT subject AS subject, COUNT(*) AS pendingCourses, SUM(COALESCE(remaining_hours,0)) AS hours
+       FROM renewal_subject_detail
+      WHERE report_id = ? AND subject_renewed = 0
+      GROUP BY subject ORDER BY pendingCourses DESC`,
+  ).all(reportId) as { subject: string | null; pendingCourses: number; hours: number }[];
+
+  const highStudents = students.filter((student) => student.priority === 'high');
+
+  return {
+    summary: {
+      pendingStudents: students.length,
+      highHours: highStudents.length,
+      hours: Math.round(students.reduce((sum, student) => sum + student.hours, 0) * 10) / 10,
+      highHoursAmount: Math.round(highStudents.reduce((sum, student) => sum + student.hours, 0) * 10) / 10,
+      stopped: students.filter((student) => student.stopped).length,
+      depositCovered: students.filter((student) => student.depositPaid).length,
+    },
+    byManager: [...managerMap].map(([manager, value]) => ({ manager, ...value }))
+      .sort((a, b) => b.highHours - a.highHours || b.pending - a.pending),
+    bySubject: subjectRows.map((row) => ({
+      subject: (row.subject ?? '').trim() || '未标注科目',
+      pendingCourses: insightNum(row.pendingCourses),
+      hours: Math.round(insightNum(row.hours) * 10) / 10,
+    })),
+    students,
+  };
+}
+
+function refundOverview(reportId: number): InsightRefundOverview {
+  const rows = renewalDb.prepare(
+    `SELECT COALESCE(person,'') AS person, COALESCE(student,'') AS student, grade AS grade,
+            COALESCE(product_type,'') AS productType,
+            COALESCE(renew_amount,0) AS renewAmount, COALESCE(refund_amount,0) AS refundAmount,
+            COALESCE(total_amount,0) AS totalAmount
+       FROM renewal_live_perf WHERE report_id = ?`,
+  ).all(reportId) as InsightRefundRow[];
+
+  if (rows.length === 0) {
+    const excel = renewalDb.prepare(
+      `SELECT COALESCE(person,'') AS person, COALESCE(student,'') AS student, contract_grade AS grade,
+              COALESCE(product_type,'') AS productType, COALESCE(renew_amount,0) AS renewAmount,
+              0 AS refundAmount, COALESCE(total_amount,0) AS totalAmount
+         FROM renewal_actual_perf WHERE report_id = ?`,
+    ).all(reportId) as InsightRefundRow[];
+    rows.push(...excel);
+  }
+
+  const refundRows = rows.filter((row) => Math.abs(row.refundAmount) > 0.001)
+    .sort((a, b) => Math.abs(b.refundAmount) - Math.abs(a.refundAmount));
+
+  const group = <K extends string>(keyOf: (row: InsightRefundRow) => K) => {
+    const map = new Map<K, { renewAmount: number; refundAmount: number; contracts: number }>();
+    for (const row of rows) {
+      const key = keyOf(row);
+      const bucket = map.get(key) ?? { renewAmount: 0, refundAmount: 0, contracts: 0 };
+      bucket.renewAmount += row.renewAmount;
+      bucket.refundAmount += row.refundAmount;
+      bucket.contracts += 1;
+      map.set(key, bucket);
+    }
+    return [...map].sort((a, b) => Math.abs(b[1].refundAmount) - Math.abs(a[1].refundAmount));
+  };
+
+  const renewAmount = rows.reduce((sum, row) => sum + row.renewAmount, 0);
+  const refundAmount = rows.reduce((sum, row) => sum + row.refundAmount, 0);
+  const productLabel = (value: string) => (value.trim() === '' ? '未标注产品' : perfProductLabel(value));
+
+  return {
+    summary: {
+      contracts: rows.length,
+      refundContracts: refundRows.length,
+      renewAmount,
+      refundAmount,
+      rate: insightRate(Math.abs(refundAmount), renewAmount),
+      netAmount: renewAmount - Math.abs(refundAmount),
+    },
+    byManager: group((row) => row.person || '未标注学管')
+      .map(([manager, value]) => ({ manager, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
+        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount), contracts: value.contracts })),
+    byProduct: group((row) => productLabel(row.productType))
+      .map(([product, value]) => ({ product, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
+        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount) })),
+    byGrade: group((row) => (row.grade ?? '').trim() || '未知年级')
+      .map(([grade, value]) => ({ grade, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
+        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount) })),
+    rows: refundRows,
+  };
+}
+
+function teacherOverview(reportId: number): InsightTeacherOverview {
+  const rows = renewalDb.prepare(
+    `SELECT COALESCE(teacher,'') AS teacher, teacher_no AS teacherNo,
+            COUNT(*) AS courses, COUNT(DISTINCT student_id) AS students,
+            SUM(CASE WHEN COALESCE(subject_renewed,0) = 1 THEN 1 ELSE 0 END) AS renewed,
+            SUM(COALESCE(remaining_hours,0)) AS remainingHours
+       FROM renewal_subject_detail WHERE report_id = ?
+      GROUP BY COALESCE(teacher_no, teacher)`,
+  ).all(reportId) as {
+    teacher: string; teacherNo: string | null; courses: number; students: number;
+    renewed: number; remainingHours: number;
+  }[];
+
+  const consumeRows = renewalDb.prepare(
+    `SELECT COALESCE(teacher,'') AS teacher, SUM(COALESCE(sessions,0)) AS sessions,
+            SUM(COALESCE(actual_hours,0)) AS hours
+       FROM renewal_consumption_monthly WHERE report_id = ? GROUP BY teacher`,
+  ).all(reportId) as { teacher: string; sessions: number; hours: number }[];
+  const consumeMap = new Map(consumeRows.map((row) => [row.teacher.trim(), row]));
+
+  const list: InsightTeacherRow[] = rows.map((row) => {
+    const consume = consumeMap.get(row.teacher.trim());
+    const courses = insightNum(row.courses);
+    const students = insightNum(row.students);
+    const renewed = insightNum(row.renewed);
+    return {
+      teacher: row.teacher.trim() || '未标注教师',
+      teacherNo: row.teacherNo,
+      students,
+      courses,
+      renewed,
+      rate: insightRate(renewed, courses),
+      remainingHours: Math.round(insightNum(row.remainingHours) * 10) / 10,
+      consumeHours: Math.round(insightNum(consume?.hours) * 10) / 10,
+      sessions: insightNum(consume?.sessions),
+      hoursPerStudent: students > 0 ? Math.round((insightNum(row.remainingHours) / students) * 10) / 10 : null,
+    };
+  });
+
+  // 只按带生量排，避免 1 个学生 100% 的教师霸榜；人数太少的不进「产能」视野
+  list.sort((a, b) => b.students - a.students || b.courses - a.courses);
+
+  const totalCourses = list.reduce((sum, row) => sum + row.courses, 0);
+  const totalRenewed = list.reduce((sum, row) => sum + row.renewed, 0);
+
+  return {
+    summary: {
+      teachers: list.length,
+      students: list.reduce((sum, row) => sum + row.students, 0),
+      courses: totalCourses,
+      rate: insightRate(totalRenewed, totalCourses),
+      consumeHours: Math.round(list.reduce((sum, row) => sum + row.consumeHours, 0) * 10) / 10,
+    },
+    rows: list,
+  };
+}
+
+function forecastOverview(reportId: number, userId: number): InsightForecastOverview {
+  const overview = getBiOverview(reportId, userId);
+  const cashflow = overview.cashflow;
+
+  const monthRow = renewalDb.prepare(
+    'SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?',
+  ).get(reportId) as { month: string | null } | undefined;
+  const now = new Date();
+  const currentMonth = String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
+  const statMonth = (monthRow?.month ?? '').trim() || currentMonth;
+
+  const [year, month] = statMonth.split('-').map((part) => Number(part));
+  const validMonth = Number.isFinite(year) && Number.isFinite(month) && month >= 1 && month <= 12;
+  const daysInMonth = validMonth ? new Date(year, month, 0).getDate() : 30;
+  let elapsedDays = daysInMonth;
+  if (statMonth === currentMonth) elapsedDays = Math.min(now.getDate(), daysInMonth);
+  else if (statMonth > currentMonth) elapsedDays = 0;
+
+  const total = cashflow.total;
+  const task = cashflow.task;
+  const projected = elapsedDays > 0 ? (total / elapsedDays) * daysInMonth : total;
+
+  return {
+    statMonth,
+    total,
+    task,
+    completion: cashflow.completion,
+    daysInMonth,
+    elapsedDays,
+    projected: Math.round(projected),
+    projectedCompletion: task > 0 ? (projected / task) * 100 : null,
+    gap: Math.round(task - total),
+    timeProgress: (elapsedDays / daysInMonth) * 100,
+    paceGap: (cashflow.completion ?? 0) - (elapsedDays / daysInMonth) * 100,
+    dailyNeed: elapsedDays < daysInMonth && task > 0
+      ? Math.round(Math.max(0, task - total) / Math.max(1, daysInMonth - elapsedDays))
+      : null,
+    byManager: cashflow.byManager
+      .map((row) => ({
+        manager: row.manager,
+        cashflow: row.cashflow,
+        task: row.task,
+        completion: row.completion,
+        gap: Math.round((row.task ?? 0) - (row.cashflow ?? 0)),
+      }))
+      .sort((a, b) => b.gap - a.gap),
+  };
+}
+
+function depositOverview(reportId: number): InsightDepositOverview {
+  const rows = renewalDb.prepare(
+    `SELECT created_at AS createdAt, pay_status AS payStatus, use_status AS useStatus,
+            COALESCE(amount,0) AS amount
+       FROM renewal_deposit_coupon WHERE report_id = ?`,
+  ).all(reportId) as { createdAt: string | null; payStatus: string | null; useStatus: string | null; amount: number }[];
+
+  const monthMap = new Map<string, InsightDepositMonth>();
+  const aging = new Map<string, { count: number; amount: number }>([
+    ['0-7 天', { count: 0, amount: 0 }],
+    ['8-30 天', { count: 0, amount: 0 }],
+    ['31-60 天', { count: 0, amount: 0 }],
+    ['60 天以上', { count: 0, amount: 0 }],
+  ]);
+  const today = Date.now();
+  let unpaid = 0;
+  let unpaidAmount = 0;
+  let paidUnused = 0;
+  let paidUnusedAmount = 0;
+
+  for (const row of rows) {
+    const created = (row.createdAt ?? '').trim();
+    const month = /^\d{4}-\d{2}/.test(created) ? created.slice(0, 7) : '未知月份';
+    const bucket = monthMap.get(month) ?? { month, created: 0, paid: 0, used: 0, createdAmount: 0, paidAmount: 0, usedAmount: 0 };
+    const amount = insightNum(row.amount);
+    const paid = row.payStatus === '已支付';
+    const used = paid && row.useStatus === '已使用';
+    bucket.created += 1;
+    bucket.createdAmount += amount;
+    if (paid) { bucket.paid += 1; bucket.paidAmount += amount; }
+    if (used) { bucket.used += 1; bucket.usedAmount += amount; }
+    monthMap.set(month, bucket);
+
+    const isUnpaid = row.payStatus === '未支付';
+    const isPaidUnused = paid && !used;
+    if (isUnpaid) { unpaid += 1; unpaidAmount += amount; }
+    if (isPaidUnused) { paidUnused += 1; paidUnusedAmount += amount; }
+    if (isUnpaid || isPaidUnused) {
+      const stamp = Date.parse(created.replace(' ', 'T'));
+      const days = Number.isFinite(stamp) ? Math.floor((today - stamp) / 86400000) : 0;
+      const key = days <= 7 ? '0-7 天' : days <= 30 ? '8-30 天' : days <= 60 ? '31-60 天' : '60 天以上';
+      const slot = aging.get(key)!;
+      slot.count += 1;
+      slot.amount += amount;
+    }
+  }
+
+  return {
+    months: [...monthMap.values()].sort((a, b) => a.month.localeCompare(b.month)),
+    aging: [...aging].map(([bucket, value]) => ({ bucket, ...value })),
+    summary: { unpaid, unpaidAmount, paidUnused, paidUnusedAmount },
+  };
+}
+
+/** 五块洞察一次取齐：前端两个新页共用一份请求，避免各自算出一套数。 */
+export function getInsights(reportId: number, userId: number): InsightBundle {
+  return {
+    risk: riskOverview(reportId),
+    refund: refundOverview(reportId),
+    teacher: teacherOverview(reportId),
+    forecast: forecastOverview(reportId, userId),
+    deposit: depositOverview(reportId),
+  };
+}
