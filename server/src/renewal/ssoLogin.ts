@@ -41,30 +41,71 @@ function encryptPassword(password: string): string {
     .toString('base64');
 }
 
-/** 一次登录过程中的 cookie 罐：SSO 的会话 cookie 要一路带到 BI / Boss 的授权端点。 */
-class CookieJar {
-  private jar = new Map<string, string>();
+/** 一次登录过程中的 cookie 罐：SSO 的会话 cookie 要一路带到 BI / Boss 的授权端点。
+ *
+ * 按「名字 + Path」存，而不是按名字写成 Map：SSO 会在不同 Path 上下发同名会话 cookie
+ * （例如 /index 与 / 各一份），浏览器两份都留、按请求路径各带一份，只留最后一份就可能带错。
+ */
+interface JarEntry {
+  name: string;
+  value: string;
+  path: string;
+}
 
-  absorb(res: Response): void {
-    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
-    for (const raw of list) {
-      const pair = raw.split(';')[0];
-      const idx = pair.indexOf('=');
-      if (idx <= 0) continue;
-      this.jar.set(pair.slice(0, idx).trim(), pair.slice(idx + 1).trim());
-    }
+class CookieJar {
+  private jar: JarEntry[] = [];
+
+  private put(name: string, value: string, path: string): void {
+    const idx = this.jar.findIndex((c) => c.name === name && c.path === path);
+    if (idx >= 0) this.jar[idx] = { name, value, path };
+    else this.jar.push({ name, value, path });
   }
 
-  header(): string {
-    return [...this.jar].map(([k, v]) => k + '=' + v).join('; ');
+  /** 吸收响应里的 Set-Cookie；requestPath 用来补默认 Path；返回「名字(值长度)」供诊断。 */
+  absorb(res: Response, requestPath = '/'): string[] {
+    const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
+    const seen: string[] = [];
+    for (const raw of list) {
+      const parts = raw.split(';');
+      const pair = parts[0];
+      const idx = pair.indexOf('=');
+      if (idx <= 0) continue;
+      const name = pair.slice(0, idx).trim();
+      const value = pair.slice(idx + 1).trim();
+      let path = '';
+      for (const attr of parts.slice(1)) {
+        const eq = attr.indexOf('=');
+        if (eq <= 0) continue;
+        if (attr.slice(0, eq).trim().toLowerCase() === 'path') path = attr.slice(eq + 1).trim();
+      }
+      if (!path) {
+        const cut = requestPath.lastIndexOf('/');
+        path = cut > 0 ? requestPath.slice(0, cut) : '/';
+      }
+      this.put(name, value, path);
+      seen.push(name + '(' + value.length + ')' + (path !== '/' ? '@' + path : ''));
+    }
+    return seen;
+  }
+
+  /** 只带路径匹配的那些，和浏览器的规则一致。 */
+  header(requestPath = '/'): string {
+    return this.jar
+      .filter((c) => {
+        if (c.path === '/') return true;
+        const base = c.path.endsWith('/') ? c.path.slice(0, -1) : c.path;
+        return requestPath === base || requestPath.startsWith(base + '/');
+      })
+      .map((c) => c.name + '=' + c.value)
+      .join('; ');
   }
 
   list(): BiCookie[] {
-    return [...this.jar].map(([name, value]) => ({ name, value }));
+    return this.jar.map((c) => ({ name: c.name, value: c.value }));
   }
 
   has(name: string): boolean {
-    return this.jar.has(name);
+    return this.jar.some((c) => c.name === name);
   }
 
   /** 从人粘来的一整行 Cookie 里灌入（只要 SSO 那几个）。 */
@@ -74,7 +115,7 @@ class CookieJar {
       if (idx <= 0) continue;
       const name = part.slice(0, idx).trim();
       const value = part.slice(idx + 1).trim();
-      if (name && value) this.jar.set(name, value);
+      if (name && value) this.put(name, value, '/');
     }
   }
 }
@@ -152,10 +193,16 @@ function readTwoStep(body: Record<string, unknown>): { id: string; methods: stri
 async function postSso(path: string, jar: CookieJar, body: unknown): Promise<{ status: number; json: Record<string, unknown> | null; text: string }> {
   const res = await fetch(LOGIN_BASE + path, {
     method: 'POST',
-    headers: { ...BROWSER_HEADERS, 'Content-Type': 'application/json', Cookie: jar.header() },
+    headers: {
+      ...BROWSER_HEADERS,
+      'Content-Type': 'application/json',
+      Origin: LOGIN_BASE,
+      'X-Requested-With': 'XMLHttpRequest',
+      Cookie: jar.header(path),
+    },
     body: JSON.stringify(body),
   });
-  jar.absorb(res);
+  jar.absorb(res, path);
   const text = await res.text();
   let json: Record<string, unknown> | null = null;
   try { json = JSON.parse(text) as Record<string, unknown>; } catch { json = null; }
@@ -181,8 +228,8 @@ function maskPhone(phone?: string): string | undefined {
 /** 半登录态下拿用户名与手机号：/v2/user/data 在「身份验证」页面上就是这么取的。 */
 async function ssoProfile(jar: CookieJar): Promise<{ name?: string; phone?: string }> {
   try {
-    const res = await fetch(LOGIN_BASE + '/v2/user/data', { headers: { Cookie: jar.header(), Accept: 'application/json' } });
-    jar.absorb(res);
+    const res = await fetch(LOGIN_BASE + '/v2/user/data', { headers: { Cookie: jar.header('/v2/user/data'), Accept: 'application/json' } });
+    jar.absorb(res, '/v2/user/data');
     const json = (await res.json()) as { data?: Record<string, unknown> };
     const data = (json?.data ?? {}) as Record<string, unknown>;
     return { name: pickString(data, ['name', 'username', 'user_name']), phone: pickString(data, ['phone', 'mobile', 'phone_number']) };
@@ -197,9 +244,18 @@ interface ExchangeTrace {
   bi: string;
   boss: string;
   cookieNames: string[];
+  /** 逐步记录：预热页、signin、会话确认页各自的状态与下发的 cookie，出问题时按行看 */
+  steps: string[];
 }
 
 let lastTrace: ExchangeTrace | null = null;
+
+/** 一次登录的步骤记录，finish() 时整段落进 lastTrace。 */
+let stepLog: string[] = [];
+
+function note(step: string): void {
+  stepLog.push(step);
+}
 
 export function getSsoTrace(): ExchangeTrace | null {
   return lastTrace;
@@ -216,8 +272,13 @@ interface ExchangeResult {
 
 /** SSO 会话 → BI token（授权码换会话）。 */
 async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
-  const auth = await fetch(LOGIN_BASE + '/oauth2/bi', { redirect: 'manual', headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
+  const auth = await fetch(LOGIN_BASE + '/oauth2/bi', {
+    redirect: 'manual',
+    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fbi', Cookie: jar.header('/oauth2/bi') },
+  });
   const location = auth.headers.get('location') ?? '';
+  const set = jar.absorb(auth, '/oauth2/bi');
+  note('/oauth2/bi → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
   const code = (() => {
     try { return new URL(location).searchParams.get('code'); } catch { return null; }
   })();
@@ -225,8 +286,8 @@ async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
     return { authorized: false, message: 'SSO 没有下发 BI 授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
   }
-  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), { headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
-  jar.absorb(res);
+  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), { headers: { ...BROWSER_HEADERS, Cookie: jar.header('/api/v2.0/login') } });
+  jar.absorb(res, '/api/v2.0/login');
   if (!jar.has('token')) return { authorized: false, message: 'BI 未返回 token', raw: 'login HTTP ' + res.status };
   const cookies = jar.list().filter((c) => c.name !== 'SPRING-SESSION-ID' && c.name !== 'acw_tc');
   saveSessionFromCookieArray(cookies, DEFAULT_ORG_ID);
@@ -242,8 +303,13 @@ async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
 const BOSS_CALLBACKS = ['/oauth2Callback?code=', '/eduboss/UserController/loginCallBackNew.do?code='];
 
 async function exchangeBoss(jar: CookieJar): Promise<ExchangeResult> {
-  const auth = await fetch(LOGIN_BASE + '/oauth2/boss', { redirect: 'manual', headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
+  const auth = await fetch(LOGIN_BASE + '/oauth2/boss', {
+    redirect: 'manual',
+    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fboss', Cookie: jar.header('/oauth2/boss') },
+  });
   const location = auth.headers.get('location') ?? '';
+  const set = jar.absorb(auth, '/oauth2/boss');
+  note('/oauth2/boss → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
   const code = (() => {
     try { return new URL(location).searchParams.get('code'); } catch { return null; }
   })();
@@ -253,11 +319,12 @@ async function exchangeBoss(jar: CookieJar): Promise<ExchangeResult> {
   }
   let last = '';
   for (const callback of BOSS_CALLBACKS) {
+    const callbackPath = callback.split('?')[0];
     const res = await fetch(BOSS_BASE + callback + encodeURIComponent(code), {
       redirect: 'manual',
-      headers: { ...BROWSER_HEADERS, Cookie: jar.header() },
+      headers: { ...BROWSER_HEADERS, Cookie: jar.header(callbackPath) },
     });
-    jar.absorb(res);
+    jar.absorb(res, callbackPath);
     last = 'HTTP ' + res.status + (res.headers.get('location') ? ' → ' + res.headers.get('location') : '');
     if (jar.has('SPRING-SESSION-ID')) {
       const cookies = jar.list().filter((c) => c.name !== 'token');
@@ -289,29 +356,140 @@ async function openTwoStep(
   };
 }
 
-async function finish(jar: CookieJar, account: string): Promise<SsoLoginResult> {
-  const [bi, boss] = await Promise.all([
-    exchangeBi(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message })),
-    exchangeBoss(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message })),
-  ]);
+/**
+ * 先像浏览器一样把登录页拉一遍：WAF（acw_tc）与 SSO 自己的会话 cookie 都是页面下发的，
+ * 空罐子直接 POST signin 虽然也能成功，但那次会话未必被授权端点认。
+ */
+async function ssoWarmup(jar: CookieJar): Promise<void> {
+  try {
+    const res = await fetch(LOGIN_BASE + '/index/user/', {
+      redirect: 'follow',
+      headers: { ...BROWSER_HEADERS, ...(jar.header('/index/user/') ? { Cookie: jar.header('/index/user/') } : {}) },
+    });
+    const set = jar.absorb(res, '/index/user/');
+    note('GET /index/user/ → ' + res.status + (set.length ? '，Set-Cookie ' + set.join(',') : '，无 Set-Cookie'));
+  } catch (err) {
+    note('GET /index/user/ 失败：' + (err as Error).message);
+  }
+}
+
+/**
+ * 浏览器点「登录 BI」时，先访问 /oauth2/bi：SSO 在这次 302 里建会话并把 redirect_uri 记进去
+ * （会话 cookie 解码出来就是这个字段）。之后 signin 把用户绑进同一个会话，再回 /oauth2/bi 才给 code。
+ * 少了这一步，signin 建的会话没有授权上下文，回 /oauth2/bi 只会 302 回登录页。
+ */
+async function ssoPrimeAuthorize(jar: CookieJar, path: string): Promise<void> {
+  try {
+    const res = await fetch(LOGIN_BASE + path, {
+      redirect: 'manual',
+      headers: { ...BROWSER_HEADERS, ...(jar.header(path) ? { Cookie: jar.header(path) } : {}) },
+    });
+    const set = jar.absorb(res, path);
+    note('预热授权 ' + path + ' → ' + res.status + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  } catch (err) {
+    note('预热授权 ' + path + ' 失败：' + (err as Error).message);
+  }
+}
+interface SessionProbe {
+  ok: boolean;
+  /** 一行现场：页面状态 + /v2/user/info 状态 */
+  detail: string;
+}
+
+/**
+ * 登录页跳转落点是 /index/user/info：那一次页面请求才是 SSO 应用建会话的地方
+ * （浏览器拿到 session_ac_ex_prd 就是在这一步）。所以 signin 之后必须跟一次，
+ * 否则 /oauth2/bi 会当成没登录、302 回登录页——这正是「登录成功但会话没换出来」。
+ */
+async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
+  const parts: string[] = [];
+  try {
+    const page = await fetch(LOGIN_BASE + '/index/user/info', {
+      redirect: 'manual',
+      headers: { ...BROWSER_HEADERS, ...(jar.header('/index/user/info') ? { Cookie: jar.header('/index/user/info') } : {}) },
+    });
+    const pageSet = jar.absorb(page, '/index/user/info');
+    const loc = page.headers.get('location') ?? '';
+    parts.push('页面 ' + page.status + (loc ? ' → ' + loc : '') + (pageSet.length ? '，Set-Cookie ' + pageSet.join(',') : ''));
+    if (loc) {
+      try {
+        const followUrl = new URL(loc, LOGIN_BASE);
+        const follow = await fetch(followUrl.toString(), {
+          redirect: 'follow',
+          headers: { ...BROWSER_HEADERS, Cookie: jar.header(followUrl.pathname) },
+        });
+        const followSet = jar.absorb(follow, followUrl.pathname);
+        parts.push('跟随 ' + follow.status + (followSet.length ? '，Set-Cookie ' + followSet.join(',') : ''));
+      } catch (err) {
+        parts.push('跟随失败：' + (err as Error).message);
+      }
+    }
+  } catch (err) {
+    parts.push('页面请求失败：' + (err as Error).message);
+  }
+
+  let ok = false;
+  try {
+    const info = await fetch(LOGIN_BASE + '/v2/user/info', {
+      redirect: 'manual',
+      headers: { ...BROWSER_HEADERS, Accept: 'application/json', Cookie: jar.header('/v2/user/info') },
+    });
+    jar.absorb(info, '/v2/user/info');
+    const text = await info.text();
+    ok = info.status === 200;
+    let name = '';
+    try {
+      const json = JSON.parse(text) as Record<string, unknown>;
+      const data = (json.data ?? json) as Record<string, unknown>;
+      name = pickString(data, ['name', 'username', 'user_name']) ?? '';
+    } catch { name = ''; }
+    parts.push('/v2/user/info ' + info.status + (name ? '（' + name + '）' : ''));
+  } catch (err) {
+    parts.push('/v2/user/info 失败：' + (err as Error).message);
+  }
+  const detail = parts.join('｜');
+  note(detail);
+  return { ok, detail };
+}
+
+async function finish(jar: CookieJar, account: string, session?: SessionProbe): Promise<SsoLoginResult> {
+  // 顺序而不是并发：两个授权共用同一个 SSO 会话，会话里只有一份 redirect_uri，
+  // 先把 BI 换完，再让 Boss 的授权请求覆盖它。
+  const bi = await exchangeBi(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
+  const boss = await exchangeBoss(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
   lastTrace = {
     at: new Date().toISOString(),
     bi: bi.raw ?? (bi.authorized ? 'ok' : 'unknown'),
     boss: boss.raw ?? (boss.authorized ? 'ok' : 'unknown'),
     cookieNames: jar.list().map((c) => c.name),
+    steps: [...stepLog],
   };
   if (bi.needMfa || boss.needMfa) {
     log.warn(lastTrace, 'SSO 登录停在身份验证页');
     return openTwoStep(jar, account, '账号密码正确，但这次登录 SSO 要求再做一次身份验证');
   }
+  // 会话没被 /v2/user/info 认下来时，两侧一定都拿不到授权码，把根因顶到话术最前面，
+  // 否则界面只会看到「BI 没有下发授权码 / Boss 没有下发授权码」这种末端症状。
+  const unauth = session && !session.ok;
+  const prefix = unauth && session
+    ? 'SSO 没有认可这次登录（' + session.detail + '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
+    : '';
   log.info({ account, bi: bi.authorized, boss: boss.authorized, trace: lastTrace }, 'SSO 账号登录完成');
-  return { ok: true, account, bi: { authorized: bi.authorized, message: bi.message }, boss: { authorized: boss.authorized, message: boss.message } };
+  return {
+    ok: true,
+    account,
+    bi: { authorized: bi.authorized, message: bi.authorized ? undefined : prefix + (bi.message ?? 'BI 未授权') },
+    boss: { authorized: boss.authorized, message: boss.authorized ? undefined : prefix + (boss.message ?? 'Boss 未授权') },
+  };
 }
 
 /** 账号 + 密码登录。成功即把 BI 与 Boss 会话一起写进本机。 */
 export async function ssoAccountLogin(account: string, password: string): Promise<SsoLoginResult> {
   sweepPending();
+  stepLog = [];
   const jar = new CookieJar();
+  await ssoWarmup(jar);
+  await ssoPrimeAuthorize(jar, '/oauth2/bi');
   const signin = await postSso('/v2/user/signin', jar, {
     username: account,
     password: encryptPassword(password),
@@ -319,7 +497,12 @@ export async function ssoAccountLogin(account: string, password: string): Promis
     next: '',
   });
   const body = signin.json ?? {};
-  if (body.success === true) return finish(jar, account);
+  note('POST /v2/user/signin → ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+  if (body.success === true) {
+    note('Cookie 罐：' + (jar.list().map((c) => c.name + '(' + c.value.length + ')').join(',') || '空'));
+    const session = await ssoSessionProbe(jar);
+    return finish(jar, account, session);
+  }
 
   const two = readTwoStep(body);
   if (two) {
@@ -371,14 +554,16 @@ export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sm
   const redirectUri = pickString(body, ['redirect_uri', 'redirectUrl', 'next']);
   if (redirectUri) {
     try {
-      const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header() } });
-      item.jar.absorb(followed);
+      const redirectUrl = new URL(redirectUri);
+      const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(redirectUrl.pathname) } });
+      item.jar.absorb(followed, redirectUrl.pathname);
     } catch (err) {
       log.warn({ err: (err as Error).message }, 'SSO 二次验证后的跳转失败，直接继续兑换会话');
     }
   }
   pending.delete(twoStepId);
-  return finish(item.jar, item.account);
+  const session = await ssoSessionProbe(item.jar);
+  return finish(item.jar, item.account, session);
 }
 
 /**
@@ -391,6 +576,9 @@ export async function ssoAdoptSsoCookie(cookie: string): Promise<SsoLoginResult>
   if (!jar.has('session_ac_ex_prd') && !jar.has('sessionac-prd')) {
     return { ok: false, message: '这条 Cookie 里没有 SSO 会话，请从 login.xiaojiaoyu100.com 的请求头复制' };
   }
-  return finish(jar, 'cookie');
+  stepLog = [];
+  note('手工 Cookie：' + jar.list().map((c) => c.name).join(','));
+  const session = await ssoSessionProbe(jar);
+  return finish(jar, 'cookie', session);
 }
 

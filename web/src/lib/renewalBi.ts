@@ -174,6 +174,8 @@ export interface SsoDiagnostics {
   bi: string;
   boss: string;
   cookieNames: string[];
+  /** 逐步现场：预热页、signin、会话确认页、/v2/user/info 各自的响应 */
+  steps?: string[];
 }
 
 export async function ssoLogin(account: string, password: string): Promise<SsoLoginResponse> {
