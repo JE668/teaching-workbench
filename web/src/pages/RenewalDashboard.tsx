@@ -26,6 +26,7 @@ import type { RefreshEvent } from '../hooks/useRefresh';
 import TrendChart from '../components/renewal/TrendChart';
 import MultiPeriodComparison from '../components/renewal/MultiPeriodComparison';
 import { downloadCsv } from '../lib/exportCsv';
+import type { ImportIssueGroup } from '../lib/renewalWarnings';
 import { cn } from '../lib/utils';
 import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import {
@@ -502,6 +503,33 @@ export default function RenewalDashboard() {
   const overview = useMemo(() => buildRenewalOverview(teacherRows), [teacherRows]);
 
   const currentReport = reports.find(report => report.reportId === reportId);
+
+  // 导入问题按类型分组：页头气泡原先只有「含 153 条警告」这种总数，
+  // 用户无法判断是「公式没缓存」这种可忽略的，还是「整表跳过」这种致命的。
+  const [issueGroups, setIssueGroups] = useState<{ warnings: ImportIssueGroup[]; errors: ImportIssueGroup[] }>({ warnings: [], errors: [] });
+  useEffect(() => {
+    if (!reportId) {
+      setIssueGroups({ warnings: [], errors: [] });
+      return;
+    }
+    let alive = true;
+    api.request<{ summary: { groups: ImportIssueGroup[] } }>(`/renewal/reports/${reportId}/errors`)
+      .then(data => {
+        if (!alive) return;
+        const groups = Array.isArray(data?.summary?.groups) ? data.summary.groups : [];
+        setIssueGroups({
+          warnings: groups.filter(group => group.severity === 'warning'),
+          errors: groups.filter(group => group.severity === 'error'),
+        });
+      })
+      .catch(() => {
+        // 拉不到分组只是少了说明，不该把看板打成错误态：保留总数气泡即可
+        if (alive) setIssueGroups({ warnings: [], errors: [] });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [reportId]);
   // 数据新鲜度：按当前批次的 uploadedAt 计算（1 小时内 live / 1 天内 recent / 更旧 stale）。
   // 服务端返回 'YYYY-MM-DD HH:MM:SS'（UTC+8，无 T），补上时区标记后解析。
   const dataFreshness = useMemo<KpiFreshness>(() => {
@@ -761,7 +789,9 @@ export default function RenewalDashboard() {
             legend={gridLegend()}
             uploadedAt={currentReport?.uploadedAt}
             warningCount={currentReport?.status === 'committed_with_warnings' ? (currentReport.errorCount || 1) : 0}
-            errorCount={currentReport?.errorCount || 0}
+            errorCount={issueGroups.errors.reduce((sum, group) => sum + group.count, 0)}
+            warningGroups={issueGroups.warnings}
+            errorGroups={issueGroups.errors}
             warningsDismissed={dismissedWarning}
             onDismissWarnings={() => setDismissedWarning(true)}
             actions={batchActions}
