@@ -70,14 +70,14 @@ test('流失预警只把「明确未续」的科次算成待挽回，未知不�
   const risk = getInsights(reportId, USER).risk;
   assert.equal(risk.summary.pendingStudents, 1);
   assert.equal(risk.summary.hours, 50, '课时合计是全部剩余课时');
-  assert.equal(risk.summary.highHours, 1, '40h ≥ 24h 进厚课时');
+  assert.equal(risk.summary.highHours, 1, '40h ≥ 24h 进大课时');
   assert.equal(risk.students[0].pendingCourses, 1, 'unknown 不算待挽回科次');
   assert.equal(risk.students[0].depositPaid, true);
   assert.equal(risk.summary.depositCovered, 1);
   assert.deepEqual(risk.bySubject.map((row) => row.subject), ['数学']);
 });
 
-test('已续费学生不进流失清单；停课学生即使课时少也进厚课时', () => {
+test('已续费学生不进流失清单；停课学生即使课时少也进大课时', () => {
   const reportId = newReport();
   insertStudent(reportId, 'stu-b', '乙同学', { renewed: 1 });
   insertSubject(reportId, 'stu-b', '乙同学', { hours: 60, renewed: 1 });

@@ -4,7 +4,7 @@
 
 | 板块 | 数据源 | 口径 |
 | --- | --- | --- |
-| 流失预警 | `renewal_student_detail` + `renewal_subject_detail` + `renewal_deposit_coupon` | 续生率里 `renewed = 0` 的学生，剩余课时由科次明细求和；`≥ 24h` 或有科次停课记为「厚课时」优先；已支付定金券标记「已预存」 |
+| 流失预警 | `renewal_student_detail` + `renewal_subject_detail` + `renewal_deposit_coupon` | 续生率里 `renewed = 0` 的学生，剩余课时由科次明细求和；`≥ 24h` 或有科次停课记为「大课时」优先；已支付定金券标记「已预存」 |
 | 退费责任 | `renewal_live_perf`（无快照时回落 `renewal_actual_perf`） | 合同级 `refund_amount`，退费率 = |退费| / 续费金额；Excel 回落源没有退费列，记 0 |
 | 教师产能 | `renewal_subject_detail` + `renewal_consumption_monthly` | 按 `COALESCE(teacher_no, teacher)` 聚合；课耗按教师姓名关联月度课耗表；带生是去重学生数，汇总里标注「人次」 |
 | 目标达成 | `getBiOverview().cashflow` + `renewal_live_perf.stat_month` | 业绩进度对时间进度，**不外推**（演示批次整月合同提前录满时外推会虚高到 395%）；缺口 = 任务 − 已入账 |

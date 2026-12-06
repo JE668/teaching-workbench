@@ -111,7 +111,7 @@ function Empty({ text }: { text: string }) {
 }
 
 const RISK_FILTERS = [
-  { key: 'high', label: '厚课时' },
+  { key: 'high', label: '大课时' },
   { key: 'all', label: '全部未续' },
   { key: 'stopped', label: '停课' },
   { key: 'deposit', label: '已预存' },
@@ -148,12 +148,12 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
           <span>口径：续生率里「本月未续费」的学生，按科次剩余课时合计排序</span>
           <span className="tabular-nums">待挽回 <b className="text-slate-700 dark:text-slate-200">{risk.summary.pendingStudents}</b> 人</span>
           <span className="tabular-nums">课时合计 <b className="text-slate-700 dark:text-slate-200">{risk.summary.hours.toFixed(1)}</b> 小时</span>
-          <span className="tabular-nums">厚课时（≥ 24h）<b className="text-rose-600 dark:text-rose-400">{risk.summary.highHoursAmount.toFixed(1)}</b> 小时</span>
+          <span className="tabular-nums">大课时（≥ 24h）<b className="text-rose-600 dark:text-rose-400">{risk.summary.highHoursAmount.toFixed(1)}</b> 小时</span>
         </div>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-4">
-        <BiStat label="厚课时待挽回" value={risk.summary.highHours + ' 人'} hint="≥ 24 小时或已停课" tone="amber" />
+        <BiStat label="大课时待挽回" value={risk.summary.highHours + ' 人'} hint="≥ 24 小时或已停课" tone="amber" />
         <BiStat label="停课学生" value={risk.summary.stopped + ' 人'} hint="有科次处于停课" tone="slate" />
         <BiStat label="已预存仍未续" value={risk.summary.depositCovered + ' 人'} hint="有已支付券，钱还在账上" tone="violet" />
         <BiStat label="课时合计" value={risk.summary.hours.toFixed(1) + ' h'} hint="全部未续学生的剩余课时" tone="sky" />
@@ -161,7 +161,7 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <SectionHead index="01" title="学管 × 待挽回" hint="厚课时人数优先，跟着名单去找人" />
+          <SectionHead index="01" title="学管 × 待挽回" hint="大课时人数优先，跟着名单去找人" />
           {risk.byManager.length === 0 ? <Empty text="没有待挽回学生" /> : (
             <CountBars unit="人" color="#f59e0b"
               rows={risk.byManager.slice(0, 8).map((row) => ({ label: row.manager, value: row.highHours, hint: '共 ' + row.pending + ' 人 / ' + row.hours.toFixed(0) + 'h' }))} />
