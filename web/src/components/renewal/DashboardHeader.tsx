@@ -16,6 +16,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, BarChart3, ChevronDown, ChartColumn, Settings2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
+import type { ImportIssueGroup } from '../../lib/renewalWarnings';
+import { describeImportIssue, summarizeIssueGroups } from '../../lib/renewalWarnings';
 
 export type DashboardViewKey =
   | 'teacher' | 'group' | 'manager' | 'funnel' | 'risk'
@@ -79,6 +81,38 @@ interface Props {
   onDismissWarnings?: () => void;
   /** 右侧操作区（批次下拉、多期对比、导出、刷新），与标题同一行，避免页面上下两层标题各占一行 */
   actions?: ReactNode;
+  /** 警告按类型分组（来自 /reports/:id/errors 的 summary.groups），气泡里逐类说明影响 */
+  warningGroups?: ImportIssueGroup[];
+  /** 阻断错误按类型分组，同一套文案 */
+  errorGroups?: ImportIssueGroup[];
+}
+
+/** 气泡里的一行：类型 + 条数 + 影响 */
+function IssueGroupList({ groups }: { groups: ImportIssueGroup[] }) {
+  const { visible, hiddenCount, hiddenRows } = summarizeIssueGroups(groups);
+  return (
+    <ul className="mt-2 space-y-1.5">
+      {visible.map(group => {
+        const described = describeImportIssue(group.errorType);
+        return (
+          <li key={group.errorType} className="flex gap-2">
+            <span className="mt-0.5 shrink-0 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              {group.count}
+            </span>
+            <span className="min-w-0">
+              <span className="block font-medium text-slate-700 dark:text-slate-200">{described.label}</span>
+              <span className="block text-[11px] text-slate-500 dark:text-slate-400">{described.impact}</span>
+            </span>
+          </li>
+        );
+      })}
+      {hiddenCount > 0 && (
+        <li className="text-[11px] text-slate-500 dark:text-slate-400">
+          另有 {hiddenCount} 类问题、共 {hiddenRows} 条，见「导入问题」
+        </li>
+      )}
+    </ul>
+  );
 }
 
 
@@ -90,6 +124,8 @@ export default function DashboardHeader({
   uploadedAt,
   warningCount = 0,
   errorCount = 0,
+  warningGroups = [],
+  errorGroups = [],
   warningsDismissed = false,
   onDismissWarnings,
   actions,
@@ -153,8 +189,21 @@ export default function DashboardHeader({
                   <div className="absolute left-0 top-full z-[1200] mt-2 w-80 rounded-xl border border-slate-200 bg-white p-4 text-xs leading-relaxed text-slate-600 shadow-modal dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                     <p className="font-medium text-slate-800 dark:text-slate-100">本批次已提交，但包含警告</p>
                     <p className="mt-1">看板展示的是已提交数据；警告只影响明细里的个别单元格，不影响已算出的汇总。</p>
+                    {warningGroups.length > 0 ? (
+                      <IssueGroupList groups={warningGroups} />
+                    ) : (
+                      <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                        具体位置见「导入问题」。
+                      </p>
+                    )}
                     {errorCount > 0 && (
                       <p className="mt-1 text-slate-500 dark:text-slate-400">另有 {errorCount} 条明细错误，可在「续费上传」的导入问题里逐条查看。</p>
+                    )}
+                    {errorGroups.length > 0 && (
+                      <div className="mt-2 rounded-lg bg-red-50/70 px-2 py-1.5 dark:bg-red-950/30">
+                        <p className="text-[11px] font-medium text-red-600 dark:text-red-300">阻断错误</p>
+                        <IssueGroupList groups={errorGroups} />
+                      </div>
                     )}
                     <div className="mt-3 flex items-center justify-between">
                       <a href="/renewal-upload" className="text-brand-600 hover:underline dark:text-brand-400">去查看导入问题 →</a>
