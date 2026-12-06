@@ -103,14 +103,15 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     };
   }, [panelOpen]);
 
-  const runSync = useCallback(async () => {
+  const runSync = useCallback(async (keepHint = false) => {
     setBusy('bi');
     setError(null);
-    setHint(null);
+    if (!keepHint) setHint(null);
     try {
       const result = await triggerBiSync();
       if (result.status === 'succeeded') {
-        setHint('已同步 ' + result.statMonth + '：续科 ' + result.subjectRows + ' 科次 / 续生 ' + result.studentRows + ' 人');
+        const text = '已同步 ' + result.statMonth + '：续科 ' + result.subjectRows + ' 科次 / 续生 ' + result.studentRows + ' 人';
+        setHint(prev => (prev ? prev + '；' + text : text));
         await loadStatus();
         onSynced?.(result.reportId ?? null);
       } else {
@@ -128,14 +129,15 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     }
   }, [loadStatus, onSynced]);
 
-  const runBossSync = useCallback(async () => {
+  const runBossSync = useCallback(async (keepHint = false) => {
     setBusy('boss');
     setError(null);
-    setHint(null);
+    if (!keepHint) setHint(null);
     try {
       const result = await triggerBossSync();
       if (result.status === 'succeeded') {
-        setHint('业绩已同步 ' + result.statMonth + '：' + result.perfRows + ' 条 / ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN'));
+        const text = '业绩已同步 ' + result.statMonth + '：' + result.perfRows + ' 条 / ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN');
+        setHint(prev => (prev ? prev + '；' + text : text));
         await loadStatus();
         onSynced?.(result.reportId ?? null);
       } else {
@@ -152,6 +154,13 @@ export default function BiSyncButton({ onSynced, className }: Props) {
       setBusy(null);
     }
   }, [loadStatus, onSynced]);
+
+  /** 一次点击跑两路：先 BI 再 Boss；任一路要求授权就停在面板上。 */
+  const runAll = useCallback(async () => {
+    setHint(null);
+    await runSync(true);
+    await runBossSync(true);
+  }, [runBossSync, runSync]);
 
   const saveCookie = useCallback(async (target: 'bi' | 'boss') => {
     const raw = (target === 'bi' ? cookie : bossCookie).trim();
@@ -203,8 +212,13 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     setCode('');
     const biOk = result.bi?.authorized === true;
     const bossOk = result.boss?.authorized === true;
-    if (!biOk && !bossOk) {
-      setError('登录成功，但两个系统的会话都没换出来：' + [result.bi?.message, result.boss?.message].filter(Boolean).join(' / '));
+    if (!biOk || !bossOk) {
+      const d = result.diagnostics;
+      const detail = [result.bi?.message, result.boss?.message].filter(Boolean).join(' / ');
+      setError(
+        (biOk ? 'BI 会话已拿到，但 Boss 没换出来：' : bossOk ? 'Boss 会话已拿到，但 BI 没换出来：' : '登录成功，但两个系统的会话都没换出来：') + detail +
+        (d ? '｜BI ' + d.bi + '｜Boss ' + d.boss + '｜SSO Cookie ' + (d.cookieNames.join(',') || '空') : ''),
+      );
       return;
     }
     setHint('账号登录成功：' + [biOk ? 'BI 续科/续生' : null, bossOk ? 'Boss 业绩' : null].filter(Boolean).join(' + ') + '，正在同步…');
@@ -298,6 +312,13 @@ export default function BiSyncButton({ onSynced, className }: Props) {
 
   const state = describeSyncState(summary);
   const bossState = describeBossSyncState(boss);
+  // BI 与 Boss 是同一套 SSO 登录（一次授权两边都用），所以入口、状态都合成一个：
+  // 两个并排的按钮只会让人以为要分别登录两次。
+  const mergedTone: 'ok' | 'warn' | 'idle' =
+    state.tone === 'warn' || bossState.tone === 'warn' ? 'warn' : state.tone === 'ok' && bossState.tone === 'ok' ? 'ok' : 'idle';
+  const mergedText = state.text + ' · ' + bossState.text;
+  const mergedTitle = [summary?.message ?? (summary?.syncedAt ? '上次同步：' + summary.syncedAt : '尚未同步'),
+    boss?.message ?? (boss?.syncedAt ? '上次业绩同步：' + boss.syncedAt : '尚未同步业绩')].join('\n');
 
   return (
     <div className={cn('relative flex items-center gap-2', className)} ref={panelRef}>
@@ -305,42 +326,21 @@ export default function BiSyncButton({ onSynced, className }: Props) {
         variant="outline"
         size="md"
         disabled={busy !== null}
-        onClick={() => void runSync()}
-        icon={busy === 'bi' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
-        title="从 BI 拉取本月续科率、续生率明细并写入本地库"
+        onClick={() => void runAll()}
+        icon={busy !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
+        title="一次同步两路：BI 的续科率 / 续生率明细 + Boss 的个人业绩明细"
       >
-        {busy === 'bi' ? '同步中…' : '同步 BI'}
-      </Button>
-      <Button
-        variant="outline"
-        size="md"
-        disabled={busy !== null}
-        onClick={() => void runBossSync()}
-        icon={busy === 'boss' ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
-        title="从 Boss 校长拉取本月个人业绩明细（合同级）"
-      >
-        {busy === 'boss' ? '同步中…' : '同步业绩'}
+        {busy === 'bi' ? '同步续科/续生…' : busy === 'boss' ? '同步业绩…' : '同步数据'}
       </Button>
       <button
         type="button"
         onClick={() => setPanelOpen(open => !open)}
-        className={cn('inline-flex items-center gap-1 text-[11px] font-medium transition-colors hover:underline', toneOf(state.tone))}
-        title={summary?.message ?? (summary?.syncedAt ? '上次成功同步：' + summary.syncedAt : '尚未同步')}
-        aria-label="BI 同步状态与授权"
+        className={cn('inline-flex items-center gap-1 text-[11px] font-medium transition-colors hover:underline', toneOf(mergedTone))}
+        title={mergedTitle}
+        aria-label="同步状态与授权"
       >
-        {state.tone === 'warn' && <ShieldAlert className="h-3 w-3" aria-hidden />}
-        {state.text}
-      </button>
-      <span className="text-slate-300 dark:text-slate-600">·</span>
-      <button
-        type="button"
-        onClick={() => setPanelOpen(open => !open)}
-        className={cn('inline-flex items-center gap-1 text-[11px] font-medium transition-colors hover:underline', toneOf(bossState.tone))}
-        title={boss?.message ?? (boss?.syncedAt ? '上次业绩同步：' + boss.syncedAt : '尚未同步业绩')}
-        aria-label="业绩同步状态与授权"
-      >
-        {bossState.tone === 'warn' && <ShieldAlert className="h-3 w-3" aria-hidden />}
-        {bossState.text}
+        {mergedTone === 'warn' && <ShieldAlert className="h-3 w-3" aria-hidden />}
+        {mergedText}
       </button>
 
       {(hint || error) && !panelOpen && (

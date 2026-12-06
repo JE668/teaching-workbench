@@ -7,7 +7,7 @@ import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
-import { ssoAccountLogin, ssoAdoptSsoCookie, ssoSendCode, ssoVerifyCode } from './ssoLogin.js';
+import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoSendCode, ssoVerifyCode } from './ssoLogin.js';
 import {
   importRenewalFile,
   listReports,
@@ -398,7 +398,7 @@ router.post('/sso/login', asyncHandler(async (req: AuthenticatedRequest, res) =>
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
   const result = await ssoAccountLogin(account, password);
-  res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
 }));
 
 /** 退路：贴一条 SSO Cookie，同样换出两边会话。 */
@@ -424,7 +424,12 @@ router.post('/sso/2step/verify', asyncHandler(async (req: AuthenticatedRequest, 
   const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
   if (!twoStepId || !code) return res.status(400).json({ error: '请填写验证码' });
   const result = await ssoVerifyCode(twoStepId, code, method, phone);
-  res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+}));
+
+/** 最后一次兑换的现场：出问题时直接看这里，不用翻日志。 */
+router.get('/sso/trace', asyncHandler(async (_req: AuthenticatedRequest, res) => {
+  res.json({ trace: getSsoTrace() });
 }));
 
 router.delete('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {

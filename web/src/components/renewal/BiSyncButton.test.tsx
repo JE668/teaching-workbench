@@ -6,6 +6,8 @@ const statusMock = vi.fn();
 const syncMock = vi.fn();
 const saveMock = vi.fn();
 const ssoLoginMock = vi.fn();
+const bossStatusMock = vi.fn();
+const bossSyncMock = vi.fn();
 
 vi.mock('../../lib/renewalBi', async () => {
   const actual = await vi.importActual<typeof import('../../lib/renewalBi')>('../../lib/renewalBi');
@@ -15,6 +17,8 @@ vi.mock('../../lib/renewalBi', async () => {
     triggerBiSync: (...args: unknown[]) => syncMock(...args),
     saveBiSessionCookie: (...args: unknown[]) => saveMock(...args),
     ssoLogin: (...args: unknown[]) => ssoLoginMock(...args),
+    fetchBossSyncStatus: (...args: unknown[]) => bossStatusMock(...args),
+    triggerBossSync: (...args: unknown[]) => bossSyncMock(...args),
   };
 });
 
@@ -40,19 +44,23 @@ beforeEach(() => {
   syncMock.mockReset();
   saveMock.mockReset();
   ssoLoginMock.mockReset();
+  bossStatusMock.mockReset();
+  bossSyncMock.mockReset();
   statusMock.mockResolvedValue(baseSummary);
+  bossStatusMock.mockResolvedValue({ ...baseSummary, perfRows: 149, totalAmount: 3401000 });
+  bossSyncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', perfRows: 149, totalAmount: 3401000, durationMs: 500 });
 });
 
 describe('BiSyncButton', () => {
   it('首屏把「多久以前同步的」写在按钮旁边，而不是只说已同步', async () => {
     render(<BiSyncButton />);
-    expect(await screen.findByText('同步于 12 分钟前')).toBeInTheDocument();
+    expect(await screen.findByText(/同步于 12 分钟前/)).toBeInTheDocument();
   });
 
   it('没有会话时直接暴露授权入口，不让人先点一次同步再撞 409', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false, status: 'auth_expired' });
     render(<BiSyncButton />);
-    const trigger = await screen.findByRole('button', { name: 'BI 同步状态与授权' });
+    const trigger = await screen.findByRole('button', { name: '同步状态与授权' });
     expect(trigger).toHaveTextContent('BI 未授权');
     await userEvent.click(trigger);
     // 默认落在账号直登；Cookie 粘贴是退路，切过去才显示
@@ -64,8 +72,8 @@ describe('BiSyncButton', () => {
     syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     const onSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} />);
-    await screen.findByText('同步于 12 分钟前');
-    await userEvent.click(screen.getByRole('button', { name: /同步 BI/ }));
+    await screen.findByText(/同步于 12 分钟前/);
+    await userEvent.click(screen.getByRole('button', { name: /同步数据/ }));
     await waitFor(() => expect(onSynced).toHaveBeenCalledWith(3));
     expect(await screen.findByText(/已同步 2026-12：续科 352 科次/)).toBeInTheDocument();
   });
@@ -73,8 +81,8 @@ describe('BiSyncButton', () => {
   it('授权过期时把同步错误摆出来并弹出 Cookie 面板', async () => {
     syncMock.mockResolvedValue({ status: 'auth_expired', message: 'BI 会话已过期，需要重新授权', reportId: null, statMonth: null, subjectRows: 0, studentRows: 0, durationMs: 5 });
     render(<BiSyncButton />);
-    await screen.findByText('同步于 12 分钟前');
-    await userEvent.click(screen.getByRole('button', { name: /同步 BI/ }));
+    await screen.findByText(/同步于 12 分钟前/);
+    await userEvent.click(screen.getByRole('button', { name: /同步数据/ }));
     expect(await screen.findByRole('button', { name: '登录并同步' })).toBeInTheDocument();
   });
 });
@@ -83,7 +91,7 @@ describe('BiSyncButton 账号直登', () => {
   it('打开授权面板先给账号密码，而不是让人去 DevTools 复制 Cookie', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: 'BI 同步状态与授权' }));
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     expect(screen.getByLabelText('账号')).toBeInTheDocument();
     expect(screen.getByLabelText('密码')).toBeInTheDocument();
     expect(screen.queryByLabelText('BI Cookie')).not.toBeInTheDocument();
@@ -101,7 +109,7 @@ describe('BiSyncButton 账号直登', () => {
     syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     const onSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} />);
-    await userEvent.click(await screen.findByRole('button', { name: 'BI 同步状态与授权' }));
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     await userEvent.type(screen.getByLabelText('账号'), 'X49763');
     await userEvent.type(screen.getByLabelText('密码'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
@@ -120,7 +128,7 @@ describe('BiSyncButton 账号直登', () => {
       message: '需要短信验证',
     });
     render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: 'BI 同步状态与授权' }));
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     await userEvent.type(screen.getByLabelText('账号'), 'X49763');
     await userEvent.type(screen.getByLabelText('密码'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
@@ -131,7 +139,7 @@ describe('BiSyncButton 账号直登', () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     ssoLoginMock.mockResolvedValue({ ok: false, message: '用户不存在或密码不正确', shouldPassCaptcha: true });
     render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: 'BI 同步状态与授权' }));
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     await userEvent.type(screen.getByLabelText('账号'), 'X49763');
     await userEvent.type(screen.getByLabelText('密码'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));

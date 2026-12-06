@@ -165,6 +165,15 @@ export interface SsoLoginResponse {
   boss?: { authorized: boolean; message?: string };
   summary?: BiSyncSummary;
   bossSummary?: BossSyncSummary;
+  /** 服务端最后一次兑换的现场（302 目标、状态码、罐里有哪些 cookie），失败时直接展示 */
+  diagnostics?: SsoDiagnostics | null;
+}
+
+export interface SsoDiagnostics {
+  at: string;
+  bi: string;
+  boss: string;
+  cookieNames: string[];
 }
 
 export async function ssoLogin(account: string, password: string): Promise<SsoLoginResponse> {

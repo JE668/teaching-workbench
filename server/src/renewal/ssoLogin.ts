@@ -11,6 +11,16 @@ import { saveBossSessionFromCookieArray } from './bossClient.js';
  * 这里不复刻浏览器行为，只复刻这三步网络调用，所以不依赖 Playwright。
  */
 const LOGIN_BASE = 'https://login.xiaojiaoyu100.com';
+/**
+ * 复刻浏览器的请求头。SSO 前面挂着 openresty + 阿里云 WAF（acw_tc），
+ * 少了 UA / Referer 时授权端点会安静地 200 回登录页，什么都不报，所以这几个头必须带。
+ */
+const BROWSER_HEADERS: Record<string, string> = {
+  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7',
+  'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+  Referer: LOGIN_BASE + '/index/user/',
+};
 const BI_BASE = 'https://bi.xiaojiaoyu100.com';
 const BOSS_BASE = 'https://xhboss.xiaojiaoyu100.com';
 
@@ -142,7 +152,7 @@ function readTwoStep(body: Record<string, unknown>): { id: string; methods: stri
 async function postSso(path: string, jar: CookieJar, body: unknown): Promise<{ status: number; json: Record<string, unknown> | null; text: string }> {
   const res = await fetch(LOGIN_BASE + path, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json', Cookie: jar.header() },
+    headers: { ...BROWSER_HEADERS, 'Content-Type': 'application/json', Cookie: jar.header() },
     body: JSON.stringify(body),
   });
   jar.absorb(res);
@@ -181,51 +191,81 @@ async function ssoProfile(jar: CookieJar): Promise<{ name?: string; phone?: stri
   }
 }
 
+/** 最后一次兑换过程的现场：出问题时面板直接把这段贴出来，不用翻服务端日志。 */
+interface ExchangeTrace {
+  at: string;
+  bi: string;
+  boss: string;
+  cookieNames: string[];
+}
+
+let lastTrace: ExchangeTrace | null = null;
+
+export function getSsoTrace(): ExchangeTrace | null {
+  return lastTrace;
+}
+
 interface ExchangeResult {
   authorized: boolean;
   message?: string;
   /** true = SSO 把授权请求打回「身份验证」页，必须先把二次验证做完 */
   needMfa?: boolean;
+  /** 这一步看到的原始跳转/状态码，出问题时原样显示给人看 */
+  raw?: string;
 }
 
 /** SSO 会话 → BI token（授权码换会话）。 */
 async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
-  const auth = await fetch(LOGIN_BASE + '/oauth2/bi', { redirect: 'manual', headers: { Cookie: jar.header() } });
+  const auth = await fetch(LOGIN_BASE + '/oauth2/bi', { redirect: 'manual', headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
   const location = auth.headers.get('location') ?? '';
   const code = (() => {
     try { return new URL(location).searchParams.get('code'); } catch { return null; }
   })();
   if (!code) {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
-    return { authorized: false, message: 'SSO 没有下发 BI 授权码（' + (location || 'no location') + '）' };
+    return { authorized: false, message: 'SSO 没有下发 BI 授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
   }
-  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), { headers: { Cookie: jar.header() } });
+  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), { headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
   jar.absorb(res);
-  if (!jar.has('token')) return { authorized: false, message: 'BI 未返回 token（HTTP ' + res.status + '）' };
+  if (!jar.has('token')) return { authorized: false, message: 'BI 未返回 token', raw: 'login HTTP ' + res.status };
   const cookies = jar.list().filter((c) => c.name !== 'SPRING-SESSION-ID' && c.name !== 'acw_tc');
   saveSessionFromCookieArray(cookies, DEFAULT_ORG_ID);
   return { authorized: true };
 }
 
 /** SSO 会话 → Boss 的 SPRING-SESSION-ID。 */
+/**
+ * Boss 的授权码回调：官方页面是 `/oauth2Callback?code=…`，SPA 启动后由前端调后端换会话；
+ * 老的 HTTP 回调 `/eduboss/UserController/loginCallBackNew.do` 也还留着。两个都试，谁能下发
+ * SPRING-SESSION-ID 就用谁，省得以后端侧改路由又挂一次。
+ */
+const BOSS_CALLBACKS = ['/oauth2Callback?code=', '/eduboss/UserController/loginCallBackNew.do?code='];
+
 async function exchangeBoss(jar: CookieJar): Promise<ExchangeResult> {
-  const auth = await fetch(LOGIN_BASE + '/oauth2/boss', { redirect: 'manual', headers: { Cookie: jar.header() } });
+  const auth = await fetch(LOGIN_BASE + '/oauth2/boss', { redirect: 'manual', headers: { ...BROWSER_HEADERS, Cookie: jar.header() } });
   const location = auth.headers.get('location') ?? '';
   const code = (() => {
     try { return new URL(location).searchParams.get('code'); } catch { return null; }
   })();
   if (!code) {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
-    return { authorized: false, message: 'SSO 没有下发 Boss 授权码（' + (location || 'no location') + '）' };
+    return { authorized: false, message: 'SSO 没有下发 Boss 授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
   }
-  const res = await fetch(BOSS_BASE + '/eduboss/UserController/loginCallBackNew.do?code=' + encodeURIComponent(code), {
-    headers: { Cookie: jar.header() },
-  });
-  jar.absorb(res);
-  if (!jar.has('SPRING-SESSION-ID')) return { authorized: false, message: 'Boss 未返回会话（HTTP ' + res.status + '）' };
-  const cookies = jar.list().filter((c) => c.name !== 'token');
-  saveBossSessionFromCookieArray(cookies);
-  return { authorized: true };
+  let last = '';
+  for (const callback of BOSS_CALLBACKS) {
+    const res = await fetch(BOSS_BASE + callback + encodeURIComponent(code), {
+      redirect: 'manual',
+      headers: { ...BROWSER_HEADERS, Cookie: jar.header() },
+    });
+    jar.absorb(res);
+    last = 'HTTP ' + res.status + (res.headers.get('location') ? ' → ' + res.headers.get('location') : '');
+    if (jar.has('SPRING-SESSION-ID')) {
+      const cookies = jar.list().filter((c) => c.name !== 'token');
+      saveBossSessionFromCookieArray(cookies);
+      return { authorized: true };
+    }
+  }
+  return { authorized: false, message: 'Boss 未返回会话', raw: last };
 }
 
 /** 把一次未完成的登录挂成待二次验证，并把手机号带出去给界面提示。 */
@@ -254,10 +294,17 @@ async function finish(jar: CookieJar, account: string): Promise<SsoLoginResult> 
     exchangeBi(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message })),
     exchangeBoss(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message })),
   ]);
+  lastTrace = {
+    at: new Date().toISOString(),
+    bi: bi.raw ?? (bi.authorized ? 'ok' : 'unknown'),
+    boss: boss.raw ?? (boss.authorized ? 'ok' : 'unknown'),
+    cookieNames: jar.list().map((c) => c.name),
+  };
   if (bi.needMfa || boss.needMfa) {
+    log.warn(lastTrace, 'SSO 登录停在身份验证页');
     return openTwoStep(jar, account, '账号密码正确，但这次登录 SSO 要求再做一次身份验证');
   }
-  log.info({ account, bi: bi.authorized, boss: boss.authorized }, 'SSO 账号登录完成');
+  log.info({ account, bi: bi.authorized, boss: boss.authorized, trace: lastTrace }, 'SSO 账号登录完成');
   return { ok: true, account, bi: { authorized: bi.authorized, message: bi.message }, boss: { authorized: boss.authorized, message: boss.message } };
 }
 

@@ -123,11 +123,21 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 
 ## 排查
 
+- 页面上的同步入口只有一个「同步数据」：BI 与 Boss 共用同一套 SSO 登录，一次授权两边都换会话，
+  所以状态条合并成 `同步于 12 分钟前 · 业绩 3 分钟前`。
 - 状态显示「BI 授权已过期」/「业绩授权已过期」→ 重新用账号登录（或贴一条 SSO Cookie）。
 - 账号登录报「用户不存在或密码不正确」→ 密码本身错，不是链路错：SSO 已正常收下加密后的口令。
 - 账号登录报「SSO 没有下发 BI 授权码（/index/user/info/authenticate）」→ 这是半登录态被误判成失败，
   旧版本才有；现在会转成二次验证，照面板提示填验证码即可。
 - 账号登录报「服务端这次要求滑块验证」→ 该次登录被风控要求过滑块，走 Cookie 退路。
+- 登录后报「两个系统的会话都没换出来」→ 面板现在会把现场一起打出来：
+  `BI HTTP 302 → 目标地址`、`Boss HTTP …`、`SSO Cookie 名单`。常见三种：
+  ①目标地址回到 `/index/user/` → SSO 那边的会话没立住（口令过但被风控降级）；
+  ②目标地址回到 `/index/user/info/authenticate` → 还差二次验证；
+  ③目标地址是 bi/boss 域但没带 `code=` → 授权关系没批下来，找管理员看应用授权。
+  也可以直接 `GET /api/renewal/sso/trace` 看到同样一段（不需要重试一次登录）。
+- Boss 换会话走两条回调（`/oauth2Callback?code=` 优先，旧 `/eduboss/UserController/loginCallBackNew.do` 兜底），
+  两条都没下发 `SPRING-SESSION-ID` 才会判失败。
 - 业绩探活只有 0 条 → 检查 Cookie 里有没有 `SPRING-SESSION-ID`。
 - 状态是「上次同步失败」且 message 提到行数波动 → 先看上游该月数据是否被权限收缩，
   确认无误后用 `runBiSync(userId, { force: true })` / `runBossSync(userId, { statMonth, force: true })` 覆盖。
