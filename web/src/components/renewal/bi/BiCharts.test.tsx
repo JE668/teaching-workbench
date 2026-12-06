@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { CompareBars, Donut, Gauge, StackedColumns } from './BiCharts';
+import { CompareBars, Donut, Gauge, Heatmap, StackedColumns } from './BiCharts';
 
 describe('BI 图表基元', () => {
   it('环形图在图例里给出绝对值与占比，中心显示主指标', () => {
@@ -50,5 +50,40 @@ describe('BI 图表基元', () => {
     render(<Gauge value={null} label="目标达成率" caption="目标 0" />);
     expect(screen.getByText('—')).toBeInTheDocument();
     expect(screen.getByText('目标 0')).toBeInTheDocument();
+  });
+});
+
+describe('热力图', () => {
+  const cells = [
+    { row: '初三', col: '0-24 小时', base: 20, renewed: 13, rate: 65 },
+    { row: '初三', col: '40 小时以上', base: 2, renewed: 0, rate: 0 },
+    { row: '初二', col: '0-24 小时', base: 12, renewed: 6, rate: 50 },
+    { row: '初二', col: '40 小时以上', base: 0, renewed: 0, rate: null },
+  ];
+  const rowTotals = [
+    { row: '初三', base: 22, renewed: 13, rate: 59.1 },
+    { row: '初二', base: 12, renewed: 6, rate: 50 },
+  ];
+
+  it('每格给比率与样本量，行尾给合计', () => {
+    render(<Heatmap rows={['初三', '初二']} cols={['0-24 小时', '40 小时以上']} cells={cells} rowTotals={rowTotals} unit="科次" />);
+    expect(screen.getByText('65%')).toBeInTheDocument();
+    expect(screen.getByText('20 科次')).toBeInTheDocument();
+    expect(screen.getByText('59%')).toBeInTheDocument();
+  });
+
+  it('样本不足 minBase 的格子不涂色，只留虚线框', () => {
+    render(<Heatmap rows={['初三']} cols={['0-24 小时', '40 小时以上']} cells={cells} minBase={5} unit="科次" />);
+    const enough = screen.getByTitle('初三 · 0-24 小时：20 科次，命中 13 科次');
+    const thin = screen.getByTitle('初三 · 40 小时以上：2 科次，命中 0 科次');
+    expect(enough.getAttribute('style')).toContain('background-color');
+    expect(thin.getAttribute('style')).toBeNull();
+    expect(thin.className).toContain('border-dashed');
+  });
+
+  it('无样本的格子写「无样本」而不是 0%', () => {
+    render(<Heatmap rows={['初二']} cols={['0-24 小时', '40 小时以上']} cells={cells} unit="科次" />);
+    expect(screen.getByTitle('初二 · 40 小时以上：无样本')).toBeInTheDocument();
+    expect(screen.getByText('无样本')).toBeInTheDocument();
   });
 });

@@ -104,6 +104,41 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       byProduct: [{ product: '一对一', amount: 240000 }, { product: '一对多', amount: 60000 }],
       byManager: [{ manager: '郑淼林', cashflow: 300000, task: 400000, completion: 75, contracts: 18, renewed: 22, perStudent: 13636.4 }],
     },
+    heatmap: {
+      subject: {
+        rows: ['六年级', '初三'],
+        cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+        cells: [
+          { row: '六年级', col: '0-24 小时', base: 12, renewed: 3, rate: 25 },
+          { row: '六年级', col: '24-40 小时', base: 6, renewed: 3, rate: 50 },
+          { row: '六年级', col: '40 小时以上', base: 2, renewed: 1, rate: 50 },
+          { row: '初三', col: '0-24 小时', base: 30, renewed: 18, rate: 60 },
+          { row: '初三', col: '24-40 小时', base: 10, renewed: 4, rate: 40 },
+          { row: '初三', col: '40 小时以上', base: 5, renewed: 1, rate: 20 },
+        ],
+        rowTotals: [
+          { row: '六年级', base: 20, renewed: 7, rate: 35 },
+          { row: '初三', base: 45, renewed: 23, rate: 51.1 },
+        ],
+      },
+      student: {
+        rows: ['六年级', '初三'],
+        cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+        cells: [
+          { row: '六年级', col: '0-24 小时', base: 12, renewed: 5, rate: 41.7 },
+          { row: '六年级', col: '24-40 小时', base: 5, renewed: 4, rate: 80 },
+          { row: '六年级', col: '40 小时以上', base: 3, renewed: 3, rate: 100 },
+          { row: '初三', col: '0-24 小时', base: 14, renewed: 8, rate: 57.1 },
+          { row: '初三', col: '24-40 小时', base: 4, renewed: 1, rate: 25 },
+          { row: '初三', col: '40 小时以上', base: 2, renewed: 1, rate: 50 },
+        ],
+        rowTotals: [
+          { row: '六年级', base: 20, renewed: 12, rate: 60 },
+          { row: '初三', base: 20, renewed: 10, rate: 50 },
+        ],
+      },
+      note: '续科侧按单科剩余小时分档，续生侧按该生全部科次剩余小时合计分档；虚线格样本 < 5，仅供参考。',
+    },
   };
   const biStudents = [
     { studentId: 'S001', studentName: '李小四', managerName: '郑淼林', grade: '六年级', courseProduct: '数学一对一', enrollDays: 120, classLast1: 8, classLast2: 16, renewed: true, sourceRow: 2 },
@@ -317,6 +352,9 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('heading', { name: '续费结构', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '学管续生榜', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '续费名单', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '年级 × 剩余课时', exact: true })).toBeVisible();
+    await expect(page.getByTitle('初三 · 0-24 小时：14 人，命中 8 人')).toBeVisible();
+    await expect(page.getByText(/课时多的反而更容易续/)).toBeVisible();
     await expect(page.getByText('共 3 人 · 率只是结果，名单才是动作', { exact: true })).toBeVisible();
 
     await page.getByPlaceholder('搜学生 / 学生ID').fill('李小四');
@@ -347,6 +385,9 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('heading', { name: '按科目', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '预存 × 续科', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '染色规则', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '年级 × 剩余课时', exact: true })).toBeVisible();
+    await expect(page.getByTitle('初三 · 0-24 小时：30 科次，命中 18 科次')).toBeVisible();
+    await expect(page.getByText(/课时囤得越多越难续/)).toBeVisible();
     await expect(page.getByRole('heading', { name: '科次明细', exact: true })).toBeVisible();
     await expect(page.getByText('共 3 行 · 学生 × 科目粒度', { exact: true })).toBeVisible();
 

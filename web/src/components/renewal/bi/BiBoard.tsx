@@ -5,7 +5,18 @@ import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { cn } from '../../../lib/utils';
 import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
-import { CompareBars, ColumnAxis, Donut, Gauge, StackedColumns, BiStat, type StackItem } from './BiCharts';
+import {
+  CompareBars,
+  ColumnAxis,
+  Donut,
+  Gauge,
+  Heatmap,
+  StackedColumns,
+  BiStat,
+  type HeatCell,
+  type HeatRowTotal,
+  type StackItem,
+} from './BiCharts';
 
 export type BiViewKey = 'funnel' | 'subject' | 'manager';
 
@@ -37,6 +48,18 @@ export interface BiOverview {
     byProduct: { product: string; amount: number }[];
     byManager: { manager: string; cashflow: number; task: number; completion: number | null; contracts: number; renewed: number; perStudent: number | null }[];
   };
+  heatmap: {
+    subject: BiHeatMatrix;
+    student: BiHeatMatrix;
+    note: string;
+  };
+}
+
+interface BiHeatMatrix {
+  rows: string[];
+  cols: string[];
+  cells: HeatCell[];
+  rowTotals: HeatRowTotal[];
 }
 
 const PAGE_SIZE = 20;
@@ -54,6 +77,33 @@ const FILTERS = [
 type FilterKey = typeof FILTERS[number]['key'];
 
 function pctOrDash(value: number | null) { return value === null ? '—' : value.toFixed(1) + '%'; }
+
+/** 热力图某一列的合计率，用来写「课时越多越难续」这类结论句 */
+function heatColumn(matrix: { cells: HeatCell[] }, col: string) {
+  let base = 0;
+  let renewed = 0;
+  for (const cell of matrix.cells) {
+    if (cell.col !== col) continue;
+    base += cell.base;
+    renewed += cell.renewed;
+  }
+  return { base, renewed, rate: base > 0 ? (renewed / base) * 100 : null };
+}
+
+/** 两个课时段的差距够不够写结论：不到 8 个百分点就不硬编因果 */
+function heatVerdict(
+  low: { base: number; rate: number | null },
+  high: { base: number; rate: number | null },
+  metricLabel: string,
+) {
+  if (low.rate === null || high.rate === null) return '课时段数据不足，暂不下结论。';
+  const gap = low.rate - high.rate;
+  const head = '剩余 0-24 小时的' + metricLabel + ' ' + low.rate.toFixed(0) + '%（' + low.base + '），40 小时以上 '
+    + high.rate.toFixed(0) + '%（' + high.base + '）。';
+  if (Math.abs(gap) < 8) return head + '两段差距不到 8 个百分点，课时厚度对这个口径没有区分力，先看年级和科目。';
+  if (gap > 0) return head + '课时囤得越多越难续，课时厚的那批要先谈。';
+  return head + '课时多的反而更容易续，续费决策和课时压力关系不大。';
+}
 
 /** 年级按学段顺序排，字母序会把「初一」排到「三年级」前面。数据里没有的年级给 99 排最后。 */
 const GRADE_RANK: Record<string, number> = {
@@ -158,6 +208,8 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
   }));
 
   const pending = funnel.base - funnel.renewed;
+  const lowHours = heatColumn(data.heatmap.student, '0-24 小时');
+  const highHours = heatColumn(data.heatmap.student, '40 小时以上');
 
   return (
     <div className="space-y-5">
@@ -240,6 +292,27 @@ function FunnelPanel({ data, students, loading }: { data: BiOverview; students: 
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <PanelTitle
+          title="年级 × 剩余课时"
+          description="格内是续生率 + 学生数，行尾是该年级整体"
+          icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
+        />
+        <CardBody className="pt-2">
+          <Heatmap
+            rows={data.heatmap.student.rows}
+            cols={data.heatmap.student.cols}
+            cells={data.heatmap.student.cells}
+            rowTotals={data.heatmap.student.rowTotals}
+            unit="人"
+            caption={data.heatmap.note}
+          />
+          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
+            {heatVerdict(lowHours, highHours, '学生续生率')}
+          </p>
+        </CardBody>
+      </Card>
 
       <Card>
         <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作'} />
@@ -332,6 +405,9 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
       { label: '未续', value: item.none, color: GRAY },
     ],
   }));
+
+  const lowHours = heatColumn(data.heatmap.subject, '0-24 小时');
+  const highHours = heatColumn(data.heatmap.subject, '40 小时以上');
 
   const subjectGradeItems: StackItem[] = [...subject.byGrade]
     .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses)
@@ -430,6 +506,27 @@ function SubjectPanel({ data, rows, loading }: { data: BiOverview; rows: Subject
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <PanelTitle
+          title="年级 × 剩余课时"
+          description="格内是该年级这个课时段的续科率 + 科次数，行尾是该年级整体"
+          icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
+        />
+        <CardBody className="pt-2">
+          <Heatmap
+            rows={data.heatmap.subject.rows}
+            cols={data.heatmap.subject.cols}
+            cells={data.heatmap.subject.cells}
+            rowTotals={data.heatmap.subject.rowTotals}
+            unit="科次"
+            caption={data.heatmap.note}
+          />
+          <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
+            {heatVerdict(lowHours, highHours, '科次续科率')}
+          </p>
+        </CardBody>
+      </Card>
 
       <Card>
         <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度'} />

@@ -231,3 +231,127 @@ export function BiStat({ label, value, hint, tone = 'slate' }: {
     </div>
   );
 }
+export interface HeatCell {
+  row: string;
+  col: string;
+  base: number;
+  renewed: number;
+  rate: number | null;
+}
+
+export interface HeatRowTotal {
+  row: string;
+  base: number;
+  renewed: number;
+  rate: number | null;
+}
+
+const HEAT_LOW: [number, number, number] = [238, 242, 255];
+const HEAT_HIGH: [number, number, number] = [67, 56, 202];
+
+/** 单色阶：低值近白、高值深靛，按亮度自动切黑字 / 白字 */
+function heatTint(rate: number | null): { backgroundColor: string; color: string } | null {
+  if (rate === null) return null;
+  const t = Math.min(1, Math.max(0, rate / 100));
+  const rgb = HEAT_LOW.map((low, index) => Math.round(low + (HEAT_HIGH[index] - low) * (0.08 + 0.92 * t)));
+  const luminance = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  return {
+    backgroundColor: 'rgb(' + rgb.join(', ') + ')',
+    color: luminance > 0.62 ? '#312e81' : '#ffffff',
+  };
+}
+
+/**
+ * 热力图：行 × 列 的命中率矩阵，格内是比率 + 样本量。
+ * 样本不足 minBase 的格子降透明度并给虚线提示，避免 1 例 100% 被当真。
+ */
+export function Heatmap({
+  rows,
+  cols,
+  cells,
+  rowTotals,
+  minBase = 5,
+  unit = '',
+  caption,
+}: {
+  rows: string[];
+  cols: string[];
+  cells: HeatCell[];
+  rowTotals?: HeatRowTotal[];
+  minBase?: number;
+  unit?: string;
+  caption?: string;
+}) {
+  const lookup = new Map(cells.map((cell) => [cell.row + '|' + cell.col, cell]));
+  const gridTemplateColumns = '64px repeat(' + cols.length + ', minmax(0, 1fr))' + (rowTotals ? ' 76px' : '');
+
+  return (
+    <div>
+      <div className="overflow-x-auto">
+        <div className="min-w-[520px]">
+          <div className="grid items-center gap-1.5" style={{ gridTemplateColumns }}>
+            <span />
+            {cols.map((col) => (
+              <span key={col} className="truncate text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">{col}</span>
+            ))}
+            {rowTotals && (
+              <span className="text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">合计</span>
+            )}
+          </div>
+          {rows.map((row) => {
+            const total = rowTotals?.find((item) => item.row === row);
+            return (
+              <div key={row} className="mt-1.5 grid items-center gap-1.5" style={{ gridTemplateColumns }}>
+                <span className="truncate text-xs font-medium text-slate-600 dark:text-slate-300">{row}</span>
+                {cols.map((col) => {
+                  const cell = lookup.get(row + '|' + col);
+                  const rate = cell?.rate ?? null;
+                  const base = cell?.base ?? 0;
+                  const thin = base > 0 && base < minBase;
+                  // 样本不够的格子不给颜色：2 科次 0% 涂成浅色也会被读成「这届不续」
+                  const tint = base === 0 || thin ? null : heatTint(rate);
+                  return (
+                    <div
+                      key={col}
+                      title={base > 0
+                        ? row + ' · ' + col + '：' + base + ' ' + unit + '，命中 ' + (cell?.renewed ?? 0) + ' ' + unit
+                        : row + ' · ' + col + '：无样本'}
+                      className={cn(
+                        'flex h-11 flex-col items-center justify-center rounded-lg text-center transition-colors',
+                        !tint && 'border border-dashed border-slate-200 dark:border-slate-700',
+                        !tint && (base === 0
+                          ? 'text-slate-300 dark:text-slate-600'
+                          : 'text-slate-400 dark:text-slate-500'),
+                      )}
+                      style={tint ?? undefined}
+                    >
+                      <span className="text-sm font-semibold tabular-nums">{rate === null ? '—' : Math.round(rate) + '%'}</span>
+                      <span className="text-[10px] tabular-nums opacity-80">{base > 0 ? base + ' ' + unit : '无样本'}</span>
+                    </div>
+                  );
+                })}
+                {rowTotals && (
+                  <div className="flex h-11 flex-col items-center justify-center rounded-lg bg-slate-50 text-center dark:bg-slate-900/50">
+                    <span className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                      {total?.rate == null ? '—' : Math.round(total.rate) + '%'}
+                    </span>
+                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                      {total ? total.base + ' ' + unit : ''}
+                    </span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <div className="h-1.5 w-24 rounded-full"
+          style={{ background: 'linear-gradient(90deg, rgb(238, 242, 255), rgb(67, 56, 202))' }} />
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">低 → 高</span>
+        <span className="text-[10px] text-slate-400 dark:text-slate-500">虚线格为样本 &lt; {minBase}{unit}，仅供参考</span>
+        {caption && <span className="text-[10px] text-slate-400 dark:text-slate-500">{caption}</span>}
+      </div>
+    </div>
+  );
+}

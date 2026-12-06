@@ -105,6 +105,41 @@ const BI_OVERVIEW = {
       { manager: '王学管', cashflow: 100000, task: 160000, completion: 62.5, contracts: 6, renewed: 6, perStudent: 6666.7 },
     ],
   },
+  heatmap: {
+    subject: {
+      rows: ['初三', '初二'],
+      cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+      cells: [
+        { row: '初三', col: '0-24 小时', base: 20, renewed: 12, rate: 60 },
+        { row: '初三', col: '24-40 小时', base: 10, renewed: 2, rate: 20 },
+        { row: '初三', col: '40 小时以上', base: 6, renewed: 0, rate: 0 },
+        { row: '初二', col: '0-24 小时', base: 9, renewed: 4, rate: 44.4 },
+        { row: '初二', col: '24-40 小时', base: 6, renewed: 0, rate: 0 },
+        { row: '初二', col: '40 小时以上', base: 2, renewed: 0, rate: 0 },
+      ],
+      rowTotals: [
+        { row: '初三', base: 36, renewed: 14, rate: 38.9 },
+        { row: '初二', base: 17, renewed: 4, rate: 23.5 },
+      ],
+    },
+    student: {
+      rows: ['初三', '初二'],
+      cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+      cells: [
+        { row: '初三', col: '0-24 小时', base: 12, renewed: 8, rate: 66.7 },
+        { row: '初三', col: '24-40 小时', base: 8, renewed: 4, rate: 50 },
+        { row: '初三', col: '40 小时以上', base: 6, renewed: 0, rate: 0 },
+        { row: '初二', col: '0-24 小时', base: 7, renewed: 3, rate: 42.9 },
+        { row: '初二', col: '24-40 小时', base: 5, renewed: 0, rate: 0 },
+        { row: '初二', col: '40 小时以上', base: 4, renewed: 1, rate: 25 },
+      ],
+      rowTotals: [
+        { row: '初三', base: 26, renewed: 12, rate: 46.2 },
+        { row: '初二', base: 16, renewed: 4, rate: 25 },
+      ],
+    },
+    note: '续科侧按单科剩余小时分档，续生侧按该生全部科次剩余小时合计分档；虚线格样本 < 5，仅供参考。',
+  },
 };
 
 const RATE_STUDENTS = {
@@ -281,5 +316,17 @@ describe('续费看板 · 多期对比', () => {
     const call = get.mock.calls.map(entry => String(entry[0])).find(path => path.includes('multi-period'));
     expect(call).toBeDefined();
     expect(call).toContain('tab=');
+  });
+});
+
+describe('续费看板 · 年级 × 剩余课时热力图', () => {
+  it('逐格给出比率与样本量，并写明课时厚度的结论方向', async () => {
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+
+    expect(screen.getAllByText('年级 × 剩余课时').length).toBeGreaterThan(0);
+    expect(screen.getByTitle('初三 · 0-24 小时：12 人，命中 8 人')).toBeInTheDocument();
+    expect(screen.getByTitle('初三 · 40 小时以上：6 人，命中 0 人')).toBeInTheDocument();
+    expect(screen.getAllByText(/课时囤得越多越难续/).length).toBeGreaterThan(0);
   });
 });
