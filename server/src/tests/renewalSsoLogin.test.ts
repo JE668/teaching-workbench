@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import {
   ssoAccountLogin,
   ssoAdoptSsoCookie,
+  ssoSendCode,
+  ssoVerifyCode,
 } from '../renewal/ssoLogin.js';
 import { initRenewalDb } from '../renewal/db.js';
 import { getBiSyncSummary } from '../renewal/biSync.js';
@@ -31,7 +33,7 @@ function setCookies(res: any, list: string[]): any {
 }
 
 function json(payload: unknown, cookies: string[] = []): any {
-  const res: any = { status: 200, text: async () => JSON.stringify(payload) };
+  const res: any = { status: 200, text: async () => JSON.stringify(payload), json: async () => payload };
   return setCookies(res, cookies);
 }
 
@@ -132,3 +134,69 @@ test('贴来的 Cookie 里没有 SSO 会话时直接说清楚，不去发无用�
   assert.equal(result.ok, false);
   assert.equal(touched, 0);
 });
+
+/** SSO 打回「身份验证」页时不能报成「没下发授权码」：这是半登录态，要接着做二次验证。 */
+test('密码对了但 SSO 要求身份验证时，转成需要二次验证并带上打码手机号', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    return json({});
+  });
+
+  const result = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(result.ok, false);
+  if (result.ok) return;
+  assert.equal(result.needTwoStep, true);
+  if (!result.needTwoStep) return;
+  assert.equal(result.phoneMask, '138****1111');
+  assert.ok(result.methods.includes('sms'));
+  assert.match(result.message, /身份验证/);
+});
+
+test('半登录态：短信码用 SSO 绑定手机号发送，验证通过后两侧会话都换出来', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const calls: { url: string; body: string }[] = [];
+  let verified = false;
+  stubFetch((url, init) => {
+    calls.push({ url, body: String(init?.body ?? '') });
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
+    if (url.endsWith('/oauth2/bi')) {
+      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+      return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
+    }
+    if (url.endsWith('/oauth2/boss')) {
+      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+      return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    }
+    if (url.includes('/v2/oauth2/2step/sms')) return json({ success: true, msg: '验证码已发送' });
+    if (url.endsWith('/v2/oauth2/2step')) { verified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' }); }
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=t9; Path=/']);
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s9; Path=/']);
+    return json({});
+  });
+
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+
+  const sent = await ssoSendCode(login.twoStepId, 'sms');
+  assert.equal(sent.ok, true);
+  const smsCall = calls.find((c) => c.url.includes('/v2/oauth2/2step/sms'));
+  assert.ok(smsCall, '应该打到短信发送端点');
+  assert.deepEqual(JSON.parse(smsCall!.body), { phone: '13812341111' });
+
+  const done = await ssoVerifyCode(login.twoStepId, '123456', 'sms');
+  assert.equal(done.ok, true);
+  if (!done.ok) return;
+  assert.equal(done.bi.authorized, true);
+  assert.equal(done.boss.authorized, true);
+  assert.equal(getBiSyncSummary(1).hasSession, true);
+  assert.equal(getBossSyncSummary(1).hasSession, true);
+  const verifyCall = calls.find((c) => c.url.endsWith('/v2/oauth2/2step'));
+  assert.deepEqual(JSON.parse(verifyCall!.body), { code: '123456' });
+});
+
