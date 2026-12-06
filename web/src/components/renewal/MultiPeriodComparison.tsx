@@ -24,7 +24,7 @@ interface MultiPeriodComparisonProps {
   currentReportId: number;
 }
 
-export default function MultiPeriodComparison({ snapshots, currentReportId }: MultiPeriodComparisonProps) {
+export default function MultiPeriodComparison({ snapshots = [], currentReportId }: MultiPeriodComparisonProps) {
   const sortedSnapshots = useMemo(() =>
     [...snapshots].sort((a, b) => a.statMonth.localeCompare(b.statMonth)),
     [snapshots]

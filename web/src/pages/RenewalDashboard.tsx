@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, CalendarRange, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
 import { api } from '../api/client';
-import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
@@ -122,6 +121,62 @@ function SectionFailure({ label, message, onRetry }: { label: string; message: s
   );
 }
 
+/** 图表/对比表使用的快照结构（与后端 PeriodSnapshot 不同，需转换） */
+interface ComparisonSnapshot {
+  reportId: number;
+  statMonth: string;
+  centerName: string | null;
+  uploadedAt: string;
+  overview: {
+    baseCount: number | null;
+    prepaidCount: number | null;
+    renewedCount: number | null;
+    prepaidRate: number | null;
+    renewRate: number | null;
+    incentiveGap: number | null;
+  };
+  teacherCount: number;
+}
+
+interface ServerPeriodSnapshot {
+  reportId: number;
+  statMonth: string | null;
+  centerName: string | null;
+  uploadedAt: string;
+  totalStudents: number;
+  prepaidCount: number;
+  renewedCount: number;
+  prepaidRate: number;
+  renewedRate: number;
+  teacherCount?: number;
+  incentiveGap?: number | null;
+}
+
+/**
+ * 后端 { periods, trends } → 图表要的 { snapshots }。
+ * 这里曾把整个 comparison 直接塞进 state，组件读 snapshots 得到 undefined，
+ * 点「多期趋势」整页白屏（snapshots is not iterable）。
+ */
+function toSnapshots(raw: unknown): ComparisonSnapshot[] {
+  const periods = (raw as { periods?: ServerPeriodSnapshot[] } | undefined)?.periods;
+  if (!Array.isArray(periods)) return [];
+  return periods.map(period => ({
+    reportId: period.reportId,
+    statMonth: period.statMonth ?? '未标月份',
+    centerName: period.centerName,
+    uploadedAt: period.uploadedAt,
+    overview: {
+      baseCount: period.totalStudents,
+      prepaidCount: period.prepaidCount,
+      renewedCount: period.renewedCount,
+      prepaidRate: period.prepaidRate,
+      renewRate: period.renewedRate,
+      incentiveGap: period.incentiveGap ?? null,
+    },
+    teacherCount: period.teacherCount ?? 0,
+  }));
+}
+
 export default function RenewalDashboard() {
   const [searchParams, setSearchParams] = useSearchParams();
   const searchParamsRef = useRef(searchParams);
@@ -157,16 +212,7 @@ export default function RenewalDashboard() {
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
 
   // Phase 2: 多期对比数据
-  const [comparisonData, setComparisonData] = useState<{
-    snapshots: Array<{
-      reportId: number;
-      statMonth: string;
-      centerName: string | null;
-      uploadedAt: string;
-      overview: any;
-      teacherCount: number;
-    }>;
-  } | null>(null);
+  const [comparisonData, setComparisonData] = useState<{ snapshots: ComparisonSnapshot[] } | null>(null);
   const [showTrendChart, setShowTrendChart] = useState(false);
 
   // Real-time refresh integration
@@ -188,8 +234,7 @@ export default function RenewalDashboard() {
     preferSSE: true,
   });
 
-  // 多期对比/趋势图数据源：登录用户的报表序列（后端按 userId + centerName 取）
-  const { user } = useAuth();
+  // 多期对比/趋势图数据源：后端按令牌里的 userId + centerName 取，前端不再持有用户对象
 
   const [loadedSections, setLoadedSections] = useState<Set<Section>>(new Set());
   const [pendingSections, setPendingSections] = useState<Set<Section>>(new Set());
@@ -365,13 +410,15 @@ export default function RenewalDashboard() {
     await Promise.all(sections.map(section => loadSection(section, id, currentTab)));
   }, [loadSection]);
 
+  // 后端 PeriodSnapshot 与图表用的快照结构不同，必须在这里转换。
+  // 之前直接把 { periods, trends } 塞进 state，组件读 snapshots 得到 undefined，
+  // 一点「多期趋势」就整页白屏（snapshots is not iterable）。
   // Phase 2: 加载多期对比数据
-  const loadComparisonData = useCallback(async (userId: number, centerName?: string) => {
+  // userId 由服务端从令牌解析，前端不再自己拼（曾依赖登录态上下文，缺上下文时趋势图永远不加载）
+  const loadComparisonData = useCallback(async (centerName: string | undefined, currentTab: string) => {
     try {
-      const response = await api.get(`/renewal/analytics/multi-period?userId=${userId}${centerName ? '&centerName=' + encodeURIComponent(centerName) : ''}&limit=12`);
-      if (response.comparison) {
-        setComparisonData(response.comparison);
-      }
+      const response = await api.get(`/renewal/analytics/multi-period?${centerName ? 'centerName=' + encodeURIComponent(centerName) + '&' : ''}limit=12&tab=${currentTab}`);
+      setComparisonData({ snapshots: toSnapshots(response.comparison) });
     } catch (e) {
       console.warn('加载多期对比失败:', e);
     }
@@ -402,10 +449,10 @@ export default function RenewalDashboard() {
 
   // Phase 2: 多期对比/趋势图数据 —— 登录后按当前报表的学习中心取近 12 期
   useEffect(() => {
-    if (!user || reportId === null) return;
+    if (reportId === null) return;
     const centerName = reports.find(r => r.reportId === reportId)?.centerName ?? undefined;
-    void loadComparisonData(user.id, centerName ?? undefined);
-  }, [loadComparisonData, reportId, reports, user]);
+    void loadComparisonData(centerName, tab);
+  }, [loadComparisonData, reportId, reports, tab]);
 
   const selectReport = (id: number) => {
     resetReportData();
@@ -747,14 +794,20 @@ export default function RenewalDashboard() {
           {renderCurrentView()}
 
           {/* Phase 2: 多期趋势图 */}
-          {showTrendChart && comparisonData && (
+          {showTrendChart && comparisonData && (comparisonData.snapshots.length < 2 ? (
+            <Card className="mt-6 p-6 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
+              {comparisonData.snapshots.length === 0
+                ? '还没有可对比的统计月份。导入上个月的统计表后，这里会出现趋势线。'
+                : '目前只有这一批数据，单个点画不出趋势。导入上个月的统计表后再看环比。'}
+            </Card>
+          ) : (
             <div className="mt-6" role="region" aria-label="多期趋势对比">
               <TrendChart
                 snapshots={comparisonData.snapshots}
-                currentReportId={reportId}
+                currentReportId={reportId ?? undefined}
               />
             </div>
-          )}
+          ))}
 
           {/* Phase 2: 多期对比表格 */}
           {showComparison && comparisonData && (

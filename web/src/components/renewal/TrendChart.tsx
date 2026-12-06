@@ -93,7 +93,7 @@ function computeComparison(trendPoints: TrendPoint[]) {
 }
 
 export default function TrendChart({
-  snapshots,
+  snapshots = [],
   currentReportId,
   metric = 'renewRate',
   onMetricChange,
