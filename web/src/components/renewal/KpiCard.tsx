@@ -13,7 +13,7 @@ export interface KpiCardProps {
   /** 进度 0-100；若不传则不显示进度条 */
   progress?: number;
   /** 进度条语义色：根据业务指标自动判断，或显式指定 */
-  progressTone?: 'auto' | 'success' | 'warning' | 'danger' | 'neutral';
+  progressTone?: 'auto' | 'success' | 'warning' | 'danger' | 'neutral' | 'brand';
   /** 趋势：数值为变化百分比，正=上升，负=下降 */
   trend?: { value: number; label: string } | null;
   /** 迷你趋势图数据点（建议 12-24 个点） */
@@ -42,6 +42,7 @@ const PROGRESS_TONES = {
   warning: 'bg-amber-500',
   danger: 'bg-red-500',
   neutral: 'bg-slate-400',
+  brand: 'bg-brand-500',
   auto: 'bg-brand-500',
 } as const;
 
@@ -86,6 +87,14 @@ export default function KpiCard({
     ? (progress !== undefined && progress >= 80 ? 'success' : progress !== undefined && progress >= 60 ? 'warning' : 'danger')
     : progressTone;
   const progressColor = PROGRESS_TONES[resolvedProgressTone];
+  // 百分比数字跟着进度条走：brand/neutral 是中性描述，不该被画成红色告警。
+  const progressLabelTone = resolvedProgressTone === 'success'
+    ? 'text-emerald-600 dark:text-emerald-400'
+    : resolvedProgressTone === 'warning'
+      ? 'text-amber-600 dark:text-amber-400'
+      : resolvedProgressTone === 'danger'
+        ? 'text-red-600 dark:text-red-400'
+        : 'text-slate-500 dark:text-slate-400';
 
   return (
     <div className={cn(
@@ -158,7 +167,7 @@ export default function KpiCard({
         <div className="mt-3.5">
           <div className="flex items-center justify-between text-[10px] font-medium mb-1">
             <span className="text-slate-400 dark:text-slate-500">进度</span>
-            <span className={cn('text-slate-600 dark:text-slate-300', progress >= 80 ? 'text-emerald-600' : progress >= 60 ? 'text-amber-600' : 'text-red-600')}>
+            <span className={cn('tabular-nums', progressLabelTone)}>
               {Math.round(progress)}%
             </span>
           </div>

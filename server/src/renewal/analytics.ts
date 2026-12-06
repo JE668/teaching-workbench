@@ -2394,3 +2394,281 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
     unplannedActualAmount,
   };
 }
+
+/* ============================ BI 大板 ============================ */
+
+/** 现金流按学管统计的合同数（业绩明细一行一份合同，只数真正续了费的） */
+function biContractCountByPerson(reportId: number): Map<string, number> {
+  const rows = renewalDb.prepare(`
+    SELECT person, COUNT(*) AS c FROM renewal_actual_perf
+    WHERE report_id = ? AND COALESCE(renew_amount, 0) > 0
+    GROUP BY person
+  `).all(reportId) as any[];
+  const map = new Map<string, number>();
+  rows.forEach((r) => map.set(String(r.person).trim(), Number(r.c) || 0));
+  return map;
+}
+
+export interface BiBucket {
+  key: string;
+  base: number;
+  renewed: number;
+  rate: number | null;
+}
+
+function biRate(base: number, renewed: number): number | null {
+  return base > 0 ? (renewed / base) * 100 : null;
+}
+
+function biGradeKey(grade: string | null | undefined): string {
+  const g = (grade ?? '').trim();
+  return g === '' ? '未知年级' : g;
+}
+
+export interface BiOverview {
+  funnel: {
+    base: number;
+    renewed: number;
+    rate: number | null;
+    classLast1: number;
+    classLast2: number;
+    byManager: BiBucket[];
+    byGrade: BiBucket[];
+  };
+  deposit: {
+    coupons: number;
+    amount: number;
+    paidCount: number;
+    paidAmount: number;
+    usedCount: number;
+    usedAmount: number;
+    linkedStudents: number;
+    /** 已支付券覆盖、且能在续生率里按学生 ID 找到的人 */
+    matchedStudents: number;
+    matchedRenewed: number;
+    matchedRate: number | null;
+    nonDepositBase: number;
+    nonDepositRenewed: number;
+    nonDepositRate: number | null;
+    byEmployee: { employee: string; coupons: number; amount: number; paid: number; used: number }[];
+    byIntendedGrade: { grade: string; coupons: number; amount: number }[];
+  };
+  subject: {
+    courses: number;
+    students: number;
+    purple: number;
+    green: number;
+    none: number;
+    unknown: number;
+    purpleStudents: number;
+    greenStudents: number;
+    depositCourses: number;
+    depositRenewed: number;
+    depositRate: number | null;
+    otherCourses: number;
+    otherRenewed: number;
+    otherRate: number | null;
+    bySubject: { subject: string; courses: number; purple: number; green: number; none: number }[];
+    byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
+  };
+  cashflow: {
+    total: number;
+    task: number;
+    completion: number | null;
+    contracts: number;
+    renewedStudents: number;
+    tutored: number;
+    perStudent: number | null;
+    avgOrder: number | null;
+    byProduct: { product: string; amount: number }[];
+    byManager: {
+      manager: string;
+      cashflow: number;
+      task: number;
+      completion: number | null;
+      contracts: number;
+      renewed: number;
+      perStudent: number | null;
+    }[];
+  };
+}
+
+/**
+ * BI 大板取数：三块（续生 / 续科 / 现金流）共用一份预存口径。
+ *
+ * 续生率、续科率不走 grid_students（那张表按「学生×科目」摊开，total 342 与
+ * 学生明细 232 对不上），直接取 student_funnel / renewal_subject_detail 的去重学生。
+ * 预存不单独成板：它是漏斗第一段，用「已支付」券的学生 ID 与后两段联表，
+ * 回答「预存的人后来续了没有」。
+ */
+export function getBiOverview(reportId: number, userId: number): BiOverview {
+  const students = getRateStudents(reportId);
+  const subject = getSubjectRenewal(reportId);
+  const deposit = getDepositOverview(reportId);
+  const managerPerf = getManagerPerf(reportId, userId);
+  const contractsByPerson = biContractCountByPerson(reportId);
+
+  const base = students.length;
+  const renewed = students.filter((s) => s.renewed).length;
+  const classLast1 = students.filter((s) => s.classLast1 > 0).length;
+  const classLast2 = students.filter((s) => s.classLast2 > 0).length;
+
+  const mgrAgg = new Map<string, { base: number; renewed: number }>();
+  const gradeAgg = new Map<string, { base: number; renewed: number }>();
+  for (const s of students) {
+    const mgr = (s.managerName || '').trim() || '未分配';
+    const ma = mgrAgg.get(mgr) ?? { base: 0, renewed: 0 };
+    ma.base += 1;
+    if (s.renewed) ma.renewed += 1;
+    mgrAgg.set(mgr, ma);
+
+    const grade = biGradeKey(s.grade);
+    const ga = gradeAgg.get(grade) ?? { base: 0, renewed: 0 };
+    ga.base += 1;
+    if (s.renewed) ga.renewed += 1;
+    gradeAgg.set(grade, ga);
+  }
+  const byManager: BiBucket[] = [...mgrAgg.entries()]
+    .map(([key, v]) => ({ key, base: v.base, renewed: v.renewed, rate: biRate(v.base, v.renewed) }))
+    .sort((a, b) => b.base - a.base);
+  const byGrade: BiBucket[] = [...gradeAgg.entries()]
+    .map(([key, v]) => ({ key, base: v.base, renewed: v.renewed, rate: biRate(v.base, v.renewed) }))
+    .sort((a, b) => gradeRank(a.key) - gradeRank(b.key) || b.base - a.base);
+
+  // 预存只认「已支付」；一张券可能挂多个学生，ID 拆开去重后再与续生率联表
+  const depositIds = new Set<string>();
+  for (const row of deposit.rows) {
+    if (row.payStatus !== '已支付') continue;
+    for (const token of splitLinkedTokens(row.studentId)) depositIds.add(token);
+  }
+  const studentById = new Map<string, RateStudentDto>();
+  students.forEach((s) => { if (s.studentId) studentById.set(s.studentId, s); });
+  let matchedStudents = 0;
+  let matchedRenewed = 0;
+  depositIds.forEach((id) => {
+    const s = studentById.get(id);
+    if (!s) return;
+    matchedStudents += 1;
+    if (s.renewed) matchedRenewed += 1;
+  });
+  const nonDepositBase = base - matchedStudents;
+  const nonDepositRenewed = renewed - matchedRenewed;
+
+  const empAgg = new Map<string, { coupons: number; amount: number; paid: number; used: number }>();
+  for (const row of deposit.rows) {
+    const key = (row.employee || '').trim() || '未知员工';
+    const item = empAgg.get(key) ?? { coupons: 0, amount: 0, paid: 0, used: 0 };
+    item.coupons += 1;
+    item.amount += row.amount;
+    if (row.payStatus === '已支付') item.paid += 1;
+    if (row.useStatus === '已使用') item.used += 1;
+    empAgg.set(key, item);
+  }
+
+  let depositCourses = 0;
+  let depositRenewed = 0;
+  for (const r of subject.rows) {
+    if (!depositIds.has(r.studentId)) continue;
+    depositCourses += 1;
+    if (r.color === 'purple') depositRenewed += 1;
+  }
+  const otherCourses = subject.summary.rows - depositCourses;
+  const otherRenewed = subject.summary.purpleRows - depositRenewed;
+
+  const gradeSubj = new Map<string, { courses: number; purple: number; green: number; none: number }>();
+  for (const r of subject.rows) {
+    const key = biGradeKey(r.grade);
+    const item = gradeSubj.get(key) ?? { courses: 0, purple: 0, green: 0, none: 0 };
+    item.courses += 1;
+    item[r.color] += 1;
+    gradeSubj.set(key, item);
+  }
+
+  const totalCash = managerPerf.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
+  const totalTask = managerPerf.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0);
+  const renewedStudents = managerPerf.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0);
+  const tutored = managerPerf.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0);
+  const product = { one2one: 0, one2many: 0, small: 0, other: 0 };
+  managerPerf.forEach((m) => {
+    product.one2one += m.productCashflow?.one2one ?? 0;
+    product.one2many += m.productCashflow?.one2many ?? 0;
+    product.small += m.productCashflow?.small ?? 0;
+    product.other += m.productCashflow?.other ?? 0;
+  });
+
+  const cashByManager = managerPerf.map((m) => {
+    const person = (m.managerName || '').trim();
+    return {
+      manager: person,
+      cashflow: m.cashflowTotal ?? 0,
+      task: m.taskAmount ?? 0,
+      completion: m.completionRate ?? null,
+      contracts: contractsByPerson.get(person) ?? 0,
+      renewed: m.renewedCount ?? 0,
+      perStudent: (m.tutoredCount ?? 0) > 0 ? (m.cashflowTotal ?? 0) / m.tutoredCount! : null,
+    };
+  }).sort((a, b) => b.cashflow - a.cashflow);
+
+  return {
+    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, byGrade },
+    deposit: {
+      coupons: deposit.totalCoupons,
+      amount: deposit.totalAmount,
+      paidCount: deposit.paid.count,
+      paidAmount: deposit.paid.amount,
+      usedCount: deposit.used.count,
+      usedAmount: deposit.used.amount,
+      linkedStudents: deposit.linkedStudents,
+      matchedStudents,
+      matchedRenewed,
+      matchedRate: biRate(matchedStudents, matchedRenewed),
+      nonDepositBase,
+      nonDepositRenewed,
+      nonDepositRate: biRate(nonDepositBase, nonDepositRenewed),
+      byEmployee: [...empAgg.entries()]
+        .map(([employee, v]) => ({ employee, ...v }))
+        .sort((a, b) => b.amount - a.amount),
+      byIntendedGrade: deposit.byIntendedGrade.map((g) => ({ grade: g.grade, coupons: g.count, amount: g.amount })),
+    },
+    subject: {
+      courses: subject.summary.rows,
+      students: subject.summary.students,
+      purple: subject.summary.purpleRows,
+      green: subject.summary.greenRows,
+      none: subject.summary.noneRows,
+      unknown: subject.summary.unknownRows,
+      purpleStudents: subject.summary.purpleStudents,
+      greenStudents: subject.summary.greenStudents,
+      depositCourses,
+      depositRenewed,
+      depositRate: biRate(depositCourses, depositRenewed),
+      otherCourses,
+      otherRenewed,
+      otherRate: biRate(otherCourses, otherRenewed),
+      bySubject: subject.bySubject.map((s) => ({ subject: s.subject, courses: s.rows, purple: s.purple, green: s.green, none: s.none })),
+      byGrade: [...gradeSubj.entries()]
+        .map(([grade, v]) => ({ grade, ...v }))
+        .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
+    },
+    cashflow: {
+      total: totalCash,
+      task: totalTask,
+      completion: totalTask > 0 ? (totalCash / totalTask) * 100 : null,
+      contracts: [...contractsByPerson.values()].reduce((a, b) => a + b, 0),
+      renewedStudents,
+      tutored,
+      perStudent: tutored > 0 ? totalCash / tutored : null,
+      avgOrder: [...contractsByPerson.values()].reduce((a, b) => a + b, 0) > 0
+        ? totalCash / [...contractsByPerson.values()].reduce((a, b) => a + b, 0)
+        : null,
+      byProduct: [
+        { product: '1 对 1', amount: product.one2one },
+        { product: '1 对多', amount: product.one2many },
+        { product: '班课', amount: product.small },
+        { product: '其他', amount: product.other },
+      ].sort((a, b) => b.amount - a.amount),
+      byManager: cashByManager,
+    },
+  };
+}
+

@@ -1,20 +1,12 @@
 /**
- * 续费看板页头骨架 —— 主标签分组、图例下沉、更新时刻、警告气泡。
+ * 续费看板页头骨架 —— 三块主视图、更新时刻、警告气泡。
  *
- * 为什么单独成组件：页头是「看板好不好看」的第一现场，但它的状态全在
- * RenewalDashboard 里。抽出来只搬展示、不迁逻辑，另一个对话同时改
- * RenewalDashboard 时，冲突面就只剩 import 和一段渲染。
- *
- * 三处刻意的取舍：
- *   1. 11 个 tab 不再平铺。主标签放最常看的 8 个（含定金券 —— 它是学管每周都要回的），
- *      长尾三张表（续科率染色 / 业绩对账 / 计划 vs 实际）收进「分析 ▾」，
- *      导航有了主次，首屏那一整行也让给了数据。
- *   2. 原来每个视图头顶都挂一排「实时」胶囊，一屏复读四五次，信息量为零。
- *      现在全局只说一次：标题右边的「更新于 12-03 08:52」。
- *   3. 学生状态图例只在「教师统计」里真的画了这些颜色，别处挂着纯属噪音。
+ * 改成 BI 大板后只保留续生率 / 续科率 / 现金流三块：
+ * 预存不是第四块板，它是这三块之前的那一步，收进页面顶部的漏斗带。
+ * 其余 tab（教师统计、科组、对账、计划…）是过程表，不参与决策，先撤出导航。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle, BarChart3, ChevronDown, ChartColumn, Settings2 } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ImportIssueGroup } from '../../lib/renewalWarnings';
 import { describeImportIssue, summarizeIssueGroups } from '../../lib/renewalWarnings';
@@ -28,14 +20,7 @@ export interface ViewNavItem {
   label: string;
 }
 
-/** 主标签分组：组内第一个键就是默认落点 */
-export const NAV_GROUPS: { label: string; icon: ReactNode; views: DashboardViewKey[] }[] = [
-  { label: '教学分析', icon: <ChartColumn className="h-3.5 w-3.5" aria-hidden />, views: ['teacher', 'group', 'manager', 'funnel'] },
-  { label: '重点跟进', icon: <AlertTriangle className="h-3.5 w-3.5" aria-hidden />, views: ['risk'] },
-  { label: '续费分析', icon: <BarChart3 className="h-3.5 w-3.5" aria-hidden />, views: ['subject', 'recon', 'plan'] },
-];
-
-const MAIN_VIEWS: DashboardViewKey[] = ['teacher', 'group', 'manager', 'funnel', 'subject', 'risk', 'deposit', 'panorama', 'window'];
+export const MAIN_VIEWS: DashboardViewKey[] = ['funnel', 'subject', 'manager'];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   teacher: '按老师聚合学段学生与预存，看谁在漏',
@@ -130,20 +115,8 @@ export default function DashboardHeader({
   onDismissWarnings,
   actions,
 }: Props) {
-  const [moreOpen, setMoreOpen] = useState(false);
   const [warningOpen, setWarningOpen] = useState(false);
-  const moreRef = useRef<HTMLDivElement | null>(null);
   const warningRef = useRef<HTMLDivElement | null>(null);
-
-  // 两个气泡都是「点外面就收」，各管各的 ref，避免互相把对方关掉。
-  useEffect(() => {
-    if (!moreOpen) return;
-    const onDown = (event: MouseEvent) => {
-      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    return () => document.removeEventListener('mousedown', onDown);
-  }, [moreOpen]);
 
   useEffect(() => {
     if (!warningOpen) return;
@@ -259,56 +232,6 @@ export default function DashboardHeader({
           );
         })}
 
-        <div className="relative" ref={moreRef}>
-          <button
-            type="button"
-            aria-haspopup="true"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen(open => !open)}
-            className={cn(
-              'relative -mb-px inline-flex items-center gap-1 rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors',
-              NAV_GROUPS.some(group => group.views.includes(view))
-                ? 'text-brand-700 dark:text-brand-300'
-                : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200',
-            )}
-          >
-            <Settings2 className="h-3.5 w-3.5" aria-hidden />
-            分析
-            <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', moreOpen && 'rotate-180')} aria-hidden />
-            {NAV_GROUPS.some(group => group.views.includes(view)) && (
-              <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />
-            )}
-          </button>
-          {moreOpen && (
-            <div className="absolute left-0 top-full z-[1200] mt-1 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-modal dark:border-slate-700 dark:bg-slate-900">
-              {NAV_GROUPS.map(group => (
-                <div key={group.label} className="py-1">
-                  <div className="flex items-center gap-1.5 px-2 py-1 text-[11px] font-medium uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                    {group.icon}
-                    {group.label}
-                  </div>
-                  {group.views.map(key => (
-                    <button
-                      key={key}
-                      type="button"
-                      role="menuitem"
-                      aria-current={view === key ? 'true' : undefined}
-                      onClick={() => { onViewChange(key); setMoreOpen(false); }}
-                      className={cn(
-                        'flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm transition-colors',
-                        view === key
-                          ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-950/50 dark:text-brand-300'
-                          : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
-                      )}
-                    >
-                      {labelOf(key)}
-                    </button>
-                  ))}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
       </nav>
     </div>
   );
