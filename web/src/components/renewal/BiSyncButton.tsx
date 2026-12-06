@@ -371,7 +371,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
 
           {authTab === 'account' && (
             <div className="mt-3">
-              <p className="font-medium text-slate-800 dark:text-slate-100">用小教育账号登录</p>
+              <p className="font-medium text-slate-800 dark:text-slate-100">用晓教育账号登录</p>
               <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
                 和「教学数据提取」同一套登录：密码只用于换会话，不落库、不写日志。
                 一次登录同时拿到 BI（续科率 / 续生率）与 Boss（个人业绩）两侧的授权，登录完自动各同步一次。

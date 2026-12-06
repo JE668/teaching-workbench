@@ -4,7 +4,7 @@ import { DEFAULT_ORG_ID, saveSessionFromCookieArray, type BiCookie } from './biC
 import { saveBossSessionFromCookieArray } from './bossClient.js';
 
 /**
- * 小教育 SSO 账号登录 → 同时换出 BI 与 Boss 的会话。
+ * 晓教育 SSO 账号登录 → 同时换出 BI 与 Boss 的会话。
  *
  * 登录页本身是 Vue SPA：密码先用 RSA(PKCS#1 v1.5) 加密再 POST /v2/user/signin，
  * 拿到 SSO 侧 cookie 后分别走 oauth2 授权码换 BI 的 token、Boss 的 SPRING-SESSION-ID。

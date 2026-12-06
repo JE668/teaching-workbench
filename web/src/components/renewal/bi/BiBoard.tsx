@@ -43,8 +43,8 @@ export interface BiOverview {
     otherCourses: number; otherRenewed: number; otherRate: number | null;
     bySubject: { subject: string; courses: number; purple: number; green: number; none: number }[];
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
-    /** 大科组（大数 / 大理 / 大文）：续科率先按三个大科组看，再看细分科目 */
-    byBigGroup: { bigGroup: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
+    /** 科组（数学组 / 文科组 / 理综组）：续科率先按三个科组看，再看细分科目 */
+    byGroup: { group: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
   };
   cashflow: {
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
@@ -75,8 +75,8 @@ const PURPLE = '#8b5cf6';
 const GREEN = '#16a34a';
 const GRAY = '#cbd5e1';
 const SKY = '#0ea5e9';
-/** 三个大科组固定配色：同一个科组在卡片、条形、图例里必须是同一个颜色 */
-const PACE_TONE: Record<string, string> = { '大数科组': '#6366f1', '大理科组': '#0ea5e9', '大文科组': '#f59e0b' };
+/** 三个科组固定配色：同一个科组在卡片、条形、图例里必须是同一个颜色 */
+const GROUP_TONE: Record<string, string> = { '数学组': '#6366f1', '文科组': '#f59e0b', '理综组': '#0ea5e9' };
 
 const FILTERS = [
   { key: 'all', label: '全部' },
@@ -652,15 +652,15 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         <KpiCard label="未续科次" value={count(subject.none)} unit="科次" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={subject.unknown > 0 ? '另有未知 ' + subject.unknown + ' 科次，未知不算否' : '未知 0 科次'} />
       </div>
 
-      <SectionHead index="01" title="大科组" hint="大数 / 大理 / 大文三块，先看哪个科组在拖，再看细分科目" />
+      <SectionHead index="01" title="科组" hint="数学组 / 文科组 / 理综组三块，先看哪个科组在拖，再看细分科目" />
       <div className="grid gap-3 md:grid-cols-3">
-        {(subject.byBigGroup ?? []).filter((item) => item.rows > 0).map((item) => {
-          const tone = PACE_TONE[item.bigGroup] ?? SKY;
+        {(subject.byGroup ?? []).filter((item) => item.rows > 0).map((item) => {
+          const tone = GROUP_TONE[item.group] ?? SKY;
           return (
-            <Card key={item.bigGroup}>
+            <Card key={item.group}>
               <CardBody className="px-4 pb-4 pt-3">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.bigGroup}</span>
+                  <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.group}</span>
                   <span className="text-[11px] text-slate-400 dark:text-slate-500">{item.students} 人 / {count(item.rows)} 科次</span>
                 </div>
                 <div className="mt-2 flex items-end gap-2">
@@ -680,9 +680,9 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
                 <button type="button"
                   onClick={() => onDrill({
                     kind: 'subjects',
-                    title: item.bigGroup + ' · 科次明细',
-                    subtitle: '大科组下钻',
-                    rows: rows.filter((row) => ((row.bigSubjectGroup ?? '').trim() || '未标注大科组') === item.bigGroup),
+                    title: item.group + ' · 科次明细',
+                    subtitle: '科组下钻',
+                    rows: rows.filter((row) => ((row.subjectGroup ?? '').trim() || '未标注科组') === item.group),
                   })}
                   className="mt-3 text-[11px] font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
                   看这个科组的科次明细 →
@@ -692,9 +692,9 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
           );
         })}
       </div>
-      {(subject.byBigGroup ?? []).every((item) => (item.bigGroup === '未标注大科组' || item.rows === 0)) && (
+      {(subject.byGroup ?? []).every((item) => (item.group === '未标注科组' || item.rows === 0)) && (
         <p className="text-[11px] text-slate-400 dark:text-slate-500">
-          大科组字段还是空的：旧批次没有这一列，重新同步 BI 明细后就有三块。
+          科组字段还是空的：这批数据的「科组」列没取到，重新同步 BI 明细后就有三块。
         </p>
       )}
 

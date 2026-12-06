@@ -288,7 +288,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     manager TEXT,
     grade TEXT,
     subject_group TEXT,
-    -- 大科组（大数科组 / 大理科组 / 大文科组）：续科率按科组拆分的唯一来源
+    -- 大科组（大数科组 / 大理科组 / 大文科组）：BI 原始维度，保留备查；页面拆块用的是「科组」列
     big_subject_group TEXT,
     subject TEXT,
     remaining_hours REAL,

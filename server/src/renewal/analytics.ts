@@ -1931,9 +1931,8 @@ export interface SubjectRenewalDto {
   teacherNo: string | null;
   manager: string | null;
   grade: string | null;
+  /** 科组（数学组 / 文科组 / 理综组）：续科率按它拆三块，科目再往下细分 */
   subjectGroup: string | null;
-  /** 大科组（大数科组 / 大理科组 / 大文科组）：科组的上层分组，续科率按它拆三块 */
-  bigSubjectGroup: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -1969,13 +1968,13 @@ export interface SubjectRenewalOverview {
     matchedStudents: number;
   };
   bySubject: Array<{ subject: string; rows: number; purple: number; green: number; none: number }>;
-  /** 大科组维度：三个大科组的续科率（unknown 单列，不当「否」） */
-  byBigGroup: SubjectBigGroupStat[];
+  /** 科组维度：数学组 / 文科组 / 理综组的续科率（unknown 单列，不当「否」） */
+  byGroup: SubjectGroupStat[];
 }
 
-/** 大科组口径：rate = purple / (rows - unknown)，未知科次不进分母 */
-export interface SubjectBigGroupStat {
-  bigGroup: string;
+/** 科组口径：rate = purple / (rows - unknown)，未知科次不进分母 */
+export interface SubjectGroupStat {
+  group: string;
   rows: number;
   purple: number;
   green: number;
@@ -2016,7 +2015,6 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       manager: r.manager ?? null,
       grade: r.grade ?? null,
       subjectGroup: r.subject_group ?? null,
-      bigSubjectGroup: r.big_subject_group ?? null,
       subject: r.subject ?? null,
       remainingHours: r.remaining_hours === null ? null : Number(r.remaining_hours),
       remainingSegment: r.remaining_segment ?? null,
@@ -2052,28 +2050,28 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     bySubject.set(key, item);
   });
 
-  const byBigGroup = new Map<string, SubjectBigGroupStat>();
-  const bigGroupStudents = new Map<string, Set<string>>();
+  const byGroup = new Map<string, SubjectGroupStat>();
+  const groupStudents = new Map<string, Set<string>>();
   rows.forEach((r) => {
-    const key = (r.bigSubjectGroup ?? '').trim() || '未标注大科组';
-    const item = byBigGroup.get(key) ?? { bigGroup: key, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
+    const key = (r.subjectGroup ?? '').trim() || '未标注科组';
+    const item = byGroup.get(key) ?? { group: key, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
     item.rows += 1;
     if (r.subjectRenewed === null) item.unknown += 1;
     else item[r.color] += 1;
-    byBigGroup.set(key, item);
-    const set = bigGroupStudents.get(key) ?? new Set<string>();
+    byGroup.set(key, item);
+    const set = groupStudents.get(key) ?? new Set<string>();
     set.add(r.studentId);
-    bigGroupStudents.set(key, set);
+    groupStudents.set(key, set);
   });
-  const bigGroupOrder = ['大数科组', '大理科组', '大文科组'];
-  const bigGroupStat: SubjectBigGroupStat[] = [...byBigGroup.values()]
+  const groupOrder = ['数学组', '文科组', '理综组'];
+  const groupStat: SubjectGroupStat[] = [...byGroup.values()]
     .map((item) => {
       const base = item.rows - item.unknown;
-      return { ...item, students: bigGroupStudents.get(item.bigGroup)?.size ?? 0, rate: base > 0 ? (item.purple / base) * 100 : null };
+      return { ...item, students: groupStudents.get(item.group)?.size ?? 0, rate: base > 0 ? (item.purple / base) * 100 : null };
     })
     .sort((a, b) => {
-      const ai = bigGroupOrder.indexOf(a.bigGroup);
-      const bi = bigGroupOrder.indexOf(b.bigGroup);
+      const ai = groupOrder.indexOf(a.group);
+      const bi = groupOrder.indexOf(b.group);
       if (ai !== -1 || bi !== -1) return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
       return b.rows - a.rows;
     });
@@ -2099,7 +2097,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       matchedStudents: [...new Set(rows.map((r) => r.studentId))].filter((id) => renewedById.has(id)).length,
     },
     bySubject: [...bySubject.values()].sort((a, b) => b.rows - a.rows),
-    byBigGroup: bigGroupStat,
+    byGroup: groupStat,
   };
 }
 
@@ -2600,8 +2598,8 @@ export interface BiOverview {
     otherRate: number | null;
     bySubject: { subject: string; courses: number; purple: number; green: number; none: number }[];
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
-    /** 大科组（大数 / 大理 / 大文）续科率：三大块分开看，别让小学科拉平均 */
-    byBigGroup: SubjectBigGroupStat[];
+    /** 科组（数学组 / 文科组 / 理综组）续科率：三大块分开看，别让小学科拉平均 */
+    byGroup: SubjectGroupStat[];
   };
   cashflow: {
     total: number;
@@ -3008,7 +3006,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       byGrade: [...gradeSubj.entries()]
         .map(([grade, v]) => ({ grade, ...v }))
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
-      byBigGroup: subject.byBigGroup,
+      byGroup: subject.byGroup,
     },
     cashflow: {
       total: totalCash,
