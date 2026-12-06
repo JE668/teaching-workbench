@@ -2425,6 +2425,36 @@ function biGradeKey(grade: string | null | undefined): string {
   return g === '' ? '未知年级' : g;
 }
 
+/** 热力图格子：一个（行 / 列）组合的基数与命中数 */
+export interface BiHeatCell {
+  row: string;
+  col: string;
+  base: number;
+  renewed: number;
+  rate: number | null;
+}
+
+export interface BiHeatRowTotal {
+  row: string;
+  base: number;
+  renewed: number;
+  rate: number | null;
+}
+
+export interface BiHeatMatrix {
+  rows: string[];
+  cols: string[];
+  cells: BiHeatCell[];
+  rowTotals: BiHeatRowTotal[];
+}
+
+/** 年级 × 剩余课时 的双矩阵：续科率按科次，续生率按学生 */
+export interface BiHeatmap {
+  subject: BiHeatMatrix;
+  student: BiHeatMatrix;
+  note: string;
+}
+
 export interface BiOverview {
   funnel: {
     base: number;
@@ -2491,6 +2521,7 @@ export interface BiOverview {
       perStudent: number | null;
     }[];
   };
+  heatmap: BiHeatmap;
 }
 
 /**
@@ -2669,6 +2700,121 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       ].sort((a, b) => b.amount - a.amount),
       byManager: cashByManager,
     },
+    heatmap: biHeatmap(students, subject.rows),
+  };
+}
+
+const BI_HEAT_COLS = ['0-24 小时', '24-40 小时', '40 小时以上'];
+
+/** 把导出的「剩余小时分段」并成三档：40 小时以上不再细分，避免小样本碎格 */
+function biHourBucketFromNumber(hours: number): string {
+  if (!Number.isFinite(hours)) return '剩余未知';
+  if (hours < 24) return '0-24 小时';
+  if (hours < 40) return '24-40 小时';
+  return '40 小时以上';
+}
+
+function biHourBucket(segment: string | null): string {
+  const label = (segment ?? '').trim();
+  if (!label || label === '未知' || label === '—' || label === '-') return '剩余未知';
+  const head = /(\d+)/.exec(label);
+  if (!head) return '剩余未知';
+  return biHourBucketFromNumber(Number(head[1]));
+}
+
+/**
+ * 年级 × 剩余课时 的热力矩阵。
+ * minRowBase 以下的年级并成「其他年级」：一行只有 1 个人画出来就是 100% / 0% 的假信号。
+ */
+function biHeatMatrix(
+  pairs: { grade: string; col: string; renewed: boolean }[],
+  minRowBase = 5,
+): BiHeatMatrix {
+  const totals = new Map<string, number>();
+  for (const pair of pairs) totals.set(pair.grade, (totals.get(pair.grade) ?? 0) + 1);
+  const fold = new Set<string>();
+  totals.forEach((base, grade) => { if (base < minRowBase) fold.add(grade); });
+  const rowOf = (grade: string) => (fold.has(grade) ? '其他年级' : grade);
+
+  const agg = new Map<string, { base: number; renewed: number }>();
+  const rowAgg = new Map<string, { base: number; renewed: number }>();
+  for (const pair of pairs) {
+    const row = rowOf(pair.grade);
+    const key = row + '\u0000' + pair.col;
+    const cell = agg.get(key) ?? { base: 0, renewed: 0 };
+    cell.base += 1;
+    if (pair.renewed) cell.renewed += 1;
+    agg.set(key, cell);
+
+    const rowCell = rowAgg.get(row) ?? { base: 0, renewed: 0 };
+    rowCell.base += 1;
+    if (pair.renewed) rowCell.renewed += 1;
+    rowAgg.set(row, rowCell);
+  }
+
+  const rows = [...rowAgg.keys()]
+    .sort((a, b) => gradeRank(a) - gradeRank(b) || rowAgg.get(b)!.base - rowAgg.get(a)!.base);
+  const cols = BI_HEAT_COLS.filter((col) => [...agg.keys()].some((key) => key.endsWith('\u0000' + col)));
+  const cells: BiHeatCell[] = [];
+  for (const row of rows) {
+    for (const col of cols) {
+      const cell = agg.get(row + '\u0000' + col);
+      const base = cell?.base ?? 0;
+      const renewed = cell?.renewed ?? 0;
+      cells.push({ row, col, base, renewed, rate: base > 0 ? (renewed / base) * 100 : null });
+    }
+  }
+  const rowTotals: BiHeatRowTotal[] = rows.map((row) => {
+    const value = rowAgg.get(row)!;
+    return {
+      row,
+      base: value.base,
+      renewed: value.renewed,
+      rate: value.base > 0 ? (value.renewed / value.base) * 100 : null,
+    };
+  });
+  return { rows, cols, cells, rowTotals };
+}
+
+/**
+ * 年级 × 剩余课时 双热力图。
+ * 续科侧是单科剩余小时；续生侧学生明细没有这列，用该生全部科次剩余小时合计代表「囤课厚度」。
+ */
+function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[]): BiHeatmap {
+  const subjectPairs = subjectRows.map((row) => ({
+    grade: biGradeKey(row.grade),
+    col: biHourBucket(row.remainingSegment),
+    renewed: row.color === 'purple',
+  }));
+
+  const hoursByStudent = new Map<string, number>();
+  for (const row of subjectRows) {
+    hoursByStudent.set(row.studentId, (hoursByStudent.get(row.studentId) ?? 0) + (row.remainingHours ?? 0));
+  }
+  // 没有科次明细的学生算不出课时厚度，直接不进矩阵：塞进「未知」列会被读成 100% 或 0%
+  let uncoveredStudents = 0;
+  const studentPairs: { grade: string; col: string; renewed: boolean }[] = [];
+  for (const student of students) {
+    const hours = student.studentId ? hoursByStudent.get(student.studentId) : undefined;
+    if (hours === undefined) {
+      uncoveredStudents += 1;
+      continue;
+    }
+    studentPairs.push({
+      grade: biGradeKey(student.grade),
+      col: biHourBucketFromNumber(hours),
+      renewed: !!student.renewed,
+    });
+  }
+
+  const note = '续科侧按单科剩余小时分档，续生侧按该生全部科次剩余小时合计分档；'
+    + (uncoveredStudents > 0 ? uncoveredStudents + ' 名学生没有科次明细，不进矩阵；' : '')
+    + '虚线格样本 < 5，仅供参考。';
+
+  return {
+    subject: biHeatMatrix(subjectPairs),
+    student: biHeatMatrix(studentPairs),
+    note,
   };
 }
 
