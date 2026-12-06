@@ -54,7 +54,7 @@ beforeEach(() => {
 describe('BiSyncButton', () => {
   it('首屏把「多久以前同步的」写在按钮旁边，而不是只说已同步', async () => {
     render(<BiSyncButton />);
-    expect(await screen.findByText(/同步于 12 分钟前/)).toBeInTheDocument();
+    expect(await screen.findByText(/续科\/续生 12 分钟前/)).toBeInTheDocument();
   });
 
   it('没有会话时直接暴露授权入口，不让人先点一次同步再撞 409', async () => {
@@ -72,7 +72,7 @@ describe('BiSyncButton', () => {
     syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     const onSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} />);
-    await screen.findByText(/同步于 12 分钟前/);
+    await screen.findByText(/续科\/续生 12 分钟前/);
     await userEvent.click(screen.getByRole('button', { name: /同步数据/ }));
     await waitFor(() => expect(onSynced).toHaveBeenCalledWith(3));
     expect(await screen.findByText(/已同步 2026-12：续科 352 科次/)).toBeInTheDocument();
@@ -81,7 +81,7 @@ describe('BiSyncButton', () => {
   it('授权过期时把同步错误摆出来并弹出 Cookie 面板', async () => {
     syncMock.mockResolvedValue({ status: 'auth_expired', message: 'BI 会话已过期，需要重新授权', reportId: null, statMonth: null, subjectRows: 0, studentRows: 0, durationMs: 5 });
     render(<BiSyncButton />);
-    await screen.findByText(/同步于 12 分钟前/);
+    await screen.findByText(/续科\/续生 12 分钟前/);
     await userEvent.click(screen.getByRole('button', { name: /同步数据/ }));
     expect(await screen.findByRole('button', { name: '登录并同步' })).toBeInTheDocument();
   });

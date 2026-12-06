@@ -231,6 +231,16 @@ describe('续费看板 · BI 大板骨架', () => {
     await waitFor(() => expect(reportSelect()).toBeInTheDocument());
     await waitFor(() => expect(reportSelect().textContent).toContain('测试中心'));
   });
+
+  // 同步完成后 reportId 不变（还是同一份报表），只按 reportId 取数的子组件会继续显示旧数
+  it('点刷新会让 BI 大板重新取数，而不是只重拉报表列表', async () => {
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+    const biCalls = () => get.mock.calls.filter(([path]) => String(path).includes('/renewal/analytics/bi')).length;
+    const before = biCalls();
+    await userEvent.click(screen.getByRole('button', { name: /刷新/ }));
+    await waitFor(() => expect(biCalls()).toBeGreaterThan(before));
+  });
 });
 
 describe('续费看板 · 续生率', () => {

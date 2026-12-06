@@ -126,6 +126,8 @@ export default function RenewalDashboard() {
   const [reportsLoading, setReportsLoading] = useState(true);
   const [reportsError, setReportsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** BI 大板不经过 loadSection，靠这个计数重新取数（同步完成 / 点刷新都会自增） */
+  const [dataVersion, setDataVersion] = useState(0);
   const [view, setView] = useState<View>('funnel');
   const [tab, setTab] = useState('stage');
   const [dismissedWarning, setDismissedWarning] = useState(false);
@@ -395,6 +397,7 @@ export default function RenewalDashboard() {
       if (view === 'plan') requests.push(loadSection('plan', target, tabRef.current));
       await Promise.all(requests);
     }
+    setDataVersion(version => version + 1);
     setRefreshing(false);
   };
 
@@ -628,7 +631,7 @@ export default function RenewalDashboard() {
   const renderCurrentView = () => {
     // 三块主视图统一走 /analytics/bi：直接读学生明细去重口径，不再走 grid_students
     if (view === 'funnel' || view === 'subject' || view === 'manager') {
-      return reportId === null ? null : <BiBoard reportId={reportId} view={view} />;
+      return reportId === null ? null : <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} />;
     }
     if (view === 'followup' || view === 'capacity') {
       const insightView = view === 'followup' ? 'risk' : 'capacity';

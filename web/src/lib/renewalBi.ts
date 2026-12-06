@@ -61,8 +61,9 @@ export function describeSyncState(summary: BiSyncSummary | null): { text: string
   if (summary.running) return { text: '同步中…', tone: 'idle' };
   if (summary.status === 'auth_expired') return { text: 'BI 授权已过期', tone: 'warn' };
   if (summary.status === 'failed') return { text: '上次同步失败', tone: 'warn' };
-  if (summary.ageMinutes === null) return { text: '未同步', tone: 'warn' };
-  const text = '同步于 ' + formatSyncAge(summary.ageMinutes);
+  if (summary.ageMinutes === null) return { text: '续科/续生 未同步', tone: 'warn' };
+  // 带上数据源名词：「同步于 刚刚 · 业绩 刚刚」右边有主语、左边没有，读起来像两个不同的东西
+  const text = '续科/续生 ' + formatSyncAge(summary.ageMinutes);
   if (summary.ageMinutes > STALE_MINUTES) return { text, tone: 'warn' };
   return { text, tone: 'ok' };
 }

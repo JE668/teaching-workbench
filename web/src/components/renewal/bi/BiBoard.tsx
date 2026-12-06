@@ -1073,7 +1073,7 @@ const VIEW_TITLE: Record<BiViewKey, { title: string; hint: string }> = {
 };
 
 /** BI 大板：一个取数入口，三块视图共享同一条预存 → 续生 → 续科 → 现金流漏斗。 */
-export default function BiBoard({ reportId, view }: { reportId: number; view: BiViewKey }) {
+export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: number; view: BiViewKey; refreshKey?: number }) {
   const [data, setData] = useState<BiOverview | null>(null);
   const [students, setStudents] = useState<RateStudentRow[]>([]);
   const [subjectRows, setSubjectRows] = useState<SubjectRenewalRow[]>([]);
@@ -1102,7 +1102,9 @@ export default function BiBoard({ reportId, view }: { reportId: number; view: Bi
       if (!cancelled) setLoading(false);
     });
     return () => { cancelled = true; };
-  }, [reportId]);
+    // 同步之后同一份报表的行内容会变（Boss 实时业绩覆盖金额），只按 reportId 取数会继续看旧数；
+    // refreshKey 由页面在「同步完成 / 点刷新」时自增。
+  }, [reportId, refreshKey]);
 
   if (error) {
     return (
