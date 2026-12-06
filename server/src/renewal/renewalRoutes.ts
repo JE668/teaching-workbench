@@ -27,6 +27,7 @@ import {
   getGroupGradeMatrix,
   getRateOverview,
   getDepositOverview,
+  getBiOverview,
   getPanoramaOverview,
   getWindowList,
   getSubjectRenewal,
@@ -254,6 +255,13 @@ router.get('/analytics/deposit-overview', asyncHandler(async (req: Authenticated
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ overview: getDepositOverview(reportId) });
+}));
+
+/** BI 大板：续生 / 续科 / 现金流 + 预存交叉（统一从学生明细去重口径取数） */
+router.get('/analytics/bi', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ overview: getBiOverview(reportId, req.userId!) });
 }));
 
 /** 续生率名单（每生一行，给「谁没续」下钻用） */

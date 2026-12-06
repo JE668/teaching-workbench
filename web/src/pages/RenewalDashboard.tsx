@@ -7,15 +7,13 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
 import TeacherViewEnhanced from '../components/renewal/TeacherViewEnhanced';
 import GroupViewEnhanced from '../components/renewal/GroupViewEnhanced';
-import ManagerViewEnhanced from '../components/renewal/ManagerViewEnhanced';
-import FunnelViewEnhanced from '../components/renewal/FunnelViewEnhanced';
 import RiskViewEnhanced from '../components/renewal/RiskViewEnhanced';
 import DepositView from '../components/renewal/DepositView';
 import PanoramaView from '../components/renewal/PanoramaView';
 import WindowView from '../components/renewal/WindowView';
-import SubjectRenewalTable from '../components/renewal/SubjectRenewalTable';
 import ReconciliationView from '../components/renewal/ReconciliationView';
 import PlanVsActualView from '../components/renewal/PlanVsActualView';
+import BiBoard from '../components/renewal/bi/BiBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
@@ -55,17 +53,9 @@ type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "p
 
 
 const VIEWS: { key: View; label: string }[] = [
-  { key: 'teacher', label: '教师统计' },
-  { key: 'group', label: '科组对比' },
-  { key: 'manager', label: '现金流' },
   { key: 'funnel', label: '续生率' },
-  { key: 'risk', label: '待关注学生' },
-  { key: 'deposit', label: '预存' },
-  { key: 'panorama', label: '续费全景' },
   { key: 'subject', label: '续科率' },
-  { key: 'recon', label: '业绩对账' },
-  { key: 'plan', label: '计划 vs 实际' },
-  { key: 'window', label: '续费窗口' },
+  { key: 'manager', label: '现金流' },
 ];
 
 /** 页头只要「键 → 中文名」，查表不到就回落成键本身，不抛错。 */
@@ -189,7 +179,7 @@ export default function RenewalDashboard() {
   const [reportsLoading, setReportsLoading] = useState(true);
   const [reportsError, setReportsError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [view, setView] = useState<View>('teacher');
+  const [view, setView] = useState<View>('funnel');
   const [tab, setTab] = useState('stage');
   const [showComparison, setShowComparison] = useState(false);
   const [dismissedWarning, setDismissedWarning] = useState(false);
@@ -706,6 +696,10 @@ export default function RenewalDashboard() {
   };
 
   const renderCurrentView = () => {
+    // 三块主视图统一走 /analytics/bi：直接读学生明细去重口径，不再走 grid_students
+    if (view === 'funnel' || view === 'subject' || view === 'manager') {
+      return reportId === null ? null : <BiBoard reportId={reportId} view={view} />;
+    }
     if (currentError && !currentLoaded) {
       return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;
     }
@@ -727,16 +721,9 @@ export default function RenewalDashboard() {
       />;
     }
     if (view === 'group') return <GroupViewEnhanced rows={groupRows} tab={tab} setTab={selectTab} />;
-    if (view === 'manager') return reportId === null ? null : <ManagerViewEnhanced
-      rows={managerRows}
-      reportId={reportId}
-      onSaved={(rows: ManagerPerfRow[]) => setManagerRows(rows)}
-    />;
-    if (view === 'funnel') return <FunnelViewEnhanced rows={funnelRows} reportId={reportId} />;
     if (view === 'deposit') return renderLazyView(depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null);
     if (view === 'panorama') return renderLazyView(panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null);
     if (view === 'window') return renderLazyView(windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
-    if (view === 'subject') return renderLazyView(subjectOverview ? <SubjectRenewalTable overview={subjectOverview} /> : null);
     if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null);
     if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
@@ -759,8 +746,9 @@ export default function RenewalDashboard() {
           </option>
         ))}
       </select>
+      {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
       {(view === 'teacher' || view === 'group') && <Button variant={showComparison ? 'secondary' : 'outline'} size="md" icon={<CalendarRange className="h-4 w-4" />} onClick={() => setShowComparison(value => !value)}>多期对比</Button>}
-      {(view === 'teacher' || view === 'group') && <Button variant={showTrendChart ? 'secondary' : 'outline'} size="md" icon={<TrendingUp className="h-4 w-4" />} onClick={() => setShowTrendChart(value => !value)}>多期趋势</Button>}
+      {(view === 'funnel' || view === 'manager') && <Button variant={showTrendChart ? 'secondary' : 'outline'} size="md" icon={<TrendingUp className="h-4 w-4" />} onClick={() => setShowTrendChart(value => !value)}>多期趋势</Button>}
       <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
     </div>

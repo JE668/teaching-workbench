@@ -73,11 +73,69 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     renewedCount, renewRate: renewedCount === null ? null : Number((renewedCount / baseCount * 100).toFixed(1)),
     incentiveGap: null, studentCount: 3, extra: {},
   });
+  // BI 大板三个接口：一份 overview 供应漏斗带与三块面板，名单与科次明细另走两个接口
+  const biOverview = {
+    funnel: {
+      base: 40, renewed: 22, rate: 55, classLast1: 33, classLast2: 38,
+      byManager: [{ key: '郑淼林', base: 40, renewed: 22, rate: 55 }],
+      byGrade: [{ key: '六年级', base: 20, renewed: 12, rate: 60 }, { key: '初三', base: 20, renewed: 10, rate: 50 }],
+    },
+    deposit: {
+      coupons: 22, amount: 110000, paidCount: 15, paidAmount: 75000, usedCount: 3, usedAmount: 15000,
+      linkedStudents: 20, matchedStudents: 12, matchedRenewed: 9, matchedRate: 75,
+      nonDepositBase: 28, nonDepositRenewed: 13, nonDepositRate: 46.4,
+      byEmployee: [{ employee: '郑淼林', coupons: 22, amount: 110000, paid: 15, used: 3 }],
+      byIntendedGrade: [{ grade: '六年级', coupons: 12, amount: 60000 }],
+    },
+    subject: {
+      courses: 45, students: 30, purple: 18, green: 5, none: 22, unknown: 0,
+      purpleStudents: 12, greenStudents: 4,
+      depositCourses: 30, depositRenewed: 20, depositRate: 66.7,
+      otherCourses: 15, otherRenewed: 3, otherRate: 20,
+      bySubject: [
+        { subject: '数学', courses: 20, purple: 9, green: 3, none: 8 },
+        { subject: '英语', courses: 25, purple: 9, green: 2, none: 14 },
+      ],
+      byGrade: [{ grade: '六年级', courses: 45, purple: 18, green: 5, none: 22 }],
+    },
+    cashflow: {
+      total: 300000, task: 400000, completion: 75, contracts: 18, renewedStudents: 22,
+      tutored: 40, perStudent: 7500, avgOrder: 16666.7,
+      byProduct: [{ product: '一对一', amount: 240000 }, { product: '一对多', amount: 60000 }],
+      byManager: [{ manager: '郑淼林', cashflow: 300000, task: 400000, completion: 75, contracts: 18, renewed: 22, perStudent: 13636.4 }],
+    },
+  };
+  const biStudents = [
+    { studentId: 'S001', studentName: '李小四', managerName: '郑淼林', grade: '六年级', courseProduct: '数学一对一', enrollDays: 120, classLast1: 8, classLast2: 16, renewed: true, sourceRow: 2 },
+    { studentId: 'S002', studentName: '王小明', managerName: '郑淼林', grade: '六年级', courseProduct: '英语一对一', enrollDays: 90, classLast1: 0, classLast2: 4, renewed: false, sourceRow: 3 },
+    { studentId: 'S003', studentName: '赵小华', managerName: '林家琪', grade: '初三', courseProduct: '数学小班', enrollDays: null, classLast1: 2, classLast2: 6, renewed: false, sourceRow: 4 },
+  ];
+  const biSubjectRows = [
+    { studentId: 'S001', studentName: '孙小科', teacher: '张明', teacherNo: 'T001', manager: '郑淼林', grade: '六年级', subjectGroup: '理科', subject: '数学', remainingHours: 12, remainingSegment: '0-12', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: '1对1', renewHours: 40, color: 'purple' as const, matchedStudent: true, sourceRow: 2 },
+    { studentId: 'S002', studentName: '周小英', teacher: '李华', teacherNo: 'T002', manager: '林家琪', grade: '初三', subjectGroup: '文科', subject: '英语', remainingHours: 30, remainingSegment: '24-40', lastMonthSubjectStatus: '结课', courseProduct: '1对多', subjectRenewed: 0, studentRenewed: 1, renewProduct: null, renewHours: 0, color: 'green' as const, matchedStudent: true, sourceRow: 3 },
+    { studentId: 'S003', studentName: '吴小未', teacher: '王强', teacherNo: 'T003', manager: '何欣渝', grade: '初三', subjectGroup: '理科', subject: '物理', remainingHours: 6, remainingSegment: '0-12', lastMonthSubjectStatus: '停课', courseProduct: '1对1', subjectRenewed: 0, studentRenewed: 0, renewProduct: null, renewHours: 0, color: 'none' as const, matchedStudent: false, sourceRow: 4 },
+  ];
+  const biSubjectSummary = {
+    rows: biSubjectRows.length, students: 3, multiSubjectStudents: 0,
+    purpleRows: 1, purpleStudents: 1, greenRows: 1, greenStudents: 1,
+    noneRows: 1, unknownRows: 0, renewedStudents: 2, matchedStudents: 2,
+  };
   await page.route('**/api/renewal/**', async (route) => {
     const requestUrl = new URL(route.request().url());
     const path = requestUrl.pathname;
     let body: unknown;
-    if (path === '/api/renewal/reports') {
+    if (path.endsWith('/analytics/bi')) {
+      body = { overview: biOverview };
+    } else if (path.endsWith('/analytics/rate-students')) {
+      body = { reportId: 1, rows: biStudents };
+    } else if (path.endsWith('/analytics/subject-renewal')) {
+      body = { overview: { reportId: 1, rows: biSubjectRows, summary: biSubjectSummary, bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }] } };
+    } else if (path.includes('/multi-period')) {
+      body = { comparison: { periods: [
+        { reportId: 1, statMonth: '2026-11', centerName: '小榄龙山学习中心', uploadedAt: '2026-11-18 20:00:00', totalStudents: 40, prepaidCount: 15, renewedCount: 22, prepaidRate: 37.5, renewedRate: 55, incentiveGap: 3, teacherCount: 1 },
+        { reportId: 2, statMonth: '2026-10', centerName: '小榄龙山学习中心', uploadedAt: '2026-10-18 20:00:00', totalStudents: 36, prepaidCount: 12, renewedCount: 18, prepaidRate: 33.3, renewedRate: 50, incentiveGap: 4, teacherCount: 1 },
+      ] } };
+    } else if (path === '/api/renewal/reports') {
       body = { reports: [{
         reportId: 1, fileName: '2026年秋寒续费统计.xlsx', fileSize: 2403891,
         statMonth: '2026-11', centerName: '小榄龙山学习中心', rowCount: 547,
@@ -231,8 +289,8 @@ async function mockReview(page: Page): Promise<void> {
 }
 
 test.describe('看板业务表达浏览器验收', () => {
-  test('续费看板显示真实学段课时分布与教师学管矩阵', async ({ page }, testInfo) => {
-    await loginAsNewUser(page, username('renewui'));
+  test('续费看板收敛为三块 BI 大板，预存作为漏斗首段', async ({ page }, testInfo) => {
+    await loginAsNewUser(page, username('renewbi'));
     await mockRenewal(page);
     const errors: string[] = [];
     const riskRequests: string[] = [];
@@ -241,89 +299,100 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
 
     await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
-    await expect(page.getByText('306', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('226', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('非毕业班预存', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('160', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('李小四', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '查看 3 名学生明细', exact: true }).click();
-    await expect(page.getByText('李小四', { exact: true })).toBeVisible();
-    await expect(page.getByText('李小四', { exact: true })).toHaveCount(1);
-    await page.getByRole('button', { name: '收起 3 名学生明细', exact: true }).click();
-    await expect(page.getByText('李小四', { exact: true })).toHaveCount(0);
-    await page.getByRole('tab', { name: '学段', exact: true }).click();
-    await expect(page.getByRole('img', { name: '非毕业班：在读 221 人，预存 160 人' })).toBeVisible();
-    await expect(page.getByRole('group', { name: '非毕业班预存率', exact: true })).toContainText('72.4%');
-    await expect(page.getByRole('group', { name: '非毕业班预存率', exact: true })).toContainText('预存 160 人 ÷ 在读 221 人');
-    await expect(page.getByRole('group', { name: '初三预存率', exact: true })).toContainText('85.9%');
-    await expect(page.getByRole('group', { name: '高三预存率', exact: true })).toContainText('52.4%');
-    await expect(page.getByRole('heading', { name: '预存率优先 TOP 10', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '非毕业班预存 TOP 10', exact: true })).toBeVisible();
-    await expect(page.getByRole('cell', { name: '—', exact: true })).toHaveCount(3);
-    await expect(page.getByText('所有老师都已达标', { exact: true })).toHaveCount(0);
-    const stageHeader = page.getByRole('columnheader', { name: '非毕业班在读', exact: true });
-    await expect(stageHeader).toBeVisible();
-    await expect(stageHeader).toHaveCSS('white-space', 'nowrap');
-    await expect(page.getByRole('region', { name: '教师明细，可横向滚动' })).toBeVisible();
-    await expect(page.getByText('左右滑动查看完整明细列', { exact: true })).toBeVisible();
-    await expect(page.getByRole('columnheader', { name: /高一/ })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('renewal-stage.png'), fullPage: true });
+    await expect(page.getByRole('tab')).toHaveText(['续生率', '续科率', '现金流']);
+    await expect(page.getByText('7.5 万', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('15 张已支付', { exact: true })).toBeVisible();
+    await expect(page.getByText('建券 22 张 · 覆盖 12 名学生', { exact: true })).toBeVisible();
+    await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
+    await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('达成 75.0%', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标 40.0 万 · 18 份合同', { exact: true })).toBeVisible();
+    await expect(page.getByText(/已支付券覆盖的 12 名学生里 9 人本月续费（75\.0%）/)).toBeVisible();
 
-    await page.getByRole('tab', { name: '课时', exact: true }).click();
-    const expectedHours = [
-      ['0–24', 3, 1], ['24–40', 1, 1], ['40–60', 2, 0], ['60–80', 1, 1], ['80+', 2, 1],
-    ] as const;
-    for (const [label, enrolled, prepaid] of expectedHours) {
-      await expect(page.getByRole('img', { name: `${label} 课时：在读 ${enrolled} 人，预存 ${prepaid} 人` })).toBeVisible();
-      await expect(page.getByRole('columnheader', { name: `${label}课时在读`, exact: true })).toBeVisible();
-      await expect(page.getByRole('columnheader', { name: `${label}课时预存`, exact: true })).toBeVisible();
-    }
-    await expect(page.getByRole('img', { name: /^0–80 课时/ })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('renewal-hours.png'), fullPage: true });
-    await page.getByRole('tab', { name: '学管', exact: true }).click();
-    await expect(page.getByText('教师 × 学管匹配矩阵', { exact: true })).toBeVisible();
-    await expect(page.getByText('共 6 名学管', { exact: true })).toBeVisible();
-    for (const managerName of ['郑淼林', '林家琪', '李厚旺', '林碧桃', '何欣渝', '李文梅']) {
-      await expect(page.getByRole('columnheader', { name: managerName, exact: true })).toBeVisible();
-    }
-    await expect(page.getByRole('region', { name: '教师 × 学管匹配矩阵，可横向滚动', exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('renewal-mentor.png'), fullPage: true });
-    await page.getByRole('radio', { name: '教师×年级', exact: true }).click();
-    await expect(page.getByRole('columnheader', { name: '初三', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '预存 × 续生', exact: true })).toBeVisible();
+    await expect(page.getByText('9 / 12 人本月续费', { exact: true })).toBeVisible();
+    await expect(page.getByText('13 / 28 人本月续费', { exact: true })).toBeVisible();
+    await expect(page.getByText('已支付定金券', { exact: true })).toBeVisible();
+    await expect(page.getByText('券覆盖学生', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '续费结构', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '学管续生榜', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '续费名单', exact: true })).toBeVisible();
+    await expect(page.getByText('共 3 人 · 率只是结果，名单才是动作', { exact: true })).toBeVisible();
+
+    await page.getByPlaceholder('搜学生 / 学生ID').fill('李小四');
+    await expect(page.getByText('李小四', { exact: true })).toBeVisible();
+    await expect(page.getByText('王小明', { exact: true })).toHaveCount(0);
+    await page.getByPlaceholder('搜学生 / 学生ID').fill('S003');
+    await expect(page.getByText('赵小华', { exact: true })).toBeVisible();
+
+    await page.screenshot({ path: testInfo.outputPath('renewal-bi-funnel.png'), fullPage: true, animations: 'disabled' });
     expect(riskRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
 
-  test('学管业绩可编辑任务并区分四产品现金流', async ({ page }, testInfo) => {
-    await loginAsNewUser(page, username('managerTargets'));
+  test('续科率面板按紫 / 绿口径统计并保留科次明细', async ({ page }, testInfo) => {
+    await loginAsNewUser(page, username('renewsub'));
     await mockRenewal(page);
     const errors: string[] = [];
-    page.on('pageerror', error => errors.push(error.message));
+    page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/renewal');
-    await page.getByRole('tab', { name: '现金流', exact: true }).click();
-    await expect(page.getByRole('heading', { name: '分产品现金流', exact: true })).toBeVisible();
-    for (const product of ['一对一', '一对多', '小班', '其他']) {
-      await expect(page.getByRole('row', { name: `郑淼林 ${product}现金流`, exact: true })).toBeVisible();
-    }
-    const one2one = page.getByRole('row', { name: '郑淼林 一对一现金流', exact: true });
-    await expect(one2one).toContainText('116.0%');
-    await page.getByRole('button', { name: '设置现金流任务', exact: true }).click();
-    await page.getByRole('textbox', { name: '郑淼林 总任务', exact: true }).fill('200');
-    await page.getByRole('textbox', { name: '郑淼林 一对一目标', exact: true }).fill('100');
-    await page.getByRole('button', { name: '保存 郑淼林任务', exact: true }).click();
-    await expect(page.getByText('郑淼林现金流任务已保存', { exact: true })).toBeVisible();
-    await expect(page.getByText('已调整', { exact: true })).toBeVisible();
-    await expect(one2one).toContainText('58.0%');
-    await page.screenshot({ path: testInfo.outputPath('manager-product-cashflow.png'), fullPage: true });
-    await page.getByRole('button', { name: '设置现金流任务', exact: true }).click();
-    await page.getByRole('button', { name: '恢复 郑淼林 Excel 任务', exact: true }).click();
-    await expect(page.getByText('郑淼林已恢复 Excel 任务', { exact: true })).toBeVisible();
-    await expect(page.getByText('已调整', { exact: true })).toHaveCount(0);
-    await expect(one2one).toContainText('—');
+    await page.getByRole('tab', { name: '续科率', exact: true }).click();
+
+    await expect(page.getByRole('tab', { name: '续科率', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(page.getByText('紫 · 该科已续', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('12 名学生至少续了一科', { exact: true })).toBeVisible();
+    await expect(page.getByText('该科未续但整生已续费 · 4 人', { exact: true })).toBeVisible();
+    await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: '按科目', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '预存 × 续科', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '染色规则', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '科次明细', exact: true })).toBeVisible();
+    await expect(page.getByText('共 3 行 · 学生 × 科目粒度', { exact: true })).toBeVisible();
+
+    await expect(page.getByRole('row', { name: /孙小科/ })).toContainText('该科已续');
+    await expect(page.getByRole('row', { name: /周小英/ })).toContainText('本科未续·整生已续');
+    await expect(page.getByRole('row', { name: /吴小未/ })).toContainText('未续');
+
+    await page.screenshot({ path: testInfo.outputPath('renewal-bi-subject.png'), fullPage: true, animations: 'disabled' });
     expect(errors).toEqual([]);
   });
 
-  test('续费看板支持多期对比、当前视图导出和学生跟进', async ({ page }, testInfo) => {
+  test('现金流面板展示达成率、产品结构与学管明细', async ({ page }, testInfo) => {
+    await loginAsNewUser(page, username('renewcash'));
+    await mockRenewal(page);
+    const errors: string[] = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.goto('/renewal');
+    await page.getByRole('tab', { name: '现金流', exact: true }).click();
+
+    await expect(page.getByText('现金流合计', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标达成率', { exact: true })).toBeVisible();
+    await expect(page.getByText('续费合同', { exact: true })).toBeVisible();
+    await expect(page.getByText('人均单产', { exact: true })).toBeVisible();
+    await expect(page.getByText('分母 = 带生 40 人', { exact: true })).toBeVisible();
+    await expect(page.getByText('30.0 万 / 40.0 万', { exact: true })).toBeVisible();
+
+    await expect(page.getByRole('heading', { name: '目标达成', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '产品结构', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '预存 → 收款', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '学管现金流', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '学管明细', exact: true })).toBeVisible();
+
+    const managerRow = page.getByRole('row', { name: /郑淼林/ });
+    await expect(managerRow).toContainText('18');
+    await expect(managerRow).toContainText('22');
+
+    const downloadPromise = page.waitForEvent('download');
+    await page.getByRole('button', { name: '导出当前视图', exact: true }).click();
+    const download = await downloadPromise;
+    expect(download.suggestedFilename()).toContain('现金流');
+
+    await page.screenshot({ path: testInfo.outputPath('renewal-bi-cashflow.png'), fullPage: true, animations: 'disabled' });
+    expect(errors).toEqual([]);
+  });
+
+  test('续费看板支持多期对比与当前视图导出', async ({ page }, testInfo) => {
     await loginAsNewUser(page, username('renewaction'));
     await mockRenewal(page);
     const errors: string[] = [];
@@ -331,86 +400,19 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
     await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
 
-    await page.getByRole('button', { name: '多期对比', exact: true }).click();
-    await page.getByLabel('选择对比批次', { exact: true }).selectOption('2');
-    await expect(page.getByText('对比期：300', { exact: true })).toBeVisible();
-    await expect(page.getByText('对比期：220', { exact: true })).toBeVisible();
-    await expect(page.getByText('+0.6 个百分点', { exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('renewal-comparison.png'), fullPage: true, animations: 'disabled' });
+    // 教师统计表已不在 BI 大板里，多期对比按钮随之撤出；多期趋势只依赖批次快照，仍然可用
+    await expect(page.getByRole('button', { name: '多期对比', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '多期趋势', exact: true }).click();
+    await expect(page.getByRole('region', { name: '多期趋势对比' })).toBeVisible();
+    await expect(page.getByRole('region', { name: '多期趋势对比' })).toContainText('共 2 期数据');
+    await page.screenshot({ path: testInfo.outputPath('renewal-trend.png'), fullPage: true, animations: 'disabled' });
 
     const downloadPromise = page.waitForEvent('download');
     await page.getByRole('button', { name: '导出当前视图', exact: true }).click();
     const download = await downloadPromise;
-    expect(download.suggestedFilename()).toContain('教师统计-stage.csv');
-    await download.saveAs(testInfo.outputPath('renewal-stage.csv'));
-
-    await page.getByRole('tab', { name: '待关注学生', exact: true }).click();
-    await page.getByRole('button', { name: '记录跟进', exact: true }).click();
-    await page.getByRole('textbox', { name: /跟进负责人/ }).fill('测试负责人');
-    await page.getByLabel('跟进状态', { exact: true }).selectOption('contacted');
-    await page.getByLabel('下次跟进日期', { exact: true }).fill('2026-12-01');
-    await page.getByLabel('沟通与处置记录', { exact: true }).fill('已沟通，约定下次继续跟进');
-    await page.getByRole('button', { name: '保存跟进', exact: true }).click();
-    await expect(page.getByRole('table').getByText('已联系', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: '编辑跟进', exact: true })).toBeVisible();
-
-    await page.reload();
-    await page.getByRole('tab', { name: '待关注学生', exact: true }).click();
-    await expect(page.getByRole('table').getByText('已联系', { exact: true })).toBeVisible();
-    await page.getByRole('button', { name: '编辑跟进', exact: true }).click();
-    await expect(page.getByRole('textbox', { name: /跟进负责人/ })).toHaveValue('测试负责人');
-    const modalBox = page.locator('.fixed.inset-0.z-50 > div').nth(1);
-    await expect(modalBox).toHaveCSS('opacity', '1');
-    await expect(modalBox).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-    await page.waitForTimeout(350);
-    await page.screenshot({ path: testInfo.outputPath('renewal-risk-followup.png'), fullPage: true, animations: 'disabled' });
-    expect(errors).toEqual([]);
-  });
-
-
-  test('待关注学生跨页搜索、负责人筛选导出与弹窗键盘操作', async ({ page }, testInfo) => {
-    await loginAsNewUser(page, username('renewrisk'));
-    await mockRenewal(page, { riskCount: 201 });
-    const errors: string[] = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.goto('/renewal');
-    await page.getByRole('tab', { name: '待关注学生', exact: true }).click();
-
-    await expect(page.getByText(/显示 201 \/ 201 人/)).toBeVisible();
-    await expect(page.getByRole('table').locator('tbody tr')).toHaveCount(50);
-    await expect(page.getByText(/第 1 \/ 5 页/)).toBeVisible();
-    await page.getByRole('button', { name: '下一页', exact: true }).click();
-    await expect(page.getByText('测试学生 51', { exact: true })).toBeVisible();
-    await page.screenshot({ path: testInfo.outputPath('renewal-risk-workbench.png'), fullPage: true, animations: 'disabled' });
-
-    await page.getByPlaceholder('搜索学生或跟进内容').fill('测试学生 201');
-    await expect(page.getByText(/显示 1 \/ 201 人/)).toBeVisible();
-    const trigger = page.getByRole('button', { name: '记录跟进', exact: true });
-    await trigger.click();
-    await expect(page.getByRole('dialog', { name: '跟进 测试学生 201', exact: true })).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(trigger).toBeFocused();
-
-    await trigger.click();
-    await page.getByRole('textbox', { name: /跟进负责人/ }).fill('测试负责人');
-    await page.getByLabel('跟进状态', { exact: true }).selectOption('contacted');
-    await page.getByLabel('沟通与处置记录').fill('已沟通，等待下次跟进');
-    await page.getByRole('button', { name: '保存跟进', exact: true }).click();
-    await expect(page.getByRole('button', { name: '编辑跟进', exact: true })).toBeVisible();
-
-    await page.getByPlaceholder('搜索学生或跟进内容').fill('');
-    await page.getByLabel('按跟进负责人筛选', { exact: true }).selectOption('测试负责人');
-    await expect(page.getByText(/显示 1 \/ 201 人/)).toBeVisible();
-    await expect(page.getByText('测试学生 201', { exact: true })).toBeVisible();
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: '导出筛选结果', exact: true }).click();
-    const download = await downloadPromise;
-    expect(download.suggestedFilename()).toContain('筛选结果');
+    expect(download.suggestedFilename()).toContain('续生率');
     const csv = await readFile((await download.path())!, 'utf8');
-    expect(csv).toContain('测试学生 201');
-    expect(csv).toContain('测试负责人');
-    expect(csv).not.toContain('测试学生 200');
+    expect(csv).toContain('郑淼林');
     expect(errors).toEqual([]);
   });
 
