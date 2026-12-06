@@ -319,15 +319,19 @@ describe('续费看板', () => {
     assert.equal(o.window.activeStudents, 2);
     assert.equal(o.window.subjectRows, 4);
     assert.deepEqual(o.window.buckets.map((b: any) => b.count), [1, 0, 0, 1, 0]);
-    // 课消：预排 10h / 实际 5h（未上课行实际为 0，不算课消），执行率 50%
-    assert.equal(o.consumption.totalSessions, 3);
-    assert.equal(o.consumption.totalScheduled, 10);
-    assert.equal(o.consumption.totalActual, 5);
-    assert.equal(o.consumption.executionRate, 0.5);
+    // 课耗口径：只算「已结算」的课次；未上课那行只进 unsettled，不能摊进课耗
+    assert.equal(o.consumption.totalSessions, 2, '3 行里只有 2 行已结算');
+    assert.equal(o.consumption.totalScheduled, 5, '已结算课次的预排 3h + 2h');
+    assert.equal(o.consumption.totalActual, 5, '已结算课次的实扣 3h + 2h = 课耗');
+    assert.equal(o.consumption.totalUnsettled, 1, '未上课那行只算排课');
+    assert.equal(o.consumption.totalUnsettledHours, 5, '未上课的 5h 不能进课耗');
+    assert.equal(o.consumption.executionRate, 2 / 3, '结算率 = 2 已结算 / 3 排课');
+    assert.equal(o.consumption.hoursRate, 0.5, '课时执行率 = 实扣 5h /（已结算预排 5h + 未结算 5h）');
     const c10 = o.consumption.byMonth.find((m: any) => m.month === '2026-10');
-    assert.equal(c10.sessions, 2);
+    assert.equal(c10.sessions, 1, '2026-10 只有 1 节已结算');
     assert.equal(c10.unsettled, 1, '未上课的课程要计入 unsettled');
     assert.equal(c10.actualHours, 3, '未上课行不计实际课时');
+    assert.equal(c10.unsettledHours, 5, '未上课的 5h 单列');
     assert.equal(o.consumption.topTeachers[0].actualHours, 3, '老师甲 3h 排在最前');
   });
 

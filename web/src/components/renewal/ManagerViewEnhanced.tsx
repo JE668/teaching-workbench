@@ -18,6 +18,7 @@ import {
   type ManagerPerfRow,
 } from '../../lib/renewal';
 import BarList, { BarListRow } from './BarList';
+import { CaliberStrip, BoardFoot } from './CaliberStrip';
 
 interface Props {
   rows: ManagerPerfRow[];
@@ -192,9 +193,25 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
   const completionRate = totals.cashflow !== null && totals.task !== null && totals.task > 0
     ? (totals.cashflow / totals.task) * 100
     : null;
-  const averagePerStudent = totals.cashflow !== null && totals.actualStudents !== null && totals.actualStudents > 0
-    ? totals.cashflow / totals.actualStudents
+  // 平均单产的分母只能是「带生人数」：本人名下多少学生就除多少。
+  // 之前用 actual_students（全中心 308），把不属于该学管的学生也摊进分母，单产被系统性压低。
+  const perStudentBase = totals.tutored !== null && totals.tutored > 0 ? totals.tutored : totals.actualStudents;
+  const averagePerStudent = totals.cashflow !== null && perStudentBase !== null && perStudentBase > 0
+    ? totals.cashflow / perStudentBase
     : null;
+
+  // 现金流从哪来：三条产品线各收了多少，合计应与团队现金流一致（差额只可能来自未分类）。
+  const byProduct = {
+    one2one: sumKnown(r => r.productCashflow?.one2one ?? null),
+    one2many: sumKnown(r => r.productCashflow?.one2many ?? null),
+    classCourse: sumKnown(r => r.productCashflow?.small ?? null),
+  };
+  const productTotal = (byProduct.one2one ?? 0) + (byProduct.one2many ?? 0) + (byProduct.classCourse ?? 0);
+  const productRows: BarListRow[] = [
+    { label: '1 对 1', value: money(byProduct.one2one), rawValue: byProduct.one2one ?? 0, ratio: productTotal > 0 ? ((byProduct.one2one ?? 0) / productTotal) * 100 : 0 },
+    { label: '1 对多', value: money(byProduct.one2many), rawValue: byProduct.one2many ?? 0, ratio: productTotal > 0 ? ((byProduct.one2many ?? 0) / productTotal) * 100 : 0 },
+    { label: '班课', value: money(byProduct.classCourse), rawValue: byProduct.classCourse ?? 0, ratio: productTotal > 0 ? ((byProduct.classCourse ?? 0) / productTotal) * 100 : 0 },
+  ];
   const completionRows = rows.filter(r => typeof r.completionRate === 'number' && Number.isFinite(r.completionRate));
   const achievedCount = completionRows.filter(r => (r.completionRate ?? 0) >= 100).length;
   const maxCashflow = rows.reduce((max, r) => Math.max(max, r.cashflowTotal ?? 0), 0);
@@ -243,6 +260,16 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
         )}
       />
       <CardBody className="space-y-6 p-4">
+        <CaliberStrip
+          items={[
+            { label: '现金流', value: '续费合同实收金额', note: '只算续费：1 对 1 + 1 对多 + 班课，不含新签' },
+            { label: '有效任务', value: '人工设置的目标', note: '可在右上「设置现金流任务」按产品线调整' },
+            { label: '完成率', value: '现金流 ÷ 有效任务', note: '任务为 0 时不计算，不显示成 0%' },
+            { label: '平均单产', value: '现金流 ÷ 带生人数', note: '分母是本人带生数，不是全中心学生数' },
+          ]}
+          note="这块是「钱」的看板：同一笔续费在续科率里是科次、在续生率里是人，只有在这里是金额。三处口径不同，不能互相校验总额。"
+        />
+
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
             <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">团队现金流</p>
@@ -257,7 +284,7 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
           <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
             <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">平均单产</p>
             <p className="mt-1 text-2xl font-bold tabular-nums text-brand-600">{money(averagePerStudent)}</p>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">团队现金流 / 实际学生数 {count(totals.actualStudents)}</p>
+            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">团队现金流 / 带生人数 {count(perStudentBase)}</p>
           </div>
           <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 p-4">
             <p className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">达标人数</p>
@@ -268,7 +295,27 @@ export default function ManagerViewEnhanced({ rows, reportId, onSaved }: Props) 
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid gap-4 lg:grid-cols-3">
+          <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
+            <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+              <DollarSign className="h-4 w-4 text-emerald-500" />
+              现金流产品结构
+            </h4>
+            <ul className="space-y-2">
+              {productRows.map(item => (
+                <li key={item.label}>
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="text-slate-500 dark:text-slate-400">{item.label}</span>
+                    <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{item.value}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <div className="h-full rounded-full bg-emerald-500" style={{ width: Math.min(100, Math.max(0, item.ratio)) + '%' }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <BoardFoot>按续费合同实收拆分；新签业绩不计入这块。</BoardFoot>
+          </div>
           <div className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
             <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <DollarSign className="h-4 w-4 text-emerald-500" />

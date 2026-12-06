@@ -265,11 +265,11 @@ function insertRemainingHours(reportId: number, rows: ReturnType<typeof parseRem
 function insertConsumptionMonthly(reportId: number, rows: ReturnType<typeof parseConsumptionMonthly>): number {
   const ins = renewalDb.prepare(
     `INSERT INTO renewal_consumption_monthly
-      (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   rows.forEach(r => {
-    ins.run(reportId, r.month, r.teacher, r.sessions, r.scheduledHours, r.actualHours, r.unsettled);
+    ins.run(reportId, r.month, r.teacher, r.sessions, r.scheduledHours, r.actualHours, r.unsettled, r.unsettledHours);
   });
   return rows.length;
 }

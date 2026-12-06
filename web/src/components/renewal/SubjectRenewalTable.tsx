@@ -3,6 +3,7 @@ import { Palette, Users, Layers, ListTree } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import { cn } from '../../lib/utils';
+import { CaliberStrip, BoardFoot } from './CaliberStrip';
 import {
   SUBJECT_COLOR_META,
   type SubjectColor,
@@ -202,6 +203,22 @@ export default function SubjectRenewalTable({ overview }: Props) {
 
   return (
     <div className="space-y-4">
+      <CaliberStrip
+        items={[
+          { label: '一格', value: '一名学生的一个科目', note: '学生×科次；多科目学生会被拆成多行' },
+          { label: '紫', value: '该科「本月是否续科 = 是」', note: '科目级事实，优先于绿' },
+          { label: '绿', value: '该科未续，但整月已续费', note: '学生级事实，来自续生率的学生明细' },
+          { label: '联表键', value: '学生 ID', note: '两张表同源导出，ID 直接对齐，不用姓名' },
+        ]}
+        note="紫 / 绿是「续科」与「续费」两种不同事实：续科看科目，续费看人。一人多科时，紫色按人算一次，科次条里会重复计入。 "
+      />
+
+      {s.purpleRows === 0 && (
+        <p className="rounded-xl border border-slate-200/80 bg-white px-4 py-3 text-xs leading-5 text-slate-500 dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-400">
+          本次导出里「本月是否续科」全部为「否」，所以紫色是 0 —— 这是数据还没回填，不是染色失效。等公司系统里把续科标记打完再导出，紫色就会出现。
+        </p>
+      )}
+
       {/* 分段条替代 5 张并列 KPI 卡：一屏说清「308 个科次怎么分布」 */}
       <Card>
         <CardBody className="p-5">
@@ -243,6 +260,47 @@ export default function SubjectRenewalTable({ overview }: Props) {
             <span>绿 · 整月已续费 <b className="tabular-nums text-emerald-700 dark:text-emerald-300">{s.greenStudents}</b> 人</span>
             <span>全月已续费学生合计 <b className="tabular-nums text-slate-700 dark:text-slate-200">{s.renewedStudents}</b> 人</span>
           </div>
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader
+          title="按科目看续科"
+          description="同一批科次按科目切开：哪一科的未续最多，就从哪一科开始谈"
+          icon={<Layers className="h-5 w-5" />}
+        />
+        <CardBody className="p-4">
+          {overview.bySubject.length === 0 ? (
+            <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">暂无科目维度数据</p>
+          ) : (
+            <ul className="space-y-2.5">
+              {overview.bySubject.map(item => {
+                const total = item.rows || 1;
+                return (
+                  <li key={item.subject}>
+                    <div className="flex items-baseline justify-between text-xs">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">{item.subject}</span>
+                      <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                        {item.rows} 科次
+                        <span className="mx-1 text-slate-300 dark:text-slate-600">·</span>
+                        <span className="text-violet-600 dark:text-violet-400">紫 {item.purple}</span>
+                        <span className="mx-1 text-slate-300 dark:text-slate-600">/</span>
+                        <span className="text-emerald-600 dark:text-emerald-400">绿 {item.green}</span>
+                        <span className="mx-1 text-slate-300 dark:text-slate-600">/</span>
+                        <span className="text-slate-500 dark:text-slate-400">未续 {item.none}</span>
+                      </span>
+                    </div>
+                    <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="bg-violet-500" style={{ width: (item.purple / total) * 100 + '%' }} />
+                      <div className="bg-emerald-500" style={{ width: (item.green / total) * 100 + '%' }} />
+                      <div className="bg-slate-300 dark:bg-slate-600" style={{ width: (item.none / total) * 100 + '%' }} />
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <BoardFoot>条的宽度按科次占比铺满：紫 = 该科已续，绿 = 整月已续费但该科未续，灰 = 未续且未续费。</BoardFoot>
         </CardBody>
       </Card>
 

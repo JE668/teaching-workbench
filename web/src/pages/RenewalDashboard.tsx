@@ -57,12 +57,12 @@ type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "p
 const VIEWS: { key: View; label: string }[] = [
   { key: 'teacher', label: '教师统计' },
   { key: 'group', label: '科组对比' },
-  { key: 'manager', label: '学管业绩' },
-  { key: 'funnel', label: '课消与续费' },
+  { key: 'manager', label: '现金流' },
+  { key: 'funnel', label: '续生率' },
   { key: 'risk', label: '待关注学生' },
-  { key: 'deposit', label: '定金券' },
+  { key: 'deposit', label: '预存' },
   { key: 'panorama', label: '续费全景' },
-  { key: 'subject', label: '续科率染色' },
+  { key: 'subject', label: '续科率' },
   { key: 'recon', label: '业绩对账' },
   { key: 'plan', label: '计划 vs 实际' },
   { key: 'window', label: '续费窗口' },
@@ -73,15 +73,15 @@ const viewLabel = (key: DashboardViewKey): string => VIEWS.find(item => item.key
 const SECTION_LABEL: Record<Section, string> = {
   teacher: '教师统计',
   group: '科组对比',
-  manager: '学管业绩',
-  funnel: '课消与续费',
+  manager: '现金流',
+  funnel: '续生率',
   risk: '风险清单',
   status: '学生状态汇总',
   matrices: '学管与年级矩阵',
-  deposit: '定金券',
+  deposit: '预存',
   panorama: '续费全景',
   window: '续费窗口',
-  subject: '续科率染色',
+  subject: '续科率',
   recon: '业绩对账',
   plan: '计划 vs 实际',
 };
@@ -732,7 +732,7 @@ export default function RenewalDashboard() {
       reportId={reportId}
       onSaved={(rows: ManagerPerfRow[]) => setManagerRows(rows)}
     />;
-    if (view === 'funnel') return <FunnelViewEnhanced rows={funnelRows} />;
+    if (view === 'funnel') return <FunnelViewEnhanced rows={funnelRows} reportId={reportId} />;
     if (view === 'deposit') return renderLazyView(depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null);
     if (view === 'panorama') return renderLazyView(panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null);
     if (view === 'window') return renderLazyView(windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);

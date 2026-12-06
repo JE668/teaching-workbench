@@ -35,15 +35,15 @@ export const NAV_GROUPS: { label: string; icon: ReactNode; views: DashboardViewK
   { label: '续费分析', icon: <BarChart3 className="h-3.5 w-3.5" aria-hidden />, views: ['subject', 'recon', 'plan'] },
 ];
 
-const MAIN_VIEWS: DashboardViewKey[] = ['teacher', 'group', 'manager', 'funnel', 'risk', 'deposit', 'panorama', 'window'];
+const MAIN_VIEWS: DashboardViewKey[] = ['teacher', 'group', 'manager', 'funnel', 'subject', 'risk', 'deposit', 'panorama', 'window'];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   teacher: '按老师聚合学段学生与预存，看谁在漏',
   group: '把老师的成绩并到科组，看学科整体',
-  manager: '学管师的计划目标与实签业绩',
-  funnel: '课消 → 续费 → 续科的漏斗与流失',
+  manager: '续费合同的实收现金流与目标完成率',
+  funnel: '去重学生口径的续费率与未续名单',
   risk: '课时见底、长期停课这类要现在动的学生',
-  deposit: '定金券的发放、回收与年级意向',
+  deposit: '定金券的支付、核销与回款机会',
   panorama: '续费全流程的五个环节一览',
   window: '学生×科目的剩余课时，按窗口排序',
   subject: '续科率染色 · 紫=该科已续，绿=整生已续',

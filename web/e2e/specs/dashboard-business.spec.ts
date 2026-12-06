@@ -300,7 +300,7 @@ test.describe('看板业务表达浏览器验收', () => {
     const errors: string[] = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.goto('/renewal');
-    await page.getByRole('tab', { name: '学管业绩', exact: true }).click();
+    await page.getByRole('tab', { name: '现金流', exact: true }).click();
     await expect(page.getByRole('heading', { name: '分产品现金流', exact: true })).toBeVisible();
     for (const product of ['一对一', '一对多', '小班', '其他']) {
       await expect(page.getByRole('row', { name: `郑淼林 ${product}现金流`, exact: true })).toBeVisible();

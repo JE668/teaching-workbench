@@ -64,9 +64,9 @@ describe('DepositView', () => {
     render(<DepositView overview={makeOverview()} />);
     expect(screen.getByText('意向使用年级分布')).toBeInTheDocument();
     expect(screen.getByText('定金券明细')).toBeInTheDocument();
-    // 明细行值
-    expect(screen.getByText('王员工')).toBeInTheDocument();
-    expect(screen.getByText('赵员工')).toBeInTheDocument();
+    // 明细行值；员工名同时出现在「建券员工」榜和明细里
+    expect(screen.getAllByText('王员工').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('赵员工').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('学生乙')).toBeInTheDocument();
   });
 
@@ -78,8 +78,8 @@ describe('DepositView', () => {
     expect(screen.getAllByText('未支付').length).toBeGreaterThanOrEqual(1);
     // 待使用（正常 → 待使用 徽标）
     expect(screen.getByText('待使用')).toBeInTheDocument();
-    // 已使用（徽标）
-    expect(screen.getByText('已使用')).toBeInTheDocument();
+    // 已使用（徽标 + 券使用率提示文案）
+    expect(screen.getAllByText('已使用').length).toBeGreaterThanOrEqual(1);
   });
 
   it('无数据时渲染空状态', () => {

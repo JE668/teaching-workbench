@@ -19,6 +19,7 @@ import {
   getGroupComparison,
   getManagerPerf,
   getFunnel,
+  getRateStudents,
   getRiskStudentsPage,
   getStudentStatusSummary,
   getMentorMatrix,
@@ -255,7 +256,14 @@ router.get('/analytics/deposit-overview', asyncHandler(async (req: Authenticated
   res.json({ overview: getDepositOverview(reportId) });
 }));
 
-/** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课消趋势） */
+/** 续生率名单（每生一行，给「谁没续」下钻用） */
+router.get('/analytics/rate-students', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json({ rows: getRateStudents(reportId) });
+}));
+
+/** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */
 router.get('/analytics/panorama', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });

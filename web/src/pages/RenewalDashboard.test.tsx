@@ -339,7 +339,7 @@ describe('续费看板 · 基础渲染', () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectTeacherVisible();
-    await user.click(screen.getByRole('tab', { name: '学管业绩' }));
+    await user.click(screen.getByRole('tab', { name: '现金流' }));
     await waitFor(() => expect(screen.getAllByText('李学管').length).toBeGreaterThan(0));
   });
 
@@ -347,11 +347,11 @@ describe('续费看板 · 基础渲染', () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectTeacherVisible();
-    await user.click(screen.getByRole('tab', { name: '定金券' }));
+    await user.click(screen.getByRole('tab', { name: '预存' }));
     await waitFor(() => expect(screen.getByText('券面值总额')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('意向使用年级分布')).toBeInTheDocument());
     // 明细行内容
-    await waitFor(() => expect(screen.getByText('王员工')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getAllByText('王员工').length).toBeGreaterThanOrEqual(1));
   });
 
   it('切换到续费全景视图显示计划vs实际与五大模块', async () => {
@@ -388,8 +388,7 @@ describe('续费看板 · 基础渲染', () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectTeacherVisible();
-    await user.click(screen.getByRole('button', { name: /分析/ }));
-    await user.click(screen.getByRole('menuitem', { name: '续科率染色' }));
+    await user.click(screen.getByRole('tab', { name: '续科率' }));
     // 分段条是新的口径展示（原「科次 / 学生」KPI 卡已并入分段条）
     await waitFor(() => expect(screen.getByText('续科率 · 科次构成')).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('各科目染色分布')).toBeInTheDocument());

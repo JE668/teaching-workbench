@@ -194,6 +194,20 @@ export interface FunnelRow {
   renewRate: number | null;
 }
 
+/** 续生率名单行（每生一行，不聚合） */
+export interface RateStudentRow {
+  studentId: string | null;
+  studentName: string;
+  managerName: string;
+  grade: string | null;
+  courseProduct: string | null;
+  enrollDays: number | null;
+  classLast1: number;
+  classLast2: number;
+  renewed: boolean;
+  sourceRow: number;
+}
+
 /** 风险学生行 */
 export interface RiskStudentRow {
   studentKey: string;
@@ -463,11 +477,21 @@ export interface PanoramaOverview {
     buckets: { label: string; count: number }[];
   };
   consumption: {
+    /** 已结算课次（真正发生并扣费） */
     totalSessions: number;
+    /** 已结算课次的预排小时 */
     totalScheduled: number;
+    /** 已结算课次的实扣小时 = 课耗 */
     totalActual: number;
+    /** 未结算课次：只是排课，不算课耗 */
+    totalUnsettled: number;
+    /** 未结算课次的预排小时：只是排课，不算课耗 */
+    totalUnsettledHours: number;
+    /** 结算率 = 已结算课次 / 全部排课课次 */
     executionRate: number | null;
-    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number }[];
+    /** 课耗率 = 实扣小时 / 已结算课次的预排小时 */
+    hoursRate: number | null;
+    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }[];
     topTeachers: { teacher: string; sessions: number; actualHours: number }[];
   };
 }

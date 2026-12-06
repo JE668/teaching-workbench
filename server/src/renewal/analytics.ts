@@ -502,6 +502,45 @@ export function getFunnel(reportId: number): FunnelDto[] {
   }));
 }
 
+/**
+ * 续生率名单：一名学生一行，不做聚合。
+ * 聚合后的 FunnelDto 只能看学管维度，无法回答「谁没续」，所以名单单独给。
+ */
+export interface RateStudentDto {
+  studentId: string | null;
+  studentName: string;
+  managerName: string;
+  grade: string | null;
+  courseProduct: string | null;
+  enrollDays: number | null;
+  classLast1: number;
+  classLast2: number;
+  renewed: boolean;
+  sourceRow: number;
+}
+
+export function getRateStudents(reportId: number): RateStudentDto[] {
+  const rows = renewalDb.prepare(`
+    SELECT student_id, student_name, manager_name, grade, course_product, enroll_days,
+           COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
+           COALESCE(renewed, 0) AS renewed, source_row
+    FROM student_funnel WHERE report_id = ?
+    ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
+  `).all(reportId) as any[];
+  return rows.map(r => ({
+    studentId: r.student_id ?? null,
+    studentName: String(r.student_name ?? ''),
+    managerName: String(r.manager_name ?? '未分配'),
+    grade: r.grade ?? null,
+    courseProduct: r.course_product ?? null,
+    enrollDays: r.enroll_days === null ? null : Number(r.enroll_days),
+    classLast1: Number(r.class_last1) || 0,
+    classLast2: Number(r.class_last2) || 0,
+    renewed: Number(r.renewed) === 1,
+    sourceRow: Number(r.source_row) || 0,
+  }));
+}
+
 /** 风险学生分页（未续费且近期无课消） */
 export function getRiskStudentsPage(reportId: number, page: number, pageSize: number): RiskStudentPage {
   const total = renewalDb.prepare('SELECT COUNT(*) AS cnt FROM student_funnel WHERE report_id = ? AND renewed = 0 AND class_last1 = 0').get(reportId) as { cnt: number };
@@ -1587,11 +1626,21 @@ export interface PanoramaOverview {
     buckets: { label: string; count: number }[];
   };
   consumption: {
+    /** 已结算课次（真正发生并扣费） */
     totalSessions: number;
+    /** 已结算课次的预排小时 */
     totalScheduled: number;
+    /** 已结算课次的实扣小时 = 课耗 */
     totalActual: number;
+    /** 未结算课次：只是排课，不算课耗 */
+    totalUnsettled: number;
+    /** 未结算课次的预排小时：只是排课，不算课耗 */
+    totalUnsettledHours: number;
+    /** 结算率 = 已结算课次 / 全部排课课次 */
     executionRate: number | null;
-    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number }[];
+    /** 课耗率 = 实扣小时 / 已结算课次的预排小时 */
+    hoursRate: number | null;
+    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }[];
     topTeachers: { teacher: string; sessions: number; actualHours: number }[];
   };
 }
@@ -1711,36 +1760,50 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
     buckets: BUCKET_LABELS.map((label, i) => ({ label, count: bucketCounts[i] })),
   };
 
-  // ---- 课消趋势（预排课程 按月×老师） ----
+  // ---- 课耗（预排课程里「已结算」的课次，按扣费时间归月）----
+  // 未结算课次只是排课、没扣费：不进课耗，也不当执行率的分子。
   const consRows = renewalDb.prepare(`
-    SELECT month, teacher, sessions, scheduled_hours, actual_hours, unsettled
+    SELECT month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours
     FROM renewal_consumption_monthly WHERE report_id = ?
   `).all(reportId) as any[];
-  const consMonth = new Map<string, { sessions: number; scheduledHours: number; actualHours: number; unsettled: number }>();
+  interface ConsBucket { sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }
+  const consMonth = new Map<string, ConsBucket>();
   const consTeacher = new Map<string, { sessions: number; actualHours: number }>();
   let totalSessions = 0;
   let totalScheduled = 0;
   let totalActual = 0;
+  let totalUnsettled = 0;
+  let totalUnsettledHours = 0;
   for (const r of consRows) {
     const sessions = Number(r.sessions) || 0;
     const sh = Number(r.scheduled_hours) || 0;
     const ah = Number(r.actual_hours) || 0;
+    const un = Number(r.unsettled) || 0;
+    const uh = Number(r.unsettled_hours) || 0;
     totalSessions += sessions;
     totalScheduled += sh;
     totalActual += ah;
-    const m = consMonth.get(String(r.month)) ?? { sessions: 0, scheduledHours: 0, actualHours: 0, unsettled: 0 };
+    totalUnsettled += un;
+    totalUnsettledHours += uh;
+    const m = consMonth.get(String(r.month)) ?? { sessions: 0, scheduledHours: 0, actualHours: 0, unsettled: 0, unsettledHours: 0 };
     m.sessions += sessions; m.scheduledHours += sh; m.actualHours += ah;
-    m.unsettled += Number(r.unsettled) || 0;
+    m.unsettled += un; m.unsettledHours += uh;
     consMonth.set(String(r.month), m);
     const t = consTeacher.get(String(r.teacher)) ?? { sessions: 0, actualHours: 0 };
     t.sessions += sessions; t.actualHours += ah;
     consTeacher.set(String(r.teacher), t);
   }
+  const allSessions = totalSessions + totalUnsettled;
   const consumption = {
     totalSessions,
     totalScheduled: Math.round(totalScheduled * 10) / 10,
     totalActual: Math.round(totalActual * 10) / 10,
-    executionRate: totalScheduled > 0 ? totalActual / totalScheduled : null,
+    totalUnsettled,
+    totalUnsettledHours: Math.round(totalUnsettledHours * 10) / 10,
+    // 结算率 = 已结算课次 / 全部排课课次；课时执行率 = 实扣小时 /（已结算预排 + 未结算预排）
+    // 分母必须带上未结算的排课，否则「排了没上」的课时会从分母消失，执行率虚高到 99%
+    executionRate: allSessions > 0 ? totalSessions / allSessions : null,
+    hoursRate: totalScheduled + totalUnsettledHours > 0 ? totalActual / (totalScheduled + totalUnsettledHours) : null,
     byMonth: Array.from(consMonth.entries())
       .map(([month, v]) => ({
         month,
@@ -1748,6 +1811,7 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
         scheduledHours: Math.round(v.scheduledHours * 10) / 10,
         actualHours: Math.round(v.actualHours * 10) / 10,
         unsettled: v.unsettled,
+        unsettledHours: Math.round(v.unsettledHours * 10) / 10,
       }))
       .sort((a, b) => a.month.localeCompare(b.month)),
     topTeachers: Array.from(consTeacher.entries())
