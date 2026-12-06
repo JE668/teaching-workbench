@@ -10,6 +10,7 @@ import {
 import { initRenewalDb } from '../renewal/db.js';
 import { getBiSyncSummary } from '../renewal/biSync.js';
 import { getBossSyncSummary } from '../renewal/bossSync.js';
+import { getSsoTrace } from '../renewal/ssoLogin.js';
 
 /**
  * SSO 账号直登的纯网络层测试：把 fetch 全替掉，不连真 SSO / BI / Boss。
@@ -200,3 +201,49 @@ test('半登录态：短信码用 SSO 绑定手机号发送，验证通过后两
   assert.deepEqual(JSON.parse(verifyCall!.body), { code: '123456' });
 });
 
+
+/** 浏览器登录成功后会跳到 /index/user/info：那一次页面请求（连同 /v2/user/info）才是会话成立的地方。 */
+test('登录成功后先确认 SSO 会话再兑换：预热页 → signin → 会话页 → /v2/user/info', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const urls: string[] = [];
+  stubFetch((url) => {
+    urls.push(url);
+    if (url.endsWith('/index/user/')) return json('', ['acw_tc=w1; Path=/']);
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/']);
+    if (url.endsWith('/index/user/info')) return json('', ['session_ac_ex_prd=se1; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.endsWith('/v2/user/info')) return json({ data: { name: '张三' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=tA; Path=/']);
+    if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=sA; Path=/']);
+    return json({});
+  });
+
+  const result = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(result.ok, true);
+  const order = urls.map((u) => u.replace('https://login.xiaojiaoyu100.com', ''));
+  assert.equal(order[0], '/index/user/', '先拉一次登录页拿 WAF / 会话 cookie');
+  assert.ok(order.indexOf('/v2/user/signin') > 0);
+  assert.ok(order.indexOf('/index/user/info') > order.indexOf('/v2/user/signin'), 'signin 之后要跟一次会话页');
+  assert.ok(order.indexOf('/v2/user/info') > order.indexOf('/index/user/info'), '再用 /v2/user/info 确认会话');
+  const trace = getSsoTrace();
+  assert.ok(trace && trace.steps.some((s) => s.includes('/v2/user/info 200')), '诊断里应记下会话确认结果');
+});
+
+test('会话没被认下来时，把根因写在话术最前面而不是只说没授权码', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/']);
+    if (url.endsWith('/v2/user/info')) return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fboss');
+    return json({});
+  });
+
+  const result = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.bi.authorized, false);
+  assert.match(result.bi.message ?? '', /SSO 没有认可这次登录/);
+  assert.match(result.bi.message ?? '', /401/);
+});

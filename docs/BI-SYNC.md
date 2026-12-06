@@ -34,6 +34,14 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
    `SPRING-SESSION-ID`；
 3. 成功后自动各同步一次；密码不落库、不写日志，只在这一次请求的内存里存在。
 
+**会话要「立住」才算登录成功**：登录页跳转落点是 `/index/user/info`，浏览器就是在那一步把 SSO 会话补全的，
+所以服务端在 `signin` 之后会跟一遍 `GET /index/user/info` + `GET /v2/user/info`（200 才算会话有效），
+再去兑换授权码。另外 Cookie 罐按「名字 + Path」存、按请求路径带——SSO 会在不同 Path 上下发同名会话 cookie，
+只留最后一份会带错。任一环节的结果都写进面板的「过程」一行（`/v2/user/info 401` 就是会话没立住）。
+
+实测对照：用一条真实浏览器会话 Cookie 走同一条兑换链，`/oauth2/bi` 与 `/oauth2/boss` 都能拿到 code
+（BI `token`、Boss `SPRING-SESSION-ID` 均写库），说明兑换层没问题，出问题只会在「登录后会话是否被认」这一段。
+
 SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别的办法是看授权端点有没有被打回：
 `/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，此时面板会切到验证码输入
 （短信 / 企业微信可切换，手机号从 `GET /v2/user/data` 取并打码显示），

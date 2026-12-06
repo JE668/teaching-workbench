@@ -217,7 +217,8 @@ export default function BiSyncButton({ onSynced, className }: Props) {
       const detail = [result.bi?.message, result.boss?.message].filter(Boolean).join(' / ');
       setError(
         (biOk ? 'BI 会话已拿到，但 Boss 没换出来：' : bossOk ? 'Boss 会话已拿到，但 BI 没换出来：' : '登录成功，但两个系统的会话都没换出来：') + detail +
-        (d ? '｜BI ' + d.bi + '｜Boss ' + d.boss + '｜SSO Cookie ' + (d.cookieNames.join(',') || '空') : ''),
+        (d ? '｜BI ' + d.bi + '｜Boss ' + d.boss + '｜SSO Cookie ' + (d.cookieNames.join(',') || '空') : '') +
+        (d?.steps?.length ? '｜过程：' + d.steps.join('｜') : ''),
       );
       return;
     }
