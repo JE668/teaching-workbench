@@ -1,0 +1,97 @@
+import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import OperationsDashboard from './OperationsDashboard';
+import { renderWithProviders } from '../test/test-utils';
+import { api } from '../api/client';
+import type { OperationsOverview } from '../lib/operations';
+
+vi.mock('../api/client', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+    upload: vi.fn(),
+    delete: vi.fn(),
+    getToken: vi.fn(() => 'test-token'),
+    setUnauthorizedHandler: vi.fn(),
+    setToken: vi.fn(),
+    setUser: vi.fn(),
+    getUser: vi.fn(() => ({ id: 1, username: 'test', createdAt: '' })),
+    setTokenFromStorage: vi.fn(),
+    clearAuth: vi.fn(),
+    request: vi.fn(() => Promise.resolve({})),
+  },
+}));
+
+const get = api.get as Mock;
+
+const OVERVIEW: OperationsOverview = {
+  meta: { centerName: '小榄龙山学习中心', statMonth: '2026-12' },
+  consumption: {
+    months: [{ month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false }],
+    total: { sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, settledHours: 80, execution: 100, avgSessionHours: 2, students: 1, hoursPerStudent: 80, lastMonthActual: 80, mom: null },
+    byTeacher: [{ teacher: '张晋铭', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, students: 1, hoursPerStudent: 80, share: 100 }],
+    inventory: { remainingHours: 160, students: 1, avgPerStudent: 160, monthsCover: 2, segments: [{ segment: '80小时以上', hours: 160, students: 1 }] },
+    bySubjectHours: [{ subject: '数学', hours: 160, students: 1 }],
+  },
+  revenue: {
+    source: 'live', syncedAt: '2026-12-07 07:18:00', total: 100000, newAmount: 0, renewAmount: 100000,
+    refundAmount: 0, contracts: 5, students: 4, avgOrder: 20000, refundRate: 0,
+    byProduct: [{ label: '一对一', amount: 100000, contracts: 5 }],
+    byGrade: [{ label: '初三', amount: 100000, contracts: 5 }],
+    byManager: [{ label: '郑淼林', amount: 100000, contracts: 5, students: 4 }],
+    byContractType: [{ label: '续费合同', amount: 100000, contracts: 5 }],
+    byPerson: [{ person: '郑淼林', amount: 100000, contracts: 5, refund: 0, isManager: true }],
+    topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '郑淼林', amount: 30000 }],
+  },
+};
+
+const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
+
+beforeEach(() => {
+  get.mockReset();
+  get.mockImplementation((path: string) => {
+    if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+    if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
+    return Promise.reject(new Error('unexpected: ' + path));
+  });
+});
+
+describe('OperationsDashboard', () => {
+  it('进来先选最新批次并落在课时消耗视图', async () => {
+    renderWithProviders(<OperationsDashboard />);
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
+    expect(await screen.findByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByText('80 h').length).toBeGreaterThan(0);
+  });
+
+  it('切到营业收入会渲染合同口径的 KPI', async () => {
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findAllByText('80 h');
+    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    expect((await screen.findAllByText('10 万')).length).toBeGreaterThan(0);
+    expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
+    // 一次取数覆盖两个视图，切 tab 不再打接口
+    expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview')).length).toBe(1);
+  });
+
+  it('后端报错时给出提示与重试', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+      if (path.startsWith('/operations/overview')) return Promise.reject(new Error('经营看板读取失败'));
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    expect(await screen.findByRole('alert')).toHaveTextContent('经营看板读取失败');
+    expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
+  });
+
+  it('没有批次时提示先去上传', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: [] });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    expect(await screen.findByText(/先到「续费上传」导入一次/)).toBeInTheDocument();
+  });
+});

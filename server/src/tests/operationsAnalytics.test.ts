@@ -1,0 +1,133 @@
+import './setup.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initRenewalDb, renewalDb } from '../renewal/db.js';
+import { getOperationsOverview } from '../operations/analytics.js';
+
+/**
+ * 经营看板口径：课时消耗（执行率分母含未结算、进行中月份不参与环比与月均）
+ * 与营业收入（合同确认口径、实时快照优先于 Excel 业绩表）。
+ */
+
+initRenewalDb();
+
+const USER = 777;
+
+function newReport(name = '经营看板测试.xlsx'): number {
+  const inserted = renewalDb.prepare(`
+    INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
+    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+  `).run(name, USER);
+  return Number(inserted.lastInsertRowid);
+}
+
+function addConsumption(reportId: number, month: string, teacher: string, sessions: number, scheduled: number, actual: number, unsettledHours: number): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_consumption_monthly (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
+    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+  `).run(reportId, month, teacher, sessions, scheduled, actual, unsettledHours);
+}
+
+function addSubject(reportId: number, id: string, name: string, opts: { subject?: string; hours?: number; segment?: string; manager?: string; teacher?: string } = {}): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_subject_detail
+      (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status, subject_renewed, source_row)
+    VALUES (?, ?, ?, ?, 'X1', ?, '初三', '数学组', ?, ?, ?, '在读', 0, 2)
+  `).run(reportId, id, name, opts.teacher ?? '张晋铭', opts.manager ?? '郑淼林', opts.subject ?? '数学', opts.hours ?? 30, opts.segment ?? '24-40小时');
+}
+
+function addLivePerf(reportId: number, person: string, opts: { student?: string; renew?: number; refund?: number; product?: string; grade?: string } = {}): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_live_perf
+      (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
+    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, ?, '续费合同', ?, 0, ?, ?, 0, 0, (? - ?), 'USER_USER', 2)
+  `).run(reportId, USER, person, opts.student ?? '学生甲', opts.grade ?? '初三', opts.product ?? '一对一', opts.renew ?? 0, opts.refund ?? 0, opts.renew ?? 0, opts.refund ?? 0);
+}
+
+test('课时执行率的分母含未结算课时，进行中月份不进环比也不进月均', () => {
+  const reportId = newReport('经营看板-课时.xlsx');
+  addConsumption(reportId, '2026-10', '张晋铭', 50, 110, 100, 10);
+  addConsumption(reportId, '2026-11', '张晋铭', 40, 80, 80, 0);
+  addConsumption(reportId, '2026-12', '张晋铭', 3, 6, 6, 0);
+  addSubject(reportId, 'stu-1', '学生甲', { hours: 90, segment: '24-40小时' });
+  addSubject(reportId, 'stu-2', '学生乙', { hours: 90, segment: '80小时以上', subject: '英语' });
+
+  const overview = getOperationsOverview(reportId);
+  const consumption = overview.consumption;
+
+  assert.equal(consumption.months.length, 3);
+  assert.equal(consumption.months[2].partial, true, '3 节的当月应标进行中');
+  assert.equal(consumption.months[1].partial, false);
+
+  // 100 / (110 + 10) = 83.3%：分母漏掉未结算就会虚高
+  assert.equal(Math.round(consumption.months[0].execution ?? -1), 83);
+  // 累计 186 / (196 + 10)
+  assert.equal(Math.round(consumption.total.execution ?? -1), 90);
+
+  // 环比只比完整月：80 vs 100 → −20%
+  assert.equal(Math.round(consumption.total.mom ?? 0), -20);
+  // 月均 = (100 + 80) / 2 = 90；库存 180 → 2 个月
+  assert.equal(consumption.inventory.remainingHours, 180);
+  assert.equal(consumption.inventory.students, 2);
+  assert.equal(consumption.inventory.monthsCover, 2);
+  assert.equal(consumption.inventory.segments.length, 2);
+  assert.equal(consumption.bySubjectHours[0].subject, '数学');
+  assert.equal(consumption.byTeacher.length, 1);
+});
+
+test('营业收入走实时快照，金额按新签+续费−退费，TOP 表按单份合同列', () => {
+  const reportId = newReport('经营看板-收入.xlsx');
+  addSubject(reportId, 'stu-1', '学生甲');
+  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000 });
+  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 5000 });
+  addLivePerf(reportId, '外签老师', { student: '学生乙', renew: 2000, refund: 500 });
+  addLivePerf(reportId, '外签老师', { student: '学生丙', renew: 0, refund: 300, product: '其他' });
+
+  const revenue = getOperationsOverview(reportId).revenue;
+
+  assert.equal(revenue.source, 'live');
+  assert.equal(revenue.contracts, 4);
+  assert.equal(revenue.students, 3);
+  assert.equal(revenue.total, 16200);
+  assert.equal(revenue.refundAmount, 800);
+  assert.equal(revenue.newAmount, 0);
+  assert.equal(Math.round(revenue.refundRate ?? -1), 5);
+
+  // TOP 表按「单份合同」列，同一学生的两笔合同不合并（用于核对单笔大单）
+  assert.equal(revenue.topStudents.length, 3);
+  assert.equal(revenue.topStudents[0].student, '学生甲');
+  assert.equal(revenue.topStudents[0].amount, 10000);
+  assert.equal(revenue.topStudents[1].amount, 5000);
+
+  // 学管名单来自科次明细：郑淼林算学管，其他签单人归「非学管」
+  const zheng = revenue.byPerson.find(row => row.person === '郑淼林');
+  const outsider = revenue.byPerson.find(row => row.person === '外签老师');
+  assert.equal(zheng?.isManager, true);
+  assert.equal(outsider?.isManager, false);
+  assert.equal(revenue.byManager.length, 1);
+});
+
+test('没有实时快照时回落到 Excel 个人业绩表，source 标 excel', () => {
+  const reportId = newReport('经营看板-回落.xlsx');
+  renewalDb.prepare(`
+    INSERT INTO renewal_actual_perf
+      (report_id, person, person_no, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
+    VALUES (?, '郑淼林', 'X49763', '续费合同', '学生甲', '初三', '一对一', 0, 8000, 8000, 2)
+  `).run(reportId);
+
+  const revenue = getOperationsOverview(reportId).revenue;
+  assert.equal(revenue.source, 'excel');
+  assert.equal(revenue.total, 8000);
+  assert.equal(revenue.syncedAt, null);
+});
+
+test('空批次不炸：课时与收入都返回零值骨架', () => {
+  const reportId = newReport('经营看板-空.xlsx');
+  const overview = getOperationsOverview(reportId);
+  assert.equal(overview.consumption.months.length, 0);
+  assert.equal(overview.consumption.total.execution, null);
+  assert.equal(overview.consumption.inventory.monthsCover, null);
+  assert.equal(overview.revenue.total, 0);
+  assert.equal(overview.revenue.source, 'excel');
+  assert.equal(overview.revenue.topStudents.length, 0);
+});

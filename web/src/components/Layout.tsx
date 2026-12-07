@@ -21,6 +21,7 @@ import {
   Library,
   GraduationCap as GraduationCapIcon,
   TrendingUp as TrendingUpIcon,
+  PieChart as PieChartIcon,
   HelpCircle,
   Moon,
   Sun,
@@ -52,6 +53,7 @@ const navItems = [
   { to: '/ai-metrics', label: 'AI 指标看板', icon: BarChart3 },
   { to: '/renewal/upload', label: '续费上传', icon: FileUp, end: true },
   { to: '/renewal', label: '续费看板', icon: TrendingUpIcon, end: true },
+  { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
 ];
 
@@ -69,7 +71,7 @@ const navGroups = [
   },
   {
     label: '教学管理',
-    items: ['/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics', '/renewal']
+    items: ['/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics', '/renewal', '/operations']
       .map(byPath), // 听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板、续费看板
   },
   {

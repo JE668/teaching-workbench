@@ -146,6 +146,8 @@ export function StackedColumns({
   maxTicks = 3,
   topLabels,
   onPick,
+  formatValue,
+  unit = '人次',
 }: {
   items: StackItem[];
   height?: number;
@@ -154,6 +156,10 @@ export function StackedColumns({
   topLabels?: (string | null)[];
   /** 点某根柱，带着该柱的名字回调（年级 / 科目名），用来弹明细 */
   onPick?: (label: string) => void;
+  /** 刻度与悬停文字用同一个格式化函数（金额 / 课时都得换个单位写法），默认直接印数字 */
+  formatValue?: (value: number) => string;
+  /** 悬停文字里的量词，默认「人次」 */
+  unit?: string;
 }) {
   const totals = items.map(item => item.segments.reduce((sum, seg) => sum + seg.value, 0));
   const max = Math.max(1, ...totals);
@@ -164,7 +170,7 @@ export function StackedColumns({
       <div className="flex flex-col justify-between text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
         style={{ height }}>
         {[0, 1, 2].map(i => (
-          <span key={i} className="leading-none">{Math.max(0, max - i * tickStep)}</span>
+          <span key={i} className="leading-none">{formatValue ? formatValue(Math.max(0, max - i * tickStep)) : Math.max(0, max - i * tickStep)}</span>
         ))}
       </div>
       <div className="flex flex-1 items-end gap-2" style={{ height }}>
@@ -177,7 +183,7 @@ export function StackedColumns({
               onClick={onPick ? () => onPick(item.label) : undefined}
               className={cn('group flex h-full flex-1 flex-col justify-end rounded-md',
                 onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50')}
-              title={item.label + ' · ' + total + ' 人次' + (onPick ? ' · 点击看明细' : '')}
+              title={item.label + ' · ' + (formatValue ? formatValue(total) : total) + ' ' + unit + (onPick ? ' · 点击看明细' : '')}
             >
               {topLabel && (
                 <span className="mb-1 text-center text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{topLabel}</span>
@@ -185,7 +191,7 @@ export function StackedColumns({
               <div className="flex w-full flex-col-reverse overflow-hidden rounded-t-md">
                 {item.segments.map((seg) => (
                   <div key={seg.label} style={{ height: (seg.value / max) * (height - 18), backgroundColor: seg.color }}
-                    title={seg.label + ' ' + seg.value} />
+                    title={seg.label + ' ' + (formatValue ? formatValue(seg.value) : seg.value)} />
                 ))}
               </div>
             </div>
