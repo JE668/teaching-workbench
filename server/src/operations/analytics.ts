@@ -683,10 +683,6 @@ function productLine(key: OpsProductKey): OpsProductLine {
   };
 }
 
-function emptyProducts(): OpsProductLine[] {
-  return PRODUCT_ORDER.map(productLine);
-}
-
 /**
  * 有课次数据的月份（倒序）+ 该月已结算节数。
  *

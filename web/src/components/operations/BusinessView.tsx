@@ -8,7 +8,6 @@ import {
   fetchBusinessLessons,
   type OpsBusiness,
   type OpsChurnItem,
-  type OpsLessonRow,
   type OpsLessonWarningItem,
   type OpsProductKey,
   type OpsWarningBucket,
