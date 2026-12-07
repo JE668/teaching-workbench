@@ -274,6 +274,32 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_consumption_report ON renewal_consumption_monthly(report_id);
 
+  -- 课次流水（「预排课程」sheet 的逐节事实）：月×老师聚合表看不出「谁上周有课、这周没课」，
+  -- 排课断档预警必须逐节落到学生与日期上。product_type 是排课时的产品（1对1 / 1对多），
+  -- 课时按产品拆分的唯一来源；course_id 用于数「科次」（1对多一节课一行学生，课程 ID 相同）。
+  CREATE TABLE IF NOT EXISTS renewal_lesson_session (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    course_id TEXT,
+    lesson_date TEXT,
+    lesson_month TEXT,
+    student_id TEXT,
+    student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    teacher TEXT,
+    subject_group TEXT,
+    subject TEXT,
+    product_type TEXT,
+    scheduled_hours REAL,
+    actual_hours REAL,
+    status TEXT,
+    attendance TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_lesson_session_report ON renewal_lesson_session(report_id);
+  CREATE INDEX IF NOT EXISTS idx_lesson_session_date ON renewal_lesson_session(report_id, lesson_date);
+
   -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
   -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
   -- 教师统计表里的学生网格只有谁跟谁，没有科目，不能用它推科目级续科。

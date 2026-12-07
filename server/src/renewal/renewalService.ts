@@ -14,6 +14,7 @@ import {
   parseCloseEvents,
   parseRemainingHours,
   parseConsumptionMonthly,
+  parseLessonSessions,
   parseXukeDetail,
   parseStudentRenewalDetail,
   findSheet,
@@ -279,6 +280,23 @@ function insertConsumptionMonthly(reportId: number, rows: ReturnType<typeof pars
   });
   return rows.length;
 }
+
+function insertLessonSessions(reportId: number, rows: ReturnType<typeof parseLessonSessions>): number {
+  const ins = renewalDb.prepare(
+    `INSERT INTO renewal_lesson_session
+      (report_id, course_id, lesson_date, lesson_month, student_id, student_name, grade, manager,
+       teacher, subject_group, subject, product_type, scheduled_hours, actual_hours, status, attendance, source_row)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  rows.forEach(r => {
+    ins.run(
+      reportId, r.courseId, r.lessonDate, r.lessonMonth, r.studentId, r.studentName, r.grade, r.manager,
+      r.teacher, r.subjectGroup, r.subject, r.productType, r.scheduledHours, r.actualHours,
+      r.status, r.attendance, r.sourceRow,
+    );
+  });
+  return rows.length;
+}
 /**
  * 解析并入库一份续费统计表。整个流程在一个事务里：
  * 任何一步失败就把 renewal_report 状态置 failed 并回滚明细。
@@ -394,6 +412,7 @@ async function runRenewalImport(
   const parsedClose = parseCloseEvents(workbook);
   const parsedRemaining = parseRemainingHours(workbook);
   const parsedConsumption = parseConsumptionMonthly(workbook);
+  const parsedLessons = parseLessonSessions(workbook);
   // 原始导出表：学生×科目 科次明细 + 学生粒度续生明细（导出值是真值，不含公式）
   const parsedSubjects = parseXukeDetail(workbook);
   const parsedStudentDetails = parseStudentRenewalDetail(workbook);
@@ -442,15 +461,16 @@ async function runRenewalImport(
       const closeRows = insertCloseEvents(reportId, parsedClose);
       const remainingRows = insertRemainingHours(reportId, parsedRemaining);
       const consumptionRows = insertConsumptionMonthly(reportId, parsedConsumption);
+      const lessonRows = insertLessonSessions(reportId, parsedLessons);
       const subjectRows = insertSubjectDetails(reportId, parsedSubjects);
       const studentDetailRows = insertStudentDetails(reportId, parsedStudentDetails);
       rowCount = teacherRows.teacherRows + teacherRows.studentRows + perfRows + funnelRows + depositRows
         + planRows + actualRows + closeRows + remainingRows + consumptionRows
-        + subjectRows + studentDetailRows;
+        + subjectRows + studentDetailRows + lessonRows;
       log.info({
         reportId, rowCount, teacherRows: teacherRows.teacherRows, perfRows, funnelRows, depositRows,
         planRows, actualRows, closeRows, remainingRows, consumptionRows,
-        subjectRows, studentDetailRows, meta, status,
+        subjectRows, studentDetailRows, lessonRows, meta, status,
       }, '续费统计表已导入');
     }
     for (const issue of issues) insertIssue(reportId, issue);
