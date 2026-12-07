@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getOperationsOverview } from '../operations/analytics.js';
+import { getOperationsOverview, getOperationsTrend } from '../operations/analytics.js';
 
 /**
  * 经营看板口径：课时消耗（执行率分母含未结算、进行中月份不参与环比与月均）
@@ -130,4 +130,42 @@ test('空批次不炸：课时与收入都返回零值骨架', () => {
   assert.equal(overview.revenue.total, 0);
   assert.equal(overview.revenue.source, 'excel');
   assert.equal(overview.revenue.topStudents.length, 0);
+});
+
+const TREND_USER = 778;
+
+function newReportOn(name: string, month: string, status = 'committed', userId = TREND_USER): number {
+  const inserted = renewalDb.prepare(`
+    INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
+    VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, ?, '', ?)
+  `).run(name, month, userId, status, '2026-12-0' + (Math.random() * 9 + 1).toFixed(0) + ' 10:00:00');
+  return Number(inserted.lastInsertRowid);
+}
+
+test('跨批次趋势：同月只留最新一份、未提交批次剔除、按月份升序', () => {
+  const sept = newReportOn('经营看板-9月.xlsx', '2026-09');
+  addConsumption(sept, '2026-09', '张晋铭', 10, 20, 20, 0);
+
+  const octOld = newReportOn('经营看板-10月旧.xlsx', '2026-10');
+  addConsumption(octOld, '2026-10', '张晋铭', 10, 20, 20, 0);
+
+  const octNew = newReportOn('经营看板-10月新.xlsx', '2026-10');
+  addConsumption(octNew, '2026-10', '张晋铭', 30, 60, 60, 0);
+
+  const draft = newReportOn('经营看板-11月草稿.xlsx', '2026-11', 'draft');
+  addConsumption(draft, '2026-11', '张晋铭', 99, 198, 198, 0);
+
+  const trend = getOperationsTrend(TREND_USER);
+
+  assert.deepEqual(trend.points.map(point => point.month), ['2026-09', '2026-10'], '未提交的 11 月批次不进趋势');
+  const october = trend.points[1];
+  assert.equal(october.reportId, octNew, '同一统计月取最新一份');
+  assert.equal(october.sessions, 30, '旧批次的 10 节不应混进来');
+  assert.equal(october.actualHours, 60);
+  assert.ok(trend.note.includes('只取最新一份'), '口径要在 note 里写清，页面直接展示');
+});
+
+test('跨批次趋势只含自己的批次', () => {
+  const months = getOperationsTrend(USER).points.map(point => point.month);
+  assert.ok(!months.includes('2026-09') && !months.includes('2026-10'), '别人账号的批次不能进自己的趋势');
 });

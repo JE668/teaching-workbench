@@ -1,4 +1,5 @@
 import { renewalDb } from '../renewal/db.js';
+import { listReports } from '../renewal/renewalService.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
@@ -62,7 +63,12 @@ export interface OpsConsumption {
     students: number;
     hoursPerStudent: number | null;
     lastMonthActual: number | null;
+    /** 上一个完整月的实上课时与节数，环比的分母 */
+    prevMonthActual: number | null;
+    prevMonthSessions: number | null;
     mom: number | null;
+    /** 上月节数太少时环比是噪音（几节课的波动能造出 −99%），前端据此不显示具体数字 */
+    momReliable: boolean;
   };
   byTeacher: OpsTeacher[];
   inventory: {
@@ -131,6 +137,9 @@ function num(value: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
+/** 一个月少于这么多节就当作「刚开几天」或「样本不足」，既标进行中，也不参与环比 */
+const PARTIAL_SESSIONS = 20;
+
 function rate(numerator: number, denominator: number): number | null {
   return denominator > 0 ? numerator / denominator * 100 : null;
 }
@@ -180,7 +189,7 @@ function monthlyTrend(reportId: number): OpsMonthly[] {
       // 执行率分母补上「排了但没结算」的课时，否则漏掉这一截会虚高
       execution: rate(actual, scheduled + num(row.unsettled_hours)),
       avgSessionHours: sessions > 0 ? round1(actual / sessions) : null,
-      partial: sessions > 0 && sessions < 20,
+      partial: sessions > 0 && sessions < PARTIAL_SESSIONS,
     };
   });
 }
@@ -273,7 +282,7 @@ export function getConsumption(reportId: number): OpsConsumption {
   const stock = inventory(reportId);
 
   // 完整的月份才计入「月均课时」，避免当月刚开几天把可支撑月数拉长
-  const fullMonths = months.filter(item => item.sessions >= 20);
+  const fullMonths = months.filter(item => item.sessions >= PARTIAL_SESSIONS);
   const avgMonthly = fullMonths.length > 0
     ? fullMonths.reduce((sum, item) => sum + item.actualHours, 0) / fullMonths.length
     : null;
@@ -284,6 +293,7 @@ export function getConsumption(reportId: number): OpsConsumption {
   const sorted = months.filter(item => !item.partial).sort((a, b) => a.month.localeCompare(b.month));
   const last = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null;
+  const momReliable = Boolean(prev && (prev.sessions ?? 0) >= PARTIAL_SESSIONS);
 
   return {
     months,
@@ -298,9 +308,12 @@ export function getConsumption(reportId: number): OpsConsumption {
       students,
       hoursPerStudent: students > 0 ? round1(totalActual / students) : null,
       lastMonthActual: last ? last.actualHours : null,
-      mom: last && prev && prev.actualHours > 0
+      prevMonthActual: prev ? prev.actualHours : null,
+      prevMonthSessions: prev ? prev.sessions : null,
+      mom: last && prev && momReliable && prev.actualHours > 0
         ? (last.actualHours - prev.actualHours) / prev.actualHours * 100
         : null,
+      momReliable,
     },
     byTeacher: byTeacher(reportId, totalActual),
     inventory: stock,
@@ -447,5 +460,78 @@ export function getOperationsOverview(reportId: number): OperationsOverview {
     },
     consumption: getConsumption(reportId),
     revenue: getRevenue(reportId),
+  };
+}
+
+export interface OpsTrendPoint {
+  reportId: number;
+  /** 统计月（YYYY-MM），源表没识别出月份时给「未识别」 */
+  month: string;
+  centerName: string | null;
+  sessions: number;
+  actualHours: number;
+  unsettledHours: number;
+  execution: number | null;
+  remainingHours: number;
+  revenue: number;
+  contracts: number;
+  students: number;
+  revenueSource: 'live' | 'excel';
+}
+
+export interface OperationsTrend {
+  points: OpsTrendPoint[];
+  /** 口径说明：同一统计月有多份批次时只取最新一份 */
+  note: string;
+}
+
+/**
+ * 多期趋势：把当前账号下所有已提交批次按月摆开。
+ *
+ * 同一统计月常常传过好几遍（改了公式重传），这里只留 reportId 最大的那份，
+ * 否则同一根柱子会被重复计算、月度走势失真。
+ */
+export function getOperationsTrend(userId: number): OperationsTrend {
+  const reports = listReports(userId)
+    .filter(report => report.status === 'committed' || report.status === 'committed_with_warnings')
+    .slice()
+    .sort((a, b) => b.reportId - a.reportId);
+
+  const byMonth = new Map<string, number>();
+  for (const report of reports) {
+    const month = (report.statMonth ?? '').trim() || '未识别';
+    if (!byMonth.has(month)) byMonth.set(month, report.reportId);
+  }
+
+  const points: OpsTrendPoint[] = [];
+  for (const [month, reportId] of byMonth.entries()) {
+    const consumption = getConsumption(reportId);
+    const revenue = getRevenue(reportId);
+    points.push({
+      reportId,
+      month,
+      centerName: reports.find(report => report.reportId === reportId)?.centerName ?? null,
+      sessions: consumption.total.sessions,
+      actualHours: consumption.total.actualHours,
+      unsettledHours: consumption.total.unsettledHours,
+      execution: consumption.total.execution,
+      remainingHours: consumption.inventory.remainingHours,
+      revenue: revenue.total,
+      contracts: revenue.contracts,
+      students: revenue.students,
+      revenueSource: revenue.source,
+    });
+  }
+
+  // 「未识别」的批次没有可比月份，排在最后
+  points.sort((a, b) => {
+    if (a.month === '未识别') return 1;
+    if (b.month === '未识别') return -1;
+    return a.month.localeCompare(b.month);
+  });
+
+  return {
+    points,
+    note: '同一统计月有多份批次时只取最新一份；课时按月、业绩按批次导出，跨月对比看趋势不看绝对值差。',
   };
 }

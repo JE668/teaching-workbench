@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { renderWithProviders } from '../../test/test-utils';
 import ConsumptionView from './ConsumptionView';
-import type { OpsConsumption } from '../../lib/operations';
+import type { OpsConsumption, OperationsTrend } from '../../lib/operations';
 
 const DATA: OpsConsumption = {
   months: [
@@ -10,7 +10,7 @@ const DATA: OpsConsumption = {
     { month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false },
     { month: '2026-12', sessions: 3, scheduledHours: 6, actualHours: 6, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: true },
   ],
-  total: { sessions: 93, scheduledHours: 196, actualHours: 186, unsettledHours: 10, settledHours: 186, execution: 90.3, avgSessionHours: 2, students: 2, hoursPerStudent: 93, lastMonthActual: 80, mom: -20 },
+  total: { sessions: 93, scheduledHours: 196, actualHours: 186, unsettledHours: 10, settledHours: 186, execution: 90.3, avgSessionHours: 2, students: 2, hoursPerStudent: 93, lastMonthActual: 80, prevMonthActual: 100, prevMonthSessions: 50, mom: -20, momReliable: true },
   byTeacher: [
     { teacher: '张晋铭', sessions: 93, scheduledHours: 196, actualHours: 186, unsettledHours: 10, execution: 90.3, students: 2, hoursPerStudent: 93, share: 100 },
   ],
@@ -53,5 +53,38 @@ describe('ConsumptionView', () => {
     expect(within(stockCard).getByText('剩余课时分段')).toBeInTheDocument();
     expect(within(stockCard).getByText('按科目剩余课时')).toBeInTheDocument();
     expect(within(stockCard).getByText(/80小时以上/)).toBeInTheDocument();
+  });
+});
+
+const TREND: OperationsTrend = {
+  note: '同一统计月有多份批次时只取最新一份',
+  points: [
+    { reportId: 1, month: '2026-09', centerName: '小榄龙山学习中心', sessions: 100, actualHours: 200, unsettledHours: 0, execution: 100, remainingHours: 400, revenue: 100000, contracts: 5, students: 4, revenueSource: 'excel' },
+    { reportId: 2, month: '2026-10', centerName: '小榄龙山学习中心', sessions: 90, actualHours: 180, unsettledHours: 0, execution: 100, remainingHours: 380, revenue: 120000, contracts: 6, students: 5, revenueSource: 'live' },
+    { reportId: 3, month: '2026-11', centerName: '小榄龙山学习中心', sessions: 80, actualHours: 160, unsettledHours: 0, execution: 100, remainingHours: 360, revenue: 140000, contracts: 7, students: 6, revenueSource: 'live' },
+  ],
+};
+
+describe('ConsumptionView 升级项', () => {
+  it('上月样本太小时不给环比数字，只说明样本量', () => {
+    const thin: OpsConsumption = {
+      ...DATA,
+      total: { ...DATA.total, mom: null, momReliable: false, prevMonthSessions: 3, prevMonthActual: 6 },
+    };
+    renderWithProviders(<ConsumptionView data={thin} />);
+    expect(screen.getByText(/上月只有 3 节课，样本太小，环比不作数/)).toBeInTheDocument();
+    expect(screen.queryByText(/最近完整月环比/)).toBeNull();
+  });
+
+  it('传入多期趋势时多一张跨批次对照卡，并把库存摆出来', () => {
+    renderWithProviders(<ConsumptionView data={DATA} trend={TREND} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} />);
+    expect(screen.getByText('跨批次课时对照')).toBeInTheDocument();
+    expect(screen.getByText(/同一统计月有多份批次时只取最新一份/)).toBeInTheDocument();
+    expect(screen.getByText(/剩 360 h/)).toBeInTheDocument();
+  });
+
+  it('只有一期数据时不摆对照卡，避免一张废话图', () => {
+    renderWithProviders(<ConsumptionView data={DATA} trend={{ note: '', points: [TREND.points[0]] }} />);
+    expect(screen.queryByText('跨批次课时对照')).toBeNull();
   });
 });

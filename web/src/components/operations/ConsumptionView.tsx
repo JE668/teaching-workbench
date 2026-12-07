@@ -3,13 +3,15 @@ import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
 import { pct } from '../../lib/renewal';
 import { ColumnAxis, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
-import type { OpsConsumption, OpsSegment } from '../../lib/operations';
+import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
+import type { OpsConsumption, OpsMonthly, OpsSegment, OpsTrendPoint, OperationsTrend } from '../../lib/operations';
 
 /**
  * 课时消耗视图。
  *
  * 源表只到「月 × 老师」，所以这里没有科目/年级维度 —— 不硬造维度，能看的就是：
  * 用了多少课时、老师之间怎么分、还剩多少库存（还能撑几个月）。
+ * 跨批次的多期对照放在趋势卡里：单批次只有 3 个月，看不出季节性。
  */
 
 /** 卡片头：CardHeader 只认 title/description 属性，children 会被丢掉，这里自己写一个能放右侧小字的版本 */
@@ -51,6 +53,18 @@ const SEGMENT_COLOR: Record<string, string> = {
   '未知': '#cbd5e1',
 };
 
+/** 本月批次导出：同一份列也用于周报，字段与原表口径一致 */
+const MONTH_COLUMNS: CsvColumn<OpsMonthly>[] = [
+  { label: '统计月', value: row => row.month },
+  { label: '是否进行中', value: row => (row.partial ? '进行中' : '完整月') },
+  { label: '节数', value: row => row.sessions },
+  { label: '排课小时', value: row => row.scheduledHours },
+  { label: '已结算小时', value: row => row.actualHours },
+  { label: '未结算小时', value: row => row.unsettledHours },
+  { label: '执行率', value: row => (row.execution === null ? '' : row.execution.toFixed(1) + '%') },
+  { label: '课均时长', value: row => (row.avgSessionHours === null ? '' : row.avgSessionHours.toFixed(2)) },
+];
+
 /** 老师榜一行：名次 + 条形 + 三行小字口径 */
 function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; rank: number }) {
   return (
@@ -73,7 +87,27 @@ function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; r
   );
 }
 
-export default function ConsumptionView({ data }: { data: OpsConsumption }) {
+function ExportButton({ onClick, label }: { onClick: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+    >
+      {label}
+    </button>
+  );
+}
+
+export default function ConsumptionView({
+  data,
+  trend,
+  meta,
+}: {
+  data: OpsConsumption;
+  trend?: OperationsTrend | null;
+  meta?: { centerName: string | null; statMonth: string | null };
+}) {
   const { total, months, byTeacher, inventory, bySubjectHours } = data;
   const trendItems = months.map(item => ({
     label: monthLabel(item.month) + (item.partial ? '·进行中' : ''),
@@ -89,11 +123,27 @@ export default function ConsumptionView({ data }: { data: OpsConsumption }) {
   const topTeachers = byTeacher.slice(0, 20);
   const half = Math.ceil(topTeachers.length / 2);
 
+  /** 跨批次趋势：同一统计月只有一份（后端已去重），这里取最近 6 期做对照 */
+  const eras: OpsTrendPoint[] = (trend?.points ?? []).slice(-6);
+  const sparkline = (trend?.points ?? []).slice(-8).map(point => point.actualHours);
+  const eraItems = eras.map(point => ({
+    label: monthLabel(point.month),
+    segments: [
+      { label: '已结算', value: point.actualHours, color: SKY },
+      { label: '未结算', value: point.unsettledHours, color: AMBER },
+    ],
+  }));
+  const eraTop = eras.map(point => (point.execution === null ? null : pct(point.execution)));
+  const hasEra = eras.length > 1;
+  const baseName = (meta?.centerName ?? '经营看板') + (meta?.statMonth ? '-' + meta.statMonth : '');
+
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="累计课时" value={hours(total.actualHours)}
           hint={total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
+          trend={total.momReliable && total.mom !== null ? { value: total.mom, label: '环比上次完整月' } : null}
+          sparkline={sparkline.length > 1 ? sparkline : undefined}
           icon={<span className="text-base">⏱</span>} tone="sky" />
         <KpiCard label="课时执行率" value={pct(total.execution)}
           hint={'排课 ' + hours(total.scheduledHours) + (total.unsettledHours > 0 ? ' · 另有 ' + hours(total.unsettledHours) + ' 未结算' : '')}
@@ -109,7 +159,12 @@ export default function ConsumptionView({ data }: { data: OpsConsumption }) {
         <Head
           title="月度课时消耗"
           description="柱内分已结算 / 未结算，柱顶是执行率"
-          right={<p className="text-xs text-slate-400 dark:text-slate-500">当月刚开几十节课时标「进行中」，环比只比完整月</p>}
+          right={
+            <div className="flex items-center gap-2">
+              <p className="text-xs text-slate-400 dark:text-slate-500">当月刚开几十节课时标「进行中」</p>
+              <ExportButton label="导出 CSV" onClick={() => downloadCsv(baseName + '-课时消耗', MONTH_COLUMNS, months)} />
+            </div>
+          }
         />
         <CardBody>
           <StackedColumns items={trendItems} topLabels={trendTop} height={190} unit="小时" />
@@ -117,12 +172,49 @@ export default function ConsumptionView({ data }: { data: OpsConsumption }) {
           <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: SKY }} />已结算课时</span>
             <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: AMBER }} />未结算课时</span>
-            {total.mom !== null && (
+            {total.mom !== null && total.momReliable ? (
               <span className="ml-auto">最近完整月环比 {total.mom >= 0 ? '+' : ''}{total.mom.toFixed(1)}%（{hours(total.lastMonthActual)}）</span>
+            ) : (
+              <span className="ml-auto text-slate-400 dark:text-slate-500">
+                {total.momReliable === false && total.prevMonthSessions !== null
+                  ? '上月只有 ' + total.prevMonthSessions + ' 节课，样本太小，环比不作数'
+                  : '缺上一个完整月，暂无环比'}
+              </span>
             )}
           </div>
         </CardBody>
       </Card>
+
+      {hasEra && (
+        <Card>
+          <Head
+            title="跨批次课时对照"
+            description="同一个月有多份批次时只取最新一份；柱顶是当期执行率"
+            right={<span className="text-xs text-slate-400 dark:text-slate-500">最近 {eras.length} 期</span>}
+          />
+          <CardBody>
+            <StackedColumns items={eraItems} topLabels={eraTop} height={170} unit="小时" />
+            <ColumnAxis labels={eras.map(point => monthLabel(point.month))} />
+            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: SKY }} />已结算课时</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: AMBER }} />未结算课时</span>
+              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />剩余库存</span>
+            </div>
+            <ul className="mt-3 grid gap-2 text-[11px] text-slate-500 dark:text-slate-400 sm:grid-cols-2 lg:grid-cols-3">
+              {eras.map(point => (
+                <li key={point.reportId} className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/60">
+                  <span className="truncate">
+                    {point.month} · {point.sessions} 节
+                    <span className="ml-1 text-slate-400 dark:text-slate-500">#{point.reportId}</span>
+                  </span>
+                  <span className="shrink-0 tabular-nums">剩 {hours(point.remainingHours)}</span>
+                </li>
+              ))}
+            </ul>
+            {trend?.note ? <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{trend.note}</p> : null}
+          </CardBody>
+        </Card>
+      )}
 
       {/* 库存整宽：分段与科目并排，两列各自撑满，右侧不再挂一大块空白 */}
       <Card>
@@ -175,7 +267,22 @@ export default function ConsumptionView({ data }: { data: OpsConsumption }) {
       </Card>
 
       <Card>
-        <Head title="老师课时榜" description="按实上课时排，条形长度 = 占比；生均课时看带的是大课还是小课" />
+        <Head
+          title="老师课时榜"
+          description="按实上课时排，条形长度 = 占比；生均课时看带的是大课还是小课"
+          right={<ExportButton label="导出老师明细" onClick={() => downloadCsv(baseName + '-老师课时',
+            [
+              { label: '老师', value: row => row.teacher },
+              { label: '节数', value: row => row.sessions },
+              { label: '排课小时', value: row => row.scheduledHours },
+              { label: '已结算小时', value: row => row.actualHours },
+              { label: '未结算小时', value: row => row.unsettledHours },
+              { label: '执行率', value: row => (row.execution === null ? '' : row.execution.toFixed(1) + '%') },
+              { label: '带生人数', value: row => row.students },
+              { label: '生均课时', value: row => (row.hoursPerStudent === null ? '' : row.hoursPerStudent.toFixed(1)) },
+              { label: '占比', value: row => (row.share === null ? '' : row.share.toFixed(1) + '%') },
+            ], byTeacher)} />}
+        />
         <CardBody className="px-0 pb-2 pt-0">
           <ul className="grid gap-x-8 px-5 md:grid-cols-2">
             {topTeachers.slice(0, half).map((row, index) => (
