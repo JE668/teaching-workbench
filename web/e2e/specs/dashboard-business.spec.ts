@@ -341,7 +341,7 @@ test.describe('看板业务表达浏览器验收', () => {
     page.on('request', (request) => { if (request.url().includes('/risk-list')) riskRequests.push(request.url()); });
     await page.goto('/renewal');
 
-    await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
     await expect(page.getByRole('tab')).toHaveText(['续生率', '续科率', '现金流', '流失预警', '产能预测']);
     await expect(page.getByText('7.5 万', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('15 张已支付', { exact: true })).toBeVisible();
@@ -462,7 +462,7 @@ test.describe('看板业务表达浏览器验收', () => {
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto('/renewal');
-    await expect(page.getByRole('heading', { name: '续费看板', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
 
     // 教师统计表已不在 BI 大板里；多期趋势整块下线（上传改为覆盖式，历史批次不再保留）
     await expect(page.getByRole('button', { name: '多期对比', exact: true })).toHaveCount(0);

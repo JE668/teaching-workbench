@@ -146,6 +146,36 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     expect(screen.getByDisplayValue('多练')).toBeInTheDocument();
   });
 
+  it('正文可以直接编辑：改完点「保存正文」，PATCH 发出去的是手改后的文字', async () => {
+    const user = userEvent.setup();
+    renderExisting();
+    await screen.findByText('评分表');
+    await user.click(screen.getByRole('button', { name: /编辑正文/ }));
+    const box = await screen.findByPlaceholderText(/在这里直接改评课正文/);
+    await user.clear(box);
+    await user.type(box, '【亮点记录】{enter}导入改成错题复盘{enter}{enter}【待优化点 / 建议】{enter}内化时间加三分钟');
+    await user.click(screen.getByRole('button', { name: /保存正文/ }));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        '/observations/5/report',
+        expect.objectContaining({ report: expect.stringContaining('导入改成错题复盘') })
+      )
+    );
+    expect(patch).toHaveBeenCalledWith(
+      '/observations/5/report',
+      expect.objectContaining({ report: expect.stringContaining('内化时间加三分钟') })
+    );
+  });
+
+  it('载入库里人改过的正文时原样显示，不被「按结构重建」覆盖', async () => {
+    renderExisting();
+    await screen.findByText('评分表');
+    // RECORD.report 只有两块长文本 + 总分，与结构化重建结果不同 —— 说明它被手改过
+    expect(screen.getByText(/【亮点记录】/)).toBeInTheDocument();
+    expect(screen.queryByText(/知识精讲（满分35）：30分/)).toBeNull();
+    expect(screen.getByText(/正文已手工改写/)).toBeInTheDocument();
+  });
+
   it('AI 生成后直接用后端返回的 scoreItems 回填打分表，不从正文二次猜', async () => {
     const user = userEvent.setup();
     const filledItems = emptyObservationV2Items().map((it, i) => ({ ...it, score: [10, 33, 14, 14, 5, 4, 4, 9][i] }));

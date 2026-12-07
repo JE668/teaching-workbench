@@ -62,21 +62,21 @@ describe('Layout 壳层', () => {
     ['工作台', '教学服务', '教学管理', '政策相关', '系统设置'].forEach(group => {
       expect(nav.textContent).toContain(group);
     });
-    expect(screen.getByText('续费看板')).toBeInTheDocument();
+    expect(screen.getByText('续费分析')).toBeInTheDocument();
     expect(screen.getByTestId('offline-banner')).toBeInTheDocument();
   });
 
-  it('当前路由的导航项处于激活态（续费看板高亮）', () => {
+  it('当前路由的导航项处于激活态（续费分析高亮）', () => {
     renderAt('/renewal');
-    const link = screen.getByRole('link', { name: /续费看板/ });
+    const link = screen.getByRole('link', { name: /续费分析/ });
     expect(link.className).toContain('text-brand-700');
   });
 
   it('折叠侧边栏时隐藏文字标签，只留图标与 title 提示', () => {
     state.collapsed = true;
     renderAt('/');
-    const link = screen.getByRole('link', { name: /续费看板/ });
-    expect(link.getAttribute('title')).toBe('续费看板');
+    const link = screen.getByRole('link', { name: /续费分析/ });
+    expect(link.getAttribute('title')).toBe('续费分析');
     expect(link.textContent).toBe('');
   });
 
