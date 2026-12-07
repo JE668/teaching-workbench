@@ -581,4 +581,136 @@ export async function ssoAdoptSsoCookie(cookie: string): Promise<SsoLoginResult>
   const session = await ssoSessionProbe(jar);
   return finish(jar, 'cookie', session);
 }
+/** 二维码里要编码的内容：优先取长得像链接的字符串，其次取最长的那个串。 */
+function deepFindQrPayload(node: unknown, depth = 0): string | undefined {
+  if (depth > 6 || node == null) return undefined;
+  if (typeof node === 'string') return node.trim().length >= 12 ? node.trim() : undefined;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = deepFindQrPayload(item, depth + 1);
+      if (found) return found;
+    }
+    return undefined;
+  }
+  if (typeof node !== 'object') return undefined;
+  const boxed = node as Record<string, unknown>;
+  const preferred = ['qr_code_url', 'qrCodeUrl', 'qr_url', 'qrcode_url', 'qr_code', 'qrCode', 'qrcode', 'qr', 'url', 'content'];
+  for (const key of preferred) {
+    const found = deepFindQrPayload(boxed[key], depth + 1);
+    if (found) return found;
+  }
+  for (const value of Object.values(boxed)) {
+    const found = deepFindQrPayload(value, depth + 1);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+export interface SsoQrStart {
+  ok: boolean;
+  /** 二维码内容：企业微信扫码页链接或一次性票据，前端本地渲染成图 */
+  payload?: string;
+  /** SSO 直接把图片给我们时用它（data:image/... 或图片地址） */
+  image?: string;
+  message: string;
+}
+
+/**
+ * 取企业微信扫码二维码。
+ * SSO 的「身份验证」页在选企业微信时会先 GET /v2/oauth2/2step/wx 拿一张二维码，
+ * 然后轮询 /v2/oauth2/2step/wxMs 等扫码结果——这里只搬第一步，轮询在 ssoPollQr。
+ */
+export async function ssoStartQr(twoStepId: string): Promise<SsoQrStart> {
+  const item = pending.get(twoStepId);
+  if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
+  let res: Response;
+  try {
+    res = await fetch(LOGIN_BASE + '/v2/oauth2/2step/wx', {
+      headers: { ...BROWSER_HEADERS, Accept: 'application/json', Cookie: item.jar.header('/v2/oauth2/2step/wx') },
+    });
+  } catch (err) {
+    return { ok: false, message: '取二维码失败：' + (err as Error).message };
+  }
+  const set = item.jar.absorb(res, '/v2/oauth2/2step/wx');
+  const text = await res.text();
+  let json: Record<string, unknown> | null = null;
+  try { json = JSON.parse(text) as Record<string, unknown>; } catch { json = null; }
+  note('GET /v2/oauth2/2step/wx → ' + res.status + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  if (res.status === 401 || res.status === 419) {
+    pending.delete(twoStepId);
+    return { ok: false, message: 'SSO 会话已失效，请重新输入账号密码' };
+  }
+  const data = (json?.data ?? json) as Record<string, unknown> | null;
+  const asImage = typeof data?.image === 'string' && /^data:image\//.test(data.image) ? data.image : undefined;
+  const payload = deepFindQrPayload(data ?? text);
+  if (!payload) {
+    return { ok: false, message: 'SSO 没有返回二维码内容（HTTP ' + res.status + '）' };
+  }
+  return { ok: true, payload, image: asImage, message: '请用企业微信扫码' };
+}
+
+export type SsoQrState = 'pending' | 'scanned' | 'confirmed' | 'expired' | 'failed';
+
+export interface SsoQrPoll {
+  state: SsoQrState;
+  message: string;
+  /** state = confirmed 时就是最终登录结果 */
+  result?: SsoLoginResult;
+}
+
+/** 从轮询响应里读状态：不同版本字段名不同，文字兜底。 */
+function readQrState(json: Record<string, unknown> | null, status: number, text: string): SsoQrState {
+  if (status === 401 || status === 419) return 'expired';
+  if (status >= 500) return 'failed';
+  const body = json ?? {};
+  const data = (body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : body);
+  if (body.success === true || data.success === true) return 'confirmed';
+  const scanned = data.scanned ?? data.is_scanned ?? data.isScanned ?? body.scanned;
+  if (scanned === true) return 'scanned';
+  const merged = [text, String(body.msg ?? ''), String(data.msg ?? ''), String(body.message ?? '')].join(' ');
+  if (/过期|失效|超时|expired/i.test(merged)) return 'expired';
+  if (/已扫码|扫码成功|待确认|scanned|请确认/i.test(merged)) return 'scanned';
+  if (status >= 400) return 'failed';
+  return 'pending';
+}
+
+/**
+ * 轮询扫码结果。确认后接着换 BI / Boss 会话，返回完整登录结果。
+ * 前端每 2 秒调一次；state=expired 时提示刷新二维码，state=confirmed 时关掉面板。
+ */
+export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
+  const item = pending.get(twoStepId);
+  if (!item) return { state: 'expired', message: '二次验证已过期，请重新登录' };
+  if (Date.now() - item.createdAt > PENDING_TTL_MS) {
+    pending.delete(twoStepId);
+    return { state: 'expired', message: '二维码已过期，请刷新' };
+  }
+  const res = await postSso('/v2/oauth2/2step/wxMs', item.jar, {});
+  const state = readQrState(res.json, res.status, res.text);
+  note('POST /v2/oauth2/2step/wxMs → ' + res.status + '，' + state);
+  if (state === 'confirmed') {
+    const redirectUri = pickString(res.json ?? {}, ['redirect_uri', 'redirectUrl', 'next']);
+    if (redirectUri) {
+      try {
+        const url = new URL(redirectUri);
+        const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(url.pathname) } });
+        item.jar.absorb(followed, url.pathname);
+      } catch (err) {
+        log.warn({ err: (err as Error).message }, '扫码确认后的跳转失败，直接继续兑换会话');
+      }
+    }
+    pending.delete(twoStepId);
+    const session = await ssoSessionProbe(item.jar);
+    const result = await finish(item.jar, item.account, session);
+    return { state: 'confirmed', message: '扫码成功', result };
+  }
+  if (state === 'scanned') return { state, message: '已扫码，请在手机上确认登录' };
+  if (state === 'expired') {
+    pending.delete(twoStepId);
+    return { state, message: '二维码已过期，请刷新' };
+  }
+  if (state === 'failed') return { state, message: '扫码状态读取失败，请重试' };
+  return { state, message: '等待扫码' };
+}
+
 

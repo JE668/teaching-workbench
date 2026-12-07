@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import {
   ssoAccountLogin,
   ssoAdoptSsoCookie,
+  ssoPollQr,
   ssoSendCode,
+  ssoStartQr,
   ssoVerifyCode,
 } from '../renewal/ssoLogin.js';
 import { initRenewalDb } from '../renewal/db.js';
@@ -246,4 +248,98 @@ test('会话没被认下来时，把根因写在话术最前面而不是只说�
   assert.equal(result.bi.authorized, false);
   assert.match(result.bi.message ?? '', /SSO 没有认可这次登录/);
   assert.match(result.bi.message ?? '', /401/);
+});
+
+/** 企微扫码：取码端点只负责给一张码，确认与否要看轮询端点。 */
+test('取企业微信二维码时从嵌套结构里挖出扫码内容，而不是把整个响应当字符串', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/v2/oauth2/2step/wx')) return json({ success: true, data: { qr_code_url: 'https://open.weixin.qq.com/connect/qrconnect?code=Q1' } });
+    return json({});
+  });
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+  const started = await ssoStartQr(login.twoStepId);
+  assert.equal(started.ok, true);
+  assert.match(started.payload ?? '', /qrconnect\?code=Q1/);
+});
+
+test('扫码没确认时轮询返回 pending，不会提前宣告登录成功', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr2; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/v2/oauth2/2step/wx')) return json({ data: { qr_code: 'QR2' } });
+    if (url.endsWith('/v2/oauth2/2step/wxMs')) return json({ success: false, msg: '已扫码，等待确认' });
+    return json({});
+  });
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+  const poll = await ssoPollQr(login.twoStepId);
+  assert.equal(poll.state, 'scanned');
+  assert.equal(poll.result, undefined);
+});
+
+test('扫码确认后同一次轮询就把 BI token 与 Boss 会话换出来', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  let scanned = false;
+  stubFetch((url, init) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr3; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三' } });
+    if (url.endsWith('/oauth2/bi')) {
+      return scanned
+        ? redirect('https://bi.xiaojiaoyu100.com/?code=BI9')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    }
+    if (url.endsWith('/oauth2/boss')) {
+      return scanned
+        ? redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO9')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    }
+    if (url.endsWith('/v2/oauth2/2step/wx')) return json({ data: { qrcode: 'https://open.weixin.qq.com/connect/qrconnect?code=QR3' } });
+    if (url.endsWith('/v2/oauth2/2step/wxMs')) {
+      scanned = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
+    }
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=tQ; Path=/']);
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=sQ; Path=/']);
+    return json({});
+  });
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+  const started = await ssoStartQr(login.twoStepId);
+  assert.match(started.payload ?? '', /qrconnect\?code=QR3/);
+  const poll = await ssoPollQr(login.twoStepId);
+  assert.equal(poll.state, 'confirmed');
+  assert.equal(poll.result?.ok, true);
+  assert.equal(poll.result?.bi.authorized, true);
+  assert.equal(poll.result?.boss.authorized, true);
+});
+
+test('二维码请求被 401 拒掉时清掉待验证会话，让人重新登录而不是一直轮询', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr4; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/v2/oauth2/2step/wx')) return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
+    return json({});
+  });
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+  const started = await ssoStartQr(login.twoStepId);
+  assert.equal(started.ok, false);
+  const again = await ssoPollQr(login.twoStepId);
+  assert.equal(again.state, 'expired');
 });

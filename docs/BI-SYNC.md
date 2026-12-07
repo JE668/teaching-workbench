@@ -28,11 +28,11 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 
 ### 账号登录（推荐）
 
-1. 填晓教育的工号/手机号 + 密码（与「教学数据提取」同一套账号）；
+1. 填晓教育的工号/手机号 + 密码（与「教学数据提取」同一套账号）；勾了「记住账号密码」就只在第一次填；
 2. 服务端复刻登录页的三步网络调用：密码用登录页里那把 2048 位 RSA 公钥按 PKCS#1 v1.5 加密 →
    `POST /v2/user/signin` → 拿 SSO cookie → `/oauth2/bi` 换 BI token、`/oauth2/boss` 换 Boss 的
    `SPRING-SESSION-ID`；
-3. 成功后自动各同步一次；密码不落库、不写日志，只在这一次请求的内存里存在。
+3. 成功后自动各同步一次；密码只用于这一次换会话，日志里从不出现明文（见下方「记住密码」）。
 
 **会话要「立住」才算登录成功**：登录页跳转落点是 `/index/user/info`，浏览器就是在那一步把 SSO 会话补全的，
 所以服务端在 `signin` 之后会跟一遍 `GET /index/user/info` + `GET /v2/user/info`（200 才算会话有效），
@@ -43,21 +43,36 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 （BI `token`、Boss `SPRING-SESSION-ID` 均写库），说明兑换层没问题，出问题只会在「登录后会话是否被认」这一段。
 
 SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别的办法是看授权端点有没有被打回：
-`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，此时面板会切到验证码输入
-（短信 / 企业微信可切换，手机号从 `GET /v2/user/data` 取并打码显示），
-`POST /api/renewal/sso/2step/send` 发码、`/2step/verify` 校验后，SSO 回 `redirect_uri`、会话补全，
-再自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链。端点与请求体都是从登录页前端包（`72f65500` chunk）核出来的：
+`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，此时面板默认切到**企业微信扫码**：
+服务端 `GET /v2/oauth2/2step/wx` 取一张码，前端本地用 `qrcode` 画出来（扫码内容不发给第三方渲染），
+然后每 2 秒 `POST /v2/oauth2/2step/wxMs` 轮询；扫码确认后 SSO 回 `redirect_uri`、会话补全，
+再自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链，面板自己关掉。扫不动可以点「改用短信验证码」。
+端点与请求体都是从登录页前端包（`72f65500` chunk）核出来的：
 
 | 用途 | 调用 |
 | --- | --- |
 | 取用户名/绑定手机号 | `GET /v2/user/data` → `{data:{name,phone}}` |
+| 取企业微信二维码 | `GET /v2/oauth2/2step/wx` → `{data:{qr_code_url\|qr_code\|qrcode...}}`（嵌套也认） |
+| 轮询扫码状态 | `POST /v2/oauth2/2step/wxMs`（无 body）→ 确认时 `{success, redirect_uri}` |
 | 短信发码 | `POST /v2/oauth2/2step/sms` body `{phone}` |
-| 企业微信发码 | `POST /v2/oauth2/2step/wxMs`（无 body） |
 | 语音发码 | `POST /v2/oauth2/2step/tts`（无 body） |
 | 短信验证 | `POST /v2/oauth2/2step` body `{code}` → `{success, redirect_uri}` |
-| 企业微信验证 | `POST /v2/oauth2/2step/wxMsOAuth` body `{code}` |
+| 企业微信验证码 | `POST /v2/oauth2/2step/wxMsOAuth` body `{code}`（备用，默认走扫码） |
+
+二维码过期/被拒时面板给「刷新二维码」，不用重输密码；取码被 401 打回说明 SSO 会话已失效，
+服务端会顺手丢掉这次待验证会话，提示重新登录。
 
 SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时走不通，同样退到 Cookie。
+
+### 记住密码
+
+勾「记住账号密码」后，密码用 AES-256-GCM 加密存在本机 `sso_credential` 表里（`v1:iv:tag:data`），
+密钥取 `SSO_VAULT_KEY`（64 位 hex 或 base64 的 32 字节），没配就在 `DATA_DIR/sso-vault.key` 生成一份 0600 的文件；
+换机器或删了密钥就解不开，重新输一次即可。前端任何接口都只拿得到 `{account, hasPassword}`，密码本身不回传。
+
+**存密码不等于免验证**：SSO 每次登录都要过一次扫码，会话也会因为长时间不操作被强制退出；
+存密码省掉的只是打字——会话过期后点「登录并同步」直接用存好的密码发 signin，立刻出二维码。
+密码错到被滑块挡住时，服务端会把这个用户存的那份密码清掉（已经没用了，留着只会一直撞）。
 
 ### 粘贴 Cookie（退路）
 
@@ -125,6 +140,11 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 | POST | `/api/renewal/sso/login` | 账号密码登录，一次换出 BI + Boss 会话 |
 | POST | `/api/renewal/sso/2step/send` | 发二次验证码（sms / wx） |
 | POST | `/api/renewal/sso/2step/verify` | 校验验证码，通过后继续换会话 |
+| POST | `/api/renewal/sso/qr/start` | 取企业微信二维码内容（body `{twoStepId}`） |
+| POST | `/api/renewal/sso/qr/poll` | 轮询扫码结果，确认时顺带换出两边会话 |
+| GET | `/api/renewal/sso/credential` | 读已保存的账号（只回 account / hasPassword） |
+| PUT | `/api/renewal/sso/credential` | 保存账号密码（加密存本机） |
+| DELETE | `/api/renewal/sso/credential` | 清掉保存的账号密码 |
 | POST | `/api/renewal/sso/adopt` | 用一条 SSO Cookie 换两边会话（免账号密码的退路） |
 
 同步接口统一限流：10 分钟 12 次。

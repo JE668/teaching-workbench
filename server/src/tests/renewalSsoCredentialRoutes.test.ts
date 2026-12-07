@@ -1,0 +1,146 @@
+import './setup.js';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import { after, before, beforeEach, test } from 'node:test';
+import express from 'express';
+import { initRenewalDb } from '../renewal/db.js';
+import renewalRoutes from '../renewal/renewalRoutes.js';
+import type { AuthenticatedRequest } from '../types/index.js';
+
+/**
+ * /api/renewal/sso/credential 与 /sso/login 的「用存好的密码」这条路。
+ * 用户的前提：密码可以存，但每次登录仍要走一次企业微信扫码——所以这里只验证密码能被服务端补上。
+ */
+const USER_A = 71;
+const USER_B = 72;
+const app = express();
+app.use(express.json());
+app.use((req, _res, next) => {
+  (req as AuthenticatedRequest).userId = Number(req.header('x-test-user-id') ?? USER_A);
+  next();
+});
+app.use('/api/renewal', renewalRoutes);
+
+let server: Server;
+let baseUrl = '';
+const realFetch = globalThis.fetch;
+let signinCount = 0;
+initRenewalDb();
+
+before(async () => {
+  server = createServer(app);
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const address = server.address();
+  assert(address && typeof address !== 'string');
+  baseUrl = `http://127.0.0.1:${address.port}`;
+});
+
+after(async () => {
+  globalThis.fetch = realFetch;
+  await new Promise<void>((resolve, reject) => { server.close(error => (error ? reject(error) : resolve())); });
+});
+
+beforeEach(() => {
+  signinCount = 0;
+  // 只拦 SSO 域名；打本机被测服务的请求照常走真 fetch。
+  (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
+    const target = String(input);
+    if (target.startsWith(baseUrl)) return realFetch(input, init);
+    if (target.includes('/v2/user/signin')) {
+      signinCount += 1;
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'set-cookie': 'sessionac-prd=rt; Path=/' },
+      });
+    }
+    if (target.endsWith('/v2/user/info')) return new Response(JSON.stringify({ data: { name: '张三' } }), { status: 200 });
+    if (target.endsWith('/oauth2/bi') || target.endsWith('/oauth2/boss')) {
+      return new Response('', { status: 302, headers: { location: 'https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi' } });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+});
+
+async function api(method: string, path: string, body?: unknown, user = USER_A) {
+  const res = await fetch(baseUrl + path, {
+    method,
+    headers: { 'content-type': 'application/json', 'x-test-user-id': String(user) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let parsed: any = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+  return { status: res.status, body: parsed };
+}
+
+test('没存过密码时，只给账号会被明确要求补密码', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  const res = await api('POST', '/api/renewal/sso/login', { account: 'X49763', password: '' });
+  assert.equal(res.status, 400);
+  assert.match(String(res.body.error), /账号和密码/);
+  assert.equal(signinCount, 0, '缺密码不该打到 SSO');
+});
+
+test('存过密码后，只给账号就能登录并直接进二次验证', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  await api('PUT', '/api/renewal/sso/credential', { account: 'X49763', password: 'pw-saved' });
+  const res = await api('POST', '/api/renewal/sso/login', { account: 'X49763', password: '' });
+  assert.equal(res.status, 200);
+  assert.equal(signinCount, 1, '服务端应拿存好的密码去打 signin');
+  assert.equal(res.body.needTwoStep, true);
+  assert.ok(String(res.body.message ?? '').length > 0);
+});
+
+test('整份留空也走存好的账号密码，前端不用再回填', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  await api('PUT', '/api/renewal/sso/credential', { account: 'X138492', password: 'pw-2' });
+  const res = await api('POST', '/api/renewal/sso/login', {});
+  assert.equal(res.status, 200);
+  assert.equal(signinCount, 1);
+});
+
+test('保存的凭据只回账号和标记，任何响应里都没有密码明文', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  const put = await api('PUT', '/api/renewal/sso/credential', { account: 'X49763', password: 'pw-plain-9' });
+  assert.equal(put.body.credential.account, 'X49763');
+  assert.equal(put.body.credential.hasPassword, true);
+  assert.ok(!JSON.stringify(put.body).includes('pw-plain-9'));
+  const get = await api('GET', '/api/renewal/sso/credential');
+  assert.equal(get.body.credential.account, 'X49763');
+  assert.ok(!JSON.stringify(get.body).includes('pw-plain-9'));
+});
+
+test('清掉之后读回 null，另一端用户看不到别人的凭据', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  await api('PUT', '/api/renewal/sso/credential', { account: 'X49763', password: 'pw-a' });
+  const other = await api('GET', '/api/renewal/sso/credential', undefined, USER_B);
+  assert.equal(other.body.credential, null);
+  await api('DELETE', '/api/renewal/sso/credential');
+  const mine = await api('GET', '/api/renewal/sso/credential');
+  assert.equal(mine.body.credential, null);
+});
+
+test('保存接口缺字段时 400，不会存半条凭据', async () => {
+  const res = await api('PUT', '/api/renewal/sso/credential', { account: 'X49763' });
+  assert.equal(res.status, 400);
+});
+
+test('开启滑块时清掉旧密码：存着的密码已经没用了，别让人一直撞', async () => {
+  await api('DELETE', '/api/renewal/sso/credential');
+  await api('PUT', '/api/renewal/sso/credential', { account: 'X49763', password: 'stale' });
+  (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
+    const target = String(input);
+    if (target.startsWith(baseUrl)) return realFetch(input, init);
+    if (target.includes('/v2/user/signin')) {
+      return new Response(JSON.stringify({ success: false, msg: '用户不存在或密码不正确', should_pass_captcha: true }), { status: 200 });
+    }
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+  const res = await api('POST', '/api/renewal/sso/login', {});
+  assert.equal(res.body.ok, false);
+  assert.equal(res.body.shouldPassCaptcha, true);
+  const after = await api('GET', '/api/renewal/sso/credential');
+  assert.equal(after.body.credential && after.body.credential.hasPassword ? 'kept' : 'cleared', 'cleared', '滑块挡住时旧密码已失效，应清掉');
+});
