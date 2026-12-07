@@ -167,3 +167,131 @@ export async function fetchPerfDeals(
   const res = await api.get<{ rows?: PerfDealRow[] }>('/renewal/analytics/perf-detail?' + query.toString());
   return Array.isArray(res.rows) ? res.rows : [];
 }
+
+/* ==================== 经营总览（第三块） ==================== */
+/* 与 server/src/operations/analytics.ts 的 OpsBusiness 一一对应，改字段两边一起改。 */
+
+export type OpsProductKey = '1v1' | '1vM' | 'other';
+
+export interface OpsProductLine {
+  key: OpsProductKey;
+  label: string;
+  sessions: number;
+  students: number;
+  scheduledHours: number;
+  actualHours: number;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+}
+
+export interface OpsChurnItem {
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  subject: string | null;
+  manager: string | null;
+  teacher: string | null;
+  kind: 'finish' | 'stop';
+  kindLabel: string;
+  date: string | null;
+  hours: number | null;
+}
+
+export interface OpsChurn {
+  month: string;
+  finish: number;
+  stop: number;
+  total: number;
+  finishStudents: number;
+  stopStudents: number;
+  stopHours: number;
+  items: OpsChurnItem[];
+}
+
+export type OpsWarningBucket = 'exhausted' | 'low' | 'idle' | 'unknown';
+
+export interface OpsLessonWarningItem {
+  studentId: string | null;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  remainingHours: number | null;
+  lastWeekHours: number;
+  lastLessonDate: string | null;
+  bucket: OpsWarningBucket;
+}
+
+export interface OpsLessonWarning {
+  thisWeek: { start: string; end: string };
+  lastWeek: { start: string; end: string };
+  dataThrough: string | null;
+  thisWeekComplete: boolean;
+  counts: Record<OpsWarningBucket, number> & { total: number };
+  items: OpsLessonWarningItem[];
+  note: string;
+}
+
+export interface OpsLessonRow {
+  date: string | null;
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  teacher: string | null;
+  manager: string | null;
+  subject: string | null;
+  productType: string | null;
+  scheduledHours: number | null;
+  actualHours: number | null;
+  status: string | null;
+}
+
+export interface OpsBusiness {
+  meta: { centerName: string | null; statMonth: string | null };
+  month: string;
+  months: Array<{ month: string; sessions: number }>;
+  dataThrough: string | null;
+  lessons: {
+    sessions: number;
+    students: number;
+    scheduledHours: number;
+    actualHours: number;
+    execution: number | null;
+    byProduct: OpsProductLine[];
+  };
+  revenue: {
+    month: string | null;
+    source: 'live' | 'excel';
+    syncedAt: string | null;
+    newAmount: number;
+    renewAmount: number;
+    refundAmount: number;
+    totalAmount: number;
+    newPersonal: number;
+    renewPersonal: number;
+    byProduct: OpsProductLine[];
+  };
+  churn: OpsChurn;
+  warning: OpsLessonWarning;
+}
+
+export async function fetchBusiness(reportId: number, month?: string | null): Promise<OpsBusiness> {
+  const query = new URLSearchParams({ reportId: String(reportId) });
+  if (month) query.set('month', month);
+  const res = await api.get<{ business: OpsBusiness }>('/operations/business?' + query.toString());
+  return res.business;
+}
+
+/** 明细下钻：某月某产品的逐节课次（product 传产品标签或 key 都行，后端统一归一） */
+export async function fetchBusinessLessons(
+  reportId: number,
+  month: string,
+  product?: string | null,
+): Promise<OpsLessonRow[]> {
+  const query = new URLSearchParams({ reportId: String(reportId), month });
+  if (product) query.set('product', product);
+  const res = await api.get<{ rows?: OpsLessonRow[] }>('/operations/business/lessons?' + query.toString());
+  return Array.isArray(res.rows) ? res.rows : [];
+}
+

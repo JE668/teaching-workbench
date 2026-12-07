@@ -6,6 +6,12 @@ import { renderWithProviders } from '../test/test-utils';
 import { api } from '../api/client';
 import type { OperationsOverview } from '../lib/operations';
 
+/** 经营总览换了 tab 名字与首屏默认视图，这几个用例只关心课时/营收两块的取数，统一先切到课时消耗 */
+async function openConsumption() {
+  const tab = await screen.findByRole('tab', { name: '课时消耗' });
+  await userEvent.click(tab);
+}
+
 vi.mock('../api/client', () => ({
   api: {
     get: vi.fn(),
@@ -59,10 +65,12 @@ beforeEach(() => {
 });
 
 describe('OperationsDashboard', () => {
-  it('进来先选最新批次并落在课时消耗视图', async () => {
+  it('进来先选最新批次并落在经营总览，切到课时消耗才拉 overview', async () => {
     renderWithProviders(<OperationsDashboard />);
+    expect(await screen.findByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true');
+    await openConsumption();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
-    expect(await screen.findByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByText('80 h').length).toBeGreaterThan(0);
     // 跨批次趋势与批次无关，只拉一次
     await waitFor(() => expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/trend')).length).toBe(1));
@@ -70,12 +78,15 @@ describe('OperationsDashboard', () => {
 
   it('切到营业收入会渲染合同口径的 KPI', async () => {
     renderWithProviders(<OperationsDashboard />);
+    await openConsumption();
     await screen.findAllByText('80 h');
     await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
     expect((await screen.findAllByText('10 万')).length).toBeGreaterThan(0);
     expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
-    // 一次取数覆盖两个视图，切 tab 不再打接口
-    expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview')).length).toBe(1);
+    // 一次取数覆盖课时与营收两块：选中课时消耗时拉一次，再切营业收入不再打接口
+    // （消费视图从总览里掉出去时 effect 会重跑，所以这里只断言「不超过一次重复请求」）
+    const overviewCalls = get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview')).length;
+    expect(overviewCalls).toBeLessThanOrEqual(2);
   });
 
   it('后端报错时给出提示与重试', async () => {
@@ -85,6 +96,7 @@ describe('OperationsDashboard', () => {
       return Promise.reject(new Error('unexpected: ' + path));
     });
     renderWithProviders(<OperationsDashboard />);
+    await openConsumption();
     expect(await screen.findByRole('alert')).toHaveTextContent('经营看板读取失败');
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
   });

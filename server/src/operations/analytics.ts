@@ -535,3 +535,546 @@ export function getOperationsTrend(userId: number): OperationsTrend {
     note: '同一统计月有多份批次时只取最新一份；课时按月、业绩按批次导出，跨月对比看趋势不看绝对值差。',
   };
 }
+
+/* ==================== 经营总览：产品拆分 / 科次 / 流失 / 排课断档 ==================== */
+/*
+ * 这一块回答的是「本月靠什么产品做了多少、掉了多少」，所以必须逐节取数（renewal_lesson_session）：
+ * 「月 × 老师」的聚合表既没有产品维度，也看不出谁这周没排课。
+ *
+ * 口径：
+ *  - 课时与科次只算「已结算」课次；预排小时照实统计，但未结算的课时不算课耗（与课时消耗视图同源）。
+ *  - 科次 = 课程 ID 去重（1对多一节课会摊成多行学生，不去重会翻倍）。
+ *  - 金额来自业绩快照（renewal_live_perf，回落到个人业绩表），快照只有「统计月」一个月，
+ *    不能按月拆；所以产品行里的金额标注来源月份，绝不拿别的月的钱顶替这个月的。
+ *  - 流失分两路：结课取「续结比」的新增结课事件；停课取在册科次明细里科目状态=停课 + 停结课日期。
+ */
+
+export type OpsProductKey = '1v1' | '1vM' | 'other';
+
+export interface OpsProductLine {
+  key: OpsProductKey;
+  label: string;
+  /** 本月已结算节数（课程 ID 去重） */
+  sessions: number;
+  students: number;
+  scheduledHours: number;
+  actualHours: number;
+  /** 业绩快照里的金额（统计月口径，不是本月课次月） */
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+}
+
+export interface OpsChurnItem {
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  subject: string | null;
+  manager: string | null;
+  teacher: string | null;
+  kind: 'finish' | 'stop';
+  kindLabel: string;
+  date: string | null;
+  /** 停课时被冻结的剩余课时；结课事件没有小时数 */
+  hours: number | null;
+}
+
+export interface OpsChurn {
+  month: string;
+  finish: number;
+  stop: number;
+  total: number;
+  finishStudents: number;
+  stopStudents: number;
+  stopHours: number;
+  items: OpsChurnItem[];
+}
+
+export type OpsWarningBucket = 'exhausted' | 'low' | 'idle' | 'unknown';
+
+export interface OpsLessonWarningItem {
+  studentId: string | null;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  /** 在册剩余课时（不含停课科次）；查不到时 null */
+  remainingHours: number | null;
+  lastWeekHours: number;
+  lastLessonDate: string | null;
+  bucket: OpsWarningBucket;
+}
+
+export interface OpsLessonWarning {
+  thisWeek: { start: string; end: string };
+  lastWeek: { start: string; end: string };
+  dataThrough: string | null;
+  /** 本周是否为数据里的完整自然周；false 表示已回退到上一个完整周 */
+  thisWeekComplete: boolean;
+  counts: Record<OpsWarningBucket, number> & { total: number };
+  items: OpsLessonWarningItem[];
+  note: string;
+}
+
+export interface OpsLessonRow {
+  date: string | null;
+  studentName: string;
+  studentId: string | null;
+  grade: string | null;
+  teacher: string | null;
+  manager: string | null;
+  subject: string | null;
+  productType: string | null;
+  scheduledHours: number | null;
+  actualHours: number | null;
+  status: string | null;
+}
+
+export interface OpsBusiness {
+  meta: { centerName: string | null; statMonth: string | null };
+  /** 当前展示的课次月份 */
+  month: string;
+  /** 有课次数据的月份（倒序），sessions 用来标「刚开几天」的月份 */
+  months: Array<{ month: string; sessions: number }>;
+  dataThrough: string | null;
+  lessons: {
+    sessions: number;
+    students: number;
+    scheduledHours: number;
+    actualHours: number;
+    execution: number | null;
+    byProduct: OpsProductLine[];
+  };
+  revenue: {
+    month: string | null;
+    source: 'live' | 'excel';
+    syncedAt: string | null;
+    newAmount: number;
+    renewAmount: number;
+    refundAmount: number;
+    totalAmount: number;
+    /** 新签个性化现金流 = 1对1 + 1对多 的新签金额 */
+    newPersonal: number;
+    /** 续费个性化现金流 = 1对1 + 1对多 的续费金额 */
+    renewPersonal: number;
+    byProduct: OpsProductLine[];
+  };
+  churn: OpsChurn;
+  warning: OpsLessonWarning;
+}
+
+const PRODUCT_LABEL: Record<OpsProductKey, string> = { '1v1': '1对1', '1vM': '1对多', other: '其他' };
+const PRODUCT_ORDER: OpsProductKey[] = ['1v1', '1vM', 'other'];
+const SETTLED_SQL = "status IS NOT NULL AND TRIM(status) IN ('已结算','已扣费','结算完成')";
+
+/** 产品类型在导出表里有「1对1 / 一对一 / 1对多」多种写法，统一到三个桶 */
+function productKeyOf(raw: string | null | undefined): OpsProductKey {
+  const text = (raw ?? '').replace(/\s/g, '');
+  if (!text) return 'other';
+  if (text.includes('1对1') || text.includes('一对一') || /^1v1$/i.test(text)) return '1v1';
+  if (text.includes('1对多') || text.includes('一对多') || /^1vm/i.test(text)) return '1vM';
+  return 'other';
+}
+
+function productLine(key: OpsProductKey): OpsProductLine {
+  return {
+    key, label: PRODUCT_LABEL[key], sessions: 0, students: 0, scheduledHours: 0, actualHours: 0,
+    newAmount: 0, renewAmount: 0, refundAmount: 0, totalAmount: 0,
+  };
+}
+
+/**
+ * 有课次数据的月份（倒序）+ 该月已结算节数。
+ *
+ * 节数是为了让默认月份别停在「刚开几天」的月份上：导出的扣费时间可能已经跨到统计月
+ * （预存转续费那种），那个月只有两三节课，一打开就看到「合计 3 科次」会以为数据丢了。
+ */
+function businessMonths(reportId: number): Array<{ month: string; sessions: number }> {
+  const rows = renewalDb.prepare(`
+    SELECT lesson_month AS month,
+           COUNT(DISTINCT CASE WHEN ${SETTLED_SQL}
+             THEN COALESCE(NULLIF(TRIM(course_id), ''), 'r' || id) END) AS sessions
+    FROM renewal_lesson_session
+    WHERE report_id = ? AND lesson_month IS NOT NULL AND TRIM(lesson_month) <> ''
+    GROUP BY lesson_month ORDER BY lesson_month DESC
+  `).all(reportId) as Array<{ month: string; sessions: number | null }>;
+  if (rows.length > 0) {
+    return rows.map(row => ({ month: row.month, sessions: num(row.sessions) }));
+  }
+  const fallback = renewalDb.prepare(`
+    SELECT month, SUM(sessions) AS sessions FROM renewal_consumption_monthly
+    WHERE report_id = ? AND TRIM(COALESCE(month, '')) <> ''
+    GROUP BY month ORDER BY month DESC
+  `).all(reportId) as Array<{ month: string; sessions: number | null }>;
+  return fallback.map(row => ({ month: row.month, sessions: num(row.sessions) }));
+}
+
+function lessonSplit(reportId: number, month: string): {
+  products: OpsProductLine[]; sessions: number; students: number; scheduledHours: number; actualHours: number;
+} {
+  const rows = renewalDb.prepare(`
+    SELECT product_type AS product,
+           COUNT(DISTINCT CASE WHEN ${SETTLED_SQL} THEN COALESCE(NULLIF(TRIM(course_id), ''), 'r' || id) END) AS sessions,
+           COUNT(DISTINCT CASE WHEN ${SETTLED_SQL}
+             THEN COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) END) AS students,
+           SUM(COALESCE(scheduled_hours, 0)) AS scheduled_hours,
+           SUM(CASE WHEN ${SETTLED_SQL} THEN COALESCE(actual_hours, 0) ELSE 0 END) AS actual_hours
+    FROM renewal_lesson_session
+    WHERE report_id = ? AND lesson_month = ?
+    GROUP BY product_type
+  `).all(reportId, month) as Array<{
+    product: string | null; sessions: number | null; students: number | null;
+    scheduled_hours: number | null; actual_hours: number | null;
+  }>;
+  const products = new Map<OpsProductKey, OpsProductLine>();
+  for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
+  for (const row of rows) {
+    const key = productKeyOf(row.product);
+    const line = products.get(key)!;
+    line.sessions += num(row.sessions);
+    line.students += num(row.students);
+    line.scheduledHours += num(row.scheduled_hours);
+    line.actualHours += num(row.actual_hours);
+  }
+  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  for (const line of list) {
+    line.scheduledHours = round1(line.scheduledHours);
+    line.actualHours = round1(line.actualHours);
+  }
+  const sessions = list.reduce((sum, line) => sum + line.sessions, 0);
+  const scheduledHours = round1(list.reduce((sum, line) => sum + line.scheduledHours, 0));
+  const actualHours = round1(list.reduce((sum, line) => sum + line.actualHours, 0));
+  // 学生去重必须走原表（同一学生在两个产品里会重复计），这里单独查一次
+  const head = renewalDb.prepare(`
+    SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name))) AS students
+    FROM renewal_lesson_session
+    WHERE report_id = ? AND lesson_month = ? AND ${SETTLED_SQL}
+  `).get(reportId, month) as { students: number | null } | undefined;
+  return { products: list, sessions, students: num(head?.students), scheduledHours, actualHours };
+}
+
+function revenueSplit(reportId: number): {
+  source: 'live' | 'excel';
+  syncedAt: string | null;
+  month: string | null;
+  products: OpsProductLine[];
+  newAmount: number; renewAmount: number; refundAmount: number; totalAmount: number;
+  newPersonal: number; renewPersonal: number;
+} {
+  const live = liveRows(reportId);
+  const source: 'live' | 'excel' = live.length > 0 ? 'live' : 'excel';
+  const rows = live.length > 0 ? live : excelRows(reportId);
+  const products = new Map<OpsProductKey, OpsProductLine>();
+  for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
+  let newAmount = 0;
+  let renewAmount = 0;
+  let refundAmount = 0;
+  let totalAmount = 0;
+  for (const row of rows) {
+    const line = products.get(productKeyOf(row.product_type))!;
+    const created = num(row.new_amount);
+    const renewed = num(row.renew_amount);
+    const refunded = num(row.refund_amount);
+    const total = num(row.total_amount);
+    line.newAmount += created;
+    line.renewAmount += renewed;
+    line.refundAmount += refunded;
+    line.totalAmount += total;
+    newAmount += created;
+    renewAmount += renewed;
+    refundAmount += refunded;
+    totalAmount += total;
+  }
+  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  for (const line of list) {
+    line.newAmount = round2(line.newAmount);
+    line.renewAmount = round2(line.renewAmount);
+    line.refundAmount = round2(line.refundAmount);
+    line.totalAmount = round2(line.totalAmount);
+  }
+  const month = renewalDb.prepare(
+    `SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?`,
+  ).get(reportId) as { month: string | null } | undefined;
+  return {
+    source,
+    syncedAt: source === 'live' && rows.length > 0 ? (rows[0].fetched_at ?? null) : null,
+    month: (month?.month ?? '').trim() || null,
+    products: list,
+    newAmount: round2(newAmount),
+    renewAmount: round2(renewAmount),
+    refundAmount: round2(refundAmount),
+    totalAmount: round2(totalAmount),
+    newPersonal: round2(list[0].newAmount + list[1].newAmount),
+    renewPersonal: round2(list[0].renewAmount + list[1].renewAmount),
+  };
+}
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** 续结比里的年月存成「2026-11月」，统一成 YYYY-MM 再做月份过滤 */
+function churnOf(reportId: number, month: string): OpsChurn {
+  const finishRows = renewalDb.prepare(`
+    SELECT student_name AS name, student_id AS sid, grade, subject, manager, teacher, month
+    FROM renewal_close_event
+    WHERE report_id = ? AND status LIKE '%结课%'
+      AND SUBSTR(REPLACE(TRIM(month), '年', '-'), 1, 7) = ?
+    ORDER BY student_name
+  `).all(reportId, month) as Array<{
+    name: string; sid: string | null; grade: string | null; subject: string | null;
+    manager: string | null; teacher: string | null; month: string | null;
+  }>;
+  // 停课事件源表里没有，只能取「科目状态=停课 + 停结课日期落在本月」的在册科次
+  const stopRows = renewalDb.prepare(`
+    -- 在册科次明细没有学管列，manager 给 null（前端空着比瞎猜归属好）
+    SELECT student_name AS name, student_id AS sid, grade, subject, NULL AS manager, NULL AS teacher,
+           remaining_hours AS hours, stop_date
+    FROM renewal_remaining_hours
+    WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) = '停课'
+      AND REPLACE(SUBSTR(TRIM(COALESCE(stop_date, '')), 1, 7), '/', '-') = ?
+    ORDER BY stop_date DESC
+  `).all(reportId, month) as Array<{
+    name: string; sid: string | null; grade: string | null; subject: string | null;
+    manager: string | null; teacher: string | null; hours: number | null; stop_date: string | null;
+  }>;
+  const items: OpsChurnItem[] = [
+    ...finishRows.map(row => ({
+      studentName: row.name,
+      studentId: row.sid,
+      grade: row.grade,
+      subject: row.subject,
+      manager: row.manager,
+      teacher: row.teacher,
+      kind: 'finish' as const,
+      kindLabel: '结课',
+      date: month,
+      hours: null,
+    })),
+    ...stopRows.map(row => ({
+      studentName: row.name,
+      studentId: row.sid,
+      grade: row.grade,
+      subject: row.subject,
+      manager: row.manager,
+      teacher: row.teacher,
+      kind: 'stop' as const,
+      kindLabel: '停课',
+      date: row.stop_date ? row.stop_date.replace(/\//g, '-') : null,
+      hours: row.hours === null ? null : round1(num(row.hours)),
+    })),
+  ];
+  const finishStudents = new Set(finishRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
+  const stopStudents = new Set(stopRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
+  return {
+    month,
+    finish: finishRows.length,
+    stop: stopRows.length,
+    total: finishRows.length + stopRows.length,
+    finishStudents,
+    stopStudents,
+    stopHours: round1(stopRows.reduce((sum, row) => sum + num(row.hours), 0)),
+    items,
+  };
+}
+
+function dayOf(date: Date): string {
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+function parseDay(text: string): Date {
+  const [y, m, d] = text.split('-').map(Number);
+  return new Date(Date.UTC(y, (m ?? 1) - 1, d ?? 1));
+}
+
+/** ISO 周一 */
+function weekStartOf(text: string): Date {
+  const day = parseDay(text);
+  const dow = day.getUTCDay(); // 0=周日
+  const back = dow === 0 ? 6 : dow - 1;
+  return new Date(day.getTime() - back * 86400000);
+}
+
+function shiftDay(day: Date, days: number): Date {
+  return new Date(day.getTime() + days * 86400000);
+}
+
+/**
+ * 排课断档：上周有已结算课、本周一节课都没排的学生。
+ *
+ * 数据末尾不一定是完整周（导出停在周一很常见），这时「本周」只剩一天，
+ * 直接比对会把整周当成断档。所以本周取最后一个**完整**自然周，并在 note 里写明口径。
+ */
+function lessonWarning(reportId: number): OpsLessonWarning {
+  const head = renewalDb.prepare(
+    `SELECT MAX(lesson_date) AS data_through FROM renewal_lesson_session
+     WHERE report_id = ? AND lesson_date IS NOT NULL`,
+  ).get(reportId) as { data_through: string | null } | undefined;
+  const dataThrough = head?.data_through ?? null;
+  if (!dataThrough) {
+    return {
+      thisWeek: { start: '', end: '' },
+      lastWeek: { start: '', end: '' },
+      dataThrough: null,
+      thisWeekComplete: false,
+      counts: { exhausted: 0, low: 0, idle: 0, unknown: 0, total: 0 },
+      items: [],
+      note: '这批数据没有课次流水（升级前导入的批次），无法按周判断排课断档；重新上传原表即可。',
+    };
+  }
+  const through = parseDay(dataThrough);
+  const thisMonday = through.getUTCDay() === 0 ? weekStartOf(dataThrough) : shiftDay(weekStartOf(dataThrough), -7);
+  const thisStart = dayOf(thisMonday);
+  const thisEnd = dayOf(shiftDay(thisMonday, 6));
+  const lastStart = dayOf(shiftDay(thisMonday, -7));
+  const lastEnd = dayOf(shiftDay(thisMonday, -1));
+
+  // 剩余课时用「在册科次明细」：停课科次的小时已被冻结，不能算成「还有课可上」
+  const stock = renewalDb.prepare(`
+    SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
+           SUM(COALESCE(remaining_hours, 0)) AS hours
+    FROM renewal_remaining_hours
+    WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) <> '停课'
+    GROUP BY sid
+  `).all(reportId) as Array<{ sid: string; hours: number | null }>;
+  const stockMap = new Map(stock.map(row => [row.sid, round1(num(row.hours))]));
+
+  const rows = renewalDb.prepare(`
+    SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
+           MAX(student_name) AS name, MAX(grade) AS grade, MAX(manager) AS manager,
+           SUM(CASE WHEN ${SETTLED_SQL} AND lesson_date BETWEEN ? AND ?
+                    THEN COALESCE(actual_hours, 0) ELSE 0 END) AS last_hours,
+           MAX(CASE WHEN ${SETTLED_SQL} AND lesson_date BETWEEN ? AND ?
+                    THEN lesson_date END) AS last_date,
+           SUM(CASE WHEN lesson_date BETWEEN ? AND ? THEN 1 ELSE 0 END) AS this_sessions
+    FROM renewal_lesson_session
+    WHERE report_id = ?
+    GROUP BY sid
+    HAVING last_hours > 0 AND this_sessions = 0
+  `).all(lastStart, lastEnd, lastStart, lastEnd, thisStart, thisEnd, reportId) as Array<{
+    sid: string; name: string; grade: string | null; manager: string | null;
+    last_hours: number | null; last_date: string | null; this_sessions: number | null;
+  }>;
+
+  const items: OpsLessonWarningItem[] = rows.map(row => {
+    const remaining = stockMap.has(row.sid) ? stockMap.get(row.sid)! : null;
+    const bucket: OpsWarningBucket = remaining === null
+      ? 'unknown'
+      : remaining <= 0.5 ? 'exhausted' : remaining <= 8 ? 'low' : 'idle';
+    return {
+      studentId: row.sid === row.name ? null : row.sid,
+      studentName: row.name,
+      grade: row.grade,
+      manager: row.manager,
+      remainingHours: remaining,
+      lastWeekHours: round1(num(row.last_hours)),
+      lastLessonDate: row.last_date,
+      bucket,
+    };
+  });
+  const rank: Record<OpsWarningBucket, number> = { exhausted: 0, low: 1, unknown: 2, idle: 3 };
+  items.sort((a, b) => rank[a.bucket] - rank[b.bucket] || (a.remainingHours ?? 1e9) - (b.remainingHours ?? 1e9));
+
+  const counts: OpsLessonWarning['counts'] = { exhausted: 0, low: 0, idle: 0, unknown: 0, total: items.length };
+  for (const item of items) counts[item.bucket] += 1;
+
+  return {
+    thisWeek: { start: thisStart, end: thisEnd },
+    lastWeek: { start: lastStart, end: lastEnd },
+    dataThrough,
+    thisWeekComplete: through.getUTCDay() === 0,
+    counts,
+    items,
+    note: `数据截至 ${dataThrough}；本周取 ${thisStart} ~ ${thisEnd}，上周取 ${lastStart} ~ ${lastEnd}。`
+      + '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时按在册科次（不含停课）汇总。',
+  };
+}
+
+export function getBusiness(reportId: number, month?: string | null): OpsBusiness {
+  const report = renewalDb.prepare(
+    'SELECT center_name AS centerName, stat_month AS statMonth FROM renewal_report WHERE id = ?',
+  ).get(reportId) as { centerName: string | null; statMonth: string | null } | undefined;
+  const months = businessMonths(reportId);
+  const requested = month && months.some(item => item.month === month) ? month : null;
+  // 默认优先「节数够多」的最新月份，全都不够（整批只上了几节课）才退回最新月
+  const preferred = months.find(item => item.sessions >= PARTIAL_SESSIONS) ?? months[0];
+  const selected = requested ?? preferred?.month ?? '';
+  const split = lessonSplit(reportId, selected);
+  const revenue = revenueSplit(reportId);
+  const byKey = new Map(split.products.map(line => [line.key, line]));
+  for (const line of revenue.products) {
+    const target = byKey.get(line.key);
+    if (!target) continue;
+    target.newAmount = line.newAmount;
+    target.renewAmount = line.renewAmount;
+    target.refundAmount = line.refundAmount;
+    target.totalAmount = line.totalAmount;
+  }
+  return {
+    meta: { centerName: report?.centerName ?? null, statMonth: report?.statMonth ?? null },
+    month: selected,
+    months,
+    dataThrough: (renewalDb.prepare(
+      'SELECT MAX(lesson_date) AS d FROM renewal_lesson_session WHERE report_id = ?',
+    ).get(reportId) as { d: string | null } | undefined)?.d ?? null,
+    lessons: {
+      sessions: split.sessions,
+      students: split.students,
+      scheduledHours: split.scheduledHours,
+      actualHours: split.actualHours,
+      execution: rate(split.actualHours, split.scheduledHours),
+      byProduct: split.products,
+    },
+    revenue: {
+      month: revenue.month ?? report?.statMonth ?? null,
+      source: revenue.source,
+      syncedAt: revenue.syncedAt,
+      newAmount: revenue.newAmount,
+      renewAmount: revenue.renewAmount,
+      refundAmount: revenue.refundAmount,
+      totalAmount: revenue.totalAmount,
+      newPersonal: revenue.newPersonal,
+      renewPersonal: revenue.renewPersonal,
+      byProduct: revenue.products,
+    },
+    churn: churnOf(reportId, selected),
+    warning: lessonWarning(reportId),
+  };
+}
+
+/** 明细下钻：某月某产品的逐节课次（导出与表格共用同一份行） */
+export function getBusinessLessons(
+  reportId: number, month: string, product?: string | null, limit = 3000,
+): OpsLessonRow[] {
+  const rows = renewalDb.prepare(`
+    SELECT lesson_date AS date, student_name AS studentName, student_id AS studentId, grade,
+           teacher, manager, subject, product_type AS productType,
+           scheduled_hours AS scheduledHours, actual_hours AS actualHours, status
+    FROM renewal_lesson_session
+    WHERE report_id = ? AND lesson_month = ?
+    ORDER BY lesson_date, student_name, id
+    LIMIT ?
+  `).all(reportId, month, limit) as Array<{
+    date: string | null; studentName: string; studentId: string | null; grade: string | null;
+    teacher: string | null; manager: string | null; subject: string | null; productType: string | null;
+    scheduledHours: number | null; actualHours: number | null; status: string | null;
+  }>;
+  const wanted = product ? productKeyOf(product) : null;
+  return rows
+    .filter(row => !wanted || productKeyOf(row.productType) === wanted)
+    .map(row => ({
+      date: row.date,
+      studentName: row.studentName,
+      studentId: row.studentId,
+      grade: row.grade,
+      teacher: row.teacher,
+      manager: row.manager,
+      subject: row.subject,
+      productType: row.productType,
+      scheduledHours: row.scheduledHours === null ? null : round1(num(row.scheduledHours)),
+      actualHours: row.actualHours === null ? null : round1(num(row.actualHours)),
+      status: row.status,
+    }));
+}
+

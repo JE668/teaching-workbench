@@ -1403,6 +1403,118 @@ export function parseConsumptionMonthly(workbook: ExcelJS.Workbook): Consumption
   }
   return rows;
 }
+
+/**
+ * 课次流水（「预排课程」sheet 逐节事实）。
+ *
+ * 和 parseConsumptionMonthly 的关系：那个是「月 × 老师」的聚合视图，只够看总量和老师分配，
+ * 看不出「谁上周有课、这周没排课」；产品（1对1 / 1对多）维度也丢了。这里保留逐节明细，
+ * 供经营看板按产品拆课时、按周比排课、按课程 ID 数科次（1对多一节课多行学生、课程 ID 相同）。
+ *
+ * 注意「预排课程」是排课导出：整行空白的占位行必须跳过（本导出 6687 行里 2823 行是空），
+ * 状态可能是「已结算」「未上课」或空。空行与空状态不能当课耗，但保留 status 让上层分辨。
+ */
+export interface LessonSessionRow {
+  courseId: string | null;
+  /** YYYY-MM-DD；解析不出日期时为 null */
+  lessonDate: string | null;
+  /** YYYY-MM；扣费时间优先（财务认账口径），缺失时退回上课日期 */
+  lessonMonth: string | null;
+  studentId: string | null;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  teacher: string | null;
+  subjectGroup: string | null;
+  subject: string | null;
+  productType: string | null;
+  scheduledHours: number | null;
+  actualHours: number | null;
+  status: string | null;
+  attendance: string | null;
+  sourceRow: number;
+}
+
+/** 上课日期有多种写法：Date 已被 readCell 格式化成 YYYY-MM-DD，字符串可能是 / 或 . 分隔 */
+function lessonDateOf(value: string | number | null): string | null {
+  if (value === null) return null;
+  if (typeof value === 'number') {
+    // Excel 日期序列号：1900 基准，25569 是 1970-01-01。只在合理区间内换算，避免把课时数当日期
+    if (value < 20000 || value > 80000) return null;
+    const d = new Date(Math.round((value - 25569) * 86400000));
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+  }
+  const m = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(value.trim());
+  if (!m) return null;
+  const pad = (n: string) => n.padStart(2, '0');
+  return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+}
+
+export function parseLessonSessions(workbook: ExcelJS.Workbook): LessonSessionRow[] {
+  const ws = findSheet(workbook, SHEET_ALIASES.consumption.aliases);
+  if (!ws) return [];
+  const headerMap = buildHeaderMap(ws, 1, false);
+  const col = {
+    courseId: findCol(headerMap, ['课程ID']),
+    date: findCol(headerMap, ['上课日期']),
+    manager: findCol(headerMap, ['学管姓名']),
+    teacher: findCol(headerMap, ['老师姓名']),
+    student: findCol(headerMap, ['学生姓名']),
+    studentId: findCol(headerMap, ['学生编号']),
+    grade: findCol(headerMap, ['年级']),
+    subjectGroup: findCol(headerMap, ['科组']),
+    subject: findCol(headerMap, ['科目']),
+    scheduled: findCol(headerMap, ['预排小时']),
+    actual: findCol(headerMap, ['实际小时']),
+    status: findCol(headerMap, ['课程状态']),
+    attendance: findCol(headerMap, ['考勤']),
+    product: findCol(headerMap, ['产品类型']),
+    feeTime: findCol(headerMap, ['扣费时间']),
+  };
+  if (col.student === null) return [];
+  const text = (row: number, c: number | null): string | null => {
+    if (c === null) return null;
+    const v = readCell(ws, row, c);
+    if (v === null) return null;
+    if (v === FORMULA_NO_CACHE) return null;
+    const s = String(v).trim();
+    return s === '' ? null : s;
+  };
+  const rows: LessonSessionRow[] = [];
+  for (let r = 2; r <= ws.rowCount; r++) {
+    const studentName = text(r, col.student);
+    if (!studentName || studentName === '学生姓名' || studentName === '学生') continue;
+    // 空占位行：既没日期也没课程状态，除了名字以外什么都没有，不算一节课
+    const rawDate = col.date !== null ? readCell(ws, r, col.date) : null;
+    const date = lessonDateOf(rawDate);
+    const status = text(r, col.status);
+    if (!date && !status) continue;
+    const feeTime = col.feeTime !== null ? readCell(ws, r, col.feeTime) : null;
+    const feeDate = lessonDateOf(feeTime);
+    const month = (feeDate ?? date ?? '').slice(0, 7) || null;
+    rows.push({
+      courseId: text(r, col.courseId),
+      lessonDate: date,
+      lessonMonth: month && /^\d{4}-\d{2}$/.test(month) ? month : null,
+      studentId: text(r, col.studentId),
+      studentName,
+      grade: text(r, col.grade),
+      manager: text(r, col.manager),
+      teacher: text(r, col.teacher),
+      subjectGroup: text(r, col.subjectGroup),
+      subject: text(r, col.subject),
+      productType: text(r, col.product),
+      scheduledHours: col.scheduled !== null ? toNum(readCell(ws, r, col.scheduled)) : null,
+      actualHours: col.actual !== null ? toNum(readCell(ws, r, col.actual)) : null,
+      status,
+      attendance: text(r, col.attendance),
+      sourceRow: r,
+    });
+  }
+  return rows;
+}
+
 /**
  * 原始导出表解析（系统直接导出的 xlsx，不是用户加工过的总表）。
  *

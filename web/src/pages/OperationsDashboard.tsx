@@ -3,19 +3,23 @@ import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
+import BusinessView from '../components/operations/BusinessView';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import RevenueView from '../components/operations/RevenueView';
 
 /**
- * 经营看板：课时消耗 + 营业收入。
+ * 经营看板：经营总览 + 课时消耗 + 营业收入。
  *
  * 与续费看板共用同一份批次（reportId），因为课时消耗与业绩都是按学习中心、按月导出的；
- * 但两块指标回答的是不同问题，所以单独一页、不放进取续费的 tab 里。
+ * 但三块指标回答的是不同问题，所以单独一页、不放进取续费的 tab 里。
+ *
+ * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'consumption' | 'revenue';
+type OpsView = 'business' | 'consumption' | 'revenue';
 
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
+  { key: 'business', label: '经营总览', hint: '1对1/1对多课时与营收、科次流失、排课断档预警' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '合同确认金额、产品与年级结构、学管贡献' },
 ];
@@ -23,7 +27,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
 export default function OperationsDashboard() {
   const [reports, setReports] = useState<ReportSummary[]>([]);
   const [reportId, setReportId] = useState<number | null>(null);
-  const [view, setView] = useState<OpsView>('consumption');
+  const [view, setView] = useState<OpsView>('business');
   const [data, setData] = useState<OperationsOverview | null>(null);
   const [trend, setTrend] = useState<OperationsTrend | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,8 +63,9 @@ export default function OperationsDashboard() {
   }, []);
 
   useEffect(() => {
-    if (reportId !== null) void load(reportId);
-  }, [reportId, load]);
+    // 经营总览走 /operations/business 自己的接口，不必为它预取 overview
+    if (reportId !== null && view !== 'business') void load(reportId);
+  }, [reportId, view, load]);
 
   /** 跨批次趋势与批次无关（取账号下所有已提交批次），所以只拉一次；失败不影响主视图 */
   useEffect(() => {
@@ -129,7 +134,13 @@ export default function OperationsDashboard() {
         )}
       </div>
 
-      {error && (
+      {view === 'business' && reportId !== null && <BusinessView reportId={reportId} />}
+
+      {view === 'business' && reports.length === 0 && (
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的续费统计批次，先到「续费上传」导入一次</div>
+      )}
+
+      {view !== 'business' && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20" role="alert">
           <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
           {reportId !== null && (
@@ -138,18 +149,18 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {!error && loading && !data && (
+      {view !== 'business' && !error && loading && !data && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在读取课时与业绩数据…</div>
       )}
 
-      {!error && !loading && reports.length === 0 && (
+      {view !== 'business' && !error && !loading && reports.length === 0 && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的续费统计批次，先到「续费上传」导入一次</div>
       )}
 
-      {data && view === 'consumption' && (
+      {view !== 'business' && data && view === 'consumption' && (
         <ConsumptionView data={data.consumption} trend={trend} meta={data.meta} />
       )}
-      {data && view === 'revenue' && (
+      {view !== 'business' && data && view === 'revenue' && (
         <RevenueView data={data.revenue} trend={trend} reportId={reportId} />
       )}
     </div>
