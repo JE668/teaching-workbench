@@ -49,6 +49,17 @@ function addSubject(reportId: number, studentId: string, subject: string, renewe
   `).run(reportId, studentId, '学生' + studentId, subject, renewed, sourceRow);
 }
 
+/** 指定老师插一条科次：老师榜要按老师分组，默认张老师不够用 */
+function addSubjectBy(reportId: number, teacher: string, teacherNo: string | null, studentId: string, subject: string, renewed: number | null, sourceRow: number): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_subject_detail (
+      report_id, student_id, student_name, teacher, teacher_no, manager, grade,
+      subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
+      course_product, subject_renewed, renew_product, renew_hours, source_row
+    ) VALUES (?, ?, ?, ?, ?, '李学管', '初二', '数学组', ?, 10, '0-12', '在读', '1对1', ?, '未知', 5, ?)
+  `).run(reportId, studentId, '学生' + studentId, teacher, teacherNo, subject, renewed, sourceRow);
+}
+
 function addCoupon(reportId: number, row: { studentId: string; payStatus: string; amount?: number; sourceRow: number }): void {
   renewalDb.prepare(`
     INSERT INTO renewal_deposit_coupon (
@@ -126,6 +137,49 @@ test('续科紫 / 绿直接取染色的科次计数，不重算规则', () => {
   assert.equal(bi.subject.none, 1);
   assert.equal(bi.subject.purpleStudents, 1);
   assert.equal(bi.subject.greenStudents, 0, '整生记紫：已紫的学生不再计绿');
+});
+
+test('老师个人续科率：绿不计分子、未知不进分母、样本不足的排后面', () => {
+  const id = freshReport();
+  addStudent(id, 'S1', 1);
+  // 张老师：5 科次，4 紫 1 未续 → 80%
+  addSubjectBy(id, '张老师', 'T1', 'S1', '数学', 1, 2);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '英语', 1, 3);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '物理', 1, 4);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '化学', 1, 5);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '语文', 0, 6);
+  // 李老师：只有 1 科次但 100%，不能压在张老师上面
+  addSubjectBy(id, '李老师', 'T2', 'S1', '历史', 1, 7);
+  // 王老师：1 绿（本科没续、整生续）1 未知 → 分母只有绿那一条，0%
+  addSubjectBy(id, '王老师', 'T3', 'S1', '数学', 0, 8);
+  addStudent(id, 'S2', 0);
+  addSubjectBy(id, '王老师', 'T3', 'S2', '数学', null, 9);
+
+  const bi = getBiOverview(id, 1);
+  const rows = bi.subject.byTeacher;
+  assert.equal(rows.length, 3, '一个老师一行');
+  assert.equal(rows[0].teacher, '张老师', '样本 ≥ 5 且率高的排第一，1 科次 100% 排后面');
+  const zhang = rows.find((row) => row.teacher === '张老师');
+  assert.ok(zhang);
+  assert.equal(zhang.courses, 5);
+  assert.equal(zhang.purple, 4);
+  assert.equal(zhang.rate, 80);
+  assert.equal(zhang.teacherNo, 'T1');
+  const wang = rows.find((row) => row.teacher === '王老师');
+  assert.ok(wang);
+  assert.equal(wang.green, 1, '绿色单列，不能算成老师续科成功');
+  assert.equal(wang.purple, 0);
+  assert.equal(wang.unknown, 1);
+  assert.equal(wang.rate, 0, '未知不进分母：0 / 1');
+  // 老师维度加总必须等于科目维度合计，否则说明分组时漏行或重复。
+  // 注意 none 的口径差异：科目汇总里 none 含未知行（染色兜底成 none），
+  // 老师行把未知单列，所以是 sum(none) + sum(unknown) === subject.none。
+  const sum = (key: 'courses' | 'purple' | 'green' | 'none' | 'unknown') => rows.reduce((acc, row) => acc + row[key], 0);
+  assert.equal(sum('courses'), bi.subject.courses);
+  assert.equal(sum('purple'), bi.subject.purple);
+  assert.equal(sum('green'), bi.subject.green);
+  assert.equal(sum('none') + sum('unknown'), bi.subject.none);
+  assert.equal(sum('unknown'), bi.subject.unknown);
 });
 
 test('预存学生与非预存学生的续科率分开算', () => {

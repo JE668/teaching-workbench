@@ -2600,6 +2600,8 @@ export interface BiOverview {
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
     /** 科组（数学组 / 文科组 / 理综组）续科率：三大块分开看，别让小学科拉平均 */
     byGroup: SubjectGroupStat[];
+    /** 老师个人续科率：科次口径，未知不进分母；一个老师多科组时合并成一行 */
+    byTeacher: BiTeacherRow[];
   };
   cashflow: {
     total: number;
@@ -3007,6 +3009,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
         .map(([grade, v]) => ({ grade, ...v }))
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
       byGroup: subject.byGroup,
+      byTeacher: biTeacherStats(subject.rows),
     },
     cashflow: {
       total: totalCash,
@@ -3146,6 +3149,91 @@ function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[])
     student: biHeatMatrix(studentPairs),
     note,
   };
+}
+
+/** 老师个人续科率：一行一个老师，口径与科目卡片一致（紫 = 该科次续科=是） */
+export interface BiTeacherRow {
+  teacher: string;
+  teacherNo: string | null;
+  /** 名下科次数 */
+  courses: number;
+  /** 紫：该科次续科=是 */
+  purple: number;
+  /** 绿：该科没续、但这个学生整体续费了 —— 算该老师的「漏科」 */
+  green: number;
+  none: number;
+  /** 「未知」不进分母，避免把没回填的老师算成 0%。注意 none 已排除未知，与科目汇总里 none 含未知不同 */
+  unknown: number;
+  students: number;
+  renewedStudents: number;
+  /** 科次续科率 = purple / (courses - unknown) */
+  rate: number | null;
+  /** 学生续科率 = 名下至少一科续的学生 / 名下学生 */
+  studentRate: number | null;
+  remainingHours: number;
+  renewHours: number;
+}
+
+function biTeacherStats(rows: SubjectRenewalDto[]): BiTeacherRow[] {
+  interface Acc extends Omit<BiTeacherRow, 'rate' | 'studentRate' | 'students' | 'renewedStudents' | 'remainingHours' | 'renewHours'> {
+    studentSet: Set<string>;
+    renewedSet: Set<string>;
+    hours: number;
+    renewHours: number;
+  }
+  const agg = new Map<string, Acc>();
+  for (const row of rows) {
+    const teacher = (row.teacher ?? '').trim() || '未标注教师';
+    const item = agg.get(teacher) ?? {
+      teacher,
+      teacherNo: row.teacherNo ?? null,
+      courses: 0,
+      purple: 0,
+      green: 0,
+      none: 0,
+      unknown: 0,
+      studentSet: new Set<string>(),
+      renewedSet: new Set<string>(),
+      hours: 0,
+      renewHours: 0,
+    };
+    item.courses += 1;
+    if (row.subjectRenewed === null) item.unknown += 1;
+    else item[row.color] += 1;
+    if (row.color === 'purple') item.renewedSet.add(row.studentId);
+    item.studentSet.add(row.studentId);
+    item.hours += row.remainingHours ?? 0;
+    item.renewHours += row.renewHours ?? 0;
+    if (!item.teacherNo && row.teacherNo) item.teacherNo = row.teacherNo;
+    agg.set(teacher, item);
+  }
+  return [...agg.values()]
+    .map((item) => {
+      const base = item.courses - item.unknown;
+      const students = item.studentSet.size;
+      return {
+        teacher: item.teacher,
+        teacherNo: item.teacherNo,
+        courses: item.courses,
+        purple: item.purple,
+        green: item.green,
+        none: item.none,
+        unknown: item.unknown,
+        students,
+        renewedStudents: item.renewedSet.size,
+        rate: base > 0 ? (item.purple / base) * 100 : null,
+        studentRate: students > 0 ? (item.renewedSet.size / students) * 100 : null,
+        remainingHours: round2(item.hours),
+        renewHours: round2(item.renewHours),
+      };
+    })
+    // 样本 < 5 科次的排后面：1 科次 100% 不该压在 16 科次 75% 上面
+    .sort((a, b) => {
+      const thinA = a.courses - a.unknown < 5 ? 1 : 0;
+      const thinB = b.courses - b.unknown < 5 ? 1 : 0;
+      return thinA - thinB || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses
+        || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
+    });
 }
 
 

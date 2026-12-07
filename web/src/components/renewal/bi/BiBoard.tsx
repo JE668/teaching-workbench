@@ -45,6 +45,8 @@ export interface BiOverview {
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
     /** 科组（数学组 / 文科组 / 理综组）：续科率先按三个科组看，再看细分科目 */
     byGroup: { group: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
+    /** 老师个人续科率：科次口径，未知不进分母 */
+    byTeacher?: BiTeacherRow[];
   };
   cashflow: {
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
@@ -59,6 +61,22 @@ export interface BiOverview {
     student: BiHeatMatrix;
     note: string;
   };
+}
+
+export interface BiTeacherRow {
+  teacher: string;
+  teacherNo: string | null;
+  courses: number;
+  purple: number;
+  green: number;
+  none: number;
+  unknown: number;
+  students: number;
+  renewedStudents: number;
+  rate: number | null;
+  studentRate: number | null;
+  remainingHours: number;
+  renewHours: number;
 }
 
 interface BiHeatMatrix {
@@ -552,6 +570,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
   const [teacher, setTeacher] = useState('all');
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(0);
+  const [teacherSort, setTeacherSort] = useState<'rate' | 'courses' | 'leak'>('rate');
 
   const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
 
@@ -613,6 +632,33 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         { label: '未续', value: item.none, color: GRAY },
       ],
     }));
+
+  /** 老师榜：默认按续科率降序，样本 < 5 科次的排后面且不强调，避免 1 科次 100% 霸榜 */
+  const teacherRows = subject.byTeacher ?? [];
+  const teacherBase = (item: BiTeacherRow) => item.courses - item.unknown;
+  const centerRate = subject.courses - subject.unknown > 0
+    ? (subject.purple / (subject.courses - subject.unknown)) * 100
+    : null;
+  const strongTeachers = teacherRows.filter((item) => teacherBase(item) >= 5 && (item.rate ?? -1) >= (centerRate ?? 0)).length;
+  const thinTeachers = teacherRows.filter((item) => teacherBase(item) < 5).length;
+  const sortedTeachers = useMemo(() => {
+    const list = [...(subject.byTeacher ?? [])];
+    const score = (item: BiTeacherRow) => (item.courses - item.unknown >= 5 ? 1 : 0);
+    if (teacherSort === 'courses') list.sort((a, b) => b.courses - a.courses || (b.rate ?? -1) - (a.rate ?? -1));
+    else if (teacherSort === 'leak') list.sort((a, b) => b.green - a.green || b.courses - a.courses);
+    else list.sort((a, b) => score(b) - score(a) || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses);
+    return list;
+  }, [subject.byTeacher, teacherSort]);
+  const maxTeacherRate = Math.max(1, ...teacherRows.map((item) => item.rate ?? 0));
+
+  function drillTeacher(name: string) {
+    onDrill({
+      kind: 'subjects',
+      title: name + ' · 科次明细',
+      subtitle: '老师下钻',
+      rows: rows.filter((row) => ((row.teacher ?? '').trim() || '未标注教师') === name),
+    });
+  }
 
   function drillSubject(subjectName: string) {
     onDrill({ kind: 'subjects', title: subjectName + ' · 科次明细', subtitle: '科目下钻', rows: rows.filter((row) => row.subject === subjectName) });
@@ -821,7 +867,89 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         </CardBody>
       </Card>
 
-      <SectionHead index="04" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
+      <SectionHead index="04" title="老师个人续科率" hint="每个老师名下的科次续没续 · 点一行看他的科次" />
+      <Card>
+        <PanelTitle
+          title="老师续科率榜"
+          description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷（科次 − 未知）· 点一行看科次'}
+          icon={<Users className="h-5 w-5 text-slate-400" />}
+        />
+        <CardBody className="px-5 pb-4 pt-2">
+          <div className="mb-3 grid gap-2 sm:grid-cols-3">
+            <BiStat label="高于中心续科率" value={count(strongTeachers) + ' 人'} hint={'中心 ' + pctOrDash(centerRate) + ' · 只算样本 ≥ 5 科次'} />
+            <BiStat label="样本不足 5 科次" value={count(thinTeachers) + ' 人'} hint="不上强调色，免得 1 科次 100% 霸榜" />
+            <BiStat label="绿色漏科" value={count(subject.green)} hint="本科没续但整生已续 · 不计入老师分子" />
+          </div>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            {([['rate', '按续科率'], ['courses', '按科次量'], ['leak', '按漏科数']] as const).map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setTeacherSort(key)}
+                className={'rounded-lg border px-2.5 py-1 text-[11px] font-medium ' + (teacherSort === key
+                  ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+                  : 'border-slate-200 text-slate-500 hover:border-slate-300 dark:border-slate-700 dark:text-slate-400')}>
+                {label}
+              </button>
+            ))}
+            <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">虚线框 = 样本不足，仅参考</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                <tr className="border-b border-slate-100 dark:border-slate-800">
+                  <th className="py-2 pr-3 font-medium">老师</th>
+                  <th className="py-2 pr-3 text-right font-medium">科次</th>
+                  <th className="py-2 pr-3 text-right font-medium">紫 · 该科已续</th>
+                  <th className="py-2 pr-3 text-right font-medium">绿 · 漏科</th>
+                  <th className="py-2 pr-3 text-right font-medium">未续</th>
+                  <th className="py-2 pr-3 font-medium">科次续科率</th>
+                  <th className="py-2 text-right font-medium">名下学生</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedTeachers.map((item) => {
+                  const base = teacherBase(item);
+                  const thin = base < 5;
+                  const wide = ((item.rate ?? 0) / maxTeacherRate) * 100;
+                  return (
+                    <tr key={item.teacher}
+                      onClick={() => drillTeacher(item.teacher)}
+                      className="cursor-pointer border-b border-slate-50 last:border-0 even:bg-slate-50/40 hover:bg-brand-50/50 dark:border-slate-800/60 dark:even:bg-slate-800/20 dark:hover:bg-brand-900/20">
+                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
+                        {item.teacher}
+                        {item.teacherNo && <span className="ml-1 text-[10px] font-normal text-slate-400">{item.teacherNo}</span>}
+                        {thin && <span className="ml-1 rounded border border-dashed border-slate-300 px-1 text-[10px] font-normal text-slate-400 dark:border-slate-600">样本少</span>}
+                      </td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.courses}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums font-medium" style={{ color: PURPLE }}>{item.purple}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums" style={{ color: item.green > 0 ? GREEN : undefined }}>{item.green}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-400">{item.none}{item.unknown > 0 ? ' / 未知 ' + item.unknown : ''}</td>
+                      <td className="py-2 pr-3">
+                        <div className="flex items-center gap-2">
+                          <div className={'h-1.5 w-24 overflow-hidden rounded-full ' + (thin ? 'border border-dashed border-slate-300 dark:border-slate-600' : 'bg-slate-100 dark:bg-slate-800')}>
+                            {!thin && <div className="h-full rounded-full" style={{ width: wide + '%', backgroundColor: PURPLE }} />}
+                          </div>
+                          <span className={'tabular-nums ' + (thin ? 'text-slate-400 dark:text-slate-500' : 'font-medium text-slate-700 dark:text-slate-200')}>{pctOrDash(item.rate)}</span>
+                        </div>
+                      </td>
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">
+                        {item.renewedStudents} / {item.students}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {sortedTeachers.length === 0 && (
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">这批数据没有老师字段</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+            紫色是这名老师自己那一科续了；绿色是「科没续、但学生整体续了」，说明该科被漏掉，所以绿不计进分子。
+            「未知」不进分母——学生表里查不到这条科次时不能当成没续。
+          </p>
+        </CardBody>
+      </Card>
+
+      <SectionHead index="05" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
         <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度 · 可按科组 / 老师筛'} />
         <CardBody className="px-5 pb-4 pt-2">
