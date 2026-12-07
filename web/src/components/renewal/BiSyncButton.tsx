@@ -45,6 +45,28 @@ interface Props {
 const POLL_MS = 2500;
 const POLL_MAX = 40;
 
+/** 二次验证方式：wxcode 企业微信收验证码、qr 企业微信扫码、sms 手机短信 */
+type MfaMode = 'wxcode' | 'qr' | 'sms';
+const MFA_KEY = 'renewal.sso.mfa';
+
+/** 默认企业微信验证码：扫码还要掏手机对准，验证码在企微里点一下就来 */
+function readMfaMode(): MfaMode {
+  try {
+    const saved = localStorage.getItem(MFA_KEY);
+    if (saved === 'wxcode' || saved === 'qr' || saved === 'sms') return saved;
+  } catch {
+    // 隐私模式禁用 localStorage 时按默认走，不影响登录
+  }
+  return 'wxcode';
+}
+
+const MFA_TABS: Array<[MfaMode, string]> = [['wxcode', '企微验证码'], ['qr', '企微扫码'], ['sms', '短信']];
+const MFA_LABEL: Record<MfaMode, string> = { wxcode: '企业微信验证码', qr: '企业微信扫码', sms: '手机短信验证码' };
+
+function persistMfaMode(mode: MfaMode): void {
+  try { localStorage.setItem(MFA_KEY, mode); } catch { /* 同上，存不下就算了 */ }
+}
+
 export default function BiSyncButton({ onSynced, className }: Props) {
   const [summary, setSummary] = useState<BiSyncSummary | null>(null);
   const [boss, setBoss] = useState<BossSyncSummary | null>(null);
@@ -58,7 +80,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
   const [account, setAccount] = useState('');
   const [password, setPassword] = useState('');
   const [ssoBusy, setSsoBusy] = useState<'login' | 'send' | 'verify' | null>(null);
-  const [twoStep, setTwoStep] = useState<{ id: string; method: string; mask?: string } | null>(null);
+  const [twoStep, setTwoStep] = useState<{ id: string; mask?: string } | null>(null);
   const [code, setCode] = useState('');
   const [ssoCookie, setSsoCookie] = useState('');
   const [hint, setHint] = useState<string | null>(null);
@@ -66,11 +88,13 @@ export default function BiSyncButton({ onSynced, className }: Props) {
   /** 记住账号密码：SSO 每次都要求扫码，存密码只为省掉重输这一步，不是免验证 */
   const [remember, setRemember] = useState(true);
   const [savedCred, setSavedCred] = useState<SsoCredential | null>(null);
-  /** 企业微信扫码：默认的二次验证方式 */
+  /** 二次验证：企微验证码 / 企微扫码 / 短信三种都能用，默认给最省事的企微验证码 */
   const [qr, setQr] = useState<{ payload?: string; image?: string } | null>(null);
   const [qrState, setQrState] = useState<SsoQrState | 'loading'>('loading');
   const [qrMsg, setQrMsg] = useState<string>('');
-  const [qrMode, setQrMode] = useState<'wx' | 'sms'>('wx');
+  const [mfaMode, setMfaMode] = useState<MfaMode>(readMfaMode);
+  /** 这个 twoStepId 上是否已经发过码：来回切页签时不重复触发发送 */
+  const [codeSentFor, setCodeSentFor] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const alive = useRef(true);
 
@@ -264,7 +288,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
 
   // 扫码轮询：2 秒一次，直到确认 / 过期 / 失败。放在 afterSsoOk 之后，因为它要用到它。
   useEffect(() => {
-    if (!twoStep || qrMode !== 'wx') return;
+    if (!twoStep || mfaMode !== 'qr') return;
     if (qrState !== 'pending' && qrState !== 'scanned') return;
     let stopped = false;
     const timer = setInterval(() => {
@@ -278,7 +302,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
         .catch(() => undefined);
     }, 2500);
     return () => { stopped = true; clearInterval(timer); };
-  }, [twoStep, qrMode, qrState, afterSsoOk]);
+  }, [twoStep, mfaMode, qrState, afterSsoOk]);
 
   /** 取一张新的企业微信二维码；过期/刷新都走这里 */
   const startQr = useCallback(async (twoStepId: string) => {
@@ -301,6 +325,23 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     }
   }, []);
 
+  /** 发码：短信和企业微信是两条不同的 SSO 端点，服务端已经分好，这里只需给对 method */
+  const sendCode = useCallback(async (id: string, method: 'sms' | 'wx') => {
+    setSsoBusy('send');
+    setError(null);
+    try {
+      const result = await ssoSendCode(id, method);
+      if (!result.ok) { setError(result.message || '验证码发送失败'); return; }
+      setCodeSentFor(id);
+      // 服务端把两条上游的 message 都透传回来，措辞不可靠（短信成功也可能回「已发到企业微信」），这里按通道自己说
+      setHint(method === 'wx' ? '验证码已发到企业微信' : '验证码已发到手机');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '验证码发送失败');
+    } finally {
+      setSsoBusy(null);
+    }
+  }, []);
+
   const handleSsoLogin = useCallback(async (opts: { silent?: boolean } = {}) => {
     const savedReady = Boolean(savedCred?.hasPassword);
     if (!account.trim() && !savedReady) { setError('请填写账号和密码'); return; }
@@ -311,11 +352,20 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     try {
       const result = await ssoLogin(account.trim(), password, remember);
       if (result.needTwoStep && result.twoStepId) {
-        const method = result.methods?.includes('wx') ? 'wx' : (result.methods?.[0] ?? 'sms');
-        setTwoStep({ id: result.twoStepId, method, mask: result.phoneMask });
-        setQrMode(method === 'wx' ? 'wx' : 'sms');
+        const offers = result.methods ?? [];
+        // 平台只开了一条路时按它走；两条都开时尊重用户上次选的方式
+        const mode: MfaMode = offers.includes('sms') && !offers.includes('wx')
+          ? 'sms'
+          : offers.includes('wx') && !offers.includes('sms')
+            ? (mfaMode === 'qr' ? 'qr' : 'wxcode')
+            : mfaMode;
+        setTwoStep({ id: result.twoStepId, mask: result.phoneMask });
+        setMfaMode(mode);
+        setCodeSentFor(null);
+        setCode('');
         setHint(result.message ?? '需要二次验证');
-        if (method === 'wx') void startQr(result.twoStepId);
+        if (mode === 'qr') void startQr(result.twoStepId);
+        else void sendCode(result.twoStepId, mode === 'sms' ? 'sms' : 'wx');
         return;
       }
       if (!result.ok) {
@@ -330,7 +380,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     } finally {
       setSsoBusy(null);
     }
-  }, [account, afterSsoOk, password, remember, savedCred, startQr]);
+  }, [account, afterSsoOk, mfaMode, password, remember, savedCred, sendCode, startQr]);
 
   const handleAdoptSso = useCallback(async () => {
     if (!ssoCookie.trim()) { setError('请粘贴 SSO Cookie'); return; }
@@ -349,27 +399,32 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     }
   }, [afterSsoOk, ssoCookie]);
 
-  const handleSendCode = useCallback(async () => {
+  const handleSendCode = useCallback(() => {
     if (!twoStep) return;
-    setSsoBusy('send');
+    void sendCode(twoStep.id, mfaMode === 'sms' ? 'sms' : 'wx');
+  }, [mfaMode, sendCode, twoStep]);
+
+  /** 换验证方式：切到扫码就取二维码，切到验证码就先发一条（同一个 twoStep 不重复发） */
+  const switchMfa = useCallback((mode: MfaMode) => {
+    setMfaMode(mode);
+    persistMfaMode(mode);
     setError(null);
-    try {
-      const result = await ssoSendCode(twoStep.id, twoStep.method);
-      if (result.ok) setHint(result.message || '验证码已发送');
-      else setError(result.message || '验证码发送失败');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '验证码发送失败');
-    } finally {
-      setSsoBusy(null);
+    if (!twoStep) return;
+    if (mode === 'qr') { void startQr(twoStep.id); return; }
+    // 两条验证码通道共用同一个 twoStep，已发过就不再发，但提示要跟着当前通道改口
+    if (codeSentFor === twoStep.id) {
+      setHint(mode === 'sms' ? '验证码已发到手机' : '验证码已发到企业微信');
+      return;
     }
-  }, [twoStep]);
+    void sendCode(twoStep.id, mode === 'sms' ? 'sms' : 'wx');
+  }, [codeSentFor, sendCode, startQr, twoStep]);
 
   const handleSsoVerify = useCallback(async () => {
     if (!twoStep || !code.trim()) { setError('请填写验证码'); return; }
     setSsoBusy('verify');
     setError(null);
     try {
-      const result = await ssoVerifyCode(twoStep.id, code.trim(), twoStep.method);
+      const result = await ssoVerifyCode(twoStep.id, code.trim(), mfaMode === 'sms' ? 'sms' : 'wx');
       if (!result.ok) { setError(result.message ?? '验证码校验失败'); return; }
       await afterSsoOk(result);
     } catch (err) {
@@ -377,7 +432,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     } finally {
       setSsoBusy(null);
     }
-  }, [afterSsoOk, code, twoStep]);
+  }, [afterSsoOk, code, mfaMode, twoStep]);
 
   const toneOf = (tone: 'ok' | 'warn' | 'idle'): string => (tone === 'warn'
     ? 'text-amber-600 dark:text-amber-400'
@@ -469,67 +524,75 @@ export default function BiSyncButton({ onSynced, className }: Props) {
                 autoComplete="current-password"
                 className="mt-1.5 w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
               />
-              {twoStep && qrMode === 'wx' ? (
+              {twoStep ? (
                 <div className="mt-2">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200">二次验证 · 企业微信扫码</p>
-                    <button
-                      type="button"
-                      onClick={() => setQrMode('sms')}
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
-                    >
-                      改用短信验证码
-                    </button>
-                  </div>
-                  <div className="mt-2 flex gap-3">
-                    <div className="shrink-0">
-                      <SsoQr payload={qr?.payload} image={qr?.image} size={148} />
-                    </div>
-                    <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-                      <p className={cn(qrState === 'scanned' ? 'font-medium text-brand-600 dark:text-brand-300' : '')}>{qrMsg || '请用企业微信扫码'}</p>
-                      <p className="mt-1">手机企业微信 → 扫一扫 → 确认登录。扫完这里会自动继续，不用刷新页面。</p>
-                      {(qrState === 'expired' || qrState === 'failed') && (
-                        <Button variant="outline" size="sm" className="mt-2" onClick={() => void startQr(twoStep.id)}>
-                          刷新二维码
-                        </Button>
-                      )}
-                      {qrState === 'confirmed' && <p className="mt-1 text-emerald-600 dark:text-emerald-400">扫码成功，正在换会话…</p>}
-                    </div>
-                  </div>
-                </div>
-              ) : twoStep ? (
-                <>
-                  <div className="mt-2 flex items-center justify-between gap-2">
-                    <p className="min-w-0 truncate text-slate-500 dark:text-slate-400">
-                      短信验证码{twoStep.mask ? '，发送到 ' + twoStep.mask : ''}
+                    <p className="min-w-0 truncate font-medium text-slate-700 dark:text-slate-200">
+                      二次验证 · {MFA_LABEL[mfaMode]}
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => { setQrMode('wx'); void startQr(twoStep.id); }}
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-200"
-                    >
-                      改用扫码
-                    </button>
+                    <div className="flex shrink-0 items-center gap-0.5 rounded-md bg-slate-100 p-0.5 dark:bg-slate-800">
+                      {MFA_TABS.map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => switchMfa(key)}
+                          className={cn(
+                            'rounded px-1.5 py-0.5 text-[11px] transition-colors',
+                            mfaMode === key
+                              ? 'bg-white font-medium text-slate-700 shadow-sm dark:bg-slate-900 dark:text-slate-100'
+                              : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <input
-                      value={code}
-                      onChange={event => setCode(event.target.value)}
-                      onKeyDown={event => { if (event.key === 'Enter') void handleSsoVerify(); }}
-                      placeholder="验证码"
-                      aria-label="验证码"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-                    />
-                    <Button variant="outline" size="sm" disabled={ssoBusy !== null} onClick={() => void handleSendCode()}>
-                      {ssoBusy === 'send' ? '发送中…' : '获取验证码'}
-                    </Button>
-                  </div>
-                  <div className="mt-2 flex justify-end">
-                    <Button variant="primary" size="sm" disabled={ssoBusy !== null || !code.trim()} onClick={() => void handleSsoVerify()}>
-                      {ssoBusy === 'verify' ? '验证中…' : '验证并同步'}
-                    </Button>
-                  </div>
-                </>
+                  {mfaMode === 'qr' ? (
+                    <div className="mt-2 flex gap-3">
+                      <div className="shrink-0">
+                        <SsoQr payload={qr?.payload} image={qr?.image} size={148} />
+                      </div>
+                      <div className="min-w-0 flex-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                        <p className={cn(qrState === 'scanned' ? 'font-medium text-brand-600 dark:text-brand-300' : '')}>{qrMsg || '请用企业微信扫码'}</p>
+                        <p className="mt-1">手机企业微信 → 扫一扫 → 确认登录。扫完这里会自动继续，不用刷新页面。</p>
+                        {(qrState === 'expired' || qrState === 'failed') && (
+                          <Button variant="outline" size="sm" className="mt-2" onClick={() => void startQr(twoStep.id)}>
+                            刷新二维码
+                          </Button>
+                        )}
+                        {qrState === 'confirmed' && <p className="mt-1 text-emerald-600 dark:text-emerald-400">扫码成功，正在换会话…</p>}
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                        {mfaMode === 'sms'
+                          ? '验证码发到账号绑定的手机' + (twoStep.mask ? '（' + twoStep.mask + '）' : '')
+                          : '验证码发到你的企业微信，点开企业微信就能看到'}
+                        {codeSentFor === twoStep.id ? '' : '；还没收到就点「发送验证码」'}
+                      </p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <input
+                          value={code}
+                          onChange={event => setCode(event.target.value)}
+                          onKeyDown={event => { if (event.key === 'Enter') void handleSsoVerify(); }}
+                          placeholder="验证码"
+                          aria-label="验证码"
+                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+                        />
+                        <Button variant="outline" size="sm" disabled={ssoBusy !== null} onClick={() => handleSendCode()}>
+                          {ssoBusy === 'send' ? '发送中…' : codeSentFor === twoStep.id ? '重新发送' : '发送验证码'}
+                        </Button>
+                      </div>
+                      <div className="mt-2 flex justify-end">
+                        <Button variant="primary" size="sm" disabled={ssoBusy !== null || !code.trim()} onClick={() => void handleSsoVerify()}>
+                          {ssoBusy === 'verify' ? '验证中…' : '验证并同步'}
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
               ) : (
                 <div className="mt-2">
                   <label className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -542,8 +605,8 @@ export default function BiSyncButton({ onSynced, className }: Props) {
                     记住账号密码（加密存本机，下次登录不用重输）
                   </label>
                   <p className="mt-1 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
-                    密码只省掉打字这一步：SSO 每次登录都要过一次企业微信扫码，会话也会因为长时间不操作被强制退出。
-                    {savedCred?.hasPassword ? '已保存 ' + savedCred.account + ' 的密码，点登录会直接出二维码。' : ''}
+                    密码只省掉打字这一步：SSO 每次登录都要过一次二次验证（企业微信验证码 / 扫码 / 短信），会话也会因为长时间不操作被强制退出。
+                    {savedCred?.hasPassword ? '已保存 ' + savedCred.account + ' 的密码，点登录会直接把验证码发到你企业微信。' : ''}
                   </p>
                   <div className="mt-2 flex items-center justify-between">
                     <button
