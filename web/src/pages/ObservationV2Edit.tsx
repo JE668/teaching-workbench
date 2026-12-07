@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Save, Sparkles, Download, Plus, GraduationCap, Star, FileText, ClipboardList } from 'lucide-react';
+import { ArrowLeft, Save, Sparkles, Download, Plus, GraduationCap, Star, FileText, ClipboardList, Pencil } from 'lucide-react';
 import { api } from '../api/client';
 import { validatePayload } from '../lib/validation';
 import { observationCreateSchema } from '@shared/schemas.js';
@@ -115,6 +115,16 @@ export default function ObservationV2Edit() {
   const [highlight, setHighlight] = useState('');
   const [optimize, setOptimize] = useState('');
   const [reportAt, setReportAt] = useState<string | null>(null);
+  /**
+   * 正文手工改写（null = 仍由结构化内容派生）。
+   *
+   * 为什么需要这一层：结构化打分只能表达「8 条得分依据 + 两块长文本」，
+   * 老师要写一段通顺的整篇评语时无从下手；而 AI 生成的那份正文又只读。
+   * 一旦用户手里有一份改过的正文，它就是事实源 —— 存库、复制、导出 Word
+   * 都用它，直到用户回头改分数/依据（那时结构才是最新的，正文按结构重建）。
+   */
+  const [reportDraft, setReportDraft] = useState<string | null>(null);
+  const [editingReport, setEditingReport] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -135,11 +145,17 @@ export default function ObservationV2Edit() {
 
   const targetId = recordId ?? localId;
 
-  /** 正文由结构派生：存库、复制、预览都用它，不做第二份 state（否则两边会漂） */
-  const report = useMemo(
+  /** 正文默认由结构派生；用户手工改过之后以 reportDraft 为准 */
+  const derivedReport = useMemo(
     () => formatObservationReportV2({ items, highlight, optimize }),
     [items, highlight, optimize]
   );
+  const report = reportDraft ?? derivedReport;
+
+  /** 改了结构化字段，手工正文就过期了：丢掉草稿，让正文重新按结构生成 */
+  const dropReportDraft = useCallback(() => {
+    setReportDraft((prev) => (prev === null ? prev : null));
+  }, []);
 
   const draftPayload: ObservationDraftPayload = {
     form: { ...form, v2Items: items, highlight, optimize },
@@ -216,17 +232,20 @@ export default function ObservationV2Edit() {
         });
         // 结构化得分优先；库里还没有分数（老记录 / 手改过正文）时从正文解析补一份
         const saved = normalizeObservationV2Items(o.scoreItems || []);
-        if (hasAnyScore(saved)) {
-          setItems(saved);
-          const parsed = parseObservationReportV2(o.report || '');
-          setHighlight(parsed.highlight);
-          setOptimize(parsed.optimize);
-        } else {
-          const parsed = parseObservationReportV2(o.report || '');
-          setItems(parsed.items);
-          setHighlight(parsed.highlight);
-          setOptimize(parsed.optimize);
-        }
+        const parsed = parseObservationReportV2(o.report || '');
+        const loadedItems = hasAnyScore(saved) ? saved : parsed.items;
+        setItems(loadedItems);
+        setHighlight(parsed.highlight);
+        setOptimize(parsed.optimize);
+        // 库里那份正文如果和「按结构重新拼一遍」不一样，说明是人手改过的：
+        // 直接沿用库里的文字，否则下次保存会把用户改的字覆盖回 AI 原文。
+        const savedReport = (o.report || '').trim();
+        const rebuilt = formatObservationReportV2({
+          items: loadedItems,
+          highlight: parsed.highlight,
+          optimize: parsed.optimize,
+        }).trim();
+        setReportDraft(savedReport && savedReport !== rebuilt ? savedReport : null);
         setReportAt(o.reportAt || null);
       } catch (err: any) {
         toast.error('加载失败：' + err.message);
@@ -277,9 +296,13 @@ export default function ObservationV2Edit() {
       : (await api.post('/observations', payload)).observation.id;
     if (!existingId) setLocalId(savedId);
 
-    // 正文单独落库：Word 是后端按库里那份渲染的，不同步就会导出旧内容
-    if (report.trim()) {
-      await api.patch('/observations/' + savedId + '/report', { report });
+    // 正文单独落库：Word 是后端按库里那份渲染的，不同步就会导出旧内容。
+    // 手工改过的正文（reportDraft）也走这里，写进去的就是屏幕上那份文字。
+    const finalReport = report.trim();
+    if (finalReport) {
+      await api.patch('/observations/' + savedId + '/report', { report: finalReport });
+    } else {
+      toast.warning('正文是空的，本次没有保存正文');
     }
     return savedId;
   };
@@ -324,6 +347,9 @@ export default function ObservationV2Edit() {
             if (!payload?.scoreItems) setItems(parsed.items);
             setHighlight(parsed.highlight);
             setOptimize(parsed.optimize);
+            // 新生成的内容就是最新的：丢掉上一版手工草稿，否则页面还停在旧文字上
+            setReportDraft(null);
+            setEditingReport(false);
             setReportAt(localNowISO());
             const grade = payload?.suggestedGrade || payload?.overallGrade;
             if (grade) setForm((f) => ({ ...f, overallGrade: f.overallGrade || grade }));
@@ -370,12 +396,14 @@ export default function ObservationV2Edit() {
 
   const setScore = (i: number, raw: string) => {
     markLocalEdit('v2Items');
+    dropReportDraft();
     const full = OBSERVATION_V2_BLOCKS[i].full;
     setItems((prev) => prev.map((it, j) => (j === i ? { ...it, score: clampScore(raw, full) } : it)));
   };
 
   const setComment = (i: number, v: string) => {
     markLocalEdit('v2Items');
+    dropReportDraft();
     setItems((prev) => prev.map((it, j) => (j === i ? { ...it, comment: v } : it)));
   };
 
@@ -663,6 +691,7 @@ export default function ObservationV2Edit() {
                     value={highlight}
                     onChange={(e) => {
                       markLocalEdit('highlight');
+                      dropReportDraft();
                       setHighlight(e.target.value);
                     }}
                     placeholder="如：导入用错题切入，学生立刻进入状态；精讲时把去分母的两条易错点分开演示…"
@@ -679,6 +708,7 @@ export default function ObservationV2Edit() {
                     value={optimize}
                     onChange={(e) => {
                       markLocalEdit('optimize');
+                      dropReportDraft();
                       setOptimize(e.target.value);
                     }}
                     placeholder="如：内化环节只留了 6 分钟，建议把两道变式题下移到课后；板书可把「去分母→检验」写成两步…"
@@ -693,7 +723,7 @@ export default function ObservationV2Edit() {
           <Card>
             <CardHeader
               title="AI 生成评分与评语"
-              description={filled ? '会覆盖上面已有的分数与评语，生成后可逐项修改' : '填好课堂情况记录与总体评价等级后点生成'}
+              description={filled ? '会覆盖上面已有的分数与评语；生成后可逐项改，也能直接改整篇正文' : '填好课堂情况记录与总体评价等级后点生成，生成后可改可存'}
               icon={<Sparkles className="h-4 w-4" />}
               action={
                 <div className="flex flex-wrap items-center gap-2">
@@ -705,6 +735,14 @@ export default function ObservationV2Edit() {
                     onClick={handleGenerate}
                   >
                     {filled ? '重新生成' : 'AI 生成'}
+                  </Button>
+                  <Button
+                    variant={editingReport ? 'secondary' : 'outline'}
+                    size="sm"
+                    icon={<Pencil className="h-3.5 w-3.5" />}
+                    onClick={() => setEditingReport((v) => !v)}
+                  >
+                    {editingReport ? '完成编辑' : '编辑正文'}
                   </Button>
                   {filled ? (
                     <Button
@@ -734,11 +772,47 @@ export default function ObservationV2Edit() {
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
                   {rawStream || '正在生成…'}
                 </pre>
+              ) : editingReport ? (
+                <div className="space-y-3">
+                  <textarea
+                    rows={16}
+                    data-sync-field="report"
+                    value={report}
+                    onChange={(e) => {
+                      markLocalEdit('report');
+                      setReportDraft(e.target.value);
+                    }}
+                    placeholder="在这里直接改评课正文：板块评分、得分依据、亮点记录、待优化四处都可以改；保存后按这份文字入库，导出的 Word 也用它。"
+                    className="w-full resize-y rounded-xl bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-700 ring-1 ring-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:bg-slate-900/50 dark:text-slate-200 dark:ring-slate-800 dark:focus:ring-brand-800/60"
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                      改完点「保存正文」；之后若再改分数或得分依据，正文会自动按结构化内容重建。
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button variant="ghost" size="sm" onClick={() => setReportDraft(null)}>
+                        恢复结构化内容
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        icon={<Save className="h-3.5 w-3.5" />}
+                        loading={saving}
+                        onClick={handleSave}
+                      >
+                        保存正文
+                      </Button>
+                    </div>
+                  </div>
+                </div>
               ) : (
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-slate-50 p-3 text-xs leading-relaxed text-slate-500 dark:bg-slate-900/50 dark:text-slate-400">
                   {report}
                 </pre>
               )}
+              {reportDraft !== null && !generating ? (
+                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">正文已手工改写（共 {reportDraft.length} 字），保存后按这份文字入库。</p>
+              ) : null}
               {reportAt ? (
                 <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">报告生成于 {relativeTime(reportAt)}</p>
               ) : null}

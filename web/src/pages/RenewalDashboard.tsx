@@ -594,7 +594,7 @@ export default function RenewalDashboard() {
   if (reportsLoaded && reports.length === 0 && !reportsError) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费看板</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费分析</h1>
         <Card>
           <EmptyState
             icon={<TrendingUp className="h-7 w-7" />}
