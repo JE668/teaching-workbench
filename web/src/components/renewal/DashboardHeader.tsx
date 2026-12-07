@@ -63,8 +63,10 @@ interface Props {
   legend?: { status: string; label: string; hex: string }[];
   /** 批次上传时刻（服务端 'YYYY-MM-DD HH:MM:SS'，UTC+8） */
   uploadedAt?: string | null;
-  /** 该批次最近一次成功的 BI 实时同步时刻；比上传新时，两个时刻都要摆出来 */
+  /** 该批次最近一次成功的 BI 实时同步时刻（续科率 / 续生率明细）；比上传新时，两个时刻都要摆出来 */
   biSyncedAt?: string | null;
+  /** 该批次最近一次成功的 Boss 实时业绩同步时刻；业绩不是 Excel 那份时也必须写出来 */
+  bossSyncedAt?: string | null;
   /** 本批次提交时带的警告条数（0 表示没有） */
   warningCount?: number;
   /** 明细错误条数，作为警告气泡里的第二行 */
@@ -115,6 +117,7 @@ export default function DashboardHeader({
   legend = [],
   uploadedAt,
   biSyncedAt = null,
+  bossSyncedAt = null,
   warningCount = 0,
   errorCount = 0,
   warningGroups = [],
@@ -138,13 +141,19 @@ export default function DashboardHeader({
   const showWarnings = warningCount > 0 && !warningsDismissed;
   const uploadedLabel = formatUploadedAt(uploadedAt);
   const biLabel = formatUploadedAt(biSyncedAt);
-  // BI 同步往往比 Excel 上传更近：两个时刻都写出来，谁新谁旧一目了然，
-  // 只显示上传时间会让人以为看到的是下午导入的那份静态表。
-  const biIsNewer = !!biLabel && (() => {
-    const a = Date.parse((biSyncedAt ?? '').replace(' ', 'T') + '+08:00');
-    const b = Date.parse((uploadedAt ?? '').replace(' ', 'T') + '+08:00');
-    return Number.isFinite(a) && Number.isFinite(b) ? a > b : true;
-  })();
+  const bossLabel = formatUploadedAt(bossSyncedAt);
+  const stampOf = (raw?: string | null): number | null => {
+    if (!raw) return null;
+    const t = Date.parse(raw.replace(' ', 'T') + '+08:00');
+    return Number.isFinite(t) ? t : null;
+  };
+  // 实时同步往往比 Excel 上传更近：每条来源自己的时刻都写出来，谁新谁旧一目了然。
+  // 只显示上传时间，会让人以为看到的是那天早上导入的静态表（BI 同步一次也不动它）。
+  const uploadTime = stampOf(uploadedAt);
+  const newerThanUpload = (t: number | null) => t !== null && (uploadTime === null || t > uploadTime);
+  const biIsNewer = !!biLabel && newerThanUpload(stampOf(biSyncedAt));
+  const bossIsNewer = !!bossLabel && newerThanUpload(stampOf(bossSyncedAt));
+  const excelIsStale = biIsNewer || bossIsNewer;
 
   return (
     <div className="space-y-3">
@@ -156,11 +165,16 @@ export default function DashboardHeader({
             <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费分析</h1>
             {uploadedLabel && (
               <span
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 ring-1 ring-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-900/60"
-                title="批次上传时刻（UTC+8）"
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1',
+                  excelIsStale
+                    ? 'bg-slate-50 text-slate-500 ring-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-800'
+                    : 'bg-emerald-50 text-emerald-700 ring-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300 dark:ring-emerald-900/60',
+                )}
+                title="这批 Excel 的上传时刻（UTC+8）：表里带的业绩、课时只到那一刻"
               >
-                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                {biIsNewer ? '表内业绩更新于 ' : '更新于 '}{uploadedLabel}
+                <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', excelIsStale ? 'bg-slate-400' : 'bg-emerald-500')} />
+                {excelIsStale ? 'Excel 批次 ' : '更新于 '}{uploadedLabel}
               </span>
             )}
             {biLabel && (
@@ -175,6 +189,20 @@ export default function DashboardHeader({
               >
                 <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', biIsNewer ? 'bg-sky-500' : 'bg-slate-400')} />
                 BI 同步 {biLabel}
+              </span>
+            )}
+            {bossLabel && (
+              <span
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium ring-1',
+                  bossIsNewer
+                    ? 'bg-violet-50 text-violet-700 ring-violet-100 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900/60'
+                    : 'bg-slate-50 text-slate-500 ring-slate-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-800',
+                )}
+                title="业绩最近一次从 Boss 实时同步的时刻（UTC+8）：现金流那一页的金额到这刻为止"
+              >
+                <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', bossIsNewer ? 'bg-violet-500' : 'bg-slate-400')} />
+                业绩同步 {bossLabel}
               </span>
             )}
             {showWarnings && (

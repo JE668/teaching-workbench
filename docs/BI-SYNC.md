@@ -181,3 +181,18 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
   没有就说明仍在读人工总表（见上表）。
 - 同步成功但现金流数字不动 → 检查 `renewal_live_perf` 是否有该 report 的行；
   若同月既有 Excel 又有实时，注意实时口径通常比粘贴时刻更新（新签合同会进来）。
+
+## 页头的三个时刻
+
+页头并排三个胶囊，分别回答三件不同的事，不要再合成一句「更新于」：
+
+| 胶囊 | 来源 | 含义 |
+| --- | --- | --- |
+| `Excel 批次 MM-DD HH:MM`（灰） | `renewal_report.uploaded_at` | 这批 Excel 的上传时刻；表里带的业绩与课时只到那一刻 |
+| `更新于 MM-DD HH:MM`（绿） | 同上 | 没有任何实时同步比批次更新时用它，语义即「这就是最新」 |
+| `BI 同步 MM-DD HH:MM`（蓝） | `renewal_bi_sync.fetched_at`（`status='succeeded'`） | 续生率 / 续科率明细最近一次实时拉取 |
+| `业绩同步 MM-DD HH:MM`（紫） | `renewal_boss_sync.fetched_at`（`status='succeeded'`） | 现金流页的金额最近一次从 Boss 拉取 |
+
+规则：Excel 胶囊只在**有实时来源比它新**时降级成灰底「Excel 批次」，否则仍是绿底「更新于」；
+两条实时胶囊各自与批次时刻比较，比批次旧就降为灰底；只有 `status='succeeded'` 的行参与比较——
+`auth_expired` 之类失败记录只用于同步面板提示，不冒充数据时刻。

@@ -26,6 +26,7 @@ import { downloadCsv } from '../lib/exportCsv';
 import type { ImportIssueGroup } from '../lib/renewalWarnings';
 import { cn } from '../lib/utils';
 import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
+import { fetchBossSyncStatus } from '../lib/renewalBi';
 import {
   buildRenewalOverview,
   gridLegend,
@@ -419,6 +420,25 @@ export default function RenewalDashboard() {
 
   const currentReport = reports.find(report => report.reportId === reportId);
 
+  // 业绩时刻单独问一次 Boss 状态：reports 列表里只带了 BI 明细的同步时刻，
+  // 少了这一条，页头会把「业绩也刚同步过」显示成「业绩还是那天早上那份 Excel」。
+  const [bossSyncedAt, setBossSyncedAt] = useState<string | null>(null);
+  useEffect(() => {
+    if (!reportId) {
+      setBossSyncedAt(null);
+      return;
+    }
+    let alive = true;
+    fetchBossSyncStatus()
+      .then(summary => {
+        if (!alive) return;
+        const sameBatch = summary.reportId === null || summary.reportId === reportId;
+        setBossSyncedAt(summary.status === 'succeeded' && sameBatch ? summary.syncedAt : null);
+      })
+      .catch(() => { if (alive) setBossSyncedAt(null); });
+    return () => { alive = false; };
+  }, [reportId, dataVersion]);
+
   // 导入问题按类型分组：页头气泡原先只有「含 153 条警告」这种总数，
   // 用户无法判断是「公式没缓存」这种可忽略的，还是「整表跳过」这种致命的。
   const [issueGroups, setIssueGroups] = useState<{ warnings: ImportIssueGroup[]; errors: ImportIssueGroup[] }>({ warnings: [], errors: [] });
@@ -714,6 +734,7 @@ export default function RenewalDashboard() {
             legend={gridLegend()}
             uploadedAt={currentReport?.uploadedAt}
             biSyncedAt={currentReport?.biSyncedAt ?? null}
+            bossSyncedAt={bossSyncedAt}
             warningCount={reviewWarningCount}
             errorCount={issueGroups.errors.reduce((sum, group) => sum + group.count, 0)}
             warningGroups={issueGroups.warnings}
