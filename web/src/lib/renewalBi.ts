@@ -179,8 +179,8 @@ export interface SsoDiagnostics {
   steps?: string[];
 }
 
-export async function ssoLogin(account: string, password: string): Promise<SsoLoginResponse> {
-  return api.post<SsoLoginResponse>('/renewal/sso/login', { account, password });
+export async function ssoLogin(account: string, password: string, remember = true): Promise<SsoLoginResponse> {
+  return api.post<SsoLoginResponse>('/renewal/sso/login', { account, password, remember });
 }
 
 export async function ssoSendCode(twoStepId: string, method: string, phone?: string): Promise<{ ok: boolean; message: string }> {
@@ -191,6 +191,59 @@ export async function ssoVerifyCode(twoStepId: string, code: string, method: str
   return api.post<SsoLoginResponse>('/renewal/sso/2step/verify', { twoStepId, code, method, phone });
 }
 
+
+
+/**
+ * 二次验证默认走企业微信二维码：服务端取二维码内容，前端本地画成图，
+ * 人拿手机扫一下就行；短信/语音验证码留作备选（外出、手机没装企业微信时）。
+ */
+export interface SsoQrStart {
+  ok: boolean;
+  /** 二维码要编码的内容 */
+  payload?: string;
+  /** SSO 直接给图时用它 */
+  image?: string;
+  message: string;
+}
+
+export type SsoQrState = 'pending' | 'scanned' | 'confirmed' | 'expired' | 'failed';
+
+export interface SsoQrPoll {
+  state: SsoQrState;
+  message: string;
+  result?: SsoLoginResponse;
+  summary?: BiSyncSummary;
+  bossSummary?: BossSyncSummary;
+}
+
+export async function ssoStartQr(twoStepId: string): Promise<SsoQrStart> {
+  return api.post<SsoQrStart>('/renewal/sso/qr/start', { twoStepId });
+}
+
+export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
+  return api.post<SsoQrPoll>('/renewal/sso/qr/poll', { twoStepId });
+}
+
+export interface SsoCredential {
+  account: string;
+  hasPassword: boolean;
+  updatedAt: string | null;
+}
+
+/** 只回账号，密码永不回前端 */
+export async function fetchSsoCredential(): Promise<SsoCredential | null> {
+  const result = await api.get<{ credential: SsoCredential | null }>('/renewal/sso/credential');
+  return result.credential;
+}
+
+export async function saveSsoCredential(account: string, password: string): Promise<SsoCredential> {
+  const result = await api.put<{ credential: SsoCredential }>('/renewal/sso/credential', { account, password });
+  return result.credential;
+}
+
+export async function deleteSsoCredential(): Promise<void> {
+  await api.delete('/renewal/sso/credential');
+}
 
 /** 退路里的退路：贴一条 SSO Cookie，服务端换出 BI 与 Boss 两边会话。 */
 export async function ssoAdoptCookie(cookie: string): Promise<SsoLoginResponse> {

@@ -7,7 +7,8 @@ import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
-import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoSendCode, ssoVerifyCode } from './ssoLogin.js';
+import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
+import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
   importRenewalFile,
   listReports,
@@ -404,12 +405,69 @@ router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res)
  * SSO 账号登录：一次登录同时换出 BI 与 Boss 会话。
  * 和教学数据提取页面同一套体验——输账号密码，不再让人去 DevTools 复制 Cookie。
  */
+/**
+ * 账号密码没带全时用保存过的那份：SSO 每次登录都要过二次验证，密码只是第一段，
+ * 能省掉的是重输密码这一步——所以「会话过期 → 一键出二维码」靠的就是这里。
+ * remember=true 时把这次用的账号密码加密存起来（AES-256-GCM，见 ssoCredential.ts）。
+ */
 router.post('/sso/login', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  let account = typeof req.body?.account === 'string' ? req.body.account.trim() : '';
+  let password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const useSaved = req.body?.useSaved !== false;
+  if ((!account || !password) && useSaved) {
+    const saved = readCredential(userId);
+    const secret = saved ? revealPassword(userId) : null;
+    if (saved && secret) {
+      account = account || saved.account;
+      password = password || secret;
+    }
+  }
+  if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
+  const result = await ssoAccountLogin(account, password);
+  const remember = req.body?.remember !== false;
+  const captchaBlocked = !result.ok && !result.needTwoStep;
+  if (remember && !captchaBlocked) saveCredential(userId, account, password);
+  if (!result.ok && !result.needTwoStep && req.body?.remember !== false) clearCredential(userId);
+  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
+}));
+
+/** 取企业微信二维码（默认的二次验证方式：手机扫一下，不用等短信）。 */
+router.post('/sso/qr/start', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
+  if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
+  res.json(await ssoStartQr(twoStepId));
+}));
+
+/** 轮询扫码结果；确认后一次性把 BI / Boss 会话都换出来。 */
+router.post('/sso/qr/poll', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
+  if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
+  const poll = await ssoPollQr(twoStepId);
+  res.json({
+    ...poll,
+    diagnostics: poll.state === 'confirmed' ? getSsoTrace() : undefined,
+    summary: poll.state === 'confirmed' ? getBiSyncSummary(userId) : undefined,
+    bossSummary: poll.state === 'confirmed' ? getBossSyncSummary(userId) : undefined,
+  });
+}));
+
+/** 保存的账号密码：只回账号与「有没有密码」，密码本身永远不回前端。 */
+router.get('/sso/credential', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  res.json({ credential: readCredential(req.userId!) });
+}));
+
+router.put('/sso/credential', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const account = typeof req.body?.account === 'string' ? req.body.account.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
   if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
-  const result = await ssoAccountLogin(account, password);
-  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+  res.json({ credential: saveCredential(req.userId!, account, password) });
+}));
+
+router.delete('/sso/credential', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  clearCredential(req.userId!);
+  res.json({ ok: true });
 }));
 
 /** 退路：贴一条 SSO Cookie，同样换出两边会话。 */

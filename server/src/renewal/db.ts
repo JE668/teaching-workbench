@@ -405,6 +405,14 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     duration_ms INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_boss_sync_user ON renewal_boss_sync(uploaded_by, id DESC);
+
+  -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
+  CREATE TABLE IF NOT EXISTS sso_credential (
+    user_id INTEGER PRIMARY KEY,
+    account TEXT NOT NULL,
+    password_enc TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
   `;
   database.exec(sql);
 
