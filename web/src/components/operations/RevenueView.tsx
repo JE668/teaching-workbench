@@ -1,7 +1,7 @@
 import type React from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
-import { money, pct } from '../../lib/renewal';
+import { pct } from '../../lib/renewal';
 import { ColumnAxis, Donut, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
 import type { OpsRevenue, OpsRevenueBucket } from '../../lib/operations';
 
@@ -28,7 +28,6 @@ function Head({ title, description, right }: { title: string; description?: stri
 const SKY = '#0ea5e9';
 const PURPLE = '#8b5cf6';
 const GREEN = '#16a34a';
-const AMBER = '#f59e0b';
 const GRAY = '#94a3b8';
 const RED = '#ef4444';
 
