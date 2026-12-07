@@ -11,6 +11,8 @@ const ssoPollQrMock = vi.fn();
 const fetchCredMock = vi.fn();
 const bossStatusMock = vi.fn();
 const bossSyncMock = vi.fn();
+const sendCodeMock = vi.fn();
+const verifyCodeMock = vi.fn();
 
 vi.mock('../../lib/renewalBi', async () => {
   const actual = await vi.importActual<typeof import('../../lib/renewalBi')>('../../lib/renewalBi');
@@ -25,6 +27,8 @@ vi.mock('../../lib/renewalBi', async () => {
     fetchSsoCredential: (...args: unknown[]) => fetchCredMock(...args),
     fetchBossSyncStatus: (...args: unknown[]) => bossStatusMock(...args),
     triggerBossSync: (...args: unknown[]) => bossSyncMock(...args),
+    ssoSendCode: (...args: unknown[]) => sendCodeMock(...args),
+    ssoVerifyCode: (...args: unknown[]) => verifyCodeMock(...args),
   };
 });
 
@@ -55,6 +59,11 @@ beforeEach(() => {
   fetchCredMock.mockReset();
   bossStatusMock.mockReset();
   bossSyncMock.mockReset();
+  sendCodeMock.mockReset();
+  verifyCodeMock.mockReset();
+  // 二次验证方式存在 localStorage 里：每条用例从「没选过」开始，避免互相污染
+  window.localStorage.clear();
+  sendCodeMock.mockResolvedValue({ ok: true, message: '验证码已发到企业微信' });
   statusMock.mockResolvedValue(baseSummary);
   fetchCredMock.mockResolvedValue(null);
   ssoStartQrMock.mockResolvedValue({ ok: true, image: 'data:image/png;base64,AAA', message: '请用企业微信扫码' });
@@ -147,7 +156,7 @@ describe('BiSyncButton 账号直登', () => {
     expect(await screen.findByLabelText('验证码')).toBeInTheDocument();
   });
 
-  it('二次验证同时支持企微和短信时默认给扫码，不再默认发短信', async () => {
+  it('二次验证默认发企业微信验证码，扫码改成一次切换', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-2', methods: ['sms', 'wx'], phoneMask: '138****8000' });
     render(<BiSyncButton />);
@@ -155,13 +164,40 @@ describe('BiSyncButton 账号直登', () => {
     await userEvent.type(screen.getByLabelText('账号'), 'X49763');
     await userEvent.type(screen.getByLabelText('密码'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    // 默认直接把码发到企业微信，不用先掏手机扫码
+    expect(await screen.findByLabelText('验证码')).toBeInTheDocument();
+    expect(sendCodeMock).toHaveBeenCalledWith('ts-2', 'wx');
+    expect(ssoStartQrMock).not.toHaveBeenCalled();
+    expect(screen.getByText(/验证码发到你的企业微信/)).toBeInTheDocument();
+    // 想扫码时点一下页签就出码
+    await userEvent.click(screen.getByRole('button', { name: '企微扫码' }));
     expect(await screen.findByAltText('企业微信扫码登录二维码')).toBeInTheDocument();
     expect(ssoStartQrMock).toHaveBeenCalledWith('ts-2');
-    expect(screen.queryByLabelText('验证码')).not.toBeInTheDocument();
+    // 选择要记住：换页签后再登录仍然按扫码走
+    expect(window.localStorage.getItem('renewal.sso.mfa')).toBe('qr');
+  });
+
+  it('短信这条路只在平台只开短信时自动用，否则要自己切', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-9', methods: ['sms', 'wx'], phoneMask: '138****8000' });
+    render(<BiSyncButton />);
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
+    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
+    await userEvent.type(screen.getByLabelText('密码'), 'pw');
+    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    await screen.findByLabelText('验证码');
+    await userEvent.click(screen.getByRole('button', { name: '短信' }));
+    // 同一个 twoStep 已经发过码，切页签不重复触发发送
+    expect(sendCodeMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(/验证码发到账号绑定的手机（138\*\*\*\*8000）/)).toBeInTheDocument();
+    // 复用同一条已发的码，但提示要跟着当前通道改口，别再写「已发到企业微信」
+    expect(screen.getByText('验证码已发到手机')).toBeInTheDocument();
+    expect(screen.queryByText('验证码已发到企业微信')).not.toBeInTheDocument();
   });
 
   it('扫码确认后自动换会话并同步，不用再点一次登录', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    window.localStorage.setItem('renewal.sso.mfa', 'qr');
     ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-3', methods: ['wx'] });
     syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     ssoPollQrMock.mockResolvedValue({
@@ -181,6 +217,7 @@ describe('BiSyncButton 账号直登', () => {
 
   it('二维码过期时给刷新按钮，而不是让人重输密码', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    window.localStorage.setItem('renewal.sso.mfa', 'qr');
     ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-4', methods: ['wx'] });
     ssoStartQrMock.mockResolvedValue({ ok: false, message: '二维码已过期' });
     render(<BiSyncButton />);
@@ -195,6 +232,7 @@ describe('BiSyncButton 账号直登', () => {
   it('存过密码时面板预填账号，且不输密码也能直接登录出码', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     fetchCredMock.mockResolvedValue({ account: 'X49763', hasPassword: true, updatedAt: '2026-12-07 10:00:00' });
+    window.localStorage.setItem('renewal.sso.mfa', 'qr');
     ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-5', methods: ['wx'] });
     render(<BiSyncButton />);
     await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));

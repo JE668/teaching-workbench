@@ -343,3 +343,52 @@ test('二维码请求被 401 拒掉时清掉待验证会话，让人重新登录
   const again = await ssoPollQr(login.twoStepId);
   assert.equal(again.state, 'expired');
 });
+/**
+ * 企业微信验证码：发送走 /2step/wxMs、校验走 /2step/wxMsOAuth，别落回短信端点。
+ * 这三种二次验证是平台并行给的三条路（企微验证码 / 企微扫码 / 短信），
+ * 用户日常走企微验证码，走错端点就会变成「点了没收到码」。
+ */
+test('企业微信验证码：发送与校验各走自己的端点，不落回短信', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const calls: { url: string; body: string }[] = [];
+  let verified = false;
+  stubFetch((url, init) => {
+    calls.push({ url, body: String(init?.body ?? '') });
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
+    if (url.endsWith('/oauth2/bi')) {
+      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+      return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
+    }
+    if (url.endsWith('/oauth2/boss')) {
+      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+      return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    }
+    if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) {
+      verified = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
+    }
+    if (url.endsWith('/v2/oauth2/2step/wxMs')) return json({ success: true, msg: '验证码已发送到企业微信' });
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=t9; Path=/']);
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s9; Path=/']);
+    return json({});
+  });
+
+  const login = await ssoAccountLogin('X49763', 'pw');
+  assert.equal(login.ok, false);
+  if (login.ok || !login.needTwoStep) return;
+
+  const sent = await ssoSendCode(login.twoStepId, 'wx');
+  assert.equal(sent.ok, true);
+  assert.match(sent.message, /企业微信/);
+  const sendCall = calls.find(c => c.url.endsWith('/v2/oauth2/2step/wxMs'));
+  assert.ok(sendCall, '应该打到企业微信发码端点');
+  assert.deepEqual(JSON.parse(sendCall.body), {});
+  assert.equal(calls.some(c => c.url.includes('/2step/sms')), false, '企微验证码不该顺带发短信');
+
+  const done = await ssoVerifyCode(login.twoStepId, '654321', 'wx');
+  assert.equal(done.ok, true);
+  const verifyCall = calls.find(c => c.url.endsWith('/v2/oauth2/2step/wxMsOAuth'));
+  assert.ok(verifyCall, '校验该走 wxMsOAuth');
+  assert.deepEqual(JSON.parse(verifyCall.body), { code: '654321' });
+});

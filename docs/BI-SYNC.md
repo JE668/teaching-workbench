@@ -43,10 +43,17 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 （BI `token`、Boss `SPRING-SESSION-ID` 均写库），说明兑换层没问题，出问题只会在「登录后会话是否被认」这一段。
 
 SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别的办法是看授权端点有没有被打回：
-`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，此时面板默认切到**企业微信扫码**：
-服务端 `GET /v2/oauth2/2step/wx` 取一张码，前端本地用 `qrcode` 画出来（扫码内容不发给第三方渲染），
-然后每 2 秒 `POST /v2/oauth2/2step/wxMs` 轮询；扫码确认后 SSO 回 `redirect_uri`、会话补全，
-再自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链，面板自己关掉。扫不动可以点「改用短信验证码」。
+`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，面板给出三种过验证的方式，默认**企业微信验证码**：
+
+- **企业微信验证码（默认）**：`POST /v2/oauth2/2step/wxMs` 不带头发码，用户在企业微信里收到 6 位数字，填回来 `POST /v2/oauth2/2step/wxMsOAuth`。
+  服务端两条端点分别走 `ssoSendCode(id,'wx')` / `ssoVerifyCode(id,code,'wx')`，不会掉到短信那条上。
+- **企业微信扫码**：服务端 `GET /v2/oauth2/2step/wx` 取一张码，前端本地用 `qrcode` 画出来（扫码内容不发给第三方渲染），
+  然后每 2 秒 `POST /v2/oauth2/2step/wxMs` 轮询；扫码确认后 SSO 回 `redirect_uri`、会话补全。
+- **手机短信**：`POST /v2/oauth2/2step/sms {phone}` 发码，`POST /v2/oauth2/2step {code}` 校验。
+
+三种方式都只换到同一个 SSO 会话，成功后自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链，面板自己关掉。
+页签选过的通道记在 localStorage `renewal.sso.mfa`，下次打开还是那条；平台只开了一条路时按它走，两条都开才看用户上次的选择。
+三条路共用同一个 `twoStepId`，所以切页签不会重复发码，只把提示改成当前通道的措辞。
 端点与请求体都是从登录页前端包（`72f65500` chunk）核出来的：
 
 | 用途 | 调用 |
@@ -57,7 +64,8 @@ SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别�
 | 短信发码 | `POST /v2/oauth2/2step/sms` body `{phone}` |
 | 语音发码 | `POST /v2/oauth2/2step/tts`（无 body） |
 | 短信验证 | `POST /v2/oauth2/2step` body `{code}` → `{success, redirect_uri}` |
-| 企业微信验证码 | `POST /v2/oauth2/2step/wxMsOAuth` body `{code}`（备用，默认走扫码） |
+| 企业微信验证码发码 | `POST /v2/oauth2/2step/wxMs`（无 body，无需先取二维码） |
+| 企业微信验证码校验 | `POST /v2/oauth2/2step/wxMsOAuth` body `{code}`（默认通道） |
 
 二维码过期/被拒时面板给「刷新二维码」，不用重输密码；取码被 401 打回说明 SSO 会话已失效，
 服务端会顺手丢掉这次待验证会话，提示重新登录。
@@ -70,8 +78,8 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 密钥取 `SSO_VAULT_KEY`（64 位 hex 或 base64 的 32 字节），没配就在 `DATA_DIR/sso-vault.key` 生成一份 0600 的文件；
 换机器或删了密钥就解不开，重新输一次即可。前端任何接口都只拿得到 `{account, hasPassword}`，密码本身不回传。
 
-**存密码不等于免验证**：SSO 每次登录都要过一次扫码，会话也会因为长时间不操作被强制退出；
-存密码省掉的只是打字——会话过期后点「登录并同步」直接用存好的密码发 signin，立刻出二维码。
+**存密码不等于免验证**：SSO 每次登录都要过一次二次验证（企业微信验证码 / 扫码 / 短信），会话也会因为长时间不操作被强制退出；
+存密码省掉的只是打字——会话过期后点「登录并同步」直接用存好的密码发 signin，验证码随即发到公司微信里。
 密码错到被滑块挡住时，服务端会把这个用户存的那份密码清掉（已经没用了，留着只会一直撞）。
 
 ### 粘贴 Cookie（退路）
