@@ -86,6 +86,11 @@ const BI_OVERVIEW = {
       { grade: '初三', courses: 30, purple: 14, green: 3, none: 13 },
       { grade: '初二', courses: 15, purple: 4, green: 2, none: 9 },
     ],
+    byTeacher: [
+      { teacher: '张老师', teacherNo: 'T001', courses: 25, purple: 12, green: 3, none: 10, unknown: 0, students: 20, renewedStudents: 11, rate: 48, studentRate: 55, remainingHours: 300, renewHours: 120 },
+      { teacher: '王老师', teacherNo: 'T002', courses: 20, purple: 6, green: 2, none: 12, unknown: 0, students: 12, renewedStudents: 5, rate: 30, studentRate: 41.7, remainingHours: 180, renewHours: 40 },
+      { teacher: '赵老师', teacherNo: 'T003', courses: 2, purple: 2, green: 0, none: 0, unknown: 0, students: 2, renewedStudents: 2, rate: 100, studentRate: 100, remainingHours: 24, renewHours: 12 },
+    ],
   },
   cashflow: {
     total: 300000,
@@ -288,6 +293,21 @@ describe('续费看板 · 续科率', () => {
     await waitFor(() => expect(screen.getByText('科次明细')).toBeInTheDocument());
     expect(screen.getAllByText('该科已续').length).toBeGreaterThan(0);
     expect(screen.getAllByText('本科未续·整生已续').length).toBeGreaterThan(0);
+  });
+
+  it('续科率视图给出老师个人续科率，样本不足的老师不上强调色', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+    await user.click(screen.getByRole('tab', { name: '续科率' }));
+    await waitFor(() => expect(screen.getByText('老师续科率榜')).toBeInTheDocument());
+    // 老师行能点开看科次，且工号跟着名字出现
+    expect(screen.getAllByText('张老师').length).toBeGreaterThan(0);
+    expect(screen.getByText('T001')).toBeInTheDocument();
+    expect(screen.getAllByText('48.0%').length).toBeGreaterThan(0);
+    // 2 科次 100% 的赵老师必须被标成样本少，而不是排在榜首当第一
+    expect(screen.getByText('样本少')).toBeInTheDocument();
+    expect(screen.getByText(/只算样本 ≥ 5 科次/)).toBeInTheDocument();
   });
 });
 
