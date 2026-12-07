@@ -44,7 +44,11 @@ export interface OpsConsumption {
     students: number;
     hoursPerStudent: number | null;
     lastMonthActual: number | null;
+    prevMonthActual: number | null;
+    prevMonthSessions: number | null;
     mom: number | null;
+    /** 上月节数 < 20 时环比不可比，后端不再给数字 */
+    momReliable: boolean;
   };
   byTeacher: OpsTeacherRow[];
   inventory: {
@@ -99,6 +103,26 @@ export interface OpsRevenue {
   topStudents: OpsRevenueStudent[];
 }
 
+export interface OpsTrendPoint {
+  reportId: number;
+  month: string;
+  centerName: string | null;
+  sessions: number;
+  actualHours: number;
+  unsettledHours: number;
+  execution: number | null;
+  remainingHours: number;
+  revenue: number;
+  contracts: number;
+  students: number;
+  revenueSource: 'live' | 'excel';
+}
+
+export interface OperationsTrend {
+  points: OpsTrendPoint[];
+  note: string;
+}
+
 export interface OperationsOverview {
   meta: { centerName: string | null; statMonth: string | null };
   consumption: OpsConsumption;
@@ -108,4 +132,38 @@ export interface OperationsOverview {
 export async function fetchOperationsOverview(reportId: number): Promise<OperationsOverview> {
   const res = await api.get<{ overview: OperationsOverview }>('/operations/overview?reportId=' + reportId);
   return res.overview;
+}
+
+export async function fetchOperationsTrend(): Promise<OperationsTrend> {
+  return api.get<OperationsTrend>('/operations/trend');
+}
+
+/** 合同级明细的字段（与 /renewal/analytics/perf-detail 一致），下钻抽屉直接吃这个结构 */
+export interface PerfDealRow {
+  person: string;
+  personNo?: string | null;
+  student: string;
+  grade: string | null;
+  contractType: string | null;
+  productType: string;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+  signStaff?: string | null;
+}
+
+/**
+ * 拉合同级明细。经营看板的下钻只关心「这笔钱是谁交的」，
+ * 所以复用续费看板的 perf-detail，不再另开一套接口。
+ */
+export async function fetchPerfDeals(
+  reportId: number,
+  opts: { person?: string; keyword?: string } = {},
+): Promise<PerfDealRow[]> {
+  const query = new URLSearchParams({ reportId: String(reportId) });
+  if (opts.person) query.set('person', opts.person);
+  if (opts.keyword) query.set('keyword', opts.keyword);
+  const res = await api.get<{ rows?: PerfDealRow[] }>('/renewal/analytics/perf-detail?' + query.toString());
+  return Array.isArray(res.rows) ? res.rows : [];
 }

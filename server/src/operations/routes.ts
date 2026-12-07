@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
-import { getOperationsOverview } from './analytics.js';
+import { getOperationsOverview, getOperationsTrend } from './analytics.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -21,6 +21,16 @@ function resolveReportId(raw: unknown, userId: number): number | null {
   }
   return reportId && ownsReport(reportId, userId) ? reportId : null;
 }
+
+/** 多期趋势：按统计月汇总该账号下所有批次（不需要 reportId） */
+router.get('/trend', (req: AuthenticatedRequest, res) => {
+  try {
+    res.json(getOperationsTrend(req.userId!));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '经营趋势读取失败');
+    res.status(500).json({ error: '经营趋势读取失败，请稍后重试' });
+  }
+});
 
 router.get('/overview', (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);

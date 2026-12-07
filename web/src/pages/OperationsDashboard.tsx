@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
-import { fetchOperationsOverview, type OperationsOverview } from '../lib/operations';
+import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import RevenueView from '../components/operations/RevenueView';
 
@@ -25,6 +25,7 @@ export default function OperationsDashboard() {
   const [reportId, setReportId] = useState<number | null>(null);
   const [view, setView] = useState<OpsView>('consumption');
   const [data, setData] = useState<OperationsOverview | null>(null);
+  const [trend, setTrend] = useState<OperationsTrend | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +61,20 @@ export default function OperationsDashboard() {
   useEffect(() => {
     if (reportId !== null) void load(reportId);
   }, [reportId, load]);
+
+  /** 跨批次趋势与批次无关（取账号下所有已提交批次），所以只拉一次；失败不影响主视图 */
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const next = await fetchOperationsTrend();
+        if (alive) setTrend(next);
+      } catch {
+        if (alive) setTrend(null);
+      }
+    })();
+    return () => { alive = false; };
+  }, []);
 
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
@@ -131,8 +146,12 @@ export default function OperationsDashboard() {
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的续费统计批次，先到「续费上传」导入一次</div>
       )}
 
-      {data && view === 'consumption' && <ConsumptionView data={data.consumption} />}
-      {data && view === 'revenue' && <RevenueView data={data.revenue} />}
+      {data && view === 'consumption' && (
+        <ConsumptionView data={data.consumption} trend={trend} meta={data.meta} />
+      )}
+      {data && view === 'revenue' && (
+        <RevenueView data={data.revenue} trend={trend} reportId={reportId} />
+      )}
     </div>
   );
 }
