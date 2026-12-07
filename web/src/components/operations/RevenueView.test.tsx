@@ -1,0 +1,74 @@
+import { describe, it, expect } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import { renderWithProviders } from '../../test/test-utils';
+import RevenueView from './RevenueView';
+import type { OpsRevenue } from '../../lib/operations';
+
+const DATA: OpsRevenue = {
+  source: 'live',
+  syncedAt: '2026-12-07 07:18:00',
+  total: 3502319.5,
+  newAmount: 105354.5,
+  renewAmount: 3444966,
+  refundAmount: 48001,
+  contracts: 192,
+  students: 173,
+  avgOrder: 18241,
+  refundRate: 1.35,
+  byProduct: [
+    { label: '一对一', amount: 3310245, contracts: 139 },
+    { label: '一对多', amount: 123640, contracts: 7 },
+    { label: '其他', amount: -48001, contracts: 12 },
+  ],
+  byGrade: [
+    { label: '初三', amount: 867570, contracts: 40 },
+    { label: '高三', amount: 623120, contracts: 30 },
+  ],
+  byManager: [
+    { label: '郑淼林', amount: 1231580, contracts: 52, students: 48 },
+    { label: '李文梅', amount: 109380, contracts: 11, students: 5 },
+  ],
+  byContractType: [{ label: '续费合同', amount: 3502319.5, contracts: 192 }],
+  byPerson: [
+    { person: '郑淼林', amount: 1231580, contracts: 52, refund: 0, isManager: true },
+    { person: '小榄龙山学习中心', amount: -320, contracts: 1, refund: 320, isManager: false },
+  ],
+  topStudents: [
+    { student: '陈致文', grade: '高二', product: '一对一', manager: '林家琪', amount: 116000 },
+  ],
+};
+
+describe('RevenueView', () => {
+  it('口径条与 KPI 说明是合同确认额而不是收款', () => {
+    renderWithProviders(<RevenueView data={DATA} />);
+    expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
+    expect(screen.getByText(/现金流看板数的是到账/)).toBeInTheDocument();
+    expect(screen.getAllByText('350.2 万').length).toBeGreaterThan(0);
+  });
+
+  it('被退费冲成负数的产品单独标出来，不混进环形图', () => {
+    renderWithProviders(<RevenueView data={DATA} />);
+    expect(screen.getByText('其他（含退费）')).toBeInTheDocument();
+  });
+
+  it('学管榜只收学管，其他签单人另列一段，几百块的小额回落到元', () => {
+    renderWithProviders(<RevenueView data={DATA} />);
+    const card = screen.getByText('学管收入榜').closest('div')!.parentElement!.parentElement as HTMLElement;
+    expect(within(card).getByText('郑淼林')).toBeInTheDocument();
+    expect(within(card).getByText(/其他签单人 1 位/)).toBeInTheDocument();
+    expect(within(card).getByText('-320 元')).toBeInTheDocument();
+  });
+
+  it('年级柱图的刻度用万，不再印 867570 这种原值', () => {
+    renderWithProviders(<RevenueView data={DATA} />);
+    expect(screen.getByText('86.8 万')).toBeInTheDocument();
+    expect(screen.queryByText('867570')).toBeNull();
+  });
+
+  it('TOP 合同表按单份合同列', () => {
+    renderWithProviders(<RevenueView data={DATA} />);
+    const card = screen.getByText('TOP 收入合同').closest('div')!.parentElement!.parentElement as HTMLElement;
+    expect(within(card).getByText('陈致文')).toBeInTheDocument();
+    expect(within(card).getByText('11.6 万')).toBeInTheDocument();
+  });
+});
