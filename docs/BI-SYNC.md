@@ -133,6 +133,18 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 实时里存在、但 `manager_perf` 没有的人（签单但不是学管）补成独立行，task 记 0，
 保证「学管明细加总 = 总额」。
 
+**排课 / 剩余课时**：`biPlan.ts` 的 `runPlanSync` 用同一个 BI 会话一次拉两块：
+
+| 数据 | 报表 | 落表 | 说明 |
+| --- | --- | --- | --- |
+| 三周排课 | `rptXhPlanCourseStudent` | `renewal_plan_course` | 上周 / 本周 / 下周，自然周（周一起，含已上完与未上），整窗覆盖写 |
+| 当月在册课时 | `rptRenewSubjectDetailRtMon` | `renewal_plan_remaining` | 取 `begin_remain_quantity`（月初剩余 = 上月末结转），只留最新 `sum_month`，跨月不累加 |
+
+课时返回 0 行时**只保留上一版、不删**（BI 那个「HTTP 200 + 空 data」的坑不能把余额洗干净）；
+排课三周合计 0 行才判同步失败。`GET /api/operations/plan` 的 `remaining.source` 标出这次读到的是
+`bi`（本月实时）/ `excel`（退回导出那版，数字停在导出日）/ `none`，页面角标据此显示，
+不让两份时点不同的数字长得一样。
+
 ## 接口
 
 | 方法 | 路径 | 说明 |
