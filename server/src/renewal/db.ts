@@ -326,6 +326,27 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_plan_course_report ON renewal_plan_course(report_id, week_start);
   CREATE INDEX IF NOT EXISTS idx_plan_course_student ON renewal_plan_course(report_id, student_id);
 
+  -- BI 实时在册课时（续科率明细里的「月初科目剩余小时」）
+  -- Excel 那列就是这份数据的导出，导出停在 11-30 之后本地 remaining 只会越来越旧；
+  -- 而排课断档 / 结课预警问的是「现在还剩多少」，所以按月存一份 BI 实时值。
+  -- 口径：月初剩余，即上月末结转 —— 本月已上的课还没从这里面扣，所以拿它减「本周排课」
+  -- 不重不漏；一旦换成「已扣过当月课消」的实时余额，这个减法就会重复扣。
+  CREATE TABLE IF NOT EXISTS renewal_plan_remaining (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    sum_month INTEGER NOT NULL,
+    student_id TEXT NOT NULL,
+    student_name TEXT,
+    subject TEXT,
+    subject_status TEXT,
+    course_product TEXT,
+    remaining_hours REAL,
+    fetched_at TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_plan_remaining_report ON renewal_plan_remaining(report_id, sum_month);
+  CREATE INDEX IF NOT EXISTS idx_plan_remaining_student ON renewal_plan_remaining(report_id, student_id);
+
   -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
   -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
   -- 教师统计表里的学生网格只有谁跟谁，没有科目，不能用它推科目级续科。

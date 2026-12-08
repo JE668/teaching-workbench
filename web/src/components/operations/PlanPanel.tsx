@@ -144,6 +144,19 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
   if (!reportId) return null;
 
   const summary = plan?.summary;
+  const stock = plan?.remaining;
+  const stockColor = !stock || stock.source === 'none' ? GRAY : stock.source === 'bi' ? GREEN : AMBER;
+  const stockLabel = !stock || stock.source === 'none'
+    ? '剩余课时缺失'
+    : stock.source === 'bi'
+      ? '剩余课时 BI 实时 ' + (stock.month ?? '')
+      : '剩余课时退回 Excel';
+  const stockHint = !stock || stock.source === 'none'
+    ? 'BI 和 Excel 都没有剩余课时记录，断档分类会全部落到「课时未知」'
+    : stock.source === 'bi'
+      ? '剩余课时取自 BI 本月在册科次（在读，不含停课/结课），' + stock.subjects + ' 个科次，同步于 '
+        + (stock.fetchedAt ? stock.fetchedAt.slice(0, 16).replace('T', ' ') : '未知')
+      : 'BI 没取到实时课时，退回 Excel 导出那版（' + stock.subjects + ' 个科次）：数字停在导出那一天，本周上掉的课还没扣';
 
   return (
     <Card>
@@ -159,7 +172,17 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 : '排课数据只能从 BI「排课数据总览(实时)」取'}
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {stock && (
+              <span
+                title={stockHint}
+                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                style={{ borderColor: stockColor + '66', color: stockColor }}
+              >
+                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stockColor }} aria-hidden />
+                {stockLabel}
+              </span>
+            )}
             {plan?.fetchedAt && (
               <span className="text-[11px] text-slate-400 dark:text-slate-500">
                 同步于 {plan.fetchedAt.slice(0, 16).replace('T', ' ')}

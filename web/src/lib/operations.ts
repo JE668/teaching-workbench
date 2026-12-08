@@ -319,6 +319,13 @@ export interface OpsPlanFinishRow extends OpsPlanStudentRow {
   bucket: 'runout' | 'soon';
 }
 
+export interface OpsPlanRemaining {
+  source: 'bi' | 'excel' | 'none';
+  month: string | null;
+  fetchedAt: string | null;
+  subjects: number;
+}
+
 export interface OpsPlanBoard {
   reportId: number;
   anchor: string;
@@ -338,6 +345,8 @@ export interface OpsPlanBoard {
   counts: { exhausted: number; low: number; idle: number; unknown: number; total: number };
   gap: OpsPlanGapRow[];
   finish: OpsPlanFinishRow[];
+  /** 剩余课时来自 BI 实时还是退回 Excel 导出那版 */
+  remaining: OpsPlanRemaining;
   note: string;
 }
 

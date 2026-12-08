@@ -517,6 +517,43 @@ export function mapPlanRow(raw: Record<string, unknown>, index: number): BiPlanR
   };
 }
 
+export interface BiRemainingRow {
+  studentId: string;
+  studentName: string;
+  subject: string | null;
+  subjectStatus: string | null;
+  courseProduct: string | null;
+  remainingHours: number | null;
+  sourceRow: number;
+}
+
+/**
+ * 拉一个统计月的在册科次课时（续科率明细里的「月初科目剩余小时」）。
+ *
+ * Excel 里那列就是这份数据的导出，但导出是一次性快照：表停在 11-30，本地剩余课时就
+ * 永远是 11-30 的数。排课断档 / 结课预警问的是「现在还剩多少」，所以这块单独实时取。
+ * 取的是**月初剩余**（上月末结转），本周的课还没从里面扣过，减「本周排课」不重不漏。
+ */
+export async function fetchMonthRemaining(
+  session: BiSession,
+  sumMonth = currentSumMonth(),
+): Promise<BiRemainingRow[]> {
+  const orgId = session.orgId || DEFAULT_ORG_ID;
+  const raw = await fetchAll(session, REPORT_SUBJECT_DETAIL, subjectSelect(sumMonth, orgId), SUBJECT_ORDER);
+  return raw
+    .map((row, index) => mapSubjectRow(row, index))
+    .filter(row => !!row.studentId)
+    .map(row => ({
+      studentId: row.studentId,
+      studentName: row.studentName,
+      subject: row.subject,
+      subjectStatus: row.lastMonthSubjectStatus,
+      courseProduct: row.courseProduct,
+      remainingHours: row.remainingHours,
+      sourceRow: row.sourceRow,
+    }));
+}
+
 /** 拉一个自然周的排课明细（BI 实时）。 */
 export async function fetchPlanWindow(
   session: BiSession,

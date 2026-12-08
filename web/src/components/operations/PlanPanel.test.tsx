@@ -44,7 +44,8 @@ const planBoard: OpsPlanBoard = {
     { studentId: 'E', studentName: '洪嘉琦', grade: '高一', manager: '林碧桃', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 4, afterHours: 0, bucket: 'runout' },
     { studentId: 'F', studentName: '卢俊澎', grade: '初三', manager: '李厚旺', hours: 2, courseNum: 1, subjects: ['数学'], studentStatus: '在读', remainingHours: 6, afterHours: 4, bucket: 'soon' },
   ],
-  note: '剩余课时取在册科次（不含停课），与续科率的统计月不是一套账期。',
+  remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240 },
+  note: '剩余课时取 BI 2026-12 在册科次的月初剩余（在读，不含停课/结课）。',
 };
 
 const fetchPlanMock = vi.fn(async () => ({ reportId: 4, hasSnapshot: true, plan: planBoard }));
@@ -112,6 +113,24 @@ describe('PlanPanel', () => {
     const dialog = await screen.findByRole('dialog');
     expect(dialog.getAttribute('aria-label')).toContain('结课预警');
     expect(within(dialog).getAllByText('本周后剩余').length).toBeGreaterThan(0);
+  });
+
+  it('剩余课时标出是从 BI 拿的还是退回 Excel，免得两个数字差一个月还以为一样', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('剩余课时 BI 实时 2026-12')).toBeInTheDocument();
+  });
+
+  it('BI 没取到课时时角标改成退回 Excel', async () => {
+    fetchPlanMock.mockResolvedValueOnce({
+      reportId: 4,
+      hasSnapshot: true,
+      plan: { ...planBoard, remaining: { source: 'excel', month: null, fetchedAt: null, subjects: 236 } },
+    });
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('剩余课时退回 Excel')).toBeInTheDocument();
+    expect(screen.queryByText('剩余课时 BI 实时 2026-12')).toBeNull();
   });
 
   it('同步按钮走 BI 并刷新，BI 会话过期时提示重新登录', async () => {

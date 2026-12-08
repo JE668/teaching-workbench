@@ -66,9 +66,19 @@ beforeEach(() => {
         status: 401, headers: { 'content-type': 'application/json' },
       });
     }
-    // select.dt 是数组（BI 要求 ['20261207$$20261213'] 这种形式）
-    const body = JSON.parse(String(init?.body ?? '{}')) as { select?: { dt?: unknown[] } };
+    // select.dt 是数组（BI 要求 ['20261207$$20261213'] 这种形式）；课时那条报表走 sum_month，没有 dt
+    const body = JSON.parse(String(init?.body ?? '{}')) as { select?: { dt?: unknown[]; sum_month?: unknown[] } };
     const dt = String(body.select?.dt?.[0] ?? '');
+    if (!dt && body.select?.sum_month) {
+      const rows = [
+        { student_id: 'A', student_name: '王建颖', subject_name: '数学', subject_status: '在读', begin_remain_quantity: 0, consume_product_type_name: '1对1' },
+        { student_id: 'B', student_name: '陈思源', subject_name: '英语', subject_status: '在读', begin_remain_quantity: 3, consume_product_type_name: '1对1' },
+        { student_id: 'C', student_name: '唐语芊', subject_name: '物理', subject_status: '在读', begin_remain_quantity: 40, consume_product_type_name: '1对多' },
+      ];
+      return new Response(JSON.stringify({ msg: 'success', data: rows, total: rows.length }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
     const rows = dt.startsWith('20261130')
       ? [{ student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', plan_subject_name: '数学', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 2, plan_hours: 4 }]
       : dt.startsWith('20261207')
@@ -113,6 +123,41 @@ test('POST /plan/sync 拉三周落库，再 GET 就能读到本周排课与结�
   assert.ok(body.plan.thisWeek.start <= body.plan.thisWeek.end);
   assert.equal(typeof body.plan.summary.students, 'number');
   assert.ok(Array.isArray(body.plan.gap) && Array.isArray(body.plan.finish));
+  assert.equal(body.plan.remaining.source, 'bi', '同一趟同步就把 BI 本月课时一起拉回来了');
+  assert.equal(body.plan.remaining.subjects, 3);
+  assert.equal(result.remainingRows, 3);
+});
+
+test('同步时 BI 课时返回 0 行，沿用上次的课时不把断档全打回「未知」', async () => {
+  const reportId = planReport('排课接口-课时空.xlsx');
+  await fetch(baseUrl + '/api/operations/plan/sync', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
+  });
+  const before = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_remaining WHERE report_id = ?').get(reportId) as { n: number };
+  assert.ok(before.n > 0);
+
+  // 第二次：排课照旧，但课时那条报表返回空
+  const planFetch = (globalThis as any).fetch;
+  (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
+    const target = String(input);
+    if (target.startsWith(baseUrl)) return planFetch(input, init);
+    const body = JSON.parse(String(init?.body ?? '{}')) as { select?: { dt?: unknown[]; sum_month?: unknown[] } };
+    if (!body.select?.dt && body.select?.sum_month) {
+      return new Response(JSON.stringify({ msg: 'success', data: [], total: 0 }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    return planFetch(input, init);
+  };
+  const again = await fetch(baseUrl + '/api/operations/plan/sync', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
+  });
+  assert.equal(again.status, 200);
+  const after = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_remaining WHERE report_id = ?').get(reportId) as { n: number };
+  assert.equal(after.n, before.n, '0 行不能把上次的课时删空');
+  const board = await (await fetch(baseUrl + '/api/operations/plan?reportId=' + reportId)).json() as any;
+  assert.equal(board.plan.remaining.source, 'bi');
+  (globalThis as any).fetch = planFetch;
 });
 
 test('BI 会话过期回 409 而不是 401，避免前端把工作台登录态一起清掉', async () => {

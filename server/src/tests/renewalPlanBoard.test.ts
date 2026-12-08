@@ -48,6 +48,18 @@ function addPlan(reportId: number, weekStart: string, opts: {
   );
 }
 
+function addLive(
+  reportId: number, studentId: string, student: string, hours: number,
+  opts: { sumMonth?: number; status?: string; subject?: string } = {},
+): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_plan_remaining
+      (report_id, sum_month, student_id, student_name, subject, subject_status, course_product,
+       remaining_hours, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, '一对一', ?, '2026-12-07T10:00:00.000Z', 2)
+  `).run(reportId, opts.sumMonth ?? 202612, studentId, student, opts.subject ?? '数学', opts.status ?? '在读', hours);
+}
+
 function addStock(reportId: number, studentId: string, student: string, hours: number, status = '在读'): void {
   renewalDb.prepare(`
     INSERT INTO renewal_subject_detail
@@ -164,4 +176,70 @@ test('同一学生多科目多科次先合并再判断，产品按 1对1/1对多
   assert.equal(finishA.hours, 4);
   assert.equal(finishA.bucket, 'soon');
   assert.deepEqual(finishA.subjects.sort(), ['数学', '英语'].sort());
+});
+test('剩余课时优先用 BI 本月实时，不让 Excel 的旧余额压住它', () => {
+  const reportId = planReport('排课-BI课时.xlsx');
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 4 });
+  addPlan(reportId, '2026-11-30', { student: '学生乙', studentId: 'B', hours: 2 });
+  // Excel 说 A 已经用完、B 还有 20h，但那是导出那一刻的余额
+  addStock(reportId, 'A', '学生甲', 0);
+  addStock(reportId, 'B', '学生乙', 20);
+  // BI 本月说 A 早就充回来了、B 反而快用完
+  addLive(reportId, 'A', '学生甲', 30);
+  addLive(reportId, 'B', '学生乙', 1);
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.remaining.source, 'bi');
+  assert.equal(board.remaining.month, '2026-12');
+  const byId = new Map(board.gap.map(row => [row.studentId, row]));
+  assert.equal(byId.get('A')!.bucket, 'idle', 'BI 说 A 还有 30h，Excel 那个 0 不能把人算成课时用尽');
+  assert.equal(byId.get('A')!.remainingHours, 30);
+  assert.equal(byId.get('B')!.bucket, 'low');
+  assert.equal(byId.get('B')!.remainingHours, 1);
+});
+
+test('BI 课时跨月残留时只认最新月份，两个月不能相加', () => {
+  const reportId = planReport('排课-BI跨月.xlsx');
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 2 });
+  addLive(reportId, 'A', '学生甲', 10, { sumMonth: 202611 });
+  addLive(reportId, 'A', '学生甲', 6, { sumMonth: 202612 });
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.remaining.month, '2026-12');
+  assert.equal(board.gap[0].remainingHours, 6, '拿 12 月的 6h，不是 10+6');
+});
+
+test('BI 课时的停课科次同样不计入余额', () => {
+  const reportId = planReport('排课-BI停课.xlsx');
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 2 });
+  addLive(reportId, 'A', '学生甲', 8, { status: '停课' });
+  addLive(reportId, 'A', '学生甲', 0, { status: '在读' });
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.remaining.subjects, 1, '停课那行不进余额');
+  assert.equal(board.gap[0].remainingHours, 0);
+  assert.equal(board.gap[0].bucket, 'exhausted');
+});
+
+test('BI 一个科次都没有时退回 Excel，并在看板上标出来源', () => {
+  const reportId = planReport('排课-回退.xlsx');
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 2 });
+  addStock(reportId, 'A', '学生甲', 30);
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.remaining.source, 'excel');
+  assert.equal(board.remaining.month, null);
+  assert.equal(board.gap[0].remainingHours, 30);
+  assert.match(board.note, /Excel 导出的月初剩余/);
+});
+
+test('两边都没有课时记录时标 none，不把未知当成 0', () => {
+  const reportId = planReport('排课-无课时.xlsx');
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 2 });
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.remaining.source, 'none');
+  assert.equal(board.remaining.subjects, 0);
+  assert.equal(board.gap[0].bucket, 'unknown');
+  assert.match(board.note, /还没有课时数据/);
 });

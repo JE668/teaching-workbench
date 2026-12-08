@@ -1,6 +1,15 @@
 import { log } from '../utils/logger.js';
 import { renewalDb } from './db.js';
-import { BiAuthError, fetchPlanWindow, readSession, type BiPlanRow } from './biClient.js';
+import {
+  BiAuthError,
+  currentSumMonth,
+  fetchMonthRemaining,
+  fetchPlanWindow,
+  readSession,
+  sumMonthToStatMonth,
+  type BiPlanRow,
+  type BiRemainingRow,
+} from './biClient.js';
 
 /**
  * 排课实时链路。
@@ -79,37 +88,60 @@ export interface PlanSyncResult {
   reportId: number;
   anchor: string;
   windows: Array<PlanWindow & { rows: number }>;
+  /** 同步回来的当月在册课时行数（0 = 这次没拿到，保留上一版） */
+  remainingRows: number;
+  remainingMonth: string | null;
   fetchedAt: string | null;
   message: string;
 }
 
-/** 三周排课整窗覆盖写。失败不破坏上一版（先拉齐再落库）。 */
+/**
+ * 三周排课 + 当月在册课时，一次同步。
+ *
+ * 为什么带上课时：Excel 那列剩余课时停在导出日，一周就旧一个月；而排课断档和结课
+ * 预警都要「现在还剩多少」。两者同一个 BI 会话，就一起取，免得一个块用 12 月的剩余、
+ * 另一个块还在用 11-30 的。
+ *
+ * 失败不破坏上一版：三周排课先全部拉齐才落库；课时拿不到（空表）时只保留旧值，不删。
+ */
 export async function runPlanSync(
   reportId: number,
-  options: { anchor?: string } = {},
+  options: { anchor?: string; sumMonth?: number } = {},
 ): Promise<PlanSyncResult> {
   const anchor = options.anchor ?? isoToday();
+  const sumMonth = options.sumMonth ?? currentSumMonth();
   const wins = planWindows(anchor);
   const session = readSession();
   if (!session) {
     return {
       status: 'auth_expired', reportId, anchor,
-      windows: wins.map(w => ({ ...w, rows: 0 })), fetchedAt: null,
+      windows: wins.map(w => ({ ...w, rows: 0 })), remainingRows: 0,
+      remainingMonth: sumMonthToStatMonth(sumMonth), fetchedAt: null,
       message: '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里',
     };
   }
   try {
-    const fetched = await Promise.all(wins.map(w => fetchPlanWindow(session, w.start, w.end)));
+    const [fetched, remainingRows] = await Promise.all([
+      Promise.all(wins.map(w => fetchPlanWindow(session, w.start, w.end))),
+      fetchMonthRemaining(session, sumMonth),
+    ]);
     const counts = wins.map((w, i) => ({ ...w, rows: writeWindow(reportId, w, fetched[i]) }));
     const total = counts.reduce((sum, w) => sum + w.rows, 0);
     if (total === 0) {
       throw new Error('BI 排课明细返回 0 行（' + anchor + ' 起三周），请确认该中心是否已排课');
     }
+    // 空表很可能又是 BI 那个「200 + 空 data」的坑，这种情况保留上一版课时，不洗干净
+    const written = remainingRows.length > 0 ? writeRemaining(reportId, sumMonth, remainingRows) : 0;
     return {
       status: 'succeeded', reportId, anchor, windows: counts,
+      remainingRows: written,
+      remainingMonth: sumMonthToStatMonth(sumMonth),
       fetchedAt: new Date().toISOString(),
       message: '已同步排课：本周 ' + (counts.find(w => w.key === 'this')?.rows ?? 0) + ' 行 / 下周 ' +
-        (counts.find(w => w.key === 'next')?.rows ?? 0) + ' 行',
+        (counts.find(w => w.key === 'next')?.rows ?? 0) + ' 行' +
+        (written > 0
+          ? '；' + sumMonthToStatMonth(sumMonth) + ' 在册课时 ' + written + ' 行'
+          : '；本月在册课时返回 0 行，沿用上次同步的值'),
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -117,7 +149,8 @@ export async function runPlanSync(
     log.warn({ err: message, reportId, anchor, status }, 'BI 排课同步失败');
     return {
       status, reportId, anchor,
-      windows: wins.map(w => ({ ...w, rows: 0 })), fetchedAt: null, message,
+      windows: wins.map(w => ({ ...w, rows: 0 })), remainingRows: 0,
+      remainingMonth: sumMonthToStatMonth(sumMonth), fetchedAt: null, message,
     };
   }
 }
@@ -171,24 +204,115 @@ export interface PlanBoard {
   counts: { exhausted: number; low: number; idle: number; unknown: number; total: number };
   gap: PlanGapRow[];
   finish: PlanFinishRow[];
+  /** 剩余课时这次是从 BI 实时取的，还是退回 Excel 导出那版 */
+  remaining: PlanRemainingInfo;
   note: string;
 }
 
 const IN_STUDY = "TRIM(COALESCE(last_month_subject_status, '')) IN ('在读', '')";
+const IN_STUDY_LIVE = "TRIM(COALESCE(subject_status, '')) IN ('在读', '')";
 
-function remainingByStudent(reportId: number): Map<string, number> {
-  const rows = renewalDb.prepare(`
-    SELECT student_id AS id, SUM(COALESCE(remaining_hours, 0)) AS hours
-    FROM renewal_subject_detail
-    WHERE report_id = ? AND ${IN_STUDY}
-    GROUP BY student_id
-  `).all(reportId) as Array<{ id: string; hours: number | null }>;
+/** 剩余课时到底从哪来：BI 本月实时 / Excel 导出那版 / 两边都没有 */
+export type PlanRemainingSource = 'bi' | 'excel' | 'none';
+
+export interface PlanRemainingInfo {
+  source: PlanRemainingSource;
+  /** BI 那次取的统计月，形如 2026-12；excel 时为 null */
+  month: string | null;
+  fetchedAt: string | null;
+  /** 有剩余课时记录的科次数（不是去重人数），0 说明这一侧没数 */
+  subjects: number;
+}
+
+function mapOfRows(rows: Array<{ id: string | null; hours: number | null }>): Map<string, number> {
   const map = new Map<string, number>();
   for (const row of rows) {
     if (!row.id) continue;
     map.set(String(row.id), Number(row.hours ?? 0));
   }
   return map;
+}
+
+/** Excel 那版（续科率科次明细，跟着上传那份导出走） */
+function excelRemaining(reportId: number): { map: Map<string, number>; subjects: number } {
+  const rows = renewalDb.prepare(`
+    SELECT student_id AS id, SUM(COALESCE(remaining_hours, 0)) AS hours
+    FROM renewal_subject_detail
+    WHERE report_id = ? AND ${IN_STUDY}
+    GROUP BY student_id
+  `).all(reportId) as Array<{ id: string | null; hours: number | null }>;
+  return { map: mapOfRows(rows), subjects: rows.length };
+}
+
+/** BI 本月实时版。取最新一个 sum_month，避免跨月残留两个月的数被加在一起 */
+function biRemaining(reportId: number): { map: Map<string, number>; month: number; fetchedAt: string | null; subjects: number } | null {
+  const head = renewalDb.prepare(
+    'SELECT MAX(sum_month) AS month, MAX(fetched_at) AS at FROM renewal_plan_remaining WHERE report_id = ?',
+  ).get(reportId) as { month: number | null; at: string | null } | undefined;
+  const month = head?.month === null || head?.month === undefined ? null : Number(head.month);
+  if (month === null) return null;
+  const rows = renewalDb.prepare(`
+    SELECT student_id AS id, SUM(COALESCE(remaining_hours, 0)) AS hours
+    FROM renewal_plan_remaining
+    WHERE report_id = ? AND sum_month = ? AND ${IN_STUDY_LIVE}
+    GROUP BY student_id
+  `).all(reportId, month) as Array<{ id: string | null; hours: number | null }>;
+  return { map: mapOfRows(rows), month, fetchedAt: head?.at ?? null, subjects: rows.length };
+}
+
+/**
+ * 排课 / 断档要用的「现在还剩多少」。
+ *
+ * 优先 BI 本月实时：Excel 那份导出停在数据截止日，隔一周就整月不动；
+ * BI 拉不到（没会话 / 还没同步过）才退回 Excel，并在页面上标出来源，
+ * 免得两个数字长得一样却差一个月。
+ */
+export function liveRemaining(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } | null {
+  const live = biRemaining(reportId);
+  if (!live || live.subjects === 0) return null;
+  return {
+    map: live.map,
+    info: {
+      source: 'bi',
+      month: sumMonthToStatMonth(live.month),
+      fetchedAt: live.fetchedAt,
+      subjects: live.subjects,
+    },
+  };
+}
+
+export function remainingOf(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } {
+  const live = liveRemaining(reportId);
+  if (live) return live;
+  const excel = excelRemaining(reportId);
+  return {
+    map: excel.map,
+    info: {
+      source: excel.subjects > 0 ? 'excel' : 'none',
+      month: null,
+      fetchedAt: null,
+      subjects: excel.subjects,
+    },
+  };
+}
+
+/** 把一次 BI 取回的当月在册课时整份换掉（只留最新月份，不按月堆积） */
+function writeRemaining(reportId: number, sumMonth: number, rows: BiRemainingRow[]): number {
+  const fetchedAt = new Date().toISOString();
+  renewalDb.prepare('DELETE FROM renewal_plan_remaining WHERE report_id = ?').run(reportId);
+  const ins = renewalDb.prepare(`
+    INSERT INTO renewal_plan_remaining
+      (report_id, sum_month, student_id, student_name, subject, subject_status, course_product,
+       remaining_hours, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  for (const row of rows) {
+    ins.run(
+      reportId, sumMonth, row.studentId, row.studentName, row.subject, row.subjectStatus,
+      row.courseProduct, row.remainingHours, fetchedAt, row.sourceRow,
+    );
+  }
+  return rows.length;
 }
 
 interface PlanRawRow {
@@ -256,7 +380,7 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
   const lastRows = rowsOf(reportId, lastWin.start);
   const nextRows = rowsOf(reportId, nextWin.start);
 
-  const remaining = remainingByStudent(reportId);
+  const { map: remaining, info: remainingInfo } = remainingOf(reportId);
   const thisStudents = foldStudents(thisRows);
   const lastStudents = foldStudents(lastRows);
   const nextStudents = foldStudents(nextRows);
@@ -329,8 +453,13 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
     counts,
     gap,
     finish,
-    note: '排课口径：自然周（周一起）。上周排了课、本周一行都没有的学生单独列出；' +
-      '剩余课时取自续科率明细的在读科次，不含停课/结课。',
+    remaining: remainingInfo,
+    note: '排课口径：自然周（周一起，含已上完和还没上的课）。上周排了课、本周一行都没有的学生单独列出；' +
+      '剩余课时取 ' + (remainingInfo.source === 'bi'
+        ? 'BI ' + remainingInfo.month + ' 在册科次的月初剩余（在读，不含停课/结课）'
+        : remainingInfo.source === 'excel'
+          ? 'Excel 导出的月初剩余（BI 未取到，数字跟着数据截止日）'
+          : '在册科次（这批还没有课时数据）') + '。',
   };
 }
 
