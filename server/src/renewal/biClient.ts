@@ -524,15 +524,41 @@ export interface BiRemainingRow {
   subjectStatus: string | null;
   courseProduct: string | null;
   remainingHours: number | null;
+  /** current = 报表直接给了当前余额；begin = 只有月初剩余，本月课消还没扣 */
+  balanceKind: 'current' | 'begin';
   sourceRow: number;
 }
 
 /**
- * 拉一个统计月的在册科次课时（续科率明细里的「月初科目剩余小时」）。
+ * 报表里可能带「当前余额」的列名候选。
+ *
+ * BI 这张明细的主列是 begin_remain_quantity（月初剩余），但同一张报表在不同中心
+ * 配置下还会带一个实时余额列，列名没有文档。这里按顺序取第一个有值的：
+ * 有就直接用真余额，没有才退回月初剩余并由上层减掉本月已过去那几周的排课。
+ */
+const CURRENT_BALANCE_FIELDS = [
+  'remain_quantity',
+  'current_remain_quantity',
+  'surplus_quantity',
+  'rest_quantity',
+  'end_remain_quantity',
+  'remaining_quantity',
+];
+
+function pickCurrentBalance(raw: Record<string, unknown>): number | null {
+  for (const field of CURRENT_BALANCE_FIELDS) {
+    const value = biNumber(raw[field]);
+    if (value !== null) return value;
+  }
+  return null;
+}
+
+/**
+ * 拉一个统计月的在册科次课时（续科率明细里那列剩余小时）。
  *
  * Excel 里那列就是这份数据的导出，但导出是一次性快照：表停在 11-30，本地剩余课时就
  * 永远是 11-30 的数。排课断档 / 结课预警问的是「现在还剩多少」，所以这块单独实时取。
- * 取的是**月初剩余**（上月末结转），本周的课还没从里面扣过，减「本周排课」不重不漏。
+ * 优先用报表里的当前余额列；只有月初剩余时标 begin，由上层扣掉本月已过去那几周的排课。
  */
 export async function fetchMonthRemaining(
   session: BiSession,
@@ -540,18 +566,23 @@ export async function fetchMonthRemaining(
 ): Promise<BiRemainingRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const raw = await fetchAll(session, REPORT_SUBJECT_DETAIL, subjectSelect(sumMonth, orgId), SUBJECT_ORDER);
-  return raw
-    .map((row, index) => mapSubjectRow(row, index))
-    .filter(row => !!row.studentId)
-    .map(row => ({
-      studentId: row.studentId,
-      studentName: row.studentName,
-      subject: row.subject,
-      subjectStatus: row.lastMonthSubjectStatus,
-      courseProduct: row.courseProduct,
-      remainingHours: row.remainingHours,
-      sourceRow: row.sourceRow,
-    }));
+  const rows: BiRemainingRow[] = [];
+  raw.forEach((row, index) => {
+    const mapped = mapSubjectRow(row, index);
+    if (!mapped.studentId) return;
+    const current = pickCurrentBalance(row);
+    rows.push({
+      studentId: mapped.studentId,
+      studentName: mapped.studentName,
+      subject: mapped.subject,
+      subjectStatus: mapped.lastMonthSubjectStatus,
+      courseProduct: mapped.courseProduct,
+      remainingHours: current ?? mapped.remainingHours,
+      balanceKind: current === null ? 'begin' : 'current',
+      sourceRow: mapped.sourceRow,
+    });
+  });
+  return rows;
 }
 
 /** 拉一个自然周的排课明细（BI 实时）。 */

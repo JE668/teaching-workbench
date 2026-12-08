@@ -44,7 +44,7 @@ const planBoard: OpsPlanBoard = {
     { studentId: 'E', studentName: '洪嘉琦', grade: '高一', manager: '林碧桃', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 4, afterHours: 0, bucket: 'runout' },
     { studentId: 'F', studentName: '卢俊澎', grade: '初三', manager: '李厚旺', hours: 2, courseNum: 1, subjects: ['数学'], studentStatus: '在读', remainingHours: 6, afterHours: 4, bucket: 'soon' },
   ],
-  remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240 },
+  remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240, estimated: false },
   note: '剩余课时取 BI 2026-12 在册科次的月初剩余（在读，不含停课/结课）。',
 };
 
@@ -125,11 +125,23 @@ describe('PlanPanel', () => {
     fetchPlanMock.mockResolvedValueOnce({
       reportId: 4,
       hasSnapshot: true,
-      plan: { ...planBoard, remaining: { source: 'excel', month: null, fetchedAt: null, subjects: 236 } },
+      plan: { ...planBoard, remaining: { source: 'excel', month: null, fetchedAt: null, subjects: 236, estimated: false } },
     });
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
     expect(screen.getByText('剩余课时退回 Excel')).toBeInTheDocument();
+    expect(screen.queryByText('剩余课时 BI 实时 2026-12')).toBeNull();
+  });
+
+  it('BI 只给月初余额时角标写「估算」，不冒充实测余额', async () => {
+    fetchPlanMock.mockResolvedValueOnce({
+      reportId: 4,
+      hasSnapshot: true,
+      plan: { ...planBoard, remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240, estimated: true } },
+    });
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('剩余课时 BI 估算 2026-12')).toBeInTheDocument();
     expect(screen.queryByText('剩余课时 BI 实时 2026-12')).toBeNull();
   });
 

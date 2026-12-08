@@ -222,6 +222,11 @@ export interface PlanRemainingInfo {
   fetchedAt: string | null;
   /** 有剩余课时记录的科次数（不是去重人数），0 说明这一侧没数 */
   subjects: number;
+  /**
+   * 估算值：BI 只给了月初剩余，已按「本月已过去那几周的排课」扣过。
+   * 页面上要标出来，别让估算值看着像实测值。
+   */
+  estimated: boolean;
 }
 
 function mapOfRows(rows: Array<{ id: string | null; hours: number | null }>): Map<string, number> {
@@ -244,11 +249,48 @@ function excelRemaining(reportId: number): { map: Map<string, number>; subjects:
   return { map: mapOfRows(rows), subjects: rows.length };
 }
 
+/**
+ * 本月已过去那几周、每名学生排掉多少课时（用来把「月初剩余」折成「现在剩余」）。
+ *
+ * 周是学生×科目的聚合，没有到课日期，所以跨月的周按落在本月的天数比例折算；
+ * 本周不算，因为结课预警要拿它单独减。
+ */
+function elapsedPlanHours(reportId: number, thisWeekStart: string): Map<string, number> {
+  const monthStart = thisWeekStart.slice(0, 8) + '01';
+  const rows = renewalDb.prepare(`
+    SELECT student_id AS id, week_start AS start, week_end AS end,
+           SUM(COALESCE(plan_hours, 0)) AS hours
+    FROM renewal_plan_course
+    WHERE report_id = ? AND week_end >= ? AND week_start < ?
+    GROUP BY student_id, week_start, week_end
+  `).all(reportId, monthStart, thisWeekStart) as Array<{ id: string | null; start: string; end: string; hours: number | null }>;
+  const day = (text: string): number => {
+    const [y, m, d] = text.slice(0, 10).split('-').map(Number);
+    return Date.UTC(y, (m ?? 1) - 1, d ?? 1) / 86400000;
+  };
+  const map = new Map<string, number>();
+  const thisDay = day(thisWeekStart);
+  const monthDay = day(monthStart);
+  for (const row of rows) {
+    if (!row.id) continue;
+    const from = Math.max(day(row.start), monthDay);
+    const to = Math.min(day(row.end), thisDay - 1);
+    if (to < from) continue;
+    const factor = Math.min(1, (to - from + 1) / (day(row.end) - day(row.start) + 1));
+    map.set(String(row.id), (map.get(String(row.id)) ?? 0) + Number(row.hours ?? 0) * factor);
+  }
+  return map;
+}
+
 /** BI 本月实时版。取最新一个 sum_month，避免跨月残留两个月的数被加在一起 */
-function biRemaining(reportId: number): { map: Map<string, number>; month: number; fetchedAt: string | null; subjects: number } | null {
+function biRemaining(reportId: number, thisWeekStart: string): {
+  map: Map<string, number>; month: number; fetchedAt: string | null; subjects: number; estimated: boolean;
+} | null {
   const head = renewalDb.prepare(
-    'SELECT MAX(sum_month) AS month, MAX(fetched_at) AS at FROM renewal_plan_remaining WHERE report_id = ?',
-  ).get(reportId) as { month: number | null; at: string | null } | undefined;
+    `SELECT MAX(sum_month) AS month, MAX(fetched_at) AS at,
+            MAX(COALESCE(balance_kind, 'begin')) AS kind
+     FROM renewal_plan_remaining WHERE report_id = ?`,
+  ).get(reportId) as { month: number | null; at: string | null; kind: string | null } | undefined;
   const month = head?.month === null || head?.month === undefined ? null : Number(head.month);
   if (month === null) return null;
   const rows = renewalDb.prepare(`
@@ -257,7 +299,17 @@ function biRemaining(reportId: number): { map: Map<string, number>; month: numbe
     WHERE report_id = ? AND sum_month = ? AND ${IN_STUDY_LIVE}
     GROUP BY student_id
   `).all(reportId, month) as Array<{ id: string | null; hours: number | null }>;
-  return { map: mapOfRows(rows), month, fetchedAt: head?.at ?? null, subjects: rows.length };
+  const map = mapOfRows(rows);
+  // 只有月初剩余时，减掉本月已过去那几周的排课才是今天的余额（负数按 0 收）
+  const estimated = head?.kind !== 'current';
+  if (estimated && map.size > 0) {
+    const elapsed = elapsedPlanHours(reportId, thisWeekStart);
+    for (const [id, hours] of elapsed) {
+      if (!map.has(id)) continue;
+      map.set(id, Math.max(0, (map.get(id) ?? 0) - hours));
+    }
+  }
+  return { map, month, fetchedAt: head?.at ?? null, subjects: rows.length, estimated };
 }
 
 /**
@@ -267,8 +319,11 @@ function biRemaining(reportId: number): { map: Map<string, number>; month: numbe
  * BI 拉不到（没会话 / 还没同步过）才退回 Excel，并在页面上标出来源，
  * 免得两个数字长得一样却差一个月。
  */
-export function liveRemaining(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } | null {
-  const live = biRemaining(reportId);
+export function liveRemaining(
+  reportId: number,
+  thisWeekStart: string,
+): { map: Map<string, number>; info: PlanRemainingInfo } | null {
+  const live = biRemaining(reportId, thisWeekStart);
   if (!live || live.subjects === 0) return null;
   return {
     map: live.map,
@@ -277,12 +332,16 @@ export function liveRemaining(reportId: number): { map: Map<string, number>; inf
       month: sumMonthToStatMonth(live.month),
       fetchedAt: live.fetchedAt,
       subjects: live.subjects,
+      estimated: live.estimated,
     },
   };
 }
 
-export function remainingOf(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } {
-  const live = liveRemaining(reportId);
+export function remainingOf(
+  reportId: number,
+  thisWeekStart: string,
+): { map: Map<string, number>; info: PlanRemainingInfo } {
+  const live = liveRemaining(reportId, thisWeekStart);
   if (live) return live;
   const excel = excelRemaining(reportId);
   return {
@@ -292,6 +351,7 @@ export function remainingOf(reportId: number): { map: Map<string, number>; info:
       month: null,
       fetchedAt: null,
       subjects: excel.subjects,
+      estimated: false,
     },
   };
 }
@@ -303,13 +363,13 @@ function writeRemaining(reportId: number, sumMonth: number, rows: BiRemainingRow
   const ins = renewalDb.prepare(`
     INSERT INTO renewal_plan_remaining
       (report_id, sum_month, student_id, student_name, subject, subject_status, course_product,
-       remaining_hours, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       remaining_hours, balance_kind, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const row of rows) {
     ins.run(
       reportId, sumMonth, row.studentId, row.studentName, row.subject, row.subjectStatus,
-      row.courseProduct, row.remainingHours, fetchedAt, row.sourceRow,
+      row.courseProduct, row.remainingHours, row.balanceKind, fetchedAt, row.sourceRow,
     );
   }
   return rows.length;
@@ -380,7 +440,7 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
   const lastRows = rowsOf(reportId, lastWin.start);
   const nextRows = rowsOf(reportId, nextWin.start);
 
-  const { map: remaining, info: remainingInfo } = remainingOf(reportId);
+  const { map: remaining, info: remainingInfo } = remainingOf(reportId, thisWin.start);
   const thisStudents = foldStudents(thisRows);
   const lastStudents = foldStudents(lastRows);
   const nextStudents = foldStudents(nextRows);
@@ -456,7 +516,8 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
     remaining: remainingInfo,
     note: '排课口径：自然周（周一起，含已上完和还没上的课）。上周排了课、本周一行都没有的学生单独列出；' +
       '剩余课时取 ' + (remainingInfo.source === 'bi'
-        ? 'BI ' + remainingInfo.month + ' 在册科次的月初剩余（在读，不含停课/结课）'
+        ? 'BI ' + remainingInfo.month + ' 在册科次的剩余（在读，不含停课/结课）'
+          + (remainingInfo.estimated ? '，月初余额已按本月已过去几周的排课折算' : '')
         : remainingInfo.source === 'excel'
           ? 'Excel 导出的月初剩余（BI 未取到，数字跟着数据截止日）'
           : '在册科次（这批还没有课时数据）') + '。',

@@ -326,11 +326,12 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_plan_course_report ON renewal_plan_course(report_id, week_start);
   CREATE INDEX IF NOT EXISTS idx_plan_course_student ON renewal_plan_course(report_id, student_id);
 
-  -- BI 实时在册课时（续科率明细里的「月初科目剩余小时」）
+  -- BI 实时在册课时（续科率明细里的剩余小时）
   -- Excel 那列就是这份数据的导出，导出停在 11-30 之后本地 remaining 只会越来越旧；
   -- 而排课断档 / 结课预警问的是「现在还剩多少」，所以按月存一份 BI 实时值。
-  -- 口径：月初剩余，即上月末结转 —— 本月已上的课还没从这里面扣，所以拿它减「本周排课」
-  -- 不重不漏；一旦换成「已扣过当月课消」的实时余额，这个减法就会重复扣。
+  -- balance_kind：current = BI 直接给了当前余额；begin = 只有月初剩余（上月末结转），
+  -- 本月已上的课还没扣。begin 时要减掉「本月已过去那几周的排课」才是今天的余额，
+  -- 否则课时用尽的学生会被当成「还有课」放在断档名单的错桶里。
   CREATE TABLE IF NOT EXISTS renewal_plan_remaining (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
@@ -341,6 +342,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     subject_status TEXT,
     course_product TEXT,
     remaining_hours REAL,
+    balance_kind TEXT,
     fetched_at TEXT,
     source_row INTEGER
   );
@@ -509,6 +511,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
+  ensureColumn('renewal_plan_remaining', 'balance_kind', 'TEXT');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
 
   database.exec(`

@@ -934,7 +934,7 @@ function lessonWarning(reportId: number): OpsLessonWarning {
   // 剩余课时优先取 BI 本月实时：Excel 那列是导出那一刻的余额，隔一周就整月不动，
   // 而这一块问的是「现在还剩多少」。BI 取不到才退回本地在册科次明细 ——
   // 停课科次的小时已被冻结，两边都不算作「还有课可上」。
-  const live = liveRemaining(reportId);
+  const live = liveRemaining(reportId, thisStart);
   const stockMap = live
     ? new Map(Array.from(live.map.entries()).map(([sid, hours]) => [sid, round1(hours)]))
     : new Map((renewalDb.prepare(`
@@ -995,7 +995,9 @@ function lessonWarning(reportId: number): OpsLessonWarning {
     note: `数据截至 ${dataThrough}；本周取 ${thisStart} ~ ${thisEnd}，上周取 ${lastStart} ~ ${lastEnd}。`
       + '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时'
       + (live
-        ? `取 BI ${live.info.month} 在册科次的月初剩余（在读）—— 名单按 Excel 那两周、余额是当前数，时点不同`
+        ? `取 BI ${live.info.month} 在册科次的剩余（在读）`
+          + (live.info.estimated ? '，月初余额已按本月已过去几周的排课折算' : '')
+          + '—— 名单按 Excel 那两周、余额是当前数，时点不同'
         : '按本地在册科次明细汇总（不含停课），跟着 Excel 的导出日')
       + '。',
   };

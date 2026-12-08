@@ -324,6 +324,8 @@ export interface OpsPlanRemaining {
   month: string | null;
   fetchedAt: string | null;
   subjects: number;
+  /** BI 只给了月初余额，已按本月已过去几周的排课折算成当前余额 */
+  estimated: boolean;
 }
 
 export interface OpsPlanBoard {

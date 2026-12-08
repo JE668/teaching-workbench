@@ -50,14 +50,17 @@ function addPlan(reportId: number, weekStart: string, opts: {
 
 function addLive(
   reportId: number, studentId: string, student: string, hours: number,
-  opts: { sumMonth?: number; status?: string; subject?: string } = {},
+  opts: { sumMonth?: number; status?: string; subject?: string; kind?: 'current' | 'begin' } = {},
 ): void {
   renewalDb.prepare(`
     INSERT INTO renewal_plan_remaining
       (report_id, sum_month, student_id, student_name, subject, subject_status, course_product,
-       remaining_hours, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, '一对一', ?, '2026-12-07T10:00:00.000Z', 2)
-  `).run(reportId, opts.sumMonth ?? 202612, studentId, student, opts.subject ?? '数学', opts.status ?? '在读', hours);
+       remaining_hours, balance_kind, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, '一对一', ?, ?, '2026-12-07T10:00:00.000Z', 2)
+  `).run(
+    reportId, opts.sumMonth ?? 202612, studentId, student, opts.subject ?? '数学',
+    opts.status ?? '在读', hours, opts.kind ?? 'current',
+  );
 }
 
 function addStock(reportId: number, studentId: string, student: string, hours: number, status = '在读'): void {
@@ -242,4 +245,50 @@ test('两边都没有课时记录时标 none，不把未知当成 0', () => {
   assert.equal(board.remaining.subjects, 0);
   assert.equal(board.gap[0].bucket, 'unknown');
   assert.match(board.note, /还没有课时数据/);
+});
+test('BI 只给月初余额时，减掉本月已过去那几周的排课才是今天剩多少', () => {
+  const reportId = planReport('排课-月初折算.xlsx');
+  // 上周 12-07~12-13 整周在 12 月内，已上完；本周 12-14~12-20
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 3 });
+  addPlan(reportId, '2026-12-07', { student: '学生乙', studentId: 'B', hours: 4 });
+  addPlan(reportId, '2026-12-14', { student: '学生甲', studentId: 'A', hours: 1 });
+  // 月初余额 5h：A 上周已经上掉 3h，现在只剩 2h
+  addLive(reportId, 'A', '学生甲', 5, { kind: 'begin' });
+  // B 月初就是 4h，上周上完 4h → 现在是 0
+  addLive(reportId, 'B', '学生乙', 4, { kind: 'begin' });
+
+  const board = getPlanBoard(reportId, '2026-12-16');
+  assert.equal(board.remaining.source, 'bi');
+  assert.equal(board.remaining.estimated, true, '月初余额折算出来的要标成估算');
+  const finishA = board.finish.find(row => row.studentId === 'A')!;
+  assert.equal(finishA.remainingHours, 2, '5h 月初 - 上周 3h = 2h，不是 5h');
+  assert.equal(finishA.afterHours, 1);
+  const gapB = board.gap.find(row => row.studentId === 'B')!;
+  assert.equal(gapB.remainingHours, 0);
+  assert.equal(gapB.bucket, 'exhausted', '月初 4h 已上完，不能还算「有课时未排」');
+  assert.match(board.note, /按本月已过去几周的排课折算/);
+});
+
+test('BI 直接给当前余额时不再折算，标记为实时', () => {
+  const reportId = planReport('排课-当前余额.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 4 });
+  addPlan(reportId, '2026-12-14', { student: '学生甲', studentId: 'A', hours: 1 });
+  addLive(reportId, 'A', '学生甲', 2, { kind: 'current' });
+
+  const board = getPlanBoard(reportId, '2026-12-16');
+  assert.equal(board.remaining.estimated, false);
+  const finishA = board.finish.find(row => row.studentId === 'A')!;
+  assert.equal(finishA.remainingHours, 2, '当前余额不该再减上周，否则重复扣');
+  assert.equal(finishA.afterHours, 1);
+});
+
+test('跨月的周按落在本月的天数折算，不整周都算本月', () => {
+  const reportId = planReport('排课-跨月折算.xlsx');
+  // 11-30 那周 7 天里只有 12-01~12-06 六天属于 12 月
+  addPlan(reportId, '2026-11-30', { student: '学生甲', studentId: 'A', hours: 7 });
+  addLive(reportId, 'A', '学生甲', 20, { kind: 'begin' });
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  const gapA = board.gap.find(row => row.studentId === 'A')!;
+  assert.ok(Math.abs((gapA.remainingHours ?? 0) - 14) < 0.01, '7h × 6/7 = 6h，20-6=14，实际 ' + gapA.remainingHours);
 });
