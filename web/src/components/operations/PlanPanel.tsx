@@ -153,7 +153,8 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
             <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">本周排课（BI 实时）</h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {plan
-                ? '自然周 ' + plan.thisWeek.start + ' ~ ' + plan.thisWeek.end + '；上周 ' + md(plan.lastWeek.start) + '~' + md(plan.lastWeek.end)
+                ? '自然周 ' + plan.thisWeek.start + ' ~ ' + plan.thisWeek.end + '（含已上完和还没上的课）；上周 '
+                  + md(plan.lastWeek.start) + '~' + md(plan.lastWeek.end)
                   + '；下周 ' + md(plan.nextWeek.start) + '~' + md(plan.nextWeek.end)
                 : '排课数据只能从 BI「排课数据总览(实时)」取'}
             </p>
@@ -238,7 +239,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 <div>
                   <p className="text-xs font-medium text-slate-600 dark:text-slate-300">断档：上周排了、本周没排</p>
                   <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                    按剩余课时分成四类，先处理课时用尽的，再处理排课没排的
+                    按剩余课时分成四类，先处理课时用尽的，再处理排课没排的。本周是整周（含已上完的），一整周零排课才算断档
                   </p>
                 </div>
                 <button

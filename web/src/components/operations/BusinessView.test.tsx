@@ -135,7 +135,7 @@ describe('BusinessView', () => {
   it('断档（按已结课次）按课时余额分桶，课时用尽与有课时未排分开筛', async () => {
     renderWithProviders(<BusinessView reportId={4} />);
     await screen.findByText('排课断档（按已结课次）');
-    expect(screen.getByText(/上周（11-16~11-22）有课、本周（11-23~11-29）一节课都没排/)).toBeInTheDocument();
+    expect(screen.getByText(/11-16~11-22 有课、11-23~11-29 一节课都没排/)).toBeInTheDocument();
 
     expect(screen.getByText('唐语芊')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /有课时未排 20/ }));

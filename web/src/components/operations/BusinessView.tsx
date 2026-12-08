@@ -48,10 +48,6 @@ function wan(value: number | null | undefined): string {
   return (value / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
 }
 
-function day(value: string | null | undefined): string {
-  return value ? value.slice(5) : '—';
-}
-
 const BUCKETS: Array<{ key: OpsWarningBucket; label: string; hint: string; color: string }> = [
   { key: 'exhausted', label: '课时已用尽', hint: '≤ 0.5h，先谈续费', color: RED },
   { key: 'low', label: '不足 8h', hint: '两三节课就断', color: AMBER },
@@ -430,10 +426,10 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
               <div>
                 <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档（按已结课次）</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  上周（{warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)}）有课、本周（{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)}）一节课都没排
+                  {warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)} 有课、{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)} 一节课都没排
                 </p>
                 <p className="mt-0.5 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
-                  这一块按已结算课次算，是「已经发生」的事，跟着 Excel 的数据截止日走；上面「本周排课」按 BI 排课计划算，是「还没发生」的事。两边日期不同属正常，不是数据打架。
+                  只认 Excel 已结算课次，最新到 {warning.dataThrough ? warning.dataThrough.slice(5) : '未知'}；今天这一周的缺口看上面「本周排课」。
                 </p>
               </div>
               <button
@@ -476,9 +472,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                   <tr>
                     <th className="py-1.5 font-medium">学生</th>
                     <th className="py-1.5 text-right font-medium">剩余课时</th>
-                    <th className="py-1.5 text-right font-medium">上周课时</th>
-                    <th className="py-1.5 text-right font-medium">最后上课</th>
-                    <th className="py-1.5 font-medium">判断</th>
+                    <th className="py-1.5 pr-2 text-right font-medium">上周课时</th>
+                    <th className="py-1.5 pl-2 font-medium">判断</th>
                     <th className="py-1.5 pl-6 font-medium">学管</th>
                   </tr>
                 </thead>
@@ -492,9 +487,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                           <span className="ml-1 text-[10px] text-slate-400">{item.grade ?? ''}</span>
                         </td>
                         <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.remainingHours === null ? '未知' : hours(item.remainingHours)}</td>
-                        <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(item.lastWeekHours)}</td>
-                        <td className="py-1.5 text-right text-slate-500 dark:text-slate-400">{day(item.lastLessonDate)}</td>
-                        <td className="py-1.5">
+                        <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(item.lastWeekHours)}</td>
+                        <td className="whitespace-nowrap py-1.5 pl-2">
                           <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
                             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden />
                             {meta.label}
@@ -505,7 +499,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                     );
                   })}
                   {visibleWarn.length === 0 && (
-                    <tr><td colSpan={6} className="py-6 text-center text-slate-400">这一类没有学生</td></tr>
+                    <tr><td colSpan={5} className="py-6 text-center text-slate-400">这一类没有学生</td></tr>
                   )}
                 </tbody>
               </table>
@@ -516,8 +510,9 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
 
       <BoardFoot>
         口径：课时与科次只算已结算课次（1对多按课程 ID 去重）；剩余课时取在册科次且不含停课；
-        金额取业绩快照的统计月，和课次月份可能不同月。断档预警用的「本周」是数据里最后一个完整自然周，
-        数据末尾不是周日时会自动回退一周（当前数据截至 {warning.dataThrough ?? '未知'}）。
+        金额取业绩快照的统计月，和课次月份可能不同月。断档预警按 Excel 数据里的最后两个完整自然周算
+        （数据末尾不是周日时自动回退一周，当前数据截至 {warning.dataThrough ?? '未知'}），不跟今天这一周对齐。
+        结课预警拿这份剩余课时减本周排课，Excel 若更新到当周中间，剩余课时已扣过的那几天会和本周排课重一次，预测偏乐观一点。
       </BoardFoot>
 
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
