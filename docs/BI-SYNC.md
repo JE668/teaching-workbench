@@ -133,17 +133,20 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 实时里存在、但 `manager_perf` 没有的人（签单但不是学管）补成独立行，task 记 0，
 保证「学管明细加总 = 总额」。
 
-**排课 / 剩余课时**：`biPlan.ts` 的 `runPlanSync` 用同一个 BI 会话一次拉两块：
+**排课 / 课时 / 学校 / 本月辅导**：`biPlan.ts` 的 `runPlanSync` 用同一个 BI 会话一次拉四块：
 
 | 数据 | 报表 | 落表 | 说明 |
 | --- | --- | --- | --- |
-| 三周排课 | `rptXhPlanCourseStudent` | `renewal_plan_course` | 上周 / 本周 / 下周，自然周（周一起，含已上完与未上），整窗覆盖写 |
-| 当月在册课时 | `rptRenewSubjectDetailRtMon` | `renewal_plan_remaining` | 取 `begin_remain_quantity`（月初剩余 = 上月末结转），只留最新 `sum_month`，跨月不累加 |
+| 三周排课 | `rptXhPlanCourseStudent` | `renewal_plan_course` | 上周 / 本周 / 下周，自然周（周一起，含已上完与未上），整窗覆盖写。产品列只返回「汇总」，拆不出 1对1/1对多，页面改按学管师分组 |
+| 学生科目余额 | `rptOooStudentSubjectStatusDetail` | `renewal_plan_balance` | 只留 在读 / 停课 / 待开课 / 空 的科次，取当日余额（月初列按已过周数折算），快照日存 `YYYY-MM-DD` |
+| 学生学校 | `rptXhOneRegisterStudent`（1对1&1对多学生数 → 在册学生数） | `renewal_student_register` | 取最新快照，只做展示 |
+| 本月已辅导 | `rptXhPersonConsumeSubjectDetailMon`（个性化辅导科次） | `renewal_month_consume` | 已发生的课，按学生汇总科次/课时/金额 |
 
-课时返回 0 行时**只保留上一版、不删**（BI 那个「HTTP 200 + 空 data」的坑不能把余额洗干净）；
-排课三周合计 0 行才判同步失败。`GET /api/operations/plan` 的 `remaining.source` 标出这次读到的是
-`bi`（本月实时）/ `excel`（退回导出那版，数字停在导出日）/ `none`，页面角标据此显示，
-不让两份时点不同的数字长得一样。
+余额返回 0 行时**只保留上一版、不删**（BI 那个「HTTP 200 + 空 data」的坑不能把余额洗干净）；
+排课三周合计 0 行才判同步失败。`fetchAll` 现在按多页循环：`rptOooStudentSubjectStatusDetail` 的
+`total` 恒返回 0，只能靠「短页（< 5000 行）即到底」判结束，旧逻辑只拿第一页会丢掉后 3000 行。
+`GET /api/operations/plan` 的 `remaining.source` 标出这次读到的是 `bi`（带 `snapshot` 快照日）/
+`excel`（退回导出那版，数字停在导出日）/ `none`，页面角标据此显示，不让两份时点不同的数字长得一样。
 
 ## 接口
 

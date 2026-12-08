@@ -34,10 +34,13 @@
 | 有课时未排 | 剩余 > 8h | 排课问题，不是续费问题 |
 | 课时未知 | 没有在册科次记录 | 先补档案 |
 
-- 剩余课时优先取 **BI 本月实时**：`GET /vodka/report?reportID=rptRenewSubjectDetailRtMon`，按 `sum_month` 取当月在册科次的 `begin_remain_quantity`（上月末结转 = 月初剩余），落在 `renewal_plan_remaining`，跟排课快照同一个同步动作（`POST /api/operations/plan/sync`）一起刷新。
+- 剩余课时优先取 **BI 当日科目余额**：`rptOooStudentSubjectStatusDetail`（个性化 → 个性化运营 → 学生科目状态统计），落 `renewal_plan_balance`，跟排课快照同一个同步动作（`POST /api/operations/plan/sync`）一起刷新。
+  - 只留 `subject_status` 为 在读 / 停课 / 待开课 / 空 的科次，结课、毕业的不进余额（实测 8030 行只剩 609 行）。
+  - 余额是**当前数**，不是月初数：报表主列 `begin_remain_quantity` 是上月末结转，真实现金余额要取 `remain_quantity` 一类当前列，取不到才退回月初列并按本月已过去几周折算。
   - BI 取不到（没会话 / 返回 0 行）才退回 Excel 那版：在册科次明细里 `subject_status <> '停课'` 按学生汇总，数字停在导出日。
-  - 两边都排除停课科次，也都不算结课。
-  - 用哪一份由接口 `remaining` 字段标出，页面角标写「剩余课时 BI 实时 2026-12」或「剩余课时退回 Excel」，不让人以为两份数字是同一个时点。
+  - 用哪一份由接口 `remaining` 字段标出（`snapshot` 是报表快照日），页面角标写「剩余课时 BI 实时 12-08」或「剩余课时退回 Excel」，不让人以为两份数字是同一个时点。
+- 学生名下的学校取 BI「1对1&1对多学生数 → 在册学生数」（`renewal_student_register`）最新快照，只做展示，不参与分桶。
+- 「本月已辅导」卡片取 BI「个性化辅导科次」（`renewal_month_consume`），是**已发生**的课，不是排课计划。
 - 名单那一块用的是 Excel 的两整周（谁断了，是历史），余额用的是当前的数，两者时点不同属正常。
 - 「本周」取数据里最后一个**完整**自然周；导出末尾不是周日（常见停在周一）时自动回退一周，页脚写明数据截至日。
 - 上周有课但未结算的课不算「正常上课」，不进名单。
