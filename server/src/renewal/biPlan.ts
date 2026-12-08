@@ -279,8 +279,43 @@ export interface PlanConsumeInfo {
   hours: number;
   /** 实际课消金额（元） */
   amount: number;
+  /** 按科目 / 学管 / 老师拆（这张报表的原始粒度就是「学生×科目×老师」） */
+  bySubject: ConsumeBucket[];
+  byManager: ConsumeBucket[];
+  byTeacher: ConsumeBucket[];
   fetchedAt: string | null;
 }
+
+/** 本月辅导的一个分组小计：科次是明细行数，和排课那张表的「科次」口径一致 */
+export interface ConsumeBucket {
+  key: string;
+  label: string;
+  courseNum: number;
+  students: number;
+  hours: number;
+  amount: number;
+}
+
+/** 本月辅导明细的一行（下钻 / CSV 用） */
+export interface ConsumeRow {
+  studentId: string;
+  studentName: string;
+  school: string | null;
+  subject: string | null;
+  teacher: string | null;
+  teacherNo: string | null;
+  manager: string | null;
+  hours: number;
+  amount: number;
+}
+
+const CONSUME_GROUPS = {
+  subject: { column: 'subject', empty: '未填科目' },
+  manager: { column: 'manager', empty: '未分配学管' },
+  teacher: { column: 'teacher', empty: '未填老师' },
+} as const;
+
+export type ConsumeGroup = keyof typeof CONSUME_GROUPS;
 
 function mapOfRows(rows: Array<{ id: string | null; hours: number | null }>): Map<string, number> {
   const map = new Map<string, number>();
@@ -437,7 +472,88 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
     courseNum: Number(agg?.rows ?? 0),
     hours: Number(agg?.hours ?? 0),
     amount: Number(agg?.amount ?? 0),
+    bySubject: consumeGroup(reportId, month, 'subject'),
+    byManager: consumeGroup(reportId, month, 'manager'),
+    byTeacher: consumeGroup(reportId, month, 'teacher'),
     fetchedAt: head?.at ?? null,
+  };
+}
+
+/** 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT */
+function consumeGroup(reportId: number, month: string, group: ConsumeGroup): ConsumeBucket[] {
+  const spec = CONSUME_GROUPS[group];
+  const rows = renewalDb.prepare(`
+    SELECT COALESCE(NULLIF(TRIM(${spec.column}), ''), ?) AS label,
+           COUNT(*) AS courseNum,
+           COUNT(DISTINCT student_id) AS students,
+           SUM(COALESCE(consume_hours, 0)) AS hours,
+           SUM(COALESCE(real_amount, 0)) AS amount
+    FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
+    GROUP BY label ORDER BY courseNum DESC
+  `).all(spec.empty, reportId, month) as Array<{
+    label: string; courseNum: number; students: number; hours: number | null; amount: number | null;
+  }>;
+  return rows.map(row => ({
+    key: row.label,
+    label: row.label,
+    courseNum: Number(row.courseNum ?? 0),
+    students: Number(row.students ?? 0),
+    hours: Number(row.hours ?? 0),
+    amount: Number(row.amount ?? 0),
+  }));
+}
+
+/**
+ * 本月辅导明细（下钻 / CSV）。
+ *
+ * 粒度是 BI 报表的原始行：学生 × 科目 × 老师，所以同一学生在同一科目上换过老师会出两行，
+ * 这不是重复，是两段课。学校从在册学生快照补，只在展示用。
+ */
+export function getConsumeRows(
+  reportId: number,
+  opts: { group?: ConsumeGroup | 'all'; key?: string; limit?: number } = {},
+): { rows: ConsumeRow[]; truncated: boolean } {
+  const month = (renewalDb.prepare(
+    'SELECT MAX(stat_month) AS month FROM renewal_month_consume WHERE report_id = ?',
+  ).get(reportId) as { month: string | null } | undefined)?.month ?? null;
+  if (!month) return { rows: [], truncated: false };
+
+  const limit = Math.min(Math.max(opts.limit ?? 3000, 1), 5000);
+  const where: string[] = ['report_id = ?', 'stat_month = ?'];
+  const params: Array<string | number> = [reportId, month];
+  const group = opts.group ?? 'all';
+  if (group !== 'all') {
+    const spec = CONSUME_GROUPS[group];
+    where.push(`COALESCE(NULLIF(TRIM(${spec.column}), ''), ?) = ?`);
+    params.push(spec.empty, opts.key ?? '');
+  }
+
+  const school = schoolOf(reportId);
+  const fetched = renewalDb.prepare(`
+    SELECT student_id, student_name, subject, teacher, teacher_no, manager,
+           COALESCE(consume_hours, 0) AS hours, COALESCE(real_amount, 0) AS amount
+    FROM renewal_month_consume WHERE ${where.join(' AND ')}
+    ORDER BY COALESCE(consume_hours, 0) DESC LIMIT ?
+  `).all(...params, limit + 1) as Array<{
+    student_id: string; student_name: string | null; subject: string | null;
+    teacher: string | null; teacher_no: string | null; manager: string | null;
+    hours: number; amount: number;
+  }>;
+
+  const truncated = fetched.length > limit;
+  return {
+    truncated,
+    rows: fetched.slice(0, limit).map(row => ({
+      studentId: String(row.student_id),
+      studentName: row.student_name ?? String(row.student_id),
+      school: school.get(String(row.student_id)) ?? null,
+      subject: row.subject,
+      teacher: row.teacher,
+      teacherNo: row.teacher_no,
+      manager: row.manager,
+      hours: Number(row.hours ?? 0),
+      amount: Number(row.amount ?? 0),
+    })),
   };
 }
 
@@ -668,10 +784,7 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
         : remainingInfo.source === 'excel'
           ? 'Excel 导出的月初剩余（BI 未取到，数字跟着数据截止日）'
           : '在册科次（这批还没有课时数据）') +
-      '；学校取 BI 在册学生 ' + (register.snapshot ?? '（还没同步）') + ' 那天的在读学校' +
-      (consume
-        ? '；本月辅导（' + consume.month + '，已上 ' + consume.courseNum + ' 科次）来自 BI 实时，只算已发生的课'
-        : '') + '。',
+      '；学校取 BI 在册学生 ' + (register.snapshot ?? '（还没同步）') + ' 那天的在读学校。',
   };
 }
 

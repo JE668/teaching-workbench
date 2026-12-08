@@ -140,7 +140,7 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 | 三周排课 | `rptXhPlanCourseStudent` | `renewal_plan_course` | 上周 / 本周 / 下周，自然周（周一起，含已上完与未上），整窗覆盖写。产品列只返回「汇总」，拆不出 1对1/1对多，页面改按学管师分组 |
 | 学生科目余额 | `rptOooStudentSubjectStatusDetail` | `renewal_plan_balance` | 只留 在读 / 停课 / 待开课 / 空 的科次，取当日余额（月初列按已过周数折算），快照日存 `YYYY-MM-DD` |
 | 学生学校 | `rptXhOneRegisterStudent`（1对1&1对多学生数 → 在册学生数） | `renewal_student_register` | 取最新快照，只做展示 |
-| 本月已辅导 | `rptXhPersonConsumeSubjectDetailMon`（个性化辅导科次） | `renewal_month_consume` | 已发生的课，按学生汇总科次/课时/金额 |
+| 本月已辅导 | `rptXhPersonConsumeSubjectDetailMon`（个性化辅导科次） | `renewal_month_consume` | 已发生的课，逐行保留学生×科目×老师（老师是真值），页面按 老师/学管/科目 三分拆并可下钻 |
 
 余额返回 0 行时**只保留上一版、不删**（BI 那个「HTTP 200 + 空 data」的坑不能把余额洗干净）；
 排课三周合计 0 行才判同步失败。`fetchAll` 现在按多页循环：`rptOooStudentSubjectStatusDetail` 的

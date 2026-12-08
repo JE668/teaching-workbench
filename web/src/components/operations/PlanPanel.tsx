@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { cn } from '../../lib/utils';
 import { DrillModal, type Drill } from './DrillModal';
+import ConsumeBlock from './ConsumeBlock';
 import {
   fetchPlanBoard,
   syncPlanBoard,
@@ -162,262 +163,257 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
   const consume = plan?.consume ?? null;
 
   return (
-    <Card>
-      <CardBody className="space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">本周排课（BI 实时）</h3>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {plan
-                ? '自然周 ' + plan.thisWeek.start + ' ~ ' + plan.thisWeek.end + '（含已上完和还没上的课）；上周 '
-                  + md(plan.lastWeek.start) + '~' + md(plan.lastWeek.end)
-                  + '；下周 ' + md(plan.nextWeek.start) + '~' + md(plan.nextWeek.end)
-                : '排课数据只能从 BI「排课数据总览(实时)」取'}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {stock && (
-              <span
-                title={stockHint}
-                className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
-                style={{ borderColor: stockColor + '66', color: stockColor }}
-              >
-                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stockColor }} aria-hidden />
-                {stockLabel}
-              </span>
-            )}
-            {plan?.fetchedAt && (
-              <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                同步于 {plan.fetchedAt.slice(0, 16).replace('T', ' ')}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={sync}
-              disabled={syncing}
-              className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              {syncing ? '同步中…' : '从 BI 同步'}
-            </button>
-          </div>
-        </div>
-
-        {error && (
-          <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">{error}</p>
-        )}
-
-        {!hasSnapshot && !loading && (
-          <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
-            <p className="text-sm text-slate-600 dark:text-slate-300">还没有排课快照</p>
-            <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-              Excel 导出只到「已发生」的课时，未来课要连 BI 才有。点右上角「从 BI 同步」拉上周 / 本周 / 下周三周。
-            </p>
-          </div>
-        )}
-
-        {plan && hasSnapshot && summary && (
-          <>
-            <div className={cn('grid grid-cols-2 gap-3', consume ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4')}>
-              <Stat label="本周排课学生" value={summary.students + ' 人'} hint={'科次 ' + summary.courseNum} accent={SKY} />
-              <Stat label="本周排课课时" value={h(summary.hours)} hint="按学生×科目汇总" accent={SKY} />
-              <Stat label="下周已排学生" value={summary.nextWeekStudents + ' 人'} hint={h(summary.nextWeekHours)} accent={GREEN} />
-              <Stat
-                label="需要跟进"
-                value={plan.counts.total + finishRows.length + ' 人'}
-                hint={'断档 ' + plan.counts.total + ' 人 · 结课预警 ' + finishRows.length + ' 人'}
-                accent={RED}
-              />
-              {consume && (
-                <Stat
-                  label={'本月已辅导（' + consume.month.slice(5) + ' 月）'}
-                  value={consume.courseNum + ' 科次'}
-                  hint={h(consume.hours) + ' · ' + consume.students + ' 人'}
-                  accent={PURPLE}
-                />
+    <>
+      <Card>
+        <CardBody className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">本周排课（BI 实时）</h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                {plan
+                  ? '自然周 ' + plan.thisWeek.start + ' ~ ' + plan.thisWeek.end + '（含已上完和还没上的课）；上周 '
+                    + md(plan.lastWeek.start) + '~' + md(plan.lastWeek.end)
+                    + '；下周 ' + md(plan.nextWeek.start) + '~' + md(plan.nextWeek.end)
+                  : '排课数据只能从 BI「排课数据总览(实时)」取'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {stock && (
+                <span
+                  title={stockHint}
+                  className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium"
+                  style={{ borderColor: stockColor + '66', color: stockColor }}
+                >
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: stockColor }} aria-hidden />
+                  {stockLabel}
+                </span>
               )}
+              {plan?.fetchedAt && (
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                  同步于 {plan.fetchedAt.slice(0, 16).replace('T', ' ')}
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={sync}
+                disabled={syncing}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {syncing ? '同步中…' : '从 BI 同步'}
+              </button>
             </div>
+          </div>
 
-            <div className="grid gap-3 md:grid-cols-2">
-              <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按学管</p>
-                <ul className="mt-2 space-y-1.5">
-                  {summary.byManager.map(item => (
-                    <li key={item.key} className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
-                      <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                        {item.students} 人 · {h(item.hours)}
-                      </span>
-                    </li>
-                  ))}
-                  {summary.byManager.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
-                </ul>
-              </div>
-              <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按科目</p>
-                <ul className="mt-2 space-y-1.5">
-                  {summary.bySubject.slice(0, 6).map(item => (
-                    <li key={item.subject} className="flex items-center justify-between text-xs">
-                      <span className="text-slate-600 dark:text-slate-300">{item.subject}</span>
-                      <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                        {item.students} 人 · {h(item.hours)}
-                      </span>
-                    </li>
-                  ))}
-                  {summary.bySubject.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
-                </ul>
-              </div>
+          {error && (
+            <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-900/30 dark:text-rose-300">{error}</p>
+          )}
+
+          {!hasSnapshot && !loading && (
+            <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
+              <p className="text-sm text-slate-600 dark:text-slate-300">还没有排课快照</p>
+              <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+                Excel 导出只到「已发生」的课时，未来课要连 BI 才有。点右上角「从 BI 同步」拉上周 / 本周 / 下周三周。
+              </p>
             </div>
+          )}
 
-            <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">断档：上周排了、本周没排</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                    按剩余课时分成四类，先处理课时用尽的，再处理排课没排的。本周是整周（含已上完的），一整周零排课才算断档
-                  </p>
+          {plan && hasSnapshot && summary && (
+            <>
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+                <Stat label="本周排课学生" value={summary.students + ' 人'} hint={'科次 ' + summary.courseNum} accent={SKY} />
+                <Stat label="本周排课课时" value={h(summary.hours)} hint="按学生×科目汇总" accent={SKY} />
+                <Stat label="下周已排学生" value={summary.nextWeekStudents + ' 人'} hint={h(summary.nextWeekHours)} accent={GREEN} />
+                <Stat
+                  label="需要跟进"
+                  value={plan.counts.total + finishRows.length + ' 人'}
+                  hint={'断档 ' + plan.counts.total + ' 人 · 结课预警 ' + finishRows.length + ' 人'}
+                  accent={RED}
+                />
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2">
+                <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按学管</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {summary.byManager.map(item => (
+                      <li key={item.key} className="flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
+                        <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                          {item.students} 人 · {h(item.hours)}
+                        </span>
+                      </li>
+                    ))}
+                    {summary.byManager.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
+                  </ul>
                 </div>
-                <button
-                  type="button"
-                  onClick={openGap}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  明细 / CSV
-                </button>
+                <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按科目</p>
+                  <ul className="mt-2 space-y-1.5">
+                    {summary.bySubject.slice(0, 6).map(item => (
+                      <li key={item.subject} className="flex items-center justify-between text-xs">
+                        <span className="text-slate-600 dark:text-slate-300">{item.subject}</span>
+                        <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                          {item.students} 人 · {h(item.hours)}
+                        </span>
+                      </li>
+                    ))}
+                    {summary.bySubject.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
+                  </ul>
+                </div>
               </div>
-              <div className="mt-2 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() => setGapFilter('all')}
-                  className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium', gapFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
-                >
-                  全部 {plan.counts.total}
-                </button>
-                {GAP_BUCKETS.map(bucket => (
+
+              <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">断档：上周排了、本周没排</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                      按剩余课时分成四类，先处理课时用尽的，再处理排课没排的。本周是整周（含已上完的），一整周零排课才算断档
+                    </p>
+                  </div>
                   <button
-                    key={bucket.key}
                     type="button"
-                    onClick={() => setGapFilter(bucket.key)}
-                    title={bucket.hint}
-                    className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium', gapFilter === bucket.key ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
-                    style={gapFilter === bucket.key ? { backgroundColor: bucket.color } : undefined}
+                    onClick={openGap}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
-                    {bucket.label} {plan.counts[bucket.key]}
+                    明细 / CSV
                   </button>
-                ))}
-              </div>
-              <div className="mt-2 max-h-56 overflow-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="text-[11px] text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th className="py-1.5 font-medium">学生</th>
-                      <th className="py-1.5 font-medium">科目</th>
-                      <th className="py-1.5 pl-6 font-medium">学管</th>
-                      <th className="py-1.5 text-right font-medium">剩余课时</th>
-                      <th className="py-1.5 text-right font-medium">上周课时</th>
-                      <th className="py-1.5 pl-6 font-medium">判断</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {gapRows.slice(0, 40).map(row => {
-                      const meta = GAP_BUCKETS.find(b => b.key === row.bucket)!;
-                      return (
-                        <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
-                          <td className="py-1.5 text-slate-700 dark:text-slate-200">
-                            {row.studentName}
-                            <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
-                            {row.school && (
-                              <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
-                            )}
-                          </td>
-                          <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
-                          <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
-                          <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                            {row.remainingHours === null ? '未知' : h(row.remainingHours)}
-                          </td>
-                          <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{h(row.hours)}</td>
-                          <td className="py-1.5 pl-6">
-                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
-                              <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden />
-                              {meta.label}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {gapRows.length === 0 && (
-                      <tr><td colSpan={6} className="py-6 text-center text-slate-400">上周排课的学生本周都排上了</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">结课预警：本周上完课时就没了</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-                    共 {finishRows.length} 人，其中本周上完归零 {finishRows.filter(r => r.bucket === 'runout').length} 人
-                  </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={openFinish}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                >
-                  明细 / CSV
-                </button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGapFilter('all')}
+                    className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium', gapFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+                  >
+                    全部 {plan.counts.total}
+                  </button>
+                  {GAP_BUCKETS.map(bucket => (
+                    <button
+                      key={bucket.key}
+                      type="button"
+                      onClick={() => setGapFilter(bucket.key)}
+                      title={bucket.hint}
+                      className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium', gapFilter === bucket.key ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+                      style={gapFilter === bucket.key ? { backgroundColor: bucket.color } : undefined}
+                    >
+                      {bucket.label} {plan.counts[bucket.key]}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-2 max-h-56 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <tr>
+                        <th className="py-1.5 font-medium">学生</th>
+                        <th className="py-1.5 font-medium">科目</th>
+                        <th className="py-1.5 pl-6 font-medium">学管</th>
+                        <th className="py-1.5 text-right font-medium">剩余课时</th>
+                        <th className="py-1.5 text-right font-medium">上周课时</th>
+                        <th className="py-1.5 pl-6 font-medium">判断</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {gapRows.slice(0, 40).map(row => {
+                        const meta = GAP_BUCKETS.find(b => b.key === row.bucket)!;
+                        return (
+                          <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
+                            <td className="py-1.5 text-slate-700 dark:text-slate-200">
+                              {row.studentName}
+                              <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                              {row.school && (
+                                <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                              )}
+                            </td>
+                            <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
+                            <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
+                            <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {row.remainingHours === null ? '未知' : h(row.remainingHours)}
+                            </td>
+                            <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{h(row.hours)}</td>
+                            <td className="py-1.5 pl-6">
+                              <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
+                                <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden />
+                                {meta.label}
+                              </span>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {gapRows.length === 0 && (
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-400">上周排课的学生本周都排上了</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
-              <div className="mt-2 max-h-56 overflow-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="text-[11px] text-slate-500 dark:text-slate-400">
-                    <tr>
-                      <th className="py-1.5 font-medium">学生</th>
-                      <th className="py-1.5 font-medium">科目</th>
-                      <th className="py-1.5 pl-6 font-medium">学管</th>
-                      <th className="py-1.5 text-right font-medium">剩余课时</th>
-                      <th className="py-1.5 text-right font-medium">本周排课</th>
-                      <th className="py-1.5 text-right font-medium">本周后剩余</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {finishRows.slice(0, 40).map(row => {
-                      const meta = FINISH_BUCKETS.find(b => b.key === row.bucket)!;
-                      return (
-                        <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
-                          <td className="py-1.5 text-slate-700 dark:text-slate-200">
-                            <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: meta.color }} aria-hidden />
-                            {row.studentName}
-                            <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
-                            {row.school && (
-                              <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
-                            )}
-                          </td>
-                          <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
-                          <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
-                          <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                            {row.remainingHours === null ? '未知' : h(row.remainingHours)}
-                          </td>
-                          <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{h(row.hours)}</td>
-                          <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                            {row.afterHours === null ? '未知' : h(row.afterHours)}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                    {finishRows.length === 0 && (
-                      <tr><td colSpan={6} className="py-6 text-center text-slate-400">本周没有课时紧张的学生</td></tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
 
-            <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">{plan.note}</p>
-          </>
-        )}
-      </CardBody>
+              <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-xs font-medium text-slate-600 dark:text-slate-300">结课预警：本周上完课时就没了</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                      共 {finishRows.length} 人，其中本周上完归零 {finishRows.filter(r => r.bucket === 'runout').length} 人
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openFinish}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    明细 / CSV
+                  </button>
+                </div>
+                <div className="mt-2 max-h-56 overflow-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="text-[11px] text-slate-500 dark:text-slate-400">
+                      <tr>
+                        <th className="py-1.5 font-medium">学生</th>
+                        <th className="py-1.5 font-medium">科目</th>
+                        <th className="py-1.5 pl-6 font-medium">学管</th>
+                        <th className="py-1.5 text-right font-medium">剩余课时</th>
+                        <th className="py-1.5 text-right font-medium">本周排课</th>
+                        <th className="py-1.5 text-right font-medium">本周后剩余</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {finishRows.slice(0, 40).map(row => {
+                        const meta = FINISH_BUCKETS.find(b => b.key === row.bucket)!;
+                        return (
+                          <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
+                            <td className="py-1.5 text-slate-700 dark:text-slate-200">
+                              <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: meta.color }} aria-hidden />
+                              {row.studentName}
+                              <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                              {row.school && (
+                                <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                              )}
+                            </td>
+                            <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
+                            <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
+                            <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {row.remainingHours === null ? '未知' : h(row.remainingHours)}
+                            </td>
+                            <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{h(row.hours)}</td>
+                            <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {row.afterHours === null ? '未知' : h(row.afterHours)}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                      {finishRows.length === 0 && (
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-400">本周没有课时紧张的学生</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">{plan.note}</p>
+            </>
+          )}
+        </CardBody>
+      </Card>
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
-    </Card>
+      {consume && <ConsumeBlock reportId={reportId} consume={consume} />}
+    </>
   );
 }

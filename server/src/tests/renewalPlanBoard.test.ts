@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import {
   addDays,
+  getConsumeRows,
   getPlanBoard,
   hasPlanSnapshot,
   planWindows,
@@ -321,4 +322,61 @@ test('本月已辅导取最新统计月，上月残留不叠加', () => {
   assert.equal(board.consume!.hours, 7.5);
   assert.equal(board.consume!.amount, 1500);
   assert.equal(board.consume!.snapshot, '2026-12-08');
+});
+
+test('本月辅导按老师/学管/科目拆：人数去重、科次按行数，金额跟着维度走', () => {
+  const reportId = planReport('排课-辅导拆分.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 4, 800);
+  addConsume(reportId, 'A', '学生甲', '英语', 2, 400);
+  addConsume(reportId, 'B', '学生乙', '数学', 1.5, 300);
+  addConsume(reportId, 'C', '学生丙', '数学', 1, 200);
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+
+  const subjects = new Map(consume.bySubject.map(item => [item.key, item]));
+  assert.equal(subjects.get('数学')!.courseNum, 3);
+  assert.equal(subjects.get('数学')!.students, 3);
+  assert.equal(subjects.get('数学')!.hours, 6.5);
+  assert.equal(subjects.get('数学')!.amount, 1300);
+  assert.equal(subjects.size, 2, '两个科目两行，按科次降序');
+
+  assert.equal(consume.byTeacher[0].label, '许迪麟');
+  assert.equal(consume.byManager[0].label, '郑淼林');
+  assert.equal(consume.byTeacher[0].courseNum, 4, '四行辅导都是同一个老师');
+  assert.equal(
+    consume.bySubject.reduce((sum, item) => sum + item.courseNum, 0),
+    consume.courseNum,
+    '三个维度的科次合计都等于总科次',
+  );
+});
+
+test('本月辅导明细按组下钻，行是学生×科目×老师，学校从在册学生补', () => {
+  const reportId = planReport('排课-辅导明细.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addRegister(reportId, 'A', '学生甲', '中山市三鑫学校', 24);
+  addConsume(reportId, 'A', '学生甲', '数学', 4, 800);
+  addConsume(reportId, 'B', '学生乙', '数学', 1.5, 300);
+  addConsume(reportId, 'A', '学生甲', '英语', 2, 400);
+
+  const all = getConsumeRows(reportId);
+  assert.equal(all.rows.length, 3);
+  assert.equal(all.truncated, false);
+  assert.equal(all.rows[0].hours, 4, '按课时降序，最大的一节在前');
+  const first = all.rows.find(row => row.studentId === 'A' && row.subject === '数学')!;
+  assert.equal(first.school, '中山市三鑫学校');
+  assert.equal(first.teacher, '许迪麟');
+  assert.equal(getConsumeRows(reportId).rows.find(row => row.studentId === 'B')!.school, null);
+
+  const math = getConsumeRows(reportId, { group: 'subject', key: '数学' });
+  assert.equal(math.rows.length, 2, '数学两行');
+  assert.equal(getConsumeRows(reportId, { group: 'teacher', key: '许迪麟' }).rows.length, 3);
+  assert.equal(getConsumeRows(reportId, { group: 'teacher', key: '不存在' }).rows.length, 0);
+});
+
+test('没有本月辅导记录时 consume 为 null，明细也是空，不编造 0', () => {
+  const reportId = planReport('排课-无辅导.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  assert.equal(getPlanBoard(reportId, '2026-12-09').consume, null);
+  assert.deepEqual(getConsumeRows(reportId), { rows: [], truncated: false });
 });

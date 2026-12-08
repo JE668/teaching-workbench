@@ -161,6 +161,10 @@ test('POST /plan/sync 一趟拉齐排课 + 余额 + 在册 + 本月辅导，再 
   assert.equal(body.plan.consume.courseNum, 2);
   assert.equal(body.plan.consume.hours, 6);
   assert.equal(body.plan.consume.amount, 1200);
+  assert.equal(body.plan.consume.byTeacher[0].label, '许迪麟', '老师维度来自报表原始列');
+  assert.equal(body.plan.consume.byTeacher[0].courseNum, 2);
+  assert.equal(body.plan.consume.bySubject.length, 2, '数学、英语各一行');
+  assert.equal(body.plan.consume.byManager[0].courseNum, 2);
 
   const gapA = body.plan.gap.find((row: any) => row.studentId === 'A');
   assert.ok(gapA, '上周排了、本周没排的 A 要进断档');
@@ -226,4 +230,34 @@ test('同步失败不冲掉上一版排课，看板继续能读', async () => {
   });
   const afterCount = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_course WHERE report_id = ?').get(reportId) as { n: number };
   assert.equal(afterCount.n, firstCount.n, '失败的那次不能删掉已有数据');
+});
+
+test('GET /plan/consume 按组下钻：all 给整月，group+key 只给这一组，key 缺失回 400', async () => {
+  const reportId = planReport('排课接口-辅导明细.xlsx');
+  await fetch(baseUrl + '/api/operations/plan/sync', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
+  });
+
+  const all = await fetch(baseUrl + '/api/operations/plan/consume?reportId=' + reportId);
+  assert.equal(all.status, 200);
+  const allBody = await all.json() as any;
+  assert.equal(allBody.rows.length, 2);
+  assert.equal(allBody.truncated, false);
+  assert.equal(allBody.rows[0].studentName, '王建颖', '课时大的在前');
+  assert.equal(allBody.rows[0].school, '中山市三鑫学校');
+
+  const teacher = await fetch(baseUrl + '/api/operations/plan/consume?reportId=' + reportId + '&group=teacher&key=' + encodeURIComponent('许迪麟'));
+  const teacherBody = await teacher.json() as any;
+  assert.equal(teacherBody.rows.length, 2);
+
+  const other = await fetch(baseUrl + '/api/operations/plan/consume?reportId=' + reportId + '&group=teacher&key=' + encodeURIComponent('没这个老师'));
+  assert.equal((await other.json() as any).rows.length, 0);
+
+  const bad = await fetch(baseUrl + '/api/operations/plan/consume?reportId=' + reportId + '&group=subject');
+  assert.equal(bad.status, 400, 'group 不是 all 却没给 key，说明调用方拼错了，直接拒');
+});
+
+test('GET /plan/consume：没传 reportId 又没有任何批次时回 404', async () => {
+  const res = await fetch(baseUrl + '/api/operations/plan/consume?reportId=999999');
+  assert.equal(res.status, 404);
 });

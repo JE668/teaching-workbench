@@ -329,6 +329,16 @@ export interface OpsPlanRemaining {
   subjects: number;
 }
 
+/** 本月辅导按一个维度的小计（科次 = 明细行数，与排课表口径一致） */
+export interface OpsPlanConsumeBucket {
+  key: string;
+  label: string;
+  courseNum: number;
+  students: number;
+  hours: number;
+  amount: number;
+}
+
 /** 本月实际辅导（BI 按月实时，只算已发生的课） */
 export interface OpsPlanConsume {
   month: string;
@@ -338,8 +348,27 @@ export interface OpsPlanConsume {
   courseNum: number;
   hours: number;
   amount: number;
+  /** 这张报表的原始粒度就是「学生×科目×老师」，三个维度都是真值 */
+  bySubject: OpsPlanConsumeBucket[];
+  byManager: OpsPlanConsumeBucket[];
+  byTeacher: OpsPlanConsumeBucket[];
   fetchedAt: string | null;
 }
+
+/** 本月辅导明细一行（下钻 / CSV） */
+export interface OpsPlanConsumeRow {
+  studentId: string;
+  studentName: string;
+  school: string | null;
+  subject: string | null;
+  teacher: string | null;
+  teacherNo: string | null;
+  manager: string | null;
+  hours: number;
+  amount: number;
+}
+
+export type OpsPlanConsumeGroup = 'teacher' | 'manager' | 'subject' | 'all';
 
 export interface OpsPlanBoard {
   reportId: number;
@@ -377,6 +406,17 @@ export async function fetchPlanBoard(reportId: number, anchor?: string | null): 
   const query = new URLSearchParams({ reportId: String(reportId) });
   if (anchor) query.set('anchor', anchor);
   return api.get<OpsPlanPayload>('/operations/plan?' + query.toString());
+}
+
+/** 本月已辅导明细：group=all 给整月，否则按该组 key 过滤 */
+export async function fetchPlanConsumeRows(
+  reportId: number,
+  group: OpsPlanConsumeGroup = 'all',
+  key?: string | null,
+): Promise<{ rows: OpsPlanConsumeRow[]; truncated: boolean }> {
+  const query = new URLSearchParams({ reportId: String(reportId), group });
+  if (group !== 'all' && key) query.set('key', key);
+  return api.get<{ rows: OpsPlanConsumeRow[]; truncated: boolean }>('/operations/plan/consume?' + query.toString());
 }
 
 /** 手动拉 BI 排课。BI 会话过期时后端回 409，这里原样抛出由调用方提示重新登录。 */

@@ -52,6 +52,18 @@ const planBoard: OpsPlanBoard = {
     courseNum: 310,
     hours: 634.3,
     amount: 170086.92,
+    bySubject: [
+      { key: '数学', label: '数学', courseNum: 120, students: 98, hours: 240, amount: 62000 },
+      { key: '英语', label: '英语', courseNum: 90, students: 70, hours: 180, amount: 48000 },
+    ],
+    byManager: [
+      { key: '郑淼林', label: '郑淼林', courseNum: 130, students: 95, hours: 260, amount: 70000 },
+      { key: '林碧桃', label: '林碧桃', courseNum: 100, students: 80, hours: 200, amount: 52000 },
+    ],
+    byTeacher: [
+      { key: '许迪麟', label: '许迪麟', courseNum: 88, students: 60, hours: 176, amount: 46000 },
+      { key: '何嘉慧', label: '何嘉慧', courseNum: 66, students: 48, hours: 132, amount: 34000 },
+    ],
     fetchedAt: '2026-12-09T02:00:00.000Z',
   },
   note: '剩余课时取 BI「学生科目状态统计」2026-12-08 当日的科目余额（在读，不含停课/结课）。',
@@ -95,7 +107,8 @@ describe('PlanPanel', () => {
   it('本周排课按学管分组，不按产品（BI 排课报表的产品列只返回汇总）', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
-    expect(screen.getByText('按学管')).toBeInTheDocument();
+    // 本月已辅导那块也有「按学管」一列，所以按学管现在会出现两次；这里只确认排课卡里那份在
+    expect(screen.getAllByText('按学管').length).toBeGreaterThan(0);
     expect(screen.queryByText('按产品')).toBeNull();
     expect(screen.getByText('66 人 · 250 h')).toBeInTheDocument();
     expect(screen.getAllByText('郑淼林').length).toBeGreaterThan(1);
@@ -163,12 +176,16 @@ describe('PlanPanel', () => {
     expect(within(dialog).getByText('小榄镇华侨中学')).toBeInTheDocument();
   });
 
-  it('本月已辅导按 BI 实数给科次', async () => {
+  it('本月已辅导按 BI 实数给科次与金额，老师维也在', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
     expect(screen.getByText('本月已辅导（12 月）')).toBeInTheDocument();
     expect(screen.getByText('310 科次')).toBeInTheDocument();
-    expect(screen.getByText(/634.3 h · 230 人/)).toBeInTheDocument();
+    expect(screen.getByText('634.3 h')).toBeInTheDocument();
+    expect(screen.getByText('230 人')).toBeInTheDocument();
+    expect(screen.getByText('17.01 万')).toBeInTheDocument();
+    expect(screen.getByText('按老师')).toBeInTheDocument();
+    expect(screen.getByText('许迪麟')).toBeInTheDocument();
   });
 
   it('同步按钮走 BI 并刷新，BI 会话过期时提示重新登录', async () => {
