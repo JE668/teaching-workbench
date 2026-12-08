@@ -12,6 +12,7 @@ import {
   clearSession,
   currentSumMonth,
   fetchMonthSnapshot,
+  fetchSubjectStatusLive,
   mapStudentRow,
   mapSubjectRow,
   probeSession,
@@ -194,6 +195,25 @@ test('明细接口把 SQL 错误放在 msg 里（HTTP 200 + data 空）时必须
       (error: unknown) => error instanceof BiQueryError && /cannot be resolved/.test((error as Error).message),
     );
   });
+});
+
+test('total 恒为 0 的报表按「短页即到底」翻页，不能只拿第一页 5000 行', async () => {
+  const session = saveSessionFromCookieHeader(okCookie);
+  const starts: number[] = [];
+  await withFetch((call) => {
+    const body = JSON.parse(call.init.body);
+    starts.push(Number(body.start));
+    const full = Array.from({ length: 5000 }, (_, i) => ({
+      student_id: 'S' + String(body.start + i), subject_name: '数学',
+      subject_status_name: '在读', rest_hours: 1,
+    }));
+    const rows = body.start === 0 ? full : [{ student_id: 'S5000', subject_name: '数学', subject_status_name: '在读', rest_hours: 2 }];
+    return response({ code: 0, msg: 'success', data: rows, total: 0 });
+  }, async () => {
+    const rows = await fetchSubjectStatusLive(session, '20261208');
+    assert.equal(rows.length, 5001, '第二页那 1 行不能丢');
+  });
+  assert.deepEqual(starts, [0, 5000], '第一页满 5000 就要接着翻');
 });
 
 test('归一化：是/否/未知、空值、月份与统计月互转', () => {

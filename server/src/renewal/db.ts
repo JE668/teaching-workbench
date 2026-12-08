@@ -326,28 +326,82 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_plan_course_report ON renewal_plan_course(report_id, week_start);
   CREATE INDEX IF NOT EXISTS idx_plan_course_student ON renewal_plan_course(report_id, student_id);
 
-  -- BI 实时在册课时（续科率明细里的剩余小时）
-  -- Excel 那列就是这份数据的导出，导出停在 11-30 之后本地 remaining 只会越来越旧；
-  -- 而排课断档 / 结课预警问的是「现在还剩多少」，所以按月存一份 BI 实时值。
-  -- balance_kind：current = BI 直接给了当前余额；begin = 只有月初剩余（上月末结转），
-  -- 本月已上的课还没扣。begin 时要减掉「本月已过去那几周的排课」才是今天的余额，
-  -- 否则课时用尽的学生会被当成「还有课」放在断档名单的错桶里。
-  CREATE TABLE IF NOT EXISTS renewal_plan_remaining (
+  -- BI 实时科目余额（「学生科目状态统计-学生科目明细」按 dt 分日的那份）
+  -- Excel 的剩余小时列就是这份数据的导出，导出停在 11-30 之后本地数只会越来越旧；
+  -- 排课断档 / 结课预警问的是「现在还剩多少」，所以存 BI 今天的快照。
+  -- 一行 = 一名学生 × 一个科目 × 一个快照日，remaining_hours 就是科目级真余额。
+  CREATE TABLE IF NOT EXISTS renewal_plan_balance (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
-    sum_month INTEGER NOT NULL,
+    snapshot_dt TEXT NOT NULL,
     student_id TEXT NOT NULL,
     student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    manager_no TEXT,
     subject TEXT,
     subject_status TEXT,
     course_product TEXT,
     remaining_hours REAL,
-    balance_kind TEXT,
+    change_date TEXT,
     fetched_at TEXT,
     source_row INTEGER
   );
-  CREATE INDEX IF NOT EXISTS idx_plan_remaining_report ON renewal_plan_remaining(report_id, sum_month);
-  CREATE INDEX IF NOT EXISTS idx_plan_remaining_student ON renewal_plan_remaining(report_id, student_id);
+  CREATE INDEX IF NOT EXISTS idx_plan_balance_report ON renewal_plan_balance(report_id, snapshot_dt);
+  CREATE INDEX IF NOT EXISTS idx_plan_balance_student ON renewal_plan_balance(report_id, student_id);
+
+  -- BI 实时在册学生（「1对1&1对多学生数 > 在册学生数」按日那份）
+  -- 学校信息 Excel 里没有，跟进名单要显示「哪个学校的」；学生级总余额也在这里
+  -- （比科目明细求和更大：含科次明细里没有的待开课 / 其他产品科次，两个数不能互替）。
+  CREATE TABLE IF NOT EXISTS renewal_student_register (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    snapshot_dt TEXT NOT NULL,
+    student_id TEXT NOT NULL,
+    student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    manager_no TEXT,
+    school TEXT,
+    student_status TEXT,
+    ooo_status TEXT,
+    otm_status TEXT,
+    rest_quantity REAL,
+    ooo_rest REAL,
+    otm_rest REAL,
+    ott_rest REAL,
+    fetched_at TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_student_register_report ON renewal_student_register(report_id, snapshot_dt);
+  CREATE INDEX IF NOT EXISTS idx_student_register_student ON renewal_student_register(report_id, student_id);
+
+  -- BI 本月辅导科次（「个性化辅导科次明细」按月那份）
+  -- Excel 的课次只到导出日，这张按月实时给，用来看「这个月到底有没有真的在上课」。
+  CREATE TABLE IF NOT EXISTS renewal_month_consume (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    stat_month TEXT NOT NULL,
+    snapshot_dt TEXT,
+    student_id TEXT NOT NULL,
+    student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    manager_no TEXT,
+    subject TEXT,
+    teacher TEXT,
+    teacher_no TEXT,
+    product_character TEXT,
+    product_type TEXT,
+    consume_hours REAL,
+    real_amount REAL,
+    total_amount REAL,
+    promotion_amount REAL,
+    fetched_at TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_month_consume_report ON renewal_month_consume(report_id, stat_month);
+  CREATE INDEX IF NOT EXISTS idx_month_consume_student ON renewal_month_consume(report_id, student_id);
 
   -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
   -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
@@ -511,7 +565,10 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
-  ensureColumn('renewal_plan_remaining', 'balance_kind', 'TEXT');
+  // renewal_plan_remaining 是本分支中途那版「按月 + 月初余额折算」的表，已被
+  // renewal_plan_balance（科目日快照）取代。它只在这条未发布的分支上出现过，
+  // 内容全部来自 BI 同步，可以重建，留着只会让人以为还剩一份「估算余额」。
+  database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
 
   database.exec(`

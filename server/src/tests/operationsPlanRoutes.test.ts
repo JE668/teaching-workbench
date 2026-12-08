@@ -6,16 +6,22 @@ import { after, before, beforeEach, test } from 'node:test';
 import express from 'express';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import operationsRoutes from '../operations/routes.js';
-import { saveSessionFromCookieHeader } from '../renewal/biClient.js';
+import {
+  REPORT_MONTH_CONSUME,
+  REPORT_REGISTER_STUDENT,
+  REPORT_SUBJECT_STATUS_DETAIL,
+  saveSessionFromCookieHeader,
+} from '../renewal/biClient.js';
 import type { AuthenticatedRequest } from '../types/index.js';
 
 /**
  * GET /api/operations/plan 与 POST /plan/sync 的对外行为。
  *
- * 这里守的是三件事：
+ * 这里守的是四件事：
  *  1. 没同步过排课时 hasSnapshot=false，前端才能提示「去同步」而不是「0 人 0 课时」；
- *  2. BI 会话过期（401）要回 409 而不是 401——前端全局拦截器见 401 会清掉工作台登录态；
- *  3. 同步失败不能把已经拉下来的排课冲掉，看板还得能读上一版。
+ *  2. 一趟同步把三周排课 + 科目余额 + 在册学生（学校）+ 本月辅导一起拉回来，页面几个块不各用各的日期；
+ *  3. BI 会话过期（401）要回 409 而不是 401——前端全局拦截器见 401 会清掉工作台登录态；
+ *  4. 某张报表回 0 行时沿用上次的值，不能把已经拉下来的数据洗干净。
  */
 
 const PLAN_USER = 641;
@@ -38,6 +44,23 @@ function planReport(name: string): number {
     VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')
   `).run(name, PLAN_USER);
   return Number(inserted.lastInsertRowid);
+}
+
+function biOk(rows: unknown[]): Response {
+  return new Response(JSON.stringify({ msg: 'success', data: rows, total: rows.length }), {
+    status: 200, headers: { 'content-type': 'application/json' },
+  });
+}
+
+/** 三周排课：上周 A、本周 B、下周 C */
+function planRows(dt: string): unknown[] {
+  if (dt.startsWith('20261130')) {
+    return [{ student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', plan_subject_name: '数学', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 2, plan_hours: 4 }];
+  }
+  if (dt.startsWith('20261207')) {
+    return [{ student_id: 'B', student_name: '陈思源', grade_name: '初三', study_manager_name: '林家琪', plan_subject_name: '英语', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 1, plan_hours: 2 }];
+  }
+  return [{ student_id: 'C', student_name: '唐语芊', grade_name: '高二', study_manager_name: '何欣渝', plan_subject_name: '物理', product_type_name: '1对多', otm_student_status_name: '在读', plan_course_num: 1, plan_hours: 1.5 }];
 }
 
 before(async () => {
@@ -66,27 +89,34 @@ beforeEach(() => {
         status: 401, headers: { 'content-type': 'application/json' },
       });
     }
-    // select.dt 是数组（BI 要求 ['20261207$$20261213'] 这种形式）；课时那条报表走 sum_month，没有 dt
-    const body = JSON.parse(String(init?.body ?? '{}')) as { select?: { dt?: unknown[]; sum_month?: unknown[] } };
+    const report = new URL(target).searchParams.get('reportID') ?? '';
+    const body = JSON.parse(String(init?.body ?? '{}')) as {
+      select?: { dt?: unknown[]; sum_month?: unknown[] };
+    };
     const dt = String(body.select?.dt?.[0] ?? '');
-    if (!dt && body.select?.sum_month) {
-      const rows = [
-        { student_id: 'A', student_name: '王建颖', subject_name: '数学', subject_status: '在读', begin_remain_quantity: 0, consume_product_type_name: '1对1' },
-        { student_id: 'B', student_name: '陈思源', subject_name: '英语', subject_status: '在读', begin_remain_quantity: 3, consume_product_type_name: '1对1' },
-        { student_id: 'C', student_name: '唐语芊', subject_name: '物理', subject_status: '在读', begin_remain_quantity: 40, consume_product_type_name: '1对多' },
-      ];
-      return new Response(JSON.stringify({ msg: 'success', data: rows, total: rows.length }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
+
+    if (report === REPORT_SUBJECT_STATUS_DETAIL) {
+      return biOk([
+        { dt_name: '2026/12/08', student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', subject_name: '数学', subject_status_name: '在读', rest_hours: 0, change_date: '20261020' },
+        { dt_name: '2026/12/08', student_id: 'B', student_name: '陈思源', grade_name: '初三', study_manager_name: '林家琪', subject_name: '英语', subject_status_name: '在读', rest_hours: 3, change_date: '20261105' },
+        { dt_name: '2026/12/08', student_id: 'C', student_name: '唐语芊', grade_name: '高二', study_manager_name: '何欣渝', subject_name: '物理', subject_status_name: '在读', rest_hours: 40, change_date: '20260901' },
+        // 结课科次的余额是历史残留，别存进来把 SUM 弄脏
+        { dt_name: '2026/12/08', student_id: 'D', student_name: '李伟豪', grade_name: '高一', study_manager_name: '郑淼林', subject_name: '化学', subject_status_name: '结课', rest_hours: 5, change_date: '20260601' },
+      ]);
     }
-    const rows = dt.startsWith('20261130')
-      ? [{ student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', plan_subject_name: '数学', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 2, plan_hours: 4 }]
-      : dt.startsWith('20261207')
-        ? [{ student_id: 'B', student_name: '陈思源', grade_name: '初三', study_manager_name: '林家琪', plan_subject_name: '英语', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 1, plan_hours: 2 }]
-        : [{ student_id: 'C', student_name: '唐语芊', grade_name: '高二', study_manager_name: '何欣渝', plan_subject_name: '物理', product_type_name: '1对多', otm_student_status_name: '在读', plan_course_num: 1, plan_hours: 1.5 }];
-    return new Response(JSON.stringify({ msg: 'success', data: rows, total: rows.length }), {
-      status: 200, headers: { 'content-type': 'application/json' },
-    });
+    if (report === REPORT_REGISTER_STUDENT) {
+      return biOk([
+        { period_name: '2026/12/08', src_student_id: 'A', student_name: '王建颖', grade_name: '初二', staff_name: '郑淼林', school_name: '中山市三鑫学校', student_status_name: '在读', rest_quantity: 24 },
+        { period_name: '2026/12/08', src_student_id: 'B', student_name: '陈思源', grade_name: '初三', staff_name: '林家琪', school_name: '华辰实验', student_status_name: '在读', rest_quantity: 3 },
+      ]);
+    }
+    if (report === REPORT_MONTH_CONSUME) {
+      return biOk([
+        { student_id: 'A', student_name: '王建颖', subject_name: '数学', teacher_name: '许迪麟', consume_hours: 4, real_consume_amount: 800, month_name: '2026-12月' },
+        { student_id: 'B', student_name: '陈思源', subject_name: '英语', teacher_name: '许迪麟', consume_hours: 2, real_consume_amount: 400, month_name: '2026-12月' },
+      ]);
+    }
+    return biOk(planRows(dt));
   };
 });
 
@@ -98,14 +128,11 @@ test('GET /plan：没同步过时 hasSnapshot=false，前端据此提示去同�
   assert.equal(body.hasSnapshot, false);
   assert.equal(body.plan.summary.students, 0);
   assert.equal(body.plan.fetchedAt, null);
+  assert.equal(body.plan.consume, null);
 });
 
-test('POST /plan/sync 拉三周落库，再 GET 就能读到本周排课与结课预警', async () => {
+test('POST /plan/sync 一趟拉齐排课 + 余额 + 在册 + 本月辅导，再 GET 就能读到', async () => {
   const reportId = planReport('排课接口-同步.xlsx');
-  renewalDb.prepare(`
-    INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, remaining_hours, last_month_subject_status, source_row)
-    VALUES (?, 'B', '陈思源', '英语', 2, '在读', 2)
-  `).run(reportId);
 
   const sync = await fetch(baseUrl + '/api/operations/plan/sync', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
@@ -116,6 +143,10 @@ test('POST /plan/sync 拉三周落库，再 GET 就能读到本周排课与结�
   assert.equal(result.status, 'succeeded');
   const thisWindow = result.windows.find((w: any) => w.key === 'this');
   assert.equal(thisWindow.rows, 1, '本周一行落库');
+  assert.match(result.snapshot, /^\d{8}$/, 'dt 必须是 YYYYMMDD，否则 BI 会安静回 0 行');
+  assert.equal(result.balanceRows, 3, '科目余额 3 个科次');
+  assert.equal(result.registerRows, 2, '在册学生 2 人（带学校）');
+  assert.equal(result.consumeRows, 2, '本月辅导 2 行');
 
   const res = await fetch(baseUrl + '/api/operations/plan?reportId=' + reportId);
   const body = await res.json() as any;
@@ -123,38 +154,46 @@ test('POST /plan/sync 拉三周落库，再 GET 就能读到本周排课与结�
   assert.ok(body.plan.thisWeek.start <= body.plan.thisWeek.end);
   assert.equal(typeof body.plan.summary.students, 'number');
   assert.ok(Array.isArray(body.plan.gap) && Array.isArray(body.plan.finish));
-  assert.equal(body.plan.remaining.source, 'bi', '同一趟同步就把 BI 本月课时一起拉回来了');
+  assert.equal(body.plan.remaining.source, 'bi');
   assert.equal(body.plan.remaining.subjects, 3);
-  assert.equal(result.remainingRows, 3);
+  assert.match(body.plan.remaining.snapshot, /^2026-\d{2}-\d{2}$/);
+  assert.equal(body.plan.consume.month, '2026-12');
+  assert.equal(body.plan.consume.courseNum, 2);
+  assert.equal(body.plan.consume.hours, 6);
+  assert.equal(body.plan.consume.amount, 1200);
+
+  const gapA = body.plan.gap.find((row: any) => row.studentId === 'A');
+  assert.ok(gapA, '上周排了、本周没排的 A 要进断档');
+  assert.equal(gapA.school, '中山市三鑫学校', '学校来自 BI 在册学生');
+  assert.equal(gapA.bucket, 'exhausted');
 });
 
-test('同步时 BI 课时返回 0 行，沿用上次的课时不把断档全打回「未知」', async () => {
-  const reportId = planReport('排课接口-课时空.xlsx');
+test('同步时科目余额返回 0 行，沿用上次的余额不把断档全打回「未知」', async () => {
+  const reportId = planReport('排课接口-余额空.xlsx');
   await fetch(baseUrl + '/api/operations/plan/sync', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
   });
-  const before = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_remaining WHERE report_id = ?').get(reportId) as { n: number };
+  const before = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_balance WHERE report_id = ?').get(reportId) as { n: number };
   assert.ok(before.n > 0);
 
-  // 第二次：排课照旧，但课时那条报表返回空
+  // 第二次：排课照旧，但科目余额那条报表返回空
   const planFetch = (globalThis as any).fetch;
   (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
     const target = String(input);
     if (target.startsWith(baseUrl)) return planFetch(input, init);
-    const body = JSON.parse(String(init?.body ?? '{}')) as { select?: { dt?: unknown[]; sum_month?: unknown[] } };
-    if (!body.select?.dt && body.select?.sum_month) {
-      return new Response(JSON.stringify({ msg: 'success', data: [], total: 0 }), {
-        status: 200, headers: { 'content-type': 'application/json' },
-      });
-    }
+    const report = new URL(target).searchParams.get('reportID') ?? '';
+    if (report === REPORT_SUBJECT_STATUS_DETAIL) return biOk([]);
     return planFetch(input, init);
   };
   const again = await fetch(baseUrl + '/api/operations/plan/sync', {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
   });
   assert.equal(again.status, 200);
-  const after = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_remaining WHERE report_id = ?').get(reportId) as { n: number };
-  assert.equal(after.n, before.n, '0 行不能把上次的课时删空');
+  const againBody = await again.json() as any;
+  assert.equal(againBody.balanceRows, 0);
+  assert.match(againBody.message, /沿用上次/);
+  const after = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_balance WHERE report_id = ?').get(reportId) as { n: number };
+  assert.equal(after.n, before.n, '0 行不能把上次的余额删空');
   const board = await (await fetch(baseUrl + '/api/operations/plan?reportId=' + reportId)).json() as any;
   assert.equal(board.plan.remaining.source, 'bi');
   (globalThis as any).fetch = planFetch;

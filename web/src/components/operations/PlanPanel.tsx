@@ -114,9 +114,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
     setDrill({
       title: '上周排了课、本周没排的学生',
       note: '上周 ' + plan.lastWeek.start + '~' + plan.lastWeek.end + '，本周 ' + plan.thisWeek.start + '~' + plan.thisWeek.end,
-      headers: ['学生', '学生ID', '年级', '学管', '上周排课(时)', '上周科次', '剩余课时', '判断', '学生状态', '科目'],
+      headers: ['学生', '学生ID', '年级', '学校', '学管', '上周排课(时)', '上周科次', '剩余课时', '判断', '学生状态', '科目'],
       rows: gapRows.map(row => [
-        row.studentName, row.studentId, row.grade ?? '', row.manager ?? '',
+        row.studentName, row.studentId, row.grade ?? '', row.school ?? '', row.manager ?? '',
         row.hours, row.courseNum, row.remainingHours ?? '未知',
         GAP_BUCKETS.find(b => b.key === row.bucket)?.label ?? row.bucket,
         row.studentStatus ?? '', row.subjects.join('/'),
@@ -130,9 +130,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
     setDrill({
       title: '结课预警：本周上完快没课时的学生',
       note: '本周排课 ' + plan.thisWeek.start + '~' + plan.thisWeek.end,
-      headers: ['学生', '学生ID', '年级', '学管', '本周排课(时)', '本周科次', '剩余课时', '本周后剩余', '判断', '科目'],
+      headers: ['学生', '学生ID', '年级', '学校', '学管', '本周排课(时)', '本周科次', '剩余课时', '本周后剩余', '判断', '科目'],
       rows: finishRows.map(row => [
-        row.studentName, row.studentId, row.grade ?? '', row.manager ?? '',
+        row.studentName, row.studentId, row.grade ?? '', row.school ?? '', row.manager ?? '',
         row.hours, row.courseNum, row.remainingHours ?? '未知', row.afterHours ?? '未知',
         FINISH_BUCKETS.find(b => b.key === row.bucket)?.label ?? row.bucket,
         row.subjects.join('/'),
@@ -145,23 +145,21 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
 
   const summary = plan?.summary;
   const stock = plan?.remaining;
-  const stockColor = !stock || stock.source === 'none'
-    ? GRAY
-    : stock.source === 'bi' && !stock.estimated ? GREEN : AMBER;
+  const stockColor = !stock || stock.source === 'none' ? GRAY : stock.source === 'bi' ? GREEN : AMBER;
   const stockLabel = !stock || stock.source === 'none'
     ? '剩余课时缺失'
     : stock.source === 'bi'
-      ? '剩余课时 BI ' + (stock.estimated ? '估算 ' : '实时 ') + (stock.month ?? '')
+      ? '剩余课时 BI 实时 ' + md(stock.snapshot)
       : '剩余课时退回 Excel';
   const stockHint = !stock || stock.source === 'none'
     ? 'BI 和 Excel 都没有剩余课时记录，断档分类会全部落到「课时未知」'
     : stock.source === 'bi'
-      ? '剩余课时取自 BI 本月在册科次（在读，不含停课/结课），' + stock.subjects + ' 个科次，同步于 '
+      ? '剩余课时取自 BI「学生科目状态统计」' + (stock.snapshot ?? '') + ' 当日的科目余额（在读，不含停课/结课），'
+        + stock.subjects + ' 个科次，同步于 '
         + (stock.fetchedAt ? stock.fetchedAt.slice(0, 16).replace('T', ' ') : '未知')
-        + (stock.estimated
-          ? '；BI 这张报表只给月初余额，已减掉本月已过去那几周的排课，属于估算'
-          : '；BI 直接给了当前余额')
       : 'BI 没取到实时课时，退回 Excel 导出那版（' + stock.subjects + ' 个科次）：数字停在导出那一天，本周上掉的课还没扣';
+
+  const consume = plan?.consume ?? null;
 
   return (
     <Card>
@@ -219,7 +217,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
 
         {plan && hasSnapshot && summary && (
           <>
-            <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+            <div className={cn('grid grid-cols-2 gap-3', consume ? 'md:grid-cols-3 xl:grid-cols-5' : 'md:grid-cols-4')}>
               <Stat label="本周排课学生" value={summary.students + ' 人'} hint={'科次 ' + summary.courseNum} accent={SKY} />
               <Stat label="本周排课课时" value={h(summary.hours)} hint="按学生×科目汇总" accent={SKY} />
               <Stat label="下周已排学生" value={summary.nextWeekStudents + ' 人'} hint={h(summary.nextWeekHours)} accent={GREEN} />
@@ -229,13 +227,21 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 hint={'断档 ' + plan.counts.total + ' 人 · 结课预警 ' + finishRows.length + ' 人'}
                 accent={RED}
               />
+              {consume && (
+                <Stat
+                  label={'本月已辅导（' + consume.month.slice(5) + ' 月）'}
+                  value={consume.courseNum + ' 科次'}
+                  hint={h(consume.hours) + ' · ' + consume.students + ' 人'}
+                  accent={PURPLE}
+                />
+              )}
             </div>
 
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按产品</p>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按学管</p>
                 <ul className="mt-2 space-y-1.5">
-                  {summary.byProduct.map(item => (
+                  {summary.byManager.map(item => (
                     <li key={item.key} className="flex items-center justify-between text-xs">
                       <span className="text-slate-600 dark:text-slate-300">{item.label}</span>
                       <span className="tabular-nums text-slate-500 dark:text-slate-400">
@@ -243,7 +249,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                       </span>
                     </li>
                   ))}
-                  {summary.byProduct.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
+                  {summary.byManager.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
                 </ul>
               </div>
               <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
@@ -319,6 +325,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                           <td className="py-1.5 text-slate-700 dark:text-slate-200">
                             {row.studentName}
                             <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                            {row.school && (
+                              <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                            )}
                           </td>
                           <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
                           <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
@@ -380,6 +389,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                             <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: meta.color }} aria-hidden />
                             {row.studentName}
                             <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                            {row.school && (
+                              <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                            )}
                           </td>
                           <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
                           <td className="whitespace-nowrap py-1.5 pl-6 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>

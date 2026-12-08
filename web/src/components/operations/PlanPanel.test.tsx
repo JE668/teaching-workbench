@@ -22,9 +22,9 @@ const planBoard: OpsPlanBoard = {
     students: 128,
     courseNum: 246,
     hours: 492,
-    byProduct: [
-      { key: '1对1', label: '1对1', students: 120, hours: 470 },
-      { key: '1对多', label: '1对多', students: 8, hours: 22 },
+    byManager: [
+      { key: '郑淼林', label: '郑淼林', students: 66, hours: 250 },
+      { key: '林碧桃', label: '林碧桃', students: 40, hours: 160 },
     ],
     bySubject: [
       { subject: '数学', students: 80, hours: 300 },
@@ -35,17 +35,26 @@ const planBoard: OpsPlanBoard = {
   },
   counts: { exhausted: 1, low: 1, idle: 1, unknown: 1, total: 4 },
   gap: [
-    { studentId: 'A', studentName: '王建颖', grade: '初二', manager: '郑淼林', hours: 4, courseNum: 2, subjects: ['数学'], studentStatus: '在读', remainingHours: 0, bucket: 'exhausted' },
-    { studentId: 'B', studentName: '陈思源', grade: '初三', manager: '林家琪', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 3, bucket: 'low' },
-    { studentId: 'C', studentName: '唐语芊', grade: '高二', manager: '何欣渝', hours: 2, courseNum: 1, subjects: ['物理'], studentStatus: '在读', remainingHours: 40, bucket: 'idle' },
-    { studentId: 'D', studentName: '李伟豪', grade: '高一', manager: null, hours: 2, courseNum: 1, subjects: ['化学'], studentStatus: '在读', remainingHours: null, bucket: 'unknown' },
+    { studentId: 'A', studentName: '王建颖', grade: '初二', manager: '郑淼林', school: '中山市三鑫学校', hours: 4, courseNum: 2, subjects: ['数学'], studentStatus: '在读', remainingHours: 0, bucket: 'exhausted' },
+    { studentId: 'B', studentName: '陈思源', grade: '初三', manager: '林家琪', school: '华辰实验', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 3, bucket: 'low' },
+    { studentId: 'C', studentName: '唐语芊', grade: '高二', manager: '何欣渝', school: '中山迪茵公学', hours: 2, courseNum: 1, subjects: ['物理'], studentStatus: '在读', remainingHours: 40, bucket: 'idle' },
+    { studentId: 'D', studentName: '李伟豪', grade: '高一', manager: null, school: null, hours: 2, courseNum: 1, subjects: ['化学'], studentStatus: '在读', remainingHours: null, bucket: 'unknown' },
   ],
   finish: [
-    { studentId: 'E', studentName: '洪嘉琦', grade: '高一', manager: '林碧桃', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 4, afterHours: 0, bucket: 'runout' },
-    { studentId: 'F', studentName: '卢俊澎', grade: '初三', manager: '李厚旺', hours: 2, courseNum: 1, subjects: ['数学'], studentStatus: '在读', remainingHours: 6, afterHours: 4, bucket: 'soon' },
+    { studentId: 'E', studentName: '洪嘉琦', grade: '高一', manager: '林碧桃', school: '小榄镇华侨中学', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 4, afterHours: 0, bucket: 'runout' },
+    { studentId: 'F', studentName: '卢俊澎', grade: '初三', manager: '李厚旺', school: '中山纪念中学', hours: 2, courseNum: 1, subjects: ['数学'], studentStatus: '在读', remainingHours: 6, afterHours: 4, bucket: 'soon' },
   ],
-  remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240, estimated: false },
-  note: '剩余课时取 BI 2026-12 在册科次的月初剩余（在读，不含停课/结课）。',
+  remaining: { source: 'bi', snapshot: '2026-12-08', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240 },
+  consume: {
+    month: '2026-12',
+    snapshot: '2026-12-08',
+    students: 230,
+    courseNum: 310,
+    hours: 634.3,
+    amount: 170086.92,
+    fetchedAt: '2026-12-09T02:00:00.000Z',
+  },
+  note: '剩余课时取 BI「学生科目状态统计」2026-12-08 当日的科目余额（在读，不含停课/结课）。',
 };
 
 const fetchPlanMock = vi.fn(async () => ({ reportId: 4, hasSnapshot: true, plan: planBoard }));
@@ -83,6 +92,15 @@ describe('PlanPanel', () => {
     expect(screen.getByText(/2026-12-07 ~ 2026-12-13/)).toBeInTheDocument();
   });
 
+  it('本周排课按学管分组，不按产品（BI 排课报表的产品列只返回汇总）', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('按学管')).toBeInTheDocument();
+    expect(screen.queryByText('按产品')).toBeNull();
+    expect(screen.getByText('66 人 · 250 h')).toBeInTheDocument();
+    expect(screen.getAllByText('郑淼林').length).toBeGreaterThan(1);
+  });
+
   it('断档按四桶筛，课时用尽与有课时未排分开看', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
@@ -118,31 +136,39 @@ describe('PlanPanel', () => {
   it('剩余课时标出是从 BI 拿的还是退回 Excel，免得两个数字差一个月还以为一样', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
-    expect(screen.getByText('剩余课时 BI 实时 2026-12')).toBeInTheDocument();
+    expect(screen.getByText('剩余课时 BI 实时 12-08')).toBeInTheDocument();
   });
 
   it('BI 没取到课时时角标改成退回 Excel', async () => {
     fetchPlanMock.mockResolvedValueOnce({
       reportId: 4,
       hasSnapshot: true,
-      plan: { ...planBoard, remaining: { source: 'excel', month: null, fetchedAt: null, subjects: 236, estimated: false } },
+      plan: { ...planBoard, remaining: { source: 'excel', snapshot: null, fetchedAt: null, subjects: 236 } },
     });
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
     expect(screen.getByText('剩余课时退回 Excel')).toBeInTheDocument();
-    expect(screen.queryByText('剩余课时 BI 实时 2026-12')).toBeNull();
+    expect(screen.queryByText('剩余课时 BI 实时 12-08')).toBeNull();
   });
 
-  it('BI 只给月初余额时角标写「估算」，不冒充实测余额', async () => {
-    fetchPlanMock.mockResolvedValueOnce({
-      reportId: 4,
-      hasSnapshot: true,
-      plan: { ...planBoard, remaining: { source: 'bi', month: '2026-12', fetchedAt: '2026-12-09T02:00:00.000Z', subjects: 240, estimated: true } },
-    });
+  it('名单显示在读学校，明细 CSV 也带学校列', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText('本周排课学生');
-    expect(screen.getByText('剩余课时 BI 估算 2026-12')).toBeInTheDocument();
-    expect(screen.queryByText('剩余课时 BI 实时 2026-12')).toBeNull();
+    expect(screen.getAllByText('中山市三鑫学校').length).toBeGreaterThan(0);
+
+    const buttons = screen.getAllByRole('button', { name: '明细 / CSV' });
+    fireEvent.click(buttons[1]);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('学校')).toBeInTheDocument();
+    expect(within(dialog).getByText('小榄镇华侨中学')).toBeInTheDocument();
+  });
+
+  it('本月已辅导按 BI 实数给科次', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('本月已辅导（12 月）')).toBeInTheDocument();
+    expect(screen.getByText('310 科次')).toBeInTheDocument();
+    expect(screen.getByText(/634.3 h · 230 人/)).toBeInTheDocument();
   });
 
   it('同步按钮走 BI 并刷新，BI 会话过期时提示重新登录', async () => {

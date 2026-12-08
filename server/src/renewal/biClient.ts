@@ -247,37 +247,46 @@ const FUNNEL_ORDER = [
 /** 明细拉全量：BI 的导出就是 size=5000，超过就分页。 */
 const DETAIL_PAGE_SIZE = 5000;
 
+/** 明细报表最多翻 40 页（20 万行）。防止 total 不可信时死循环。 */
+const DETAIL_MAX_PAGES = 40;
+
+/**
+ * 明细拉全量。
+ *
+ * 两种翻页判据都要认：
+ *  - total 有值（大部分报表）：按 total 翻；
+ *  - total 恒为 0、只回 data（rptOooStudentSubjectStatusDetail 就是这样，2026-12-08 实测
+ *    8030 行、total 字段是 0）：按「短页即到底」翻，否则只会拿到第一页 5000 行，
+ *    后面 3000 多行——其中就有在读学生的余额——会被静默丢掉。
+ */
 async function fetchAll(
   session: BiSession,
   reportId: string,
   select: object,
   orderBy: object[],
 ): Promise<Array<Record<string, unknown>>> {
-  const first = await biRequest<Record<string, unknown>>(session, '/vodka/report?reportID=' + reportId, {
-    start: 0,
-    size: DETAIL_PAGE_SIZE,
-    select,
-    orderBy,
-  });
-  if (first.msg && first.msg.trim() && !/^success$/i.test(first.msg.trim())) {
-    // 这条分支就是当初那个「HTTP 200 + data 为空 + SQL 报错在 msg」的坑
-    throw new BiQueryError(reportId + '：' + first.msg);
-  }
-  const rows = Array.isArray(first.data) ? first.data : [];
-  const total = Number(first.total ?? rows.length);
-  if (total <= rows.length) return rows;
-
-  const collected = rows.slice();
-  for (let start = rows.length; start < total; start += DETAIL_PAGE_SIZE) {
-    const page = await biRequest<Record<string, unknown>>(session, '/vodka/report?reportID=' + reportId, {
-      start,
+  const collected: Array<Record<string, unknown>> = [];
+  for (let page = 0; page < DETAIL_MAX_PAGES; page += 1) {
+    const res = await biRequest<Record<string, unknown>>(session, '/vodka/report?reportID=' + reportId, {
+      start: page * DETAIL_PAGE_SIZE,
       size: DETAIL_PAGE_SIZE,
       select,
       orderBy,
     });
-    const batch = Array.isArray(page.data) ? page.data : [];
-    if (batch.length === 0) break;
+    if (page === 0 && res.msg && res.msg.trim() && !/^success$/i.test(res.msg.trim())) {
+      // 这条分支就是当初那个「HTTP 200 + data 为空 + SQL 报错在 msg」的坑
+      throw new BiQueryError(reportId + '：' + res.msg);
+    }
+    const batch = Array.isArray(res.data) ? res.data : [];
     collected.push(...batch);
+    if (batch.length === 0) break;
+    const total = Number(res.total ?? 0);
+    if (Number.isFinite(total) && total > 0) {
+      if (collected.length >= total) break;
+      continue;
+    }
+    // total 不可信（这条报表一直回 0）时只能按「短页即到底」判断
+    if (batch.length < DETAIL_PAGE_SIZE) break;
   }
   return collected;
 }
@@ -517,72 +526,240 @@ export function mapPlanRow(raw: Record<string, unknown>, index: number): BiPlanR
   };
 }
 
-export interface BiRemainingRow {
+/** 北京时间当天 YYYY-MM-DD（dt 只认 YYYYMMDD，这里只留一份 ISO 源） */
+export function biTodayIso(now = new Date()): string {
+  return new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+}
+
+/** BI 的 dt 只认 '20261208'：传 '2026-12-08' 不报错，安静地回 0 行，最难查的那类坑。 */
+export function biDt(iso = biTodayIso()): string {
+  return iso.slice(0, 10).replace(/-/g, '');
+}
+
+/**
+ * 「学生科目状态统计-学生科目明细」——科目状态 + 科目级实时剩余小时的真源。
+ *
+ * 用户指路：个性化 > 个性化运营 > 学生科目状态统计。一行 = 一名学生 × 一个科目，
+ * 带 dt_name（快照日）、subject_status_name（在读/停课/结课/待开课/毕业）、rest_hours。
+ * 之前那套「猜当前余额列 + 月初余额按已过去几周折算」全是在没有这张表时的补丁，
+ * 这张表直接给今天的余额，补丁可以清掉。
+ *
+ * 这张明细的筛选项是成对的：<filter>_id0（数组）+ <filter>_id_list（数组），
+ * 少一个就是 400「could not find name ... in map」。目前必需 subject_status_id 与
+ * study_manager_id 两对，其余是单值过滤。
+ */
+export const REPORT_SUBJECT_STATUS_DETAIL = 'rptOooStudentSubjectStatusDetail';
+
+function statusDetailSelect(dt: string, orgId: string) {
+  return {
+    dt: [dt],
+    org_id: [orgId],
+    product_type: ['ALL_ID'],
+    grade_id: ['ALL_ID'],
+    product_character_id: ['ALL_ID'],
+    branch_tag_id: ['ALL_ID'],
+    subject_status_id0: ['ALL_ID'],
+    subject_status_id_list: ['ALL_ID'],
+    study_manager_id0: ['ALL_ID'],
+    study_manager_id_list: ['ALL_ID'],
+  };
+}
+
+const STATUS_ORDER = [{ key: 'org_order', asc: true }];
+
+export interface BiSubjectStatusRow {
   studentId: string;
   studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
   subject: string | null;
+  /** 在读 / 停课 / 结课 / 待开课 / 毕业 */
   subjectStatus: string | null;
   courseProduct: string | null;
   remainingHours: number | null;
-  /** current = 报表直接给了当前余额；begin = 只有月初剩余，本月课消还没扣 */
-  balanceKind: 'current' | 'begin';
+  /** 科目状态变化时间，BI 给 20261020 这种日期数字 */
+  changeDate: string | null;
+  /** 快照日 YYYY-MM-DD */
+  dt: string | null;
   sourceRow: number;
 }
 
-/**
- * 报表里可能带「当前余额」的列名候选。
- *
- * BI 这张明细的主列是 begin_remain_quantity（月初剩余），但同一张报表在不同中心
- * 配置下还会带一个实时余额列，列名没有文档。这里按顺序取第一个有值的：
- * 有就直接用真余额，没有才退回月初剩余并由上层减掉本月已过去那几周的排课。
- */
-const CURRENT_BALANCE_FIELDS = [
-  'remain_quantity',
-  'current_remain_quantity',
-  'surplus_quantity',
-  'rest_quantity',
-  'end_remain_quantity',
-  'remaining_quantity',
-];
+export function mapSubjectStatusRow(raw: Record<string, unknown>, index: number): BiSubjectStatusRow {
+  const dtText = String(raw.dt_name ?? '').trim().replace(/\//g, '-');
+  return {
+    studentId: String(raw.student_id ?? '').trim(),
+    studentName: String(raw.student_name ?? '').trim(),
+    grade: biText(raw.grade_name),
+    manager: biText(raw.study_manager_name),
+    managerNo: biText(raw.study_manager_no),
+    subject: biText(raw.subject_name),
+    subjectStatus: biText(raw.subject_status_name),
+    courseProduct: biText(raw.product_type_name),
+    remainingHours: biNumber(raw.rest_hours),
+    changeDate: biText(raw.change_date),
+    dt: /^\d{4}-\d{1,2}-\d{1,2}$/.test(dtText) ? dtText : null,
+    sourceRow: index + 2,
+  };
+}
 
-function pickCurrentBalance(raw: Record<string, unknown>): number | null {
-  for (const field of CURRENT_BALANCE_FIELDS) {
-    const value = biNumber(raw[field]);
-    if (value !== null) return value;
-  }
-  return null;
+/** 拉某一天的科目级状态 + 当前剩余小时（整校区）。 */
+export async function fetchSubjectStatusLive(
+  session: BiSession,
+  dt = biDt(),
+): Promise<BiSubjectStatusRow[]> {
+  const orgId = session.orgId || DEFAULT_ORG_ID;
+  const raw = await fetchAll(session, REPORT_SUBJECT_STATUS_DETAIL, statusDetailSelect(dt, orgId), STATUS_ORDER);
+  return raw
+    .map((row, index) => mapSubjectStatusRow(row, index))
+    .filter((row) => row.studentId);
 }
 
 /**
- * 拉一个统计月的在册科次课时（续科率明细里那列剩余小时）。
+ * 「在册学生明细」——学生级的学校信息与总剩余小时。
  *
- * Excel 里那列就是这份数据的导出，但导出是一次性快照：表停在 11-30，本地剩余课时就
- * 永远是 11-30 的数。排课断档 / 结课预警问的是「现在还剩多少」，所以这块单独实时取。
- * 优先用报表里的当前余额列；只有月初剩余时标 begin，由上层扣掉本月已过去那几周的排课。
+ * 用户指路：学生类 > 1对1&1对多学生数 > 在册学生数。一行 = 一名在册学生，
+ * 带 school_name（在读学校，取最新 period_name 那天）、rest_quantity（总剩余小时，
+ * 1对1 / 1对多 / 1对2 分开给）。学校信息本地 Excel 里没有，跟进名单要显示它。
  */
-export async function fetchMonthRemaining(
+export const REPORT_REGISTER_STUDENT = 'rptXhOneRegisterStudent';
+
+function registerSelect(dt: string, orgId: string) {
+  return {
+    dt: [dt],
+    org_id: [orgId],
+    product_type: ['ALL_ID'],
+    grade_id: ['ALL_ID'],
+    product_character_id: ['ALL_ID'],
+    branch_tag_id: ['ALL_ID'],
+  };
+}
+
+export interface BiRegisterStudentRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
+  /** 在读学校 */
+  school: string | null;
+  /** 在读 / 停课 / 待开课 */
+  studentStatus: string | null;
+  oooStatus: string | null;
+  otmStatus: string | null;
+  /** 总剩余小时（1对1+1对多+1对2） */
+  restQuantity: number | null;
+  oooRest: number | null;
+  otmRest: number | null;
+  ottRest: number | null;
+  periodName: string | null;
+  sourceRow: number;
+}
+
+export function mapRegisterStudentRow(raw: Record<string, unknown>, index: number): BiRegisterStudentRow {
+  const periodText = String(raw.period_name ?? '').trim().replace(/\//g, '-');
+  return {
+    studentId: String(raw.src_student_id ?? '').trim(),
+    studentName: String(raw.student_name ?? '').trim(),
+    grade: biText(raw.grade_name),
+    manager: biText(raw.staff_name),
+    managerNo: biText(raw.employee_no),
+    school: biText(raw.school_name),
+    studentStatus: biText(raw.student_status_name),
+    oooStatus: biText(raw.ooo_student_status_name),
+    otmStatus: biText(raw.otm_student_status_name),
+    restQuantity: biNumber(raw.rest_quantity),
+    oooRest: biNumber(raw.ooo_rest_quantity),
+    otmRest: biNumber(raw.otm_rest_quantity),
+    ottRest: biNumber(raw.ott_rest_quantity),
+    periodName: /^\d{4}-\d{1,2}-\d{1,2}$/.test(periodText) ? periodText : null,
+    sourceRow: index + 2,
+  };
+}
+
+/** 拉某一天的在册学生（学校 + 学生级总余额）。 */
+export async function fetchRegisterStudents(
+  session: BiSession,
+  dt = biDt(),
+): Promise<BiRegisterStudentRow[]> {
+  const orgId = session.orgId || DEFAULT_ORG_ID;
+  const raw = await fetchAll(session, REPORT_REGISTER_STUDENT, registerSelect(dt, orgId), STATUS_ORDER);
+  return raw
+    .map((row, index) => mapRegisterStudentRow(row, index))
+    .filter((row) => row.studentId);
+}
+
+/**
+ * 「个性化辅导科次明细」——统计月里每名学生每个科目实际上了多少。
+ *
+ * 用户指路：个性化 > 个性化运营 > 个性化辅导科次。Excel 的课次只到导出日，
+ * 这张按月实时给，用来看「这个月到底有没有在上课」，和排课计划是两件事。
+ */
+export const REPORT_MONTH_CONSUME = 'rptXhPersonConsumeSubjectDetailMon';
+
+function consumeSelect(sumMonth: number, orgId: string) {
+  return {
+    sum_month: [String(sumMonth)],
+    org_id: [orgId],
+    branch_tag_id: ['ALL_ID'],
+    product_type: ['ALL_ID'],
+    grade_id: ['ALL_ID'],
+    product_character_id: ['ALL_ID'],
+  };
+}
+
+export interface BiConsumeRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
+  subject: string | null;
+  teacher: string | null;
+  teacherNo: string | null;
+  /** 常规课程 / 引流课程 */
+  productCharacter: string | null;
+  productType: string | null;
+  consumeHours: number | null;
+  /** 实际课消金额（元） */
+  realAmount: number | null;
+  totalAmount: number | null;
+  promotionAmount: number | null;
+  monthName: string | null;
+  sourceRow: number;
+}
+
+export function mapConsumeRow(raw: Record<string, unknown>, index: number): BiConsumeRow {
+  return {
+    studentId: String(raw.student_id ?? '').trim(),
+    studentName: String(raw.student_name ?? '').trim(),
+    grade: biText(raw.grade_name),
+    manager: biText(raw.study_manager_name),
+    managerNo: biText(raw.study_manager_no),
+    subject: biText(raw.subject_name),
+    teacher: biText(raw.teacher_name),
+    teacherNo: biText(raw.teacher_no),
+    productCharacter: biText(raw.product_character_name),
+    productType: biText(raw.product_type_name),
+    consumeHours: biNumber(raw.consume_hours),
+    realAmount: biNumber(raw.real_consume_amount),
+    totalAmount: biNumber(raw.total_consume_amount),
+    promotionAmount: biNumber(raw.promotion_amount),
+    monthName: biText(raw.month_name),
+    sourceRow: index + 2,
+  };
+}
+
+/** 拉一个统计月的辅导科次明细（学生×科目×老师）。 */
+export async function fetchMonthConsume(
   session: BiSession,
   sumMonth = currentSumMonth(),
-): Promise<BiRemainingRow[]> {
+): Promise<BiConsumeRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
-  const raw = await fetchAll(session, REPORT_SUBJECT_DETAIL, subjectSelect(sumMonth, orgId), SUBJECT_ORDER);
-  const rows: BiRemainingRow[] = [];
-  raw.forEach((row, index) => {
-    const mapped = mapSubjectRow(row, index);
-    if (!mapped.studentId) return;
-    const current = pickCurrentBalance(row);
-    rows.push({
-      studentId: mapped.studentId,
-      studentName: mapped.studentName,
-      subject: mapped.subject,
-      subjectStatus: mapped.lastMonthSubjectStatus,
-      courseProduct: mapped.courseProduct,
-      remainingHours: current ?? mapped.remainingHours,
-      balanceKind: current === null ? 'begin' : 'current',
-      sourceRow: mapped.sourceRow,
-    });
-  });
-  return rows;
+  const raw = await fetchAll(session, REPORT_MONTH_CONSUME, consumeSelect(sumMonth, orgId), STATUS_ORDER);
+  return raw
+    .map((row, index) => mapConsumeRow(row, index))
+    .filter((row) => row.studentId);
 }
 
 /** 拉一个自然周的排课明细（BI 实时）。 */
