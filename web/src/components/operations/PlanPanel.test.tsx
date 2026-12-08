@@ -1,0 +1,125 @@
+import { describe, it, expect, vi } from 'vitest';
+import { screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { renderWithProviders } from '../../test/test-utils';
+import PlanPanel from './PlanPanel';
+import type { OpsPlanBoard } from '../../lib/operations';
+
+/**
+ * 排课实时板的三条底线：
+ *  1. 没快照时说「还没同步」，不显示「0 人 0 课时」——Excel 只到已发生，未来课不能凭空是 0；
+ *  2. 断档分四桶，「课时用尽」要谈续费、「有课时没排」是排课问题，动作不同不能混；
+ *  3. 结课预警报出本周上完还剩多少，红/琥珀两档分开。
+ */
+
+const planBoard: OpsPlanBoard = {
+  reportId: 4,
+  anchor: '2026-12-09',
+  fetchedAt: '2026-12-09T02:00:00.000Z',
+  thisWeek: { start: '2026-12-07', end: '2026-12-13' },
+  lastWeek: { start: '2026-11-30', end: '2026-12-06' },
+  nextWeek: { start: '2026-12-14', end: '2026-12-20' },
+  summary: {
+    students: 128,
+    courseNum: 246,
+    hours: 492,
+    byProduct: [
+      { key: '1对1', label: '1对1', students: 120, hours: 470 },
+      { key: '1对多', label: '1对多', students: 8, hours: 22 },
+    ],
+    bySubject: [
+      { subject: '数学', students: 80, hours: 300 },
+      { subject: '英语', students: 30, hours: 120 },
+    ],
+    nextWeekStudents: 96,
+    nextWeekHours: 310,
+  },
+  counts: { exhausted: 1, low: 1, idle: 1, unknown: 1, total: 4 },
+  gap: [
+    { studentId: 'A', studentName: '王建颖', grade: '初二', manager: '郑淼林', hours: 4, courseNum: 2, subjects: ['数学'], studentStatus: '在读', remainingHours: 0, bucket: 'exhausted' },
+    { studentId: 'B', studentName: '陈思源', grade: '初三', manager: '林家琪', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 3, bucket: 'low' },
+    { studentId: 'C', studentName: '唐语芊', grade: '高二', manager: '何欣渝', hours: 2, courseNum: 1, subjects: ['物理'], studentStatus: '在读', remainingHours: 40, bucket: 'idle' },
+    { studentId: 'D', studentName: '李伟豪', grade: '高一', manager: null, hours: 2, courseNum: 1, subjects: ['化学'], studentStatus: '在读', remainingHours: null, bucket: 'unknown' },
+  ],
+  finish: [
+    { studentId: 'E', studentName: '洪嘉琦', grade: '高一', manager: '林碧桃', hours: 4, courseNum: 2, subjects: ['英语'], studentStatus: '在读', remainingHours: 4, afterHours: 0, bucket: 'runout' },
+    { studentId: 'F', studentName: '卢俊澎', grade: '初三', manager: '李厚旺', hours: 2, courseNum: 1, subjects: ['数学'], studentStatus: '在读', remainingHours: 6, afterHours: 4, bucket: 'soon' },
+  ],
+  note: '剩余课时取在册科次（不含停课），与续科率的统计月不是一套账期。',
+};
+
+const fetchPlanMock = vi.fn(async () => ({ reportId: 4, hasSnapshot: true, plan: planBoard }));
+const syncPlanMock = vi.fn(async () => ({ message: '已同步排课' }));
+
+vi.mock('../../lib/operations', async () => {
+  const actual = await vi.importActual<typeof import('../../lib/operations')>('../../lib/operations');
+  return {
+    ...actual,
+    fetchPlanBoard: () => fetchPlanMock(),
+    syncPlanBoard: () => syncPlanMock(),
+  };
+});
+
+describe('PlanPanel', () => {
+  it('没有排课快照时提示去同步，不把未来课显示成 0', async () => {
+    fetchPlanMock.mockResolvedValueOnce({
+      reportId: 4,
+      hasSnapshot: false,
+      plan: { ...planBoard, fetchedAt: null, summary: { ...planBoard.summary, students: 0, hours: 0 } },
+    });
+    renderWithProviders(<PlanPanel reportId={4} />);
+    expect(await screen.findByText('还没有排课快照')).toBeInTheDocument();
+    expect(screen.queryByText('本周排课学生')).toBeNull();
+  });
+
+  it('有快照时报本周/下周排课与断档结课数量', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    expect(await screen.findByText('本周排课学生')).toBeInTheDocument();
+    expect(screen.getByText('128 人')).toBeInTheDocument();
+    expect(screen.getByText('492 h')).toBeInTheDocument();
+    expect(screen.getByText('96 人')).toBeInTheDocument();
+    expect(screen.getByText('6 人')).toBeInTheDocument();
+    expect(screen.getByText(/断档 4 人 · 结课预警 2 人/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-12-07 ~ 2026-12-13/)).toBeInTheDocument();
+  });
+
+  it('断档按四桶筛，课时用尽与有课时未排分开看', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('王建颖')).toBeInTheDocument();
+    expect(screen.getByText('唐语芊')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /课时已用尽 1/ }));
+    expect(screen.getByText('王建颖')).toBeInTheDocument();
+    expect(screen.queryByText('唐语芊')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /有课时未排 1/ }));
+    expect(screen.getByText('唐语芊')).toBeInTheDocument();
+    expect(screen.queryByText('王建颖')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /课时未知 1/ }));
+    expect(screen.getByText('李伟豪')).toBeInTheDocument();
+    expect(screen.getByText('未知')).toBeInTheDocument();
+  });
+
+  it('结课预警给出本周上完剩余，并点开明细', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText(/^结课预警：/);
+    expect(screen.getByText('洪嘉琦')).toBeInTheDocument();
+    expect(screen.getByText(/共 2 人，其中本周上完归零 1 人/)).toBeInTheDocument();
+
+    const buttons = screen.getAllByRole('button', { name: '明细 / CSV' });
+    fireEvent.click(buttons[1]);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.getAttribute('aria-label')).toContain('结课预警');
+    expect(within(dialog).getAllByText('本周后剩余').length).toBeGreaterThan(0);
+  });
+
+  it('同步按钮走 BI 并刷新，BI 会话过期时提示重新登录', async () => {
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    syncPlanMock.mockRejectedValueOnce(new Error('409 Conflict'));
+    fireEvent.click(screen.getByRole('button', { name: '从 BI 同步' }));
+    await waitFor(() => expect(syncPlanMock).toHaveBeenCalled());
+    expect(await screen.findByText(/BI 登录已过期/)).toBeInTheDocument();
+  });
+});

@@ -442,3 +442,90 @@ export async function fetchMonthSnapshot(session: BiSession, sumMonth: number): 
     studentRows,
   };
 }
+
+// ------------------------------------------------------------------ 排课（未来课）
+
+/**
+ * 排课数据总览(实时) 的学生明细。
+ *
+ * 为什么单独一条链路：本地 Excel 只有「已发生」的课时，未来课完全不在导出里，
+ * 所以「本周该排没排」「课时快用完」这类预警只能实时问 BI。
+ */
+export const REPORT_PLAN_DETAIL = 'rptXhPlanCourseStudent';
+
+/** BI 的 dt 用 '20261201$$20261208' 这种起止串，不接受 YYYY-MM-DD。 */
+function biDtRange(startIso: string, endIso: string): string {
+  return startIso.replace(/-/g, '') + '$$' + endIso.replace(/-/g, '');
+}
+
+function planSelect(startIso: string, endIso: string, orgId: string) {
+  return {
+    org_id: [orgId],
+    grade_id: ['ALL_ID'],
+    product_type: ['ALL_ID'],
+    subject_id: ['ALL_ID'],
+    teacher_id: ['ALL_ID'],
+    // 排课报表的 work_type 只有「汇总」有数，传 ALL_ID 直接空
+    work_type: ['汇总'],
+    station_id: ['ALL_ID'],
+    category_id: ['ALL_ID'],
+    charge_status: ['ALL_ID'],
+    product_character_id: ['ALL_ID'],
+    product_group_id: ['ALL_ID'],
+    dt: [biDtRange(startIso, endIso)],
+  };
+}
+
+const PLAN_ORDER = [
+  { key: 'dt', asc: false },
+  { key: 'org_order', asc: true },
+  { key: 'grade_order', asc: true },
+];
+
+export interface BiPlanRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  teacher: string | null;
+  subject: string | null;
+  productType: string | null;
+  /** 在读 / 结课 / 停课 / 待开课；1对1 与 1对多 各一列，取有值的那列 */
+  studentStatus: string | null;
+  chargeStatus: string | null;
+  periodName: string | null;
+  courseNum: number | null;
+  planHours: number | null;
+  sourceRow: number;
+}
+
+export function mapPlanRow(raw: Record<string, unknown>, index: number): BiPlanRow {
+  return {
+    studentId: String(raw.student_id ?? '').trim(),
+    studentName: String(raw.student_name ?? '').trim(),
+    grade: biText(raw.grade_name),
+    manager: biText(raw.study_manager_name),
+    teacher: biText(raw.teacher_name),
+    subject: biText(raw.plan_subject_name),
+    productType: biText(raw.product_type_name),
+    studentStatus: biText(raw.ooo_student_status_name) ?? biText(raw.otm_student_status_name),
+    chargeStatus: biText(raw.charge_status_name),
+    periodName: biText(raw.period_name),
+    courseNum: biNumber(raw.plan_course_num),
+    planHours: biNumber(raw.plan_hours),
+    sourceRow: index + 2,
+  };
+}
+
+/** 拉一个自然周的排课明细（BI 实时）。 */
+export async function fetchPlanWindow(
+  session: BiSession,
+  startIso: string,
+  endIso: string,
+): Promise<BiPlanRow[]> {
+  const orgId = session.orgId || DEFAULT_ORG_ID;
+  const raw = await fetchAll(session, REPORT_PLAN_DETAIL, planSelect(startIso, endIso, orgId), PLAN_ORDER);
+  return raw
+    .map((row, index) => mapPlanRow(row, index))
+    .filter((row) => row.studentId && row.studentName);
+}

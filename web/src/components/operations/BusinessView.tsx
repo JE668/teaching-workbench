@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { CaliberStrip, BoardFoot } from '../renewal/CaliberStrip';
-import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
+import { downloadCsv } from '../../lib/exportCsv';
 import { cn } from '../../lib/utils';
+import { DrillModal, type Drill } from './DrillModal';
+import PlanPanel from './PlanPanel';
 import {
   fetchBusiness,
   fetchBusinessLessons,
@@ -57,14 +59,6 @@ const BUCKETS: Array<{ key: OpsWarningBucket; label: string; hint: string; color
   { key: 'unknown', label: '课时未知', hint: '没有在册科次记录', color: GRAY },
 ];
 
-interface Drill {
-  title: string;
-  note?: string;
-  headers: string[];
-  rows: Array<Array<string | number>>;
-  filename: string;
-}
-
 function StatCard({
   label, value, hint, accent, onClick, excelNote,
 }: {
@@ -98,66 +92,6 @@ function StatCard({
       {body}
       <span className="mt-1 inline-block text-[11px] font-medium text-brand-600 dark:text-brand-400">看明细 →</span>
     </button>
-  );
-}
-
-function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => void }) {
-  const columns = useMemo<CsvColumn<Array<string | number>>[]>(
-    () => drill.headers.map((label, index) => ({ label, value: row => row[index] })),
-    [drill],
-  );
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label={drill.title}>
-      <div className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{drill.title}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-              共 {drill.rows.length} 行{drill.note ? ' · ' + drill.note : ''}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => downloadCsv(drill.filename, columns, drill.rows)}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              导出 CSV
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              关闭
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              <tr>
-                {drill.headers.map(header => (
-                  <th key={header} className="whitespace-nowrap px-3 py-2 font-medium">{header}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {drill.rows.map((row, index) => (
-                <tr key={index} className="border-t border-slate-100 text-slate-700 dark:border-slate-800 dark:text-slate-200">
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5">{cell}</td>
-                  ))}
-                </tr>
-              ))}
-              {drill.rows.length === 0 && (
-                <tr><td colSpan={drill.headers.length} className="px-3 py-8 text-center text-slate-400">这个月没有对应的明细</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -422,6 +356,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         </CardBody>
       </Card>
 
+      <PlanPanel reportId={reportId} />
+
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardBody className="p-0">
@@ -492,9 +428,12 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           <CardBody className="p-0">
             <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档预警</h3>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档（按已结课次）</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   上周（{warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)}）有课、本周（{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)}）一节课都没排
+                </p>
+                <p className="mt-0.5 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+                  这一块按已结算课次算，是「已经发生」的事，跟着 Excel 的数据截止日走；上面「本周排课」按 BI 排课计划算，是「还没发生」的事。两边日期不同属正常，不是数据打架。
                 </p>
               </div>
               <button

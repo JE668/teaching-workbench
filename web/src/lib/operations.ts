@@ -295,3 +295,65 @@ export async function fetchBusinessLessons(
   return Array.isArray(res.rows) ? res.rows : [];
 }
 
+export type OpsPlanStudentBucket = 'exhausted' | 'low' | 'idle' | 'unknown';
+
+export interface OpsPlanStudentRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  hours: number;
+  courseNum: number;
+  subjects: string[];
+  studentStatus: string | null;
+}
+
+export interface OpsPlanGapRow extends OpsPlanStudentRow {
+  remainingHours: number | null;
+  bucket: OpsPlanStudentBucket;
+}
+
+export interface OpsPlanFinishRow extends OpsPlanStudentRow {
+  remainingHours: number | null;
+  afterHours: number | null;
+  bucket: 'runout' | 'soon';
+}
+
+export interface OpsPlanBoard {
+  reportId: number;
+  anchor: string;
+  fetchedAt: string | null;
+  thisWeek: { start: string; end: string };
+  lastWeek: { start: string; end: string };
+  nextWeek: { start: string; end: string };
+  summary: {
+    students: number;
+    courseNum: number;
+    hours: number;
+    byProduct: Array<{ key: string; label: string; students: number; hours: number }>;
+    bySubject: Array<{ subject: string; students: number; hours: number }>;
+    nextWeekStudents: number;
+    nextWeekHours: number;
+  };
+  counts: { exhausted: number; low: number; idle: number; unknown: number; total: number };
+  gap: OpsPlanGapRow[];
+  finish: OpsPlanFinishRow[];
+  note: string;
+}
+
+export interface OpsPlanPayload {
+  reportId: number;
+  hasSnapshot: boolean;
+  plan: OpsPlanBoard;
+}
+
+export async function fetchPlanBoard(reportId: number, anchor?: string | null): Promise<OpsPlanPayload> {
+  const query = new URLSearchParams({ reportId: String(reportId) });
+  if (anchor) query.set('anchor', anchor);
+  return api.get<OpsPlanPayload>('/operations/plan?' + query.toString());
+}
+
+/** 手动拉 BI 排课。BI 会话过期时后端回 409，这里原样抛出由调用方提示重新登录。 */
+export async function syncPlanBoard(reportId: number, anchor?: string | null): Promise<{ message: string }> {
+  return api.post<{ message: string }>('/operations/plan/sync', { reportId, anchor: anchor ?? undefined });
+}

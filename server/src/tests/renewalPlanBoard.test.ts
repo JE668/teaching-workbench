@@ -1,0 +1,167 @@
+import './setup.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { initRenewalDb, renewalDb } from '../renewal/db.js';
+import {
+  addDays,
+  getPlanBoard,
+  hasPlanSnapshot,
+  isoToday,
+  planWindows,
+  weekStartOf,
+} from '../renewal/biPlan.js';
+
+/**
+ * 排课实时板：
+ *  - 周历用自然周（周一起），上/本/下三窗首尾相接不重叠；
+ *  - 断档 = 上周排了、本周一行都没有，按「剩余课时」分四类，因为「课时用尽」要谈续费、「有课时没排」只是排课问题；
+ *  - 结课预警 = 本周还排着、但剩余课时撑不过两周；
+ *  - 同步失败不能把上一版数据冲掉（先拉齐再落库）。
+ */
+
+initRenewalDb();
+
+const PLAN_USER = 977;
+
+function planReport(name = '排课测试.xlsx'): number {
+  const inserted = renewalDb.prepare(`
+    INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
+    VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
+  `).run(name, PLAN_USER);
+  return Number(inserted.lastInsertRowid);
+}
+
+function addPlan(reportId: number, weekStart: string, opts: {
+  student: string; studentId: string; subject?: string; product?: string;
+  hours?: number; courseNum?: number; manager?: string; grade?: string; status?: string;
+}): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_plan_course
+      (report_id, week_start, week_end, student_id, student_name, grade, manager, teacher,
+       subject, product_type, student_status, charge_status, period_name, course_num, plan_hours,
+       fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, '许迪麟', ?, ?, ?, '已收费', '晚间', ?, ?, '2026-12-07T10:00:00.000Z', 2)
+  `).run(
+    reportId, weekStart, addDays(weekStart, 6), opts.studentId, opts.student,
+    opts.grade ?? '初二', opts.manager ?? '郑淼林', opts.subject ?? '数学',
+    opts.product ?? '1对1', opts.status ?? '在读', opts.courseNum ?? 1, opts.hours ?? 2,
+  );
+}
+
+function addStock(reportId: number, studentId: string, student: string, hours: number, status = '在读'): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_subject_detail
+      (report_id, student_id, student_name, manager, subject, remaining_hours, last_month_subject_status, source_row)
+    VALUES (?, ?, ?, '郑淼林', '数学', ?, ?, 2)
+  `).run(reportId, studentId, student, hours, status);
+}
+
+test('周历按自然周切三窗：周一为界，上/本/下首尾相接', () => {
+  // 2026-12-09 是周三
+  assert.equal(weekStartOf('2026-12-09'), '2026-12-07');
+  assert.equal(weekStartOf('2026-12-07'), '2026-12-07', '周一归自己这周');
+  assert.equal(weekStartOf('2026-12-13'), '2026-12-07', '周日归上一周的周一');
+
+  const wins = planWindows('2026-12-09');
+  assert.deepEqual(wins.map(w => w.key), ['last', 'this', 'next']);
+  assert.deepEqual(wins[1], { key: 'this', start: '2026-12-07', end: '2026-12-13' });
+  assert.deepEqual(wins[0], { key: 'last', start: '2026-11-30', end: '2026-12-06' });
+  assert.deepEqual(wins[2], { key: 'next', start: '2026-12-14', end: '2026-12-20' });
+  assert.equal(addDays(wins[0].end, 1), wins[1].start, '上周结束的次日就是本周开始，不留空档');
+});
+
+test('没有同步过排课时 hasSnapshot=false，看板不编造 0 人 0 课时', () => {
+  const reportId = planReport('排课-空.xlsx');
+  assert.equal(hasPlanSnapshot(reportId), false);
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.summary.students, 0);
+  assert.equal(board.gap.length, 0);
+  assert.equal(board.finish.length, 0);
+  assert.equal(board.fetchedAt, null);
+});
+
+test('断档按剩余课时分桶：用尽→谈续费、不足→催排课、有课时未排→排课问题、查不到→课时未知', () => {
+  const reportId = planReport('排课-断档.xlsx');
+  const lastWeek = '2026-11-30';
+  const thisWeek = '2026-12-07';
+  // 上周排了 4 个学生，本周一个都没排
+  addPlan(reportId, lastWeek, { student: '学生甲', studentId: 'A', hours: 4 });
+  addPlan(reportId, lastWeek, { student: '学生乙', studentId: 'B', hours: 4 });
+  addPlan(reportId, lastWeek, { student: '学生丙', studentId: 'C', hours: 2 });
+  addPlan(reportId, lastWeek, { student: '学生丁', studentId: 'D', hours: 2 });
+  // 上周排了、本周也排了的学生不算断档
+  addPlan(reportId, lastWeek, { student: '学生戊', studentId: 'E', hours: 2 });
+  addPlan(reportId, thisWeek, { student: '学生戊', studentId: 'E', hours: 2 });
+
+  addStock(reportId, 'A', '学生甲', 0, '在读');      // 课时用尽
+  addStock(reportId, 'B', '学生乙', 3, '在读');      // ≤ max(4, 上周 4h) → 不足
+  addStock(reportId, 'C', '学生丙', 20, '在读');     // 有课时没排
+  // D 没有在册记录 → 未知
+  addStock(reportId, 'A', '学生甲', 10, '停课');     // 停课科次不计入剩余课时
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  const byId = new Map(board.gap.map(row => [row.studentId, row]));
+  assert.equal(byId.has('E'), false, '本周也排了的不进断档');
+  assert.equal(byId.get('A')!.bucket, 'exhausted', '停课的 10h 不能把学生甲救回来');
+  assert.equal(byId.get('A')!.remainingHours, 0);
+  assert.equal(byId.get('B')!.bucket, 'low');
+  assert.equal(byId.get('C')!.bucket, 'idle');
+  assert.equal(byId.get('D')!.bucket, 'unknown');
+  assert.equal(byId.get('D')!.remainingHours, null);
+
+  assert.deepEqual(board.counts, { exhausted: 1, low: 1, idle: 1, unknown: 1, total: 4 });
+  assert.equal(board.gap[0].studentId, 'A', '剩余课时少的排前面，先处理快断的');
+  assert.equal(board.gap[3].studentId, 'D', '课时未知垫底，不当成 0 插到最前');
+});
+
+test('结课预警只报剩余课时撑不过两周的学生，并预测本周上完还剩多少', () => {
+  const reportId = planReport('排课-结课.xlsx');
+  const thisWeek = '2026-12-07';
+  addPlan(reportId, thisWeek, { student: '学生甲', studentId: 'A', hours: 4 });   // 剩余 4 → 本周上完归零
+  addPlan(reportId, thisWeek, { student: '学生乙', studentId: 'B', hours: 4 });   // 剩余 6 ≤ 两周 8h → 两周内用完
+  addPlan(reportId, thisWeek, { student: '学生丙', studentId: 'C', hours: 2 });   // 剩余 60 → 不预警
+  addPlan(reportId, thisWeek, { student: '学生丁', studentId: 'D', hours: 2 });   // 无在册记录 → 不算
+
+  addStock(reportId, 'A', '学生甲', 4);
+  addStock(reportId, 'B', '学生乙', 6);
+  addStock(reportId, 'C', '学生丙', 60);
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  const byId = new Map(board.finish.map(row => [row.studentId, row]));
+  assert.equal(byId.get('A')!.bucket, 'runout');
+  assert.equal(byId.get('A')!.afterHours, 0);
+  assert.equal(byId.get('B')!.bucket, 'soon');
+  assert.equal(byId.get('B')!.afterHours, 2);
+  assert.equal(byId.has('C'), false, '课时充裕的不进预警');
+  assert.equal(byId.has('D'), false, '课时未知不猜');
+  assert.equal(board.finish.length, 2);
+});
+
+test('同一学生多科目多科次先合并再判断，产品按 1对1/1对多/其他 归并', () => {
+  const reportId = planReport('排课-合并.xlsx');
+  const thisWeek = '2026-12-07';
+  addPlan(reportId, thisWeek, { student: '学生甲', studentId: 'A', subject: '数学', hours: 2, courseNum: 1 });
+  addPlan(reportId, thisWeek, { student: '学生甲', studentId: 'A', subject: '英语', hours: 2, courseNum: 1, product: '1对多' });
+  addPlan(reportId, thisWeek, { student: '学生乙', studentId: 'B', subject: '物理', hours: 1.5, product: '小班' });
+  addStock(reportId, 'A', '学生甲', 5);   // 合并后 4h → 5 ≤ 4*2+0.5 进预警，且 5 > 4+0.5 → soon
+  addStock(reportId, 'B', '学生乙', 40);
+
+  const board = getPlanBoard(reportId, '2026-12-09');
+  assert.equal(board.summary.students, 2, '学生甲两科只算 1 人');
+  assert.equal(board.summary.courseNum, 3);
+  assert.equal(board.summary.hours, 5.5);
+
+  const products = new Map(board.summary.byProduct.map(item => [item.key, item]));
+  assert.equal(products.get('1对1')!.hours, 2);
+  assert.equal(products.get('1对多')!.hours, 2);
+  assert.equal(products.get('其他')!.hours, 1.5, '小班归到其他');
+
+  const subjects = new Map(board.summary.bySubject.map(item => [item.subject, item]));
+  assert.equal(subjects.get('数学')!.students, 1);
+  assert.equal(subjects.size, 3);
+
+  const finishA = board.finish.find(row => row.studentId === 'A')!;
+  assert.equal(finishA.hours, 4);
+  assert.equal(finishA.bucket, 'soon');
+  assert.deepEqual(finishA.subjects.sort(), ['数学', '英语'].sort());
+});

@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
+import { getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -81,6 +82,54 @@ router.get('/business/lessons', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '课次明细读取失败');
     res.status(500).json({ error: '课次明细读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 排课实时板：本周排课、上周排了本周没排、结课预警。
+ *
+ * 数据来源是 BI 的「排课数据总览(实时)」，跟课次表（Excel 只到已发生）不是一回事。
+ * 没同步过排课时返回 hasSnapshot=false，前端提示去点同步，而不是显示「0 人 0 课时」。
+ */
+router.get('/plan', (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  try {
+    const anchor = typeof req.query.anchor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.anchor)
+      ? req.query.anchor
+      : undefined;
+    res.json({
+      reportId,
+      hasSnapshot: hasPlanSnapshot(reportId),
+      plan: getPlanBoard(reportId, anchor),
+    });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '排课板读取失败');
+    res.status(500).json({ error: '排课板读取失败，请稍后重试' });
+  }
+});
+
+/** 手动拉一次 BI 排课（三周整窗覆盖）。BI 401 返 409，避免前端全局拦截器把工作台登录态清掉。 */
+router.post('/plan/sync', async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId((req.body ?? {}).reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  try {
+    const anchor = typeof (req.body ?? {}).anchor === 'string' ? (req.body as { anchor: string }).anchor : undefined;
+    const result = await runPlanSync(reportId, { anchor });
+    if (result.status === 'succeeded') {
+      res.json({ ...result, hasSnapshot: true });
+      return;
+    }
+    res.status(result.status === 'auth_expired' ? 409 : 502).json({ ...result, code: result.status });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '排课同步失败');
+    res.status(502).json({ error: '排课同步失败，请稍后重试' });
   }
 });
 
