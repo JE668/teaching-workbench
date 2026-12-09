@@ -1953,7 +1953,10 @@ export interface SubjectRenewalOverview {
   reportId: number;
   rows: SubjectRenewalDto[];
   summary: {
+    /** 科次数：按 (学生 ID, 科目) 去重后的行数 */
     rows: number;
+    /** 明细原始行数（学生×科目×产品）；差额就是同一科次被 1对1 / 1对多 拆开的那几行 */
+    rawRows: number;
     students: number;
     multiSubjectStudents: number;
     purpleRows: number;
@@ -1968,6 +1971,12 @@ export interface SubjectRenewalOverview {
     matchedStudents: number;
   };
   bySubject: Array<{ subject: string; rows: number; purple: number; green: number; none: number }>;
+  /**
+   * 老师维度：同一老师带的同一科次只算一次。
+   * 合带（1对1 一位老师、1对多 另一位）两位老师各计 1 科次，
+   * 所以这里加起来可能大于 summary.rows，差额就是合带科次——不是重复计数。
+   */
+  byTeacher: BiTeacherRow[];
   /** 科组维度：数学组 / 文科组 / 理综组的续科率（unknown 单列，不当「否」） */
   byGroup: SubjectGroupStat[];
 }
@@ -1989,8 +1998,56 @@ function colorOf(subjectRenewed: number | null, studentRenewed: number | null): 
 }
 
 /**
+ * 剩余课时六档边界，与 BI 的 consume_stage_name（0-12 / 12-24 / 24-40 / 40-60 / 60-80 / 80小时以上）一致。
+ * 合并多产品行之后必须重算档位：20h + 12h 合起来是 32h，还留着「0-12小时」等于骗人。
+ */
+const REMAINING_SEGMENTS: Array<{ max: number; label: string }> = [
+  { max: 12, label: '0-12小时' },
+  { max: 24, label: '12-24小时' },
+  { max: 40, label: '24-40小时' },
+  { max: 60, label: '40-60小时' },
+  { max: 80, label: '60-80小时' },
+  { max: Number.POSITIVE_INFINITY, label: '80小时以上' },
+];
+
+export function remainingSegmentOf(hours: number | null): string | null {
+  if (hours === null || !Number.isFinite(hours)) return null;
+  return REMAINING_SEGMENTS.find((item) => hours <= item.max)?.label ?? null;
+}
+
+/** 去重后拼「 / 」：同一科次的两位老师、两种产品都得看得见，不能只留第一行 */
+function joinDistinct(values: Array<string | null | undefined>): string | null {
+  const seen = new Set<string>();
+  const picked: string[] = [];
+  for (const value of values) {
+    const text = (value ?? '').trim();
+    if (!text || seen.has(text)) continue;
+    seen.add(text);
+    picked.push(text);
+  }
+  return picked.length > 0 ? picked.join(' / ') : null;
+}
+
+function sumMaybeHours(values: Array<number | null>): number | null {
+  let total = 0;
+  let known = false;
+  for (const value of values) {
+    if (value === null || !Number.isFinite(value)) continue;
+    total += value;
+    known = true;
+  }
+  return known ? Math.round(total * 100) / 100 : null;
+}
+
+/**
  * 续科率表格（学生×科目）+ 紫绿染色。
  * 只按学生 ID 联表：同名会串行，姓名只能当人工确认的兜底，绝不能当连接键。
+ *
+ * 一个科次 = 一名学生的一个科目，不是一行明细：同一科次在「1对1」和「1对多」各占一行
+ * （实测一个月 352 行只对应 344 个科次），统计必须按 (学生 ID, 科目) 去重，
+ * 否则 1对2 的课会被算成两个科次，续科率分母也跟着虚高。合并时：
+ *   剩余课时求和（两产品各自真实余额）、续费小时取同值（同一份合同按产品行重复给出）；
+ *   老师和产品去重拼接，科目状态合并后重算档位。
  */
 export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   const subjects = renewalDb.prepare(`
@@ -2002,7 +2059,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   const renewedById = new Map<string, number | null>();
   students.forEach((s) => { renewedById.set(String(s.student_id), s.renewed === null ? null : Number(s.renewed)); });
 
-  const rows: SubjectRenewalDto[] = subjects.map((r) => {
+  const rawRows: SubjectRenewalDto[] = subjects.map((r) => {
     const id = String(r.student_id);
     const matchedStudent = renewedById.has(id);
     const studentRenewed = matchedStudent ? renewedById.get(id)! : null;
@@ -2027,6 +2084,43 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       color: colorOf(subjectRenewed, studentRenewed),
       matchedStudent,
       sourceRow: Number(r.source_row) || 0,
+    };
+  });
+
+  const byCourse = new Map<string, SubjectRenewalDto[]>();
+  for (const row of rawRows) {
+    const key = row.studentId + '\u0000' + (row.subject ?? '');
+    const bucket = byCourse.get(key);
+    if (bucket) bucket.push(row);
+    else byCourse.set(key, [row]);
+  }
+
+  const rows: SubjectRenewalDto[] = [...byCourse.values()].map((group) => {
+    const first = group[0];
+    if (group.length === 1) return first;
+    const remainingHours = sumMaybeHours(group.map((row) => row.remainingHours));
+    const renewHours = group.reduce<number | null>((best, row) => (
+      row.renewHours === null || !Number.isFinite(row.renewHours)
+        ? best
+        : (best === null ? row.renewHours : Math.max(best, row.renewHours))
+    ), null);
+    // 任一产品行续了这门课，这个科次就算续了；全未知才保留未知，绝不把未知折成「否」
+    const subjectRenewed = group.some((row) => row.subjectRenewed === 1)
+      ? 1
+      : group.some((row) => row.subjectRenewed === null) ? null : 0;
+    return {
+      ...first,
+      teacher: joinDistinct(group.map((row) => row.teacher)) ?? first.teacher,
+      teacherNo: joinDistinct(group.map((row) => row.teacherNo)),
+      courseProduct: joinDistinct(group.map((row) => row.courseProduct)),
+      lastMonthSubjectStatus: joinDistinct(group.map((row) => row.lastMonthSubjectStatus)),
+      remainingHours,
+      remainingSegment: remainingSegmentOf(remainingHours),
+      subjectRenewed,
+      renewProduct: joinDistinct(group.map((row) => row.renewProduct)),
+      renewHours,
+      color: colorOf(subjectRenewed, first.studentRenewed),
+      sourceRow: Math.min(...group.map((row) => row.sourceRow)),
     };
   });
 
@@ -2085,6 +2179,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     rows,
     summary: {
       rows: rows.length,
+      rawRows: rawRows.length,
       students: studentColor.size,
       multiSubjectStudents: [...subjectCount.values()].filter((n) => n > 1).length,
       purpleRows: rows.filter((r) => r.color === 'purple').length,
@@ -2097,6 +2192,8 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
       matchedStudents: [...new Set(rows.map((r) => r.studentId))].filter((id) => renewedById.has(id)).length,
     },
     bySubject: [...bySubject.values()].sort((a, b) => b.rows - a.rows),
+    // 老师榜用未合并的原始行：合带时两位老师都得留名，合并后 teacher 变成「甲 / 乙」就成了第四个人
+    byTeacher: biTeacherStats(rawRows),
     byGroup: groupStat,
   };
 }
@@ -2582,7 +2679,10 @@ export interface BiOverview {
     byIntendedGrade: { grade: string; coupons: number; amount: number }[];
   };
   subject: {
+    /** 科次数：按 (学生 ID, 科目) 去重，同科被 1对1 / 1对多 拆成多行的只算一次 */
     courses: number;
+    /** 明细原始行数；比 courses 多出来的就是被产品拆开的行 */
+    rawRows: number;
     students: number;
     purple: number;
     green: number;
@@ -2991,6 +3091,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
     },
     subject: {
       courses: subject.summary.rows,
+      rawRows: subject.summary.rawRows,
       students: subject.summary.students,
       purple: subject.summary.purpleRows,
       green: subject.summary.greenRows,
@@ -3009,7 +3110,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
         .map(([grade, v]) => ({ grade, ...v }))
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
       byGroup: subject.byGroup,
-      byTeacher: biTeacherStats(subject.rows),
+      byTeacher: subject.byTeacher,
     },
     cashflow: {
       total: totalCash,
@@ -3182,8 +3283,13 @@ function biTeacherStats(rows: SubjectRenewalDto[]): BiTeacherRow[] {
     renewHours: number;
   }
   const agg = new Map<string, Acc>();
+  // 一个老师的一个科次只算一次：同科的多产品行（1对1 + 1对多）对同一位老师是同一件事
+  const seenCourse = new Set<string>();
   for (const row of rows) {
     const teacher = (row.teacher ?? '').trim() || '未标注教师';
+    const courseKey = teacher + '\u0000' + row.studentId + '\u0000' + (row.subject ?? '');
+    if (seenCourse.has(courseKey)) continue;
+    seenCourse.add(courseKey);
     const item = agg.get(teacher) ?? {
       teacher,
       teacherNo: row.teacherNo ?? null,
@@ -3461,9 +3567,10 @@ function riskOverview(reportId: number): InsightRiskOverview {
   }
 
   const subjectRows = renewalDb.prepare(
-    `SELECT subject AS subject, COUNT(*) AS pendingCourses, SUM(COALESCE(remaining_hours,0)) AS hours
+    // 未续科次也要去重：同一学生同一科被 1对1 / 1对多 拆成两行时，是一个科次没续，不是两个
+    `SELECT subject AS subject, COUNT(DISTINCT student_id) AS pendingCourses, SUM(COALESCE(remaining_hours,0)) AS hours
        FROM renewal_subject_detail
-      WHERE report_id = ? AND subject_renewed = 0
+      WHERE report_id = ? AND subject_renewed = 0 AND subject IS NOT NULL
       GROUP BY subject ORDER BY pendingCourses DESC`,
   ).all(reportId) as { subject: string | null; pendingCourses: number; hours: number }[];
 
@@ -3552,12 +3659,19 @@ function refundOverview(reportId: number): InsightRefundOverview {
 
 function teacherOverview(reportId: number): InsightTeacherOverview {
   const rows = renewalDb.prepare(
-    `SELECT COALESCE(teacher,'') AS teacher, teacher_no AS teacherNo,
+    // 先按 (老师, 学生, 科目) 折一层：同一科次的多产品行算一个科次，续了任一行就算这科续了
+    `SELECT teacher, teacherNo,
             COUNT(*) AS courses, COUNT(DISTINCT student_id) AS students,
-            SUM(CASE WHEN COALESCE(subject_renewed,0) = 1 THEN 1 ELSE 0 END) AS renewed,
-            SUM(COALESCE(remaining_hours,0)) AS remainingHours
-       FROM renewal_subject_detail WHERE report_id = ?
-      GROUP BY COALESCE(teacher_no, teacher)`,
+            SUM(renewed) AS renewed, SUM(remaining_hours) AS remainingHours
+       FROM (
+         SELECT COALESCE(teacher,'') AS teacher, teacher_no AS teacherNo,
+                student_id AS student_id, COALESCE(subject,'') AS subject,
+                MAX(CASE WHEN COALESCE(subject_renewed,0) = 1 THEN 1 ELSE 0 END) AS renewed,
+                SUM(COALESCE(remaining_hours,0)) AS remaining_hours
+           FROM renewal_subject_detail WHERE report_id = ?
+          GROUP BY COALESCE(teacher_no, teacher), student_id, COALESCE(subject,'')
+       )
+      GROUP BY teacher, teacherNo`,
   ).all(reportId) as {
     teacher: string; teacherNo: string | null; courses: number; students: number;
     renewed: number; remainingHours: number;

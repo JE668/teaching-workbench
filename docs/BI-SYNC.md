@@ -4,7 +4,7 @@
 
 | 数据 | 来源 | 落表 | 看板位置 |
 | --- | --- | --- | --- |
-| 续科率（5 分钟）科次明细 | `bi.xiaojiaoyu100.com` `rptRenewSubjectDetailRtMon` | `renewal_subject_detail` | 续科率 |
+| 续科率（5 分钟）科次明细 | `bi.xiaojiaoyu100.com` `rptRenewSubjectDetailRtMon` | `renewal_subject_detail` | 续科率；**科次数按 (学生 ID, 科目) 去重**，同一学生同一科被 1对1 / 1对多 拆成多行的只算 1 个科次（明细行数另存为 `rawRows` 只做展示） |
 | 续生率学生明细（实时） | `bi.xiaojiaoyu100.com` `oooRenewStudentDetailRtMon` | `renewal_student_detail` | 续生率 |
 | 个人业绩统计 | `xhboss.xiaojiaoyu100.com` `ReportAction/getContractBonusStaff.do` | `renewal_live_perf` | 现金流 |
 

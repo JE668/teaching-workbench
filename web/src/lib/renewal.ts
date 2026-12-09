@@ -554,7 +554,10 @@ export interface SubjectRenewalOverview {
   reportId: number;
   rows: SubjectRenewalRow[];
   summary: {
+    /** 科次数：按 (学生 ID, 科目) 去重 */
     rows: number;
+    /** 明细原始行数；比 rows 多出来的就是同科被 1对1 / 1对多 拆开的行 */
+    rawRows?: number;
     students: number;
     multiSubjectStudents: number;
     purpleRows: number;

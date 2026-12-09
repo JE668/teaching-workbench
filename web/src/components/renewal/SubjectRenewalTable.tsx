@@ -205,7 +205,7 @@ export default function SubjectRenewalTable({ overview }: Props) {
     <div className="space-y-4">
       <CaliberStrip
         items={[
-          { label: '一格', value: '一名学生的一个科目', note: '学生×科次；多科目学生会被拆成多行' },
+          { label: '一格', value: '一名学生的一个科目', note: '学生×科次；同一科被 1对1 / 1对多 拆成多行时已合并成 1 科次' },
           { label: '紫', value: '该科「本月是否续科 = 是」', note: '科目级事实，优先于绿' },
           { label: '绿', value: '该科未续，但整月已续费', note: '学生级事实，来自续生率的学生明细' },
           { label: '联表键', value: '学生 ID', note: '两张表同源导出，ID 直接对齐，不用姓名' },
@@ -234,6 +234,11 @@ export default function SubjectRenewalTable({ overview }: Props) {
             <div className="text-right text-xs text-slate-500 dark:text-slate-400">
               <p>{s.multiSubjectStudents} 人多科目 · 已匹配续生率 {s.matchedStudents}/{s.students} 人</p>
               <p className="mt-1 text-slate-400 dark:text-slate-500">凡有一科已续即整人记紫 · 紫按人数另计</p>
+              {typeof s.rawRows === 'number' && s.rawRows > s.rows && (
+                <p className="mt-1 text-slate-400 dark:text-slate-500" title="同一学生同一科在明细里按产品各占一行，统计上一个科次只算一次">
+                  {s.rawRows} 行明细 → {s.rows} 科次（同科 1对1 / 1对多 已合并，剩余课时相加）
+                </p>
+              )}
             </div>
           </div>
           <div className="mt-4 flex h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800" role="img" aria-label={segments.map(item => item.label + ' ' + item.count + ' 科次').join('，')}>

@@ -37,7 +37,11 @@ export interface BiOverview {
     byIntendedGrade: { grade: string; coupons: number; amount: number }[];
   };
   subject: {
-    courses: number; students: number; purple: number; green: number; none: number; unknown: number;
+    /** 科次数：按 (学生 ID, 科目) 去重 */
+    courses: number;
+    /** 明细原始行数：比 courses 多出来的就是同科被 1对1 / 1对多 拆开的行 */
+    rawRows?: number;
+    students: number; purple: number; green: number; none: number; unknown: number;
     purpleStudents: number; greenStudents: number;
     depositCourses: number; depositRenewed: number; depositRate: number | null;
     otherCourses: number; otherRenewed: number; otherRate: number | null;
@@ -656,7 +660,8 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       kind: 'subjects',
       title: name + ' · 科次明细',
       subtitle: '老师下钻',
-      rows: rows.filter((row) => ((row.teacher ?? '').trim() || '未标注教师') === name),
+      // 合带的科次在明细里是「甲 / 乙」两个人名，按整串相等去比会把这位老师自己的合带课漏掉
+      rows: rows.filter((row) => ((row.teacher ?? '').trim() || '未标注教师').split(' / ').includes(name)),
     });
   }
 
@@ -692,7 +697,8 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="涉及学生" value={count(subject.students)} unit="人" tone="brand" icon={<Users className="h-4 w-4" />} hint={'续科率 ' + pctOrDash(rate) + ' · ' + subject.courses + ' 科次'} />
+        <KpiCard label="涉及学生" value={count(subject.students)} unit="人" tone="brand" icon={<Users className="h-4 w-4" />}
+          hint={'续科率 ' + pctOrDash(rate) + ' · ' + subject.courses + ' 科次' + (subject.rawRows && subject.rawRows > subject.courses ? '（明细 ' + subject.rawRows + ' 行）' : '')} />
         <KpiCard label="紫 · 该科已续" value={count(subject.purple)} unit="科次" tone="violet" icon={<CheckCircle2 className="h-4 w-4" />} hint={subject.purpleStudents + ' 名学生至少续了一科'} />
         <KpiCard label="绿 · 整生已续" value={count(subject.green)} unit="科次" tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'该科未续但整生已续费 · ' + subject.greenStudents + ' 人'} />
         <KpiCard label="未续科次" value={count(subject.none)} unit="科次" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={subject.unknown > 0 ? '另有未知 ' + subject.unknown + ' 科次，未知不算否' : '未知 0 科次'} />
@@ -871,7 +877,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       <Card>
         <PanelTitle
           title="老师续科率榜"
-          description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷（科次 − 未知）· 点一行看科次'}
+          description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷（科次 − 未知）· 合带的科次每位老师各计 1 · 点一行看科次'}
           icon={<Users className="h-5 w-5 text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
@@ -951,7 +957,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
 
       <SectionHead index="05" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
-        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 行 · 学生 × 科目粒度 · 可按科组 / 老师筛'} />
+        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 个科次 · 学生 × 科目粒度（同科的 1对1 / 1对多 已合并）· 可按科组 / 老师筛'} />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <FilterSelect label="科组" value={group} options={groups}

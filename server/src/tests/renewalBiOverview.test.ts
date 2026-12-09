@@ -171,15 +171,14 @@ test('老师个人续科率：绿不计分子、未知不进分母、样本不�
   assert.equal(wang.purple, 0);
   assert.equal(wang.unknown, 1);
   assert.equal(wang.rate, 0, '未知不进分母：0 / 1');
-  // 老师维度加总必须等于科目维度合计，否则说明分组时漏行或重复。
-  // 注意 none 的口径差异：科目汇总里 none 含未知行（染色兜底成 none），
-  // 老师行把未知单列，所以是 sum(none) + sum(unknown) === subject.none。
+  // 老师榜和科目榜不能互相加总核对：合并后一个科次只有一种颜色（任一产品行续了就算紫），
+  // 老师榜按产品行各自判定（同一科次 1对1 续了、1对多 没续，就一个老师紫一个老师绿）。
+  // 还成立的关系只有科次：一位老师带一个科次计 1，合带的两位老师各计 1，
+  // 于是 sum(courses) = 总科次 + 合带科次 = 7 + 1。抹平这条差额等于把合带的老师删掉一个。
   const sum = (key: 'courses' | 'purple' | 'green' | 'none' | 'unknown') => rows.reduce((acc, row) => acc + row[key], 0);
-  assert.equal(sum('courses'), bi.subject.courses);
-  assert.equal(sum('purple'), bi.subject.purple);
-  assert.equal(sum('green'), bi.subject.green);
-  assert.equal(sum('none') + sum('unknown'), bi.subject.none);
+  assert.equal(sum('courses'), bi.subject.courses + 1, '合带科次两位老师各计一次');
   assert.equal(sum('unknown'), bi.subject.unknown);
+  assert.equal(sum('none') + sum('unknown') + sum('green') + sum('purple'), sum('courses'), '老师行每一条都得落进某一档');
 });
 
 test('预存学生与非预存学生的续科率分开算', () => {

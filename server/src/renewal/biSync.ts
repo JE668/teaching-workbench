@@ -32,6 +32,8 @@ export interface BiSyncResult {
   reportId: number | null;
   statMonth: string | null;
   subjectRows: number;
+  /** 科次数：(学生 ID, 科目) 去重，比 subjectRows 少掉同科多产品那几行 */
+  courseCount: number;
   studentRows: number;
   purpleRows: number;
   purpleStudents: number;
@@ -63,15 +65,28 @@ export function isBiSyncRunning(): boolean {
   return inFlight !== null;
 }
 
-function statOf(snapshot: BiSnapshot): { purpleRows: number; purpleStudents: number; renewedStudents: number; greenStudents: number } {
+/**
+ * 科次 = (学生 ID, 科目) 去重后的一对，不是明细行数：
+ * 同一科被 1对1 与 1对多 拆成两行时，续科率的分母只该 +1。
+ */
+function courseKey(row: { studentId: string; subject: string | null }): string {
+  return row.studentId + '\u0000' + (row.subject ?? '');
+}
+
+function statOf(snapshot: BiSnapshot): {
+  purpleRows: number; purpleStudents: number; renewedStudents: number; greenStudents: number; courseCount: number;
+} {
   const purpleIds = new Set<string>();
-  let purpleRows = 0;
+  const purpleCourses = new Set<string>();
+  const allCourses = new Set<string>();
   for (const row of snapshot.subjectRows) {
+    allCourses.add(courseKey(row));
     if (row.subjectRenewed === 1) {
-      purpleRows += 1;
+      purpleCourses.add(courseKey(row));
       purpleIds.add(row.studentId);
     }
   }
+  const purpleRows = purpleCourses.size;
   const renewedIds = new Set<string>();
   for (const row of snapshot.studentRows) {
     if (row.renewed === 1) renewedIds.add(row.studentId);
@@ -80,7 +95,7 @@ function statOf(snapshot: BiSnapshot): { purpleRows: number; purpleStudents: num
   renewedIds.forEach((id) => {
     if (!purpleIds.has(id)) greenStudents += 1;
   });
-  return { purpleRows, purpleStudents: purpleIds.size, renewedStudents: renewedIds.size, greenStudents };
+  return { purpleRows, purpleStudents: purpleIds.size, renewedStudents: renewedIds.size, greenStudents, courseCount: allCourses.size };
 }
 
 function currentDetailCounts(reportId: number): { subject: number; student: number } {
@@ -207,7 +222,7 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
       const message = '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里';
       recordSync(userId, null, statMonth, 'auth_expired', message, null, Date.now() - startedAt);
       return {
-        status: 'auth_expired', reportId: null, statMonth, subjectRows: 0, studentRows: 0,
+        status: 'auth_expired', reportId: null, statMonth, subjectRows: 0, courseCount: 0, studentRows: 0,
         purpleRows: 0, purpleStudents: 0, renewedStudents: 0, greenStudents: 0,
         fetchedAt: null, durationMs: Date.now() - startedAt, message, mergedIntoExcel: false,
       };
@@ -230,8 +245,8 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
 
       const stat = statOf(snapshot);
       const durationMs = Date.now() - startedAt;
-      const message = '已同步 ' + statMonth + '：续科 ' + snapshot.subjectRows.length + ' 科次 / 续生 ' +
-        snapshot.studentRows.length + ' 人';
+      const message = '已同步 ' + statMonth + '：续科 ' + stat.courseCount + ' 科次（' + snapshot.subjectRows.length +
+        ' 行明细）/ 续生 ' + snapshot.studentRows.length + ' 人';
       recordSync(userId, reportId, statMonth, 'succeeded', message, snapshot, durationMs);
       log.info({ userId, reportId, statMonth, ...stat }, 'BI 同步完成');
       return {
@@ -246,7 +261,7 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
       log.warn({ err: message, status }, 'BI 同步失败');
       return {
         status, reportId, statMonth,
-        subjectRows: snapshot?.subjectRows.length ?? 0, studentRows: snapshot?.studentRows.length ?? 0,
+        subjectRows: snapshot?.subjectRows.length ?? 0, courseCount: 0, studentRows: snapshot?.studentRows.length ?? 0,
         purpleRows: 0, purpleStudents: 0, renewedStudents: 0, greenStudents: 0,
         fetchedAt: snapshot?.fetchedAt ?? null, durationMs: Date.now() - startedAt, message, mergedIntoExcel: false,
       };
