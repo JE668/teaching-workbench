@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import ReactDOM from 'react-dom';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 
 /** 下钻明细弹窗的载荷：表头 + 行 + 导出文件名。经营看板各块共用。 */
@@ -10,13 +11,20 @@ export interface Drill {
   filename: string;
 }
 
-export function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => void }) {
+function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => void }) {
   const columns = useMemo<CsvColumn<Array<string | number>>[]>(
     () => drill.headers.map((label, index) => ({ label, value: row => row[index] })),
     [drill],
   );
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label={drill.title}>
+    <div
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/40 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={drill.title}
+    >
+      {/* 挂在 body 上：页面内容区有一层 animate-fade-in，会建立层叠上下文，
+          弹窗留在里面时 z-50 会被侧栏的 z-30 压住，左边一列看不全。 */}
       <div className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div>
@@ -68,4 +76,9 @@ export function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => vo
       </div>
     </div>
   );
+}
+
+/** 挂到 body 上，脱离内容区的层叠上下文，遮住侧栏也压得住。 */
+export function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => void }) {
+  return ReactDOM.createPortal(<DrillModalContent drill={drill} onClose={onClose} />, document.body);
 }

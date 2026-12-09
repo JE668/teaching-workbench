@@ -39,8 +39,8 @@ const consume: OpsPlanConsume = {
 const rowsMock = vi.fn(async (_id: number, _group: string, _key?: string | null) => ({
   truncated: false,
   rows: [
-    { studentId: 'A', studentName: '王建颖', school: '中山市三鑫学校', subject: '数学', teacher: '许迪麟', teacherNo: 'T1', manager: '郑淼林', hours: 4, amount: 800 },
-    { studentId: 'B', studentName: '陈思源', school: null, subject: '英语', teacher: '许迪麟', teacherNo: 'T1', manager: '林碧桃', hours: 2, amount: 400 },
+    { studentId: 'A', studentName: '王建颖', school: '中山市三鑫学校', subject: '数学', teacher: '许迪麟', teacherNo: 'T1', manager: '郑淼林', hours: 4, teacherHours: 2, amount: 800 },
+    { studentId: 'B', studentName: '陈思源', school: null, subject: '英语', teacher: '许迪麟', teacherNo: 'T1', manager: '林碧桃', hours: 2, teacherHours: 2, amount: 400 },
   ],
 }));
 
@@ -68,6 +68,18 @@ describe('ConsumeBlock', () => {
     expect(screen.getByText('601.5 h')).toBeInTheDocument();
   });
 
+  it('1对多的组在行内直接写教师课时，1对1 不重复写', () => {
+    const mixed: OpsPlanConsume = {
+      ...consume,
+      bySubject: [bucket('数学', 2, 2, 4, 800, 2), bucket('英语', 1, 1, 2, 400, 2)],
+    };
+    renderWithProviders(<ConsumeBlock reportId={4} consume={mixed} />);
+    // 数学 4 h 学生 / 2 h 教师 → 行内出现「师 2 h」
+    expect(screen.getByText('（师 2 h）')).toBeInTheDocument();
+    // 英语 2 h 学生 = 2 h 教师 → 只有学生课时那一处
+    expect(screen.queryAllByText('（师 2 h）')).toHaveLength(1);
+  });
+
   it('教师课时算不出来时标未知，不拿学生课时顶上去', () => {
     renderWithProviders(<ConsumeBlock reportId={4} consume={{ ...consume, teacherHours: null }} />);
     expect(screen.getByText('学生课时')).toBeInTheDocument();
@@ -82,6 +94,8 @@ describe('ConsumeBlock', () => {
     await waitFor(() => expect(rowsMock).toHaveBeenCalledWith(4, 'teacher', '许迪麟'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveAttribute('aria-label', '老师 · 许迪麟（2026-12）');
+    // 弹窗必须挂到 body：留在内容区里会被侧栏的 z-30 压住，最左边一列（学生）整列看不见
+    expect(dialog.parentElement).toBe(document.body);
     expect(screen.getByText('王建颖')).toBeInTheDocument();
     expect(screen.getByText('中山市三鑫学校')).toBeInTheDocument();
     expect(dialog).toHaveTextContent('共 2 行');

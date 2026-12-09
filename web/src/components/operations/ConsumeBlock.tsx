@@ -160,7 +160,13 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                             <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
                               {item.courseNum} 科次
                               <span className="ml-1.5 text-[10px] text-slate-400 dark:text-slate-500">
-                                {h(item.hours)} · {yuan(item.amount)}
+                                {h(item.hours)}
+                                {item.teacherHours !== null && item.teacherHours !== item.hours && (
+                                  <span className="ml-1 text-amber-600 dark:text-amber-400">
+                                    （师 {h(item.teacherHours)}）
+                                  </span>
+                                )}
+                                {' · '}{yuan(item.amount)}
                               </span>
                             </span>
                           </button>
