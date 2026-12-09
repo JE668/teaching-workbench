@@ -18,6 +18,7 @@ import {
  */
 
 const TEAL = '#0d9488';
+const AMBER = '#f59e0b';
 const SKY = '#0ea5e9';
 const PURPLE = '#8b5cf6';
 
@@ -57,10 +58,10 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
       setDrill({
         title: title + '（' + consume.month + '）',
         note: rows.length + ' 行（学生×科目×老师）' + (truncated ? '，超过 3000 行只给前 3000 行，请按老师/学管/科目分开导' : ''),
-        headers: ['学生', '学校', '科目', '老师', '老师工号', '学管', '课时', '课消金额(元)'],
+        headers: ['学生', '学校', '科目', '老师', '老师工号', '学管', '学生课时', '教师课时', '课消金额(元)'],
         rows: rows.map(row => [
           row.studentName, row.school ?? '', row.subject ?? '', row.teacher ?? '',
-          row.teacherNo ?? '', row.manager ?? '', row.hours, row.amount,
+          row.teacherNo ?? '', row.manager ?? '', row.hours, row.teacherHours ?? '', row.amount,
         ]),
         filename: 'month-consume-' + consume.month + '-' + group + (key ? '-' + key : '') + '.csv',
       });
@@ -107,9 +108,15 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
             </button>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className={cn('grid grid-cols-2 gap-2', consume.teacherHours === null ? 'sm:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-5')}>
             <Metric label="已辅导科次" value={consume.courseNum + ' 科次'} hint="学生×科目×老师，一行一课" accent={PURPLE} />
-            <Metric label="课时" value={h(consume.hours)} hint="按明细课时合计" accent={SKY} />
+            <Metric label="学生课时" value={h(consume.hours)} hint="学生视角：1对2 一节记 2 h × 2 人" accent={SKY} />
+            <Metric
+              label="教师课时"
+              value={consume.teacherHours === null ? '未知' : h(consume.teacherHours)}
+              hint={consume.teacherHours === null ? '明细里没有班额/教师课时列' : '老师视角：1对2 一节只记 2 h'}
+              accent={AMBER}
+            />
             <Metric label="学生" value={consume.students + ' 人'} hint="去重人数" accent={TEAL} />
             <Metric label="课消金额" value={yuan(consume.amount)} hint="实际课消，不是收进来的现金" accent={PURPLE} />
           </div>
@@ -128,7 +135,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: column.color }} aria-hidden />
                       {column.title}
                     </p>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">{column.items.length} 项</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按学生课时 · {column.items.length} 项</span>
                   </div>
                   <ul className="mt-2 space-y-1">
                     {shown.map(item => {
@@ -139,7 +146,11 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                             type="button"
                             onClick={() => void open(column.group, item.key, column.title.replace('按', '') + ' · ' + item.label)}
                             disabled={busy !== null}
-                            title={item.students + ' 人 · ' + h(item.hours) + ' · ' + yuan(item.amount)}
+                            title={
+                              item.students + ' 人 · 学生课时 ' + h(item.hours) +
+                              (item.teacherHours === null ? ' · 教师课时未知' : ' · 教师课时 ' + h(item.teacherHours)) +
+                              ' · ' + yuan(item.amount)
+                            }
                             className={cn(
                               '-mx-1 flex w-full items-baseline justify-between gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-50 disabled:opacity-60 dark:hover:bg-slate-800/60',
                               busy === key && 'opacity-60',
@@ -177,7 +188,8 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
 
           <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">
             点任意一行看这一组的逐条明细，明细窗口里能导出 CSV。同一学生在同一科目换过老师会出两行——这是两段课，不是重复。
-            课时是课消时长，金额是实际课消金额，两个都不等于收上来的现金。
+            学生课时是把每个学生上的小时加起来（1对2 一节 2 小时课算 4 小时），教师课时是老师实际站在教室里的时间（同一节只算 2 小时）；
+            只有 1对1 时两者相等，所以教师课时永远小于或等于学生课时。金额是实际课消，不等于收上来的现金。
           </p>
         </CardBody>
       </Card>

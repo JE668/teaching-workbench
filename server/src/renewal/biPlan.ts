@@ -276,7 +276,10 @@ export interface PlanConsumeInfo {
   students: number;
   /** 科次 = 明细行数（学生×科目×老师） */
   courseNum: number;
+  /** 学生课时合计：一行一个学生，1对2 的一节课记 2 小时 */
   hours: number;
+  /** 教师课时合计；明细里没有班额也没有教师课时列时为 null */
+  teacherHours: number | null;
   /** 实际课消金额（元） */
   amount: number;
   /** 按科目 / 学管 / 老师拆（这张报表的原始粒度就是「学生×科目×老师」） */
@@ -286,13 +289,20 @@ export interface PlanConsumeInfo {
   fetchedAt: string | null;
 }
 
-/** 本月辅导的一个分组小计：科次是明细行数，和排课那张表的「科次」口径一致 */
+/**
+ * 本月辅导的一个分组小计：科次是明细行数，和排课那张表的「科次」口径一致。
+ *
+ * hours 是**学生课时**：一行一个学生，1对2 的一节课在这里记 2 小时；
+ * teacherHours 是**教师课时**：同一节课老师只上 2 小时。两者只有在 1对1 时才相等。
+ * 报表没给班额也没给教师课时的时候 teacherHours 为 null——不能拿学生课时顶替。
+ */
 export interface ConsumeBucket {
   key: string;
   label: string;
   courseNum: number;
   students: number;
   hours: number;
+  teacherHours: number | null;
   amount: number;
 }
 
@@ -305,7 +315,10 @@ export interface ConsumeRow {
   teacher: string | null;
   teacherNo: string | null;
   manager: string | null;
+  /** 学生课时 */
   hours: number;
+  /** 教师课时；算不出来时为 null */
+  teacherHours: number | null;
   amount: number;
 }
 
@@ -460,17 +473,22 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
   const agg = renewalDb.prepare(`
     SELECT COUNT(*) AS rows, COUNT(DISTINCT student_id) AS students,
            SUM(COALESCE(consume_hours, 0)) AS hours,
-           SUM(COALESCE(real_amount, 0)) AS amount
+           SUM(COALESCE(real_amount, 0)) AS amount,
+           ${TEACHER_HOURS_SQL} AS teacherHours,
+           ${TEACHER_HOURS_COVERED_SQL} AS teacherRows
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
   `).get(reportId, month) as {
     rows: number; students: number; hours: number | null; amount: number | null;
+    teacherHours: number | null; teacherRows: number;
   } | undefined;
+  const totalRows = Number(agg?.rows ?? 0);
   return {
     month,
     snapshot: head?.dt ?? null,
     students: Number(agg?.students ?? 0),
-    courseNum: Number(agg?.rows ?? 0),
+    courseNum: totalRows,
     hours: Number(agg?.hours ?? 0),
+    teacherHours: teacherHoursOf(agg?.teacherHours ?? null, Number(agg?.teacherRows ?? 0), totalRows),
     amount: Number(agg?.amount ?? 0),
     bySubject: consumeGroup(reportId, month, 'subject'),
     byManager: consumeGroup(reportId, month, 'manager'),
@@ -479,7 +497,31 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
   };
 }
 
-/** 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT */
+/** 一行的教师课时：报表直接给了就用它，否则按班额把学生课时折回去；都没有就是 null */
+const TEACHER_HOURS_SQL =
+  'SUM(CASE WHEN teacher_hours IS NOT NULL THEN teacher_hours ' +
+  'WHEN class_size > 0 THEN COALESCE(consume_hours, 0) / class_size END)';
+
+/** 能算出教师课时的行数：只有这个数等于总行数，教师课时合计才可信 */
+const TEACHER_HOURS_COVERED_SQL =
+  'SUM(CASE WHEN teacher_hours IS NOT NULL OR class_size > 0 THEN 1 ELSE 0 END)';
+
+/**
+ * 教师课时合计只在「每一行都算得出来」时才给数。
+ * 部分行有班额、部分行没有的时候，把已知行的和当全月合计会低报，不如标未知让人去补数。
+ */
+function teacherHoursOf(sum: number | null, covered: number, total: number): number | null {
+  if (total <= 0 || covered < total) return null;
+  const value = Number(sum ?? 0);
+  return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+}
+
+/**
+ * 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT。
+ *
+ * 排序按课时降序，不按科次：科次在老师这一层几乎没有区分度（实测前五名都是 11–14 科次），
+ * 学管要判断「谁的课重」看的是课时；科次相同再按课次兜底，保证顺序稳定。
+ */
 function consumeGroup(reportId: number, month: string, group: ConsumeGroup): ConsumeBucket[] {
   const spec = CONSUME_GROUPS[group];
   const rows = renewalDb.prepare(`
@@ -487,11 +529,14 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
            COUNT(*) AS courseNum,
            COUNT(DISTINCT student_id) AS students,
            SUM(COALESCE(consume_hours, 0)) AS hours,
-           SUM(COALESCE(real_amount, 0)) AS amount
+           SUM(COALESCE(real_amount, 0)) AS amount,
+           ${TEACHER_HOURS_SQL} AS teacherHours,
+           ${TEACHER_HOURS_COVERED_SQL} AS teacherRows
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
-    GROUP BY label ORDER BY courseNum DESC
+    GROUP BY label ORDER BY hours DESC, courseNum DESC
   `).all(spec.empty, reportId, month) as Array<{
     label: string; courseNum: number; students: number; hours: number | null; amount: number | null;
+    teacherHours: number | null; teacherRows: number;
   }>;
   return rows.map(row => ({
     key: row.label,
@@ -499,6 +544,7 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
     courseNum: Number(row.courseNum ?? 0),
     students: Number(row.students ?? 0),
     hours: Number(row.hours ?? 0),
+    teacherHours: teacherHoursOf(row.teacherHours, Number(row.teacherRows ?? 0), Number(row.courseNum ?? 0)),
     amount: Number(row.amount ?? 0),
   }));
 }
@@ -531,13 +577,15 @@ export function getConsumeRows(
   const school = schoolOf(reportId);
   const fetched = renewalDb.prepare(`
     SELECT student_id, student_name, subject, teacher, teacher_no, manager,
-           COALESCE(consume_hours, 0) AS hours, COALESCE(real_amount, 0) AS amount
+           COALESCE(consume_hours, 0) AS hours, COALESCE(real_amount, 0) AS amount,
+           CASE WHEN teacher_hours IS NOT NULL THEN teacher_hours
+                WHEN class_size > 0 THEN COALESCE(consume_hours, 0) / class_size END AS teacherHours
     FROM renewal_month_consume WHERE ${where.join(' AND ')}
     ORDER BY COALESCE(consume_hours, 0) DESC LIMIT ?
   `).all(...params, limit + 1) as Array<{
     student_id: string; student_name: string | null; subject: string | null;
     teacher: string | null; teacher_no: string | null; manager: string | null;
-    hours: number; amount: number;
+    hours: number; amount: number; teacherHours: number | null;
   }>;
 
   const truncated = fetched.length > limit;
@@ -552,6 +600,7 @@ export function getConsumeRows(
       teacherNo: row.teacher_no,
       manager: row.manager,
       hours: Number(row.hours ?? 0),
+      teacherHours: row.teacherHours === null ? null : Math.round(Number(row.teacherHours) * 100) / 100,
       amount: Number(row.amount ?? 0),
     })),
   };
@@ -618,15 +667,16 @@ function writeConsume(
   const ins = renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
-       subject, teacher, teacher_no, product_character, product_type, consume_hours, real_amount,
-       total_amount, promotion_amount, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       subject, teacher, teacher_no, product_character, product_type, consume_hours, class_size,
+       teacher_hours, real_amount, total_amount, promotion_amount, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const row of rows) {
     ins.run(
       reportId, statMonth, snapshotDt, row.studentId, row.studentName, row.grade, row.manager,
       row.managerNo, row.subject, row.teacher, row.teacherNo, row.productCharacter, row.productType,
-      row.consumeHours, row.realAmount, row.totalAmount, row.promotionAmount, fetchedAt, row.sourceRow,
+      row.consumeHours, row.classSize, row.teacherHours, row.realAmount, row.totalAmount,
+      row.promotionAmount, fetchedAt, row.sourceRow,
     );
   }
   return rows.length;

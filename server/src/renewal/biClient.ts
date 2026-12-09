@@ -708,6 +708,46 @@ function consumeSelect(sumMonth: number, orgId: string) {
   };
 }
 
+/**
+ * 班额与教师课时的候选列名。
+ *
+ * 1对2 一节课上 2 小时：老师只上了 2 小时，两个学生各记 2 小时（学生课时合计 4 小时）。
+ * 明细行是按学生铺开的，所以 consume_hours 是学生课时；要折回教师课时，只能靠报表自带的
+ * 班额或教师课时列。这里按候选名去找，找不到就留 null——宁可标「未知」，也不拿学生课时
+ * 冒充教师课时（那会把 1对多的老师课时算成两倍）。
+ */
+const CLASS_SIZE_FIELDS = [
+  'class_size',
+  'class_student_num',
+  'class_student_count',
+  'student_num',
+  'student_count',
+  'stu_num',
+  'stu_count',
+  'attend_num',
+  'people_num',
+  'study_num',
+];
+
+const TEACHER_HOURS_FIELDS = [
+  'teacher_hours',
+  'teacher_consume_hours',
+  'teach_hours',
+  'course_hours',
+  'lesson_hours',
+  'class_hours',
+  'real_teacher_hours',
+];
+
+/** 取第一个「是正数」的候选列；0 和空串当作没给，避免把 0 当成「一个班 0 人」 */
+function pickPositive(raw: Record<string, unknown>, fields: string[]): number | null {
+  for (const field of fields) {
+    const value = biNumber(raw[field]);
+    if (value !== null && value > 0) return value;
+  }
+  return null;
+}
+
 export interface BiConsumeRow {
   studentId: string;
   studentName: string;
@@ -720,7 +760,12 @@ export interface BiConsumeRow {
   /** 常规课程 / 引流课程 */
   productCharacter: string | null;
   productType: string | null;
+  /** 学生课时（这一行这个学生上了多少小时） */
   consumeHours: number | null;
+  /** 班额：这一节课一共几个学生；报表没给就 null */
+  classSize: number | null;
+  /** 教师课时：报表直接给的老师上课时长；没给就 null，靠 classSize 折算 */
+  teacherHours: number | null;
   /** 实际课消金额（元） */
   realAmount: number | null;
   totalAmount: number | null;
@@ -742,6 +787,8 @@ export function mapConsumeRow(raw: Record<string, unknown>, index: number): BiCo
     productCharacter: biText(raw.product_character_name),
     productType: biText(raw.product_type_name),
     consumeHours: biNumber(raw.consume_hours),
+    classSize: pickPositive(raw, CLASS_SIZE_FIELDS),
+    teacherHours: pickPositive(raw, TEACHER_HOURS_FIELDS),
     realAmount: biNumber(raw.real_consume_amount),
     totalAmount: biNumber(raw.total_consume_amount),
     promotionAmount: biNumber(raw.promotion_amount),

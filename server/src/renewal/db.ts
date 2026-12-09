@@ -394,6 +394,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     product_character TEXT,
     product_type TEXT,
     consume_hours REAL,
+    class_size REAL,
+    teacher_hours REAL,
     real_amount REAL,
     total_amount REAL,
     promotion_amount REAL,
@@ -570,6 +572,11 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   // 内容全部来自 BI 同步，可以重建，留着只会让人以为还剩一份「估算余额」。
   database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
+  // 1对多一节课老师只上 N 小时、学生各记 N 小时，两种课时不是同一个数：
+  // 明细里 consume_hours 是学生视角（每人一行），班额（class_size）或报表自带的
+  // 教师课时（teacher_hours）才能折回老师实际上的时间。
+  ensureColumn('renewal_month_consume', 'class_size', 'REAL');
+  ensureColumn('renewal_month_consume', 'teacher_hours', 'REAL');
 
   database.exec(`
     CREATE INDEX IF NOT EXISTS idx_grid_students_teacher_stat ON grid_students(teacher_stat_id);

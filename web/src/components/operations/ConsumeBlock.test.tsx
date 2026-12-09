@@ -11,8 +11,15 @@ import type { OpsPlanConsume } from '../../lib/operations';
  *  3. 点任意一行能拿到这一组的逐条明细并导出 CSV。
  */
 
-function bucket(key: string, courseNum: number, students: number, hours: number, amount: number) {
-  return { key, label: key, courseNum, students, hours, amount };
+function bucket(
+  key: string,
+  courseNum: number,
+  students: number,
+  hours: number,
+  amount: number,
+  teacherHours: number | null = hours,
+) {
+  return { key, label: key, courseNum, students, hours, teacherHours, amount };
 }
 
 const consume: OpsPlanConsume = {
@@ -21,6 +28,7 @@ const consume: OpsPlanConsume = {
   students: 230,
   courseNum: 310,
   hours: 634.3,
+  teacherHours: 601.5,
   amount: 170086.92,
   bySubject: [bucket('数学', 120, 98, 240, 62000), bucket('英语', 90, 70, 180, 48000)],
   byManager: [bucket('郑淼林', 130, 95, 260, 70000), bucket('林碧桃', 100, 80, 200, 52000)],
@@ -57,6 +65,15 @@ describe('ConsumeBlock', () => {
     expect(screen.getByText('230 人')).toBeInTheDocument();
     expect(screen.getByText('17.01 万')).toBeInTheDocument();
     expect(screen.getByText('634.3 h')).toBeInTheDocument();
+    expect(screen.getByText('601.5 h')).toBeInTheDocument();
+  });
+
+  it('教师课时算不出来时标未知，不拿学生课时顶上去', () => {
+    renderWithProviders(<ConsumeBlock reportId={4} consume={{ ...consume, teacherHours: null }} />);
+    expect(screen.getByText('学生课时')).toBeInTheDocument();
+    expect(screen.getByText('教师课时')).toBeInTheDocument();
+    expect(screen.getByText('未知')).toBeInTheDocument();
+    expect(screen.getByText('明细里没有班额/教师课时列')).toBeInTheDocument();
   });
 
   it('点老师行按这一组拉明细，带学校与课消金额', async () => {

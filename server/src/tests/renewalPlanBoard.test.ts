@@ -84,18 +84,19 @@ function addRegister(
 /** 本月辅导：BI「个性化辅导科次明细」的一行（学生 × 科目 × 老师） */
 function addConsume(
   reportId: number, studentId: string, student: string, subject: string, hours: number,
-  amount: number, opts: { month?: string; snapshot?: string } = {},
+  amount: number,
+  opts: { month?: string; snapshot?: string; classSize?: number | null; teacherHours?: number | null } = {},
 ): void {
   renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
-       subject, teacher, teacher_no, product_character, product_type, consume_hours, real_amount,
-       total_amount, promotion_amount, fetched_at, source_row)
+       subject, teacher, teacher_no, product_character, product_type, consume_hours, class_size,
+       teacher_hours, real_amount, total_amount, promotion_amount, fetched_at, source_row)
     VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, '许迪麟', 'T1', '常规课程', '1对1',
-            ?, ?, ?, 0, '2026-12-08T10:00:00.000Z', 2)
+            ?, ?, ?, ?, ?, 0, '2026-12-08T10:00:00.000Z', 2)
   `).run(
     reportId, opts.month ?? '2026-12', opts.snapshot ?? '2026-12-08', studentId, student, subject,
-    hours, amount, amount,
+    hours, opts.classSize ?? null, opts.teacherHours ?? null, amount, amount,
   );
 }
 
@@ -339,7 +340,7 @@ test('本月辅导按老师/学管/科目拆：人数去重、科次按行数，
   assert.equal(subjects.get('数学')!.students, 3);
   assert.equal(subjects.get('数学')!.hours, 6.5);
   assert.equal(subjects.get('数学')!.amount, 1300);
-  assert.equal(subjects.size, 2, '两个科目两行，按科次降序');
+  assert.equal(subjects.size, 2, '两个科目两行');
 
   assert.equal(consume.byTeacher[0].label, '许迪麟');
   assert.equal(consume.byManager[0].label, '郑淼林');
@@ -349,6 +350,72 @@ test('本月辅导按老师/学管/科目拆：人数去重、科次按行数，
     consume.courseNum,
     '三个维度的科次合计都等于总科次',
   );
+});
+
+test('本月辅导分组按课时降序，科次多但课时少的排后面', () => {
+  const reportId = planReport('排课-辅导排序.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 1, 200);
+  addConsume(reportId, 'B', '学生乙', '数学', 1, 200);
+  addConsume(reportId, 'C', '学生丙', '数学', 1, 200);
+  addConsume(reportId, 'D', '学生丁', '英语', 5, 1000);
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.bySubject[0].key, '英语', '5 h 一节排在三个 1 h 前面：学管看的是课时，不是行数');
+  assert.equal(consume.bySubject[0].hours, 5);
+  assert.equal(consume.bySubject[1].courseNum, 3);
+});
+
+test('1对2 一节 2 小时：学生课时记 4 小时，教师课时只记 2 小时', () => {
+  const reportId = planReport('排课-师生课时.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  // 同一节课，两个学生各一行、各 2 小时，班额 2
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2 });
+  addConsume(reportId, 'B', '学生乙', '数学', 2, 400, { classSize: 2 });
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.courseNum, 2);
+  assert.equal(consume.hours, 4, '学生课时：两个学生各 2 小时');
+  assert.equal(consume.teacherHours, 2, '教师课时：老师只上了这一节 2 小时');
+  assert.equal(consume.byTeacher[0].hours, 4);
+  assert.equal(consume.byTeacher[0].teacherHours, 2);
+
+  const rows = getConsumeRows(reportId).rows;
+  assert.equal(rows[0].hours, 2);
+  assert.equal(rows[0].teacherHours, 1, '单行教师课时 = 2 h / 班额 2');
+});
+
+test('报表直接给教师课时就用它，不再按班额折算', () => {
+  const reportId = planReport('排课-教师课时直给.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2, teacherHours: 2.5 });
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.hours, 2);
+  assert.equal(consume.teacherHours, 2.5, '报表给的 2.5 h 优先，不被班额折算盖掉');
+});
+
+test('缺班额也缺教师课时列时标未知，不拿学生课时冒充', () => {
+  const reportId = planReport('排课-课时未知.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400);
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.hours, 2);
+  assert.equal(consume.teacherHours, null, '算不出来就不给数');
+  assert.equal(consume.byTeacher[0].teacherHours, null);
+  assert.equal(getConsumeRows(reportId).rows[0].teacherHours, null);
+});
+
+test('部分行有班额、部分行没有时教师课时合计也给未知，不把已知行当全月', () => {
+  const reportId = planReport('排课-课时半缺.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2 });
+  addConsume(reportId, 'B', '学生乙', '数学', 2, 400);
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.hours, 4);
+  assert.equal(consume.teacherHours, null, '两根行只算得出一行，合计会低报，宁可标未知');
 });
 
 test('本月辅导明细按组下钻，行是学生×科目×老师，学校从在册学生补', () => {
