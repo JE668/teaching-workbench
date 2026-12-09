@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
+import BiSyncButton from '../components/renewal/BiSyncButton';
 import BusinessView from '../components/operations/BusinessView';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import RevenueView from '../components/operations/RevenueView';
@@ -17,6 +18,27 @@ import RevenueView from '../components/operations/RevenueView';
  */
 
 type OpsView = 'business' | 'consumption' | 'revenue';
+
+/**
+ * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
+ * 用本地时区：服务端把月份也按 +08:00 算，两边同一天不会跨月。
+ */
+function currentStatMonth(now = new Date()): string {
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+}
+
+/**
+ * 默认选哪个批次：当月优先，其次保住用户手选的那个，最后才退回最新上传。
+ * 不按列表第一个取——列表按上传时间倒序，上个月补传一次 Excel 就会把看板悄悄拽回上个月。
+ */
+function pickReportId(list: ReportSummary[], prefer: number | null): number | null {
+  if (list.length === 0) return null;
+  if (prefer !== null && list.some(report => report.reportId === prefer)) return prefer;
+  const month = currentStatMonth();
+  const hit = list.find(report => report.statMonth === month);
+  if (hit) return hit.reportId;
+  return list[0].reportId;
+}
 
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '1对1/1对多课时与营收、科次流失、排课断档预警' },
@@ -33,21 +55,19 @@ export default function OperationsDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const res = await api.get('/renewal/reports') as { reports?: ReportSummary[] };
-        if (!alive) return;
-        const list = Array.isArray(res.reports) ? res.reports : [];
-        setReports(list);
-        if (list.length > 0) setReportId(list[0].reportId);
-      } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : '报表列表加载失败');
-      }
-    })();
-    return () => { alive = false; };
+  /** prefer：同步回来的批次 ID；不带就按「当月 → 手选 → 最新」挑 */
+  const loadReports = useCallback(async (prefer: number | null = null) => {
+    try {
+      const res = await api.get('/renewal/reports') as { reports?: ReportSummary[] };
+      const list = Array.isArray(res.reports) ? res.reports : [];
+      setReports(list);
+      setReportId(prev => pickReportId(list, prefer ?? prev));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '报表列表加载失败');
+    }
   }, []);
+
+  useEffect(() => { void loadReports(); }, [loadReports]);
 
   const load = useCallback(async (id: number) => {
     setLoading(true);
@@ -81,7 +101,9 @@ export default function OperationsDashboard() {
     return () => { alive = false; };
   }, []);
 
+  const thisMonth = currentStatMonth();
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
+  const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
 
   return (
@@ -104,11 +126,24 @@ export default function OperationsDashboard() {
             {reports.map(report => (
               <option key={report.reportId} value={report.reportId}>
                 {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
+                {report.statMonth === thisMonth ? ' · 当月' : ''}
               </option>
             ))}
           </select>
+          <BiSyncButton onSynced={id => void loadReports(id)} />
         </div>
       </div>
+
+      {reports.length > 0 && !monthReport && (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
+          <span className="font-medium">{thisMonth} 还没有批次。</span>
+          <span>
+            现在看的是 {currentReport?.statMonth || '上一次批次'}
+            {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。
+            点右上「同步数据」把 {thisMonth} 从 BI 拉进来，或到「续费上传」导入当月 Excel。
+          </span>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist">
         {VIEWS.map(item => (
@@ -137,7 +172,9 @@ export default function OperationsDashboard() {
       {view === 'business' && reportId !== null && <BusinessView reportId={reportId} />}
 
       {view === 'business' && reports.length === 0 && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的续费统计批次，先到「续费上传」导入一次</div>
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
+          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费上传」导入 Excel
+        </div>
       )}
 
       {view !== 'business' && error && (
@@ -154,7 +191,9 @@ export default function OperationsDashboard() {
       )}
 
       {view !== 'business' && !error && !loading && reports.length === 0 && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的续费统计批次，先到「续费上传」导入一次</div>
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
+          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费上传」导入 Excel
+        </div>
       )}
 
       {view !== 'business' && data && view === 'consumption' && (

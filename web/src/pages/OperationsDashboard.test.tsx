@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
@@ -55,6 +55,9 @@ const OVERVIEW: OperationsOverview = {
 const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
 
 beforeEach(() => {
+  // 默认批次的挑选依赖「当前月」，时间冻住才不会过了 2027-01 就整片变红
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-09T10:00:00+08:00'));
   get.mockReset();
   get.mockImplementation((path: string) => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
@@ -62,6 +65,10 @@ beforeEach(() => {
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
     return Promise.reject(new Error('unexpected: ' + path));
   });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('OperationsDashboard', () => {
@@ -107,6 +114,41 @@ describe('OperationsDashboard', () => {
       return Promise.reject(new Error('unexpected: ' + path));
     });
     renderWithProviders(<OperationsDashboard />);
-    expect(await screen.findByText(/先到「续费上传」导入一次/)).toBeInTheDocument();
+    expect(await screen.findByText(/还没有可用的批次/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /同步数据/ })).toBeInTheDocument();
+  });
+
+  it('批次列表里既有上月又有当月时，默认选当月，不选最新上传的那条', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) {
+        // 11 月是后补传的，排在列表第一个：按「最新上传」取就会落后一个月
+        return Promise.resolve({ reports: [
+          { reportId: 9, fileName: '续费统计-11月.xlsx', statMonth: '2026-11', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-08' },
+          REPORTS[0],
+        ] });
+      }
+      if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    await openConsumption();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
+    expect(screen.getByRole('combobox', { name: '选择报表批次' })).toHaveValue('3');
+    expect(screen.getByRole('option', { name: /12 月 · 当月|2026-12 · 当月/ })).toBeInTheDocument();
+  });
+
+  it('当月还没有批次时给一条提示，指向右上角的同步数据', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) {
+        return Promise.resolve({ reports: [
+          { reportId: 9, fileName: '续费统计-11月.xlsx', statMonth: '2026-11', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-08' },
+        ] });
+      }
+      if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    expect(await screen.findByText(/2026-12 还没有批次/)).toBeInTheDocument();
+    expect(screen.getByText(/现在看的是 2026-11/)).toBeInTheDocument();
   });
 });
