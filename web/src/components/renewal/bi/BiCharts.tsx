@@ -337,7 +337,8 @@ export function Heatmap({
           <div className="grid items-center gap-1.5" style={{ gridTemplateColumns }}>
             <span />
             {cols.map((col) => (
-              <span key={col} className="truncate text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">{col}</span>
+              // 五档时列变窄，允许折成两行，别用 truncate 把「60-80 小时」切成「60-8…」
+              <span key={col} className="px-0.5 text-center text-[10px] font-medium leading-tight text-slate-500 dark:text-slate-400">{col}</span>
             ))}
             {rowTotals && (
               <span className="text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">合计</span>

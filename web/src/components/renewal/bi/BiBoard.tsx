@@ -112,19 +112,21 @@ type FilterKey = typeof FILTERS[number]['key'];
 
 function pctOrDash(value: number | null | undefined) { return value === null || value === undefined ? '—' : value.toFixed(1) + '%'; }
 
-/** 剩余小时并成三档，与后端热力图的列口径一致 */
+/** 剩余小时五档，与后端热力图的列口径一致 */
 function hoursBucket(hours: number) {
   if (hours < 24) return '0-24 小时';
   if (hours < 40) return '24-40 小时';
-  return '40 小时以上';
+  if (hours < 60) return '40-60 小时';
+  if (hours < 80) return '60-80 小时';
+  return '80 小时以上';
 }
 
-/** 热力图某一列的合计率，用来写「课时越多越难续」这类结论句 */
-function heatColumn(matrix: { cells: HeatCell[] }, col: string) {
+/** 多档合并后的合计率：结论句只比「薄课时」和「厚课时」两端，中间档不单独下结论 */
+function heatColumnMany(matrix: { cells: HeatCell[] }, cols: string[]) {
   let base = 0;
   let renewed = 0;
   for (const cell of matrix.cells) {
-    if (cell.col !== col) continue;
+    if (!cols.includes(cell.col)) continue;
     base += cell.base;
     renewed += cell.renewed;
   }
@@ -136,10 +138,11 @@ function heatVerdict(
   low: { base: number; rate: number | null },
   high: { base: number; rate: number | null },
   metricLabel: string,
+  highLabel = '60 小时以上',
 ) {
   if (low.rate === null || high.rate === null) return '课时段数据不足，暂不下结论。';
   const gap = low.rate - high.rate;
-  const head = '剩余 0-24 小时的' + metricLabel + ' ' + low.rate.toFixed(0) + '%（' + low.base + '），40 小时以上 '
+  const head = '剩余 0-24 小时的' + metricLabel + ' ' + low.rate.toFixed(0) + '%（' + low.base + '），' + highLabel + ' '
     + high.rate.toFixed(0) + '%（' + high.base + '）。';
   if (Math.abs(gap) < 8) return head + '两段差距不到 8 个百分点，课时厚度对这个口径没有区分力，先看年级和科目。';
   if (gap > 0) return head + '课时囤得越多越难续，课时厚的那批要先谈。';
@@ -321,8 +324,8 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   }));
 
   const pending = funnel.base - funnel.renewed;
-  const lowHours = heatColumn(data.heatmap.student, '0-24 小时');
-  const highHours = heatColumn(data.heatmap.student, '40 小时以上');
+  const lowHours = heatColumnMany(data.heatmap.student, ['0-24 小时']);
+  const highHours = heatColumnMany(data.heatmap.student, ['60-80 小时', '80 小时以上']);
   const managerRows = [...funnel.byManager].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
 
   function drillGrade(row: string) {
@@ -624,8 +627,8 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       ],
     }));
 
-  const lowHours = heatColumn(data.heatmap.subject, '0-24 小时');
-  const highHours = heatColumn(data.heatmap.subject, '40 小时以上');
+  const lowHours = heatColumnMany(data.heatmap.subject, ['0-24 小时']);
+  const highHours = heatColumnMany(data.heatmap.subject, ['60-80 小时', '80 小时以上']);
   const foldedGrades = data.heatmap.subject.foldedRows ?? [];
 
   const subjectGradeItems: StackItem[] = [...subject.byGrade]

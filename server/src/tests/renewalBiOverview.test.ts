@@ -256,3 +256,29 @@ test('没有任何数据时四段都返回 0 / null，不抛错', () => {
   assert.equal(bi.cashflow.completion, null);
   assert.equal(bi.cashflow.perStudent, null);
 });
+
+test('年级 × 剩余课时按五档分桶，80 小时以上单独一档', () => {
+  const id = freshReport();
+  // 六档原始分段 → 五档：0-12 与 12-24 并成 0-24。
+  // 分段列一律写 '0-12'：分桶必须按 remaining_hours 重算，不能被导出的旧标签带跑。
+  const hours = [6, 20, 30, 50, 70, 90];
+  hours.forEach((value, index) => {
+    addStudent(id, 'S' + index, 1);
+    renewalDb.prepare(`
+      INSERT INTO renewal_subject_detail (
+        report_id, student_id, student_name, teacher, teacher_no, manager, grade,
+        subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
+        course_product, subject_renewed, renew_product, renew_hours, source_row
+      ) VALUES (?, ?, ?, '张老师', 'T1', '李学管', '初二', '数学组', '数学', ?, '0-12', '在读', '1对1', 1, '未知', 0, ?)
+    `).run(id, 'S' + index, '学生S' + index, value, index + 2);
+  });
+
+  const heat = getBiOverview(id, 1).heatmap.subject;
+  assert.deepEqual(heat.cols, ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上']);
+  const baseOf = (col: string) => heat.cells.find((cell) => cell.row === '初二' && cell.col === col)?.base;
+  assert.equal(baseOf('0-24 小时'), 2, '6h 与 20h 落在同一档');
+  assert.equal(baseOf('24-40 小时'), 1);
+  assert.equal(baseOf('40-60 小时'), 1);
+  assert.equal(baseOf('60-80 小时'), 1);
+  assert.equal(baseOf('80 小时以上'), 1, '90h 自己一档，不并进 60-80');
+});

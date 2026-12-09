@@ -3138,14 +3138,17 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   };
 }
 
-const BI_HEAT_COLS = ['0-24 小时', '24-40 小时', '40 小时以上'];
+// 五档，与 BI 的 consume_stage_name 同边界（0-12 / 12-24 并成 0-24）。
+// 80 以上单独留一档：那批是续费谈判里最该先谈的囤课户，并进 40+ 会被稀释掉。
+const BI_HEAT_COLS = ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'];
 
-/** 把导出的「剩余小时分段」并成三档：40 小时以上不再细分，避免小样本碎格 */
 function biHourBucketFromNumber(hours: number): string {
   if (!Number.isFinite(hours)) return '剩余未知';
   if (hours < 24) return '0-24 小时';
   if (hours < 40) return '24-40 小时';
-  return '40 小时以上';
+  if (hours < 60) return '40-60 小时';
+  if (hours < 80) return '60-80 小时';
+  return '80 小时以上';
 }
 
 function biHourBucket(segment: string | null): string {
@@ -3154,6 +3157,17 @@ function biHourBucket(segment: string | null): string {
   const head = /(\d+)/.exec(label);
   if (!head) return '剩余未知';
   return biHourBucketFromNumber(Number(head[1]));
+}
+
+/**
+ * 科次落在哪一档：优先用剩余小时算，导出的「剩余小时分段」只做兜底。
+ * 分段列是导出那一刻的标签，合并同科多产品后必须重算，否则 90h 的人还挂在「0-12」里。
+ */
+function biHourBucketOf(row: SubjectRenewalDto): string {
+  if (row.remainingHours !== null && Number.isFinite(row.remainingHours)) {
+    return biHourBucketFromNumber(row.remainingHours);
+  }
+  return biHourBucket(row.remainingSegment);
 }
 
 /**
@@ -3220,7 +3234,7 @@ function biHeatMatrix(
 function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[]): BiHeatmap {
   const subjectPairs = subjectRows.map((row) => ({
     grade: biGradeKey(row.grade),
-    col: biHourBucket(row.remainingSegment),
+    col: biHourBucketOf(row),
     renewed: row.color === 'purple',
   }));
 
@@ -3244,9 +3258,9 @@ function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[])
     });
   }
 
-  const note = '续科侧按单科剩余小时分档，续生侧按该生全部科次剩余小时合计分档；'
-    + (uncoveredStudents > 0 ? uncoveredStudents + ' 名学生没有科次明细，不进矩阵；' : '')
-    + '虚线格样本 < 5，仅供参考。';
+  const note = '课时五档：0-24 / 24-40 / 40-60 / 60-80 / 80 小时以上（导出原 0-12、12-24 两档已并成 0-24）；'
+    + '续科侧按单科剩余小时算，续生侧按该生全部科次剩余小时合计算'
+    + (uncoveredStudents > 0 ? '；' + uncoveredStudents + ' 名学生没有科次明细，不进矩阵。' : '。');
 
   return {
     subject: biHeatMatrix(subjectPairs),

@@ -114,14 +114,18 @@ const BI_OVERVIEW = {
   heatmap: {
     subject: {
       rows: ['初三', '初二'],
-      cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+      cols: ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'],
       cells: [
         { row: '初三', col: '0-24 小时', base: 20, renewed: 12, rate: 60 },
         { row: '初三', col: '24-40 小时', base: 10, renewed: 2, rate: 20 },
-        { row: '初三', col: '40 小时以上', base: 6, renewed: 0, rate: 0 },
+        { row: '初三', col: '40-60 小时', base: 5, renewed: 1, rate: 20 },
+        { row: '初三', col: '60-80 小时', base: 4, renewed: 0, rate: 0 },
+        { row: '初三', col: '80 小时以上', base: 2, renewed: 0, rate: 0 },
         { row: '初二', col: '0-24 小时', base: 9, renewed: 4, rate: 44.4 },
         { row: '初二', col: '24-40 小时', base: 6, renewed: 0, rate: 0 },
-        { row: '初二', col: '40 小时以上', base: 2, renewed: 0, rate: 0 },
+        { row: '初二', col: '40-60 小时', base: 3, renewed: 0, rate: 0 },
+        { row: '初二', col: '60-80 小时', base: 2, renewed: 0, rate: 0 },
+        { row: '初二', col: '80 小时以上', base: 1, renewed: 0, rate: 0 },
       ],
       rowTotals: [
         { row: '初三', base: 36, renewed: 14, rate: 38.9 },
@@ -130,14 +134,18 @@ const BI_OVERVIEW = {
     },
     student: {
       rows: ['初三', '初二'],
-      cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+      cols: ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'],
       cells: [
         { row: '初三', col: '0-24 小时', base: 12, renewed: 8, rate: 66.7 },
         { row: '初三', col: '24-40 小时', base: 8, renewed: 4, rate: 50 },
-        { row: '初三', col: '40 小时以上', base: 6, renewed: 0, rate: 0 },
+        { row: '初三', col: '40-60 小时', base: 5, renewed: 2, rate: 40 },
+        { row: '初三', col: '60-80 小时', base: 4, renewed: 0, rate: 0 },
+        { row: '初三', col: '80 小时以上', base: 2, renewed: 0, rate: 0 },
         { row: '初二', col: '0-24 小时', base: 7, renewed: 3, rate: 42.9 },
         { row: '初二', col: '24-40 小时', base: 5, renewed: 0, rate: 0 },
-        { row: '初二', col: '40 小时以上', base: 4, renewed: 1, rate: 25 },
+        { row: '初二', col: '40-60 小时', base: 3, renewed: 1, rate: 33.3 },
+        { row: '初二', col: '60-80 小时', base: 2, renewed: 0, rate: 0 },
+        { row: '初二', col: '80 小时以上', base: 1, renewed: 0, rate: 0 },
       ],
       rowTotals: [
         { row: '初三', base: 26, renewed: 12, rate: 46.2 },
@@ -367,7 +375,7 @@ describe('续费看板 · 年级 × 剩余课时热力图', () => {
 
     expect(screen.getAllByText('年级 × 剩余课时').length).toBeGreaterThan(0);
     expect(screen.getByTitle('初三 · 0-24 小时：12 人，命中 8 人')).toBeInTheDocument();
-    expect(screen.getByTitle('初三 · 40 小时以上：6 人，命中 0 人')).toBeInTheDocument();
+    expect(screen.getByTitle('初三 · 80 小时以上：2 人，命中 0 人')).toBeInTheDocument();
     expect(screen.getAllByText(/课时囤得越多越难续/).length).toBeGreaterThan(0);
   });
 });
