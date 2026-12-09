@@ -4,7 +4,7 @@ import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { cn } from '../../../lib/utils';
-import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { count, money2, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import {
   CompareBars,
   ColumnAxis,
@@ -57,6 +57,8 @@ export interface BiOverview {
     tutored: number; perStudent: number | null; avgOrder: number | null;
     perfSource?: 'live' | 'excel';
     perfSyncedAt?: string | null;
+    /** 个性化现金流 = 1对1 + 1对多；班课与其他不计入 */
+    personalized?: number;
     byProduct: { product: string; amount: number }[];
     byManager: ManagerDrillRow[];
   };
@@ -178,7 +180,7 @@ function PipelineStrip({ data }: { data: BiOverview }) {
   const stages = [
     {
       key: 'deposit', tag: '01', label: '预存',
-      value: money(deposit.paidAmount), unit: deposit.paidCount + ' 张已支付',
+      value: money2(deposit.paidAmount), unit: deposit.paidCount + ' 张已支付',
       sub: '建券 ' + deposit.coupons + ' 张 · 覆盖 ' + deposit.matchedStudents + ' 名学生',
       dot: 'bg-sky-500', bar: 'bg-sky-500', width: deposit.paidCount > 0 ? Math.min(100, (deposit.matchedStudents / Math.max(1, funnel.base)) * 100) : 0,
     },
@@ -197,8 +199,9 @@ function PipelineStrip({ data }: { data: BiOverview }) {
     },
     {
       key: 'cash', tag: '04', label: '现金流',
-      value: money(cashflow.total), unit: '达成 ' + pctOrDash(cashflow.completion),
-      sub: '目标 ' + money(cashflow.task) + ' · ' + cashflow.contracts + ' 份合同',
+      value: money2(cashflow.total), unit: '达成 ' + pctOrDash(cashflow.completion),
+      // 个性化（1对1 + 1对多）单独写一行：班课与其他是另一门生意，混在总额里看不出主业的收款
+      sub: '目标 ' + money2(cashflow.task) + ' · 个性化 ' + money2(cashflow.personalized ?? 0) + ' · ' + cashflow.contracts + ' 份合同',
       dot: 'bg-amber-500', bar: 'bg-amber-500', width: cashflow.completion ?? 0,
     },
   ];
@@ -371,8 +374,8 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
               }}
             />
             <div className="mt-4 grid grid-cols-3 gap-2">
-              <BiStat label="已支付定金券" value={count(deposit.paidCount) + ' 张'} hint={money(deposit.paidAmount)} tone="sky" />
-              <BiStat label="已核销" value={count(deposit.usedCount) + ' 张'} hint={money(deposit.usedAmount)} tone="emerald" />
+              <BiStat label="已支付定金券" value={count(deposit.paidCount) + ' 张'} hint={money2(deposit.paidAmount)} tone="sky" />
+              <BiStat label="已核销" value={count(deposit.usedCount) + ' 张'} hint={money2(deposit.usedAmount)} tone="emerald" />
               <BiStat label="券覆盖学生" value={count(deposit.matchedStudents) + ' 人'} hint={'全量建券 ' + count(deposit.coupons) + ' 张'} tone="violet" />
             </div>
             <p className="mt-4 rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-700 dark:bg-sky-900/20 dark:text-sky-300">
@@ -1073,11 +1076,14 @@ function CashflowPanel({ data, reportId, onDrill }: {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="目标缺口" value={money(Math.max(0, cashflow.task - cashflow.total))} tone="amber" icon={<Activity className="h-4 w-4" />} hint={'目标 ' + money(cashflow.task) + ' · 已收 ' + money(cashflow.total)} />
-        <KpiCard label="单均合同" value={money(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'分母 = ' + cashflow.contracts + ' 份续费合同'} />
-        <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={'单均 ' + money(cashflow.avgOrder)} />
-        <KpiCard label="人均单产" value={money(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        <KpiCard label="目标缺口" value={money2(Math.max(0, cashflow.task - cashflow.total))} tone="amber" icon={<Activity className="h-4 w-4" />} hint={'目标 ' + money2(cashflow.task) + ' · 已收 ' + money2(cashflow.total)} />
+        {/* 个性化现金流单列一张卡：1对1 + 1对多 才是这门业务的收款主力，班课与其他不混进来 */}
+        <KpiCard label="个性化现金流" value={money2(cashflow.personalized ?? 0)} tone="sky" icon={<BadgeDollarSign className="h-4 w-4" />}
+          hint={'1对1 + 1对多 · 占现金流 ' + pctOrDash(cashflow.total > 0 ? ((cashflow.personalized ?? 0) / cashflow.total) * 100 : null)} />
+        <KpiCard label="单均合同" value={money2(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'分母 = ' + cashflow.contracts + ' 份续费合同'} />
+        <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={'单均 ' + money2(cashflow.avgOrder)} />
+        <KpiCard label="人均单产" value={money2(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1093,12 +1099,12 @@ function CashflowPanel({ data, reportId, onDrill }: {
           <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
           <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
             <div className="flex flex-1 items-center justify-center">
-              <Gauge value={cashflow.completion} label="达成率" caption={money(cashflow.total) + ' / ' + money(cashflow.task)}
+              <Gauge value={cashflow.completion} label="达成率" caption={money2(cashflow.total) + ' / ' + money2(cashflow.task)}
                 onPick={() => drillManagers('目标达成 · 学管明细', cashflow.byManager)} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <BiStat label="现金流" value={money(cashflow.total)} tone="amber" />
-              <BiStat label="目标" value={money(cashflow.task)} />
+              <BiStat label="现金流" value={money2(cashflow.total)} tone="amber" />
+              <BiStat label="个性化现金流" value={money2(cashflow.personalized ?? 0)} tone="sky" />
             </div>
           </CardBody>
         </Card>
@@ -1114,7 +1120,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
                 value: item.amount,
                 color: [SKY, PURPLE, GREEN, GRAY][index % 4],
               }))}
-              centerValue={money(cashflow.total)}
+              centerValue={money2(cashflow.total)}
               centerLabel="现金流"
               onPick={(label) => openPerf('产品结构 · ' + label, { product: label.replace('（含退费）', '') })}
             />
@@ -1125,9 +1131,9 @@ function CashflowPanel({ data, reportId, onDrill }: {
           <PanelTitle title="预存 → 收款" description="定金券是现金流的前置动作" />
           <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
             <div className="flex flex-1 flex-col justify-center gap-2">
-              <BiStat label="建券总额" value={money(deposit.amount)} hint={deposit.coupons + ' 张'} tone="sky" />
-              <BiStat label="已支付" value={money(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
-              <BiStat label="已核销" value={money(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 核销率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
+              <BiStat label="建券总额" value={money2(deposit.amount)} hint={deposit.coupons + ' 张'} tone="sky" />
+              <BiStat label="已支付" value={money2(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
+              <BiStat label="已核销" value={money2(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 核销率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
             </div>
             <p className="pt-2 text-[11px] text-slate-400 dark:text-slate-500">核销率低说明券收了钱但还没转成合同，是销售跟进的缺口。</p>
           </CardBody>
@@ -1148,7 +1154,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
                 <div className="flex items-baseline justify-between text-xs">
                   <span className="font-medium text-slate-700 dark:text-slate-200">{row.manager}</span>
                   <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                    {money(row.cashflow)} / {money(row.task)} · <span className="font-semibold text-slate-700 dark:text-slate-200">{pctOrDash(row.completion)}</span>
+                    {money2(row.cashflow)} / {money2(row.task)} · <span className="font-semibold text-slate-700 dark:text-slate-200">{pctOrDash(row.completion)}</span>
                   </span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -1168,6 +1174,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
                   <tr className="border-b border-slate-100 dark:border-slate-800">
                     <th className="py-2 pr-3 font-medium">学管</th>
                     <th className="py-2 pr-3 font-medium">现金流</th>
+                    <th className="py-2 pr-3 font-medium">个性化</th>
                     <th className="py-2 pr-3 font-medium">合同</th>
                     <th className="py-2 pr-3 font-medium">续费 / 带生</th>
                     <th className="py-2 pr-3 font-medium">续生率</th>
@@ -1185,15 +1192,19 @@ function CashflowPanel({ data, reportId, onDrill }: {
                           {row.manager}
                         </button>
                       </td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money2(row.cashflow)}</td>
+                      {/* 个性化 = 该学管 1对1 + 1对多 的收款，班课与其他不放进来 */}
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">
+                        {row.productCashflow ? money2(row.productCashflow.one2one + row.productCashflow.one2many) : '—'}
+                      </td>
                       <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
                       <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
                       <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pctOrDash(row.rate)}</td>
-                      <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money(row.perStudent)}</td>
+                      <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money2(row.perStudent)}</td>
                     </tr>
                   ))}
                   {cashflow.byManager.length === 0 && (
-                    <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">还没有学管业绩数据</td></tr>
+                    <tr><td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">还没有学管业绩数据</td></tr>
                   )}
                 </tbody>
               </table>

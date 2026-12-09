@@ -247,6 +247,16 @@ export function money(value: number | null | undefined): string {
   return (value / 10000).toFixed(1) + ' 万';
 }
 
+/**
+ * 钱数（两位小数）：万元保留 2 位，精确到百元。
+ * 看板上方与现金流块用这个口径——一位小数的「万」会把千元级差额抹平，
+ * 目标和已收各抹一次，缺口看上去就会差出好几千。
+ */
+export function money2(value: number | null | undefined): string {
+  if (value === null || value === undefined || Number.isNaN(value)) return '—';
+  return (value / 10000).toFixed(2) + ' 万';
+}
+
 /** 整数人数：缺失显示 '—'，浮点残留四舍五入 */
 export function count(value: number | null | undefined): string {
   if (value === null || value === undefined || Number.isNaN(value)) return '—';

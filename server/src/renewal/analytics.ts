@@ -2716,6 +2716,8 @@ export interface BiOverview {
     perfSource: 'live' | 'excel';
     /** 实时业绩最后一次同步时刻（UTC+8 文本），excel 口径为 null */
     perfSyncedAt: string | null;
+    /** 个性化现金流 = 1对1 + 1对多；班课与其他不计入 */
+    personalized: number;
     byProduct: { product: string; amount: number }[];
     byManager: {
       manager: string;
@@ -3123,6 +3125,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       avgOrder: totalContracts > 0 ? totalCash / totalContracts : null,
       perfSource: live ? 'live' : 'excel',
       perfSyncedAt: live?.syncedAt ?? null,
+      personalized: product.one2one + product.one2many,
       byProduct: [
         { product: '1 对 1', amount: product.one2one },
         { product: '1 对多', amount: product.one2many },

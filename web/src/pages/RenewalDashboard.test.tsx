@@ -101,6 +101,7 @@ const BI_OVERVIEW = {
     tutored: 40,
     perStudent: 7500,
     avgOrder: 16666.7,
+    personalized: 300000,
     byProduct: [
       { product: '一对一', amount: 240000 },
       { product: '一对多', amount: 60000 },
@@ -322,6 +323,23 @@ describe('续费看板 · 现金流', () => {
     expect(screen.getByText('产品结构')).toBeInTheDocument();
     expect(screen.getByText('学管明细')).toBeInTheDocument();
     expect(screen.getAllByText('李学管').length).toBeGreaterThan(0);
+  });
+
+  it('个性化现金流（1对1 + 1对多）单独成卡，金额按万元保留 2 位小数', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+    await user.click(screen.getByRole('tab', { name: '现金流' }));
+    await waitFor(() => expect(screen.getByText('目标达成')).toBeInTheDocument());
+
+    // 30.00 万 = 300000 元，两位小数；一位小数的「30.0 万」不许再出现
+    expect(screen.getAllByText('30.00 万').length).toBeGreaterThan(1);
+    expect(screen.queryByText('30.0 万')).toBeNull();
+    // KPI 卡 + 「目标达成」卡内的 BiStat 各出现一次
+    expect(screen.getAllByText('个性化现金流').length).toBeGreaterThan(1);
+    expect(screen.getByText(/1对1 \+ 1对多 · 占现金流 100\.0%/)).toBeInTheDocument();
+    // 上方看板的现金流一格也走两位小数
+    expect(screen.getAllByText(/目标 40\.00 万 · 个性化 30\.00 万/).length).toBeGreaterThan(0);
   });
 });
 

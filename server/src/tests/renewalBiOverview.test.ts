@@ -221,6 +221,29 @@ test('现金流按续费合同累加，合同数一份一行', () => {
   assert.equal(first.cashflow, 50000);
 });
 
+test('个性化现金流只算 1对1 + 1对多，班课与其他不并进来', () => {
+  const id = freshReport();
+  addStudent(id, 'S1', 1);
+  // 一行学管:1对1 30000 + 1对多 20000 + 小班 5000 + 其他 1000,现金合计 56100
+  renewalDb.prepare(`
+    INSERT INTO manager_perf (
+      report_id, manager_name, renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
+      newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total,
+      renewed_count, tutored_count, task_amount, cashflow_total, source_row
+    ) VALUES (?, '郑淼林(X49763)', 30000, 20000, 5000, 1000, 56000, 0, 0, 0, 0, 0, 2, 10, 100000, 56100, 2)
+  `).run(id);
+
+  const bi = getBiOverview(id, 1);
+  assert.equal(bi.cashflow.total, 56100);
+  assert.equal(bi.cashflow.personalized, 50000, '个性化 = 1对1 + 1对多，不能用现金流合计代');
+  assert.deepEqual(bi.cashflow.byProduct, [
+    { product: '1 对 1', amount: 30000 },
+    { product: '1 对多', amount: 20000 },
+    { product: '班课', amount: 5000 },
+    { product: '其他', amount: 1000 },
+  ]);
+});
+
 test('没有任何数据时四段都返回 0 / null，不抛错', () => {
   const id = freshReport();
   const bi = getBiOverview(id, 1);
