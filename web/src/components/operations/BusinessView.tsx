@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { CaliberStrip, BoardFoot } from '../renewal/CaliberStrip';
 import { downloadCsv } from '../../lib/exportCsv';
