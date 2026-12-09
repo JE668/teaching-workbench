@@ -90,6 +90,9 @@ vi.mock('../../lib/operations', async () => {
     ...actual,
     fetchBusiness: vi.fn(async () => h.business),
     fetchBusinessLessons: (reportId: number, month: string, product?: string | null) => fetchLessonsMock(reportId, month, product),
+    // 排课实时板自己发 BI 请求，这里给个空快照，免得经营总览的用例被网络层拖走
+    fetchPlanBoard: vi.fn(async () => ({ reportId: 4, hasSnapshot: false, plan: h.business.warning && null })),
+    syncPlanBoard: vi.fn(async () => ({ message: 'ok' })),
   };
 });
 
@@ -129,10 +132,10 @@ describe('BusinessView', () => {
     expect(screen.getByText('新增停课')).toBeInTheDocument();
   });
 
-  it('断档预警按课时余额分桶，课时用尽与有课时未排分开筛', async () => {
+  it('断档（按已结课次）按课时余额分桶，课时用尽与有课时未排分开筛', async () => {
     renderWithProviders(<BusinessView reportId={4} />);
-    await screen.findByText('排课断档预警');
-    expect(screen.getByText(/上周（11-16~11-22）有课、本周（11-23~11-29）一节课都没排/)).toBeInTheDocument();
+    await screen.findByText('排课断档（按已结课次）');
+    expect(screen.getByText(/11-16~11-22 有课、11-23~11-29 一节课都没排/)).toBeInTheDocument();
 
     expect(screen.getByText('唐语芊')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /有课时未排 20/ }));

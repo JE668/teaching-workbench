@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
+import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -81,6 +82,82 @@ router.get('/business/lessons', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '课次明细读取失败');
     res.status(500).json({ error: '课次明细读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 排课实时板：本周排课、上周排了本周没排、结课预警。
+ *
+ * 数据来源是 BI 的「排课数据总览(实时)」，跟课次表（Excel 只到已发生）不是一回事。
+ * 没同步过排课时返回 hasSnapshot=false，前端提示去点同步，而不是显示「0 人 0 课时」。
+ */
+router.get('/plan', (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  try {
+    const anchor = typeof req.query.anchor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.anchor)
+      ? req.query.anchor
+      : undefined;
+    res.json({
+      reportId,
+      hasSnapshot: hasPlanSnapshot(reportId),
+      plan: getPlanBoard(reportId, anchor),
+    });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '排课板读取失败');
+    res.status(500).json({ error: '排课板读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 本月已辅导明细：按老师 / 学管 / 科目下钻，表格与 CSV 共用。
+ *
+ * group=all 时给整月（超过 3000 行截断并回 truncated），否则按该组 key 过滤。
+ * 粒度是 BI 原始行（学生×科目×老师），同科换老师会出两行。
+ */
+router.get('/plan/consume', (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  const rawGroup = typeof req.query.group === 'string' ? req.query.group.trim() : 'all';
+  const group = rawGroup === 'teacher' || rawGroup === 'manager' || rawGroup === 'subject' ? rawGroup : 'all';
+  const key = typeof req.query.key === 'string' ? req.query.key : undefined;
+  if (group !== 'all' && !key) {
+    res.status(400).json({ error: 'group 不是 all 时必须给 key' });
+    return;
+  }
+  try {
+    const { rows, truncated } = getConsumeRows(reportId, { group, key });
+    res.json({ reportId, group, key: key ?? null, truncated, rows });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '本月辅导明细读取失败');
+    res.status(500).json({ error: '本月辅导明细读取失败，请稍后重试' });
+  }
+});
+
+/** 手动拉一次 BI 排课（三周整窗覆盖）。BI 401 返 409，避免前端全局拦截器把工作台登录态清掉。 */
+router.post('/plan/sync', async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId((req.body ?? {}).reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  try {
+    const anchor = typeof (req.body ?? {}).anchor === 'string' ? (req.body as { anchor: string }).anchor : undefined;
+    const result = await runPlanSync(reportId, { anchor });
+    if (result.status === 'succeeded') {
+      res.json({ ...result, hasSnapshot: true });
+      return;
+    }
+    res.status(result.status === 'auth_expired' ? 409 : 502).json({ ...result, code: result.status });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '排课同步失败');
+    res.status(502).json({ error: '排课同步失败，请稍后重试' });
   }
 });
 

@@ -295,3 +295,144 @@ export async function fetchBusinessLessons(
   return Array.isArray(res.rows) ? res.rows : [];
 }
 
+export type OpsPlanStudentBucket = 'exhausted' | 'low' | 'idle' | 'unknown';
+
+export interface OpsPlanStudentRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  /** 在读学校（BI 在册学生），Excel 没有这一列 */
+  school: string | null;
+  hours: number;
+  courseNum: number;
+  subjects: string[];
+  studentStatus: string | null;
+}
+
+export interface OpsPlanGapRow extends OpsPlanStudentRow {
+  remainingHours: number | null;
+  bucket: OpsPlanStudentBucket;
+}
+
+export interface OpsPlanFinishRow extends OpsPlanStudentRow {
+  remainingHours: number | null;
+  afterHours: number | null;
+  bucket: 'runout' | 'soon';
+}
+
+export interface OpsPlanRemaining {
+  source: 'bi' | 'excel' | 'none';
+  /** BI 科目状态快照日 YYYY-MM-DD */
+  snapshot: string | null;
+  fetchedAt: string | null;
+  subjects: number;
+}
+
+/**
+ * 本月辅导按一个维度的小计（科次 = 明细行数，与排课表口径一致）。
+ *
+ * hours 是学生课时：一行一个学生，1对2 的一节课两行、各 2 小时；
+ * teacherHours 是教师课时：同一节课老师只上了 2 小时。1对1 时两个数相等。
+ * 报表没给班额也没给教师课时时 teacherHours 为 null，页面标「未知」而不是拿学生课时顶。
+ */
+export interface OpsPlanConsumeBucket {
+  key: string;
+  label: string;
+  courseNum: number;
+  students: number;
+  hours: number;
+  teacherHours: number | null;
+  amount: number;
+}
+
+/** 本月实际辅导（BI 按月实时，只算已发生的课） */
+export interface OpsPlanConsume {
+  month: string;
+  snapshot: string | null;
+  students: number;
+  /** 科次 = 学生×科目×老师明细行数 */
+  courseNum: number;
+  /** 学生课时合计 */
+  hours: number;
+  /** 教师课时合计；算不出来（缺班额/教师课时列）时为 null */
+  teacherHours: number | null;
+  amount: number;
+  /** 这张报表的原始粒度就是「学生×科目×老师」，三个维度都是真值 */
+  bySubject: OpsPlanConsumeBucket[];
+  byManager: OpsPlanConsumeBucket[];
+  byTeacher: OpsPlanConsumeBucket[];
+  fetchedAt: string | null;
+}
+
+/** 本月辅导明细一行（下钻 / CSV） */
+export interface OpsPlanConsumeRow {
+  studentId: string;
+  studentName: string;
+  school: string | null;
+  subject: string | null;
+  teacher: string | null;
+  teacherNo: string | null;
+  manager: string | null;
+  /** 学生课时 */
+  hours: number;
+  /** 教师课时；这一行算不出来时为 null */
+  teacherHours: number | null;
+  amount: number;
+}
+
+export type OpsPlanConsumeGroup = 'teacher' | 'manager' | 'subject' | 'all';
+
+export interface OpsPlanBoard {
+  reportId: number;
+  anchor: string;
+  fetchedAt: string | null;
+  thisWeek: { start: string; end: string };
+  lastWeek: { start: string; end: string };
+  nextWeek: { start: string; end: string };
+  summary: {
+    students: number;
+    courseNum: number;
+    hours: number;
+    byManager: Array<{ key: string; label: string; students: number; hours: number }>;
+    bySubject: Array<{ subject: string; students: number; hours: number }>;
+    nextWeekStudents: number;
+    nextWeekHours: number;
+  };
+  counts: { exhausted: number; low: number; idle: number; unknown: number; total: number };
+  gap: OpsPlanGapRow[];
+  finish: OpsPlanFinishRow[];
+  /** 剩余课时来自 BI 实时还是退回 Excel 导出那版 */
+  remaining: OpsPlanRemaining;
+  /** 本月实际辅导，没同步到就是 null */
+  consume: OpsPlanConsume | null;
+  note: string;
+}
+
+export interface OpsPlanPayload {
+  reportId: number;
+  hasSnapshot: boolean;
+  plan: OpsPlanBoard;
+}
+
+export async function fetchPlanBoard(reportId: number, anchor?: string | null): Promise<OpsPlanPayload> {
+  const query = new URLSearchParams({ reportId: String(reportId) });
+  if (anchor) query.set('anchor', anchor);
+  return api.get<OpsPlanPayload>('/operations/plan?' + query.toString());
+}
+
+/** 本月已辅导明细：group=all 给整月，否则按该组 key 过滤 */
+export async function fetchPlanConsumeRows(
+  reportId: number,
+  group: OpsPlanConsumeGroup = 'all',
+  key?: string | null,
+): Promise<{ rows: OpsPlanConsumeRow[]; truncated: boolean }> {
+  const query = new URLSearchParams({ reportId: String(reportId), group });
+  if (group !== 'all' && key) query.set('key', key);
+  return api.get<{ rows: OpsPlanConsumeRow[]; truncated: boolean }>('/operations/plan/consume?' + query.toString());
+}
+
+/** 手动拉 BI 排课。BI 会话过期时后端回 409，这里原样抛出由调用方提示重新登录。 */
+export async function syncPlanBoard(reportId: number, anchor?: string | null): Promise<{ message: string }> {
+  return api.post<{ message: string }>('/operations/plan/sync', { reportId, anchor: anchor ?? undefined });
+}

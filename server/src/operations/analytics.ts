@@ -1,4 +1,5 @@
 import { renewalDb } from '../renewal/db.js';
+import { liveRemaining } from '../renewal/biPlan.js';
 import { listReports } from '../renewal/renewalService.js';
 
 /**
@@ -930,15 +931,20 @@ function lessonWarning(reportId: number): OpsLessonWarning {
   const lastStart = dayOf(shiftDay(thisMonday, -7));
   const lastEnd = dayOf(shiftDay(thisMonday, -1));
 
-  // 剩余课时用「在册科次明细」：停课科次的小时已被冻结，不能算成「还有课可上」
-  const stock = renewalDb.prepare(`
-    SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
-           SUM(COALESCE(remaining_hours, 0)) AS hours
-    FROM renewal_remaining_hours
-    WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) <> '停课'
-    GROUP BY sid
-  `).all(reportId) as Array<{ sid: string; hours: number | null }>;
-  const stockMap = new Map(stock.map(row => [row.sid, round1(num(row.hours))]));
+  // 剩余课时优先取 BI 科目状态快照：Excel 那列是导出那一刻的余额，隔一周就整月不动，
+  // 而这一块问的是「现在还剩多少」。BI 取不到才退回本地在册科次明细 ——
+  // 停课科次的小时已被冻结，两边都不算作「还有课可上」。
+  const live = liveRemaining(reportId);
+  const stockMap = live
+    ? new Map(Array.from(live.map.entries()).map(([sid, hours]) => [sid, round1(hours)]))
+    : new Map((renewalDb.prepare(`
+        SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
+               SUM(COALESCE(remaining_hours, 0)) AS hours
+        FROM renewal_remaining_hours
+        WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) <> '停课'
+        GROUP BY sid
+      `).all(reportId) as Array<{ sid: string; hours: number | null }>)
+      .map(row => [row.sid, round1(num(row.hours))]));
 
   const rows = renewalDb.prepare(`
     SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
@@ -987,7 +993,12 @@ function lessonWarning(reportId: number): OpsLessonWarning {
     counts,
     items,
     note: `数据截至 ${dataThrough}；本周取 ${thisStart} ~ ${thisEnd}，上周取 ${lastStart} ~ ${lastEnd}。`
-      + '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时按在册科次（不含停课）汇总。',
+      + '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时'
+      + (live
+        ? `取 BI「学生科目状态统计」${live.info.snapshot ?? ''} 当日的科目余额（在读）`
+          + '—— 名单按 Excel 那两周、余额是当前数，时点不同'
+        : '按本地在册科次明细汇总（不含停课），跟着 Excel 的导出日')
+      + '。',
   };
 }
 

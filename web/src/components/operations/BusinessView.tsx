@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { CaliberStrip, BoardFoot } from '../renewal/CaliberStrip';
-import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
+import { downloadCsv } from '../../lib/exportCsv';
 import { cn } from '../../lib/utils';
+import { DrillModal, type Drill } from './DrillModal';
+import PlanPanel from './PlanPanel';
 import {
   fetchBusiness,
   fetchBusinessLessons,
@@ -46,24 +48,12 @@ function wan(value: number | null | undefined): string {
   return (value / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
 }
 
-function day(value: string | null | undefined): string {
-  return value ? value.slice(5) : '—';
-}
-
 const BUCKETS: Array<{ key: OpsWarningBucket; label: string; hint: string; color: string }> = [
   { key: 'exhausted', label: '课时已用尽', hint: '≤ 0.5h，先谈续费', color: RED },
   { key: 'low', label: '不足 8h', hint: '两三节课就断', color: AMBER },
   { key: 'idle', label: '有课时未排', hint: '排课问题，不是续费问题', color: PURPLE },
   { key: 'unknown', label: '课时未知', hint: '没有在册科次记录', color: GRAY },
 ];
-
-interface Drill {
-  title: string;
-  note?: string;
-  headers: string[];
-  rows: Array<Array<string | number>>;
-  filename: string;
-}
 
 function StatCard({
   label, value, hint, accent, onClick, excelNote,
@@ -98,66 +88,6 @@ function StatCard({
       {body}
       <span className="mt-1 inline-block text-[11px] font-medium text-brand-600 dark:text-brand-400">看明细 →</span>
     </button>
-  );
-}
-
-function DrillModal({ drill, onClose }: { drill: Drill; onClose: () => void }) {
-  const columns = useMemo<CsvColumn<Array<string | number>>[]>(
-    () => drill.headers.map((label, index) => ({ label, value: row => row[index] })),
-    [drill],
-  );
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4" role="dialog" aria-modal="true" aria-label={drill.title}>
-      <div className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-slate-900">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{drill.title}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
-              共 {drill.rows.length} 行{drill.note ? ' · ' + drill.note : ''}
-            </p>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => downloadCsv(drill.filename, columns, drill.rows)}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              导出 CSV
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-            >
-              关闭
-            </button>
-          </div>
-        </div>
-        <div className="flex-1 overflow-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-              <tr>
-                {drill.headers.map(header => (
-                  <th key={header} className="whitespace-nowrap px-3 py-2 font-medium">{header}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {drill.rows.map((row, index) => (
-                <tr key={index} className="border-t border-slate-100 text-slate-700 dark:border-slate-800 dark:text-slate-200">
-                  {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5">{cell}</td>
-                  ))}
-                </tr>
-              ))}
-              {drill.rows.length === 0 && (
-                <tr><td colSpan={drill.headers.length} className="px-3 py-8 text-center text-slate-400">这个月没有对应的明细</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -422,6 +352,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         </CardBody>
       </Card>
 
+      <PlanPanel reportId={reportId} />
+
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardBody className="p-0">
@@ -492,9 +424,12 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           <CardBody className="p-0">
             <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档预警</h3>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档（按已结课次）</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                  上周（{warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)}）有课、本周（{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)}）一节课都没排
+                  {warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)} 有课、{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)} 一节课都没排
+                </p>
+                <p className="mt-0.5 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+                  只认 Excel 已结算课次，最新到 {warning.dataThrough ? warning.dataThrough.slice(5) : '未知'}；今天这一周的缺口看上面「本周排课」。
                 </p>
               </div>
               <button
@@ -537,9 +472,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                   <tr>
                     <th className="py-1.5 font-medium">学生</th>
                     <th className="py-1.5 text-right font-medium">剩余课时</th>
-                    <th className="py-1.5 text-right font-medium">上周课时</th>
-                    <th className="py-1.5 text-right font-medium">最后上课</th>
-                    <th className="py-1.5 font-medium">判断</th>
+                    <th className="py-1.5 pr-2 text-right font-medium">上周课时</th>
+                    <th className="py-1.5 pl-2 font-medium">判断</th>
                     <th className="py-1.5 pl-6 font-medium">学管</th>
                   </tr>
                 </thead>
@@ -553,9 +487,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                           <span className="ml-1 text-[10px] text-slate-400">{item.grade ?? ''}</span>
                         </td>
                         <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.remainingHours === null ? '未知' : hours(item.remainingHours)}</td>
-                        <td className="py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(item.lastWeekHours)}</td>
-                        <td className="py-1.5 text-right text-slate-500 dark:text-slate-400">{day(item.lastLessonDate)}</td>
-                        <td className="py-1.5">
+                        <td className="py-1.5 pr-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(item.lastWeekHours)}</td>
+                        <td className="whitespace-nowrap py-1.5 pl-2">
                           <span className="inline-flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
                             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: meta.color }} aria-hidden />
                             {meta.label}
@@ -566,7 +499,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                     );
                   })}
                   {visibleWarn.length === 0 && (
-                    <tr><td colSpan={6} className="py-6 text-center text-slate-400">这一类没有学生</td></tr>
+                    <tr><td colSpan={5} className="py-6 text-center text-slate-400">这一类没有学生</td></tr>
                   )}
                 </tbody>
               </table>
@@ -576,9 +509,12 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
       </div>
 
       <BoardFoot>
-        口径：课时与科次只算已结算课次（1对多按课程 ID 去重）；剩余课时取在册科次且不含停课；
-        金额取业绩快照的统计月，和课次月份可能不同月。断档预警用的「本周」是数据里最后一个完整自然周，
-        数据末尾不是周日时会自动回退一周（当前数据截至 {warning.dataThrough ?? '未知'}）。
+        口径：课时与科次只算已结算课次（1对多按课程 ID 去重），金额取业绩快照的统计月，和课次月份可能不同月。
+        剩余课时两处都优先取 BI 本月的实时余额（月初结转，在读，不含停课/结课），BI 取不到才退回 Excel
+        导出那版 —— 那时数字停在导出日，本周上掉的课还没扣，角标与说明会写清这次用的是哪一份。
+        断档名单按 Excel 里最后两个完整自然周算「谁断了」（末尾不是周日时自动回退一周，当前数据截至
+        {' '}{warning.dataThrough ?? '未知'}），余额是现在的数，两者时点不同属正常；
+        今天这一周的缺口看上面「本周排课」。
       </BoardFoot>
 
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
