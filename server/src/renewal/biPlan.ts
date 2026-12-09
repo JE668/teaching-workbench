@@ -330,15 +330,6 @@ const CONSUME_GROUPS = {
 
 export type ConsumeGroup = keyof typeof CONSUME_GROUPS;
 
-function mapOfRows(rows: Array<{ id: string | null; hours: number | null }>): Map<string, number> {
-  const map = new Map<string, number>();
-  for (const row of rows) {
-    if (!row.id) continue;
-    map.set(String(row.id), Number(row.hours ?? 0));
-  }
-  return map;
-}
-
 /** 学生级余额：一个学生多科次要加起来；subjects 记的是科次行数，不是人数 */
 function sumByStudent(rows: Array<{ id: string | null; hours: number | null }>): {
   map: Map<string, number>; subjects: number;
