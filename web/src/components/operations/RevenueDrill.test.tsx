@@ -70,7 +70,7 @@ describe('RevenueView 合同级下钻', () => {
     const drawer = await screen.findByRole('dialog', { name: /学管合同明细 · 郑淼林/ });
     expect(get).toHaveBeenCalledWith('/renewal/analytics/perf-detail?reportId=3&person=' + encodeURIComponent('郑淼林'));
     expect(await within(drawer).findByText('陈致文')).toBeInTheDocument();
-    expect(within(drawer).getAllByText('11.6 万').length).toBeGreaterThan(0);
+    expect(within(drawer).getAllByText('11.60 万').length).toBeGreaterThan(0);
   });
 
   it('没有 reportId 时点了不发请求，避免打出 404', async () => {

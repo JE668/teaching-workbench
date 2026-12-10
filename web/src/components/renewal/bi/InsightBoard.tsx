@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../api/client';
 import { cn } from '../../../lib/utils';
+import { wan2 } from '../../../lib/money';
 import { BiStat, CompareBars, Gauge, StackedColumns, ColumnAxis } from './BiCharts';
 
 /**
@@ -59,9 +60,10 @@ type Insights = {
 };
 
 const yuan = (value: number) => '¥' + Math.round(value).toLocaleString('zh-CN');
-const wan = (value: number) => (value / 10000).toFixed(1) + ' 万';
-/** 金额四舍五入到 0.1 万时避免出现「-0.0 万」 */
-const wan0 = (value: number) => wan(Math.abs(value) < 500 ? 0 : value);
+/** 金额两位小数，与经营看板 / 现金流块同一把尺（规则在 lib/money.ts） */
+const wan = (value: number) => wan2(value);
+/** 块内小计常只有几块钱，四舍五入到分的「万」会出现「-0.00 万」，不足百元直接记 0 */
+const wan0 = (value: number) => wan(Math.abs(value) < 50 ? 0 : value);
 const pct = (value: number | null) => (value === null ? '—' : value.toFixed(1) + '%');
 
 function SectionHead({ index, title, hint }: { index: string; title: string; hint?: string }) {
@@ -354,7 +356,7 @@ function CapacityPanel({ insights }: { insights: Insights }) {
                 {deposit.aging.map((bucket) => (
                   <div key={bucket.bucket} className="flex items-baseline justify-between text-[11px]">
                     <span className="text-slate-500 dark:text-slate-400">{bucket.bucket}</span>
-                    <span className="tabular-nums text-slate-700 dark:text-slate-200">{bucket.count} 张 · {wan(bucket.amount)}</span>
+                    <span className="tabular-nums text-slate-700 dark:text-slate-200">{bucket.count} 张 · {wan0(bucket.amount)}</span>
                   </div>
                 ))}
               </div>

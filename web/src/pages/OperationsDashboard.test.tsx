@@ -88,7 +88,7 @@ describe('OperationsDashboard', () => {
     await openConsumption();
     await screen.findAllByText('80 h');
     await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
-    expect((await screen.findAllByText('10 万')).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('10.00 万')).length).toBeGreaterThan(0);
     expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
     // 一次取数覆盖课时与营收两块：选中课时消耗时拉一次，再切营业收入不再打接口
     // （消费视图从总览里掉出去时 effect 会重跑，所以这里只断言「不超过一次重复请求」）

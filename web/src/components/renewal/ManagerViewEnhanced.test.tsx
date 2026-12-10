@@ -127,19 +127,19 @@ describe('学管业绩与现金流任务', () => {
   it('分产品展示续费、新签、实际现金流、目标与完成率', () => {
     renderView({ rows: [makeRow()], reportId: 7, onSaved: vi.fn() });
     const row = screen.getByRole('row', { name: '学管甲 一对一现金流' });
-    expect(within(row).getByText('3.0 万')).toBeInTheDocument();
-    expect(within(row).getByText('2.0 万')).toBeInTheDocument();
-    expect(within(row).getByText('5.0 万')).toBeInTheDocument();
-    expect(within(row).getByText('4.0 万')).toBeInTheDocument();
+    expect(within(row).getByText('3.00 万')).toBeInTheDocument();
+    expect(within(row).getByText('2.00 万')).toBeInTheDocument();
+    expect(within(row).getByText('5.00 万')).toBeInTheDocument();
+    expect(within(row).getByText('4.00 万')).toBeInTheDocument();
     expect(within(row).getByText('125.0%')).toBeInTheDocument();
-    expect(screen.getByLabelText('已调整，Excel 原值 10.0 万')).toHaveTextContent('已调整');
+    expect(screen.getByLabelText('已调整，Excel 原值 10.00 万')).toHaveTextContent('已调整');
   });
 
   it('产品实际、目标及其组成均为 null 时显示破折号而不是零', () => {
     renderView({ rows: [makeRow()], reportId: 7, onSaved: vi.fn() });
     const row = screen.getByRole('row', { name: '学管甲 其他现金流' });
     expect(within(row).getAllByText('—')).toHaveLength(5);
-    expect(row).not.toHaveTextContent('0.0 万');
+    expect(row).not.toHaveTextContent('0.00 万');
     expect(row).not.toHaveTextContent('0.0%');
   });
 

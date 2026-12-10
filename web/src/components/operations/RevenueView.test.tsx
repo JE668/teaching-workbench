@@ -43,7 +43,7 @@ describe('RevenueView', () => {
     renderWithProviders(<RevenueView data={DATA} />);
     expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
     expect(screen.getByText(/现金流看板数的是到账/)).toBeInTheDocument();
-    expect(screen.getAllByText('350.2 万').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('350.23 万').length).toBeGreaterThan(0);
   });
 
   it('合同数按合同去重，明细行数单独标出来，单均分母写清是合同', () => {
@@ -71,7 +71,7 @@ describe('RevenueView', () => {
 
   it('年级柱图的刻度用万，不再印 867570 这种原值', () => {
     renderWithProviders(<RevenueView data={DATA} />);
-    expect(screen.getByText('86.8 万')).toBeInTheDocument();
+    expect(screen.getByText('86.76 万')).toBeInTheDocument();
     expect(screen.queryByText('867570')).toBeNull();
   });
 
@@ -79,6 +79,6 @@ describe('RevenueView', () => {
     renderWithProviders(<RevenueView data={DATA} />);
     const card = screen.getByText('TOP 收入合同').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(card).getByText('陈致文')).toBeInTheDocument();
-    expect(within(card).getByText('11.6 万')).toBeInTheDocument();
+    expect(within(card).getByText('11.60 万')).toBeInTheDocument();
   });
 });

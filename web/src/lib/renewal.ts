@@ -9,6 +9,9 @@
  * 后端解析时已按优先级算好 status 存库，这里只负责把 status 变回颜色。
  */
 
+import { wan2 } from './money';
+
+
 /** 学生网格颜色状态（与后端 parser.ts 的 GridStatus 对应） */
 export type GridStatus = 'renewed' | 'prepaid' | 'stopped' | 'closed' | 'grade3' | 'normal';
 
@@ -239,23 +242,17 @@ export function pct(value: number | null | undefined, digits = 1): string {
 }
 
 /**
- * 钱数：单位「万」，保留 1 位。
+ * 钱数：单位「万」，两位小数（精确到百元）。
  * 学管业绩里的 taskAmount/cashflowTotal 是大数（百万级），直接列出来会把表格撑爆。
+ * 两位小数不是装饰：目标和已收各抹一次，缺口能差出好几千；
+ * 同一笔钱在续费看板与经营看板还得印成同一个样子。
  */
 export function money(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '—';
-  return (value / 10000).toFixed(1) + ' 万';
+  return wan2(value);
 }
 
-/**
- * 钱数（两位小数）：万元保留 2 位，精确到百元。
- * 看板上方与现金流块用这个口径——一位小数的「万」会把千元级差额抹平，
- * 目标和已收各抹一次，缺口看上去就会差出好几千。
- */
-export function money2(value: number | null | undefined): string {
-  if (value === null || value === undefined || Number.isNaN(value)) return '—';
-  return (value / 10000).toFixed(2) + ' 万';
-}
+/** 兼容旧调用名：与 money() 同一实现，别在这里另写一份格式 */
+export const money2 = money;
 
 /** 整数人数：缺失显示 '—'，浮点残留四舍五入 */
 export function count(value: number | null | undefined): string {

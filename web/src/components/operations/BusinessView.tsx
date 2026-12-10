@@ -3,6 +3,7 @@ import { Card, CardBody } from '../ui/Card';
 import { CaliberStrip, BoardFoot } from '../renewal/CaliberStrip';
 import { downloadCsv } from '../../lib/exportCsv';
 import { cn } from '../../lib/utils';
+import { wan2 as wan } from '../../lib/money';
 import { DrillModal, type Drill } from './DrillModal';
 import PlanPanel from './PlanPanel';
 import {
@@ -40,12 +41,6 @@ function money(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
   const rounded = Math.round(value * 100) / 100;
   return '¥' + rounded.toLocaleString('zh-CN', { maximumFractionDigits: 2 });
-}
-
-function wan(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  // 新签个性化常只有几千块，保留两位小数，否则 9,500 会被显示成「1 万」
-  return (value / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
 }
 
 const BUCKETS: Array<{ key: OpsWarningBucket; label: string; hint: string; color: string }> = [

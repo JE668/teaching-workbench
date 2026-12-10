@@ -7,6 +7,7 @@ import { ColumnAxis, Donut, StackedColumns, BiStat } from '../renewal/bi/BiChart
 import DrillDrawer, { type DrillPayload } from '../renewal/bi/DrillDrawer';
 import { downloadCsv } from '../../lib/exportCsv';
 import { fetchPerfDeals } from '../../lib/operations';
+import { wan2 as wan, yuanSmall as tiny } from '../../lib/money';
 import type { OpsRevenue, OpsRevenueBucket, OpsRevenuePerson, OpsRevenueStudent, OperationsTrend } from '../../lib/operations';
 
 /**
@@ -35,16 +36,7 @@ const GREEN = '#16a34a';
 const GRAY = '#94a3b8';
 const RED = '#ef4444';
 
-function wan(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  return (value / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' 万';
-}
-
-/** 小额条目（几百块、退费冲负）用「万」会印成 −0 万，改回元 */
-function tiny(value: number): string {
-  if (Math.abs(value) < 10000) return value.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) + ' 元';
-  return wan(value);
-}
+/* 金额一律两位小数，一万以下回落成元，规则在 lib/money.ts，别在这一页另写一份 */
 
 function ExportButton({ onClick, label }: { onClick: () => void; label: string }) {
   return (

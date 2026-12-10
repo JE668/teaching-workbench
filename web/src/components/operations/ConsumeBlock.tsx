@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { cn } from '../../lib/utils';
+import { yuanSmall } from '../../lib/money';
 import { DrillModal, type Drill } from './DrillModal';
 import {
   fetchPlanConsumeRows,
@@ -29,10 +30,8 @@ function h(value: number): string {
   return value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' h';
 }
 
-function yuan(value: number): string {
-  if (Math.abs(value) >= 10000) return (value / 10000).toLocaleString('zh-CN', { maximumFractionDigits: 2 }) + ' 万';
-  return value.toLocaleString('zh-CN', { maximumFractionDigits: 0 }) + ' 元';
-}
+/** 课消金额与营业收入同一把尺：两位小数，一万以下回落成元（规则在 lib/money.ts） */
+const yuan = yuanSmall;
 
 function Metric({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent: string }) {
   return (

@@ -105,9 +105,9 @@ describe('ManagerView', () => {
     expect(screen.getByText('现金流合计')).toBeInTheDocument();
     expect(screen.getByText('120.0%')).toBeInTheDocument();
     expect(screen.getAllByText('下月开启').length).toBeGreaterThan(0);
-    // 现金流按「元 / 10000 = 万，保留 1 位」展示
-    expect(screen.getByText('160.0 万')).toBeInTheDocument();
-    expect(screen.getAllByText('200.0 万').length).toBeGreaterThanOrEqual(2);
+    // 现金流按「元 / 10000 = 万，保留 2 位」展示，与经营看板同一把尺
+    expect(screen.getByText('160.00 万')).toBeInTheDocument();
+    expect(screen.getAllByText('200.00 万').length).toBeGreaterThanOrEqual(2);
   });
 });
 
