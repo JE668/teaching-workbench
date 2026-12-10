@@ -58,9 +58,12 @@ function ExportButton({ onClick, label }: { onClick: () => void; label: string }
   );
 }
 
-/** 金额条形榜：学管 / 产品 / 年级共用；传 onPick 才可点（点开看这一项的合同明细） */
+/** 条形榜的一行；tag 是名字后面的小标记（比如非学管），只影响显示，不参与点位 */
+type BarRow = OpsRevenueBucket & { tag?: string };
+
+/** 金额条形榜：签单人 / 产品 / 年级共用；传 onPick 才可点（点开看这一项的合同明细） */
 function AmountBars({ rows, color, maxItems = 8, onPick }: {
-  rows: OpsRevenueBucket[];
+  rows: BarRow[];
   color: string;
   maxItems?: number;
   onPick?: (label: string) => void;
@@ -73,9 +76,14 @@ function AmountBars({ rows, color, maxItems = 8, onPick }: {
         const body = (
           <>
             <div className="flex items-baseline justify-between gap-2 text-xs">
-              <span className="truncate text-slate-600 dark:text-slate-300">{row.label}</span>
+              <span className="flex min-w-0 items-baseline gap-1">
+                <span className="truncate text-slate-600 dark:text-slate-300">{row.label}</span>
+                {row.tag && (
+                  <span className="shrink-0 rounded bg-slate-100 px-1 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{row.tag}</span>
+                )}
+              </span>
               <span className={'shrink-0 tabular-nums font-medium ' + (row.amount < 0 ? 'text-red-600' : 'text-slate-700 dark:text-slate-200')}>
-                {wan(row.amount)}
+                {tiny(row.amount)}
                 <span className="ml-1 text-[10px] font-normal text-slate-400">{row.contracts} 份</span>
               </span>
             </div>
@@ -127,7 +135,22 @@ export default function RevenueView({
     segments: [{ label: item.label, value: Math.max(item.amount, 0), color: PURPLE }],
   }));
   const netRate = data.total > 0 ? data.newAmount / data.total * 100 : null;
-  const others = data.byPerson.filter(row => !row.isManager).slice(0, 9);
+  /**
+   * 签单人榜：学管和「其他签单人」（代签、教务代录）排在同一张榜上 ——
+   * 经营看板要看到门店的钱到底是谁签的，把它单列成一小段反而看不全。
+   * 非学管的行带一个小标记，免得跟学管考核混着读。
+   */
+  // 金额为 0 的签单人（只有班课 / 赠送合同）不进榜，否则榜底一排「0 元」占地方
+  const signerBars: BarRow[] = data.byPerson
+    .filter(row => row.amount !== 0)
+    .map(row => ({
+      label: row.person,
+      amount: row.amount,
+      contracts: row.contracts,
+      ...(row.isManager ? {} : { tag: '非学管' }),
+    }));
+  const SIGNER_MAX = 12;
+  const signerHidden = Math.max(0, data.byPerson.length - Math.min(signerBars.length, SIGNER_MAX));
   const topContracts = data.topStudents.slice(0, 10);
 
   /** 跨批次收入走势：同一统计月只取最新一份，最近 6 期 */
@@ -255,42 +278,32 @@ export default function RevenueView({
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
           <Head
-            title="学管收入榜"
-            description="只算学管签的合同；点名字看这一位的合同级明细"
-            right={<ExportButton label="导出学管明细" onClick={() => downloadCsv('经营看板-学管收入',
+            title="签单人收入榜"
+            description="学管和其他签单人（代签、教务代录）都在同一张榜上；点名字看这一位的合同级明细"
+            right={<ExportButton label="导出签单人明细" onClick={() => downloadCsv('经营看板-签单人收入',
               [
-                { label: '学管', value: (row: OpsRevenuePerson) => row.person },
+                { label: '签单人', value: (row: OpsRevenuePerson) => row.person },
+                { label: '角色', value: (row: OpsRevenuePerson) => (row.isManager ? '学管' : '非学管') },
                 { label: '营业收入', value: (row: OpsRevenuePerson) => row.amount },
                 { label: '合同数', value: (row: OpsRevenuePerson) => row.contracts },
                 { label: '退费', value: (row: OpsRevenuePerson) => row.refund },
               ], data.byPerson)} />}
           />
           <CardBody>
-            <AmountBars rows={data.byManager} color={SKY}
-              onPick={(label) => openDeals('mgr:' + label, '学管合同明细 · ' + label, '点击前的汇总口径：合同确认金额', { person: label })} />
-            {loadingKey?.startsWith('mgr:') && (
-              <p className="mt-2 text-[11px] text-slate-400">正在取 {loadingKey.slice(4)} 的合同明细…</p>
+            <AmountBars rows={signerBars} color={SKY} maxItems={SIGNER_MAX}
+              onPick={(label) => {
+                const row = data.byPerson.find(item => item.person === label);
+                openDeals((row?.isManager ? 'mgr:' : 'psn:') + label,
+                  (row?.isManager ? '学管合同明细 · ' : '签单人合同明细 · ') + label,
+                  row?.isManager ? '点击前的汇总口径：合同确认金额' : '非学管签单（代签 / 教务代录）', { person: label });
+              }} />
+            {loadingKey && (
+              <p className="mt-2 text-[11px] text-slate-400">正在取 {loadingKey.replace(/^(mgr|psn):/, '')} 的合同明细…</p>
             )}
-            {others.length > 0 && (
-              <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <p className="mb-2 text-[11px] text-slate-400 dark:text-slate-500">其他签单人 {others.length} 位（非学管，含学习中心与班课签单）</p>
-                <ul className="space-y-1.5">
-                  {others.map(row => (
-                    <li key={row.person}>
-                      <button
-                        type="button"
-                        onClick={() => openDeals('psn:' + row.person, '签单人合同明细 · ' + row.person, '非学管签单（学习中心 / 班课）', { person: row.person })}
-                        className="-mx-1 flex w-full items-baseline justify-between gap-2 rounded px-1 py-0.5 text-left text-xs transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
-                      >
-                        <span className="truncate text-slate-600 dark:text-slate-300">{row.person}</span>
-                        <span className={'shrink-0 tabular-nums ' + (row.amount < 0 ? 'text-red-600' : 'text-slate-500 dark:text-slate-400')}>
-                          {tiny(row.amount)}<span className="ml-1 text-[10px] text-slate-400">{row.contracts} 份</span>
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+            {signerHidden > 0 && (
+              <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+                另有 {signerHidden} 位签单人没进榜（金额为 0 或排在 {SIGNER_MAX} 名之后），导出的 CSV 是全部 {data.byPerson.length} 位
+              </p>
             )}
           </CardBody>
         </Card>

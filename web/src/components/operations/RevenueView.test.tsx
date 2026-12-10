@@ -51,11 +51,13 @@ describe('RevenueView', () => {
     expect(screen.getByText('其他（含退费）')).toBeInTheDocument();
   });
 
-  it('学管榜只收学管，其他签单人另列一段，几百块的小额回落到元', () => {
+  it('签单人榜把学管和代签人排在一起，非学管带标记，几百块的回落成元', () => {
     renderWithProviders(<RevenueView data={DATA} />);
-    const card = screen.getByText('学管收入榜').closest('div')!.parentElement!.parentElement as HTMLElement;
+    const card = screen.getByText('签单人收入榜').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(card).getByText('郑淼林')).toBeInTheDocument();
-    expect(within(card).getByText(/其他签单人 1 位/)).toBeInTheDocument();
+    // 代签人也在这张榜上，而不是被塞到下面一小段
+    expect(within(card).getByText('小榄龙山学习中心')).toBeInTheDocument();
+    expect(within(card).getByText('非学管')).toBeInTheDocument();
     expect(within(card).getByText('-320 元')).toBeInTheDocument();
   });
 
