@@ -2,6 +2,7 @@ import { renewalDb } from './db.js';
 import { resolveSubjectColor } from './parser.js';
 import type { ManagerProductTargets } from './managerTargetService.js';
 import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
+import { perfContractKey } from './perfContract.js';
 
 /**
  * 续费看板指标聚合。
@@ -2585,18 +2586,7 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
 
 /* ============================ BI 大板 ============================ */
 
-/**
- * 一份合同的判定：业绩人员 + 学生 + 合同年级 + 合同类型。
- *
- * 个人业绩统计是按「产品行」摊开的：同一个学生一笔续费买了 1对1 + 小班 + 其他，
- * 表里就是 3 行。按行数数合同等于把一单算成三单，单均合同被压成三分之一
- * （26,800 一单显示成 8,933 × 3）。表里没有合同号，同生同年级同类型已经是最细的签约粒度。
- */
-function perfContractKey(person: string, student: string, grade: string, contractType: string): string {
-  return [person, student, grade, contractType].map((part) => (part ?? '').trim()).join('\u0001');
-}
-
-/** 现金流按学管统计的合同数：按合同去重，只数真正续了费的 */
+/** 合同去重规则见 perfContract.ts：续费看板与经营看板共用同一把尺。 */
 function biContractCountByPerson(reportId: number): Map<string, number> {
   const rows = renewalDb.prepare(`
     SELECT person, student, contract_grade, contract_type, COALESCE(renew_amount, 0) AS renew_amount

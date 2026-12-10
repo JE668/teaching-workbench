@@ -1,6 +1,7 @@
 import { renewalDb } from '../renewal/db.js';
 import { liveRemaining } from '../renewal/biPlan.js';
 import { listReports } from '../renewal/renewalService.js';
+import { perfContractKey } from '../renewal/perfContract.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
@@ -363,19 +364,9 @@ function excelRows(reportId: number): PerfRow[] {
   `).all(reportId) as PerfRow[];
 }
 
-/**
- * 一份合同的身份：业绩人员 + 学生 + 年级 + 合同类型。
- *
- * 个人业绩统计按「合同 × 产品」拆行：一个学生一次续了 1对1 + 1对多，
- * 导出里是两行、但只签了一份合同。行数当合同数会把单均合同额算小
- * （真实批次 170 行 / 133 份，单均差 5 千块），也和续费看板现金流对不上。
- * 这里与 resume 侧的 perfContractKey 同口径，两边数字必须能互相印证。
- */
-function contractKeyOf(row: PerfRow): string {
-  return [row.person, row.student, row.grade, row.contract_type]
-    .map(value => (value ?? '').trim())
-    .join('\u0001');
-}
+/** 合同身份走 perfContract.ts 那把共用的尺，经营看板只做字段映射，不自留一份规则 */
+const contractKeyOf = (row: PerfRow): string =>
+  perfContractKey(row.person, row.student, row.grade, row.contract_type);
 
 function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = false): OpsRevenueBucket[] {
   const map = new Map<string, { amount: number; keys: Set<string>; rows: number; students: Set<string> }>();
