@@ -61,6 +61,8 @@ export interface BiOverview {
     personalized?: number;
     byProduct: { product: string; amount: number }[];
     byManager: ManagerDrillRow[];
+    /** 学管名册外的签单：不进达成率，只在这里说明 */
+    offRoster?: { contracts: number; amount: number; persons: string[] };
   };
   heatmap: {
     subject: BiHeatMatrix;
@@ -1073,6 +1075,20 @@ function CashflowPanel({ data, reportId, onDrill }: {
     }
   }
 
+  /**
+   * 名册外那段说明拼成一整句：JSX 里跨行写中文会在换行处塞进空格（「6.77 万 收款」「， 是」），
+   * 拼好再塞进去，排版才是干净的。
+   */
+  const offRosterNote = (() => {
+    const off = cashflow.offRoster;
+    if (!off || off.contracts <= 0) return '';
+    const names = off.persons.length > 0
+      ? off.persons.slice(0, 3).join('、') + (off.persons.length > 3 ? ' 等 ' + off.persons.length + ' 人' : '')
+      : '其他签单人';
+    return '名册外另有 ' + money2(off.amount) + ' 收款（续费合同 ' + off.contracts + ' 份），是' + names
+      + '签的。这些签单人不在学管表里，不计入达成率与人均单产。';
+  })();
+
   function drillManagers(title: string, rows: ManagerDrillRow[]) {
     onDrill({ kind: 'managers', title, subtitle: '学管现金流', rows });
   }
@@ -1085,7 +1101,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
         <KpiCard label="个性化现金流" value={money2(cashflow.personalized ?? 0)} tone="sky" icon={<BadgeDollarSign className="h-4 w-4" />}
           hint={'1对1 + 1对多 · 占现金流 ' + pctOrDash(cashflow.total > 0 ? ((cashflow.personalized ?? 0) / cashflow.total) * 100 : null)} />
         <KpiCard label="单均合同" value={money2(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'分母 = ' + cashflow.contracts + ' 份续费合同'} />
-        <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={'单均 ' + money2(cashflow.avgOrder)} />
+        <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={cashflow.perfSource === 'live' ? '学管名册内 · 同生同年级并一单' : '同生同年级并一单'} />
         <KpiCard label="人均单产" value={money2(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
       </div>
 
@@ -1093,6 +1109,8 @@ function CashflowPanel({ data, reportId, onDrill }: {
         {cashflow.perfSource === 'live'
           ? '业绩口径：Boss 实时快照' + (cashflow.perfSyncedAt ? '（' + cashflow.perfSyncedAt + '）' : '') + '，合同级明细可直接下钻'
           : '业绩口径：批次里粘贴的个人业绩统计；点「同步业绩」可换成实时快照'}
+        。合同按「业绩人员 + 学生 + 年级」去重：同一笔续费被产品拆成 1对1 / 小班 / 其他 多行的，只算一单，否则单均合同会被摊薄。
+        {offRosterNote !== '' && <> {offRosterNote}</>}
       </p>
 
       <SectionHead index="01" title="达成与结构" hint="目标缺口、产品构成与预存前置动作" />
@@ -1169,7 +1187,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
         </Card>
 
         <Card>
-          <PanelTitle title="学管明细" description="合同数来自个人业绩统计，一行一份 · 续生率与单产同分母（带生量）" />
+          <PanelTitle title="学管明细" description="合同数按「人 + 学生 + 年级」去重 · 续生率与单产同分母（带生量）" />
           <CardBody className="px-5 pb-4 pt-2">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">

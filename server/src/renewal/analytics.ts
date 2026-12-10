@@ -2585,16 +2585,88 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
 
 /* ============================ BI 大板 ============================ */
 
-/** 现金流按学管统计的合同数（业绩明细一行一份合同，只数真正续了费的） */
+/**
+ * 一份合同的判定：业绩人员 + 学生 + 合同年级 + 合同类型。
+ *
+ * 个人业绩统计是按「产品行」摊开的：同一个学生一笔续费买了 1对1 + 小班 + 其他，
+ * 表里就是 3 行。按行数数合同等于把一单算成三单，单均合同被压成三分之一
+ * （26,800 一单显示成 8,933 × 3）。表里没有合同号，同生同年级同类型已经是最细的签约粒度。
+ */
+function perfContractKey(person: string, student: string, grade: string, contractType: string): string {
+  return [person, student, grade, contractType].map((part) => (part ?? '').trim()).join('\u0001');
+}
+
+/** 现金流按学管统计的合同数：按合同去重，只数真正续了费的 */
 function biContractCountByPerson(reportId: number): Map<string, number> {
   const rows = renewalDb.prepare(`
-    SELECT person, COUNT(*) AS c FROM renewal_actual_perf
-    WHERE report_id = ? AND COALESCE(renew_amount, 0) > 0
-    GROUP BY person
+    SELECT person, student, contract_grade, contract_type, COALESCE(renew_amount, 0) AS renew_amount
+    FROM renewal_actual_perf WHERE report_id = ?
   `).all(reportId) as any[];
+  const keys = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if ((Number(r.renew_amount) || 0) <= 0) continue;
+    const person = String(r.person ?? '').trim();
+    const bucket = keys.get(person) ?? new Set<string>();
+    bucket.add(perfContractKey(person, String(r.student ?? ''), String(r.contract_grade ?? ''), String(r.contract_type ?? '')));
+    keys.set(person, bucket);
+  }
   const map = new Map<string, number>();
-  rows.forEach((r) => map.set(String(r.person).trim(), Number(r.c) || 0));
+  keys.forEach((bucket, person) => map.set(person, bucket.size));
   return map;
+}
+
+/**
+ * 学管名册外的业绩：签单人不是学管（主管代签、教务代录），学管表里没有这个人，
+ * 钱自然不进学管达成率。但必须显式说出来 —— 否则「KPI 的合同数比学管明细加总多」
+ * 永远像算错账。
+ */
+export interface BiOffRosterPerf {
+  contracts: number;
+  amount: number;
+  persons: string[];
+}
+
+/**
+ * 业绩人员列里偶尔混进学习中心 / 部门这类机构行（代收、代录的汇总行），
+ * 它不是签单人，说明段里不列出来 —— 否则「谁签的」会写成「小榄龙山学习中心」。
+ */
+function isOrgRow(person: string): boolean {
+  return /(学习中心|校区|分公司|集团|部门)/.test(person);
+}
+
+/** 名册外的人按金额从大到小排：说明段只露前几个，先露出来的应该是最有钱的那位 */
+function rankOffRosterPersons(byPerson: Map<string, number>): string[] {
+  return [...byPerson.entries()]
+    .filter(([person]) => person !== '' && !isOrgRow(person))
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
+    .map(([person]) => person);
+}
+
+/** 批次里粘贴的个人业绩统计中，业绩人员不在学管名册上的那部分 */
+function biOffRosterPerf(reportId: number, roster: Set<string>): BiOffRosterPerf {
+  const rows = renewalDb.prepare(`
+    SELECT person, student, contract_grade, contract_type,
+           COALESCE(renew_amount, 0) AS renew_amount, COALESCE(total_amount, 0) AS total_amount
+    FROM renewal_actual_perf WHERE report_id = ?
+  `).all(reportId) as any[];
+  const keys = new Set<string>();
+  const byPerson = new Map<string, number>();
+  let amount = 0;
+  for (const r of rows) {
+    const person = String(r.person ?? '').trim();
+    if (roster.has(person)) continue;
+    const cash = Number(r.total_amount) || 0;
+    amount += cash;
+    if (person !== '') byPerson.set(person, (byPerson.get(person) ?? 0) + cash);
+    if ((Number(r.renew_amount) || 0) > 0) {
+      keys.add(perfContractKey(person, String(r.student ?? ''), String(r.contract_grade ?? ''), String(r.contract_type ?? '')));
+    }
+  }
+  return {
+    contracts: keys.size,
+    amount: Math.round(amount * 100) / 100,
+    persons: rankOffRosterPersons(byPerson),
+  };
 }
 
 export interface BiBucket {
@@ -2735,6 +2807,8 @@ export interface BiOverview {
       perStudent: number | null;
       productCashflow: { one2one: number; one2many: number; small: number; other: number };
     }[];
+    /** 学管名册外的签单：不进达成率，单列说明，避免「加总对不上总数」 */
+    offRoster: BiOffRosterPerf;
   };
   heatmap: BiHeatmap;
 }
@@ -2755,6 +2829,8 @@ interface LivePerfAgg {
   contracts: number;
   product: { one2one: number; one2many: number; small: number; other: number };
   byPerson: Map<string, { cash: number; contracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  /** 名册外签单：进不了学管榜，但得让人看见 */
+  offRoster: BiOffRosterPerf;
   syncedAt: string | null;
 }
 
@@ -2766,11 +2842,14 @@ function liveProductKey(productType: string | null): 'one2one' | 'one2many' | 's
   return 'other';
 }
 
-function livePerfAgg(reportId: number): LivePerfAgg | null {
+function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null {
   const rows = renewalDb.prepare(`
-    SELECT person, product_type, renew_amount, total_amount, fetched_at
+    SELECT person, student, grade, contract_type, product_type, renew_amount, total_amount, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
-  `).all(reportId) as Array<{ person: string | null; product_type: string | null; renew_amount: number | null; total_amount: number | null; fetched_at: string | null }>;
+  `).all(reportId) as Array<{
+    person: string | null; student: string | null; grade: string | null; contract_type: string | null;
+    product_type: string | null; renew_amount: number | null; total_amount: number | null; fetched_at: string | null;
+  }>;
   if (rows.length === 0) return null;
   const agg: LivePerfAgg = {
     rows: rows.length,
@@ -2778,27 +2857,52 @@ function livePerfAgg(reportId: number): LivePerfAgg | null {
     contracts: 0,
     product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     byPerson: new Map(),
+    offRoster: { contracts: 0, amount: 0, persons: [] },
     syncedAt: null,
   };
+  // 合同按 (人, 学生, 年级, 类型) 去重，与 Excel 口径同一把尺，见 perfContractKey
+  const contractKeys = new Map<string, Set<string>>();
+  const offKeys = new Set<string>();
+  const offByPerson = new Map<string, number>();
+  let offAmount = 0;
   for (const r of rows) {
     const cash = Number(r.total_amount) || 0;
     const isRenewContract = (Number(r.renew_amount) || 0) > 0;
+    const person = (r.person ?? '').trim();
+    const contractKey = perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? ''));
+    // 名册外（含业绩人员为空的行）：钱和合同都单列，不进达成率，也不进学管榜
+    if (person === '' || !roster.has(person)) {
+      offAmount += cash;
+      if (person !== '') offByPerson.set(person, (offByPerson.get(person) ?? 0) + cash);
+      if (isRenewContract) offKeys.add(contractKey);
+      if (r.fetched_at) agg.syncedAt = agg.syncedAt && agg.syncedAt > r.fetched_at ? agg.syncedAt : r.fetched_at;
+      continue;
+    }
     agg.total += cash;
-    if (isRenewContract) agg.contracts += 1;
     const key = liveProductKey(r.product_type);
     agg.product[key] += cash;
-    const person = (r.person ?? '').trim();
-    if (!person) continue;
+    const bucket = contractKeys.get(person) ?? new Set<string>();
+    if (isRenewContract) bucket.add(contractKey);
+    contractKeys.set(person, bucket);
     const item = agg.byPerson.get(person) ?? {
       cash: 0, contracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     };
     item.cash += cash;
-    if (isRenewContract) item.contracts += 1;
     item.product[key] += cash;
     agg.byPerson.set(person, item);
     if (r.fetched_at) agg.syncedAt = agg.syncedAt && agg.syncedAt > r.fetched_at ? agg.syncedAt : r.fetched_at;
   }
+  contractKeys.forEach((bucket, person) => {
+    const item = agg.byPerson.get(person);
+    if (item) item.contracts = bucket.size;
+    agg.contracts += bucket.size;
+  });
   agg.total = Math.round(agg.total * 100) / 100;
+  agg.offRoster = {
+    contracts: offKeys.size,
+    amount: Math.round(offAmount * 100) / 100,
+    persons: rankOffRosterPersons(offByPerson),
+  };
   return agg;
 }
 
@@ -3003,9 +3107,11 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
 
   // 业绩口径：有实时快照（Boss 同步）就用它，否则回落 Excel 粘贴的「个人业绩统计」。
   // 两者差的是「哪一刻」，任务额始终来自 Excel 批次或手工目标，不受影响。
-  // 注意：实时行里可能有人在 Excel 学管表里不存在（签单但不是学管），
-  // 这类人补成独立行，否则明细加总对不上总额。
-  const live = livePerfAgg(reportId);
+  // 学管名册：现金流、合同数、达成率三者必须同一批人，否则「加总对不上总数」。
+  // 名册外签单（主管代签、教务代录）不丢，单独进 offRoster 说明段。
+  const roster = new Set(managerPerf.map((m) => (m.managerName || '').trim()).filter((name) => name !== ''));
+  const live = livePerfAgg(reportId, roster);
+  const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
   const totalTask = managerPerf.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0);
   const renewedStudents = managerPerf.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0);
   const tutored = managerPerf.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0);
@@ -3024,7 +3130,10 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
     });
   }
   const totalCash = live ? live.total : managerPerf.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
-  const excelContracts = [...contractsByPerson.values()].reduce((a, b) => a + b, 0);
+  // 只数名册内的人：明细表的行加总必须等于这张卡片上的数
+  const excelContracts = [...contractsByPerson.entries()]
+    .filter(([person]) => roster.has(person))
+    .reduce((acc, [, count]) => acc + count, 0);
   const totalContracts = live ? live.contracts : excelContracts;
 
   const cashByManager = managerPerf.map((m) => {
@@ -3049,24 +3158,8 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       },
     };
   });
-  if (live) {
-    const known = new Set(cashByManager.map((row) => row.manager));
-    live.byPerson.forEach((v, person) => {
-      if (known.has(person)) return;
-      cashByManager.push({
-        manager: person,
-        cashflow: v.cash,
-        task: 0,
-        completion: null,
-        contracts: v.contracts,
-        renewed: 0,
-        tutored: 0,
-        rate: null,
-        perStudent: null,
-        productCashflow: { ...v.product },
-      });
-    });
-  }
+  // 不再把名册外的业绩人员补成一行：那种行没有目标、没有带生量，
+  // 达成率与人均单产全是 —，只会把榜撑长。它们改成卡片下方的 offRoster 说明。
   cashByManager.sort((a, b) => b.cashflow - a.cashflow);
 
   return {
@@ -3133,6 +3226,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
         { product: '其他', amount: product.other },
       ].sort((a, b) => b.amount - a.amount),
       byManager: cashByManager,
+      offRoster,
     },
     heatmap: biHeatmap(students, subject.rows),
   };

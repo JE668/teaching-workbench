@@ -6,7 +6,8 @@ import { getBiOverview } from '../renewal/analytics.js';
 
 /**
  * 现金流换源：有实时业绩快照（Boss 同步）时覆盖金额/合同/产品结构，
- * 任务额仍来自 Excel 批次；实时里独有的人员补成独立行，保证明细加总等于总额。
+ * 任务额仍来自 Excel 批次。名册（manager_perf）决定谁进达成率：名册外的人
+ * 只进 offRoster 说明，不补成没有目标额的学管行，否则明细加总与 KPI 对不上。
  */
 
 initRenewalDb();
@@ -47,6 +48,9 @@ function insertManagerPerf(reportId: number, name: string, cashflow: number, tas
 
 test('有实时快照时，现金流、合同数、产品结构都取实时口径', () => {
   const reportId = newReport();
+  // 学管名册来自 Excel 批次；实时快照只覆盖金额
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertManagerPerf(reportId, '李四', 0, 0, 0, 0);
   insertLive(reportId, '张三', { renew: 1000 });
   insertLive(reportId, '李四', { fresh: 500, product: '小班' });
 
@@ -60,8 +64,22 @@ test('有实时快照时，现金流、合同数、产品结构都取实时口�
   assert.equal(cash.byProduct.find((p) => p.product === '班课')?.amount, 500);
   assert.deepEqual(cash.byManager.map((m) => m.manager).sort(), ['张三', '李四']);
   const li = cash.byManager.find((m) => m.manager === '李四');
-  assert.equal(li?.task, 0, '实时独有的人没有 Excel 任务额');
+  assert.equal(li?.task, 0, '李四在名册里但没有目标额');
   assert.equal(li?.cashflow, 500);
+  assert.deepEqual(cash.offRoster, { contracts: 0, amount: 0, persons: [] });
+});
+
+test('实时快照里名册外的人只进 offRoster，不进达成率', () => {
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { renew: 300 });
+
+  const cash = getBiOverview(reportId, USER).cashflow;
+  assert.equal(cash.total, 1000, '名册外的钱不进现金流');
+  assert.equal(cash.contracts, 1);
+  assert.deepEqual(cash.byManager.map((m) => m.manager), ['张三'], '名册外的人不补成学管行');
+  assert.deepEqual(cash.offRoster, { contracts: 1, amount: 300, persons: ['王五'] });
 });
 
 test('实时覆盖金额但不覆盖任务额与带生量', () => {
@@ -97,9 +115,11 @@ test('没有实时快照时回落 Excel 口径', () => {
 
 test('实时快照按 report 隔离，别月的数据不会串进来', () => {
   const reportA = newReport();
+  insertManagerPerf(reportA, '张三', 0, 2000, 10, 20);
   insertLive(reportA, '张三', { renew: 1000 });
   const reportB = newReport();
 
+  assert.equal(getBiOverview(reportA, USER).cashflow.total, 1000);
   assert.equal(getBiOverview(reportB, USER).cashflow.total, 0);
   assert.equal(getBiOverview(reportB, USER).cashflow.perfSource, 'excel');
 });
