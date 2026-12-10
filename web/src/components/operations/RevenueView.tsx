@@ -98,7 +98,8 @@ function AmountBars({ rows, color, maxItems = 8, onPick }: {
               <button
                 type="button"
                 onClick={() => onPick(row.label)}
-                title={'查看 ' + row.label + ' 的合同明细'}
+                title={'查看 ' + row.label + ' 的合同明细（' + row.contracts + ' 份合同'
+                  + (row.detailRows > row.contracts ? ' / ' + row.detailRows + ' 行明细' : '') + '）'}
                 className="-mx-1 w-full rounded-lg px-1 py-0.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
               >
                 {body}
@@ -147,6 +148,7 @@ export default function RevenueView({
       label: row.person,
       amount: row.amount,
       contracts: row.contracts,
+      detailRows: row.detailRows,
       ...(row.isManager ? {} : { tag: '非学管' }),
     }));
   const SIGNER_MAX = 12;
@@ -181,11 +183,14 @@ export default function RevenueView({
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="营业收入" value={wan(data.total)}
-          hint={'合同 ' + data.contracts + ' 份 · 覆盖 ' + data.students + ' 名学生'}
+          hint={'合同 ' + data.contracts + ' 份 · 覆盖 ' + data.students + ' 名学生'
+            + (data.detailRows > data.contracts ? ' · 明细 ' + data.detailRows + ' 行' : '')}
           sparkline={sparkline.length > 1 ? sparkline : undefined}
           tone="amber" />
         <KpiCard label="单均合同额" value={wan(data.avgOrder)}
-          hint={'续费 ' + wan(data.renewAmount) + ' · 新签 ' + wan(data.newAmount)} tone="sky" />
+          hint={'分母 = ' + data.contracts + ' 份合同'
+            + (data.zeroContracts > 0 ? '（含 ' + data.zeroContracts + ' 份零金额）' : '')
+            + ' · 续费 ' + wan(data.renewAmount)} tone="sky" />
         <KpiCard label="退费金额" value={wan(Math.abs(data.refundAmount))}
           hint={'退费率 ' + pct(data.refundRate) + '（占新签+续费）'} tone={Math.abs(data.refundAmount) > 0 ? 'red' : 'slate'} />
         <KpiCard label="新签占比" value={pct(netRate)}
@@ -345,6 +350,13 @@ export default function RevenueView({
           </CardBody>
         </Card>
       </div>
+
+      <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+        {'合同按「业绩人员 + 学生 + 年级 + 合同类型」去重：一个学生一次续了 1对1 和 1对多，'
+          + '业绩表里是两行、但只签了一份合同，所以合同数总小于明细行数。续费看板的现金流合同数用的是同一条去重规则，'
+          + '但只数「学管名册内 + 当月有续费金额」的合同；这里的范围是全部签单人，含赠课与退费合同，所以这边的数一定大于那边。'
+          + '产品结构按行拆分统计，同一份合同会在它涉及的每个产品里各算一次。'}
+      </p>
 
       <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>

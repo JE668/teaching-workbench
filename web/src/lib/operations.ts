@@ -64,7 +64,10 @@ export interface OpsConsumption {
 export interface OpsRevenueBucket {
   label: string;
   amount: number;
+  /** 合同数：同生同年级同一类型的多产品拆行并成一份 */
   contracts: number;
+  /** 业绩表原始行数，≥ contracts */
+  detailRows: number;
   students?: number;
 }
 
@@ -72,6 +75,7 @@ export interface OpsRevenuePerson {
   person: string;
   amount: number;
   contracts: number;
+  detailRows: number;
   refund: number;
   isManager: boolean;
 }
@@ -92,6 +96,10 @@ export interface OpsRevenue {
   renewAmount: number;
   refundAmount: number;
   contracts: number;
+  /** 业绩表原始行数；合同数 ≤ 明细行数，差额是多产品拆行 */
+  detailRows: number;
+  /** 合同金额为 0 的份数（赠送 / 未确认），单均合同额的分母里含这些 */
+  zeroContracts: number;
   students: number;
   avgOrder: number | null;
   refundRate: number | null;

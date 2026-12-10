@@ -85,7 +85,10 @@ export interface OpsConsumption {
 export interface OpsRevenueBucket {
   label: string;
   amount: number;
+  /** 合同数：同生同年级同一类型的多产品拆行并成一份，与续费看板现金流同口径 */
   contracts: number;
+  /** 明细行数：业绩表里的原始行，产品结构 / 退费追责要看到它 */
+  detailRows: number;
   students?: number;
 }
 
@@ -93,6 +96,7 @@ export interface OpsRevenuePerson {
   person: string;
   amount: number;
   contracts: number;
+  detailRows: number;
   refund: number;
   isManager: boolean;
 }
@@ -113,6 +117,10 @@ export interface OpsRevenue {
   renewAmount: number;
   refundAmount: number;
   contracts: number;
+  /** 业绩表原始行数；合同数 ≤ 明细行数，差额是多产品拆行 */
+  detailRows: number;
+  /** 合同金额为 0 的份数（赠送 / 未确认），单均合同额的分母里含这些 */
+  zeroContracts: number;
   students: number;
   avgOrder: number | null;
   refundRate: number | null;
@@ -355,13 +363,28 @@ function excelRows(reportId: number): PerfRow[] {
   `).all(reportId) as PerfRow[];
 }
 
+/**
+ * 一份合同的身份：业绩人员 + 学生 + 年级 + 合同类型。
+ *
+ * 个人业绩统计按「合同 × 产品」拆行：一个学生一次续了 1对1 + 1对多，
+ * 导出里是两行、但只签了一份合同。行数当合同数会把单均合同额算小
+ * （真实批次 170 行 / 133 份，单均差 5 千块），也和续费看板现金流对不上。
+ * 这里与 resume 侧的 perfContractKey 同口径，两边数字必须能互相印证。
+ */
+function contractKeyOf(row: PerfRow): string {
+  return [row.person, row.student, row.grade, row.contract_type]
+    .map(value => (value ?? '').trim())
+    .join('\u0001');
+}
+
 function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = false): OpsRevenueBucket[] {
-  const map = new Map<string, { amount: number; contracts: number; students: Set<string> }>();
+  const map = new Map<string, { amount: number; keys: Set<string>; rows: number; students: Set<string> }>();
   for (const row of rows) {
     const label = key(row);
-    const entry = map.get(label) ?? { amount: 0, contracts: 0, students: new Set<string>() };
+    const entry = map.get(label) ?? { amount: 0, keys: new Set<string>(), rows: 0, students: new Set<string>() };
     entry.amount += num(row.total_amount);
-    entry.contracts += 1;
+    entry.keys.add(contractKeyOf(row));
+    entry.rows += 1;
     if (row.student) entry.students.add(row.student.trim());
     map.set(label, entry);
   }
@@ -369,7 +392,8 @@ function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = f
     .map(([label, entry]) => ({
       label,
       amount: Math.round(entry.amount * 100) / 100,
-      contracts: entry.contracts,
+      contracts: entry.keys.size,
+      detailRows: entry.rows,
       ...(withStudents ? { students: entry.students.size } : {}),
     }))
     .sort((a, b) => b.amount - a.amount);
@@ -395,24 +419,36 @@ export function getRevenue(reportId: number): OpsRevenue {
   const refundAmount = rows.reduce((sum, row) => sum + num(row.refund_amount), 0);
   const students = new Set(rows.map(row => (row.student ?? '').trim()).filter(Boolean));
 
-  const personMap = new Map<string, { amount: number; contracts: number; refund: number }>();
+  const personMap = new Map<string, { amount: number; keys: Set<string>; rows: number; refund: number }>();
   for (const row of rows) {
     const person = (row.person ?? '').trim() || '未知';
-    const entry = personMap.get(person) ?? { amount: 0, contracts: 0, refund: 0 };
+    const entry = personMap.get(person) ?? { amount: 0, keys: new Set<string>(), rows: 0, refund: 0 };
     entry.amount += num(row.total_amount);
     entry.refund += num(row.refund_amount);
-    entry.contracts += 1;
+    entry.keys.add(contractKeyOf(row));
+    entry.rows += 1;
     personMap.set(person, entry);
   }
   const byPerson: OpsRevenuePerson[] = Array.from(personMap.entries())
     .map(([person, entry]) => ({
       person,
       amount: Math.round(entry.amount * 100) / 100,
-      contracts: entry.contracts,
+      contracts: entry.keys.size,
+      detailRows: entry.rows,
       refund: Math.round(entry.refund * 100) / 100,
       isManager: managers.has(person),
     }))
     .sort((a, b) => b.amount - a.amount);
+
+  const contractKeys = new Set(rows.map(contractKeyOf));
+  // 金额为 0 的合同（赠送 / 班课未确认）也占一份合同，单均合同额会被它们拉低，
+  // 所以单独数出来，KPI 上写清分母里有多少份是这种
+  const amountByKey = new Map<string, number>();
+  for (const row of rows) {
+    const key = contractKeyOf(row);
+    amountByKey.set(key, (amountByKey.get(key) ?? 0) + num(row.total_amount));
+  }
+  const zeroContracts = Array.from(amountByKey.values()).filter(value => Math.round(value * 100) === 0).length;
 
   const byManager = bucket(rows.filter(row => managers.has((row.person ?? '').trim())),
     row => (row.person ?? '').trim() || '未知', true);
@@ -437,9 +473,11 @@ export function getRevenue(reportId: number): OpsRevenue {
     newAmount: Math.round(newAmount * 100) / 100,
     renewAmount: Math.round(renewAmount * 100) / 100,
     refundAmount: Math.round(refundAmount * 100) / 100,
-    contracts: rows.length,
+    contracts: contractKeys.size,
+    detailRows: rows.length,
+    zeroContracts,
     students: students.size,
-    avgOrder: rows.length > 0 ? Math.round(total / rows.length * 100) / 100 : null,
+    avgOrder: contractKeys.size > 0 ? Math.round(total / contractKeys.size * 100) / 100 : null,
     refundRate: total > 0 ? Math.abs(refundAmount) / (renewAmount + newAmount || 1) * 100 : null,
     byProduct: bucket(rows, row => (row.product_type ?? '').trim() || '未知产品'),
     byGrade: bucket(rows, row => (row.grade ?? '').trim() || '未知年级'),

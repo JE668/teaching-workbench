@@ -75,36 +75,74 @@ test('课时执行率的分母含未结算课时，进行中月份不进环比�
   assert.equal(consumption.byTeacher.length, 1);
 });
 
-test('营业收入走实时快照，金额按新签+续费−退费，TOP 表按单份合同列', () => {
+test('营业收入走实时快照，金额按新签+续费−退费，合同按人+学生+年级+类型去重', () => {
   const reportId = newReport('经营看板-收入.xlsx');
   addSubject(reportId, 'stu-1', '学生甲');
-  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000 });
-  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 5000 });
+  // 同一个学生一次续了 1对1 和 1对多：业绩表两行，合同只有一份
+  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000, product: '一对一' });
+  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 5000, product: '一对多' });
   addLivePerf(reportId, '外签老师', { student: '学生乙', renew: 2000, refund: 500 });
   addLivePerf(reportId, '外签老师', { student: '学生丙', renew: 0, refund: 300, product: '其他' });
+  // 同一个学生换了年级再签一单：这是第二份合同，不能并进上一份
+  addLivePerf(reportId, '外签老师', { student: '学生乙', renew: 4000, grade: '高一' });
 
   const revenue = getOperationsOverview(reportId).revenue;
 
   assert.equal(revenue.source, 'live');
+  // 5 行明细 → 4 份合同：多产品拆行并掉一次，换年级保留
+  assert.equal(revenue.detailRows, 5);
   assert.equal(revenue.contracts, 4);
   assert.equal(revenue.students, 3);
-  assert.equal(revenue.total, 16200);
+  assert.equal(revenue.total, 20200);
+  assert.equal(revenue.renewAmount, 21000);
   assert.equal(revenue.refundAmount, 800);
   assert.equal(revenue.newAmount, 0);
-  assert.equal(Math.round(revenue.refundRate ?? -1), 5);
+  // 单均合同额的分母是合同，不是明细行：20200 / 4
+  assert.equal(revenue.avgOrder, 5050);
+  // 这一批每份合同都有金额，零金额合同数为 0
+  assert.equal(revenue.zeroContracts, 0);
+  assert.equal(Math.round(revenue.refundRate ?? -1), 4);
 
-  // TOP 表按「单份合同」列，同一学生的两笔合同不合并（用于核对单笔大单）
-  assert.equal(revenue.topStudents.length, 3);
+  // TOP 表按「单笔合同金额」列，同一学生的两笔合同不合并（用于核对单笔大单）
+  assert.equal(revenue.topStudents.length, 4);
   assert.equal(revenue.topStudents[0].student, '学生甲');
   assert.equal(revenue.topStudents[0].amount, 10000);
   assert.equal(revenue.topStudents[1].amount, 5000);
+
+  // 产品结构按行统计：同一份合同在它涉及的每个产品里各算一次
+  const one2one = revenue.byProduct.find(row => row.label === '一对一');
+  assert.equal(one2one?.amount, 15500);
+  assert.equal(one2one?.contracts, 3);
+  assert.equal(one2one?.detailRows, 3);
+  const one2many = revenue.byProduct.find(row => row.label === '一对多');
+  assert.equal(one2many?.contracts, 1);
 
   // 学管名单来自科次明细：郑淼林算学管，其他签单人归「非学管」
   const zheng = revenue.byPerson.find(row => row.person === '郑淼林');
   const outsider = revenue.byPerson.find(row => row.person === '外签老师');
   assert.equal(zheng?.isManager, true);
+  // 郑淼林两行并成一份合同，明细行仍是 2
+  assert.equal(zheng?.contracts, 1);
+  assert.equal(zheng?.detailRows, 2);
   assert.equal(outsider?.isManager, false);
+  assert.equal(outsider?.contracts, 3);
   assert.equal(revenue.byManager.length, 1);
+  assert.equal(revenue.byManager[0].contracts, 1);
+  assert.equal(revenue.byManager[0].detailRows, 2);
+});
+
+test('零金额合同也占一份合同，单均分母里单独数出来', () => {
+  const reportId = newReport('经营看板-零金额.xlsx');
+  addLivePerf(reportId, '郑淼林', { student: '学生甲', renew: 10000 });
+  // 赠送 / 未确认：合同额 0，但确实签了一份，单均合同额要按两份分摊
+  addLivePerf(reportId, '郑淼林', { student: '学生丁', renew: 0 });
+
+  const revenue = getOperationsOverview(reportId).revenue;
+
+  assert.equal(revenue.detailRows, 2);
+  assert.equal(revenue.contracts, 2);
+  assert.equal(revenue.zeroContracts, 1);
+  assert.equal(revenue.avgOrder, 5000);
 });
 
 test('没有实时快照时回落到 Excel 个人业绩表，source 标 excel', () => {

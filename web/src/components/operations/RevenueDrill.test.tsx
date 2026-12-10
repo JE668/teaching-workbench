@@ -32,17 +32,17 @@ const DATA: OpsRevenue = {
   newAmount: 0,
   renewAmount: 3500000,
   refundAmount: 0,
-  contracts: 60,
+  contracts: 60, detailRows: 60, zeroContracts: 0,
   students: 50,
   avgOrder: 58000,
   refundRate: 0,
-  byProduct: [{ label: '一对一', amount: 3500000, contracts: 60 }],
-  byGrade: [{ label: '初三', amount: 3500000, contracts: 60 }],
-  byManager: [{ label: '郑淼林', amount: 1231580, contracts: 52, students: 48 }],
-  byContractType: [{ label: '续费合同', amount: 3500000, contracts: 60 }],
+  byProduct: [{ label: '一对一', amount: 3500000, contracts: 60, detailRows: 60 }],
+  byGrade: [{ label: '初三', amount: 3500000, contracts: 60, detailRows: 60 }],
+  byManager: [{ label: '郑淼林', amount: 1231580, contracts: 52, detailRows: 52, students: 48 }],
+  byContractType: [{ label: '续费合同', amount: 3500000, contracts: 60, detailRows: 60 }],
   byPerson: [
-    { person: '郑淼林', amount: 1231580, contracts: 52, refund: 0, isManager: true },
-    { person: '小榄龙山学习中心', amount: -320, contracts: 1, refund: 320, isManager: false },
+    { person: '郑淼林', amount: 1231580, contracts: 52, detailRows: 52, refund: 0, isManager: true },
+    { person: '小榄龙山学习中心', amount: -320, contracts: 1, detailRows: 1, refund: 320, isManager: false },
   ],
   topStudents: [{ student: '陈致文', grade: '高二', product: '一对一', manager: '林家琪', amount: 116000 }],
 };
@@ -66,7 +66,7 @@ beforeEach(() => {
 describe('RevenueView 合同级下钻', () => {
   it('点学管名字拉这位学管的合同明细，抽屉按笔列出学生与金额', async () => {
     renderWithProviders(<RevenueView data={DATA} reportId={3} />);
-    await userEvent.click(screen.getByTitle('查看 郑淼林 的合同明细'));
+    await userEvent.click(screen.getByTitle(/查看 郑淼林 的合同明细/));
     const drawer = await screen.findByRole('dialog', { name: /学管合同明细 · 郑淼林/ });
     expect(get).toHaveBeenCalledWith('/renewal/analytics/perf-detail?reportId=3&person=' + encodeURIComponent('郑淼林'));
     expect(await within(drawer).findByText('陈致文')).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe('RevenueView 合同级下钻', () => {
 
   it('没有 reportId 时点了不发请求，避免打出 404', async () => {
     renderWithProviders(<RevenueView data={DATA} />);
-    await userEvent.click(screen.getByTitle('查看 郑淼林 的合同明细'));
+    await userEvent.click(screen.getByTitle(/查看 郑淼林 的合同明细/));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(get).not.toHaveBeenCalled();
   });

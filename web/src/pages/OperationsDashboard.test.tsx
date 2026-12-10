@@ -42,12 +42,12 @@ const OVERVIEW: OperationsOverview = {
   },
   revenue: {
     source: 'live', syncedAt: '2026-12-07 07:18:00', total: 100000, newAmount: 0, renewAmount: 100000,
-    refundAmount: 0, contracts: 5, students: 4, avgOrder: 20000, refundRate: 0,
-    byProduct: [{ label: '一对一', amount: 100000, contracts: 5 }],
-    byGrade: [{ label: '初三', amount: 100000, contracts: 5 }],
-    byManager: [{ label: '郑淼林', amount: 100000, contracts: 5, students: 4 }],
-    byContractType: [{ label: '续费合同', amount: 100000, contracts: 5 }],
-    byPerson: [{ person: '郑淼林', amount: 100000, contracts: 5, refund: 0, isManager: true }],
+    refundAmount: 0, contracts: 5, detailRows: 5, zeroContracts: 0, students: 4, avgOrder: 20000, refundRate: 0,
+    byProduct: [{ label: '一对一', amount: 100000, contracts: 5, detailRows: 5 }],
+    byGrade: [{ label: '初三', amount: 100000, contracts: 5, detailRows: 5 }],
+    byManager: [{ label: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, students: 4 }],
+    byContractType: [{ label: '续费合同', amount: 100000, contracts: 5, detailRows: 5 }],
+    byPerson: [{ person: '郑淼林', amount: 100000, contracts: 5, detailRows: 5, refund: 0, isManager: true }],
     topStudents: [{ student: '学生甲', grade: '初三', product: '一对一', manager: '郑淼林', amount: 30000 }],
   },
 };
