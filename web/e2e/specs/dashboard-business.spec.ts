@@ -112,34 +112,42 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     heatmap: {
       subject: {
         rows: ['六年级', '初三'],
-        cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+        cols: ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'],
         cells: [
           { row: '六年级', col: '0-24 小时', base: 12, renewed: 3, rate: 25 },
           { row: '六年级', col: '24-40 小时', base: 6, renewed: 3, rate: 50 },
-          { row: '六年级', col: '40 小时以上', base: 2, renewed: 1, rate: 50 },
+          { row: '六年级', col: '40-60 小时', base: 1, renewed: 0, rate: 0 },
+          { row: '六年级', col: '60-80 小时', base: 2, renewed: 1, rate: 50 },
+          { row: '六年级', col: '80 小时以上', base: 0, renewed: 0, rate: null },
           { row: '初三', col: '0-24 小时', base: 30, renewed: 18, rate: 60 },
           { row: '初三', col: '24-40 小时', base: 10, renewed: 4, rate: 40 },
-          { row: '初三', col: '40 小时以上', base: 5, renewed: 1, rate: 20 },
+          { row: '初三', col: '40-60 小时', base: 3, renewed: 1, rate: 33.3 },
+          { row: '初三', col: '60-80 小时', base: 4, renewed: 1, rate: 25 },
+          { row: '初三', col: '80 小时以上', base: 2, renewed: 0, rate: 0 },
         ],
         rowTotals: [
-          { row: '六年级', base: 20, renewed: 7, rate: 35 },
-          { row: '初三', base: 45, renewed: 23, rate: 51.1 },
+          { row: '六年级', base: 21, renewed: 7, rate: 33.3 },
+          { row: '初三', base: 49, renewed: 24, rate: 49 },
         ],
       },
       student: {
         rows: ['六年级', '初三'],
-        cols: ['0-24 小时', '24-40 小时', '40 小时以上'],
+        cols: ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'],
         cells: [
           { row: '六年级', col: '0-24 小时', base: 12, renewed: 5, rate: 41.7 },
           { row: '六年级', col: '24-40 小时', base: 5, renewed: 4, rate: 80 },
-          { row: '六年级', col: '40 小时以上', base: 3, renewed: 3, rate: 100 },
+          { row: '六年级', col: '40-60 小时', base: 3, renewed: 3, rate: 100 },
+          { row: '六年级', col: '60-80 小时', base: 6, renewed: 5, rate: 83.3 },
+          { row: '六年级', col: '80 小时以上', base: 2, renewed: 2, rate: 100 },
           { row: '初三', col: '0-24 小时', base: 14, renewed: 8, rate: 57.1 },
           { row: '初三', col: '24-40 小时', base: 4, renewed: 1, rate: 25 },
-          { row: '初三', col: '40 小时以上', base: 2, renewed: 1, rate: 50 },
+          { row: '初三', col: '40-60 小时', base: 2, renewed: 1, rate: 50 },
+          { row: '初三', col: '60-80 小时', base: 1, renewed: 1, rate: 100 },
+          { row: '初三', col: '80 小时以上', base: 1, renewed: 1, rate: 100 },
         ],
         rowTotals: [
-          { row: '六年级', base: 20, renewed: 12, rate: 60 },
-          { row: '初三', base: 20, renewed: 10, rate: 50 },
+          { row: '六年级', base: 28, renewed: 19, rate: 67.9 },
+          { row: '初三', base: 22, renewed: 12, rate: 54.5 },
           { row: '初一', base: 2, renewed: 0, rate: 0 },
         ],
         foldedRows: ['初一'],
@@ -343,13 +351,13 @@ test.describe('看板业务表达浏览器验收', () => {
 
     await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
     await expect(page.getByRole('tab')).toHaveText(['续生率', '续科率', '现金流', '流失预警', '产能预测']);
-    await expect(page.getByText('7.5 万', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('7.50 万', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('15 张已支付', { exact: true })).toBeVisible();
     await expect(page.getByText('建券 22 张 · 覆盖 12 名学生', { exact: true })).toBeVisible();
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('达成 75.0%', { exact: true })).toBeVisible();
-    await expect(page.getByText('目标 40.0 万 · 18 份合同', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标 40.00 万 · 个性化 0.00 万 · 18 份合同', { exact: true })).toBeVisible();
     await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
     await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
 
@@ -398,7 +406,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByTitle('初三 · 0-24 小时：30 科次，命中 18 科次')).toBeVisible();
     await expect(page.getByText(/课时囤得越多越难续/)).toBeVisible();
     await expect(page.getByRole('heading', { name: '科次明细', exact: true })).toBeVisible();
-    await expect(page.getByText(/共 3 行 · 学生 × 科目粒度/)).toBeVisible();
+    await expect(page.getByText(/共 3 个科次 · 学生 × 科目粒度/)).toBeVisible();
 
     // 科组 → 老师联动：选了科组只列该科组的老师，切科组时清掉不再属于该组的老师
     const groupSelect = page.getByLabel('科组', { exact: true });
@@ -435,7 +443,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('续费合同', { exact: true })).toBeVisible();
     await expect(page.getByText('人均单产', { exact: true })).toBeVisible();
     await expect(page.getByText('分母 = 带生 40 人', { exact: true })).toBeVisible();
-    await expect(page.getByText('30.0 万 / 40.0 万', { exact: true })).toBeVisible();
+    await expect(page.getByText('30.00 万 / 40.00 万', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '目标达成', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '产品结构', exact: true })).toBeVisible();
