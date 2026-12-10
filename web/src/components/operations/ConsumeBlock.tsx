@@ -57,7 +57,8 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
       const { rows, truncated } = await fetchPlanConsumeRows(reportId, group, key);
       setDrill({
         title: title + '（' + consume.month + '）',
-        note: rows.length + ' 行（学生×科目×老师）' + (truncated ? '，超过 3000 行只给前 3000 行，请按老师/学管/科目分开导' : ''),
+        note: rows.length + ' 行（学生×科目×老师）' + (truncated ? '，超过 3000 行只给前 3000 行，请按老师/学管/科目分开导' : '') +
+          '；教师课时只算 1对1，1对多 的行留空（BI 明细没有班额，折不出来）',
         headers: ['学生', '学校', '科目', '老师', '老师工号', '学管', '学生课时', '教师课时', '课消金额(元)'],
         rows: rows.map(row => [
           row.studentName, row.school ?? '', row.subject ?? '', row.teacher ?? '',
@@ -108,13 +109,17 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
             </button>
           </div>
 
-          <div className={cn('grid grid-cols-2 gap-2', consume.teacherHours === null ? 'sm:grid-cols-4' : 'sm:grid-cols-3 lg:grid-cols-5')}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
             <Metric label="已辅导科次" value={consume.courseNum + ' 科次'} hint="学生×科目×老师，一行一课" accent={PURPLE} />
             <Metric label="学生课时" value={h(consume.hours)} hint="学生视角：1对2 一节记 2 h × 2 人" accent={SKY} />
             <Metric
               label="教师课时"
-              value={consume.teacherHours === null ? '未知' : h(consume.teacherHours)}
-              hint={consume.teacherHours === null ? '明细里没有班额/教师课时列' : '老师视角：1对2 一节只记 2 h'}
+              value={h(consume.teacherHours)}
+              hint={
+                consume.teacherHoursPendingCourses > 0
+                  ? '含 1对1 · 1对多 ' + consume.teacherHoursPendingCourses + ' 科次未折算'
+                  : '明细全是 1对1，与学生课时相等'
+              }
               accent={AMBER}
             />
             <Metric label="学生" value={consume.students + ' 人'} hint="去重人数" accent={TEAL} />
@@ -148,7 +153,10 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                             disabled={busy !== null}
                             title={
                               item.students + ' 人 · 学生课时 ' + h(item.hours) +
-                              (item.teacherHours === null ? ' · 教师课时未知' : ' · 教师课时 ' + h(item.teacherHours)) +
+                              ' · 教师课时 ' + h(item.teacherHours) +
+                              (item.multiCourses > 0
+                                ? '（只算 1对1；另有 1对多 ' + item.multiCourses + ' 科次 ' + h(item.multiHours) + ' 未折算）'
+                                : '（全是 1对1）') +
                               ' · ' + yuan(item.amount)
                             }
                             className={cn(
@@ -161,10 +169,8 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                               {item.courseNum} 科次
                               <span className="ml-1.5 text-[10px] text-slate-400 dark:text-slate-500">
                                 {h(item.hours)}
-                                {item.teacherHours !== null && item.teacherHours !== item.hours && (
-                                  <span className="ml-1 text-amber-600 dark:text-amber-400">
-                                    （师 {h(item.teacherHours)}）
-                                  </span>
+                                {item.teacherHours !== item.hours && (
+                                  <span className="ml-1 text-amber-600 dark:text-amber-400">（师 {h(item.teacherHours)}）</span>
                                 )}
                                 {' · '}{yuan(item.amount)}
                               </span>
@@ -194,8 +200,11 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
 
           <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">
             点任意一行看这一组的逐条明细，明细窗口里能导出 CSV。同一学生在同一科目换过老师会出两行——这是两段课，不是重复。
-            学生课时是把每个学生上的小时加起来（1对2 一节 2 小时课算 4 小时），教师课时是老师实际站在教室里的时间（同一节只算 2 小时）；
-            只有 1对1 时两者相等，所以教师课时永远小于或等于学生课时。金额是实际课消，不等于收上来的现金。
+            学生课时是把每个学生上的小时加起来（1对2 一节 2 小时课算 4 小时）；教师课时是老师实际站在教室里的时间，
+            这里只算得出 1对1 的部分——一节课一个学生，两边相等，所以 1对1 的老师课时与学生课时相同。
+            1对2 / 1对多 的课要按班额折算，而 BI 这张明细只有 25 列、没有班额也没有教师课时，
+            所以那部分单独标「未折算」，不拿学生课时除一个猜出来的班额。
+            金额是实际课消，不等于收上来的现金。
           </p>
         </CardBody>
       </Card>

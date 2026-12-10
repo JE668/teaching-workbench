@@ -85,18 +85,18 @@ function addRegister(
 function addConsume(
   reportId: number, studentId: string, student: string, subject: string, hours: number,
   amount: number,
-  opts: { month?: string; snapshot?: string; classSize?: number | null; teacherHours?: number | null } = {},
+  opts: { month?: string; snapshot?: string; productType?: '1对1' | '1对多' } = {},
 ): void {
   renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
-       subject, teacher, teacher_no, product_character, product_type, consume_hours, class_size,
-       teacher_hours, real_amount, total_amount, promotion_amount, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, '许迪麟', 'T1', '常规课程', '1对1',
-            ?, ?, ?, ?, ?, 0, '2026-12-08T10:00:00.000Z', 2)
+       subject, teacher, teacher_no, product_character, product_type, consume_hours,
+       real_amount, total_amount, promotion_amount, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', ?, '许迪麟', 'T1', '常规课程', ?,
+            ?, ?, ?, 0, '2026-12-08T10:00:00.000Z', 2)
   `).run(
     reportId, opts.month ?? '2026-12', opts.snapshot ?? '2026-12-08', studentId, student, subject,
-    hours, opts.classSize ?? null, opts.teacherHours ?? null, amount, amount,
+    opts.productType ?? '1对1', hours, amount, amount,
   );
 }
 
@@ -366,56 +366,44 @@ test('本月辅导分组按课时降序，科次多但课时少的排后面', ()
   assert.equal(consume.bySubject[1].courseNum, 3);
 });
 
-test('1对2 一节 2 小时：学生课时记 4 小时，教师课时只记 2 小时', () => {
+test('1对1 的学生课时就是教师课时（一节课一个学生）', () => {
   const reportId = planReport('排课-师生课时.xlsx');
   addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
-  // 同一节课，两个学生各一行、各 2 小时，班额 2
-  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2 });
-  addConsume(reportId, 'B', '学生乙', '数学', 2, 400, { classSize: 2 });
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400);
+  addConsume(reportId, 'A', '学生甲', '英语', 2, 400);
 
   const consume = getPlanBoard(reportId, '2026-12-09').consume!;
   assert.equal(consume.courseNum, 2);
-  assert.equal(consume.hours, 4, '学生课时：两个学生各 2 小时');
-  assert.equal(consume.teacherHours, 2, '教师课时：老师只上了这一节 2 小时');
-  assert.equal(consume.byTeacher[0].hours, 4);
-  assert.equal(consume.byTeacher[0].teacherHours, 2);
+  assert.equal(consume.hours, 4);
+  assert.equal(consume.teacherHours, 4, '全是 1对1：老师上的就是学生上的');
+  assert.equal(consume.teacherHoursPending, 0);
+  assert.equal(consume.teacherHoursPendingCourses, 0);
+  assert.equal(consume.byTeacher[0].teacherHours, 4);
 
   const rows = getConsumeRows(reportId).rows;
-  assert.equal(rows[0].hours, 2);
-  assert.equal(rows[0].teacherHours, 1, '单行教师课时 = 2 h / 班额 2');
+  assert.equal(rows[0].teacherHours, rows[0].hours, '单行 1对1 两边相等');
 });
 
-test('报表直接给教师课时就用它，不再按班额折算', () => {
-  const reportId = planReport('排课-教师课时直给.xlsx');
+test('1对多 折不出教师课时：单列 pending，不混进教师课时', () => {
+  const reportId = planReport('排课-一课多生.xlsx');
   addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
-  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2, teacherHours: 2.5 });
+  // 一节 1对2：两个学生各一行、各 2 小时；报表不给班额，老师那 2 小时折不出来
+  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { productType: '1对多' });
+  addConsume(reportId, 'B', '学生乙', '数学', 2, 400, { productType: '1对多' });
+  addConsume(reportId, 'C', '学生丙', '英语', 2, 400);
 
   const consume = getPlanBoard(reportId, '2026-12-09').consume!;
-  assert.equal(consume.hours, 2);
-  assert.equal(consume.teacherHours, 2.5, '报表给的 2.5 h 优先，不被班额折算盖掉');
-});
+  assert.equal(consume.courseNum, 3);
+  assert.equal(consume.hours, 6);
+  assert.equal(consume.teacherHours, 2, '只有 1对1 那 2 h 算得出来');
+  assert.equal(consume.teacherHoursPendingCourses, 2, '1对多 两科次没折算');
+  assert.equal(consume.teacherHoursPending, 4, '这四小时是 1对多 的学生课时');
+  assert.equal(consume.byTeacher[0].teacherHours, 2);
+  assert.equal(consume.byTeacher[0].multiCourses, 2);
 
-test('缺班额也缺教师课时列时标未知，不拿学生课时冒充', () => {
-  const reportId = planReport('排课-课时未知.xlsx');
-  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
-  addConsume(reportId, 'A', '学生甲', '数学', 2, 400);
-
-  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
-  assert.equal(consume.hours, 2);
-  assert.equal(consume.teacherHours, null, '算不出来就不给数');
-  assert.equal(consume.byTeacher[0].teacherHours, null);
-  assert.equal(getConsumeRows(reportId).rows[0].teacherHours, null);
-});
-
-test('部分行有班额、部分行没有时教师课时合计也给未知，不把已知行当全月', () => {
-  const reportId = planReport('排课-课时半缺.xlsx');
-  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
-  addConsume(reportId, 'A', '学生甲', '数学', 2, 400, { classSize: 2 });
-  addConsume(reportId, 'B', '学生乙', '数学', 2, 400);
-
-  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
-  assert.equal(consume.hours, 4);
-  assert.equal(consume.teacherHours, null, '两根行只算得出一行，合计会低报，宁可标未知');
+  const rows = getConsumeRows(reportId).rows;
+  const multi = rows.filter(row => row.teacherHours === null);
+  assert.equal(multi.length, 2, '1对多的行教师课时给 null，页面显示为空');
 });
 
 test('本月辅导明细按组下钻，行是学生×科目×老师，学校从在册学生补', () => {

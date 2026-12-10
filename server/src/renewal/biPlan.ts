@@ -278,8 +278,18 @@ export interface PlanConsumeInfo {
   courseNum: number;
   /** 学生课时合计：一行一个学生，1对2 的一节课记 2 小时 */
   hours: number;
-  /** 教师课时合计；明细里没有班额也没有教师课时列时为 null */
-  teacherHours: number | null;
+  /**
+   * 教师课时合计（**只含 1对1**）。
+   *
+   * BI 这张明细既没有班额也没有教师课时列（2026-12-09 核过 25 列），1对多 折不出依据。
+   * 1对1 一节课只有一个学生，学生课时就是老师站教室里的时间，这部分是精确值；
+   * 1对多 那部分单独挂在 teacherHoursPending，页面标「未折算」，不混进这个数。
+   */
+  teacherHours: number;
+  /** 1对多 那种折不了的科次：值给的是这部分的学生课时 */
+  teacherHoursPending: number;
+  /** 1对多 科次数（用来说明这个未知量有多大） */
+  teacherHoursPendingCourses: number;
   /** 实际课消金额（元） */
   amount: number;
   /** 按科目 / 学管 / 老师拆（这张报表的原始粒度就是「学生×科目×老师」） */
@@ -293,8 +303,8 @@ export interface PlanConsumeInfo {
  * 本月辅导的一个分组小计：科次是明细行数，和排课那张表的「科次」口径一致。
  *
  * hours 是**学生课时**：一行一个学生，1对2 的一节课在这里记 2 小时；
- * teacherHours 是**教师课时**：同一节课老师只上 2 小时。两者只有在 1对1 时才相等。
- * 报表没给班额也没给教师课时的时候 teacherHours 为 null——不能拿学生课时顶替。
+ * teacherHours 是**教师课时（只含 1对1）**：一节课一个学生，这部分与学生课时相等。
+ * 1对多 的科次折不出来（没有班额），单独给 multiCourses / multiHours，页面标「未折算」。
  */
 export interface ConsumeBucket {
   key: string;
@@ -302,7 +312,12 @@ export interface ConsumeBucket {
   courseNum: number;
   students: number;
   hours: number;
-  teacherHours: number | null;
+  /** 教师课时，只含 1对1 科次 */
+  teacherHours: number;
+  /** 1对多 科次数（教师课时未折算的那部分） */
+  multiCourses: number;
+  /** 1对多 科次的学生课时（教师课时未折算的那部分） */
+  multiHours: number;
   amount: number;
 }
 
@@ -317,7 +332,7 @@ export interface ConsumeRow {
   manager: string | null;
   /** 学生课时 */
   hours: number;
-  /** 教师课时；算不出来时为 null */
+  /** 教师课时；只有 1对1 的明细算得出来，1对多的行给 null */
   teacherHours: number | null;
   amount: number;
 }
@@ -466,11 +481,12 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
            SUM(COALESCE(consume_hours, 0)) AS hours,
            SUM(COALESCE(real_amount, 0)) AS amount,
            ${TEACHER_HOURS_SQL} AS teacherHours,
-           ${TEACHER_HOURS_COVERED_SQL} AS teacherRows
+           ${MULTI_HOURS_SQL} AS multiHours,
+           ${MULTI_COUNT_SQL} AS multiCourses
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
   `).get(reportId, month) as {
     rows: number; students: number; hours: number | null; amount: number | null;
-    teacherHours: number | null; teacherRows: number;
+    teacherHours: number | null; multiHours: number | null; multiCourses: number | null;
   } | undefined;
   const totalRows = Number(agg?.rows ?? 0);
   return {
@@ -479,7 +495,9 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
     students: Number(agg?.students ?? 0),
     courseNum: totalRows,
     hours: Number(agg?.hours ?? 0),
-    teacherHours: teacherHoursOf(agg?.teacherHours ?? null, Number(agg?.teacherRows ?? 0), totalRows),
+    teacherHours: round2(agg?.teacherHours),
+    teacherHoursPending: round2(agg?.multiHours),
+    teacherHoursPendingCourses: Number(agg?.multiCourses ?? 0),
     amount: Number(agg?.amount ?? 0),
     bySubject: consumeGroup(reportId, month, 'subject'),
     byManager: consumeGroup(reportId, month, 'manager'),
@@ -488,23 +506,28 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
   };
 }
 
-/** 一行的教师课时：报表直接给了就用它，否则按班额把学生课时折回去；都没有就是 null */
-const TEACHER_HOURS_SQL =
-  'SUM(CASE WHEN teacher_hours IS NOT NULL THEN teacher_hours ' +
-  'WHEN class_size > 0 THEN COALESCE(consume_hours, 0) / class_size END)';
-
-/** 能算出教师课时的行数：只有这个数等于总行数，教师课时合计才可信 */
-const TEACHER_HOURS_COVERED_SQL =
-  'SUM(CASE WHEN teacher_hours IS NOT NULL OR class_size > 0 THEN 1 ELSE 0 END)';
-
 /**
- * 教师课时合计只在「每一行都算得出来」时才给数。
- * 部分行有班额、部分行没有的时候，把已知行的和当全月合计会低报，不如标未知让人去补数。
+ * 教师课时 = 1对1 科次的学生课时。
+ *
+ * 1对1 一节课只对一个学生，学生上了 2 小时老师就站了 2 小时，这部分不用折算。
+ * 1对2 / 1对多 一节课 N 个学生各记 2 小时，老师只上了 2 小时，要除以 N——
+ * 而 BI 这张报表没有班额列（2026-12-09 核过 25 列），除不了，所以这几段单独拎出去
+ * 标「未折算」，而不是拿学生课时冒充教师课时。
  */
-function teacherHoursOf(sum: number | null, covered: number, total: number): number | null {
-  if (total <= 0 || covered < total) return null;
-  const value = Number(sum ?? 0);
-  return Number.isFinite(value) ? Math.round(value * 100) / 100 : null;
+const TEACHER_HOURS_SQL =
+  "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) = '1对1' THEN COALESCE(consume_hours, 0) ELSE 0 END)";
+
+/** 折不动的那部分：1对多 科次的学生课时 */
+const MULTI_HOURS_SQL =
+  "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) <> '1对1' THEN COALESCE(consume_hours, 0) ELSE 0 END)";
+
+/** 折不动的那部分：1对多 科次数 */
+const MULTI_COUNT_SQL =
+  "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) <> '1对1' THEN 1 ELSE 0 END)";
+
+function round2(value: number | null | undefined): number {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) ? Math.round(num * 100) / 100 : 0;
 }
 
 /**
@@ -522,12 +545,13 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
            SUM(COALESCE(consume_hours, 0)) AS hours,
            SUM(COALESCE(real_amount, 0)) AS amount,
            ${TEACHER_HOURS_SQL} AS teacherHours,
-           ${TEACHER_HOURS_COVERED_SQL} AS teacherRows
+           ${MULTI_HOURS_SQL} AS multiHours,
+           ${MULTI_COUNT_SQL} AS multiCourses
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
     GROUP BY label ORDER BY hours DESC, courseNum DESC
   `).all(spec.empty, reportId, month) as Array<{
     label: string; courseNum: number; students: number; hours: number | null; amount: number | null;
-    teacherHours: number | null; teacherRows: number;
+    teacherHours: number | null; multiHours: number | null; multiCourses: number | null;
   }>;
   return rows.map(row => ({
     key: row.label,
@@ -535,7 +559,9 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
     courseNum: Number(row.courseNum ?? 0),
     students: Number(row.students ?? 0),
     hours: Number(row.hours ?? 0),
-    teacherHours: teacherHoursOf(row.teacherHours, Number(row.teacherRows ?? 0), Number(row.courseNum ?? 0)),
+    teacherHours: round2(row.teacherHours),
+    multiCourses: Number(row.multiCourses ?? 0),
+    multiHours: round2(row.multiHours),
     amount: Number(row.amount ?? 0),
   }));
 }
@@ -569,8 +595,8 @@ export function getConsumeRows(
   const fetched = renewalDb.prepare(`
     SELECT student_id, student_name, subject, teacher, teacher_no, manager,
            COALESCE(consume_hours, 0) AS hours, COALESCE(real_amount, 0) AS amount,
-           CASE WHEN teacher_hours IS NOT NULL THEN teacher_hours
-                WHEN class_size > 0 THEN COALESCE(consume_hours, 0) / class_size END AS teacherHours
+           CASE WHEN TRIM(COALESCE(product_type, '')) = '1对1'
+                THEN COALESCE(consume_hours, 0) END AS teacherHours
     FROM renewal_month_consume WHERE ${where.join(' AND ')}
     ORDER BY COALESCE(consume_hours, 0) DESC LIMIT ?
   `).all(...params, limit + 1) as Array<{
@@ -658,16 +684,15 @@ function writeConsume(
   const ins = renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
-       subject, teacher, teacher_no, product_character, product_type, consume_hours, class_size,
-       teacher_hours, real_amount, total_amount, promotion_amount, fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       subject, teacher, teacher_no, product_character, product_type, consume_hours,
+       real_amount, total_amount, promotion_amount, fetched_at, source_row)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   for (const row of rows) {
     ins.run(
       reportId, statMonth, snapshotDt, row.studentId, row.studentName, row.grade, row.manager,
       row.managerNo, row.subject, row.teacher, row.teacherNo, row.productCharacter, row.productType,
-      row.consumeHours, row.classSize, row.teacherHours, row.realAmount, row.totalAmount,
-      row.promotionAmount, fetchedAt, row.sourceRow,
+      row.consumeHours, row.realAmount, row.totalAmount, row.promotionAmount, fetchedAt, row.sourceRow,
     );
   }
   return rows.length;

@@ -333,8 +333,9 @@ export interface OpsPlanRemaining {
  * 本月辅导按一个维度的小计（科次 = 明细行数，与排课表口径一致）。
  *
  * hours 是学生课时：一行一个学生，1对2 的一节课两行、各 2 小时；
- * teacherHours 是教师课时：同一节课老师只上了 2 小时。1对1 时两个数相等。
- * 报表没给班额也没给教师课时时 teacherHours 为 null，页面标「未知」而不是拿学生课时顶。
+ * teacherHours 是教师课时，但**只含 1对1 科次**——一节课一个学生，两边天然相等。
+ * 1对多 的科次折不出来（BI 明细没有班额），单独给 multiCourses / multiHours，
+ * 页面标「未折算」，不拿学生课时冒充教师课时。
  */
 export interface OpsPlanConsumeBucket {
   key: string;
@@ -342,7 +343,12 @@ export interface OpsPlanConsumeBucket {
   courseNum: number;
   students: number;
   hours: number;
-  teacherHours: number | null;
+  /** 教师课时，只含 1对1 科次 */
+  teacherHours: number;
+  /** 教师课时未折算的 1对多 科次数 */
+  multiCourses: number;
+  /** 教师课时未折算的 1对多 学生课时 */
+  multiHours: number;
   amount: number;
 }
 
@@ -355,8 +361,12 @@ export interface OpsPlanConsume {
   courseNum: number;
   /** 学生课时合计 */
   hours: number;
-  /** 教师课时合计；算不出来（缺班额/教师课时列）时为 null */
-  teacherHours: number | null;
+  /** 教师课时合计，只含 1对1（BI 明细没有班额，1对多 折不出来） */
+  teacherHours: number;
+  /** 未折算的 1对多 学生课时 */
+  teacherHoursPending: number;
+  /** 未折算的 1对多 科次数 */
+  teacherHoursPendingCourses: number;
   amount: number;
   /** 这张报表的原始粒度就是「学生×科目×老师」，三个维度都是真值 */
   bySubject: OpsPlanConsumeBucket[];

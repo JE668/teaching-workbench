@@ -394,8 +394,6 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     product_character TEXT,
     product_type TEXT,
     consume_hours REAL,
-    class_size REAL,
-    teacher_hours REAL,
     real_amount REAL,
     total_amount REAL,
     promotion_amount REAL,
@@ -404,7 +402,6 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_month_consume_report ON renewal_month_consume(report_id, stat_month);
   CREATE INDEX IF NOT EXISTS idx_month_consume_student ON renewal_month_consume(report_id, student_id);
-
   -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
   -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
   -- 教师统计表里的学生网格只有谁跟谁，没有科目，不能用它推科目级续科。
@@ -567,16 +564,23 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
+  // 早先按「BI 报表会给班额 / 教师课时」猜出来加过 class_size、teacher_hours。
+  // 2026-12-09 核过那张报表的 25 列，两列都不存在，值只能靠猜；留着会让后来的人
+  // 以为表里有可信的教师课时，所以老库直接删列（SQLite 3.35+ 支持 DROP COLUMN）。
+  for (const stale of ['class_size', 'teacher_hours']) {
+    const columns = database.prepare('PRAGMA table_info(renewal_month_consume)').all() as Array<{ name: string }>;
+    if (!columns.some((item) => item.name === stale)) continue;
+    database.exec(`ALTER TABLE renewal_month_consume DROP COLUMN ${stale}`);
+  }
   // renewal_plan_remaining 是本分支中途那版「按月 + 月初余额折算」的表，已被
   // renewal_plan_balance（科目日快照）取代。它只在这条未发布的分支上出现过，
   // 内容全部来自 BI 同步，可以重建，留着只会让人以为还剩一份「估算余额」。
   database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
-  // 1对多一节课老师只上 N 小时、学生各记 N 小时，两种课时不是同一个数：
-  // 明细里 consume_hours 是学生视角（每人一行），班额（class_size）或报表自带的
-  // 教师课时（teacher_hours）才能折回老师实际上的时间。
-  ensureColumn('renewal_month_consume', 'class_size', 'REAL');
-  ensureColumn('renewal_month_consume', 'teacher_hours', 'REAL');
+  // 1对多一节课老师只上 N 小时、学生各记 N 小时，两种课时不是同一个数。
+  // 明细里 consume_hours 是学生视角（每人一行）；BI 这张报表既不回班额也不回教师课时
+  // （2026-12-09 核过 25 列），所以只有 1对1 的明细能当教师课时用，1对多 折不了，
+  // 页面标「未折算」。不要再往这张表加 class_size / teacher_hours——那两列是猜出来的。
 
   database.exec(`
     CREATE INDEX IF NOT EXISTS idx_grid_students_teacher_stat ON grid_students(teacher_stat_id);

@@ -17,9 +17,11 @@ function bucket(
   students: number,
   hours: number,
   amount: number,
-  teacherHours: number | null = hours,
+  teacherHours: number = hours,
+  multiCourses: number = 0,
+  multiHours: number = 0,
 ) {
-  return { key, label: key, courseNum, students, hours, teacherHours, amount };
+  return { key, label: key, courseNum, students, hours, teacherHours, multiCourses, multiHours, amount };
 }
 
 const consume: OpsPlanConsume = {
@@ -29,6 +31,8 @@ const consume: OpsPlanConsume = {
   courseNum: 310,
   hours: 634.3,
   teacherHours: 601.5,
+  teacherHoursPending: 32.8,
+  teacherHoursPendingCourses: 18,
   amount: 170086.92,
   bySubject: [bucket('数学', 120, 98, 240, 62000), bucket('英语', 90, 70, 180, 48000)],
   byManager: [bucket('郑淼林', 130, 95, 260, 70000), bucket('林碧桃', 100, 80, 200, 52000)],
@@ -68,24 +72,35 @@ describe('ConsumeBlock', () => {
     expect(screen.getByText('601.5 h')).toBeInTheDocument();
   });
 
-  it('1对多的组在行内直接写教师课时，1对1 不重复写', () => {
+  it('1对多的组在行内标出教师课时未折算，纯 1对1 的组不重复写', () => {
     const mixed: OpsPlanConsume = {
       ...consume,
-      bySubject: [bucket('数学', 2, 2, 4, 800, 2), bucket('英语', 1, 1, 2, 400, 2)],
+      bySubject: [bucket('数学', 2, 2, 4, 800, 2, 2, 2), bucket('英语', 1, 1, 2, 400, 2)],
     };
     renderWithProviders(<ConsumeBlock reportId={4} consume={mixed} />);
-    // 数学 4 h 学生 / 2 h 教师 → 行内出现「师 2 h」
+    // 数学：4 h 学生里有 2 h 是 1对多 的，折不出教师课时
     expect(screen.getByText('（师 2 h）')).toBeInTheDocument();
-    // 英语 2 h 学生 = 2 h 教师 → 只有学生课时那一处
     expect(screen.queryAllByText('（师 2 h）')).toHaveLength(1);
+    // 英语 2 h 学生 = 2 h 教师，行内不重复写，所以只有数学那一行有「师」
+    expect(screen.getByText('英语')).toBeInTheDocument();
   });
 
-  it('教师课时算不出来时标未知，不拿学生课时顶上去', () => {
-    renderWithProviders(<ConsumeBlock reportId={4} consume={{ ...consume, teacherHours: null }} />);
+  it('教师课时只算 1对1：合计旁边标出未折算的 1对多', () => {
+    renderWithProviders(<ConsumeBlock reportId={4} consume={consume} />);
     expect(screen.getByText('学生课时')).toBeInTheDocument();
     expect(screen.getByText('教师课时')).toBeInTheDocument();
-    expect(screen.getByText('未知')).toBeInTheDocument();
-    expect(screen.getByText('明细里没有班额/教师课时列')).toBeInTheDocument();
+    expect(screen.getByText('含 1对1 · 1对多 18 科次未折算')).toBeInTheDocument();
+  });
+
+  it('全是 1对1 时直接说两边相等，不提未折算', () => {
+    renderWithProviders(
+      <ConsumeBlock
+        reportId={4}
+        consume={{ ...consume, teacherHours: 634.3, teacherHoursPending: 0, teacherHoursPendingCourses: 0 }}
+      />,
+    );
+    expect(screen.getByText('明细全是 1对1，与学生课时相等')).toBeInTheDocument();
+    expect(screen.queryByText(/未折算$/)).not.toBeInTheDocument();
   });
 
   it('点老师行按这一组拉明细，带学校与课消金额', async () => {
