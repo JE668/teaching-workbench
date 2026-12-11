@@ -1,4 +1,5 @@
 import { renewalDb, SQL_NOW } from './db.js';
+import { resolveMonthReport } from './monthReport.js';
 import { log } from '../utils/logger.js';
 import {
   BiAuthError,
@@ -121,28 +122,13 @@ function assertRowSwing(prev: { subject: number; student: number }, next: { subj
 }
 
 function pickTargetReport(userId: number, statMonth: string): { reportId: number; mergedIntoExcel: boolean } {
-  const excel = renewalDb.prepare(`
-    SELECT id FROM renewal_report
-    WHERE uploaded_by = ? AND stat_month = ?
-      AND (file_hash IS NULL OR file_hash NOT LIKE 'bi:%')
-    ORDER BY uploaded_at DESC, id DESC LIMIT 1
-  `).get(userId, statMonth) as { id: number } | undefined;
-  if (excel) return { reportId: Number(excel.id), mergedIntoExcel: true };
-
-  const fileHash = 'bi:' + statMonth.replace('-', '');
-  const existing = renewalDb.prepare(
-    'SELECT id FROM renewal_report WHERE uploaded_by = ? AND file_hash = ? LIMIT 1',
-  ).get(userId, fileHash) as { id: number } | undefined;
-  if (existing) return { reportId: Number(existing.id), mergedIntoExcel: false };
-
-  const inserted = renewalDb.prepare(`
-    INSERT INTO renewal_report
-      (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note)
-    VALUES (?, ?, 0, ?, ?, ?, 0, 0, 'processing', ?)
-  `).run(
-    'BI 实时同步 ' + statMonth, fileHash, statMonth, '小榄龙山学习中心', userId, '由晓教育 BI 明细接口同步',
-  );
-  return { reportId: Number(inserted.lastInsertRowid), mergedIntoExcel: false };
+  const target = resolveMonthReport(userId, statMonth, {
+    fileName: 'BI 实时同步',
+    fileHashPrefix: 'bi',
+    note: '由晓教育 BI 明细接口同步',
+  });
+  // mergedIntoExcel 的真意是「要不要提醒这批会覆盖用户上传的表」，不是「是不是新建的」
+  return { reportId: target.reportId, mergedIntoExcel: target.kind === 'excel' };
 }
 
 function writeSnapshot(reportId: number, snapshot: BiSnapshot, mergedIntoExcel: boolean): void {

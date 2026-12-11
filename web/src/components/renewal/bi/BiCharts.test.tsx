@@ -42,7 +42,7 @@ describe('BI 图表基元', () => {
         ]}
       />,
     );
-    expect(screen.getByText('76.1%')).toBeInTheDocument();
+    expect(screen.getByText('76.10%')).toBeInTheDocument();
     expect(screen.getByText('—')).toBeInTheDocument();
   });
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { cn } from '../../../lib/utils';
+import { pct2 } from '../../../lib/percent';
 
 /** 图表基元：全部用 CSS / SVG 自建，项目没有图表库，避免为几块图引进依赖。 */
 
@@ -128,7 +129,7 @@ export function Gauge({
           />
         )}
         <text x={cx} y={cy - 14} textAnchor="middle" className="fill-slate-800 dark:fill-slate-100"
-          style={{ fontSize: 26, fontWeight: 600 }}>{value === null ? '—' : value.toFixed(1) + '%'}</text>
+          style={{ fontSize: 26, fontWeight: 600 }}>{pct2(value)}</text>
         <text x={cx} y={cy + 6} textAnchor="middle" className="fill-slate-400 dark:fill-slate-500"
           style={{ fontSize: 11 }}>{label}</text>
       </svg>
@@ -234,7 +235,7 @@ export function CompareBars({
           <div className="mb-1.5 flex items-baseline justify-between gap-3">
             <span className="text-sm font-medium text-slate-700 dark:text-slate-200">{row.label}</span>
             <span className="text-sm tabular-nums font-semibold" style={{ color: row.color }}>
-              {row.value === null ? '—' : row.value.toFixed(1) + '%'}
+              {pct2(row.value)}
             </span>
           </div>
           <div className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">

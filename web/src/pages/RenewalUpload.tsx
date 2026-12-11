@@ -11,6 +11,7 @@ import { cn, relativeTime } from '../lib/utils';
 import { fileSize, type ManagerPerfRow, type ReportSummary, type TeacherStatRow } from '../lib/renewal';
 import ImportIssueCenter, { type ImportErrorRow, type ImportIssueDetails } from '../components/renewal/ImportIssueCenter';
 import ActualPerfPaste from '../components/renewal/ActualPerfPaste';
+import HistorySyncCard from '../components/renewal/HistorySyncCard';
 
 type ImportErrorDetails = {
   reportId: number | null;
@@ -262,7 +263,8 @@ export default function RenewalUpload() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费统计表上传</h1>
         <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
-          上传你在 Excel 里已做好的续费统计汇总表（含 16 个 sheet），系统解析后即可出图。
+          续科率、续生率、业绩、排课这些数已经直接从 BI 和 Boss 同步，不用再传 Excel。
+          Excel 只在两种情况下还需要：补课次结算（BI 不出已结课次）和补预排课程的历史月份。
         </p>
       </div>
 
@@ -289,13 +291,13 @@ export default function RenewalUpload() {
               {picked ? picked.name : '把续费统计表拖到这里，或点击选择文件'}
             </p>
             <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
-              {picked ? fileSize(picked.size) : '仅支持 xlsx / xls，单文件不超过 60MB'}
+              {picked ? fileSize(picked.size) : '可选：仅支持 xlsx / xls，单文件不超过 60MB'}
             </p>
             <input ref={inputRef} type="file" accept=".xlsx,.xls" className="hidden" onChange={pick} />
           </div>
 
           <div className="mt-4 flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-400 dark:text-slate-500">上传后先展示识别结果与对账警告；相同文件重复上传会定位到原批次。</p>
+            <p className="text-xs text-slate-400 dark:text-slate-500">上传后先展示识别结果与对账警告；相同文件重复上传会定位到原批次，同一个月的 BI / Boss 数据会并进同一条批次。</p>
             <Button onClick={doUpload} loading={uploading} disabled={!picked} icon={<FileUp className="h-4 w-4" />}>
               {uploading ? '解析中…' : '上传并解析'}
             </Button>
@@ -348,6 +350,9 @@ export default function RenewalUpload() {
       )}
 
       <ActualPerfPaste reportId={doneReport?.reportId ?? latest?.reportId ?? null} />
+
+      {/* 回填跑完会新增若干月份的报告，这里重新拉一次批次列表，免得侧栏还是旧的那几条 */}
+      <HistorySyncCard onDone={() => { void loadReports(); }} />
 
       {importErrors.reportId !== null && (
         <ImportIssueCenter

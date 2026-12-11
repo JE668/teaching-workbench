@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import { env } from '../config/env.js';
 import { log } from '../utils/logger.js';
+import { mergeMonthReports } from './monthReport.js';
 
 /**
  * 续费看板数据库（renewal.db）—— 独立于业务库 teaching.db。
@@ -575,6 +576,14 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   // renewal_plan_remaining 是本分支中途那版「按月 + 月初余额折算」的表，已被
   // renewal_plan_balance（科目日快照）取代。它只在这条未发布的分支上出现过，
   // 内容全部来自 BI 同步，可以重建，留着只会让人以为还剩一份「估算余额」。
+  // 同一个统计月以前会被 BI、Boss 各建一条报告（bi:202612 / boss:202612），Excel 又是第三条，
+  // 结果同一页看板上「课时」和「营收」永远落在不同的 report_id 上。这里把同月多条并成一条：
+  // 有 Excel 就并到 Excel 那条，否则并到最早那条；只改子表归属，不动任何数值。
+  const monthMerge = mergeMonthReports();
+  if (monthMerge.merged > 0) {
+    log.info({ merged: monthMerge.merged, groups: monthMerge.reports }, '同月多报告已合并');
+  }
+
   database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
   // 1对多一节课老师只上 N 小时、学生各记 N 小时，两种课时不是同一个数。

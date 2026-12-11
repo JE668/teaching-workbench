@@ -8,7 +8,7 @@ vi.mock('../../../api/client', () => ({ api: { get: (...args: unknown[]) => get(
 /**
  * 现金流明细的续生率只能有一个分子分母：续生率-学生明细。
  * 这份夹具故意让业绩表与学生对不上（李学管业绩表 1/2，学生表 3/4），
- * 如果有人把明细改回 manager_perf，这里的 75.0% 会变成 50.0%，合计也对不上漏斗带。
+ * 如果有人把明细改回 manager_perf，这里的 75.00% 会变成 50.00%，合计也对不上漏斗带。
  */
 const OVERVIEW = {
   funnel: {
@@ -69,9 +69,9 @@ describe('续费看板 · 现金流明细的续生率', () => {
     render(<BiBoard reportId={9} view="manager" />);
     await screen.findByText('学管明细');
 
-    // 李学管：学生表 3/4 = 75.0%，业绩表那套 1/2 不许再当主数字
+    // 李学管：学生表 3/4 = 75.00%，业绩表那套 1/2 不许再当主数字
     expect(screen.getByText('3 / 4')).toBeInTheDocument();
-    expect(screen.getByText('75.0%')).toBeInTheDocument();
+    expect(screen.getByText('75.00%')).toBeInTheDocument();
     expect(screen.queryByText('1 / 2')).toBeNull();
     expect(screen.getAllByTitle('业绩表口径：续费 1 / 带生 2').length).toBeGreaterThan(0);
 
@@ -80,8 +80,8 @@ describe('续费看板 · 现金流明细的续生率', () => {
 
     // 王学管：学生表两个人一个都没续，业绩表却写 1/2
     expect(screen.getByText('0 / 2')).toBeInTheDocument();
-    // 王学管 0/2 与「未分配」0/1 都是 0.0%
-    expect(screen.getAllByText('0.0%')).toHaveLength(2);
+    // 王学管 0/2 与「未分配」0/1 都是 0.00%
+    expect(screen.getAllByText('0.00%')).toHaveLength(2);
   });
 
   it('学生表里有、业绩表里没有的学管补一行，合计与顶部漏斗带一致', async () => {
@@ -95,9 +95,9 @@ describe('续费看板 · 现金流明细的续生率', () => {
     const foot = document.querySelector('tfoot');
     expect(foot).not.toBeNull();
     expect(within(foot as HTMLElement).getByText('合计')).toBeInTheDocument();
-    // 合计 3 / 7 = 42.9%，与漏斗带的 3 / 7 同一个数；不补「未分配」会变成 3 / 6 = 50.0%
+    // 合计 3 / 7 = 42.86%，与漏斗带的 3 / 7 同一个数；不补「未分配」会变成 3 / 6 = 50.00%
     expect(within(foot as HTMLElement).getByText('3 / 7')).toBeInTheDocument();
-    expect(within(foot as HTMLElement).getByText('42.9%')).toBeInTheDocument();
+    expect(within(foot as HTMLElement).getByText('42.86%')).toBeInTheDocument();
   });
 
   it('生均单产的分母跟明细同源，不再用业绩表带生量', async () => {

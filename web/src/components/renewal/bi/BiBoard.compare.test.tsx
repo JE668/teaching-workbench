@@ -63,8 +63,8 @@ describe('续费看板 · BI 环比条', () => {
 
     expect(await screen.findByText(/环比 2026-10/)).toBeInTheDocument();
     expect(screen.getAllByText('现金流').length).toBeGreaterThan(0);
-    // 现金流 2 万 → 1 万、合同 2 份 → 1 份：两处都是 −50.0%，上月与本月同框
-    expect(screen.getAllByText('−50.0%')).toHaveLength(2);
+    // 现金流 2 万 → 1 万、合同 2 份 → 1 份：两处都是 −50.00%，上月与本月同框
+    expect(screen.getAllByText('−50.00%')).toHaveLength(2);
     expect(screen.getByText('2.00 万 → 1.00 万')).toBeInTheDocument();
     expect(screen.getByText('2 份 → 1 份')).toBeInTheDocument();
     // 达成率 50% → 50%、单均合同 1 万 → 1 万：两处都写「持平」，不写成 +0.0 pt
@@ -77,11 +77,11 @@ describe('续费看板 · BI 环比条', () => {
     render(<BiBoard reportId={9} view="subject" />);
 
     expect(await screen.findByText(/环比 2026-10/)).toBeInTheDocument();
-    // 25% → 100%：+75.0 pt（不说成 +300%）
-    expect(screen.getByText('+75.0 pt')).toBeInTheDocument();
-    expect(screen.getByText('25.0% → 100.0%')).toBeInTheDocument();
+    // 25% → 100%：+75.00 pt（不说成 +300%）
+    expect(screen.getByText('+75.00 pt')).toBeInTheDocument();
+    expect(screen.getByText('25.00% → 100.00%')).toBeInTheDocument();
     expect(screen.getByText('1 科次 → 1 科次')).toBeInTheDocument();
-    expect(screen.getByText('−75.0%')).toBeInTheDocument();
+    expect(screen.getByText('−75.00%')).toBeInTheDocument();
   });
 
   it('没有更早的批次时整条不出现，也不留「暂无环比」占位', async () => {

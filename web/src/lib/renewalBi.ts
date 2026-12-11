@@ -249,3 +249,50 @@ export async function deleteSsoCredential(): Promise<void> {
 export async function ssoAdoptCookie(cookie: string): Promise<SsoLoginResponse> {
   return api.post<SsoLoginResponse>('/renewal/sso/adopt', { cookie });
 }
+
+// ------------------------------------------------------- 历史回填（BI + Boss 按月补）
+
+export type HistoryStepStatus = 'succeeded' | 'skipped' | 'empty' | 'auth_expired' | 'failed';
+
+export interface HistoryStep {
+  status: HistoryStepStatus;
+  rows: number;
+  message: string;
+}
+
+export interface HistoryMonthResult {
+  statMonth: string;
+  bi: HistoryStep;
+  boss: HistoryStep;
+}
+
+export interface HistoryJob {
+  running: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  total: number;
+  done: number;
+  intervalMs: number;
+  months: HistoryMonthResult[];
+  message: string;
+  aborted: boolean;
+}
+
+export interface HistoryMonthRow {
+  statMonth: string;
+  bi: { status: string; at: string | null; rows: number } | null;
+  boss: { status: string; at: string | null; rows: number } | null;
+}
+
+export interface HistoryStatus {
+  job: HistoryJob;
+  months: HistoryMonthRow[];
+}
+
+export async function fetchHistoryStatus(count = 12): Promise<HistoryStatus> {
+  return api.get<HistoryStatus>('/renewal/history/status?count=' + count);
+}
+
+export async function triggerHistorySync(options: { months?: string[]; count?: number; force?: boolean } = {}): Promise<{ started: boolean; message: string; job: HistoryJob }> {
+  return api.post('/renewal/history/sync', options);
+}

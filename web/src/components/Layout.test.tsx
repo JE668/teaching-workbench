@@ -102,6 +102,20 @@ describe('Layout 壳层', () => {
     expect(navigate).toHaveBeenCalledWith('/login');
   });
 
+it('在 /followups/history 只高亮「回访历史」，不把「课后回访」一起点亮', () => {
+    renderAt('/followups/history');
+    const history = screen.getByRole('link', { name: /回访历史/ });
+    const followup = screen.getByRole('link', { name: /课后回访/ });
+    expect(history.className).toContain('text-brand-700');
+    expect(followup.className).not.toContain('text-brand-700');
+  });
+
+  it('「经营看板」排在「续费分析」后面，两块板挨着', () => {
+    renderAt('/');
+    const links = screen.getAllByRole('link').map(link => link.textContent ?? '');
+    expect(links.indexOf('经营看板')).toBe(links.indexOf('续费分析') + 1);
+  });
+
   it('点帮助按钮打开命令面板', () => {
     renderAt('/');
     fireEvent.click(screen.getByRole('button', { name: '打开命令面板' }));

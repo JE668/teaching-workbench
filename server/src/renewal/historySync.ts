@@ -1,0 +1,254 @@
+import { renewalDb } from './db.js';
+import { log } from '../utils/logger.js';
+import { runBiSync } from './biSync.js';
+import { runBossSync, currentStatMonth } from './bossSync.js';
+
+/**
+ * 历史回填：把 BI 的续科/续生明细、Boss 的合同业绩按月补进库。
+ *
+ * 三条必须守住的边界（都是被风控和会话坑过之后的结论）：
+ *  1. 一个月一次请求，中间必须停。BI 和 Boss 都是公司内网系统，连打会被踢会话，
+ *     所以默认 2.6 秒 + 0~0.9 秒抖动；要更快只能改 BI_SYNC_MIN_INTERVAL_MS，不能写死 0。
+ *  2. 会话一过期就整批停。401 之后继续打剩下的月份只会把账号打进风控，
+ *     所以 auth_expired 立刻 aborted，把已完成/未完成如实回给前端。
+ *  3. 已同步成功的月份默认跳过。回填的语义是「补齐」，不是「重洗」；
+ *     要重洗得显式 force，否则每点一次就把整年的行全替换一遍。
+ *
+ * 每次写入都由 runBiSync / runBossSync 自己保证「同一 (用户, 月份) 复用同一条报告」，
+ * 所以回填可以断点续跑：停在哪个月，下次从那个月接着补。
+ */
+
+export type HistoryStepStatus = 'succeeded' | 'skipped' | 'empty' | 'auth_expired' | 'failed';
+
+export interface HistoryStep {
+  status: HistoryStepStatus;
+  rows: number;
+  message: string;
+}
+
+export interface HistoryMonthResult {
+  statMonth: string;
+  bi: HistoryStep;
+  boss: HistoryStep;
+}
+
+export interface HistoryJob {
+  running: boolean;
+  startedAt: string | null;
+  finishedAt: string | null;
+  total: number;
+  done: number;
+  /** 两次请求之间的实际间隔（毫秒），前端据此说明「为什么不快」 */
+  intervalMs: number;
+  months: HistoryMonthResult[];
+  message: string;
+  /** true = 中途因为授权过期停下，后面的月份没发请求 */
+  aborted: boolean;
+}
+
+/** 两次月度请求之间至少停这么久：BI/Boss 都是内网系统，连打会被风控踢会话 */
+const DEFAULT_INTERVAL_MS = 2600;
+/** 抖动上限，避免每次都在同一毫秒出手 */
+const JITTER_MS = 900;
+/** 一次最多补几个月 */
+const MAX_MONTHS = 24;
+const DEFAULT_MONTHS = 12;
+
+function intervalOf(): number {
+  const raw = Number(process.env.BI_SYNC_MIN_INTERVAL_MS);
+  if (Number.isFinite(raw) && raw >= 0) return raw;
+  return DEFAULT_INTERVAL_MS;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+function stamp(): string {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
+}
+
+/** YYYY-MM 往前推 n 个月 */
+function shiftMonth(statMonth: string, delta: number): string {
+  const [y, m] = statMonth.split('-').map(Number);
+  const index = (y * 12 + (m - 1)) + delta;
+  return String(Math.floor(index / 12)) + '-' + String(index % 12 + 1).padStart(2, '0');
+}
+
+/** 最近 count 个月，从旧到新（回填按时间顺序走，进度条读起来是「往前补齐」） */
+export function historyMonths(count = DEFAULT_MONTHS, endStatMonth = currentStatMonth()): string[] {
+  const n = Math.max(1, Math.min(MAX_MONTHS, Math.floor(count)));
+  const list: string[] = [];
+  for (let i = n - 1; i >= 0; i--) list.push(shiftMonth(endStatMonth, -i));
+  return list;
+}
+
+/** 只认 YYYY-MM，别的写法一律当没填（避免把 2026/11 打成 401 再算到用户头上） */
+export function normalizeMonths(raw: unknown): string[] | null {
+  if (!Array.isArray(raw)) return null;
+  const list = raw
+    .map(item => String(item ?? '').trim())
+    .filter(item => /^\d{4}-\d{2}$/.test(item));
+  if (list.length === 0) return null;
+  return Array.from(new Set(list)).sort().slice(0, MAX_MONTHS);
+}
+
+interface SyncRecordRow {
+  stat_month: string | null;
+  status: string;
+  fetched_at: string | null;
+  rows: number | null;
+}
+
+export interface HistoryMonthRow {
+  statMonth: string;
+  bi: { status: string; at: string | null; rows: number } | null;
+  boss: { status: string; at: string | null; rows: number } | null;
+}
+
+/**
+ * 月份矩阵：每个月最近一次同步结果。
+ * 前端画的就是这张表 —— 有数据/无数据/失败都要能一眼分开，不能只显示「已同步」。
+ */
+export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMonth = currentStatMonth()): HistoryMonthRow[] {
+  const months = historyMonths(count, endStatMonth);
+  const biStatement = renewalDb.prepare(`
+    SELECT stat_month, status, fetched_at, subject_rows AS rows
+    FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ?
+    ORDER BY id DESC LIMIT 1
+  `);
+  const bossStatement = renewalDb.prepare(`
+    SELECT stat_month, status, fetched_at, perf_rows AS rows
+    FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ?
+    ORDER BY id DESC LIMIT 1
+  `);
+  return months.map(statMonth => {
+    const bi = biStatement.get(userId, statMonth) as SyncRecordRow | undefined;
+    const boss = bossStatement.get(userId, statMonth) as SyncRecordRow | undefined;
+    return {
+      statMonth,
+      bi: bi ? { status: bi.status, at: bi.fetched_at, rows: Number(bi.rows ?? 0) } : null,
+      boss: boss ? { status: boss.status, at: boss.fetched_at, rows: Number(boss.rows ?? 0) } : null,
+    };
+  });
+}
+
+let job: HistoryJob = {
+  running: false, startedAt: null, finishedAt: null,
+  total: 0, done: 0, intervalMs: 0, months: [], message: '', aborted: false,
+};
+
+export function getHistoryJob(): HistoryJob {
+  return { ...job, months: job.months.map(item => ({ ...item })) };
+}
+
+/** 0 行不是失败，是「这个月 BI 还没开表」，回填里必须跟真失败分开 */
+function stepOf(result: { status: string; message: string; rows: number }): HistoryStep {
+  if (result.status === 'succeeded') return { status: 'succeeded', rows: result.rows, message: result.message };
+  if (result.status === 'auth_expired') return { status: 'auth_expired', rows: 0, message: result.message };
+  if (/返回 0 行|0 行/.test(result.message)) return { status: 'empty', rows: 0, message: result.message };
+  return { status: 'failed', rows: 0, message: result.message };
+}
+
+function syncedBefore(userId: number, statMonth: string): { bi: boolean; boss: boolean } {
+  const bi = renewalDb.prepare(
+    "SELECT 1 AS hit FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
+  ).get(userId, statMonth) as { hit?: number } | undefined;
+  const boss = renewalDb.prepare(
+    "SELECT 1 AS hit FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
+  ).get(userId, statMonth) as { hit?: number } | undefined;
+  return { bi: Boolean(bi), boss: Boolean(boss) };
+}
+
+export interface StartHistoryOptions {
+  months?: string[] | null;
+  count?: number;
+  force?: boolean;
+  /** 测试注入：默认真的等，测试传 no-op，免得 12 个月跑 40 秒 */
+  wait?: (ms: number) => Promise<void>;
+}
+
+export interface StartHistoryResult {
+  started: boolean;
+  message: string;
+  job: HistoryJob;
+}
+
+/**
+ * 启动一次回填。立即返回，实际请求在后台按顺序跑，前端轮询 /renewal/history/status。
+ * 不在请求里同步跑完的原因：12 个月 × 2 个系统 + 每次停 2.6 秒 = 一分钟以上，
+ * 网关先超时，用户看到 502 会以为没跑。
+ */
+export function startHistorySync(userId: number, options: StartHistoryOptions = {}): StartHistoryResult {
+  if (job.running) return { started: false, message: '回填已经在跑，等这一批结束', job: getHistoryJob() };
+  const months = options.months && options.months.length > 0
+    ? options.months.slice(0, MAX_MONTHS)
+    : historyMonths(options.count ?? DEFAULT_MONTHS);
+  const intervalMs = intervalOf();
+  const wait = options.wait ?? sleep;
+  const force = options.force === true;
+
+  job = {
+    running: true, startedAt: stamp(), finishedAt: null,
+    total: months.length, done: 0, intervalMs, months: [], message: '开始回填 ' + months.length + ' 个月', aborted: false,
+  };
+  const current = job;
+
+  void (async () => {
+    for (const statMonth of months) {
+      const before = force ? { bi: false, boss: false } : syncedBefore(userId, statMonth);
+      let bi: HistoryStep;
+      let boss: HistoryStep;
+
+      if (before.bi) {
+        bi = { status: 'skipped', rows: 0, message: '已有 BI 明细，跳过' };
+      } else {
+        const result = await runBiSync(userId, { sumMonth: Number(statMonth.replace('-', '')) });
+        bi = stepOf({
+          status: result.status,
+          message: result.message,
+          rows: result.subjectRows,
+        });
+        // 两次请求之间停一下：这里停的是「下一次外呼之前」，auth_expired 时后面不再外呼
+        await wait(intervalMs + Math.floor(Math.random() * JITTER_MS));
+      }
+
+      if (bi.status === 'auth_expired') {
+        boss = { status: 'skipped', rows: 0, message: 'BI 授权过期，本月业绩也没发请求' };
+        current.months.push({ statMonth, bi, boss });
+        current.done += 1;
+        current.aborted = true;
+        current.message = statMonth + ' 起 BI 授权过期，回填停下';
+        break;
+      }
+
+      if (before.boss) {
+        boss = { status: 'skipped', rows: 0, message: '已有业绩明细，跳过' };
+      } else {
+        const result = await runBossSync(userId, { statMonth });
+        boss = stepOf({ status: result.status, message: result.message, rows: result.perfRows });
+        await wait(intervalMs + Math.floor(Math.random() * JITTER_MS));
+      }
+
+      if (boss.status === 'auth_expired') {
+        current.months.push({ statMonth, bi, boss });
+        current.done += 1;
+        current.aborted = true;
+        current.message = statMonth + ' 起 Boss 授权过期，回填停下';
+        break;
+      }
+
+      current.months.push({ statMonth, bi, boss });
+      current.done += 1;
+      current.message = '已回填 ' + current.done + '/' + current.total + ' 个月';
+    }
+    current.running = false;
+    current.finishedAt = stamp();
+    if (!current.aborted) {
+      current.message = '回填完成：' + current.months.filter(m => m.bi.status === 'succeeded').length + ' 个月拿到 BI 明细';
+    }
+    log.info({ userId, months: current.months.length, aborted: current.aborted }, 'BI/Boss 历史回填结束');
+  })();
+
+  return { started: true, message: '开始回填 ' + months.length + ' 个月', job: getHistoryJob() };
+}

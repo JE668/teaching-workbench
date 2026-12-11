@@ -97,7 +97,7 @@ describe('InsightBoard 产能预测', () => {
   it('目标卡片用达成对时间进度，不展示虚高的外推值', async () => {
     await renderBoard('capacity');
     expect(screen.getByText('任务达成')).toBeInTheDocument();
-    expect(screen.getByText('时间进度 22.6%')).toBeInTheDocument();
+    expect(screen.getByText('时间进度 22.60%')).toBeInTheDocument();
     expect(screen.getByText(/领先时间进度 66.7 个点/)).toBeInTheDocument();
     expect(screen.queryByText(/395/)).not.toBeInTheDocument();
     expect(screen.getByText(/每天需要/)).toBeInTheDocument();

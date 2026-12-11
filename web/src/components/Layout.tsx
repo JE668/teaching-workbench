@@ -39,7 +39,8 @@ import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabe
 const navItems = [
   { to: '/', label: '工作台', icon: LayoutDashboard, end: true },
   { to: '/students', label: '学生管理', icon: Users },
-  { to: '/followups', label: '课后回访', icon: MessageSquarePlus },
+  // end: 不加的话 /followups 前缀会命中 /followups/history，点「回访历史」两项一起亮
+  { to: '/followups', label: '课后回访', icon: MessageSquarePlus, end: true },
   { to: '/followups/history', label: '回访历史', icon: History },
   { to: '/observations', label: '听评课', icon: Eye },
   { to: '/observations-v2', label: '听评课（新版表）', icon: ClipboardList },
@@ -73,8 +74,9 @@ const navGroups = [
     label: '教学管理',
     // 续费分析放到首位：它是运营每天开的第一块板（续生率/续科率/现金流），
     // 名称也从「续费看板」改成「续费分析」，避免和「经营看板」两个「看板」打架。
-    items: ['/renewal', '/observations', '/observations-v2', '/review', '/teaching-data', '/operations', '/ai-metrics']
-      .map(byPath), // 续费分析、听评课、听评课（新版表）、教学复盘、教学数据提取、经营看板、AI 指标看板
+    // 经营看板紧跟续费分析：两块板是同一个月的两张脸（谁续了 / 收了多少钱），挨着放省得来回跳。
+    items: ['/renewal', '/operations', '/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics']
+      .map(byPath), // 续费分析、经营看板、听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板
   },
   {
     label: '政策相关',

@@ -261,7 +261,7 @@ describe('续费看板 · 续生率', () => {
   it('续生率视图显示基线 / 已续 / 率 / 未续四张 KPI 与名单', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    expect(screen.getAllByText('55.0%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^55\.00%$/).length).toBeGreaterThan(0);
     expect(screen.getAllByText('40').length).toBeGreaterThan(0);
     expect(screen.getAllByText('22').length).toBeGreaterThan(0);
     expect(screen.getAllByText('18').length).toBeGreaterThan(0);
@@ -275,8 +275,8 @@ describe('续费看板 · 续生率', () => {
     expect(screen.getByText('预存 × 续生')).toBeInTheDocument();
     expect(screen.getByText('已预存学生')).toBeInTheDocument();
     expect(screen.getByText('未预存学生')).toBeInTheDocument();
-    expect(screen.getAllByText('77.8%').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('48.4%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^77\.80%$/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^48\.40%$/).length).toBeGreaterThan(0);
   });
 
   it('名单筛选「未续」后只剩未续费学生', async () => {
@@ -298,7 +298,7 @@ describe('续费看板 · 续科率', () => {
     await waitFor(() => expect(screen.getByText('按科目')).toBeInTheDocument());
     expect(screen.getByText('染色规则')).toBeInTheDocument();
     // 40.0% = 18 / 45 科次
-    expect(screen.getAllByText('40.0%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^40\.00%$/).length).toBeGreaterThan(0);
     await waitFor(() => expect(screen.getByText('科次明细')).toBeInTheDocument());
     expect(screen.getAllByText('该科已续').length).toBeGreaterThan(0);
     expect(screen.getAllByText('本科未续·整生已续').length).toBeGreaterThan(0);
@@ -313,7 +313,7 @@ describe('续费看板 · 续科率', () => {
     // 老师行能点开看科次，且工号跟着名字出现
     expect(screen.getAllByText('张老师').length).toBeGreaterThan(0);
     expect(screen.getByText('T001')).toBeInTheDocument();
-    expect(screen.getAllByText('48.0%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^48\.00%$/).length).toBeGreaterThan(0);
     // 2 科次 100% 的赵老师必须被标成样本少，而不是排在榜首当第一
     expect(screen.getByText('样本少')).toBeInTheDocument();
     expect(screen.getByText(/只算样本 ≥ 5 科次/)).toBeInTheDocument();
@@ -327,7 +327,7 @@ describe('续费看板 · 现金流', () => {
     await expectPipelineReady();
     await user.click(screen.getByRole('tab', { name: '现金流' }));
     await waitFor(() => expect(screen.getByText('目标达成')).toBeInTheDocument());
-    expect(screen.getAllByText('75.0%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/^75\.00%$/).length).toBeGreaterThan(0);
     expect(screen.getByText('产品结构')).toBeInTheDocument();
     expect(screen.getByText('学管明细')).toBeInTheDocument();
     expect(screen.getAllByText('李学管').length).toBeGreaterThan(0);
@@ -345,7 +345,7 @@ describe('续费看板 · 现金流', () => {
     expect(screen.queryByText('30.0 万')).toBeNull();
     // KPI 卡 + 「目标达成」卡内的 BiStat 各出现一次
     expect(screen.getAllByText('个性化现金流').length).toBeGreaterThan(1);
-    expect(screen.getByText(/1对1 \+ 1对多 · 占现金流 100\.0%/)).toBeInTheDocument();
+    expect(screen.getByText(/1对1 \+ 1对多 · 占现金流 100\.00%/)).toBeInTheDocument();
     // 上方看板的现金流一格也走两位小数
     expect(screen.getAllByText(/目标 40\.00 万 · 个性化 30\.00 万/).length).toBeGreaterThan(0);
   });

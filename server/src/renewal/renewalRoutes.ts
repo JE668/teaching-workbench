@@ -51,6 +51,7 @@ import { refreshManager } from './refreshManager.js';
 import { ManagerTargetError, saveManagerTargets } from './managerTargetService.js';
 import { runBiSync, getBiSyncSummary } from './biSync.js';
 import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
+import { getHistoryJob, historyMatrix, normalizeMonths, startHistorySync } from './historySync.js';
 import {
   readBossSession,
   probeBossSession,
@@ -418,6 +419,32 @@ router.post('/boss/sync', bossSyncLimiter, asyncHandler(async (req: Authenticate
 
 router.get('/boss/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
   res.json(getBossSyncSummary(req.userId!));
+}));
+
+// ---------------------------------------------------------------- 历史回填
+
+/**
+ * 把 BI 的续科/续生、Boss 的合同业绩按月补进库。
+ *
+ * 同步跑完要好几分钟（每次外呼之间必须停 2.6 秒以上，不然会被内网系统风控），
+ * 所以这里只负责启动，进度走 GET /history/status 轮询，别让网关先超时。
+ */
+router.post('/history/sync', biSyncLimiter, asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { months?: unknown; count?: unknown; force?: unknown };
+  const months = normalizeMonths(body.months);
+  if (body.months !== undefined && months === null) {
+    return res.status(400).json({ error: 'months 需是 YYYY-MM 数组，例如 ["2026-09","2026-10"]' });
+  }
+  const rawCount = Number(body.count);
+  const count = Number.isFinite(rawCount) && rawCount > 0 ? Math.min(24, Math.floor(rawCount)) : 12;
+  const result = startHistorySync(req.userId!, { months, count, force: body.force === true });
+  return res.status(result.started ? 200 : 409).json(result);
+}));
+
+/** 回填进度 + 12 个月的同步矩阵（矩阵读库，进程重启也不丢） */
+router.get('/history/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const count = Math.min(24, Math.max(1, Math.floor(Number(req.query.count)) || 12));
+  res.json({ job: getHistoryJob(), months: historyMatrix(req.userId!, count) });
 }));
 
 router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { pct2 } from '../../../lib/percent';
 
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
 export interface ManagerDrillRow {
@@ -45,7 +46,7 @@ export type DrillPayload =
 const PAGE = 100;
 
 function pct(value: number | null | undefined) {
-  return value === null || value === undefined ? '—' : value.toFixed(1) + '%';
+  return pct2(value);
 }
 
 const HEAD = 'sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-400 dark:bg-slate-900 dark:text-slate-500';

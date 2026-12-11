@@ -6,6 +6,7 @@ import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
 import { cn } from '../../../lib/utils';
 import { count, money2, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { pct2, pt2 } from '../../../lib/percent';
 import {
   CompareBars,
   ColumnAxis,
@@ -123,7 +124,8 @@ const FILTERS = [
 ] as const;
 type FilterKey = typeof FILTERS[number]['key'];
 
-function pctOrDash(value: number | null | undefined) { return value === null || value === undefined ? '—' : value.toFixed(1) + '%'; }
+/** 比例统一走 lib/percent：续费分析这一页里的百分比全是两位小数 */
+const pctOrDash = pct2;
 
 /** 剩余小时五档，与后端热力图的列口径一致 */
 function hoursBucket(hours: number) {
@@ -264,7 +266,7 @@ function pointsDelta(current: number | null, previous: number | null): { text: s
   if (current === null || previous === null) return { text: '—', tone: 'flat' };
   const diff = current - previous;
   if (Math.abs(diff) < 0.05) return { text: '持平', tone: 'flat' };
-  return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + ' pt', tone: diff > 0 ? 'up' : 'down' };
+  return { text: pt2(diff), tone: diff > 0 ? 'up' : 'down' };
 }
 
 /** 数量类指标（人数 / 科次 / 合同 / 金额）用百分比；上月为 0 时不硬算增长率，只写「上月 0」 */
@@ -272,7 +274,7 @@ function relativeDelta(current: number | null, previous: number | null): { text:
   if (current === null || previous === null || previous === 0) return { text: '—', tone: 'flat' };
   const diff = ((current - previous) / Math.abs(previous)) * 100;
   if (Math.abs(diff) < 0.05) return { text: '持平', tone: 'flat' };
-  return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + '%', tone: diff > 0 ? 'up' : 'down' };
+  return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(2) + '%', tone: diff > 0 ? 'up' : 'down' };
 }
 
 const DELTA_TONE = { up: 'text-emerald-600 dark:text-emerald-400', down: 'text-red-600 dark:text-red-400', flat: 'text-slate-400 dark:text-slate-500' } as const;

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { api } from '../../../api/client';
 import { cn } from '../../../lib/utils';
 import { wan2 } from '../../../lib/money';
+import { pct2 } from '../../../lib/percent';
 import { BiStat, CompareBars, Gauge, StackedColumns, ColumnAxis } from './BiCharts';
 
 /**
@@ -64,7 +65,7 @@ const yuan = (value: number) => '¥' + Math.round(value).toLocaleString('zh-CN')
 const wan = (value: number) => wan2(value);
 /** 块内小计常只有几块钱，四舍五入到分的「万」会出现「-0.00 万」，不足百元直接记 0 */
 const wan0 = (value: number) => wan(Math.abs(value) < 50 ? 0 : value);
-const pct = (value: number | null) => (value === null ? '—' : value.toFixed(1) + '%');
+const pct = (value: number | null) => pct2(value);
 
 function SectionHead({ index, title, hint }: { index: string; title: string; hint?: string }) {
   return (
