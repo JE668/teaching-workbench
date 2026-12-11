@@ -287,12 +287,14 @@ export interface HistoryMonthRow {
 export interface HistoryStatus {
   job: HistoryJob;
   months: HistoryMonthRow[];
+  /** BI 明细最早的一个月，后端探出来的（现在是 2022-09） */
+  earliest?: string;
 }
 
 export async function fetchHistoryStatus(count = 12): Promise<HistoryStatus> {
   return api.get<HistoryStatus>('/renewal/history/status?count=' + count);
 }
 
-export async function triggerHistorySync(options: { months?: string[]; count?: number; force?: boolean } = {}): Promise<{ started: boolean; message: string; job: HistoryJob }> {
+export async function triggerHistorySync(options: { months?: string[]; count?: number; all?: boolean; force?: boolean } = {}): Promise<{ started: boolean; message: string; job: HistoryJob }> {
   return api.post('/renewal/history/sync', options);
 }

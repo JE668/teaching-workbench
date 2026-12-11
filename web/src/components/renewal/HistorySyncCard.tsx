@@ -9,6 +9,9 @@ import {
   type HistoryStatus,
 } from '../../lib/renewalBi';
 
+/** 状态表一次问多少个月：60 够到 2022-09，再多 BI 也没有 */
+const HISTORY_WINDOW = 60;
+
 /**
  * 历史回填：把 BI 的续科/续生、Boss 的合同业绩按月补进库。
  *
@@ -36,7 +39,8 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
 
   const load = useCallback(async () => {
     try {
-      const next = await fetchHistoryStatus(12);
+      // 一次问 60 个月：BI 明细能追到 2022-09，窗口太短会看不见最早的月份
+      const next = await fetchHistoryStatus(HISTORY_WINDOW);
       setStatus(next);
       setError('');
       return next;
@@ -61,10 +65,10 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
     return () => window.clearInterval(timer);
   }, [status?.job.running, load, pollMs]);
 
-  async function start() {
+  async function start(all: boolean) {
     setBusy(true);
     try {
-      const result = await triggerHistorySync({ count: 12 });
+      const result = await triggerHistorySync(all ? { all: true } : { count: 12 });
       await load();
       if (!result.started) setError(result.message);
     } catch (err) {
@@ -92,7 +96,17 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
                 已回填 {job?.done ?? 0}/{job?.total ?? 0} 个月
               </span>
             )}
-            <Button size="sm" onClick={() => void start()} disabled={busy || running}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void start(true)}
+              disabled={busy || running}
+              title="从 BI 明细最早的一个月（2022-09）一路补到当月，一个月要 5 秒左右"
+            >
+              <History className="mr-1 h-3.5 w-3.5" />
+              {running ? '回填中…' : '补齐 ' + (status?.earliest ?? '2022-09') + ' 起'}
+            </Button>
+            <Button size="sm" onClick={() => void start(false)} disabled={busy || running}>
               <History className="mr-1 h-3.5 w-3.5" />
               {running ? '回填中…' : '回填最近 12 个月'}
             </Button>
@@ -116,7 +130,7 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
         {rows.length === 0 ? (
           <p className="text-xs text-slate-400 dark:text-slate-500">还没有同步记录。</p>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="max-h-96 overflow-y-auto overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
                 <tr className="text-left text-slate-400 dark:text-slate-500">
@@ -157,9 +171,13 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
         <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
           <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
           <span>
-            最近 12 个月里有 {doneCount} 个月拿到了 BI 明细。回填可以断点续跑：停在哪个月，下次从那个月接着补；
+            {rows.length} 个月的窗口里，{doneCount} 个月拿到了 BI 明细。回填可以断点续跑：停在哪个月，下次从那个月接着补；
             「该月无数据」是 BI 那边还没开表，不用管；「需重新授权」要去重新保存 Cookie。
           </span>
+        </p>
+        <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+          两边不是同一条时间线：BI 的续科/续生明细最早只到 2022-09（再往前系统里就没有月份了），
+          Boss 的合同业绩能追到 2015 年前。所以业绩可以比续科率更早，不是缺数据。
         </p>
       </CardBody>
     </Card>

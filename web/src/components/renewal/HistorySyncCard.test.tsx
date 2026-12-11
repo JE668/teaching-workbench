@@ -79,4 +79,20 @@ describe('HistorySyncCard', () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled(), { timeout: 2000 });
     expect(screen.getByRole('button', { name: /回填最近 12 个月/ })).toBeInTheDocument();
   });
+
+  it('「补齐 2022-09 起」走 all 参数：BI 明细能追到的最早一个月一路拉到当月', async () => {
+    statusMock.mockResolvedValue(status({ earliest: '2022-09' }));
+    triggerMock.mockResolvedValue({ started: true, message: '开始回填 52 个月', job: status().job });
+    render(<HistorySyncCard />);
+    const button = await screen.findByRole('button', { name: /补齐 2022-09 起/ });
+    fireEvent.click(button);
+    await waitFor(() => expect(triggerMock).toHaveBeenCalledWith({ all: true }));
+  });
+
+  it('说清两边不是同一条时间线：BI 到 2022-09，Boss 业绩更早', async () => {
+    statusMock.mockResolvedValue(status({ months: [] }));
+    render(<HistorySyncCard />);
+    expect(await screen.findByText(/BI 的续科\/续生明细最早只到 2022-09/)).toBeInTheDocument();
+    expect(screen.getByText(/Boss 的合同业绩能追到 2015 年前/)).toBeInTheDocument();
+  });
 });

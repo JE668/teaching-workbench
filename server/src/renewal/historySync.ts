@@ -51,7 +51,14 @@ const DEFAULT_INTERVAL_MS = 2600;
 /** 抖动上限，避免每次都在同一毫秒出手 */
 const JITTER_MS = 900;
 /** 一次最多补几个月 */
-const MAX_MONTHS = 24;
+export const MAX_HISTORY_MONTHS = 60;
+const MAX_MONTHS = MAX_HISTORY_MONTHS;
+
+/**
+ * BI 明细最早到 2022-09。2026-12-11 用真会话探过：2022-09 有 177 行，
+ * 2022-08 起就是 0 行 —— 不是没权限，是系统里就没有更早的月。
+ */
+export const EARLIEST_STAT_MONTH = '2022-09';
 const DEFAULT_MONTHS = 12;
 
 function intervalOf(): number {
@@ -83,6 +90,18 @@ export function historyMonths(count = DEFAULT_MONTHS, endStatMonth = currentStat
   return list;
 }
 
+/** 从 BI 最早的一个月一直拉到 endStatMonth；用于「把历史一次补齐」 */
+export function monthsSinceEarliest(endStatMonth = currentStatMonth()): string[] {
+  if (endStatMonth < EARLIEST_STAT_MONTH) return [];
+  const list: string[] = [];
+  let cursor = EARLIEST_STAT_MONTH;
+  while (cursor <= endStatMonth && list.length < MAX_MONTHS) {
+    list.push(cursor);
+    cursor = shiftMonth(cursor, 1);
+  }
+  return list;
+}
+
 /** 只认 YYYY-MM，别的写法一律当没填（避免把 2026/11 打成 401 再算到用户头上） */
 export function normalizeMonths(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
@@ -107,20 +126,30 @@ export interface HistoryMonthRow {
 }
 
 /**
- * 月份矩阵：每个月最近一次同步结果。
+ * 月份矩阵：每个月「拿到过什么」。
  * 前端画的就是这张表 —— 有数据/无数据/失败都要能一眼分开，不能只显示「已同步」。
+ *
+ * 取数优先级 成功 > 该月无数据 > 失败/需授权，再按 id 倒序。
+ * 不能只取最后一次：某个月上午成功、下午 Cookie 过期又点了一次，库里最后一条是
+ * auth_expired，但数据其实已经在库 —— 只取最后一条会把「有数据」的月报成「需重新授权」。
  */
 export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMonth = currentStatMonth()): HistoryMonthRow[] {
   const months = historyMonths(count, endStatMonth);
   const biStatement = renewalDb.prepare(`
-    SELECT stat_month, status, fetched_at, subject_rows AS rows
-    FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ?
-    ORDER BY id DESC LIMIT 1
+    SELECT stat_month, status, fetched_at, rows FROM (
+      SELECT stat_month, status, fetched_at, subject_rows AS rows,
+             CASE status WHEN 'succeeded' THEN 0 WHEN 'empty' THEN 1 ELSE 2 END AS rank
+      FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ?
+      ORDER BY rank ASC, id DESC LIMIT 1
+    )
   `);
   const bossStatement = renewalDb.prepare(`
-    SELECT stat_month, status, fetched_at, perf_rows AS rows
-    FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ?
-    ORDER BY id DESC LIMIT 1
+    SELECT stat_month, status, fetched_at, rows FROM (
+      SELECT stat_month, status, fetched_at, perf_rows AS rows,
+             CASE status WHEN 'succeeded' THEN 0 WHEN 'empty' THEN 1 ELSE 2 END AS rank
+      FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ?
+      ORDER BY rank ASC, id DESC LIMIT 1
+    )
   `);
   return months.map(statMonth => {
     const bi = biStatement.get(userId, statMonth) as SyncRecordRow | undefined;
@@ -163,6 +192,8 @@ function syncedBefore(userId: number, statMonth: string): { bi: boolean; boss: b
 export interface StartHistoryOptions {
   months?: string[] | null;
   count?: number;
+  /** 一次性补齐：从 2022-09（BI 明细最早的月）一直拉到当月，受 MAX_HISTORY_MONTHS 限制 */
+  all?: boolean;
   force?: boolean;
   /** 测试注入：默认真的等，测试传 no-op，免得 12 个月跑 40 秒 */
   wait?: (ms: number) => Promise<void>;
@@ -183,7 +214,9 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
   if (job.running) return { started: false, message: '回填已经在跑，等这一批结束', job: getHistoryJob() };
   const months = options.months && options.months.length > 0
     ? options.months.slice(0, MAX_MONTHS)
-    : historyMonths(options.count ?? DEFAULT_MONTHS);
+    : options.all === true
+      ? monthsSinceEarliest()
+      : historyMonths(options.count ?? DEFAULT_MONTHS);
   const intervalMs = intervalOf();
   const wait = options.wait ?? sleep;
   const force = options.force === true;
@@ -193,6 +226,9 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
     total: months.length, done: 0, intervalMs, months: [], message: '开始回填 ' + months.length + ' 个月', aborted: false,
   };
   const current = job;
+  // BI 和 Boss 是两套会话，一个过期不该拖住另一个：Boss 过期只停 Boss，
+  // BI 明细继续往前补（BI 是主数据源，它过期才整批停）。
+  let bossBlocked = false;
 
   void (async () => {
     for (const statMonth of months) {
@@ -222,7 +258,9 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
         break;
       }
 
-      if (before.boss) {
+      if (bossBlocked) {
+        boss = { status: 'skipped', rows: 0, message: 'Boss 未授权，这次不补业绩' };
+      } else if (before.boss) {
         boss = { status: 'skipped', rows: 0, message: '已有业绩明细，跳过' };
       } else {
         const result = await runBossSync(userId, { statMonth });
@@ -231,11 +269,8 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
       }
 
       if (boss.status === 'auth_expired') {
-        current.months.push({ statMonth, bi, boss });
-        current.done += 1;
-        current.aborted = true;
-        current.message = statMonth + ' 起 Boss 授权过期，回填停下';
-        break;
+        bossBlocked = true;
+        boss = { ...boss, message: 'Boss 授权过期，之后几个月不再补业绩（BI 明细照补）' };
       }
 
       current.months.push({ statMonth, bi, boss });
@@ -245,7 +280,11 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
     current.running = false;
     current.finishedAt = stamp();
     if (!current.aborted) {
-      current.message = '回填完成：' + current.months.filter(m => m.bi.status === 'succeeded').length + ' 个月拿到 BI 明细';
+      const biOk = current.months.filter(m => m.bi.status === 'succeeded').length;
+      const bossOk = current.months.filter(m => m.boss.status === 'succeeded').length;
+      current.message = '回填完成：' + biOk + ' 个月拿到 BI 明细';
+      if (bossBlocked) current.message += '；Boss 未授权，业绩 0 个月补进来';
+      else current.message += '，' + bossOk + ' 个月拿到业绩';
     }
     log.info({ userId, months: current.months.length, aborted: current.aborted }, 'BI/Boss 历史回填结束');
   })();
