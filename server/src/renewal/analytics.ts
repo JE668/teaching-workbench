@@ -3222,6 +3222,71 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   };
 }
 
+/**
+ * 三块 BI 视图的「环比」：拿上一批（同用户、更早的统计月份、优先同校区）跑同一套口径。
+ *
+ * 为什么不复用 /analytics/multi-period：那条链路读的是 legacy grid 快照，
+ * 和 BI 大板算的不是同一批表；两页环比各算一套，读的人又要对不上账。
+ * 这里直接对上一批调 getBiOverview，保证「环比」和屏幕上的数是同一个函数出来的。
+ */
+export interface BiCompareSide {
+  funnel: { base: number; renewed: number; rate: number | null };
+  /** 续科率的分母与三块板一致：科次数（含未知），分子是紫 */
+  subject: { courses: number; purple: number; rate: number | null };
+  cashflow: { total: number; task: number; completion: number | null; contracts: number; avgOrder: number | null };
+}
+
+export interface BiCompare extends BiCompareSide {
+  reportId: number;
+  statMonth: string | null;
+  centerName: string | null;
+}
+
+export function getBiCompare(reportId: number, userId: number): BiCompare | null {
+  const current = renewalDb.prepare(
+    'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?'
+  ).get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
+  // 没写统计月份的批次（手工上传、表头认不出月份）没有可比对象，不猜
+  if (!current || !current.stat_month) return null;
+
+  const center = (current.center_name ?? '').trim();
+  const pickPrevious = (sameCenter: boolean) => renewalDb.prepare(
+    `SELECT id, stat_month, center_name FROM renewal_report
+      WHERE uploaded_by = ? AND stat_month IS NOT NULL AND stat_month < ?
+        ${sameCenter ? 'AND center_name = ?' : ''}
+      ORDER BY stat_month DESC, uploaded_at DESC, id DESC
+      LIMIT 1`
+  ).get(...(sameCenter ? [userId, current.stat_month, center] : [userId, current.stat_month])) as
+    { id: number; stat_month: string | null; center_name: string | null } | undefined;
+
+  // 先找同校区：跨校区比续生率没有意义（生源结构完全不同）
+  const previous = (center ? pickPrevious(true) : undefined) ?? pickPrevious(false);
+  if (!previous) return null;
+
+  const overview = getBiOverview(previous.id, userId);
+  // 空批次不画环比：否则一张没解析出数据的表会把所有指标画成 -100%
+  if (overview.funnel.base === 0 && overview.subject.courses === 0 && overview.cashflow.total === 0) return null;
+
+  return {
+    reportId: previous.id,
+    statMonth: previous.stat_month,
+    centerName: previous.center_name,
+    funnel: { base: overview.funnel.base, renewed: overview.funnel.renewed, rate: overview.funnel.rate },
+    subject: {
+      courses: overview.subject.courses,
+      purple: overview.subject.purple,
+      rate: biRate(overview.subject.courses, overview.subject.purple),
+    },
+    cashflow: {
+      total: overview.cashflow.total,
+      task: overview.cashflow.task,
+      completion: overview.cashflow.completion,
+      contracts: overview.cashflow.contracts,
+      avgOrder: overview.cashflow.avgOrder,
+    },
+  };
+}
+
 // 五档，与 BI 的 consume_stage_name 同边界（0-12 / 12-24 并成 0-24）。
 // 80 以上单独留一档：那批是续费谈判里最该先谈的囤课户，并进 40+ 会被稀释掉。
 const BI_HEAT_COLS = ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'];

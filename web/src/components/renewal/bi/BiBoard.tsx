@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, Users } from 'lucide-react';
+import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
@@ -70,6 +70,16 @@ export interface BiOverview {
     student: BiHeatMatrix;
     note: string;
   };
+}
+
+/** 环比：服务端用上一批跑同一套口径，前端只负责算差值和措辞 */
+export interface BiCompare {
+  reportId: number;
+  statMonth: string | null;
+  centerName: string | null;
+  funnel: { base: number; renewed: number; rate: number | null };
+  subject: { courses: number; purple: number; rate: number | null };
+  cashflow: { total: number; task: number; completion: number | null; contracts: number; avgOrder: number | null };
 }
 
 export interface BiTeacherRow {
@@ -245,6 +255,71 @@ function PipelineStrip({ data }: { data: BiOverview }) {
         <span>未覆盖 {deposit.nonDepositBase} 人，续费 {deposit.nonDepositRenewed} 人</span>
         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold tabular-nums text-slate-600 dark:bg-slate-700/50 dark:text-slate-300">{pctOrDash(deposit.nonDepositRate)}</span>
       </div>
+    </div>
+  );
+}
+
+/** 比例类指标（续生率 / 续科率 / 达成率）用百分点：56.1% → 57.5% 说「+1.4 pt」，不说「+2.5%」 */
+function pointsDelta(current: number | null, previous: number | null): { text: string; tone: 'up' | 'down' | 'flat' } {
+  if (current === null || previous === null) return { text: '—', tone: 'flat' };
+  const diff = current - previous;
+  if (Math.abs(diff) < 0.05) return { text: '持平', tone: 'flat' };
+  return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + ' pt', tone: diff > 0 ? 'up' : 'down' };
+}
+
+/** 数量类指标（人数 / 科次 / 合同 / 金额）用百分比；上月为 0 时不硬算增长率，只写「上月 0」 */
+function relativeDelta(current: number | null, previous: number | null): { text: string; tone: 'up' | 'down' | 'flat' } {
+  if (current === null || previous === null || previous === 0) return { text: '—', tone: 'flat' };
+  const diff = ((current - previous) / Math.abs(previous)) * 100;
+  if (Math.abs(diff) < 0.05) return { text: '持平', tone: 'flat' };
+  return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(1) + '%', tone: diff > 0 ? 'up' : 'down' };
+}
+
+const DELTA_TONE = { up: 'text-emerald-600 dark:text-emerald-400', down: 'text-red-600 dark:text-red-400', flat: 'text-slate-400 dark:text-slate-500' } as const;
+
+/**
+ * 环比条：每块 BI 视图只比本视图自己的两三个数，比的是「上一批同口径」。
+ * 没有更早的批次时服务端返回 null，这一条整块不出现——不写「暂无环比」占位。
+ */
+function CompareStrip({ compare, data, view }: { compare: BiCompare; data: BiOverview; view: BiViewKey }) {
+  const chips: { label: string; current: string; previous: string; delta: ReturnType<typeof pointsDelta> }[] = [];
+  if (view === 'funnel') {
+    chips.push(
+      { label: '续生率', current: pctOrDash(data.funnel.rate), previous: pctOrDash(compare.funnel.rate), delta: pointsDelta(data.funnel.rate, compare.funnel.rate) },
+      { label: '已续人数', current: count(data.funnel.renewed) + ' 人', previous: count(compare.funnel.renewed) + ' 人', delta: relativeDelta(data.funnel.renewed, compare.funnel.renewed) },
+      { label: '学生基数', current: count(data.funnel.base) + ' 人', previous: count(compare.funnel.base) + ' 人', delta: relativeDelta(data.funnel.base, compare.funnel.base) },
+    );
+  } else if (view === 'subject') {
+    const rate = data.subject.courses > 0 ? (data.subject.purple / data.subject.courses) * 100 : null;
+    chips.push(
+      { label: '续科率', current: pctOrDash(rate), previous: pctOrDash(compare.subject.rate), delta: pointsDelta(rate, compare.subject.rate) },
+      { label: '已续科次', current: count(data.subject.purple) + ' 科次', previous: count(compare.subject.purple) + ' 科次', delta: relativeDelta(data.subject.purple, compare.subject.purple) },
+      { label: '科次总数', current: count(data.subject.courses) + ' 科次', previous: count(compare.subject.courses) + ' 科次', delta: relativeDelta(data.subject.courses, compare.subject.courses) },
+    );
+  } else {
+    chips.push(
+      { label: '现金流', current: money2(data.cashflow.total), previous: money2(compare.cashflow.total), delta: relativeDelta(data.cashflow.total, compare.cashflow.total) },
+      { label: '达成率', current: pctOrDash(data.cashflow.completion), previous: pctOrDash(compare.cashflow.completion), delta: pointsDelta(data.cashflow.completion, compare.cashflow.completion) },
+      { label: '合同数', current: count(data.cashflow.contracts) + ' 份', previous: count(compare.cashflow.contracts) + ' 份', delta: relativeDelta(data.cashflow.contracts, compare.cashflow.contracts) },
+      { label: '单均合同', current: money2(data.cashflow.avgOrder), previous: money2(compare.cashflow.avgOrder), delta: relativeDelta(data.cashflow.avgOrder, compare.cashflow.avgOrder) },
+    );
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 rounded-xl border border-slate-200/70 bg-slate-50/60 px-4 py-2 text-[11px] leading-relaxed dark:border-slate-800 dark:bg-slate-800/30">
+      <span className="inline-flex items-center gap-1 font-medium text-slate-600 dark:text-slate-300">
+        <TrendingUp className="h-3 w-3" />环比 {compare.statMonth ?? '上一批'}
+      </span>
+      {chips.map((chip) => (
+        <span key={chip.label} className="inline-flex items-baseline gap-1.5">
+          <span className="text-slate-400 dark:text-slate-500">{chip.label}</span>
+          <span className={cn('font-semibold tabular-nums', DELTA_TONE[chip.delta.tone])}>{chip.delta.text}</span>
+          <span className="tabular-nums text-slate-400 dark:text-slate-500">{chip.previous} → {chip.current}</span>
+        </span>
+      ))}
+      <span className="ml-auto text-slate-400 dark:text-slate-500">
+        对比批次 #{compare.reportId}{compare.centerName ? ' · ' + compare.centerName : ''} · 同口径重算
+      </span>
     </div>
   );
 }
@@ -1381,6 +1456,8 @@ const VIEW_TITLE: Record<BiViewKey, { title: string; hint: string }> = {
 /** BI 大板：一个取数入口，三块视图共享同一条预存 → 续生 → 续科 → 现金流漏斗。 */
 export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: number; view: BiViewKey; refreshKey?: number }) {
   const [data, setData] = useState<BiOverview | null>(null);
+  /** 上一批的同口径数；没有更早的批次时为 null，整条环比不渲染 */
+  const [compare, setCompare] = useState<BiCompare | null>(null);
   const [students, setStudents] = useState<RateStudentRow[]>([]);
   const [subjectRows, setSubjectRows] = useState<SubjectRenewalRow[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -1401,6 +1478,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
     ]).then(([biResponse, studentResponse, subjectResponse]) => {
       if (cancelled) return;
       setData((biResponse as { overview: BiOverview }).overview);
+      setCompare((biResponse as { compare?: BiCompare | null }).compare ?? null);
       setStudents((studentResponse as { rows?: RateStudentRow[] }).rows ?? []);
       setSubjectRows((subjectResponse as { overview?: { rows?: SubjectRenewalRow[] } }).overview?.rows ?? []);
     }).catch((err: unknown) => {
@@ -1505,6 +1583,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
       </div>
 
       <PipelineStrip data={data} />
+      {compare && <CompareStrip compare={compare} data={data} view={view} />}
       {view === 'funnel' && (
         <FunnelPanel data={data} students={students} subjectRows={subjectRows}
           loading={loading} onDrill={setDrill} />

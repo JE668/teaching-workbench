@@ -31,6 +31,7 @@ import {
   getRateOverview,
   getDepositOverview,
   getBiOverview,
+  getBiCompare,
   getInsights,
   getPerfDetail,
   getPanoramaOverview,
@@ -314,7 +315,11 @@ router.get('/analytics/deposit-overview', asyncHandler(async (req: Authenticated
 router.get('/analytics/bi', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
-  res.json({ overview: getBiOverview(reportId, req.userId!) });
+  // compare = 上一批的同口径数，没有更早的批次时为 null（前端只藏环比条，不报错）
+  res.json({
+    overview: getBiOverview(reportId, req.userId!),
+    compare: getBiCompare(reportId, req.userId!),
+  });
 }));
 
 /**
