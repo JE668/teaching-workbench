@@ -1190,10 +1190,8 @@ export function parseActualPerf(workbook: ExcelJS.Workbook): ActualPerfRow[] {
   for (let r = 5; r <= ws.rowCount; r++) {
     const rawPerson = text(r, col.person);
     if (!rawPerson || rawPerson === '业绩人员') continue;
-    const person = rawPerson.split('(')[0].trim();
+    const { person, personNo } = splitPerfPerson(rawPerson);
     if (!person) continue;
-    const noMatch = rawPerson.match(/[\(（]\s*([A-Za-z]{0,3}\d{3,})\s*[\)）]/);
-    const personNo = noMatch ? noMatch[1] : null;
     rows.push({
       person,
       personNo,
@@ -1208,6 +1206,96 @@ export function parseActualPerf(workbook: ExcelJS.Workbook): ActualPerfRow[] {
     });
   }
   return rows;
+}
+
+/** 「姓名(X49763)」→ 姓名 + 工号；网页复制与 Excel 里都是这个写法，全角括号也算 */
+function splitPerfPerson(raw: string): { person: string; personNo: string | null } {
+  const person = raw.split(/[\(（]/)[0].trim();
+  const noMatch = raw.match(/[\(（]\s*([A-Za-z]{0,3}\d{3,})\s*[\)）]/);
+  return { person, personNo: noMatch ? noMatch[1] : null };
+}
+
+/** 网页复制来的行里会混着小计、合计与分页脚注，这些不是业绩行 */
+const PERF_GRID_SKIP = /^(业绩人员|小计|合计|总计|汇总|个人业绩|直播合作业绩|总业绩)$/;
+const PERF_GRID_PAGING = /^(共\s*\d+\s*条|第\s*\d+\s*页(\s*\/\s*\d+\s*页)?|上一页|下一页|首页|末页)$/;
+
+/** 网页表格里的金额：可能带 ¥ / ￥ / 逗号 / 「元」，空值当 0，负数按 0 处理（与 Excel 解析一致） */
+function parseGridAmount(raw: string | undefined): number {
+  if (!raw) return 0;
+  const cleaned = raw.replace(/[¥￥,，\s]/g, '').replace(/元$/, '');
+  if (cleaned === '' || cleaned === '-' || cleaned === '/' || cleaned === '--') return 0;
+  const n = Number(cleaned);
+  if (!Number.isFinite(n) || n < 0) return 0;
+  return n;
+}
+
+/**
+ * 个人业绩统计从网页直接复制粘贴：表格已经不是 xlsx，合并单元格早就被摊平，
+ * 所以按「表头行 = 含『业绩人员』的那一行」重新找列，并在它下面两行里补金额表头。
+ * 为什么不按固定第 4 行：网页复制会把标题行与分组行一起带进来，行号不可信。
+ *
+ * 表头合并规则与 buildHeaderMap 一致：同一个名字出现多次（个人业绩组的「总业绩」
+ * 与总业绩组的总计）保留最左列 —— 那是该人员的新签+续费个人总额，正是看板要的口径。
+ */
+export function parseActualPerfGrid(grid: string[][]): ActualPerfRow[] {
+  const rows = grid.map(line => (Array.isArray(line) ? line : []).map(cell => (cell ?? '').replace(/[\u00a0\u3000]/g, ' ').trim()));
+  const headerRow = rows.findIndex(line => line.some(cell => cell === '业绩人员'));
+  if (headerRow === -1) return [];
+  const headerMap = new Map<string, number>();
+  const lastHeaderRow = Math.min(rows.length - 1, headerRow + 2);
+  for (let r = headerRow; r <= lastHeaderRow; r += 1) {
+    const line = rows[r];
+    for (let c = 0; c < line.length; c += 1) {
+      const label = normHeader(line[c]);
+      if (!label || headerMap.has(label)) continue;
+      headerMap.set(label, c);
+    }
+  }
+  const colOf = (...names: string[]): number | null => {
+    for (const name of names) {
+      const hit = headerMap.get(normHeader(name));
+      if (hit !== undefined) return hit;
+    }
+    return null;
+  };
+  const col = {
+    person: colOf('业绩人员'),
+    contractType: colOf('合同类型'),
+    student: colOf('学生'),
+    contractGrade: colOf('合同年级'),
+    productType: colOf('产品类型'),
+    newAmount: colOf('新签合同业绩'),
+    renewAmount: colOf('续费合同业绩'),
+    totalAmount: colOf('总业绩'),
+  };
+  if (col.person === null || col.totalAmount === null) return [];
+  const cell = (row: number, c: number | null): string => (c === null ? '' : (rows[row][c] ?? ''));
+  const result: ActualPerfRow[] = [];
+  for (let r = headerRow + 1; r < rows.length; r += 1) {
+    const rawPerson = cell(r, col.person);
+    if (!rawPerson) continue;
+    if (PERF_GRID_SKIP.test(rawPerson) || PERF_GRID_PAGING.test(rawPerson)) continue;
+    if (/^\d+$/.test(rawPerson)) continue;
+    const { person, personNo } = splitPerfPerson(rawPerson);
+    if (!person || PERF_GRID_SKIP.test(person)) continue;
+    const student = cell(r, col.student) || null;
+    const contractType = cell(r, col.contractType) || null;
+    // 表头行（金额列）有时也会把「业绩人员」这一格重复一次，靠这两列把它筛掉
+    if (!student && !contractType) continue;
+    result.push({
+      person,
+      personNo,
+      contractType,
+      student,
+      contractGrade: cell(r, col.contractGrade) || null,
+      productType: cell(r, col.productType) || null,
+      newAmount: parseGridAmount(cell(r, col.newAmount)),
+      renewAmount: parseGridAmount(cell(r, col.renewAmount)),
+      totalAmount: parseGridAmount(cell(r, col.totalAmount)),
+      sourceRow: r + 1,
+    });
+  }
+  return result;
 }
 
 /** 续结比事件行（「续结比」sheet：学生×科目的新增结课/新增续费） */

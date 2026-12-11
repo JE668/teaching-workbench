@@ -10,6 +10,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { cn, relativeTime } from '../lib/utils';
 import { fileSize, type ManagerPerfRow, type ReportSummary, type TeacherStatRow } from '../lib/renewal';
 import ImportIssueCenter, { type ImportErrorRow, type ImportIssueDetails } from '../components/renewal/ImportIssueCenter';
+import ActualPerfPaste from '../components/renewal/ActualPerfPaste';
 
 type ImportErrorDetails = {
   reportId: number | null;
@@ -345,6 +346,8 @@ export default function RenewalUpload() {
           </CardBody>
         </Card>
       )}
+
+      <ActualPerfPaste reportId={doneReport?.reportId ?? latest?.reportId ?? null} />
 
       {importErrors.reportId !== null && (
         <ImportIssueCenter

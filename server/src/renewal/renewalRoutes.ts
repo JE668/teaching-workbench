@@ -15,6 +15,7 @@ import {
   deleteReport,
   latestReportId,
   ownsReport,
+  replaceActualPerfFromGrid,
 } from './renewalService.js';
 import {
   getTeacherStats,
@@ -167,6 +168,37 @@ router.delete('/reports/:id', (req: AuthenticatedRequest, res) => {
   res.json({ deleted: id });
 });
 
+/** 个人业绩统计从网页粘贴入库：整批替换这批的业绩行 */
+router.post('/reports/:id/actual-perf/paste', renewalUploadLimiter, (req: AuthenticatedRequest, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) {
+    res.status(400).json({ error: '无效的报表 id' });
+    return;
+  }
+  const body = req.body as { text?: unknown; grid?: unknown } | undefined;
+  let grid: string[][] = [];
+  if (Array.isArray(body?.grid)) {
+    grid = (body!.grid as unknown[]).map(line => (Array.isArray(line) ? line.map(cell => String(cell ?? '')) : []));
+  } else if (typeof body?.text === 'string') {
+    grid = body.text.split(/\r?\n/).map(line => line.split('\t'));
+  }
+  if (grid.length === 0) {
+    res.status(400).json({ error: '粘贴内容为空：请从网页表格连表头一起复制' });
+    return;
+  }
+  if (grid.length > 5000) {
+    res.status(400).json({ error: '粘贴内容过大（超过 5000 行）：请缩小表格范围后再试' });
+    return;
+  }
+  try {
+    const result = replaceActualPerfFromGrid(id, req.userId!, grid);
+    res.json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '粘贴解析失败';
+    const status = message.startsWith('批次不存在') ? 404 : 400;
+    res.status(status).json({ error: message });
+  }
+});
 /** 解析错误明细 */
 router.get('/reports/:id/errors', (req: AuthenticatedRequest, res) => {
   const id = Number(req.params.id);

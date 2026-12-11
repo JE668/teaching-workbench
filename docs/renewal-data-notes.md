@@ -36,3 +36,26 @@
 
 `-`、`—`、`/`、`未知`、`空`、`无`、`N/A` 都是「没填」。原样入库会让「未知」变成一位学管、
 `-` 变成一次续费时间。定金券的「一行多学生」（逗号拼接）解析时会拆开、去重，并丢掉线索记录。
+
+## 五、个人业绩统计的两条入口
+
+同一张表有两个来源，落的是同一张 `renewal_actual_perf`：
+
+| 入口 | 怎么进来 | 服务端 |
+| --- | --- | --- |
+| 整本 Excel | 上传页拖 xlsx，走 `parseActualPerf`（sheet 名 + 第 4 行表头） | `importRenewalFile` |
+| 网页复制 | 上传页「粘贴个人业绩统计」，走 `parseActualPerfGrid` | `POST /renewal/reports/:id/actual-perf/paste` |
+
+网页复制不能按固定第 4 行取表头：剪贴板里带着标题行、分组行（个人业绩 / 直播合作业绩 / 总业绩）
+和分页脚注，行号会漂。规则是「第一个含『业绩人员』的行就是表头行」，只在该行往下看两行，
+同一标签取最左列 —— 个人业绩组有一个「总业绩」、全表组还有一个「总业绩」，
+取右列会把全表总计当成某个人的业绩。
+小计 / 合计 / 汇总 与「共 N 条」「第 N 页」都跳过；工资号兼容全角括号。
+
+粘贴是**整块替换**这一批的业绩行（先 DELETE 再 INSERT），不是追加：
+网页那份表就是这一批的全量，粘两次不该翻倍。合同数仍走 `perfContractKey`
+（业绩人员 + 学生 + 年级 + 合同类型），与续费看板、经营看板同一把尺。
+
+回归用例：`server/src/tests/renewalActualPerfPaste.test.ts`、
+`web/src/components/renewal/ActualPerfPaste.test.tsx`。
+
