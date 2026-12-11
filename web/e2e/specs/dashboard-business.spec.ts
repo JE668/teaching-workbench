@@ -356,7 +356,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('建券 22 张 · 覆盖 12 名学生', { exact: true })).toBeVisible();
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('达成 75.0%', { exact: true })).toBeVisible();
+    await expect(page.getByText('达成 75.00%', { exact: true })).toBeVisible();
     await expect(page.getByText('目标 40.00 万 · 个性化 0.00 万 · 18 份合同', { exact: true })).toBeVisible();
     await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
     await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
@@ -455,7 +455,7 @@ test.describe('看板业务表达浏览器验收', () => {
     // 郑淼林名下两个学生、一个续了：续生 1 / 2，业绩表自报的 22/40 只留在悬停里
     const managerRow = page.getByRole('row', { name: /郑淼林/ });
     await expect(managerRow).toContainText('1 / 2');
-    await expect(managerRow).toContainText('50.0%');
+    await expect(managerRow).toContainText('50.00%');
     await expect(page.getByTitle('业绩表口径：续费 22 / 带生 40')).toBeVisible();
 
     const downloadPromise = page.waitForEvent('download');
