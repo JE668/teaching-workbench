@@ -17,6 +17,7 @@ export function Donut({
   size = 168,
   thickness = 18,
   onPick,
+  formatValue,
 }: {
   data: DonutDatum[];
   centerValue: string;
@@ -25,6 +26,8 @@ export function Donut({
   thickness?: number;
   /** 点图例里的某一段，带着这一段的名字回调，用来弹明细 */
   onPick?: (label: string) => void;
+  /** 图例绝对值怎么印：金额要跟全站一样写成万元，人数直接印数字 */
+  formatValue?: (value: number) => string;
 }) {
   const total = data.reduce((sum, item) => sum + Math.max(item.value, 0), 0);
   const radius = (size - thickness) / 2;
@@ -73,7 +76,7 @@ export function Donut({
               onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60')}>
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
             <span className="flex-1 truncate text-slate-600 dark:text-slate-300">{item.label}</span>
-            <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{item.value.toLocaleString('zh-CN')}</span>
+            <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{(formatValue ?? ((value: number) => value.toLocaleString('zh-CN')))(item.value)}</span>
             <span className="w-11 text-right tabular-nums text-slate-400 dark:text-slate-500">
               {total > 0 ? ((item.value / total) * 100).toFixed(0) + '%' : '—'}
             </span>

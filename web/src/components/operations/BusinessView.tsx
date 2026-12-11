@@ -251,7 +251,23 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         ]}
       />
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+      {/* 一屏七块、要滚三轮：给一串跳转锚点，先选看哪一块，不用一路滚到底 */}
+      <nav aria-label="页面内跳转" className="flex flex-wrap items-center gap-2 text-[11px]">
+        {[
+          { id: 'biz-kpi', label: '总览' },
+          { id: 'biz-product', label: '按产品' },
+          { id: 'biz-plan', label: '排课' },
+          { id: 'biz-churn', label: '流失' },
+          { id: 'biz-gap', label: '断档' },
+        ].map(item => (
+          <a key={item.id} href={'#' + item.id}
+            className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-600 dark:border-slate-700 dark:text-slate-300 dark:hover:text-brand-300">
+            {item.label}
+          </a>
+        ))}
+      </nav>
+
+      <div id="biz-kpi" className="grid scroll-mt-4 gap-3 sm:grid-cols-2 xl:grid-cols-6">
         <StatCard
           label="合计课时"
           value={hours(lessons.actualHours)}
@@ -283,7 +299,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         <CardBody className="p-0">
           <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
             <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">按产品拆课时与营收</h3>
+              <h3 id="biz-product" className="scroll-mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">按产品拆课时与营收</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 课时与科次看 {data.month}；金额是 {revenue.month ?? '未知'} 的业绩快照，两个口径不同月，不要相加比较
               </p>
@@ -347,14 +363,16 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         </CardBody>
       </Card>
 
-      <PlanPanel reportId={reportId} />
+      <div id="biz-plan" className="scroll-mt-4">
+        <PlanPanel reportId={reportId} />
+      </div>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <Card>
           <CardBody className="p-0">
             <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">科次流失（{churn.month}）</h3>
+                <h3 id="biz-churn" className="scroll-mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">科次流失（{churn.month}）</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">结课 = 续结比的新增结课；停课 = 在册科次里本月被冻结的科次</p>
               </div>
               <button
@@ -419,7 +437,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           <CardBody className="p-0">
             <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档（按已结课次）</h3>
+                <h3 id="biz-gap" className="scroll-mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">排课断档（按已结课次）</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                   {warning.lastWeek.start.slice(5)}~{warning.lastWeek.end.slice(5)} 有课、{warning.thisWeek.start.slice(5)}~{warning.thisWeek.end.slice(5)} 一节课都没排
                 </p>

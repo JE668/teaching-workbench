@@ -251,7 +251,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                   <th className="py-2 pr-3 font-medium">学管</th>
                   <th className="py-2 pr-3 font-medium">现金流</th>
                   <th className="py-2 pr-3 font-medium">合同</th>
-                  <th className="py-2 pr-3 font-medium">续费 / 带生</th>
+                  <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里整生续费的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
                   <th className="py-2 pr-3 font-medium">续生率</th>
                   <th className="py-2 font-medium">带生单产</th>
                 </tr>

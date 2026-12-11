@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
@@ -49,8 +50,23 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
 export default function OperationsDashboard() {
   const [reports, setReports] = useState<ReportSummary[]>([]);
   const [reportId, setReportId] = useState<number | null>(null);
-  const [view, setView] = useState<OpsView>('business');
+  // 视图写进 URL：分享 / 刷新能回到同一个 tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [view, setViewState] = useState<OpsView>(() => {
+    const raw = searchParams.get('view');
+    return (VIEWS.find(item => item.key === raw)?.key ?? 'business');
+  });
+  const setView = (next: OpsView) => {
+    setViewState(next);
+    const params = new URLSearchParams(searchParams);
+    params.set('view', next);
+    setSearchParams(params, { replace: true });
+  };
   const [data, setData] = useState<OperationsOverview | null>(null);
+  /** data 属于哪个批次：切换批次时旧数配新批次标签会读成「这个月的数据变了」 */
+  const [dataId, setDataId] = useState<number | null>(null);
+  /** 同一个批次来回切 tab 不再重拉；点「同步数据」后批次号变，自然走到新 id */
+  const cacheRef = useRef(new Map<number, OperationsOverview>());
   const [trend, setTrend] = useState<OperationsTrend | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -70,13 +86,25 @@ export default function OperationsDashboard() {
   useEffect(() => { void loadReports(); }, [loadReports]);
 
   const load = useCallback(async (id: number) => {
+    const cached = cacheRef.current.get(id);
+    if (cached) {
+      setData(cached);
+      setDataId(id);
+      setError(null);
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
-      setData(await fetchOperationsOverview(id));
+      const next = await fetchOperationsOverview(id);
+      cacheRef.current.set(id, next);
+      setData(next);
+      setDataId(id);
     } catch (err) {
       setError(err instanceof Error ? err.message : '经营数据加载失败');
       setData(null);
+      setDataId(null);
     } finally {
       setLoading(false);
     }
@@ -86,6 +114,10 @@ export default function OperationsDashboard() {
     // 经营总览走 /operations/business 自己的接口，不必为它预取 overview
     if (reportId !== null && view !== 'business') void load(reportId);
   }, [reportId, view, load]);
+
+  // 只认当前批次的数据：切换批次时旧数不出现在新标签下
+  const shown = dataId === reportId ? data : null;
+  const switching = loading && reportId !== null && dataId !== reportId;
 
   /** 跨批次趋势与批次无关（取账号下所有已提交批次），所以只拉一次；失败不影响主视图 */
   useEffect(() => {
@@ -113,6 +145,7 @@ export default function OperationsDashboard() {
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             课时消耗与营业收入 · {current.hint}
+            <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费看板 →</Link>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -130,7 +163,8 @@ export default function OperationsDashboard() {
               </option>
             ))}
           </select>
-          <BiSyncButton onSynced={id => void loadReports(id)} />
+          {/* 同步回来的批次可能还是同一个 id：先把它从缓存里摘掉，否则页面继续显示同步前的数 */}
+          <BiSyncButton onSynced={(id) => { if (id !== null) cacheRef.current.delete(id); void loadReports(id); }} />
         </div>
       </div>
 
@@ -186,8 +220,10 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view !== 'business' && !error && loading && !data && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在读取课时与业绩数据…</div>
+      {view !== 'business' && !error && switching && (
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500" role="status">
+          正在读取 {(currentReport?.statMonth || '当前批次')} 的课时与业绩数据…
+        </div>
       )}
 
       {view !== 'business' && !error && !loading && reports.length === 0 && (
@@ -196,11 +232,11 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view !== 'business' && data && view === 'consumption' && (
-        <ConsumptionView data={data.consumption} trend={trend} meta={data.meta} />
+      {view !== 'business' && shown && view === 'consumption' && (
+        <ConsumptionView data={shown.consumption} trend={trend} meta={shown.meta} />
       )}
-      {view !== 'business' && data && view === 'revenue' && (
-        <RevenueView data={data.revenue} trend={trend} reportId={reportId} />
+      {view !== 'business' && shown && view === 'revenue' && (
+        <RevenueView data={shown.revenue} trend={trend} reportId={reportId} />
       )}
     </div>
   );

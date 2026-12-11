@@ -379,3 +379,23 @@ describe('续费看板 · 年级 × 剩余课时热力图', () => {
     expect(screen.getAllByText(/课时囤得越多越难续/).length).toBeGreaterThan(0);
   });
 });
+
+describe('续费看板 · 视图入 URL 与取数收敛', () => {
+  it('URL 带 view=manager 时直接落在现金流', async () => {
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=manager' });
+    await expectPipelineReady();
+    expect(screen.getByRole('tab', { name: '现金流' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('BI 三个视图不再预取 teacher-stats / group-compare 那五段旧接口', async () => {
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+
+    const legacy = get.mock.calls
+      .map(entry => String(entry[0]))
+      .filter(path => /teacher-stats|group-compare|manager-perf|analytics\/funnel|student-status/.test(path));
+    // 这五段是旧 tab 的取数，BI 三视图一个都不渲染它们，白拉约 54KB
+    expect(legacy).toEqual([]);
+  });
+});

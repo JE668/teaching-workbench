@@ -94,6 +94,21 @@ const VIEW_SECTION: Record<View, Section> = {
   capacity: 'risk',
 };
 
+/** 三块 BI 大板自己取数、自己导 CSV；页头的「导出当前视图」只服务别的视图 */
+const BI_VIEWS: View[] = ['funnel', 'subject', 'manager'];
+const isBiView = (key: View): boolean => BI_VIEWS.includes(key);
+
+/**
+ * 首屏只拉当前视图真要用的表。早先无论停在哪个 tab 都拉 teacher/group/manager/funnel/status 五份
+ * （实测约 54KB）：三个 BI tab 渲染的是 BiBoard 自己取的三件套；teacher/group 只有教师视图、
+ * 科组视图和它们上面的 KPI 行在用；status 连消费方都没有，取回来直接丢掉。
+ */
+function sectionsForView(currentView: View, currentTab: string): Section[] {
+  if (currentView === 'teacher') return currentTab === 'mentor' ? ['teacher', 'matrices'] : ['teacher'];
+  if (currentView === 'group') return ['group'];
+  return [];
+}
+
 function responseRows<T>(response: unknown): T[] {
   const rows = (response as { rows?: unknown } | null)?.rows;
   if (!Array.isArray(rows)) throw new Error('接口响应缺少 rows 数组');
@@ -129,8 +144,15 @@ export default function RenewalDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   /** BI 大板不经过 loadSection，靠这个计数重新取数（同步完成 / 点刷新都会自增） */
   const [dataVersion, setDataVersion] = useState(0);
-  const [view, setView] = useState<View>('funnel');
+  // 视图写进 URL：以前刷新或分享都会掉回默认 tab，看到一半的页没法发给别人
+  const [view, setView] = useState<View>(() => {
+    const raw = searchParams.get('view');
+    const found = VIEWS.find(item => item.key === raw);
+    return (found?.key ?? 'funnel') as View;
+  });
   const [tab, setTab] = useState('stage');
+  const viewRef = useRef<View>(view);
+  viewRef.current = view;
   const [dismissedWarning, setDismissedWarning] = useState(false);
 
   const [teacherRows, setTeacherRows] = useState<TeacherStatRow[]>([]);
@@ -162,7 +184,7 @@ export default function RenewalDashboard() {
         toast.refresh('数据已更新', '检测到续费数据变更，正在刷新看板…', { duration: 3000 });
         // 触发当前视图重新加载
         if (currentReport) {
-          void loadAll(currentReport.reportId, tabRef.current);
+          void loadAll(currentReport.reportId, tabRef.current, viewRef.current);
         }
       } else if (event.type === 'connected') {
         toast.success('实时连接已建立', '将自动接收数据更新推送', { duration: 2000 });
@@ -341,9 +363,8 @@ export default function RenewalDashboard() {
     }
   }, []);
 
-  const loadAll = useCallback(async (id: number, currentTab: string) => {
-    const sections: Section[] = ['teacher', 'group', 'manager', 'funnel', 'status'];
-    if (currentTab === 'mentor') sections.push('matrices');
+  const loadAll = useCallback(async (id: number, currentTab: string, currentView: View) => {
+    const sections = sectionsForView(currentView, currentTab);
     await Promise.all(sections.map(section => loadSection(section, id, currentTab)));
   }, [loadSection]);
 
@@ -354,11 +375,11 @@ export default function RenewalDashboard() {
 
   useEffect(() => {
     if (reportId === null) return;
-    void loadAll(reportId, tab);
+    void loadAll(reportId, tab, view);
     return () => {
       for (const section of ALL_SECTIONS) requestRefs.current[section] += 1;
     };
-  }, [loadAll, reportId, tab]);
+  }, [loadAll, reportId, tab, view]);
 
   // 按需视图（风险清单 / 定金券）：切到对应 tab 才加载，避免初始请求
   useEffect(() => {
@@ -383,12 +404,19 @@ export default function RenewalDashboard() {
     setTab(nextTab);
   };
 
+  const selectView = (next: View) => {
+    setView(next);
+    const params = new URLSearchParams(searchParamsRef.current);
+    params.set('view', next);
+    setSearchParams(params, { replace: true });
+  };
+
   const refresh = async () => {
     setRefreshing(true);
     const selected = await loadReports();
     const target = selected ?? reportIdRef.current;
     if (target !== null) {
-      const requests = [loadAll(target, tabRef.current)];
+      const requests = [loadAll(target, tabRef.current, viewRef.current)];
       if (view === 'risk') requests.push(loadSection('risk', target, tabRef.current));
       if (view === 'deposit') requests.push(loadSection('deposit', target, tabRef.current));
       if (view === 'panorama') requests.push(loadSection('panorama', target, tabRef.current));
@@ -703,10 +731,18 @@ export default function RenewalDashboard() {
           </option>
         ))}
       </select>
+      {/* 同一份批次的两个看板：续费看「谁该续」，经营看「钱和课时」，互相跳一次不用回导航 */}
+      <Link to="/operations"
+        className="rounded-lg px-2 py-1.5 text-xs font-medium text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30">
+        经营看板 →
+      </Link>
       {/* BI 同步放在最左：它决定下面所有数字是哪一刻的，比导出更靠前 */}
       <BiSyncButton onSynced={() => void refresh()} />
       {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
-      <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
+      {/* BI 三个 tab 的导出在 BiBoard 里（屏幕与 CSV 同源），页头这颗只管其余视图 */}
+      {!isBiView(view) && (
+        <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
+      )}
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
     </div>
   );
@@ -729,7 +765,7 @@ export default function RenewalDashboard() {
           {/* 页头骨架：主标签分组 + 图例只在教师统计出现 + 更新时刻/警告只说一次 */}
           <DashboardHeader
             view={view}
-            onViewChange={setView}
+            onViewChange={selectView}
             labelOf={viewLabel}
             legend={gridLegend()}
             uploadedAt={currentReport?.uploadedAt}

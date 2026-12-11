@@ -441,8 +441,9 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('目标缺口', { exact: true })).toBeVisible();
     await expect(page.getByText('单均合同', { exact: true })).toBeVisible();
     await expect(page.getByText('续费合同', { exact: true })).toBeVisible();
-    await expect(page.getByText('人均单产', { exact: true })).toBeVisible();
-    await expect(page.getByText('分母 = 带生 40 人', { exact: true })).toBeVisible();
+    await expect(page.getByText('生均单产', { exact: true })).toBeVisible();
+    // 单产与续生率都跟学管明细同分母：续生率-学生明细里有几个学生，就是几个人
+    await expect(page.getByText('分母 = 学管名册内 3 人', { exact: true })).toBeVisible();
     await expect(page.getByText('30.00 万 / 40.00 万', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '目标达成', exact: true })).toBeVisible();
@@ -451,12 +452,14 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('heading', { name: '学管现金流', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '学管明细', exact: true })).toBeVisible();
 
+    // 郑淼林名下两个学生、一个续了：续生 1 / 2，业绩表自报的 22/40 只留在悬停里
     const managerRow = page.getByRole('row', { name: /郑淼林/ });
-    await expect(managerRow).toContainText('18');
-    await expect(managerRow).toContainText('22');
+    await expect(managerRow).toContainText('1 / 2');
+    await expect(managerRow).toContainText('50.0%');
+    await expect(page.getByTitle('业绩表口径：续费 22 / 带生 40')).toBeVisible();
 
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: '导出当前视图', exact: true }).click();
+    await page.getByRole('button', { name: '导出本页明细', exact: true }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toContain('现金流');
 
@@ -464,7 +467,7 @@ test.describe('看板业务表达浏览器验收', () => {
     expect(errors).toEqual([]);
   });
 
-  test('续费看板只保留三块 BI 视图并支持当前视图导出', async ({ page }, testInfo) => {
+  test('续费看板只保留三块 BI 视图，导出在 BI 大板里跟屏幕同源', async ({ page }, testInfo) => {
     await loginAsNewUser(page, username('renewaction'));
     await mockRenewal(page);
     const errors: string[] = [];
@@ -478,8 +481,10 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('region', { name: '多期趋势对比' })).toHaveCount(0);
     await page.screenshot({ path: testInfo.outputPath('renewal-trend.png'), fullPage: true, animations: 'disabled' });
 
+    // BI 三个视图的导出在 BiBoard 里，页头那颗「导出当前视图」只服务旧视图
+    await expect(page.getByRole('button', { name: '导出当前视图', exact: true })).toHaveCount(0);
     const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: '导出当前视图', exact: true }).click();
+    await page.getByRole('button', { name: '导出本页明细', exact: true }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toContain('续生率');
     const csv = await readFile((await download.path())!, 'utf8');

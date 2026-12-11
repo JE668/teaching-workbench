@@ -316,7 +316,8 @@ function CapacityPanel({ insights }: { insights: Insights }) {
           <div className="grid grid-cols-3 gap-2">
             <BiStat label="退费率" value={pct(refund.summary.rate)} tone={refund.summary.rate && refund.summary.rate > 3 ? 'amber' : 'slate'} hint="退费 / 续费金额" />
             <BiStat label="退费金额" value={wan(Math.abs(refund.summary.refundAmount))} tone="violet" hint={refund.summary.refundContracts + ' 份合同'} />
-            <BiStat label="净现金流" value={wan(refund.summary.netAmount)} tone="emerald" hint="续费 − 退费" />
+            {/* 这不是收款：续费合同额减退费。收款口径在现金流的「目标达成」里，两者差手续费/预存转化，别混着说 */}
+            <BiStat label="净合同额" value={wan(refund.summary.netAmount)} tone="emerald" hint="续费合同额 − 退费" />
           </div>
           {refundBars.length === 0 ? <Empty text="这个批次没有退费记录" /> : (
             <div className="mt-3">
@@ -367,7 +368,8 @@ function CapacityPanel({ insights }: { insights: Insights }) {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <SectionHead index="04" title="教师产能" hint={'带生 ' + teacher.summary.students + ' 人次 · 科次 ' + teacher.summary.courses + ' · 整体续科率 ' + pct(teacher.summary.rate)} />
+          {/* 这里的科次按老师计次：一个科次两个老师合带会各算一次，所以比续科率 tab 的 193/344 略大 */}
+          <SectionHead index="04" title="教师产能" hint={'带生 ' + teacher.summary.students + ' 人次 · 科次 ' + teacher.summary.courses + '（按老师计次）· 整体续科率 ' + pct(teacher.summary.rate)} />
           <label className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
             带生 ≥
             <input

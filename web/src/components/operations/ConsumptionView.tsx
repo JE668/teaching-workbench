@@ -116,8 +116,10 @@ export default function ConsumptionView({
       { label: '未结算', value: item.unsettledHours, color: AMBER },
     ],
   }));
-  const trendLabels = months.map(item => monthLabel(item.month));
-  const trendTop = months.map(item => (item.execution === null ? null : pct(item.execution)));
+  const trendLabels = months.map(item => monthLabel(item.month) + (item.partial ? '·进行中' : ''));
+  // 进行中的月份只跑了几节课，执行率算出来是 100.0%，柱顶印这个数会被当成「本月排的课全上完了」；
+  // 改成印「进行中」，比率等结算完再看。
+  const trendTop = months.map(item => (item.partial ? '进行中' : item.execution === null ? null : pct(item.execution)));
   const segTotal = inventory.segments.reduce((sum, seg) => sum + seg.hours, 0) || 1;
   const subjectTotal = bySubjectHours.reduce((sum, item) => sum + item.hours, 0) || 1;
   const topTeachers = byTeacher.slice(0, 20);

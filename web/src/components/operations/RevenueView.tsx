@@ -249,7 +249,8 @@ export default function RevenueView({
         <Card>
           <Head title="产品结构" description="按合同金额，被退费冲成负数的产品在右侧标「含退费」" />
           <CardBody>
-            <Donut data={productData} centerValue={wan(data.total)} centerLabel="营业收入" />
+            <Donut data={productData} centerValue={wan(data.total)} centerLabel="营业收入"
+              formatValue={(value) => wan(value)} />
             {data.byProduct.some(item => item.amount < 0) && (
               <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
                 {data.byProduct.filter(item => item.amount < 0).map(item => (
@@ -343,12 +344,18 @@ export default function RevenueView({
         </Card>
       </div>
 
-      <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+      {/* 口径是解释，不是主内容：默认折起来，省掉三行灰字把页面拖长 */}
+      <details className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+        <summary className="cursor-pointer select-none font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
+          口径说明（合同怎么数、和续费看板差在哪）
+        </summary>
+      <p className="mt-1">
         {'合同按「业绩人员 + 学生 + 年级 + 合同类型」去重：一个学生一次续了 1对1 和 1对多，'
           + '业绩表里是两行、但只签了一份合同，所以合同数总小于明细行数。续费看板的现金流合同数用的是同一条去重规则，'
           + '但只数「学管名册内 + 当月有续费金额」的合同；这里的范围是全部签单人，含赠课与退费合同，所以这边的数一定大于那边。'
           + '产品结构按行拆分统计，同一份合同会在它涉及的每个产品里各算一次。'}
       </p>
+      </details>
 
       <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>

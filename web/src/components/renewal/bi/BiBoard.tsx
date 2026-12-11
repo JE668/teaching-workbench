@@ -3,6 +3,7 @@ import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, Us
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
+import { downloadCsv } from '../../../lib/exportCsv';
 import { cn } from '../../../lib/utils';
 import { count, money2, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import {
@@ -1046,14 +1047,118 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
   );
 }
 
-function CashflowPanel({ data, reportId, onDrill }: {
+/** 现金流明细的一行：率与单产都按学生口径算，业绩表的两个数只做悬停对照 */
+interface CashRow {
+  manager: string;
+  cashflow: number;
+  task: number;
+  completion: number | null;
+  personalized: number | null;
+  contracts: number;
+  /** 学生口径分母：该学管名下的学生数（续生率-学生明细） */
+  base: number;
+  renewed: number;
+  rate: number | null;
+  perStudent: number | null;
+  /** 业绩表口径，只用于 tooltip */
+  perfRenewed: number;
+  perfTutored: number | null;
+}
+
+/**
+ * 学管明细的聚合结果：率与单产都按学生口径算，行里再带业绩表的两个数做悬停对照。
+ * 提到组件外面是为了让导出的 CSV 和屏幕上的表格用同一份行数据：
+ * 早先页头那颗「导出当前视图」读的是 Excel 业绩表的行，屏幕读的是 /analytics/bi，
+ * Boss 业绩同步之后两边就不是同一个数了。
+ */
+export interface CashSummary {
+  rows: CashRow[];
+  totalBase: number;
+  totalRenewed: number;
+  totalRate: number | null;
+  totalPerStudent: number | null;
+  hasRoster: boolean;
+}
+
+/**
+ * 续生率只有一个口径：续生率-学生明细（一人一行，renewed 是该生的整生续费标志）。
+ * 业绩表（manager_perf）里的 renewed/tutored 是学管自报的带生量，和这张学生表对不上
+ * （李文梅 5/8 对 7/10、李厚旺 8/28 对 13/28），同一屏放两个数会让人拿它去考核。
+ * 所以明细表按学生表聚合，业绩表那两个数只留作悬停对照。
+ */
+export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): CashSummary {
+  const cashflow = data.cashflow;
+  const roster = new Map<string, { base: number; renewed: number }>();
+  for (const student of students) {
+    const key = (student.managerName || '').trim() || '未分配';
+    const cell = roster.get(key) ?? { base: 0, renewed: 0 };
+    cell.base += 1;
+    if (student.renewed) cell.renewed += 1;
+    roster.set(key, cell);
+  }
+  const hasRoster = students.length > 0;
+  const totalBase = hasRoster ? [...roster.values()].reduce((sum, cell) => sum + cell.base, 0) : cashflow.tutored;
+  const totalRenewed = hasRoster ? [...roster.values()].reduce((sum, cell) => sum + cell.renewed, 0) : cashflow.renewedStudents;
+  const totalRate = totalBase > 0 ? (totalRenewed / totalBase) * 100 : null;
+  const totalPerStudent = totalBase > 0 ? cashflow.total / totalBase : null;
+  /** 学生表里有、业绩表里没有的学管（只剩「未分配」这类挂账学生）：补一行 0 收款，合计才对得上顶部漏斗带 */
+  const extraManagers = hasRoster
+    ? [...roster.keys()].filter(name => !cashflow.byManager.some(row => (row.manager || '').trim() === name))
+    : [];
+  /** 明细行：学生口径的分子分母 + 业绩表那两个数当悬停对照，另加「未分配」这类只在学生表里的行 */
+  const rows: CashRow[] = cashflow.byManager.map((row) => {
+    const cell = roster.get((row.manager || '').trim() || '未分配');
+    const base = cell?.base ?? row.tutored ?? 0;
+    const renewed = cell?.renewed ?? row.renewed ?? 0;
+    return {
+      manager: row.manager,
+      cashflow: row.cashflow,
+      task: row.task,
+      completion: row.completion,
+      personalized: row.productCashflow ? row.productCashflow.one2one + row.productCashflow.one2many : null,
+      contracts: row.contracts,
+      base,
+      renewed,
+      rate: base > 0 ? (renewed / base) * 100 : null,
+      perStudent: base > 0 ? row.cashflow / base : null,
+      perfRenewed: row.renewed ?? 0,
+      perfTutored: row.tutored ?? null,
+    };
+  });
+  for (const name of extraManagers) {
+    const cell = roster.get(name);
+    if (!cell) continue;
+    rows.push({
+      manager: name,
+      cashflow: 0,
+      task: 0,
+      completion: null,
+      personalized: 0,
+      contracts: 0,
+      base: cell.base,
+      renewed: cell.renewed,
+      rate: cell.base > 0 ? (cell.renewed / cell.base) * 100 : null,
+      perStudent: null,
+      perfRenewed: 0,
+      perfTutored: null,
+    });
+  }
+  return { rows, totalBase, totalRenewed, totalRate, totalPerStudent, hasRoster };
+}
+
+function CashflowPanel({ data, summary, reportId, onDrill }: {
   data: BiOverview;
+  summary: CashSummary;
   reportId: number;
   onDrill: (payload: DrillPayload) => void;
 }) {
   const { cashflow, deposit } = data;
   const maxCash = Math.max(1, ...cashflow.byManager.map(item => item.cashflow));
   const [perfBusy, setPerfBusy] = useState(false);
+  const { rows: managerRows, totalBase, totalRenewed, totalRate, totalPerStudent, hasRoster } = summary;
+
+
+
 
   /**
    * 合同级下钻：聚合卡片说的是「某学管做了多少钱」，
@@ -1086,7 +1191,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
       ? off.persons.slice(0, 3).join('、') + (off.persons.length > 3 ? ' 等 ' + off.persons.length + ' 人' : '')
       : '其他签单人';
     return '名册外另有 ' + money2(off.amount) + ' 收款（续费合同 ' + off.contracts + ' 份），是' + names
-      + '签的。这些签单人不在学管表里，不计入达成率与人均单产。';
+      + '签的。这些签单人不在学管表里，不计入达成率与生均单产。';
   })();
 
   function drillManagers(title: string, rows: ManagerDrillRow[]) {
@@ -1102,7 +1207,9 @@ function CashflowPanel({ data, reportId, onDrill }: {
           hint={'1对1 + 1对多 · 占现金流 ' + pctOrDash(cashflow.total > 0 ? ((cashflow.personalized ?? 0) / cashflow.total) * 100 : null)} />
         <KpiCard label="单均合同" value={money2(cashflow.avgOrder)} tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'分母 = ' + cashflow.contracts + ' 份续费合同'} />
         <KpiCard label="续费合同" value={count(cashflow.contracts)} unit="份" tone="brand" icon={<CheckCircle2 className="h-4 w-4" />} hint={cashflow.perfSource === 'live' ? '学管名册内 · 同生同年级并一单' : '同生同年级并一单'} />
-        <KpiCard label="人均单产" value={money2(cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />} hint={'分母 = 带生 ' + cashflow.tutored + ' 人'} />
+        {/* 分母跟明细表同源：学管名下学生数；没有续生率明细时才退回业绩表的带生量 */}
+        <KpiCard label="生均单产" value={money2(totalPerStudent ?? cashflow.perStudent)} tone="violet" icon={<Users className="h-4 w-4" />}
+          hint={hasRoster ? '分母 = 学管名册内 ' + totalBase + ' 人' : '分母 = 业绩表带生 ' + cashflow.tutored + ' 人'} />
       </div>
 
       <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
@@ -1121,7 +1228,10 @@ function CashflowPanel({ data, reportId, onDrill }: {
           <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
             <div className="flex flex-1 items-center justify-center">
               <Gauge value={cashflow.completion} label="达成率" caption={money2(cashflow.total) + ' / ' + money2(cashflow.task)}
-                onPick={() => drillManagers('目标达成 · 学管明细', cashflow.byManager)} />
+                onPick={() => drillManagers('目标达成 · 学管明细', managerRows.map((row) => ({
+                  manager: row.manager, cashflow: row.cashflow, task: row.task, completion: row.completion,
+                  contracts: row.contracts, renewed: row.renewed, tutored: row.base, rate: row.rate, perStudent: row.perStudent,
+                })))} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
               <BiStat label="现金流" value={money2(cashflow.total)} tone="amber" />
@@ -1143,6 +1253,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
               }))}
               centerValue={money2(cashflow.total)}
               centerLabel="现金流"
+              formatValue={(value) => money2(value)}
               onPick={(label) => openPerf('产品结构 · ' + label, { product: label.replace('（含退费）', '') })}
             />
           </CardBody>
@@ -1187,7 +1298,7 @@ function CashflowPanel({ data, reportId, onDrill }: {
         </Card>
 
         <Card>
-          <PanelTitle title="学管明细" description="合同数按「人 + 学生 + 年级」去重 · 续生率与单产同分母（带生量）" />
+          <PanelTitle title="学管明细" description="续生率与单产同分母：该学管名下学生数（续生率明细）· 合同数按「人 + 学生 + 年级」去重" />
           <CardBody className="px-5 pb-4 pt-2">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -1197,37 +1308,61 @@ function CashflowPanel({ data, reportId, onDrill }: {
                     <th className="py-2 pr-3 font-medium">现金流</th>
                     <th className="py-2 pr-3 font-medium">个性化</th>
                     <th className="py-2 pr-3 font-medium">合同</th>
-                    <th className="py-2 pr-3 font-medium">续费 / 带生</th>
+                    <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里「本月是否续费 = 是」的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
                     <th className="py-2 pr-3 font-medium">续生率</th>
                     <th className="py-2 font-medium">带生单产</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {cashflow.byManager.map((row) => (
-                    <tr key={row.manager}
-                      className="border-b border-slate-50 transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40">
-                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
-                        <button type="button" onClick={() => openPerf(row.manager + ' · 学生续费明细', { person: row.manager })}
-                          title="查看该学管的合同级明细"
-                          className="rounded font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
-                          {row.manager}
-                        </button>
-                      </td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money2(row.cashflow)}</td>
-                      {/* 个性化 = 该学管 1对1 + 1对多 的收款，班课与其他不放进来 */}
-                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">
-                        {row.productCashflow ? money2(row.productCashflow.one2one + row.productCashflow.one2many) : '—'}
-                      </td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
-                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pctOrDash(row.rate)}</td>
-                      <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money2(row.perStudent)}</td>
-                    </tr>
-                  ))}
-                  {cashflow.byManager.length === 0 && (
+                  {managerRows.map((row) => {
+                    const quiet = row.cashflow === 0 && row.contracts === 0;
+                    return (
+                      <tr key={row.manager}
+                        className="border-b border-slate-50 transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40">
+                        <td className={cn('py-2 pr-3 font-medium', quiet ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200')}>
+                          {quiet ? (
+                            <span title="这批学生没有分配学管，收款不计在任何学管名下">{row.manager}</span>
+                          ) : (
+                            <button type="button" onClick={() => openPerf(row.manager + ' · 学生续费明细', { person: row.manager })}
+                              title="查看该学管的合同级明细"
+                              className="rounded font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+                              {row.manager}
+                            </button>
+                          )}
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money2(row.cashflow)}</td>
+                        {/* 个性化 = 该学管 1对1 + 1对多 的收款，班课与其他不放进来 */}
+                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">
+                          {row.personalized == null ? '—' : money2(row.personalized)}
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
+                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400"
+                          title={'业绩表口径：续费 ' + row.perfRenewed + ' / 带生 ' + (row.perfTutored ?? '—')}>
+                          {row.renewed} / {row.base}
+                        </td>
+                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pctOrDash(row.rate)}</td>
+                        <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money2(row.perStudent)}</td>
+                      </tr>
+                    );
+                  })}
+                  {managerRows.length === 0 && (
                     <tr><td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">还没有学管业绩数据</td></tr>
                   )}
                 </tbody>
+                {managerRows.length > 0 && (
+                  <tfoot>
+                    {/* 合计行：分子分母都学生口径，跟顶部漏斗带同一个数；对不上的话这一行会自己暴露 */}
+                    <tr className="border-t border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200">
+                      <td className="py-2 pr-3 font-medium">合计</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{money2(cashflow.total)}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{money2(cashflow.personalized ?? 0)}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{cashflow.contracts}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{totalRenewed} / {totalBase}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{pctOrDash(totalRate)}</td>
+                      <td className="py-2 font-semibold tabular-nums">{totalPerStudent == null ? '—' : money2(totalPerStudent)}</td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </CardBody>
@@ -1251,6 +1386,8 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [drill, setDrill] = useState<DrillPayload | null>(null);
+  /** 失败后点「重试」自增，和 reportId / refreshKey 一起触发重新取数 */
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -1274,14 +1411,22 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
     });
     return () => { cancelled = true; };
     // 同步之后同一份报表的行内容会变（Boss 实时业绩覆盖金额），只按 reportId 取数会继续看旧数；
-    // refreshKey 由页面在「同步完成 / 点刷新」时自增。
-  }, [reportId, refreshKey]);
+    // refreshKey 由页面在「同步完成 / 点刷新」时自增；reload 是失败重试。
+  }, [reportId, refreshKey, reload]);
+
+  // 学管明细的聚合（率与单产同口径）要在提前 return 之前算好，导出也复用这一份
+  const cashSummary = useMemo(() => (data ? buildCashSummary(data, students) : null), [data, students]);
 
   if (error) {
     return (
       <Card className="p-8 text-center">
         <p className="text-sm font-medium text-red-600 dark:text-red-400">BI 数据加载失败</p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{error}</p>
+        {/* 洞察看板早就给了重试，这里原先只有一行死文案，只能靠页头刷新绕一圈 */}
+        <button type="button" onClick={() => setReload(value => value + 1)}
+          className="mt-3 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+          重试
+        </button>
       </Card>
     );
   }
@@ -1291,6 +1436,56 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
   }
 
   const head = VIEW_TITLE[view];
+  const cash = cashSummary ?? buildCashSummary(data, students);
+
+  /**
+   * 导出和屏幕同源：三块 BI 大板的 CSV 都在这里出，读的就是屏幕上这几份数据。
+   * 页头那颗「导出当前视图」在 BI 视图里隐藏（见 RenewalDashboard），
+   * 否则同一屏点导出拿到的行来自 Excel 业绩表，和屏幕上的数不是一套。
+   */
+  const exportCurrent = () => {
+    const stamp = '续费BI-' + head.title + '-报表' + reportId;
+    if (view === 'manager') {
+      downloadCsv(stamp + '-学管明细', [
+        { label: '学管', value: (row: CashRow) => row.manager },
+        { label: '现金流', value: (row: CashRow) => row.cashflow },
+        { label: '个性化', value: (row: CashRow) => row.personalized },
+        { label: '合同', value: (row: CashRow) => row.contracts },
+        { label: '续生', value: (row: CashRow) => row.renewed },
+        { label: '带生', value: (row: CashRow) => row.base },
+        { label: '续生率（%）', value: (row: CashRow) => (row.rate == null ? null : Math.round(row.rate * 10) / 10) },
+        { label: '带生单产', value: (row: CashRow) => row.perStudent },
+      ], cash.rows);
+      return;
+    }
+    if (view === 'subject') {
+      downloadCsv(stamp + '-科次明细', [
+        { label: '学生', value: (row: SubjectRenewalRow) => row.studentName },
+        { label: '学生ID', value: (row: SubjectRenewalRow) => row.studentId },
+        { label: '学管', value: (row: SubjectRenewalRow) => row.manager },
+        { label: '年级', value: (row: SubjectRenewalRow) => row.grade },
+        { label: '科目', value: (row: SubjectRenewalRow) => row.subject },
+        { label: '老师', value: (row: SubjectRenewalRow) => row.teacher },
+        { label: '剩余小时', value: (row: SubjectRenewalRow) => row.remainingHours },
+        { label: '上月末科目状态', value: (row: SubjectRenewalRow) => row.lastMonthSubjectStatus },
+        { label: '本月续科', value: (row: SubjectRenewalRow) => (row.subjectRenewed === 1 ? '是' : row.subjectRenewed === 0 ? '否' : '—') },
+        { label: '续费小时', value: (row: SubjectRenewalRow) => row.renewHours },
+        { label: '标色', value: (row: SubjectRenewalRow) => SUBJECT_COLOR_META[row.color].label },
+      ], subjectRows);
+      return;
+    }
+    downloadCsv(stamp + '-学生明细', [
+      { label: '学生', value: (row: RateStudentRow) => row.studentName },
+      { label: '学生ID', value: (row: RateStudentRow) => row.studentId },
+      { label: '学管', value: (row: RateStudentRow) => row.managerName },
+      { label: '年级', value: (row: RateStudentRow) => row.grade },
+      { label: '课程', value: (row: RateStudentRow) => row.courseProduct },
+      { label: '上1个月课消', value: (row: RateStudentRow) => row.classLast1 },
+      { label: '上2个月课消', value: (row: RateStudentRow) => row.classLast2 },
+      { label: '本月是否续费', value: (row: RateStudentRow) => (row.renewed ? '是' : '否') },
+      { label: '来源行', value: (row: RateStudentRow) => row.sourceRow },
+    ], students);
+  };
 
   return (
     <div className="space-y-4">
@@ -1300,7 +1495,13 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
           <h2 className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">{head.title}</h2>
           <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{head.hint}</p>
         </div>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">点任意图表 / 榜单 / 表格行可下钻到学生与科次明细</p>
+        <div className="flex items-center gap-3">
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">点任意图表 / 榜单 / 表格行可下钻到学生与科次明细</p>
+          <button type="button" onClick={exportCurrent}
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+            导出本页明细
+          </button>
+        </div>
       </div>
 
       <PipelineStrip data={data} />
@@ -1312,7 +1513,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
         <SubjectPanel data={data} rows={subjectRows} students={students}
           loading={loading} onDrill={setDrill} />
       )}
-      {view === 'manager' && <CashflowPanel data={data} reportId={reportId} onDrill={setDrill} />}
+      {view === 'manager' && <CashflowPanel data={data} summary={cash} reportId={reportId} onDrill={setDrill} />}
 
       <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>

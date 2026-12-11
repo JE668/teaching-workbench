@@ -286,7 +286,7 @@ export function rankStyle(index: number): string {
 /** 空数据占位：本期缺失、下月开启 */
 export const NOT_AVAILABLE_YET = '下月开启'; // "下月开启"
 
-/** 统一矩阵单元格接口（用于 MatrixHeatmap 组件） */
+/** 统一矩阵单元格接口（续费看板的年级 × 剩余课时热力图在用） */
 export interface MatrixCellData {
   rowKey: string;
   rowLabel: string;

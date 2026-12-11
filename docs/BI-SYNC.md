@@ -230,3 +230,22 @@ BI 的 `consume_stage_name` 是六档（0-12、12-24 分开），0-24 这档在�
 规则：Excel 胶囊只在**有实时来源比它新**时降级成灰底「Excel 批次」，否则仍是绿底「更新于」；
 两条实时胶囊各自与批次时刻比较，比批次旧就降为灰底；只有 `status='succeeded'` 的行参与比较——
 `auth_expired` 之类失败记录只用于同步面板提示，不冒充数据时刻。
+
+## 看板骨架：视图、取数、导出
+
+- **视图写进 URL**：`/renewal?view=funnel|subject|manager|followup|capacity`、`/operations?view=business|consumption|revenue`。
+  分享链接与刷新都回到同一个 tab；参数写错或缺失时落回默认（续费 = 续生率、经营 = 经营总览）。
+- **一个视图只拉自己需要的数**：续费的三个 BI tab（续生率 / 续科率 / 现金流）都在 `BiBoard` 里，
+  共用一次 `analytics/bi` + `rate-students` + `subject-renewal` 三件套，切 tab 不重拉；
+  旧 tab 的 `teacher-stats` / `group-compare` / `manager-perf` / `funnel` / `student-status` 五段只在真的要看那两块时才请求
+  （`RenewalDashboard.tsx` 的 `sectionsForView()`），BI 三 tab 一律不拉，省掉每次约 54KB 的无用请求。
+- **导出跟屏幕同源**：BI 三 tab 的「导出本页明细」在 `BiBoard` 里，行取的就是页面上那三个数组
+  （学管明细 / 科次明细 / 学生明细）；页头的「导出当前视图」只在旧视图出现，避免拿 Excel 的 `manager-perf` 去导 BI 屏幕上的数。
+- **失败给重试**：`BiBoard` 取数失败时写明原因并给「重试」，不用再去点页头刷新。
+- **经营页切 tab 不再重复取数**：同一个批次的 `overview` 命中内存缓存；换批次时先显示
+  「正在读取 YYYY-MM 的课时与业绩数据…」，旧批次的数据不会顶着新批次的标题出现。
+- **两页互链**：页头各有一个入口跳对方（经营 ↔ 续费），省得回侧栏找。
+- **图表口径**：
+  - 产品结构环形图的图例与全站同精度（万元两位小数），不再直接印元；
+  - 月度课时柱图里当月只有几天数据时，柱顶标「进行中」而不是 100.0% 执行率
+    （未结算课时没进来，执行率会虚高）。
