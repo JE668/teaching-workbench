@@ -91,7 +91,7 @@ export function isAuthExpiredError(message: string): boolean {
 }
 // ------------------------------------------------------- Boss 实时业绩（xhboss）
 
-export type BossSyncStatus = 'succeeded' | 'auth_expired' | 'failed' | 'never';
+export type BossSyncStatus = 'succeeded' | 'empty' | 'auth_expired' | 'failed' | 'never';
 
 export interface BossSyncSummary {
   status: BossSyncStatus;
@@ -109,7 +109,7 @@ export interface BossSyncSummary {
 }
 
 export interface BossSyncResult {
-  status: 'succeeded' | 'auth_expired' | 'failed';
+  status: 'succeeded' | 'empty' | 'auth_expired' | 'failed';
   message: string;
   reportId: number | null;
   statMonth: string | null;
@@ -141,6 +141,8 @@ export function describeBossSyncState(summary: BossSyncSummary | null): { text: 
   if (summary.running) return { text: '业绩同步中…', tone: 'idle' };
   if (summary.status === 'auth_expired') return { text: '业绩授权已过期', tone: 'warn' };
   if (summary.status === 'failed') return { text: '上次业绩同步失败', tone: 'warn' };
+  // 0 行不是失败：早年月份没签约很正常，别用 warn 让人去重授权
+  if (summary.status === 'empty') return { text: '该月没有签约业绩', tone: 'idle' };
   if (summary.status === 'never' || summary.ageMinutes === null) return { text: '业绩未同步', tone: 'warn' };
   const text = '业绩 ' + formatSyncAge(summary.ageMinutes);
   if (summary.ageMinutes > STALE_MINUTES) return { text, tone: 'warn' };
@@ -289,6 +291,8 @@ export interface HistoryStatus {
   months: HistoryMonthRow[];
   /** BI 明细最早的一个月，后端探出来的（现在是 2022-09） */
   earliest?: string;
+  /** Boss 业绩最早的一个月（现在是 2015-01）：比 BI 深 7 年，再往前系统里也没有 */
+  bossEarliest?: string;
 }
 
 export async function fetchHistoryStatus(count = 12): Promise<HistoryStatus> {

@@ -17,7 +17,7 @@ import { fetchBossMonth, readBossSession, type BossPerfSnapshot } from './bossCl
  * 实时快照覆盖上去就再也对不回原表；分析层按「有实时优先」自己选。
  */
 
-export type BossSyncStatus = 'succeeded' | 'auth_expired' | 'failed';
+export type BossSyncStatus = 'succeeded' | 'empty' | 'auth_expired' | 'failed';
 
 export interface BossSyncResult {
   status: BossSyncStatus;
@@ -142,7 +142,12 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
     try {
       const snapshot = await fetchBossMonth(session, statMonth);
       if (snapshot.rows.length === 0) {
-        throw new BiQueryError('Boss 返回 0 行业绩（' + statMonth + '）。请确认该月是否已有签约，或接口参数是否变化。');
+        // 0 行不是失败：2015-01 这种更早的月份 Boss 里本来就没签约。
+        // 记成 failed 会在月份表里显示红「失败」，用户以为要重授权，实际是没业务。
+        const durationMs = Date.now() - startedAt;
+        const emptyMessage = 'Boss 这个月没有签约业绩（' + statMonth + '），不算失败';
+        recordSync(userId, null, statMonth, 'empty', emptyMessage, 0, 0, durationMs);
+        return emptyResult('empty', statMonth, emptyMessage, durationMs);
       }
       const target = pickTargetReport(userId, statMonth);
       assertRowSwing(currentPerfCount(target.reportId), snapshot.rows.length);

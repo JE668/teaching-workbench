@@ -586,7 +586,10 @@ export function listReports(userId: number): ReportSummary[] {
            r.error_count, r.status, r.uploaded_at,
            (SELECT MAX(s.fetched_at) FROM renewal_bi_sync s
              WHERE s.report_id = r.id AND s.status = 'succeeded') AS bi_synced_at
-    FROM renewal_report r WHERE r.uploaded_by = ? ORDER BY r.uploaded_at DESC, r.id DESC
+    FROM renewal_report r WHERE r.uploaded_by = ?
+    -- 按统计月倒序，不是按上传时间：历史月份补进来时「上传时间」全是今天，
+    -- 按上传时间排会让下拉框变成 2022-08 → 2015-02 → 2026-12 这种乱序。
+    ORDER BY r.stat_month DESC, r.uploaded_at DESC, r.id DESC
   `).all(userId) as any[];
   return rows.map(r => ({
     reportId: r.id,

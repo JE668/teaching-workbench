@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
@@ -1517,6 +1518,25 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
 
   const head = VIEW_TITLE[view];
   const cash = cashSummary ?? buildCashSummary(data, students);
+
+  // 早年的月份（2015～2022-08）只有 Boss 的业绩，BI 里没有续科/续生明细。
+  // 这种月如果照常画一屏，会看到「续生率 0.00% / 现金流 0.00 万」——把「没这张表」
+  // 显示成「一个月一个学生都没续」，比空着更误导。
+  if (!loading && data.funnel.base === 0 && data.subject.courses === 0 && data.cashflow.total === 0) {
+    return (
+      <Card className="p-10 text-center">
+        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">这个统计月没有续科 / 续生明细</p>
+        <p className="mx-auto mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+          BI 的续科率、续生率明细最早只到 2022-09，再往前的月份系统里没有这两张表。
+          这个月的合同业绩是真有的（Boss 能追到 2015-01），去经营看板按同一批次看。
+        </p>
+        <Link to="/operations"
+          className="mt-4 inline-block rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+          去经营看板 →
+        </Link>
+      </Card>
+    );
+  }
 
   /**
    * 导出和屏幕同源：三块 BI 大板的 CSV 都在这里出，读的就是屏幕上这几份数据。

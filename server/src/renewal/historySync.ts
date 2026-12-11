@@ -50,8 +50,8 @@ export interface HistoryJob {
 const DEFAULT_INTERVAL_MS = 2600;
 /** 抖动上限，避免每次都在同一毫秒出手 */
 const JITTER_MS = 900;
-/** 一次最多补几个月 */
-export const MAX_HISTORY_MONTHS = 60;
+/** 一次最多补几个月（2015-01 → 当月 = 144 个月，留点余量） */
+export const MAX_HISTORY_MONTHS = 180;
 const MAX_MONTHS = MAX_HISTORY_MONTHS;
 
 /**
@@ -59,6 +59,12 @@ const MAX_MONTHS = MAX_HISTORY_MONTHS;
  * 2022-08 起就是 0 行 —— 不是没权限，是系统里就没有更早的月。
  */
 export const EARLIEST_STAT_MONTH = '2022-09';
+
+/**
+ * Boss 的合同业绩比 BI 深得多。同一天探到：2015 Q1 有 58 条，2014 Q1 起 0 条。
+ * 所以 2022-09 之前只有业绩，没有续科/续生可以配对 —— 这不是缺数据。
+ */
+export const BOSS_EARLIEST_STAT_MONTH = '2015-01';
 const DEFAULT_MONTHS = 12;
 
 function intervalOf(): number {
@@ -90,16 +96,26 @@ export function historyMonths(count = DEFAULT_MONTHS, endStatMonth = currentStat
   return list;
 }
 
-/** 从 BI 最早的一个月一直拉到 endStatMonth；用于「把历史一次补齐」 */
-export function monthsSinceEarliest(endStatMonth = currentStatMonth()): string[] {
-  if (endStatMonth < EARLIEST_STAT_MONTH) return [];
+/** 从 start 拉到 end（含两端），最多 MAX_MONTHS 个月 */
+function monthsBetween(start: string, end: string): string[] {
+  if (end < start) return [];
   const list: string[] = [];
-  let cursor = EARLIEST_STAT_MONTH;
-  while (cursor <= endStatMonth && list.length < MAX_MONTHS) {
+  let cursor = start;
+  while (cursor <= end && list.length < MAX_MONTHS) {
     list.push(cursor);
     cursor = shiftMonth(cursor, 1);
   }
   return list;
+}
+
+/** 从 BI 明细最早的一个月拉到 endStatMonth */
+export function monthsSinceEarliest(endStatMonth = currentStatMonth()): string[] {
+  return monthsBetween(EARLIEST_STAT_MONTH, endStatMonth);
+}
+
+/** 从 Boss 业绩最早的一个月拉到 endStatMonth；「补齐」走这条，业绩能追到 2015 */
+export function bossMonthsSinceEarliest(endStatMonth = currentStatMonth()): string[] {
+  return monthsBetween(BOSS_EARLIEST_STAT_MONTH, endStatMonth);
 }
 
 /** 只认 YYYY-MM，别的写法一律当没填（避免把 2026/11 打成 401 再算到用户头上） */
@@ -134,7 +150,8 @@ export interface HistoryMonthRow {
  * auth_expired，但数据其实已经在库 —— 只取最后一条会把「有数据」的月报成「需重新授权」。
  */
 export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMonth = currentStatMonth()): HistoryMonthRow[] {
-  const months = historyMonths(count, endStatMonth);
+  // 窗口不能早于业绩的起点：2012 年那种月份两套系统都没有，列出来只会一排「未同步」。
+  const months = historyMonths(count, endStatMonth).filter(month => month >= BOSS_EARLIEST_STAT_MONTH);
   const biStatement = renewalDb.prepare(`
     SELECT stat_month, status, fetched_at, rows FROM (
       SELECT stat_month, status, fetched_at, subject_rows AS rows,
@@ -215,7 +232,8 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
   const months = options.months && options.months.length > 0
     ? options.months.slice(0, MAX_MONTHS)
     : options.all === true
-      ? monthsSinceEarliest()
+      // 补齐走 Boss 的起点：BI 2022-09 起才有明细，更早的月只有业绩，按月跳过 BI
+      ? bossMonthsSinceEarliest()
       : historyMonths(options.count ?? DEFAULT_MONTHS);
   const intervalMs = intervalOf();
   const wait = options.wait ?? sleep;
@@ -236,7 +254,11 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
       let bi: HistoryStep;
       let boss: HistoryStep;
 
-      if (before.bi) {
+      const biTooEarly = statMonth < EARLIEST_STAT_MONTH;
+      if (biTooEarly) {
+        // 2022-09 之前 BI 里没有续科/续生，硬查也是 0 行，还要白等一轮间隔
+        bi = { status: 'skipped', rows: 0, message: '早于 BI 明细最早月（' + EARLIEST_STAT_MONTH + '），本月只有业绩' };
+      } else if (before.bi) {
         bi = { status: 'skipped', rows: 0, message: '已有 BI 明细，跳过' };
       } else {
         const result = await runBiSync(userId, { sumMonth: Number(statMonth.replace('-', '')) });

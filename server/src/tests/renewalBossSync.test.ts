@@ -105,13 +105,15 @@ test('行数波动超过阈值时拒绝覆盖，旧数据保持不动', async ()
   }
 });
 
-test('0 行视为失败，不洗掉已有数据', async () => {
+test('0 行记「无业绩」而不是失败，也不洗掉已有数据', async () => {
+  // 早年月份（2015-01 这种）Boss 里本来没签约。记成 failed 的话月份表会显示红色「失败」，
+  // 用户会去重授权，其实是没业务。
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
   try {
     stub([]);
-    const result = await runBossSync(204, { statMonth: '2026-12' });
-    assert.equal(result.status, 'failed');
-    assert.match(result.message, /0 行业绩/);
+    const result = await runBossSync(204, { statMonth: '2015-01' });
+    assert.equal(result.status, 'empty');
+    assert.match(result.message, /没有签约业绩/);
   } finally {
     restoreFetch();
     clearBossSession();

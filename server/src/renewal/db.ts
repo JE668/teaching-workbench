@@ -584,6 +584,26 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     log.info({ merged: monthMerge.merged, groups: monthMerge.reports }, '同月多报告已合并');
   }
 
+  // 老库孤儿行：早期连接没开 foreign_keys，覆盖式上传和删批次只删掉 renewal_report 主行，
+  // 明细整批留在库里（界面上看不见，因为所有查询都按 report_id 取，但白占空间，
+  // 也让「按月裸统计」的临时 SQL 多算）。这里按「父行不存在」清一遍，幂等。
+  // 只清 report_id 非空的行：BI/Boss 同步日志里有 report_id 为 NULL 的失败记录，那些要留。
+  let orphanRemoved = 0;
+  for (const name of (database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'renewal%'").all() as Array<{ name: string }>).map(row => row.name)) {
+    if (name === 'renewal_report') continue;
+    const hasReportId = (database.prepare('PRAGMA table_info(' + name + ')').all() as Array<{ name: string }>).some(col => col.name === 'report_id');
+    if (!hasReportId) continue;
+    const info = database.prepare('DELETE FROM ' + name + ' WHERE report_id IS NOT NULL AND report_id NOT IN (SELECT id FROM renewal_report)').run();
+    orphanRemoved += info.changes;
+  }
+  if (orphanRemoved > 0) log.info({ orphanRemoved }, '清掉没有主报告的孤儿明细行');
+
+  // 早年月份被记成 failed 的「0 行业绩」改回 empty：Boss 里本来没签约，不是同步失败。
+  const emptyFixed = database.prepare(
+    "UPDATE renewal_boss_sync SET status = 'empty' WHERE status = 'failed' AND (message LIKE '%返回 0 行%' OR message LIKE '%没有签约业绩%')",
+  ).run();
+  if (emptyFixed.changes > 0) log.info({ emptyFixed: emptyFixed.changes }, '0 行业绩从 failed 改记 empty');
+
   database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');
   ensureColumn('renewal_subject_detail', 'big_subject_group', 'TEXT');
   // 1对多一节课老师只上 N 小时、学生各记 N 小时，两种课时不是同一个数。

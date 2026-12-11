@@ -80,19 +80,35 @@ describe('HistorySyncCard', () => {
     expect(screen.getByRole('button', { name: /回填最近 12 个月/ })).toBeInTheDocument();
   });
 
-  it('「补齐 2022-09 起」走 all 参数：BI 明细能追到的最早一个月一路拉到当月', async () => {
-    statusMock.mockResolvedValue(status({ earliest: '2022-09' }));
-    triggerMock.mockResolvedValue({ started: true, message: '开始回填 52 个月', job: status().job });
+  it('「补齐 2015-01 起」走 all 参数：业绩最早的那个月一路拉到当月', async () => {
+    statusMock.mockResolvedValue(status({ earliest: '2022-09', bossEarliest: '2015-01' }));
+    triggerMock.mockResolvedValue({ started: true, message: '开始回填 144 个月', job: status().job });
     render(<HistorySyncCard />);
-    const button = await screen.findByRole('button', { name: /补齐 2022-09 起/ });
+    const button = await screen.findByRole('button', { name: /补齐 2015-01 起/ });
     fireEvent.click(button);
     await waitFor(() => expect(triggerMock).toHaveBeenCalledWith({ all: true }));
   });
 
+  it('2022-09 之前的月只标「BI 无此月」，不罗列成待同步的债', async () => {
+    statusMock.mockResolvedValue(status({
+      earliest: '2022-09',
+      bossEarliest: '2015-01',
+      months: [
+        { statMonth: '2015-03', bi: null, boss: { status: 'succeeded', at: '2026-12-11 22:14:00', rows: 49 } },
+        { statMonth: '2022-09', bi: { status: 'succeeded', at: '2026-12-11 20:20:00', rows: 177 }, boss: { status: 'succeeded', at: '2026-12-11 20:20:00', rows: 66 } },
+      ],
+    }));
+    render(<HistorySyncCard />);
+    expect(await screen.findByText('BI 无此月')).toBeInTheDocument();
+    expect(screen.queryByText('未同步')).toBeNull();
+  });
+
   it('说清两边不是同一条时间线：BI 到 2022-09，Boss 业绩更早', async () => {
-    statusMock.mockResolvedValue(status({ months: [] }));
+    statusMock.mockResolvedValue(status({ months: [], bossEarliest: '2015-01' }));
     render(<HistorySyncCard />);
     expect(await screen.findByText(/BI 的续科\/续生明细最早只到 2022-09/)).toBeInTheDocument();
-    expect(screen.getByText(/Boss 的合同业绩能追到 2015 年前/)).toBeInTheDocument();
+    expect(screen.getByText(/Boss 的合同业绩能追到 2015-01/)).toBeInTheDocument();
+    // 早年只有业绩，这句要讲明白，否则用户会以为续科数据丢了
+    expect(screen.getByText(/2022-09 之前的月份只有业绩、续科那列空着/)).toBeInTheDocument();
   });
 });

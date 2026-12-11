@@ -3,8 +3,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import {
+  BOSS_EARLIEST_STAT_MONTH,
   EARLIEST_STAT_MONTH,
   MAX_HISTORY_MONTHS,
+  bossMonthsSinceEarliest,
   historyMatrix,
   historyMonths,
   monthsSinceEarliest,
@@ -50,13 +52,19 @@ test('月份轴：往前推 N 个月，跨年不出 13 月也不出 0 月', () =
   assert.equal(historyMonths(999, '2026-12').length, MAX_HISTORY_MONTHS);
 });
 
-test('补齐全部：从 BI 最早的 2022-09 拉到当月，53 个月也不超上限', () => {
+test('补齐全部：从业绩最早的 2015-01 拉到当月，两边起点各算各的', () => {
   assert.equal(EARLIEST_STAT_MONTH, '2022-09');
-  const list = monthsSinceEarliest('2026-12');
-  assert.equal(list[0], '2022-09');
-  assert.equal(list[list.length - 1], '2026-12');
-  assert.equal(list.length, 52);
+  assert.equal(BOSS_EARLIEST_STAT_MONTH, '2015-01');
+  const bi = monthsSinceEarliest('2026-12');
+  assert.equal(bi[0], '2022-09');
+  assert.equal(bi.length, 52);
   assert.deepEqual(monthsSinceEarliest('2022-08'), []);
+  // 业绩要往前多拖 7 年多：2015-01 → 2026-12 = 144 个月
+  const boss = bossMonthsSinceEarliest('2026-12');
+  assert.equal(boss[0], '2015-01');
+  assert.equal(boss[boss.length - 1], '2026-12');
+  assert.equal(boss.length, 144);
+  assert.ok(boss.length < MAX_HISTORY_MONTHS, '全量不能撞上限，否则最早那几年会被截掉');
 });
 
 test('同一个月先成功后失败，矩阵认成功那次：不要把有数据的月报成需授权', () => {
@@ -138,6 +146,21 @@ test('Boss 授权过期只停业绩，BI 明细照补，整批不算中止', asy
   assert.equal(job.months[1].boss.status, 'skipped');
   assert.match(job.months[1].boss.message, /Boss 未授权/);
   assert.deepEqual(job.months.map(item => item.bi.status), ['skipped', 'skipped']);
+});
+
+test('早于 2022-09 的月份不查 BI：只补业绩，也不该被当成 BI 过期', async () => {
+  const userId = owner('early');
+  // 这几年 BI 里根本没有续科明细，硬查会返回 0 行还白等一轮；Boss 也没有会话
+  const started = startHistorySync(userId, { months: ['2015-01', '2015-02'], wait: async () => {} });
+  assert.equal(started.started, true);
+  for (let i = 0; i < 100 && getHistoryJob().running; i++) await new Promise(r => setTimeout(r, 10));
+  const job = getHistoryJob();
+  assert.equal(job.running, false);
+  assert.equal(job.aborted, false, '早年的月份不该把整批标成中止');
+  assert.deepEqual(job.months.map(item => item.bi.status), ['skipped', 'skipped']);
+  assert.match(job.months[0].bi.message, /2022-09/);
+  assert.equal(job.months[0].boss.status, 'auth_expired');
+  assert.equal(job.months[1].boss.status, 'skipped');
 });
 
 test('回填在跑的时候不再启动第二批', async () => {

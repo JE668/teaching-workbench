@@ -52,6 +52,7 @@ import { ManagerTargetError, saveManagerTargets } from './managerTargetService.j
 import { runBiSync, getBiSyncSummary } from './biSync.js';
 import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
 import {
+  BOSS_EARLIEST_STAT_MONTH,
   EARLIEST_STAT_MONTH,
   MAX_HISTORY_MONTHS,
   getHistoryJob,
@@ -451,7 +452,12 @@ router.post('/history/sync', biSyncLimiter, asyncHandler(async (req: Authenticat
 /** 回填进度 + 12 个月的同步矩阵（矩阵读库，进程重启也不丢） */
 router.get('/history/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const count = Math.min(MAX_HISTORY_MONTHS, Math.max(1, Math.floor(Number(req.query.count)) || 12));
-  res.json({ job: getHistoryJob(), months: historyMatrix(req.userId!, count), earliest: EARLIEST_STAT_MONTH });
+  res.json({
+    job: getHistoryJob(),
+    months: historyMatrix(req.userId!, count),
+    earliest: EARLIEST_STAT_MONTH,
+    bossEarliest: BOSS_EARLIEST_STAT_MONTH,
+  });
 }));
 
 router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {

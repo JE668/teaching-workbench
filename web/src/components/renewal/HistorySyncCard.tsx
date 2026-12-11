@@ -9,8 +9,8 @@ import {
   type HistoryStatus,
 } from '../../lib/renewalBi';
 
-/** 状态表一次问多少个月：60 够到 2022-09，再多 BI 也没有 */
-const HISTORY_WINDOW = 60;
+/** 状态表一次问多少个月：2015-01 到当月共 144 个月，窗口给到 180 能一次看全 */
+const HISTORY_WINDOW = 180;
 
 /**
  * 历史回填：把 BI 的续科/续生、Boss 的合同业绩按月补进库。
@@ -39,7 +39,7 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
 
   const load = useCallback(async () => {
     try {
-      // 一次问 60 个月：BI 明细能追到 2022-09，窗口太短会看不见最早的月份
+      // 窗口放到 180 个月：业绩能追到 2015-01，窗口太短会把最早那几年截掉
       const next = await fetchHistoryStatus(HISTORY_WINDOW);
       setStatus(next);
       setError('');
@@ -101,10 +101,13 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
               variant="outline"
               onClick={() => void start(true)}
               disabled={busy || running}
-              title="从 BI 明细最早的一个月（2022-09）一路补到当月，一个月要 5 秒左右"
+              title={
+                '从业绩最早的一个月（' + (status?.bossEarliest ?? '2015-01') + '）一路补到当月：' +
+                '2022-09 之前 BI 没有续科明细，那几个月只补业绩。一个月约 3 秒，全量十几分钟'
+              }
             >
               <History className="mr-1 h-3.5 w-3.5" />
-              {running ? '回填中…' : '补齐 ' + (status?.earliest ?? '2022-09') + ' 起'}
+              {running ? '回填中…' : '补齐 ' + (status?.bossEarliest ?? '2015-01') + ' 起'}
             </Button>
             <Button size="sm" onClick={() => void start(false)} disabled={busy || running}>
               <History className="mr-1 h-3.5 w-3.5" />
@@ -142,7 +145,12 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
               </thead>
               <tbody>
                 {rows.slice().reverse().map((row) => {
-                  const bi = stepChip(row.bi);
+                  // 早于 BI 最早月（2022-09）的月份，BI 里本来就没有这行数据，
+                  // 显示「未同步」像是在等一件永远等不到的事，改说「BI 无此月」。
+                  const biTooEarly = !row.bi && row.statMonth < (status?.earliest ?? '2022-09');
+                  const bi = biTooEarly
+                    ? { text: 'BI 无此月', tone: 'bg-slate-50 text-slate-400 dark:bg-slate-800/60 dark:text-slate-500' }
+                    : stepChip(row.bi);
                   const boss = stepChip(row.boss);
                   const at = row.bi?.at ?? row.boss?.at ?? null;
                   return (
@@ -177,7 +185,8 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
         </p>
         <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
           两边不是同一条时间线：BI 的续科/续生明细最早只到 2022-09（再往前系统里就没有月份了），
-          Boss 的合同业绩能追到 2015 年前。所以业绩可以比续科率更早，不是缺数据。
+          Boss 的合同业绩能追到 2015-01。所以 2022-09 之前的月份只有业绩、续科那列空着，不是缺数据 —— 
+          「补齐」会一并把这些月补上，那些月不会去查 BI。
         </p>
       </CardBody>
     </Card>
