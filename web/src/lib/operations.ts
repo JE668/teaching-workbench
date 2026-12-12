@@ -511,6 +511,8 @@ export interface OpsMatrixCell {
   detail: string | null;
   /** 依赖的报表还没同步：显示「待同步」，不当成 0 */
   stale: boolean;
+  /** 这个维度不适用（如 3S 只到校区级）：画「—」 */
+  na?: boolean;
 }
 
 export interface OpsMatrixRow {
@@ -521,6 +523,19 @@ export interface OpsMatrixRow {
 }
 
 export interface OpsStructureSlice { label: string; value: number; share: number }
+
+/** 教学平台 3S 的一块：课堂反馈 / 个辅方案 / 阶段评估 / 课前备课 */
+export interface OpsServiceBlock {
+  code: string;
+  label: string;
+  rate: number | null;
+  uploaded: number | null;
+  must: number | null;
+  rows: number;
+  rateLabel: string;
+  status: 'succeeded' | 'empty' | 'auth_expired' | 'failed' | string | null;
+  message: string | null;
+}
 
 export interface OpsMonthlyBoard {
   month: string;
@@ -535,6 +550,14 @@ export interface OpsMonthlyBoard {
     reactivated: number;
     subjects: number;
     byColumn: Record<OpsMatrixColumn, { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }>;
+  };
+  /** 3S 四块：率 + 上次同步结果；从没同步过时 rate 为 null */
+  service: {
+    done: number;
+    total: number;
+    missing: string[];
+    syncedAt: string | null;
+    blocks: OpsServiceBlock[];
   };
   revenue: { month: string; total: number; byProduct: OpsStructureSlice[] };
   cashflow: { month: string; total: number; byProduct: OpsStructureSlice[]; byContract: OpsStructureSlice[]; byOrg: OpsStructureSlice[] };
@@ -570,4 +593,23 @@ export interface OpsMonthlySyncResult {
 /** 让后端按 monthCount 个月去 BI 拉一遍（含课时消耗回填） */
 export async function syncMonthlyBoard(monthCount = 3): Promise<OpsMonthlySyncResult> {
   return api.post<OpsMonthlySyncResult>('/operations/monthly/sync', { monthCount });
+}
+
+export interface OpsTeachingSyncResult {
+  month: string;
+  models: OpsServiceBlock[];
+  syncedAt: string;
+}
+
+/** 让后端去教学平台抓这个月的四块 3S（token 可顺手一起交上去） */
+export async function syncTeachingService(month: string, token?: string): Promise<OpsTeachingSyncResult> {
+  return api.post<OpsTeachingSyncResult>('/operations/teaching/sync', { month, token: token ?? '' });
+}
+
+export async function fetchTeachingSession(): Promise<{ saved: boolean; savedAt: string | null }> {
+  return api.get<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session');
+}
+
+export async function saveTeachingToken(token: string): Promise<{ saved: boolean; savedAt: string | null }> {
+  return api.post<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session', { token });
 }

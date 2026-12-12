@@ -1,6 +1,7 @@
 import { renewalDb } from '../renewal/db.js';
 import { SUBJECT_GROUPS, groupOfSubject, recentMonths, type SubjectGroup } from './monthlyFacts.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
+import { teachingServiceBlocks, type TeachingServiceBlock } from './teachingSync.js';
 
 /** 矩阵的四列：三科组 + 校区合计。顺序即展示顺序。 */
 export const MATRIX_COLUMNS = [...SUBJECT_GROUPS, '校区'] as const;
@@ -16,6 +17,8 @@ export interface MatrixCell {
   detail: string | null;
   /** 这一格依赖的数据还没同步 */
   stale: boolean;
+  /** 这一格没有这个维度：3S 是校区级统计，三个科组格不适用，画「—」而不是「待同步」 */
+  na?: boolean;
 }
 
 export interface MatrixRow {
@@ -62,6 +65,14 @@ export interface MonthlyBoard {
     revenue: { month: string; total: number; byProduct: StructureSlice[] };
   cashflow: { month: string; total: number; byProduct: StructureSlice[]; byContract: StructureSlice[]; byOrg: StructureSlice[] };
   consumption: { months: string[]; hours: number[]; subjects: number[]; students: number[] };
+  /** 3S 四块：每块的完成率 + 上次同步结果，页面按块展示并能点「从教学平台同步」 */
+  service: {
+    done: number;
+    total: number;
+    missing: string[];
+    syncedAt: string | null;
+    blocks: TeachingServiceBlock[];
+  };
   stale: string[];
 }
 
@@ -176,6 +187,14 @@ function matrixCell(
   const dim = dimOf(column);
   const raw = read(dim.dimType, dim.dimValue);
   return { value: toValue(raw), unit, detail: detail(raw), stale: raw === null };
+}
+
+/** 3S 上次同步时间：四块里最新的一条 sync 记录，页面用来显示「几号抓的」。 */
+function teachingSyncedAt(): string | null {
+  const hit = renewalDb.prepare(
+    "SELECT MAX(fetched_at) AS t FROM renewal_metric_sync WHERE report_code LIKE 'teaching.%'",
+  ).get() as { t: string | null };
+  return hit.t ? String(hit.t).slice(0, 16) : null;
 }
 
 /** 现金流：BOSS 个人业绩统计按产品 / 合同类型 / 部门（校区）拆。 */
@@ -325,7 +344,7 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
     }
   }
 
-  const service = serviceDone(month);
+  const service = { ...serviceDone(month), syncedAt: teachingSyncedAt(), blocks: teachingServiceBlocks(month) };
   const rows: MatrixRow[] = [
     {
       key: 'saturation', label: '当月饱和度', hint: '饱和度课消 ÷ 教师产能',
@@ -401,7 +420,8 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
         detail: column === '校区'
           ? service.done + '/' + service.total + (service.missing.length ? '，缺 ' + service.missing.join('、') : '')
           : '3S 是校区级统计，不分科组',
-        stale: column !== '校区' || service.done === 0,
+        stale: column === '校区' && service.done === 0,
+        na: column !== '校区',
       }])) as Record<MatrixColumn, MatrixCell>,
     },
   ];
@@ -434,6 +454,7 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
       subjects: byColumn['校区'].subjects,
       byColumn,
     },
+    service,
     revenue: { month, total: revenue.total, byProduct: revenue.byProduct },
     cashflow: {
       month,

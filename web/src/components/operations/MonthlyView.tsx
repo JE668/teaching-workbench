@@ -3,7 +3,9 @@ import { DrillModal, type Drill } from './DrillModal';
 import {
   fetchChurnDetail,
   fetchMonthlyBoard,
+  fetchTeachingSession,
   syncMonthlyBoard,
+  syncTeachingService,
   type OpsMatrixCell,
   type OpsMatrixColumn,
   type OpsMonthlyBoard,
@@ -96,6 +98,9 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
   const [busy, setBusy] = useState(false);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [drillBusy, setDrillBusy] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState('');
+  const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
+  const [serviceBusy, setServiceBusy] = useState(false);
 
   const load = useCallback(async (target: string | null) => {
     setError(null);
@@ -109,6 +114,12 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
   }, []);
 
   useEffect(() => { void load(null); }, [load]);
+
+  useEffect(() => {
+    fetchTeachingSession()
+      .then(result => setTokenSaved(result.saved === true))
+      .catch(() => setTokenSaved(null));
+  }, []);
 
   const pickMonth = async (next: string) => {
     setMonth(next);
@@ -128,6 +139,23 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
     }
   };
 
+  const syncService = async () => {
+    if (!board) return;
+    setServiceBusy(true);
+    setError(null);
+    try {
+      await syncTeachingService(board.month, tokenDraft.trim() || undefined);
+      if (tokenDraft.trim()) {
+        setTokenDraft('');
+        setTokenSaved(true);
+      }
+      await load(board.month);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '3S 同步失败');
+    } finally {
+      setServiceBusy(false);
+    }
+  };
   const openChurn = async (key: 'finish' | 'stop' | 'active') => {
     if (!board) return;
     setDrillBusy(true);
@@ -235,7 +263,14 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
                     const cell = row.cells[column];
                     return (
                       <td key={column} className="px-3 py-2 text-right align-top">
-                        {cell.stale ? (
+                        {cell.na ? (
+                          <span
+                            className="text-slate-300 dark:text-slate-600"
+                            title={cell.detail ?? undefined}
+                          >
+                            —
+                          </span>
+                        ) : cell.stale ? (
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-400 dark:bg-slate-800 dark:text-slate-500">待同步</span>
                         ) : (
                           <>
@@ -313,6 +348,81 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
         />
       </div>
 
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">教学服务 3S · {board.month}</h3>
+            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+              教学平台（teaching）四张表，按上课日期归月；阶段评估按学期发布，同一学期各月看到的是同一批数。
+              {board.service?.syncedAt ? '上次同步 ' + board.service.syncedAt : '还没从教学平台同步过'}
+            </p>
+          </div>
+          <button
+            onClick={() => void syncService()}
+            disabled={serviceBusy}
+            className="rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60"
+          >
+            {serviceBusy ? '同步中…' : '从教学平台同步'}
+          </button>
+        </div>
+
+        {(tokenSaved === false || (board.service?.blocks ?? []).some(block => block.status === 'auth_expired')) && (
+          <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+            <p>需要教学平台的 access-token：在 teaching 页面登录后，F12 → Network → 任一 tea_api 请求 → 请求头 access-token 的值（36 位），贴一次就行，过期再贴。</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={tokenDraft}
+                onChange={event => setTokenDraft(event.target.value)}
+                placeholder="粘贴 access-token"
+                className="w-64 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-amber-900/50 dark:bg-slate-900 dark:text-slate-200"
+              />
+              <button
+                onClick={() => void syncService()}
+                disabled={serviceBusy || tokenDraft.trim().length < 8}
+                className="rounded-lg bg-amber-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-50"
+              >
+                保存并同步
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {(board.service?.blocks ?? []).map(block => {
+            const failed = block.status === 'auth_expired' || block.status === 'failed';
+            return (
+              <div key={block.code} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+                <div className="flex items-baseline justify-between gap-2">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{block.label}</p>
+                  <p className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-50">
+                    {block.rate === null ? '—' : pct2(block.rate)}
+                  </p>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                  <div
+                    className="h-full rounded-full bg-brand-500"
+                    style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }}
+                  />
+                </div>
+                <p className="mt-1.5 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {block.must === null
+                    ? '待同步'
+                    : block.rateLabel + ' ' + (block.uploaded ?? 0) + ' / ' + block.must + ' · ' + block.rows + ' 行'}
+                </p>
+                {failed && (
+                  <p className="mt-1 text-[10px] leading-4 text-amber-600 dark:text-amber-400">
+                    {block.status === 'auth_expired' ? '登录态失效，重新贴 token 后同步' : (block.message ?? '同步失败')}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+          课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应阶测科次。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
+        </p>
+      </section>
       <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>

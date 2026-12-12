@@ -72,6 +72,15 @@ function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
       byContract: [{ label: '续费合同', value: 3482766, share: 97.4 }],
       byOrg: [{ label: '小榄龙山学习中心', value: 3575171.5, share: 100 }],
     },
+    service: {
+      done: 4, total: 4, missing: [], syncedAt: '2026-12-12 18:20',
+      blocks: [
+        { code: 'teaching.feedback', label: '课堂反馈', rate: 66.6, uploaded: 347, must: 521, rows: 521, rateLabel: '完成率', status: 'succeeded', message: null },
+        { code: 'teaching.tutorplan', label: '个辅方案', rate: 90.9, uploaded: 10, must: 11, rows: 11, rateLabel: '完成率', status: 'succeeded', message: null },
+        { code: 'teaching.evaluate_analysis', label: '阶段评估', rate: 43, uploaded: 179, must: 416, rows: 416, rateLabel: '覆盖率', status: 'succeeded', message: null },
+        { code: 'teaching.prepare', label: '课前备课', rate: 44.3, uploaded: 532, must: 1200, rows: 1200, rateLabel: '完成率', status: 'succeeded', message: null },
+      ],
+    },
     consumption: { months: ['2026-11', '2026-12'], hours: [2673.5, 634.3], subjects: [370, 310], students: [265, 230] },
     stale: [],
     ...overrides,
@@ -151,5 +160,47 @@ describe('MonthlyView', () => {
     expect(await screen.findByText(/1 项数据还没同步/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /从 BI 同步/ }));
     await waitFor(() => expect(post).toHaveBeenCalledWith('/operations/monthly/sync', { monthCount: 6 }));
+  });
+
+  it('教学服务 3S 四块给率与分子分母，不只是一句「有没有数」', async () => {
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText('教学服务 3S · 2026-12')).toBeInTheDocument();
+    // pct2 保留两位：0.666 → 66.60%
+    expect(screen.getByText('66.60%')).toBeInTheDocument();
+    expect(screen.getByText('完成率 347 / 521 · 521 行')).toBeInTheDocument();
+    expect(screen.getByText('覆盖率 179 / 416 · 416 行')).toBeInTheDocument();
+    expect(screen.getByText(/上次同步 2026-12-12 18:20/)).toBeInTheDocument();
+  });
+
+  it('没有 access-token 时给输入框，贴上就保存并同步', async () => {
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/teaching/session') return Promise.resolve({ saved: false, savedAt: null });
+      return Promise.resolve({ board: board() });
+    });
+    post.mockResolvedValue({ month: '2026-12', models: [], syncedAt: '2026-12-12T10:00:00Z' });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    const input = await screen.findByPlaceholderText('粘贴 access-token');
+    await userEvent.type(input, 'tok-12345678');
+    await userEvent.click(screen.getByRole('button', { name: '保存并同步' }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/operations/teaching/sync', {
+      month: '2026-12', token: 'tok-12345678',
+    }));
+  });
+
+  it('登录态失效时说清是 token 过期，不是数据没有', async () => {
+    const expired = board();
+    expired.service = {
+      done: 2, total: 4, missing: ['阶段评估', '课前备课'], syncedAt: '2026-12-01 09:00',
+      blocks: [
+        { code: 'teaching.feedback', label: '课堂反馈', rate: 90, uploaded: 90, must: 100, rows: 100, rateLabel: '完成率', status: 'succeeded', message: null },
+        { code: 'teaching.tutorplan', label: '个辅方案', rate: null, uploaded: null, must: null, rows: 0, rateLabel: '完成率', status: 'auth_expired', message: '教学平台回了「查询出错」' },
+      ],
+    };
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/teaching/session') return Promise.resolve({ saved: true, savedAt: '2026-12-01T01:00:00Z' });
+      return Promise.resolve({ board: expired });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText('登录态失效，重新贴 token 后同步')).toBeInTheDocument();
   });
 });

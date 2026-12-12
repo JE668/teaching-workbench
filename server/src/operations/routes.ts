@@ -16,6 +16,13 @@ import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './m
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
+import {
+  clearTeachingSession,
+  readTeachingSession,
+  runTeachingSync,
+  saveTeachingSessionFromToken,
+  TeachingAuthError,
+} from './teachingSync.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -365,6 +372,60 @@ router.post('/monthly/sync', async (req: AuthenticatedRequest, res) => {
       return;
     }
     res.status(502).json({ error: '月度矩阵同步失败：' + message });
+  }
+});
+
+/**
+ * 教学平台会话：一 token 反复用，页面只显示「哪天的」，不回显 token 本身。
+ *
+ * 为什么不复用 /api/teaching-data 那套登录：它要账号密码 + 短信验证码，
+ * 而 access-token 在已登录的浏览器里现成就有，粘贴一次即可，过期重贴。
+ */
+router.get('/teaching/session', (_req, res) => {
+  const session = readTeachingSession();
+  res.json({ saved: !!session, savedAt: session?.savedAt ?? null });
+});
+
+router.post('/teaching/session', (req: AuthenticatedRequest, res) => {
+  const token = typeof (req.body as { token?: unknown })?.token === 'string'
+    ? String((req.body as { token: string }).token)
+    : '';
+  try {
+    const session = saveTeachingSessionFromToken(token);
+    res.json({ saved: true, savedAt: session.savedAt });
+  } catch (err) {
+    res.status(400).json({ error: err instanceof Error ? err.message : '没法保存 access-token' });
+  }
+});
+
+router.delete('/teaching/session', (_req, res) => {
+  clearTeachingSession();
+  res.json({ saved: false, savedAt: null });
+});
+
+/**
+ * 3S 同步：一个月四块（课堂反馈 / 个辅方案 / 阶段评估 / 课前备课）。
+ *
+ * 一次 4 个模型的全部页，2026-12 实测每块 1–6 页（pageSize 200），整轮十几秒；
+ * 单块失败不影响其它块，失败原因写进 renewal_metric_sync 再回给页面。
+ */
+router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { month?: unknown; token?: unknown };
+  const month = typeof body.month === 'string' && /^\d{4}-\d{2}$/.test(body.month.trim())
+    ? body.month.trim()
+    : new Date().toISOString().slice(0, 7);
+  const token = typeof body.token === 'string' ? body.token.trim() : '';
+  try {
+    const result = await runTeachingSync(month, token);
+    res.json({ ...result, board: getMonthlyBoard(month) });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error({ err: message, month }, '教学平台 3S 同步失败');
+    if (err instanceof TeachingAuthError) {
+      res.status(409).json({ error: message, code: 'auth_expired' });
+      return;
+    }
+    res.status(502).json({ error: '3S 同步失败：' + message });
   }
 });
 
