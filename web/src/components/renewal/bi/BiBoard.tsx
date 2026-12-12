@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, TrendingUp, Users } from 'lucide-react';
+import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
@@ -30,6 +30,8 @@ export interface BiOverview {
   funnel: {
     base: number; renewed: number; rate: number | null; classLast1: number; classLast2: number;
     byManager: BiBucket[]; byGrade: BiBucket[];
+    /** 老师续生率：学生口径（一个人只算一次），样本薄的排在后面 */
+    byTeacher?: BiRenewTeacherRow[];
   };
   deposit: {
     coupons: number; amount: number; paidCount: number; paidAmount: number; usedCount: number; usedAmount: number;
@@ -84,6 +86,18 @@ export interface BiCompare {
   cashflow: { total: number; task: number; completion: number | null; contracts: number; avgOrder: number | null };
 }
 
+/** 老师续生率：分母是这位老师名下的学生，分子是其中整生续费的人 */
+export interface BiRenewTeacherRow {
+  teacher: string;
+  teacherNo: string | null;
+  students: number;
+  renewed: number;
+  pending: number;
+  courses: number;
+  rate: number | null;
+  remainingHours: number;
+}
+
 export interface BiTeacherRow {
   teacher: string;
   teacherNo: string | null;
@@ -110,6 +124,9 @@ interface BiHeatMatrix {
 }
 
 const PAGE_SIZE = 20;
+/** 老师续生率榜默认露几行；样本 < 5 人的老师排榜尾并标「样本薄」 */
+const TEACHER_PREVIEW = 12;
+const THIN_TEACHER_BASE = 5;
 const PURPLE = '#8b5cf6';
 const GREEN = '#16a34a';
 const GRAY = '#cbd5e1';
@@ -356,6 +373,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   const [keyword, setKeyword] = useState('');
   const [manager, setManager] = useState('all');
   const [page, setPage] = useState(0);
+  const [teacherAll, setTeacherAll] = useState(false);
 
   const managers = useMemo(() => {
     const names = new Set<string>();
@@ -376,6 +394,28 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
   const foldedGrades = data.heatmap.student.foldedRows ?? [];
   const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
+
+  /** 老师名下的学生 ID：续生率的学生明细里没有老师列，师生关系只能从续科率的科次明细里取 */
+  const teacherStudents = useMemo(() => {
+    const map = new Map<string, Set<string>>();
+    subjectRows.forEach((row) => {
+      const id = row.studentId ?? '';
+      if (!id) return;
+      const names = ((row.teacher ?? '').trim() || '未标注教师')
+        .split(' / ')
+        .map((name) => name.trim())
+        .filter((name) => name !== '');
+      names.forEach((name) => {
+        const set = map.get(name) ?? new Set<string>();
+        set.add(id);
+        map.set(name, set);
+      });
+    });
+    return map;
+  }, [subjectRows]);
+
+  const teacherRows = data.funnel.byTeacher ?? [];
+  const shownTeachers = teacherAll ? teacherRows : teacherRows.slice(0, TEACHER_PREVIEW);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim();
@@ -431,6 +471,16 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
   function drillManager(name: string) {
     onDrill({ kind: 'students', title: name + ' · 续费名单', subtitle: '学管下钻', rows: students.filter((student) => (student.managerName || '未分配') === name) });
+  }
+
+  function drillTeacherRenew(name: string) {
+    const ids = teacherStudents.get(name) ?? new Set<string>();
+    onDrill({
+      kind: 'students',
+      title: name + ' · 带生名单',
+      subtitle: '老师续生率下钻',
+      rows: students.filter((student) => ids.has(student.studentId ?? '')),
+    });
   }
 
   return (
@@ -539,6 +589,64 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <PanelTitle
+          title="老师续生率榜"
+          description="按续生率从高到低 · 分母 = 该老师名下有科次的学生（去重）· 点一行看这批学生是谁"
+          icon={<GraduationCap className="h-5 w-5 text-violet-500" />}
+        />
+        <CardBody className="px-5 pb-4 pt-2">
+          {teacherRows.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+              这个月没有老师维度的科次明细，算不出老师续生率
+            </p>
+          ) : (
+            <>
+              <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
+                {shownTeachers.map((row) => {
+                  const rank = teacherRows.indexOf(row) + 1;
+                  const thin = row.students < THIN_TEACHER_BASE;
+                  return (
+                    <div key={row.teacher} role="button" tabIndex={0}
+                      onClick={() => drillTeacherRenew(row.teacher)}
+                      onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') drillTeacherRenew(row.teacher); }}
+                      className="cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                    >
+                      <div className="flex items-baseline justify-between gap-2 text-xs">
+                        <span className="flex min-w-0 items-baseline gap-1.5">
+                          <span className={cn('w-4 shrink-0 text-[10px] tabular-nums', rank <= 3 ? 'font-semibold text-violet-600 dark:text-violet-300' : 'text-slate-400')}>{rank}</span>
+                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">{row.teacher}</span>
+                          {row.teacherNo && <span className="shrink-0 text-[10px] text-slate-400">{row.teacherNo}</span>}
+                          {thin && <span className="shrink-0 rounded bg-amber-50 px-1 text-[10px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">样本薄</span>}
+                        </span>
+                        <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                          {row.renewed}/{row.students} · <span className="font-semibold text-slate-700 dark:text-slate-200">{pctOrDash(row.rate)}</span>
+                        </span>
+                      </div>
+                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div className="h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: thin ? GRAY : PURPLE }} />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              {teacherRows.length > TEACHER_PREVIEW && (
+                <button type="button" onClick={() => setTeacherAll(value => !value)}
+                  className="mt-3 text-[11px] font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
+                  {teacherAll ? '收起' : '展开全部 ' + teacherRows.length + ' 位老师'}
+                </button>
+              )}
+              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
+                分母是「这位老师名下有科次的学生」，分子是其中「本月是否续费 = 是」的人。
+                一个学生同时跟几位老师上课，会分别进这几位老师的分母，所以各行人数加起来会大于学生基数。
+                这里数人不数科次：同一位老师带同一个学生三科，只算一个人（续科率那边才是按科次数）。
+                样本不足 {THIN_TEACHER_BASE} 人的老师排在榜尾、标「样本薄」，不参与上面的率排序结论。
+              </p>
+            </>
+          )}
+        </CardBody>
+      </Card>
 
       <Card>
         <PanelTitle

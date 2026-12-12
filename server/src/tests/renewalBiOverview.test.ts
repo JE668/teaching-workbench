@@ -312,6 +312,48 @@ test('没有任何数据时四段都返回 0 / null，不抛错', () => {
   assert.equal(bi.cashflow.perStudent, null);
 });
 
+test('老师续生率：一位老师带同一个学生三科只算一个人，样本薄的排榜尾，合带老师各计一人', () => {
+  const id = freshReport();
+  addStudent(id, 'S1', 1);
+  addStudent(id, 'S2', 0);
+  addStudent(id, 'S3', 1);
+  addStudent(id, 'S4', 0);
+  addStudent(id, 'S5', 0);
+  addStudent(id, 'S6', 1);
+  // 张老师：6 个学生（S1 报了三科，只算一个人），其中 S1 / S3 / S6 续费 → 50%
+  addSubjectBy(id, '张老师', 'T1', 'S1', '数学', 1, 2);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '英语', 1, 3);
+  addSubjectBy(id, '张老师', 'T1', 'S1', '物理', 1, 4);
+  addSubjectBy(id, '张老师', 'T1', 'S2', '数学', 0, 5);
+  addSubjectBy(id, '张老师', 'T1', 'S3', '数学', 1, 6);
+  addSubjectBy(id, '张老师', 'T1', 'S4', '数学', 0, 7);
+  addSubjectBy(id, '张老师', 'T1', 'S5', '数学', 0, 8);
+  // 合带：明细里写成「张老师 / 赵老师」，两位老师都要各记 S6 一个人
+  addSubjectBy(id, '张老师 / 赵老师', 'T1', 'S6', '数学', 1, 9);
+  // 李老师：只有 2 个学生但都是「本科没续、整生续」→ 100%，样本薄必须排在张老师后面
+  addSubjectBy(id, '李老师', 'T2', 'S1', '语文', 0, 10);
+  addSubjectBy(id, '李老师', 'T2', 'S3', '历史', 0, 11);
+
+  const rows = getBiOverview(id, 1).funnel.byTeacher;
+  assert.equal(rows[0].teacher, '张老师', '样本 ≥ 5 人的老师排在样本薄的前面，哪怕率低');
+  const zhang = rows[0];
+  assert.equal(zhang.students, 6, '同一位老师带同一个学生三科，分母只加一个人');
+  assert.equal(zhang.renewed, 3);
+  assert.equal(zhang.courses, 8, '科次数照样按行数记，用来看样本厚薄');
+  assert.equal(zhang.rate, 50);
+  assert.equal(zhang.pending, 3);
+
+  const li = rows.find((row) => row.teacher === '李老师')!;
+  assert.equal(li.students, 2);
+  assert.equal(li.renewed, 2, '本科没续但整生续费，续生率算续');
+  assert.equal(li.rate, 100);
+
+  const zhao = rows.find((row) => row.teacher === '赵老师')!;
+  assert.equal(zhao.students, 1, '合带的科次拆给每位老师，各自记一个人');
+  assert.equal(zhao.rate, 100);
+  assert.ok(rows.indexOf(li) < rows.indexOf(zhao), '同为样本薄时按人数排：2 人的李老师在前');
+});
+
 test('年级 × 剩余课时按五档分桶，80 小时以上单独一档', () => {
   const id = freshReport();
   // 六档原始分段 → 五档：0-12 与 12-24 并成 0-24。

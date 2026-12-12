@@ -2670,6 +2670,9 @@ function biRate(base: number, renewed: number): number | null {
   return base > 0 ? (renewed / base) * 100 : null;
 }
 
+/** 老师续生率的最小样本：名下学生不到这个数就排到榜尾并标「样本薄」 */
+const THIN_TEACHER_STUDENTS = 5;
+
 function biGradeKey(grade: string | null | undefined): string {
   const g = (grade ?? '').trim();
   return g === '' ? '未知年级' : g;
@@ -2710,6 +2713,29 @@ export interface BiHeatmap {
   note: string;
 }
 
+/**
+ * 老师续生率：分母是「这位老师名下有科次的学生」，分子是其中「本月是否续费 = 是」的人。
+ *
+ * 与 subject.byTeacher 的 studentRate 不是一回事：那边数的是「学生名下有科续了」，
+ * 这里数的是「这个学生整生续费了」——续科率看单科动作，续生率看人有没有留下来。
+ * 一个学生跟两位老师上课会进两位老师的分母：师生关系本身是多对多，
+ * 平摊到老师头上算不出「谁的学生续得多」。
+ */
+export interface BiRenewTeacherRow {
+  teacher: string;
+  teacherNo: string | null;
+  /** 名下学生数（分母），去重 */
+  students: number;
+  /** 其中本月续费 = 是（分子） */
+  renewed: number;
+  /** 名下还没续的人 */
+  pending: number;
+  /** 名下科次数，用来看样本厚薄 */
+  courses: number;
+  rate: number | null;
+  remainingHours: number;
+}
+
 export interface BiOverview {
   funnel: {
     base: number;
@@ -2719,6 +2745,8 @@ export interface BiOverview {
     classLast2: number;
     byManager: BiBucket[];
     byGrade: BiBucket[];
+    /** 老师续生率：学生口径，与续科率的科次口径不同 */
+    byTeacher: BiRenewTeacherRow[];
   };
   deposit: {
     coupons: number;
@@ -3053,6 +3081,60 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   }
   const studentById = new Map<string, RateStudentDto>();
   students.forEach((s) => { if (s.studentId) studentById.set(s.studentId, s); });
+
+  // 老师续生率：一位老师名下的学生里，有多少人整生续费了。
+  // 合带的科次在明细里写成「甲 / 乙」，拆开给每位老师各记一个人；
+  // 同一个学生在这位老师名下上三科，只算一个人（数人不数科次）。
+  const teacherAgg = new Map<string, {
+    teacherNo: string | null;
+    students: Set<string>;
+    renewed: Set<string>;
+    courses: number;
+    hours: number;
+  }>();
+  for (const row of subject.rows) {
+    const names = ((row.teacher ?? '').trim() || '未标注教师')
+      .split(' / ')
+      .map((name) => name.trim())
+      .filter((name) => name !== '');
+    for (const name of names) {
+      const item = teacherAgg.get(name) ?? {
+        teacherNo: row.teacherNo ?? null,
+        students: new Set<string>(),
+        renewed: new Set<string>(),
+        courses: 0,
+        hours: 0,
+      };
+      if (!item.teacherNo && row.teacherNo) item.teacherNo = row.teacherNo;
+      if (row.studentId) {
+        item.students.add(row.studentId);
+        if (studentById.get(row.studentId)?.renewed) item.renewed.add(row.studentId);
+      }
+      item.courses += 1;
+      item.hours += row.remainingHours ?? 0;
+      teacherAgg.set(name, item);
+    }
+  }
+  // 样本 < 5 人的老师排后面：1 个学生 100% 不该压在 15 个学生 87% 上面
+  const byTeacher: BiRenewTeacherRow[] = [...teacherAgg.entries()]
+    .map(([teacher, v]) => ({
+      teacher,
+      teacherNo: v.teacherNo,
+      students: v.students.size,
+      renewed: v.renewed.size,
+      pending: v.students.size - v.renewed.size,
+      courses: v.courses,
+      rate: biRate(v.students.size, v.renewed.size),
+      remainingHours: round2(v.hours),
+    }))
+    .sort((a, b) => {
+      const thinA = a.students < THIN_TEACHER_STUDENTS ? 1 : 0;
+      const thinB = b.students < THIN_TEACHER_STUDENTS ? 1 : 0;
+      return thinA - thinB
+        || (b.rate ?? -1) - (a.rate ?? -1)
+        || b.students - a.students
+        || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
+    });
   let matchedRenewed = 0;
   const matchedIds: string[] = [];
   depositIds.forEach((id) => {
@@ -3153,7 +3235,7 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   cashByManager.sort((a, b) => b.cashflow - a.cashflow);
 
   return {
-    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, byGrade },
+    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, byGrade, byTeacher },
     deposit: {
       coupons: deposit.totalCoupons,
       amount: deposit.totalAmount,
