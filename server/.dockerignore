@@ -1,8 +1,30 @@
+# 构建上下文是 ./server（CI 里 context: ./server），Dockerfile 只有一句 COPY . .，
+# 这里每漏一条，文件就进一层构建层里 —— 哪怕最终镜像只 COPY dist，中间层也可能留在 registry。
+
 node_modules
 dist
-data
 .git
+
+# 数据：本地实例库、e2e 库、上传目录、跑批留下的散库文件。
+# 里面有学生明细、上传的 Excel 和能伪造任意 JWT 的 .jwt_secret，绝不进镜像。
+data
+.e2e-data
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# 环境与密钥
 .env
+.env.*
+
 *.md
 *.log
+*.tsbuildinfo
+coverage
 .DS_Store
+
+# 微服务的 Python 虚拟环境与字节码缓存：带着它们只是拖慢构建
+microservices/**/.venv
+microservices/**/__pycache__

@@ -7,6 +7,8 @@ export interface TestDataIsolationOptions {
   dataDir?: string;
   /** 当前安装实例的正式开发/生产数据目录，测试中禁止写入。 */
   defaultDataDir: string;
+  /** 额外禁止的实例数据目录，例如老版本的 <appRoot>/data（默认值搬走后可能还有残留）。 */
+  forbiddenDataDirs?: string[];
   /** 单测可显式注入；运行时自动识别 Node 测试运行器及直接执行的测试文件。 */
   isTestRunner?: boolean;
   /** 直接执行测试文件时的入口；缺省读取 process.argv[1]。 */
@@ -71,8 +73,8 @@ export function assertTestDataIsolation(options: TestDataIsolationOptions): void
   }
 
   const candidate = canonicalPath(configured);
-  const defaultDir = canonicalPath(options.defaultDataDir);
-  if (isWithin(defaultDir, candidate)) {
+  const instanceDirs = [options.defaultDataDir, ...(options.forbiddenDataDirs ?? [])];
+  if (instanceDirs.some((dir) => isWithin(canonicalPath(dir), candidate))) {
     throw new Error(
       `[TEST_ISOLATION] 测试 DATA_DIR 指向实例默认数据目录：${path.resolve(configured)}；`
       + '请改用操作系统临时目录。',

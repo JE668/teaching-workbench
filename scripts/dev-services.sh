@@ -24,7 +24,7 @@ VENV_PY="$VENV/bin/python"
 
 # JWT_SECRET 必须与主后端一致，否则教学数据的 /fetch、/download 会被微服务判为「服务配置错误」并回 500。
 # 主后端未设置该变量时会自动生成并落到 <DATA_DIR>/.jwt_secret，这里按同一优先级解析：
-#   $JWT_SECRET（.env 或 shell）> ${DATA_DIR:-server/data}/.jwt_secret
+#   $JWT_SECRET（.env 或 shell）> ${DATA_DIR:-~/.teaching-workbench/data}/.jwt_secret（老版本的 server/data 也会找）
 resolve_jwt_secret() {
   if [ -n "${JWT_SECRET:-}" ]; then
     printf '%s' "$JWT_SECRET"
@@ -39,12 +39,21 @@ resolve_jwt_secret() {
       return 0
     fi
   fi
-  local data_dir="${DATA_DIR:-$ROOT/server/data}"
-  if [ -f "$data_dir/.jwt_secret" ]; then
-    tr -d '\n' < "$data_dir/.jwt_secret"
-    return 0
+  # 主后端未配置 DATA_DIR 时，本地 checkout 落在 ~/.teaching-workbench/data，
+  # 老版本（以及容器）落在 <appRoot>/data。两个都找一遍，否则升级后会表现成「一直提示登录已失效」。
+  local candidates=()
+  if [ -n "${DATA_DIR:-}" ]; then
+    candidates+=("$DATA_DIR")
   fi
-  echo "[dev-services] 警告：未找到 JWT_SECRET，也没有 $data_dir/.jwt_secret；教学数据的抓取/下载会返回 500，请先启动一次主后端以生成密钥。" >&2
+  candidates+=("${HOME}/.teaching-workbench/data" "$ROOT/server/data")
+  local data_dir
+  for data_dir in "${candidates[@]}"; do
+    if [ -f "$data_dir/.jwt_secret" ]; then
+      tr -d '\n' < "$data_dir/.jwt_secret"
+      return 0
+    fi
+  done
+  echo "[dev-services] 警告：未找到 JWT_SECRET，也没有 ${candidates[*]} 下的 .jwt_secret；教学数据的抓取/下载会返回 500，请先启动一次主后端以生成密钥。" >&2
   return 0
 }
 

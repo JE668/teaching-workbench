@@ -4,6 +4,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { assertTestDataIsolation } from './testDataIsolation.js';
+import { dataDirInRepoWarning, migrateLegacyDataDir, resolveDefaultDataDir } from './dataDirLocation.js';
 import { errMsg } from '../utils/error.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -11,14 +12,37 @@ const __dirname = path.dirname(__filename);
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
 
-// 必须在解析 JWT、创建上传目录或打开任何数据库之前拦截未隔离的测试进程。
-assertTestDataIsolation({ defaultDataDir: path.resolve(__dirname, '../../data') });
+// 应用根：本地为 server/，容器里为 /app（容器部署的 data/ 就在它下面）。
+const APP_ROOT = path.resolve(__dirname, '../../');
 
-// 数据目录：允许通过 DATA_DIR 覆盖，便于测试隔离与自定义挂载路径
-const DATA_DIR = process.env.DATA_DIR
-  ? path.resolve(process.env.DATA_DIR)
-  : path.resolve(__dirname, '../../data');
+// 数据目录：允许通过 DATA_DIR 覆盖，便于测试隔离与自定义挂载路径。
+// 未配置时按「应用根在不在 git 仓库里」分流：容器（/app，无 .git）仍是 /app/data，
+// 本地 checkout 改到 ~/.teaching-workbench/data —— 学生明细、上传的 Excel 和能伪造
+// 任意用户 JWT 的 .jwt_secret 都不该待在仓库里，gitignore 挡不住 git add -f 与打包。
+const DEFAULT_DATA_DIR = resolveDefaultDataDir({ appRoot: APP_ROOT });
+const DATA_DIR_FROM_ENV = Boolean((process.env.DATA_DIR || '').trim());
+const DATA_DIR = DATA_DIR_FROM_ENV ? path.resolve(process.env.DATA_DIR as string) : DEFAULT_DATA_DIR;
+
+// 必须在解析 JWT、创建上传目录或打开任何数据库之前拦截未隔离的测试进程。
+// 两个都算「实例真实数据目录」：现在的默认值，以及老版本的 <appRoot>/data。
+assertTestDataIsolation({
+  defaultDataDir: DEFAULT_DATA_DIR,
+  forbiddenDataDirs: [path.join(APP_ROOT, 'data')],
+});
+
+// 默认值搬到用户目录后，老实例的库还躺在 <appRoot>/data 里；不搬过去会表现为「升级后库空了」。
+const migrationMessage = migrateLegacyDataDir({
+  legacyDir: path.join(APP_ROOT, 'data'),
+  dataDir: DATA_DIR,
+  enabled: !DATA_DIR_FROM_ENV,
+});
+if (migrationMessage) console.warn(migrationMessage);
 const SECRET_FILE = path.join(DATA_DIR, '.jwt_secret');
+
+const dataDirWarning = dataDirInRepoWarning(DATA_DIR, {
+  allowInRepo: (process.env.ALLOW_DATA_IN_REPO || '').trim() === '1',
+});
+if (dataDirWarning) console.warn(dataDirWarning);
 
 // 源码中公开的占位密钥，绝不能在运行中使用
 const INSECURE_DEFAULT = 'teaching-workbench-secret-key-change-in-production';

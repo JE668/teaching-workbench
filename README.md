@@ -164,6 +164,9 @@ cd web && npm install && npm run dev
 
 访问 http://localhost:5173 ，默认账号 admin / 123456
 
+> 数据落在 `~/.teaching-workbench/data/`（库、上传的 Excel、`.jwt_secret` 都在这里），不在仓库里。
+> 想换位置就设 `DATA_DIR`；容器部署不受影响，仍是 compose 挂进去的 `/app/data`。
+
 ### 本地微服务（志愿填报 / 教学数据）
 
 「志愿填报模拟」和「教学数据提取」两个页面由两个独立的 Flask 微服务支撑：
@@ -184,7 +187,7 @@ npm run dev:services:stop     # 停止
 
 > **JWT_SECRET 必须与主后端一致。** 教学数据的 `/fetch`、`/download` 会用同一把密钥校验主后端签发的令牌；
 > 不一致时页面只显示「服务配置错误：JWT_SECRET 未设置」这类 500。`dev-services.sh` 会按
-> `$JWT_SECRET` → `.env` → `${DATA_DIR:-server/data}/.jwt_secret` 的顺序自动取，无需手工导出；
+> `$JWT_SECRET` → `.env` → `${DATA_DIR:-~/.teaching-workbench/data}/.jwt_secret` 的顺序自动取，无需手工导出；
 > 但**密钥在服务启动时才读入进程**，如果主后端换了 `DATA_DIR`（例如 `DATA_DIR=server/.e2e-data`），
 > 记得 `npm run dev:services:stop` 再 start 一次，否则表现为「一直提示登录已失效」。
 >
