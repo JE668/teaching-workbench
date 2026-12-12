@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
+import { scrollToHash } from '../lib/scroll';
 import BiSyncButton from '../components/renewal/BiSyncButton';
 import BusinessView from '../components/operations/BusinessView';
 import ConsumptionView from '../components/operations/ConsumptionView';
@@ -86,6 +87,16 @@ export default function OperationsDashboard() {
   }, []);
 
   useEffect(() => { void loadReports(); }, [loadReports]);
+
+  /**
+   * 从首页待办点过来时带着 #biz-plan / #biz-metrics 这类锚点。
+   * 块是数据回来后才画出来的，所以等 data 到了再滚一次，否则停在页头自己往下找。
+   */
+  const location = useLocation();
+  useEffect(() => {
+    if (!data || !location.hash) return;
+    scrollToHash(location.hash);
+  }, [data, location.hash]);
 
   const load = useCallback(async (id: number) => {
     const cached = cacheRef.current.get(id);
