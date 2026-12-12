@@ -25,6 +25,7 @@ import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { PageSkeleton } from '../components/ui/Skeleton';
 import { useToast } from '../components/ui/Toast';
+import WorkbenchBrief from '../components/workbench/WorkbenchBrief';
 import { relativeTime, formatDate, cn } from '../lib/utils';
 
 const masteryTone: Record<string, 'success' | 'info' | 'warning' | 'danger'> = {
@@ -199,6 +200,9 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
+
+      {/* 今日经营：续费 / 现金流 / 课时 / 教学一圈看完，再往下才是回访 */}
+      <WorkbenchBrief />
 
       {/* 关键指标卡片 */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

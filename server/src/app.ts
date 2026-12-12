@@ -30,6 +30,7 @@ import reportAiRoutes from './routes/reports.ai.js';
 import aiMetricsRoutes from './routes/aiMetrics.js';
 import renewalRoutes from './renewal/renewalRoutes.js';
 import operationsRoutes from './operations/routes.js';
+import workbenchRoutes from './workbench/workbenchRoutes.js';
 import { initRenewalDb } from './renewal/db.js';
 import { actionRouter, initRenewalActions } from './renewal/actionRoutes.js';
 import knowledgeGraphRoutes from './routes/knowledgeGraph.js';
@@ -301,6 +302,8 @@ export async function createApp() {
   app.use('/api/renewal', authMiddleware, renewalRoutes);
   app.use('/api/renewal', authMiddleware, actionRouter);
   app.use('/api/operations', authMiddleware, operationsRoutes);
+  // 今日工作台：首页一次拿齐续费 / 经营 / 教学 / 数据新鲜度，缺哪块只丢哪块
+  app.use('/api/workbench', authMiddleware, workbenchRoutes);
 
   // ========== 知识图谱模块 ==========
   // 从月度总结/回访/观察记录中抽取知识点，维护 mastery 动态更新，
