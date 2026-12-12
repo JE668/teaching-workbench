@@ -1,0 +1,363 @@
+import { useCallback, useEffect, useState } from 'react';
+import { DrillModal, type Drill } from './DrillModal';
+import {
+  fetchChurnDetail,
+  fetchMonthlyBoard,
+  syncMonthlyBoard,
+  type OpsMatrixCell,
+  type OpsMatrixColumn,
+  type OpsMonthlyBoard,
+  type OpsStructureSlice,
+} from '../../lib/operations';
+import { pct2 } from '../../lib/percent';
+import { wan2 } from '../../lib/money';
+
+/**
+ * 经营总览（BI / BOSS 口径）。
+ *
+ * 九行指标 × 四列（三科组 + 校区合计）。每一格都带来源说明，没同步的格子写「待同步」，
+ * 不写 0 —— 0 和「没拿到」在经营口径上是两件事。科次流失率的三块可以点开看明细。
+ */
+
+const UNIT_LABEL: Record<OpsMatrixCell['unit'], string> = {
+  pct: '%',
+  hours: 'h',
+  count: '科次',
+  ratio: '',
+};
+
+/** 业绩表同一行可正可负（退费责任抵减），分片出现负数时要说清，不然像算错 */
+const CASH_NEGATIVE_NOTE = '负数行是退费责任业绩的抵减，不是漏填；各行相加等于右侧合计';
+
+function formatCell(cell: OpsMatrixCell): string {
+  if (cell.value === null) return '—';
+  if (cell.unit === 'pct') return pct2(cell.value);
+  if (cell.unit === 'hours') return cell.value.toFixed(2) + ' h';
+  if (cell.unit === 'count') return cell.value.toLocaleString('zh-CN');
+  return cell.value.toFixed(2);
+}
+
+function StructureCard({
+  title, hint, total, slices, tone = 'brand', negativeNote,
+}: {
+  title: string;
+  hint?: string;
+  total: number;
+  slices: OpsStructureSlice[];
+  tone?: 'brand' | 'sky' | 'amber' | 'emerald';
+  /** 出现负数分片时的说明，没有就只在有负数时提示 */
+  negativeNote?: string;
+}) {
+  const toneClass = {
+    brand: 'bg-brand-500',
+    sky: 'bg-sky-500',
+    amber: 'bg-amber-500',
+    emerald: 'bg-emerald-500',
+  }[tone];
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex items-baseline justify-between gap-2">
+        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{title}</p>
+        <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-50">{wan2(total)}</p>
+      </div>
+      {hint && <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</p>}
+      <ul className="mt-3 space-y-2">
+        {slices.length === 0 && (
+          <li className="text-xs text-slate-400 dark:text-slate-500">这个月还没有数据</li>
+        )}
+        {negativeNote && slices.some(slice => slice.value < 0) && (
+          <li className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">{negativeNote}</li>
+        )}
+        {slices.map(slice => (
+          <li key={slice.label}>
+            <div className="flex items-baseline justify-between gap-2 text-xs">
+              <span className="truncate text-slate-600 dark:text-slate-300">{slice.label}</span>
+              <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                {wan2(slice.value)} · {pct2(slice.share)}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+              <div
+                className={'h-full rounded-full ' + toneClass}
+                style={{ width: Math.max(0, Math.min(100, Math.abs(slice.share))) + '%' }}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+export default function MonthlyView({ reportId }: { reportId: number | null }) {
+  const [board, setBoard] = useState<OpsMonthlyBoard | null>(null);
+  const [month, setMonth] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [drill, setDrill] = useState<Drill | null>(null);
+  const [drillBusy, setDrillBusy] = useState(false);
+
+  const load = useCallback(async (target: string | null) => {
+    setError(null);
+    try {
+      const next = await fetchMonthlyBoard(target);
+      setBoard(next);
+      if (!target) setMonth(next.month);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '月度指标拉取失败');
+    }
+  }, []);
+
+  useEffect(() => { void load(null); }, [load]);
+
+  const pickMonth = async (next: string) => {
+    setMonth(next);
+    await load(next);
+  };
+
+  const sync = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await syncMonthlyBoard(6);
+      await load(month);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '同步失败');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openChurn = async (key: 'finish' | 'stop' | 'active') => {
+    if (!board) return;
+    setDrillBusy(true);
+    try {
+      const detail = await fetchChurnDetail(board.month, key);
+      setDrill({
+        title: detail.title + ' · ' + board.month,
+        note: detail.rows.length === 0
+          ? '这个月的明细还没同步（续结比 / 激停比的明细表），先同步一次再看。'
+          : undefined,
+        headers: ['学生', '科目', '日期', '说明'],
+        rows: detail.rows.map(row => [row.student, row.subject, row.date, row.note]),
+        filename: '科次流失-' + key + '-' + board.month + '.csv',
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '明细拉取失败');
+    } finally {
+      setDrillBusy(false);
+    }
+  };
+
+  if (error && !board) {
+    return (
+      <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300">
+        <p>{error}</p>
+        <button onClick={() => void load(null)} className="mt-2 text-xs font-medium underline">重试</button>
+      </section>
+    );
+  }
+
+  if (!board) {
+    return <section className="h-64 animate-pulse rounded-2xl bg-slate-100 dark:bg-slate-800" />;
+  }
+
+  const consumptionIndex = board.consumption.months.indexOf(board.month);
+  const monthHours = consumptionIndex >= 0 ? board.consumption.hours[consumptionIndex] : null;
+  const monthSubjects = consumptionIndex >= 0 ? board.consumption.subjects[consumptionIndex] : null;
+  const monthStudents = consumptionIndex >= 0 ? board.consumption.students[consumptionIndex] : null;
+  const maxHours = Math.max(1, ...board.consumption.hours);
+  // 当月还没过完（数据截止日不在月尾）时，最后一根柱子只是进行中的数，标注出来免得当成整月下滑
+  const partialMonth = (() => {
+    if (!board.dataThrough || !/^\d{4}-\d{2}-\d{2}$/.test(board.dataThrough)) return false;
+    const [yearText, monthText] = board.month.split('-').map(Number);
+    const lastDay = new Date(yearText, monthText, 0).getDate();
+    return Number(board.dataThrough.slice(8, 10)) < lastDay;
+  })();
+
+  return (
+    <div className="space-y-4">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">经营总览</h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              BI 月度报表 + BOSS 业绩，全部先落本地库再看；{board.dataThrough ? '数据截止 ' + board.dataThrough : '还没同步过'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <label className="text-xs text-slate-500 dark:text-slate-400" htmlFor="ops-monthly-month">月份</label>
+            <select
+              id="ops-monthly-month"
+              value={board.month}
+              onChange={event => void pickMonth(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              {(board.months.length > 0 ? board.months : [board.month]).map(item => (
+                <option key={item} value={item}>{item}</option>
+              ))}
+            </select>
+            <button
+              onClick={() => void sync()}
+              disabled={busy}
+              className="rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60"
+            >
+              {busy ? '同步中…' : '从 BI 同步近 6 月'}
+            </button>
+          </div>
+        </div>
+
+        {board.stale.length > 0 && (
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
+            {board.stale.length} 项数据还没同步：{board.stale.slice(0, 4).join('、')}{board.stale.length > 4 ? ' 等' : ''}。点右上「从 BI 同步」补上，格子会显示「待同步」而不是 0。
+          </p>
+        )}
+        {error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
+
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[720px] border-collapse text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+                <th className="py-2 pr-3 text-left font-medium">指标</th>
+                {board.columns.map(column => (
+                  <th key={column} className="px-3 py-2 text-right font-medium">{column}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {board.rows.map(row => (
+                <tr key={row.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
+                  <td className="py-2 pr-3">
+                    <p className="text-slate-700 dark:text-slate-200">{row.label}</p>
+                    <p className="text-[11px] text-slate-400 dark:text-slate-500">{row.hint}</p>
+                  </td>
+                  {board.columns.map(column => {
+                    const cell = row.cells[column];
+                    return (
+                      <td key={column} className="px-3 py-2 text-right align-top">
+                        {cell.stale ? (
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-400 dark:bg-slate-800 dark:text-slate-500">待同步</span>
+                        ) : (
+                          <>
+                            <span
+                              className={'tabular-nums text-slate-900 dark:text-slate-50' + (cell.detail ? ' cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2 dark:decoration-slate-600' : '')}
+                              title={cell.detail ?? undefined}
+                            >
+                              {formatCell(cell)}
+                            </span>
+                            {row.key === 'activeStop' && (
+                              <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">BI 原表</span>
+                            )}
+                          </>
+                        )}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <span>科次流失率 =（新增结课 + 新增停课 − 停课激活）÷ 辅导科次，点开看明细：</span>
+          {([
+            ['finish', '新增结课', board.churn.finish],
+            ['stop', '新增停课', board.churn.stop],
+            ['active', '停课激活', board.churn.reactivated],
+          ] as const).map(([key, label, value]) => (
+            <button
+              key={key}
+              onClick={() => void openChurn(key)}
+              disabled={drillBusy}
+              className="rounded-full border border-slate-200 px-2 py-0.5 tabular-nums text-slate-600 hover:border-brand-300 hover:text-brand-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
+            >
+              {label} {value}
+            </button>
+          ))}
+          <span className="text-slate-400 dark:text-slate-500">分母：辅导科次 {board.churn.subjects}</span>
+        </div>
+      </section>
+
+      <div className="grid gap-4 xl:grid-cols-2">
+        <StructureCard
+          title={'营业收入 · ' + board.revenue.month}
+          hint="BI「财务类-营业收入」，按产品结构"
+          total={board.revenue.total}
+          slices={board.revenue.byProduct}
+          tone="brand"
+        />
+        <StructureCard
+          title={'现金流 · 按产品 · ' + board.cashflow.month}
+          hint="BOSS 个人业绩统计的「总业绩」"
+          total={board.cashflow.total}
+          slices={board.cashflow.byProduct}
+          tone="sky"
+          negativeNote={CASH_NEGATIVE_NOTE}
+        />
+        <StructureCard
+          title="现金流 · 按合同类型"
+          hint="续费合同 / 新签合同"
+          total={board.cashflow.total}
+          slices={board.cashflow.byContract}
+          tone="amber"
+          negativeNote={CASH_NEGATIVE_NOTE}
+        />
+        <StructureCard
+          title="现金流 · 按业绩部门"
+          hint="业绩人员的归属部门"
+          total={board.cashflow.total}
+          slices={board.cashflow.byOrg}
+          tone="emerald"
+          negativeNote={CASH_NEGATIVE_NOTE}
+        />
+      </div>
+
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
+            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数</p>
+          </div>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {board.month}：{monthHours === null ? '—' : monthHours.toFixed(2) + ' h'}
+            {monthSubjects !== null ? ' · ' + monthSubjects + ' 科次' : ''}
+            {monthStudents !== null ? ' · ' + monthStudents + ' 人' : ''}
+          </p>
+        </div>
+        <div className="mt-4 flex items-end gap-3">
+          {board.consumption.months.map((item, index) => {
+            const hours = board.consumption.hours[index] ?? 0;
+            const active = item === board.month;
+            return (
+              <button
+                key={item}
+                onClick={() => void pickMonth(item)}
+                className="group flex flex-1 flex-col items-center gap-1"
+                title={item + '：' + hours.toFixed(2) + ' h' + (item === board.month && partialMonth ? '（月未过完，截至 ' + board.dataThrough + '）' : '')}
+              >
+                <div className="flex h-24 w-full items-end">
+                  <div
+                    className={'w-full rounded-t ' + (active ? 'bg-brand-500' : 'bg-slate-200 group-hover:bg-brand-300 dark:bg-slate-700')}
+                    style={{ height: Math.max(4, (hours / maxHours) * 100) + '%' }}
+                  />
+                </div>
+                <span className={'text-[11px] tabular-nums ' + (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')}>
+                  {item.endsWith('-01') ? item.slice(2) : Number(item.slice(5)) + ' 月'}
+                </span>
+                <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                  {hours.toFixed(0)} h{active && partialMonth ? ' · 进行中' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
+      {reportId === null && (
+        <p className="text-[11px] text-slate-400 dark:text-slate-500">没有批次也能看月度矩阵；排课与断档仍按批次算。</p>
+      )}
+    </div>
+  );
+}

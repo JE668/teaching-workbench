@@ -1,0 +1,202 @@
+import './setup.js';
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { initRenewalDb, renewalDb } from '../renewal/db.js';
+import { getMonthlyBoard, getChurnDetail, MATRIX_COLUMNS } from '../operations/monthly.js';
+
+let reportId = 0;
+
+initRenewalDb();
+
+before(() => {
+  const info = renewalDb.prepare(
+    "INSERT INTO renewal_report (file_name, stat_month, status) VALUES ('test.xlsx', '2026-12', 'committed')",
+  ).run();
+  reportId = Number(info.lastInsertRowid);
+
+  const fact = renewalDb.prepare(
+    'INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, unit, value, dim_type, dim_value)' +
+    ' VALUES (?, ?, ?, ?, ?, ?, ?)',
+  );
+  const total = (code: string, key: string, value: number, unit = 'pct') => fact.run(code, '2026-12', key, unit, value, 'total', '');
+  const group = (code: string, key: string, value: number, dim: string, unit = 'pct') => fact.run(code, '2026-12', key, unit, value, 'subjectGroup', dim);
+
+  total('rptXhPersonConsumeSubjectMon', 'total_subject_count', 40, 'count');
+  group('rptXhPersonConsumeSubjectMon', 'total_subject_count', 24, '数学组', 'count');
+  group('rptXhPersonConsumeSubjectMon', 'total_subject_count', 16, '文科组', 'count');
+
+  group('subjectGroupSaturationMon', 'saturation_value', 0.62, '数学组', 'ratio');
+  group('subjectGroupSaturationMon', 'consume_hours', 128.5, '数学组', 'hours');
+  group('subjectGroupSaturationMon', 'saturation_value', 0.41, '文科组', 'ratio');
+
+  total('subjectGroupRenewFinishMon', 'renew_finish_rate', 0.9515, 'ratio');
+  total('subjectGroupRenewFinishMon', 'finish_count', 5, 'count');
+  group('subjectGroupRenewFinishMon', 'renew_finish_rate', 0.9891, '数学组', 'ratio');
+  group('subjectGroupRenewFinishMon', 'renew_count', 91, '数学组', 'count');
+  group('subjectGroupRenewFinishMon', 'finish_count', 1, '数学组', 'count');
+
+  group('subjectGroupActiveStopMon', 'subject_active_stop_rate', 0.71, '数学组', 'ratio');
+  group('subjectGroupActiveStopMon', 'new_stop_subject_count', 5, '数学组', 'count');
+  group('subjectGroupActiveStopMon', 'active_subject_count', 1, '数学组', 'count');
+  group('subjectGroupActiveStopMon', 'total_active_subject_count', 7, '数学组', 'count');
+
+  total('rptXhIncomeCampusMon', 'total_income', 100000);
+  total('rptXhIncomeCampusMon', 'one_on_one_income_total', 60000);
+  total('rptXhIncomeCampusMon', 'small_class_income_total', 40000);
+
+  // 快照：11 月两条在读到停课，12 月一条复活 → 停课 1 / 激活 1
+  const snap = renewalDb.prepare(
+    'INSERT INTO renewal_subject_status_month (stat_month, student_id, subject, product_type, student_name, subject_status, remaining_hours, change_date)' +
+    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  snap.run('2026-11', 'S1', '数学', '1对1', '甲', '在读', 20, null);
+  snap.run('2026-11', 'S2', '数学', '1对1', '乙', '在读', 8, null);
+  snap.run('2026-11', 'S3', '英语', '1对1', '丙', '停课', 0, null);
+  snap.run('2026-11', 'S4', '数学', '1对1', '丁', '停课', 0, null);
+  snap.run('2026-11', 'S5', '心理', '1对1', '戊', '在读', 6, null);
+  snap.run('2026-12', 'S1', '数学', '1对1', '甲', '停课', 4, '20261205');
+  snap.run('2026-12', 'S2', '数学', '1对1', '乙', '在读', 3, '20261206');
+  snap.run('2026-12', 'S3', '英语', '1对1', '丙', '在读', 2, '20261207');
+  snap.run('2026-12', 'S4', '数学', '1对1', '丁', '在读', 2, '20261208');
+  snap.run('2026-12', 'S5', '心理', '1对1', '戊', '停课', 1, '20261209');
+
+  const perf = renewalDb.prepare(
+    'INSERT INTO renewal_live_perf (report_id, stat_month, organization, product_type, contract_type, total_amount)' +
+    ' VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  perf.run(reportId, '2026-12', '小榄中心', '一对一', '续费合同', 300000);
+  perf.run(reportId, '2026-12', '小榄中心', '小班', '续费合同', 100000);
+  perf.run(reportId, '2026-12', '古镇中心', '一对一', '新签合同', 50000);
+
+  const consume = renewalDb.prepare(
+    'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, consume_hours)' +
+    ' VALUES (?, ?, ?, ?, ?)',
+  );
+  consume.run(reportId, '2026-11', 'S1', '数学', 10);
+  consume.run(reportId, '2026-12', 'S1', '数学', 8);
+  consume.run(reportId, '2026-12', 'S2', '数学', 4);
+});
+
+after(() => {
+  renewalDb.prepare('DELETE FROM renewal_month_consume WHERE report_id = ?').run(reportId);
+  renewalDb.prepare('DELETE FROM renewal_live_perf WHERE report_id = ?').run(reportId);
+  renewalDb.prepare('DELETE FROM renewal_report WHERE id = ?').run(reportId);
+  renewalDb.prepare("DELETE FROM renewal_metric_fact WHERE stat_month = '2026-12'").run();
+  renewalDb.prepare("DELETE FROM renewal_subject_status_month WHERE stat_month IN ('2026-11','2026-12')").run();
+});
+
+describe('月度经营矩阵', () => {
+  test('九行 × 四列，四个列名固定', () => {
+    const board = getMonthlyBoard();
+    assert.deepEqual(board.columns, [...MATRIX_COLUMNS]);
+    assert.deepEqual(board.columns, ['数学组', '文科组', '理综组', '校区']);
+    assert.equal(board.rows.length, 9);
+    assert.equal(board.month, '2026-12');
+    assert.match(board.dataThrough!, /^\d{4}-\d{2}-\d{2}$/, '数据截止日要精确到天，页面据此标「进行中」');
+  });
+
+  test('没同步的格子标 stale，不当成 0 —— 理综组一个数都没有', () => {
+    const board = getMonthlyBoard();
+    const subjects = board.rows.find(row => row.key === 'subjects')!;
+    assert.equal(subjects.cells['理综组'].stale, true);
+    assert.equal(subjects.cells['理综组'].value, null);
+    assert.equal(subjects.cells['数学组'].value, 24);
+    const saturation = board.rows.find(row => row.key === 'saturation')!;
+    assert.equal(saturation.cells['数学组'].value, 62);
+    assert.equal(saturation.cells['文科组'].value, 41);
+    assert.equal(saturation.cells['理综组'].value, null);
+  });
+
+  test('续结比带分子分母说明，比率换算成百分数', () => {
+    const board = getMonthlyBoard();
+    const row = board.rows.find(item => item.key === 'renewFinish')!;
+    assert.equal(row.cells['数学组'].value, 98.9);
+    assert.equal(row.cells['数学组'].detail, '续科 91 ÷（续科 91 + 结课 1）');
+    assert.equal(row.cells['校区'].value, 95.2);
+  });
+
+  test('激停比照抄 BI 原值，并把拆解写进 detail', () => {
+    const board = getMonthlyBoard();
+    const row = board.rows.find(item => item.key === 'activeStop')!;
+    assert.equal(row.cells['数学组'].value, 71);
+    assert.match(row.cells['数学组'].detail!, /本月新增停课 5 科次、停课激活 1、在册 7/);
+  });
+
+  test('流失率按快照差值算：结课 + 停课 − 激活 ÷ 科次', () => {
+    const board = getMonthlyBoard();
+    // 数学组：结课 1 + 停课 1 − 激活 1 = 1 ÷ 24 科次 = 4.2%；文科组：0 + 0 − 1 = −1 ÷ 16 = −6.25% → −6.2%
+    // （负数是净回流：激活比新增停课多）
+    assert.equal(board.churn.byColumn['数学组'].stop, 1);
+    assert.equal(board.churn.byColumn['数学组'].reactivated, 1);
+    assert.equal(board.churn.byColumn['数学组'].rate, 4.2);
+    assert.equal(board.churn.byColumn['文科组'].rate, -6.2);
+    // 校区：结课 5 + 停课 2 − 激活 2 = 5 ÷ 40 = 12.5%（心理没有科组，只进校区）
+    assert.equal(board.churn.byColumn['校区'].rate, 12.5);
+    assert.equal(board.churn.reactivated, 2);
+    const campus = board.rows.find(item => item.key === 'churn')!;
+    assert.match(campus.cells['校区'].detail!, /另有 1 科次停课、0 科次激活属未归类科目/);
+    assert.doesNotMatch(campus.cells['数学组'].detail!, /未归类/);
+    // 这个月没同步教学服务 3S，页面顶部要说明缺什么（不是静默空着）
+    assert.equal(board.stale.length, 1);
+    assert.match(board.stale[0], /^教学服务 3S：/);
+  });
+
+  test('营业收入按产品拆，总额取 total_income', () => {
+    const board = getMonthlyBoard();
+    assert.equal(board.revenue.total, 100000);
+    const labels = board.revenue.byProduct.map(slice => slice.label);
+    assert.deepEqual(labels, ['1对1', '个性化（1对1+1对多）', '小班']);
+    assert.equal(board.revenue.byProduct[0].share, 60);
+  });
+
+  test('现金流按产品/合同类型/部门三套结构，份额合计 100', () => {
+    const board = getMonthlyBoard();
+    assert.equal(board.cashflow.total, 450000);
+    assert.deepEqual(board.cashflow.byContract.map(slice => [slice.label, slice.share]), [
+      ['续费合同', 88.9],
+      ['新签合同', 11.1],
+    ]);
+    assert.equal(board.cashflow.byOrg.length, 2);
+  });
+
+  test('课时消耗按月给序列，够画趋势', () => {
+    const board = getMonthlyBoard();
+    assert.deepEqual(board.consumption.months, ['2026-11', '2026-12']);
+    assert.deepEqual(board.consumption.hours, [10, 12]);
+    assert.deepEqual(board.consumption.students, [1, 2]);
+  });
+
+  test('指定的月份不在库里就退回最新一月，不报错', () => {
+    assert.equal(getMonthlyBoard('2025-01').month, '2026-12');
+  });
+});
+
+describe('流失明细', () => {
+  test('新增停课给姓名/科目/日期/剩余课时', () => {
+    const detail = getChurnDetail('2026-12', 'stop');
+    assert.equal(detail.title, '2026-12 新增停课');
+    assert.equal(detail.rows.length, 2);
+    const jia = detail.rows.find(row => row.student === '甲')!;
+    assert.equal(jia.subject, '数学');
+    assert.equal(jia.date, '20261205');
+    assert.equal(jia.note, '剩余 4 h');
+  });
+
+  test('停课激活是反方向：上月在停、本月不在停', () => {
+    const detail = getChurnDetail('2026-12', 'active');
+    assert.equal(detail.rows.length, 2, '丙（英语）和丁（数学）都是停课激活');
+    assert.deepEqual(detail.rows.map(row => row.student).sort(), ['丁', '丙']);
+    assert.ok(detail.rows.some(row => row.subject === '英语'));
+  });
+
+  test('结课明细来自续结比事件表', () => {
+    renewalDb.prepare(
+      "INSERT INTO renewal_close_event (report_id, student_name, subject, month, teacher, status) VALUES (?, '丁', '英语', '2026年12月', '王老师', '结课')",
+    ).run(reportId);
+    const detail = getChurnDetail('2026-12', 'finish');
+    assert.equal(detail.rows.length, 1);
+    assert.equal(detail.rows[0].date, '2026年12月');
+    assert.equal(detail.rows[0].note, '老师 王老师');
+    renewalDb.prepare("DELETE FROM renewal_close_event WHERE student_name = '丁'").run();
+  });
+});

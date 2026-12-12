@@ -230,7 +230,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
     return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在汇总课次与业绩…</div>;
   }
   if (!data) {
-    return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的经营数据，先到「续费上传」导入一次</div>;
+    return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">还没有可用的经营数据，先到「续费数据接入」导入一次</div>;
   }
 
   const { lessons, revenue, churn, warning } = data;

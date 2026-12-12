@@ -68,7 +68,7 @@
     "knowledge": "教研知识库",
     "aiMetrics": "AI 指标看板",
     "renewal": "续费看板",
-    "renewalUpload": "续费上传",
+    "renewalUpload": "续费数据接入",
     "settings": "设置"
   },
   "dashboard": {
@@ -260,7 +260,7 @@
   },
   "renewal": {
     "title": "续费看板",
-    "upload": "续费上传",
+    "upload": "续费数据接入",
     "dashboard": "续费看板",
     "teacherStats": "教师统计",
     "groupCompare": "科组对比",

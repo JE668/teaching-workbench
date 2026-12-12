@@ -558,6 +558,26 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_metric_fact_month ON renewal_metric_fact(stat_month, report_code);
   CREATE INDEX IF NOT EXISTS idx_metric_fact_report ON renewal_metric_fact(report_id, stat_month);
 
+  -- 科目状态月快照：一行 = 某月某学生某科目在某快照日的状态与剩余小时。
+  -- BI 的 rptOooStudentSubjectStatusDetail 支持传历史 dt 重建当日状态，
+  -- 所以相邻两月快照的差值就是「新增停课」（在读→停课）与「停课激活」（停课→在读）。
+  -- 这张表是科次流失率里「停课激活」的唯一来源：BI 所有报表都没有「激活」这一列。
+  CREATE TABLE IF NOT EXISTS renewal_subject_status_month (
+    stat_month TEXT NOT NULL,
+    student_id TEXT NOT NULL,
+    subject TEXT NOT NULL,
+    product_type TEXT NOT NULL DEFAULT '',
+    student_name TEXT,
+    grade TEXT,
+    campus TEXT,
+    subject_status TEXT,
+    remaining_hours REAL,
+    change_date TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (stat_month, student_id, subject, product_type)
+  );
+  CREATE INDEX IF NOT EXISTS idx_status_month_group ON renewal_subject_status_month(stat_month, subject);
+
   -- 每张报表最近一次同步的结果：拿到几行、用了哪些列、缺哪些列。
   -- 「指标没出来」时先看这里，而不是去猜 BI 那张表有没有这个字段。
   CREATE TABLE IF NOT EXISTS renewal_metric_sync (

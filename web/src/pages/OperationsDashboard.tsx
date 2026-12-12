@@ -6,7 +6,8 @@ import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
 import { scrollToHash } from '../lib/scroll';
 import BiSyncButton from '../components/renewal/BiSyncButton';
-import BusinessView from '../components/operations/BusinessView';
+import MonthlyView from '../components/operations/MonthlyView';
+import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import RevenueView from '../components/operations/RevenueView';
 import Service3SView from '../components/operations/Service3SView';
@@ -44,7 +45,7 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 }
 
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
-  { key: 'business', label: '经营总览', hint: '1对1/1对多课时与营收、科次流失、排课断档预警' },
+  { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '合同确认金额、产品与年级结构、学管贡献' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
@@ -193,7 +194,7 @@ export default function OperationsDashboard() {
           <span>
             现在看的是 {currentReport?.statMonth || '上一次批次'}
             {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。
-            点右上「同步数据」把 {thisMonth} 从 BI 拉进来，或到「续费上传」导入当月 Excel。
+            点右上「同步数据」把 {thisMonth} 从 BI 拉进来，或到「续费数据接入」导入当月 Excel。
           </span>
         </div>
       )}
@@ -222,11 +223,17 @@ export default function OperationsDashboard() {
         )}
       </div>
 
-      {view === 'business' && reportId !== null && <BusinessView reportId={reportId} />}
-
-      {view === 'business' && reports.length === 0 && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
-          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费上传」导入 Excel
+      {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
+      {view === 'business' && (
+        <div className="space-y-4">
+          <MonthlyView reportId={reportId} />
+          {reportId !== null ? (
+            <PlanPanel reportId={reportId} />
+          ) : (
+            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
+              排课与断档要按批次算：点右上「同步数据」从 BI 拉一次，或到「续费数据接入」导入 Excel
+            </div>
+          )}
         </div>
       )}
 
@@ -249,7 +256,7 @@ export default function OperationsDashboard() {
 
       {needsOverview && !error && !loading && reports.length === 0 && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
-          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费上传」导入 Excel
+          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费数据接入」导入 Excel
         </div>
       )}
 

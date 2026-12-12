@@ -14,6 +14,8 @@ import {
 import { getMetricBoard } from './metrics.js';
 import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
+import { getChurnDetail, getMonthlyBoard } from './monthly.js';
+import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -285,6 +287,84 @@ router.post('/metrics/sync', async (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 指标同步失败');
     res.status(502).json({ error: '3S 指标同步失败，请稍后重试' });
+  }
+});
+
+/**
+ * 月度经营矩阵：9 个指标 × 4 列（数学组 / 文科组 / 理综组 / 校区）。
+ *
+ * 全部读本地库（renewal_metric_fact + 科目状态快照），BI 会话过期不影响查看，
+ * 只影响下一次同步。没有的格子显式返 stale，页面画「待同步」而不是 0 ——
+ * 0 和「没拿到」在经营口径上是两件事。
+ */
+router.get('/monthly', (req: AuthenticatedRequest, res) => {
+  try {
+    const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    const month = /^\d{4}-\d{2}$/.test(raw) ? raw : null;
+    res.json({ board: getMonthlyBoard(month) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '月度矩阵读取失败');
+    res.status(500).json({ error: '月度矩阵读取失败，请稍后重试' });
+  }
+});
+
+/** 流失三块的明细：结课 / 新增停课 / 停课激活，最多 500 行。 */
+router.get('/monthly/churn', (req: AuthenticatedRequest, res) => {
+  try {
+    const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    const key = typeof req.query.key === 'string' ? req.query.key.trim() : '';
+    if (!/^\d{4}-\d{2}$/.test(month) || !['finish', 'stop', 'active'].includes(key)) {
+      res.status(400).json({ error: '要 month=YYYY-MM 与 key=finish|stop|active' });
+      return;
+    }
+    res.json(getChurnDetail(month, key as 'finish' | 'stop' | 'active'));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '流失明细读取失败');
+    res.status(500).json({ error: '流失明细读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 月度矩阵同步：一次请求把 N 个月的 BI 报表拉齐，外加科目状态月快照。
+ *
+ * 快照要按月各打一次 BI（dt 传该月最后一天），所以月份越多越慢；
+ * 默认 3 个月，前端「拉今年」才传 12。单张报表失败不影响其它报表。
+ */
+router.post('/monthly/sync', async (req: AuthenticatedRequest, res) => {
+  const session = readSession();
+  if (!session) {
+    res.status(409).json({ error: 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次', code: 'auth_expired' });
+    return;
+  }
+  const body = (req.body ?? {}) as { months?: unknown; monthCount?: unknown; withSnapshots?: unknown };
+  const monthCount = typeof body.monthCount === 'number' && body.monthCount > 0 && body.monthCount <= 36
+    ? Math.floor(body.monthCount)
+    : 3;
+  const months = Array.isArray(body.months)
+    ? body.months.filter((month): month is string => typeof month === 'string' && /^\d{4}-\d{2}$/.test(month))
+    : recentMonths(monthCount);
+  if (months.length === 0) {
+    res.status(400).json({ error: '没有可同步的月份' });
+    return;
+  }
+  try {
+    const result = await syncMonthlyFacts(session, months, { withSnapshots: body.withSnapshots !== false });
+    // 课时消耗按月回填：单独 try，缺这个月不影响指标矩阵那部分已经拉到的数
+    let consume: Awaited<ReturnType<typeof syncConsumeHistory>> = [];
+    try {
+      consume = await syncConsumeHistory(session, months, req.userId ?? 1);
+    } catch (err) {
+      log.warn({ err: err instanceof Error ? err.message : String(err) }, '课时消耗回填失败');
+    }
+    res.json({ ...result, consume, board: getMonthlyBoard(months[months.length - 1]) });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    log.error({ err: message }, '月度矩阵同步失败');
+    if (/会话|登录|401|403/.test(message)) {
+      res.status(409).json({ error: 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次', code: 'auth_expired' });
+      return;
+    }
+    res.status(502).json({ error: '月度矩阵同步失败：' + message });
   }
 });
 

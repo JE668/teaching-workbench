@@ -228,7 +228,7 @@ export default function DashboardHeader({
                       </p>
                     )}
                     {errorCount > 0 && (
-                      <p className="mt-1 text-slate-500 dark:text-slate-400">另有 {errorCount} 条明细错误，可在「续费上传」的导入问题里逐条查看。</p>
+                      <p className="mt-1 text-slate-500 dark:text-slate-400">另有 {errorCount} 条明细错误，可在「续费数据接入」的导入问题里逐条查看。</p>
                     )}
                     {errorGroups.length > 0 && (
                       <div className="mt-2 rounded-lg bg-red-50/70 px-2 py-1.5 dark:bg-red-950/30">

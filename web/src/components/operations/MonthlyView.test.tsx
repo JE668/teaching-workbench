@@ -1,0 +1,155 @@
+import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import MonthlyView from './MonthlyView';
+import { renderWithProviders } from '../../test/test-utils';
+import { api } from '../../api/client';
+import type { OpsMonthlyBoard } from '../../lib/operations';
+
+vi.mock('../../api/client', () => ({
+  api: {
+    get: vi.fn(),
+    post: vi.fn(),
+    upload: vi.fn(),
+    delete: vi.fn(),
+  },
+}));
+
+const get = api.get as Mock;
+const post = api.post as Mock;
+
+function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
+  return {
+    month: '2026-12',
+    months: ['2026-12', '2026-11'],
+    dataThrough: '2026-12-12',
+    columns: ['数学组', '文科组', '理综组', '校区'],
+    rows: [
+      {
+        key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',
+        cells: {
+          数学组: { value: 98.91, unit: 'pct', detail: '续科 91 ÷（续科 91 + 结课 1）', stale: false },
+          文科组: { value: 94.9, unit: 'pct', detail: null, stale: false },
+          理综组: { value: 89.1, unit: 'pct', detail: null, stale: false },
+          校区: { value: 95.15, unit: 'pct', detail: null, stale: false },
+        },
+      },
+      {
+        key: 'activeStop', label: '当月激停比', hint: '停课科次 ÷ 在册科次；BI 原表口径',
+        cells: {
+          数学组: { value: 71, unit: 'pct', detail: 'BI 原表：本月新增停课 3 科次、停课激活 0、在册 10', stale: false },
+          文科组: { value: null, unit: 'pct', detail: null, stale: true },
+          理综组: { value: 67, unit: 'pct', detail: null, stale: false },
+          校区: { value: 67, unit: 'pct', detail: null, stale: false },
+        },
+      },
+      {
+        key: 'churn', label: '当月科次流失率', hint: '（新增结课 + 新增停课 − 停课激活）÷ 当月辅导科次',
+        cells: {
+          数学组: { value: 1.3, unit: 'pct', detail: '结课 1 + 停课 3 − 激活 2 ＝ 2 ÷ 153', stale: false },
+          文科组: { value: -5.8, unit: 'pct', detail: null, stale: false },
+          理综组: { value: 3.4, unit: 'pct', detail: null, stale: false },
+          校区: { value: 0, unit: 'pct', detail: null, stale: false },
+        },
+      },
+    ],
+    churn: {
+      rate: 0, finish: 10, stop: 9, reactivated: 19, subjects: 314,
+      byColumn: {
+        数学组: { rate: 1.3, finish: 1, stop: 3, reactivated: 2, subjects: 153 },
+        文科组: { rate: -5.8, finish: 3, stop: 0, reactivated: 9, subjects: 103 },
+        理综组: { rate: 3.4, finish: 6, stop: 4, reactivated: 8, subjects: 58 },
+        校区: { rate: 0, finish: 10, stop: 9, reactivated: 19, subjects: 314 },
+      },
+    },
+    revenue: { month: '2026-12', total: 495496.5, byProduct: [
+      { label: '1对1', value: 180552, share: 36.4 },
+      { label: '小班', value: 240850, share: 48.6 },
+    ] },
+    cashflow: {
+      month: '2026-12', total: 3575171.5,
+      byProduct: [{ label: '一对一', value: 3384545, share: 94.7 }],
+      byContract: [{ label: '续费合同', value: 3482766, share: 97.4 }],
+      byOrg: [{ label: '小榄龙山学习中心', value: 3575171.5, share: 100 }],
+    },
+    consumption: { months: ['2026-11', '2026-12'], hours: [2673.5, 634.3], subjects: [370, 310], students: [265, 230] },
+    stale: [],
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  get.mockReset();
+  post.mockReset();
+  get.mockImplementation(() => Promise.resolve({ board: board() }));
+});
+
+describe('MonthlyView', () => {
+  it('九宫格式指标矩阵：按列给值，没同步的格子写「待同步」而不是 0', async () => {
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText('当月续结比')).toBeInTheDocument();
+    expect(screen.getByText('98.91%')).toBeInTheDocument();
+    expect(screen.getByText('95.15%')).toBeInTheDocument();
+    // 文科组的激停比 stale：不印百分数，印待同步
+    expect(screen.getAllByText('待同步')).toHaveLength(1);
+    // 激停比是 BI 原表值，页面上要标出来
+    expect(screen.getAllByText('BI 原表').length).toBe(3);
+  });
+
+  it('当月没过完时，最后一根柱子标「进行中」，不当成整月', async () => {
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText(/634 h · 进行中/)).toBeInTheDocument();
+  });
+
+  it('换月份重新取数', async () => {
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await screen.findByText('当月续结比');
+    await userEvent.selectOptions(screen.getByLabelText('月份'), '2026-11');
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly?month=2026-11'));
+  });
+
+  it('流失率三块可点开看明细', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/churn')) {
+        return Promise.resolve({
+          key: 'stop', title: '新增停课',
+          rows: [{ student: '孙沐羽', subject: '数学', date: '20261209', note: '剩余 66 h' }],
+        });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: /新增停课 9/ }));
+    expect(await screen.findByRole('dialog', { name: /新增停课/ })).toBeInTheDocument();
+    expect(screen.getByText('孙沐羽')).toBeInTheDocument();
+  });
+
+  it('明细为空时给出为什么空，而不是一张白表', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/churn')) {
+        return Promise.resolve({ key: 'finish', title: '新增结课', rows: [] });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: /新增结课 10/ }));
+    expect(await screen.findByText(/这个月的明细还没同步/)).toBeInTheDocument();
+  });
+
+  it('营业收入与现金流各给结构占比', async () => {
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText('营业收入 · 2026-12')).toBeInTheDocument();
+    expect(screen.getByText('49.55 万')).toBeInTheDocument();
+    expect(screen.getByText(/48\.60%/)).toBeInTheDocument();
+    expect(screen.getByText('续费合同')).toBeInTheDocument();
+  });
+
+  it('有没同步的报表时先说明，并且可以一键同步', async () => {
+    post.mockResolvedValue({ months: ['2026-12'], snapshotRows: 8000, consume: [] });
+    get.mockImplementationOnce(() => Promise.resolve({ board: board({ stale: ['rptXhIncomeCampusMon'] }) }));
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText(/1 项数据还没同步/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /从 BI 同步/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/operations/monthly/sync', { monthCount: 6 }));
+  });
+});

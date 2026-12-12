@@ -54,6 +54,41 @@ const OVERVIEW: OperationsOverview = {
 
 const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
 
+/** 经营总览首屏就是月度矩阵：没有这一份 mock，默认视图会直接报接口异常 */
+const BOARD = {
+  month: '2026-12',
+  months: ['2026-12', '2026-11'],
+  dataThrough: '2026-12-12',
+  columns: ['数学组', '文科组', '理综组', '校区'],
+  rows: [{
+    key: 'saturation', label: '当月饱和度', hint: '在册学生里有课消的占比',
+    cells: {
+      数学组: { value: 73, unit: 'pct', detail: null, stale: false },
+      文科组: { value: 66.7, unit: 'pct', detail: null, stale: false },
+      理综组: { value: 59.5, unit: 'pct', detail: null, stale: false },
+      校区: { value: 68.2, unit: 'pct', detail: null, stale: false },
+    },
+  }],
+  churn: {
+    rate: 0, finish: 10, stop: 9, reactivated: 19, subjects: 314,
+    byColumn: {
+      数学组: { rate: 1.3, finish: 1, stop: 3, reactivated: 2, subjects: 153 },
+      文科组: { rate: -5.8, finish: 3, stop: 0, reactivated: 9, subjects: 103 },
+      理综组: { rate: 3.4, finish: 6, stop: 4, reactivated: 8, subjects: 58 },
+      校区: { rate: 0, finish: 10, stop: 9, reactivated: 19, subjects: 314 },
+    },
+  },
+  revenue: { month: '2026-12', total: 495496.5, byProduct: [{ label: '1对1', value: 180552, share: 36.4 }] },
+  cashflow: {
+    month: '2026-12', total: 3575171.5,
+    byProduct: [{ label: '一对一', value: 3384545, share: 94.7 }],
+    byContract: [{ label: '续费合同', value: 3482766, share: 97.4 }],
+    byOrg: [{ label: '小榄龙山学习中心', value: 3575171.5, share: 100 }],
+  },
+  consumption: { months: ['2026-11', '2026-12'], hours: [2673.5, 634.3], subjects: [370, 310], students: [265, 230] },
+  stale: [],
+};
+
 beforeEach(() => {
   // 默认批次的挑选依赖「当前月」，时间冻住才不会过了 2027-01 就整片变红
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -70,6 +105,7 @@ beforeEach(() => {
         groups: [],
       } });
     }
+    if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
     if (path.startsWith('/teaching-data/batches')) return Promise.resolve({ batches: [] });
     return Promise.reject(new Error('unexpected: ' + path));
   });
@@ -126,13 +162,16 @@ describe('OperationsDashboard', () => {
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
   });
 
-  it('没有批次时提示先去上传', async () => {
+  it('没有批次时月度矩阵照样能看，只有排课与断档退回上传提示', async () => {
     get.mockImplementation((path: string) => {
       if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: [] });
+      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
       return Promise.reject(new Error('unexpected: ' + path));
     });
     renderWithProviders(<OperationsDashboard />);
-    expect(await screen.findByText(/还没有可用的批次/)).toBeInTheDocument();
+    // 矩阵走 BI 落库的数据，跟 Excel 批次无关：没批次也看得到
+    expect(await screen.findByText('当月饱和度')).toBeInTheDocument();
+    expect(screen.getByText(/排课与断档要按批次算/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /同步数据/ })).toBeInTheDocument();
   });
 

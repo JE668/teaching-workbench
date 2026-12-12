@@ -1,0 +1,417 @@
+import { renewalDb } from '../renewal/db.js';
+import { SUBJECT_GROUPS, groupOfSubject, recentMonths, type SubjectGroup } from './monthlyFacts.js';
+import { ALL_METRIC_REPORTS } from './metricCatalog.js';
+
+/** 矩阵的四列：三科组 + 校区合计。顺序即展示顺序。 */
+export const MATRIX_COLUMNS = [...SUBJECT_GROUPS, '校区'] as const;
+export type MatrixColumn = typeof MATRIX_COLUMNS[number];
+
+const TEACHING_CODES = ALL_METRIC_REPORTS.filter(def => def.source === 'teaching').map(def => def.code);
+
+export interface MatrixCell {
+  value: number | null;
+  /** 单位：pct / hours / count / ratio */
+  unit: 'pct' | 'count' | 'hours' | 'ratio';
+  /** 分子/分母或拆解说明，鼠标悬停可见 */
+  detail: string | null;
+  /** 这一格依赖的数据还没同步 */
+  stale: boolean;
+}
+
+export interface MatrixRow {
+  key: string;
+  label: string;
+  hint: string;
+  cells: Record<MatrixColumn, MatrixCell>;
+}
+
+export interface ChurnPart {
+  label: string;
+  value: number;
+  /** 点开能看明细的那种 */
+  drill: 'finish' | 'stop' | 'active' | null;
+}
+
+export interface ChurnDetail {
+  key: 'finish' | 'stop' | 'active';
+  title: string;
+  rows: Array<{ student: string; subject: string; date: string; note: string }>;
+}
+
+export interface StructureSlice {
+  label: string;
+  value: number;
+  share: number;
+}
+
+export interface MonthlyBoard {
+  month: string;
+  months: string[];
+  dataThrough: string | null;
+  columns: MatrixColumn[];
+  rows: MatrixRow[];
+  churn: {
+    rate: number | null;
+    finish: number;
+    stop: number;
+    reactivated: number;
+    subjects: number;
+    /** 三组 + 校区各一行，页面按列展示 */
+    byColumn: Record<MatrixColumn, { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }>;
+  };
+    revenue: { month: string; total: number; byProduct: StructureSlice[] };
+  cashflow: { month: string; total: number; byProduct: StructureSlice[]; byContract: StructureSlice[]; byOrg: StructureSlice[] };
+  consumption: { months: string[]; hours: number[]; subjects: number[]; students: number[] };
+  stale: string[];
+}
+
+function numberAt(reportCode: string, month: string, key: string, dimType: 'total' | 'subjectGroup', dimValue: string): number | null {
+  const row = renewalDb.prepare(
+    'SELECT value FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ? AND metric_key = ? AND dim_type = ? AND dim_value = ?',
+  ).get(reportCode, month, key, dimType, dimValue === '校区' ? '' : dimValue) as { value: number } | undefined;
+  return row ? Number(row.value) : null;
+}
+
+function dimOf(column: MatrixColumn): { dimType: 'total' | 'subjectGroup'; dimValue: string } {
+  return column === '校区' ? { dimType: 'total', dimValue: '' } : { dimType: 'subjectGroup', dimValue: column };
+}
+
+/** 某月某列「新增停课 / 停课激活」：相邻两月快照比对，按科目映射到科组。 */
+function statusMoves(month: string, prevMonth: string | null): { stop: number; active: number } {
+  if (!prevMonth) return { stop: 0, active: 0 };
+  const rows = renewalDb.prepare(
+    'SELECT cur.subject AS subject, cur.subject_status AS cur, prev.subject_status AS prev' +
+    ' FROM renewal_subject_status_month cur' +
+    ' LEFT JOIN renewal_subject_status_month prev' +
+    '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+    ' WHERE cur.stat_month = ?',
+  ).all(prevMonth, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
+  let stop = 0;
+  let active = 0;
+  for (const row of rows) {
+    const now = (row.cur ?? '').trim();
+    const before = (row.prev ?? '').trim();
+    if (now === '停课' && before && before !== '停课') stop += 1;
+    if (before === '停课' && now && now !== '停课') active += 1;
+  }
+  return { stop, active };
+}
+
+function pct(value: number | null, digits = 1): number | null {
+  return value === null ? null : Math.round(value * 1000) / 10;
+}
+
+function num(value: number | null, digits = 1): string {
+  return value === null ? '' : String(Math.round(value * 10 ** digits) / 10 ** digits);
+}
+
+/** 教学服务 3S：四块里这个月拿到几块（课堂反馈 / 个辅方案 / 阶段评估 / 课前备课）。 */
+function serviceDone(month: string): { done: number; total: number; missing: string[] } {
+  const labels: Record<string, string> = {
+    'teaching.feedback': '课堂反馈',
+    'teaching.tutorplan': '个辅方案',
+    'teaching.evaluate_analysis': '阶段评估',
+    'teaching.prepare': '课前备课',
+  };
+  const missing: string[] = [];
+  let done = 0;
+  for (const code of TEACHING_CODES) {
+    const hit = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?').get(code, month) as { n: number };
+    if (Number(hit.n) > 0) done += 1;
+    else missing.push(labels[code] ?? code);
+  }
+  return { done, total: TEACHING_CODES.length, missing };
+}
+
+function matrixCell(
+  column: MatrixColumn,
+  read: (dimType: 'total' | 'subjectGroup', dimValue: string) => number | null,
+  toValue: (raw: number | null) => number | null,
+  unit: MatrixCell['unit'],
+  detail: (raw: number | null) => string | null,
+): MatrixCell {
+  const dim = dimOf(column);
+  const raw = read(dim.dimType, dim.dimValue);
+  return { value: toValue(raw), unit, detail: detail(raw), stale: raw === null };
+}
+
+/** 现金流：BOSS 个人业绩统计按产品 / 合同类型 / 部门（校区）拆。 */
+function structureOf(month: string, field: 'product_type' | 'contract_type' | 'organization'): StructureSlice[] {
+  const rows = renewalDb.prepare(
+    'SELECT COALESCE(NULLIF(TRIM(' + field + "), ''), '未填') AS label, SUM(COALESCE(total_amount, 0)) AS amount" +
+    ' FROM renewal_live_perf WHERE stat_month = ? GROUP BY label ORDER BY amount DESC',
+  ).all(month) as Array<{ label: string; amount: number }>;
+  const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  return rows.map(row => ({
+    label: row.label,
+    value: Math.round(Number(row.amount || 0) * 100) / 100,
+    share: total === 0 ? 0 : Math.round((Number(row.amount || 0) / total) * 1000) / 10,
+  }));
+}
+
+function revenueByProduct(month: string): { total: number; byProduct: StructureSlice[] } {
+  const read = (key: string) => numberAt('rptXhIncomeCampusMon', month, key, 'total', '') ?? 0;
+  const one = read('one_on_one_income_total');
+  const otm = read('otm_class_income_total');
+  const small = read('small_class_income_total');
+  const others = read('others_income_total');
+  const total = read('total_income') || one + otm + small + others;
+  const slices = [
+    { label: '1对1', value: one },
+    { label: '1对多', value: otm },
+    { label: '个性化（1对1+1对多）', value: one + otm },
+    { label: '小班', value: small },
+    { label: '其他', value: others },
+  ].filter(slice => slice.value > 0);
+  return {
+    total: Math.round(total * 100) / 100,
+    byProduct: slices.map(slice => ({
+      label: slice.label,
+      value: Math.round(slice.value * 100) / 100,
+      share: total === 0 ? 0 : Math.round((slice.value / total) * 1000) / 10,
+    })),
+  };
+}
+
+function consumptionSeries(): { months: string[]; hours: number[]; subjects: number[]; students: number[] } {
+  const rows = renewalDb.prepare(
+    'SELECT stat_month AS month, COUNT(*) AS subjects, COUNT(DISTINCT student_id) AS students, SUM(COALESCE(consume_hours, 0)) AS hours' +
+    ' FROM renewal_month_consume WHERE stat_month IS NOT NULL GROUP BY stat_month ORDER BY stat_month',
+  ).all() as Array<{ month: string; subjects: number; students: number; hours: number }>;
+  return {
+    months: rows.map(row => row.month),
+    hours: rows.map(row => Math.round(Number(row.hours || 0) * 10) / 10),
+    subjects: rows.map(row => Number(row.subjects || 0)),
+    students: rows.map(row => Number(row.students || 0)),
+  };
+}
+
+function availableMonths(): string[] {
+  const rows = renewalDb.prepare(
+    'SELECT DISTINCT stat_month AS month FROM renewal_metric_fact WHERE stat_month IS NOT NULL AND stat_month <> \'\' ORDER BY stat_month DESC',
+  ).all() as Array<{ month: string }>;
+  return rows.map(row => row.month);
+}
+
+export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
+  const months = availableMonths();
+  const month = requested && months.includes(requested) ? requested : months[0] ?? recentMonths(1)[0];
+  const [yearText, monthText] = month.split('-');
+  const prevMonth = Number(monthText) === 1
+    ? String(Number(yearText) - 1) + '-12'
+    : yearText + '-' + String(Number(monthText) - 1).padStart(2, '0');
+  const hasSnapshots = (renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_status_month WHERE stat_month IN (?, ?)').get(month, prevMonth) as { n: number }).n > 0;
+  const moves = hasSnapshots ? statusMoves(month, prevMonth) : { stop: 0, active: 0 };
+
+  const readOf = (code: string, key: string) => (dimType: 'total' | 'subjectGroup', dimValue: string) => numberAt(code, month, key, dimType, dimValue);
+
+  const byColumn = {} as MonthlyBoard['churn']['byColumn'];
+  for (const column of MATRIX_COLUMNS) {
+    const dim = dimOf(column);
+    const subjects = numberAt('rptXhPersonConsumeSubjectMon', month, 'total_subject_count', dim.dimType, dim.dimValue) ?? 0;
+    const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', dim.dimType, dim.dimValue) ?? 0;
+    const stop = moves.stop;
+    const reactivated = moves.active;
+    const rate = subjects === 0 ? null : Math.round(((finish + stop - reactivated) / subjects) * 1000) / 10;
+    byColumn[column] = { rate, finish, stop, reactivated, subjects };
+  }
+  // 停课/激活的按组拆分需要快照表带科组；总数已经按全校区算出，分组的用科目映射重算一次。
+  // 其他/心理/体育 这类没有科组的科目只进校区合计，页面上要说清楚差在哪，不然三列加不出校区。
+  const unclassified = { stop: 0, active: 0 };
+  if (hasSnapshots) {
+    const grouped = renewalDb.prepare(
+      'SELECT cur.subject AS subject, cur.subject_status AS cur, prev.subject_status AS prev' +
+      ' FROM renewal_subject_status_month cur' +
+      ' LEFT JOIN renewal_subject_status_month prev' +
+      '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+      ' WHERE cur.stat_month = ?',
+    ).all(prevMonth, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
+    const tally = new Map<SubjectGroup, { stop: number; active: number }>();
+    for (const row of grouped) {
+      const now = (row.cur ?? '').trim();
+      const before = (row.prev ?? '').trim();
+      const wentStop = now === '停课' && before !== '' && before !== '停课';
+      const cameBack = before === '停课' && now !== '' && now !== '停课';
+      const group = groupOfSubject(row.subject);
+      if (!group) {
+        if (wentStop) unclassified.stop += 1;
+        if (cameBack) unclassified.active += 1;
+        continue;
+      }
+      const hit = tally.get(group) ?? { stop: 0, active: 0 };
+      if (wentStop) hit.stop += 1;
+      if (cameBack) hit.active += 1;
+      tally.set(group, hit);
+    }
+    for (const group of SUBJECT_GROUPS) {
+      const hit = tally.get(group) ?? { stop: 0, active: 0 };
+      const cell = byColumn[group];
+      cell.stop = hit.stop;
+      cell.reactivated = hit.active;
+      cell.rate = cell.subjects === 0 ? null : Math.round(((cell.finish + cell.stop - cell.reactivated) / cell.subjects) * 1000) / 10;
+    }
+  }
+
+  const service = serviceDone(month);
+  const rows: MatrixRow[] = [
+    {
+      key: 'saturation', label: '当月饱和度', hint: '饱和度课消 ÷ 教师产能',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('subjectGroupSaturationMon', 'saturation_value'), v => pct(v), 'pct', v => v === null ? null : '课消占比，100% = 产能打满')])) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'hours', label: '当月个性化课时', hint: '1对1 + 1对多 + 小班×1.5 的课消小时',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('subjectGroupSaturationMon', 'consume_hours'), v => (v === null ? null : Math.round(v * 10) / 10), 'hours', () => null)])) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'subjects', label: '当月辅导科次数', hint: '学生 × 科目 的科次；按语数英理化生拆到科组',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonConsumeSubjectMon', 'total_subject_count'), v => v, 'count', () => null)])) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'studentAvg', label: '当月单位周平均', hint: '每名学生每周上几小时',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgMon', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数')])) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'subjectAvg', label: '当月单科周平均', hint: '每个科次每周上几小时',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgMon', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数')])) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        const renewDim = dimOf(column);
+        const renew = numberAt('subjectGroupRenewFinishMon', month, 'renew_count', renewDim.dimType, renewDim.dimValue);
+        const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', renewDim.dimType, renewDim.dimValue);
+        const detail = renew === null || finish === null
+          ? '续科 ÷（续科 + 结课）'
+          : '续科 ' + renew + ' ÷（续科 ' + renew + ' + 结课 ' + finish + '）';
+        return [column, matrixCell(column, readOf('subjectGroupRenewFinishMon', 'renew_finish_rate'), v => pct(v), 'pct', () => detail)];
+      })) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'activeStop', label: '当月激停比', hint: '停课科次 ÷ 在册科次；BI 原表口径',
+      // BI 只给比率和几个变动计数，分子分母组合不出这个数（2026-12 实测：新增停课 6 / 激活 2 / 在册 28，
+      // 6÷28=21%、6÷(6+2)=75%，都不是 67%）。所以照抄原值并在页面上标「BI 原表」，不假装是本地算出来的。
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        const stopDim = dimOf(column);
+        const stop = numberAt('subjectGroupActiveStopMon', month, 'new_stop_subject_count', stopDim.dimType, stopDim.dimValue);
+        const back = numberAt('subjectGroupActiveStopMon', month, 'active_subject_count', stopDim.dimType, stopDim.dimValue);
+        const stock = numberAt('subjectGroupActiveStopMon', month, 'total_active_subject_count', stopDim.dimType, stopDim.dimValue);
+        const detail = stop === null
+          ? 'BI 原表比率'
+          : 'BI 原表：本月新增停课 ' + stop + ' 科次、停课激活 ' + (back ?? '—') + '、在册 ' + (stock ?? '—');
+        return [column, matrixCell(column, readOf('subjectGroupActiveStopMon', 'subject_active_stop_rate'), v => pct(v), 'pct', () => detail)];
+      })) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'churn', label: '当月科次流失率', hint: '（新增结课 + 新增停课 − 停课激活）÷ 当月辅导科次',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        const cell = byColumn[column];
+        const base = '结课 ' + cell.finish + ' + 停课 ' + cell.stop + ' − 激活 ' + cell.reactivated + ' ＝ ' + (cell.finish + cell.stop - cell.reactivated) + ' ÷ ' + cell.subjects;
+        const extra = column === '校区' && (unclassified.stop || unclassified.active)
+          ? '；另有 ' + unclassified.stop + ' 科次停课、' + unclassified.active + ' 科次激活属未归类科目（其他/心理/体育等），只计入校区'
+          : '';
+        return [column, {
+          value: cell.rate,
+          unit: 'pct' as const,
+          detail: cell.subjects === 0 ? null : base + extra,
+          stale: cell.subjects === 0 || !hasSnapshots,
+        }];
+      })) as Record<MatrixColumn, MatrixCell>,
+    },
+    {
+      key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, {
+        value: column === '校区' ? service.done : null,
+        unit: 'count' as const,
+        detail: column === '校区'
+          ? service.done + '/' + service.total + (service.missing.length ? '，缺 ' + service.missing.join('、') : '')
+          : '3S 是校区级统计，不分科组',
+        stale: column !== '校区' || service.done === 0,
+      }])) as Record<MatrixColumn, MatrixCell>,
+    },
+  ];
+
+  const cashByProduct = structureOf(month, 'product_type');
+  const cashByContract = structureOf(month, 'contract_type');
+  const cashByOrg = structureOf(month, 'organization');
+  const revenue = revenueByProduct(month);
+  const stale: string[] = [];
+  if (!hasSnapshots) stale.push('科目状态快照（停课激活）');
+  if (service.done < service.total) stale.push('教学服务 3S：' + service.missing.join('、'));
+
+  // 数据截止日：这个月最后一次落库的日期。12 月这种月未过完的时候，
+  // 页面上要能看出「最后一根柱子是进行中的数」，不能当成整月。
+  const through = renewalDb.prepare(
+    'SELECT MAX(fetched_at) AS t FROM renewal_metric_fact WHERE stat_month = ?',
+  ).get(month) as { t: string | null };
+
+  return {
+    month,
+    months,
+    dataThrough: through.t ? through.t.slice(0, 10) : null,
+    columns: [...MATRIX_COLUMNS],
+    rows,
+    churn: {
+      rate: byColumn['校区'].rate,
+      finish: byColumn['校区'].finish,
+      stop: byColumn['校区'].stop,
+      reactivated: byColumn['校区'].reactivated,
+      subjects: byColumn['校区'].subjects,
+      byColumn,
+    },
+    revenue: { month, total: revenue.total, byProduct: revenue.byProduct },
+    cashflow: {
+      month,
+      total: Math.round(cashByProduct.reduce((sum, slice) => sum + slice.value, 0) * 100) / 100,
+      byProduct: cashByProduct,
+      byContract: cashByContract,
+      byOrg: cashByOrg,
+    },
+    consumption: consumptionSeries(),
+    stale,
+  };
+}
+
+/** 流失三块的明细：结课取续结比同源事件，停课/激活取快照差值。 */
+export function getChurnDetail(month: string, key: 'finish' | 'stop' | 'active'): ChurnDetail {
+  const [yearText, monthText] = month.split('-');
+  const prevMonth = Number(monthText) === 1
+    ? String(Number(yearText) - 1) + '-12'
+    : yearText + '-' + String(Number(monthText) - 1).padStart(2, '0');
+  if (key === 'finish') {
+    const rows = renewalDb.prepare(
+      "SELECT student_name AS student, subject, month, teacher FROM renewal_close_event" +
+      " WHERE REPLACE(REPLACE(TRIM(month), '年', '-'), '月', '') = ? AND status LIKE '%结课%'" +
+      ' ORDER BY student_name LIMIT 500',
+    ).all(month) as Array<{ student: string; subject: string | null; month: string; teacher: string | null }>;
+    return {
+      key, title: month + ' 新增结课',
+      rows: rows.map(row => ({
+        student: row.student || '',
+        subject: row.subject || '',
+        date: row.month,
+        note: row.teacher ? '老师 ' + row.teacher : '',
+      })),
+    };
+  }
+  const rows = renewalDb.prepare(
+    'SELECT cur.student_name AS student, cur.subject AS subject, cur.change_date AS date, cur.remaining_hours AS hours' +
+    ' FROM renewal_subject_status_month cur' +
+    ' LEFT JOIN renewal_subject_status_month prev' +
+    '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+    ' WHERE cur.stat_month = ?' +
+    (key === 'stop'
+      ? " AND cur.subject_status = '停课' AND prev.subject_status IS NOT NULL AND prev.subject_status <> '停课'"
+      : " AND prev.subject_status = '停课' AND cur.subject_status <> '停课'") +
+    ' ORDER BY cur.student_name LIMIT 500',
+  ).all(prevMonth, month) as Array<{ student: string; subject: string; date: string | null; hours: number | null }>;
+  return {
+    key,
+    title: month + (key === 'stop' ? ' 新增停课' : ' 停课激活'),
+    rows: rows.map(row => ({
+      student: row.student || '',
+      subject: row.subject || '',
+      date: row.date || '',
+      note: row.hours === null ? '' : '剩余 ' + num(row.hours) + ' h',
+    })),
+  };
+}

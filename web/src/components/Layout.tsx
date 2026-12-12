@@ -52,7 +52,7 @@ const navItems = [
   { to: '/volunteer', label: '志愿填报模拟', icon: GraduationCapIcon },
   { to: '/knowledge', label: '教研知识库', icon: Library },
   { to: '/ai-metrics', label: 'AI 指标看板', icon: BarChart3 },
-  { to: '/renewal/upload', label: '续费上传', icon: FileUp, end: true },
+  { to: '/renewal/upload', label: '续费数据接入', icon: FileUp, end: true },
   { to: '/renewal', label: '续费分析', icon: TrendingUpIcon, end: true },
   { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
@@ -84,7 +84,7 @@ const navGroups = [
   },
   {
     label: '系统设置',
-    items: [byPath('/renewal/upload'), byPath('/settings')], // 续费上传、设置
+    items: [byPath('/renewal/upload'), byPath('/settings')], // 续费数据接入、设置
   },
 ];
 

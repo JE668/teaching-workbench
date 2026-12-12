@@ -501,3 +501,73 @@ export interface OpsSourcesHealth {
 export async function fetchOpsSources(reportId: number): Promise<OpsSourcesHealth> {
   return api.get<OpsSourcesHealth>('/operations/sources?' + new URLSearchParams({ reportId: String(reportId) }).toString());
 }
+
+/** 月度矩阵：与 server/src/operations/monthly.ts 一一对应 */
+export type OpsMatrixColumn = '数学组' | '文科组' | '理综组' | '校区';
+
+export interface OpsMatrixCell {
+  value: number | null;
+  unit: 'pct' | 'count' | 'hours' | 'ratio';
+  detail: string | null;
+  /** 依赖的报表还没同步：显示「待同步」，不当成 0 */
+  stale: boolean;
+}
+
+export interface OpsMatrixRow {
+  key: string;
+  label: string;
+  hint: string;
+  cells: Record<OpsMatrixColumn, OpsMatrixCell>;
+}
+
+export interface OpsStructureSlice { label: string; value: number; share: number }
+
+export interface OpsMonthlyBoard {
+  month: string;
+  months: string[];
+  dataThrough: string | null;
+  columns: OpsMatrixColumn[];
+  rows: OpsMatrixRow[];
+  churn: {
+    rate: number | null;
+    finish: number;
+    stop: number;
+    reactivated: number;
+    subjects: number;
+    byColumn: Record<OpsMatrixColumn, { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }>;
+  };
+  revenue: { month: string; total: number; byProduct: OpsStructureSlice[] };
+  cashflow: { month: string; total: number; byProduct: OpsStructureSlice[]; byContract: OpsStructureSlice[]; byOrg: OpsStructureSlice[] };
+  consumption: { months: string[]; hours: number[]; subjects: number[]; students: number[] };
+  stale: string[];
+}
+
+export interface OpsChurnDetail {
+  key: 'finish' | 'stop' | 'active';
+  title: string;
+  rows: Array<{ student: string; subject: string; date: string; note: string }>;
+}
+
+export async function fetchMonthlyBoard(month?: string | null): Promise<OpsMonthlyBoard> {
+  const query = month ? '?month=' + encodeURIComponent(month) : '';
+  const res = await api.get<{ board: OpsMonthlyBoard }>('/operations/monthly' + query);
+  return res.board;
+}
+
+export async function fetchChurnDetail(
+  month: string,
+  key: 'finish' | 'stop' | 'active',
+): Promise<OpsChurnDetail> {
+  return api.get<OpsChurnDetail>('/operations/monthly/churn?month=' + encodeURIComponent(month) + '&key=' + key);
+}
+
+export interface OpsMonthlySyncResult {
+  months: string[];
+  snapshotRows: number;
+  consume?: Array<{ month: string; rows: number; skipped: boolean }>;
+}
+
+/** 让后端按 monthCount 个月去 BI 拉一遍（含课时消耗回填） */
+export async function syncMonthlyBoard(monthCount = 3): Promise<OpsMonthlySyncResult> {
+  return api.post<OpsMonthlySyncResult>('/operations/monthly/sync', { monthCount });
+}

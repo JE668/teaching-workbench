@@ -121,7 +121,7 @@ describe('WorkbenchBrief', () => {
     );
     renderWithProviders(<WorkbenchBrief />);
 
-    expect(await screen.findByText(/还没有批次：去「续费上传」/)).toBeInTheDocument();
+    expect(await screen.findByText(/还没有批次：去「续费数据接入」/)).toBeInTheDocument();
     expect(screen.getAllByText('—')).toHaveLength(4);
   });
 });
