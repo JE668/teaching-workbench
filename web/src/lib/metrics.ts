@@ -57,6 +57,8 @@ export interface MetricSyncOutcome {
   rows: number;
   months: string[];
   facts: number;
+  /** 原始行落库行数（renewal_metric_raw） */
+  rawRows?: number;
   message: string;
 }
 
@@ -92,6 +94,39 @@ export interface TeachingBatch {
 export async function fetchTeachingBatches(): Promise<TeachingBatch[]> {
   const res = await api.get<{ batches?: TeachingBatch[] }>('/teaching-data/batches');
   return Array.isArray(res.batches) ? res.batches : [];
+}
+
+export interface TeachingColumn {
+  key: string;
+  label: string;
+}
+
+export interface TeachingRows {
+  batch: TeachingBatch;
+  rows: Array<Record<string, unknown>>;
+  total: number;
+  columns: TeachingColumn[];
+}
+
+/** 某次提取落库的明细行（点「明细」才拉，不随页面一起加载） */
+export async function fetchTeachingRows(batchId: number, limit = 500): Promise<TeachingRows> {
+  return api.get<TeachingRows>('/teaching-data/batches/' + batchId + '/rows?limit=' + limit);
+}
+
+export interface MetricRaw {
+  code: string;
+  title: string;
+  month: string;
+  rows: number;
+  truncated: boolean;
+  fetchedAt: string;
+  payload: Array<Record<string, unknown>>;
+}
+
+/** BI 原始行：某张报表某个月 BI 原样返回的行，用来回答「这个数怎么算出来的」 */
+export async function fetchMetricRaw(code: string, month?: string | null): Promise<MetricRaw> {
+  const query = month ? '&month=' + encodeURIComponent(month) : '';
+  return api.get<MetricRaw>('/operations/metrics/raw?code=' + encodeURIComponent(code) + query);
 }
 
 /** 值的显示：率带 %、钱按万、课时带 h、其余整数/两位小数 */

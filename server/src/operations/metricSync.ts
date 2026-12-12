@@ -47,6 +47,8 @@ export interface MetricSyncResult {
   rows: number;
   months: string[];
   facts: number;
+  /** 原始行落库的行数（renewal_metric_raw，含 truncated 前） */
+  rawRows: number;
   /** 用上的列：{ 指标键: 中文标签 } */
   columnsUsed: Record<string, string>;
   /** BI 报表里有、但这次没取到值的列（或整张报表都取不到） */
@@ -182,6 +184,74 @@ export function writeFacts(reportId: number | null, code: string, statMonth: str
   }
 }
 
+/** 单月原始行上限：一行 BI 记录几百字节，2 万行约 5–8MB，够任何一张月报表 */
+export const RAW_ROW_LIMIT = 20000;
+
+/**
+ * 原样存 BI 这个月返回的行（JSON 数组）。
+ *
+ * 指标事实是「算过的结论」，这里是「没算过的证据」：以后要按学管/科目/年级重算，
+ * 或者换了聚合口径，不用再登 BI 抓一遍。字段名一律不改——BI 改了名也要能看出来。
+ */
+export function writeRaw(
+  reportId: number | null,
+  code: string,
+  statMonth: string,
+  rows: Array<Record<string, unknown>>,
+): { rows: number; truncated: boolean } {
+  const truncated = rows.length > RAW_ROW_LIMIT;
+  const kept = truncated ? rows.slice(0, RAW_ROW_LIMIT) : rows;
+  renewalDb.prepare(`
+    INSERT INTO renewal_metric_raw (report_id, report_code, stat_month, rows, truncated, payload, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ${SQL_NOW})
+    ON CONFLICT(report_code, stat_month) DO UPDATE SET
+      report_id = excluded.report_id, rows = excluded.rows, truncated = excluded.truncated,
+      payload = excluded.payload, fetched_at = ${SQL_NOW}
+  `).run(reportId, code, statMonth, rows.length, truncated ? 1 : 0, JSON.stringify(kept));
+  return { rows: kept.length, truncated };
+}
+
+export interface MetricRawResult {
+  month: string;
+  rows: number;
+  truncated: boolean;
+  fetchedAt: string;
+  payload: Array<Record<string, unknown>>;
+}
+
+/**
+ * 读回某张报表某个月的原始行（不传月份取最新一个月）。
+ *
+ * 用途：页面上「这个数怎么算出来的」要能点开看原始行；也方便直接查数复核，
+ * 不用再登 BI。
+ */
+export function readRaw(code: string, month?: string | null): MetricRawResult | null {
+  const row = renewalDb.prepare(`
+    SELECT stat_month, rows, truncated, payload, fetched_at
+    FROM renewal_metric_raw
+    WHERE report_code = ? AND (? IS NULL OR stat_month = ?)
+    ORDER BY stat_month DESC
+    LIMIT 1
+  `).get(code, month ?? null, month ?? null) as {
+    stat_month: string; rows: number; truncated: number; payload: string; fetched_at: string;
+  } | undefined;
+  if (!row) return null;
+  let payload: Array<Record<string, unknown>> = [];
+  try {
+    const parsed = JSON.parse(row.payload) as unknown;
+    if (Array.isArray(parsed)) payload = parsed as Array<Record<string, unknown>>;
+  } catch {
+    payload = [];
+  }
+  return {
+    month: row.stat_month,
+    rows: Number(row.rows ?? 0),
+    truncated: Number(row.truncated ?? 0) === 1,
+    fetchedAt: row.fetched_at,
+    payload,
+  };
+}
+
 function recordSync(result: MetricSyncResult): void {
   renewalDb.prepare(`
     INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
@@ -208,14 +278,14 @@ export async function syncMetricReport(
   const today = options.today ?? new Date().toISOString().slice(0, 10);
   if (!def) {
     return {
-      code, title: code, status: 'failed', rows: 0, months: [], facts: 0,
+      code, title: code, status: 'failed', rows: 0, months: [], facts: 0, rawRows: 0,
       columnsUsed: {}, missing: [], message: '这张报表不在 3S 清单里（看 metricCatalog.ts）',
       fetchedAt: null, durationMs: 0,
     };
   }
   if (def.source !== 'bi') {
     return {
-      code, title: def.title, status: 'failed', rows: 0, months: [], facts: 0,
+      code, title: def.title, status: 'failed', rows: 0, months: [], facts: 0, rawRows: 0,
       columnsUsed: {}, missing: [], message: '这张表不是 BI 报表，数据来自教学数据提取',
       fetchedAt: null, durationMs: 0,
     };
@@ -225,6 +295,7 @@ export async function syncMetricReport(
   let columns: BiStructColumn[] = [];
   let rowCount = 0;
   let factCount = 0;
+  let rawRows = 0;
   const columnsUsed: Record<string, string> = {};
   const notes: string[] = [];
 
@@ -240,13 +311,15 @@ export async function syncMetricReport(
       for (const fact of facts) columnsUsed[fact.key] = fact.label;
       writeFacts(options.reportId ?? null, code, statMonth, facts);
       factCount += facts.length;
+      // 同一批行再存一份原始 JSON：事实是结论，原始行是以后重算的凭据
+      rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows).rows;
       done.push(statMonth);
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const status: MetricSyncStatus = error instanceof BiAuthError ? 'auth_expired' : 'failed';
     const result: MetricSyncResult = {
-      code, title: def.title, status, rows: rowCount, months: done, facts: factCount,
+      code, title: def.title, status, rows: rowCount, months: done, facts: factCount, rawRows,
       columnsUsed, missing: columns.map(column => column.label).slice(0, 40),
       message, fetchedAt: null, durationMs: Date.now() - started,
     };
@@ -264,12 +337,14 @@ export async function syncMetricReport(
     rows: rowCount,
     months: done,
     facts: factCount,
+    rawRows,
     columnsUsed,
     missing,
     message: rowCount === 0
       ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
       : '拿到 ' + rowCount + ' 行 / ' + Object.keys(columnsUsed).length + ' 个数值列，覆盖 ' +
-        done.join('、') + (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''),
+        done.join('、') + '；原始行 ' + rawRows + ' 行已入库' +
+        (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''),
     fetchedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
   };

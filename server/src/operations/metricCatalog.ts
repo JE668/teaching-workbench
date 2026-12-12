@@ -1,5 +1,9 @@
 /**
- * 3S 指标清单：从 BI 与教学平台按月抓哪些报表。
+ * 指标清单：从 BI 与教学平台按月抓哪些报表。
+ *
+ * 分两拨用：BI 那十张进「经营总览」，教学平台那四张进「教学服务 3S」页。
+ * 3S 是这家机构教学服务体系的叫法（课堂反馈 / 个辅方案 / 阶段评估 / 课前备课），
+ * 不是 Subject/Service/Study 三个 S；分组只是给 BI 指标分类用。
  *
  * 为什么是一张「报表清单 + 标签匹配」，而不是在代码里写死列名：
  * 之前给教师课时猜过列名（CLASS_SIZE_FIELDS / TEACHER_HOURS_FIELDS），
@@ -25,29 +29,29 @@ export interface MetricGroupDef {
 }
 
 /**
- * 3S 分组口径（本页的定义，写在这里是为了让人能改）：
- *  S1 学科运营 Subject —— 课排得满不满：饱和度、单科周平均、单位周平均
- *  S2 服务过程 Service —— 课上完服务跟不跟得上：反馈、辅导计划、评价覆盖率、备课
- *  S3 学业成果 Study   —— 续得下续不下、钱收不收得回：续结比、激停比、营收、现金流
+ * 指标分组（只是分类，不叫 3S）：
+ *  学科运营 —— 课排得满不满：饱和度、单科周平均、单位周平均
+ *  服务过程 —— 服务跟不跟得上：反馈、辅导计划、评价覆盖率、备课
+ *  学业成果 —— 续得下续不下、钱收不收得回：续结比、激停比、返学率、营收、现金流
  */
 export const METRIC_GROUPS: MetricGroupDef[] = [
   {
     key: 'subject',
-    label: 'S1 学科运营',
+    label: '学科运营',
     title: 'Subject',
     hint: '饱和度与周平均：一周排得满不满、每个学生每周上多少',
   },
   {
     key: 'service',
-    label: 'S2 服务过程',
+    label: '服务过程',
     title: 'Service',
     hint: '反馈、辅导计划、评价覆盖率、备课：课上完之后服务有没有跟上',
   },
   {
     key: 'study',
-    label: 'S3 学业成果',
+    label: '学业成果',
     title: 'Study',
-    hint: '续结比、激停比、营业收入、现金流：续得下续不下、钱收不收得回',
+    hint: '续结比、激停比、返学率、营业收入、现金流：续得下续不下、钱收不收得回',
   },
 ];
 
@@ -150,6 +154,36 @@ export const METRIC_REPORTS: MetricReportDef[] = [
     extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
     primary: ['激停比', '科次激停比', '停课率'],
     note: '激活的科次里有多少又停了',
+  },
+  {
+    code: 'rptXhReturnSubjectRate',
+    title: '科次返学率（科组·月）',
+    group: 'study',
+    source: 'bi',
+    monthKeys: ['sum_month', 'month', 'stat_month'],
+    extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
+    primary: ['科次返学率', '返学率', '返学科次'],
+    note: '科次口径的返学率；标签以 BI 返回为准，不是本地算的',
+  },
+  {
+    code: 'rptXhReturnStudentRate',
+    title: '学生返学率（学管·月）',
+    group: 'study',
+    source: 'bi',
+    monthKeys: ['sum_month', 'month', 'stat_month'],
+    extraKeys: ['grade_id', 'branch_tag_id', 'staff_account', 'department_id'],
+    primary: ['学生返学率', '返学率', '返学人数'],
+    note: '学生口径的返学率；与科次返学率的分子不同（人 vs 科次）',
+  },
+  {
+    code: 'rptXhPersonConsumeSubjectMon',
+    title: '个性化辅导科次（月）',
+    group: 'subject',
+    source: 'bi',
+    monthKeys: ['sum_month', 'month', 'stat_month'],
+    extraKeys: ['grade_id', 'subject_id', 'product_type', 'product_character_id', 'campus_id', 'staff_account'],
+    primary: ['辅导科次', '已辅导科次', '科次'],
+    note: '本月真正上了多少科次（BI 实时），Excel 还没结算的月份也能拿到',
   },
 ];
 

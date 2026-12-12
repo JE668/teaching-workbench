@@ -86,6 +86,42 @@ const h = vi.hoisted(() => {
 
 const fetchLessonsMock = vi.fn(async (_reportId: number, _month: string, _product?: string | null) => h.lessons);
 
+// BI 指标：经营总览按 data.month 去取，点「看明细」拿原始行
+const metric = vi.hoisted(() => ({
+  board: {
+    months: ['2026-11'],
+    month: '2026-11',
+    coverage: { ready: 1, total: 10 },
+    groups: [{
+      key: 'study', label: 'S3 学业成果', title: 'Study', hint: '',
+      reports: [{
+        code: 'rptXhIncomeCampusMon', title: '营收（校区·月）', group: 'study', source: 'bi',
+        note: '营收取应缴', status: 'succeeded', message: '拿到 1 行', fetchedAt: '2026-12-08T10:00:00.000Z',
+        rows: 1,
+        metrics: [{ key: 'income', label: '营收', unit: 'money', value: 123456, rows: 1, primary: true }],
+        missing: [],
+      }],
+    }],
+  },
+  raw: {
+    code: 'rptXhIncomeCampusMon', title: '营收（校区·月）', month: '2026-11',
+    rows: 1, truncated: false, fetchedAt: '2026-12-08T10:00:00.000Z',
+    payload: [{ campus_name: '小榄龙山', income: 123456 }],
+  },
+}));
+const fetchMetricBoardMock = vi.fn(async (_month?: string | null) => metric.board);
+const fetchMetricRawMock = vi.fn(async (_code: string, _month?: string | null) => metric.raw);
+
+vi.mock('../../lib/metrics', async () => {
+  const actual = await vi.importActual<typeof import('../../lib/metrics')>('../../lib/metrics');
+  return {
+    ...actual,
+    fetchMetricBoard: (...args: [string | null | undefined]) => fetchMetricBoardMock(...args),
+    fetchMetricRaw: (...args: [string, string | null | undefined]) => fetchMetricRawMock(...args),
+    syncMetrics: vi.fn(async () => ({ months: ['2026-11'], results: [] })),
+  };
+});
+
 vi.mock('../../lib/operations', async () => {
   const actual = await vi.importActual<typeof import('../../lib/operations')>('../../lib/operations');
   return {
@@ -124,12 +160,29 @@ describe('BusinessView', () => {
     expect(screen.getAllByText(/业绩月 2026-12/).length).toBeGreaterThan(0);
   });
 
-  it('课次月份下拉把口径写在选项上，12 月这种只有 BI 的月份也要能选到', async () => {
+  it('月份只在右上角选批次，页面里不再摆第二个「课次月份」下拉', async () => {
     renderWithProviders(<BusinessView reportId={4} />);
     await screen.findByText('合计课时');
-    expect(screen.getByRole('option', { name: /2026-12 · 310 科次 · BI 已辅导/ })).toBeInTheDocument();
-    expect(screen.getByRole('option', { name: /2026-11 · 1304 科次 · Excel 课次流水/ })).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).toHaveValue('2026-11');
+    // 统计月是只读徽标：这份批次自己的月
+    expect(screen.getByText('统计月')).toBeInTheDocument();
+    expect(screen.queryByLabelText('课次月份')).toBeNull();
+    expect(screen.queryByRole('option', { name: /310 科次/ })).toBeNull();
+  });
+
+  it('BI 指标跟在经营总览的月份后面，点明细给 BI 原始行', async () => {
+    renderWithProviders(<BusinessView reportId={4} />);
+    expect(await screen.findByText('BI 月度指标 · 2026-11')).toBeInTheDocument();
+    expect(await screen.findByText('营收（校区·月）')).toBeInTheDocument();
+    expect(fetchMetricBoardMock).toHaveBeenCalledWith('2026-11');
+    // 12.35 万
+    expect(screen.getByText('12.35 万')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '看明细 →' }));
+    await waitFor(() => expect(fetchMetricRawMock).toHaveBeenCalledWith('rptXhIncomeCampusMon', '2026-11'));
+    const dialog = await screen.findByRole('dialog');
+    // 没有中文标签的列直接用 BI 原始字段名
+    expect(within(dialog).getByText('campus_name')).toBeInTheDocument();
+    expect(within(dialog).getByText('小榄龙山')).toBeInTheDocument();
   });
 
   it('数据来源体检直接点名空表，缺的那块数不再靠猜', async () => {
@@ -189,13 +242,4 @@ describe('BusinessView', () => {
     expect(screen.queryByText('唐语芊')).toBeNull();
   });
 
-  it('月份下拉默认停在服务端挑的月份，选项里不带没用的角标', async () => {
-    renderWithProviders(<BusinessView reportId={4} />);
-    const select = (await screen.findByLabelText('课次月份')) as HTMLSelectElement;
-    expect(select.value).toBe('2026-11');
-    const options = Array.from(select.options).map(option => option.textContent ?? '');
-    // 310 科次是整月，不该被标成「刚开几天」；口径标签已经说明它是 BI 的当月数
-    expect(options.some(text => text.includes('2026-12') && text.includes('刚开几天'))).toBe(false);
-    expect(options.some(text => text.includes('2026-12') && text.includes('BI 已辅导'))).toBe(true);
-  });
 });

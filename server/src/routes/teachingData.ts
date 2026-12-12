@@ -4,7 +4,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { createServiceProxy } from '../utils/serviceProxy.js';
 import { log } from '../utils/logger.js';
-import { listTeachingBatches, recordTeachingBatch } from '../services/teachingData/persist.js';
+import { listTeachingBatches, listTeachingRows, recordTeachingBatch } from '../services/teachingData/persist.js';
 
 /**
  * 教学数据工具微服务代理路由
@@ -104,6 +104,27 @@ router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequ
 /** 最近的提取入库记录（3S 页脚与教学数据页都能用） */
 router.get('/batches', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
   res.json({ batches: listTeachingBatches(req.userId ?? 0) });
+}));
+
+/**
+ * 某次提取的明细行（3S 页点卡片看明细）。
+ *
+ * 只读本地 teaching_fetch_row，不碰微服务：微服务内存 30 分钟就没了，
+ * 而「上周那批为什么完成率只有 60%」往往是一周后才问起。
+ */
+router.get('/batches/:id/rows', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  const batchId = Number(req.params.id);
+  if (!Number.isInteger(batchId) || batchId <= 0) {
+    res.status(400).json({ error: '批次 id 不对' });
+    return;
+  }
+  const limit = Number(req.query.limit ?? 500);
+  const result = listTeachingRows(req.userId ?? 0, batchId, Number.isFinite(limit) ? limit : 500);
+  if (!result) {
+    res.status(404).json({ error: '没有这批数据，或者它不是你这个账号提取的' });
+    return;
+  }
+  res.json(result);
 }));
 
 /** 导出 Excel - 需要认证（查询参数 fetch_id 经 GET 透传） */

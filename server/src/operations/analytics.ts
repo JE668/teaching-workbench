@@ -1131,8 +1131,11 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
   ).get(reportId) as { centerName: string | null; statMonth: string | null } | undefined;
   const months = businessMonths(reportId);
   const requested = month && months.some(item => item.month === month) ? month : null;
-  // 默认优先「节数够多」的最新月份，全都不够（整批只上了几节课）才退回最新月
-  const preferred = months.find(item => item.sessions >= PARTIAL_SESSIONS) ?? months[0];
+  // 默认月份跟批次走：这份批次是 2026-12，就先看 12 月；
+  // 该月没数据才退回「节数够多」的最新月份，全都不够再退回最新月。
+  const preferred = (report?.statMonth ? months.find(item => item.month === report.statMonth) : undefined)
+    ?? months.find(item => item.sessions >= PARTIAL_SESSIONS)
+    ?? months[0];
   const selected = requested ?? preferred?.month ?? '';
   const option = months.find(item => item.month === selected) ?? null;
 

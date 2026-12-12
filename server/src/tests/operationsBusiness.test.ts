@@ -177,7 +177,7 @@ test('数据停在周一这种半截周时，「本周」回退到上一个完�
   assert.deepEqual(warning.items.map(item => item.studentName), ['上周有课']);
 });
 
-test('默认月份跳过只有几节课的跨月扣费月，明细可按产品下钻', () => {
+test('默认月份跟批次统计月，跨月扣费的 2 节也照实显示，明细可按产品下钻', () => {
   const reportId = bizReport('经营总览-默认月.xlsx');
   for (let i = 0; i < 25; i += 1) {
     addLesson(reportId, {
@@ -189,9 +189,13 @@ test('默认月份跳过只有几节课的跨月扣费月，明细可按产品�
   addLesson(reportId, { date: '2026-11-30', courseId: 'X2', student: '跨月', studentId: 'X', product: '1对1', month: '2026-12' });
 
   const business = getBusiness(reportId);
-  assert.equal(business.month, '2026-11', '12 月只有 2 节，默认停在 11 月');
+  // 批次统计月是 2026-12，页面就停在 12 月：不再偷偷换成有 25 节的 11 月，
+  // 否则「右上选 12 月、页面全是 11 月的数」正是之前被投诉的那种错位。
+  assert.equal(business.month, '2026-12');
+  assert.equal(business.lessons.sessions, 2);
   assert.equal(business.months[0].month, '2026-12');
   assert.equal(business.months[0].sessions, 2);
+  assert.equal(business.months[1].month, '2026-11');
 
   const all = getBusinessLessons(reportId, '2026-11');
   assert.equal(all.length, 25);

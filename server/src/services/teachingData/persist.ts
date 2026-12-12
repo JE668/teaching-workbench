@@ -1,6 +1,6 @@
 import { renewalDb } from '../../renewal/db.js';
 import { log } from '../../utils/logger.js';
-import { COLUMN_LABELS } from './constants.js';
+import { COLUMN_LABELS, COLUMN_ORDER } from './constants.js';
 import { writeFacts, type MetricFactDraft } from '../../operations/metricSync.js';
 
 /**
@@ -195,6 +195,76 @@ export interface TeachingBatchSummary {
   endDate: string;
   rows: number;
   createdAt: string;
+}
+
+export interface TeachingColumn {
+  key: string;
+  label: string;
+}
+
+export interface TeachingRowsResult {
+  batch: TeachingBatchSummary;
+  rows: Array<Record<string, unknown>>;
+  total: number;
+  /** 列顺序按 COLUMN_ORDER 排，中文表头直接用 label（前端不再维护一份映射） */
+  columns: TeachingColumn[];
+}
+
+/**
+ * 某次提取落库的明细行（3S 页点卡片看「这些数是多少行算出来的」）。
+ *
+ * 行是原样 JSON：平台字段名不翻译，前端用 COLUMN_LABELS 翻中文列头。
+ * limit 只是保护页面，total 给的是这一批真正的行数。
+ */
+export function listTeachingRows(ownerId: number, batchId: number, limit = 500): TeachingRowsResult | null {
+  const head = renewalDb.prepare(
+    'SELECT id, model_type, dept, start_date, end_date, rows, created_at FROM teaching_fetch_batch' +
+    ' WHERE id = ? AND owner_id = ?',
+  ).get(batchId, ownerId) as Record<string, unknown> | undefined;
+  if (!head) return null;
+  const capped = Math.max(1, Math.min(5000, Math.floor(limit)));
+  const rows = renewalDb.prepare(
+    'SELECT payload FROM teaching_fetch_row WHERE batch_id = ? ORDER BY row_index LIMIT ?',
+  ).all(batchId, capped) as Array<{ payload: string }>;
+  const parsed = rows.map(row => {
+    try {
+      const value = JSON.parse(row.payload) as unknown;
+      return (value && typeof value === 'object' ? value : { raw: row.payload }) as Record<string, unknown>;
+    } catch {
+      return { raw: row.payload } as Record<string, unknown>;
+    }
+  });
+  return {
+    batch: {
+      batchId: Number(head.id),
+      modelType: String(head.model_type ?? ''),
+      dept: String(head.dept ?? ''),
+      startDate: String(head.start_date ?? ''),
+      endDate: String(head.end_date ?? ''),
+      rows: Number(head.rows ?? 0),
+      createdAt: String(head.created_at ?? ''),
+    },
+    rows: parsed,
+    total: Number(head.rows ?? 0),
+    columns: columnsOf(parsed),
+  };
+}
+
+/** 行里的字段 → 列（按 COLUMN_ORDER 的中文顺序排，认不出的排最后） */
+function columnsOf(rows: Array<Record<string, unknown>>): TeachingColumn[] {
+  const keys: string[] = [];
+  for (const row of rows) {
+    for (const key of Object.keys(row)) {
+      if (!keys.includes(key)) keys.push(key);
+    }
+  }
+  const rank = (key: string): number => {
+    const index = COLUMN_ORDER.indexOf(COLUMN_LABELS[key] ?? key);
+    return index === -1 ? COLUMN_ORDER.length : index;
+  };
+  return keys
+    .sort((a, b) => rank(a) - rank(b))
+    .map(key => ({ key, label: COLUMN_LABELS[key] ?? key }));
 }
 
 /** 最近的提取批次（3S 页底部「入库记录」用，回答「这些数到底存下来了没有」） */

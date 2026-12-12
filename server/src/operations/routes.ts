@@ -12,7 +12,7 @@ import {
   type BiSession,
 } from '../renewal/biClient.js';
 import { getMetricBoard } from './metrics.js';
-import { recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
+import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 
 /**
@@ -206,6 +206,36 @@ router.get('/metrics', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 指标读取失败');
     res.status(500).json({ error: '3S 指标读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 原始行：某张 BI 报表某个月 BI 原样返回的行（不是本地算过的）。
+ *
+ * 指标卡片点「原始行」走这里。不传 month 就取最新一个月。
+ */
+router.get('/metrics/raw', (req: AuthenticatedRequest, res) => {
+  try {
+    const code = typeof req.query.code === 'string' ? req.query.code.trim() : '';
+    const known = ALL_METRIC_REPORTS.find(def => def.code === code);
+    if (!known) {
+      res.status(400).json({ error: '不认识的报表 code：看 metricCatalog.ts 里的清单' });
+      return;
+    }
+    const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month.trim())
+      ? req.query.month.trim()
+      : null;
+    const raw = readRaw(code, month);
+    if (!raw) {
+      res.status(404).json({
+        error: '这张报表还没有落过原始行：先在 3S 页点一次「同步」，或者它这次的月份不在抓取范围内',
+      });
+      return;
+    }
+    res.json({ code, title: known.title, ...raw });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '原始行读取失败');
+    res.status(500).json({ error: '原始行读取失败，请稍后重试' });
   }
 });
 

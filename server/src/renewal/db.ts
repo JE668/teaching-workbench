@@ -573,6 +573,23 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     duration_ms INTEGER NOT NULL DEFAULT 0
   );
 
+  -- BI 原始行：每张报表每月原样存一份 JSON（BI 返回什么字段就存什么字段）。
+  -- 为什么有了指标事实还要它：事实表只留「按月汇总的数值列」，一旦口径要改
+  -- （按学管/科目/年级重算，或某列该用别的聚合），没有原始行就只能重登 BI 再抓一遍，
+  -- 而 BI 的 Cookie 三天就过期。raw 只进不猜：不改字段名、不补空列、不裁行（超过上限才标 truncated）。
+  CREATE TABLE IF NOT EXISTS renewal_metric_raw (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
+    report_code TEXT NOT NULL,
+    stat_month TEXT NOT NULL,
+    rows INTEGER NOT NULL DEFAULT 0,
+    truncated INTEGER NOT NULL DEFAULT 0,
+    payload TEXT NOT NULL,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    UNIQUE(report_code, stat_month)
+  );
+  CREATE INDEX IF NOT EXISTS idx_metric_raw_month ON renewal_metric_raw(stat_month, report_code);
+
   -- 教学数据提取落库：以前只放在微服务内存里（30 分钟 TTL，重启即失），
   -- 提取完就再也看不到「上周那次的完成率是多少」。现在每批都留一份：
   -- 批次一行 + 明细逐行 JSON，key 用平台原始字段名（中文列名由前端常量表翻译）。

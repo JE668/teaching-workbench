@@ -7,6 +7,8 @@ import { wan2 as wan } from '../../lib/money';
 import { DrillModal, type Drill } from './DrillModal';
 import PlanPanel from './PlanPanel';
 import SourcesPanel from './SourcesPanel';
+import MetricTiles from './MetricTiles';
+import { fetchMetricBoard, fetchMetricRaw, syncMetrics, type MetricBoard, type MetricReport } from '../../lib/metrics';
 import {
   fetchBusiness,
   fetchBusinessLessons,
@@ -37,6 +39,14 @@ const GRAY = '#94a3b8';
 function hours(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
   return value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' h';
+}
+
+/** 原始行里的值 → 表格单元格：对象/数组原样 JSON，null 给空串 */
+function cellText(value: unknown): string | number {
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') return value;
+  if (value === null || value === undefined) return '';
+  return JSON.stringify(value);
 }
 
 function money(value: number | null | undefined): string {
@@ -97,6 +107,9 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
   const [error, setError] = useState<string | null>(null);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [drillLoading, setDrillLoading] = useState(false);
+  const [metrics, setMetrics] = useState<MetricBoard | null>(null);
+  const [metricNotice, setMetricNotice] = useState<string | null>(null);
+  const [metricSyncing, setMetricSyncing] = useState(false);
   const [warnFilter, setWarnFilter] = useState<OpsWarningBucket | 'all'>('all');
 
   const load = useCallback(async (id: number, targetMonth: string | null) => {
@@ -119,6 +132,66 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
     // month 变化由下面的 select 直接触发 load，这里只在切换批次时重拉
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
+
+  // BI 指标跟着经营总览的月份走：同一个月，课时用 BI、指标也用 BI，不给两个月份打架
+  const businessMonth = data?.month ?? null;
+  useEffect(() => {
+    if (!businessMonth) { setMetrics(null); return () => undefined; }
+    let alive = true;
+    fetchMetricBoard(businessMonth)
+      .then(next => { if (alive) setMetrics(next); })
+      .catch(() => { if (alive) setMetrics(null); });
+    return () => { alive = false; };
+  }, [businessMonth]);
+
+  const biReports = (metrics?.groups ?? [])
+    .flatMap(group => group.reports)
+    .filter(report => report.source === 'bi');
+
+  const openMetric = useCallback(async (report: MetricReport): Promise<Drill | null> => {
+    const raw = await fetchMetricRaw(report.code, month);
+    const keys: string[] = [];
+    for (const row of raw.payload) {
+      for (const key of Object.keys(row)) if (!keys.includes(key)) keys.push(key);
+    }
+    if (keys.length === 0) {
+      throw new Error(report.title + ' 这个月还没有原始行：先在右边点一次同步');
+    }
+    const labels = new Map(report.metrics.map(metric => [metric.key, metric.label]));
+    return {
+      title: report.title + ' · 原始行',
+      note: raw.month + ' · ' + raw.rows + ' 行' +
+        (raw.truncated ? '（超过上限，只存了前一部分）' : '') +
+        ' · 表头是 BI 的原始字段名，没翻译的一列就是 BI 这边没给中文标签',
+      headers: keys.map(key => labels.get(key) ?? key),
+      rows: raw.payload.map(row => keys.map(key => cellText(row[key]))),
+      filename: 'bi-' + report.code + '-' + raw.month + '.csv',
+    };
+  }, [month]);
+
+  const syncBiMetrics = useCallback(async () => {
+    setMetricSyncing(true);
+    setMetricNotice(null);
+    try {
+      const result = await syncMetrics(6);
+      const list = result.results ?? [];
+      const ok = list.filter(item => item.status === 'succeeded').length;
+      const empty = list.filter(item => item.status === 'empty').length;
+      const failed = list.filter(item => item.status === 'failed' || item.status === 'auth_expired').length;
+      setMetricNotice(
+        '同步完成：' + ok + ' 张拿到数' +
+        (empty > 0 ? '，' + empty + ' 张空' : '') +
+        (failed > 0 ? '，' + failed + ' 张失败（点卡片看原话）' : ''),
+      );
+      if (reportId !== null) await load(reportId, month);
+      const next = await fetchMetricBoard(month);
+      setMetrics(next);
+    } catch (err) {
+      setMetricNotice(err instanceof Error ? err.message : 'BI 指标同步失败');
+    } finally {
+      setMetricSyncing(false);
+    }
+  }, [load, month, reportId]);
 
   const openLessons = useCallback(async (productKey: OpsProductKey | null, label: string) => {
     if (!reportId || !month) return;
@@ -233,22 +306,17 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-2">
-          <label htmlFor="biz-month" className="text-xs text-slate-500 dark:text-slate-400">课次月份</label>
-          <select
-            id="biz-month"
-            value={month ?? ''}
-            onChange={event => { setMonth(event.target.value); if (reportId !== null) void load(reportId, event.target.value); }}
-            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
-          >
-            {data.months.map(item => (
-              <option key={item.month} value={item.month}>
-                {item.month} · {item.sessions} 科次 · {OPS_BASIS_LABEL[item.basis]}
-                {item.sessions < 20 ? '（刚开几天）' : ''}
-              </option>
-            ))}
-          </select>
-        </div>
+        {/* 月份不再让人在这里选：这份批次的统计月就是它自己的月，选批次即选月份。
+            以前这里挂的是 Excel 课次流水里的月份（9/10/11 月都有），
+            于是「右上选了 12 月批次、页面却显示 11 月」，看着像数据错。 */}
+        <span className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200">
+          <span className="text-slate-500 dark:text-slate-400">统计月</span>
+          <strong className="font-semibold tabular-nums">{data.month}</strong>
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">{basisLabel}</span>
+        </span>
+        {data.meta.statMonth && data.meta.statMonth !== data.month && (
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">该批次统计月是 {data.meta.statMonth}</span>
+        )}
         <span className="text-[11px] text-slate-400 dark:text-slate-500">
           {drillLoading ? '明细加载中…' : '点任意卡片或表格行看明细，明细窗口里可导出 CSV'}
         </span>
@@ -279,6 +347,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         {[
           { id: 'biz-kpi', label: '总览' },
           { id: 'biz-product', label: '按产品' },
+          { id: 'biz-metrics', label: 'BI 指标' },
           { id: 'biz-plan', label: '排课' },
           { id: 'biz-churn', label: '流失' },
           { id: 'biz-gap', label: '断档' },
@@ -401,6 +470,31 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           </div>
         </CardBody>
       </Card>
+
+      <div id="biz-metrics" className="scroll-mt-4">
+        <MetricTiles
+          title={'BI 月度指标 · ' + data.month}
+          hint="营收、现金流、返学率、续结比、激停比、饱和度与周平均都按 BI 月报聚合；点「看明细」看 BI 的原始行，不用再登 BI"
+          reports={biReports}
+          onDrill={openMetric}
+          columnClass="xl:grid-cols-4"
+          footer={(
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {metricNotice && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">{metricNotice}</span>
+              )}
+              <button
+                type="button"
+                onClick={() => void syncBiMetrics()}
+                disabled={metricSyncing}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {metricSyncing ? '同步中…' : '同步最近 6 个月'}
+              </button>
+            </div>
+          )}
+        />
+      </div>
 
       <div id="biz-plan" className="scroll-mt-4">
         <PlanPanel reportId={reportId} />

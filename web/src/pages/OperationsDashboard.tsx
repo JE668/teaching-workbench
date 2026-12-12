@@ -46,7 +46,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '1对1/1对多课时与营收、科次流失、排课断档预警' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '合同确认金额、产品与年级结构、学管贡献' },
-  { key: 'service3s', label: '教学服务 3S', hint: '学科运营 / 服务过程 / 学业成果，按月看，含 BI 月报与教学平台提取' },
+  { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
 ];
 
 export default function OperationsDashboard() {
@@ -149,10 +149,12 @@ export default function OperationsDashboard() {
         <div>
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            课时消耗与营业收入 · {current.hint}
+            {current.hint}
             <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费看板 →</Link>
           </p>
         </div>
+        {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
+        {view !== 'service3s' && (
         <div className="flex flex-wrap items-center gap-2">
           <select
             value={reportId ?? ''}
@@ -171,6 +173,7 @@ export default function OperationsDashboard() {
           {/* 同步回来的批次可能还是同一个 id：先把它从缓存里摘掉，否则页面继续显示同步前的数 */}
           <BiSyncButton onSynced={(id) => { if (id !== null) cacheRef.current.delete(id); void loadReports(id); }} />
         </div>
+        )}
       </div>
 
       {reports.length > 0 && !monthReport && (

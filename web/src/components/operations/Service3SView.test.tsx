@@ -3,11 +3,11 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils';
 import Service3SView from './Service3SView';
-import type { MetricBoard } from '../../lib/metrics';
+import type { MetricBoard, MetricReport } from '../../lib/metrics';
 
 const fetchBoard = vi.fn();
 const fetchBatches = vi.fn();
-const syncMetrics = vi.fn();
+const fetchRows = vi.fn();
 
 vi.mock('../../lib/metrics', async () => {
   const actual = await vi.importActual<typeof import('../../lib/metrics')>('../../lib/metrics');
@@ -15,100 +15,172 @@ vi.mock('../../lib/metrics', async () => {
     ...actual,
     fetchMetricBoard: (...args: unknown[]) => fetchBoard(...args),
     fetchTeachingBatches: () => fetchBatches(),
-    syncMetrics: (...args: unknown[]) => syncMetrics(...args),
+    fetchTeachingRows: (...args: unknown[]) => fetchRows(...args),
   };
 });
 
+function report(overrides: Partial<MetricReport> & Pick<MetricReport, 'code' | 'title'>): MetricReport {
+  return {
+    group: 'service',
+    source: 'teaching',
+    note: '',
+    status: 'succeeded',
+    message: '',
+    fetchedAt: '2026-12-08T10:00:00.000Z',
+    rows: 12,
+    metrics: [],
+    missing: [],
+    ...overrides,
+  };
+}
+
+// 故意乱序：页面应按 课堂反馈 → 个辅方案 → 阶段评估 → 课前备课 排
 function board(overrides: Partial<MetricBoard> = {}): MetricBoard {
   return {
     months: ['2026-12', '2026-11'],
     month: '2026-12',
-    coverage: { ready: 3, total: 11 },
+    coverage: { ready: 2, total: 10 },
     groups: [
       {
-        key: 'subject', label: 'S1 学科运营', title: 'Subject', hint: '饱和度与周平均',
-        reports: [{
-          code: 'subjectGroupSaturationMon', title: '饱和度（科组·月）', group: 'subject', source: 'bi',
-          note: '饱和度 = 已排/可排', status: 'succeeded', message: '拿到 3 行', fetchedAt: '2026-12-08T10:00:00.000Z',
-          rows: 3,
-          metrics: [{ key: 'saturation', label: '饱和度', unit: 'pct', value: 72.5, rows: 3, primary: true }],
-          missing: [],
-        }],
+        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '',
+        reports: [
+          report({
+            code: 'teaching.prepare', title: '课前备课（教学平台）', rows: 0,
+            status: 'pending', fetchedAt: null,
+          }),
+          report({
+            code: 'teaching.feedback', title: '反馈上传（教学平台）',
+            metrics: [
+              { key: 'uploadNum', label: '已上传', unit: 'count', value: 36, rows: 12, primary: true },
+              { key: 'uploadRate', label: '完成率', unit: 'pct', value: 75, rows: 12, primary: true },
+            ],
+          }),
+          report({
+            code: 'teaching.evaluate_analysis', title: '阶段评估（教学平台）', rows: 5,
+            metrics: [{ key: 'evaluateNum', label: '已评估', unit: 'count', value: 8, rows: 5, primary: true }],
+          }),
+          report({
+            code: 'teaching.tutorplan', title: '个辅方案（教学平台）', rows: 7,
+            metrics: [{ key: 'planNum', label: '方案数', unit: 'count', value: 9, rows: 7, primary: true }],
+          }),
+        ],
       },
       {
-        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '反馈与备课',
-        reports: [{
-          code: 'teaching.feedback', title: '反馈上传（教学平台）', group: 'service', source: 'teaching',
-          note: '按上课日期归月', status: 'succeeded', message: '', fetchedAt: null, rows: 12,
-          metrics: [
-            { key: 'uploadNum', label: '已上传', unit: 'count', value: 36, rows: 12, primary: true },
-            { key: 'uploadRate', label: '完成率', unit: 'pct', value: 75, rows: 12, primary: true },
-          ],
-          missing: [],
-        }],
-      },
-      {
-        key: 'study', label: 'S3 学业成果', title: 'Study', hint: '续结比与现金流',
-        reports: [{
-          code: 'cashflowOrgViewMon', title: '现金流（运营视窗·月）', group: 'study', source: 'bi',
-          note: '运营视窗的现金流', status: 'pending', message: '', fetchedAt: null, rows: 0,
-          metrics: [], missing: [],
-        }],
+        key: 'study', label: 'S3 学业成果', title: 'Study', hint: '',
+        reports: [report({
+          code: 'cashflowOrgViewMon', title: '现金流（运营视窗·月）', source: 'bi', group: 'study',
+          status: 'pending', rows: 0, fetchedAt: null,
+        })],
       },
     ],
     ...overrides,
   };
 }
 
+const BATCHES = [
+  { batchId: 3, modelType: 'feedback', dept: 'all', startDate: '2026-11-01', endDate: '2026-11-30', rows: 412, createdAt: '2026-12-08T02:10:00.000Z' },
+  { batchId: 4, modelType: 'tutorplan', dept: 'math', startDate: '2026-11-01', endDate: '2026-11-30', rows: 21, createdAt: '2026-12-08T02:20:00.000Z' },
+];
+
 beforeEach(() => {
   fetchBoard.mockReset();
   fetchBatches.mockReset();
-  syncMetrics.mockReset();
+  fetchRows.mockReset();
   fetchBatches.mockResolvedValue([]);
 });
 
 describe('Service3SView', () => {
-  it('没有任何指标时说清两条入口，而不是摆一堆 0', async () => {
-    fetchBoard.mockResolvedValue(board({ months: [], month: null, groups: board().groups }));
-    renderWithProviders(<Service3SView />);
-    expect(await screen.findByText('还没有任何 3S 指标')).toBeInTheDocument();
-    expect(screen.getByText(/跑一次（跑完自动入库）/)).toBeInTheDocument();
-  });
-
-  it('按 3S 分组展示，月份可切换；没同步过的报表标「还没同步」', async () => {
+  it('只摆教学服务的四件事，BI 指标不混进来', async () => {
     fetchBoard.mockResolvedValue(board());
     renderWithProviders(<Service3SView />);
-    expect(await screen.findByText('S1 学科运营')).toBeInTheDocument();
-    expect(screen.getByText('S2 服务过程')).toBeInTheDocument();
-    expect(screen.getByText('S3 学业成果')).toBeInTheDocument();
-    expect(screen.getByText('72.50%')).toBeInTheDocument();
-    expect(screen.getByText('36')).toBeInTheDocument();
+    expect(await screen.findByText('反馈上传（教学平台）')).toBeInTheDocument();
+    expect(screen.getByText('个辅方案（教学平台）')).toBeInTheDocument();
+    expect(screen.getByText('阶段评估（教学平台）')).toBeInTheDocument();
+    expect(screen.getByText('课前备课（教学平台）')).toBeInTheDocument();
+    expect(screen.queryByText('现金流（运营视窗·月）')).not.toBeInTheDocument();
     expect(screen.getByText('75.00%')).toBeInTheDocument();
-    expect(screen.getByText('还没同步')).toBeInTheDocument();
-    expect(screen.getByText(/3 \/ 11 张表有数/)).toBeInTheDocument();
+    // 四块里两块有数
+    expect(screen.getByText(/这个共 3 \/ 4 个板块有数/)).toBeInTheDocument();
+  });
+
+  it('四个板块按 反馈→个辅→评估→备课 排序，月份可选', async () => {
+    fetchBoard.mockResolvedValue(board());
+    const { container } = renderWithProviders(<Service3SView />);
+    await screen.findByText('反馈上传（教学平台）');
+    const titles = Array.from(container.querySelectorAll('p.truncate'))
+      .filter(node => node.className.includes('text-sm') && node.className.includes('font-medium'))
+      .map(node => node.textContent);
+    expect(titles).toEqual([
+      '反馈上传（教学平台）',
+      '个辅方案（教学平台）',
+      '阶段评估（教学平台）',
+      '课前备课（教学平台）',
+    ]);
 
     await userEvent.selectOptions(screen.getByLabelText('选择指标月份'), '2026-11');
     await waitFor(() => expect(fetchBoard).toHaveBeenLastCalledWith('2026-11'));
   });
 
-  it('同步遇到 BI 过期：把后端原话显示出来', async () => {
-    fetchBoard.mockResolvedValue(board());
-    syncMetrics.mockRejectedValue(new Error('BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次'));
+  it('点「看明细」取那一批的落库行，并按月份筛', async () => {
+    fetchBoard.mockResolvedValue(board({ month: '2026-11', months: ['2026-11', '2026-10'] }));
+    fetchBatches.mockResolvedValue(BATCHES);
+    fetchRows.mockResolvedValue({
+      batch: BATCHES[0],
+      total: 412,
+      rows: [
+        { batchId: 3, courseDate: '2026-11-05', studentName: '张三', uploadNum: 2 },
+        { batchId: 3, courseDate: '2026-10-28', studentName: '李四', uploadNum: 1 },
+      ],
+      columns: [
+        { key: 'courseDate', label: '上课日期' },
+        { key: 'studentName', label: '学生' },
+        { key: 'uploadNum', label: '上传数' },
+      ],
+    });
     renderWithProviders(<Service3SView />);
-    await screen.findByText('S1 学科运营');
-    await userEvent.click(screen.getByRole('button', { name: '同步最近 6 个月' }));
-    expect(await screen.findByText(/BI 会话已过期/)).toBeInTheDocument();
+    await screen.findByText('反馈上传（教学平台）');
+
+    await userEvent.click(screen.getAllByRole('button', { name: '看明细 →' })[0]);
+    expect(await screen.findByText('反馈上传（教学平台） · 明细')).toBeInTheDocument();
+    expect(fetchRows).toHaveBeenCalledWith(3, 500);
+    expect(screen.getByText('张三')).toBeInTheDocument();
+    // 10 月那行被月份筛掉
+    expect(screen.queryByText('李四')).not.toBeInTheDocument();
   });
 
-  it('教学数据入库记录列出每次提取的行数', async () => {
+  it('这个板块还没跑过提取：点明细直接说清去哪儿跑', async () => {
     fetchBoard.mockResolvedValue(board());
-    fetchBatches.mockResolvedValue([
-      { batchId: 3, modelType: 'feedback', dept: 'all', startDate: '2026-11-01', endDate: '2026-11-30', rows: 412, createdAt: '2026-12-08T02:10:00.000Z' },
-    ]);
+    fetchBatches.mockResolvedValue([]);
+    renderWithProviders(<Service3SView />);
+    await screen.findByText('反馈上传（教学平台）');
+    await userEvent.click(screen.getAllByRole('button', { name: '看明细 →' })[0]);
+    expect(await screen.findByText(/课堂反馈 还没有入库记录/)).toBeInTheDocument();
+    expect(fetchRows).not.toHaveBeenCalled();
+  });
+
+  it('四块全空时说清入口，而不是摆一堆 0', async () => {
+    fetchBoard.mockResolvedValue(board({ months: [], month: null, groups: [] }));
+    renderWithProviders(<Service3SView />);
+    expect(await screen.findByText('这四个板块还没有数据')).toBeInTheDocument();
+    expect(screen.getByText(/去「教学数据提取」跑一次/)).toBeInTheDocument();
+  });
+
+  it('教学数据入库记录列出每次提取的行数，并能看这一批明细', async () => {
+    fetchBoard.mockResolvedValue(board({ months: [], month: null, groups: [] }));
+    fetchBatches.mockResolvedValue(BATCHES);
+    fetchRows.mockResolvedValue({
+      batch: BATCHES[0], total: 412,
+      rows: [{ batchId: 3, courseDate: '2026-11-05', studentName: '张三', uploadNum: 2 }],
+      columns: [{ key: 'courseDate', label: '上课日期' }, { key: 'uploadNum', label: '上传数' }],
+    });
     renderWithProviders(<Service3SView />);
     expect(await screen.findByText('教学数据入库记录')).toBeInTheDocument();
-    expect(screen.getByText('课堂反馈')).toBeInTheDocument();
+    expect(screen.getAllByText('课堂反馈').length).toBeGreaterThan(0);
     expect(screen.getByText('412')).toBeInTheDocument();
-    expect(screen.getByText('2026-11-01 ~ 2026-11-30')).toBeInTheDocument();
+    expect(screen.getAllByText('2026-11-01 ~ 2026-11-30').length).toBeGreaterThan(0);
+
+    await userEvent.click(screen.getAllByRole('button', { name: '明细' })[0]);
+    expect(await screen.findByText('课堂反馈 · 明细')).toBeInTheDocument();
+    expect(fetchRows).toHaveBeenCalledWith(3, 500);
   });
 });

@@ -149,7 +149,7 @@ test('看板按 3S 分组组装，没同步过的报表给 pending 而不是一�
   assert.deepEqual(board.months, ['2026-10']);
   assert.equal(board.month, '2026-10');
   assert.equal(board.groups.length, 3);
-  assert.equal(board.coverage.total, 11);
+  assert.equal(board.coverage.total, 14, '十张 BI 月报 + 教学平台四块');
   const subject = board.groups.find(group => group.key === 'subject');
   const saturation = subject?.reports.find(report => report.code === 'subjectGroupSaturationMon');
   assert.equal(saturation?.metrics[0].value, 72.5);
