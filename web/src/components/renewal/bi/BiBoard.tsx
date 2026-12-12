@@ -1468,6 +1468,15 @@ function CashflowPanel({ data, summary, reportId, onDrill, onSaved }: {
         {offRosterNote !== '' && <> {offRosterNote}</>}
       </p>
 
+      {cashflow.task <= 0 && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+          <span>这个月还没设目标，达成率会一直显示「—」。</span>
+          <button type="button" onClick={openTargets} className="font-medium underline underline-offset-2 hover:no-underline">
+            现在设目标
+          </button>
+        </div>
+      )}
+
       <SectionHead index="01" title="达成与结构" hint="目标缺口、产品构成与预存前置动作" />
       {/* 三张卡同一行：高度由最高的那张决定，图表区各占一份 flex，底部数字贴底，避免高低不齐 */}
       <div className="grid gap-4 xl:grid-cols-3">
