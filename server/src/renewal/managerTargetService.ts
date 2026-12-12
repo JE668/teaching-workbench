@@ -139,7 +139,13 @@ export function saveManagerTargets(body: unknown, userId: number): number {
     const managerRows = renewalDb.prepare(
       'SELECT manager_name FROM manager_perf WHERE report_id = ? AND manager_name IS NOT NULL',
     ).all(reportId) as Array<{ manager_name: string }>;
-    const validManagers = new Set(managerRows.map(row => row.manager_name));
+    const validManagers = new Set(managerRows.map(row => row.manager_name).filter(name => name !== ''));
+    // Excel 退役后 manager_perf 可能整月为空：BI 续生明细里的学管同样是合法归属人，
+    // 否则「设月目标」会被一句「学管 X 不属于该报表」挡死。
+    const studentManagers = renewalDb.prepare(
+      "SELECT DISTINCT manager FROM renewal_student_detail WHERE report_id = ? AND manager IS NOT NULL AND manager <> '' AND manager <> '未分配'",
+    ).all(reportId) as Array<{ manager: string }>;
+    for (const row of studentManagers) validManagers.add(row.manager);
     for (const item of items) {
       if (!validManagers.has(item.managerName)) {
         throw new ManagerTargetError(`学管 ${item.managerName} 不属于该报表`);

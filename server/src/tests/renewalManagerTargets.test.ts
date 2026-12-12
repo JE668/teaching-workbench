@@ -44,6 +44,7 @@ beforeEach(() => {
   renewalDb.exec(`
     DELETE FROM renewal_manager_target;
     DELETE FROM manager_perf;
+    DELETE FROM renewal_student_detail;
     DELETE FROM renewal_report;
   `);
 });
@@ -345,4 +346,16 @@ test('无效用户身份返回 401，未知数据库异常返回固定 500 且�
   assert.equal(failed.status, 500);
   assert.deepEqual(failed.body, { error: '保存学管任务失败' });
   assert(!JSON.stringify(failed.body).includes('sensitive manager target database detail'));
+});
+test('没有 Excel 名册时，BI 续生明细里的学管也能设目标', () => {
+  const reportId = insertReport();
+  renewalDb.prepare(`
+    INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed, source_row)
+    VALUES (?, 'S1', '学生甲', '王五', '初三', 1, 1)
+  `).run(reportId);
+
+  assert.doesNotThrow(() => saveManagerTargets({ reportId, targets: [{ managerName: '王五', targetAmount: 500000 }] }, USER_A));
+  const row = renewalDb.prepare('SELECT target_amount FROM renewal_manager_target WHERE report_id = ? AND manager_name = ?')
+    .get(reportId, '王五') as { target_amount: number } | undefined;
+  assert.equal(row?.target_amount, 500000);
 });

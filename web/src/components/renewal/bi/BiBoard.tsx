@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
+import Modal from '../../ui/Modal';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
@@ -1354,15 +1355,21 @@ export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): 
   return { rows, totalBase, totalRenewed, totalRate, totalPerStudent, hasRoster };
 }
 
-function CashflowPanel({ data, summary, reportId, onDrill }: {
+function CashflowPanel({ data, summary, reportId, onDrill, onSaved }: {
   data: BiOverview;
   summary: CashSummary;
   reportId: number;
   onDrill: (payload: DrillPayload) => void;
+  onSaved?: () => void;
 }) {
   const { cashflow, deposit } = data;
   const maxCash = Math.max(1, ...cashflow.byManager.map(item => item.cashflow));
   const [perfBusy, setPerfBusy] = useState(false);
+  const [targetOpen, setTargetOpen] = useState(false);
+  /** 目标按「万元」编辑，存库换算成元；空串 = 清除覆盖，回到无目标 */
+  const [targetDraft, setTargetDraft] = useState<Record<string, string>>({});
+  const [targetBusy, setTargetBusy] = useState(false);
+  const [targetError, setTargetError] = useState<string | null>(null);
   const { rows: managerRows, totalBase, totalRenewed, totalRate, totalPerStudent, hasRoster } = summary;
 
 
@@ -1406,6 +1413,39 @@ function CashflowPanel({ data, summary, reportId, onDrill }: {
     onDrill({ kind: 'managers', title, subtitle: '学管现金流', rows });
   }
 
+  function openTargets() {
+    const draft: Record<string, string> = {};
+    // 「未分配」不是学管，设目标也没有归属人；后端也会拒，这里先不列出来
+    for (const row of managerRows.filter((row) => row.manager !== '' && row.manager !== '未分配')) {
+      draft[row.manager] = row.task > 0 ? String(Math.round((row.task / 10000) * 100) / 100) : '';
+    }
+    setTargetDraft(draft);
+    setTargetError(null);
+    setTargetOpen(true);
+  }
+
+  /** 目标额是「现金流 / 有效任务」的分母：不设目标，达成率永远是 — */
+  async function saveTargets() {
+    if (targetBusy) return;
+    setTargetBusy(true);
+    setTargetError(null);
+    try {
+      const targets = Object.entries(targetDraft).map(([managerName, raw]) => {
+        const text = raw.trim();
+        const wan = text === '' ? null : Number(text);
+        if (wan !== null && (!Number.isFinite(wan) || wan < 0)) throw new Error(managerName + ' 的目标要填非负数字');
+        return { managerName, targetAmount: wan === null ? null : Math.round(wan * 10000) };
+      });
+      await api.put('/renewal/analytics/manager-targets', { reportId, targets });
+      setTargetOpen(false);
+      onSaved?.();
+    } catch (err) {
+      setTargetError(err instanceof Error ? err.message : '保存失败');
+    } finally {
+      setTargetBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -1432,7 +1472,13 @@ function CashflowPanel({ data, summary, reportId, onDrill }: {
       {/* 三张卡同一行：高度由最高的那张决定，图表区各占一份 flex，底部数字贴底，避免高低不齐 */}
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="flex h-full flex-col">
-          <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
+          <div className="flex items-start justify-between gap-2">
+            <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
+            <button type="button" onClick={openTargets}
+              className="mr-4 mt-4 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+              设目标
+            </button>
+          </div>
           <CardBody className="flex flex-1 flex-col px-5 pb-4 pt-2">
             <div className="flex flex-1 items-center justify-center">
               <Gauge value={cashflow.completion} label="达成率" caption={money2(cashflow.total) + ' / ' + money2(cashflow.task)}
@@ -1576,6 +1622,39 @@ function CashflowPanel({ data, summary, reportId, onDrill }: {
           </CardBody>
         </Card>
       </div>
+
+      <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"
+        title="本月业绩目标"
+        description="按学管填万元，空着表示这个月不设目标；保存后达成率与目标缺口立刻按新分母算。"
+        footer={(
+          <div className="flex items-center justify-end gap-2">
+            <button type="button" onClick={() => setTargetOpen(false)} disabled={targetBusy}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+              取消
+            </button>
+            <button type="button" onClick={saveTargets} disabled={targetBusy}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">
+              {targetBusy ? '保存中…' : '保存'}
+            </button>
+          </div>
+        )}>
+        <div className="space-y-2">
+          {managerRows.filter((row) => row.manager !== '' && row.manager !== '未分配').map((row) => (
+            <label key={row.manager} className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+              <span className="w-24 shrink-0 truncate">{row.manager}</span>
+              <input type="number" min="0" step="0.01" inputMode="decimal"
+                value={targetDraft[row.manager] ?? ''}
+                onChange={(event) => setTargetDraft((prev) => ({ ...prev, [row.manager]: event.target.value }))}
+                placeholder="0"
+                className="w-32 rounded-lg border border-slate-200 px-2 py-1 text-right tabular-nums dark:border-slate-700 dark:bg-slate-900" />
+              <span className="text-slate-400 dark:text-slate-500">万</span>
+              <span className="ml-auto tabular-nums text-slate-400 dark:text-slate-500">已收 {money2(row.cashflow)}</span>
+            </label>
+          ))}
+          {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-400">没有学管明细，先同步 BI 续生率</p>}
+          {targetError !== null && <p className="pt-1 text-xs text-red-600 dark:text-red-400">{targetError}</p>}
+        </div>
+      </Modal>
     </div>
   );
 }
@@ -1744,7 +1823,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
         <SubjectPanel data={data} rows={subjectRows} students={students}
           loading={loading} onDrill={setDrill} />
       )}
-      {view === 'manager' && <CashflowPanel data={data} summary={cash} reportId={reportId} onDrill={setDrill} />}
+      {view === 'manager' && <CashflowPanel data={data} summary={cash} reportId={reportId} onDrill={setDrill} onSaved={() => setReload((value) => value + 1)} />}
 
       <DrillDrawer payload={drill} onClose={() => setDrill(null)} />
     </div>
