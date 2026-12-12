@@ -34,7 +34,7 @@ const get = api.get as Mock;
 const OVERVIEW: OperationsOverview = {
   meta: { centerName: '小榄龙山学习中心', statMonth: '2026-12' },
   consumption: {
-    months: [{ month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false }],
+    months: [{ month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false, basis: 'lesson', snapshotAt: null }],
     total: { sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, settledHours: 80, execution: 100, avgSessionHours: 2, students: 1, hoursPerStudent: 80, lastMonthActual: 80, prevMonthActual: null, prevMonthSessions: null, mom: null, momReliable: false },
     byTeacher: [{ teacher: '张晋铭', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, students: 1, hoursPerStudent: 80, share: 100 }],
     inventory: { remainingHours: 160, students: 1, avgPerStudent: 160, monthsCover: 2, segments: [{ segment: '80小时以上', hours: 160, students: 1 }] },

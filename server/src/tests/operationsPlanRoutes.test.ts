@@ -261,3 +261,35 @@ test('GET /plan/consume：没传 reportId 又没有任何批次时回 404', asyn
   const res = await fetch(baseUrl + '/api/operations/plan/consume?reportId=999999');
   assert.equal(res.status, 404);
 });
+test('GET /sources 一次给出月份轴与七张表的行数，缺表能被点名', async () => {
+  const reportId = planReport('来源体检.xlsx');
+  await fetch(baseUrl + '/api/operations/plan/sync', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reportId }),
+  });
+
+  const res = await fetch(baseUrl + '/api/operations/sources?reportId=' + reportId);
+  assert.equal(res.status, 200);
+  const body = await res.json() as any;
+  assert.equal(body.reportId, reportId);
+  assert.equal(body.report.statMonth, '2026-12');
+  assert.equal(body.tables.length, 7, '七张表要全部列出来，空表也是信息');
+  const consumeTable = body.tables.find((table: any) => table.table === 'renewal_month_consume');
+  assert.equal(consumeTable.rows, 2);
+  assert.deepEqual(consumeTable.months, ['2026-12']);
+  const lessonTable = body.tables.find((table: any) => table.table === 'renewal_lesson_session');
+  assert.equal(lessonTable.rows, 0, '这份批次没有 Excel 课次流水，要如实报 0');
+  assert.match(lessonTable.note, /没有这张表|没有进库|缺/);
+
+  // 月份轴把 BI 的当月快照算进来，但没有排课计划就不该编一个出来
+  const month = body.months.find((item: any) => item.month === '2026-12');
+  assert.ok(month, '12 月要出现在月份轴上');
+  assert.equal(month.basis, 'bi');
+  assert.ok(month.sessions >= 2);
+});
+
+test('GET /sources：批次不存在时回 404，给的是「还没有上传」而不是空表', async () => {
+  const res = await fetch(baseUrl + '/api/operations/sources?reportId=999999');
+  assert.equal(res.status, 404);
+  const body = await res.json() as any;
+  assert.match(body.error, /续费统计表/);
+});

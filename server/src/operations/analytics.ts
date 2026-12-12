@@ -2,6 +2,7 @@ import { renewalDb } from '../renewal/db.js';
 import { liveRemaining } from '../renewal/biPlan.js';
 import { listReports } from '../renewal/renewalService.js';
 import { perfContractKey } from '../renewal/perfContract.js';
+import { biMonthReport, opsMonths, type OpsBasis, type OpsMonthOption } from './sources.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
@@ -18,6 +19,7 @@ import { perfContractKey } from '../renewal/perfContract.js';
 
 export interface OpsMonthly {
   month: string;
+  /** 「科次」：BI = 学生×科目行，Excel = 课程 ID 去重 / 月×老师汇总的节数 */
   sessions: number;
   scheduledHours: number;
   actualHours: number;
@@ -26,6 +28,9 @@ export interface OpsMonthly {
   avgSessionHours: number | null;
   /** 当月刚开几天，节数远少于其他月，趋势图要标「进行中」，不能当完整月比较 */
   partial: boolean;
+  /** 这个月的课时从哪来：BI 已辅导 / Excel 课次流水 / Excel 月×老师汇总 */
+  basis: OpsBasis;
+  snapshotAt: string | null;
 }
 
 export interface OpsTeacher {
@@ -175,7 +180,13 @@ interface TeacherRow {
   unsettled_hours: number | null;
 }
 
-/** 月 × 老师 → 月度趋势 */
+/**
+ * 月 × 老师 → 月度趋势。
+ *
+ * 月份不只来自 renewal_consumption_monthly：Excel 的课次流水（lesson_month）与
+ * BI 已辅导快照（stat_month）各有各的月份。以 opsMonths 的并集为轴，
+ * 每个月标清口径——否则「12 月批次」里看不到 12 月，一页同时出现「合计 0」和「累计 7,688h」。
+ */
 function monthlyTrend(reportId: number): OpsMonthly[] {
   const rows = renewalDb.prepare(`
     SELECT month,
@@ -186,12 +197,50 @@ function monthlyTrend(reportId: number): OpsMonthly[] {
            SUM(unsettled_hours) AS unsettled_hours
     FROM renewal_consumption_monthly WHERE report_id = ? GROUP BY month ORDER BY month
   `).all(reportId) as MonthRow[];
-  return rows.map(row => {
+  const monthly = new Map<string, MonthRow>();
+  for (const row of rows) {
+    const month = (row.month ?? '').trim();
+    if (month) monthly.set(month, row);
+  }
+  const out: OpsMonthly[] = [];
+  for (const option of opsMonths(reportId)) {
+    if (option.basis === 'bi') {
+      // BI 只回已经上了多少课时，没有「排课」这一维，执行率算不出来，宁可不给
+      out.push({
+        month: option.month,
+        sessions: option.sessions,
+        scheduledHours: 0,
+        actualHours: round1(option.actualHours),
+        unsettledHours: 0,
+        execution: null,
+        avgSessionHours: option.sessions > 0 ? round1(option.actualHours / option.sessions) : null,
+        partial: option.sessions > 0 && option.sessions < PARTIAL_SESSIONS,
+        basis: 'bi',
+        snapshotAt: option.snapshotAt,
+      });
+      continue;
+    }
+    const row = monthly.get(option.month);
+    if (option.basis === 'lesson' || !row) {
+      out.push({
+        month: option.month,
+        sessions: option.sessions,
+        scheduledHours: 0,
+        actualHours: round1(option.actualHours),
+        unsettledHours: 0,
+        execution: null,
+        avgSessionHours: option.sessions > 0 ? round1(option.actualHours / option.sessions) : null,
+        partial: option.sessions > 0 && option.sessions < PARTIAL_SESSIONS,
+        basis: option.basis,
+        snapshotAt: null,
+      });
+      continue;
+    }
     const sessions = num(row.sessions);
     const scheduled = num(row.scheduled_hours);
     const actual = num(row.actual_hours);
-    return {
-      month: (row.month ?? '').trim() || '未知',
+    out.push({
+      month: option.month,
       sessions,
       scheduledHours: round1(scheduled),
       actualHours: round1(actual),
@@ -200,8 +249,11 @@ function monthlyTrend(reportId: number): OpsMonthly[] {
       execution: rate(actual, scheduled + num(row.unsettled_hours)),
       avgSessionHours: sessions > 0 ? round1(actual / sessions) : null,
       partial: sessions > 0 && sessions < PARTIAL_SESSIONS,
-    };
-  });
+      basis: 'monthly',
+      snapshotAt: null,
+    });
+  }
+  return out.sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /** 课时库存：在册科次剩余课时，用来判断还能撑几个月 */
@@ -618,6 +670,8 @@ export interface OpsChurn {
   finishStudents: number;
   stopStudents: number;
   stopHours: number;
+  /** 这份批次里最近一个真有结课/停课事件的月份；本月还是 0 时用它说明「不是没流失，是还没到」 */
+  latestMonth: string | null;
   items: OpsChurnItem[];
 }
 
@@ -664,8 +718,8 @@ export interface OpsBusiness {
   meta: { centerName: string | null; statMonth: string | null };
   /** 当前展示的课次月份 */
   month: string;
-  /** 有课次数据的月份（倒序），sessions 用来标「刚开几天」的月份 */
-  months: Array<{ month: string; sessions: number }>;
+  /** 有数据的月份（倒序），sessions 用来标「刚开几天」的月份，basis 说明这个月的数出自哪 */
+  months: OpsMonthOption[];
   dataThrough: string | null;
   lessons: {
     sessions: number;
@@ -673,6 +727,8 @@ export interface OpsBusiness {
     scheduledHours: number;
     actualHours: number;
     execution: number | null;
+    /** lesson = Excel 逐节结算；bi = BI 已辅导；monthly = 只有月×老师汇总 */
+    basis: OpsBasis;
     byProduct: OpsProductLine[];
   };
   revenue: {
@@ -714,29 +770,52 @@ function productLine(key: OpsProductKey): OpsProductLine {
 }
 
 /**
- * 有课次数据的月份（倒序）+ 该月已结算节数。
+ * 月份轴（倒序）+ 该月口径。
  *
- * 节数是为了让默认月份别停在「刚开几天」的月份上：导出的扣费时间可能已经跨到统计月
- * （预存转续费那种），那个月只有两三节课，一打开就看到「合计 3 科次」会以为数据丢了。
+ * 以前只认 lesson_month：Excel 的扣费时间一缺（公式没缓存、导出停在 11-30），
+ * 整批就退化成「月×老师汇总」，于是 12 月既没有选项、合计又是 0。
+ * 现在由 sources.ts 把 Excel 课次流水 / 月×老师汇总 / BI 已辅导三处并起来，
+ * 并给每个月标出口径，前端才敢把「BI 已辅导」和「Excel 已结算」摆在同一行。
  */
-function businessMonths(reportId: number): Array<{ month: string; sessions: number }> {
+function businessMonths(reportId: number): OpsMonthOption[] {
+  return opsMonths(reportId);
+}
+
+/** BI 已辅导：学生×科目行，产品维度直接按 product_type 分 */
+function biSplit(reportId: number, month: string): {
+  products: OpsProductLine[]; sessions: number; students: number; scheduledHours: number; actualHours: number;
+} {
   const rows = renewalDb.prepare(`
-    SELECT lesson_month AS month,
-           COUNT(DISTINCT CASE WHEN ${SETTLED_SQL}
-             THEN COALESCE(NULLIF(TRIM(course_id), ''), 'r' || id) END) AS sessions
-    FROM renewal_lesson_session
-    WHERE report_id = ? AND lesson_month IS NOT NULL AND TRIM(lesson_month) <> ''
-    GROUP BY lesson_month ORDER BY lesson_month DESC
-  `).all(reportId) as Array<{ month: string; sessions: number | null }>;
-  if (rows.length > 0) {
-    return rows.map(row => ({ month: row.month, sessions: num(row.sessions) }));
+    SELECT product_type AS product,
+           COUNT(*) AS sessions,
+           COUNT(DISTINCT student_id) AS students,
+           COALESCE(SUM(consume_hours), 0) AS actual_hours
+    FROM renewal_month_consume
+    WHERE report_id = ? AND stat_month = ?
+    GROUP BY product_type
+  `).all(reportId, month) as Array<{
+    product: string | null; sessions: number | null; students: number | null; actual_hours: number | null;
+  }>;
+  const products = new Map<OpsProductKey, OpsProductLine>();
+  for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
+  for (const row of rows) {
+    const line = products.get(productKeyOf(row.product))!;
+    line.sessions += num(row.sessions);
+    line.students += num(row.students);
+    line.actualHours += num(row.actual_hours);
   }
-  const fallback = renewalDb.prepare(`
-    SELECT month, SUM(sessions) AS sessions FROM renewal_consumption_monthly
-    WHERE report_id = ? AND TRIM(COALESCE(month, '')) <> ''
-    GROUP BY month ORDER BY month DESC
-  `).all(reportId) as Array<{ month: string; sessions: number | null }>;
-  return fallback.map(row => ({ month: row.month, sessions: num(row.sessions) }));
+  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  for (const line of list) line.actualHours = round1(line.actualHours);
+  const head = renewalDb.prepare(
+    'SELECT COUNT(DISTINCT student_id) AS students FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?',
+  ).get(reportId, month) as { students: number | null } | undefined;
+  return {
+    products: list,
+    sessions: list.reduce((sum, line) => sum + line.sessions, 0),
+    students: num(head?.students),
+    scheduledHours: 0,
+    actualHours: round1(list.reduce((sum, line) => sum + line.actualHours, 0)),
+  };
 }
 
 function lessonSplit(reportId: number, month: string): {
@@ -896,6 +975,20 @@ function churnOf(reportId: number, month: string): OpsChurn {
   ];
   const finishStudents = new Set(finishRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
   const stopStudents = new Set(stopRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
+  // 结课比那两张表通常滞后一个月甚至更久：本月 0 事件时，要能说出最近有数的是哪个月
+  const latestFinish = renewalDb.prepare(`
+    SELECT MAX(SUBSTR(REPLACE(TRIM(month), '年', '-'), 1, 7)) AS month
+    FROM renewal_close_event WHERE report_id = ? AND status LIKE '%结课%'
+  `).get(reportId) as { month: string | null } | undefined;
+  const latestStop = renewalDb.prepare(`
+    SELECT MAX(REPLACE(SUBSTR(TRIM(COALESCE(stop_date, '')), 1, 7), '/', '-')) AS month
+    FROM renewal_remaining_hours WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) = '停课'
+  `).get(reportId) as { month: string | null } | undefined;
+  const latestMonth = [latestFinish?.month ?? '', latestStop?.month ?? '']
+    .map(value => (value ?? '').trim())
+    .filter(value => /^\d{4}-\d{2}$/.test(value))
+    .sort()
+    .pop() ?? null;
   return {
     month,
     finish: finishRows.length,
@@ -904,6 +997,7 @@ function churnOf(reportId: number, month: string): OpsChurn {
     finishStudents,
     stopStudents,
     stopHours: round1(stopRows.reduce((sum, row) => sum + num(row.hours), 0)),
+    latestMonth,
     items,
   };
 }
@@ -1040,7 +1134,30 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
   // 默认优先「节数够多」的最新月份，全都不够（整批只上了几节课）才退回最新月
   const preferred = months.find(item => item.sessions >= PARTIAL_SESSIONS) ?? months[0];
   const selected = requested ?? preferred?.month ?? '';
-  const split = lessonSplit(reportId, selected);
+  const option = months.find(item => item.month === selected) ?? null;
+
+  /**
+   * 课时口径按来源挑：
+   *  - 这个月有 BI 已辅导 → 用它（当月真值，Excel 往往还没结算到）；
+   *  - 否则用 Excel 逐节流水；
+   *  - 流水是空的但「月×老师汇总」有数 → 退回汇总，并在 basis 里说明（不假装有产品维度）。
+   */
+  let basis: OpsBasis = option?.basis ?? 'lesson';
+  let split = basis === 'bi'
+    ? biSplit(option?.reportId ?? reportId, selected)
+    : lessonSplit(reportId, selected);
+  let settled = basis === 'bi' ? (option?.snapshotAt ?? null) : null;
+  if (basis !== 'bi' && split.sessions === 0) {
+    const biReport = biMonthReport(reportId, selected);
+    if (biReport !== null) {
+      const fallback = biSplit(biReport.reportId, selected);
+      if (fallback.sessions > 0) {
+        split = fallback;
+        basis = 'bi';
+        settled = biReport.snapshotAt;
+      }
+    }
+  }
   const revenue = revenueSplit(reportId);
   const byKey = new Map(split.products.map(line => [line.key, line]));
   for (const line of revenue.products) {
@@ -1055,7 +1172,8 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
     meta: { centerName: report?.centerName ?? null, statMonth: report?.statMonth ?? null },
     month: selected,
     months,
-    dataThrough: (renewalDb.prepare(
+    // BI 已辅导的「截至」是快照日；Excel 流水看最后一节课
+    dataThrough: settled ?? (renewalDb.prepare(
       'SELECT MAX(lesson_date) AS d FROM renewal_lesson_session WHERE report_id = ?',
     ).get(reportId) as { d: string | null } | undefined)?.d ?? null,
     lessons: {
@@ -1063,7 +1181,9 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
       students: split.students,
       scheduledHours: split.scheduledHours,
       actualHours: split.actualHours,
-      execution: rate(split.actualHours, split.scheduledHours),
+      // BI 不回收排课小时，执行率没有分母，给 null 比给 100% 诚实
+      execution: split.scheduledHours > 0 ? rate(split.actualHours, split.scheduledHours) : null,
+      basis,
       byProduct: split.products,
     },
     revenue: {

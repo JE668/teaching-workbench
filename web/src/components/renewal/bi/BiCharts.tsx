@@ -174,7 +174,13 @@ export function StackedColumns({
       <div className="flex flex-col justify-between text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
         style={{ height }}>
         {[0, 1, 2].map(i => (
-          <span key={i} className="leading-none">{formatValue ? formatValue(Math.max(0, max - i * tickStep)) : Math.max(0, max - i * tickStep)}</span>
+          <span key={i} className="leading-none">
+            {(() => {
+              // 求和出来的课时常是 5541.799999999999 这种，刻度上直接印会被当成精确数
+              const tick = Math.max(0, Math.round((max - i * tickStep) * 10) / 10);
+              return formatValue ? formatValue(tick) : tick.toLocaleString('zh-CN');
+            })()}
+          </span>
         ))}
       </div>
       <div className="flex flex-1 items-end gap-2" style={{ height }}>

@@ -233,7 +233,7 @@ export default function OperationsDashboard() {
       )}
 
       {view !== 'business' && shown && view === 'consumption' && (
-        <ConsumptionView data={shown.consumption} trend={trend} meta={shown.meta} />
+        <ConsumptionView data={shown.consumption} meta={shown.meta} />
       )}
       {view !== 'business' && shown && view === 'revenue' && (
         <RevenueView data={shown.revenue} trend={trend} reportId={reportId} />

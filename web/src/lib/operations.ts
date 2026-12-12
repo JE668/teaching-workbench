@@ -5,6 +5,26 @@ import { api } from '../api/client';
  * 改字段时两边一起改，接口没有版本号可依赖。
  */
 
+/** 课时来源口径：BI 已辅导 / Excel 逐节流水 / Excel 月×老师汇总 */
+export type OpsBasis = 'bi' | 'lesson' | 'monthly';
+
+export const OPS_BASIS_LABEL: Record<OpsBasis, string> = {
+  bi: 'BI 已辅导',
+  lesson: 'Excel 课次流水',
+  monthly: 'Excel 月×老师汇总',
+};
+
+/** 月份轴的一项：这个月有多少科次、数出自哪、BI 快照是哪天 */
+export interface OpsMonthOption {
+  month: string;
+  sessions: number;
+  actualHours: number;
+  basis: OpsBasis;
+  sources: OpsBasis[];
+  snapshotAt: string | null;
+  reportId: number | null;
+}
+
 export interface OpsMonthly {
   month: string;
   sessions: number;
@@ -14,6 +34,8 @@ export interface OpsMonthly {
   execution: number | null;
   avgSessionHours: number | null;
   partial: boolean;
+  basis: OpsBasis;
+  snapshotAt: string | null;
 }
 
 export interface OpsTeacherRow {
@@ -215,6 +237,8 @@ export interface OpsChurn {
   finishStudents: number;
   stopStudents: number;
   stopHours: number;
+  /** 最近一个真有结课/停课事件的月份；本月 0 事件时用它解释，不是「没有流失」 */
+  latestMonth: string | null;
   items: OpsChurnItem[];
 }
 
@@ -258,7 +282,7 @@ export interface OpsLessonRow {
 export interface OpsBusiness {
   meta: { centerName: string | null; statMonth: string | null };
   month: string;
-  months: Array<{ month: string; sessions: number }>;
+  months: OpsMonthOption[];
   dataThrough: string | null;
   lessons: {
     sessions: number;
@@ -266,6 +290,7 @@ export interface OpsBusiness {
     scheduledHours: number;
     actualHours: number;
     execution: number | null;
+    basis: OpsBasis;
     byProduct: OpsProductLine[];
   };
   revenue: {
@@ -453,4 +478,26 @@ export async function fetchPlanConsumeRows(
 /** 手动拉 BI 排课。BI 会话过期时后端回 409，这里原样抛出由调用方提示重新登录。 */
 export async function syncPlanBoard(reportId: number, anchor?: string | null): Promise<{ message: string }> {
   return api.post<{ message: string }>('/operations/plan/sync', { reportId, anchor: anchor ?? undefined });
+}
+
+/** 一张表在这份批次里的体检结果 */
+export interface OpsTableHealth {
+  table: string;
+  label: string;
+  rows: number;
+  months: string[];
+  /** 这一行能怎么用、缺什么（永远有话说，不是可选） */
+  note: string;
+}
+
+export interface OpsSourcesHealth {
+  reportId: number;
+  months: OpsMonthOption[];
+  report: { reportId: number; statMonth: string | null; centerName: string | null };
+  tables: OpsTableHealth[];
+}
+
+/** 数据来源体检：哪些表有数、覆盖哪几个月、缺什么 */
+export async function fetchOpsSources(reportId: number): Promise<OpsSourcesHealth> {
+  return api.get<OpsSourcesHealth>('/operations/sources?' + new URLSearchParams({ reportId: String(reportId) }).toString());
 }

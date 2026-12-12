@@ -6,9 +6,11 @@ import { cn } from '../../lib/utils';
 import { wan2 as wan } from '../../lib/money';
 import { DrillModal, type Drill } from './DrillModal';
 import PlanPanel from './PlanPanel';
+import SourcesPanel from './SourcesPanel';
 import {
   fetchBusiness,
   fetchBusinessLessons,
+  OPS_BASIS_LABEL,
   type OpsBusiness,
   type OpsChurnItem,
   type OpsLessonWarningItem,
@@ -160,6 +162,16 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
 
   const { lessons, revenue, churn, warning } = data;
   const byProduct = new Map(lessons.byProduct.map(line => [line.key, line]));
+  /**
+   * 这个月的数出自哪张表，决定卡片怎么写提示语。
+   * BI 已辅导没有「排课」这一维（只回已上了多少），所以排课小时和执行率必须留空，
+   * 不能写成 0h / —，否则看着像排课数据丢了。
+   */
+  const basis = lessons.basis;
+  const basisLabel = OPS_BASIS_LABEL[basis];
+  const isBi = basis === 'bi';
+  const snapshot = data.months.find(item => item.month === data.month)?.snapshotAt ?? null;
+  const scheduledText = isBi && lessons.scheduledHours === 0 ? '—' : hours(lessons.scheduledHours);
   const visibleWarn = warnFilter === 'all' ? warning.items : warning.items.filter(item => item.bucket === warnFilter);
 
   const openChurn = (items: OpsChurnItem[], label: string) => {
@@ -231,7 +243,8 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           >
             {data.months.map(item => (
               <option key={item.month} value={item.month}>
-                {item.month} · {item.sessions} 科次{item.sessions < 20 ? '（刚开几天）' : ''}
+                {item.month} · {item.sessions} 科次 · {OPS_BASIS_LABEL[item.basis]}
+                {item.sessions < 20 ? '（刚开几天）' : ''}
               </option>
             ))}
           </select>
@@ -244,8 +257,18 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
       <CaliberStrip
         note={warning.note}
         items={[
-          { label: '课次月份', value: data.month + '（按扣费时间归月）', note: '业绩金额另按快照统计月 ' + (revenue.month ?? '未知') },
-          { label: '数据截至', value: data.dataThrough ?? '—', note: '预排课程导出的最后一节课' },
+          {
+            label: '课次月份',
+            value: data.month + '（' + basisLabel + '）',
+            note: isBi
+              ? 'BI 已辅导按上课时间归月，快照 ' + (snapshot ?? data.dataThrough ?? '未知')
+              : '按扣费时间归月；业绩金额另按快照统计月 ' + (revenue.month ?? '未知'),
+          },
+          {
+            label: '数据截至',
+            value: data.dataThrough ?? '—',
+            note: isBi ? 'BI 这张快照的同步日期' : '预排课程导出的最后一节课',
+          },
           { label: '本月科次', value: lessons.sessions + ' 节 / ' + lessons.students + ' 人', note: '课程 ID 去重，1对多不重复计' },
           { label: '营收来源', value: revenue.source === 'live' ? 'Boss 实时快照' : '个人业绩统计表', note: revenue.syncedAt ? '同步于 ' + revenue.syncedAt : '批次导入时的业绩值' },
         ]}
@@ -259,6 +282,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
           { id: 'biz-plan', label: '排课' },
           { id: 'biz-churn', label: '流失' },
           { id: 'biz-gap', label: '断档' },
+          { id: 'biz-sources', label: '来源' },
         ].map(item => (
           <a key={item.id} href={'#' + item.id}
             className="rounded-full border border-slate-200 px-2.5 py-1 text-slate-600 transition-colors hover:border-brand-300 hover:text-brand-600 dark:border-slate-700 dark:text-slate-300 dark:hover:text-brand-300">
@@ -271,7 +295,9 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         <StatCard
           label="合计课时"
           value={hours(lessons.actualHours)}
-          hint={'排课 ' + hours(lessons.scheduledHours) + ' · 执行率 ' + (lessons.execution === null ? '—' : lessons.execution.toFixed(1) + '%')}
+          hint={isBi
+            ? basisLabel + ' · 快照 ' + (snapshot ?? data.dataThrough ?? '—')
+            : '排课 ' + scheduledText + ' · 执行率 ' + (lessons.execution === null ? '—' : lessons.execution.toFixed(1) + '%')}
           onClick={() => void openLessons(null, '全部产品')}
         />
         <StatCard label="1对1 课时" value={hours(byProduct.get('1v1')?.actualHours)} hint={(byProduct.get('1v1')?.sessions ?? 0) + ' 科次 · ' + (byProduct.get('1v1')?.students ?? 0) + ' 人'} accent={PRODUCT_COLOR['1v1']} onClick={() => void openLessons('1v1', '1对1')} />
@@ -280,7 +306,11 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         <StatCard
           label="科次流失"
           value={churn.total + ' 科次'}
-          hint={'结课 ' + churn.finish + ' · 停课 ' + churn.stop + '（带走 ' + hours(churn.stopHours) + '）'}
+          hint={churn.total > 0
+            ? '结课 ' + churn.finish + ' · 停课 ' + churn.stop + '（带走 ' + hours(churn.stopHours) + '）'
+            : churn.latestMonth
+              ? '这个月还没有结课/停课事件（结课表通常会滞后），最近有数据的是 ' + churn.latestMonth
+              : '这个月还没有结课/停课事件'}
           excelNote={'统计月 ' + churn.month}
           accent={AMBER}
           onClick={() => openChurn(churn.items, '科次流失明细')}
@@ -301,7 +331,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
             <div>
               <h3 id="biz-product" className="scroll-mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">按产品拆课时与营收</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                课时与科次看 {data.month}；金额是 {revenue.month ?? '未知'} 的业绩快照，两个口径不同月，不要相加比较
+                课时与科次看 {data.month}（{basisLabel}）；金额是 {revenue.month ?? '未知'} 的业绩快照，两个口径不同月，不要相加比较
               </p>
             </div>
             <button
@@ -338,7 +368,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                     </td>
                     <td className="py-2 text-right tabular-nums">{line.sessions}</td>
                     <td className="py-2 text-right tabular-nums">{line.students}</td>
-                    <td className="py-2 text-right tabular-nums">{hours(line.scheduledHours)}</td>
+                    <td className="py-2 text-right tabular-nums">{isBi && line.scheduledHours === 0 ? '—' : hours(line.scheduledHours)}</td>
                     <td className="py-2 text-right tabular-nums">{hours(line.actualHours)}</td>
                     <td className="py-2 text-right tabular-nums">{money(line.newAmount)}</td>
                     <td className="py-2 text-right tabular-nums">{money(line.renewAmount)}</td>
@@ -350,7 +380,15 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
                 >
                   {sumRow('合计').map((cell, index) => (
                     <td key={index} className={cn('py-2 tabular-nums', index === 0 ? 'text-left' : 'text-right')}>
-                      {index === 0 ? '合计' : index === 5 || index === 6 ? money(Number(cell)) : index >= 3 && index <= 4 ? hours(Number(cell)) : cell}
+                      {index === 0
+                        ? '合计'
+                        : index === 5 || index === 6
+                          ? money(Number(cell))
+                          : index === 3
+                            ? scheduledText
+                            : index === 4
+                              ? hours(Number(cell))
+                              : cell}
                     </td>
                   ))}
                 </tr>
@@ -358,6 +396,7 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
             </table>
             <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
               点产品行看这个月的逐节课次；点合计看全部。1对多的「科次」按课程 ID 计，学生数会大于科次。
+              {isBi ? ' 这个月的数来自 BI 已辅导，只有「上了多少」，没有排课计划和执行率。' : ''}
             </p>
           </div>
         </CardBody>
@@ -521,8 +560,11 @@ export default function BusinessView({ reportId }: { reportId: number | null }) 
         </Card>
       </div>
 
+      <SourcesPanel reportId={reportId} />
+
       <BoardFoot>
-        口径：课时与科次只算已结算课次（1对多按课程 ID 去重），金额取业绩快照的统计月，和课次月份可能不同月。
+        口径：课时与科次按月份来源走 —— 这个月有 BI 已辅导就用 BI（只有上了多少，没有排课与执行率），
+        否则用 Excel 已结算课次（1对多按课程 ID 去重）；金额取业绩快照的统计月，和课次月份可能不同月。
         剩余课时两处都优先取 BI 本月的实时余额（月初结转，在读，不含停课/结课），BI 取不到才退回 Excel
         导出那版 —— 那时数字停在导出日，本周上掉的课还没扣，角标与说明会写清这次用的是哪一份。
         断档名单按 Excel 里最后两个完整自然周算「谁断了」（末尾不是周日时自动回退一周，当前数据截至

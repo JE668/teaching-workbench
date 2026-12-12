@@ -3,6 +3,7 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
+import { opsHealth, opsMonths } from './sources.js';
 import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 
 /**
@@ -44,6 +45,26 @@ router.get('/overview', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '经营看板读取失败');
     res.status(500).json({ error: '经营看板读取失败，请稍后重试' });
+  }
+});
+
+/**
+ * 数据来源体检：这批数据到底有哪些表、多少行、覆盖哪几个月。
+ *
+ * 页面上「12 月没有选项 / 合计 0 课时」时先看这里——
+ * 它直接说清是 Excel 没结算到、还是 BI 没同步过、还是流水缺月份。
+ */
+router.get('/sources', (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) {
+    res.status(404).json({ error: '还没有上传任何续费统计表' });
+    return;
+  }
+  try {
+    res.json({ reportId, months: opsMonths(reportId), ...opsHealth(reportId) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '数据来源体检读取失败');
+    res.status(500).json({ error: '数据来源体检读取失败，请稍后重试' });
   }
 });
 

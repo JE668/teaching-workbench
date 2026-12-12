@@ -4,7 +4,12 @@ import KpiCard from '../renewal/KpiCard';
 import { pct } from '../../lib/renewal';
 import { ColumnAxis, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
-import type { OpsConsumption, OpsMonthly, OpsSegment, OpsTrendPoint, OperationsTrend } from '../../lib/operations';
+import {
+  OPS_BASIS_LABEL,
+  type OpsConsumption,
+  type OpsMonthly,
+  type OpsSegment,
+} from '../../lib/operations';
 
 /**
  * 课时消耗视图。
@@ -101,14 +106,22 @@ function ExportButton({ onClick, label }: { onClick: () => void; label: string }
 
 export default function ConsumptionView({
   data,
-  trend,
   meta,
 }: {
   data: OpsConsumption;
-  trend?: OperationsTrend | null;
   meta?: { centerName: string | null; statMonth: string | null };
 }) {
   const { total, months, byTeacher, inventory, bySubjectHours } = data;
+  /**
+   * 「累计课时」以前是整批所有月份相加（4 个月 = 7,688h），很容易被读成「本月」。
+   * 现在标签写明几个月，并把最近一个月单独摆一张卡——12 月只有几百小时，就在那张卡上。
+   */
+  const spanText = months.length > 0 ? months[0].month + ' ~ ' + months[months.length - 1].month : '—';
+  const latest = months.length > 0 ? months[months.length - 1] : null;
+  const biMonths = months.filter(item => item.basis === 'bi');
+  const basisNote = biMonths.length > 0
+    ? '其中 ' + biMonths.map(item => item.month).join('、') + ' 来自 BI 已辅导（按月实时，只有上了多少）'
+    : null;
   const trendItems = months.map(item => ({
     label: monthLabel(item.month) + (item.partial ? '·进行中' : ''),
     segments: [
@@ -125,30 +138,28 @@ export default function ConsumptionView({
   const topTeachers = byTeacher.slice(0, 20);
   const half = Math.ceil(topTeachers.length / 2);
 
-  /** 跨批次趋势：同一统计月只有一份（后端已去重），这里取最近 6 期做对照 */
-  const eras: OpsTrendPoint[] = (trend?.points ?? []).slice(-6);
-  const sparkline = (trend?.points ?? []).slice(-8).map(point => point.actualHours);
-  const eraItems = eras.map(point => ({
-    label: monthLabel(point.month),
-    segments: [
-      { label: '已结算', value: point.actualHours, color: SKY },
-      { label: '未结算', value: point.unsettledHours, color: AMBER },
-    ],
-  }));
-  const eraTop = eras.map(point => (point.execution === null ? null : pct(point.execution)));
-  const hasEra = eras.length > 1;
+  // 迷你趋势图直接用月份轴：以前借「跨批次」的整批合计，一个批次跨 4 个月就会比单月批次高 10 倍
+  const sparkline = months.slice(-8).map(item => item.actualHours);
   const baseName = (meta?.centerName ?? '经营看板') + (meta?.statMonth ? '-' + meta.statMonth : '');
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <KpiCard label="累计课时" value={hours(total.actualHours)}
-          hint={total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
-          trend={total.momReliable && total.mom !== null ? { value: total.mom, label: '环比上次完整月' } : null}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+        {/* 环比是「月对月」，挂在累计卡上会被读成「这批比上批涨了多少」——放最近一月那张卡才对 */}
+        <KpiCard label={'累计课时（' + months.length + ' 个月）'} value={hours(total.actualHours)}
+          hint={spanText + ' · ' + total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
           sparkline={sparkline.length > 1 ? sparkline : undefined}
           icon={<span className="text-base">⏱</span>} tone="sky" />
+        <KpiCard label="最近一月课时" value={hours(latest?.actualHours)}
+          trend={total.momReliable && total.mom !== null ? { value: total.mom, label: '比上一个完整月' } : null}
+          hint={latest
+            ? latest.month + ' · ' + latest.sessions + ' 节 · ' + OPS_BASIS_LABEL[latest.basis] + (latest.partial ? ' · 进行中' : '')
+            : '没有月份数据'}
+          icon={<span className="text-base">📅</span>} tone="slate" />
         <KpiCard label="课时执行率" value={pct(total.execution)}
-          hint={'排课 ' + hours(total.scheduledHours) + (total.unsettledHours > 0 ? ' · 另有 ' + hours(total.unsettledHours) + ' 未结算' : '')}
+          hint={total.scheduledHours > 0
+            ? '排课 ' + hours(total.scheduledHours) + (total.unsettledHours > 0 ? ' · 另有 ' + hours(total.unsettledHours) + ' 未结算' : '')
+            : '没有排课小时，执行率算不出来'}
           progress={total.execution ?? 0} progressTone="neutral" tone="slate" />
         <KpiCard label="在册学生" value={total.students.toLocaleString('zh-CN') + ' 人'}
           hint={'生均 ' + hours(total.hoursPerStudent)} icon={<span className="text-base">👥</span>} tone="violet" />
@@ -160,7 +171,7 @@ export default function ConsumptionView({
       <Card>
         <Head
           title="月度课时消耗"
-          description="柱内分已结算 / 未结算，柱顶是执行率"
+          description={'柱内分已结算 / 未结算，柱顶是执行率' + (basisNote ? '。' + basisNote : '')}
           right={
             <div className="flex items-center gap-2">
               <p className="text-xs text-slate-400 dark:text-slate-500">当月刚开几十节课时标「进行中」</p>
@@ -186,37 +197,6 @@ export default function ConsumptionView({
           </div>
         </CardBody>
       </Card>
-
-      {hasEra && (
-        <Card>
-          <Head
-            title="跨批次课时对照"
-            description="同一个月有多份批次时只取最新一份；柱顶是当期执行率"
-            right={<span className="text-xs text-slate-400 dark:text-slate-500">最近 {eras.length} 期</span>}
-          />
-          <CardBody>
-            <StackedColumns items={eraItems} topLabels={eraTop} height={170} unit="小时" />
-            <ColumnAxis labels={eras.map(point => monthLabel(point.month))} />
-            <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: SKY }} />已结算课时</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: AMBER }} />未结算课时</span>
-              <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: GRAY }} />剩余库存</span>
-            </div>
-            <ul className="mt-3 grid gap-2 text-[11px] text-slate-500 dark:text-slate-400 sm:grid-cols-2 lg:grid-cols-3">
-              {eras.map(point => (
-                <li key={point.reportId} className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/60">
-                  <span className="truncate">
-                    {point.month} · {point.sessions} 节
-                    <span className="ml-1 text-slate-400 dark:text-slate-500">#{point.reportId}</span>
-                  </span>
-                  <span className="shrink-0 tabular-nums">剩 {hours(point.remainingHours)}</span>
-                </li>
-              ))}
-            </ul>
-            {trend?.note ? <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{trend.note}</p> : null}
-          </CardBody>
-        </Card>
-      )}
 
       {/* 库存整宽：分段与科目并排，两列各自撑满，右侧不再挂一大块空白 */}
       <Card>
