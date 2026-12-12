@@ -197,7 +197,11 @@ export function parseBonusStaff(raw: unknown): { name: string | null; no: string
   if (!text) return { name: null, no: null };
   const hit = /^.*?_(.*?)\(([^()]*)\)\s*$/.exec(text);
   if (hit) return { name: hit[1].trim() || null, no: hit[2].trim() || null };
-  return { name: namePartOf(text), no: null };
+  const name = namePartOf(text) ?? '';
+  // 退费行常缺业绩人员，bonusStaffId 只剩组织：`ORG0000000706_小榄龙山学习中心`。
+  // 把校区名当成人会把钱记到一个不存在的学管头上，宁可留空进「未归属业绩」。
+  if (/(学习中心|校区|分公司|事业部)$/.test(name)) return { name: null, no: null };
+  return { name: name || null, no: null };
 }
 
 export function normalizeBonusRow(raw: Record<string, unknown>, index: number): BossPerfRow {

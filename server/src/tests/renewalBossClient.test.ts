@@ -43,7 +43,8 @@ test('statMonthToRange：当月截到今天，历史月截到月末，格式错�
 
 test('parseBonusStaff 从 bonusStaffId 里拆姓名与工号', () => {
   assert.deepEqual(parseBonusStaff('USE000000104838_莫乔汐(X103755)'), { name: '莫乔汐', no: 'X103755' });
-  assert.deepEqual(parseBonusStaff('ORG0000000706_小榄龙山学习中心'), { name: '小榄龙山学习中心', no: null });
+  assert.deepEqual(parseBonusStaff('ORG0000000706_小榄龙山学习中心'), { name: null, no: null });
+  assert.deepEqual(parseBonusStaff('USE000000104838_莫乔汐'), { name: '莫乔汐', no: null });
   assert.deepEqual(parseBonusStaff(null), { name: null, no: null });
 });
 

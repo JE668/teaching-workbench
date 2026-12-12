@@ -2892,7 +2892,10 @@ function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null 
   for (const r of rows) {
     const cash = Number(r.total_amount) || 0;
     const isRenewContract = (Number(r.renew_amount) || 0) > 0;
-    const person = (r.person ?? '').trim();
+    // 历史同步里可能有「业绩人员=校区名」的错归属行（见 bossClient.parseBonusStaff），
+    // 读时再兜一层：组织名一律当未归属，不计进任何学管的达成率。
+    const rawPerson = (r.person ?? '').trim();
+    const person = /(学习中心|校区|分公司|事业部)$/.test(rawPerson) ? '' : rawPerson;
     const contractKey = perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? ''));
     // 名册外（含业绩人员为空的行）：钱和合同都单列，不进达成率，也不进学管榜
     if (person === '' || !roster.has(person)) {
