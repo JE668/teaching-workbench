@@ -778,6 +778,46 @@ export async function fetchMonthConsume(
     .filter((row) => row.studentId);
 }
 
+// ------------------------------------------------------------------ 通用报表读取（3S 指标）
+
+/**
+ * 报表的列定义。BI 的 /api/v2.0/struct?reportID=X 只要 reportID，不需要任何筛选参数，
+ * 所以「这张报表有哪些列」在没拿到数据前就能问清楚 —— 指标按中文 Label 认，不猜 Prop。
+ */
+export interface BiStructColumn {
+  prop: string;
+  label: string;
+}
+
+/** 读报表列定义。401/403 抛 BiAuthError，业务报错抛 BiQueryError。 */
+export async function fetchReportStruct(
+  session: BiSession,
+  reportCode: string,
+): Promise<BiStructColumn[]> {
+  const payload = await biRequest<never>(session, '/struct?reportID=' + encodeURIComponent(reportCode));
+  const raw = (payload as unknown as { struct?: unknown }).struct;
+  if (!Array.isArray(raw)) return [];
+  const columns: BiStructColumn[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const entry = item as Record<string, unknown>;
+    const prop = typeof entry.Prop === 'string' ? entry.Prop : typeof entry.prop === 'string' ? entry.prop : '';
+    const label = typeof entry.Label === 'string' ? entry.Label : typeof entry.label === 'string' ? entry.label : prop;
+    if (prop) columns.push({ prop, label });
+  }
+  return columns;
+}
+
+/** 通用报表取数：select 由调用方给（各报表必填项不同）。 */
+export async function fetchReportRows(
+  session: BiSession,
+  reportCode: string,
+  select: Record<string, unknown>,
+  orderBy: object[] = STATUS_ORDER,
+): Promise<Array<Record<string, unknown>>> {
+  return fetchAll(session, reportCode, select, orderBy);
+}
+
 /** 拉一个自然周的排课明细（BI 实时）。 */
 export async function fetchPlanWindow(
   session: BiSession,

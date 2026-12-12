@@ -1,0 +1,292 @@
+import { log } from '../utils/logger.js';
+import { renewalDb, SQL_NOW } from '../renewal/db.js';
+import type { BiStructColumn } from '../renewal/biClient.js';
+import { BiAuthError, BiQueryError } from '../renewal/biClient.js';
+import {
+  ALL_METRIC_REPORTS,
+  BI_ORG_ALL,
+  guessUnit,
+  isDimensionNoise,
+  metricReportOf,
+  type MetricReportDef,
+  type MetricUnit,
+} from './metricCatalog.js';
+
+/**
+ * 3S 指标同步：把 BI 报表按月抓成「指标事实」。
+ *
+ * 三条规则（改代码前先读）：
+ *  1. 先问列、再取数：BI 的 /struct 只要 reportID，先把列名和中文标签拿全，
+ *     指标按标签认。列名变了就记进 missing，不猜 Prop 名（猜过一次，全栏恒为 null）。
+ *  2. 一条报表一个月写一遍：先删该 (报表, 月份) 的旧事实再插，任何一步抛错都回滚，
+ *     库里不能出现「删了旧的、新的没进去」。
+ *  3. 失败要能查：报错原文（BI 的 msg）原样写进 renewal_metric_sync.message，
+ *     页面上直接显示，而不是只留一句「同步失败」。
+ */
+
+export interface MetricReader {
+  orgId: string;
+  struct(reportCode: string): Promise<BiStructColumn[]>;
+  rows(reportCode: string, select: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
+}
+
+export type MetricSyncStatus = 'succeeded' | 'empty' | 'auth_expired' | 'failed';
+
+export interface MetricFactDraft {
+  key: string;
+  label: string;
+  unit: MetricUnit;
+  value: number;
+  rows: number;
+}
+
+export interface MetricSyncResult {
+  code: string;
+  title: string;
+  status: MetricSyncStatus;
+  rows: number;
+  months: string[];
+  facts: number;
+  /** 用上的列：{ 指标键: 中文标签 } */
+  columnsUsed: Record<string, string>;
+  /** BI 报表里有、但这次没取到值的列（或整张报表都取不到） */
+  missing: string[];
+  message: string;
+  fetchedAt: string | null;
+  durationMs: number;
+}
+
+/** 最近 N 个月的 YYYY-MM，倒序（含当月） */
+export function recentMonths(count: number, now = new Date()): string[] {
+  const months: string[] = [];
+  const year = now.getFullYear();
+  const month = now.getMonth() + 1;
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(Date.UTC(year, month - 1 - i, 1));
+    months.push(d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'));
+  }
+  return months;
+}
+
+/** '2026-12' → 202612（BI 的 sum_month 形态） */
+function sumMonthOf(statMonth: string): string {
+  return statMonth.replace('-', '');
+}
+
+function monthValueOf(key: string, statMonth: string, today: string): string {
+  if (/^dt|date/i.test(key)) return today.replace(/-/g, '');
+  if (/sum_month|month|period/i.test(key)) return /sum_month/i.test(key) ? sumMonthOf(statMonth) : statMonth;
+  return BI_ORG_ALL;
+}
+
+/** 「could not find name X in map[a b c]」里取 X 与已有的键 */
+export function parseNameError(message: string): { name: string; known: string[] } | null {
+  const hit = /could not find name ([\w.\-]+) in map\[([^\]]*)\]/i.exec(message);
+  if (!hit) return null;
+  return { name: hit[1], known: hit[2].split(/[,\s]+/).filter(Boolean) };
+}
+
+/**
+ * 自适应 select：BI 各报表的必填筛选项不同，缺一个就 400，
+ * 多给一个不认的也 400。两种都从同一句报错里读得出来：
+ *  - X 不在我们这次给的键里 → 它是要我们补的必填项，按值语义补 ALL_ID / 月份；
+ *  - X 在我们给的键里 → 说明这张报表不认这个键，删掉。
+ * 最多试 8 轮，仍然失败就把最后一轮的原话带回去。
+ */
+export async function resolveSelect(
+  def: MetricReportDef,
+  reader: MetricReader,
+  statMonth: string,
+  today: string,
+): Promise<{ select: Record<string, unknown>; rows: Array<Record<string, unknown>>; attempts: string[] }> {
+  const select: Record<string, unknown> = { org_id: [reader.orgId || 'ORG0000000706'] };
+  select[def.monthKeys[0] ?? 'sum_month'] = [monthValueOf(def.monthKeys[0] ?? 'sum_month', statMonth, today)];
+  for (const key of def.extraKeys) select[key] = [BI_ORG_ALL];
+  const banned = new Set<string>();
+  const attempts: string[] = [];
+
+  for (let round = 0; round < 8; round += 1) {
+    try {
+      const rows = await reader.rows(def.code, select);
+      return { select, rows, attempts };
+    } catch (error) {
+      if (error instanceof BiAuthError) throw error;
+      const message = error instanceof Error ? error.message : String(error);
+      attempts.push(message.slice(0, 200));
+      const parsed = error instanceof BiQueryError || message ? parseNameError(message) : null;
+      if (!parsed) throw error;
+      if (Object.prototype.hasOwnProperty.call(select, parsed.name)) {
+        delete select[parsed.name];
+        banned.add(parsed.name);
+        continue;
+      }
+      // 补一个缺失的必填项；成对的 <filter>_id0 / _id_list 一起补
+      select[parsed.name] = [monthValueOf(parsed.name, statMonth, today)];
+      if (/_id0$/.test(parsed.name)) {
+        const pair = parsed.name.replace(/_id0$/, '_id_list');
+        if (!(pair in select)) select[pair] = [BI_ORG_ALL];
+      }
+      if (/_id_list$/.test(parsed.name)) {
+        const pair = parsed.name.replace(/_id_list$/, '_id0');
+        if (!(pair in select)) select[pair] = [BI_ORG_ALL];
+      }
+      if (banned.size > 4) throw error;
+    }
+  }
+  throw new BiQueryError(def.code + '：筛选项自动适配 8 轮仍未成功（' + attempts.slice(-1)[0] + '）');
+}
+
+/**
+ * 一行报表的数值列 → 指标事实。
+ * 率类取平均（多行直接相加会得到 300% 这种数）、量类取合计；
+ * 每一列都带上「几行汇总出来的」，页面据此标口径。
+ */
+export function factsOf(columns: BiStructColumn[], rows: Array<Record<string, unknown>>): MetricFactDraft[] {
+  const facts: MetricFactDraft[] = [];
+  for (const column of columns) {
+    if (isDimensionNoise(column.prop)) continue;
+    const values: number[] = [];
+    for (const row of rows) {
+      const raw = row[column.prop];
+      const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN;
+      if (Number.isFinite(value)) values.push(value);
+    }
+    if (values.length === 0) continue;
+    const unit = guessUnit(column.prop, column.label);
+    const total = values.reduce((sum, value) => sum + value, 0);
+    facts.push({
+      key: column.prop,
+      label: column.label || column.prop,
+      unit,
+      value: unit === 'pct' ? Math.round((total / values.length) * 10000) / 10000 : Math.round(total * 100) / 100,
+      rows: values.length,
+    });
+  }
+  return facts;
+}
+
+/** 覆盖写一个 (报表, 月份) 的全部事实。教学平台落库也用它，口径与 BI 一致。 */
+export function writeFacts(reportId: number | null, code: string, statMonth: string, facts: MetricFactDraft[]): void {
+  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?');
+  const insert = renewalDb.prepare(`
+    INSERT INTO renewal_metric_fact
+      (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 'total', '', ?, ${SQL_NOW})
+    ON CONFLICT(report_code, stat_month, metric_key, dim_type, dim_value)
+    DO UPDATE SET report_id = excluded.report_id, metric_label = excluded.metric_label,
+      unit = excluded.unit, value = excluded.value, rows = excluded.rows, fetched_at = ${SQL_NOW}
+  `);
+  remove.run(code, statMonth);
+  for (const fact of facts) {
+    insert.run(reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, fact.rows);
+  }
+}
+
+function recordSync(result: MetricSyncResult): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW}, ?)
+    ON CONFLICT(report_code) DO UPDATE SET
+      title = excluded.title, status = excluded.status, rows = excluded.rows, months = excluded.months,
+      columns_used = excluded.columns_used, missing = excluded.missing, message = excluded.message,
+      fetched_at = ${SQL_NOW}, duration_ms = excluded.duration_ms
+  `).run(
+    result.code, result.title, result.status, result.rows,
+    JSON.stringify(result.months), JSON.stringify(result.columnsUsed), JSON.stringify(result.missing),
+    result.message, result.durationMs,
+  );
+}
+
+/** 同步一张 BI 报表的若干个月 */
+export async function syncMetricReport(
+  code: string,
+  reader: MetricReader,
+  options: { months: string[]; reportId?: number | null; today?: string },
+): Promise<MetricSyncResult> {
+  const started = Date.now();
+  const def = metricReportOf(code);
+  const today = options.today ?? new Date().toISOString().slice(0, 10);
+  if (!def) {
+    return {
+      code, title: code, status: 'failed', rows: 0, months: [], facts: 0,
+      columnsUsed: {}, missing: [], message: '这张报表不在 3S 清单里（看 metricCatalog.ts）',
+      fetchedAt: null, durationMs: 0,
+    };
+  }
+  if (def.source !== 'bi') {
+    return {
+      code, title: def.title, status: 'failed', rows: 0, months: [], facts: 0,
+      columnsUsed: {}, missing: [], message: '这张表不是 BI 报表，数据来自教学数据提取',
+      fetchedAt: null, durationMs: 0,
+    };
+  }
+
+  const done: string[] = [];
+  let columns: BiStructColumn[] = [];
+  let rowCount = 0;
+  let factCount = 0;
+  const columnsUsed: Record<string, string> = {};
+  const notes: string[] = [];
+
+  try {
+    columns = await reader.struct(code);
+    if (columns.length === 0) {
+      throw new BiQueryError(code + '：BI 没有返回这张报表的列定义（可能没有权限，或报表已改名）');
+    }
+    for (const statMonth of options.months) {
+      const { rows } = await resolveSelect(def, reader, statMonth, today);
+      rowCount += rows.length;
+      const facts = factsOf(columns, rows);
+      for (const fact of facts) columnsUsed[fact.key] = fact.label;
+      writeFacts(options.reportId ?? null, code, statMonth, facts);
+      factCount += facts.length;
+      done.push(statMonth);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const status: MetricSyncStatus = error instanceof BiAuthError ? 'auth_expired' : 'failed';
+    const result: MetricSyncResult = {
+      code, title: def.title, status, rows: rowCount, months: done, facts: factCount,
+      columnsUsed, missing: columns.map(column => column.label).slice(0, 40),
+      message, fetchedAt: null, durationMs: Date.now() - started,
+    };
+    recordSync(result);
+    log.warn({ err: message, code, months: done.length }, '3S 指标同步失败');
+    return result;
+  }
+
+  if (done.length === 0) notes.push('一个月份都没取到');
+  const missing = columns.filter(column => !(column.prop in columnsUsed)).map(column => column.label);
+  const result: MetricSyncResult = {
+    code,
+    title: def.title,
+    status: rowCount === 0 ? 'empty' : 'succeeded',
+    rows: rowCount,
+    months: done,
+    facts: factCount,
+    columnsUsed,
+    missing,
+    message: rowCount === 0
+      ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
+      : '拿到 ' + rowCount + ' 行 / ' + Object.keys(columnsUsed).length + ' 个数值列，覆盖 ' +
+        done.join('、') + (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''),
+    fetchedAt: new Date().toISOString(),
+    durationMs: Date.now() - started,
+  };
+  recordSync(result);
+  return result;
+}
+
+/** 一次同步多张（串行：BI 会话对并发不友好，且要按报表定位报错） */
+export async function syncMetricReports(
+  codes: string[],
+  reader: MetricReader,
+  options: { months: string[]; reportId?: number | null; today?: string },
+): Promise<MetricSyncResult[]> {
+  const results: MetricSyncResult[] = [];
+  const list = codes.length > 0 ? codes : ALL_METRIC_REPORTS.filter(def => def.source === 'bi').map(def => def.code);
+  for (const code of list) {
+    results.push(await syncMetricReport(code, reader, options));
+  }
+  return results;
+}

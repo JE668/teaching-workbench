@@ -63,6 +63,11 @@ function buildQueryString(query: Record<string, unknown>): string {
   return params.toString();
 }
 
+/** 代理钩子：拿到上游 JSON 后、回给前端前调用（可异步，用来顺手落库） */
+export interface ServiceProxyHooks {
+  onJson?: (info: { status: number; path: string; body: unknown; req: Request }) => void | Promise<void>;
+}
+
 export function createServiceProxy(options: ServiceProxyOptions) {
   const { serviceName, envKey, defaultUrl, prefix } = options;
 
@@ -70,7 +75,8 @@ export function createServiceProxy(options: ServiceProxyOptions) {
     req: Request,
     res: Response,
     next: NextFunction,
-    path: string
+    path: string,
+    hooks?: ServiceProxyHooks
   ): Promise<void> {
     // 每次调用时读取环境变量，便于测试覆盖
     const base = (process.env[envKey] || defaultUrl).replace(/\/+$/, '');
@@ -118,6 +124,14 @@ export function createServiceProxy(options: ServiceProxyOptions) {
             (body && typeof body === 'object' && typeof body.error === 'string' ? body.error : '（无 error 字段）') +
             '｜目标 ' + target + '｜userId=' + String((req as { userId?: unknown }).userId ?? '-')
           );
+        }
+        if (hooks?.onJson) {
+          // 钩子失败不能吃掉这次响应：上游已经成功了，落库失败只记日志
+          try {
+            await hooks.onJson({ status: upstream.status, path, body: data, req });
+          } catch (hookError) {
+            log.error('[serviceProxy] ' + serviceName + ' 响应钩子失败：' + String(hookError));
+          }
         }
         res.json(data);
       } else {

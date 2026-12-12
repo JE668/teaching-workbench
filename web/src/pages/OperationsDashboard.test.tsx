@@ -63,6 +63,14 @@ beforeEach(() => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
+    if (path.startsWith('/operations/metrics')) {
+      return Promise.resolve({ board: {
+        months: ['2026-12'], month: '2026-12',
+        coverage: { ready: 0, total: 11 },
+        groups: [],
+      } });
+    }
+    if (path.startsWith('/teaching-data/batches')) return Promise.resolve({ batches: [] });
     return Promise.reject(new Error('unexpected: ' + path));
   });
 });
@@ -106,6 +114,16 @@ describe('OperationsDashboard', () => {
     await openConsumption();
     expect(await screen.findByRole('alert')).toHaveTextContent('经营看板读取失败');
     expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument();
+  });
+
+  it('第四个 tab 是教学服务 3S，不依赖批次，切换时只拉指标', async () => {
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findByRole('tab', { name: '经营总览' });
+    await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics'));
+    expect(screen.getByRole('tab', { name: '教学服务 3S' })).toHaveAttribute('aria-selected', 'true');
+    // 指标是账号级的：切到 3S 不该再去拉这个批次的 overview
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
   });
 
   it('没有批次时提示先去上传', async () => {

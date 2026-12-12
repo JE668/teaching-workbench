@@ -809,6 +809,10 @@ def download():
         return jsonify({"error": "查询结果已过期或不存在，请重新查询后再导出。"}), 400
     meta = entry['meta']
 
+    # 全量行（未本地化、未拆 sheet）：workbench 侧要落库，预览那 7 列不够
+    if fmt == 'json':
+        return jsonify({"rows": entry['rows'], "meta": meta, "total": len(entry['rows'])})
+
     m_name = {"feedback": "课堂反馈", "tutorplan": "个辅方案", "evaluate_analysis": "阶段评估", "prepare": "课前备课"}.get(meta['modelType'], "数据")
     d_name = {"all": "全科组", "math": "数学组", "science": "理综组", "arts": "文科组"}.get(meta['dept'], "")
 

@@ -5,6 +5,15 @@ import { latestReportId, ownsReport } from '../renewal/renewalService.js';
 import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTrend } from './analytics.js';
 import { opsHealth, opsMonths } from './sources.js';
 import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
+import {
+  fetchReportRows,
+  fetchReportStruct,
+  readSession,
+  type BiSession,
+} from '../renewal/biClient.js';
+import { getMetricBoard } from './metrics.js';
+import { recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
+import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 
 /**
  * 经营看板：课时消耗 + 营业收入。
@@ -179,6 +188,73 @@ router.post('/plan/sync', async (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '排课同步失败');
     res.status(502).json({ error: '排课同步失败，请稍后重试' });
+  }
+});
+
+/**
+ * 教学服务 3S：学科运营 / 服务过程 / 学业成果。
+ *
+ * 读的是本地指标事实表（renewal_metric_fact），BI 会话过期不影响看板，
+ * 只影响下一次「同步」。月份轴来自事实表本身，所以只列真有数的月。
+ */
+router.get('/metrics', (req: AuthenticatedRequest, res) => {
+  try {
+    const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month.trim())
+      ? req.query.month.trim()
+      : null;
+    res.json({ board: getMetricBoard(req.userId!, month) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 指标读取失败');
+    res.status(500).json({ error: '3S 指标读取失败，请稍后重试' });
+  }
+});
+
+function biReader(session: BiSession): MetricReader {
+  return {
+    orgId: session.orgId,
+    struct: code => fetchReportStruct(session, code),
+    rows: (code, select) => fetchReportRows(session, code, select),
+  };
+}
+
+/**
+ * 同步 3S 指标：默认 6 个月 × 7 张 BI 报表。
+ *
+ * 单张报表失败不影响其它报表，结果逐张返回，页面按报表显示状态与报错原文。
+ * BI 会话过期整体返 409，前端给重新授权入口（与排课同步一致）。
+ */
+router.post('/metrics/sync', async (req: AuthenticatedRequest, res) => {
+  const session = readSession();
+  if (!session) {
+    res.status(409).json({ error: 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次', code: 'auth_expired' });
+    return;
+  }
+  const body = (req.body ?? {}) as { months?: unknown; codes?: unknown; monthCount?: unknown; reportId?: unknown };
+  const known = new Set(ALL_METRIC_REPORTS.map(def => def.code));
+  const codes = Array.isArray(body.codes)
+    ? body.codes.filter((code): code is string => typeof code === 'string' && known.has(code))
+    : [];
+  const monthCount = typeof body.monthCount === 'number' && body.monthCount > 0 && body.monthCount <= 24
+    ? Math.floor(body.monthCount)
+    : 6;
+  const months = Array.isArray(body.months)
+    ? body.months.filter((month): month is string => typeof month === 'string' && /^\d{4}-\d{2}$/.test(month))
+    : recentMonths(monthCount);
+  // 批次只用来记归属；账号下一份批次都没有时也允许同步（事实按「本实例」归属）
+  const reportId = resolveReportId(body.reportId, req.userId!);
+  try {
+    const results = await syncMetricReports(codes, biReader(session), { months, reportId });
+    const allAuth = results.length > 0 && results.every(item => item.status === 'auth_expired');
+    res.status(allAuth ? 409 : 200).json({
+      months,
+      code: allAuth ? 'auth_expired' : undefined,
+      error: allAuth ? 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次' : undefined,
+      results,
+      board: getMetricBoard(req.userId!, months[0] ?? null),
+    });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 指标同步失败');
+    res.status(502).json({ error: '3S 指标同步失败，请稍后重试' });
   }
 });
 

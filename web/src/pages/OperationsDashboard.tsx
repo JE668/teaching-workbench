@@ -8,6 +8,7 @@ import BiSyncButton from '../components/renewal/BiSyncButton';
 import BusinessView from '../components/operations/BusinessView';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import RevenueView from '../components/operations/RevenueView';
+import Service3SView from '../components/operations/Service3SView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -18,7 +19,7 @@ import RevenueView from '../components/operations/RevenueView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -45,6 +46,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '1对1/1对多课时与营收、科次流失、排课断档预警' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '合同确认金额、产品与年级结构、学管贡献' },
+  { key: 'service3s', label: '教学服务 3S', hint: '学科运营 / 服务过程 / 学业成果，按月看，含 BI 月报与教学平台提取' },
 ];
 
 export default function OperationsDashboard() {
@@ -110,10 +112,13 @@ export default function OperationsDashboard() {
     }
   }, []);
 
+  /** 只有课时消耗与营业收入用 overview；经营总览与 3S 各自走自己的接口 */
+  const needsOverview = view === 'consumption' || view === 'revenue';
+
   useEffect(() => {
     // 经营总览走 /operations/business 自己的接口，不必为它预取 overview
-    if (reportId !== null && view !== 'business') void load(reportId);
-  }, [reportId, view, load]);
+    if (reportId !== null && needsOverview) void load(reportId);
+  }, [reportId, needsOverview, load]);
 
   // 只认当前批次的数据：切换批次时旧数不出现在新标签下
   const shown = dataId === reportId ? data : null;
@@ -211,7 +216,9 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view !== 'business' && error && (
+      {view === 'service3s' && <Service3SView />}
+
+      {needsOverview && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20" role="alert">
           <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
           {reportId !== null && (
@@ -220,22 +227,22 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view !== 'business' && !error && switching && (
+      {needsOverview && !error && switching && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500" role="status">
           正在读取 {(currentReport?.statMonth || '当前批次')} 的课时与业绩数据…
         </div>
       )}
 
-      {view !== 'business' && !error && !loading && reports.length === 0 && (
+      {needsOverview && !error && !loading && reports.length === 0 && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
           还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费上传」导入 Excel
         </div>
       )}
 
-      {view !== 'business' && shown && view === 'consumption' && (
+      {needsOverview && shown && view === 'consumption' && (
         <ConsumptionView data={shown.consumption} meta={shown.meta} />
       )}
-      {view !== 'business' && shown && view === 'revenue' && (
+      {needsOverview && shown && view === 'revenue' && (
         <RevenueView data={shown.revenue} trend={trend} reportId={reportId} />
       )}
     </div>

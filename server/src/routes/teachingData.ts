@@ -3,6 +3,8 @@ import { AuthenticatedRequest } from '../types/index.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { authMiddleware } from '../middleware/auth.js';
 import { createServiceProxy } from '../utils/serviceProxy.js';
+import { log } from '../utils/logger.js';
+import { listTeachingBatches, recordTeachingBatch } from '../services/teachingData/persist.js';
 
 /**
  * 教学数据工具微服务代理路由
@@ -45,9 +47,63 @@ router.post('/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res:
   await proxy(req, res, next, '/2step/verify');
 }));
 
-/** 抓取数据 - 需要认证 */
+/**
+ * 取回全量行（预览只回 7 列，落库要完整字段）。
+ *
+ * 数据本来就缓存在微服务内存里，这次是本地往返，不重新爬；
+ * 拿不到就返回 null —— 落库失败不该让「提取成功」变成错误。
+ */
+async function loadFullRows(fetchId: string, authorization?: string): Promise<Array<Record<string, unknown>> | null> {
+  const base = (process.env.TEACHING_DATA_SERVICE_URL || 'http://localhost:5931').replace(/\/+$/, '');
+  const url = base + '/api/teaching-data/download?format=json&fetch_id=' + encodeURIComponent(fetchId);
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (authorization) headers.Authorization = authorization;
+  const upstream = await fetch(url, { method: 'GET', headers });
+  if (!upstream.ok) {
+    log.warn({ fetchId, status: upstream.status }, '取全量教学数据失败，本次只返回预览');
+    return null;
+  }
+  const body = (await upstream.json()) as { rows?: unknown };
+  if (!Array.isArray(body.rows)) return null;
+  return body.rows as Array<Record<string, unknown>>;
+}
+
+/** 抓取数据 - 需要认证。抓完顺手把全量行与月指标落库（教学服务 3S 读它） */
 router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/fetch');
+  const ownerId = req.userId ?? 0;
+  const params = (req.body ?? {}) as Record<string, unknown>;
+  await proxy(req, res, next, '/fetch', {
+    onJson: async info => {
+      if (info.status !== 200) return;
+      const fetchId = typeof (info.body as { fetchId?: unknown })?.fetchId === 'string'
+        ? String((info.body as { fetchId: string }).fetchId)
+        : '';
+      if (!fetchId) return;
+      const rows = await loadFullRows(fetchId, req.headers.authorization);
+      if (!rows || rows.length === 0) return;
+      const text = (key: string): string => (typeof params[key] === 'string' ? String(params[key]) : '');
+      recordTeachingBatch({
+        ownerId,
+        fetchId,
+        modelType: text('modelType'),
+        dept: text('dept'),
+        startDate: text('startDate'),
+        endDate: text('endDate'),
+        schoolYear: text('schoolYear'),
+        term: text('term'),
+        examType: text('examType'),
+        rows,
+        warnings: Array.isArray((info.body as { warnings?: unknown }).warnings)
+          ? ((info.body as { warnings: string[] }).warnings)
+          : [],
+      });
+    },
+  });
+}));
+
+/** 最近的提取入库记录（3S 页脚与教学数据页都能用） */
+router.get('/batches', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+  res.json({ batches: listTeachingBatches(req.userId ?? 0) });
 }));
 
 /** 导出 Excel - 需要认证（查询参数 fetch_id 经 GET 透传） */

@@ -535,6 +535,71 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_boss_sync_user ON renewal_boss_sync(uploaded_by, id DESC);
 
+  -- 月度指标快照：任意 BI 报表 / 教学平台报表的「按月数值事实」。
+  -- 一条 = 一张报表一个月的一个数值列。为什么用长表而不是宽表：
+  -- BI 报表有哪些列由 BI 那边定（改版、改口径都会变），宽表每加一列都要改 DDL；
+  -- 长表把「这个月到底拿到了什么」原样记下来，列名变了在体检面板里能直接看见。
+  -- rows 记这一列是几行汇总出来的，率类取平均、量类取合计，页面上能看到口径。
+  CREATE TABLE IF NOT EXISTS renewal_metric_fact (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
+    report_code TEXT NOT NULL,
+    stat_month TEXT NOT NULL,
+    metric_key TEXT NOT NULL,
+    metric_label TEXT,
+    unit TEXT,
+    value REAL,
+    dim_type TEXT NOT NULL DEFAULT 'total',
+    dim_value TEXT NOT NULL DEFAULT '',
+    rows INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    UNIQUE(report_code, stat_month, metric_key, dim_type, dim_value)
+  );
+  CREATE INDEX IF NOT EXISTS idx_metric_fact_month ON renewal_metric_fact(stat_month, report_code);
+  CREATE INDEX IF NOT EXISTS idx_metric_fact_report ON renewal_metric_fact(report_id, stat_month);
+
+  -- 每张报表最近一次同步的结果：拿到几行、用了哪些列、缺哪些列。
+  -- 「指标没出来」时先看这里，而不是去猜 BI 那张表有没有这个字段。
+  CREATE TABLE IF NOT EXISTS renewal_metric_sync (
+    report_code TEXT PRIMARY KEY,
+    title TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    rows INTEGER NOT NULL DEFAULT 0,
+    months TEXT,
+    columns_used TEXT,
+    missing TEXT,
+    message TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    duration_ms INTEGER NOT NULL DEFAULT 0
+  );
+
+  -- 教学数据提取落库：以前只放在微服务内存里（30 分钟 TTL，重启即失），
+  -- 提取完就再也看不到「上周那次的完成率是多少」。现在每批都留一份：
+  -- 批次一行 + 明细逐行 JSON，key 用平台原始字段名（中文列名由前端常量表翻译）。
+  CREATE TABLE IF NOT EXISTS teaching_fetch_batch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL,
+    fetch_id TEXT,
+    model_type TEXT NOT NULL,
+    dept TEXT,
+    start_date TEXT,
+    end_date TEXT,
+    school_year TEXT,
+    term TEXT,
+    exam_type TEXT,
+    rows INTEGER NOT NULL DEFAULT 0,
+    warnings TEXT,
+    created_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  CREATE INDEX IF NOT EXISTS idx_teaching_batch_owner ON teaching_fetch_batch(owner_id, id DESC);
+  CREATE TABLE IF NOT EXISTS teaching_fetch_row (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    batch_id INTEGER NOT NULL REFERENCES teaching_fetch_batch(id) ON DELETE CASCADE,
+    row_index INTEGER NOT NULL,
+    payload TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_teaching_row_batch ON teaching_fetch_row(batch_id);
+
   -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
   CREATE TABLE IF NOT EXISTS sso_credential (
     user_id INTEGER PRIMARY KEY,
