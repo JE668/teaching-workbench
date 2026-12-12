@@ -17,6 +17,7 @@ import BiBoard from '../components/renewal/bi/BiBoard';
 import InsightBoard from '../components/renewal/bi/InsightBoard';
 import BiSyncButton from '../components/renewal/BiSyncButton';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
+import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
 import { useAutoRefresh } from '../hooks/useRefresh';
@@ -619,7 +620,8 @@ export default function RenewalDashboard() {
         { label: '上月科目状态', value: row => row.lastMonthSubjectStatus },
         { label: '本月是否续科', value: row => row.subjectRenewed },
         { label: '整生续费', value: row => (row.matchedStudent ? row.studentRenewed : '未匹配') },
-        { label: '染色', value: row => SUBJECT_COLOR_META[row.color].label },
+        { label: '本科次染色', value: row => SUBJECT_COLOR_META[row.color].label },
+        { label: '学生标色', value: row => SUBJECT_COLOR_META[row.nameColor].label },
       ], subjectOverview?.rows ?? []);
     } else if (view === 'window') {
       downloadCsv(prefix, [
@@ -646,9 +648,14 @@ export default function RenewalDashboard() {
         <Card>
           <EmptyState
             icon={<TrendingUp className="h-7 w-7" />}
-            title="还没有可展示的报表"
-            description="上传续费统计汇总表后，已提交批次会显示在这里。"
-            action={<Link to="/renewal/upload"><Button icon={<Upload className="h-4 w-4" />}>上传统计表</Button></Link>}
+            title="还没有这个月的续费数据"
+            description="续科率 / 续生率来自 BI，业绩来自 BOSS 个人业绩统计，教学 3S 来自教学平台。在经营看板同步三系统后，这里按月出数；旧 Excel 仍可从兼容导入补。"
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link to="/operations"><Button icon={<RefreshCw className="h-4 w-4" />}>去经营看板同步</Button></Link>
+                <Link to="/renewal/upload"><Button variant="outline" icon={<Upload className="h-4 w-4" />}>兼容导入（旧 Excel）</Button></Link>
+              </div>
+            }
           />
         </Card>
       </div>
@@ -668,8 +675,8 @@ export default function RenewalDashboard() {
     return (
       <Card>
         <EmptyState
-          title={`本批次没有${SECTION_LABEL[currentSection]}数据`}
-          description="汇总工作簿里没有这张 Sheet，或该表本身为空；换一个批次或补传后再看。"
+          title={`这个月没有${SECTION_LABEL[currentSection]}数据`}
+          description="三系统里这个月没有对应的表，或该表本身为空；换一个月份，或在经营看板重新同步后再看。"
           action={<Button variant="outline" onClick={() => retry(currentSection)}>重新加载</Button>}
         />
       </Card>
@@ -722,12 +729,13 @@ export default function RenewalDashboard() {
         value={reportId ?? ''}
         onChange={event => selectReport(Number(event.target.value))}
         className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
-        aria-label="选择报表批次"
+        aria-label="选择统计月"
       >
-        {reportId === null && <option value="">请选择报表</option>}
+        {reportId === null && <option value="">请选择统计月</option>}
         {reports.map(report => (
           <option key={report.reportId} value={report.reportId}>
-            {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
+            {/* Excel 退场后，这里的身份是「哪个月」，中心名只是附带信息 */}
+            {(report.statMonth || '未识别月份') + (report.centerName ? ' · ' + report.centerName : '')}
           </option>
         ))}
       </select>
@@ -757,7 +765,7 @@ export default function RenewalDashboard() {
         <SectionFailure label="报表列表" message={reportsError} onRetry={() => void loadReports()} />
       )}
       {reportId === null && !reportsError && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{reportsLoading ? '加载报表列表…' : '暂无可展示批次'}</div>
+        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{reportsLoading ? '加载报表列表…' : '还没有可选月份'}</div>
       )}
 
       {reportId !== null && (
@@ -779,6 +787,9 @@ export default function RenewalDashboard() {
             onDismissWarnings={() => setDismissedWarning(true)}
             actions={batchActions}
           />
+
+          {/* 三源状态：这一屏的数字分别由 BI / BOSS / teaching 供给，缺哪块就在这一行点名 */}
+          <SourceStrip month={currentReport?.statMonth ?? null} refreshKey={dataVersion} />
 
           {/* 总览 KPI 紧贴页头：先看「谁在看」，再看「在看什么数字」 */}
           {(view === 'teacher' || view === 'group') && loadedSections.has('teacher') && (

@@ -29,7 +29,7 @@ function course(studentId: string, teacher: string, teacherNo: string, sourceRow
     studentId, studentName: '学生' + studentId, teacher, teacherNo, manager: '李学管', grade: '初二',
     subjectGroup: '数学组', subject: '数学', remainingHours: 10, remainingSegment: '0-12',
     lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1,
-    renewProduct: '未知', renewHours: 0, color: 'purple' as const, matchedStudent: true, sourceRow,
+    renewProduct: '未知', renewHours: 0, color: 'purple' as const, nameColor: 'purple' as const, matchedStudent: true, sourceRow,
   };
 }
 

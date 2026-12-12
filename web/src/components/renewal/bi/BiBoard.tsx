@@ -1173,6 +1173,17 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
               className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
             <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">筛出 {filtered.length} 科次</span>
           </div>
+          <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META.purple.hex }} />
+              名字紫 = 该生有科次已续（紫压绿）
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META.green.hex }} />
+              名字绿 = 本科没续、整生续了
+            </span>
+            <span className="text-slate-400 dark:text-slate-500">行尾圆点是「本科次」自己的结论，和名字颜色可以不同</span>
+          </p>
           {loading ? (
             <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">加载明细…</p>
           ) : (
@@ -1186,13 +1197,24 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
                       <th className="py-2 pr-3 font-medium">老师</th>
                       <th className="py-2 pr-3 font-medium">学管</th>
                       <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
-                      <th className="py-2 pl-2 font-medium">染色</th>
+                      <th className="py-2 pl-2 font-medium">本科次</th>
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map((row) => (
                       <tr key={row.studentId + row.subject + row.sourceRow} className="border-b border-slate-50 last:border-0 even:bg-slate-50/40 dark:border-slate-800/60 dark:even:bg-slate-800/20">
-                        <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                        <td className="py-2 pr-3 font-medium">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.nameColor].hex }} />
+                            <span
+                              style={{ color: row.nameColor === 'none' ? undefined : SUBJECT_COLOR_META[row.nameColor].hex }}
+                              title={'该生整生结论：' + SUBJECT_COLOR_META[row.nameColor].label}
+                              className={row.nameColor === 'none' ? 'text-slate-700 dark:text-slate-200' : ''}
+                            >
+                              {row.studentName}
+                            </span>
+                          </span>
+                        </td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                           {row.subject ?? '—'}
                           <span className="ml-1 text-[10px] text-slate-400">{row.subjectGroup}</span>

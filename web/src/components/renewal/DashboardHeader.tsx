@@ -174,7 +174,7 @@ export default function DashboardHeader({
                 title="这批 Excel 的上传时刻（UTC+8）：表里带的业绩、课时只到那一刻"
               >
                 <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', excelIsStale ? 'bg-slate-400' : 'bg-emerald-500')} />
-                {excelIsStale ? 'Excel 批次 ' : '更新于 '}{uploadedLabel}
+                {excelIsStale ? 'Excel 导入 ' : '更新于 '}{uploadedLabel}
               </span>
             )}
             {biLabel && (

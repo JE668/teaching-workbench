@@ -68,6 +68,32 @@ export function describeSyncState(summary: BiSyncSummary | null): { text: string
   return { text, tone: 'ok' };
 }
 
+/**
+ * 三源状态。Excel 退场后，页面每个数字都得能追到 BI / BOSS / teaching 之一；
+ * 这里只查库，不触发外呼，所以可以随页面一起刷新。
+ */
+export interface RenewalSourceState {
+  key: 'bi' | 'boss' | 'teaching';
+  label: string;
+  state: 'ok' | 'stale' | 'empty' | 'auth' | 'failed';
+  status: string | null;
+  syncedAt: string | null;
+  rows: number;
+  detail: string;
+  hasSession: boolean;
+}
+
+export interface RenewalSources {
+  month: string;
+  reportId: number | null;
+  sources: RenewalSourceState[];
+  complete: boolean;
+}
+
+export async function fetchRenewalSources(month?: string): Promise<RenewalSources> {
+  return api.get<RenewalSources>('/renewal/sources' + (month ? '?month=' + encodeURIComponent(month) : ''));
+}
+
 export async function fetchBiSyncStatus(): Promise<BiSyncSummary> {
   return api.get<BiSyncSummary>('/renewal/bi/status');
 }

@@ -1945,6 +1945,8 @@ export interface SubjectRenewalDto {
   renewHours: number | null;
   /** purple=该科次已续；green=本科未续但整生已续；none=未续且整生未续 */
   color: 'purple' | 'green' | 'none';
+  /** 学生名该用的颜色：该生任一科次已续即紫，否则整生已续为绿，紫压绿 */
+  nameColor: 'purple' | 'green' | 'none';
   /** 该学生 ID 是否在续生率里出现过（false 表示两表不齐，需人工确认） */
   matchedStudent: boolean;
   sourceRow: number;
@@ -2060,7 +2062,8 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   const renewedById = new Map<string, number | null>();
   students.forEach((s) => { renewedById.set(String(s.student_id), s.renewed === null ? null : Number(s.renewed)); });
 
-  const rawRows: SubjectRenewalDto[] = subjects.map((r) => {
+  // 名字颜色要按整生结论算，构造原始行时还不知道，先不填，最后统一映射
+  const rawRows: Array<Omit<SubjectRenewalDto, 'nameColor'>> = subjects.map((r) => {
     const id = String(r.student_id);
     const matchedStudent = renewedById.has(id);
     const studentRenewed = matchedStudent ? renewedById.get(id)! : null;
@@ -2088,7 +2091,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     };
   });
 
-  const byCourse = new Map<string, SubjectRenewalDto[]>();
+  const byCourse = new Map<string, Array<Omit<SubjectRenewalDto, 'nameColor'>>>();
   for (const row of rawRows) {
     const key = row.studentId + '\u0000' + (row.subject ?? '');
     const bucket = byCourse.get(key);
@@ -2096,7 +2099,7 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     else byCourse.set(key, [row]);
   }
 
-  const rows: SubjectRenewalDto[] = [...byCourse.values()].map((group) => {
+  const rows: Array<Omit<SubjectRenewalDto, 'nameColor'>> = [...byCourse.values()].map((group) => {
     const first = group[0];
     if (group.length === 1) return first;
     const remainingHours = sumMaybeHours(group.map((row) => row.remainingHours));
@@ -2175,9 +2178,12 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   let greenStudents = 0;
   studentColor.forEach((c) => { if (c === 'purple') purpleStudents += 1; else if (c === 'green') greenStudents += 1; });
 
+  // 名字着色跟人走：同一个学生在多科次里必须同一个颜色，否则同一个人名会在表里忽紫忽绿
+  const namedRows = rows.map((row) => ({ ...row, nameColor: studentColor.get(row.studentId) ?? 'none' }));
+
   return {
     reportId,
-    rows,
+    rows: namedRows,
     summary: {
       rows: rows.length,
       rawRows: rawRows.length,
@@ -3037,11 +3043,60 @@ export function getPerfDetail(
   };
 }
 
+/**
+ * Excel 退役后 manager_perf 可能整月为空：用 BI 续生明细里的学管师兜底成行。
+ * 否则名册为空 → 实时业绩全被判成名册外，现金流 KPI 会显示 0.00 万。
+ * 兜底行只补带生量/已续人数，任务额仍读人工目标表，BI 不提供目标。
+ */
+function managersFromStudents(reportId: number, userId: number, students: RateStudentDto[]): ManagerPerfDto[] {
+  const agg = new Map<string, { tutored: number; renewed: number }>();
+  for (const s of students) {
+    const name = (s.managerName ?? '').trim();
+    if (name === '' || name === '未分配') continue;
+    const item = agg.get(name) ?? { tutored: 0, renewed: 0 };
+    item.tutored += 1;
+    if (s.renewed) item.renewed += 1;
+    agg.set(name, item);
+  }
+  if (agg.size === 0) return [];
+  const targets = new Map<string, number>();
+  const targetRows = renewalDb.prepare(
+    'SELECT manager_name, target_amount FROM renewal_manager_target WHERE report_id = ? AND user_id = ?',
+  ).all(reportId, userId) as Array<{ manager_name: string | null; target_amount: number | null }>;
+  for (const t of targetRows) {
+    const name = (t.manager_name ?? '').trim();
+    if (name !== '' && t.target_amount !== null) targets.set(name, t.target_amount);
+  }
+  const none = { one2one: null, one2many: null, small: null, other: null };
+  return [...agg.entries()].map(([name, v]) => ({
+    managerName: name,
+    renew: { ...none, total: null },
+    newsign: { ...none, total: null },
+    renewedCount: v.renewed,
+    tutoredCount: v.tutored,
+    renewRate: biRate(v.tutored, v.renewed),
+    taskAmount: targets.get(name) ?? null,
+    importedTaskAmount: null,
+    importedTargetAmount: null,
+    productTargets: { ...none },
+    productCashflow: { ...none, total: null },
+    cashflowTotal: null,
+    completionRate: null,
+    actualStudents: v.tutored,
+    perStudent: null,
+    avgOrder: null,
+    gap80: null,
+  }));
+}
+
 export function getBiOverview(reportId: number, userId: number): BiOverview {
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
   const deposit = getDepositOverview(reportId);
-  const managerPerf = getManagerPerf(reportId, userId);
+  // 名册优先用 Excel 导入的 manager_perf；整月没有 Excel 批次时用 BI 学管兜底，
+  // 否则现金流会因为没有名册而全部落进 offRoster。
+  let managerPerf = getManagerPerf(reportId, userId);
+  if (managerPerf.length === 0) managerPerf = managersFromStudents(reportId, userId, students);
   const contractsByPerson = biContractCountByPerson(reportId);
 
   const base = students.length;
@@ -3182,6 +3237,11 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
   // 学管名册：现金流、合同数、达成率三者必须同一批人，否则「加总对不上总数」。
   // 名册外签单（主管代签、教务代录）不丢，单独进 offRoster 说明段。
   const roster = new Set(managerPerf.map((m) => (m.managerName || '').trim()).filter((name) => name !== ''));
+  // BI 里带生但还没进名册的学管（新人、跨报）也算名册内，避免他们的续费被打成「名册外」。
+  for (const s of students) {
+    const name = (s.managerName ?? '').trim();
+    if (name !== '' && name !== '未分配') roster.add(name);
+  }
   const live = livePerfAgg(reportId, roster);
   const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
   const totalTask = managerPerf.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0);
@@ -3523,7 +3583,7 @@ export interface BiTeacherRow {
   renewHours: number;
 }
 
-function biTeacherStats(rows: SubjectRenewalDto[]): BiTeacherRow[] {
+function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>>): BiTeacherRow[] {
   interface Acc extends Omit<BiTeacherRow, 'rate' | 'studentRate' | 'students' | 'renewedStudents' | 'remainingHours' | 'renewHours'> {
     studentSet: Set<string>;
     renewedSet: Set<string>;

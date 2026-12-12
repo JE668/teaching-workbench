@@ -28,9 +28,9 @@ describe('DashboardHeader 数据时刻', () => {
     expect(bossChip()).toBeNull();
   });
 
-  it('BI 比上传新时，Excel 标签降级为「Excel 批次」并另起一个同步标签', () => {
+  it('BI 比上传新时，Excel 标签降级为「Excel 导入」并另起一个同步标签', () => {
     renderHeader({ uploadedAt: '2026-12-06 10:45:00', biSyncedAt: '2026-12-06 18:50:41' });
-    expect(uploadedChip()?.textContent).toContain('Excel 批次 12-06 10:45');
+    expect(uploadedChip()?.textContent).toContain('Excel 导入 12-06 10:45');
     expect(uploadedChip()?.className).toContain('bg-slate-50');
     expect(biChip()?.textContent).toContain('BI 同步 12-06 18:50');
     expect(biChip()?.className).toContain('bg-sky-50');
@@ -38,7 +38,7 @@ describe('DashboardHeader 数据时刻', () => {
 
   it('只有业绩同步也更新过时，页头照样写出业绩时刻，不把 Excel 时间说成业绩时间', () => {
     renderHeader({ uploadedAt: '2026-12-06 08:55:00', bossSyncedAt: '2026-12-07 20:35:00' });
-    expect(uploadedChip()?.textContent).toContain('Excel 批次 12-06 08:55');
+    expect(uploadedChip()?.textContent).toContain('Excel 导入 12-06 08:55');
     expect(bossChip()?.textContent).toContain('业绩同步 12-07 20:35');
     expect(bossChip()?.className).toContain('bg-violet-50');
     expect(biChip()).toBeNull();

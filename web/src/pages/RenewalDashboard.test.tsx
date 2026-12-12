@@ -167,8 +167,8 @@ const RATE_STUDENTS = {
 const SUBJECT_OVERVIEW = {
   reportId: 1,
   rows: [
-    { studentId: 'S001', studentName: '学生甲', teacher: '张老师', teacherNo: 'T001', manager: '李学管', grade: '初二', subjectGroup: '数学组', subject: '数学', remainingHours: 12, remainingSegment: '12-24', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: '1对1', renewHours: 20, color: 'purple', matchedStudent: true, sourceRow: 2 },
-    { studentId: 'S002', studentName: '学生乙', teacher: '王老师', teacherNo: 'T002', manager: '李学管', grade: '初三', subjectGroup: '英语组', subject: '英语', remainingHours: 0, remainingSegment: '0-12', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 0, studentRenewed: 1, renewProduct: '未知', renewHours: 0, color: 'green', matchedStudent: true, sourceRow: 3 },
+    { studentId: 'S001', studentName: '学生甲', teacher: '张老师', teacherNo: 'T001', manager: '李学管', grade: '初二', subjectGroup: '数学组', subject: '数学', remainingHours: 12, remainingSegment: '12-24', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: '1对1', renewHours: 20, color: 'purple', nameColor: 'purple', matchedStudent: true, sourceRow: 2 },
+    { studentId: 'S002', studentName: '学生乙', teacher: '王老师', teacherNo: 'T002', manager: '李学管', grade: '初三', subjectGroup: '英语组', subject: '英语', remainingHours: 0, remainingSegment: '0-12', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 0, studentRenewed: 1, renewProduct: '未知', renewHours: 0, color: 'green', nameColor: 'green', matchedStudent: true, sourceRow: 3 },
   ],
   summary: { rows: 2, students: 2, multiSubjectStudents: 0, purpleRows: 1, purpleStudents: 1, greenRows: 1, greenStudents: 1, noneRows: 0, unknownRows: 0, renewedStudents: 2, matchedStudents: 2 },
   bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }, { subject: '英语', rows: 1, purple: 0, green: 1, none: 0 }],
@@ -214,7 +214,7 @@ function mockApi() {
 }
 
 function reportSelect() {
-  return screen.getByRole('combobox', { name: '选择报表批次' });
+  return screen.getByRole('combobox', { name: '选择统计月' });
 }
 
 /** 漏斗带在三个视图都在，用它当「数据已落地」的锚点（带子只在 overview 到手后渲染）。 */

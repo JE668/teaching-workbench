@@ -7,6 +7,7 @@ import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
+import { renewalSources } from './sources.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -365,6 +366,18 @@ router.post('/bi/sync', biSyncLimiter, asyncHandler(async (req: AuthenticatedReq
   // 注意：BI 的 401 绝不能透成 HTTP 401 —— 前端全局拦截器会把工作台登录态一起清掉
   const status = result.status === 'auth_expired' ? 409 : 502;
   return res.status(status).json({ ...result, code: result.status });
+}));
+
+/**
+ * 三源状态：Excel 退场后，页头要能说清这个月的数来自哪、什么时候、缺哪块。
+ * 只查库，不触发任何外呼。
+ */
+router.get('/sources', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  if (raw && !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
+    return res.status(400).json({ error: 'month 需形如 2026-12' });
+  }
+  res.json(renewalSources(req.userId!, raw || undefined));
 }));
 
 router.get('/bi/status', asyncHandler(async (req: AuthenticatedRequest, res) => {

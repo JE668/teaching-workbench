@@ -552,6 +552,8 @@ export interface SubjectRenewalRow {
   renewProduct: string | null;
   renewHours: number | null;
   color: SubjectColor;
+  /** 学生名用的颜色：紫压绿，跟人走 */
+  nameColor: SubjectColor;
   matchedStudent: boolean;
   sourceRow: number;
 }

@@ -123,3 +123,27 @@ test('实时快照按 report 隔离，别月的数据不会串进来', () => {
   assert.equal(getBiOverview(reportB, USER).cashflow.total, 0);
   assert.equal(getBiOverview(reportB, USER).cashflow.perfSource, 'excel');
 });
+function insertStudent(reportId: number, studentId: string, manager: string, renewed: number): void {
+  renewalDb.prepare(`
+    INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, first_enroll_date,
+      enroll_days, coef, type, course_product, class_last1, class_last2, renewed, renew_time, source_row)
+    VALUES (?, ?, ?, ?, '初三', '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, NULL, 1)
+  `).run(reportId, studentId, '学生' + studentId, manager, renewed);
+}
+
+test('整月没有 Excel 名册时，用 BI 学管兜底，现金流不再归零', () => {
+  const reportId = newReport();
+  // 只有 BI 续生明细，没有 manager_perf（Excel 已退役的月份）
+  insertStudent(reportId, 'S1', '张三', 1);
+  insertStudent(reportId, 'S2', '李四', 0);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { renew: 300 });
+
+  const cash = getBiOverview(reportId, USER).cashflow;
+  assert.equal(cash.perfSource, 'live');
+  assert.equal(cash.total, 1000, '名册来自 BI 学管，张三的续费要进 KPI');
+  assert.deepEqual(cash.byManager.map((m) => m.manager).sort(), ['张三', '李四']);
+  assert.equal(cash.byManager.find((m) => m.manager === '张三')?.cashflow, 1000);
+  assert.equal(cash.byManager.find((m) => m.manager === '李四')?.tutored, 1, '带生量来自 BI 续生明细');
+  assert.equal(cash.offRoster.amount, 300, '真正的名册外签单单独列');
+});
