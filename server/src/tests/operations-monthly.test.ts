@@ -200,3 +200,82 @@ describe('流失明细', () => {
     renewalDb.prepare("DELETE FROM renewal_close_event WHERE student_name = '丁'").run();
   });
 });
+
+describe('激停比明细（BI 事件优先于快照差值）', () => {
+  const insert = renewalDb.prepare(
+    'INSERT OR REPLACE INTO renewal_active_stop_event' +
+    ' (stat_month, student_id, subject, subject_group, product_type, status, biz_date, student_name, manager, teacher)' +
+    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+
+  before(() => {
+    // 与快照故意错开：快照说数学组 1 停 1 激活，事件说 2 停 0 激活、文科组 1 激活。
+    // 看板必须信事件，不然这两个数就还是「相减猜出来的」。
+    insert.run('2026-12', 'S1', '数学', '数学组', '1对1', '本月新增停课', '2026-12-05', '甲', '郑老师', '王老师');
+    insert.run('2026-12', 'S6', '数学', '数学组', '1对1', '本月新增停课', '2026-12-06', '己', '郑老师', '王老师');
+    insert.run('2026-12', 'S3', '英语', '文科组', '1对1', '停课激活', '2026-12-07', '丙', '林老师', '李老师');
+  });
+
+  after(() => {
+    renewalDb.prepare("DELETE FROM renewal_active_stop_event WHERE stat_month = '2026-12'").run();
+  });
+
+  test('停课 / 激活按事件计数，按 BI 科组列落列', () => {
+    const board = getMonthlyBoard();
+    assert.equal(board.churn.byColumn['数学组'].stop, 2);
+    assert.equal(board.churn.byColumn['数学组'].reactivated, 0);
+    // (结课 1 + 停课 2 − 激活 0) ÷ 24 = 12.5%
+    assert.equal(board.churn.byColumn['数学组'].rate, 12.5);
+    assert.equal(board.churn.byColumn['文科组'].stop, 0);
+    assert.equal(board.churn.byColumn['文科组'].reactivated, 1);
+    // (0 + 0 − 1) ÷ 16 = −6.25 → −6.2%
+    assert.equal(board.churn.byColumn['文科组'].rate, -6.2);
+    // 校区：(结课 5 + 停课 2 − 激活 1) ÷ 40 = 15%
+    assert.equal(board.churn.byColumn['校区'].rate, 15);
+    assert.equal(board.churn.reactivated, 1);
+  });
+
+  test('格子上写明来源是 BI 明细，不再标「待同步」', () => {
+    const board = getMonthlyBoard();
+    const row = board.rows.find(item => item.key === 'churn')!;
+    assert.match(row.cells['数学组'].detail!, /来源：BI 激停比明细的状态列/);
+    assert.equal(row.cells['数学组'].stale, false);
+  });
+
+  test('明细直接用事件行，带发生日期与学管/老师', () => {
+    const detail = getChurnDetail('2026-12', 'stop');
+    assert.equal(detail.rows.length, 2);
+    const jia = detail.rows.find(row => row.student === '甲')!;
+    assert.equal(jia.date, '2026-12-05');
+    assert.equal(jia.note, '学管 郑老师 · 老师 王老师');
+    const active = getChurnDetail('2026-12', 'active');
+    assert.deepEqual(active.rows.map(row => row.student), ['丙']);
+    assert.equal(active.rows[0].subject, '英语');
+  });
+});
+
+describe('事件明细同步过但 0 行', () => {
+  before(() => {
+    renewalDb.prepare(
+      "INSERT OR REPLACE INTO renewal_metric_sync (report_code, title, status, rows, months, fetched_at)" +
+      " VALUES ('subjectGroupActiveStopDetailMon', '科组科次激停比（月）明细', 'ok', 0, '2026-12', ?)",
+    ).run(new Date().toISOString());
+  });
+
+  after(() => {
+    renewalDb.prepare("DELETE FROM renewal_metric_sync WHERE report_code = 'subjectGroupActiveStopDetailMon'").run();
+  });
+
+  test('0 行是「没人停课」，不能退回快照差值', () => {
+    const board = getMonthlyBoard();
+    // 快照说停课 2 / 激活 2；明细已同步且 0 行，就该报 0 —— 不是「没数据」。
+    assert.equal(board.churn.byColumn['校区'].stop, 0);
+    assert.equal(board.churn.byColumn['校区'].reactivated, 0);
+    // (结课 5 + 0 − 0) ÷ 40 = 12.5%
+    assert.equal(board.churn.byColumn['校区'].rate, 12.5);
+    const row = board.rows.find(item => item.key === 'churn')!;
+    assert.equal(row.cells['数学组'].stale, false);
+    assert.match(row.cells['数学组'].detail!, /来源：BI 激停比明细的状态列/);
+    assert.equal(getChurnDetail('2026-12', 'stop').rows.length, 0);
+  });
+});

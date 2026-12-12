@@ -136,7 +136,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
       setDrill({
         title: detail.title + ' · ' + board.month,
         note: detail.rows.length === 0
-          ? '这个月的明细还没同步（续结比 / 激停比的明细表），先同步一次再看。'
+          ? '这个月的明细还没同步（续结比 / 激停比的明细表）；明细里有这个事件时才会出现在这里，没有就是空表。'
           : undefined,
         headers: ['学生', '科目', '日期', '说明'],
         rows: detail.rows.map(row => [row.student, row.subject, row.date, row.note]),

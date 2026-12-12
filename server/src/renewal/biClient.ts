@@ -830,3 +830,132 @@ export async function fetchPlanWindow(
     .map((row, index) => mapPlanRow(row, index))
     .filter((row) => row.studentId && row.studentName);
 }
+
+// ------------------------------------------------------------------ 激停比明细（停课 / 停课激活事件）
+
+/**
+ * 「科组科次激停比（月）」的查看 / 导出明细。
+ *
+ * 用户指路：个性化 > 科组管理 > 科组科次激停比（月）> 查看 / 导出。
+ * 明细里有一列「状态」，取值就是「本月新增停课」「停课激活」——
+ * 这是 BI 唯一直接给出「激活」的地方，也是科次流失率分子两个数的权威来源。
+ *
+ * 在此之前，这两个数是拿相邻两月的科目状态快照相减出来的：快照是分公司级
+ * （campus 为空）、只能认出「在读↔停课」，既漏产品维度也认不出同日反复。明细把这件事讲清楚了。
+ *
+ * 列（struct 实测 20 列）：month_name 年月 / between_date 月起止 / area_name 省区 /
+ * branch_name 分公司 / campus_name 学习中心 / branch_tag_name 分公司类型 / product_type_name 产品类型 /
+ * subject_group_name 科组 / subject_name 科目 / student_id 学生编号 / student_name 学生 /
+ * student_status 状态 / biz_dt_name 发生日期 / biz_week_name 所属周 / grade_name 年级 /
+ * weight 系数 / study_manager_no 学管工号 / study_manager_name 学管师 / teacher_no 老师工号 / teacher_name 老师。
+ */
+export const REPORT_ACTIVE_STOP_DETAIL = 'subjectGroupActiveStopDetailMon';
+
+export interface BiActiveStopRow {
+  studentId: string;
+  studentName: string;
+  subject: string | null;
+  subjectGroup: string | null;
+  productType: string | null;
+  /** 状态原文：本月新增停课 / 停课激活 */
+  status: string;
+  /** 发生日期，统一成 YYYY-MM-DD；取不到时给空串 */
+  bizDate: string;
+  /** 事件所属月，YYYY-MM */
+  month: string | null;
+  grade: string | null;
+  campus: string | null;
+  manager: string | null;
+  teacher: string | null;
+}
+
+/** '2026年12月' / '2026-12' / '202612' → '2026-12'。 */
+function normalizeMonth(value: unknown): string | null {
+  const text = String(value ?? '').trim();
+  const hit = text.match(/(\d{4})\D{0,3}(\d{1,2})/);
+  if (!hit) return null;
+  const month = Number(hit[2]);
+  if (!month || month > 12) return null;
+  return hit[1] + '-' + String(month).padStart(2, '0');
+}
+
+/**
+ * '20261205' / '2026/12/05' / '2026-12-05 00:00:00' → '2026-12-05'。
+ * 只认「完整的年月日」：'2026-12' 这种只有年月的串不能猜成 1 月 2 日。
+ */
+function normalizeBizDate(value: unknown): string {
+  const text = String(value ?? '').trim();
+  const hit = text.match(/^(\d{4})(\d{2})(\d{2})/) ?? text.match(/^(\d{4})[-/年](\d{1,2})[-/月](\d{1,2})/);
+  if (!hit) return '';
+  const month = Number(hit[2]);
+  const day = Number(hit[3]);
+  if (!month || month > 12 || !day || day > 31) return '';
+  return hit[1] + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+}
+
+export function mapActiveStopRow(raw: Record<string, unknown>): BiActiveStopRow {
+  const bizDate = normalizeBizDate(raw.biz_dt_name);
+  const status = String(raw.student_status ?? '').trim();
+  return {
+    studentId: String(raw.student_id ?? '').trim(),
+    studentName: String(raw.student_name ?? '').trim(),
+    subject: biText(raw.subject_name),
+    subjectGroup: biText(raw.subject_group_name),
+    productType: biText(raw.product_type_name),
+    status,
+    bizDate,
+    month: normalizeMonth(raw.month_name) ?? (bizDate ? bizDate.slice(0, 7) : null),
+    grade: biText(raw.grade_name),
+    campus: biText(raw.campus_name),
+    manager: biText(raw.study_manager_name),
+    teacher: biText(raw.teacher_name),
+  };
+}
+
+/**
+ * 按月拉激停比明细。months 是 ['2026-10','2026-11'] 这样的区间端点（含），
+ * 月报表的 sum_month 只认 '202510$$202611' 这种区间串，传单月会被后端判 401/1002。
+ */
+export async function fetchActiveStopDetail(
+  session: BiSession,
+  months: string[],
+): Promise<BiActiveStopRow[]> {
+  const orgId = session.orgId || DEFAULT_ORG_ID;
+  const out: BiActiveStopRow[] = [];
+  const seen = new Set<string>();
+  // 逐月拉，不能传区间串：这张明细的 sum_month 传 '202607$$202612' 只会回第一个月
+  // （2026-12-12 用真实 BI 实测：区间 6 个月只回 177 行、全是 2026-07），
+  // 和聚合报表（saturation / activeStopMon / income）一次回 6 行不同。
+  for (const month of [...months].sort()) {
+    // 必填筛选项一个都不能少：缺 branch_tag_id / product_type / grade_id / subject_group_id / subject_id
+    // 时 BI 回 HTTP 401 {"errorCode":1002,"msg":"Access Denied"}，看起来像会话过期，其实是参数不全。
+    const select = {
+      sum_month: [month.replace('-', '')],
+      org_id: [orgId],
+      branch_tag_id: ['ALL_ID'],
+      product_type: ['ALL_ID'],
+      grade_id: ['ALL_ID'],
+      subject_group_id: ['ALL_ID'],
+      subject_id: ['ALL_ID'],
+    };
+    let raw: Array<Record<string, unknown>>;
+    try {
+      raw = await fetchAll(session, REPORT_ACTIVE_STOP_DETAIL, select, [{ key: 'biz_dt_name', asc: false }]);
+    } catch (error) {
+      // 排序键在报表里不存在时 BI 会回 HTTP 200 + msg 报错（静默空表那个坑）。
+      // 明细本身不依赖顺序，去掉 orderBy 再试一次；会话过期（BiAuthError）不重试。
+      if (!(error instanceof BiQueryError)) throw error;
+      raw = await fetchAll(session, REPORT_ACTIVE_STOP_DETAIL, select, []);
+    }
+    for (const row of raw) {
+      const mapped = mapActiveStopRow(row);
+      if (!mapped.studentId || !mapped.status) continue;
+      // 同一学生同一科次同一天同一状态只会是一条；带上产品与老师防误合。
+      const key = [mapped.studentId, mapped.subject, mapped.productType, mapped.bizDate, mapped.status, mapped.teacher].join('|');
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(mapped);
+    }
+  }
+  return out.sort((a, b) => b.bizDate.localeCompare(a.bizDate));
+}

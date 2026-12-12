@@ -76,7 +76,7 @@ function dimOf(column: MatrixColumn): { dimType: 'total' | 'subjectGroup'; dimVa
   return column === '校区' ? { dimType: 'total', dimValue: '' } : { dimType: 'subjectGroup', dimValue: column };
 }
 
-/** 某月某列「新增停课 / 停课激活」：相邻两月快照比对，按科目映射到科组。 */
+/** 快照兜底：相邻两月科目状态相减，按科目映射到科组。BI 激停比明细缺失时才走这里。 */
 function statusMoves(month: string, prevMonth: string | null): { stop: number; active: number } {
   if (!prevMonth) return { stop: 0, active: 0 };
   const rows = renewalDb.prepare(
@@ -95,6 +95,49 @@ function statusMoves(month: string, prevMonth: string | null): { stop: number; a
     if (before === '停课' && now && now !== '停课') active += 1;
   }
   return { stop, active };
+}
+
+interface StopEventRow {
+  subject: string | null;
+  subject_group: string | null;
+  status: string;
+}
+
+/** 某月的停课事件明细（BI 激停比）。有事件就用它，没有才退回两月快照差值。 */
+function stopEventsOf(month: string): StopEventRow[] {
+  return renewalDb.prepare(
+    'SELECT subject, subject_group, status FROM renewal_active_stop_event WHERE stat_month = ?',
+  ).all(month) as StopEventRow[];
+}
+
+/**
+ * 这个月的事件明细同步过没有（哪怕 0 行也算同步过）。
+ * 0 行是「这个月真的没人停课」，和「没同步」必须分开：前者可信地报 0，后者才退回快照。
+ */
+function stopEventsSynced(month: string): boolean {
+  const row = renewalDb.prepare(
+    "SELECT status, months FROM renewal_metric_sync WHERE report_code = 'subjectGroupActiveStopDetailMon'",
+  ).get() as { status: string; months: string | null } | undefined;
+  if (!row || row.status !== 'ok') return false;
+  return (row.months ?? '').split(',').map(text => text.trim()).includes(month);
+}
+
+/** BI 状态列的两种取值：本月新增停课 / 停课激活。文案可能带前后缀，用包含关系判定。 */
+function isStopStatus(status: string): boolean {
+  const text = (status ?? '').trim();
+  return text.includes('新增停课') || (text.includes('停课') && !text.includes('激活'));
+}
+
+function isActiveStatus(status: string): boolean {
+  return (status ?? '').trim().includes('激活');
+}
+
+/** BI 的科组名（数学组 / 文科组 / 理综组）→ 矩阵列；认不出时退回按科目映射。 */
+function subjectGroupOf(name: string | null): SubjectGroup | null {
+  const text = (name ?? '').trim();
+  if (!text) return null;
+  const hit = SUBJECT_GROUPS.find(group => text === group || text.includes(group) || group.includes(text));
+  return hit ?? null;
 }
 
 function pct(value: number | null, digits = 1): number | null {
@@ -201,7 +244,14 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
     ? String(Number(yearText) - 1) + '-12'
     : yearText + '-' + String(Number(monthText) - 1).padStart(2, '0');
   const hasSnapshots = (renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_status_month WHERE stat_month IN (?, ?)').get(month, prevMonth) as { n: number }).n > 0;
-  const moves = hasSnapshots ? statusMoves(month, prevMonth) : { stop: 0, active: 0 };
+  // 停课 / 停课激活优先取 BI 激停比明细的「状态」列；缺失时才退回两月快照相减。
+  const events = stopEventsOf(month);
+  const hasEventSource = events.length > 0 || stopEventsSynced(month);
+  const moves = hasEventSource
+    ? { stop: events.filter(event => isStopStatus(event.status)).length, active: events.filter(event => isActiveStatus(event.status)).length }
+    : hasSnapshots
+      ? statusMoves(month, prevMonth)
+      : { stop: 0, active: 0 };
 
   const readOf = (code: string, key: string) => (dimType: 'total' | 'subjectGroup', dimValue: string) => numberAt(code, month, key, dimType, dimValue);
 
@@ -218,7 +268,30 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
   // 停课/激活的按组拆分需要快照表带科组；总数已经按全校区算出，分组的用科目映射重算一次。
   // 其他/心理/体育 这类没有科组的科目只进校区合计，页面上要说清楚差在哪，不然三列加不出校区。
   const unclassified = { stop: 0, active: 0 };
-  if (hasSnapshots) {
+  if (hasEventSource) {
+    const tally = new Map<SubjectGroup, { stop: number; active: number }>();
+    for (const row of events) {
+      const group = subjectGroupOf(row.subject_group) ?? groupOfSubject(row.subject);
+      const stop = isStopStatus(row.status) ? 1 : 0;
+      const active = isActiveStatus(row.status) ? 1 : 0;
+      if (!group) {
+        unclassified.stop += stop;
+        unclassified.active += active;
+        continue;
+      }
+      const hit = tally.get(group) ?? { stop: 0, active: 0 };
+      hit.stop += stop;
+      hit.active += active;
+      tally.set(group, hit);
+    }
+    for (const group of SUBJECT_GROUPS) {
+      const hit = tally.get(group) ?? { stop: 0, active: 0 };
+      const cell = byColumn[group];
+      cell.stop = hit.stop;
+      cell.reactivated = hit.active;
+      cell.rate = cell.subjects === 0 ? null : Math.round(((cell.finish + cell.stop - cell.reactivated) / cell.subjects) * 1000) / 10;
+    }
+  } else if (hasSnapshots) {
     const grouped = renewalDb.prepare(
       'SELECT cur.subject AS subject, cur.subject_status AS cur, prev.subject_status AS prev' +
       ' FROM renewal_subject_status_month cur' +
@@ -309,11 +382,14 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
         const extra = column === '校区' && (unclassified.stop || unclassified.active)
           ? '；另有 ' + unclassified.stop + ' 科次停课、' + unclassified.active + ' 科次激活属未归类科目（其他/心理/体育等），只计入校区'
           : '';
+        const source = hasEventSource
+          ? '；来源：BI 激停比明细的状态列'
+          : hasSnapshots ? '；来源：相邻两月科目状态快照' : '';
         return [column, {
           value: cell.rate,
           unit: 'pct' as const,
-          detail: cell.subjects === 0 ? null : base + extra,
-          stale: cell.subjects === 0 || !hasSnapshots,
+          detail: cell.subjects === 0 ? null : base + extra + source,
+          stale: cell.subjects === 0 || (!hasEventSource && !hasSnapshots),
         }];
       })) as Record<MatrixColumn, MatrixCell>,
     },
@@ -335,7 +411,7 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
   const cashByOrg = structureOf(month, 'organization');
   const revenue = revenueByProduct(month);
   const stale: string[] = [];
-  if (!hasSnapshots) stale.push('科目状态快照（停课激活）');
+  if (!hasEventSource && !hasSnapshots) stale.push('停课 / 停课激活明细（BI 激停比）');
   if (service.done < service.total) stale.push('教学服务 3S：' + service.missing.join('、'));
 
   // 数据截止日：这个月最后一次落库的日期。12 月这种月未过完的时候，
@@ -371,7 +447,11 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
   };
 }
 
-/** 流失三块的明细：结课取续结比同源事件，停课/激活取快照差值。 */
+/**
+ * 流失三块的明细。
+ * 结课取续结比同源事件；停课 / 激活优先取 BI 激停比明细的事件，
+ * 该月没有事件明细时才退回两月快照差值（note 里带剩余课时）。
+ */
 export function getChurnDetail(month: string, key: 'finish' | 'stop' | 'active'): ChurnDetail {
   const [yearText, monthText] = month.split('-');
   const prevMonth = Number(monthText) === 1
@@ -390,6 +470,24 @@ export function getChurnDetail(month: string, key: 'finish' | 'stop' | 'active')
         subject: row.subject || '',
         date: row.month,
         note: row.teacher ? '老师 ' + row.teacher : '',
+      })),
+    };
+  }
+  // 事件明细优先：一个月有事件行，就以它为准（没有激活行 = 真的 0，不再去快照里凑）。
+  const events = renewalDb.prepare(
+    'SELECT student_name AS student, subject, biz_date AS date, status, manager, teacher' +
+    ' FROM renewal_active_stop_event WHERE stat_month = ? ORDER BY biz_date, student_name LIMIT 500',
+  ).all(month) as Array<{ student: string | null; subject: string | null; date: string | null; status: string; manager: string | null; teacher: string | null }>;
+  if (events.length > 0 || stopEventsSynced(month)) {
+    const hit = events.filter(row => (key === 'stop' ? isStopStatus(row.status) : isActiveStatus(row.status)));
+    return {
+      key,
+      title: month + (key === 'stop' ? ' 新增停课' : ' 停课激活'),
+      rows: hit.map(row => ({
+        student: row.student || '',
+        subject: row.subject || '',
+        date: row.date || '',
+        note: [row.manager ? '学管 ' + row.manager : '', row.teacher ? '老师 ' + row.teacher : ''].filter(Boolean).join(' · '),
       })),
     };
   }

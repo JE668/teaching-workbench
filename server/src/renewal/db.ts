@@ -560,8 +560,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
 
   -- 科目状态月快照：一行 = 某月某学生某科目在某快照日的状态与剩余小时。
   -- BI 的 rptOooStudentSubjectStatusDetail 支持传历史 dt 重建当日状态，
-  -- 所以相邻两月快照的差值就是「新增停课」（在读→停课）与「停课激活」（停课→在读）。
-  -- 这张表是科次流失率里「停课激活」的唯一来源：BI 所有报表都没有「激活」这一列。
+  -- 所以相邻两月快照的差值可以反推「新增停课」（在读→停课）与「停课激活」（停课→在读）。
+  -- 现在停课/激活以 renewal_active_stop_event（BI 激停比明细的状态列）为准，这张表只作兜底。
   CREATE TABLE IF NOT EXISTS renewal_subject_status_month (
     stat_month TEXT NOT NULL,
     student_id TEXT NOT NULL,
@@ -577,6 +577,28 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     PRIMARY KEY (stat_month, student_id, subject, product_type)
   );
   CREATE INDEX IF NOT EXISTS idx_status_month_group ON renewal_subject_status_month(stat_month, subject);
+
+  -- 停课事件明细（BI「科组科次激停比（月）」的查看/导出）：一行 = 某学生某科目的一次状态事件，
+  -- 状态只有「新增停课」「停课激活」两种，是流失率分子里两个数的权威来源。
+  -- 有了它就不必再用相邻两月快照相减 —— 那份快照是分公司级（campus 空）、只能认出在读↔停课。
+  -- 快照仍然留着当兜底：BI 明细取不到时，看板退回快照差值并在格子上标明来源。
+  CREATE TABLE IF NOT EXISTS renewal_active_stop_event (
+    stat_month TEXT NOT NULL,
+    student_id TEXT NOT NULL,
+    subject TEXT NOT NULL DEFAULT '',
+    subject_group TEXT,
+    product_type TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL,
+    biz_date TEXT NOT NULL DEFAULT '',
+    student_name TEXT,
+    grade TEXT,
+    campus TEXT,
+    manager TEXT,
+    teacher TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (stat_month, student_id, subject, product_type, status, biz_date)
+  );
+  CREATE INDEX IF NOT EXISTS idx_active_stop_month ON renewal_active_stop_event(stat_month, subject_group);
 
   -- 每张报表最近一次同步的结果：拿到几行、用了哪些列、缺哪些列。
   -- 「指标没出来」时先看这里，而不是去猜 BI 那张表有没有这个字段。
@@ -645,6 +667,17 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     updated_at TEXT NOT NULL DEFAULT (${SQL_NOW})
   );
   `;
+  // 停课事件的主键要带 product_type：同一学生同一科目同一天可以同时停 1对1 和 1对多
+  // （2026-12 黄俊玮 物理 12-04 就是两条），少了它 INSERT OR REPLACE 会把一条吃掉，
+  // 看板上的「停课激活」比 BI 合计少 1。这张表的内容全部由 BI 明细重建，老库直接drop 掉重来。
+  const stopPk = (database.prepare('PRAGMA table_info(renewal_active_stop_event)').all() as Array<{ name: string; pk: number }>)
+    .filter((column) => column.pk > 0)
+    .map((column) => column.name);
+  if (stopPk.length > 0 && !stopPk.includes('product_type')) {
+    database.exec('DROP TABLE renewal_active_stop_event');
+    log.info({ pk: stopPk.join(',') }, '停课事件表主键缺 product_type，重建');
+  }
+
   database.exec(sql);
 
   // 老库通过补列升级；所有新增列都允许已有行保留空值/默认值。

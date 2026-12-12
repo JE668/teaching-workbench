@@ -1,6 +1,7 @@
 import { renewalDb } from '../renewal/db.js';
 import {
   DEFAULT_ORG_ID,
+  fetchActiveStopDetail,
   fetchMonthConsume,
   fetchReportRows,
   fetchSubjectStatusLive,
@@ -199,6 +200,9 @@ export interface MonthlySyncResult {
   months: string[];
   reports: Array<{ code: string; rows: number; months: number; error?: string }>;
   snapshotRows: number;
+  /** 停课 / 停课激活事件明细写了几行；0 + stopEventError 表示这次没取到 */
+  stopEvents: number;
+  stopEventError?: string;
 }
 
 /**
@@ -213,7 +217,7 @@ export async function syncMonthlyFacts(
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const today = options.today ?? new Date();
   const range = monthRangeOf(months);
-  const result: MonthlySyncResult = { months: [...months].sort(), reports: [], snapshotRows: 0 };
+  const result: MonthlySyncResult = { months: [...months].sort(), reports: [], snapshotRows: 0, stopEvents: 0 };
   const write = insertFact();
   const clear = clearFacts();
 
@@ -281,6 +285,12 @@ export async function syncMonthlyFacts(
     }
   }
 
+  // 停课事件明细：流失率分子两个数的权威来源，取代相邻两月快照相减。
+  // 取不到只记错误、不抛：看板会退回快照差值并在格子上写明来源。
+  const stopSync = await syncActiveStopEvents(session, months);
+  result.stopEvents = stopSync.rows;
+  if (stopSync.error) result.stopEventError = stopSync.error;
+
   if (options.withSnapshots !== false) {
     result.snapshotRows = await syncStatusSnapshots(session, months, today);
   }
@@ -288,8 +298,55 @@ export async function syncMonthlyFacts(
 }
 
 /**
+ * 停课 / 停课激活事件明细落库。
+ *
+ * BI 的「科组科次激停比（月）」明细里有一列「状态」，取值是「本月新增停课」「停课激活」——
+ * 这是 BI 唯一直接给出「激活」的地方。抓一次，按月清掉旧的再写，和别的报表一样可重复同步。
+ */
+export async function syncActiveStopEvents(
+  session: BiSession,
+  months: string[],
+): Promise<{ rows: number; error?: string }> {
+  const started = Date.now();
+  const now = new Date().toISOString();
+  const title = '科组科次激停比（月）明细';
+  const writeSync = renewalDb.prepare(
+    'INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)' +
+    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
+    ' ON CONFLICT(report_code) DO UPDATE SET title = excluded.title, status = excluded.status, rows = excluded.rows,' +
+    ' months = excluded.months, message = excluded.message, fetched_at = excluded.fetched_at, duration_ms = excluded.duration_ms',
+  );
+  try {
+    const rows = await fetchActiveStopDetail(session, months);
+    const clear = renewalDb.prepare('DELETE FROM renewal_active_stop_event WHERE stat_month = ?');
+    const insert = renewalDb.prepare(
+      'INSERT OR REPLACE INTO renewal_active_stop_event (stat_month, student_id, subject, subject_group, product_type, status, biz_date, student_name, grade, campus, manager, teacher, fetched_at)' +
+      ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    let written = 0;
+    renewalDb.transaction(() => {
+      for (const month of months) clear.run(month);
+      for (const row of rows) {
+        if (!row.month || !months.includes(row.month)) continue;
+        insert.run(
+          row.month, row.studentId, row.subject ?? '', row.subjectGroup, row.productType ?? '',
+          row.status, row.bizDate, row.studentName, row.grade, row.campus, row.manager, row.teacher, now,
+        );
+        written += 1;
+      }
+    })();
+    writeSync.run('subjectGroupActiveStopDetailMon', title, 'ok', written, months.join(','), null, null, null, now, Date.now() - started);
+    return { rows: written };
+  } catch (error) {
+    const message = (error as Error).message;
+    writeSync.run('subjectGroupActiveStopDetailMon', title, 'failed', 0, months.join(','), null, null, message, now, Date.now() - started);
+    return { rows: 0, error: message };
+  }
+}
+
+/**
  * 科目状态月快照。BI 的 rptOooStudentSubjectStatusDetail 支持传历史 dt，
- * 按 dt 重建当日状态与余额，所以历史月份也能补 —— 这是算「停课激活」的唯一来源。
+ * 按 dt 重建当日状态与余额，所以历史月份也能补。停课 / 激活已改由激停比明细直接给，快照只作兜底。
  */
 export async function syncStatusSnapshots(session: BiSession, months: string[], today = new Date()): Promise<number> {
   const clear = renewalDb.prepare('DELETE FROM renewal_subject_status_month WHERE stat_month = ?');
