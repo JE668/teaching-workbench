@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import MonthlyView from './MonthlyView';
 import { renderWithProviders } from '../../test/test-utils';
@@ -198,7 +198,25 @@ describe('MonthlyView', () => {
     }));
   });
 
-  it('登录态失效时说清是 token 过期，不是数据没有', async () => {
+  it('在数据提取页登录后切回本页，3S 面板自己消失', async () => {
+    let saved = false;
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/teaching/session') {
+        return Promise.resolve({ saved, savedAt: saved ? '2026-12-13T02:00:00Z' : null });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByPlaceholderText('也可以直接粘贴 access-token')).toBeInTheDocument();
+
+    // 用户在旁边的标签页登录完，切回来触发 focus
+    saved = true;
+    act(() => { window.dispatchEvent(new Event('focus')); });
+
+    await waitFor(() => expect(screen.queryByPlaceholderText('也可以直接粘贴 access-token')).not.toBeInTheDocument());
+  });
+
+    it('登录态失效时说清是 token 过期，不是数据没有', async () => {
     const expired = board();
     expired.service = {
       done: 2, total: 4, missing: ['阶段评估', '课前备课'], syncedAt: '2026-12-01 09:00',

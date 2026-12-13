@@ -108,10 +108,29 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
   useEffect(() => { void load(null); }, [load]);
 
-  useEffect(() => {
+  const readSession = useCallback(() => {
     fetchTeachingSession()
       .then(result => setTokenSaved(result.saved === true))
       .catch(() => setTokenSaved(null));
+  }, []);
+
+  useEffect(() => { readSession(); }, [readSession]);
+
+  // 用户可能在旁边的「教学数据提取」页登录完再切回来：回到本页时重查一次，
+  // 面板自己消失，不用刷新整页、也不用在这里再登一次。
+  useEffect(() => {
+    const recheck = () => {
+      if (document.visibilityState === 'hidden') return;
+      fetchTeachingSession()
+        .then(result => setTokenSaved(result.saved === true))
+        .catch(() => { /* 重查失败保留原状态，不把提示条吞掉 */ });
+    };
+    window.addEventListener('focus', recheck);
+    document.addEventListener('visibilitychange', recheck);
+    return () => {
+      window.removeEventListener('focus', recheck);
+      document.removeEventListener('visibilitychange', recheck);
+    };
   }, []);
 
   const pickMonth = async (next: string) => {
