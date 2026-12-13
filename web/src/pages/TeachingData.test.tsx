@@ -45,7 +45,7 @@ async function connectManual(user: ReturnType<typeof userEvent.setup>, token = '
   await user.click(screen.getByRole('button', { name: '手动 Token' }));
   await user.type(screen.getByLabelText('教学平台 Token'), token);
   await user.click(screen.getByRole('button', { name: '使用此 Token 连接' }));
-  await screen.findByText('现在可以设置筛选条件并提取数据。刷新页面后需重新连接。');
+  await screen.findByText('现在可以设置筛选条件并提取数据。这份登录态已存进工作台，刷新页面或去看板（3S）都不用再登一次。');
 }
 
 describe('TeachingData', () => {
@@ -109,7 +109,7 @@ describe('TeachingData', () => {
     expect(await screen.findByText('短信验证码已发送')).toBeInTheDocument();
     await user.type(screen.getByLabelText('验证码'), '123456');
     await user.click(screen.getByRole('button', { name: '完成二次验证' }));
-    await screen.findByText('现在可以设置筛选条件并提取数据。刷新页面后需重新连接。');
+    await screen.findByText('现在可以设置筛选条件并提取数据。这份登录态已存进工作台，刷新页面或去看板（3S）都不用再登一次。');
 
     expect(postMock.mock.calls.map((call) => call[0])).toEqual([
       '/teaching-data/login',
@@ -120,6 +120,23 @@ describe('TeachingData', () => {
     expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000', code: '123456' });
     expect(JSON.stringify(localStorage)).not.toContain('verified-upstream-token');
     expect(JSON.stringify(localStorage)).not.toContain('account-password');
+  });
+
+  it('reuses the workbench session saved elsewhere instead of asking for a token again', async () => {
+    const user = userEvent.setup();
+    getMock.mockImplementation(async (path: string) => {
+      if (path === '/operations/teaching/session') return { saved: true, savedAt: '2026-12-13T04:00:00.000Z' };
+      return CONFIG;
+    });
+    renderWithProviders(<TeachingData />);
+    await screen.findByText(/单页提取上限 50 条/);
+
+    expect(await screen.findByText(/已复用工作台保存的教学平台登录态/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '开始提取数据' }));
+    await waitFor(() => expect(requestMock).toHaveBeenCalled());
+    const payload = JSON.parse(requestMock.mock.calls[0][1].body);
+    // 页面不持有 token，交给后端用共享会话补；过期时后端回 409/401，不在这里假装已登录
+    expect(payload.token).toBe('');
   });
 
   it('switches to evaluation filters and preserves the dual-sheet both option', async () => {

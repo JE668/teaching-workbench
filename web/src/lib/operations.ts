@@ -592,7 +592,13 @@ export interface OpsMonthlySyncResult {
 
 /** 让后端按 monthCount 个月去 BI 拉一遍（含课时消耗回填） */
 export async function syncMonthlyBoard(monthCount = 3): Promise<OpsMonthlySyncResult> {
-  return api.post<OpsMonthlySyncResult>('/operations/monthly/sync', { monthCount });
+  // 6 个月要打十几张 BI 报表（含每月状态快照、停课事件、课时消耗回填），
+  // 默认 15 秒的请求超时到不了终点：前端先断，后端还在跑，用户只看到「网络连接失败」。
+  return api.request<OpsMonthlySyncResult>('/operations/monthly/sync', {
+    method: 'POST',
+    body: JSON.stringify({ monthCount }),
+    timeoutMs: 8 * 60_000,
+  });
 }
 
 export interface OpsTeachingSyncResult {
@@ -603,7 +609,12 @@ export interface OpsTeachingSyncResult {
 
 /** 让后端去教学平台抓这个月的四块 3S（token 可顺手一起交上去） */
 export async function syncTeachingService(month: string, token?: string): Promise<OpsTeachingSyncResult> {
-  return api.post<OpsTeachingSyncResult>('/operations/teaching/sync', { month, token: token ?? '' });
+  // 四块报表逐页翻，实测十几秒到一分钟；给足 3 分钟，别让前端先放弃。
+  return api.request<OpsTeachingSyncResult>('/operations/teaching/sync', {
+    method: 'POST',
+    body: JSON.stringify({ month, token: token ?? '' }),
+    timeoutMs: 3 * 60_000,
+  });
 }
 
 export async function fetchTeachingSession(): Promise<{ saved: boolean; savedAt: string | null }> {

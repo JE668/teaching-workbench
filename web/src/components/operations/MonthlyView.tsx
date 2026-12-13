@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { DrillModal, type Drill } from './DrillModal';
 import {
   fetchChurnDetail,
@@ -232,6 +233,11 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
             {board.stale.length} 项数据还没同步：{board.stale.slice(0, 4).join('、')}{board.stale.length > 4 ? ' 等' : ''}。点右上「从 BI 同步」补上，格子会显示「待同步」而不是 0。
           </p>
         )}
+        {busy && (
+          <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-[11px] leading-4 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300" role="status">
+            正在逐月拉近 6 个月的 BI 报表（含状态快照、停课明细、课时回填），通常 1–5 分钟；这次不会 15 秒就断，跑完页面自己刷新，别重复点。
+          </p>
+        )}
         {error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
 
         <div className="mt-4 overflow-x-auto">
@@ -360,13 +366,19 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
         {(tokenSaved === false || (board.service?.blocks ?? []).some(block => block.status === 'auth_expired')) && (
           <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
-            <p>需要教学平台的 access-token：在 teaching 页面登录后，F12 → Network → 任一 tea_api 请求 → 请求头 access-token 的值（36 位），贴一次就行，过期再贴。</p>
+            <p>
+              还没连上教学平台。去
+              <Link to="/teaching-data" className="mx-1 font-medium underline">教学数据提取</Link>
+              页用账号登录一次，登录态会存到工作台，这里不用再单独贴 token；
+              <Link to="/teaching-data" className="mx-1 font-medium underline">去登录</Link>
+              后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
+            </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 type="password"
                 value={tokenDraft}
                 onChange={event => setTokenDraft(event.target.value)}
-                placeholder="粘贴 access-token"
+                placeholder="也可以直接粘贴 access-token"
                 className="w-64 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-amber-900/50 dark:bg-slate-900 dark:text-slate-200"
               />
               <button
@@ -404,7 +416,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
                 </p>
                 {failed && (
                   <p className="mt-1 text-[10px] leading-4 text-amber-600 dark:text-amber-400">
-                    {block.status === 'auth_expired' ? '登录态失效，重新贴 token 后同步' : (block.message ?? '同步失败')}
+                    {block.status === 'auth_expired' ? '登录态失效：去「教学数据提取」页重新登录后再同步' : (block.message ?? '同步失败')}
                   </p>
                 )}
               </div>

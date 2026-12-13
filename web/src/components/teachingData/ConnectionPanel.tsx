@@ -20,11 +20,13 @@ interface LoginResponse {
 
 interface ConnectionPanelProps {
   connected: boolean;
+  /** 登录态来自工作台共享会话（数据提取页或看板存过的那份），不是本页刚登录的 */
+  shared?: boolean;
   onToken: (token: string) => void;
   onDisconnect: () => void;
 }
 
-export default function ConnectionPanel({ connected, onToken, onDisconnect }: ConnectionPanelProps) {
+export default function ConnectionPanel({ connected, shared = false, onToken, onDisconnect }: ConnectionPanelProps) {
   const { success, error } = useToast();
   const [mode, setMode] = useState<'account' | 'manual'>('account');
   const [account, setAccount] = useState('');
@@ -147,7 +149,7 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
       <CardHeader
         icon={<Link2 className="h-5 w-5" />}
         title="连接晓教育平台"
-        description="账号密码、手动 Token 和二次验证任选适用方式；连接仅保留在当前页面内存中"
+        description="账号密码、手动 Token 和二次验证任选适用方式；登录成功后工作台会记住这份登录态，看板（3S）直接复用"
         action={connected ? (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/30 px-3 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="h-3.5 w-3.5" /> 已连接
@@ -157,7 +159,11 @@ export default function ConnectionPanel({ connected, onToken, onDisconnect }: Co
       <CardBody>
         {connected ? (
           <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-sm text-emerald-900">现在可以设置筛选条件并提取数据。刷新页面后需重新连接。</p>
+            {shared ? (
+              <p className="text-sm text-emerald-900">已复用工作台保存的教学平台登录态，直接设置筛选条件即可提取；过期时在这里重新登录一次。</p>
+            ) : (
+              <p className="text-sm text-emerald-900">现在可以设置筛选条件并提取数据。这份登录态已存进工作台，刷新页面或去看板（3S）都不用再登一次。</p>
+            )}
             <Button type="button" variant="outline" size="sm" icon={<LogOut className="h-4 w-4" />} onClick={onDisconnect}>
               断开连接
             </Button>

@@ -10,6 +10,7 @@ vi.mock('../../api/client', () => ({
   api: {
     get: vi.fn(),
     post: vi.fn(),
+    request: vi.fn(),
     upload: vi.fn(),
     delete: vi.fn(),
   },
@@ -17,6 +18,7 @@ vi.mock('../../api/client', () => ({
 
 const get = api.get as Mock;
 const post = api.post as Mock;
+const request = api.request as Mock;
 
 function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
   return {
@@ -90,6 +92,8 @@ function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
 beforeEach(() => {
   get.mockReset();
   post.mockReset();
+  request.mockReset();
+  request.mockResolvedValue({ months: ['2026-12'], snapshotRows: 0, consume: [] });
   get.mockImplementation(() => Promise.resolve({ board: board() }));
 });
 
@@ -154,12 +158,17 @@ describe('MonthlyView', () => {
   });
 
   it('有没同步的报表时先说明，并且可以一键同步', async () => {
-    post.mockResolvedValue({ months: ['2026-12'], snapshotRows: 8000, consume: [] });
+    request.mockResolvedValue({ months: ['2026-12'], snapshotRows: 8000, consume: [] });
     get.mockImplementationOnce(() => Promise.resolve({ board: board({ stale: ['rptXhIncomeCampusMon'] }) }));
     renderWithProviders(<MonthlyView reportId={4} />);
     expect(await screen.findByText(/1 项数据还没同步/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /从 BI 同步/ }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/operations/monthly/sync', { monthCount: 6 }));
+    // 6 个月同步要十几分钟，不能再用 15 秒默认超时：显式给 8 分钟并在体里带 monthCount
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/operations/monthly/sync', {
+      method: 'POST',
+      body: JSON.stringify({ monthCount: 6 }),
+      timeoutMs: 480000,
+    }));
   });
 
   it('教学服务 3S 四块给率与分子分母，不只是一句「有没有数」', async () => {
@@ -179,11 +188,13 @@ describe('MonthlyView', () => {
     });
     post.mockResolvedValue({ month: '2026-12', models: [], syncedAt: '2026-12-12T10:00:00Z' });
     renderWithProviders(<MonthlyView reportId={4} />);
-    const input = await screen.findByPlaceholderText('粘贴 access-token');
+    const input = await screen.findByPlaceholderText('也可以直接粘贴 access-token');
     await userEvent.type(input, 'tok-12345678');
     await userEvent.click(screen.getByRole('button', { name: '保存并同步' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/operations/teaching/sync', {
-      month: '2026-12', token: 'tok-12345678',
+    await waitFor(() => expect(request).toHaveBeenCalledWith('/operations/teaching/sync', {
+      method: 'POST',
+      body: JSON.stringify({ month: '2026-12', token: 'tok-12345678' }),
+      timeoutMs: 180000,
     }));
   });
 
@@ -201,6 +212,6 @@ describe('MonthlyView', () => {
       return Promise.resolve({ board: expired });
     });
     renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText('登录态失效，重新贴 token 后同步')).toBeInTheDocument();
+    expect(await screen.findByText('登录态失效：去「教学数据提取」页重新登录后再同步')).toBeInTheDocument();
   });
 });

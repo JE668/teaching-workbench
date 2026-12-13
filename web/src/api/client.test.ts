@@ -60,6 +60,18 @@ describe('ApiClient', () => {
       expect(call[1].headers['Authorization']).toBe('Bearer test-token');
     });
 
+    it('超时说超时，不说成网络连接失败', async () => {
+      // withTimeout() abort 出来的 DOMException；链路是通的，只是服务端还没跑完。
+      // 以前这类错误和 DNS 失败共用一句「网络连接失败，请检查网络后重试」，用户会白查一轮网络。
+      (fetch as any).mockRejectedValueOnce(new DOMException('请求超时', 'TimeoutError'));
+      await expect(api.get('/test')).rejects.toThrow('请求超时');
+    });
+
+    it('真正的网络异常仍旧说网络连接失败', async () => {
+      (fetch as any).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      await expect(api.get('/test')).rejects.toThrow('网络连接失败，请检查网络后重试');
+    });
+
     it('401 时触发未授权处理', async () => {
       api.setToken('test-token');
       const handler = vi.fn();

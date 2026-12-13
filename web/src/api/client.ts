@@ -18,6 +18,11 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
     return await fetch(input, init);
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') throw error;
+    // TimeoutError 是 withTimeout() 自己 abort 出来的，链路是通的，只是等太久了。
+    // 以前一律报「网络连接失败」，用户会去查网线/代理，而真实原因是同步还没跑完。
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new Error('请求超时：服务端还在处理，等一会儿刷新页面看结果（别重复点）');
+    }
     throw new Error('网络连接失败，请检查网络后重试');
   }
 }

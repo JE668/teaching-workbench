@@ -5,6 +5,7 @@ import { authMiddleware } from '../middleware/auth.js';
 import { createServiceProxy } from '../utils/serviceProxy.js';
 import { log } from '../utils/logger.js';
 import { listTeachingBatches, listTeachingRows, recordTeachingBatch } from '../services/teachingData/persist.js';
+import { readTeachingSession, saveTeachingSessionFromToken } from '../operations/teachingSync.js';
 
 /**
  * 教学数据工具微服务代理路由
@@ -22,6 +23,31 @@ const proxy = createServiceProxy({
   prefix: '/api/teaching-data',
 });
 
+/**
+ * 数据提取页登录成功后，把上游发的 access-token 记进工作台的共享会话。
+ *
+ * 以前这个 token 只留在页面内存里，而「经营总览 · 教学服务 3S」读的是
+ * DATA_DIR/teaching-access-token.json —— 同一个平台、同一个 token，
+ * 用户刚在数据提取页登录完，切到看板又被要一次 token。
+ * 现在登录/二次验证成功即落盘，看板直接复用。
+ */
+function rememberTeachingToken(body: unknown): void {
+  const token = (body as { token?: unknown } | null)?.token;
+  if (typeof token !== 'string' || token.trim().length < 8) return;
+  try {
+    saveTeachingSessionFromToken(token);
+  } catch (error) {
+    log.warn({ err: error instanceof Error ? error.message : String(error) }, '登录成功但没能记住教学平台 token');
+  }
+}
+
+/** 只在上游成功时记住 token；失败响应里的 token 字段不可信 */
+const rememberOnSuccess = {
+  onJson: (info: { status: number; body: unknown }) => {
+    if (info.status === 200) rememberTeachingToken(info.body);
+  },
+};
+
 /** 健康检查 - 不需要认证 */
 router.get('/health', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/health');
@@ -34,7 +60,7 @@ router.get('/config', asyncHandler(async (req: AuthenticatedRequest, res: Respon
 
 /** 登录 - 不需要认证 */
 router.post('/login', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/login');
+  await proxy(req, res, next, '/login', rememberOnSuccess);
 }));
 
 /** 二次验证发送 - 不需要认证 */
@@ -44,7 +70,7 @@ router.post('/2step/send', asyncHandler(async (req: AuthenticatedRequest, res: R
 
 /** 二次验证验证 - 不需要认证 */
 router.post('/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/2step/verify');
+  await proxy(req, res, next, '/2step/verify', rememberOnSuccess);
 }));
 
 /**
@@ -72,6 +98,14 @@ async function loadFullRows(fetchId: string, authorization?: string): Promise<Ar
 router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   const ownerId = req.userId ?? 0;
   const params = (req.body ?? {}) as Record<string, unknown>;
+  // 只填了筛选条件、没贴 token：用工作台里保存的那份（数据提取页登录或 3S 贴过都算）。
+  // 上游仍然会验一次 token，过期就回 401，这里不做任何"假装已登录"的兜底。
+  if (typeof params.token !== 'string' || params.token.trim().length < 8) {
+    const saved = readTeachingSession();
+    if (saved) req.body = { ...params, token: saved.token };
+  } else {
+    rememberTeachingToken({ token: params.token });
+  }
   await proxy(req, res, next, '/fetch', {
     onJson: async info => {
       if (info.status !== 200) return;

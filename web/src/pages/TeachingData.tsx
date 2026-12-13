@@ -17,6 +17,8 @@ export default function TeachingData() {
   const [configVersion, setConfigVersion] = useState(0);
   const [filters, setFilters] = useState<TeachingDataFilters | null>(null);
   const [platformToken, setPlatformToken] = useState('');
+  // 工作台里已经存过教学平台登录态（本页登录、或看板 3S 贴过），就不用再登一次。
+  const [sharedSession, setSharedSession] = useState(false);
   const [result, setResult] = useState<TeachingDataResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [downloading, setDownloading] = useState(false);
@@ -36,19 +38,31 @@ export default function TeachingData() {
     return () => { active = false; };
   }, [configVersion]);
 
+  useEffect(() => {
+    let active = true;
+    api.get<{ saved: boolean }>('/operations/teaching/session')
+      .then((response) => { if (active) setSharedSession(response.saved === true); })
+      .catch(() => { /* 会话查询失败不影响本页手动登录 */ });
+    return () => { active = false; };
+  }, []);
+
+  const connected = Boolean(platformToken) || sharedSession;
+
   function connect(token: string) {
     setPlatformToken(token);
+    setSharedSession(true);
     setResult(null);
   }
 
   function disconnect() {
     setPlatformToken('');
+    setSharedSession(false);
     setResult(null);
-    info('已断开教学平台连接');
+    info('已断开教学平台的页面连接');
   }
 
   async function extract() {
-    if (!filters || !platformToken) {
+    if (!filters || !connected) {
       error('请先连接教学平台并设置提取条件');
       return;
     }
@@ -103,8 +117,8 @@ export default function TeachingData() {
   }
 
   const steps = [
-    { label: '连接平台', done: Boolean(platformToken) },
-    { label: '设置筛选', done: Boolean(platformToken && filters) },
+    { label: '连接平台', done: connected },
+    { label: '设置筛选', done: Boolean(connected && filters) },
     { label: '预览导出', done: Boolean(result) },
   ];
 
@@ -130,10 +144,15 @@ export default function TeachingData() {
         </div>
       </header>
 
-      <ConnectionPanel connected={Boolean(platformToken)} onToken={connect} onDisconnect={disconnect} />
+      <ConnectionPanel
+        connected={connected}
+        shared={sharedSession && !platformToken}
+        onToken={connect}
+        onDisconnect={disconnect}
+      />
 
       {filters ? (
-        <ExtractionForm value={filters} onChange={setFilters} onSubmit={extract} connected={Boolean(platformToken)} busy={busy} />
+        <ExtractionForm value={filters} onChange={setFilters} onSubmit={extract} connected={connected} busy={busy} />
       ) : (
         <Card>
           <CardBody className="flex flex-col items-center gap-3 py-10 text-center">
