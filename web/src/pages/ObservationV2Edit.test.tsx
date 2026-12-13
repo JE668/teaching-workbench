@@ -146,6 +146,26 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     expect(screen.getByDisplayValue('多练')).toBeInTheDocument();
   });
 
+  it('改授课老师：界面跟着新老师走，保存的 teacherId 也是新老师', async () => {
+    const user = userEvent.setup();
+    get.mockImplementation(async (path: string) => (
+      path === '/teachers'
+        ? { teachers: [{ id: 3, name: '王老师' }, { id: 4, name: '李老师' }] }
+        : { observation: RECORD }
+    ));
+    renderExisting();
+    await screen.findByText('评分表');
+    const select = screen.getByLabelText('授课教师') as HTMLSelectElement;
+    expect(select.value).toBe('3');
+    await user.selectOptions(select, '4');
+    await waitFor(() => expect(select.value).toBe('4'));
+    expect(select.selectedOptions[0].textContent).toBe('李老师');
+    await user.click(screen.getByRole('button', { name: /保存修改/ }));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    const [, body] = put.mock.calls[0] as [string, any];
+    expect(body.teacherId).toBe(4);
+  });
+
   it('正文可以直接编辑：改完点「保存正文」，PATCH 发出去的是手改后的文字', async () => {
     const user = userEvent.setup();
     renderExisting();

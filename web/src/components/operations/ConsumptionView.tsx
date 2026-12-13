@@ -116,8 +116,14 @@ export default function ConsumptionView({
    * 「累计课时」以前是整批所有月份相加（4 个月 = 7,688h），很容易被读成「本月」。
    * 现在标签写明几个月，并把最近一个月单独摆一张卡——12 月只有几百小时，就在那张卡上。
    */
-  const spanText = months.length > 0 ? months[0].month + ' ~ ' + months[months.length - 1].month : '—';
   const latest = months.length > 0 ? months[months.length - 1] : null;
+  // 累计从每年 9 月 1 日起算：月份轴仍画全部月份，但「本学年累计」只加 9 月以后。
+  const schoolMonths = data.schoolYearStart
+    ? months.filter(item => item.month >= data.schoolYearStart!)
+    : months;
+  const schoolSpan = schoolMonths.length > 0
+    ? schoolMonths[0].month + ' ~ ' + schoolMonths[schoolMonths.length - 1].month
+    : '—';
   const biMonths = months.filter(item => item.basis === 'bi');
   const basisNote = biMonths.length > 0
     ? '其中 ' + biMonths.map(item => item.month).join('、') + ' 来自 BI 已辅导（按月实时，只有上了多少）'
@@ -146,8 +152,9 @@ export default function ConsumptionView({
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {/* 环比是「月对月」，挂在累计卡上会被读成「这批比上批涨了多少」——放最近一月那张卡才对 */}
-        <KpiCard label={'累计课时（' + months.length + ' 个月）'} value={hours(total.actualHours)}
-          hint={spanText + ' · ' + total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
+        <KpiCard label="本学年累计课时" value={hours(total.actualHours)}
+          hint={(data.schoolYearStart ? data.schoolYearStart + '-01 起 · ' : '') + schoolMonths.length + ' 个月（' + schoolSpan + '）· '
+            + total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
           sparkline={sparkline.length > 1 ? sparkline : undefined}
           icon={<span className="text-base">⏱</span>} tone="sky" />
         <KpiCard label="最近一月课时" value={hours(latest?.actualHours)}

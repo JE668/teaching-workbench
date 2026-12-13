@@ -8,6 +8,7 @@ import type { MetricBoard, MetricReport } from '../../lib/metrics';
 const fetchBoard = vi.fn();
 const fetchBatches = vi.fn();
 const fetchRows = vi.fn();
+const syncService = vi.fn();
 
 vi.mock('../../lib/metrics', async () => {
   const actual = await vi.importActual<typeof import('../../lib/metrics')>('../../lib/metrics');
@@ -16,6 +17,14 @@ vi.mock('../../lib/metrics', async () => {
     fetchMetricBoard: (...args: unknown[]) => fetchBoard(...args),
     fetchTeachingBatches: () => fetchBatches(),
     fetchTeachingRows: (...args: unknown[]) => fetchRows(...args),
+  };
+});
+
+vi.mock('../../lib/operations', async () => {
+  const actual = await vi.importActual<typeof import('../../lib/operations')>('../../lib/operations');
+  return {
+    ...actual,
+    syncTeachingService: (...args: unknown[]) => syncService(...args),
   };
 });
 
@@ -86,6 +95,8 @@ beforeEach(() => {
   fetchBoard.mockReset();
   fetchBatches.mockReset();
   fetchRows.mockReset();
+  syncService.mockReset();
+  syncService.mockResolvedValue({ month: '2026-11', blocks: [] });
   fetchBatches.mockResolvedValue([]);
 });
 
@@ -119,6 +130,28 @@ describe('Service3SView', () => {
 
     await userEvent.selectOptions(screen.getByLabelText('选择指标月份'), '2026-11');
     await waitFor(() => expect(fetchBoard).toHaveBeenLastCalledWith('2026-11'));
+  });
+
+  it('切到还没同步过的月份：自动抓一次，抓完重新读指标', async () => {
+    const empty = board({
+      month: '2026-11',
+      months: ['2026-12', '2026-11'],
+      groups: [{
+        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '',
+        reports: [report({ code: 'teaching.feedback', title: '反馈上传（教学平台）', rows: 0, status: 'pending', metrics: [] })],
+      }],
+    });
+    fetchBoard
+      .mockResolvedValueOnce(board())
+      .mockResolvedValueOnce(empty)
+      .mockResolvedValueOnce(board({ month: '2026-11' }));
+    renderWithProviders(<Service3SView />);
+    await screen.findByText('反馈上传（教学平台）');
+
+    await userEvent.selectOptions(screen.getByLabelText('选择指标月份'), '2026-11');
+    await waitFor(() => expect(syncService).toHaveBeenCalledWith('2026-11'));
+    await waitFor(() => expect(fetchBoard).toHaveBeenCalledTimes(3));
+    expect(fetchBoard).toHaveBeenLastCalledWith('2026-11');
   });
 
   it('点「看明细」取那一批的落库行，并按月份筛', async () => {

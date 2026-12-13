@@ -15,6 +15,17 @@ export const OPS_BASIS_LABEL: Record<OpsBasis, string> = {
   monthly: 'Excel 月×老师汇总',
 };
 
+/** 学年从每年 9 月 1 日起算；1-8 月属于上一学年。与服务端 schoolYearStartOf 同一把尺。 */
+export function schoolYearStartOf(month: string | null | undefined): string | null {
+  const clean = (month ?? '').trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(clean);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const mon = Number(match[2]);
+  if (!Number.isFinite(year) || mon < 1 || mon > 12) return null;
+  return (mon >= 9 ? year : year - 1) + '-09';
+}
+
 /** 月份轴的一项：这个月有多少科次、数出自哪、BI 快照是哪天 */
 export interface OpsMonthOption {
   month: string;
@@ -56,6 +67,8 @@ export interface OpsSubjectHours { subject: string; hours: number; students: num
 
 export interface OpsConsumption {
   months: OpsMonthly[];
+  /** 本学年起点（YYYY-MM）：每年 9 月 1 日起累计 */
+  schoolYearStart?: string | null;
   total: {
     sessions: number;
     scheduledHours: number;

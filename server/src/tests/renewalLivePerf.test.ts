@@ -91,6 +91,25 @@ test('实时快照里名册外的人只进 offRoster，不进达成率', () => {
   assert.equal(planning?.cashflow, 300, '非学管部门单独成档，钱不丢');
 });
 
+test('学生明细里的非学管不进现金流：学管档按名册算钱，钱去 offRoster', () => {
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 0, 2000, 10, 20);
+  // 学生明细里出现王五，但 Excel 学管名册只有张三
+  insertStudent(reportId, 'S1', '王五', 1);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { renew: 300 });
+
+  const cash = getBiOverview(reportId, USER).cashflow;
+  assert.equal(cash.total, 1000, '非学管不进学管现金流');
+  assert.deepEqual(cash.byManager.map((m) => m.manager), ['张三']);
+  assert.equal(cash.byProduct.find((p) => p.product === '1 对 1')?.amount, 1000);
+  assert.equal(cash.personalized, 1000, '个性化也只算名册内的人');
+  assert.equal(cash.offRoster.amount, 300, '王五的钱在名册外单列，不丢');
+  const dept = cash.departments?.find((d) => d.name === '学习管理部');
+  assert.equal(dept?.cashflow, 1000, '部门芯片与学管总业绩同一把尺，不把名册外的钱重复算进来');
+  assert.equal(dept?.persons, 1, '芯片上的人头也只数名册内');
+});
+
 test('部门档的合同数含新签，学管档只数续费合同', () => {
   const reportId = newReport();
   insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);

@@ -113,6 +113,28 @@ describe('续费看板 · 归属部门', () => {
     expect(summary.totalRenewed).toBe(0);
   });
 
+  it('续生榜默认只显示学管名册，可手动切回全部人员', async () => {
+    const data = overviewFor('学习管理部') as unknown as BiOverview;
+    data.funnel.managerRoster = ['郑淼林'];
+    data.funnel.byManager = [
+      { key: '郑淼林', base: 50, renewed: 40, rate: 80 },
+      { key: '外区顾问', base: 10, renewed: 9, rate: 90 },
+    ];
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview: data });
+      return Promise.resolve({ rows: [], overview: { rows: [] } });
+    });
+    render(<BiBoard reportId={9} view="funnel" />);
+    expect((await screen.findAllByText('郑淼林')).length).toBeGreaterThan(0);
+    expect(screen.queryByText('外区顾问')).toBeNull();
+    expect(screen.getByText(/已隐藏 \d+ 位非学管名册人员/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '显示全部人员' }));
+    expect(await screen.findByText('外区顾问')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '只看学管' }));
+    await waitFor(() => expect(screen.queryByText('外区顾问')).toBeNull());
+  });
+
   it('全部档保留未分配一行，明细分母与顶部漏斗一致', () => {
     const data = overviewFor('学习管理部') as unknown as BiOverview;
     data.cashflow.department = '全部';

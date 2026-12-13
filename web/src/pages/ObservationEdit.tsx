@@ -162,6 +162,13 @@ const emptyForm = {
   teacherReply: '',
 };
 
+/** 显示名以「选中的老师」为准；只有新建或未关联的老记录才用手填名 */
+function teacherNameOf(form: Pick<typeof emptyForm, 'teacherSel' | 'newTeacherName'>, teachers: Teacher[]): string {
+  if (form.teacherSel === NEW) return form.newTeacherName;
+  if (form.teacherSel) return teachers.find((t) => String(t.id) === form.teacherSel)?.name ?? '';
+  return form.newTeacherName;
+}
+
 /** 各等级对 AI 内容口径的影响 —— 让用户在生成前就知道选它的代价 */
 const GRADE_HINTS: Record<string, string> = {
   excellent: '亮点为主，优化点 1 点',
@@ -278,7 +285,8 @@ export default function ObservationEdit() {
         const o = r.observation as Observation;
         setForm({
           teacherSel: o.teacherId ? String(o.teacherId) : '',
-          newTeacherName: o.teacherName && o.teacherName !== '—' ? o.teacherName : '',
+          // 只在没有 teacherId 的老记录上用手填名兜底；否则改选老师后旧名会一直显示。
+          newTeacherName: !o.teacherId && o.teacherName && o.teacherName !== '—' ? o.teacherName : '',
           topic: o.topic,
           courseId: o.courseId ? String(o.courseId) : '',
           lessonType: o.lessonType,
@@ -449,8 +457,7 @@ export default function ObservationEdit() {
 
   const downloadTxt = () => {
     const blob = new Blob([report], { type: 'text/plain;charset=utf-8' });
-    const display =
-      form.newTeacherName || teachers.find((t: Teacher) => String(t.id) === form.teacherSel)?.name || '';
+    const display = teacherNameOf(form, teachers);
     saveBlob(blob, buildReportFilename(display, form.observedAt));
     toast.success('已导出 .txt');
   };
@@ -464,8 +471,7 @@ export default function ObservationEdit() {
       await persistReport();
       // 文件名由后端给（星火个性化教学听评课表 10.17 周江凌.docx），前端别自己拼
       const { blob, filename } = await api.downloadFile('/observations/' + targetId + '/docx');
-      const display =
-        form.newTeacherName || teachers.find((t: Teacher) => String(t.id) === form.teacherSel)?.name || '';
+      const display = teacherNameOf(form, teachers);
       saveBlob(blob, /\.docx$/i.test(filename) ? filename : buildReportFilename(display, form.observedAt, 'docx'));
       toast.success('已导出 Word');
     } catch (err: any) {
@@ -476,8 +482,7 @@ export default function ObservationEdit() {
   };
 
   const downloadCard = () => {
-    const display =
-      form.newTeacherName || teachers.find((t: Teacher) => String(t.id) === form.teacherSel)?.name || '';
+    const display = teacherNameOf(form, teachers);
     downloadObservationCard(
       {
         content: report,
@@ -556,7 +561,10 @@ export default function ObservationEdit() {
                 <Select
                   label="被听课老师"
                   value={form.teacherSel}
-                  onChange={(e) => set('teacherSel', e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    setForm((f) => ({ ...f, teacherSel: next, newTeacherName: next === NEW ? f.newTeacherName : '' }));
+                  }}
                   options={teacherOptions}
                   placeholder="未关联"
                 />

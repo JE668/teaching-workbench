@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getOperationsOverview, getOperationsTrend } from '../operations/analytics.js';
+import { getOperationsOverview, getOperationsTrend, schoolYearStartOf } from '../operations/analytics.js';
 
 /**
  * 经营看板口径：课时消耗（执行率分母含未结算、进行中月份不参与环比与月均）
@@ -75,7 +75,27 @@ test('课时执行率的分母含未结算课时，进行中月份不进环比�
   assert.equal(consumption.byTeacher.length, 1);
 });
 
-test('营业收入走实时快照，金额按新签+续费−退费，合同按人+学生+年级+类型去重', () => {
+test('累计课时从每年 9 月 1 日起算，上一学年留在趋势轴但不进合计', () => {
+  assert.equal(schoolYearStartOf('2026-12'), '2026-09');
+  assert.equal(schoolYearStartOf('2026-03'), '2025-09');
+  assert.equal(schoolYearStartOf('2026-09'), '2026-09');
+  assert.equal(schoolYearStartOf('未识别'), null);
+
+  const reportId = newReport('经营看板-学年.xlsx');
+  addConsumption(reportId, '2026-08', '张晋铭', 10, 20, 20, 0);
+  addConsumption(reportId, '2026-09', '张晋铭', 20, 40, 40, 0);
+  addConsumption(reportId, '2026-10', '张晋铭', 30, 60, 60, 0);
+  addSubject(reportId, 'stu-1', '学生甲');
+
+  const consumption = getOperationsOverview(reportId).consumption;
+  assert.equal(consumption.months.length, 3, '趋势轴仍保留 8 月');
+  assert.equal(consumption.schoolYearStart, '2026-09');
+  assert.equal(consumption.total.actualHours, 100, '20 + 60 + 20 中的 8 月不计入');
+  assert.equal(consumption.byTeacher[0].actualHours, 100);
+  assert.equal(consumption.byTeacher[0].sessions, 50);
+});
+
+test('营业收入走实时快照，金额按新签+续费，退费单列；合同按人+学生+年级+类型去重', () => {
   const reportId = newReport('经营看板-收入.xlsx');
   addSubject(reportId, 'stu-1', '学生甲');
   // 同一个学生一次续了 1对1 和 1对多：业绩表两行，合同只有一份
@@ -93,14 +113,14 @@ test('营业收入走实时快照，金额按新签+续费−退费，合同按�
   assert.equal(revenue.detailRows, 5);
   assert.equal(revenue.contracts, 4);
   assert.equal(revenue.students, 3);
-  assert.equal(revenue.total, 20200);
+  assert.equal(revenue.total, 21000);
   assert.equal(revenue.renewAmount, 21000);
   assert.equal(revenue.refundAmount, 800);
   assert.equal(revenue.newAmount, 0);
-  // 单均合同额的分母是合同，不是明细行：20200 / 4
-  assert.equal(revenue.avgOrder, 5050);
-  // 这一批每份合同都有金额，零金额合同数为 0
-  assert.equal(revenue.zeroContracts, 0);
+  // 单均合同额的分母是合同，不是明细行：21000 / 4
+  assert.equal(revenue.avgOrder, 5250);
+  // 学生丙只有退费、没有新签/续费：收入为 0，仍占一份合同，单均分母里要数出来
+  assert.equal(revenue.zeroContracts, 1);
   assert.equal(Math.round(revenue.refundRate ?? -1), 4);
 
   // TOP 表按「单笔合同金额」列，同一学生的两笔合同不合并（用于核对单笔大单）
@@ -111,7 +131,7 @@ test('营业收入走实时快照，金额按新签+续费−退费，合同按�
 
   // 产品结构按行统计：同一份合同在它涉及的每个产品里各算一次
   const one2one = revenue.byProduct.find(row => row.label === '一对一');
-  assert.equal(one2one?.amount, 15500);
+  assert.equal(one2one?.amount, 16000);
   assert.equal(one2one?.contracts, 3);
   assert.equal(one2one?.detailRows, 3);
   const one2many = revenue.byProduct.find(row => row.label === '一对多');

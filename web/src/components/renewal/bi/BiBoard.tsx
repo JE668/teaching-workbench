@@ -30,11 +30,16 @@ interface BiBucket { key: string; base: number; renewed: number; rate: number | 
 export interface BiOverview {
   funnel: {
     base: number; renewed: number; rate: number | null; classLast1: number; classLast2: number;
-    byManager: BiBucket[]; byGrade: BiBucket[];
+    byManager: BiBucket[];
+    /** 真学管名册：续科率「学管师」列 + 人工设为学习管理部的人 */
+    managerRoster?: string[];
+    byGrade: BiBucket[];
     /** 老师续生率：学生口径（一个人只算一次），样本薄的排在后面 */
     byTeacher?: BiRenewTeacherRow[];
   };
   deposit: {
+    /** 券来自同月同中心的另一批次（旧批次没解析定金券时自动补） */
+    fallbackFromReportId?: number | null;
     coupons: number; amount: number; paidCount: number; paidAmount: number; usedCount: number; usedAmount: number;
     linkedStudents: number; matchedStudents: number; matchedRenewed: number; matchedRate: number | null;
     matchedIds?: string[];
@@ -248,7 +253,9 @@ function PipelineStrip({ data }: { data: BiOverview }) {
       // 个性化（1对1 + 1对多）单独写一行：班课与其他是另一门生意，混在总额里看不出主业的收款
       sub: (cashflow.department == null || cashflow.department === '学习管理部'
         ? '目标 ' + money2(cashflow.task) + ' · '
-        : '') + '个性化 ' + money2(cashflow.personalized ?? 0) + ' · ' + cashflow.contracts + ' 份合同',
+        : '') + '个性化 ' + money2(cashflow.personalized ?? 0)
+        + ' · 班课/其他 ' + money2(cashflow.total - (cashflow.personalized ?? 0))
+        + ' · ' + cashflow.contracts + ' 份合同',
       dot: 'bg-amber-500', bar: 'bg-amber-500',
       width: cashflow.department == null || cashflow.department === '学习管理部' ? cashflow.completion ?? 0 : 0,
     },
@@ -287,6 +294,16 @@ function PipelineStrip({ data }: { data: BiOverview }) {
         <span>未覆盖 {deposit.nonDepositBase} 人，续费 {deposit.nonDepositRenewed} 人</span>
         <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold tabular-nums text-slate-600 dark:bg-slate-700/50 dark:text-slate-300">{pctOrDash(deposit.nonDepositRate)}</span>
       </div>
+      {deposit.coupons === 0 && (
+        <div className="border-t border-amber-100 bg-amber-50/70 px-5 py-2.5 text-[11px] leading-relaxed text-amber-800 dark:border-amber-900/40 dark:bg-amber-900/20 dark:text-amber-200">
+          这一批没有定金券明细，所以预存段是 0。BI 月批次本身不带券；如果原始工作簿里有「定金券」sheet，重新导入一次就会补齐。
+        </div>
+      )}
+      {deposit.fallbackFromReportId ? (
+        <div className="border-t border-sky-100 bg-sky-50/70 px-5 py-2 text-[11px] leading-relaxed text-sky-700 dark:border-sky-900/40 dark:bg-sky-900/20 dark:text-sky-300">
+          这一批本身没有定金券，券来自同月同中心的 #{deposit.fallbackFromReportId} 批次（旧批次导入时还没解析定金券）。
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -384,6 +401,8 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   const [filter, setFilter] = useState<FilterKey>('all');
   const [keyword, setKeyword] = useState('');
   const [manager, setManager] = useState('all');
+  /** 续生榜是否只显示学管名册内的人；默认开，避免非学管部人员混进榜 */
+  const [onlyManagers, setOnlyManagers] = useState(true);
   const [page, setPage] = useState(0);
   const [teacherAll, setTeacherAll] = useState(false);
 
@@ -459,7 +478,12 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   const pending = funnel.base - funnel.renewed;
   const lowHours = heatColumnMany(data.heatmap.student, ['0-24 小时']);
   const highHours = heatColumnMany(data.heatmap.student, ['60-80 小时', '80 小时以上']);
-  const managerRows = [...funnel.byManager].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
+  const managerRoster = new Set(funnel.managerRoster ?? []);
+  const allManagerRows = [...funnel.byManager].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
+  const managerRows = onlyManagers && managerRoster.size > 0
+    ? allManagerRows.filter(row => managerRoster.has(row.key))
+    : allManagerRows;
+  const hiddenManagerRows = allManagerRows.length - managerRows.length;
 
   function drillGrade(row: string) {
     const target = row === '其他年级' ? foldedGrades : [row];
@@ -578,8 +602,22 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
         </Card>
 
         <Card>
-          <PanelTitle title="学管续生榜" description="按续生率降序 · 未分配的挂账学生不参与排名 · 点一行看名单" />
+          <PanelTitle title="学管续生榜" description="按续生率降序 · 默认只显示学管名册 · 点一行看名单" />
           <CardBody className="space-y-3 px-5 pb-4 pt-2">
+            {(managerRoster.size > 0 || hiddenManagerRows > 0) && (
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+                <span>名册内 {managerRoster.size} 人</span>
+                <button type="button" onClick={() => setOnlyManagers(v => !v)}
+                  className="rounded-md border border-slate-200 px-1.5 py-0.5 font-medium text-slate-500 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
+                  {onlyManagers ? '显示全部人员' : '只看学管'}
+                </button>
+              </div>
+            )}
+            {onlyManagers && hiddenManagerRows > 0 && (
+              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                已隐藏 {hiddenManagerRows} 位非学管名册人员
+              </p>
+            )}
             {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">还没有学管数据</p>}
             {managerRows.map((row) => (
               <div key={row.key} role="button" tabIndex={0}
@@ -1551,7 +1589,9 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
         {managerScope
-          ? <KpiCard label="目标缺口" value={money2(Math.max(0, cashflow.task - cashflow.total))} tone="amber" icon={<Activity className="h-4 w-4" />} hint={'目标 ' + money2(cashflow.task) + ' · 已收 ' + money2(cashflow.total)} />
+          ? <KpiCard label="学管总业绩" value={money2(cashflow.total)} tone="amber" icon={<Activity className="h-4 w-4" />}
+              hint={'目标 ' + money2(cashflow.task) + ' · 缺口 ' + money2(Math.max(0, cashflow.task - cashflow.total))
+                + ' · 含班课/其他 ' + money2(cashflow.total - (cashflow.personalized ?? 0))} />
           : <KpiCard label={department === '' ? '全部现金流' : '部门现金流'} value={money2(cashflow.total)} tone="amber" icon={<Activity className="h-4 w-4" />} hint={(department === '' ? '所有部门' : scopeName) + ' · 合同 ' + cashflow.contracts + ' 份'} />}
         {/* 个性化现金流单列一张卡：1对1 + 1对多 才是这门业务的收款主力，班课与其他不混进来 */}
         <KpiCard label={managerScope ? '学管个性化业绩' : '个性化现金流'} value={money2(cashflow.personalized ?? 0)} tone="sky" icon={<BadgeDollarSign className="h-4 w-4" />}

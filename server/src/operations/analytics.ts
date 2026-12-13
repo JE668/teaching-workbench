@@ -59,6 +59,8 @@ export interface OpsSubjectHours {
 
 export interface OpsConsumption {
   months: OpsMonthly[];
+  /** 本学年起点（YYYY-MM）：每年 9 月 1 日起累计，1-8 月属于上一学年 */
+  schoolYearStart: string | null;
   total: {
     sessions: number;
     scheduledHours: number;
@@ -161,6 +163,20 @@ function rate(numerator: number, denominator: number): number | null {
 
 function round1(value: number): number {
   return Math.round(value * 10) / 10;
+}
+
+/**
+ * 学年起点：每年 9 月 1 日。传入最新数据月，返回该月所属学年的 9 月。
+ * 例：2026-12 → 2026-09，2026-03 → 2025-09。月份不合法时返回 null。
+ */
+export function schoolYearStartOf(month: string | null | undefined): string | null {
+  const clean = (month ?? '').trim();
+  const match = /^(\d{4})-(\d{2})$/.exec(clean);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const mon = Number(match[2]);
+  if (!Number.isFinite(year) || mon < 1 || mon > 12) return null;
+  return (mon >= 9 ? year : year - 1) + '-09';
 }
 
 interface MonthRow {
@@ -304,8 +320,9 @@ function teacherStudentsMap(reportId: number): Map<string, number> {
   return new Map(rows.map(row => [row.teacher, num(row.students)]));
 }
 
-function byTeacher(reportId: number, totalActual: number): OpsTeacher[] {
+function byTeacher(reportId: number, totalActual: number, fromMonth: string | null = null): OpsTeacher[] {
   const students = teacherStudentsMap(reportId);
+  const monthFilter = fromMonth === null ? '' : ' AND month >= ?';
   const rows = renewalDb.prepare(`
     SELECT TRIM(teacher) AS teacher,
            SUM(sessions) AS sessions,
@@ -313,9 +330,9 @@ function byTeacher(reportId: number, totalActual: number): OpsTeacher[] {
            SUM(actual_hours) AS actual_hours,
            SUM(unsettled_hours) AS unsettled_hours
     FROM renewal_consumption_monthly
-    WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''
+    WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''${monthFilter}
     GROUP BY TRIM(teacher) ORDER BY SUM(actual_hours) DESC
-  `).all(reportId) as TeacherRow[];
+  `).all(...(fromMonth === null ? [reportId] : [reportId, fromMonth])) as TeacherRow[];
   return rows.map(row => {
     const sessions = num(row.sessions);
     const actual = num(row.actual_hours);
@@ -337,14 +354,21 @@ function byTeacher(reportId: number, totalActual: number): OpsTeacher[] {
 
 export function getConsumption(reportId: number): OpsConsumption {
   const months = monthlyTrend(reportId);
-  const totalSessions = months.reduce((sum, item) => sum + item.sessions, 0);
-  const totalScheduled = months.reduce((sum, item) => sum + item.scheduledHours, 0);
-  const totalActual = months.reduce((sum, item) => sum + item.actualHours, 0);
-  const totalUnsettled = months.reduce((sum, item) => sum + item.unsettledHours, 0);
+  // 累计口径从每年 9 月 1 日起算：不把上一学年的课时混进本学年。
+  // 月份轴仍保留全部月份（趋势图要看跨学年走势），但 total / 老师榜 / 月均只算本学年。
+  const latestMonth = months.length > 0 ? months[months.length - 1].month : null;
+  const schoolYearStart = schoolYearStartOf(latestMonth);
+  const cumulativeMonths = schoolYearStart === null
+    ? months
+    : months.filter(item => item.month >= schoolYearStart);
+  const totalSessions = cumulativeMonths.reduce((sum, item) => sum + item.sessions, 0);
+  const totalScheduled = cumulativeMonths.reduce((sum, item) => sum + item.scheduledHours, 0);
+  const totalActual = cumulativeMonths.reduce((sum, item) => sum + item.actualHours, 0);
+  const totalUnsettled = cumulativeMonths.reduce((sum, item) => sum + item.unsettledHours, 0);
   const stock = inventory(reportId);
 
   // 完整的月份才计入「月均课时」，避免当月刚开几天把可支撑月数拉长
-  const fullMonths = months.filter(item => item.sessions >= PARTIAL_SESSIONS);
+  const fullMonths = cumulativeMonths.filter(item => item.sessions >= PARTIAL_SESSIONS);
   const avgMonthly = fullMonths.length > 0
     ? fullMonths.reduce((sum, item) => sum + item.actualHours, 0) / fullMonths.length
     : null;
@@ -352,13 +376,14 @@ export function getConsumption(reportId: number): OpsConsumption {
 
   const students = stock.students;
   // 环比只比完整月：当月刚开几天就上传时，跟上月比会掉到 -99%，纯属噪音
-  const sorted = months.filter(item => !item.partial).sort((a, b) => a.month.localeCompare(b.month));
+  const sorted = cumulativeMonths.filter(item => !item.partial).sort((a, b) => a.month.localeCompare(b.month));
   const last = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null;
   const momReliable = Boolean(prev && (prev.sessions ?? 0) >= PARTIAL_SESSIONS);
 
   return {
     months,
+    schoolYearStart,
     total: {
       sessions: totalSessions,
       scheduledHours: round1(totalScheduled),
@@ -377,7 +402,7 @@ export function getConsumption(reportId: number): OpsConsumption {
         : null,
       momReliable,
     },
-    byTeacher: byTeacher(reportId, totalActual),
+    byTeacher: byTeacher(reportId, totalActual, schoolYearStart),
     inventory: stock,
     bySubjectHours: subjectHours(reportId),
   };
@@ -425,7 +450,8 @@ function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = f
   for (const row of rows) {
     const label = key(row);
     const entry = map.get(label) ?? { amount: 0, keys: new Set<string>(), rows: 0, students: new Set<string>() };
-    entry.amount += num(row.total_amount);
+    // 营业收入 = 新签 + 续费；退费单独列，不从收入里扣（总业绩 total_amount 已扣过退费）
+    entry.amount += num(row.new_amount) + num(row.renew_amount);
     entry.keys.add(contractKeyOf(row));
     entry.rows += 1;
     if (row.student) entry.students.add(row.student.trim());
@@ -456,17 +482,18 @@ export function getRevenue(reportId: number): OpsRevenue {
     `).all(reportId) as Array<{ manager: string }>).map(row => row.manager),
   );
 
-  const total = rows.reduce((sum, row) => sum + num(row.total_amount), 0);
   const newAmount = rows.reduce((sum, row) => sum + num(row.new_amount), 0);
   const renewAmount = rows.reduce((sum, row) => sum + num(row.renew_amount), 0);
   const refundAmount = rows.reduce((sum, row) => sum + num(row.refund_amount), 0);
+  // 合同确认收入不扣退费；退费在页面单列，避免和「现金流/总业绩」混成一个数
+  const total = newAmount + renewAmount;
   const students = new Set(rows.map(row => (row.student ?? '').trim()).filter(Boolean));
 
   const personMap = new Map<string, { amount: number; keys: Set<string>; rows: number; refund: number }>();
   for (const row of rows) {
     const person = (row.person ?? '').trim() || '未知';
     const entry = personMap.get(person) ?? { amount: 0, keys: new Set<string>(), rows: 0, refund: 0 };
-    entry.amount += num(row.total_amount);
+    entry.amount += num(row.new_amount) + num(row.renew_amount);
     entry.refund += num(row.refund_amount);
     entry.keys.add(contractKeyOf(row));
     entry.rows += 1;
@@ -489,7 +516,7 @@ export function getRevenue(reportId: number): OpsRevenue {
   const amountByKey = new Map<string, number>();
   for (const row of rows) {
     const key = contractKeyOf(row);
-    amountByKey.set(key, (amountByKey.get(key) ?? 0) + num(row.total_amount));
+    amountByKey.set(key, (amountByKey.get(key) ?? 0) + num(row.new_amount) + num(row.renew_amount));
   }
   const zeroContracts = Array.from(amountByKey.values()).filter(value => Math.round(value * 100) === 0).length;
 
@@ -497,16 +524,16 @@ export function getRevenue(reportId: number): OpsRevenue {
     row => (row.person ?? '').trim() || '未知', true);
 
   const topStudents: OpsRevenueStudent[] = rows
-    .filter(row => num(row.total_amount) > 0)
+    .filter(row => num(row.new_amount) + num(row.renew_amount) > 0)
     .slice()
-    .sort((a, b) => num(b.total_amount) - num(a.total_amount))
+    .sort((a, b) => (num(b.new_amount) + num(b.renew_amount)) - (num(a.new_amount) + num(a.renew_amount)))
     .slice(0, 12)
     .map(row => ({
       student: (row.student ?? '').trim() || '未知',
       grade: (row.grade ?? '').trim() || '未知年级',
       product: (row.product_type ?? '').trim() || '未知产品',
       manager: (row.person ?? '').trim() || '未知',
-      amount: Math.round(num(row.total_amount) * 100) / 100,
+      amount: Math.round((num(row.new_amount) + num(row.renew_amount)) * 100) / 100,
     }));
 
   return {
@@ -521,7 +548,7 @@ export function getRevenue(reportId: number): OpsRevenue {
     zeroContracts,
     students: students.size,
     avgOrder: contractKeys.size > 0 ? Math.round(total / contractKeys.size * 100) / 100 : null,
-    refundRate: total > 0 ? Math.abs(refundAmount) / (renewAmount + newAmount || 1) * 100 : null,
+    refundRate: total > 0 ? Math.abs(refundAmount) / total * 100 : null,
     byProduct: bucket(rows, row => (row.product_type ?? '').trim() || '未知产品'),
     byGrade: bucket(rows, row => (row.grade ?? '').trim() || '未知年级'),
     byManager,
@@ -884,7 +911,8 @@ function revenueSplit(reportId: number): {
     const created = num(row.new_amount);
     const renewed = num(row.renew_amount);
     const refunded = num(row.refund_amount);
-    const total = num(row.total_amount);
+    // 营业收入只认新签 + 续费；退费单列，不冲减这里
+    const total = created + renewed;
     line.newAmount += created;
     line.renewAmount += renewed;
     line.refundAmount += refunded;
@@ -1240,4 +1268,3 @@ export function getBusinessLessons(
       status: row.status,
     }));
 }
-

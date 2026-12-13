@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import MetricTiles from './MetricTiles';
 import { DrillModal, type Drill } from './DrillModal';
+import { syncTeachingService } from '../../lib/operations';
 import {
   fetchMetricBoard,
   fetchTeachingBatches,
@@ -47,20 +48,46 @@ export default function Service3SView() {
   const [month, setMonth] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
 
-  const load = useCallback(async (target: string | null) => {
+  const load = useCallback(async (target: string | null): Promise<MetricBoard | null> => {
     setLoading(true);
     setError(null);
     try {
       const next = await fetchMetricBoard(target);
       setBoard(next);
       setMonth(next.month);
+      return next;
     } catch (err) {
       setError(err instanceof Error ? err.message : '教学服务数据读取失败');
+      return null;
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const pickMonth = async (next: string) => {
+    setMonth(next);
+    const loaded = await load(next);
+    if (!loaded) return;
+    // 切到没同步过的月份：页面原来只显示灰色「这个月没数」，得先去提取页跑一次。
+    // 这里直接补抓一次，只在四块一块都没有时触发；失败不自动重试。
+    const hasData = loaded.groups.some(group =>
+      group.reports.some(report => report.source === 'teaching' && report.metrics.length > 0),
+    );
+    if (!hasData) {
+      setSyncing(true);
+      setError(null);
+      try {
+        await syncTeachingService(next);
+        await load(next);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '自动同步失败，可去「教学数据提取」手动跑一次');
+      } finally {
+        setSyncing(false);
+      }
+    }
+  };
 
   useEffect(() => { void load(null); }, [load]);
 
@@ -125,7 +152,8 @@ export default function Service3SView() {
             </div>
             <select
               value={month ?? ''}
-              onChange={event => { setMonth(event.target.value); void load(event.target.value); }}
+              disabled={syncing}
+              onChange={event => { void pickMonth(event.target.value); }}
               aria-label="选择指标月份"
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
             >
@@ -135,8 +163,12 @@ export default function Service3SView() {
           </div>
           <p className="mt-2 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
             这四块的数据来自「教学数据提取」：每次点「开始提取」，全量行都会落库（不只是页面上那 7 列预览），
-            再按上课月份汇成指标。所以这里不用点同步，去提取页跑一次就有了。营收、现金流那些经营指标在「经营总览」。
+            再按上课月份汇成指标。切到还没同步过的月份会自动抓一次；也可以去提取页手动重跑。
+            营收、现金流那些经营指标在「经营总览」。
           </p>
+          {syncing && (
+            <p className="mt-2 text-xs text-brand-600 dark:text-brand-300" role="status">正在从教学平台同步这个月的数据…</p>
+          )}
         </CardBody>
       </Card>
 

@@ -5,6 +5,7 @@ import ConsumptionView from './ConsumptionView';
 import type { OpsConsumption } from '../../lib/operations';
 
 const DATA: OpsConsumption = {
+  schoolYearStart: '2026-09',
   months: [
     { month: '2026-10', sessions: 50, scheduledHours: 110, actualHours: 100, unsettledHours: 10, execution: 83.3, avgSessionHours: 2, partial: false, basis: 'lesson', snapshotAt: null },
     { month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false, basis: 'lesson', snapshotAt: null },
@@ -33,9 +34,9 @@ const DATA: OpsConsumption = {
 describe('ConsumptionView', () => {
   it('KPI 报的是累计课时、最近一月、执行率与库存还能撑几个月', () => {
     renderWithProviders(<ConsumptionView data={DATA} />);
-    // 标签写明几个月：以前只写「累计课时」，4 个月相加的 7,688h 会被读成本月
-    expect(screen.getByText('累计课时（3 个月）')).toBeInTheDocument();
-    expect(screen.getByText(/2026-10 ~ 2026-12 · 93 节/)).toBeInTheDocument();
+    // 累计口径是学年：每年 9 月 1 日起，不把上一学年混进来
+    expect(screen.getByText('本学年累计课时')).toBeInTheDocument();
+    expect(screen.getByText(/2026-09-01 起 · 3 个月（2026-10 ~ 2026-12）· 93 节/)).toBeInTheDocument();
     expect(screen.getAllByText('186 h').length).toBeGreaterThan(0);
     expect(screen.getByText('90.3%')).toBeInTheDocument();
     // 最近一月单独一张卡，12 月那几百小时就落在这里
@@ -57,7 +58,7 @@ describe('ConsumptionView', () => {
     renderWithProviders(<ConsumptionView data={DATA} />);
     const latest = screen.getByText('最近一月课时').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(latest).getByText('比上一个完整月')).toBeInTheDocument();
-    const cumulative = screen.getByText(/累计课时（/).closest('div')!.parentElement!.parentElement as HTMLElement;
+    const cumulative = screen.getByText('本学年累计课时').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(cumulative).queryByText('比上一个完整月')).toBeNull();
   });
 

@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getBiOverview } from '../renewal/analytics.js';
+import { getBiOverview, getDepositOverview } from '../renewal/analytics.js';
 
 /**
  * BI 大板一次拼四段（预存 → 续生 → 续科 → 现金流）。
@@ -24,19 +24,19 @@ function freshReport(): number {
 }
 
 /** 同一份导出同时落两张学生表，模拟真实上传后的状态 */
-function addStudent(reportId: number, studentId: string, renewed: number, grade = '初二'): void {
+function addStudent(reportId: number, studentId: string, renewed: number, grade = '初二', manager = '李学管'): void {
   renewalDb.prepare(`
     INSERT INTO student_funnel (
       report_id, manager_name, student_id, student_name, grade, first_enroll_date,
       enroll_days, coef, type, course_product, class_last1, class_last2, renewed, source_row
-    ) VALUES (?, '李学管', ?, ?, ?, '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, 1)
-  `).run(reportId, studentId, '学生' + studentId, grade, renewed);
+    ) VALUES (?, ?, ?, ?, ?, '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, 1)
+  `).run(reportId, manager, studentId, '学生' + studentId, grade, renewed);
   renewalDb.prepare(`
     INSERT INTO renewal_student_detail (
       report_id, student_id, student_name, manager, grade, first_enroll_date,
       enroll_days, coef, type, course_product, class_last1, class_last2, renewed, renew_time, source_row
-    ) VALUES (?, ?, ?, '李学管', ?, '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, NULL, 1)
-  `).run(reportId, studentId, '学生' + studentId, grade, renewed);
+    ) VALUES (?, ?, ?, ?, ?, '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, NULL, 1)
+  `).run(reportId, studentId, '学生' + studentId, manager, grade, renewed);
 }
 
 function addSubject(reportId: number, studentId: string, subject: string, renewed: number | null, sourceRow: number): void {
@@ -125,6 +125,38 @@ test('预存券的 student_id 多值字段按分隔符拆开逐个对齐', () =>
   assert.equal(bi.deposit.matchedStudents, 2);
   assert.equal(bi.deposit.matchedRenewed, 2);
   assert.equal(bi.deposit.matchedRate, 100);
+});
+
+test('续生榜名册只认续科率里的学管师，学生明细里的非学管混不进来', () => {
+  const id = freshReport();
+  // 学管名册来自续科率明细的「学管师」列
+  addStudent(id, 'S1', 1);
+  addSubject(id, 'S1', '数学', 1, 2);
+  // 学生明细里出现的外部顾问：能进 byManager 的原始聚合，但不进 managerRoster
+  addStudent(id, 'S2', 0, '初二', '外区顾问');
+
+  const bi = getBiOverview(id, 1);
+  assert.deepEqual(bi.funnel.managerRoster, ['李学管']);
+  assert.ok(bi.funnel.byManager.some(row => row.key === '外区顾问'), '原始聚合保留全量人员');
+  assert.ok(!bi.funnel.managerRoster.includes('外区顾问'));
+});
+
+test('旧批次没解析定金券时，从同月同中心的新批次补券，不跨月也不跨中心', () => {
+  const oldReport = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET stat_month = '2026-12', center_name = '小榄龙山学习中心', status = 'committed' WHERE id = ?").run(oldReport);
+  const donor = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET stat_month = '2026-12', center_name = '小榄龙山学习中心', status = 'committed' WHERE id = ?").run(donor);
+  addCoupon(donor, { studentId: 'S1', payStatus: '已支付', sourceRow: 2 });
+  addCoupon(donor, { studentId: 'S2', payStatus: '未支付', sourceRow: 3 });
+  // 另一个中心的同月批次：不能当 donor
+  const otherCenter = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET stat_month = '2026-12', center_name = '别的学习中心', status = 'committed' WHERE id = ?").run(otherCenter);
+  addCoupon(otherCenter, { studentId: 'S3', payStatus: '已支付', sourceRow: 2 });
+
+  const deposit = getDepositOverview(oldReport);
+  assert.equal(deposit.fallbackFromReportId, donor);
+  assert.equal(deposit.totalCoupons, 2, '只补同月同中心，不把别的中心券算进来');
+  assert.equal(deposit.paid.count, 1);
 });
 
 test('续科紫 / 绿直接取染色的科次计数，不重算规则', () => {

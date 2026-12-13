@@ -1532,6 +1532,8 @@ export interface DepositCouponDto {
 
 /** 定金券总览：漏斗聚合 + 意向年级分布 + 明细列表 */
 export interface DepositOverview {
+  /** 本批次没有券、但同月同中心另一批次有券时，记下券来自哪个批次 */
+  fallbackFromReportId: number | null;
   totalCoupons: number;
   totalAmount: number;
   paid: { count: number; amount: number };
@@ -1565,13 +1567,42 @@ function splitLinkedTokens(raw: string | null): string[] {
 }
 
 export function getDepositOverview(reportId: number): DepositOverview {
-  const rows = renewalDb.prepare(`
+  let fallbackFromReportId: number | null = null;
+  let rows = renewalDb.prepare(`
     SELECT id, employee, amount, created_at, use_status, use_refund_at, contract_no,
            pay_status, student_id, student_name, grade, intended_grade, remark
     FROM renewal_deposit_coupon
     WHERE report_id = ?
     ORDER BY COALESCE(created_at, '') DESC, source_row ASC
   `).all(reportId) as any[];
+
+  // 兼容旧批次：12-03 之前导入的 Excel 还没有定金券解析，券表为空但同月同中心的新批次有券。
+  // 只补「本批次完全没有券」的情况，有券的批次绝不混入别人的券。
+  if (rows.length === 0) {
+    const report = renewalDb.prepare(
+      'SELECT stat_month, center_name FROM renewal_report WHERE id = ?',
+    ).get(reportId) as { stat_month: string | null; center_name: string | null } | undefined;
+    if (report?.stat_month) {
+      const donor = renewalDb.prepare(`
+        SELECT r.id AS report_id, COUNT(*) AS n
+        FROM renewal_deposit_coupon d
+        JOIN renewal_report r ON r.id = d.report_id
+        WHERE d.report_id <> ? AND r.stat_month = ? AND COALESCE(r.center_name, '') = ?
+          AND r.status IN ('committed', 'committed_with_warnings')
+        GROUP BY r.id ORDER BY r.id DESC LIMIT 1
+      `).get(reportId, report.stat_month, (report.center_name ?? '').trim()) as { report_id: number; n: number } | undefined;
+      if (donor) {
+        fallbackFromReportId = Number(donor.report_id);
+        rows = renewalDb.prepare(`
+          SELECT id, employee, amount, created_at, use_status, use_refund_at, contract_no,
+                 pay_status, student_id, student_name, grade, intended_grade, remark
+          FROM renewal_deposit_coupon
+          WHERE report_id = ?
+          ORDER BY COALESCE(created_at, '') DESC, source_row ASC
+        `).all(fallbackFromReportId) as any[];
+      }
+    }
+  }
 
   let totalAmount = 0;
   const paid = { count: 0, amount: 0 };
@@ -1637,6 +1668,7 @@ export function getDepositOverview(reportId: number): DepositOverview {
     .sort((a, b) => b.amount - a.amount);
 
   return {
+    fallbackFromReportId,
     totalCoupons: dtos.length,
     totalAmount,
     paid, unpaid, cancelled, unused, used,
@@ -2751,6 +2783,8 @@ export interface BiOverview {
     classLast1: number;
     classLast2: number;
     byManager: BiBucket[];
+    /** 真学管名册：续科率「学管师」列 + 人工设为学习管理部的人。续生榜默认只看这批人 */
+    managerRoster: string[];
     byGrade: BiBucket[];
     /** 老师续生率：学生口径，与续科率的科次口径不同 */
     byTeacher: BiRenewTeacherRow[];
@@ -3355,6 +3389,24 @@ export function getBiOverview(
   for (const [person, dept] of manualDepartments) {
     if (dept === '学习管理部') { roster.add(person); managerNames.add(person); }
   }
+  // 学管名册单独一份：不能拿「学生明细里出现过的学管师」当名册，
+  // 那正是非学管部人员混进续生榜和现金流的原因。续科率「学管师」列最可信，
+  // 只在这一列整列为空时才退回 Excel/学生兜底，不和兜底取并集。
+  const subjectRoster = new Set<string>();
+  for (const row of subject.rows) {
+    const name = (row.manager ?? '').trim();
+    if (name !== '' && name !== '未分配') subjectRoster.add(name);
+  }
+  const managerRoster = new Set<string>(subjectRoster);
+  if (managerRoster.size === 0) {
+    for (const m of managerPerf) {
+      const name = (m.managerName ?? '').trim();
+      if (name !== '' && name !== '未分配') managerRoster.add(name);
+    }
+  }
+  for (const [person, dept] of manualDepartments) {
+    if (dept === '学习管理部') managerRoster.add(person);
+  }
   const ctx: DepartmentContext = {
     manual: manualDepartments,
     managers: managerNames,
@@ -3366,10 +3418,13 @@ export function getBiOverview(
   const requestedDept = (opts.department ?? '').trim();
   // 不传 = 默认学管口径（老调用方与环比都按这个默认走）；显式「全部」才是跨部门总览。
   const selectedDept = requestedDept === '全部' ? '' : requestedDept === '' ? '学习管理部' : requestedDept;
-  const live = livePerfAgg(reportId, roster, { department: selectedDept, ctx });
-  const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
   // 目标与带生量只属于学管；「全部」是跨部门总览，不能拿学管目标当分母。
   const managerScope = selectedDept === '学习管理部';
+  // 学管档按「学管名册」算钱：学生明细里的非学管人员不进现金流，去 offRoster。
+  // 整月没有 Excel/续科率名册时，退回学生明细里的学管师（BI-only 月份不能归零）。
+  const perfRoster = managerScope && managerRoster.size > 0 ? managerRoster : roster;
+  const live = livePerfAgg(reportId, perfRoster, { department: selectedDept, ctx });
+  const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
   const managerRows = managerScope || (selectedDept === '' && !live)
     ? managerPerf.filter((m) => selectedDept === '' || departmentOf(m.managerName ?? '', ctx).department === selectedDept)
     : [];
@@ -3451,14 +3506,19 @@ export function getBiOverview(
   const departments = live
     ? [...live.byDepartment.entries()]
       .filter(([, value]) => value.persons.size > 0)
-      .map(([name, value]) => ({
-        name,
-        cashflow: Math.round(value.cash * 100) / 100,
-        contracts: value.allContracts.size,
-        persons: value.persons.size,
-        personalized: Math.round(value.personalized * 100) / 100,
-        inferred: value.inferred,
-      }))
+      .map(([name, value]) => {
+        // 学管档时，学习管理部这一格要和上面的「学管总业绩」同一把尺：
+        // 名册外的签单已经单列进 offRoster，不再重复算进部门芯片，否则点进去数字会变。
+        const scoped = managerScope && name === '学习管理部';
+        return {
+          name,
+          cashflow: Math.round((scoped ? live.total : value.cash) * 100) / 100,
+          contracts: scoped ? live.contracts : value.allContracts.size,
+          persons: scoped ? perfRoster.size : value.persons.size,
+          personalized: Math.round((scoped ? product.one2one + product.one2many : value.personalized) * 100) / 100,
+          inferred: value.inferred,
+        };
+      })
       .sort((a, b) => {
         const rank = (name: string) => {
           const index = (DEPARTMENT_NAMES as readonly string[]).indexOf(name);
@@ -3472,7 +3532,7 @@ export function getBiOverview(
   cashByManager.sort((a, b) => b.cashflow - a.cashflow);
 
   return {
-    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, byGrade, byTeacher },
+    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, managerRoster: [...managerRoster], byGrade, byTeacher },
     deposit: {
       coupons: deposit.totalCoupons,
       amount: deposit.totalAmount,

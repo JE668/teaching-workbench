@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DrillModal, type Drill } from './DrillModal';
+import Modal from '../ui/Modal';
 import {
   fetchChurnDetail,
   fetchMonthlyBoard,
@@ -8,6 +9,8 @@ import {
   syncMonthlyBoard,
   syncTeachingService,
   type OpsMatrixCell,
+  type OpsMatrixRow,
+  type OpsMatrixColumn,
   type OpsMonthlyBoard,
   type OpsStructureSlice,
 } from '../../lib/operations';
@@ -30,6 +33,14 @@ function formatCell(cell: OpsMatrixCell): string {
   if (cell.unit === 'hours') return cell.value.toFixed(2) + ' h';
   if (cell.unit === 'count') return cell.value.toLocaleString('zh-CN');
   return cell.value.toFixed(2);
+}
+
+/** 点开一格看口径：九项矩阵里很多格子只是一句来源说明，悬停时那个问号光标
+ *  会被当成「这里有毛病」，改成可点击的说明弹窗，需要真实明细的再给下钻入口。 */
+interface CellNote {
+  row: OpsMatrixRow;
+  column: OpsMatrixColumn;
+  cell: OpsMatrixCell;
 }
 
 function StructureCard({
@@ -94,6 +105,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
   const [tokenDraft, setTokenDraft] = useState('');
   const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
   const [serviceBusy, setServiceBusy] = useState(false);
+  const [cellNote, setCellNote] = useState<CellNote | null>(null);
 
   const load = useCallback(async (target: string | null) => {
     setError(null);
@@ -101,8 +113,10 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
       const next = await fetchMonthlyBoard(target);
       setBoard(next);
       if (!target) setMonth(next.month);
+      return next;
     } catch (err) {
       setError(err instanceof Error ? err.message : '月度指标拉取失败');
+      return null;
     }
   }, []);
 
@@ -135,7 +149,26 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
   const pickMonth = async (next: string) => {
     setMonth(next);
-    await load(next);
+    const loaded = await load(next);
+    if (!loaded) return;
+    // 切到没同步过的月份时，页面原来只显示灰色的「这个月没数」，得再去点一次同步。
+    // 这里直接补一次 3S 抓取，只在「这个月四块一块都没有」时触发，失败也不自动重试。
+    if (loaded.service.done === 0) {
+      setServiceBusy(true);
+      setError(null);
+      try {
+        await syncTeachingService(next, tokenDraft.trim() || undefined);
+        if (tokenDraft.trim()) {
+          setTokenDraft('');
+          setTokenSaved(true);
+        }
+        await load(next);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '3S 自动同步失败，可手动点「从教学平台同步」');
+      } finally {
+        setServiceBusy(false);
+      }
+    }
   };
 
   const sync = async () => {
@@ -281,22 +314,26 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
                     return (
                       <td key={column} className="px-3 py-2 text-right align-top">
                         {cell.na ? (
-                          <span
-                            className="text-slate-300 dark:text-slate-600"
+                          <button
+                            type="button"
+                            onClick={() => setCellNote({ row, column, cell })}
+                            className="cursor-pointer text-slate-300 underline decoration-dotted underline-offset-2 dark:text-slate-600"
                             title={cell.detail ?? undefined}
                           >
                             —
-                          </span>
+                          </button>
                         ) : cell.stale ? (
                           <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-400 dark:bg-slate-800 dark:text-slate-500">待同步</span>
                         ) : (
                           <>
-                            <span
-                              className={'tabular-nums text-slate-900 dark:text-slate-50' + (cell.detail ? ' cursor-help underline decoration-dotted decoration-slate-300 underline-offset-2 dark:decoration-slate-600' : '')}
-                              title={cell.detail ?? undefined}
+                            <button
+                              type="button"
+                              onClick={() => setCellNote({ row, column, cell })}
+                              className={'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'}
+                              title={cell.detail ?? '点开看这一格的口径和来源'}
                             >
                               {formatCell(cell)}
-                            </span>
+                            </button>
                             {row.key === 'activeStop' && (
                               <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">BI 原表</span>
                             )}
@@ -330,6 +367,59 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
           <span className="text-slate-400 dark:text-slate-500">分母：辅导科次 {board.churn.subjects}</span>
         </div>
       </section>
+
+      <Modal
+        open={cellNote !== null}
+        onClose={() => setCellNote(null)}
+        title={cellNote ? cellNote.row.label + ' · ' + cellNote.column : '指标口径'}
+        description={cellNote ? board.month + ' · ' + formatCell(cellNote.cell) : undefined}
+        size="lg"
+      >
+        {cellNote && (
+          <div className="space-y-4 text-sm text-slate-600 dark:text-slate-300">
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">这一格在算什么</p>
+              <p className="mt-1 leading-6">{cellNote.row.hint}</p>
+            </div>
+            <div>
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">口径与来源</p>
+              <p className="mt-1 leading-6">{cellNote.cell.detail ?? '这一格是 BI 月度聚合值，原表没有更细的拆分说明。'}</p>
+            </div>
+            {cellNote.row.key === 'service3s' && (
+              <div>
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">四块 3S 完成率</p>
+                <ul className="mt-2 space-y-2">
+                  {(board.service?.blocks ?? []).map(block => (
+                    <li key={block.code} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                      <span>{block.label}</span>
+                      <span className="tabular-nums text-slate-500 dark:text-slate-400">
+                        {block.rate === null ? '—' : pct2(block.rate)}
+                        {block.must === null ? '' : ' · ' + (block.uploaded ?? 0) + '/' + block.must}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {(cellNote.row.key === 'churn' || cellNote.row.key === 'activeStop') && (
+              <button
+                type="button"
+                onClick={() => {
+                  const key = cellNote.row.key === 'activeStop' ? 'stop' : 'finish';
+                  setCellNote(null);
+                  void openChurn(key);
+                }}
+                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {cellNote.row.key === 'activeStop' ? '看新增停课明细' : '看结课明细'}
+              </button>
+            )}
+            <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">
+              这一格的数来自「数据接入」页同步的 BI 月度报表；原表是聚合值，没有学生级明细的格子不假装能拆到人。
+            </p>
+          </div>
+        )}
+      </Modal>
 
       <div className="grid gap-4 xl:grid-cols-2">
         <StructureCard

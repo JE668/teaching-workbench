@@ -128,6 +128,28 @@ describe('生成前选定总体评价等级', () => {
   });
 });
 
+describe('改授课老师', () => {
+  it('选中另一位老师后界面与保存的 teacherId 都跟着变', async () => {
+    const user = userEvent.setup();
+    get.mockImplementation(async (path: string) => (
+      path === '/teachers'
+        ? { teachers: [{ id: 1, name: '王老师' }, { id: 4, name: '李老师' }] }
+        : { observation: RECORD }
+    ));
+    renderEdit();
+    await screen.findByText('基本信息');
+    const select = screen.getByLabelText('被听课老师') as HTMLSelectElement;
+    expect(select.value).toBe('1');
+    await user.selectOptions(select, '4');
+    await waitFor(() => expect(select.value).toBe('4'));
+    expect(select.selectedOptions[0].textContent).toBe('李老师');
+    await user.click(screen.getByRole('button', { name: /保存修改/ }));
+    await waitFor(() => expect(put).toHaveBeenCalled());
+    const [, body] = put.mock.calls[0] as [string, any];
+    expect(body.teacherId).toBe(4);
+  });
+});
+
 describe('评课报告可编辑', () => {
   const savedRecord = { ...RECORD, report: REPORT, reportAt: '2026-10-17 09:30:00' };
 

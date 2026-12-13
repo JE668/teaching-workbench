@@ -170,6 +170,15 @@
     -webkit-touch-callout: default;
   }
 
+  /* 浏览器默认把按钮/摘要里的文字设为不可选，看板上大量数值是 button（可点开明细）。
+     这里放开选择，但保留 .select-none（拖拽手柄、折叠标题）的显式关闭。 */
+  button:not(.select-none),
+  [role='button']:not(.select-none),
+  summary:not(.select-none) {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
   ::selection {
     background: var(--color-brand-200);
     color: var(--color-brand-900);

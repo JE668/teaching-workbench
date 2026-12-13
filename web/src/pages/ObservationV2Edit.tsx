@@ -72,6 +72,13 @@ const emptyForm = (): BasicForm => ({
   teacherReply: '',
 });
 
+/** 显示名以「选中的老师」为准；只有新建或未关联的老记录才用手填名 */
+function teacherNameOf(form: Pick<BasicForm, 'teacherSel' | 'newTeacherName'>, teachers: Teacher[]): string {
+  if (form.teacherSel === NEW) return form.newTeacherName;
+  if (form.teacherSel) return teachers.find((t) => String(t.id) === form.teacherSel)?.name ?? '';
+  return form.newTeacherName;
+}
+
 /** 各等级对 AI 内容口径的影响（与 v1 一致，让用户生成前就知道代价） */
 const GRADE_HINTS: Record<string, string> = {
   excellent: '亮点为主，优化点 1 点',
@@ -216,7 +223,9 @@ export default function ObservationV2Edit() {
         const o = r.observation as Observation;
         setForm({
           teacherSel: o.teacherId ? String(o.teacherId) : '',
-          newTeacherName: o.teacherName && o.teacherName !== '—' ? o.teacherName : '',
+          // 有关联老师时，显示名一律按 teacherId 查老师表；把旧名字留在 newTeacherName 里
+          // 会让「改了授课老师」之后界面和导出继续显示旧名（保存本身是成功的）。
+          newTeacherName: !o.teacherId && o.teacherName && o.teacherName !== '—' ? o.teacherName : '',
           topic: o.topic,
           lessonType: o.lessonType,
           observedAt: o.observedAt || '',
@@ -382,7 +391,7 @@ export default function ObservationV2Edit() {
     try {
       await save(); // 先落库，导出的才是屏幕上的这份
       const { blob, filename } = await api.downloadFile('/observations/' + existingId + '/docx');
-      const display = form.newTeacherName || teachers.find((t) => String(t.id) === form.teacherSel)?.name || '';
+      const display = teacherNameOf(form, teachers);
       saveBlob(blob, /\.docx$/i.test(filename) ? filename : buildReportFilename(display, form.observedAt, 'docx'));
       toast.success('已导出 Word');
     } catch (err: any) {
@@ -479,7 +488,11 @@ export default function ObservationV2Edit() {
                 <Select
                   label="授课教师"
                   value={form.teacherSel}
-                  onChange={(e) => set('teacherSel', e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value;
+                    // 切到已有老师时清掉手填名，否则旧名字会压住新选中的老师。
+                    setForm((f) => ({ ...f, teacherSel: next, newTeacherName: next === NEW ? f.newTeacherName : '' }));
+                  }}
                   options={teacherOptions}
                   placeholder="未关联"
                 />
@@ -853,4 +866,3 @@ export default function ObservationV2Edit() {
     </div>
   );
 }
-
