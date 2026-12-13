@@ -121,9 +121,6 @@ export function renewalSources(userId: number, monthInput?: string): RenewalSour
   ).get(month) as any;
   const teachingBlocks = Number(teaching?.blocks ?? 0);
   const teachingRows = Number(teaching?.rows ?? 0);
-  const teachingStamps = renewalDb.prepare(
-    "SELECT DISTINCT report_code FROM renewal_metric_fact WHERE stat_month = ? AND report_code LIKE 'teaching.%'",
-  ).all(month) as Array<{ report_code: string }>;
   const teachingState: SourceState = {
     key: 'teaching',
     label: '教学平台 3S',

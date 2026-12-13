@@ -285,7 +285,7 @@ export function teachingMonthFacts(handle: ModelDef, rows: Json[]): TeachingMont
 function writeSyncRow(handle: ModelDef, month: string, status: string, rows: number, message: string): void {
   renewalDb.prepare(`
     INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
-    VALUES (?, ?, ?, ?, ?, '', '', ?, datetime('now','localtime'), 0)
+    VALUES (?, ?, ?, ?, ?, '', '', ?, datetime('now','+8 hours'), 0)
     ON CONFLICT(report_code) DO UPDATE SET title = excluded.title, status = excluded.status,
       rows = excluded.rows, months = excluded.months, message = excluded.message, fetched_at = excluded.fetched_at
   `).run('teaching.' + handle.model, handle.label + '（教学平台）', status, rows, month, message);

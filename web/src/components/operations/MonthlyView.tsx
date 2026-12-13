@@ -7,7 +7,6 @@ import {
   syncMonthlyBoard,
   syncTeachingService,
   type OpsMatrixCell,
-  type OpsMatrixColumn,
   type OpsMonthlyBoard,
   type OpsStructureSlice,
 } from '../../lib/operations';
@@ -20,13 +19,6 @@ import { wan2 } from '../../lib/money';
  * 九行指标 × 四列（三科组 + 校区合计）。每一格都带来源说明，没同步的格子写「待同步」，
  * 不写 0 —— 0 和「没拿到」在经营口径上是两件事。科次流失率的三块可以点开看明细。
  */
-
-const UNIT_LABEL: Record<OpsMatrixCell['unit'], string> = {
-  pct: '%',
-  hours: 'h',
-  count: '科次',
-  ratio: '',
-};
 
 /** 业绩表同一行可正可负（退费责任抵减），分片出现负数时要说清，不然像算错 */
 const CASH_NEGATIVE_NOTE = '负数行是退费责任业绩的抵减，不是漏填；各行相加等于右侧合计';
