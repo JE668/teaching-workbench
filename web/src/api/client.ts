@@ -17,10 +17,13 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
   try {
     return await fetch(input, init);
   } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') throw error;
+    // 按 name 判，不用 instanceof Error：DOMException 在部分 Node 版本 / 测试环境里
+    // 并不挂到 Error 原型链上，用 instanceof 会把超时又误判成网络失败。
+    const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
+    if (name === 'AbortError') throw error;
     // TimeoutError 是 withTimeout() 自己 abort 出来的，链路是通的，只是等太久了。
     // 以前一律报「网络连接失败」，用户会去查网线/代理，而真实原因是同步还没跑完。
-    if (error instanceof Error && error.name === 'TimeoutError') {
+    if (name === 'TimeoutError') {
       throw new Error('请求超时：服务端还在处理，等一会儿刷新页面看结果（别重复点）');
     }
     throw new Error('网络连接失败，请检查网络后重试');
