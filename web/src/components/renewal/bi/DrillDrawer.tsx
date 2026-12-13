@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
-import { count, money, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { count, money, subjectColorMeta, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import { pct2 } from '../../../lib/percent';
 
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
@@ -235,8 +235,8 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                     <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.remainingHours)}</td>
                     <td className="py-2">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.color].hex }} />
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{SUBJECT_COLOR_META[row.color].label}</span>
+                        <span className="h-2 w-2 rounded-full" style={{ backgroundColor: subjectColorMeta(row.color).hex }} />
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
                       </span>
                     </td>
                   </tr>

@@ -533,6 +533,17 @@ export const SUBJECT_COLOR_META: Record<SubjectColor, { label: string; hex: stri
   none: { label: '未续', hex: '#CBD5E1' },
 };
 
+/**
+ * 取染色元数据，缺字段时按「未续」处理。
+ *
+ * 接口正常总带 color / nameColor，但旧缓存或字段漂移时不值得整页白屏：比如早一版
+ * SubjectRenewalRow 没有 nameColor，直接 `SUBJECT_COLOR_META[row.nameColor].hex`
+ * 会抛 TypeError，React 整棵树卸载，用户看到的是空白看板而不是「这行没染色」。
+ */
+export function subjectColorMeta(color: SubjectColor | string | null | undefined): { label: string; hex: string } {
+  return SUBJECT_COLOR_META[color as SubjectColor] ?? SUBJECT_COLOR_META.none;
+}
+
 /** 续科率表格行（接口 DTO，与 server SubjectRenewalDto 对应） */
 export interface SubjectRenewalRow {
   studentId: string;

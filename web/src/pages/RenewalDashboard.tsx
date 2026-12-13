@@ -47,7 +47,7 @@ import {
   type SubjectRenewalOverview,
   type RenewalRecon,
   type PlanVsActualOverview,
-  SUBJECT_COLOR_META,
+  subjectColorMeta,
 } from '../lib/renewal';
 type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices' | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan';
 type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan" | "followup" | "capacity";
@@ -620,8 +620,8 @@ export default function RenewalDashboard() {
         { label: '上月科目状态', value: row => row.lastMonthSubjectStatus },
         { label: '本月是否续科', value: row => row.subjectRenewed },
         { label: '整生续费', value: row => (row.matchedStudent ? row.studentRenewed : '未匹配') },
-        { label: '本科次染色', value: row => SUBJECT_COLOR_META[row.color].label },
-        { label: '学生标色', value: row => SUBJECT_COLOR_META[row.nameColor].label },
+        { label: '本科次染色', value: row => subjectColorMeta(row.color).label },
+        { label: '学生标色', value: row => subjectColorMeta(row.nameColor).label },
       ], subjectOverview?.rows ?? []);
     } else if (view === 'window') {
       downloadCsv(prefix, [

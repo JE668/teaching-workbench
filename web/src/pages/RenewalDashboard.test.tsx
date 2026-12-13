@@ -304,6 +304,27 @@ describe('续费看板 · 续科率', () => {
     expect(screen.getAllByText('本科未续·整生已续').length).toBeGreaterThan(0);
   });
 
+  it('接口缺 nameColor 时按「未续」渲染，不把整页打白', async () => {
+    const user = userEvent.setup();
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => path.includes('/analytics/subject-renewal')
+      ? Promise.resolve({
+          overview: {
+            ...SUBJECT_OVERVIEW,
+            rows: [{ ...SUBJECT_OVERVIEW.rows[0], nameColor: undefined }],
+            summary: { ...SUBJECT_OVERVIEW.summary, rows: 1, students: 1, greenRows: 0, greenStudents: 0, noneRows: 1 },
+          },
+        })
+      : base(path));
+    renderWithProviders(<RenewalDashboard />);
+    await expectPipelineReady();
+    await user.click(screen.getByRole('tab', { name: '续科率' }));
+    await waitFor(() => expect(screen.getByText('学生甲')).toBeInTheDocument());
+    // 表头还在，说明组件没被异常卸载；缺字段的那行按「未续」显示
+    expect(screen.getByText('染色规则')).toBeInTheDocument();
+    expect(screen.getAllByText('未续').length).toBeGreaterThan(0);
+  });
+
   it('续科率视图给出老师个人续科率，样本不足的老师不上强调色', async () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);

@@ -7,7 +7,7 @@ import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
 import { cn } from '../../../lib/utils';
-import { count, money2, SUBJECT_COLOR_META, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { count, money2, SUBJECT_COLOR_META, subjectColorMeta, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import { pct2, pt2 } from '../../../lib/percent';
 import {
   CompareBars,
@@ -1213,15 +1213,18 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
                     </tr>
                   </thead>
                   <tbody>
-                    {visible.map((row) => (
+                    {visible.map((row) => {
+                      const nameMeta = subjectColorMeta(row.nameColor);
+                      const nameColored = nameMeta !== SUBJECT_COLOR_META.none;
+                      return (
                       <tr key={row.studentId + row.subject + row.sourceRow} className="border-b border-slate-50 last:border-0 even:bg-slate-50/40 dark:border-slate-800/60 dark:even:bg-slate-800/20">
                         <td className="py-2 pr-3 font-medium">
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.nameColor].hex }} />
+                            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: nameMeta.hex }} />
                             <span
-                              style={{ color: row.nameColor === 'none' ? undefined : SUBJECT_COLOR_META[row.nameColor].hex }}
-                              title={'该生整生结论：' + SUBJECT_COLOR_META[row.nameColor].label}
-                              className={row.nameColor === 'none' ? 'text-slate-700 dark:text-slate-200' : ''}
+                              style={{ color: nameColored ? nameMeta.hex : undefined }}
+                              title={'该生整生结论：' + nameMeta.label}
+                              className={nameColored ? '' : 'text-slate-700 dark:text-slate-200'}
                             >
                               {row.studentName}
                             </span>
@@ -1236,12 +1239,13 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
                         <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">{count(row.remainingHours)}</td>
                         <td className="py-2">
                           <span className="inline-flex items-center gap-1.5">
-                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META[row.color].hex }} />
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{SUBJECT_COLOR_META[row.color].label}</span>
+                            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: subjectColorMeta(row.color).hex }} />
+                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
                           </span>
                         </td>
                       </tr>
-                    ))}
+                      );
+                    })}
                     {visible.length === 0 && (
                       <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">没有符合条件的科次</td></tr>
                     )}
@@ -1933,7 +1937,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
         { label: '上月末科目状态', value: (row: SubjectRenewalRow) => row.lastMonthSubjectStatus },
         { label: '本月续科', value: (row: SubjectRenewalRow) => (row.subjectRenewed === 1 ? '是' : row.subjectRenewed === 0 ? '否' : '—') },
         { label: '续费小时', value: (row: SubjectRenewalRow) => row.renewHours },
-        { label: '标色', value: (row: SubjectRenewalRow) => SUBJECT_COLOR_META[row.color].label },
+        { label: '标色', value: (row: SubjectRenewalRow) => subjectColorMeta(row.color).label },
       ], subjectRows);
       return;
     }
