@@ -164,6 +164,10 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
+    /* 看板上的数字要能选中复制。按钮和 .select-none 仍各自关掉，避免点按钮时拖出选区。 */
+    -webkit-user-select: text;
+    user-select: text;
+    -webkit-touch-callout: default;
   }
 
   ::selection {

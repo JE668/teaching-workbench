@@ -52,7 +52,7 @@ function deferred<T>() {
 }
 
 async function clickErrorBadge(user: ReturnType<typeof userEvent.setup>, reportIndex: number) {
-  const history = await screen.findByRole('table');
+  const history = await screen.findByRole('table', { name: '历史批次' });
   const rows = within(history).getAllByRole('row');
   await user.click(within(rows[reportIndex]).getByTitle('查看导入问题与警告'));
 }
@@ -141,7 +141,7 @@ describe('RenewalUpload 错误明细请求竞态', () => {
     await clickErrorBadge(user, 1);
     expect(screen.getByText('导入问题与警告 · 批次 #1')).toBeInTheDocument();
 
-    const history = screen.getByRole('table');
+    const history = screen.getByRole('table', { name: '历史批次' });
     await user.click(within(history).getByRole('button', { name: '删除' }));
     await waitFor(() => expect(deleteMock).toHaveBeenCalledWith('/renewal/reports/1'));
     await waitFor(() => expect(screen.queryByText('导入问题与警告 · 批次 #1')).not.toBeInTheDocument());

@@ -89,7 +89,7 @@ describe('续费统计表上传', () => {
     mockApi([makeReport(), makeReport({ reportId: 2, statMonth: '2026-09', errorCount: 3, rowCount: 612 })]);
     renderWithProviders(<RenewalUpload />);
 
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('table', { name: '历史批次' });
     expect(within(table).getByText('2026-10')).toBeInTheDocument();
     expect(within(table).getByText('2026-09')).toBeInTheDocument();
     expect(within(table).getByText('547')).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('续费统计表上传', () => {
     uploadMock.mockResolvedValue({ report: uploaded });
     const user = userEvent.setup();
     renderWithProviders(<RenewalUpload />);
-    await screen.findByRole('table');
+    await screen.findByRole('table', { name: '历史批次' });
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(fileInput, fakeFile('续费统计表.xlsx'));
@@ -137,7 +137,7 @@ describe('续费统计表上传', () => {
     uploadMock.mockResolvedValue({ report: uploaded, deduplicated: true });
     const user = userEvent.setup();
     renderWithProviders(<RenewalUpload />);
-    await screen.findByRole('table');
+    await screen.findByRole('table', { name: '历史批次' });
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
     await user.upload(fileInput, fakeFile('带警告的续费统计.xlsx'));
@@ -173,12 +173,12 @@ describe('续费统计表上传', () => {
     mockApi([makeReport({ reportId: 2, errorCount: 3 })]);
     const user = userEvent.setup();
     renderWithProviders(<RenewalUpload />);
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('table', { name: '历史批次' });
 
     await user.click(within(table).getByText('3 条错误'));
 
     expect(await screen.findByText('导入问题与警告 · 批次 #2')).toBeInTheDocument();
-    const errTable = screen.getAllByRole('table')[0];
+    const errTable = screen.getByText('老师学生').closest('table')!;
     expect(within(errTable).getByText('老师学生')).toBeInTheDocument();
     expect(within(errTable).getByText('学生姓名为空')).toBeInTheDocument();
     expect(within(errTable).getByText('续科率')).toBeInTheDocument();
@@ -190,7 +190,7 @@ describe('续费统计表上传', () => {
     mockApi([makeReport()]);
     const user = userEvent.setup();
     renderWithProviders(<RenewalUpload />);
-    const table = await screen.findByRole('table');
+    const table = await screen.findByRole('table', { name: '历史批次' });
 
     await user.click(within(table).getByRole('button', { name: '删除' }));
 

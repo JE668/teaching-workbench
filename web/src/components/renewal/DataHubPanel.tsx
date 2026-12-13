@@ -1,0 +1,329 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AlertTriangle, CheckCircle2, Circle, CloudDownload, Database, Loader2, MinusCircle, RefreshCw, XCircle,
+} from 'lucide-react';
+import { api } from '../../api/client';
+import {
+  fetchDataHubStatus,
+  saveTeachingToken,
+  startFullDataSync,
+  type DataHubStatus,
+  type DataSyncJob,
+  type DataSyncStep,
+} from '../../lib/operations';
+import { cn, formatDate, relativeTime } from '../../lib/utils';
+import { Button } from '../ui/Button';
+import { Card, CardBody, CardHeader } from '../ui/Card';
+import { Input } from '../ui/Field';
+import { useToast } from '../ui/Toast';
+import ConnectionPanel from '../teachingData/ConnectionPanel';
+import BiSyncButton from './BiSyncButton';
+
+interface Props {
+  /** 同步完成后通知外面的报表列表刷新 */
+  onChanged?: () => void;
+}
+
+const STATE_TEXT: Record<string, string> = {
+  ok: '已同步',
+  stale: '该更新了',
+  empty: '还没数据',
+  auth: '需要登录',
+  failed: '同步失败',
+};
+
+const STATE_TONE: Record<string, string> = {
+  ok: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  stale: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  empty: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  auth: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  failed: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
+};
+
+const SOURCE_TONE: Record<string, string> = {
+  BI: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
+  BOSS: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+  教学平台: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
+  Excel: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+};
+
+function currentMonth(): string {
+  const now = new Date();
+  return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
+}
+
+function stepIcon(step: DataSyncStep) {
+  if (step.status === 'running') return <Loader2 className="h-4 w-4 animate-spin text-brand-600" />;
+  if (step.status === 'succeeded') return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
+  if (step.status === 'failed') return <XCircle className="h-4 w-4 text-red-600" />;
+  if (step.status === 'skipped') return <MinusCircle className="h-4 w-4 text-slate-400" />;
+  return <Circle className="h-4 w-4 text-slate-300" />;
+}
+
+function finishedCount(job: DataSyncJob): number {
+  return job.steps.filter(step => step.status === 'succeeded' || step.status === 'skipped' || step.status === 'failed').length;
+}
+
+/**
+ * 数据接入中心：一处登录三家，一处看本地库有什么。
+ *
+ * 登录态本来就有三套（BI/BOSS 的 SSO、教学平台的 access-token），这里不重新发明，
+ * 只把三套入口摆在一页，登录完统一跑后台同步任务，再把每张表落了多少行显示出来。
+ */
+export default function DataHubPanel({ onChanged }: Props) {
+  const { success, error: toastError } = useToast();
+  const [status, setStatus] = useState<DataHubStatus | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [month, setMonth] = useState(currentMonth);
+  const [teachingOpen, setTeachingOpen] = useState(false);
+  const notifiedJob = useRef<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const next = await fetchDataHubStatus(month);
+      setStatus(next);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '读取数据接入状态失败');
+    } finally {
+      setLoading(false);
+    }
+  }, [month]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  // 后台任务跑着才轮询；跑完自动停，别让页面一直空转查库
+  useEffect(() => {
+    if (status?.job?.status !== 'running') return;
+    const timer = setInterval(() => { void load(); }, 3000);
+    return () => clearInterval(timer);
+  }, [status?.job?.status, load]);
+
+  // 任务刚跑完时通知外层刷新一次报表/看板；同一 job 只通知一次
+  useEffect(() => {
+    if (status?.job?.status !== 'done') return;
+    if (notifiedJob.current === status.job.id) return;
+    notifiedJob.current = status.job.id;
+    onChanged?.();
+  }, [status?.job?.id, status?.job?.status, onChanged]);
+
+  const runSync = useCallback(async (steps?: DataSyncJob['steps'][number]['key'][], reason?: string) => {
+    setStarting(true);
+    setError(null);
+    try {
+      const result = await startFullDataSync({ month, months: 3, steps, reason });
+      if (!result.started) toastError('已有一个同步任务在跑，这次没有重复排队');
+      else success('同步任务已启动：' + result.job.steps.length + ' 个步骤在后台跑');
+      await load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '启动同步失败';
+      setError(message);
+      toastError(message);
+    } finally {
+      setStarting(false);
+    }
+  }, [load, month, success, toastError]);
+
+  const handleTeachingToken = useCallback(async (token: string) => {
+    try {
+      await saveTeachingToken(token);
+      // 登录完直接把 3S、月度矩阵、排课一起补一遍；BI 已登录时这些才有数据
+      await runSync(['teaching', 'monthly', 'plan'], '教学平台登录后自动同步');
+      setTeachingOpen(false);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '保存教学平台登录态失败';
+      setError(message);
+      toastError(message);
+    }
+  }, [runSync, toastError]);
+
+  const disconnectTeaching = useCallback(async () => {
+    try {
+      await api.delete('/operations/teaching/session');
+      success('已断开教学平台');
+      setTeachingOpen(false);
+      await load();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : '断开失败');
+    }
+  }, [load, success, toastError]);
+
+  const job = status?.job ?? null;
+  const running = job?.status === 'running' || starting;
+  const teaching = status?.sources?.sources.find(source => source.key === 'teaching');
+  const teachingConnected = teaching?.hasSession === true;
+  const sources = status?.sources?.sources ?? [];
+
+  return (
+    <Card className="overflow-hidden">
+      <CardHeader
+        title="数据接入中心"
+        description="BI、BOSS、教学平台在这里各登录一次；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
+        icon={<Database className="h-5 w-5 text-brand-600" />}
+        action={(
+          <div className="flex flex-wrap items-center gap-2">
+            <Input
+              type="month"
+              value={month}
+              onChange={event => setMonth(event.target.value)}
+              className="h-9 w-[150px] text-xs"
+              aria-label="同步月份"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => void load()}
+              icon={<RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />}
+            >
+              刷新
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={running}
+              onClick={() => void runSync(undefined, '数据接入页手动全部同步')}
+              icon={running ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
+            >
+              {running ? '同步中…' : '全部同步'}
+            </Button>
+          </div>
+        )}
+      />
+      <CardBody className="space-y-5">
+        {error && (
+          <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+            <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="grid gap-3 md:grid-cols-3">
+          {sources.map(source => (
+            <div key={source.key} className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-slate-900 dark:text-white">{source.label}</span>
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATE_TONE[source.state] ?? STATE_TONE.empty)}>
+                  {STATE_TEXT[source.state] ?? source.state}
+                </span>
+              </div>
+              <p className="mt-1 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">{source.detail}</p>
+              <p className="mt-1 text-[11px] text-slate-400">
+                {source.rows.toLocaleString('zh-CN')} 行 · {source.syncedAt ? relativeTime(source.syncedAt) : '从未同步'}
+              </p>
+              {source.key === 'teaching' && (
+                <p className="mt-1 text-[11px] text-slate-400">登录态：{source.hasSession ? '已保存，过期需重登' : '未登录'}</p>
+              )}
+              <div className="mt-2">
+                {source.key === 'teaching' ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setTeachingOpen(open => !open)}
+                  >
+                    {teachingOpen ? '收起登录' : teachingConnected ? '重新登录教学平台' : '登录教学平台'}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          ))}
+          {sources.length === 0 && !loading && (
+            <p className="text-xs text-slate-500">还没有三源状态：先在续费分析页同步一次，或直接点右上「全部同步」。</p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-slate-700/60">
+          <div>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">BI / BOSS 账号登录</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">一次登录同时换 BI 与 BOSS 会话；也可以在授权面板里分别粘 Cookie。</p>
+          </div>
+          <BiSyncButton
+            inline
+            onSynced={() => void load()}
+            onAllSynced={() => void runSync(['monthly', 'plan'], 'BI/BOSS 登录后自动同步')}
+          />
+        </div>
+
+        {teachingOpen && (
+          <ConnectionPanel
+            connected={teachingConnected}
+            shared={teachingConnected}
+            onToken={token => void handleTeachingToken(token)}
+            onDisconnect={() => void disconnectTeaching()}
+          />
+        )}
+
+        {job && (
+          <div className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white">
+                {job.status === 'running' ? <Loader2 className="h-4 w-4 animate-spin text-brand-600" /> : <CheckCircle2 className="h-4 w-4 text-emerald-600" />}
+                {job.status === 'running' ? '正在同步' : '上次同步'}
+                <span className="text-xs font-normal text-slate-500">{job.reason} · {job.month} 起 {job.months} 个月</span>
+              </div>
+              <span className="text-[11px] text-slate-400">
+                {finishedCount(job)}/{job.steps.length} 步 · {job.finishedAt ? relativeTime(job.finishedAt) : '进行中'}
+              </span>
+            </div>
+            <ul className="mt-2 divide-y divide-neutral-100 dark:divide-slate-800">
+              {job.steps.map(step => (
+                <li key={step.key} className="flex items-start gap-2 py-1.5 text-xs">
+                  <span className="mt-0.5">{stepIcon(step)}</span>
+                  <span className="w-28 flex-shrink-0 text-slate-700 dark:text-slate-200">{step.label}</span>
+                  <span className="flex-1 text-slate-500 dark:text-slate-400">{step.message || '等待中'}</span>
+                  {step.rows > 0 && <span className="text-slate-400">{step.rows.toLocaleString('zh-CN')} 行</span>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        <div>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-slate-900 dark:text-white">
+              本地数据库现状
+              <span className="ml-2 text-xs font-normal text-slate-400">共 {status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0} 行</span>
+            </h3>
+            <span className="text-[11px] text-slate-400">{status ? formatDate(status.generatedAt) : ''}</span>
+          </div>
+          <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-700/60">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-neutral-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+                <tr>
+                  <th className="px-3 py-2 font-medium">数据块</th>
+                  <th className="px-3 py-2 font-medium">来源</th>
+                  <th className="px-3 py-2 text-right font-medium">行数</th>
+                  <th className="px-3 py-2 font-medium">覆盖范围</th>
+                  <th className="px-3 py-2 font-medium">最近写入</th>
+                  <th className="px-3 py-2 font-medium">说明</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
+                {status?.inventory.items.map(item => (
+                  <tr key={item.key} className="text-slate-600 dark:text-slate-300">
+                    <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{item.label}</td>
+                    <td className="px-3 py-2">
+                      <span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[item.source] ?? SOURCE_TONE.Excel)}>{item.source}</span>
+                    </td>
+                    <td className="px-3 py-2 text-right tabular-nums">{item.rows.toLocaleString('zh-CN')}</td>
+                    <td className="px-3 py-2 tabular-nums">{item.months ? item.months + ' ' + (item.unit === '周' ? '周' : '个月') : '-'}<span className="ml-1 text-slate-400">{item.range}</span></td>
+                    <td className="px-3 py-2">{item.latest ? relativeTime(item.latest) : '-'}</td>
+                    <td className="px-3 py-2 text-[11px] text-slate-400">{item.note}</td>
+                  </tr>
+                ))}
+                {status && status.inventory.items.length === 0 && (
+                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">库里还没有任何经营数据</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-400">
+            行数含历史批次，同一月份多次同步会重复计数；「最近写入」看的是最后一次落库时间。
+          </p>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}

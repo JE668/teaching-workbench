@@ -19,6 +19,16 @@ const postMock = api.post as Mock;
 const requestMock = api.request as Mock;
 const downloadMock = api.downloadFile as Mock;
 
+function fetchCall() {
+  return requestMock.mock.calls.find((call) => call[0] === '/teaching-data/fetch');
+}
+
+function fetchPayload() {
+  const call = fetchCall();
+  expect(call).toBeTruthy();
+  return JSON.parse(call![1].body);
+}
+
 const CONFIG = {
   campus: {
     branchId: 'BR001',
@@ -73,9 +83,8 @@ describe('TeachingData', () => {
     expect(screen.getByText('理综组第 2 页重试后仍失败，已跳过')).toBeInTheDocument();
     expect(screen.getByText('页面仅显示前 10 条，下载文件包含全部提取结果')).toBeInTheDocument();
 
-    const options = requestMock.mock.calls[0][1];
+    const options = fetchCall()![1];
     const payload = JSON.parse(options.body);
-    expect(requestMock.mock.calls[0][0]).toBe('/teaching-data/fetch');
     expect(options.timeoutMs).toBe(300000);
     expect(payload.token).toBe('upstream-secret-token');
     expect(payload.modelType).toBe('feedback');
@@ -91,6 +100,7 @@ describe('TeachingData', () => {
       if (path === '/teaching-data/login') return { needTwoStep: true, twoStepId: 'two-step-id', methods: ['sms', 'wx'], message: '请选择验证方式' };
       if (path === '/teaching-data/2step/send') return { message: '短信验证码已发送' };
       if (path === '/teaching-data/2step/verify') return { token: 'verified-upstream-token' };
+      if (path === '/operations/teaching/session') return { saved: true, savedAt: '2026-12-13 10:00:00' };
       throw new Error('unexpected request');
     });
     renderWithProviders(<TeachingData />);
@@ -115,6 +125,7 @@ describe('TeachingData', () => {
       '/teaching-data/login',
       '/teaching-data/2step/send',
       '/teaching-data/2step/verify',
+      '/operations/teaching/session',
     ]);
     expect(postMock.mock.calls[1][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000' });
     expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000', code: '123456' });
@@ -133,8 +144,8 @@ describe('TeachingData', () => {
 
     expect(await screen.findByText(/已复用工作台保存的教学平台登录态/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '开始提取数据' }));
-    await waitFor(() => expect(requestMock).toHaveBeenCalled());
-    const payload = JSON.parse(requestMock.mock.calls[0][1].body);
+    await waitFor(() => expect(fetchCall()).toBeTruthy());
+    const payload = fetchPayload();
     // 页面不持有 token，交给后端用共享会话补；过期时后端回 409/401，不在这里假装已登录
     expect(payload.token).toBe('');
   });
@@ -153,8 +164,8 @@ describe('TeachingData', () => {
     expect(screen.queryByLabelText('考试类型')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '开始提取数据' }));
 
-    await waitFor(() => expect(requestMock).toHaveBeenCalled());
-    const payload = JSON.parse(requestMock.mock.calls[0][1].body);
+    await waitFor(() => expect(fetchCall()).toBeTruthy());
+    const payload = fetchPayload();
     expect(payload.modelType).toBe('evaluate_analysis');
     expect(payload.colType).toBe('both');
     expect(payload.term).toBe('3');
@@ -173,7 +184,7 @@ describe('TeachingData', () => {
     await user.click(screen.getByRole('button', { name: '开始提取数据' }));
 
     expect(await screen.findByText('开始日期不能晚于结束日期')).toBeInTheDocument();
-    expect(requestMock).not.toHaveBeenCalled();
+    expect(requestMock.mock.calls.some((call) => call[0] === '/teaching-data/fetch')).toBe(false);
   });
 
   it('downloads the complete workbook with the server-provided Chinese filename', async () => {

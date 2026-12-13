@@ -40,6 +40,10 @@ interface Props {
   /** 同步成功后回调：页面据此重新拉报表列表与当前视图 */
   onSynced?: (reportId: number | null) => void;
   className?: string;
+  /** 嵌在数据接入页里用：不显示同步按钮，授权面板在文档流里展开，不做浮层 */
+  inline?: boolean;
+  /** 登录或手动同步完成后：数据接入页借此把月度矩阵、排课等下游数据一并补齐 */
+  onAllSynced?: () => void;
 }
 
 const POLL_MS = 2500;
@@ -67,7 +71,7 @@ function persistMfaMode(mode: MfaMode): void {
   try { localStorage.setItem(MFA_KEY, mode); } catch { /* 同上，存不下就算了 */ }
 }
 
-export default function BiSyncButton({ onSynced, className }: Props) {
+export default function BiSyncButton({ onSynced, className, inline = false, onAllSynced }: Props) {
   const [summary, setSummary] = useState<BiSyncSummary | null>(null);
   const [boss, setBoss] = useState<BossSyncSummary | null>(null);
   const [busy, setBusy] = useState<'bi' | 'boss' | null>(null);
@@ -211,7 +215,8 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     setHint(null);
     await runSync(true);
     await runBossSync(true);
-  }, [runBossSync, runSync]);
+    onAllSynced?.();
+  }, [onAllSynced, runBossSync, runSync]);
 
   const saveCookie = useCallback(async (target: 'bi' | 'boss') => {
     const raw = (target === 'bi' ? cookie : bossCookie).trim();
@@ -230,6 +235,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
           setBusy('bi');
           await loadStatus();
           await runSync();
+          onAllSynced?.();
         }
       } else {
         const result = await saveBossSessionCookie(raw);
@@ -242,6 +248,7 @@ export default function BiSyncButton({ onSynced, className }: Props) {
           setBusy('boss');
           await loadStatus();
           await runBossSync();
+          onAllSynced?.();
         }
       }
     } catch (err) {
@@ -283,8 +290,9 @@ export default function BiSyncButton({ onSynced, className }: Props) {
       if (bossOk) await runBossSync();
     } finally {
       setBusy(null);
+      onAllSynced?.();
     }
-  }, [loadStatus, runBossSync, runSync]);
+  }, [loadStatus, onAllSynced, runBossSync, runSync]);
 
   // 扫码轮询：2 秒一次，直到确认 / 过期 / 失败。放在 afterSsoOk 之后，因为它要用到它。
   useEffect(() => {
@@ -452,17 +460,19 @@ export default function BiSyncButton({ onSynced, className }: Props) {
     boss?.message ?? (boss?.syncedAt ? '上次业绩同步：' + boss.syncedAt : '尚未同步业绩')].join('\n');
 
   return (
-    <div className={cn('relative flex items-center gap-2', className)} ref={panelRef}>
-      <Button
-        variant="outline"
-        size="md"
-        disabled={busy !== null}
-        onClick={() => void runAll()}
-        icon={busy !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
-        title="一次同步两路：BI 的续科率 / 续生率明细 + Boss 的个人业绩明细"
-      >
-        {busy === 'bi' ? '同步续科/续生…' : busy === 'boss' ? '同步业绩…' : '同步数据'}
-      </Button>
+    <div className={cn(inline ? 'relative flex w-full flex-wrap items-center gap-2' : 'relative flex items-center gap-2', className)} ref={panelRef}>
+      {!inline && (
+        <Button
+          variant="outline"
+          size="md"
+          disabled={busy !== null}
+          onClick={() => void runAll()}
+          icon={busy !== null ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
+          title="一次同步两路：BI 的续科率 / 续生率明细 + Boss 的个人业绩明细"
+        >
+          {busy === 'bi' ? '同步续科/续生…' : busy === 'boss' ? '同步业绩…' : '同步数据'}
+        </Button>
+      )}
       <button
         type="button"
         onClick={() => setPanelOpen(open => !open)}
@@ -473,6 +483,16 @@ export default function BiSyncButton({ onSynced, className }: Props) {
         {mergedTone === 'warn' && <ShieldAlert className="h-3 w-3" aria-hidden />}
         {mergedText}
       </button>
+      {inline && (
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => setPanelOpen(open => !open)}
+          icon={<ShieldAlert className="h-3.5 w-3.5" />}
+        >
+          {panelOpen ? '收起授权' : mergedTone === 'warn' ? '重新登录 / 授权' : '登录 / 授权'}
+        </Button>
+      )}
 
       {(hint || error) && !panelOpen && (
         <span className={cn('max-w-[220px] truncate text-[11px]', error ? 'text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400')} title={error ?? hint ?? ''}>
@@ -481,7 +501,10 @@ export default function BiSyncButton({ onSynced, className }: Props) {
       )}
 
       {panelOpen && (
-        <div className="absolute right-0 top-full z-[1200] mt-2 max-h-[70vh] w-[400px] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-modal dark:border-slate-700 dark:bg-slate-900">
+        <div className={cn(
+          'z-[1200] mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-modal dark:border-slate-700 dark:bg-slate-900',
+          inline ? 'w-full' : 'absolute right-0 top-full w-[400px]',
+        )}>
           <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
             {(['account', 'cookie'] as const).map(tab => (
               <button

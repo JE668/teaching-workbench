@@ -12,6 +12,7 @@ import { fileSize, type ManagerPerfRow, type ReportSummary, type TeacherStatRow 
 import ImportIssueCenter, { type ImportErrorRow, type ImportIssueDetails } from '../components/renewal/ImportIssueCenter';
 import ActualPerfPaste from '../components/renewal/ActualPerfPaste';
 import HistorySyncCard from '../components/renewal/HistorySyncCard';
+import DataHubPanel from '../components/renewal/DataHubPanel';
 
 type ImportErrorDetails = {
   reportId: number | null;
@@ -41,9 +42,9 @@ function parseIssueDetails(value: unknown): ImportIssueDetails {
 }
 
 /**
- * 续费统计表上传页。
+ * 数据接入页：一处登录 BI / BOSS / 教学平台，一处看本地库现状。
  *
- * 只收一份 xlsx —— 用户在 Excel 里已经做好的汇总表（16 个 sheet）。
+ * Excel 上传只作补充：补 BI 不出的已结课次与历史预排课。
  * 上传后后端解析入库，看板页即可出图。新上传的批次会覆盖上一批（看板只留最新一份）。
  * 公式缓存缺失（Excel 保存时没写公式结果）是导出文件的常态，不属于需要用户处理的问题，
  * 上传后的「待核对」只统计其余警告。
@@ -261,12 +262,14 @@ export default function RenewalUpload() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费统计表上传</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">数据接入</h1>
         <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
           续科率、续生率、业绩、排课这些数已经直接从 BI 和 Boss 同步，不用再传 Excel。
           Excel 只在两种情况下还需要：补课次结算（BI 不出已结课次）和补预排课程的历史月份。
         </p>
       </div>
+
+      <DataHubPanel onChanged={() => void loadReports()} />
 
       <Card>
         <CardBody className="p-5">
@@ -382,7 +385,7 @@ export default function RenewalUpload() {
             />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table aria-label="历史批次" className="w-full text-left text-sm">
                 <thead className="bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                   <tr>
                     <th className="px-5 py-3 font-medium">文件</th>

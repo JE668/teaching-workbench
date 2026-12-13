@@ -16,6 +16,9 @@ import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './m
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
+import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
+import { getDataInventory } from './dataInventory.js';
+import { renewalSources } from '../renewal/sources.js';
 import {
   clearTeachingSession,
   readTeachingSession,
@@ -427,6 +430,46 @@ router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
     }
     res.status(502).json({ error: '3S 同步失败：' + message });
   }
+});
+
+/**
+ * 数据接入中心：登录成功后由页面调一次，把五块数按依赖顺序补齐。
+ * 202 表示已在后台跑；200 + started=false 表示沿用正在跑的任务，不排队。
+ */
+router.post('/data/sync', (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { month?: unknown; months?: unknown; steps?: unknown; reason?: unknown };
+  const month = typeof body.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(body.month.trim())
+    ? body.month.trim()
+    : undefined;
+  const months = typeof body.months === 'number' && Number.isFinite(body.months) ? body.months : undefined;
+  const allowed: DataSyncStepKey[] = ['bi', 'boss', 'teaching', 'monthly', 'plan'];
+  const steps = Array.isArray(body.steps)
+    ? allowed.filter(key => (body.steps as unknown[]).includes(key))
+    : undefined;
+  if (Array.isArray(body.steps) && steps!.length === 0) {
+    res.status(400).json({ error: 'steps 至少要包含一项：bi、boss、teaching、monthly、plan' });
+    return;
+  }
+  const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : undefined;
+  const result = startDataSync(req.userId!, { month, months, steps, reason });
+  res.status(result.started ? 202 : 200).json(result);
+});
+
+/** 同步任务进度 + 本地库现状 + 三源状态；数据接入页轮询这个接口。 */
+router.get('/data/status', (req: AuthenticatedRequest, res) => {
+  const month = typeof req.query.month === 'string' ? req.query.month : undefined;
+  let sources = null;
+  try {
+    sources = renewalSources(req.userId!, month);
+  } catch (err) {
+    log.warn({ err: err instanceof Error ? err.message : String(err) }, '数据接入：三源状态读取失败');
+  }
+  res.json({
+    job: getDataSyncJob(),
+    inventory: getDataInventory(),
+    sources,
+    generatedAt: new Date().toISOString(),
+  });
 });
 
 export default router;

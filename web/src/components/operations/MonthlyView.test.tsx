@@ -230,6 +230,6 @@ describe('MonthlyView', () => {
       return Promise.resolve({ board: expired });
     });
     renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText('登录态失效：去「教学数据提取」页重新登录后再同步')).toBeInTheDocument();
+    expect(await screen.findByText('登录态失效：去「数据接入」页重新登录教学平台后再同步')).toBeInTheDocument();
   });
 });

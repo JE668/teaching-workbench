@@ -1,0 +1,206 @@
+import { log } from '../utils/logger.js';
+import { latestReportId } from '../renewal/renewalService.js';
+import { runBiSync } from '../renewal/biSync.js';
+import { runBossSync } from '../renewal/bossSync.js';
+import { readSession } from '../renewal/biClient.js';
+import { runPlanSync } from '../renewal/biPlan.js';
+import {
+  readTeachingSession,
+  runTeachingSync,
+  TeachingAuthError,
+} from './teachingSync.js';
+import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
+
+/**
+ * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
+ *
+ * 以前这五步散在五个按钮里，用户登录完仍看到「待同步」，以为登录没生效。
+ * 这里按依赖顺序串成一条后台任务：BI 先落续科/续生底表，月度矩阵与排课才有 report 可挂；
+ * 任一步失败只标那一步，不阻断后面的步骤（BOSS 与 teaching 本来就是独立来源）。
+ */
+export type DataSyncStepKey = 'bi' | 'boss' | 'teaching' | 'monthly' | 'plan';
+export type DataSyncStepStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed';
+
+export interface DataSyncStep {
+  key: DataSyncStepKey;
+  label: string;
+  status: DataSyncStepStatus;
+  message: string;
+  rows: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface DataSyncJob {
+  id: string;
+  status: 'running' | 'done';
+  reason: string;
+  month: string;
+  months: number;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: DataSyncStep[];
+}
+
+const STEPS: Array<{ key: DataSyncStepKey; label: string }> = [
+  { key: 'bi', label: 'BI 续科率 / 续生率' },
+  { key: 'boss', label: 'BOSS 个人业绩' },
+  { key: 'teaching', label: '教学平台 3S' },
+  { key: 'monthly', label: '月度矩阵与流失' },
+  { key: 'plan', label: '排课与结课预警' },
+];
+
+let currentJob: DataSyncJob | null = null;
+
+function stamp(): string { return new Date().toISOString(); }
+
+function monthOf(input: unknown): string {
+  const text = typeof input === 'string' ? input.trim() : '';
+  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(text)) return text;
+  return new Date().toISOString().slice(0, 7);
+}
+
+/** 以 selected 月结尾的最近 count 个月，倒序；月度矩阵的 sum_month 区间要用。 */
+function monthsEndingAt(month: string, count: number): string[] {
+  const [yearText, monthText] = month.split('-');
+  let year = Number(yearText);
+  let m = Number(monthText);
+  const out: string[] = [];
+  for (let i = 0; i < count; i += 1) {
+    out.push(year + '-' + String(m).padStart(2, '0'));
+    m -= 1;
+    if (m === 0) { m = 12; year -= 1; }
+  }
+  return out;
+}
+
+function failMessage(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  if (error instanceof TeachingAuthError) return message;
+  return message.slice(0, 300);
+}
+
+export function getDataSyncJob(): DataSyncJob | null {
+  return currentJob;
+}
+
+/**
+ * 启动一次全量同步。已有任务在跑时直接复用它，不排队、不重复打 BI。
+ * 返回 { started, job }：started=false 表示「已经在跑」。
+ */
+export function startDataSync(
+  userId: number,
+  options: { month?: string; months?: number; steps?: DataSyncStepKey[]; reason?: string } = {},
+): { started: boolean; job: DataSyncJob } {
+  if (currentJob && currentJob.status === 'running') return { started: false, job: currentJob };
+  const month = monthOf(options.month);
+  const months = Math.min(12, Math.max(1, Math.round(options.months ?? 3)));
+  const wanted = options.steps && options.steps.length > 0 ? new Set(options.steps) : null;
+  const job: DataSyncJob = {
+    id: 'sync-' + Date.now().toString(36),
+    status: 'running',
+    reason: options.reason ?? '手动同步',
+    month,
+    months,
+    startedAt: stamp(),
+    finishedAt: null,
+    steps: STEPS.map(step => ({
+      ...step,
+      status: wanted && !wanted.has(step.key) ? 'skipped' as const : 'pending' as const,
+      message: wanted && !wanted.has(step.key) ? '本次不跑这一步' : '',
+      rows: 0,
+      startedAt: null,
+      finishedAt: null,
+    })),
+  };
+  currentJob = job;
+  void runJob(job, userId).catch(error => {
+    log.error({ err: failMessage(error) }, '数据接入后台同步异常');
+    job.status = 'done';
+    job.finishedAt = stamp();
+  });
+  return { started: true, job };
+}
+
+async function runJob(job: DataSyncJob, userId: number): Promise<void> {
+  for (const step of job.steps) {
+    if (step.status !== 'pending') continue;
+    step.status = 'running';
+    step.startedAt = stamp();
+    try {
+      const result = await runStep(step.key, userId, job.month, job.months);
+      step.status = result.status;
+      step.rows = result.rows;
+      step.message = result.message;
+    } catch (error) {
+      step.status = 'failed';
+      step.message = failMessage(error);
+      log.warn({ step: step.key, err: step.message }, '数据接入单步失败');
+    } finally {
+      step.finishedAt = stamp();
+    }
+  }
+  job.status = 'done';
+  job.finishedAt = stamp();
+}
+
+interface StepResult { status: DataSyncStepStatus; rows: number; message: string; }
+
+async function runStep(key: DataSyncStepKey, userId: number, month: string, months: number): Promise<StepResult> {
+  if (key === 'bi') {
+    const result = await runBiSync(userId, { sumMonth: Number(month.replace('-', '')) });
+    const rows = result.subjectRows + result.studentRows;
+    if (result.status === 'succeeded') return { status: 'succeeded', rows, message: result.subjectRows + ' 科次 / ' + result.studentRows + ' 名学生' };
+    if (result.status === 'skipped') return { status: 'skipped', rows, message: result.message || 'BI 这个月没有数据' };
+    return { status: 'failed', rows, message: result.message };
+  }
+  if (key === 'boss') {
+    const result = await runBossSync(userId, { statMonth: month });
+    if (result.status === 'succeeded') {
+      return { status: 'succeeded', rows: result.perfRows, message: result.perfRows + ' 条 · ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN') };
+    }
+    if (result.status === 'empty') return { status: 'skipped', rows: 0, message: result.message || 'BOSS 这个月没有签约业绩' };
+    return { status: 'failed', rows: result.perfRows, message: result.message };
+  }
+  if (key === 'teaching') {
+    if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };
+    const result = await runTeachingSync(month);
+    const rows = result.models.reduce((sum, item) => sum + item.rows, 0);
+    const failed = result.models.filter(item => item.status === 'failed');
+    const expired = result.models.filter(item => item.status === 'auth_expired');
+    return {
+      status: failed.length > 0 || expired.length > 0 ? 'failed' : 'succeeded',
+      rows,
+      message: expired.length > 0
+        ? '登录态失效，去「数据接入」页重新登录教学平台：' + expired.map(item => item.message).filter(Boolean)[0]
+        : failed.length > 0
+        ? failed.length + ' 块失败：' + failed.map(item => item.model + (item.message ? '（' + item.message + '）' : '')).join('、')
+        : result.models.filter(item => item.status === 'succeeded').length + ' 块完成 · ' + rows + ' 行',
+    };
+  }
+  if (key === 'monthly') {
+    const session = readSession();
+    if (!session) return { status: 'skipped', rows: 0, message: 'BI 还没登录，登录后会自动补' };
+    const list = monthsEndingAt(month, months);
+    const facts = await syncMonthlyFacts(session, list, { withSnapshots: true });
+    const consume = await syncConsumeHistory(session, list, userId);
+    const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
+    const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
+    const errors = facts.reports.filter(item => item.error);
+    return {
+      status: errors.length > 0 ? 'failed' : 'succeeded',
+      rows,
+      message: list[list.length - 1] + ' ~ ' + list[0] + ' · ' + facts.reports.length + ' 张报表 · ' + rows + ' 行'
+        + (facts.snapshotRows ? ' · 快照 ' + facts.snapshotRows + ' 行' : '')
+        + (errors.length > 0 ? ' · ' + errors.length + ' 张失败' : ''),
+    };
+  }
+  const reportId = latestReportId(userId);
+  if (!reportId) return { status: 'skipped', rows: 0, message: '还没有续费批次，先同步 BI 或上传 Excel' };
+  const result = await runPlanSync(reportId, { sumMonth: Number(month.replace('-', '')) });
+  if (result.status === 'succeeded') {
+    const rows = result.windows.reduce((sum, item) => sum + item.rows, 0);
+    return { status: 'succeeded', rows, message: result.message };
+  }
+  return { status: 'failed', rows: 0, message: result.message };
+}

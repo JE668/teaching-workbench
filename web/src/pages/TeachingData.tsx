@@ -9,6 +9,7 @@ import { Card, CardBody } from '../components/ui/Card';
 import { useToast } from '../components/ui/Toast';
 import type { TeachingDataConfig, TeachingDataFilters, TeachingDataResult } from '../lib/teachingData';
 import { defaultTeachingDataFilters, MODEL_OPTIONS, saveDownloadedFile } from '../lib/teachingData';
+import { saveTeachingToken, startFullDataSync } from '../lib/operations';
 
 export default function TeachingData() {
   const { success, error, info } = useToast();
@@ -52,6 +53,23 @@ export default function TeachingData() {
     setPlatformToken(token);
     setSharedSession(true);
     setResult(null);
+    // 登录完顺手把 3S、月度矩阵、排课补一遍：省得用户再去经营看板点同步。
+    // 失败不阻断本页提取——提取本身用的是刚给的 token，和后台任务互不影响。
+    const month = (() => {
+      const now = new Date();
+      return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
+    })();
+    void saveTeachingToken(token)
+      .then(() => startFullDataSync({
+        month,
+        months: 3,
+        steps: ['teaching', 'monthly', 'plan'],
+        reason: '教学平台登录后自动同步',
+      }))
+      .then(result => {
+        if (result.started) info('教学平台已连上，正在后台同步 3S 与经营看板数据');
+      })
+      .catch(() => { info('登录态已保存；自动同步没启动，可在「数据接入」页点「全部同步」'); });
   }
 
   function disconnect() {

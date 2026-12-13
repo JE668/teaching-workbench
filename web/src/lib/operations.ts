@@ -1,4 +1,5 @@
 import { api } from '../api/client';
+import type { RenewalSources } from './renewalBi';
 
 /**
  * 经营看板（课时消耗 / 营业收入）的前端类型，与 server/src/operations/analytics.ts 一一对应。
@@ -623,4 +624,75 @@ export async function fetchTeachingSession(): Promise<{ saved: boolean; savedAt:
 
 export async function saveTeachingToken(token: string): Promise<{ saved: boolean; savedAt: string | null }> {
   return api.post<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session', { token });
+}
+
+export type DataSyncStepKey = 'bi' | 'boss' | 'teaching' | 'monthly' | 'plan';
+export type DataSyncStepStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed';
+
+export interface DataSyncStep {
+  key: DataSyncStepKey;
+  label: string;
+  status: DataSyncStepStatus;
+  message: string;
+  rows: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export interface DataSyncJob {
+  id: string;
+  status: 'running' | 'done';
+  reason: string;
+  month: string;
+  months: number;
+  startedAt: string;
+  finishedAt: string | null;
+  steps: DataSyncStep[];
+}
+
+export interface DataInventoryItem {
+  key: string;
+  label: string;
+  source: 'BI' | 'BOSS' | '教学平台' | 'Excel';
+  table: string;
+  rows: number;
+  months: number;
+  range: string;
+  latest: string | null;
+  note: string;
+  unit?: '月' | '周';
+}
+
+export interface DataInventory {
+  items: DataInventoryItem[];
+  totalRows: number;
+  generatedAt: string;
+}
+
+export interface DataHubStatus {
+  job: DataSyncJob | null;
+  inventory: DataInventory;
+  sources: RenewalSources | null;
+  generatedAt: string;
+}
+
+export interface StartDataSyncOptions {
+  month?: string;
+  months?: number;
+  steps?: DataSyncStepKey[];
+  reason?: string;
+}
+
+export async function startFullDataSync(options: StartDataSyncOptions = {}): Promise<{ started: boolean; job: DataSyncJob }> {
+  // 这个接口只负责「开始」：五步跑完要几分钟，结果由 /data/status 轮询，不在请求里等
+  return api.request<{ started: boolean; job: DataSyncJob }>('/operations/data/sync', {
+    method: 'POST',
+    body: JSON.stringify(options),
+    timeoutMs: 20_000,
+  });
+}
+
+export async function fetchDataHubStatus(month?: string | null): Promise<DataHubStatus> {
+  const query = month ? '?month=' + encodeURIComponent(month) : '';
+  return api.get<DataHubStatus>('/operations/data/status' + query);
 }
