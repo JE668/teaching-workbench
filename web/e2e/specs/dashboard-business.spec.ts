@@ -357,7 +357,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('达成 75.00%', { exact: true })).toBeVisible();
-    await expect(page.getByText('目标 40.00 万 · 个性化 0.00 万 · 18 份合同', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标 40.00 万 · 个性化 0.00 万 · 班课/其他 30.00 万 · 18 份合同', { exact: true })).toBeVisible();
     await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
     await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
 
@@ -438,7 +438,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
     await page.getByRole('tab', { name: '现金流', exact: true }).click();
 
-    await expect(page.getByText('目标缺口', { exact: true })).toBeVisible();
+    await expect(page.getByText('学管总业绩', { exact: true })).toBeVisible();
     await expect(page.getByText('单均合同', { exact: true })).toBeVisible();
     await expect(page.getByText('续费合同', { exact: true })).toBeVisible();
     await expect(page.getByText('生均单产', { exact: true })).toBeVisible();
