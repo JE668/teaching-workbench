@@ -163,11 +163,11 @@ export default function ConsumptionView({
             ? latest.month + ' · ' + latest.sessions + ' 节 · ' + OPS_BASIS_LABEL[latest.basis] + (latest.partial ? ' · 进行中' : '')
             : '没有月份数据'}
           icon={<span className="text-base">📅</span>} tone="slate" />
-        <KpiCard label="课时执行率" value={pct(total.execution)}
+        <KpiCard label="课时执行率" value={total.execution === null ? '未接入' : pct(total.execution)}
           hint={total.scheduledHours > 0
             ? '排课 ' + hours(total.scheduledHours) + (total.unsettledHours > 0 ? ' · 另有 ' + hours(total.unsettledHours) + ' 未结算' : '')
-            : '没有排课小时，执行率算不出来'}
-          progress={total.execution ?? 0} progressTone="neutral" tone="slate" />
+            : '这批没有排课小时（BI 排课字段为空），执行率暂不统计'}
+          progress={total.execution ?? undefined} progressTone="neutral" tone="slate" />
         <KpiCard label="在册学生" value={total.students.toLocaleString('zh-CN') + ' 人'}
           hint={'生均 ' + hours(total.hoursPerStudent)} icon={<span className="text-base">👥</span>} tone="violet" />
         <KpiCard label="剩余课时库存" value={hours(inventory.remainingHours)}
@@ -258,7 +258,9 @@ export default function ConsumptionView({
       <Card>
         <Head
           title="老师课时榜"
-          description="按实上课时排，条形长度 = 占比；生均课时看带的是大课还是小课"
+          description={data.byTeacherScope === 'month'
+            ? '按 ' + (data.byTeacherMonth ?? '当月') + ' 辅导明细统计（月报没带老师列）；条形长度 = 占比'
+            : '按本学年实上课时排，条形长度 = 占比；生均课时看带的是大课还是小课'}
           right={<ExportButton label="导出老师明细" onClick={() => downloadCsv(baseName + '-老师课时',
             [
               { label: '老师', value: row => row.teacher },

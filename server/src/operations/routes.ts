@@ -12,6 +12,7 @@ import {
   type BiSession,
 } from '../renewal/biClient.js';
 import { getMetricBoard } from './metrics.js';
+import { getTeachingServiceBoard } from './teachingService.js';
 import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard } from './monthly.js';
@@ -222,6 +223,21 @@ router.get('/metrics', (req: AuthenticatedRequest, res) => {
 });
 
 /**
+ * 3S 下半屏：按科组拆四块完成率，再列未完成明细。
+ * 指标卡只看汇总，想知道「哪个科组、哪个学生还欠着」必须回到原始行。
+ */
+router.get('/teaching-service', (req: AuthenticatedRequest, res) => {
+  try {
+    const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+    const month = /^\d{4}-\d{2}$/.test(raw) ? raw : null;
+    res.json({ board: getTeachingServiceBoard(month, req.userId ?? 1) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 科组明细读取失败');
+    res.status(500).json({ error: '3S 科组明细读取失败，请稍后重试' });
+  }
+});
+
+/**
  * 原始行：某张 BI 报表某个月 BI 原样返回的行（不是本地算过的）。
  *
  * 指标卡片点「原始行」走这里。不传 month 就取最新一个月。
@@ -311,7 +327,7 @@ router.get('/monthly', (req: AuthenticatedRequest, res) => {
   try {
     const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
     const month = /^\d{4}-\d{2}$/.test(raw) ? raw : null;
-    res.json({ board: getMonthlyBoard(month) });
+    res.json({ board: getMonthlyBoard(month, req.userId ?? 1) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '月度矩阵读取失败');
     res.status(500).json({ error: '月度矩阵读取失败，请稍后重试' });

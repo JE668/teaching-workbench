@@ -136,6 +136,29 @@ describe('PlanPanel', () => {
     expect(screen.getByText('未知')).toBeInTheDocument();
   });
 
+  it('断档默认只摆 5 行，展开后能看到剩下的人', async () => {
+    const gap = [...planBoard.gap];
+    for (let index = gap.length; index < 7; index += 1) {
+      gap.push({
+        ...planBoard.gap[0],
+        studentId: 'G' + index,
+        studentName: '测试学生' + index,
+      });
+    }
+    fetchPlanMock.mockResolvedValueOnce({
+      reportId: 4,
+      hasSnapshot: true,
+      plan: { ...planBoard, gap, counts: { ...planBoard.counts, total: 7 } },
+    });
+    renderWithProviders(<PlanPanel reportId={4} />);
+    await screen.findByText('本周排课学生');
+    expect(screen.getByText('测试学生4')).toBeInTheDocument();
+    expect(screen.queryByText('测试学生6')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '展开全部 7 人' }));
+    expect(screen.getByText('测试学生6')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '收起' })).toBeInTheDocument();
+  });
+
   it('结课预警给出本周上完剩余，并点开明细', async () => {
     renderWithProviders(<PlanPanel reportId={4} />);
     await screen.findByText(/^结课预警：/);

@@ -1,0 +1,273 @@
+import { useMemo } from 'react';
+import { Card, CardBody } from '../ui/Card';
+import { downloadCsv } from '../../lib/exportCsv';
+import type { OpsTeachingGroup, OpsTeachingServiceBoard } from '../../lib/operations';
+
+const RATE_TONE = (rate: number | null) => rate === null
+  ? 'text-slate-400 dark:text-slate-500'
+  : rate >= 80 ? 'text-emerald-600 dark:text-emerald-400'
+    : rate >= 50 ? 'text-amber-600 dark:text-amber-400'
+      : 'text-red-600 dark:text-red-400';
+
+const RATE_BAR = (rate: number | null) => rate === null ? 'bg-slate-300 dark:bg-slate-600'
+  : rate >= 80 ? 'bg-emerald-500' : rate >= 50 ? 'bg-amber-500' : 'bg-red-500';
+
+/** 四块完成率按科组摊开。格子既可读又能点：点一个科组，下面的未完成看板只留这个组。 */
+export function TeachingGroupMatrix({
+  groups, activeGroup, onPickGroup,
+}: {
+  groups: OpsTeachingGroup[];
+  activeGroup: string;
+  onPickGroup: (group: string) => void;
+}) {
+  if (groups.length === 0) return null;
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">科组完成率 · 四块横向对比</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              同一块看三个科组谁拖后腿；点科组名可筛下面的未完成清单，再点一次取消。
+            </p>
+          </div>
+          <p className="text-[11px] text-slate-400 dark:text-slate-500">数字 = 已完成 / 应完成</p>
+        </div>
+        <div className="mt-4 overflow-x-auto">
+          <table className="min-w-full text-xs">
+            <thead>
+              <tr className="text-left text-[11px] text-slate-400 dark:text-slate-500">
+                <th className="pb-2 pr-4 font-medium">科组</th>
+                {groups[0]?.blocks.map(block => (
+                  <th key={block.code} className="px-3 pb-2 font-medium">{block.label}</th>
+                ))}
+                <th className="pl-3 pb-2 text-right font-medium">合计</th>
+              </tr>
+            </thead>
+            <tbody>
+              {groups.map(group => {
+                const active = activeGroup === group.label;
+                return (
+                  <tr key={group.key} className="border-t border-slate-100 align-top dark:border-slate-800">
+                    <td className="py-3 pr-4">
+                      <button
+                        type="button"
+                        onClick={() => onPickGroup(group.label)}
+                        className={'rounded-md px-1.5 py-0.5 text-left font-medium transition ' + (active
+                          ? 'bg-brand-50 text-brand-700 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:text-brand-300 dark:ring-brand-800'
+                          : 'text-slate-700 hover:bg-slate-50 dark:text-slate-200 dark:hover:bg-slate-800')}
+                      >
+                        {group.label}
+                      </button>
+                      <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{group.rows} 行明细</p>
+                    </td>
+                    {group.blocks.map(block => (
+                      <td key={block.code} className="px-3 py-3">
+                        <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(block.rate)}>
+                          {block.rate === null ? '—' : block.rate.toFixed(1) + '%'}
+                        </p>
+                        <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <div className={'h-full rounded-full ' + RATE_BAR(block.rate)} style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }} />
+                        </div>
+                        <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                          {block.done.toLocaleString('zh-CN')} / {block.must.toLocaleString('zh-CN')}
+                        </p>
+                      </td>
+                    ))}
+                    <td className="py-3 pl-3 text-right">
+                      <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(group.rate)}>
+                        {group.rate === null ? '—' : group.rate.toFixed(1) + '%'}
+                      </p>
+                      <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                        {group.done.toLocaleString('zh-CN')} / {group.must.toLocaleString('zh-CN')}
+                      </p>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </CardBody>
+    </Card>
+  );
+}
+
+/** 未完成看板：左边先找谁欠得最多，右边看具体是哪个学生哪节课。 */
+export function TeachingUnfinishedBoard({
+  board, modelFilter, groupFilter, onModelFilter, onGroupFilter,
+}: {
+  board: OpsTeachingServiceBoard;
+  modelFilter: string;
+  groupFilter: string;
+  onModelFilter: (model: string) => void;
+  onGroupFilter: (group: string) => void;
+}) {
+  const items = board.unfinished.items.filter(item =>
+    (modelFilter === 'all' || item.model === modelFilter) &&
+    (groupFilter === 'all' || item.group === groupFilter),
+  );
+  const teachers = useMemo(() => {
+    const map = new Map<string, { missing: number; count: number }>();
+    for (const item of items) {
+      if (item.teacher === '—') continue;
+      const old = map.get(item.teacher) ?? { missing: 0, count: 0 };
+      map.set(item.teacher, { missing: old.missing + item.missing, count: old.count + 1 });
+    }
+    return [...map.entries()]
+      .map(([teacher, value]) => ({ teacher, ...value }))
+      .sort((a, b) => b.missing - a.missing || b.count - a.count)
+      .slice(0, 8);
+  }, [items]);
+  const maxMissing = teachers[0]?.missing ?? 1;
+  const filteredMissing = items.reduce((sum, item) => sum + item.missing, 0);
+  const totalMissing = board.unfinished.byModel.reduce((sum, item) => sum + item.missing, 0);
+  const visible = items.slice(0, 20);
+
+  const exportCsv = () => {
+    downloadCsv('3S-未完成-' + (board.month ?? '当月'), [
+      { label: '模块', value: item => item.label },
+      { label: '学生', value: item => item.student },
+      { label: '科组', value: item => item.group },
+      { label: '老师', value: item => item.teacher },
+      { label: '科目', value: item => item.subject },
+      { label: '日期', value: item => item.date },
+      { label: '状态', value: item => item.state },
+      { label: '应完成', value: item => item.must },
+      { label: '已完成', value: item => item.done },
+      { label: '缺口', value: item => item.missing },
+    ], items);
+  };
+
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">未完成看板 · 谁还欠着</h3>
+            <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              一条明细的「应完成 − 已完成」大于 0 就算一条；先按老师收口，再点开具体学生。
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">{board.unfinished.total.toLocaleString('zh-CN')}</p>
+            <p className="text-[11px] text-slate-400 dark:text-slate-500">条未完成 · 缺口 {totalMissing.toLocaleString('zh-CN')}</p>
+          </div>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => onModelFilter('all')}
+            className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (modelFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+          >全部 {board.unfinished.total}</button>
+          {board.unfinished.byModel.map(item => (
+            <button
+              key={item.code}
+              type="button"
+              onClick={() => onModelFilter(item.code)}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (modelFilter === item.code ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >{item.label} {item.count}</button>
+          ))}
+          {board.groups.length > 1 && (
+            <span className="mx-1 h-5 w-px self-center bg-slate-200 dark:bg-slate-700" aria-hidden />
+          )}
+          {board.groups.length > 1 && (
+            <button
+              type="button"
+              onClick={() => onGroupFilter('all')}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (groupFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >全部科组</button>
+          )}
+          {board.groups.length > 1 && board.groups.map(group => (
+            <button
+              key={group.key}
+              type="button"
+              onClick={() => onGroupFilter(group.label)}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (groupFilter === group.label ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >{group.label}</button>
+          ))}
+        </div>
+
+        {items.length === 0 ? (
+          <div className="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+            {board.unfinished.total === 0 ? '这个月没有未完成项。' : '当前筛选下没有未完成项，换个模块或科组看看。'}
+          </div>
+        ) : (
+          <div className="mt-4 grid gap-5 lg:grid-cols-[15rem_1fr]">
+            <div>
+              <div className="flex items-baseline justify-between">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按老师</p>
+                <p className="text-[10px] text-slate-400 dark:text-slate-500">缺口 Top 8</p>
+              </div>
+              <ul className="mt-2 space-y-2.5">
+                {teachers.map((teacher, index) => (
+                  <li key={teacher.teacher}>
+                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
+                      <span className="truncate text-slate-600 dark:text-slate-300">{index + 1}. {teacher.teacher}</span>
+                      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{teacher.missing}</span>
+                    </div>
+                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-brand-500" style={{ width: (teacher.missing / maxMissing) * 100 + '%' }} />
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{teacher.count} 条</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">明细</p>
+                <div className="flex items-center gap-3">
+                  <p className="text-[10px] text-slate-400 dark:text-slate-500">当前 {items.length} 条 · 缺口 {filteredMissing}</p>
+                  <button
+                    type="button"
+                    onClick={exportCsv}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >导出 CSV</button>
+                </div>
+              </div>
+              <div className="mt-2 overflow-x-auto">
+                <table className="min-w-full text-left text-xs">
+                  <thead className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <tr>
+                      <th className="py-1.5 pr-3 font-medium">模块</th>
+                      <th className="py-1.5 pr-3 font-medium">学生</th>
+                      <th className="py-1.5 pr-3 font-medium">科组</th>
+                      <th className="py-1.5 pr-3 font-medium">老师</th>
+                      <th className="py-1.5 pr-3 font-medium">日期</th>
+                      <th className="py-1.5 text-right font-medium">缺</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-slate-600 dark:text-slate-300">
+                    {visible.map((item, index) => (
+                      <tr key={item.model + '-' + item.student + '-' + item.date + '-' + index} className="border-t border-slate-100 dark:border-slate-800">
+                        <td className="py-1.5 pr-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{item.label}</td>
+                        <td className="py-1.5 pr-3 text-slate-700 dark:text-slate-200">{item.student}</td>
+                        <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">{item.group}</td>
+                        <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">{item.teacher}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
+                        <td className="py-1.5 text-right font-medium tabular-nums text-amber-600 dark:text-amber-400">{item.missing}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {items.length > 20 && (
+                <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">
+                  表里先摆 {visible.length} 条，导出 CSV 看全部 {items.length} 条。
+                </p>
+              )}
+              {board.unfinished.truncated && (
+                <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                  这个月未完成超过 200 条，页面只取了缺口最大的 200 条；导出 CSV 也只含这 200 条。
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+        <p className="mt-3 text-[11px] leading-4 text-slate-400 dark:text-slate-500">{board.note}</p>
+      </CardBody>
+    </Card>
+  );
+}

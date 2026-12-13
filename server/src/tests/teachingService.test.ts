@@ -1,0 +1,90 @@
+import './setup.js';
+import { test, describe, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { initRenewalDb, renewalDb } from '../renewal/db.js';
+import { getTeachingServiceBoard } from '../operations/teachingService.js';
+
+const OWNER = 731;
+const batchIds: number[] = [];
+
+initRenewalDb();
+
+function addBatch(model: string, start: string, end: string, rows: Array<Record<string, unknown>>, createdAt = '2026-12-10 10:00:00'): number {
+  const info = renewalDb.prepare(
+    'INSERT INTO teaching_fetch_batch (owner_id, model_type, dept, start_date, end_date, rows, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+  ).run(OWNER, model, 'all', start, end, rows.length, createdAt);
+  const id = Number(info.lastInsertRowid);
+  batchIds.push(id);
+  const insert = renewalDb.prepare('INSERT INTO teaching_fetch_row (batch_id, row_index, payload) VALUES (?, ?, ?)');
+  rows.forEach((row, index) => insert.run(id, index, JSON.stringify(row)));
+  return id;
+}
+
+before(() => {
+  // 旧批次：同月但更早，必须被最新一批覆盖，不能把 999 算进来
+  addBatch('feedback', '2026-12-01', '2026-12-31', [
+    { 科组: '数学组', teacherName: '旧老师', studentName: '旧学生', courseDate: '2026-12-01', mustUploadNum: 999, uploadNum: 0 },
+  ], '2026-12-05 09:00:00');
+  addBatch('feedback', '2026-12-01', '2026-12-31', [
+    { 科组: '数学组', teacherName: '许迪麟', studentName: '张三', subjectName: '数学', courseDate: '2026-12-03', stateName: '已上课', mustUploadNum: 2, uploadNum: 0 },
+    { 科组: '数学组', teacherName: '许迪麟', studentName: '李四', subjectName: '数学', courseDate: '2026-12-04', stateName: '已上课', mustUploadNum: 2, uploadNum: 2 },
+    { 科组: '文科组', teacherName: '郑裕玲', studentName: '王五', subjectName: '英语', courseDate: '2026-12-05', stateName: '已上课', mustUploadNum: 1, uploadNum: 0 },
+    { 科组: '未分组', teacherName: '无', studentName: '赵六', subjectName: '物理', courseDate: '2026-12-06', stateName: '已上课', mustUploadNum: 1, uploadNum: 1 },
+  ], '2026-12-11 09:00:00');
+  addBatch('prepare', '2026-12-01', '2026-12-31', [
+    { 科组: '数学组', teacherName: '许迪麟', studentName: '张三', courseDate: '2026-12-03', mustUploadNum: 3, uploadNum: 1 },
+    { 科组: '文科组', teacherName: '郑裕玲', studentName: '王五', courseDate: '2026-12-05', mustUploadNum: 2, uploadNum: 2 },
+  ], '2026-12-11 09:05:00');
+  // 11 月批次：查 12 月时不能混进来
+  addBatch('feedback', '2026-11-01', '2026-11-30', [
+    { 科组: '数学组', teacherName: '十一月', studentName: '十一月', courseDate: '2026-11-10', mustUploadNum: 50, uploadNum: 0 },
+  ], '2026-12-01 09:00:00');
+});
+
+after(() => {
+  for (const id of batchIds) {
+    renewalDb.prepare('DELETE FROM teaching_fetch_row WHERE batch_id = ?').run(id);
+    renewalDb.prepare('DELETE FROM teaching_fetch_batch WHERE id = ?').run(id);
+  }
+});
+
+describe('3S 科组拆分与未完成清单', () => {
+  test('按科组把四块摊开，同月只取最新一批', () => {
+    const board = getTeachingServiceBoard('2026-12', OWNER);
+    assert.equal(board.hasRows, true);
+    assert.deepEqual(board.groups.map(group => group.label), ['数学组', '文科组', '未分组']);
+    const math = board.groups.find(group => group.label === '数学组')!;
+    const feedback = math.blocks.find(block => block.code === 'feedback')!;
+    assert.deepEqual([feedback.must, feedback.done, feedback.rate], [4, 2, 50]);
+    const prepare = math.blocks.find(block => block.code === 'prepare')!;
+    assert.deepEqual([prepare.must, prepare.done, prepare.rate], [3, 1, 33.3]);
+    assert.equal(math.rows, 3, '旧批次的 999 不能算进来；反馈 2 行 + 备课 1 行');
+  });
+
+  test('未完成只算应完成减已完成大于 0 的明细，并带老师/学生/科组', () => {
+    const board = getTeachingServiceBoard('2026-12', OWNER);
+    assert.equal(board.unfinished.total, 3);
+    const zhang = board.unfinished.items.find(item => item.student === '张三' && item.model === 'feedback')!;
+    assert.equal(zhang.missing, 2);
+    assert.equal(zhang.group, '数学组');
+    assert.equal(zhang.teacher, '许迪麟');
+    assert.equal(zhang.date, '2026-12-03');
+    const prepare = board.unfinished.items.find(item => item.model === 'prepare' && item.student === '张三')!;
+    assert.equal(prepare.missing, 2);
+    assert.deepEqual(board.unfinished.byModel.map(item => [item.code, item.count, item.missing]), [
+      ['feedback', 2, 3],
+      ['tutorplan', 0, 0],
+      ['evaluate_analysis', 0, 0],
+      ['prepare', 1, 2],
+    ]);
+    assert.deepEqual(board.byTeacher[0], { teacher: '许迪麟', missing: 4, count: 2 });
+  });
+
+  test('没有明细行的月份标记 hasRows=false，不拿空数组冒充「没有未完成」', () => {
+    const board = getTeachingServiceBoard('2025-01', OWNER);
+    assert.equal(board.hasRows, false);
+    assert.deepEqual(board.groups, []);
+    assert.equal(board.unfinished.total, 0);
+    assert.match(board.note, /没有明细行/);
+  });
+});

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import MetricTiles from './MetricTiles';
 import { DrillModal, type Drill } from './DrillModal';
-import { syncTeachingService } from '../../lib/operations';
+import { TeachingGroupMatrix, TeachingUnfinishedBoard } from './TeachingBreakdown';
+import { fetchTeachingService, syncTeachingService, type OpsTeachingServiceBoard } from '../../lib/operations';
 import {
   fetchMetricBoard,
   fetchTeachingBatches,
@@ -49,6 +50,10 @@ export default function Service3SView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [detail, setDetail] = useState<OpsTeachingServiceBoard | null>(null);
+  const [detailError, setDetailError] = useState<string | null>(null);
+  const [modelFilter, setModelFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all');
 
   const load = useCallback(async (target: string | null): Promise<MetricBoard | null> => {
     setLoading(true);
@@ -68,6 +73,8 @@ export default function Service3SView() {
 
   const pickMonth = async (next: string) => {
     setMonth(next);
+    setModelFilter('all');
+    setGroupFilter('all');
     const loaded = await load(next);
     if (!loaded) return;
     // 切到没同步过的月份：页面原来只显示灰色「这个月没数」，得先去提取页跑一次。
@@ -81,6 +88,7 @@ export default function Service3SView() {
       try {
         await syncTeachingService(next);
         await load(next);
+        void loadDetail(next);
       } catch (err) {
         setError(err instanceof Error ? err.message : '自动同步失败，可去「教学数据提取」手动跑一次');
       } finally {
@@ -90,6 +98,20 @@ export default function Service3SView() {
   };
 
   useEffect(() => { void load(null); }, [load]);
+
+  const loadDetail = useCallback(async (target: string) => {
+    setDetailError(null);
+    try {
+      setDetail(await fetchTeachingService(target));
+    } catch (err) {
+      setDetail(null);
+      setDetailError(err instanceof Error ? err.message : '科组明细读取失败');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (month) void loadDetail(month);
+  }, [month, loadDetail]);
 
   const loadBatches = useCallback(() => {
     let alive = true;
@@ -137,6 +159,25 @@ export default function Service3SView() {
     .sort((a, b) => MODEL_ORDER.indexOf(a.code.replace('teaching.', '')) - MODEL_ORDER.indexOf(b.code.replace('teaching.', '')));
   const months = board?.months ?? [];
   const ready = reports.filter(report => report.metrics.length > 0).length;
+  const gaps = reports.map(report => {
+    const valueOf = (key: string) => report.metrics.find(metric => metric.key === key)?.value ?? null;
+    const must = valueOf('mustUploadNum');
+    const done = valueOf('uploadNum');
+    const rate = report.metrics.find(metric => metric.primary)?.value ?? null;
+    const model = report.code.replace('teaching.', '');
+    return {
+      code: report.code,
+      label: MODEL_LABEL[model] ?? report.title,
+      must,
+      done,
+      rate,
+      gap: must === null || done === null ? null : Math.max(0, must - done),
+    };
+  }).filter(row => row.must !== null && row.done !== null && row.gap !== null)
+    .sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0));
+  const gapMust = gaps.reduce((sum, row) => sum + (row.must ?? 0), 0);
+  const gapDone = gaps.reduce((sum, row) => sum + (row.done ?? 0), 0);
+  const gapTotal = gapMust - gapDone;
 
   return (
     <div className="space-y-4">
@@ -199,6 +240,79 @@ export default function Service3SView() {
           onDrill={openReport}
           columnClass="xl:grid-cols-4"
         />
+      )}
+
+      {detailError && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200" role="alert">
+          科组拆分和未完成清单没读出来：{detailError}
+        </div>
+      )}
+
+      {detail && detail.hasRows && (
+        <TeachingGroupMatrix
+          groups={detail.groups}
+          activeGroup={groupFilter}
+          onPickGroup={group => setGroupFilter(current => current === group ? 'all' : group)}
+        />
+      )}
+
+      {detail && detail.hasRows && (
+        <TeachingUnfinishedBoard
+          board={detail}
+          modelFilter={modelFilter}
+          groupFilter={groupFilter}
+          onModelFilter={setModelFilter}
+          onGroupFilter={setGroupFilter}
+        />
+      )}
+
+      {detail && !detail.hasRows && (
+        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
+          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">这个月只有汇总，没有明细行</p>
+          <p className="mx-auto mt-1 max-w-xl text-xs leading-5 text-slate-400 dark:text-slate-500">
+            科组拆分和未完成清单要读每一行明细；去「教学数据提取」把这个月重跑一次，回来就能看到。
+          </p>
+        </div>
+      )}
+
+      {(!detail || !detail.hasRows) && gaps.length > 0 && (
+        <Card>
+          <CardBody>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">四块缺口 · 先补哪一块</h3>
+                <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
+                  按「应完成 − 已完成」排。完成率低的块缺口不一定最大，补的时候看绝对量。
+                </p>
+              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                合计 <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{gapDone.toLocaleString('zh-CN')}</span>
+                {' / '}{gapMust.toLocaleString('zh-CN')} · 缺口 <span className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">{gapTotal.toLocaleString('zh-CN')}</span>
+              </p>
+            </div>
+            <ul className="mt-4 space-y-3">
+              {gaps.map(row => {
+                const width = gapMust > 0 ? ((row.done ?? 0) / gapMust) * 100 : 0;
+                return (
+                  <li key={row.code} className="grid items-center gap-2 sm:grid-cols-[7rem_1fr_9rem]">
+                    <p className="text-xs font-medium text-slate-700 dark:text-slate-200">{row.label}</p>
+                    <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                      <div className="h-full rounded-full bg-brand-500" style={{ width: width + '%' }} />
+                    </div>
+                    <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:text-right">
+                      缺口 {Math.round(row.gap ?? 0).toLocaleString('zh-CN')}
+                      <span className="text-slate-400 dark:text-slate-500"> · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}</span>
+                      <span className="ml-1 text-slate-400 dark:text-slate-500">{row.rate === null ? '' : row.rate.toFixed(1) + '%'}</span>
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="mt-3 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+              条形按全月应完成总量归一，四块长度可直接横向比；数值来自教学平台提取明细的应完成/已完成两列。
+            </p>
+          </CardBody>
+        </Card>
       )}
 
       {batches.length > 0 && (

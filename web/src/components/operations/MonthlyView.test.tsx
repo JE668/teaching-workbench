@@ -181,6 +181,38 @@ describe('MonthlyView', () => {
     expect(screen.getByText(/上次同步 2026-12-12 18:20/)).toBeInTheDocument();
   });
 
+  it('3S 在校区格直接写四块率，不把「4」当成完成率', async () => {
+    const base = board();
+    const cell = { value: null, unit: 'pct' as const, detail: '4/4 块有数', stale: false };
+    get.mockImplementation(() => Promise.resolve({ board: board({
+      rows: [...base.rows, {
+        key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课',
+        cells: {
+          数学组: { ...cell, na: true },
+          文科组: { ...cell, na: true },
+          理综组: { ...cell, na: true },
+          校区: { ...cell, text: '课堂反馈 66.6% · 个辅方案 90.9% · 阶段评估 43.0% · 课前备课 47.4%' },
+        },
+      }],
+    }) }));
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText(/课堂反馈 66\.6% · 个辅方案 90\.9%/)).toBeInTheDocument();
+  });
+
+  it('现金流按业绩部门拆，附一句与续费看板的对账说明', async () => {
+    const base = board();
+    get.mockImplementation(() => Promise.resolve({ board: board({
+      cashflow: { ...base.cashflow, byDepartment: [
+        { label: '学习管理部', value: 3456765, share: 96.1 },
+        { label: '学习规划部', value: 145289, share: 4 },
+      ] },
+    }) }));
+    renderWithProviders(<MonthlyView reportId={4} />);
+    expect(await screen.findByText('学习管理部')).toBeInTheDocument();
+    expect(screen.getByText(/345\.68 万/)).toBeInTheDocument();
+    expect(screen.getByText(/差额是非学管签单，不是数据打架/)).toBeInTheDocument();
+  });
+
   it('没有 access-token 时给输入框，贴上就保存并同步', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/operations/teaching/session') return Promise.resolve({ saved: false, savedAt: null });

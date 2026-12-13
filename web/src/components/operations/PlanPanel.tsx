@@ -68,6 +68,8 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
   const [error, setError] = useState<string | null>(null);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [gapFilter, setGapFilter] = useState<OpsPlanStudentBucket | 'all'>('all');
+  const [gapExpanded, setGapExpanded] = useState(false);
+  const [finishExpanded, setFinishExpanded] = useState(false);
 
   const load = useCallback(async (id: number) => {
     setLoading(true);
@@ -299,7 +301,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                     </button>
                   ))}
                 </div>
-                <div className="mt-2 max-h-56 overflow-auto">
+                <div className={cn('mt-2', gapExpanded ? '' : 'max-h-56 overflow-auto')}>
                   <table className="w-full text-left text-xs">
                     <thead className="text-[11px] text-slate-500 dark:text-slate-400">
                       <tr>
@@ -312,7 +314,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {gapRows.slice(0, 40).map(row => {
+                      {gapRows.slice(0, gapExpanded ? 40 : 5).map(row => {
                         const meta = GAP_BUCKETS.find(b => b.key === row.bucket)!;
                         return (
                           <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
@@ -344,6 +346,15 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                     </tbody>
                   </table>
                 </div>
+                {gapRows.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setGapExpanded(value => !value)}
+                    className="mt-1.5 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
+                  >
+                    {gapExpanded ? '收起' : '展开全部 ' + Math.min(gapRows.length, 40) + ' 人'}
+                  </button>
+                )}
               </div>
 
               <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
@@ -362,7 +373,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                     明细 / CSV
                   </button>
                 </div>
-                <div className="mt-2 max-h-56 overflow-auto">
+                <div className={cn('mt-2', finishExpanded ? '' : 'max-h-56 overflow-auto')}>
                   <table className="w-full text-left text-xs">
                     <thead className="text-[11px] text-slate-500 dark:text-slate-400">
                       <tr>
@@ -375,7 +386,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                       </tr>
                     </thead>
                     <tbody>
-                      {finishRows.slice(0, 40).map(row => {
+                      {finishRows.slice(0, finishExpanded ? 40 : 5).map(row => {
                         const meta = FINISH_BUCKETS.find(b => b.key === row.bucket)!;
                         return (
                           <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
@@ -405,6 +416,15 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                     </tbody>
                   </table>
                 </div>
+                {finishRows.length > 5 && (
+                  <button
+                    type="button"
+                    onClick={() => setFinishExpanded(value => !value)}
+                    className="mt-1.5 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400"
+                  >
+                    {finishExpanded ? '收起' : '展开全部 ' + Math.min(finishRows.length, 40) + ' 人'}
+                  </button>
+                )}
               </div>
 
               <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">{plan.note}</p>

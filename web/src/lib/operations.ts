@@ -87,6 +87,9 @@ export interface OpsConsumption {
     momReliable: boolean;
   };
   byTeacher: OpsTeacherRow[];
+  /** 老师榜口径：schoolYear=月报累计；month=当月辅导明细回退 */
+  byTeacherScope?: 'schoolYear' | 'month';
+  byTeacherMonth?: string | null;
   inventory: {
     remainingHours: number;
     students: number;
@@ -521,6 +524,8 @@ export type OpsMatrixColumn = '数学组' | '文科组' | '理综组' | '校区'
 
 export interface OpsMatrixCell {
   value: number | null;
+  /** 一格要讲多件事时优先显示它（3S 四块完成率） */
+  text?: string;
   unit: 'pct' | 'count' | 'hours' | 'ratio';
   detail: string | null;
   /** 依赖的报表还没同步：显示「待同步」，不当成 0 */
@@ -551,6 +556,60 @@ export interface OpsServiceBlock {
   message: string | null;
 }
 
+/** 3S 科组视图：一组四块的分子分母，缺明细时 groups 为空 */
+export interface OpsTeachingBlock {
+  code: string;
+  label: string;
+  must: number;
+  done: number;
+  rate: number | null;
+}
+
+export interface OpsTeachingGroup {
+  key: string;
+  label: string;
+  rows: number;
+  must: number;
+  done: number;
+  rate: number | null;
+  blocks: OpsTeachingBlock[];
+}
+
+export interface OpsTeachingUnfinishedItem {
+  model: string;
+  label: string;
+  group: string;
+  teacher: string;
+  student: string;
+  subject: string;
+  date: string;
+  state: string;
+  must: number;
+  done: number;
+  missing: number;
+}
+
+export interface OpsTeachingServiceBoard {
+  month: string | null;
+  hasRows: boolean;
+  groups: OpsTeachingGroup[];
+  blocks: OpsTeachingBlock[];
+  byTeacher: Array<{ teacher: string; missing: number; count: number }>;
+  unfinished: {
+    total: number;
+    byModel: Array<{ code: string; label: string; count: number; missing: number }>;
+    items: OpsTeachingUnfinishedItem[];
+    truncated: boolean;
+  };
+  note: string;
+}
+
+export async function fetchTeachingService(month?: string | null): Promise<OpsTeachingServiceBoard> {
+  const query = month ? '?month=' + encodeURIComponent(month) : '';
+  const res = await api.get<{ board: OpsTeachingServiceBoard }>('/operations/teaching-service' + query);
+  return res.board;
+}
+
 export interface OpsMonthlyBoard {
   month: string;
   months: string[];
@@ -574,7 +633,14 @@ export interface OpsMonthlyBoard {
     blocks: OpsServiceBlock[];
   };
   revenue: { month: string; total: number; byProduct: OpsStructureSlice[] };
-  cashflow: { month: string; total: number; byProduct: OpsStructureSlice[]; byContract: OpsStructureSlice[]; byOrg: OpsStructureSlice[] };
+  cashflow: {
+    month: string;
+    total: number;
+    byProduct: OpsStructureSlice[];
+    byContract: OpsStructureSlice[];
+    byOrg: OpsStructureSlice[];
+    byDepartment?: OpsStructureSlice[];
+  };
   consumption: { months: string[]; hours: number[]; subjects: number[]; students: number[] };
   stale: string[];
 }

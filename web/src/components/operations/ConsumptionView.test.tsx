@@ -69,6 +69,20 @@ describe('ConsumptionView', () => {
     expect(within(stockCard).getByText('按科目剩余课时')).toBeInTheDocument();
     expect(within(stockCard).getByText(/80小时以上/)).toBeInTheDocument();
   });
+
+  it('没有排课小时时执行率写「未接入」，不画一条 0% 的进度', () => {
+    const noPlan: OpsConsumption = {
+      ...DATA,
+      total: { ...DATA.total, scheduledHours: 0, execution: null },
+      byTeacherScope: 'month',
+      byTeacherMonth: '2026-12',
+    };
+    renderWithProviders(<ConsumptionView data={noPlan} />);
+    expect(screen.getByText('未接入')).toBeInTheDocument();
+    expect(screen.getByText(/这批没有排课小时/)).toBeInTheDocument();
+    expect(screen.queryByText('0%')).toBeNull();
+    expect(screen.getByText(/按 2026-12 辅导明细统计/)).toBeInTheDocument();
+  });
 });
 
 describe('ConsumptionView 升级项', () => {

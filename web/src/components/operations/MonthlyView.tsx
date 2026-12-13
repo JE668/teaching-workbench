@@ -28,6 +28,7 @@ import { wan2 } from '../../lib/money';
 const CASH_NEGATIVE_NOTE = '负数行是退费责任业绩的抵减，不是漏填；各行相加等于右侧合计';
 
 function formatCell(cell: OpsMatrixCell): string {
+  if (cell.text) return cell.text;
   if (cell.value === null) return '—';
   if (cell.unit === 'pct') return pct2(cell.value);
   if (cell.unit === 'hours') return cell.value.toFixed(2) + ' h';
@@ -329,7 +330,9 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
                             <button
                               type="button"
                               onClick={() => setCellNote({ row, column, cell })}
-                              className={'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'}
+                              className={(cell.text
+                                ? 'text-[11px] leading-snug text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
+                                : 'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300')}
                               title={cell.detail ?? '点开看这一格的口径和来源'}
                             >
                               {formatCell(cell)}
@@ -449,11 +452,14 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
           title="现金流 · 按业绩部门"
           hint="业绩人员的归属部门"
           total={board.cashflow.total}
-          slices={board.cashflow.byOrg}
+          slices={board.cashflow.byDepartment ?? board.cashflow.byOrg}
           tone="emerald"
           negativeNote={CASH_NEGATIVE_NOTE}
         />
       </div>
+      <p className="-mt-1 text-[11px] leading-5 text-slate-400 dark:text-slate-500">
+        现金流是 BOSS 全部门「总业绩」，续费看板上的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
+      </p>
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3">

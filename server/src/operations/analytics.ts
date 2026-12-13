@@ -80,6 +80,10 @@ export interface OpsConsumption {
     momReliable: boolean;
   };
   byTeacher: OpsTeacher[];
+  /** 老师榜口径：schoolYear=BI 月报按月落库累计；month=当月辅导明细回退（BI 月报缺老师列时） */
+  byTeacherScope?: 'schoolYear' | 'month';
+  /** byTeacherScope=month 时是哪个月 */
+  byTeacherMonth?: string | null;
   inventory: {
     remainingHours: number;
     students: number;
@@ -352,6 +356,40 @@ function byTeacher(reportId: number, totalActual: number, fromMonth: string | nu
   });
 }
 
+/**
+ * 当月辅导明细（学生×科目×老师）里的老师课时。
+ * BI 月报的课时消耗如果没带老师列，renewal_consumption_monthly 会是空的，
+ * 老师榜就整块消失；这张表按天抓、一定带老师，用它兜住当月。
+ */
+function byTeacherFromMonth(reportId: number, month: string | null): OpsTeacher[] {
+  if (!month) return [];
+  const rows = renewalDb.prepare(`
+    SELECT TRIM(teacher) AS teacher,
+           COUNT(*) AS sessions,
+           SUM(COALESCE(consume_hours, 0)) AS hours,
+           COUNT(DISTINCT student_id) AS students
+    FROM renewal_month_consume
+    WHERE report_id = ? AND stat_month = ? AND TRIM(COALESCE(teacher, '')) <> ''
+    GROUP BY TRIM(teacher) ORDER BY SUM(COALESCE(consume_hours, 0)) DESC
+  `).all(reportId, month) as Array<{ teacher: string; sessions: number; hours: number | null; students: number }>;
+  const total = rows.reduce((sum, row) => sum + num(row.hours), 0);
+  return rows.map(row => {
+    const actual = num(row.hours);
+    const students = num(row.students);
+    return {
+      teacher: row.teacher,
+      sessions: num(row.sessions),
+      scheduledHours: 0,
+      actualHours: round1(actual),
+      unsettledHours: 0,
+      execution: null,
+      students,
+      hoursPerStudent: students > 0 ? round1(actual / students) : null,
+      share: total > 0 ? Math.round((actual / total) * 1000) / 10 : null,
+    };
+  });
+}
+
 export function getConsumption(reportId: number): OpsConsumption {
   const months = monthlyTrend(reportId);
   // 累计口径从每年 9 月 1 日起算：不把上一学年的课时混进本学年。
@@ -380,6 +418,8 @@ export function getConsumption(reportId: number): OpsConsumption {
   const last = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null;
   const momReliable = Boolean(prev && (prev.sessions ?? 0) >= PARTIAL_SESSIONS);
+  const schoolYearTeachers = byTeacher(reportId, totalActual, schoolYearStart);
+  const monthTeachers = schoolYearTeachers.length === 0 ? byTeacherFromMonth(reportId, latestMonth) : [];
 
   return {
     months,
@@ -402,7 +442,9 @@ export function getConsumption(reportId: number): OpsConsumption {
         : null,
       momReliable,
     },
-    byTeacher: byTeacher(reportId, totalActual, schoolYearStart),
+    byTeacher: schoolYearTeachers.length > 0 ? schoolYearTeachers : monthTeachers,
+    byTeacherScope: schoolYearTeachers.length > 0 ? 'schoolYear' : monthTeachers.length > 0 ? 'month' : undefined,
+    byTeacherMonth: schoolYearTeachers.length === 0 && monthTeachers.length > 0 ? latestMonth : null,
     inventory: stock,
     bySubjectHours: subjectHours(reportId),
   };

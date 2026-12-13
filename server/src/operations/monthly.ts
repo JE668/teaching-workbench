@@ -1,4 +1,5 @@
 import { renewalDb } from '../renewal/db.js';
+import { departmentOf, loadManualDepartments, type DepartmentContext } from '../renewal/personDepartment.js';
 import { SUBJECT_GROUPS, groupOfSubject, recentMonths, type SubjectGroup } from './monthlyFacts.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { teachingServiceBlocks, type TeachingServiceBlock } from './teachingSync.js';
@@ -11,6 +12,8 @@ const TEACHING_CODES = ALL_METRIC_REPORTS.filter(def => def.source === 'teaching
 
 export interface MatrixCell {
   value: number | null;
+  /** 一格要讲多件事时用它（3S 四块完成率），优先于 value 展示 */
+  text?: string;
   /** 单位：pct / hours / count / ratio */
   unit: 'pct' | 'count' | 'hours' | 'ratio';
   /** 分子/分母或拆解说明，鼠标悬停可见 */
@@ -63,7 +66,15 @@ export interface MonthlyBoard {
     byColumn: Record<MatrixColumn, { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }>;
   };
     revenue: { month: string; total: number; byProduct: StructureSlice[] };
-  cashflow: { month: string; total: number; byProduct: StructureSlice[]; byContract: StructureSlice[]; byOrg: StructureSlice[] };
+  cashflow: {
+    month: string;
+    total: number;
+    byProduct: StructureSlice[];
+    byContract: StructureSlice[];
+    /** @deprecated BOSS 的 signStaffOrganization 是学习中心，不是部门；新代码用 byDepartment */
+    byOrg: StructureSlice[];
+    byDepartment: StructureSlice[];
+  };
   consumption: { months: string[]; hours: number[]; subjects: number[]; students: number[] };
   /** 3S 四块：每块的完成率 + 上次同步结果，页面按块展示并能点「从教学平台同步」 */
   service: {
@@ -211,6 +222,63 @@ function structureOf(month: string, field: 'product_type' | 'contract_type' | 'o
   }));
 }
 
+/**
+ * 现金流按「业绩人员归属部门」拆。
+ *
+ * 不能拿 BOSS 的 signStaffOrganization 直接当部门：USER 视角里它回的是「小榄龙山学习中心」，
+ * 全公司都在同一个学习中心，画出来就是一条 100% 的柱子。这里复用续费看板那套归属规则：
+ * 人工设定 > 非机构名组织 > 人事主岗位 > 学管/老师名册兜底。
+ */
+function cashByDepartment(month: string, userId: number): StructureSlice[] {
+  const latest = renewalDb.prepare(
+    'SELECT MAX(report_id) AS id FROM renewal_subject_detail',
+  ).get() as { id: number | null } | undefined;
+  const reportId = latest?.id ?? null;
+
+  const managers = new Set<string>();
+  const teachers = new Set<string>();
+  if (reportId !== null) {
+    for (const row of renewalDb.prepare(
+      "SELECT DISTINCT TRIM(manager) AS name FROM renewal_subject_detail WHERE report_id = ? AND TRIM(COALESCE(manager, '')) <> ''",
+    ).all(reportId) as Array<{ name: string }>) managers.add(row.name);
+    for (const row of renewalDb.prepare(
+      "SELECT DISTINCT TRIM(teacher) AS name FROM renewal_subject_detail WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''",
+    ).all(reportId) as Array<{ name: string }>) teachers.add(row.name);
+  }
+
+  const rows = renewalDb.prepare(
+    "SELECT TRIM(COALESCE(person, '')) AS person, COALESCE(contract_type, '') AS contract_type, " +
+    "COALESCE(organization, '') AS organization, COALESCE(total_amount, 0) AS amount " +
+    'FROM renewal_live_perf WHERE stat_month = ?',
+  ).all(month) as Array<{ person: string; contract_type: string; organization: string; amount: number }>;
+
+  const organizations = new Map<string, string>();
+  for (const row of rows) {
+    if (row.person !== '' && row.organization !== '') organizations.set(row.person, row.organization);
+  }
+  const ctx: DepartmentContext = {
+    manual: loadManualDepartments(userId),
+    managers,
+    teachers,
+    roles: new Map(),
+    organizations,
+  };
+
+  const agg = new Map<string, number>();
+  for (const row of rows) {
+    const department = departmentOf(row.person, ctx, row.contract_type).department || '未归属';
+    agg.set(department, (agg.get(department) ?? 0) + Number(row.amount || 0));
+  }
+  const total = [...agg.values()].reduce((sum, value) => sum + value, 0);
+  return [...agg.entries()]
+    .map(([label, amount]) => ({
+      label,
+      value: Math.round(amount * 100) / 100,
+      share: total === 0 ? 0 : Math.round((amount / total) * 1000) / 10,
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
 function revenueByProduct(month: string): { total: number; byProduct: StructureSlice[] } {
   const read = (key: string) => numberAt('rptXhIncomeCampusMon', month, key, 'total', '') ?? 0;
   const one = read('one_on_one_income_total');
@@ -255,7 +323,7 @@ function availableMonths(): string[] {
   return rows.map(row => row.month);
 }
 
-export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
+export function getMonthlyBoard(requested: string | null = null, userId = 1): MonthlyBoard {
   const months = availableMonths();
   const month = requested && months.includes(requested) ? requested : months[0] ?? recentMonths(1)[0];
   const [yearText, monthText] = month.split('-');
@@ -345,6 +413,9 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
   }
 
   const service = { ...serviceDone(month), syncedAt: teachingSyncedAt(), blocks: teachingServiceBlocks(month) };
+  const serviceText = service.blocks.length === 0
+    ? null
+    : service.blocks.map(block => block.label + ' ' + (block.rate === null ? '待同步' : block.rate.toFixed(1) + '%')).join(' · ');
   const rows: MatrixRow[] = [
     {
       key: 'saturation', label: '当月饱和度', hint: '饱和度课消 ÷ 教师产能',
@@ -415,10 +486,11 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
     {
       key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课',
       cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, {
-        value: column === '校区' ? service.done : null,
+        value: null,
+        text: column === '校区' ? (serviceText ?? '待同步') : undefined,
         unit: 'count' as const,
         detail: column === '校区'
-          ? service.done + '/' + service.total + (service.missing.length ? '，缺 ' + service.missing.join('、') : '')
+          ? service.done + '/' + service.total + ' 块有数' + (service.missing.length ? '，缺 ' + service.missing.join('、') : '')
           : '3S 是校区级统计，不分科组',
         stale: column === '校区' && service.done === 0,
         na: column !== '校区',
@@ -429,6 +501,7 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
   const cashByProduct = structureOf(month, 'product_type');
   const cashByContract = structureOf(month, 'contract_type');
   const cashByOrg = structureOf(month, 'organization');
+  const cashByDept = cashByDepartment(month, userId);
   const revenue = revenueByProduct(month);
   const stale: string[] = [];
   if (!hasEventSource && !hasSnapshots) stale.push('停课 / 停课激活明细（BI 激停比）');
@@ -462,6 +535,7 @@ export function getMonthlyBoard(requested: string | null = null): MonthlyBoard {
       byProduct: cashByProduct,
       byContract: cashByContract,
       byOrg: cashByOrg,
+      byDepartment: cashByDept,
     },
     consumption: consumptionSeries(),
     stale,

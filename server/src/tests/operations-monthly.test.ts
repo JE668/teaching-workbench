@@ -149,7 +149,7 @@ describe('月度经营矩阵', () => {
     assert.equal(board.revenue.byProduct[0].share, 60);
   });
 
-  test('现金流按产品/合同类型/部门三套结构，份额合计 100', () => {
+  test('现金流按产品/合同类型/部门四套结构，份额合计 100', () => {
     const board = getMonthlyBoard();
     assert.equal(board.cashflow.total, 450000);
     assert.deepEqual(board.cashflow.byContract.map(slice => [slice.label, slice.share]), [
@@ -157,6 +157,10 @@ describe('月度经营矩阵', () => {
       ['新签合同', 11.1],
     ]);
     assert.equal(board.cashflow.byOrg.length, 2);
+    // 业绩行没有业绩人员时归「未归属」，不拿学习中心冒充部门
+    assert.deepEqual(board.cashflow.byDepartment.map(slice => [slice.label, slice.value, slice.share]), [
+      ['未归属', 450000, 100],
+    ]);
   });
 
   test('课时消耗按月给序列，够画趋势', () => {
