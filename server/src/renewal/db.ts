@@ -149,6 +149,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_renewal_manager_target_user
     ON renewal_manager_target(user_id, report_id);
 
+  -- 业绩人员的归属部门：BOSS 只回学习中心时，按「人事主岗位」推断，再允许人工改。
+  -- user_id 隔离，同一台机器多个账号看同一批数据也互不影响。
+  CREATE TABLE IF NOT EXISTS renewal_person_department (
+    user_id INTEGER NOT NULL,
+    person TEXT NOT NULL,
+    department TEXT NOT NULL,
+    updated_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (user_id, person)
+  );
+
   -- 续生率明细（漏斗 + 风险清单数据源）
   CREATE TABLE IF NOT EXISTS student_funnel (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -3,6 +3,7 @@ import { resolveSubjectColor } from './parser.js';
 import type { ManagerProductTargets } from './managerTargetService.js';
 import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
 import { perfContractKey } from './perfContract.js';
+import { DEPARTMENT_NAMES, departmentOf, loadManualDepartments, type DepartmentContext } from './personDepartment.js';
 
 /**
  * 续费看板指标聚合。
@@ -2800,6 +2801,20 @@ export interface BiOverview {
     byTeacher: BiTeacherRow[];
   };
   cashflow: {
+    /** 当前筛选的归属部门；「全部」表示不筛 */
+    department: string;
+    /** 业绩人员的部门分布（按人数/金额排序，给筛选芯片用） */
+    departments: {
+      name: string;
+      cashflow: number;
+      contracts: number;
+      persons: number;
+      personalized: number;
+      /** 有人员是「按岗位推断」的，芯片上加 * 提示可人工改 */
+      inferred: boolean;
+    }[];
+    /** 每个业绩人员的部门与来源，给「设置归属」弹窗用 */
+    personDepartments: { person: string; department: string; source: 'manual' | 'organization' | 'role' }[];
     total: number;
     task: number;
     completion: number | null;
@@ -2850,9 +2865,15 @@ export interface BiOverview {
 interface LivePerfAgg {
   rows: number;
   total: number;
+  /** 当前口径内的续费合同数（学管达成口径） */
   contracts: number;
+  /** 当前口径内的全部合同数（含新签）：部门现金流口径 */
+  allContracts: number;
   product: { one2one: number; one2many: number; small: number; other: number };
-  byPerson: Map<string, { cash: number; contracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  byPerson: Map<string, { cash: number; contracts: number; allContracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  /** 全部业绩人员按部门汇总；不受当前筛选影响，用来渲染部门芯片 */
+  byDepartment: Map<string, { cash: number; contracts: Set<string>; allContracts: Set<string>; persons: Set<string>; personalized: number; inferred: boolean }>;
+  personDepartments: Array<{ person: string; department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }>;
   /** 名册外签单：进不了学管榜，但得让人看见 */
   offRoster: BiOffRosterPerf;
   syncedAt: string | null;
@@ -2866,26 +2887,54 @@ function liveProductKey(productType: string | null): 'one2one' | 'one2many' | 's
   return 'other';
 }
 
-function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null {
+function livePerfAgg(
+  reportId: number,
+  roster: Set<string>,
+  filter?: { department?: string; ctx?: DepartmentContext },
+): LivePerfAgg | null {
   const rows = renewalDb.prepare(`
-    SELECT person, student, grade, contract_type, product_type, renew_amount, total_amount, fetched_at
+    SELECT person, student, grade, contract_type, product_type, organization,
+           renew_amount, total_amount, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
   `).all(reportId) as Array<{
     person: string | null; student: string | null; grade: string | null; contract_type: string | null;
-    product_type: string | null; renew_amount: number | null; total_amount: number | null; fetched_at: string | null;
+    product_type: string | null; organization: string | null;
+    renew_amount: number | null; total_amount: number | null; fetched_at: string | null;
   }>;
   if (rows.length === 0) return null;
   const agg: LivePerfAgg = {
     rows: rows.length,
     total: 0,
     contracts: 0,
+    allContracts: 0,
     product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     byPerson: new Map(),
+    byDepartment: new Map(),
+    personDepartments: [],
     offRoster: { contracts: 0, amount: 0, persons: [] },
     syncedAt: null,
   };
+  const deptFilter = (filter?.department ?? '').trim();
+  // 「全部」= 不筛；其它值必须与推断/人工设定的部门逐字相等
+  const scoped = deptFilter !== '' && deptFilter !== '全部';
+  // 名册只在「学习管理部」这一档有意义：规划部/精品课堂部本来就不在学管表里，
+  // 「全部」也不能拿学管名册去筛，否则这两个部门的人会被当成名册外漏掉。
+  const managerScope = scoped && deptFilter === '学习管理部';
+  const ctx: DepartmentContext = filter?.ctx ?? {
+    manual: new Map(), managers: new Set(), teachers: new Set(), roles: new Map(), organizations: new Map(),
+  };
+  // 业绩行上的 signStaffOrganization 只有不是学习中心/校区时才当部门；先建映射，
+  // 同一个人多行时以第一条非空为准。
+  for (const r of rows) {
+    const p = (r.person ?? '').trim();
+    const org = (r.organization ?? '').trim();
+    if (p !== '' && org !== '' && !ctx.organizations.has(p)) ctx.organizations.set(p, org);
+  }
+  const personCash = new Map<string, { department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }>();
   // 合同按 (人, 学生, 年级, 类型) 去重，与 Excel 口径同一把尺，见 perfContractKey
   const contractKeys = new Map<string, Set<string>>();
+  const allContractKeys = new Map<string, Set<string>>();
+  const scopeAllKeys = new Set<string>();
   const offKeys = new Set<string>();
   const offByPerson = new Map<string, number>();
   let offAmount = 0;
@@ -2896,9 +2945,41 @@ function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null 
     // 读时再兜一层：组织名一律当未归属，不计进任何学管的达成率。
     const rawPerson = (r.person ?? '').trim();
     const person = /(学习中心|校区|分公司|事业部)$/.test(rawPerson) ? '' : rawPerson;
+    const productKey = liveProductKey(r.product_type);
+    // 合同类型要传进去：同样的「运营主任」，续费合同归学管、新签合同归学规。
+    const { department, source } = departmentOf(person, ctx, r.contract_type ?? '');
+    if (person !== '' && department !== '' && source !== 'none') {
+      const dept = agg.byDepartment.get(department) ?? {
+        cash: 0, contracts: new Set<string>(), allContracts: new Set<string>(),
+        persons: new Set<string>(), personalized: 0, inferred: false,
+      };
+      dept.cash += cash;
+      dept.persons.add(person);
+      // 部门芯片上的「合同」含新签：规划部、精品课堂部几乎全是新签合同，
+      // 只数续费合同会显示 0 份，和旁边的金额对不上。
+      dept.allContracts.add(perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? '')));
+      if (productKey === 'one2one' || productKey === 'one2many') dept.personalized += cash;
+      if (source === 'role') dept.inferred = true;
+      agg.byDepartment.set(department, dept);
+      const seen = personCash.get(person) ?? { department, source, cashflow: 0 };
+      seen.cashflow += cash;
+      personCash.set(person, seen);
+    }
+    // 部门筛选：先按归属部门筛，再谈名册；否则切到规划部会一个人都不剩。
+    if (scoped && department !== deptFilter) continue;
     const contractKey = perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? ''));
-    // 名册外（含业绩人员为空的行）：钱和合同都单列，不进达成率，也不进学管榜
-    if (person === '' || !roster.has(person)) {
+    if (person !== '' && department !== '') {
+      scopeAllKeys.add(contractKey);
+      const allBucket = allContractKeys.get(person) ?? new Set<string>();
+      allBucket.add(contractKey);
+      allContractKeys.set(person, allBucket);
+    }
+    if (person !== '' && department !== '' && isRenewContract) {
+      agg.byDepartment.get(department)?.contracts.add(contractKey);
+    }
+    // 业绩人员为空的行没法归部门；学管档里名册外的人（主管代签等）单列。
+    // 「全部」和规划部/精品课堂部不按学管名册筛，所有签单人都要进总数。
+    if (person === '' || (managerScope && !roster.has(person))) {
       offAmount += cash;
       if (person !== '') offByPerson.set(person, (offByPerson.get(person) ?? 0) + cash);
       if (isRenewContract) offKeys.add(contractKey);
@@ -2906,13 +2987,13 @@ function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null 
       continue;
     }
     agg.total += cash;
-    const key = liveProductKey(r.product_type);
+    const key = productKey;
     agg.product[key] += cash;
     const bucket = contractKeys.get(person) ?? new Set<string>();
     if (isRenewContract) bucket.add(contractKey);
     contractKeys.set(person, bucket);
     const item = agg.byPerson.get(person) ?? {
-      cash: 0, contracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
+      cash: 0, contracts: 0, allContracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     };
     item.cash += cash;
     item.product[key] += cash;
@@ -2924,12 +3005,20 @@ function livePerfAgg(reportId: number, roster: Set<string>): LivePerfAgg | null 
     if (item) item.contracts = bucket.size;
     agg.contracts += bucket.size;
   });
+  allContractKeys.forEach((bucket, person) => {
+    const item = agg.byPerson.get(person);
+    if (item) item.allContracts = bucket.size;
+  });
+  agg.allContracts = scopeAllKeys.size;
   agg.total = Math.round(agg.total * 100) / 100;
   agg.offRoster = {
     contracts: offKeys.size,
     amount: Math.round(offAmount * 100) / 100,
     persons: rankOffRosterPersons(offByPerson),
   };
+  agg.personDepartments = [...personCash.entries()]
+    .map(([person, value]) => ({ person, department: value.department, source: value.source, cashflow: Math.round(value.cashflow * 100) / 100 }))
+    .sort((a, b) => b.cashflow - a.cashflow || a.person.localeCompare(b.person, 'zh-Hans-CN'));
   return agg;
 }
 
@@ -3092,7 +3181,11 @@ function managersFromStudents(reportId: number, userId: number, students: RateSt
   }));
 }
 
-export function getBiOverview(reportId: number, userId: number): BiOverview {
+export function getBiOverview(
+  reportId: number,
+  userId: number,
+  opts: { department?: string } = {},
+): BiOverview {
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
   const deposit = getDepositOverview(reportId);
@@ -3245,11 +3338,45 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
     const name = (s.managerName ?? '').trim();
     if (name !== '' && name !== '未分配') roster.add(name);
   }
-  const live = livePerfAgg(reportId, roster);
+  // 部门上下文：人工设定 > BOSS 的 signStaffOrganization（仅当它不是学习中心）> 人事主岗位推断。
+  // 学管集合来自续生率明细，老师集合来自续科率明细的「老师」列（合带写成「甲 / 乙」，拆开）。
+  const managerNames = new Set<string>();
+  for (const m of managerPerf) { const name = (m.managerName ?? '').trim(); if (name) managerNames.add(name); }
+  for (const s of students) { const name = (s.managerName ?? '').trim(); if (name && name !== '未分配') managerNames.add(name); }
+  const teacherNames = new Set<string>();
+  for (const row of subject.rows) {
+    for (const name of ((row.teacher ?? '').trim()).split(' / ')) {
+      const clean = name.trim();
+      if (clean) teacherNames.add(clean);
+    }
+  }
+  const manualDepartments = loadManualDepartments(userId);
+  // 人工把某人设成学习管理部，就把他补进学管名册：否则名册筛不到，设了也不生效。
+  for (const [person, dept] of manualDepartments) {
+    if (dept === '学习管理部') { roster.add(person); managerNames.add(person); }
+  }
+  const ctx: DepartmentContext = {
+    manual: manualDepartments,
+    managers: managerNames,
+    teachers: teacherNames,
+    // BOSS USER 视角没有「人事主岗位」原文；这里留空，靠上面的两张明细表兜底。
+    roles: new Map(),
+    organizations: new Map(),
+  };
+  const requestedDept = (opts.department ?? '').trim();
+  // 不传 = 默认学管口径（老调用方与环比都按这个默认走）；显式「全部」才是跨部门总览。
+  const selectedDept = requestedDept === '全部' ? '' : requestedDept === '' ? '学习管理部' : requestedDept;
+  const live = livePerfAgg(reportId, roster, { department: selectedDept, ctx });
   const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
-  const totalTask = managerPerf.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0);
-  const renewedStudents = managerPerf.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0);
-  const tutored = managerPerf.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0);
+  // 目标与带生量只属于学管；「全部」是跨部门总览，不能拿学管目标当分母。
+  const managerScope = selectedDept === '学习管理部';
+  const managerRows = managerScope || (selectedDept === '' && !live)
+    ? managerPerf.filter((m) => selectedDept === '' || departmentOf(m.managerName ?? '', ctx).department === selectedDept)
+    : [];
+  // 目标与带生量只属于学管档；「全部」即使回落到 Excel 也不拿学管目标当分母。
+  const totalTask = managerScope ? managerRows.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0) : 0;
+  const renewedStudents = managerScope ? managerRows.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0) : 0;
+  const tutored = managerScope ? managerRows.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0) : 0;
   const product = { one2one: 0, one2many: 0, small: 0, other: 0 };
   if (live) {
     product.one2one = live.product.one2one;
@@ -3264,14 +3391,20 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       product.other += m.productCashflow?.other ?? 0;
     });
   }
-  const totalCash = live ? live.total : managerPerf.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
-  // 只数名册内的人：明细表的行加总必须等于这张卡片上的数
+  // 没有实时快照时，能成行的只有 managerRows（学管档，或「全部」档的 Excel 学管）；
+  // 规划部/精品课堂部没有别的来源，合计就是 0。
+  const totalCash = live
+    ? live.total
+    : managerRows.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
+  // 只数当前口径内的人：明细表的行加总必须等于这张卡片上的数
   const excelContracts = [...contractsByPerson.entries()]
-    .filter(([person]) => roster.has(person))
+    .filter(([person]) => (selectedDept === '' ? true : managerScope && roster.has(person)))
     .reduce((acc, [, count]) => acc + count, 0);
-  const totalContracts = live ? live.contracts : excelContracts;
+  // 学管档只认续费合同（考核口径）；部门档算全部合同，否则规划部/精品课堂部
+  // 全是新签，合同数会显示 0，和旁边的金额自相矛盾。
+  const totalContracts = live ? (managerScope ? live.contracts : live.allContracts) : excelContracts;
 
-  const cashByManager = managerPerf.map((m) => {
+  const cashByManager: BiOverview['cashflow']['byManager'] = managerRows.map((m) => {
     const person = (m.managerName || '').trim();
     const hit = live?.byPerson.get(person);
     const cashflow = hit ? hit.cash : (m.cashflowTotal ?? 0);
@@ -3293,6 +3426,47 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       },
     };
   });
+  // 人工补进学管名册、但 Excel/BI 里没有学管行的人（例如代签的顾问），
+  // 也要有一行，否则明细加总对不上总数。
+  if (managerScope && live) {
+    const seen = new Set(cashByManager.map((row) => row.manager));
+    live.byPerson.forEach((hit, person) => {
+      if (seen.has(person)) return;
+      cashByManager.push({
+        manager: person, cashflow: hit.cash, task: 0, completion: null, contracts: hit.contracts,
+        renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
+      });
+    });
+  }
+  // 非学管口径（全部 / 规划部 / 精品课堂部）：没有目标也没有带生量，
+  // 按业绩人员直接成行，只回答「谁在做钱」，不硬凑达成率。
+  if (!managerScope && live) {
+    live.byPerson.forEach((hit, person) => {
+      cashByManager.push({
+        manager: person, cashflow: hit.cash, task: 0, completion: null, contracts: hit.allContracts,
+        renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
+      });
+    });
+  }
+  const departments = live
+    ? [...live.byDepartment.entries()]
+      .filter(([, value]) => value.persons.size > 0)
+      .map(([name, value]) => ({
+        name,
+        cashflow: Math.round(value.cash * 100) / 100,
+        contracts: value.allContracts.size,
+        persons: value.persons.size,
+        personalized: Math.round(value.personalized * 100) / 100,
+        inferred: value.inferred,
+      }))
+      .sort((a, b) => {
+        const rank = (name: string) => {
+          const index = (DEPARTMENT_NAMES as readonly string[]).indexOf(name);
+          return index < 0 ? 99 : index;
+        };
+        return rank(a.name) - rank(b.name) || b.cashflow - a.cashflow;
+      })
+    : [];
   // 不再把名册外的业绩人员补成一行：那种行没有目标、没有带生量，
   // 达成率与人均单产全是 —，只会把榜撑长。它们改成卡片下方的 offRoster 说明。
   cashByManager.sort((a, b) => b.cashflow - a.cashflow);
@@ -3343,9 +3517,12 @@ export function getBiOverview(reportId: number, userId: number): BiOverview {
       byTeacher: subject.byTeacher,
     },
     cashflow: {
+      department: selectedDept === '' ? '全部' : selectedDept,
+      departments,
+      personDepartments: live?.personDepartments ?? [],
       total: totalCash,
       task: totalTask,
-      completion: totalTask > 0 ? (totalCash / totalTask) * 100 : null,
+      completion: managerScope && totalTask > 0 ? (totalCash / totalTask) * 100 : null,
       contracts: totalContracts,
       renewedStudents,
       tutored,
@@ -3387,7 +3564,7 @@ export interface BiCompare extends BiCompareSide {
   centerName: string | null;
 }
 
-export function getBiCompare(reportId: number, userId: number): BiCompare | null {
+export function getBiCompare(reportId: number, userId: number, opts: { department?: string } = {}): BiCompare | null {
   const current = renewalDb.prepare(
     'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?'
   ).get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
@@ -3408,7 +3585,7 @@ export function getBiCompare(reportId: number, userId: number): BiCompare | null
   const previous = (center ? pickPrevious(true) : undefined) ?? pickPrevious(false);
   if (!previous) return null;
 
-  const overview = getBiOverview(previous.id, userId);
+  const overview = getBiOverview(previous.id, userId, { department: opts.department });
   // 空批次不画环比：否则一张没解析出数据的表会把所有指标画成 -100%
   if (overview.funnel.base === 0 && overview.subject.courses === 0 && overview.cashflow.total === 0) return null;
 

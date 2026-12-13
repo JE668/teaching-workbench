@@ -50,6 +50,7 @@ import type { ExportOptions } from './exportService.js';
 import { generateExportBuffer } from './excelExport.js';
 import { refreshManager } from './refreshManager.js';
 import { ManagerTargetError, saveManagerTargets } from './managerTargetService.js';
+import { savePersonDepartments } from './personDepartment.js';
 import { runBiSync, getBiSyncSummary } from './biSync.js';
 import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
 import {
@@ -325,10 +326,11 @@ router.get('/analytics/deposit-overview', asyncHandler(async (req: Authenticated
 router.get('/analytics/bi', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const department = typeof req.query.department === 'string' ? req.query.department : undefined;
   // compare = 上一批的同口径数，没有更早的批次时为 null（前端只藏环比条，不报错）
   res.json({
-    overview: getBiOverview(reportId, req.userId!),
-    compare: getBiCompare(reportId, req.userId!),
+    overview: getBiOverview(reportId, req.userId!, { department }),
+    compare: getBiCompare(reportId, req.userId!, { department }),
   });
 }));
 
@@ -607,6 +609,28 @@ router.get('/analytics/perf-detail', asyncHandler(async (req: AuthenticatedReque
   }));
 }));
 
+
+/** 业绩人员归属部门的人工覆盖：BOSS 只回学习中心时，按人事主岗位推断，再允许手改 */
+router.put('/analytics/person-departments', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId((req.body ?? {}).reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const raw = (req.body ?? {}).rows;
+  if (!Array.isArray(raw)) return res.status(400).json({ error: 'rows 需要是数组' });
+  const rows = raw.map((item: unknown) => {
+    const row = (item ?? {}) as { person?: unknown; department?: unknown };
+    return {
+      person: typeof row.person === 'string' ? row.person : '',
+      department: typeof row.department === 'string' ? row.department : null,
+    };
+  });
+  try {
+    const saved = savePersonDepartments(req.userId!, rows);
+    res.json({ ok: true, saved });
+  } catch (error) {
+    res.status(400).json({ error: (error as Error).message });
+  }
+}));
+
 /** 续生率名单（每生一行，给「谁没续」下钻用） */
 router.get('/analytics/rate-students', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
@@ -821,7 +845,9 @@ router.get('/analytics/centers', (req: AuthenticatedRequest, res) => {
 /** 解析报表 id：显式传则用它，否则取最新一份 */
 function resolveReportId(raw: unknown, userId: number): number | null {
   let reportId: number | null = null;
-  if (typeof raw === 'string' && raw.trim()) {
+  if (typeof raw === 'number' && Number.isInteger(raw) && raw > 0) {
+    reportId = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
     const n = Number(raw);
     reportId = Number.isInteger(n) && n > 0 ? n : null;
   } else {

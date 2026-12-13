@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { getBiOverview } from '../renewal/analytics.js';
+import { savePersonDepartments } from '../renewal/personDepartment.js';
 
 /**
  * 现金流换源：有实时业绩快照（Boss 同步）时覆盖金额/合同/产品结构，
@@ -22,16 +23,22 @@ function newReport(): number {
   return Number(inserted.lastInsertRowid);
 }
 
-function insertLive(reportId: number, person: string, opts: { renew?: number; fresh?: number; product?: string } = {}): void {
+function insertLive(
+  reportId: number,
+  person: string,
+  opts: { renew?: number; fresh?: number; product?: string; type?: string; student?: string } = {},
+): void {
   renewalDb.prepare(`
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade,
        contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount,
        total_amount, bonus_type, source_row)
-    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', '学生甲', '初三',
-       '续费合同', ?, ?, ?, 0, 0, 0, ?, 'USER_USER', 2)
+    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三',
+       ?, ?, ?, ?, 0, 0, 0, ?, 'USER_USER', 2)
   `).run(
     reportId, USER, person,
+    opts.student ?? '学生甲',
+    opts.type ?? '续费合同',
     opts.product ?? '一对一',
     opts.fresh ?? 0,
     opts.renew ?? 0,
@@ -78,8 +85,31 @@ test('实时快照里名册外的人只进 offRoster，不进达成率', () => {
   const cash = getBiOverview(reportId, USER).cashflow;
   assert.equal(cash.total, 1000, '名册外的钱不进现金流');
   assert.equal(cash.contracts, 1);
-  assert.deepEqual(cash.byManager.map((m) => m.manager), ['张三'], '名册外的人不补成学管行');
-  assert.deepEqual(cash.offRoster, { contracts: 1, amount: 300, persons: ['王五'] });
+  assert.deepEqual(cash.byManager.map((m) => m.manager), ['张三'], '非学管不补成学管行');
+  assert.deepEqual(cash.offRoster, { contracts: 0, amount: 0, persons: [] }, '王五归学习规划部，不算名册外');
+  const planning = cash.departments?.find((d) => d.name === '学习规划部');
+  assert.equal(planning?.cashflow, 300, '非学管部门单独成档，钱不丢');
+});
+
+test('部门档的合同数含新签，学管档只数续费合同', () => {
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { fresh: 800, type: '新签合同', product: '小班', student: '学生乙' });
+
+  // 学管档：只认续费合同，新签不进考核
+  const manager = getBiOverview(reportId, USER, { department: '学习管理部' }).cashflow;
+  assert.equal(manager.contracts, 1, '学管档续费合同 1 份');
+  // 部门芯片：规划部只有新签，不能显示 0 份
+  assert.equal(manager.departments?.find((d) => d.name === '学习规划部')?.contracts, 1, '部门合同数含新签');
+  assert.equal(manager.departments?.find((d) => d.name === '学习管理部')?.contracts, 1);
+  // 全部档：新签 + 续费都数
+  const all = getBiOverview(reportId, USER, { department: '全部' }).cashflow;
+  assert.equal(all.contracts, 2);
+  assert.equal(all.avgOrder, 900);
+  const planning = getBiOverview(reportId, USER, { department: '学习规划部' }).cashflow;
+  assert.equal(planning.contracts, 1, '规划部档按新签算合同');
+  assert.equal(planning.avgOrder, 800);
 });
 
 test('实时覆盖金额但不覆盖任务额与带生量', () => {
@@ -111,6 +141,11 @@ test('没有实时快照时回落 Excel 口径', () => {
   assert.equal(cash.perfSyncedAt, null);
   assert.equal(cash.total, 999);
   assert.equal(cash.task, 2000);
+
+  const all = getBiOverview(reportId, USER, { department: '全部' }).cashflow;
+  assert.equal(all.total, 999, '全部档没有实时快照时也把 Excel 学管的钱加总，不是 0');
+  assert.equal(all.task, 0, '全部档不显示学管目标');
+  assert.deepEqual(all.byManager.map((m) => m.manager), ['张三']);
 });
 
 test('实时快照按 report 隔离，别月的数据不会串进来', () => {
@@ -145,5 +180,52 @@ test('整月没有 Excel 名册时，用 BI 学管兜底，现金流不再归零
   assert.deepEqual(cash.byManager.map((m) => m.manager).sort(), ['张三', '李四']);
   assert.equal(cash.byManager.find((m) => m.manager === '张三')?.cashflow, 1000);
   assert.equal(cash.byManager.find((m) => m.manager === '李四')?.tutored, 1, '带生量来自 BI 续生明细');
-  assert.equal(cash.offRoster.amount, 300, '真正的名册外签单单独列');
+  assert.equal(cash.departments?.find((d) => d.name === '学习规划部')?.cashflow, 300, '非学管签单进部门档，不算名册外');
+});
+test('部门筛选：学管看名册，规划部与全部只数业绩', () => {
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { renew: 300 });
+
+  const legacy = getBiOverview(reportId, USER).cashflow;
+  assert.equal(legacy.department, '学习管理部', '不传 department 的老调用仍按学管口径');
+  const manager = getBiOverview(reportId, USER, { department: '学习管理部' }).cashflow;
+  assert.equal(manager.department, '学习管理部');
+  assert.equal(manager.total, 1000, '学管档只算名册内的钱');
+  assert.equal(manager.task, 2000);
+  assert.equal(manager.completion, 50);
+  assert.deepEqual(manager.byManager.map((m) => m.manager), ['张三']);
+  assert.equal(manager.departments?.find((d) => d.name === '学习规划部')?.cashflow, 300, '别部门的钱进芯片，不进 KPI');
+
+  const planning = getBiOverview(reportId, USER, { department: '学习规划部' }).cashflow;
+  assert.equal(planning.total, 300);
+  assert.equal(planning.task, 0, '规划部没有业绩目标');
+  assert.equal(planning.completion, null);
+  assert.deepEqual(planning.byManager.map((m) => m.manager), ['王五']);
+  assert.equal(planning.byManager[0]?.rate, null, '规划部不在学管名册里，不硬凑续生率');
+
+  const all = getBiOverview(reportId, USER, { department: '全部' }).cashflow;
+  assert.equal(all.total, 1300, '全部档跨部门加总');
+  assert.equal(all.contracts, 2);
+  assert.equal(all.task, 0, '全部档不拿学管目标当分母');
+  assert.equal(all.completion, null);
+  assert.deepEqual(all.byManager.map((m) => m.manager).sort(), ['张三', '王五']);
+});
+
+test('人工把顾问设成学习管理部，会补进学管名册', () => {
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '王五', { renew: 300 });
+  savePersonDepartments(USER, [{ person: '王五', department: '学习管理部' }]);
+
+  const cash = getBiOverview(reportId, USER, { department: '学习管理部' }).cashflow;
+  assert.equal(cash.total, 1300, '人工设定后王五的钱进学管档');
+  assert.deepEqual(cash.byManager.map((m) => m.manager).sort(), ['张三', '王五']);
+  assert.equal(cash.byManager.find((m) => m.manager === '王五')?.task, 0, '补进来的人没有目标额');
+  assert.equal(cash.departments?.find((d) => d.name === '学习管理部')?.persons, 2);
+  assert.equal(cash.departments?.some((d) => d.name === '学习规划部'), false, '王五不再留在规划部');
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
 });
