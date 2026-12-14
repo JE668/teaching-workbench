@@ -1773,4 +1773,40 @@
       animation: none !important;
     }
   }
+
+  /* 小屏收一收模糊半径和光斑数量：毛玻璃的 GPU 开销跟模糊面积成正比，
+     手机上铺满屏的 20px 模糊会让滚动掉帧。 */
+  @media (max-width: 767px) {
+    .aurora-orb {
+      filter: blur(54px);
+      opacity: 0.55;
+    }
+    .aurora-orb-c {
+      display: none;
+    }
+    .glass-surface {
+      -webkit-backdrop-filter: blur(14px) saturate(150%);
+      backdrop-filter: blur(14px) saturate(150%);
+    }
+    .glass-nav {
+      -webkit-backdrop-filter: blur(18px) saturate(160%);
+      backdrop-filter: blur(18px) saturate(160%);
+    }
+  }
+
+  /* 不支持 backdrop-filter 的浏览器/被系统关闭透明效果时，退回不透明底，保证字看得清 */
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    .glass-surface {
+      background: rgba(255, 255, 255, 0.95);
+    }
+    .dark .glass-surface {
+      background: rgba(17, 24, 39, 0.95);
+    }
+    .glass-nav {
+      background: rgba(255, 255, 255, 0.95);
+    }
+    .dark .glass-nav {
+      background: rgba(9, 14, 26, 0.95);
+    }
+  }
 }

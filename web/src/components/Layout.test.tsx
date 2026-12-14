@@ -141,4 +141,14 @@ it('在 /followups/history 只高亮「回访历史」，不把「课后回访�
     expect(container.textContent).toContain('admin');
     state.username = '';
   });
+
+  it('标签页标题跟着当前路由走，详情页归到上级菜单', () => {
+    renderAt('/');
+    expect(document.title).toBe('工作台 · 教学工作台');
+  });
+
+  it('子路由优先匹配更长的菜单路径', () => {
+    renderAt('/renewal/upload');
+    expect(document.title).toBe('数据接入 · 教学工作台');
+  });
 });

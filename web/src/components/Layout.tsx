@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -35,6 +35,8 @@ import { OfflineBanner } from './OfflineBanner';
 import { useUIStore } from '../store';
 import { useTheme } from '../hooks/useTheme';
 import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabel } from './ui/DropdownMenu';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
+import { BackToTop } from './BackToTop';
 
 const navItems = [
   { to: '/', label: '工作台', icon: LayoutDashboard, end: true },
@@ -88,6 +90,29 @@ const navGroups = [
   },
 ];
 
+/** 页面分包加载时的内容区占位：保留壳层，只让主内容显示骨架 */
+function RouteContentFallback() {
+  return (
+    <div role="status" aria-label="页面加载中" className="animate-fade-in space-y-4">
+      <div className="space-y-2">
+        <div className="h-8 w-48 animate-pulse rounded-lg bg-slate-200/70 dark:bg-slate-700/40" />
+        <div className="h-4 w-72 max-w-full animate-pulse rounded bg-slate-200/50 dark:bg-slate-700/30" />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <div
+            key={index}
+            className="glass-surface h-28 animate-pulse rounded-2xl border"
+            style={{ animationDelay: `${index * 80}ms` }}
+          />
+        ))}
+      </div>
+      <div className="glass-surface h-64 animate-pulse rounded-2xl border" />
+      <span className="sr-only">加载中…</span>
+    </div>
+  );
+}
+
 function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -96,9 +121,21 @@ function Layout() {
   const { theme, toggleTheme } = useTheme();
   const { sidebarCollapsed, toggleSidebarCollapsed, setPaletteOpen } = useUIStore();
 
-  // 路由变化时关闭移动端抽屉
+  // 路由变化时关闭移动端抽屉，并回到页面顶部。
+  // 不重置的话，从长看板点进详情页会停在半截，看起来像内容没加载出来。
   useEffect(() => {
     setDrawerOpen(false);
+    if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0 });
+
+    // 标签页标题跟着当前页面走，开多个 tab 时不用逐个点开找
+    const matched = navItems
+      .filter((item) =>
+        item.to === '/'
+          ? location.pathname === '/'
+          : location.pathname === item.to || location.pathname.startsWith(item.to + '/'),
+      )
+      .sort((a, b) => b.to.length - a.to.length)[0];
+    document.title = matched ? `${matched.label} · 教学工作台` : '教学工作台';
   }, [location.pathname]);
 
   const handleLogout = () => {
@@ -358,8 +395,14 @@ function Layout() {
             改成只留呼吸留白、不设上限 —— 看板是数据密度型页面，它要的是宽度不是留白。 */}
         <div className="animate-fade-in px-4 pb-12 pt-6 sm:px-5 lg:px-6 xl:px-8">
           <OfflineBanner />
-          <Outlet />
+          {/* 页面分包在壳层内部等待：切页时侧边栏和顶栏不闪，只换内容区 */}
+          <RouteErrorBoundary key={location.pathname}>
+            <Suspense fallback={<RouteContentFallback />}>
+              <Outlet />
+            </Suspense>
+          </RouteErrorBoundary>
         </div>
+        <BackToTop />
       </main>
     </div>
   );
