@@ -79,7 +79,7 @@ function SectionHead({ index, title, hint }: { index: string; title: string; hin
 
 function Card({ children, className }: { children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn('rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60', className)}>
+    <section className={cn('glass-surface glass-hover rounded-2xl border p-4', className)}>
       {children}
     </section>
   );

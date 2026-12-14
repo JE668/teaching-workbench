@@ -262,7 +262,7 @@ function PipelineStrip({ data }: { data: BiOverview }) {
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_18px_40px_-32px_rgba(15,23,42,0.35)] dark:border-slate-800 dark:bg-slate-900">
+    <div className="glass-surface overflow-hidden rounded-2xl border">
       <div className="flex h-1 w-full">
         <span className="h-full flex-1 bg-sky-400" />
         <span className="h-full flex-1 bg-violet-400" />
@@ -632,7 +632,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
                   </span>
                 </div>
                 <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                  <div className="h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: PURPLE }} />
+                  <div className="chart-bar-x h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: PURPLE }} />
                 </div>
               </div>
             ))}
@@ -675,7 +675,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
                         </span>
                       </div>
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div className="h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: thin ? GRAY : PURPLE }} />
+                        <div className="chart-bar-x h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: thin ? GRAY : PURPLE }} />
                       </div>
                     </div>
                   );

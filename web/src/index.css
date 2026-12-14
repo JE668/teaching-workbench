@@ -1601,3 +1601,176 @@
     -webkit-backdrop-filter: none;
   }
 }
+
+@layer components {
+  /* ============ Aurora 背景层：低饱和光晕，给毛玻璃面板提供可被模糊的底色 ============ */
+  .aurora-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background:
+      radial-gradient(64rem 40rem at 4% -10%, rgba(99, 102, 241, 0.34), transparent 64%),
+      radial-gradient(52rem 36rem at 94% 2%, rgba(168, 85, 247, 0.28), transparent 64%),
+      radial-gradient(46rem 32rem at 72% 106%, rgba(14, 165, 233, 0.24), transparent 68%),
+      linear-gradient(160deg, #eef1fb 0%, #f5f3fb 46%, #eef5fb 100%);
+  }
+
+  .dark .aurora-layer {
+    background:
+      radial-gradient(70rem 44rem at 8% -12%, rgba(79, 70, 229, 0.28), transparent 62%),
+      radial-gradient(56rem 38rem at 92% 4%, rgba(124, 58, 237, 0.22), transparent 62%),
+      radial-gradient(48rem 34rem at 74% 104%, rgba(2, 132, 199, 0.18), transparent 66%);
+  }
+
+  .aurora-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(70px);
+    opacity: 0.7;
+    will-change: transform;
+  }
+
+  .aurora-orb-a {
+    width: 34rem;
+    height: 34rem;
+    top: -12rem;
+    left: -8rem;
+    background: radial-gradient(circle at 30% 30%, rgba(129, 140, 248, 0.55), rgba(99, 102, 241, 0.05));
+    animation: aurora-drift-a 26s ease-in-out infinite alternate;
+  }
+
+  .aurora-orb-b {
+    width: 28rem;
+    height: 28rem;
+    top: 6rem;
+    right: -6rem;
+    background: radial-gradient(circle at 60% 40%, rgba(192, 132, 252, 0.5), rgba(168, 85, 247, 0.04));
+    animation: aurora-drift-b 32s ease-in-out infinite alternate;
+  }
+
+  .aurora-orb-c {
+    width: 30rem;
+    height: 30rem;
+    bottom: -14rem;
+    left: 38%;
+    background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.42), rgba(14, 165, 233, 0.03));
+    animation: aurora-drift-c 38s ease-in-out infinite alternate;
+  }
+
+  @keyframes aurora-drift-a {
+    to { transform: translate3d(4rem, 3rem, 0) scale(1.08); }
+  }
+  @keyframes aurora-drift-b {
+    to { transform: translate3d(-3rem, 4rem, 0) scale(1.12); }
+  }
+  @keyframes aurora-drift-c {
+    to { transform: translate3d(2rem, -3rem, 0) scale(1.06); }
+  }
+
+  /* ============ 毛玻璃面板 ============ */
+  .glass-surface {
+    background: linear-gradient(150deg, rgba(255, 255, 255, 0.74) 0%, rgba(255, 255, 255, 0.52) 100%);
+    border-color: rgba(255, 255, 255, 0.86);
+    -webkit-backdrop-filter: blur(20px) saturate(165%);
+    backdrop-filter: blur(20px) saturate(165%);
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 18px 36px -24px rgba(15, 23, 42, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.75);
+  }
+
+  .dark .glass-surface {
+    background: linear-gradient(150deg, rgba(23, 32, 51, 0.82) 0%, rgba(15, 23, 42, 0.66) 100%);
+    border-color: rgba(148, 163, 184, 0.16);
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.3),
+      0 22px 48px -28px rgba(0, 0, 0, 0.75),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .glass-nav {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.48));
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+  }
+
+  .dark .glass-nav {
+    background: rgba(9, 14, 26, 0.66);
+  }
+
+  .glass-hover {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+  }
+  .glass-hover:hover {
+    transform: translateY(-2px);
+    border-color: rgba(255, 255, 255, 0.92);
+    box-shadow:
+      0 2px 4px rgba(15, 23, 42, 0.04),
+      0 26px 52px -26px rgba(15, 23, 42, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  }
+  .dark .glass-hover:hover {
+    border-color: rgba(148, 163, 184, 0.26);
+  }
+
+  /* ============ 图表动效 ============ */
+  @keyframes bar-grow-x {
+    from { transform: scaleX(0); opacity: 0.4; }
+    to { transform: scaleX(1); opacity: 1; }
+  }
+  @keyframes bar-rise-y {
+    from { transform: scaleY(0); opacity: 0.35; }
+    to { transform: scaleY(1); opacity: 1; }
+  }
+  @keyframes chart-pop-in {
+    from { opacity: 0; transform: scale(0.94); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  @keyframes number-in {
+    from { opacity: 0; transform: translateY(6px); filter: blur(3px); }
+    to { opacity: 1; transform: translateY(0); filter: blur(0); }
+  }
+  @keyframes sheen {
+    from { transform: translateX(-140%); }
+    to { transform: translateX(240%); }
+  }
+
+  .chart-bar-x {
+    transform-origin: left center;
+    animation: bar-grow-x 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .chart-bar-y {
+    transform-origin: bottom center;
+    animation: bar-rise-y 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .chart-pop {
+    animation: chart-pop-in 460ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .chart-number {
+    animation: number-in 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .chart-sheen {
+    position: relative;
+    overflow: hidden;
+  }
+  .chart-sheen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.35) 46%, transparent 62%);
+    transform: translateX(-140%);
+    animation: sheen 2.6s ease-in-out 900ms 1;
+    pointer-events: none;
+  }
+  .dark .chart-sheen::after {
+    background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.08) 46%, transparent 62%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .aurora-orb, .chart-bar-x, .chart-bar-y, .chart-pop, .chart-number, .chart-sheen::after {
+      animation: none !important;
+    }
+  }
+}

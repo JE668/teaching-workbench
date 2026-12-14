@@ -98,7 +98,7 @@ export default function KpiCard({
 
   return (
     <div className={cn(
-      'rounded-2xl border border-slate-200/70 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 shadow-card transition-shadow duration-200 hover:shadow-card-hover',
+      'glass-surface glass-hover rounded-2xl border p-5',
       className,
     )}>
       <div className="flex items-start justify-between gap-3">
@@ -123,7 +123,7 @@ export default function KpiCard({
             )}
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span className={cn('text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-400 dark:text-slate-500')}>
+            <span key={value} className={cn('chart-number text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-400 dark:text-slate-500')}>
               {value}
             </span>
             {unit && !isUnavailable && (

@@ -57,7 +57,7 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
     : 0;
 
   return (
-    <section className="rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-5 shadow-sm" aria-labelledby="dimension-chart-title">
+    <section className="glass-surface glass-hover rounded-2xl border p-5" aria-labelledby="dimension-chart-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 id="dimension-chart-title" className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -115,13 +115,13 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
                     <div className="space-y-2">
                       <div className="flex items-center gap-3">
                         <div className="h-3 flex-1 overflow-hidden rounded-full">
-                          <div className="h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / axisMax * 100) + '%' }} />
+                          <div className="chart-bar-x h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / axisMax * 100) + '%' }} />
                         </div>
                         <span className="w-14 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{formatCount(item.enrolled)}</span>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="h-3 flex-1 overflow-hidden rounded-full">
-                          <div className="h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / axisMax * 100) + '%' }} />
+                          <div className="chart-bar-x h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / axisMax * 100) + '%', animationDelay: '90ms' }} />
                         </div>
                         <span className="w-14 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">{formatCount(item.prepaid)}</span>
                       </div>

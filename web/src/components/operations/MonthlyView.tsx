@@ -62,7 +62,7 @@ function StructureCard({
     emerald: 'bg-emerald-500',
   }[tone];
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900">
+    <div className="glass-surface glass-hover rounded-2xl border p-4">
       <div className="flex items-baseline justify-between gap-2">
         <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{title}</p>
         <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-50">{wan2(total)}</p>
@@ -85,7 +85,7 @@ function StructureCard({
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div
-                className={'h-full rounded-full ' + toneClass}
+                className={'chart-bar-x h-full rounded-full ' + toneClass}
                 style={{ width: Math.max(0, Math.min(100, Math.abs(slice.share))) + '%' }}
               />
             </div>
@@ -251,7 +251,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">经营总览</h2>
@@ -461,7 +461,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
         现金流是 BOSS 全部门「总业绩」，续费看板上的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
       </p>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">教学服务 3S · {board.month}</h3>
@@ -542,7 +542,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
           课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应阶测科次。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
         </p>
       </section>
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+      <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>

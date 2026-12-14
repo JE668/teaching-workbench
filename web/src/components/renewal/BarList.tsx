@@ -79,7 +79,7 @@ export default function BarList({
           <li
             key={`${row.label}:${i}`}
             className={cn(
-              'group rounded-lg px-3 py-2.5 transition-colors',
+              'group rounded-lg px-3 py-2.5 transition-colors hover:bg-white/50 dark:hover:bg-white/5',
               compact && 'px-2.5 py-1.5',
               row.className,
               isTopThree && 'bg-amber-50/50 dark:bg-amber-500/10',
@@ -108,7 +108,7 @@ export default function BarList({
               aria-label={`${row.label} ${ratio.toFixed(0)}%`}
             >
               <div
-                className={cn('h-full rounded-full transition-all duration-500 ease-out', barBg)}
+                className={cn('chart-bar-x h-full rounded-full transition-all duration-500 ease-out', barBg)}
                 style={{ width: Math.max(2, ratio) + '%' }}
               />
             </div>

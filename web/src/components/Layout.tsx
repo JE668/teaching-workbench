@@ -110,7 +110,7 @@ function Layout() {
 
   // 侧边栏内容
   const sidebarContent = (
-    <div className="flex h-full flex-col bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60">
+    <div className="flex h-full flex-col border-r border-white/60 bg-transparent dark:border-white/5">
       {/* 品牌区域 */}
       <div className="flex items-center gap-3 px-4 py-4 border-b border-neutral-100 dark:border-slate-800">
         {!sidebarCollapsed && (
@@ -250,9 +250,15 @@ function Layout() {
   );
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-slate-800 transition-all duration-300">
+    <div className="relative min-h-screen bg-[#eef1fb] transition-all duration-300 dark:bg-[#070b14]">
+      {/* 背景光晕：固定在最底层，卡片/侧栏的 backdrop-filter 会把它模糊成毛玻璃底色 */}
+      <div className="aurora-layer" aria-hidden="true">
+        <span className="aurora-orb aurora-orb-a" />
+        <span className="aurora-orb aurora-orb-b" />
+        <span className="aurora-orb aurora-orb-c" />
+      </div>
       {/* 顶部导航栏 - 桌面端隐藏，移动端显示 */}
-      <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-neutral-200/80 dark:border-slate-800 bg-white/80 dark:bg-slate-900/80 px-4 py-3 backdrop-blur lg:hidden">
+      <header className="glass-nav sticky top-0 z-20 flex items-center gap-3 border-b border-white/60 px-4 py-3 dark:border-white/5 lg:hidden">
         <button
           onClick={() => setDrawerOpen(true)}
           aria-label="打开导航菜单"
@@ -272,7 +278,7 @@ function Layout() {
       {/* 桌面端固定侧边栏（移动端隐藏，由抽屉代替） */}
       <aside
         className={cn(
-          'fixed inset-y-0 left-0 z-30 transition-all duration-300 ease-in-out bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60',
+          'glass-nav fixed inset-y-0 left-0 z-30 border-r border-white/60 transition-all duration-300 ease-in-out dark:border-white/5',
           'hidden lg:block',
           sidebarCollapsed ? 'w-16' : 'w-64'
         )}
@@ -293,7 +299,7 @@ function Layout() {
             id="mobile-drawer"
             role="navigation"
             aria-label="导航菜单"
-            className="fixed inset-y-0 left-0 z-50 w-[280px] bg-white dark:bg-slate-900 border-r border-neutral-200 dark:border-slate-700/60 shadow-2xl animate-slide-in-left lg:hidden"
+            className="glass-nav fixed inset-y-0 left-0 z-50 w-[280px] animate-slide-in-left border-r border-white/60 shadow-2xl dark:border-white/5 lg:hidden"
           >
             {sidebarContent}
           </aside>
@@ -301,7 +307,7 @@ function Layout() {
       )}
 
       {/* 顶部工具栏 - 桌面端 */}
-      <header className="hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-neutral-200/80 dark:lg:border-slate-800 lg:bg-white/80 dark:lg:bg-slate-900/80 lg:px-6 lg:py-3 lg:backdrop-blur">
+      <header className="glass-nav hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-white/60 lg:px-6 lg:py-3 dark:lg:border-white/5">
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           {/* 主题切换 */}
@@ -342,8 +348,7 @@ function Layout() {
       {/* 主内容区域 */}
       <main
         className={cn(
-          'min-h-screen transition-all duration-300',
-          'bg-gradient-to-b from-slate-100/70 via-neutral-50 to-neutral-50 dark:from-slate-950 dark:via-slate-900/60 dark:to-slate-950',
+          'relative z-10 min-h-screen bg-transparent transition-all duration-300',
           sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
         )}
       >
@@ -351,7 +356,7 @@ function Layout() {
             宽屏下内容被左侧 256px 固定侧栏一推，正好顶到侧栏边上；
             窗宽不足 1400+256 时更糟，连留白都被挤掉。
             改成只留呼吸留白、不设上限 —— 看板是数据密度型页面，它要的是宽度不是留白。 */}
-        <div className="animate-fade-in px-4 py-6 sm:px-5 lg:px-6 xl:px-8">
+        <div className="animate-fade-in px-4 pb-12 pt-6 sm:px-5 lg:px-6 xl:px-8">
           <OfflineBanner />
           <Outlet />
         </div>

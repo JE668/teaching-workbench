@@ -37,7 +37,7 @@ export function Donut({
 
   return (
     <div className="flex flex-col items-center gap-5 sm:flex-row sm:items-center">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <div className="chart-pop relative shrink-0" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} role="img" aria-label={centerLabel}>
           <circle cx={size / 2} cy={size / 2} r={radius} fill="none"
             strokeWidth={thickness} className="stroke-slate-100 dark:stroke-slate-800" />
@@ -111,7 +111,7 @@ export function Gauge({
 
   return (
     <div
-      className={cn('flex flex-col items-center', onPick && 'cursor-pointer')}
+      className={cn('chart-pop flex flex-col items-center', onPick && 'cursor-pointer')}
       onClick={onPick}
       title={onPick ? '点击查看明细' : undefined}
     >
@@ -199,8 +199,8 @@ export function StackedColumns({
                 <span className="mb-1 text-center text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{topLabel}</span>
               )}
               <div className="flex w-full flex-col-reverse overflow-hidden rounded-t-md">
-                {item.segments.map((seg) => (
-                  <div key={seg.label} style={{ height: (seg.value / max) * (height - 18), backgroundColor: seg.color }}
+                {item.segments.map((seg, segIndex) => (
+                  <div key={seg.label} className="chart-bar-y" style={{ height: (seg.value / max) * (height - 18), backgroundColor: seg.color, animationDelay: (segIndex * 60) + 'ms' }}
                     title={seg.label + ' ' + (formatValue ? formatValue(seg.value) : seg.value)} />
                 ))}
               </div>
