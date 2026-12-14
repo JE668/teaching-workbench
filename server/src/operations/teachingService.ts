@@ -97,10 +97,6 @@ function monthOfRow(row: Record<string, unknown>): string | null {
   return null;
 }
 
-function labelOf(code: string): string {
-  return TEACHING_MODELS.find(model => model.key === code)?.label ?? code;
-}
-
 function latestMonth(): string | null {
   const row = renewalDb.prepare(
     "SELECT MAX(stat_month) AS month FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
