@@ -75,6 +75,13 @@ describe('RevenueView', () => {
     expect(screen.queryByText('867570')).toBeNull();
   });
 
+  it('年级柱图在窄屏放在横向滚动画布里，十个年级不挤成一条', () => {
+    const { container } = renderWithProviders(<RevenueView data={DATA} />);
+    const canvas = container.querySelector('.min-w-\\[420px\\]');
+    expect(canvas).not.toBeNull();
+    expect(canvas!.parentElement!.className).toContain('overflow-x-auto');
+  });
+
   it('TOP 合同表按单份合同列', () => {
     renderWithProviders(<RevenueView data={DATA} />);
     const card = screen.getByText('TOP 收入合同').closest('div')!.parentElement!.parentElement as HTMLElement;

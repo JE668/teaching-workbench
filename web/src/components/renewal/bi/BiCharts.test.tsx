@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { CompareBars, Donut, Gauge, Heatmap, StackedColumns } from './BiCharts';
 
 describe('BI 图表基元', () => {
@@ -31,6 +31,22 @@ describe('BI 图表基元', () => {
     expect(screen.getByText('30%')).toBeInTheDocument();
     // 柱体本身保留可读的悬浮提示：科目 · 总数
     expect(screen.getByTitle('数学 · 25 人次')).toBeInTheDocument();
+  });
+
+  it('可点的柱子支持键盘 Enter / 空格打开明细', () => {
+    const onPick = vi.fn();
+    render(
+      <StackedColumns
+        items={[{ label: '数学', segments: [{ label: '已续', value: 12, color: '#8b5cf6' }] }]}
+        onPick={onPick}
+        unit="科次"
+      />,
+    );
+    const bar = screen.getByRole('button', { name: '数学，12 科次' });
+    fireEvent.keyDown(bar, { key: 'Enter' });
+    fireEvent.keyDown(bar, { key: ' ' });
+    expect(onPick).toHaveBeenNthCalledWith(1, '数学');
+    expect(onPick).toHaveBeenNthCalledWith(2, '数学');
   });
 
   it('对比条在缺一侧数据时给破折号而不是 0%', () => {
@@ -85,5 +101,14 @@ describe('热力图', () => {
     render(<Heatmap rows={['初二']} cols={['0-24 小时', '40 小时以上']} cells={cells} unit="科次" />);
     expect(screen.getByTitle('初二 · 40 小时以上：无样本')).toBeInTheDocument();
     expect(screen.getByText('无样本')).toBeInTheDocument();
+  });
+
+  it('可点的格子是 button 角色，键盘 Enter 也能打开明细', () => {
+    const onPick = vi.fn();
+    render(<Heatmap rows={['初三']} cols={['0-24 小时']} cells={cells} unit="科次" onPick={onPick} />);
+    const cell = screen.getByRole('button', { name: /初三 · 0-24 小时，20 科次，续 13 科次/ });
+    expect(cell.getAttribute('tabindex')).toBe('0');
+    fireEvent.keyDown(cell, { key: 'Enter' });
+    expect(onPick).toHaveBeenCalledWith('初三', '0-24 小时');
   });
 });

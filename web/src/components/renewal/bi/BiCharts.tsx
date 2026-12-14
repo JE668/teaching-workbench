@@ -73,8 +73,16 @@ export function Donut({
         {data.map((item) => (
           <li key={item.label}
             onClick={onPick ? () => onPick(item.label) : undefined}
+            role={onPick ? 'button' : undefined}
+            tabIndex={onPick ? 0 : undefined}
+            aria-label={onPick ? item.label + '，' + (formatValue ?? ((value: number) => value.toLocaleString('zh-CN')))(item.value) : undefined}
+            onKeyDown={onPick ? (event) => {
+              if (event.key !== 'Enter' && event.key !== ' ') return;
+              event.preventDefault();
+              onPick(item.label);
+            } : undefined}
             className={cn('flex items-center gap-2 rounded-lg px-1 py-0.5 text-xs',
-              onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60')}>
+              onPick && 'cursor-pointer transition-colors hover:bg-slate-50 hover:ring-1 hover:ring-brand-200 dark:hover:bg-slate-800/60 dark:hover:ring-brand-800')}>
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
             <span className="flex-1 truncate text-slate-600 dark:text-slate-300">{item.label}</span>
             <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{(formatValue ?? ((value: number) => value.toLocaleString('zh-CN')))(item.value)}</span>
@@ -191,7 +199,15 @@ export function StackedColumns({
             <div
               key={item.label}
               onClick={onPick ? () => onPick(item.label) : undefined}
-              className={cn('group flex h-full flex-1 flex-col justify-end rounded-md',
+              role={onPick ? 'button' : undefined}
+              tabIndex={onPick ? 0 : undefined}
+              aria-label={onPick ? item.label + '，' + (formatValue ? formatValue(total) : total) + ' ' + unit : undefined}
+              onKeyDown={onPick ? (event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return;
+                event.preventDefault();
+                onPick(item.label);
+              } : undefined}
+              className={cn('group flex h-full min-w-0 flex-1 flex-col justify-end rounded-md',
                 onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50')}
               title={item.label + ' · ' + (formatValue ? formatValue(total) : total) + ' ' + unit + (onPick ? ' · 点击看明细' : '')}
             >
@@ -372,7 +388,16 @@ export function Heatmap({
                     <div
                       key={col}
                       role={onPick ? 'button' : undefined}
+                      tabIndex={onPick ? 0 : undefined}
+                      aria-label={onPick ? (base > 0
+                        ? row + ' · ' + col + '，' + base + ' ' + unit + '，续 ' + (cell?.renewed ?? 0) + ' ' + unit
+                        : row + ' · ' + col + '，无样本') : undefined}
                       onClick={onPick ? () => onPick(row, col) : undefined}
+                      onKeyDown={onPick ? (event) => {
+                        if (event.key !== 'Enter' && event.key !== ' ') return;
+                        event.preventDefault();
+                        onPick(row, col);
+                      } : undefined}
                       title={base > 0
                         ? row + ' · ' + col + '：' + base + ' ' + unit + '，命中 ' + (cell?.renewed ?? 0) + ' ' + unit
                         : row + ' · ' + col + '：无样本'}

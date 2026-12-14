@@ -262,7 +262,7 @@ export default function RevenueView({
         </Card>
       )}
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card>
           <Head title="产品结构" description="按合同确认额（新签 + 续费），退费不冲减产品收入" />
           <CardBody>
@@ -281,16 +281,21 @@ export default function RevenueView({
           </CardBody>
         </Card>
 
-        <Card>
+        <Card className="min-w-0">
           <Head title="年级贡献" description={'合同金额前 ' + grades.length + ' 个年级'} />
           <CardBody>
-            <StackedColumns items={gradeItems} height={190} formatValue={value => wan(value)} unit="元" />
-            <ColumnAxis labels={grades.map(item => item.label)} />
+            {/* 十个年级挤在 310px 里，柱子和年级名都会被压成两个字；手机上给一个可以横向滑动的画布。 */}
+            <div className="-mx-1 overflow-x-auto px-1">
+              <div className="min-w-[420px]">
+                <StackedColumns items={gradeItems} height={190} formatValue={value => wan(value)} unit="元" />
+                <ColumnAxis labels={grades.map(item => item.label)} />
+              </div>
+            </div>
           </CardBody>
         </Card>
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card>
           <Head
             title="签单人收入榜"

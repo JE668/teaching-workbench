@@ -529,7 +529,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
       </div>
 
       <SectionHead index="01" title="转化结构" hint="预存 → 续生，同一批学生的两段转化" />
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="预存 × 续生" description="预存是续生之前的一步：已支付定金券的学生，续生率高出数倍" icon={<BadgeDollarSign className="h-5 w-5 text-sky-500" />} />
           <CardBody className="px-5 pb-4 pt-2">
@@ -582,7 +582,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
       </div>
 
       <SectionHead index="02" title="结构拆解" hint="年级与课时厚度，先看差异，再落到名单" />
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="年级分布" description="每根柱 = 该年级学生数，柱内拆已续 / 未续 · 点柱看名单" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
           <CardBody className="px-5 pb-4 pt-2">
@@ -996,7 +996,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       )}
 
       <SectionHead index="02" title="结构拆解" hint="科目、年级、预存三个切面" />
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
           <CardBody className="px-5 pb-4 pt-2">
@@ -1040,7 +1040,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         </Card>
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-3">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <PanelTitle title="年级分布" description="按科次看哪个年级在续，柱内拆紫 / 绿 / 未续 · 点柱看科次" />
           <CardBody className="px-5 pb-4 pt-2">
@@ -1680,7 +1680,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       </div>
 
       <SectionHead index="02" title={managerScope ? '学管拆解' : department === '' ? '人员拆解' : scopeName + '拆解'} hint={managerScope ? '谁在扛现金流，谁的带生效率更高' : department === '' ? '所有部门里谁在扛现金流' : '这个部门里谁在扛现金流'} />
-      <div className="grid items-start gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card>
           <PanelTitle title={managerScope ? '学管现金流' : department === '' ? '人员现金流' : scopeName + '现金流'} description={managerScope ? '条形 = 实际现金流，右侧写达成率 · 点一行看学生级合同' : '条形 = 实际现金流 · 点一行看学生级合同'} />
           <CardBody className="space-y-3 px-5 pb-4 pt-2">

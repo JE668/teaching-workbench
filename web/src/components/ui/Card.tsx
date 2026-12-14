@@ -31,15 +31,17 @@ const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
       className={cn('flex flex-col space-y-1.5 p-6', className)}
       {...props}
     >
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
+      {/* 手机上标题和右侧操作各占一行：右侧那组按钮（月份 + 刷新 + 同步）有 300 多像素，
+          跟标题挤在一行会把卡片顶宽，整页横向滚动。 */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
           {icon && <div className="flex-shrink-0">{icon}</div>}
-          <div>
+          <div className="min-w-0">
             {title && <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>}
             {description && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
           </div>
         </div>
-        {action && <div className="flex-shrink-0">{action}</div>}
+        {action && <div className="w-full sm:w-auto sm:flex-shrink-0">{action}</div>}
       </div>
     </div>
   )

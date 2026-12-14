@@ -168,7 +168,7 @@ export default function DataHubPanel({ onChanged }: Props) {
               type="month"
               value={month}
               onChange={event => setMonth(event.target.value)}
-              className="h-9 w-[150px] text-xs"
+              className="h-9 w-full text-xs sm:w-[150px]"
               aria-label="同步月份"
             />
             <Button

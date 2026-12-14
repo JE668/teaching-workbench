@@ -424,7 +424,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
         )}
       </Modal>
 
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <StructureCard
           title={'营业收入 · ' + board.revenue.month}
           hint="BI「财务类-营业收入」，按产品结构"
