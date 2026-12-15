@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import DepositView from './DepositView';
 import type { DepositCouponRow, DepositOverview } from '../../lib/renewal';
 
@@ -109,6 +109,25 @@ describe('DepositView', () => {
     await user.clear(screen.getByLabelText('搜索学生或合同号'));
     await user.type(screen.getByLabelText('搜索学生或合同号'), '不存在');
     expect(screen.getByText('当前筛选条件下没有券，换一个状态或清空筛选。')).toBeInTheDocument();
+  });
+
+  it('导出与复制只带当前筛选结果', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<DepositView overview={makeOverview()} />);
+
+    expect(screen.getByRole('button', { name: /导出 2 张/ })).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('按支付状态筛选'), '未支付');
+    expect(screen.getByRole('button', { name: /导出 1 张/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /复制清单/ }));
+    const lines = (writeText.mock.calls[0][0] as string).split('\n');
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain('建券员工');
+    expect(lines[1]).toContain('赵员工');
+    expect(lines[1]).not.toContain('王员工');
+    expect(screen.getByRole('button', { name: /已复制/ })).toBeInTheDocument();
   });
 
   it('无数据时渲染空状态', () => {

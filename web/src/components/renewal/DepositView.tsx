@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, Filter, Ticket, TicketCheck, Users, Wallet } from 'lucide-react';
+import { BadgeCheck, Check, Copy, Download, Filter, Ticket, TicketCheck, Users, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -7,6 +7,7 @@ import BarList, { type BarListRow } from './BarList';
 import { CaliberStrip, BoardFoot } from './CaliberStrip';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
+import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import { type DepositCouponRow, type DepositOverview } from '../../lib/renewal';
 
 /** 定金是几百到千元级，直接用「¥元」展示；money() 的「万」单位在小数下不直观。 */
@@ -96,6 +97,44 @@ export default function DepositView({ overview, freshness }: Props) {
     });
   }, [employeeFilter, keyword, overview.rows, payFilter, useFilter]);
   const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || keyword.trim() !== '';
+  const [copied, setCopied] = useState(false);
+
+  // 回款跟进是在筛选之后发生的：学管筛出「未支付 + 自己发的券」就要直接发给对应人核对，
+  // 所以导出/复制跟当前筛选走，而不是整批券。
+  const exportColumns: CsvColumn<DepositCouponRow>[] = [
+    { label: '建券员工', value: row => row.employee },
+    { label: '建券时间', value: row => row.createdAt },
+    { label: '金额', value: row => row.amount },
+    { label: '支付状态', value: row => row.payStatus },
+    { label: '使用状态', value: row => row.useStatus },
+    { label: '关联学生', value: row => row.studentName },
+    { label: '学生ID', value: row => row.studentId },
+    { label: '年级', value: row => row.grade },
+    { label: '意向年级', value: row => row.intendedGrade },
+    { label: '合同编号', value: row => row.contractNo },
+    { label: '使用/退款时间', value: row => row.useRefundAt },
+    { label: '备注', value: row => row.remark },
+  ];
+
+  function exportFiltered() {
+    if (filteredRows.length === 0) return;
+    downloadCsv('定金券-筛选结果-' + filteredRows.length + '张.csv', exportColumns, filteredRows);
+  }
+
+  async function copyFiltered() {
+    if (filteredRows.length === 0) return;
+    const text = [
+      exportColumns.map(column => column.label).join('\t'),
+      ...filteredRows.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t')),
+    ].join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      exportFiltered();
+    }
+  }
 
   if (overview.totalCoupons === 0) {
     return (
@@ -297,6 +336,28 @@ export default function DepositView({ overview, freshness }: Props) {
                 清空筛选
               </button>
             )}
+            <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={exportFiltered}
+                disabled={filteredRows.length === 0}
+                title="导出当前筛选结果（不是整批券）"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                导出 {filteredRows.length} 张
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyFiltered()}
+                disabled={filteredRows.length === 0}
+                title="复制成表格，可直接粘进企业微信/Excel"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
+                {copied ? '已复制' : '复制清单'}
+              </button>
+            </div>
           </div>
           <div className="max-h-[560px] overflow-auto">
             <table className="w-full text-left text-sm">
