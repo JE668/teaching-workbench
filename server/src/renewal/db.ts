@@ -541,6 +541,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
     perf_rows INTEGER NOT NULL DEFAULT 0,
     total_amount REAL NOT NULL DEFAULT 0,
+    deposit_rows INTEGER NOT NULL DEFAULT 0,
+    deposit_amount REAL NOT NULL DEFAULT 0,
     duration_ms INTEGER NOT NULL DEFAULT 0
   );
   CREATE INDEX IF NOT EXISTS idx_boss_sync_user ON renewal_boss_sync(uploaded_by, id DESC);
@@ -706,6 +708,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_import_error', 'field_name', 'TEXT');
   ensureColumn('renewal_import_error', 'details_json', 'TEXT');
   ensureColumn('renewal_actual_perf', 'person_no', 'TEXT');
+  ensureColumn('renewal_boss_sync', 'deposit_rows', 'INTEGER NOT NULL DEFAULT 0');
+  ensureColumn('renewal_boss_sync', 'deposit_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours

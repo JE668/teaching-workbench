@@ -94,6 +94,27 @@ describe('DataHubPanel', () => {
     expect(screen.getByText('BI 续科率 / 续生率')).toBeInTheDocument();
   });
 
+  it('自动同步没跑过但库里有数，卡片写「库里 N 行」而不是 0 行', async () => {
+    const local = status();
+    local.sources = {
+      month: '2026-12',
+      reportId: 7,
+      complete: false,
+      sources: [
+        { key: 'bi', label: 'BI 续费底表', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 364, detail: 'BI 登录态已失效，需要在经营看板重新授权', hasSession: false },
+        { key: 'boss', label: 'BOSS 个人业绩', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 216, detail: 'BOSS 登录态已失效，需要在经营看板重新授权', hasSession: false },
+        { key: 'teaching', label: '教学平台 3S', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 0, detail: '这个月还没同步', hasSession: false },
+      ],
+    };
+    fetchStatus.mockResolvedValue(local);
+    renderWithProviders(<DataHubPanel />);
+    expect(await screen.findByText('本次没取到 · 库里 364 行')).toBeInTheDocument();
+    expect(screen.getByText('本次没取到 · 库里 216 行')).toBeInTheDocument();
+    expect(screen.getAllByText('库里有数')).toHaveLength(2);
+    // 库里也没有数的那一源保持原样
+    expect(screen.getByText('0 行 · 从未同步')).toBeInTheDocument();
+  });
+
   it('教学平台没登录时给出登录入口', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);

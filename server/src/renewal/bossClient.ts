@@ -246,7 +246,8 @@ interface BossEnvelope {
   rows?: Array<Record<string, unknown>>;
 }
 
-async function bossRequest(session: BossSession, query: string): Promise<BossEnvelope> {
+/** 统一发请求：带 Cookie / XHR 头，401/403 与空壳 HTML 都判授权过期。 */
+async function bossFetch(session: BossSession, url: string, init?: RequestInit): Promise<string> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   const headers = new Headers();
@@ -254,11 +255,12 @@ async function bossRequest(session: BossSession, query: string): Promise<BossEnv
   headers.set('X-Requested-With', 'XMLHttpRequest');
   headers.set('Referer', BOSS_BASE + '/iframeTemplate.html');
   headers.append('Cookie', cookieHeaderOf(session));
+  if (init?.body) headers.set('Content-Type', 'application/json;charset=UTF-8');
   let res: Response;
   try {
-    res = await fetch(BOSS_BASE + '/ReportAction/getContractBonusStaff.do?' + query, { headers, signal: controller.signal });
+    res = await fetch(url, { ...init, headers, signal: controller.signal });
   } catch (error) {
-    throw new BiQueryError('请求 Boss 业绩接口失败：' + ((error as Error).message || '网络错误'));
+    throw new BiQueryError('请求 Boss 接口失败：' + ((error as Error).message || '网络错误'));
   } finally {
     clearTimeout(timer);
   }
@@ -266,6 +268,10 @@ async function bossRequest(session: BossSession, query: string): Promise<BossEnv
   if (res.status === 401 || res.status === 403) throw new BiAuthError('Boss 会话已过期，需要重新授权');
   // 未登录时 Boss 回的是 60 字节空壳 HTML，status 仍是 200
   if (/^\s*</.test(text)) throw new BiAuthError('Boss 会话已过期，需要重新授权');
+  return text;
+}
+
+function parseEnvelope(text: string): BossEnvelope {
   let payload: BossEnvelope;
   try {
     payload = JSON.parse(text) as BossEnvelope;
@@ -276,6 +282,10 @@ async function bossRequest(session: BossSession, query: string): Promise<BossEnv
     throw new BiQueryError('Boss 接口报错：' + (payload.resultMessage || '未知错误'));
   }
   return payload;
+}
+
+async function bossRequest(session: BossSession, query: string): Promise<BossEnvelope> {
+  return parseEnvelope(await bossFetch(session, BOSS_BASE + '/ReportAction/getContractBonusStaff.do?' + query));
 }
 
 function buildQuery(params: Record<string, string>): string {
@@ -337,6 +347,177 @@ export async function fetchBossMonth(session: BossSession, statMonth: string): P
     orgId: session.orgId,
     fetchedAt: new Date().toISOString(),
     records,
+    rows,
+  };
+}
+
+/** 定金券（预存代金券）明细，字段与 renewal_deposit_coupon 列一一对应。 */
+export interface BossDepositRow {
+  employee: string | null;
+  amount: number;
+  createdAt: string | null;
+  useStatus: string | null;
+  useRefundAt: string | null;
+  contractNo: string | null;
+  payStatus: string | null;
+  studentId: string | null;
+  studentName: string | null;
+  grade: string | null;
+  intendedGrade: string | null;
+  remark: string | null;
+  sourceRow: number;
+}
+
+export interface BossDepositSnapshot {
+  statMonth: string;
+  orgId: string;
+  fetchedAt: string;
+  /** 建券时间窗口（北京时间日期，便于前端/日志直接显示） */
+  beginDate: string;
+  endDate: string;
+  total: number;
+  rows: BossDepositRow[];
+}
+
+/**
+ * 预存券的取数窗口：统计月前 2 个月到前 1 个月末。
+ * 12 月报告取 10-01~11-30 建的券 —— 与业务一致：11、12 月筛 10、11 月创建的券，
+ * 12 月里其中一部分会变成已使用。
+ */
+export interface BossDepositWindow {
+  beginTime: number;
+  endTime: number;
+  beginDate: string;
+  endDate: string;
+}
+
+export function bossDepositWindow(statMonth: string): BossDepositWindow {
+  const hit = /^(\d{4})-(\d{2})$/.exec(statMonth);
+  if (!hit) throw new BiQueryError('统计月份格式应为 YYYY-MM：' + statMonth);
+  const year = Number(hit[1]);
+  const month = Number(hit[2]);
+  if (month < 1 || month > 12) throw new BiQueryError('统计月份格式应为 YYYY-MM：' + statMonth);
+  const BEIJING_OFFSET = 8 * 3600 * 1000;
+  // 统计月 1 日 00:00（北京时间）作为开区间上界，减 1 秒得前一个月末 23:59:59
+  const monthStart = Date.UTC(year, month - 1, 1);
+  const beginTime = Date.UTC(year, month - 3, 1) - BEIJING_OFFSET;
+  const endTime = monthStart - BEIJING_OFFSET - 1000;
+  const fmt = (ms: number) => new Date(ms + BEIJING_OFFSET).toISOString().slice(0, 10);
+  return { beginTime, endTime, beginDate: fmt(beginTime), endDate: fmt(endTime) };
+}
+
+const DEPOSIT_USE_STATUS: Record<string, string> = {
+  '0': '正常',
+  '1': '已使用',
+  '3': '无效过期',
+  '4': '已占用',
+  '6': '已锁定',
+};
+
+const DEPOSIT_PAY_STATUS: Record<string, string> = {
+  '0': '未支付',
+  '1': '已支付',
+  '2': '退款中',
+  '3': '已退款',
+  '-1': '已取消',
+};
+
+function statusLabel(map: Record<string, string>, raw: unknown): string | null {
+  const text = textOf(raw);
+  if (text === null) return null;
+  // 接口回状态码时翻译；万一哪天直接回中文，原样透传，别把已知事实洗成空。
+  return map[text] ?? text;
+}
+
+/** 多值字段（关联学生 ID / 姓名 / 年级）在接口里是逗号串，偶发尾部多余逗号。 */
+function listText(raw: unknown): string | null {
+  const text = textOf(raw);
+  if (!text) return null;
+  const tokens = text
+    .split(/[,，、;；]/)
+    .map((t) => t.trim())
+    .filter((t) => t !== '' && t !== '空' && t !== '未知' && t !== '-');
+  const unique = Array.from(new Set(tokens));
+  return unique.length > 0 ? unique.join(',') : null;
+}
+
+export function normalizeDepositRow(raw: Record<string, unknown>, index: number): BossDepositRow {
+  return {
+    employee: textOf(raw.createUserName),
+    amount: numOf(raw.purchaseOrderAmount),
+    createdAt: textOf(raw.purchaseOrderCreateTime),
+    useStatus: statusLabel(DEPOSIT_USE_STATUS, raw.couponStatus),
+    useRefundAt: textOf(raw.finishedTime),
+    contractNo: textOf(raw.contractId),
+    payStatus: statusLabel(DEPOSIT_PAY_STATUS, raw.payStatus),
+    studentId: listText(raw.assocStudentIds),
+    studentName: listText(raw.assocStudentNames),
+    grade: listText(raw.assocStudentGradeNames),
+    intendedGrade: textOf(raw.gradeName),
+    remark: textOf(raw.purchaseOrderRemark),
+    sourceRow: index + 2,
+  };
+}
+
+const DEPOSIT_PATH = '/boss-xinghuo-api/depositCoupon/pageDepositOnlyOrder';
+const DEPOSIT_PAGE_SIZE = 100;
+const DEPOSIT_MAX_PAGES = 50;
+
+interface DepositEnvelope {
+  resultCode?: number;
+  resultMessage?: string;
+  data?: { list?: Array<Record<string, unknown>>; total?: number | string } | Array<Record<string, unknown>>;
+}
+
+/**
+ * 拉统计月对应的预存定金券（BOSS - 优惠方案 - 代金券使用 - 定金券）。
+ * 走的是 BOSS 自己的 POST 接口，参数与前端 DepositCoupon 页面逐字一致。
+ */
+export async function fetchBossDepositCoupons(
+  session: BossSession,
+  statMonth: string,
+): Promise<BossDepositSnapshot> {
+  const window = bossDepositWindow(statMonth);
+  const collected: Array<Record<string, unknown>> = [];
+  let total = 0;
+  for (let page = 1; page <= DEPOSIT_MAX_PAGES; page += 1) {
+    const body = JSON.stringify({
+      pageNum: page,
+      pageSize: DEPOSIT_PAGE_SIZE,
+      resourceId: 'expositCoupon',
+      beginTime: window.beginTime,
+      endTime: window.endTime,
+    });
+    const text = await bossFetch(session, BOSS_BASE + DEPOSIT_PATH, { method: 'POST', body });
+    let payload: DepositEnvelope;
+    try {
+      payload = JSON.parse(text) as DepositEnvelope;
+    } catch {
+      throw new BiQueryError('Boss 定金券接口返回了非 JSON 内容：' + text.slice(0, 120));
+    }
+    if (payload.resultCode !== undefined && payload.resultCode !== 0) {
+      throw new BiQueryError('Boss 定金券接口报错：' + (payload.resultMessage || '未知错误'));
+    }
+    const data = payload.data;
+    const list = Array.isArray(data) ? data : (data?.list ?? []);
+    const pageTotal = Array.isArray(data) ? list.length : numOf(data?.total);
+    if (pageTotal > 0) total = pageTotal;
+    collected.push(...list);
+    if (list.length === 0) break;
+    if (total > 0 && collected.length >= total) break;
+    if (list.length < DEPOSIT_PAGE_SIZE) break;
+  }
+  // Excel 解析里金额 <= 0 的券不入库（占位/测试数据），这里保持同一口径
+  const rows = collected
+    .map((raw, index) => normalizeDepositRow(raw, index))
+    .filter((row) => row.amount > 0);
+  return {
+    statMonth,
+    orgId: session.orgId,
+    fetchedAt: new Date().toISOString(),
+    beginDate: window.beginDate,
+    endDate: window.endDate,
+    total: total || collected.length,
     rows,
   };
 }

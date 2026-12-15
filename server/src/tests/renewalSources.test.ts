@@ -78,6 +78,26 @@ describe('三源状态', () => {
     assert.equal((other.body as any).sources[0].state, 'empty');
   });
 
+  test('自动同步没跑过但库里有 Excel 科次，也算出 localRows', async () => {
+    const token = await createUser('sources-local-only');
+    const userId = userIdOf(token);
+    const reportId = seedReport(userId, '2026-12');
+    renewalDb.prepare(
+      'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, subject_renewed) VALUES (?, ?, ?, ?, 1)',
+    ).run(reportId, 'S001', '张三', '数学');
+    renewalDb.prepare(
+      "INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, student, total_amount) VALUES (?, ?, '2026-12', '李四', 500)",
+    ).run(reportId, userId);
+
+    const state = renewalSources(userId, '2026-12');
+    // 自动同步表是空的，状态仍是 empty；但库里有的数必须报出来
+    assert.equal(state.sources[0].state, 'empty');
+    assert.equal(state.sources[0].rows, 0);
+    assert.equal(state.sources[0].localRows, 1);
+    assert.equal(state.sources[1].localRows, 1);
+    assert.equal(state.complete, false);
+  });
+
   test('BI 授权过期单独一档，不混成普通失败', async () => {
     const token = await createUser('sources-expired');
     const userId = userIdOf(token);

@@ -191,7 +191,11 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     try {
       const result = await triggerBossSync();
       if (result.status === 'succeeded') {
-        const text = '业绩已同步 ' + result.statMonth + '：' + result.perfRows + ' 条 / ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN');
+        const deposit = typeof result.depositRows === 'number'
+          ? '；预存券 ' + result.depositRows + ' 张 / ¥' + Math.round(result.depositAmount ?? 0).toLocaleString('zh-CN')
+          : '';
+        const text = '业绩已同步 ' + result.statMonth + '：' + result.perfRows + ' 条 / ¥' +
+          Math.round(result.totalAmount).toLocaleString('zh-CN') + deposit;
         setHint(prev => (prev ? prev + '；' + text : text));
         await loadStatus();
         onSynced?.(result.reportId ?? null);

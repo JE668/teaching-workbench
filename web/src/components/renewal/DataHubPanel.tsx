@@ -201,17 +201,27 @@ export default function DataHubPanel({ onChanged }: Props) {
         )}
 
         <div className="grid gap-3 md:grid-cols-3">
-          {sources.map(source => (
+          {sources.map(source => {
+            // 自动同步没跑过不代表库里没数：Excel 上传的底表只落在明细表里。
+            // 这两种情况分开说，别把「库里 364 行」写成「0 行 · 从未同步」。
+            const localRows = source.localRows ?? 0;
+            const onlyLocal = source.state === 'empty' && localRows > 0;
+            return (
             <div key={source.key} className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-sm font-medium text-slate-900 dark:text-white">{source.label}</span>
-                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', STATE_TONE[source.state] ?? STATE_TONE.empty)}>
-                  {STATE_TEXT[source.state] ?? source.state}
+                <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium',
+                  onlyLocal ? 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300' : STATE_TONE[source.state] ?? STATE_TONE.empty)}>
+                  {onlyLocal ? '库里有数' : STATE_TEXT[source.state] ?? source.state}
                 </span>
               </div>
               <p className="mt-1 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">{source.detail}</p>
               <p className="mt-1 text-[11px] text-slate-400">
-                {source.rows.toLocaleString('zh-CN')} 行 · {source.syncedAt ? relativeTime(source.syncedAt) : '从未同步'}
+                {source.rows > 0
+                  ? source.rows.toLocaleString('zh-CN') + ' 行 · ' + (source.syncedAt ? relativeTime(source.syncedAt) : '从未同步')
+                  : localRows > 0
+                    ? '本次没取到 · 库里 ' + localRows.toLocaleString('zh-CN') + ' 行'
+                    : '0 行 · 从未同步'}
               </p>
               {source.key === 'teaching' && (
                 <p className="mt-1 text-[11px] text-slate-400">登录态：{source.hasSession ? '已保存，过期需重登' : '未登录'}</p>
@@ -228,7 +238,8 @@ export default function DataHubPanel({ onChanged }: Props) {
                 ) : null}
               </div>
             </div>
-          ))}
+            );
+          })}
           {sources.length === 0 && !loading && (
             <p className="text-xs text-slate-500">还没有三源状态：先在续费分析页同步一次，或直接点右上「全部同步」。</p>
           )}

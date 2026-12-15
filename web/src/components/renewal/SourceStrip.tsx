@@ -53,15 +53,25 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
       <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">数据来源</span>
       {data.sources.map((source) => {
         const tone = TONE[source.state];
+        const localRows = source.localRows ?? 0;
+        // 自动同步没跑过、但库里还有 Excel 上传的底表时，说「库里 N 行」而不是把缺同步说成没数据
+        const trailing = source.syncedAt
+          ? ago(source.syncedAt)
+          : localRows > 0
+            ? '库里 ' + localRows.toLocaleString('zh-CN') + ' 行'
+            : source.detail;
+        const title = localRows > 0 && source.rows === 0
+          ? source.detail + '；库里已有 ' + localRows.toLocaleString('zh-CN') + ' 行'
+          : source.detail;
         return (
           <span
             key={source.key}
             className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]', tone.ring, tone.text)}
-            title={source.detail}
+            title={title}
           >
             <span className={cn('h-1.5 w-1.5 rounded-full', tone.dot)} />
             <span className="font-medium">{source.label}</span>
-            <span className="opacity-70">{source.syncedAt ? ago(source.syncedAt) : source.detail}</span>
+            <span className="opacity-70">{trailing}</span>
           </span>
         );
       })}

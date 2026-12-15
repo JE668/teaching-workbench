@@ -9,6 +9,7 @@ vi.mock('../../lib/renewalBi', async () => {
 });
 
 import SourceStrip from './SourceStrip';
+import type { RenewalSources } from '../../lib/renewalBi';
 
 function reply(overrides: Partial<{ complete: boolean; teaching: 'ok' | 'empty' }> = {}) {
   const teaching = overrides.teaching ?? 'ok';
@@ -47,6 +48,14 @@ describe('SourceStrip 三源状态', () => {
     renderStrip();
     expect(await screen.findByText(/这个月还没同步/)).toBeInTheDocument();
     expect(screen.getByText(/去经营看板补齐/)).toBeInTheDocument();
+  });
+
+  it('自动同步没跑过但库里有 Excel 数，状态条说「库里 N 行」', async () => {
+    const data = reply({ complete: false, teaching: 'empty' }) as unknown as RenewalSources;
+    data.sources[2] = { ...data.sources[2], localRows: 521 };
+    sourcesMock.mockResolvedValue(data);
+    renderStrip();
+    expect(await screen.findByText('库里 521 行')).toBeInTheDocument();
   });
 
   it('请求失败整条不显示，不占位', async () => {

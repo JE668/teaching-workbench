@@ -41,7 +41,31 @@ function bonusRow(name: string, renewAmount: number, productType = 'ONE_ON_ONE_C
 }
 
 function stub(rows: unknown[], status = 200): void {
-  (globalThis as any).fetch = async () => json({ resultCode: 0, records: rows.length, rows }, status);
+  stubBoth(rows, [], status);
+}
+
+/** 业绩与预存券是两个接口，stub 必须按 URL 分流；只给业绩时预存券默认空列表。 */
+function stubBoth(perfRows: unknown[], depositRows: unknown[], status = 200): void {
+  (globalThis as any).fetch = async (url: string) => {
+    if (String(url).includes('pageDepositOnlyOrder')) {
+      return json({ resultCode: 0, data: { list: depositRows, total: depositRows.length } }, status);
+    }
+    return json({ resultCode: 0, records: perfRows.length, rows: perfRows }, status);
+  };
+}
+
+function depositRow(amount: number, name = '张三', id = 'S001') {
+  return {
+    createUserName: '郑淼林',
+    purchaseOrderAmount: amount,
+    purchaseOrderCreateTime: '2026-11-10 10:00:00',
+    couponStatus: 0,
+    payStatus: 1,
+    assocStudentIds: id,
+    assocStudentNames: name,
+    assocStudentGradeNames: '初三',
+    gradeName: '初三',
+  };
 }
 
 function restoreFetch(): void {
@@ -50,6 +74,11 @@ function restoreFetch(): void {
 
 function liveCount(reportId: number): number {
   const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_live_perf WHERE report_id = ?').get(reportId) as { n: number };
+  return Number(row.n);
+}
+
+function depositCount(reportId: number): number {
+  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_deposit_coupon WHERE report_id = ?').get(reportId) as { n: number };
   return Number(row.n);
 }
 
@@ -175,4 +204,67 @@ test('登录节流：刚同步过不再自动跑，超过 30 分钟才允许', a
 test('currentStatMonth 按北京时间取月，月末最后一小时不跨月', () => {
   assert.equal(currentStatMonth(new Date('2026-12-31T15:30:00Z')), '2026-12');
   assert.equal(currentStatMonth(new Date('2026-12-31T16:30:00Z')), '2027-01');
+});
+
+test('预存券随业绩一起落库，重复同步替换不叠加，摘要能看到张数与金额', async () => {
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
+  try {
+    stubBoth([bonusRow('郑淼林', 12000)], [depositRow(500, '张三', 'S001'), depositRow(1000, '李四', 'S002')]);
+    const first = await runBossSync(208, { statMonth: '2026-12' });
+    assert.equal(first.status, 'succeeded');
+    assert.equal(first.depositRows, 2);
+    assert.equal(first.depositAmount, 1500);
+    assert.match(first.message, /预存券 2 张 \/ ¥1,500/);
+    assert.match(first.message, /建券 2026-10-01~2026-11-30/);
+    assert.equal(depositCount(first.reportId!), 2);
+
+    const again = await runBossSync(208, { statMonth: '2026-12' });
+    assert.equal(again.reportId, first.reportId);
+    assert.equal(depositCount(first.reportId!), 2, '删后插，不叠加');
+
+    const summary = getBossSyncSummary(208);
+    assert.equal(summary.depositRows, 2);
+    assert.equal(summary.depositAmount, 1500);
+    assert.equal(summary.perfRows, 1);
+  } finally {
+    restoreFetch();
+    clearBossSession();
+  }
+});
+
+test('只有预存券没有签约业绩时也要建报告并记成功，不能走进「无业绩」早退', async () => {
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
+  try {
+    stubBoth([], [depositRow(500)]);
+    const result = await runBossSync(209, { statMonth: '2026-12' });
+    assert.equal(result.status, 'succeeded');
+    assert.ok(result.reportId);
+    assert.equal(result.perfRows, 0);
+    assert.equal(result.depositRows, 1);
+    assert.equal(liveCount(result.reportId!), 0);
+    assert.equal(depositCount(result.reportId!), 1);
+  } finally {
+    restoreFetch();
+    clearBossSession();
+  }
+});
+
+test('预存券接口报错时整次同步失败，不静默留 0', async () => {
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
+  try {
+    (globalThis as any).fetch = async (url: string) => {
+      if (String(url).includes('pageDepositOnlyOrder')) {
+        return json({ resultCode: 1, resultMessage: '代金券查询异常' });
+      }
+      return json({ resultCode: 0, records: 1, rows: [bonusRow('郑淼林', 1000)] });
+    };
+    const result = await runBossSync(210, { statMonth: '2026-12' });
+    assert.equal(result.status, 'failed');
+    assert.match(result.message, /定金券|代金券/);
+    assert.equal(result.depositRows, 0);
+    assert.equal(result.reportId, null, '失败时不能留下半份数据');
+  } finally {
+    restoreFetch();
+    clearBossSession();
+  }
 });

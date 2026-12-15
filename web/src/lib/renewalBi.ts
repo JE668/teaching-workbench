@@ -79,6 +79,8 @@ export interface RenewalSourceState {
   status: string | null;
   syncedAt: string | null;
   rows: number;
+  /** 这个月库里实际有的行数（含 Excel 上传）；老接口没有这个字段时按 0 处理 */
+  localRows?: number;
   detail: string;
   hasSession: boolean;
 }
@@ -127,6 +129,9 @@ export interface BossSyncSummary {
   syncedAt: string | null;
   perfRows: number;
   totalAmount: number;
+  /** 预存定金券张数 / 金额；老接口没有这两个字段时按 0 显示 */
+  depositRows?: number;
+  depositAmount?: number;
   durationMs: number | null;
   ageMinutes: number | null;
   hasSession: boolean;
@@ -141,6 +146,8 @@ export interface BossSyncResult {
   statMonth: string | null;
   perfRows: number;
   totalAmount: number;
+  depositRows?: number;
+  depositAmount?: number;
   durationMs: number;
 }
 
