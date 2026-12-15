@@ -52,6 +52,7 @@ export default function WindowView({ rows, freshness }: Props) {
   const [threshold, setThreshold] = useState<Threshold>('all');
   const [subjectFilter, setSubjectFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState(ALL);
+  const [managerFilter, setManagerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
   const subjectOptions = useMemo(
     () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
@@ -61,7 +62,11 @@ export default function WindowView({ rows, freshness }: Props) {
     () => Array.from(new Set(rows.map(r => r.studentStatus).filter((s): s is string => Boolean(s)))),
     [rows],
   );
-  const filtering = subjectFilter !== ALL || statusFilter !== ALL || keyword.trim() !== '';
+  const managerOptions = useMemo(
+    () => Array.from(new Set(rows.map(r => r.manager).filter((s): s is string => Boolean(s)))).sort(),
+    [rows],
+  );
+  const filtering = subjectFilter !== ALL || statusFilter !== ALL || managerFilter !== ALL || keyword.trim() !== '';
 
   // KPI 人数口径：只统计「在读」学生，按该生全部科目剩余课时合计分档
   const stats = useMemo(() => {
@@ -107,6 +112,7 @@ export default function WindowView({ rows, freshness }: Props) {
     if (!activeMatch.match(r.remainingHours)) return false;
     if (subjectFilter !== ALL && (r.subject ?? '') !== subjectFilter) return false;
     if (statusFilter !== ALL && (r.studentStatus ?? '') !== statusFilter) return false;
+    if (managerFilter !== ALL && (r.manager ?? '') !== managerFilter) return false;
     if (!needle) return true;
     return [r.studentName, r.studentId, r.school, r.subject]
       .some(v => (v ?? '').toLowerCase().includes(needle));
@@ -212,10 +218,25 @@ export default function WindowView({ rows, freshness }: Props) {
               <option value={ALL}>全部状态</option>
               {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
             </select>
+            <label className="sr-only" htmlFor="window-manager">按学管师筛选</label>
+            <select
+              id="window-manager"
+              value={managerFilter}
+              onChange={e => setManagerFilter(e.target.value)}
+              className={SELECT_CLASS}
+            >
+              <option value={ALL}>全部学管</option>
+              {managerOptions.map(manager => <option key={manager} value={manager}>{manager}</option>)}
+            </select>
+            {managerOptions.length === 0 && (
+              <span className="text-xs text-slate-400 dark:text-slate-500">
+                本批次明细没有学管师列（老批次），重新导入后可按学管筛选
+              </span>
+            )}
             {filtering && (
               <button
                 type="button"
-                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setKeyword(''); }}
+                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setManagerFilter(ALL); setKeyword(''); }}
                 className="h-9 rounded-lg px-2.5 text-xs font-medium text-slate-500 underline-offset-2 hover:underline dark:text-slate-400"
               >
                 清空筛选
@@ -229,6 +250,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">学生</th>
                   <th className="px-4 py-3 font-medium">年级</th>
+                  <th className="px-4 py-3 font-medium">学管师</th>
                   <th className="px-4 py-3 font-medium">在读学校</th>
                   <th className="px-4 py-3 font-medium">科目</th>
                   <th className="px-4 py-3 text-right font-medium">剩余课时</th>
@@ -244,6 +266,9 @@ export default function WindowView({ rows, freshness }: Props) {
                     <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                        {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
                       <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subject || '—'}</td>
                       <td className={cn(
@@ -262,7 +287,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 })}
                 {visible.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                       当前筛选条件下没有科次，换个阈值或清空筛选。
                     </td>
                   </tr>

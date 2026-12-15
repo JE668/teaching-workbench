@@ -1360,6 +1360,9 @@ export interface RemainingHoursRow {
   subject: string | null;
   studentStatus: string | null;
   subjectStatus: string | null;
+  /** 学管师（与续科率同源自带，窗口视图按它分派催续） */
+  manager: string | null;
+  managerNo: string | null;
   remainingHours: number;
   stopDate: string | null;
   sourceRow: number;
@@ -1377,6 +1380,8 @@ export function parseRemainingHours(workbook: ExcelJS.Workbook): RemainingHoursR
     subject: findCol(headerMap, ['科目']),
     studentStatus: findCol(headerMap, ['学生状态']),
     subjectStatus: findCol(headerMap, ['科目状态']),
+    manager: findCol(headerMap, ['学管师']),
+    managerNo: findCol(headerMap, ['学管师工号']),
     hours: findCol(headerMap, ['科目剩余小时']),
     stopDate: findCol(headerMap, ['科目停结课日期']),
   };
@@ -1399,6 +1404,8 @@ export function parseRemainingHours(workbook: ExcelJS.Workbook): RemainingHoursR
       subject: text(r, col.subject),
       studentStatus: text(r, col.studentStatus),
       subjectStatus: text(r, col.subjectStatus),
+      manager: text(r, col.manager),
+      managerNo: text(r, col.managerNo),
       remainingHours: h === null ? 0 : h,
       stopDate: text(r, col.stopDate),
       sourceRow: r,

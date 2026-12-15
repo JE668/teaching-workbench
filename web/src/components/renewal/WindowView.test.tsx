@@ -13,6 +13,8 @@ function makeRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
     subject: '数学',
     studentStatus: '在读',
     subjectStatus: '在读',
+    manager: '王学管',
+    managerNo: 'X001',
     remainingHours: 3,
     stopDate: null,
     ...overrides,
@@ -23,7 +25,7 @@ function makeRows(): RenewalWindowRow[] {
   return [
     makeRow({ studentName: '学生A', subject: '英语', remainingHours: 1 }),
     makeRow({ studentName: '学生A', subject: '数学', remainingHours: 2 }),
-    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20' }),
+    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20', manager: '李学管', managerNo: 'X002' }),
     makeRow({ studentName: '学生C', studentId: 'S003', grade: '初三', subject: '语文', remainingHours: 28 }),
     makeRow({ studentName: '学生D', studentId: 'S004', grade: '初二', subject: '物理', remainingHours: 15 }),
     makeRow({ studentName: '学生E', studentId: 'S005', grade: '初一', subject: '化学', remainingHours: 45 }),
@@ -78,6 +80,17 @@ describe('WindowView', () => {
     expect(screen.getByText('显示 1 / 6 个科次')).toBeInTheDocument();
     // 只剩停课的学生B，其他科目行不在了
     expect(screen.queryByText('学生D')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
+  });
+
+  it('按学管师筛选并把学管列在明细里', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    expect(screen.getAllByText('王学管').length).toBeGreaterThan(0);
+    await user.selectOptions(screen.getByLabelText('按学管师筛选'), '李学管');
+    expect(screen.getByText('显示 1 / 6 个科次')).toBeInTheDocument();
+    expect(screen.queryByText('学生A')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
   });

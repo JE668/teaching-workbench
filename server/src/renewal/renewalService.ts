@@ -259,13 +259,13 @@ function insertRemainingHours(reportId: number, rows: ReturnType<typeof parseRem
   const ins = renewalDb.prepare(
     `INSERT INTO renewal_remaining_hours
       (report_id, student_name, student_id, grade, school, subject, student_status, subject_status,
-       remaining_hours, stop_date, source_row)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       remaining_hours, stop_date, manager, manager_no, source_row)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
   rows.forEach(r => {
     ins.run(
       reportId, r.studentName, r.studentId, r.grade, r.school, r.subject, r.studentStatus, r.subjectStatus,
-      r.remainingHours, r.stopDate, r.sourceRow,
+      r.remainingHours, r.stopDate, r.manager, r.managerNo, r.sourceRow,
     );
   });
   return rows.length;

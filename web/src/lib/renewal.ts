@@ -514,6 +514,9 @@ export interface RenewalWindowRow {
   subject: string | null;
   studentStatus: string | null;
   subjectStatus: string | null;
+  /** 学管师；老批次（未补列前导入的）为 null */
+  manager: string | null;
+  managerNo: string | null;
   remainingHours: number;
   stopDate: string | null;
 }

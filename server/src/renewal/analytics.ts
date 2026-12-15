@@ -1933,6 +1933,9 @@ export interface WindowRowDto {
   subject: string | null;
   studentStatus: string | null;
   subjectStatus: string | null;
+  /** 学管师：窗口视图按人分派催续；老批次没有这两列为 null */
+  manager: string | null;
+  managerNo: string | null;
   remainingHours: number;
   stopDate: string | null;
 }
@@ -1940,7 +1943,7 @@ export interface WindowRowDto {
 export function getWindowList(reportId: number): WindowRowDto[] {
   const rows = renewalDb.prepare(`
     SELECT student_name, student_id, grade, school, subject, student_status, subject_status,
-           remaining_hours, stop_date
+           remaining_hours, stop_date, manager, manager_no
     FROM renewal_remaining_hours WHERE report_id = ?
     ORDER BY remaining_hours ASC, student_name ASC, subject ASC
   `).all(reportId) as any[];
@@ -1952,6 +1955,8 @@ export function getWindowList(reportId: number): WindowRowDto[] {
     subject: r.subject ?? null,
     studentStatus: r.student_status ?? null,
     subjectStatus: r.subject_status ?? null,
+    manager: r.manager ?? null,
+    managerNo: r.manager_no ?? null,
     remainingHours: Number(r.remaining_hours) || 0,
     stopDate: r.stop_date ?? null,
   }));

@@ -164,13 +164,13 @@ function buildWorkbook(): ExcelJS.Workbook {
 
   // ===== 在册科次明细：第 1 行扁平表头；学生×科目 剩余课时 =====
   const wsRH = wb.addWorksheet('在册科次明细');
-  const rhHeader = ['学生', '学生ID', '年级', '在读学校', '学生状态', '科目', '科目状态', '科目剩余小时'];
+  const rhHeader = ['学生', '学生ID', '年级', '在读学校', '学管师', '学管师工号', '学生状态', '科目', '科目状态', '科目剩余小时'];
   rhHeader.forEach((h, i) => wsRH.getRow(1).getCell(i + 1).value = h);
   const rhData = [
-    ['学生W1', 'S001', '初一', '一中', '在读', '数学', '在读', 2],
-    ['学生W1', 'S001', '初一', '一中', '在读', '英语', '在读', 1],
-    ['学生W2', 'S002', '初二', '二中', '停课', '数学', '停课', 8],
-    ['学生W3', 'S003', '初三', '三中和', '在读', '数学', '在读', 28],
+    ['学生W1', 'S001', '初一', '一中', '王学管', 'X001', '在读', '数学', '在读', 2],
+    ['学生W1', 'S001', '初一', '一中', '王学管', 'X001', '在读', '英语', '在读', 1],
+    ['学生W2', 'S002', '初二', '二中', '李学管', 'X002', '停课', '数学', '停课', 8],
+    ['学生W3', 'S003', '初三', '三中和', '李学管', 'X002', '在读', '数学', '在读', 28],
   ];
   rhData.forEach((row, i) => {
     const r = 2 + i;
@@ -343,6 +343,9 @@ describe('续费看板', () => {
     assert.deepEqual(rows.map((x) => x.remainingHours), [1, 2, 8, 28]);
     assert.equal(rows[0].studentName, '学生W1');
     assert.equal(rows[0].subject, '英语');
+    // 学管师与工号跟着科次一起出行，窗口视图才能按人分派催续
+    assert.equal(rows[0].manager, '王学管');
+    assert.equal(rows[0].managerNo, 'X001');
   });
   test('学生网格状态分布', async () => {
     const r = await req('GET', '/api/renewal/analytics/student-status', { token });
