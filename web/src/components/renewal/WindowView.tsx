@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { AlarmClock, Hourglass, Users, Wallet } from 'lucide-react';
+import { AlarmClock, Check, Copy, Download, Hourglass, Users, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
+import { downloadCsv } from '../../lib/exportCsv';
 import { type RenewalWindowRow } from '../../lib/renewal';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
@@ -56,6 +57,7 @@ export default function WindowView({ rows, freshness }: Props) {
   const [keyword, setKeyword] = useState('');
   // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
   const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student'>('hours-asc');
+  const [copied, setCopied] = useState(false);
   const subjectOptions = useMemo(
     () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
@@ -125,6 +127,41 @@ export default function WindowView({ rows, freshness }: Props) {
         ? b.remainingHours - a.remainingHours
         : a.remainingHours - b.remainingHours,
   );
+
+  const exportColumns = [
+    { label: '学生', value: (row: RenewalWindowRow) => row.studentName },
+    { label: '学生ID', value: (row: RenewalWindowRow) => row.studentId },
+    { label: '年级', value: (row: RenewalWindowRow) => row.grade },
+    { label: '在读学校', value: (row: RenewalWindowRow) => row.school },
+    { label: '科目', value: (row: RenewalWindowRow) => row.subject },
+    { label: '剩余课时', value: (row: RenewalWindowRow) => row.remainingHours },
+    { label: '学生状态', value: (row: RenewalWindowRow) => row.studentStatus },
+    { label: '科目状态', value: (row: RenewalWindowRow) => row.subjectStatus },
+    { label: '停课日期', value: (row: RenewalWindowRow) => row.stopDate },
+    { label: '学管师', value: (row: RenewalWindowRow) => row.manager },
+    { label: '学管师工号', value: (row: RenewalWindowRow) => row.managerNo },
+  ];
+
+  // 页头的「导出当前视图」导整份数据，不看这一页的阈值/学管/科目筛选；
+  // 学管在这里筛出十几个人之后要的正是这十几行，所以导出必须跟着筛选走。
+  function exportVisible() {
+    if (visible.length === 0) return;
+    downloadCsv('续费窗口-筛选结果-' + visible.length + '条.csv', exportColumns, visible);
+  }
+
+  async function copyVisible() {
+    if (visible.length === 0) return;
+    const header = exportColumns.map(column => column.label).join('\t');
+    const lines = visible.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t'));
+    try {
+      await navigator.clipboard.writeText([header, ...lines].join('\n'));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // 浏览器不给剪贴板权限时退化成导出，不弹失败提示打断催续
+      exportVisible();
+    }
+  }
 
   return (
     <div className="space-y-6">
@@ -261,6 +298,28 @@ export default function WindowView({ rows, freshness }: Props) {
                 清空筛选
               </button>
             )}
+            <div className="ml-auto flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={exportVisible}
+                disabled={visible.length === 0}
+                title="导出当前筛选结果（不是整份视图）"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                导出 {visible.length} 行
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyVisible()}
+                disabled={visible.length === 0}
+                title="复制成表格，可直接粘进企业微信/Excel"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
+                {copied ? '已复制' : '复制清单'}
+              </button>
+            </div>
           </div>
 
           <div className="max-h-[560px] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">

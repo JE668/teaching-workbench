@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import WindowView from './WindowView';
 import type { RenewalWindowRow } from '../../lib/renewal';
 
@@ -71,6 +71,27 @@ describe('WindowView', () => {
     await user.click(screen.getByRole('button', { name: '≤20 课时' }));
     expect(firstCell()).toContain('学生D');
     expect(screen.getByText('显示 4 / 6 个科次')).toBeInTheDocument();
+  });
+
+  it('导出与复制只带当前筛选结果，不导整份', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<WindowView rows={makeRows()} />);
+
+    await user.click(screen.getByRole('button', { name: '≤5 课时' }));
+    expect(screen.getByRole('button', { name: /导出 2 行/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /复制清单/ }));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const text = writeText.mock.calls[0][0] as string;
+    const lines = text.split('\n');
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toContain('学生');
+    expect(lines[0]).toContain('剩余课时');
+    expect(text).toContain('学生A');
+    expect(text).not.toContain('学生E');
+    expect(screen.getByRole('button', { name: /已复制/ })).toBeInTheDocument();
   });
 
   it('阈值 chips 按单科剩余课时过滤', async () => {
