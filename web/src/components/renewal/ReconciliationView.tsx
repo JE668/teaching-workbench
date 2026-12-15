@@ -1,3 +1,4 @@
+import { useMemo, useState } from 'react';
 import { Banknote, CircleHelp, FileSpreadsheet, Receipt } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -102,6 +103,31 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   const pendingLine = recon.lines.find(l => l.tier === 'pending');
   const gapBreakdown = recon.gapBreakdown ?? [];
   const gapTotal = gapBreakdown.reduce((sum, line) => sum + line.amount, 0);
+  const [kindFilter, setKindFilter] = useState<ReconGapLine['kind'] | 'all'>('all');
+  const [gapSort, setGapSort] = useState<'amount-desc' | 'amount-asc' | 'student'>('amount-desc');
+
+  // 拆解表要能回答两个问题：这类差额一共多少（成因筛选）、先核哪几笔（金额排序）。
+  const kindCounts = useMemo(() => {
+    const map = new Map<ReconGapLine['kind'], { count: number; amount: number }>();
+    for (const line of gapBreakdown) {
+      const cur = map.get(line.kind) ?? { count: 0, amount: 0 };
+      map.set(line.kind, { count: cur.count + 1, amount: cur.amount + line.amount });
+    }
+    return map;
+  }, [gapBreakdown]);
+
+  const shownGaps = useMemo(() => {
+    const list = gapBreakdown.filter(line => kindFilter === 'all' || line.kind === kindFilter);
+    return [...list].sort((a, b) =>
+      gapSort === 'student'
+        ? a.student.localeCompare(b.student, 'zh-Hans-CN')
+        : gapSort === 'amount-asc'
+          ? a.amount - b.amount
+          : b.amount - a.amount,
+    );
+  }, [gapBreakdown, kindFilter, gapSort]);
+
+  const shownGapTotal = shownGaps.reduce((sum, line) => sum + line.amount, 0);
 
   return (
     <div className="space-y-6">
@@ -165,6 +191,47 @@ export default function ReconciliationView({ recon, freshness }: Props) {
             icon={<CircleHelp className="h-5 w-5" />}
           />
           <CardBody className="space-y-3 p-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setKindFilter('all')}
+                aria-pressed={kindFilter === 'all'}
+                className={'rounded-full px-2.5 py-1 text-xs ' + (kindFilter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+              >
+                全部 {gapBreakdown.length}
+              </button>
+              {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map(kind => {
+                const stat = kindCounts.get(kind);
+                if (!stat) return null;
+                const active = kindFilter === kind;
+                return (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setKindFilter(active ? 'all' : kind)}
+                    aria-pressed={active}
+                    title={RECON_GAP_KIND_META[kind].hint + ' · 合计 ' + fmtMoney(stat.amount)}
+                    className={'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                  >
+                    <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + RECON_GAP_KIND_META[kind].className} />
+                    {RECON_GAP_KIND_META[kind].label} {stat.count}
+                  </button>
+                );
+              })}
+              <select
+                aria-label="拆解排序"
+                value={gapSort}
+                onChange={e => setGapSort(e.target.value as typeof gapSort)}
+                className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <option value="amount-desc">金额从大到小</option>
+                <option value="amount-asc">金额从小到大</option>
+                <option value="student">按学生姓名</option>
+              </select>
+            </div>
+            <p className="text-xs text-slate-400 dark:text-slate-500" role="status">
+              筛出 {shownGaps.length} / 共 {gapBreakdown.length} 条 · 合计 {fmtMoney(shownGapTotal)}
+            </p>
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
               拆解口径：每名学生在「续费分配」里的计划额即本次预算。预算里没有的学生整笔记「无计划签约」，
               有预算但多签了小班/其他产品的逐条记「计划外产品」。低于预算的不算差额（那是没签满，不是多签）。
@@ -182,15 +249,22 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {gapBreakdown.map(line => (
+                  {shownGaps.map(line => (
                     <GapRow key={line.student + '|' + line.productType + '|' + line.amount} line={line} />
                   ))}
+                  {shownGaps.length === 0 && (
+                    <tr>
+                      <td colSpan={6} className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+                        这个成因下没有差额，换个筛选看。
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 dark:border-slate-700/60">
                     <td className="py-2 text-xs text-slate-500 dark:text-slate-400" colSpan={4}>合计</td>
                     <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
-                      {fmtMoney(gapTotal)}
+                      {fmtMoney(shownGapTotal)}
                     </td>
                     <td />
                   </tr>

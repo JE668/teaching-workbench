@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import ReconciliationView from './ReconciliationView';
 import type { RenewalRecon } from '../../lib/renewal';
@@ -57,6 +58,30 @@ describe('业绩对账三档', () => {
     expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
     expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('小班不在个性化计划内');
     expect(screen.getByTestId('gap-unplanned_student')).toHaveTextContent('严芷慧');
+  });
+
+  it('按成因筛选：只留该成因的行，合计跟着变', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
+
+    await user.click(screen.getByRole('button', { name: /计划外产品 1/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
+    expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
+    expect(screen.queryByTestId('gap-unplanned_student')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /计划外产品 1/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
+  });
+
+  it('默认按金额从大到小，可以切成从小到大', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={makeRecon()} />);
+    const rows = () => screen.queryAllByTestId(/gap-/);
+    expect(rows()[0]).toHaveTextContent('陈思源');
+
+    await user.selectOptions(screen.getByLabelText('拆解排序'), 'amount-asc');
+    expect(rows()[0]).toHaveTextContent('严芷慧');
   });
 
   it('没有拆解明细时不渲染拆解卡片，避免空表占位', () => {

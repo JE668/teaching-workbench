@@ -464,7 +464,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     boss?.message ?? (boss?.syncedAt ? '上次业绩同步：' + boss.syncedAt : '尚未同步业绩')].join('\n');
 
   return (
-    <div className={cn(inline ? 'relative flex w-full flex-wrap items-center gap-2' : 'relative flex items-center gap-2', className)} ref={panelRef}>
+    <div className={cn(inline ? 'relative flex w-full flex-wrap items-center gap-2' : 'relative flex flex-wrap items-center gap-x-2 gap-y-1', className)} ref={panelRef}>
       {!inline && (
         <Button
           variant="outline"
@@ -484,8 +484,13 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
         title={mergedTitle}
         aria-label="同步状态与授权"
       >
-        {mergedTone === 'warn' && <ShieldAlert className="h-3 w-3" aria-hidden />}
-        {mergedText}
+        {mergedTone === 'warn' && <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden />}
+        {/* 两路状态在手机上各自成行：挤成一句会在按钮旁断成「Boss 业 / 绩 3 小 / 时前」 */}
+        <span className="flex min-w-0 flex-col items-start gap-0.5 text-left leading-snug sm:flex-row sm:items-center sm:gap-1">
+          <span>{state.text}</span>
+          <span aria-hidden className="hidden sm:inline">·</span>
+          <span>{bossState.text}</span>
+        </span>
       </button>
       {inline && (
         <Button
