@@ -57,6 +57,7 @@ export default function WindowView({ rows, freshness }: Props) {
   const [keyword, setKeyword] = useState('');
   // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
   const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student'>('hours-asc');
+  const [groupBy, setGroupBy] = useState<'row' | 'student'>('row');
   const [copied, setCopied] = useState(false);
   const subjectOptions = useMemo(
     () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
@@ -142,19 +143,79 @@ export default function WindowView({ rows, freshness }: Props) {
     { label: '学管师工号', value: (row: RenewalWindowRow) => row.managerNo },
   ];
 
+  // 明细是「学生×科目」，一个学生多科就有多行；学管催续时要的是「这个人还剩多少」，
+  // 所以给一个按学生合并的视角。阈值/科目/状态筛选仍在科次层过滤，合并只是显示层聚合。
+  const groupedStudents = (() => {
+    const map = new Map<string, {
+      key: string; studentName: string; studentId: string | null; grade: string | null;
+      school: string | null; manager: string | null; managerNo: string | null;
+      studentStatus: string | null; subjects: string[]; remainingHours: number; stopDate: string | null;
+    }>();
+    for (const row of visible) {
+      const key = row.studentId || row.studentName;
+      const cur = map.get(key);
+      if (cur) {
+        cur.remainingHours += row.remainingHours;
+        if (row.subject && !cur.subjects.includes(row.subject)) cur.subjects.push(row.subject);
+        if (!cur.stopDate && row.stopDate) cur.stopDate = row.stopDate;
+      } else {
+        map.set(key, {
+          key, studentName: row.studentName, studentId: row.studentId, grade: row.grade,
+          school: row.school, manager: row.manager, managerNo: row.managerNo,
+          studentStatus: row.studentStatus, subjects: row.subject ? [row.subject] : [],
+          remainingHours: row.remainingHours, stopDate: row.stopDate,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) =>
+      sort === 'student'
+        ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN')
+        : sort === 'hours-desc'
+          ? b.remainingHours - a.remainingHours
+          : a.remainingHours - b.remainingHours,
+    );
+  })();
+
+  const studentColumns = [
+    { label: '学生', value: (row: (typeof groupedStudents)[number]) => row.studentName },
+    { label: '学生ID', value: (row: (typeof groupedStudents)[number]) => row.studentId },
+    { label: '年级', value: (row: (typeof groupedStudents)[number]) => row.grade },
+    { label: '在读学校', value: (row: (typeof groupedStudents)[number]) => row.school },
+    { label: '科目数', value: (row: (typeof groupedStudents)[number]) => row.subjects.length },
+    { label: '科目', value: (row: (typeof groupedStudents)[number]) => row.subjects.join('、') },
+    { label: '剩余课时合计', value: (row: (typeof groupedStudents)[number]) => row.remainingHours },
+    { label: '学生状态', value: (row: (typeof groupedStudents)[number]) => row.studentStatus },
+    { label: '最近停课日期', value: (row: (typeof groupedStudents)[number]) => row.stopDate },
+    { label: '学管师', value: (row: (typeof groupedStudents)[number]) => row.manager },
+    { label: '学管师工号', value: (row: (typeof groupedStudents)[number]) => row.managerNo },
+  ];
+
   // 页头的「导出当前视图」导整份数据，不看这一页的阈值/学管/科目筛选；
   // 学管在这里筛出十几个人之后要的正是这十几行，所以导出必须跟着筛选走。
   function exportVisible() {
+    if (groupBy === 'student') {
+      if (groupedStudents.length === 0) return;
+      downloadCsv('续费窗口-按学生-' + groupedStudents.length + '人.csv', studentColumns, groupedStudents);
+      return;
+    }
     if (visible.length === 0) return;
     downloadCsv('续费窗口-筛选结果-' + visible.length + '条.csv', exportColumns, visible);
   }
 
   async function copyVisible() {
-    if (visible.length === 0) return;
-    const header = exportColumns.map(column => column.label).join('\t');
-    const lines = visible.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t'));
+    // 两种视角的列类型不同，分开拼 TSV，避免把 value 参数做成联合类型后 TS 报不可调用
+    const tsv = groupBy === 'student'
+      ? groupedStudents.length === 0 ? null : [
+          studentColumns.map(column => column.label).join('\t'),
+          ...groupedStudents.map(row => studentColumns.map(column => String(column.value(row) ?? '')).join('\t')),
+        ].join('\n')
+      : visible.length === 0 ? null : [
+          exportColumns.map(column => column.label).join('\t'),
+          ...visible.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t')),
+        ].join('\n');
+    if (!tsv) return;
     try {
-      await navigator.clipboard.writeText([header, ...lines].join('\n'));
+      await navigator.clipboard.writeText(tsv);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -284,6 +345,24 @@ export default function WindowView({ rows, freshness }: Props) {
               <option value="hours-desc">课时多→少</option>
               <option value="student">按学生姓名</option>
             </select>
+            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="明细视角">
+              {(['row', 'student'] as const).map(mode => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setGroupBy(mode)}
+                  aria-pressed={groupBy === mode}
+                  className={cn(
+                    'h-8 rounded-md px-2.5 text-xs font-medium transition-colors',
+                    groupBy === mode
+                      ? 'bg-brand-600 text-white'
+                      : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800',
+                  )}
+                >
+                  {mode === 'row' ? '按科次' : '按学生'}
+                </button>
+              ))}
+            </div>
             {managerOptions.length === 0 && (
               <span className="text-xs text-slate-400 dark:text-slate-500">
                 本批次明细没有学管师列（老批次），重新导入后可按学管筛选
@@ -307,7 +386,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden />
-                导出 {visible.length} 行
+                导出 {groupBy === 'student' ? groupedStudents.length + ' 人' : visible.length + ' 行'}
               </button>
               <button
                 type="button"
@@ -333,12 +412,34 @@ export default function WindowView({ rows, freshness }: Props) {
                   <th className="px-4 py-3 font-medium">科目</th>
                   <th className="px-4 py-3 text-right font-medium">剩余课时</th>
                   <th className="px-4 py-3 font-medium">学生状态</th>
-                  <th className="px-4 py-3 font-medium">科目状态</th>
+                  <th className="px-4 py-3 font-medium">{groupBy === 'student' ? '科目数' : '科目状态'}</th>
                   <th className="px-4 py-3 font-medium">停/结课日期</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {visible.map(row => {
+                {groupBy === 'student' && groupedStudents.map(row => (
+                  <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                    <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                      {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
+                    </td>
+                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
+                    <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subjects.join('、') || '—'}</td>
+                    <td className={cn(
+                      'px-4 py-2.5 text-right tabular-nums font-semibold',
+                      row.remainingHours <= 5 ? 'text-red-600 dark:text-red-400'
+                        : row.remainingHours <= 10 ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-700 dark:text-slate-200',
+                    )}>
+                      {fmtHours(row.remainingHours)}h
+                    </td>
+                    <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.subjects.length} 科</td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
+                  </tr>
+                ))}
+                {groupBy === 'row' && visible.map(row => {
                   const key = row.studentId || row.studentName + '|' + (row.subject || '');
                   return (
                     <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
@@ -363,7 +464,7 @@ export default function WindowView({ rows, freshness }: Props) {
                     </tr>
                   );
                 })}
-                {visible.length === 0 && (
+                {(groupBy === 'student' ? groupedStudents.length : visible.length) === 0 && (
                   <tr>
                     <td colSpan={9} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                       当前筛选条件下没有科次，换个阈值或清空筛选。
@@ -374,7 +475,9 @@ export default function WindowView({ rows, freshness }: Props) {
             </table>
           </div>
           <p role="status" className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-            显示 {visible.length} / {rows.length} 个科次
+            {groupBy === 'student'
+              ? `显示 ${groupedStudents.length} 名学生 / 共 ${rows.length} 个科次`
+              : `显示 ${visible.length} / ${rows.length} 个科次`}
           </p>
         </CardBody>
       </Card>

@@ -147,4 +147,32 @@ describe('WindowView', () => {
     render(<WindowView rows={[]} />);
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
   });
+
+  it('可切到按学生合并：多科并一行、课时合计、导出复制跟视角走', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    render(<WindowView rows={makeRows()} />);
+
+    // 科次视角下学生A出现两次
+    expect(screen.getAllByText('学生A')).toHaveLength(2);
+    await user.click(screen.getByRole('button', { name: '按学生' }));
+
+    expect(screen.getAllByText('学生A')).toHaveLength(1);
+    expect(screen.getByText('英语、数学')).toBeInTheDocument();
+    expect(screen.getByText('3h')).toBeInTheDocument();
+    expect(screen.getByText('显示 5 名学生 / 共 6 个科次')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导出 5 人/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /复制清单/ }));
+    const lines = (writeText.mock.calls[0][0] as string).split('\n');
+    expect(lines).toHaveLength(6);
+    expect(lines[0]).toContain('科目数');
+    expect(lines[0]).toContain('剩余课时合计');
+
+    // 切回科次视角，页脚与按钮文案回到科次口径
+    await user.click(screen.getByRole('button', { name: '按科次' }));
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导出 6 行/ })).toBeInTheDocument();
+  });
 });
