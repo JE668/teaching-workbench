@@ -54,6 +54,8 @@ export default function WindowView({ rows, freshness }: Props) {
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [managerFilter, setManagerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
+  // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
+  const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student'>('hours-asc');
   const subjectOptions = useMemo(
     () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
@@ -116,7 +118,13 @@ export default function WindowView({ rows, freshness }: Props) {
     if (!needle) return true;
     return [r.studentName, r.studentId, r.school, r.subject]
       .some(v => (v ?? '').toLowerCase().includes(needle));
-  });
+  }).sort((a, b) =>
+    sort === 'student'
+      ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') || (a.subject ?? '').localeCompare(b.subject ?? '', 'zh-Hans-CN')
+      : sort === 'hours-desc'
+        ? b.remainingHours - a.remainingHours
+        : a.remainingHours - b.remainingHours,
+  );
 
   return (
     <div className="space-y-6">
@@ -227,6 +235,17 @@ export default function WindowView({ rows, freshness }: Props) {
             >
               <option value={ALL}>全部学管</option>
               {managerOptions.map(manager => <option key={manager} value={manager}>{manager}</option>)}
+            </select>
+            <label className="sr-only" htmlFor="window-sort">排序</label>
+            <select
+              id="window-sort"
+              value={sort}
+              onChange={e => setSort(e.target.value as typeof sort)}
+              className={SELECT_CLASS}
+            >
+              <option value="hours-asc">课时少→多</option>
+              <option value="hours-desc">课时多→少</option>
+              <option value="student">按学生姓名</option>
             </select>
             {managerOptions.length === 0 && (
               <span className="text-xs text-slate-400 dark:text-slate-500">

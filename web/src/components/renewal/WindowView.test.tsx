@@ -58,6 +58,21 @@ describe('WindowView', () => {
     expect(screen.getByText('2026-11-20')).toBeInTheDocument();
   });
 
+  it('可按课时反序或按姓名排序，筛选后的顺序也跟着变', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    const firstCell = () => screen.getAllByRole('row')[1].querySelector('td')?.textContent;
+    expect(firstCell()).toContain('学生A');
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'hours-desc');
+    expect(firstCell()).toContain('学生E');
+    expect(screen.getAllByRole('row')[1]).toHaveTextContent('45h');
+
+    await user.click(screen.getByRole('button', { name: '≤20 课时' }));
+    expect(firstCell()).toContain('学生D');
+    expect(screen.getByText('显示 4 / 6 个科次')).toBeInTheDocument();
+  });
+
   it('阈值 chips 按单科剩余课时过滤', async () => {
     const user = userEvent.setup();
     render(<WindowView rows={makeRows()} />);
