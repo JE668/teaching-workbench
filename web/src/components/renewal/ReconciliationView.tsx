@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Banknote, CircleHelp, FileSpreadsheet, Receipt } from 'lucide-react';
+import { Banknote, CircleHelp, Download, FileSpreadsheet, Receipt } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
+import { downloadCsv } from '../../lib/exportCsv';
 import {
   RECON_GAP_KIND_META,
   RECON_TIER_META,
@@ -129,6 +130,18 @@ export default function ReconciliationView({ recon, freshness }: Props) {
 
   const shownGapTotal = shownGaps.reduce((sum, line) => sum + line.amount, 0);
 
+  function exportGaps() {
+    if (shownGaps.length === 0) return;
+    downloadCsv('续费差额拆解-' + shownGaps.length + '条.csv', [
+      { label: '学生', value: (line: ReconGapLine) => line.student },
+      { label: '归人', value: (line: ReconGapLine) => line.person },
+      { label: '产品', value: (line: ReconGapLine) => line.productType },
+      { label: '成因', value: (line: ReconGapLine) => RECON_GAP_KIND_META[line.kind].label },
+      { label: '金额', value: (line: ReconGapLine) => line.amount },
+      { label: '说明', value: (line: ReconGapLine) => line.reason },
+    ], shownGaps);
+  }
+
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -189,6 +202,18 @@ export default function ReconciliationView({ recon, freshness }: Props) {
             title="差额拆解 · 学生级"
             description={`${gapBreakdown.length} 条 · 合计 ${fmtMoney(gapTotal)} · 每条都能落到具体学生`}
             icon={<CircleHelp className="h-5 w-5" />}
+            action={(
+              <button
+                type="button"
+                onClick={exportGaps}
+                disabled={shownGaps.length === 0}
+                title="导出当前成因筛选下的拆解（不是全部）"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                导出 {shownGaps.length} 条
+              </button>
+            )}
           />
           <CardBody className="space-y-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -285,7 +310,27 @@ export default function ReconciliationView({ recon, freshness }: Props) {
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader title="按业绩人员" description="合同明细里的续费金额合计" icon={<Banknote className="h-5 w-5" />} />
+          <CardHeader
+            title="按业绩人员"
+            description="合同明细里的续费金额合计"
+            icon={<Banknote className="h-5 w-5" />}
+            action={(
+              <button
+                type="button"
+                onClick={() => downloadCsv('续费对账-按业绩人员.csv', [
+                  { label: '业绩人员', value: (row: RenewalRecon['byPerson'][number]) => row.person },
+                  { label: '工号', value: (row: RenewalRecon['byPerson'][number]) => row.personNo },
+                  { label: '合同数', value: (row: RenewalRecon['byPerson'][number]) => row.contracts },
+                  { label: '续费金额', value: (row: RenewalRecon['byPerson'][number]) => row.amount },
+                ], recon.byPerson)}
+                disabled={recon.byPerson.length === 0}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden />
+                导出
+              </button>
+            )}
+          />
           <CardBody className="p-4">
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-slate-500 dark:text-slate-400">

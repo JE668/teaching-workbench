@@ -1,8 +1,9 @@
-import { Check, CircleHelp, Target, Users } from 'lucide-react';
+import { Check, CircleHelp, Download, Target, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import type { PlanVsActualOverview, PlanVsActualRow } from '../../lib/renewal';
+import { downloadCsv } from '../../lib/exportCsv';
 
 /**
  * 计划 vs 实际。
@@ -125,6 +126,26 @@ export default function PlanVsActualView({ overview, freshness }: Props) {
           title="按学管对比"
           description="计划来自「续费分配」，实际来自「个人业绩统计」；两边都按学管姓名聚合"
           icon={<Target className="h-5 w-5" />}
+          action={(
+            <button
+              type="button"
+              onClick={() => downloadCsv('续费计划vs实际-按学管.csv', [
+                { label: '学管', value: (row: PlanVsActualRow) => row.manager },
+                { label: '计划金额', value: (row: PlanVsActualRow) => row.planAmount },
+                { label: '实际签约', value: (row: PlanVsActualRow) => row.actualAmount },
+                { label: '差额', value: (row: PlanVsActualRow) => row.gap },
+                { label: '达成率(%)', value: (row: PlanVsActualRow) => row.rate },
+                { label: '计划人数', value: (row: PlanVsActualRow) => row.planStudents },
+                { label: '计划科次', value: (row: PlanVsActualRow) => row.planKeci },
+                { label: '实际合同数', value: (row: PlanVsActualRow) => row.actualContracts },
+              ], rows)}
+              disabled={rows.length === 0}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden />
+              导出 {rows.length} 人
+            </button>
+          )}
         />
         <CardBody className="overflow-x-auto p-4">
           <table className="w-full min-w-[880px] text-sm">

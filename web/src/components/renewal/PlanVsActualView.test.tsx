@@ -42,6 +42,11 @@ describe('计划 vs 实际', () => {
     expect(screen.getByText('+¥500')).toBeInTheDocument();
   });
 
+  it('按学管对比可导出，按钮标人数', () => {
+    render(<PlanVsActualView overview={makeOverview()} />);
+    expect(screen.getByRole('button', { name: /导出 2 人/ })).toBeEnabled();
+  });
+
   it('计划为 0 的学管达成率显示破折号而不是 0%', () => {
     const ov = makeOverview({
       rows: [{

@@ -74,6 +74,17 @@ describe('业绩对账三档', () => {
     expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
   });
 
+  it('拆解可导出当前筛选的条数，人员汇总也能单独导', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.getByRole('button', { name: /导出 2 条/ })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /计划外产品 1/ }));
+    expect(screen.getByRole('button', { name: /导出 1 条/ })).toBeInTheDocument();
+    // 人员汇总表的导出与筛选无关，一直可点
+    expect(screen.getByRole('button', { name: '导出' })).toBeEnabled();
+  });
+
   it('默认按金额从大到小，可以切成从小到大', async () => {
     const user = userEvent.setup();
     render(<ReconciliationView recon={makeRecon()} />);
