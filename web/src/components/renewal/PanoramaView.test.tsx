@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import PanoramaView from './PanoramaView';
 import type { PanoramaOverview } from '../../lib/renewal';
@@ -89,6 +90,28 @@ describe('PanoramaView', () => {
     expect(screen.getByText('待续费窗口分布')).toBeInTheDocument();
     expect(screen.getByText('课消 Top 教师')).toBeInTheDocument();
     expect(screen.getByText('甲')).toBeInTheDocument();
+  });
+
+  it('按达成情况筛选对齐表，并带上各档人数', async () => {
+    const user = userEvent.setup();
+    render(<PanoramaView overview={makeOverview()} />);
+    expect(screen.getByRole('button', { name: '已达成 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '无计划 1' })).toBeInTheDocument();
+    // 张学管 有计划没实际 → 达成率 0；李经理 只有实际没计划 → 无计划
+    expect(screen.getByRole('button', { name: '未达成 1' })).toBeInTheDocument();
+
+    const table = () => within(screen.getByRole('table'));
+    await user.click(screen.getByRole('button', { name: '已达成 1' }));
+    expect(table().getByText('王学管')).toBeInTheDocument();
+    expect(table().queryByText('李经理')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '无计划 1' }));
+    expect(table().getByText('李经理')).toBeInTheDocument();
+    expect(table().queryByText('王学管')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '未达成 1' }));
+    expect(table().getByText('张学管')).toBeInTheDocument();
+    expect(table().queryByText('王学管')).not.toBeInTheDocument();
   });
 
   it('全部为空时显示空状态', () => {

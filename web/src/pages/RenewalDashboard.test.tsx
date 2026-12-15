@@ -213,6 +213,9 @@ function mockApi() {
     if (path.includes('/renewal/analytics/centers')) {
       return Promise.resolve({ centers: [{ id: 1, name: '测试中心' }] });
     }
+    if (path.includes('/renewal/analytics/window')) {
+      return Promise.resolve({ rows: [] });
+    }
     if (path.includes('/renewal/analytics/deposit-overview')) {
       return Promise.resolve({ overview: DEPOSIT_OVERVIEW });
     }
@@ -438,6 +441,12 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /预存/ })).toBeInTheDocument());
     await waitFor(() => expect(screen.getByText('券面值总额')).toBeInTheDocument());
     expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('窗口行空时仍然渲染视窗组件自己的空态，而不是笼统的懒加载空态', async () => {
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=window' });
+    await waitFor(() => expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument());
+    expect(screen.queryByText('这个月没有续费窗口数据')).not.toBeInTheDocument();
   });
 
   it('BI 三个视图不再预取 teacher-stats / group-compare 那五段旧接口', async () => {

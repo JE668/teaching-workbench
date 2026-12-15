@@ -727,7 +727,9 @@ export default function RenewalDashboard() {
     if (view === 'group') return <GroupViewEnhanced rows={groupRows} tab={tab} setTab={selectTab} />;
     if (view === 'deposit') return renderLazyView(depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null);
     if (view === 'panorama') return renderLazyView(panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null);
-    if (view === 'window') return renderLazyView(windowRows.length > 0 ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
+    // 窗口行空也要把组件交出去：它自带「本批次没有在册科次」空态，
+    // 比懒加载兜底的「这个月没有续费窗口数据」更能说明缺的是哪张表。
+    if (view === 'window') return renderLazyView(currentLoaded ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
     if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null);
     if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;

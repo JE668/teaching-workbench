@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Activity, BadgeCheck, Hourglass, Target, TrendingUp } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -28,8 +29,18 @@ interface Props {
  * 计划(续费分配) vs 实际(个人业绩) 达成、续结比(结课/续费事件)、
  * 待续费窗口(在册科次剩余课时) 与课消趋势(预排课程)。
  */
+type AlignFilter = 'all' | 'below' | 'met' | 'noplan';
+
+const ALIGN_FILTERS: { key: AlignFilter; label: string }[] = [
+  { key: 'all', label: '全部' },
+  { key: 'below', label: '未达成' },
+  { key: 'met', label: '已达成' },
+  { key: 'noplan', label: '无计划' },
+];
+
 export default function PanoramaView({ overview, freshness }: Props) {
   const { plan, actual, achievement, closeEvents, window: win, consumption } = overview;
+  const [alignFilter, setAlignFilter] = useState<AlignFilter>('all');
 
   if (
     plan.amount === 0 && actual.amount === 0 && closeEvents.total === 0 &&
@@ -70,6 +81,17 @@ export default function PanoramaView({ overview, freshness }: Props) {
   }).sort((a, b) => b.actualAmount - a.actualAmount || b.planAmount - a.planAmount);
 
   const maxAlign = Math.max(...alignRows.map(r => Math.max(r.planAmount, r.actualAmount)), 1);
+  const alignCounts = {
+    below: alignRows.filter(r => r.rate !== null && r.rate < 1).length,
+    met: alignRows.filter(r => r.rate !== null && r.rate >= 1).length,
+    noplan: alignRows.filter(r => r.rate === null).length,
+  };
+  const visibleAlign = alignRows.filter(row => {
+    if (alignFilter === 'below') return row.rate !== null && row.rate < 1;
+    if (alignFilter === 'met') return row.rate !== null && row.rate >= 1;
+    if (alignFilter === 'noplan') return row.rate === null;
+    return true;
+  });
   const bucketRows = win.buckets.map(b => ({
     label: b.label,
     value: b.count + ' 人',
@@ -165,6 +187,27 @@ export default function PanoramaView({ overview, freshness }: Props) {
           icon={<Target className="h-5 w-5" />}
         />
         <CardBody className="p-0">
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-3 dark:border-slate-800" role="group" aria-label="按达成情况筛选">
+            {ALIGN_FILTERS.map(item => {
+              const count = item.key === 'all' ? alignRows.length : alignCounts[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setAlignFilter(item.key)}
+                  aria-pressed={alignFilter === item.key}
+                  className={cn(
+                    'rounded-full px-3 py-1 text-xs font-medium transition-colors',
+                    alignFilter === item.key
+                      ? 'bg-brand-600 text-white shadow-soft'
+                      : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-900/50',
+                  )}
+                >
+                  {item.label} {count}
+                </button>
+              );
+            })}
+          </div>
           <div className="max-h-[420px] overflow-auto">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
@@ -178,7 +221,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {alignRows.map(row => (
+                {visibleAlign.map(row => (
                   <tr key={row.name} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                     <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.name}</td>
                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.planAmount > 0 ? yuan(row.planAmount) : '—'}</td>
@@ -205,6 +248,13 @@ export default function PanoramaView({ overview, freshness }: Props) {
                     </td>
                   </tr>
                 ))}
+                {visibleAlign.length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      这个筛选下没有人，换一个筛选看。
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
