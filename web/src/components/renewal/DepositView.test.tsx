@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import DepositView from './DepositView';
 import type { DepositCouponRow, DepositOverview } from '../../lib/renewal';
@@ -80,6 +81,34 @@ describe('DepositView', () => {
     expect(screen.getByText('待使用')).toBeInTheDocument();
     // 已使用（徽标 + 券使用率提示文案）
     expect(screen.getAllByText('已使用').length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('按支付状态 / 员工筛选明细，并显示筛出数量', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    await user.selectOptions(screen.getByLabelText('按支付状态筛选'), '未支付');
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+    // 学生甲已支付，被筛掉；学生乙仍在
+    expect(screen.queryByText('学生甲')).not.toBeInTheDocument();
+    expect(screen.getByText('学生乙')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+    expect(screen.getByText('学生甲')).toBeInTheDocument();
+  });
+
+  it('关键字搜索学生姓名与合同号，搜不到时给出提示', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    await user.type(screen.getByLabelText('搜索学生或合同号'), '学生乙');
+    expect(screen.getByText('学生乙')).toBeInTheDocument();
+    expect(screen.queryByText('学生甲')).not.toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText('搜索学生或合同号'));
+    await user.type(screen.getByLabelText('搜索学生或合同号'), '不存在');
+    expect(screen.getByText('当前筛选条件下没有券，换一个状态或清空筛选。')).toBeInTheDocument();
   });
 
   it('无数据时渲染空状态', () => {

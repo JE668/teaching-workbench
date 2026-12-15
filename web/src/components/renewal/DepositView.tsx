@@ -1,4 +1,5 @@
-import { BadgeCheck, Ticket, TicketCheck, Users, Wallet } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { BadgeCheck, Filter, Ticket, TicketCheck, Users, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -59,11 +60,43 @@ function DetailRow({ row }: { row: DepositCouponRow }) {
 
 /**
  * 定金券视图 — 定金漏斗 / 回款机会。
- * 数据来自工作簿「定金券」sheet（上传时整表解析入库）。
+ * 数据来自 BOSS「优惠方案 → 定金券」：点「同步数据」时按建券窗口（统计月前两个月）整批替换，
+ * 本地 Excel 导入的旧券会被同一次同步覆盖，所以这里看到的始终是 BOSS 的最新状态。
  * 口径：支付状态（已支付/未支付/已取消）与使用状态（已使用/待使用）互不重叠；
  * 「未支付待收」= 回款跟进对象，「未使用待转化」= 券面值转化机会。
  */
 export default function DepositView({ overview, freshness }: Props) {
+  // 明细最多几百张，本页过滤即可：回款跟进时最常问的是「谁还没付款」「某员工发了哪些券」，
+  // 每次都去翻全表等于没有筛选。关键字同时匹配学生姓名 / ID / 合同号。
+  const [payFilter, setPayFilter] = useState('全部');
+  const [useFilter, setUseFilter] = useState('全部');
+  const [employeeFilter, setEmployeeFilter] = useState('全部');
+  const [keyword, setKeyword] = useState('');
+  const employees = useMemo(
+    () => [...new Set(overview.rows.map(row => row.employee).filter((name): name is string => !!name))].sort(),
+    [overview.rows],
+  );
+  const payOptions = useMemo(
+    () => [...new Set(overview.rows.map(row => row.payStatus).filter((status): status is string => !!status))],
+    [overview.rows],
+  );
+  const useOptions = useMemo(
+    () => [...new Set(overview.rows.map(row => row.useStatus).filter((status): status is string => !!status))],
+    [overview.rows],
+  );
+  const filteredRows = useMemo(() => {
+    const q = keyword.trim().toLowerCase();
+    return overview.rows.filter(row => {
+      if (payFilter !== '全部' && row.payStatus !== payFilter) return false;
+      if (useFilter !== '全部' && row.useStatus !== useFilter) return false;
+      if (employeeFilter !== '全部' && row.employee !== employeeFilter) return false;
+      if (!q) return true;
+      return [row.studentName, row.studentId, row.contractNo]
+        .some(value => (value ?? '').toLowerCase().includes(q));
+    });
+  }, [employeeFilter, keyword, overview.rows, payFilter, useFilter]);
+  const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || keyword.trim() !== '';
+
   if (overview.totalCoupons === 0) {
     return (
       <Card className="h-full">
@@ -72,7 +105,7 @@ export default function DepositView({ overview, freshness }: Props) {
           <EmptyState
             icon={<Ticket className="h-7 w-7" />}
             title="本批次没有定金券数据"
-            description="工作簿缺少「定金券」sheet 或表中没有有效券记录。"
+            description="BOSS 在「统计月前两个月」这个建券窗口里没有券，或者还没有点过「同步数据」。同步后这里会按 BOSS 实时值整批刷新。"
           />
         </CardBody>
       </Card>
@@ -175,7 +208,7 @@ export default function DepositView({ overview, freshness }: Props) {
           { label: '已使用', value: '已核销成续费合同', note: '使用率 = 已使用张数 ÷ 总张数' },
           { label: '回款口径', value: '未支付 = 待收金额', note: '已取消不计入待收，单独列示' },
         ]}
-        note="券是预付锁客工具：支付率看钱有没有进来，使用率看券有没有变成续费。两个率分母都是张数，不是金额。"
+        note="数据来自 BOSS「优惠方案 → 定金券」，随「同步数据」刷新（建券窗口＝统计月前两个月）。券是预付锁客工具：支付率看钱有没有进来，使用率看券有没有变成续费；两个率分母都是张数，不是金额。"
       />
 
       <div className={cn('grid grid-cols-2 gap-4', kpis.length >= 5 ? 'lg:grid-cols-5' : kpis.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
@@ -214,6 +247,57 @@ export default function DepositView({ overview, freshness }: Props) {
           icon={<Ticket className="h-5 w-5" />}
         />
         <CardBody className="p-0">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+            <span className="inline-flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+              <Filter className="h-3.5 w-3.5" aria-hidden />筛选
+            </span>
+            <select
+              aria-label="按支付状态筛选"
+              value={payFilter}
+              onChange={event => setPayFilter(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <option value="全部">支付状态：全部</option>
+              {payOptions.map(status => <option key={status} value={status}>支付状态：{status}</option>)}
+            </select>
+            <select
+              aria-label="按使用状态筛选"
+              value={useFilter}
+              onChange={event => setUseFilter(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <option value="全部">使用状态：全部</option>
+              {useOptions.map(status => <option key={status} value={status}>使用状态：{status}</option>)}
+            </select>
+            <select
+              aria-label="按建券员工筛选"
+              value={employeeFilter}
+              onChange={event => setEmployeeFilter(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <option value="全部">建券员工：全部</option>
+              {employees.map(name => <option key={name} value={name}>建券员工：{name}</option>)}
+            </select>
+            <input
+              aria-label="搜索学生或合同号"
+              value={keyword}
+              onChange={event => setKeyword(event.target.value)}
+              placeholder="学生姓名 / 学生ID / 合同号"
+              className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            />
+            <span className="text-xs tabular-nums text-slate-400 dark:text-slate-500" role="status">
+              {filtering ? '筛出 ' + filteredRows.length + ' / 共 ' + overview.rows.length + ' 张' : '共 ' + overview.rows.length + ' 张'}
+            </span>
+            {filtering && (
+              <button
+                type="button"
+                onClick={() => { setPayFilter('全部'); setUseFilter('全部'); setEmployeeFilter('全部'); setKeyword(''); }}
+                className="text-xs text-brand-600 hover:underline dark:text-brand-400"
+              >
+                清空筛选
+              </button>
+            )}
+          </div>
           <div className="max-h-[560px] overflow-auto">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
@@ -231,7 +315,14 @@ export default function DepositView({ overview, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {overview.rows.map(row => <DetailRow key={row.id} row={row} />)}
+                {filteredRows.map(row => <DetailRow key={row.id} row={row} />)}
+                {filteredRows.length === 0 && (
+                  <tr>
+                    <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+                      当前筛选条件下没有券，换一个状态或清空筛选。
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>

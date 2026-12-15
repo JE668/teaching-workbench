@@ -6,7 +6,7 @@
  * 其余 tab（教师统计、科组、对账、计划…）是过程表，不参与决策，先撤出导航。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AlertTriangle } from 'lucide-react';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ImportIssueGroup } from '../../lib/renewalWarnings';
 import { describeImportIssue, summarizeIssueGroups } from '../../lib/renewalWarnings';
@@ -22,6 +22,15 @@ export interface ViewNavItem {
 }
 
 export const MAIN_VIEWS: DashboardViewKey[] = ['funnel', 'subject', 'manager', 'followup', 'capacity'];
+
+/**
+ * 过程表：不参与「续生 / 续科 / 现金流」三块主板的决策，但每一块都能独立回答问题
+ * （预存券收了多少、窗口里还剩多少课时、账对不对得上）。
+ * 以前它们只藏在 URL 里，点不到等于不存在；收进「更多分析」后不占主标签宽度，也能直达。
+ */
+export const SECONDARY_VIEWS: DashboardViewKey[] = [
+  'deposit', 'panorama', 'window', 'teacher', 'group', 'recon', 'plan',
+];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   teacher: '按老师聚合学段学生与预存，看谁在漏',
@@ -128,6 +137,22 @@ export default function DashboardHeader({
 }: Props) {
   const [warningOpen, setWarningOpen] = useState(false);
   const warningRef = useRef<HTMLDivElement | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const onDown = (event: MouseEvent) => {
+      if (moreRef.current && !moreRef.current.contains(event.target as Node)) setMoreOpen(false);
+    };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setMoreOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     if (!warningOpen) return;
@@ -154,6 +179,8 @@ export default function DashboardHeader({
   const biIsNewer = !!biLabel && newerThanUpload(stampOf(biSyncedAt));
   const bossIsNewer = !!bossLabel && newerThanUpload(stampOf(bossSyncedAt));
   const excelIsStale = biIsNewer || bossIsNewer;
+  // 当前停在过程表时，「更多分析」自己就是高亮项：否则五个主标签全灰，用户不知道自己在哪
+  const inSecondary = SECONDARY_VIEWS.includes(view);
 
   return (
     <div className="space-y-3">
@@ -268,7 +295,8 @@ export default function DashboardHeader({
         )}
       </div>
 
-      <nav role="tablist" aria-label="看板视图" className="flex flex-wrap items-center gap-1 border-b border-slate-200/80 pb-0 dark:border-slate-800">
+      <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800">
+      <nav role="tablist" aria-label="看板视图" className="flex flex-wrap items-center gap-1">
         {MAIN_VIEWS.map(key => {
           const active = view === key;
           return (
@@ -289,8 +317,56 @@ export default function DashboardHeader({
             </button>
           );
         })}
-
       </nav>
+
+      {/* 过程表入口：主标签只留五个决策视图，其余七个收在这里，窄屏也不会把标签挤成两行 */}
+      <div className="relative" ref={moreRef}>
+        <button
+          type="button"
+          onClick={() => setMoreOpen(open => !open)}
+          aria-haspopup="menu"
+          aria-expanded={moreOpen}
+          className={cn(
+            'relative -mb-px inline-flex items-center gap-1 rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors',
+            inSecondary
+              ? 'text-brand-700 dark:text-brand-300'
+              : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200',
+          )}
+        >
+          {inSecondary ? labelOf(view) : '更多分析'}
+          <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', moreOpen && 'rotate-180')} aria-hidden />
+          {inSecondary && <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />}
+        </button>
+        {moreOpen && (
+          <div
+            role="menu"
+            aria-label="更多分析视图"
+            className="absolute right-0 top-full z-[1200] mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-modal dark:border-slate-700 dark:bg-slate-900"
+          >
+            {SECONDARY_VIEWS.map(key => {
+              const active = view === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={active}
+                  onClick={() => { onViewChange(key); setMoreOpen(false); }}
+                  className={cn(
+                    'block w-full px-3 py-2 text-left text-sm transition-colors',
+                    active
+                      ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+                      : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800/60',
+                  )}
+                >
+                  {labelOf(key)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+      </div>
     </div>
   );
 }

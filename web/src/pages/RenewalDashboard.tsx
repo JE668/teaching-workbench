@@ -53,12 +53,24 @@ type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 
 type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan" | "followup" | "capacity";
 
 
+/**
+ * 键 → 中文名，同时充当 URL 白名单。
+ * 早先只有五个决策视图在这里，于是 ?view=deposit 这类链接会被静默打回续生率——
+ * 明明页面已经写好、后端也有接口，用户却永远点不到。过程表补齐后，「更多分析」才算真的能进。
+ */
 const VIEWS: { key: View; label: string }[] = [
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '现金流' },
   { key: 'followup', label: '流失预警' },
   { key: 'capacity', label: '产能预测' },
+  { key: 'deposit', label: '预存' },
+  { key: 'panorama', label: '续费全景' },
+  { key: 'window', label: '续费窗口' },
+  { key: 'teacher', label: '教师统计' },
+  { key: 'group', label: '科组对比' },
+  { key: 'recon', label: '业绩对账' },
+  { key: 'plan', label: '计划 vs 实际' },
 ];
 
 /** 页头只要「键 → 中文名」，查表不到就回落成键本身，不抛错。 */

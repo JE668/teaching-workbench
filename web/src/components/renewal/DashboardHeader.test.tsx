@@ -19,6 +19,41 @@ function renderHeader(overrides: Partial<Parameters<typeof DashboardHeader>[0]> 
   );
 }
 
+describe('DashboardHeader 视图导航', () => {
+  const labels: Record<DashboardViewKey, string> = {
+    teacher: '教师统计', group: '科组对比', manager: '现金流', funnel: '续生率', risk: '风险清单',
+    deposit: '预存', panorama: '续费全景', window: '续费窗口', subject: '续科率', recon: '业绩对账',
+    plan: '计划 vs 实际', followup: '流失预警', capacity: '产能预测',
+  };
+
+  it('主标签只放五个决策视图，过程表收进「更多分析」', async () => {
+    const user = userEvent.setup();
+    renderHeader({ view: 'funnel', labelOf: key => labels[key] });
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['续生率', '续科率', '现金流', '流失预警', '产能预测']);
+
+    await user.click(screen.getByRole('button', { name: /更多分析/ }));
+    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
+      '预存', '续费全景', '续费窗口', '教师统计', '科组对比', '业绩对账', '计划 vs 实际',
+    ]);
+  });
+
+  it('点菜单项切到对应视图，并把当前视图显示在触发按钮上', async () => {
+    const user = userEvent.setup();
+    const onViewChange = vi.fn();
+    const { rerender } = renderHeader({ view: 'funnel', labelOf: key => labels[key], onViewChange });
+
+    await user.click(screen.getByRole('button', { name: /更多分析/ }));
+    await user.click(screen.getByRole('menuitemradio', { name: '预存' }));
+    expect(onViewChange).toHaveBeenCalledWith('deposit');
+
+    rerender(
+      <DashboardHeader view="deposit" onViewChange={onViewChange} labelOf={key => labels[key]} />,
+    );
+    // 停在过程表时，触发按钮本身就是当前位置，不能五个主标签全灰
+    expect(screen.getByRole('button', { name: /预存/ })).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
 describe('DashboardHeader 导入警告气泡', () => {
   it('把 153 条警告拆成按类型分组的影响说明', async () => {
     const user = userEvent.setup();

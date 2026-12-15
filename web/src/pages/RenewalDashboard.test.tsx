@@ -174,6 +174,24 @@ const SUBJECT_OVERVIEW = {
   bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }, { subject: '英语', rows: 1, purple: 0, green: 1, none: 0 }],
 };
 
+const DEPOSIT_OVERVIEW = {
+  totalCoupons: 1,
+  totalAmount: 500,
+  paid: { count: 1, amount: 500 },
+  unpaid: { count: 0, amount: 0 },
+  cancelled: { count: 0, amount: 0 },
+  unused: { count: 1, amount: 500 },
+  used: { count: 0, amount: 0 },
+  linkedStudents: 1,
+  byIntendedGrade: [{ grade: '初二', count: 1, amount: 500 }],
+  byPayStatus: [{ payStatus: '已支付', count: 1, amount: 500 }],
+  rows: [{
+    id: 1, employee: '王员工', amount: 500, createdAt: '2026-11-01', useStatus: '正常',
+    useRefundAt: null, contractNo: null, payStatus: '已支付', studentId: 'S001',
+    studentName: '学生甲', grade: '初一', intendedGrade: '初二', remark: null,
+  }],
+};
+
 function mockApi() {
   get.mockImplementation((path: string) => {
     if (path === '/renewal/reports') {
@@ -194,6 +212,9 @@ function mockApi() {
     }
     if (path.includes('/renewal/analytics/centers')) {
       return Promise.resolve({ centers: [{ id: 1, name: '测试中心' }] });
+    }
+    if (path.includes('/renewal/analytics/deposit-overview')) {
+      return Promise.resolve({ overview: DEPOSIT_OVERVIEW });
     }
     if (path.includes('/renewal/analytics/stat-months')) {
       return Promise.resolve({ months: ['2026-12'] });
@@ -407,6 +428,15 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=manager' });
     await expectPipelineReady();
     expect(screen.getByRole('tab', { name: '现金流' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('URL 带 view=deposit 时不会被白名单打回续生率，直接落在预存', async () => {
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
+    // 预存视图没有漏斗带，直接等它自己的 KPI 落地
+    // 过程表不在五个主标签里，入口按钮自己显示当前位置
+    await waitFor(() => expect(screen.getByRole('button', { name: /预存/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText('券面值总额')).toBeInTheDocument());
     expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
   });
 
