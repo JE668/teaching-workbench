@@ -76,7 +76,7 @@ export default function PlanVsActualView({ overview, freshness }: Props) {
           <EmptyState
             icon={<Target className="h-7 w-7" />}
             title="本批次没有可对比的分配与业绩数据"
-            description="工作簿需同时包含「续费分配」与「个人业绩统计」sheet，且各自有金额行。"
+            description="计划 vs 实际要同时有「续费分配」的计划金额和「个人业绩」的实际金额，本批次缺少其中一侧或两侧都没有金额行。"
           />
         </CardBody>
       </Card>

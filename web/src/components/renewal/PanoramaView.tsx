@@ -42,7 +42,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
           <EmptyState
             icon={<Target className="h-7 w-7" />}
             title="本批次没有全景数据"
-            description="工作簿缺少「续费分配 / 个人业绩统计 / 续结比 / 在册科次明细 / 预排课程」sheet，或表中没有有效数据。"
+            description="这个统计月的批次里，续费分配 / 个人业绩 / 续结比 / 在册科次 / 预排课程五项都没有有效数据。确认该月批次已导入后再看。"
           />
         </CardBody>
       </Card>

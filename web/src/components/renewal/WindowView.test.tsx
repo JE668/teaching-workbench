@@ -69,6 +69,31 @@ describe('WindowView', () => {
     expect(screen.getByText('显示 4 / 6 个科次')).toBeInTheDocument();
   });
 
+  it('按科目 / 学生状态筛选会同时收窄明细与计数', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    await user.selectOptions(screen.getByLabelText('按科目筛选'), '数学');
+    expect(screen.getByText('显示 2 / 6 个科次')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('按学生状态筛选'), '停课');
+    expect(screen.getByText('显示 1 / 6 个科次')).toBeInTheDocument();
+    // 只剩停课的学生B，其他科目行不在了
+    expect(screen.queryByText('学生D')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
+  });
+
+  it('关键字能搜学生 / 学校，搜不到时给出可动作的提示', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    const box = screen.getByLabelText('搜索学生 / 学校 / 科目');
+    await user.type(box, '学生B');
+    expect(screen.getByText('显示 1 / 6 个科次')).toBeInTheDocument();
+    expect(screen.getByText('2026-11-20')).toBeInTheDocument();
+    await user.clear(box);
+    await user.type(box, '不存在的学生');
+    expect(screen.getByText('当前筛选条件下没有科次，换个阈值或清空筛选。')).toBeInTheDocument();
+  });
+
   it('空数据时显示空状态', () => {
     render(<WindowView rows={[]} />);
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();

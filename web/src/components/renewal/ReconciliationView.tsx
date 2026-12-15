@@ -91,7 +91,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
           <EmptyState
             icon={<Receipt className="h-7 w-7" />}
             title="本批次没有可用于对账的业绩或科次数据"
-            description="工作簿缺少「个人业绩统计」与「续科率」sheet，或两表都没有任何有效金额/课时记录。"
+            description="这个统计月的批次里没有可对账的业绩与续科记录：个人业绩与续科率两侧至少要有金额或课时。先确认该月批次已导入。"
           />
         </CardBody>
       </Card>

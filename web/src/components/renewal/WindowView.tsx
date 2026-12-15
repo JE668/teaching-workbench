@@ -8,11 +8,15 @@ import { cn } from '../../lib/utils';
 import { type RenewalWindowRow } from '../../lib/renewal';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
- *  口径：数据来自「在册科次明细」sheet，按剩余课时升序；
+ *  口径：数据来自本批次「在册科次明细」，按剩余课时升序；
  *  阈值 chips 按单科剩余课时过滤；KPI 里的人数口径 = 该生全部科目合计（在读学生）。
+ *  阈值之外还有科目 / 学生状态 / 关键字三档筛选，四者同时生效。
  */
 
 type Threshold = 'all' | 't5' | 't10' | 't20';
+
+const ALL = '__all__';
+const SELECT_CLASS = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 
 const THRESHOLDS: { key: Threshold; label: string; match: (h: number) => boolean }[] = [
   { key: 'all', label: '全部', match: () => true },
@@ -46,6 +50,18 @@ interface Props {
 
 export default function WindowView({ rows, freshness }: Props) {
   const [threshold, setThreshold] = useState<Threshold>('all');
+  const [subjectFilter, setSubjectFilter] = useState(ALL);
+  const [statusFilter, setStatusFilter] = useState(ALL);
+  const [keyword, setKeyword] = useState('');
+  const subjectOptions = useMemo(
+    () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
+    [rows],
+  );
+  const statusOptions = useMemo(
+    () => Array.from(new Set(rows.map(r => r.studentStatus).filter((s): s is string => Boolean(s)))),
+    [rows],
+  );
+  const filtering = subjectFilter !== ALL || statusFilter !== ALL || keyword.trim() !== '';
 
   // KPI 人数口径：只统计「在读」学生，按该生全部科目剩余课时合计分档
   const stats = useMemo(() => {
@@ -78,7 +94,7 @@ export default function WindowView({ rows, freshness }: Props) {
           <EmptyState
             icon={<Hourglass className="h-7 w-7" />}
             title="本批次没有在册科次数据"
-            description="工作簿缺少「在册科次明细」sheet 或表中没有有效科次记录。"
+            description="这个统计月的批次里没有「在册科次明细」，或明细里没有有效科次。换月后确认新批次已导入，再回来看。"
           />
         </CardBody>
       </Card>
@@ -86,7 +102,15 @@ export default function WindowView({ rows, freshness }: Props) {
   }
 
   const activeMatch = THRESHOLDS.find(t => t.key === threshold) ?? THRESHOLDS[0];
-  const visible = rows.filter(r => activeMatch.match(r.remainingHours));
+  const needle = keyword.trim().toLowerCase();
+  const visible = rows.filter(r => {
+    if (!activeMatch.match(r.remainingHours)) return false;
+    if (subjectFilter !== ALL && (r.subject ?? '') !== subjectFilter) return false;
+    if (statusFilter !== ALL && (r.studentStatus ?? '') !== statusFilter) return false;
+    if (!needle) return true;
+    return [r.studentName, r.studentId, r.school, r.subject]
+      .some(v => (v ?? '').toLowerCase().includes(needle));
+  });
 
   return (
     <div className="space-y-6">
@@ -159,6 +183,46 @@ export default function WindowView({ rows, freshness }: Props) {
             ))}
           </div>
 
+          <div className="mb-4 flex flex-wrap items-center gap-2">
+            <label className="sr-only" htmlFor="window-keyword">搜索学生 / 学校 / 科目</label>
+            <input
+              id="window-keyword"
+              value={keyword}
+              onChange={e => setKeyword(e.target.value)}
+              placeholder="搜学生 / 学校 / 科目"
+              className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            />
+            <label className="sr-only" htmlFor="window-subject">按科目筛选</label>
+            <select
+              id="window-subject"
+              value={subjectFilter}
+              onChange={e => setSubjectFilter(e.target.value)}
+              className={SELECT_CLASS}
+            >
+              <option value={ALL}>全部科目</option>
+              {subjectOptions.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+            </select>
+            <label className="sr-only" htmlFor="window-status">按学生状态筛选</label>
+            <select
+              id="window-status"
+              value={statusFilter}
+              onChange={e => setStatusFilter(e.target.value)}
+              className={SELECT_CLASS}
+            >
+              <option value={ALL}>全部状态</option>
+              {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+            </select>
+            {filtering && (
+              <button
+                type="button"
+                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setKeyword(''); }}
+                className="h-9 rounded-lg px-2.5 text-xs font-medium text-slate-500 underline-offset-2 hover:underline dark:text-slate-400"
+              >
+                清空筛选
+              </button>
+            )}
+          </div>
+
           <div className="max-h-[560px] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
             <table className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
@@ -199,14 +263,14 @@ export default function WindowView({ rows, freshness }: Props) {
                 {visible.length === 0 && (
                   <tr>
                     <td colSpan={8} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
-                      当前阈值下没有科次
+                      当前筛选条件下没有科次，换个阈值或清空筛选。
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+          <p role="status" className="mt-2 text-xs text-slate-400 dark:text-slate-500">
             显示 {visible.length} / {rows.length} 个科次
           </p>
         </CardBody>
