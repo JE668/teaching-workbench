@@ -49,6 +49,14 @@ interface Props {
   freshness?: KpiFreshness;
 }
 
+/** 首次报读日期比较：空日期永远垫底；newestFirst 控制新→旧还是旧→新 */
+function enrollOrder(a: string | null | undefined, b: string | null | undefined, newestFirst: boolean): number {
+  if (!a && !b) return 0;
+  if (!a) return 1;
+  if (!b) return -1;
+  return (a < b ? -1 : a > b ? 1 : 0) * (newestFirst ? -1 : 1);
+}
+
 export default function WindowView({ rows, freshness }: Props) {
   const [threshold, setThreshold] = useState<Threshold>('all');
   const [subjectFilter, setSubjectFilter] = useState(ALL);
@@ -56,7 +64,7 @@ export default function WindowView({ rows, freshness }: Props) {
   const [managerFilter, setManagerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
   // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
-  const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student'>('hours-asc');
+  const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student' | 'enroll-desc' | 'enroll-asc'>('hours-asc');
   const [groupBy, setGroupBy] = useState<'row' | 'student'>('row');
   const [copied, setCopied] = useState(false);
   const subjectOptions = useMemo(
@@ -126,13 +134,18 @@ export default function WindowView({ rows, freshness }: Props) {
       ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') || (a.subject ?? '').localeCompare(b.subject ?? '', 'zh-Hans-CN')
       : sort === 'hours-desc'
         ? b.remainingHours - a.remainingHours
-        : a.remainingHours - b.remainingHours,
+        : sort === 'enroll-desc'
+          ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, true)
+          : sort === 'enroll-asc'
+            ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, false)
+            : a.remainingHours - b.remainingHours,
   );
 
   const exportColumns = [
     { label: '学生', value: (row: RenewalWindowRow) => row.studentName },
     { label: '学生ID', value: (row: RenewalWindowRow) => row.studentId },
     { label: '年级', value: (row: RenewalWindowRow) => row.grade },
+    { label: '首次报读', value: (row: RenewalWindowRow) => row.firstEnrollDate },
     { label: '在读学校', value: (row: RenewalWindowRow) => row.school },
     { label: '科目', value: (row: RenewalWindowRow) => row.subject },
     { label: '剩余课时', value: (row: RenewalWindowRow) => row.remainingHours },
@@ -150,6 +163,7 @@ export default function WindowView({ rows, freshness }: Props) {
       key: string; studentName: string; studentId: string | null; grade: string | null;
       school: string | null; manager: string | null; managerNo: string | null;
       studentStatus: string | null; subjects: string[]; remainingHours: number; stopDate: string | null;
+      firstEnrollDate: string | null;
     }>();
     for (const row of visible) {
       const key = row.studentId || row.studentName;
@@ -158,12 +172,14 @@ export default function WindowView({ rows, freshness }: Props) {
         cur.remainingHours += row.remainingHours;
         if (row.subject && !cur.subjects.includes(row.subject)) cur.subjects.push(row.subject);
         if (!cur.stopDate && row.stopDate) cur.stopDate = row.stopDate;
+        if (row.firstEnrollDate && (!cur.firstEnrollDate || row.firstEnrollDate < cur.firstEnrollDate)) cur.firstEnrollDate = row.firstEnrollDate;
       } else {
         map.set(key, {
           key, studentName: row.studentName, studentId: row.studentId, grade: row.grade,
           school: row.school, manager: row.manager, managerNo: row.managerNo,
           studentStatus: row.studentStatus, subjects: row.subject ? [row.subject] : [],
           remainingHours: row.remainingHours, stopDate: row.stopDate,
+          firstEnrollDate: row.firstEnrollDate ?? null,
         });
       }
     }
@@ -172,7 +188,11 @@ export default function WindowView({ rows, freshness }: Props) {
         ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN')
         : sort === 'hours-desc'
           ? b.remainingHours - a.remainingHours
-          : a.remainingHours - b.remainingHours,
+          : sort === 'enroll-desc'
+            ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, true)
+            : sort === 'enroll-asc'
+              ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, false)
+              : a.remainingHours - b.remainingHours,
     );
   })();
 
@@ -195,6 +215,7 @@ export default function WindowView({ rows, freshness }: Props) {
     { label: '学生', value: (row: (typeof groupedStudents)[number]) => row.studentName },
     { label: '学生ID', value: (row: (typeof groupedStudents)[number]) => row.studentId },
     { label: '年级', value: (row: (typeof groupedStudents)[number]) => row.grade },
+    { label: '首次报读', value: (row: (typeof groupedStudents)[number]) => row.firstEnrollDate },
     { label: '在读学校', value: (row: (typeof groupedStudents)[number]) => row.school },
     { label: '科目数', value: (row: (typeof groupedStudents)[number]) => row.subjects.length },
     { label: '科目', value: (row: (typeof groupedStudents)[number]) => row.subjects.join('、') },
@@ -421,6 +442,8 @@ export default function WindowView({ rows, freshness }: Props) {
               <option value="hours-asc">课时少→多</option>
               <option value="hours-desc">课时多→少</option>
               <option value="student">按学生姓名</option>
+              <option value="enroll-desc">首次报读 新→旧</option>
+              <option value="enroll-asc">首次报读 旧→新</option>
             </select>
             <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="明细视角">
               {(['row', 'student'] as const).map(mode => (
@@ -484,6 +507,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">学生</th>
                   <th className="px-4 py-3 font-medium">年级</th>
+                  <th className="px-4 py-3 font-medium">首次报读</th>
                   <th className="px-4 py-3 font-medium">学管师</th>
                   <th className="px-4 py-3 font-medium">在读学校</th>
                   <th className="px-4 py-3 font-medium">科目</th>
@@ -498,6 +522,7 @@ export default function WindowView({ rows, freshness }: Props) {
                   <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                     <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
                     <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.firstEnrollDate || '—'}</td>
                     <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
                       {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
                     </td>
@@ -522,6 +547,7 @@ export default function WindowView({ rows, freshness }: Props) {
                     <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.firstEnrollDate || '—'}</td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
                         {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
                       </td>
@@ -543,7 +569,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 })}
                 {(groupBy === 'student' ? groupedStudents.length : visible.length) === 0 && (
                   <tr>
-                    <td colSpan={9} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={10} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                       当前筛选条件下没有科次，换个阈值或清空筛选。
                     </td>
                   </tr>

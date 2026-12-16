@@ -1938,14 +1938,18 @@ export interface WindowRowDto {
   managerNo: string | null;
   remainingHours: number;
   stopDate: string | null;
+  /** 首次报读个性化日期（取自同月续生率明细，按学生 ID 对齐）；没有续生率批次时为 null */
+  firstEnrollDate: string | null;
 }
 
 export function getWindowList(reportId: number): WindowRowDto[] {
   const rows = renewalDb.prepare(`
-    SELECT student_name, student_id, grade, school, subject, student_status, subject_status,
-           remaining_hours, stop_date, manager, manager_no
-    FROM renewal_remaining_hours WHERE report_id = ?
-    ORDER BY remaining_hours ASC, student_name ASC, subject ASC
+    SELECT r.student_name, r.student_id, r.grade, r.school, r.subject, r.student_status, r.subject_status,
+           r.remaining_hours, r.stop_date, r.manager, r.manager_no,
+           (SELECT MIN(sd.first_enroll_date) FROM renewal_student_detail sd
+             WHERE sd.report_id = r.report_id AND sd.student_id = r.student_id) AS first_enroll_date
+    FROM renewal_remaining_hours r WHERE r.report_id = ?
+    ORDER BY r.remaining_hours ASC, r.student_name ASC, r.subject ASC
   `).all(reportId) as any[];
   return rows.map(r => ({
     studentName: String(r.student_name),
@@ -1959,6 +1963,7 @@ export function getWindowList(reportId: number): WindowRowDto[] {
     managerNo: r.manager_no ?? null,
     remainingHours: Number(r.remaining_hours) || 0,
     stopDate: r.stop_date ?? null,
+    firstEnrollDate: r.first_enroll_date ?? null,
   }));
 }
 

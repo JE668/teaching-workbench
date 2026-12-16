@@ -23,12 +23,12 @@ function makeRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
 
 function makeRows(): RenewalWindowRow[] {
   return [
-    makeRow({ studentName: '学生A', subject: '英语', remainingHours: 1 }),
-    makeRow({ studentName: '学生A', subject: '数学', remainingHours: 2 }),
-    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20', manager: '李学管', managerNo: 'X002' }),
-    makeRow({ studentName: '学生C', studentId: 'S003', grade: '初三', subject: '语文', remainingHours: 28 }),
-    makeRow({ studentName: '学生D', studentId: 'S004', grade: '初二', subject: '物理', remainingHours: 15 }),
-    makeRow({ studentName: '学生E', studentId: 'S005', grade: '初一', subject: '化学', remainingHours: 45 }),
+    makeRow({ studentName: '学生A', subject: '英语', remainingHours: 1, firstEnrollDate: '2025-03-01' }),
+    makeRow({ studentName: '学生A', subject: '数学', remainingHours: 2, firstEnrollDate: '2025-03-01' }),
+    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20', manager: '李学管', managerNo: 'X002', firstEnrollDate: null }),
+    makeRow({ studentName: '学生C', studentId: 'S003', grade: '初三', subject: '语文', remainingHours: 28, firstEnrollDate: '2026-09-01' }),
+    makeRow({ studentName: '学生D', studentId: 'S004', grade: '初二', subject: '物理', remainingHours: 15, firstEnrollDate: '2026-11-15' }),
+    makeRow({ studentName: '学生E', studentId: 'S005', grade: '初一', subject: '化学', remainingHours: 45, firstEnrollDate: '2026-08-20' }),
   ];
 }
 
@@ -64,6 +64,22 @@ describe('WindowView', () => {
     expect(screen.getAllByText('在读').length).toBeGreaterThanOrEqual(5);
     expect(screen.getAllByText('停课').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText('2026-11-20')).toBeInTheDocument();
+  });
+
+  it('可按首次报读日期排序：新→旧，没有日期的学生垫底', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    const detailRows = () => within(screen.getByTestId('window-detail-table')).getAllByRole('row');
+    const names = () => detailRows().slice(1).map(row => row.querySelector('td')?.textContent);
+    expect(screen.getByRole('columnheader', { name: '首次报读' })).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'enroll-desc');
+    expect(names()[0]).toBe('学生D');
+    expect(names().slice(0, 4)).toEqual(['学生D', '学生C', '学生E', '学生A']);
+    expect(names()[names().length - 1]).toBe('学生B');
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'enroll-asc');
+    expect(names()[0]).toBe('学生A');
   });
 
   it('可按课时反序或按姓名排序，筛选后的顺序也跟着变', async () => {

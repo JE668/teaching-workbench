@@ -519,6 +519,8 @@ export interface RenewalWindowRow {
   managerNo: string | null;
   remainingHours: number;
   stopDate: string | null;
+  /** 首次报读个性化日期（同月续生率明细按学生 ID 对齐）；老接口/夹具可能缺省 */
+  firstEnrollDate?: string | null;
 }
 
 /** 续科率表格（学生×科目）染色结论 */
