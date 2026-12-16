@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import WindowView from './WindowView';
@@ -37,7 +37,7 @@ describe('WindowView', () => {
     render(<WindowView rows={makeRows()} />);
     expect(screen.getByText('在读学生')).toBeInTheDocument();
     // 学生A=3h(≤5)、学生C=28h、学生D=15h、学生E=45h；学生B 停课不计
-    expect(screen.getByText('4')).toBeInTheDocument();
+    expect(screen.getAllByText('4').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('高危 ≤5h')).toBeInTheDocument();
     // 「1」同时出现在高危 KPI 值与页脚「显示 1 / 6 个科次」的文本节点里
     expect(screen.getAllByText('1').length).toBeGreaterThanOrEqual(1);
@@ -61,12 +61,13 @@ describe('WindowView', () => {
   it('可按课时反序或按姓名排序，筛选后的顺序也跟着变', async () => {
     const user = userEvent.setup();
     render(<WindowView rows={makeRows()} />);
-    const firstCell = () => screen.getAllByRole('row')[1].querySelector('td')?.textContent;
+    const detailRows = () => within(screen.getByTestId('window-detail-table')).getAllByRole('row');
+    const firstCell = () => detailRows()[1].querySelector('td')?.textContent;
     expect(firstCell()).toContain('学生A');
 
     await user.selectOptions(screen.getByLabelText('排序'), 'hours-desc');
     expect(firstCell()).toContain('学生E');
-    expect(screen.getAllByRole('row')[1]).toHaveTextContent('45h');
+    expect(detailRows()[1]).toHaveTextContent('45h');
 
     await user.click(screen.getByRole('button', { name: '≤20 课时' }));
     expect(firstCell()).toContain('学生D');
@@ -146,6 +147,20 @@ describe('WindowView', () => {
   it('空数据时显示空状态', () => {
     render(<WindowView rows={[]} />);
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
+  });
+
+  it('按学管汇总课时，点名字把明细筛到该学管', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+
+    // 王学管 5 科次 / 5 学生（A 两科算 1 人），李学管 1 科次
+    expect(screen.getByRole('button', { name: '只看王学管' })).toBeInTheDocument();
+    expect(screen.getByText('按学管看剩余课时')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '只看李学管' }));
+    expect(screen.getByText('显示 1 / 6 个科次')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '只看李学管' }));
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
   });
 
   it('点 KPI 卡直接联动阈值 chips，再点一次回到全部', async () => {

@@ -176,6 +176,21 @@ export default function WindowView({ rows, freshness }: Props) {
     );
   })();
 
+  // 学管最关心「我手上谁快没课了」：按人聚合一次，点行直接把明细筛到这位学管。
+  const managerSummary = (() => {
+    const map = new Map<string, { manager: string; managerNo: string | null; students: Set<string>; courses: number; hours: number; urgent: number }>();
+    for (const row of rows) {
+      if (!row.manager) continue;
+      const cur = map.get(row.manager) ?? { manager: row.manager, managerNo: row.managerNo, students: new Set<string>(), courses: 0, hours: 0, urgent: 0 };
+      cur.students.add(row.studentId || row.studentName);
+      cur.courses += 1;
+      cur.hours += row.remainingHours;
+      if (row.remainingHours <= 10) cur.urgent += 1;
+      map.set(row.manager, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.urgent - a.urgent || b.hours - a.hours);
+  })();
+
   const studentColumns = [
     { label: '学生', value: (row: (typeof groupedStudents)[number]) => row.studentName },
     { label: '学生ID', value: (row: (typeof groupedStudents)[number]) => row.studentId },
@@ -276,6 +291,56 @@ export default function WindowView({ rows, freshness }: Props) {
           hint={'平均 ' + (stats.activeStudents > 0 ? (stats.totalRemaining / stats.activeStudents).toFixed(1) : '0') + 'h/人（全部科次）'}
         />
       </div>
+
+      {managerSummary.length > 0 && (
+        <Card>
+          <CardHeader
+            title="按学管看剩余课时"
+            description="点学管名字把下面明细筛到这个人；「≤10h 科次」是他手上本周就该谈的量"
+            icon={<Users className="h-5 w-5" />}
+          />
+          <CardBody className="p-4">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="text-xs text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-slate-100 dark:border-slate-800">
+                    <th className="py-2 pr-4 font-medium">学管师</th>
+                    <th className="py-2 pr-4 text-right font-medium">学生</th>
+                    <th className="py-2 pr-4 text-right font-medium">科次</th>
+                    <th className="py-2 pr-4 text-right font-medium">剩余合计</th>
+                    <th className="py-2 text-right font-medium">≤10h 科次</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {managerSummary.map(item => (
+                    <tr key={item.manager} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="py-2 pr-4">
+                        <button
+                          type="button"
+                          onClick={() => setManagerFilter(managerFilter === item.manager ? ALL : item.manager)}
+                          aria-pressed={managerFilter === item.manager}
+                          aria-label={'只看' + item.manager}
+                          className={cn(
+                            'rounded px-1.5 py-0.5 text-sm font-medium underline-offset-2 hover:underline',
+                            managerFilter === item.manager ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200',
+                          )}
+                          title={item.managerNo ? '工号 ' + item.managerNo : undefined}
+                        >
+                          {item.manager}
+                        </button>
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.students.size}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.courses}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{fmtHours(item.hours)}h</td>
+                      <td className={cn('py-2 text-right tabular-nums font-semibold', item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500')}>{item.urgent}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </CardBody>
+        </Card>
+      )}
 
       <Card>
         <CardHeader
@@ -410,7 +475,7 @@ export default function WindowView({ rows, freshness }: Props) {
           </div>
 
           <div className="max-h-[560px] overflow-auto rounded-lg border border-slate-100 dark:border-slate-800">
-            <table className="w-full text-left text-sm">
+            <table data-testid="window-detail-table" className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">学生</th>
