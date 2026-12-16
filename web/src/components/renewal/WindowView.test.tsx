@@ -66,6 +66,29 @@ describe('WindowView', () => {
     expect(screen.getByText('2026-11-20')).toBeInTheDocument();
   });
 
+  it('近 30 天新签筛选只留新学生，学管汇总同步显示新签人数', async () => {
+    const user = userEvent.setup();
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const rows = [
+      makeRow({ studentName: '新学生', studentId: 'S900', remainingHours: 6, firstEnrollDate: daysAgo(5), manager: '王学管' }),
+      makeRow({ studentName: '旧学生', studentId: 'S901', remainingHours: 7, firstEnrollDate: daysAgo(50), manager: '李学管', managerNo: 'X002' }),
+      makeRow({ studentName: '无日期', studentId: 'S902', remainingHours: 8, firstEnrollDate: null, manager: '李学管', managerNo: 'X002' }),
+    ];
+    render(<WindowView rows={rows} />);
+
+    expect(screen.getByRole('columnheader', { name: '近30天新签' })).toBeInTheDocument();
+    const managerRow = screen.getByRole('button', { name: '只看王学管' }).closest('tr');
+    // 王学管这一行：学生 1 / 近30天新签 1 / 科次 1 / 剩余 6h / 人均 6.0h / ≤10h 科次 1
+    const cells = Array.from(managerRow?.querySelectorAll('td') ?? []).map(td => td.textContent);
+    expect(cells).toEqual(['王学管', '1', '1', '1', '6h', '6.0h', '1']);
+
+    await user.selectOptions(screen.getByLabelText('按首次报读时间筛选'), '30');
+    expect(screen.getByRole('status')).toHaveTextContent('显示 1 / 3 个科次');
+
+    await user.click(screen.getByRole('button', { name: /清空筛选/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('显示 3 / 3 个科次');
+  });
+
   it('可按首次报读日期排序：新→旧，没有日期的学生垫底', async () => {
     const user = userEvent.setup();
     render(<WindowView rows={makeRows()} />);

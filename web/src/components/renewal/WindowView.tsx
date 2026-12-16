@@ -50,6 +50,13 @@ interface Props {
 }
 
 /** 首次报读日期比较：空日期永远垫底；newestFirst 控制新→旧还是旧→新 */
+/** 首次报读日期是否落在最近 N 天内（含今天）；没有日期的一律不算新签 */
+function enrolledWithinDays(date: string | null | undefined, days: number): boolean {
+  if (!date) return false;
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  return date >= cutoff;
+}
+
 function enrollOrder(a: string | null | undefined, b: string | null | undefined, newestFirst: boolean): number {
   if (!a && !b) return 0;
   if (!a) return 1;
@@ -62,6 +69,8 @@ export default function WindowView({ rows, freshness }: Props) {
   const [subjectFilter, setSubjectFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState(ALL);
   const [managerFilter, setManagerFilter] = useState(ALL);
+  // 新签学生才值得优先盯：按首次报读日期切「近 N 天」，老生不参与
+  const [enrollFilter, setEnrollFilter] = useState<'all' | '30' | '90' | '180'>('all');
   const [keyword, setKeyword] = useState('');
   // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
   const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student' | 'enroll-desc' | 'enroll-asc'>('hours-asc');
@@ -79,7 +88,8 @@ export default function WindowView({ rows, freshness }: Props) {
     () => Array.from(new Set(rows.map(r => r.manager).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
   );
-  const filtering = subjectFilter !== ALL || statusFilter !== ALL || managerFilter !== ALL || keyword.trim() !== '';
+  const filtering = subjectFilter !== ALL || statusFilter !== ALL || managerFilter !== ALL
+    || enrollFilter !== 'all' || keyword.trim() !== '';
 
   // KPI 人数口径：只统计「在读」学生，按该生全部科目剩余课时合计分档
   const stats = useMemo(() => {
@@ -126,6 +136,7 @@ export default function WindowView({ rows, freshness }: Props) {
     if (subjectFilter !== ALL && (r.subject ?? '') !== subjectFilter) return false;
     if (statusFilter !== ALL && (r.studentStatus ?? '') !== statusFilter) return false;
     if (managerFilter !== ALL && (r.manager ?? '') !== managerFilter) return false;
+    if (enrollFilter !== 'all' && !enrolledWithinDays(r.firstEnrollDate, Number(enrollFilter))) return false;
     if (!needle) return true;
     return [r.studentName, r.studentId, r.school, r.subject]
       .some(v => (v ?? '').toLowerCase().includes(needle));
@@ -198,11 +209,13 @@ export default function WindowView({ rows, freshness }: Props) {
 
   // 学管最关心「我手上谁快没课了」：按人聚合一次，点行直接把明细筛到这位学管。
   const managerSummary = (() => {
-    const map = new Map<string, { manager: string; managerNo: string | null; students: Set<string>; courses: number; hours: number; urgent: number }>();
+    const map = new Map<string, { manager: string; managerNo: string | null; students: Set<string>; newStudents: Set<string>; courses: number; hours: number; urgent: number }>();
     for (const row of rows) {
       if (!row.manager) continue;
-      const cur = map.get(row.manager) ?? { manager: row.manager, managerNo: row.managerNo, students: new Set<string>(), courses: 0, hours: 0, urgent: 0 };
-      cur.students.add(row.studentId || row.studentName);
+      const cur = map.get(row.manager) ?? { manager: row.manager, managerNo: row.managerNo, students: new Set<string>(), newStudents: new Set<string>(), courses: 0, hours: 0, urgent: 0 };
+      const studentKey = row.studentId || row.studentName;
+      cur.students.add(studentKey);
+      if (enrolledWithinDays(row.firstEnrollDate, 30)) cur.newStudents.add(studentKey);
       cur.courses += 1;
       cur.hours += row.remainingHours;
       if (row.remainingHours <= 10) cur.urgent += 1;
@@ -327,6 +340,7 @@ export default function WindowView({ rows, freshness }: Props) {
                   <tr className="border-b border-slate-100 dark:border-slate-800">
                     <th className="py-2 pr-4 font-medium">学管师</th>
                     <th className="py-2 pr-4 text-right font-medium">学生</th>
+                    <th className="py-2 pr-4 text-right font-medium" title="首次报读日期在最近 30 天内的学生数">近30天新签</th>
                     <th className="py-2 pr-4 text-right font-medium">科次</th>
                     <th className="py-2 pr-4 text-right font-medium">剩余合计</th>
                     <th className="py-2 pr-4 text-right font-medium" title="剩余合计 ÷ 学生数：谁手上单个学生被占得最满">人均课时</th>
@@ -352,6 +366,7 @@ export default function WindowView({ rows, freshness }: Props) {
                         </button>
                       </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.students.size}</td>
+                      <td className={cn('py-2 pr-4 text-right tabular-nums', item.newStudents.size > 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')}>{item.newStudents.size}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.courses}</td>
                       <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{fmtHours(item.hours)}h</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
@@ -432,6 +447,19 @@ export default function WindowView({ rows, freshness }: Props) {
               <option value={ALL}>全部学管</option>
               {managerOptions.map(manager => <option key={manager} value={manager}>{manager}</option>)}
             </select>
+            <label className="sr-only" htmlFor="window-enroll">按首次报读时间筛选</label>
+            <select
+              id="window-enroll"
+              value={enrollFilter}
+              onChange={e => setEnrollFilter(e.target.value as typeof enrollFilter)}
+              className={SELECT_CLASS}
+              title="按首次报读日期看新签学生；没有续生率批次的月份这一列是空的"
+            >
+              <option value="all">报读时间：全部</option>
+              <option value="30">近 30 天新签</option>
+              <option value="90">近 90 天新签</option>
+              <option value="180">近 180 天新签</option>
+            </select>
             <label className="sr-only" htmlFor="window-sort">排序</label>
             <select
               id="window-sort"
@@ -471,7 +499,7 @@ export default function WindowView({ rows, freshness }: Props) {
             {filtering && (
               <button
                 type="button"
-                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setManagerFilter(ALL); setKeyword(''); }}
+                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setManagerFilter(ALL); setEnrollFilter('all'); setKeyword(''); }}
                 className="h-9 rounded-lg px-2.5 text-xs font-medium text-slate-500 underline-offset-2 hover:underline dark:text-slate-400"
               >
                 清空筛选
