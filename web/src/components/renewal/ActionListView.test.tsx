@@ -1,0 +1,149 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
+import ActionListView from './ActionListView';
+import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
+
+function makeWindowRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
+  return {
+    studentName: '学生A',
+    studentId: 'S001',
+    grade: '初一',
+    school: '一中',
+    subject: '数学',
+    studentStatus: '在读',
+    subjectStatus: '在读',
+    manager: '王学管',
+    managerNo: 'X001',
+    remainingHours: 3,
+    stopDate: null,
+    ...overrides,
+  };
+}
+
+/** 固定在本地中午，避开「差 0.5 天」的四舍五入抖动：couponAgeDays 用 startOfToday 减建券时刻再 round */
+function daysAgo(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  date.setHours(12, 0, 0, 0);
+  return date.toISOString();
+}
+
+function makeCoupon(overrides: Partial<DepositCouponRow> = {}): DepositCouponRow {
+  return {
+    id: 1,
+    employee: '王学管',
+    amount: 500,
+    createdAt: daysAgo(10),
+    useStatus: '待使用',
+    useRefundAt: null,
+    contractNo: null,
+    payStatus: '未支付',
+    studentId: 'S001',
+    studentName: '学生A',
+    grade: '初一',
+    intendedGrade: null,
+    remark: null,
+    ...overrides,
+  };
+}
+
+const WINDOW_ROWS: RenewalWindowRow[] = [
+  // 张三：4h 高危，同时在预存里有一张未支付定金券 → 两件事
+  makeWindowRow({ studentName: '张三', studentId: 'S1', grade: '初二', subject: '数学', remainingHours: 4, manager: '郑淼林' }),
+  makeWindowRow({ studentName: '李四', studentId: 'S2', grade: '初三', subject: '英语', remainingHours: 8, manager: '林碧桃' }),
+  // 王五 20h 不该进名单
+  makeWindowRow({ studentName: '王五', studentId: 'S3', grade: '初一', subject: '数学', remainingHours: 20, manager: '郑淼林' }),
+];
+
+const COUPONS: DepositCouponRow[] = [
+  makeCoupon({ id: 11, employee: '郑淼林', amount: 500, studentId: 'S1', studentName: '张三', grade: '初二' }),
+  makeCoupon({ id: 12, employee: '郑淼林', amount: 1000, studentId: 'S6', studentName: '赵六', grade: '高一', createdAt: daysAgo(2) }),
+  makeCoupon({ id: 13, employee: '林碧桃', amount: 300, studentId: 'S7', studentName: '钱七', payStatus: '已支付' }),
+];
+
+function makeOverview(rows: DepositCouponRow[]): DepositOverview {
+  return {
+    totalCoupons: rows.length,
+    totalAmount: rows.reduce((sum, row) => sum + row.amount, 0),
+    paid: { count: 0, amount: 0 },
+    unpaid: { count: 0, amount: 0 },
+    cancelled: { count: 0, amount: 0 },
+    unused: { count: 0, amount: 0 },
+    used: { count: 0, amount: 0 },
+    linkedStudents: rows.length,
+    byIntendedGrade: [],
+    byPayStatus: [],
+    rows,
+  };
+}
+
+function renderView() {
+  return render(<ActionListView windowRows={WINDOW_ROWS} depositOverview={makeOverview(COUPONS)} freshness="live" />);
+}
+
+function detailRows() {
+  return within(screen.getByTestId('action-table')).getAllByRole('row');
+}
+
+describe('ActionListView 今日该催名单', () => {
+  it('把课时见底与定金未付合成一张名单，>10h 的科次不进名单', () => {
+    renderView();
+    expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
+    expect(detailRows()).toHaveLength(5);
+    expect(screen.queryByText('王五')).not.toBeInTheDocument();
+    // 课时 ≤5h 排最前；定金未付排最后，且建券越久越靠前（张三 10 天在赵六 2 天之前）
+    expect(detailRows()[1]).toHaveTextContent('高危 ≤5h');
+    expect(detailRows()[1]).toHaveTextContent('张三');
+    expect(detailRows()[3]).toHaveTextContent('张三');
+    expect(detailRows()[3]).toHaveTextContent('¥500');
+    expect(detailRows()[3]).toHaveTextContent('建券 10 天');
+    expect(detailRows()[4]).toHaveTextContent('赵六');
+    expect(detailRows()[4]).toHaveTextContent('建券 2 天');
+  });
+
+  it('两件事都有：同一学生两条线索都标出来，KPI 按人计数', async () => {
+    const user = userEvent.setup();
+    renderView();
+    // KPI 卡与下方类型药丸同名，用卡内独有的 hint 文案定位到 KPI 卡
+    const card = screen.getByText(/2 条线索/).closest('[role="button"]') as HTMLElement;
+    expect(within(card).getByText('1')).toBeInTheDocument();
+    expect(within(card).getByText(/2 条线索/)).toBeInTheDocument();
+
+    await user.click(card);
+    expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
+    expect(detailRows()).toHaveLength(3);
+    expect(screen.getAllByText('两件事')).toHaveLength(2);
+  });
+
+  it('按负责人筛选，点学管名字只看这个人；清空筛选复位', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
+  });
+
+  it('复制名单按负责人分组，只带当前筛选结果', async () => {
+    // 先 setup 再接管 clipboard：userEvent.setup() 会替换 navigator.clipboard
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    renderView();
+
+    // 用 KPI 卡独有 hint 定位（药丸按钮「定金待收 2」同名）
+    await user.click(screen.getByText(/¥1,500 未支付/).closest('[role="button"]') as HTMLElement);
+    await user.click(screen.getByRole('button', { name: /复制名单/ }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const text = writeText.mock.calls[0][0] as string;
+    const lines = text.split('\n');
+    expect(lines[0]).toContain('今日该催名单');
+    expect(lines[0]).toContain('共 2 条 / 2 名学生');
+    expect(text).toContain('【郑淼林】2 条');
+    expect(text).toContain('张三（初二） · 定金 ¥500 未支付（建券 10 天）');
+    expect(text).not.toContain('李四');
+  });
+});

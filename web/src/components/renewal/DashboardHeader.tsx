@@ -13,7 +13,7 @@ import { describeImportIssue, summarizeIssueGroups } from '../../lib/renewalWarn
 
 export type DashboardViewKey =
   | 'teacher' | 'group' | 'manager' | 'funnel' | 'risk'
-  | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan'
+  | 'deposit' | 'panorama' | 'window' | 'action' | 'subject' | 'recon' | 'plan'
   | 'followup' | 'capacity';
 
 export interface ViewNavItem {
@@ -21,7 +21,8 @@ export interface ViewNavItem {
   label: string;
 }
 
-export const MAIN_VIEWS: DashboardViewKey[] = ['funnel', 'subject', 'manager', 'followup', 'capacity'];
+/** 今日行动排第一：每天打开先看「今天该打哪几通电话」，其余五块回答发生了什么、接下来会怎样 */
+export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'followup', 'capacity'];
 
 /**
  * 过程表：不参与「续生 / 续科 / 现金流」三块主板的决策，但每一块都能独立回答问题
@@ -33,6 +34,7 @@ export const SECONDARY_VIEWS: DashboardViewKey[] = [
 ];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
+  action: '今日该催名单：课时见底（≤10h）与定金未付合成一张每日行动清单',
   teacher: '按老师聚合学段学生与预存，看谁在漏',
   group: '把老师的成绩并到科组，看学科整体',
   manager: '续费合同的实收现金流与目标完成率',

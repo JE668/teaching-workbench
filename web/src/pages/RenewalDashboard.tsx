@@ -11,6 +11,7 @@ import RiskViewEnhanced from '../components/renewal/RiskViewEnhanced';
 import DepositView from '../components/renewal/DepositView';
 import PanoramaView from '../components/renewal/PanoramaView';
 import WindowView from '../components/renewal/WindowView';
+import ActionListView from '../components/renewal/ActionListView';
 import ReconciliationView from '../components/renewal/ReconciliationView';
 import PlanVsActualView from '../components/renewal/PlanVsActualView';
 import BiBoard from '../components/renewal/bi/BiBoard';
@@ -49,8 +50,8 @@ import {
   type PlanVsActualOverview,
   subjectColorMeta,
 } from '../lib/renewal';
-type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices' | 'deposit' | 'panorama' | 'window' | 'subject' | 'recon' | 'plan';
-type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "subject" | "recon" | "plan" | "followup" | "capacity";
+type Section = 'teacher' | 'group' | 'manager' | 'funnel' | 'risk' | 'status' | 'matrices' | 'deposit' | 'panorama' | 'window' | 'action' | 'subject' | 'recon' | 'plan';
+type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "panorama" | "window" | "action" | "subject" | "recon" | "plan" | "followup" | "capacity";
 
 
 /**
@@ -59,6 +60,8 @@ type View = "teacher" | "group" | "manager" | "funnel" | "risk" | "deposit" | "p
  * 明明页面已经写好、后端也有接口，用户却永远点不到。过程表补齐后，「更多分析」才算真的能进。
  */
 const VIEWS: { key: View; label: string }[] = [
+  // 今日行动放第一项：其它板回答「发生了什么」，这一页只回答「今天先打哪几通电话」
+  { key: 'action', label: '今日行动' },
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '现金流' },
@@ -86,6 +89,7 @@ const SECTION_LABEL: Record<Section, string> = {
   deposit: '预存',
   panorama: '续费全景',
   window: '续费窗口',
+  action: '今日行动',
   subject: '续科率',
   recon: '业绩对账',
   plan: '计划 vs 实际',
@@ -100,6 +104,7 @@ const VIEW_SECTION: Record<View, Section> = {
   deposit: 'deposit',
   panorama: 'panorama',
   window: 'window',
+  action: 'action',
   subject: 'subject',
   recon: 'recon',
   plan: 'plan',
@@ -110,6 +115,8 @@ const VIEW_SECTION: Record<View, Section> = {
 /** 三块 BI 大板自己取数、自己导 CSV；页头的「导出当前视图」只服务别的视图 */
 const BI_VIEWS: View[] = ['funnel', 'subject', 'manager'];
 const isBiView = (key: View): boolean => BI_VIEWS.includes(key);
+/** 今日行动的导出按钮在组件里（跟着筛选后的名单走），页头那颗不再重复渲染 */
+const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action';
 
 /**
  * 首屏只拉当前视图真要用的表。早先无论停在哪个 tab 都拉 teacher/group/manager/funnel/status 五份
@@ -211,7 +218,7 @@ export default function RenewalDashboard() {
   const [loadedSections, setLoadedSections] = useState<Set<Section>>(new Set());
   const [pendingSections, setPendingSections] = useState<Set<Section>>(new Set());
   const [errors, setErrors] = useState<Partial<Record<Section, string>>>({});
-  const requestRefs = useRef<Record<Section, number>>({ teacher: 0, group: 0, manager: 0, funnel: 0, risk: 0, status: 0, matrices: 0, deposit: 0, panorama: 0, window: 0, subject: 0, recon: 0, plan: 0 });
+  const requestRefs = useRef<Record<Section, number>>({ teacher: 0, group: 0, manager: 0, funnel: 0, risk: 0, status: 0, matrices: 0, deposit: 0, panorama: 0, window: 0, action: 0, subject: 0, recon: 0, plan: 0 });
   const reportsRequestRef = useRef(0);
   const reportIdRef = useRef<number | null>(null);
   const tabRef = useRef(tab);
@@ -333,6 +340,15 @@ export default function RenewalDashboard() {
         const response = await api.get(`/renewal/analytics/window?reportId=${id}`);
         if (!isCurrent()) return;
         setWindowRows(responseRows<RenewalWindowRow>(response));
+      } else if (section === 'action') {
+        // 今日行动不新增接口：直接复用「续费窗口」与「预存」两份现成数据，在前端合成一张行动清单
+        const [windowRes, depositRes] = await Promise.all([
+          api.get(`/renewal/analytics/window?reportId=${id}`),
+          api.get(`/renewal/analytics/deposit-overview?reportId=${id}`),
+        ]);
+        if (!isCurrent()) return;
+        setWindowRows(responseRows<RenewalWindowRow>(windowRes));
+        setDepositOverview((depositRes as { overview?: DepositOverview | null }).overview ?? null);
       } else {
         let response: unknown;
         if (section === 'teacher') response = await api.get(`/renewal/dashboard/teacher-stats?tab=${currentTab}&reportId=${id}`);
@@ -397,7 +413,7 @@ export default function RenewalDashboard() {
   // 按需视图（风险清单 / 定金券）：切到对应 tab 才加载，避免初始请求
   useEffect(() => {
     const lazy: Section | null = view === 'risk' ? 'risk' : view === 'deposit' ? 'deposit'
-      : view === 'panorama' ? 'panorama' : view === 'window' ? 'window'
+      : view === 'panorama' ? 'panorama' : view === 'window' ? 'window' : view === 'action' ? 'action'
         : view === 'subject' ? 'subject' : view === 'recon' ? 'recon' : view === 'plan' ? 'plan' : null;
     if (reportId === null || lazy === null) return;
     if (loadedSections.has(lazy) || pendingSections.has(lazy) || errors[lazy]) return;
@@ -434,6 +450,7 @@ export default function RenewalDashboard() {
       if (view === 'deposit') requests.push(loadSection('deposit', target, tabRef.current));
       if (view === 'panorama') requests.push(loadSection('panorama', target, tabRef.current));
       if (view === 'window') requests.push(loadSection('window', target, tabRef.current));
+      if (view === 'action') requests.push(loadSection('action', target, tabRef.current));
       if (view === 'subject') requests.push(loadSection('subject', target, tabRef.current));
       if (view === 'recon') requests.push(loadSection('recon', target, tabRef.current));
       if (view === 'plan') requests.push(loadSection('plan', target, tabRef.current));
@@ -730,6 +747,8 @@ export default function RenewalDashboard() {
     // 窗口行空也要把组件交出去：它自带「本批次没有在册科次」空态，
     // 比懒加载兜底的「这个月没有续费窗口数据」更能说明缺的是哪张表。
     if (view === 'window') return renderLazyView(currentLoaded ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
+    // 今日行动把两张表合成一张清单：任一方没取到就不出名单，避免「只催了一半」被当成全部
+    if (view === 'action') return renderLazyView(currentLoaded ? <ActionListView windowRows={windowRows} depositOverview={depositOverview} freshness={dataFreshness} /> : null);
     if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null);
     if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
@@ -762,7 +781,7 @@ export default function RenewalDashboard() {
       <BiSyncButton onSynced={() => void refresh()} />
       {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
       {/* BI 三个 tab 的导出在 BiBoard 里（屏幕与 CSV 同源），页头这颗只管其余视图 */}
-      {!isBiView(view) && (
+      {!hidesHeaderExport(view) && (
         <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
       )}
       <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
