@@ -48,6 +48,9 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
       <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{row.employee || '—'}</td>
       <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.createdAt || '—'}</td>
       <td className="px-4 py-2.5 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">¥{row.amount.toLocaleString()}</td>
+      <td className="px-4 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400" title={row.createdAt ? '建券至今 ' + couponAgeDays(row.createdAt) + ' 天' : undefined}>
+        {row.createdAt ? couponAgeDays(row.createdAt) + ' 天' : '—'}
+      </td>
       <td className="px-4 py-2.5">{payBadge(row.payStatus)}</td>
       <td className="px-4 py-2.5">{useBadge(row.useStatus)}</td>
       <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.studentName || <span className="text-slate-400 dark:text-slate-500">未关联</span>}</td>
@@ -68,6 +71,15 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
       <td className="max-w-[160px] truncate px-4 py-2.5 text-slate-500 dark:text-slate-400" title={row.remark || undefined}>{row.remark || '—'}</td>
     </tr>
   );
+}
+
+/** 建券到今天的自然日差；日期解析失败按 0 天，不阻塞整行渲染 */
+function couponAgeDays(createdAt: string): number {
+  const created = Date.parse(createdAt);
+  if (Number.isNaN(created)) return 0;
+  const today = new Date();
+  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
+  return Math.max(0, Math.round((startOfToday - created) / 86400000));
 }
 
 /**
@@ -342,7 +354,21 @@ export default function DepositView({ overview, freshness }: Props) {
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {gradeMatrix.map(item => (
                     <tr key={item.grade}>
-                      <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{item.grade}</td>
+                      <td className="py-2 font-medium text-slate-700 dark:text-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => setGradeFilter(gradeFilter === item.grade ? '全部' : item.grade)}
+                          aria-label={'筛出' + item.grade}
+                          aria-pressed={gradeFilter === item.grade}
+                          title={'只看意向 ' + item.grade + ' 的券'}
+                          className={cn(
+                            'rounded px-1 py-0.5 text-xs font-medium underline-offset-2 hover:underline',
+                            gradeFilter === item.grade ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : '',
+                          )}
+                        >
+                          {item.grade}
+                        </button>
+                      </td>
                       <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.count}</td>
                       <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{yuan(item.amount)}</td>
                       <td className="py-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{yuan(item.paid)}</td>
@@ -463,6 +489,7 @@ export default function DepositView({ overview, freshness }: Props) {
                   <th className="px-4 py-3 font-medium">建券员工</th>
                   <th className="px-4 py-3 font-medium">建券时间</th>
                   <th className="px-4 py-3 text-right font-medium">金额</th>
+                  <th className="px-4 py-3 text-right font-medium" title="建券到今天的天数：久了还没用掉的券最该催">券龄</th>
                   <th className="px-4 py-3 font-medium">支付状态</th>
                   <th className="px-4 py-3 font-medium">使用状态</th>
                   <th className="px-4 py-3 font-medium">关联学生</th>
@@ -482,7 +509,7 @@ export default function DepositView({ overview, freshness }: Props) {
                 ))}
                 {filteredRows.length === 0 && (
                   <tr>
-                    <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
                       当前筛选条件下没有券，换一个状态或清空筛选。
                     </td>
                   </tr>

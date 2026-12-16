@@ -122,6 +122,28 @@ describe('DepositView', () => {
     expect(rows[2]).toHaveTextContent('初二1¥500¥500—0 张');
   });
 
+  it('点交叉表里的年级行也能筛，明细显示券龄（建券至今的天数）', async () => {
+    const user = userEvent.setup();
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const overview = makeOverview({
+      rows: [
+        makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常', createdAt: daysAgo(10) }),
+        makeRow({ id: 2, employee: '赵员工', amount: 1000, payStatus: '未支付', useStatus: '已使用', studentName: '学生乙', intendedGrade: '初三', createdAt: daysAgo(90) }),
+      ],
+    });
+    render(<DepositView overview={overview} />);
+
+    expect(screen.getByRole('columnheader', { name: '券龄' })).toBeInTheDocument();
+    expect(screen.getByText('10 天')).toBeInTheDocument();
+    expect(screen.getByText('90 天')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '筛出初三' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+    expect(screen.getByLabelText('按意向年级筛选')).toHaveValue('初三');
+    await user.click(screen.getByRole('button', { name: '筛出初三' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+  });
+
   it('点明细里的意向年级直接筛该年级，再点取消', async () => {
     const user = userEvent.setup();
     render(<DepositView overview={makeOverview()} />);
