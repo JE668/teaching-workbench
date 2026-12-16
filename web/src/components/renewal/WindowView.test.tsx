@@ -87,6 +87,16 @@ describe('WindowView', () => {
 
     await user.click(screen.getByRole('button', { name: /清空筛选/ }));
     expect(screen.getByRole('status')).toHaveTextContent('显示 3 / 3 个科次');
+
+    // KPI 卡同样能一键只看新签，再点取消
+    await user.click(screen.getByRole('button', { name: /近30天新签/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('显示 1 / 3 个科次');
+    await user.click(screen.getByRole('button', { name: /近30天新签/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('显示 3 / 3 个科次');
+
+    // 按学生视角里，只有新学生在名字后面带「新签」徽标
+    await user.click(screen.getByRole('button', { name: '按学生' }));
+    expect(screen.getAllByText('新签')).toHaveLength(1);
   });
 
   it('可按首次报读日期排序：新→旧，没有日期的学生垫底', async () => {

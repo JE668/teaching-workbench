@@ -107,6 +107,10 @@ export default function WindowView({ rows, freshness }: Props) {
       t10: totals.filter(t => t <= 10).length,
       t20: totals.filter(t => t <= 20).length,
       totalRemaining: rows.reduce((s, r) => s + r.remainingHours, 0),
+      // 新签人数按学生去重：一个学生多科只算一个人
+      newStudents: new Set(
+        rows.filter(r => enrolledWithinDays(r.firstEnrollDate, 30)).map(r => r.studentId || r.studentName),
+      ).size,
       allRows: rows.length,
       // 保留给潜在图表：各档「总课时」
       hourT5: hours(5),
@@ -174,7 +178,7 @@ export default function WindowView({ rows, freshness }: Props) {
       key: string; studentName: string; studentId: string | null; grade: string | null;
       school: string | null; manager: string | null; managerNo: string | null;
       studentStatus: string | null; subjects: string[]; remainingHours: number; stopDate: string | null;
-      firstEnrollDate: string | null;
+      firstEnrollDate: string | null; isNew: boolean;
     }>();
     for (const row of visible) {
       const key = row.studentId || row.studentName;
@@ -191,6 +195,7 @@ export default function WindowView({ rows, freshness }: Props) {
           studentStatus: row.studentStatus, subjects: row.subject ? [row.subject] : [],
           remainingHours: row.remainingHours, stopDate: row.stopDate,
           firstEnrollDate: row.firstEnrollDate ?? null,
+          isNew: enrolledWithinDays(row.firstEnrollDate, 30),
         });
       }
     }
@@ -275,7 +280,7 @@ export default function WindowView({ rows, freshness }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
         <KpiCard
           label="在读学生"
           value={String(stats.activeStudents)}
@@ -315,6 +320,16 @@ export default function WindowView({ rows, freshness }: Props) {
           hint="剩余课时合计 ≤20（含临期）"
           onClick={() => setThreshold(threshold === 't20' ? 'all' : 't20')}
           pressed={threshold === 't20'}
+        />
+        <KpiCard
+          label="近30天新签"
+          value={String(stats.newStudents)}
+          tone="emerald"
+          freshness={freshness}
+          icon={<Users className="h-4 w-4" />}
+          hint="首次报读在近 30 天内 · 点开只看新签"
+          onClick={() => setEnrollFilter(enrollFilter === '30' ? 'all' : '30')}
+          pressed={enrollFilter === '30'}
         />
         <KpiCard
           label="剩余总课时"
@@ -548,7 +563,17 @@ export default function WindowView({ rows, freshness }: Props) {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {groupBy === 'student' && groupedStudents.map(row => (
                   <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
-                    <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                    <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">
+                      {row.studentName}
+                      {row.isNew && (
+                        <span
+                          className="ml-1.5 rounded bg-emerald-50 px-1 py-0.5 align-middle text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                          title={'首次报读 ' + (row.firstEnrollDate ?? '')}
+                        >
+                          新签
+                        </span>
+                      )}
+                    </td>
                     <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
                     <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.firstEnrollDate || '—'}</td>
                     <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
