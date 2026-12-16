@@ -459,7 +459,6 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
   // 两个并排的按钮只会让人以为要分别登录两次。
   const mergedTone: 'ok' | 'warn' | 'idle' =
     state.tone === 'warn' || bossState.tone === 'warn' ? 'warn' : state.tone === 'ok' && bossState.tone === 'ok' ? 'ok' : 'idle';
-  const mergedText = state.text + ' · ' + bossState.text;
   const mergedTitle = [summary?.message ?? (summary?.syncedAt ? '上次同步：' + summary.syncedAt : '尚未同步'),
     boss?.message ?? (boss?.syncedAt ? '上次业绩同步：' + boss.syncedAt : '尚未同步业绩')].join('\n');
 
