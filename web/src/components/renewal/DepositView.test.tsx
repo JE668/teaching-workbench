@@ -122,6 +122,35 @@ describe('DepositView', () => {
     expect(rows[2]).toHaveTextContent('初二1¥500¥500—0 张');
   });
 
+  it('点「未支付待收」KPI 直接把明细筛成未支付的券', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    await user.click(screen.getByRole('button', { name: /未支付待收/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+    expect(screen.getByLabelText('按支付状态筛选')).toHaveValue('未支付');
+
+    await user.click(screen.getByRole('button', { name: /未支付待收/ }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+  });
+
+  it('按意向年级筛选：下拉与年级榜都能筛，清空恢复', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    await user.selectOptions(screen.getByLabelText('按意向年级筛选'), '初三');
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+
+    // 点年级榜同样能筛，再点一次取消
+    await user.click(screen.getByRole('button', { name: '筛选 初二' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+    await user.click(screen.getByRole('button', { name: '筛选 初二' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+  });
+
   it('建券员工榜带待收金额，点人把明细筛到他的券', async () => {
     const user = userEvent.setup();
     render(<DepositView overview={makeOverview()} />);

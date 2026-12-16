@@ -72,6 +72,7 @@ export default function DepositView({ overview, freshness }: Props) {
   const [payFilter, setPayFilter] = useState('全部');
   const [useFilter, setUseFilter] = useState('全部');
   const [employeeFilter, setEmployeeFilter] = useState('全部');
+  const [gradeFilter, setGradeFilter] = useState('全部');
   const [keyword, setKeyword] = useState('');
   const employees = useMemo(
     () => [...new Set(overview.rows.map(row => row.employee).filter((name): name is string => !!name))].sort(),
@@ -85,18 +86,24 @@ export default function DepositView({ overview, freshness }: Props) {
     () => [...new Set(overview.rows.map(row => row.useStatus).filter((status): status is string => !!status))],
     [overview.rows],
   );
+  const gradeOptions = useMemo(
+    () => [...new Set(overview.rows.map(row => row.intendedGrade || '未填写'))],
+    [overview.rows],
+  );
   const filteredRows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
     return overview.rows.filter(row => {
       if (payFilter !== '全部' && row.payStatus !== payFilter) return false;
       if (useFilter !== '全部' && row.useStatus !== useFilter) return false;
       if (employeeFilter !== '全部' && row.employee !== employeeFilter) return false;
+      // 建券时没选意向年级的券归到「未填写」，和后端 byIntendedGrade 的分组同名
+      if (gradeFilter !== '全部' && (row.intendedGrade || '未填写') !== gradeFilter) return false;
       if (!q) return true;
       return [row.studentName, row.studentId, row.contractNo]
         .some(value => (value ?? '').toLowerCase().includes(q));
     });
-  }, [employeeFilter, keyword, overview.rows, payFilter, useFilter]);
-  const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || keyword.trim() !== '';
+  }, [employeeFilter, gradeFilter, keyword, overview.rows, payFilter, useFilter]);
+  const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || gradeFilter !== '全部' || keyword.trim() !== '';
   const [copied, setCopied] = useState(false);
 
   // 回款跟进是在筛选之后发生的：学管筛出「未支付 + 自己发的券」就要直接发给对应人核对，
@@ -174,6 +181,8 @@ export default function DepositView({ overview, freshness }: Props) {
       icon={<BadgeCheck className="h-4 w-4" />}
       progress={ratio(overview.paid.amount)}
       hint={overview.paid.count + ' 张 · 占总面值 ' + Math.round(ratio(overview.paid.amount)) + '%'}
+      onClick={() => setPayFilter(payFilter === '已支付' ? '全部' : '已支付')}
+      pressed={payFilter === '已支付'}
     />,
     <KpiCard
       key="unpaid"
@@ -185,6 +194,8 @@ export default function DepositView({ overview, freshness }: Props) {
       progress={ratio(overview.unpaid.amount)}
       progressTone="warning"
       hint={overview.unpaid.count + ' 张未收款 · 回款跟进对象'}
+      onClick={() => setPayFilter(payFilter === '未支付' ? '全部' : '未支付')}
+      pressed={payFilter === '未支付'}
     />,
     <KpiCard
       key="unused"
@@ -300,7 +311,11 @@ export default function DepositView({ overview, freshness }: Props) {
             icon={<Ticket className="h-5 w-5" />}
           />
           <CardBody className="p-4">
-            <BarList rows={gradeRows} barColor="bg-brand-500" />
+            <BarList
+              rows={gradeRows}
+              barColor="bg-brand-500"
+              onSelect={grade => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
+            />
             <div className="mt-3 overflow-x-auto border-t border-slate-100 pt-3 dark:border-slate-800">
               <table className="w-full text-left text-xs" data-testid="grade-matrix">
                 <thead className="text-slate-500 dark:text-slate-400">
@@ -361,6 +376,15 @@ export default function DepositView({ overview, freshness }: Props) {
               {useOptions.map(status => <option key={status} value={status}>使用状态：{status}</option>)}
             </select>
             <select
+              aria-label="按意向年级筛选"
+              value={gradeFilter}
+              onChange={event => setGradeFilter(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              <option value="全部">意向年级：全部</option>
+              {gradeOptions.map(grade => <option key={grade} value={grade}>意向年级：{grade}</option>)}
+            </select>
+            <select
               aria-label="按建券员工筛选"
               value={employeeFilter}
               onChange={event => setEmployeeFilter(event.target.value)}
@@ -382,7 +406,7 @@ export default function DepositView({ overview, freshness }: Props) {
             {filtering && (
               <button
                 type="button"
-                onClick={() => { setPayFilter('全部'); setUseFilter('全部'); setEmployeeFilter('全部'); setKeyword(''); }}
+                onClick={() => { setPayFilter('全部'); setUseFilter('全部'); setEmployeeFilter('全部'); setGradeFilter('全部'); setKeyword(''); }}
                 className="text-xs text-brand-600 hover:underline dark:text-brand-400"
               >
                 清空筛选
