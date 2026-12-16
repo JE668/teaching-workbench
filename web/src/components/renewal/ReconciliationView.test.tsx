@@ -73,6 +73,21 @@ describe('业绩对账三档', () => {
     expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
   });
 
+  it('按业绩人员表点差额条数，直接把拆解筛到这个人', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={makeRecon({
+      byPerson: [{ person: '郑淼林(X49763)', personNo: 'X49763', amount: 90000, contracts: 15 }],
+    })} />);
+
+    // 业绩人员写「姓名(工号)」，差额行的归人只有姓名，两边要能对上
+    await user.click(screen.getByRole('button', { name: '看差额 郑淼林' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
+    expect(screen.getByLabelText('按归人筛选')).toHaveValue('郑淼林');
+
+    await user.click(screen.getByRole('button', { name: '看差额 郑淼林' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
+  });
+
   it('按成因筛选：只留该成因的行，合计跟着变', async () => {
     const user = userEvent.setup();
     render(<ReconciliationView recon={makeRecon()} />);

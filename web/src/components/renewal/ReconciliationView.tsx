@@ -22,6 +22,11 @@ import {
  */
 
 const CNY = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', maximumFractionDigits: 0 });
+// 「业绩人员」带工号（林碧桃(X138492)），差额行里的归人可能只有姓名；比较前统一去掉尾部括注。
+function barePerson(value: string | null | undefined): string {
+  const text = (value ?? '').replace(/[（(][^）)]*[)）]\s*$/, '').trim();
+  return text || '未记录';
+}
 
 function fmtMoney(n: number): string {
   return CNY.format(n);
@@ -121,7 +126,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   const shownGaps = useMemo(() => {
     const list = gapBreakdown.filter(line =>
       (kindFilter === 'all' || line.kind === kindFilter)
-      && (personFilter === 'all' || (line.person ?? '未记录') === personFilter),
+      && (personFilter === 'all' || barePerson(line.person) === personFilter),
     );
     return [...list].sort((a, b) =>
       gapSort === 'student'
@@ -133,8 +138,13 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   }, [gapBreakdown, kindFilter, gapSort, personFilter]);
 
   const shownGapTotal = shownGaps.reduce((sum, line) => sum + line.amount, 0);
+  const personGapCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const line of gapBreakdown) map.set(barePerson(line.person), (map.get(barePerson(line.person)) ?? 0) + 1);
+    return map;
+  }, [gapBreakdown]);
   const gapPersons = useMemo(
-    () => Array.from(new Set(gapBreakdown.map(line => line.person ?? '未记录'))).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    () => Array.from(new Set(gapBreakdown.map(line => barePerson(line.person)))).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
     [gapBreakdown],
   );
 
@@ -306,7 +316,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                   {shownGaps.length === 0 && (
                     <tr>
                       <td colSpan={6} className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">
-                        这个成因下没有差额，换个筛选看。
+                        当前筛选下没有差额，换个筛选看。
                       </td>
                     </tr>
                   )}
@@ -365,6 +375,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                   <th className="py-2 font-medium">工号</th>
                   <th className="py-2 text-right font-medium">合同数</th>
                   <th className="py-2 text-right font-medium">续费金额</th>
+                  <th className="py-2 text-right font-medium">差额</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -374,6 +385,26 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                     <td className="py-2 tabular-nums text-xs text-slate-400 dark:text-slate-500">{row.personNo || '—'}</td>
                     <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
                     <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{fmtMoney(row.amount)}</td>
+                    <td className="py-2 text-right">
+                      {(() => {
+                        const person = barePerson(row.person);
+                        const count = personGapCounts.get(person) ?? 0;
+                        if (count === 0) return <span className="text-xs text-slate-300 dark:text-slate-600">—</span>;
+                        const active = personFilter === person;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setPersonFilter(active ? 'all' : person)}
+                            aria-pressed={active}
+                            aria-label={'看差额 ' + person}
+                            title={'把上面的差额拆解筛到 ' + person}
+                            className={'rounded-full px-2 py-0.5 text-xs tabular-nums ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                          >
+                            {count} 条
+                          </button>
+                        );
+                      })()}
+                    </td>
                   </tr>
                 ))}
               </tbody>
