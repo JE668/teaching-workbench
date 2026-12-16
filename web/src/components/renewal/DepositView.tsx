@@ -42,7 +42,7 @@ function useBadge(status: string | null) {
   return <Badge variant={cfg.variant}>{cfg.label}</Badge>;
 }
 
-function DetailRow({ row }: { row: DepositCouponRow }) {
+function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick: (grade: string) => void }) {
   return (
     <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
       <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{row.employee || '—'}</td>
@@ -52,7 +52,18 @@ function DetailRow({ row }: { row: DepositCouponRow }) {
       <td className="px-4 py-2.5">{useBadge(row.useStatus)}</td>
       <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.studentName || <span className="text-slate-400 dark:text-slate-500">未关联</span>}</td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
-      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.intendedGrade || '—'}</td>
+      <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+        {row.intendedGrade ? (
+          <button
+            type="button"
+            onClick={() => onGradeClick(row.intendedGrade as string)}
+            title={'只看意向 ' + row.intendedGrade + ' 的券'}
+            className="rounded px-1.5 py-0.5 text-xs text-brand-600 hover:bg-brand-50 dark:text-brand-400 dark:hover:bg-brand-500/10"
+          >
+            {row.intendedGrade}
+          </button>
+        ) : '—'}
+      </td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.contractNo || '—'}</td>
       <td className="max-w-[160px] truncate px-4 py-2.5 text-slate-500 dark:text-slate-400" title={row.remark || undefined}>{row.remark || '—'}</td>
     </tr>
@@ -462,7 +473,13 @@ export default function DepositView({ overview, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredRows.map(row => <DetailRow key={row.id} row={row} />)}
+                {filteredRows.map(row => (
+                  <DetailRow
+                    key={row.id}
+                    row={row}
+                    onGradeClick={grade => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
+                  />
+                ))}
                 {filteredRows.length === 0 && (
                   <tr>
                     <td colSpan={10} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">

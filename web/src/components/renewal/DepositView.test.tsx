@@ -122,6 +122,18 @@ describe('DepositView', () => {
     expect(rows[2]).toHaveTextContent('初二1¥500¥500—0 张');
   });
 
+  it('点明细里的意向年级直接筛该年级，再点取消', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    await user.click(screen.getByRole('button', { name: '初三' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
+    expect(screen.getByLabelText('按意向年级筛选')).toHaveValue('初三');
+
+    await user.click(screen.getByRole('button', { name: '初三' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 2 张');
+  });
+
   it('年级交叉表底部有合计行，数字和 KPI 对得上', () => {
     render(<DepositView overview={makeOverview()} />);
     const matrix = screen.getByTestId('grade-matrix');
