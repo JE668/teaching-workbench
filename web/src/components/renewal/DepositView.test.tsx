@@ -115,11 +115,19 @@ describe('DepositView', () => {
     render(<DepositView overview={makeOverview()} />);
     const matrix = screen.getByTestId('grade-matrix');
     const rows = within(matrix).getAllByRole('row');
-    // 表头 + 初二 + 初三；按面额降序，初三 1,000 在前
-    expect(rows).toHaveLength(3);
+    // 表头 + 初二 + 初三 + 合计；按面额降序，初三 1,000 在前
+    expect(rows).toHaveLength(4);
     // 列序：年级 / 张数 / 面额 / 已支付 / 待收 / 已核销
     expect(rows[1]).toHaveTextContent('初三1¥1,000¥0¥1,0001 张');
     expect(rows[2]).toHaveTextContent('初二1¥500¥500—0 张');
+  });
+
+  it('年级交叉表底部有合计行，数字和 KPI 对得上', () => {
+    render(<DepositView overview={makeOverview()} />);
+    const matrix = screen.getByTestId('grade-matrix');
+    const total = within(matrix).getByTestId('grade-matrix-total');
+    // 2 张 / 面额 1,500 / 已支付 500 / 待收 1,000 / 已核销 1 张（学生乙那张已使用），合计由各行相加而来
+    expect(total).toHaveTextContent('合计2¥1,500¥500¥1,0001 张');
   });
 
   it('点「未支付待收」KPI 直接把明细筛成未支付的券', async () => {

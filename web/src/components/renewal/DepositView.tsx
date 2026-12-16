@@ -340,6 +340,16 @@ export default function DepositView({ overview, freshness }: Props) {
                     </tr>
                   ))}
                 </tbody>
+                <tfoot className="text-slate-600 dark:text-slate-300">
+                  <tr className="border-t border-slate-200 dark:border-slate-700/60" data-testid="grade-matrix-total">
+                    <td className="py-2 font-medium">合计</td>
+                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.count, 0)}</td>
+                    <td className="py-2 text-right tabular-nums font-semibold">{yuan(gradeMatrix.reduce((sum, item) => sum + item.amount, 0))}</td>
+                    <td className="py-2 text-right tabular-nums">{yuan(gradeMatrix.reduce((sum, item) => sum + item.paid, 0))}</td>
+                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0) > 0 ? yuan(gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0)) : '—'}</td>
+                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.used, 0)} 张</td>
+                  </tr>
+                </tfoot>
               </table>
             </div>
           </CardBody>
