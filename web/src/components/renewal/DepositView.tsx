@@ -217,13 +217,14 @@ export default function DepositView({ overview, freshness }: Props) {
   }));
 
   // 建券员工：谁发出去了券、谁收回了钱。券是学管发出去的，所以这张榜比「年级分布」更能推动回款。
-  const byEmployee = new Map<string, { count: number; amount: number; paid: number; used: number }>();
+  const byEmployee = new Map<string, { count: number; amount: number; paid: number; unpaid: number; used: number }>();
   for (const row of overview.rows) {
     const key = row.employee || '未记录';
-    const item = byEmployee.get(key) ?? { count: 0, amount: 0, paid: 0, used: 0 };
+    const item = byEmployee.get(key) ?? { count: 0, amount: 0, paid: 0, unpaid: 0, used: 0 };
     item.count += 1;
     item.amount += row.amount;
     if (row.payStatus === '已支付') item.paid += row.amount;
+    if (row.payStatus === '未支付') item.unpaid += row.amount;
     if (row.useStatus === '已使用') item.used += 1;
     byEmployee.set(key, item);
   }
@@ -234,7 +235,7 @@ export default function DepositView({ overview, freshness }: Props) {
     value: yuan(item.amount),
     rawValue: item.amount,
     ratio: maxEmployeeAmount > 0 ? (item.amount / maxEmployeeAmount) * 100 : 0,
-    hint: item.count + ' 张 · 已支付 ' + yuan(item.paid) + ' · 已使用 ' + item.used + ' 张',
+    hint: item.count + ' 张 · 已支付 ' + yuan(item.paid) + ' · 待收 ' + yuan(item.unpaid) + ' · 已使用 ' + item.used + ' 张',
   }));
 
 
@@ -262,7 +263,15 @@ export default function DepositView({ overview, freshness }: Props) {
             icon={<Users className="h-5 w-5" />}
           />
           <CardBody className="p-4">
-            <BarList rows={employeeRows} barColor="bg-brand-500" />
+            <BarList
+              rows={employeeRows}
+              barColor="bg-brand-500"
+              onSelect={name => {
+                // 点榜行把下方明细筛到这个人的券；「未记录」不是真实员工，不参与筛选
+                if (name === '未记录') return;
+                setEmployeeFilter(employeeFilter === name ? '全部' : name);
+              }}
+            />
             <BoardFoot>「已支付」按券的支付状态统计，和续费合同的收款不是同一笔，不能相加。</BoardFoot>
           </CardBody>
         </Card>

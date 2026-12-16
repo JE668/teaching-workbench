@@ -46,12 +46,15 @@ export default function BarList({
   maxValue,
   showValue = true,
   compact = false,
+  onSelect,
 }: {
   rows: BarListRow[];
   barColor?: string;
   maxValue?: number;
   showValue?: boolean;
   compact?: boolean;
+  /** 传入后每一行变成可点按钮（例如点建券员工把明细筛到这个人），标签作为回传值 */
+  onSelect?: (label: string) => void;
 }) {
   if (rows.length === 0) {
     return <div className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">暂无数据</div>;
@@ -85,6 +88,9 @@ export default function BarList({
               isTopThree && 'bg-amber-50/50 dark:bg-amber-500/10',
             )}
           >
+            {(() => {
+              const body = (
+                <>
             <div className="flex items-baseline justify-between gap-3">
               <span className={cn('min-w-0 truncate text-sm font-medium text-slate-700 dark:text-slate-200', compact && 'text-xs')}>
                 {isTopThree && (
@@ -112,6 +118,19 @@ export default function BarList({
                 style={{ width: Math.max(2, ratio) + '%' }}
               />
             </div>
+                </>
+              );
+              return onSelect ? (
+                <button
+                  type="button"
+                  onClick={() => onSelect(row.label)}
+                  aria-label={'筛选 ' + row.label}
+                  className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40 rounded-lg"
+                >
+                  {body}
+                </button>
+              ) : body;
+            })()}
           </li>
         );
       })}

@@ -111,6 +111,19 @@ describe('DepositView', () => {
     expect(screen.getByText('当前筛选条件下没有券，换一个状态或清空筛选。')).toBeInTheDocument();
   });
 
+  it('建券员工榜带待收金额，点人把明细筛到他的券', async () => {
+    const user = userEvent.setup();
+    render(<DepositView overview={makeOverview()} />);
+
+    expect(screen.getByText(/待收 ¥1,000/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '筛选 赵员工' }));
+    expect(screen.getByText('筛出 1 / 共 2 张')).toBeInTheDocument();
+    expect(screen.getAllByText('赵员工').length).toBeGreaterThanOrEqual(1);
+
+    await user.click(screen.getByRole('button', { name: '筛选 赵员工' }));
+    expect(screen.getByText('共 2 张')).toBeInTheDocument();
+  });
+
   it('导出与复制只带当前筛选结果', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
