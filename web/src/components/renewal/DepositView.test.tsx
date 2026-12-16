@@ -141,7 +141,8 @@ describe('DepositView', () => {
 
     expect(screen.getByRole('columnheader', { name: '券龄' })).toBeInTheDocument();
     expect(screen.getByText('10 天')).toBeInTheDocument();
-    expect(screen.getByText('90 天')).toBeInTheDocument();
+    // 90 天的未支付券同时出现在明细券龄列和下方「未支付券按员工 × 券龄」矩阵的最久列
+    expect(screen.getAllByText('90 天')).toHaveLength(2);
 
     await user.click(screen.getByRole('button', { name: '筛出初三' }));
     expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 张');
@@ -229,6 +230,47 @@ describe('DepositView', () => {
     expect(lines[1]).toContain('赵员工');
     expect(lines[1]).not.toContain('王员工');
     expect(screen.getByRole('button', { name: /已复制/ })).toBeInTheDocument();
+  });
+
+  it('未支付券按建券员工 × 券龄分档，点员工名筛出他的待收券', async () => {
+    const user = userEvent.setup();
+    const daysAgo = (days: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      date.setHours(12, 0, 0, 0);
+      return date.toISOString().slice(0, 10);
+    };
+    const overview = makeOverview({
+      rows: [
+        makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常', createdAt: daysAgo(3) }),
+        makeRow({ id: 2, employee: '王员工', amount: 800, payStatus: '未支付', studentName: '学生乙', createdAt: daysAgo(5) }),
+        makeRow({ id: 3, employee: '赵员工', amount: 1000, payStatus: '未支付', useStatus: '正常', studentName: '学生丙', createdAt: daysAgo(70) }),
+      ],
+    });
+    render(<DepositView overview={overview} />);
+
+    const matrix = screen.getByTestId('unpaid-age-matrix');
+    const rows = within(matrix).getAllByRole('row');
+    // 表头 + 两名员工 + 合计
+    expect(rows).toHaveLength(4);
+    // 按待收金额排序：赵员工 ¥1,000 在前
+    expect(rows[1]).toHaveTextContent('赵员工1¥1,000———170 天');
+    expect(rows[2]).toHaveTextContent('王员工1¥8001———5 天');
+    const total = within(matrix).getByTestId('unpaid-age-matrix-total');
+    expect(total).toHaveTextContent('合计2¥1,800');
+    const totalCells = within(total).getAllByRole('cell');
+    // 列序：员工 / 未支付 / 待收 / 0–7 天 / 8–30 天 / 31–60 天 / 60 天以上 / 最久
+    expect(totalCells[1]).toHaveTextContent('2');
+    expect(totalCells[3]).toHaveTextContent('1');
+    expect(totalCells.map(cell => cell.textContent).join('|')).toBe('合计|2|¥1,800|1|—|—|1|—');
+
+    // 点员工名 → 明细同时筛到「这个人的未支付券」
+    await user.click(within(matrix).getByRole('button', { name: '只看 王员工 的未支付券' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 3 张');
+    expect(screen.getByLabelText('按支付状态筛选')).toHaveValue('未支付');
+    expect(screen.getByLabelText('按建券员工筛选')).toHaveValue('王员工');
+    await user.click(within(matrix).getByRole('button', { name: '只看 王员工 的未支付券' }));
+    expect(screen.getByRole('status')).toHaveTextContent('共 3 张');
   });
 
   it('无数据时渲染空状态', () => {

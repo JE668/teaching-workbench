@@ -289,6 +289,32 @@ export default function DepositView({ overview, freshness }: Props) {
     hint: item.count + ' 张 · 已支付 ' + yuan(item.paid) + ' · 待收 ' + yuan(item.unpaid) + ' · 已使用 ' + item.used + ' 张',
   }));
 
+  // 未支付券最怕「券发出去没人催」：按建券员工 × 券龄摊开，谁手上压着多少、最久压了多久一眼看到。
+  // 券龄用和分析页同一个 couponAgeDays（建券日到今天的整天数），分档边界取 7 / 30 / 60 天。
+  const unpaidMatrix = (() => {
+    const buckets = ['0–7 天', '8–30 天', '31–60 天', '60 天以上'];
+    const map = new Map<string, { employee: string; count: number; amount: number; buckets: number[]; oldest: number }>();
+    for (const row of overview.rows) {
+      if (row.payStatus !== '未支付') continue;
+      const key = row.employee || '未记录';
+      const item = map.get(key) ?? { employee: key, count: 0, amount: 0, buckets: [0, 0, 0, 0], oldest: 0 };
+      const age = row.createdAt ? couponAgeDays(row.createdAt) : 0;
+      item.count += 1;
+      item.amount += row.amount;
+      item.buckets[age <= 7 ? 0 : age <= 30 ? 1 : age <= 60 ? 2 : 3] += 1;
+      item.oldest = Math.max(item.oldest, age);
+      map.set(key, item);
+    }
+    return { buckets, rows: [...map.values()].sort((a, b) => b.amount - a.amount) };
+  })();
+  const unpaidTotal = unpaidMatrix.rows.reduce(
+    (sum, item) => ({
+      count: sum.count + item.count,
+      amount: sum.amount + item.amount,
+      buckets: sum.buckets.map((value, index) => value + item.buckets[index]),
+    }),
+    { count: 0, amount: 0, buckets: [0, 0, 0, 0] },
+  );
 
   return (
     <div className="space-y-6">
@@ -392,6 +418,79 @@ export default function DepositView({ overview, freshness }: Props) {
           </CardBody>
         </Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title="未支付定金券 · 按建券员工和券龄"
+          description="只算支付状态「未支付」的券；点员工名把明细筛到这个人的待收券"
+          icon={<Wallet className="h-5 w-5" />}
+        />
+        <CardBody className="p-4">
+          {unpaidMatrix.rows.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">没有未支付的定金券，待收为零</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs" data-testid="unpaid-age-matrix">
+                <thead className="text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                    <th className="py-2 pr-3 font-medium">建券员工</th>
+                    <th className="py-2 pr-3 text-right font-medium">未支付</th>
+                    <th className="py-2 pr-3 text-right font-medium">待收金额</th>
+                    {unpaidMatrix.buckets.map(bucket => (
+                      <th key={bucket} className="py-2 pr-3 text-right font-medium">{bucket}</th>
+                    ))}
+                    <th className="py-2 text-right font-medium" title="这张券建了多久还没付">最久</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {unpaidMatrix.rows.map(item => (
+                    <tr key={item.employee} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="py-2 pr-3">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (employeeFilter === item.employee && payFilter === '未支付') {
+                              setEmployeeFilter('全部');
+                              setPayFilter('全部');
+                            } else {
+                              setEmployeeFilter(item.employee === '未记录' ? '全部' : item.employee);
+                              setPayFilter('未支付');
+                            }
+                          }}
+                          aria-label={'只看 ' + item.employee + ' 的未支付券'}
+                          className="rounded px-1 py-0.5 font-medium text-slate-700 hover:bg-brand-50 hover:text-brand-700 dark:text-slate-200 dark:hover:bg-brand-500/10"
+                        >
+                          {item.employee}
+                        </button>
+                      </td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.count}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums font-medium text-amber-600 dark:text-amber-400">{yuan(item.amount)}</td>
+                      {item.buckets.map((value, index) => (
+                        <td key={index} className={cn('py-2 pr-3 text-right tabular-nums', index === 3 && value > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400')}>
+                          {value > 0 ? value : '—'}
+                        </td>
+                      ))}
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.oldest > 0 ? item.oldest + ' 天' : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr className="border-t border-slate-200 dark:border-slate-700/60" data-testid="unpaid-age-matrix-total">
+                    <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">合计</td>
+                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">{unpaidTotal.count}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-amber-600 dark:text-amber-400">{yuan(unpaidTotal.amount)}</td>
+                    {unpaidTotal.buckets.map((value, index) => (
+                      <td key={index} className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">{value > 0 ? value : '—'}</td>
+                    ))}
+                    <td className="py-2 text-right text-slate-400 dark:text-slate-500">—</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          )}
+          <BoardFoot>券龄越久越该催：60 天以上还没付的券基本只剩退款或重新沟通两条路。待收金额按券面值汇总，不等于合同应收。</BoardFoot>
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader
