@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import DepositView from './DepositView';
@@ -109,6 +109,17 @@ describe('DepositView', () => {
     await user.clear(screen.getByLabelText('搜索学生或合同号'));
     await user.type(screen.getByLabelText('搜索学生或合同号'), '不存在');
     expect(screen.getByText('当前筛选条件下没有券，换一个状态或清空筛选。')).toBeInTheDocument();
+  });
+
+  it('意向年级交叉表：每个年级的张数、面额、已支付、待收、已核销', () => {
+    render(<DepositView overview={makeOverview()} />);
+    const matrix = screen.getByTestId('grade-matrix');
+    const rows = within(matrix).getAllByRole('row');
+    // 表头 + 初二 + 初三；按面额降序，初三 1,000 在前
+    expect(rows).toHaveLength(3);
+    // 列序：年级 / 张数 / 面额 / 已支付 / 待收 / 已核销
+    expect(rows[1]).toHaveTextContent('初三1¥1,000¥0¥1,0001 张');
+    expect(rows[2]).toHaveTextContent('初二1¥500¥500—0 张');
   });
 
   it('建券员工榜带待收金额，点人把明细筛到他的券', async () => {

@@ -216,6 +216,23 @@ export default function DepositView({ overview, freshness }: Props) {
     hint: item.count + ' 张券',
   }));
 
+  // 年级分布只看金额回答不了「这个年级收进来多少、还剩多少没付」，
+  // 所以补一张年级 × 状态的交叉表：行是意向年级，列是张数、面额、已支付、待收、已核销。
+  const gradeMatrix = (() => {
+    const map = new Map<string, { grade: string; count: number; amount: number; paid: number; unpaid: number; used: number }>();
+    for (const row of overview.rows) {
+      const grade = row.intendedGrade || '未填写';
+      const item = map.get(grade) ?? { grade, count: 0, amount: 0, paid: 0, unpaid: 0, used: 0 };
+      item.count += 1;
+      item.amount += row.amount;
+      if (row.payStatus === '已支付') item.paid += row.amount;
+      if (row.payStatus === '未支付') item.unpaid += row.amount;
+      if (row.useStatus === '已使用') item.used += 1;
+      map.set(grade, item);
+    }
+    return [...map.values()].sort((a, b) => b.amount - a.amount);
+  })();
+
   // 建券员工：谁发出去了券、谁收回了钱。券是学管发出去的，所以这张榜比「年级分布」更能推动回款。
   const byEmployee = new Map<string, { count: number; amount: number; paid: number; unpaid: number; used: number }>();
   for (const row of overview.rows) {
@@ -284,6 +301,32 @@ export default function DepositView({ overview, freshness }: Props) {
           />
           <CardBody className="p-4">
             <BarList rows={gradeRows} barColor="bg-brand-500" />
+            <div className="mt-3 overflow-x-auto border-t border-slate-100 pt-3 dark:border-slate-800">
+              <table className="w-full text-left text-xs" data-testid="grade-matrix">
+                <thead className="text-slate-500 dark:text-slate-400">
+                  <tr className="border-b border-slate-200 dark:border-slate-700/60">
+                    <th className="py-2 font-medium">意向年级</th>
+                    <th className="py-2 text-right font-medium">张数</th>
+                    <th className="py-2 text-right font-medium">面额</th>
+                    <th className="py-2 text-right font-medium">已支付</th>
+                    <th className="py-2 text-right font-medium">待收</th>
+                    <th className="py-2 text-right font-medium">已核销</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {gradeMatrix.map(item => (
+                    <tr key={item.grade}>
+                      <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{item.grade}</td>
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.count}</td>
+                      <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{yuan(item.amount)}</td>
+                      <td className="py-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{yuan(item.paid)}</td>
+                      <td className="py-2 text-right tabular-nums text-amber-600 dark:text-amber-400">{item.unpaid > 0 ? yuan(item.unpaid) : '—'}</td>
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.used} 张</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </CardBody>
         </Card>
       </div>
