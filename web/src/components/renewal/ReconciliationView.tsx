@@ -105,6 +105,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   const gapBreakdown = recon.gapBreakdown ?? [];
   const gapTotal = gapBreakdown.reduce((sum, line) => sum + line.amount, 0);
   const [kindFilter, setKindFilter] = useState<ReconGapLine['kind'] | 'all'>('all');
+  const [personFilter, setPersonFilter] = useState('all');
   const [gapSort, setGapSort] = useState<'amount-desc' | 'amount-asc' | 'student'>('amount-desc');
 
   // 拆解表要能回答两个问题：这类差额一共多少（成因筛选）、先核哪几笔（金额排序）。
@@ -118,7 +119,10 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   }, [gapBreakdown]);
 
   const shownGaps = useMemo(() => {
-    const list = gapBreakdown.filter(line => kindFilter === 'all' || line.kind === kindFilter);
+    const list = gapBreakdown.filter(line =>
+      (kindFilter === 'all' || line.kind === kindFilter)
+      && (personFilter === 'all' || (line.person ?? '未记录') === personFilter),
+    );
     return [...list].sort((a, b) =>
       gapSort === 'student'
         ? a.student.localeCompare(b.student, 'zh-Hans-CN')
@@ -126,9 +130,13 @@ export default function ReconciliationView({ recon, freshness }: Props) {
           ? a.amount - b.amount
           : b.amount - a.amount,
     );
-  }, [gapBreakdown, kindFilter, gapSort]);
+  }, [gapBreakdown, kindFilter, gapSort, personFilter]);
 
   const shownGapTotal = shownGaps.reduce((sum, line) => sum + line.amount, 0);
+  const gapPersons = useMemo(
+    () => Array.from(new Set(gapBreakdown.map(line => line.person ?? '未记录'))).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    [gapBreakdown],
+  );
 
   function exportGaps() {
     if (shownGaps.length === 0) return;
@@ -247,12 +255,30 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                 aria-label="拆解排序"
                 value={gapSort}
                 onChange={e => setGapSort(e.target.value as typeof gapSort)}
-                className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 <option value="amount-desc">金额从大到小</option>
                 <option value="amount-asc">金额从小到大</option>
                 <option value="student">按学生姓名</option>
               </select>
+              <select
+                aria-label="按归人筛选"
+                value={personFilter}
+                onChange={e => setPersonFilter(e.target.value)}
+                className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <option value="all">全部归人</option>
+                {gapPersons.map(person => <option key={person} value={person}>{person}</option>)}
+              </select>
+              {personFilter !== 'all' && (
+                <button
+                  type="button"
+                  onClick={() => setPersonFilter('all')}
+                  className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                >
+                  清空归人
+                </button>
+              )}
             </div>
             <p className="text-xs text-slate-400 dark:text-slate-500" role="status">
               筛出 {shownGaps.length} / 共 {gapBreakdown.length} 条 · 合计 {fmtMoney(shownGapTotal)}

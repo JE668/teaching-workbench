@@ -60,6 +60,19 @@ describe('业绩对账三档', () => {
     expect(screen.getByTestId('gap-unplanned_student')).toHaveTextContent('严芷慧');
   });
 
+  it('按归人筛选：只留这个人的差额行，清空后恢复', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={makeRecon()} />);
+
+    await user.selectOptions(screen.getByLabelText('按归人筛选'), '林碧桃');
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
+    expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
+    expect(screen.queryByTestId('gap-unplanned_student')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清空归人' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
+  });
+
   it('按成因筛选：只留该成因的行，合计跟着变', async () => {
     const user = userEvent.setup();
     render(<ReconciliationView recon={makeRecon()} />);
