@@ -148,6 +148,19 @@ describe('WindowView', () => {
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
   });
 
+  it('点 KPI 卡直接联动阈值 chips，再点一次回到全部', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+
+    await user.click(screen.getByRole('button', { name: /高危 ≤5h/ }));
+    expect(screen.getByText('显示 2 / 6 个科次')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '≤5 课时' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: /高危 ≤5h/ }));
+    expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '全部' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('可切到按学生合并：多科并一行、课时合计、导出复制跟视角走', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);

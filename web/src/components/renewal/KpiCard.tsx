@@ -25,6 +25,10 @@ export interface KpiCardProps {
   /** 色调主题 */
   tone?: 'brand' | 'emerald' | 'violet' | 'amber' | 'red' | 'sky' | 'slate';
   className?: string;
+  /** 传入后整张卡变成可点的按钮（例如点「高危 ≤5h」直接筛出对应明细） */
+  onClick?: () => void;
+  /** 与 onClick 配套：当前是否处于激活态，仅影响视觉与 aria-pressed */
+  pressed?: boolean;
 }
 
 const TONES = {
@@ -77,6 +81,8 @@ export default function KpiCard({
   unit,
   tone = 'brand',
   className,
+  onClick,
+  pressed = false,
 }: KpiCardProps) {
   const t = TONES[tone];
   const isUnavailable = value === '下月开启' || value === '—';
@@ -96,11 +102,33 @@ export default function KpiCard({
         ? 'text-red-600 dark:text-red-400'
         : 'text-slate-500 dark:text-slate-400';
 
+  // 汇总卡本来只读；带 onClick 时升级成按钮，键盘与读屏都按 <button> 语义处理，
+  // 但保留 div 结构以免卡内 <p>/<div> 嵌进 <button> 触发 HTML 嵌套错误。
+  const interactiveProps = onClick
+    ? {
+        role: 'button' as const,
+        tabIndex: 0,
+        'aria-pressed': pressed,
+        onClick,
+        onKeyDown: (event: React.KeyboardEvent<HTMLDivElement>) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onClick();
+          }
+        },
+      }
+    : {};
+
   return (
-    <div className={cn(
-      'glass-surface glass-hover rounded-2xl border p-5',
-      className,
-    )}>
+    <div
+      {...interactiveProps}
+      className={cn(
+        'glass-surface glass-hover rounded-2xl border p-5',
+        onClick && 'cursor-pointer text-left transition-shadow hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
+        pressed && 'ring-2 ring-brand-500/60',
+        className,
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">

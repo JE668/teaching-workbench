@@ -234,6 +234,8 @@ export default function WindowView({ rows, freshness }: Props) {
           freshness={freshness}
           icon={<Users className="h-4 w-4" />}
           hint={stats.allRows + ' 个科次 · 按学生×科目'}
+          onClick={() => setThreshold('all')}
+          pressed={threshold === 'all'}
         />
         <KpiCard
           label="高危 ≤5h"
@@ -242,6 +244,8 @@ export default function WindowView({ rows, freshness }: Props) {
           freshness={freshness}
           icon={<AlarmClock className="h-4 w-4" />}
           hint="剩余课时合计 ≤5 · 本周就该谈"
+          onClick={() => setThreshold(threshold === 't5' ? 'all' : 't5')}
+          pressed={threshold === 't5'}
         />
         <KpiCard
           label="临期 ≤10h"
@@ -250,6 +254,8 @@ export default function WindowView({ rows, freshness }: Props) {
           freshness={freshness}
           icon={<Hourglass className="h-4 w-4" />}
           hint="剩余课时合计 ≤10（含高危）"
+          onClick={() => setThreshold(threshold === 't10' ? 'all' : 't10')}
+          pressed={threshold === 't10'}
         />
         <KpiCard
           label="预警 ≤20h"
@@ -258,6 +264,8 @@ export default function WindowView({ rows, freshness }: Props) {
           freshness={freshness}
           icon={<Hourglass className="h-4 w-4" />}
           hint="剩余课时合计 ≤20（含临期）"
+          onClick={() => setThreshold(threshold === 't20' ? 'all' : 't20')}
+          pressed={threshold === 't20'}
         />
         <KpiCard
           label="剩余总课时"
