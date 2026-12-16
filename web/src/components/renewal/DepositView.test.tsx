@@ -124,7 +124,13 @@ describe('DepositView', () => {
 
   it('点交叉表里的年级行也能筛，明细显示券龄（建券至今的天数）', async () => {
     const user = userEvent.setup();
-    const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    // 固定在本地中午：券龄按 startOfToday 减建券日再取整，用 UTC 零点会在早 8 点前差一天
+    const daysAgo = (days: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() - days);
+      date.setHours(12, 0, 0, 0);
+      return date.toISOString().slice(0, 10);
+    };
     const overview = makeOverview({
       rows: [
         makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常', createdAt: daysAgo(10) }),
