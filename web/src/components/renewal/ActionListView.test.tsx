@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 
@@ -87,6 +87,10 @@ function detailRows() {
 }
 
 describe('ActionListView 今日该催名单', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
   it('把课时见底与定金未付合成一张名单，>10h 的科次不进名单', () => {
     renderView();
     expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
@@ -145,5 +149,32 @@ describe('ActionListView 今日该催名单', () => {
     expect(text).toContain('【郑淼林】2 条');
     expect(text).toContain('张三（初二） · 定金 ¥500 未支付（建券 10 天）');
     expect(text).not.toContain('李四');
+  });
+
+  it('标记已催：行置灰、可只看未催、也能一次清空', async () => {
+    const user = userEvent.setup();
+    renderView();
+
+    await user.click(screen.getAllByRole('button', { name: '标记已催 张三' })[0]);
+    expect(screen.getByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
+    // 只写当天这一条，隔天读的时候会被丢掉
+    expect(Object.keys(JSON.parse(window.localStorage.getItem('renewal.action.contacted.v1') ?? '{}'))).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: /只看未催/ }));
+    expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '清空已催标记' }));
+    expect(screen.getByText('筛出 4 / 共 4 条')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: '标记已催 张三' })).toHaveLength(2);
+  });
+
+  it('已催标记写进 localStorage，关掉页面再打开仍在', () => {
+    const first = renderView();
+    const buttons = screen.getAllByRole('button', { name: '标记已催 李四' });
+    buttons[0].click();
+    first.unmount();
+
+    renderView();
+    expect(screen.getByRole('button', { name: '取消已催标记 李四' })).toBeInTheDocument();
   });
 });

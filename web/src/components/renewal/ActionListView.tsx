@@ -18,6 +18,35 @@ import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../
 
 const ALL = '__all__';
 const SELECT_CLASS = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+/** 已催标记只存当天：第二天名单重来，昨天的「已催」不该继续压着今天的事 */
+const CONTACTED_KEY = 'renewal.action.contacted.v1';
+
+function todayKey(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+}
+
+function readContacted(): Record<string, string> {
+  const today = todayKey();
+  try {
+    const raw = window.localStorage.getItem(CONTACTED_KEY);
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return {};
+    const kept: Record<string, string> = {};
+    for (const [key, value] of Object.entries(parsed as Record<string, unknown>)) {
+      if (value === today) kept[key] = today;
+    }
+    // 顺手清掉隔天的旧标记，避免 localStorage 无限长
+    if (Object.keys(kept).length !== Object.keys(parsed).length) {
+      window.localStorage.setItem(CONTACTED_KEY, JSON.stringify(kept));
+    }
+    return kept;
+  } catch {
+    return {};
+  }
+}
 
 type ActionKind = 'hours' | 'deposit';
 type KindFilter = 'all' | 'hours' | 'deposit' | 'both';
@@ -150,6 +179,9 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
   const [ownerFilter, setOwnerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
   const [copied, setCopied] = useState(false);
+  const [today] = useState(todayKey);
+  const [contacted, setContacted] = useState<Record<string, string>>(readContacted);
+  const [hideContacted, setHideContacted] = useState(false);
 
   const stats = useMemo(() => {
     const urgent5 = items.filter(item => item.kind === 'hours' && item.rank === 0);
@@ -171,6 +203,8 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
     };
   }, [items]);
 
+  const contactedCount = useMemo(() => items.filter(item => contacted[item.key] === today).length, [items, contacted, today]);
+
   const ownerOptions = useMemo(
     () => Array.from(new Set(items.map(item => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
     [items],
@@ -183,6 +217,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
       if (kindFilter === 'hours' && item.kind !== 'hours') return false;
       if (kindFilter === 'deposit' && item.kind !== 'deposit') return false;
       if (kindFilter === 'both' && !bothKeys.has(item.studentKey)) return false;
+      if (hideContacted && contacted[item.key] === today) return false;
       if (ownerFilter !== ALL && item.owner !== ownerFilter) return false;
       if (kw) {
         const hay = [item.studentName, item.owner, item.grade, item.subject].filter(Boolean).join(' ').toLowerCase();
@@ -190,14 +225,31 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
       }
       return true;
     });
-  }, [items, kindFilter, ownerFilter, keyword]);
+  }, [items, kindFilter, ownerFilter, keyword, hideContacted, contacted, today]);
 
-  const filtering = kindFilter !== 'all' || ownerFilter !== ALL || keyword.trim() !== '';
+  const filtering = kindFilter !== 'all' || ownerFilter !== ALL || keyword.trim() !== '' || hideContacted;
   const clearFilters = () => {
     setKindFilter('all');
     setOwnerFilter(ALL);
     setKeyword('');
+    setHideContacted(false);
   };
+
+  const persistContacted = (next: Record<string, string>) => {
+    setContacted(next);
+    try {
+      window.localStorage.setItem(CONTACTED_KEY, JSON.stringify(next));
+    } catch {
+      // 隐私模式下写不进去也不影响当前会话，标记只在这次打开有效
+    }
+  };
+  const toggleContacted = (key: string) => {
+    const next = { ...contacted };
+    if (next[key] === today) delete next[key];
+    else next[key] = today;
+    persistContacted(next);
+  };
+  const clearContacted = () => persistContacted({});
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
@@ -296,7 +348,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
           tone="brand"
           freshness={freshness}
           icon={<PhoneCall className="h-4 w-4" />}
-          hint={stats.students + ' 名学生 · 点开看全部'}
+          hint={stats.students + ' 名学生 · 今天已催 ' + contactedCount + ' 条'} 
           onClick={() => setKindFilter('all')}
           pressed={kindFilter === 'all'}
         />
@@ -436,6 +488,29 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
               <option value={ALL}>全部负责人</option>
               {ownerOptions.map(owner => <option key={owner} value={owner}>{owner}</option>)}
             </select>
+            <button
+              type="button"
+              onClick={() => setHideContacted(value => !value)}
+              aria-pressed={hideContacted}
+              className={cn(
+                'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                hideContacted
+                  ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                  : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800',
+              )}
+              title="把今天已催过的行藏起来，只留还没打的电话"
+            >
+              只看未催{contactedCount > 0 ? '（剩 ' + (items.length - contactedCount) + '）' : ''}
+            </button>
+            {contactedCount > 0 && (
+              <button
+                type="button"
+                onClick={clearContacted}
+                className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
+              >
+                清空已催标记
+              </button>
+            )}
             {filtering && (
               <button
                 type="button"
@@ -485,11 +560,14 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
                     <th className="py-2 pr-3 font-medium">线索</th>
                     <th className="py-2 pr-3 text-right font-medium">课时 / 金额</th>
                     <th className="py-2 font-medium">建议动作</th>
+                    <th className="py-2 pl-3 font-medium">催办</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visible.map(item => (
-                    <tr key={item.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                  {visible.map(item => {
+                    const done = contacted[item.key] === today;
+                    return (
+                    <tr key={item.key} className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', done && 'opacity-60')}>
                       <td className="py-2.5 pr-3">
                         {item.kind === 'hours' ? (
                           item.rank === 0
@@ -507,6 +585,11 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
                             title="这个学生课时见底和定金未付两件事都有，一通电话一起谈"
                           >
                             两件事
+                          </span>
+                        )}
+                        {done && (
+                          <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                            已催
                           </span>
                         )}
                       </td>
@@ -530,8 +613,26 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
                         {item.kind === 'hours' ? fmtHours(item.remainingHours ?? 0) + 'h' : money(item.amount ?? 0)}
                       </td>
                       <td className="py-2.5 text-slate-600 dark:text-slate-300">{item.advice}</td>
+                      <td className="py-2.5 pl-3">
+                        <button
+                          type="button"
+                          onClick={() => toggleContacted(item.key)}
+                          aria-pressed={done}
+                          aria-label={(done ? '取消已催标记 ' : '标记已催 ') + item.studentName}
+                          className={cn(
+                            'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition-colors',
+                            done
+                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+                          )}
+                        >
+                          {done && <Check className="h-3 w-3" aria-hidden />}
+                          {done ? '已催' : '标记已催'}
+                        </button>
+                      </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
