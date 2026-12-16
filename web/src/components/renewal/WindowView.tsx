@@ -308,6 +308,7 @@ export default function WindowView({ rows, freshness }: Props) {
                     <th className="py-2 pr-4 text-right font-medium">学生</th>
                     <th className="py-2 pr-4 text-right font-medium">科次</th>
                     <th className="py-2 pr-4 text-right font-medium">剩余合计</th>
+                    <th className="py-2 pr-4 text-right font-medium" title="剩余合计 ÷ 学生数：谁手上单个学生被占得最满">人均课时</th>
                     <th className="py-2 text-right font-medium">≤10h 科次</th>
                   </tr>
                 </thead>
@@ -332,6 +333,9 @@ export default function WindowView({ rows, freshness }: Props) {
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.students.size}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.courses}</td>
                       <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{fmtHours(item.hours)}h</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {(item.students.size > 0 ? item.hours / item.students.size : 0).toFixed(1)}h
+                      </td>
                       <td className={cn('py-2 text-right tabular-nums font-semibold', item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500')}>{item.urgent}</td>
                     </tr>
                   ))}

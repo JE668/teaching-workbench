@@ -48,6 +48,14 @@ describe('WindowView', () => {
     expect(screen.getByText('99h')).toBeInTheDocument();
   });
 
+  it('学管汇总带人均课时：剩余合计 ÷ 学生数', () => {
+    render(<WindowView rows={makeRows()} />);
+    // 王学管 4 名学生 91h → 22.8h；李学管 1 名学生 8h → 8.0h
+    expect(screen.getByRole('columnheader', { name: /人均课时/ })).toBeInTheDocument();
+    expect(screen.getByText('22.8h')).toBeInTheDocument();
+    expect(screen.getByText('8.0h')).toBeInTheDocument();
+  });
+
   it('明细按剩余课时升序，状态渲染为徽标', () => {
     render(<WindowView rows={makeRows()} />);
     expect(screen.getByText('剩余课时明细')).toBeInTheDocument();
