@@ -94,6 +94,9 @@ export default function DepositView({ overview, freshness }: Props) {
   const [payFilter, setPayFilter] = useState('全部');
   const [useFilter, setUseFilter] = useState('全部');
   const [employeeFilter, setEmployeeFilter] = useState('全部');
+  // 一个批次几百张券，整表进 DOM 会拖慢滚动：分页只切显示层
+  const [pageSize, setPageSize] = useState(100);
+  const [page, setPage] = useState(1);
   const [gradeFilter, setGradeFilter] = useState('全部');
   const [keyword, setKeyword] = useState('');
   const employees = useMemo(
@@ -125,6 +128,9 @@ export default function DepositView({ overview, freshness }: Props) {
         .some(value => (value ?? '').toLowerCase().includes(q));
     });
   }, [employeeFilter, gradeFilter, keyword, overview.rows, payFilter, useFilter]);
+  const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
+  const pageIndex = Math.min(page, pageCount);
+  const pageRows = filteredRows.slice((pageIndex - 1) * pageSize, pageIndex * pageSize);
   const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || gradeFilter !== '全部' || keyword.trim() !== '';
   const [copied, setCopied] = useState(false);
 
@@ -547,6 +553,7 @@ export default function DepositView({ overview, freshness }: Props) {
             />
             <span className="text-xs tabular-nums text-slate-400 dark:text-slate-500" role="status">
               {filtering ? '筛出 ' + filteredRows.length + ' / 共 ' + overview.rows.length + ' 张' : '共 ' + overview.rows.length + ' 张'}
+              {pageCount > 1 ? ' · 第 ' + pageIndex + ' / ' + pageCount + ' 页' : ''}
             </span>
             {filtering && (
               <button
@@ -581,7 +588,7 @@ export default function DepositView({ overview, freshness }: Props) {
             </div>
           </div>
           <div className="max-h-[560px] overflow-auto">
-            <table className="w-full text-left text-sm">
+            <table data-testid="deposit-detail-table" className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
                   <th className="px-4 py-3 font-medium">建券员工</th>
@@ -598,7 +605,7 @@ export default function DepositView({ overview, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filteredRows.map(row => (
+                {pageRows.map(row => (
                   <DetailRow
                     key={row.id}
                     row={row}
@@ -614,6 +621,36 @@ export default function DepositView({ overview, freshness }: Props) {
                 )}
               </tbody>
             </table>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+            <label className="flex items-center gap-1">
+              每页
+              <select
+                aria-label="券明细每页条数"
+                value={pageSize}
+                onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
+                className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                {[50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}
+              </select>
+              张
+            </label>
+            <button
+              type="button"
+              onClick={() => setPage(Math.max(1, pageIndex - 1))}
+              disabled={pageIndex <= 1}
+              className="h-7 rounded-md border border-slate-200 px-2 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              上一页
+            </button>
+            <button
+              type="button"
+              onClick={() => setPage(Math.min(pageCount, pageIndex + 1))}
+              disabled={pageIndex >= pageCount}
+              className="h-7 rounded-md border border-slate-200 px-2 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              下一页
+            </button>
           </div>
         </CardBody>
       </Card>

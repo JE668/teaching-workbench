@@ -274,6 +274,31 @@ describe('DepositView', () => {
     expect(screen.getByRole('status')).toHaveTextContent('共 3 张');
   });
 
+  it('券明细分页：切每页条数后只渲染当前页，翻页到最后一张，导出仍按筛选全量', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 60 }, (_, i) => makeRow({
+      id: i + 1,
+      employee: '王员工',
+      studentName: '学生' + String(i).padStart(2, '0'),
+      studentId: 'S' + String(i).padStart(3, '0'),
+    }));
+    render(<DepositView overview={makeOverview({ totalCoupons: 60, rows: many })} />);
+
+    expect(screen.getByRole('status')).toHaveTextContent('共 60 张');
+    expect(screen.queryByText(/第 1 \/ 1 页/)).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('券明细每页条数'), '50');
+    expect(screen.getByRole('status')).toHaveTextContent('共 60 张 · 第 1 / 2 页');
+    const table = screen.getByTestId('deposit-detail-table');
+    expect(within(table).getAllByRole('row')).toHaveLength(51);
+
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    expect(screen.getByRole('status')).toHaveTextContent('第 2 / 2 页');
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
+    expect(screen.getByText('学生59')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导出 60 张/ })).toBeInTheDocument();
+  });
+
   it('无数据时渲染空状态', () => {
     const empty = makeOverview({ totalCoupons: 0, rows: [], totalAmount: 0, byIntendedGrade: [], byPayStatus: [] });
     render(<DepositView overview={empty} />);
