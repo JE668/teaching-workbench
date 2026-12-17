@@ -102,7 +102,7 @@ function rowsFor(tab: string, stats: LiveStats | null): { title: string; note: s
         { label: '目标', formula: '学管师计划目标（人数 / 金额）', source: '取自计划分配表，按学管师聚合' },
         { label: '实签', formula: '个人业绩统计中该学管师名下续费合同业绩合计', source: '业绩表无学生 ID，按「姓名 + 合同年级」对齐' },
         { label: '达成率', formula: '实签 ÷ 目标', source: '目标为 0 或缺失时不计算，显示 —' },
-        { label: '预存转化', formula: '单独统计，不并入续生率', source: '上月预存转续费的 500 元订单走白名单：业绩照算，但不进续生率' },
+        { label: '预存转化', formula: '单独统计，不并入续生率', source: '上月预存转续费订单走白名单：业绩照算，但不进续生率；面额默认 500 元，可在「业绩对账」里按月修改' },
       ],
     };
   }

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Banknote, CircleHelp, Download, FileSpreadsheet, Receipt } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { Badge } from '../../components/ui/Badge';
@@ -192,6 +192,23 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [savingKey, setSavingKey] = useState<string | null>(null);
   const [noteError, setNoteError] = useState<string | null>(null);
+  // 预存转化面额规则：草稿留在输入框里，点保存才发请求；rule 存最近一次服务端/接口返回的规则
+  const [rule, setRule] = useState(recon.prepaidRule ?? null);
+  const [ruleDraft, setRuleDraft] = useState(() => (recon.prepaidRule ? String(recon.prepaidRule.faceAmount) : ''));
+  const [ruleSaving, setRuleSaving] = useState(false);
+  const [ruleError, setRuleError] = useState<string | null>(null);
+  const [ruleMessage, setRuleMessage] = useState<string | null>(null);
+
+  // 父级整块替换了对账（切批次 / 刷新）时，规则与输入框跟着回落；同批次刚保存时保留成功提示
+  useEffect(() => {
+    setRule(recon.prepaidRule ?? null);
+    setRuleDraft(recon.prepaidRule ? String(recon.prepaidRule.faceAmount) : '');
+  }, [recon.reportId, recon.prepaidRule]);
+  useEffect(() => {
+    setRuleError(null);
+    setRuleMessage(null);
+    setRuleSaving(false);
+  }, [recon.reportId]);
 
   // 核销进度从当前拆解直接算，和行内状态徽标始终同源；总额口径（pending / perfTotal）不参与
   const explainedLines = gapBreakdown.filter(line => line.noteStatus === 'explained');
@@ -266,6 +283,54 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
     [gapBreakdown],
   );
 
+  /** 提交规则：faceAmount 传 null 表示恢复默认面额 */
+  async function persistRule(faceAmount: number | null) {
+    setRuleSaving(true);
+    setRuleError(null);
+    setRuleMessage(null);
+    try {
+      const data = await api.put<{ recon?: RenewalRecon }>('/renewal/analytics/recon/prepaid-rule', {
+        reportId: recon.reportId,
+        faceAmount,
+      });
+      const nextRule = data?.recon?.prepaidRule;
+      if (nextRule) {
+        setRule(nextRule);
+        setRuleDraft(String(nextRule.faceAmount));
+        setRuleMessage(
+          faceAmount === null
+            ? '已恢复默认面额 ¥' + nextRule.faceAmount
+            : '已保存：本月按 ¥' + nextRule.faceAmount + ' 认定预存转化',
+        );
+      }
+      if (data?.recon) onUpdated?.(data.recon);
+    } catch (err) {
+      setRuleError(err instanceof Error ? err.message : '保存预存转化规则失败，请稍后再试');
+    } finally {
+      setRuleSaving(false);
+    }
+  }
+
+  function submitRule() {
+    const text = ruleDraft.trim();
+    const parsed = Number(text);
+    if (text === '' || !Number.isFinite(parsed) || parsed <= 0) {
+      setRuleError('请输入大于 0 的预存面额');
+      setRuleMessage(null);
+      return;
+    }
+    const rounded = Math.round(parsed * 100) / 100;
+    if (rounded <= 0) {
+      setRuleError('预存面额至少 0.01 元');
+      return;
+    }
+    if (rounded > 1_000_000) {
+      setRuleError('预存面额过大（上限 1,000,000 元）');
+      return;
+    }
+    void persistRule(rounded);
+  }
+
   function exportGaps() {
     if (shownGaps.length === 0) return;
     downloadCsv('续费差额拆解-' + shownGaps.length + '条.csv', [
@@ -327,6 +392,77 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
         />
         <CardBody className="space-y-5 p-4">
           {recon.lines.map(line => <TierRow key={line.tier} line={line} total={total} />)}
+          {rule && rule.statMonth !== '' && (
+            <div
+              data-testid="prepaid-rule"
+              className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 dark:border-slate-700 dark:bg-slate-800/30"
+            >
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-medium text-slate-600 dark:text-slate-300">预存转化识别规则</span>
+                <Badge variant={rule.isDefault ? 'info' : 'brand'}>
+                  {rule.statMonth} · {rule.isDefault ? '默认面额' : '自定义面额'}
+                </Badge>
+                <span className="text-xs text-slate-400 dark:text-slate-500">
+                  上月预存本月转续费：不在续费分配、当月仅一笔、金额等于本月面额才计入可解释档
+                </span>
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <label htmlFor="prepaid-face-amount" className="text-xs text-slate-500 dark:text-slate-400">
+                  面额（元）
+                </label>
+                <input
+                  id="prepaid-face-amount"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  aria-label="预存转化面额"
+                  value={ruleDraft}
+                  disabled={ruleSaving}
+                  onChange={e => {
+                    setRuleDraft(e.target.value);
+                    setRuleError(null);
+                    setRuleMessage(null);
+                  }}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      submitRule();
+                    }
+                  }}
+                  className="h-8 w-28 rounded-lg border border-slate-200 bg-white px-2 text-sm tabular-nums text-slate-700 focus:border-slate-400 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
+                <button
+                  type="button"
+                  onClick={submitRule}
+                  disabled={ruleSaving || ruleDraft.trim() === String(rule.faceAmount)}
+                  aria-label="保存预存转化规则"
+                  title={ruleDraft.trim() === String(rule.faceAmount) ? '面额没有改动' : '保存后这个月的对账按新面额重新识别预存转化，不改业绩金额'}
+                  className="h-8 rounded-lg bg-slate-800 px-3 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
+                >
+                  {ruleSaving ? '保存中…' : '保存规则'}
+                </button>
+                {!rule.isDefault && (
+                  <button
+                    type="button"
+                    onClick={() => { void persistRule(null); }}
+                    disabled={ruleSaving}
+                    aria-label="恢复默认面额"
+                    title={'删掉本月自定义规则，回到默认 ' + rule.defaultAmount + ' 元'}
+                    className="h-8 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-white disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    恢复默认 {rule.defaultAmount} 元
+                  </button>
+                )}
+                {ruleError && (
+                  <span role="alert" className="text-xs text-rose-600 dark:text-rose-400">保存失败：{ruleError}</span>
+                )}
+                {ruleMessage && (
+                  <span aria-live="polite" className="text-xs text-emerald-700 dark:text-emerald-300">{ruleMessage}</span>
+                )}
+              </div>
+            </div>
+          )}
           {pendingLine && pendingLine.amount !== 0 && (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
               待确认差额 {fmtMoney(pendingLine.amount)} 暂不并入业绩口径与续生率口径。

@@ -623,6 +623,15 @@ export interface ReconGapLine {
   note?: string;
 }
 
+/** 预存转化面额规则：缺省 500 元，可按「账号 + 统计月」配置（与 server PrepaidRuleDto 一致） */
+export interface PrepaidRuleDto {
+  statMonth: string;
+  faceAmount: number;
+  defaultAmount: number;
+  /** true = 本月还没单独配置，用的是缺省面额 */
+  isDefault: boolean;
+}
+
 /** 业绩 ↔ 续课对账（接口 DTO，与 server RenewalReconDto 对应） */
 export interface RenewalRecon {
   reportId: number;
@@ -639,6 +648,8 @@ export interface RenewalRecon {
   /** 尚未核销的差额合计 = pending - gapExplainedAmount */
   gapOpenAmount?: number;
   gapExplainedCount?: number;
+  /** 本月生效的预存转化面额规则；旧接口夹具可缺省（缺省时不渲染规则配置） */
+  prepaidRule?: PrepaidRuleDto;
   byProduct: { productType: string; amount: number; contracts: number }[];
   byPerson: { person: string; personNo: string | null; amount: number; contracts: number }[];
 }

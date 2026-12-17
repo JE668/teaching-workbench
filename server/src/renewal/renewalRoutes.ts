@@ -55,6 +55,7 @@ import { generateExportBuffer } from './excelExport.js';
 import { refreshManager } from './refreshManager.js';
 import { ManagerTargetError, saveManagerTargets } from './managerTargetService.js';
 import { savePersonDepartments } from './personDepartment.js';
+import { savePrepaidRule } from './prepaidRule.js';
 import { runBiSync, getBiSyncSummary } from './biSync.js';
 import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
 import {
@@ -712,6 +713,22 @@ router.put('/analytics/recon/gap-note', asyncHandler(async (req: AuthenticatedRe
     res.json({ recon });
   } catch (err: any) {
     res.status(400).json({ error: err?.message || '保存核销状态失败' });
+  }
+}));
+
+/**
+ * 预存转化面额规则：按「账号 + 统计月」覆盖默认 500 元；faceAmount 传 null 恢复默认。
+ * 只改识别规则，不改业绩口径；保存后返回整份对账供前端整块替换。
+ */
+router.put('/analytics/recon/prepaid-rule', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { reportId?: unknown; faceAmount?: unknown };
+  const reportId = resolveReportId(body.reportId as any, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  try {
+    savePrepaidRule(reportId, body.faceAmount, req.userId!);
+    res.json({ recon: getRenewalRecon(reportId) });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || '保存预存转化规则失败' });
   }
 }));
 

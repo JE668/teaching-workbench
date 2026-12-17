@@ -277,3 +277,107 @@ describe('对账差额逐条核销', () => {
     expect(screen.getByLabelText('备注 陈思源')).toHaveValue('');
   });
 });
+
+const RULE_KEY = '/renewal/analytics/recon/prepaid-rule';
+
+function withRule(faceAmount = 500, isDefault = true): RenewalRecon {
+  return makeRecon({
+    prepaidRule: { statMonth: '2026-12', faceAmount, defaultAmount: 500, isDefault },
+  });
+}
+
+describe('预存转化面额按月配置', () => {
+  it('默认显示 500 元且不用保存；改成 800 后 PUT 并整块替换对账，也能恢复默认', async () => {
+    const user = userEvent.setup();
+    const initial = withRule();
+    const custom = withRule(800, false);
+    put.mockResolvedValueOnce({ recon: custom }).mockResolvedValueOnce({ recon: initial });
+    const onUpdated = vi.fn();
+    render(<Harness initial={initial} onUpdated={onUpdated} />);
+
+    const panel = screen.getByTestId('prepaid-rule');
+    expect(panel).toHaveTextContent('2026-12 · 默认面额');
+    const input = within(panel).getByLabelText('预存转化面额');
+    expect(input).toHaveValue(500);
+    expect(within(panel).getByRole('button', { name: '保存预存转化规则' })).toBeDisabled();
+    expect(within(panel).queryByRole('button', { name: '恢复默认面额' })).not.toBeInTheDocument();
+
+    await user.clear(input);
+    await user.type(input, '800');
+    await user.click(within(panel).getByRole('button', { name: '保存预存转化规则' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith(RULE_KEY, { reportId: 1, faceAmount: 800 }));
+    await waitFor(() => expect(panel).toHaveTextContent('2026-12 · 自定义面额'));
+    expect(input).toHaveValue(800);
+    expect(panel).toHaveTextContent('已保存：本月按 ¥800 认定预存转化');
+    expect(onUpdated).toHaveBeenCalledTimes(1);
+    expect(onUpdated.mock.calls[0][0].prepaidRule.faceAmount).toBe(800);
+    const reset = within(panel).getByRole('button', { name: '恢复默认面额' });
+    expect(reset).toHaveTextContent('恢复默认 500 元');
+
+    await user.click(reset);
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith(RULE_KEY, { reportId: 1, faceAmount: null }));
+    await waitFor(() => expect(panel).toHaveTextContent('2026-12 · 默认面额'));
+    expect(input).toHaveValue(500);
+    expect(panel).toHaveTextContent('已恢复默认面额 ¥500');
+    expect(within(panel).queryByRole('button', { name: '恢复默认面额' })).not.toBeInTheDocument();
+    expect(onUpdated).toHaveBeenCalledTimes(2);
+  });
+
+  it('面额为 0、空值或过大时不发请求，给出错误提示', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={withRule()} />);
+    const panel = screen.getByTestId('prepaid-rule');
+    const input = within(panel).getByLabelText('预存转化面额');
+    const save = within(panel).getByRole('button', { name: '保存预存转化规则' });
+
+    await user.clear(input);
+    await user.type(input, '0');
+    await user.click(save);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('请输入大于 0 的预存面额');
+    expect(put).not.toHaveBeenCalled();
+
+    await user.clear(input);
+    await user.type(input, '2000000');
+    await user.click(save);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('预存面额过大（上限 1,000,000 元）');
+    expect(put).not.toHaveBeenCalled();
+
+    await user.clear(input);
+    await user.click(save);
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('请输入大于 0 的预存面额');
+    expect(put).not.toHaveBeenCalled();
+  });
+
+  it('保存失败时显示接口报错，输入保留、规则徽标不变', async () => {
+    const user = userEvent.setup();
+    put.mockRejectedValueOnce(new Error('该批次没有统计月份，不能保存月度规则'));
+    render(<ReconciliationView recon={withRule()} />);
+    const panel = screen.getByTestId('prepaid-rule');
+    const input = within(panel).getByLabelText('预存转化面额');
+    await user.clear(input);
+    await user.type(input, '800');
+    await user.click(within(panel).getByRole('button', { name: '保存预存转化规则' }));
+    expect(await within(panel).findByRole('alert')).toHaveTextContent('保存失败：该批次没有统计月份，不能保存月度规则');
+    expect(input).toHaveValue(800);
+    expect(panel).toHaveTextContent('2026-12 · 默认面额');
+    expect(within(panel).getByRole('button', { name: '保存预存转化规则' })).toBeEnabled();
+  });
+
+  it('老接口没有 prepaidRule 时不渲染规则区；切批次时未保存的面额草稿不串月', async () => {
+    const user = userEvent.setup();
+    const { rerender } = render(<ReconciliationView recon={makeRecon()} />);
+    expect(screen.queryByTestId('prepaid-rule')).not.toBeInTheDocument();
+
+    rerender(<ReconciliationView recon={withRule()} />);
+    const panel = screen.getByTestId('prepaid-rule');
+    const input = within(panel).getByLabelText('预存转化面额');
+    await user.clear(input);
+    await user.type(input, '800');
+    expect(input).toHaveValue(800);
+
+    rerender(<ReconciliationView recon={{ ...withRule(500, true), reportId: 2, prepaidRule: { statMonth: '2027-01', faceAmount: 500, defaultAmount: 500, isDefault: true } }} />);
+    const nextPanel = screen.getByTestId('prepaid-rule');
+    expect(nextPanel).toHaveTextContent('2027-01 · 默认面额');
+    expect(within(nextPanel).getByLabelText('预存转化面额')).toHaveValue(500);
+  });
+});

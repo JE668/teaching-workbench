@@ -251,6 +251,17 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_recon_note_report ON renewal_recon_note(report_id);
 
+  -- 预存转化面额规则：按「账号 + 统计月」覆盖默认面额（默认 500 元，不写行）。
+  -- 同月重导批次继续沿用；不同月份、不同账号互不影响。
+  CREATE TABLE IF NOT EXISTS renewal_prepaid_rule (
+    user_id INTEGER NOT NULL,
+    stat_month TEXT NOT NULL,
+    face_amount REAL NOT NULL,
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (user_id, stat_month)
+  );
+
   -- 续结比（「续结比」sheet：学生×科目 的新增结课/新增续费事件）
   CREATE TABLE IF NOT EXISTS renewal_close_event (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

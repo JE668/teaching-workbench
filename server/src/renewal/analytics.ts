@@ -4,6 +4,7 @@ import type { ManagerProductTargets } from './managerTargetService.js';
 import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
 import { perfContractKey } from './perfContract.js';
 import { DEPARTMENT_NAMES, departmentOf, loadManualDepartments, type DepartmentContext } from './personDepartment.js';
+import { getPrepaidRule, PREPAID_TRANSFER_PRODUCT, type PrepaidRuleDto } from './prepaidRule.js';
 
 /**
  * 续费看板指标聚合。
@@ -2267,7 +2268,7 @@ export interface RenewalReconDto {
   /**
    * 三档对账：
    *   strict    — 个人业绩统计里「续费合同业绩」合计（用户在网页上看到的数，全额进 KPI）
-   *   explained — 预存转化（500 元×12 笔，系统内属电子账户转化，不出现续生率表属正常）
+   *   explained — 预存转化（上月预存转续费，系统内属电子账户转化，不出现续生率表属正常；面额默认 500，可按月配置）
    *   pending   — 尚未解释的差额，归「待确认」，不进任何 KPI，等人工核
    */
   lines: ReconLineDto[];
@@ -2283,11 +2284,9 @@ export interface RenewalReconDto {
   /** 还没核销的差额合计 = pending - gapExplainedAmount */
   gapOpenAmount: number;
   gapExplainedCount: number;
+  /** 本月生效的预存转化面额规则（默认 500，可按账号 + 统计月配置） */
+  prepaidRule: PrepaidRuleDto;
 }
-
-/** 预存转化白名单：这些行的续费业绩来自上月预存转续费，不参与续生率一致性校验 */
-const PREPAID_TRANSFER_PRODUCT = '预存转化';
-const PREPAID_TRANSFER_AMOUNT = 500;
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -2302,6 +2301,12 @@ function round2(n: number): number {
  * 剩下的一律 pending，不做任何猜测性归因。
  */
 export function getRenewalRecon(reportId: number): RenewalReconDto {
+  const reportRow = renewalDb.prepare(
+    'SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?',
+  ).get(reportId) as { stat_month: string | null; uploaded_by: number | null } | undefined;
+  // 预存转化面额按「批次所属账号 + 统计月」取规则；没配置过就沿用默认 500 元
+  const prepaidRule = getPrepaidRule(reportRow?.uploaded_by, reportRow?.stat_month ?? '');
+  const faceAmount = prepaidRule.faceAmount;
   const perfRows = renewalDb.prepare(`
     SELECT person, person_no, product_type, renew_amount, total_amount, student
     FROM renewal_actual_perf WHERE report_id = ?
@@ -2340,7 +2345,7 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
   let prepaidCount = 0;
   let prepaidAmount = 0;
   perfRows.forEach((r) => {
-    const amount = Number(r.renew_amount) || 0;
+    const amount = round2(Number(r.renew_amount) || 0);
     if (amount <= 0) return;
     const productKey = r.product_type ?? '未标注产品';
     const p = byProductMap.get(productKey) ?? { productType: productKey, amount: 0, contracts: 0 };
@@ -2359,8 +2364,8 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     // 500 元只体现在金额上。可核验的三个条件同时成立才算：
     //   ① 该学生不在续费分配表里（没有个性化续费计划，不是本次续科）
     //   ② 该学生这一个月只有唯一一笔续费（一笔 = 一次预存转出）
-    //   ③ 金额等于上月预存面额 500
-    if (isPrepaidTransfer(r, prepaidOnceSet) || (productKey === PREPAID_TRANSFER_PRODUCT && amount === PREPAID_TRANSFER_AMOUNT)) {
+    //   ③ 金额等于本月生效的预存面额（默认 500，可按月配置）
+    if (isPrepaidTransfer(r, prepaidOnceSet, faceAmount) || (productKey === PREPAID_TRANSFER_PRODUCT && amount === faceAmount)) {
       prepaidCount += 1;
       prepaidAmount = round2(prepaidAmount + amount);
     }
@@ -2398,8 +2403,11 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
       label: '预存转化',
       amount: prepaidAmount,
       evidence: [
-        `上月预存转续费 ${prepaidCount} 笔 × ${PREPAID_TRANSFER_AMOUNT} 元`,
+        `上月预存转续费 ${prepaidCount} 笔 × ${faceAmount} 元`,
         '系统内属电子账户转化，不进续生率表属正常',
+        ...(prepaidRule.isDefault
+          ? []
+          : [`按 ${prepaidRule.statMonth} 自定义面额 ${faceAmount} 元认定（默认 ${prepaidRule.defaultAmount} 元）`]),
       ],
     },
     {
@@ -2426,12 +2434,13 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     gapExplainedAmount,
     gapOpenAmount,
     gapExplainedCount,
+    prepaidRule,
   };
 }
 
-function isPrepaidTransfer(row: any, prepaidOnceSet: Set<string>): boolean {
-  const amount = Number(row.renew_amount) || 0;
-  if (amount !== PREPAID_TRANSFER_AMOUNT) return false;
+function isPrepaidTransfer(row: any, prepaidOnceSet: Set<string>, faceAmount: number): boolean {
+  const amount = round2(Number(row.renew_amount) || 0);
+  if (amount !== faceAmount) return false;
   const student = String(row.student ?? '').trim();
   return student !== '' && prepaidOnceSet.has(student);
 }
