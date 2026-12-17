@@ -123,11 +123,14 @@ export async function createApp() {
 
       res.on('finish', () => {
         const status = res.statusCode;
-        // 仅记录写操作与错误请求，避免日志噪音
-        if (status < 400 && method === 'GET') return;
+        const durationMs = Date.now() - start;
+        // 慢请求单独打一条：成功的 GET 平时不记，但超过 1.5s 的接口是卡顿线索，不能沉默
+        const slow = durationMs >= 1500;
+        // 仅记录写操作、错误请求与慢请求，避免日志噪音
+        if (status < 400 && method === 'GET' && !slow) return;
         log.info(
-          { status, method, url, durationMs: Date.now() - start, ip: req.ip },
-          'HTTP 请求'
+          { status, method, url, durationMs, ip: req.ip, ...(slow ? { slow: true } : {}) },
+          slow ? '慢请求' : 'HTTP 请求'
         );
       });
 

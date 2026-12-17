@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, TrendingUp, Users } from 'lucide-react';
+import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import Modal from '../../ui/Modal';
 import KpiCard from '../KpiCard';
@@ -948,6 +948,18 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
         <KpiCard label="绿 · 整生已续" value={count(subject.green)} unit="科次" tone="emerald" icon={<CheckCircle2 className="h-4 w-4" />} hint={'该科未续但整生已续费 · ' + subject.greenStudents + ' 人'} />
         <KpiCard label="未续科次" value={count(subject.none)} unit="科次" tone="amber" icon={<CircleSlash className="h-4 w-4" />} hint={subject.unknown > 0 ? '另有未知 ' + subject.unknown + ' 科次，未知不算否' : '未知 0 科次'} />
       </div>
+
+      {subject.courses > 0 && subject.purple === 0 ? (
+        <div
+          data-testid="subject-backfill-hint"
+          className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
+        >
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <span>
+            本月续科明细还没回填：0 / {count(subject.courses)} 科次为「是」，紫色暂时为空，不代表没续。等公司系统里操作完、重新导出这张表再上传，紫标会自动出现。
+          </span>
+        </div>
+      ) : null}
 
       <SectionHead index="01" title="科组" hint="数学组 / 文科组 / 理综组三块，先看哪个科组在拖，再看细分科目" />
       <div className="grid gap-3 md:grid-cols-3">
