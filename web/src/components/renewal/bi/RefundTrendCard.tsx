@@ -25,9 +25,14 @@ function pct(value: number | null): string {
 }
 
 /** 退费月度趋势：学管 / 产品两个维度，只读实时快照（Excel 无退费列） */
-export function RefundTrendCard({ reportId }: { reportId: number }) {
+export function RefundTrendCard({ reportId, onPick }: {
+  reportId: number;
+  /** 点图例下钻：按学管 / 按产品，只看有退费的合同 */
+  onPick?: (dimension: 'manager' | 'product', key: string) => void;
+}) {
   const [trend, setTrend] = useState<RenewalRefundTrend | null>(null);
   const [dimension, setDimension] = useState<'manager' | 'product'>('manager');
+  const [months, setMonths] = useState(6);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,12 +40,12 @@ export function RefundTrendCard({ reportId }: { reportId: number }) {
     let alive = true;
     setLoading(true);
     setError(null);
-    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId)
+    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId + '&months=' + months)
       .then((res) => { if (alive) setTrend(res.trend); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [reportId]);
+  }, [reportId, months]);
 
   const series = useMemo(() => {
     if (!trend) return [];
@@ -72,7 +77,17 @@ export function RefundTrendCard({ reportId }: { reportId: number }) {
               {key === 'manager' ? '按学管' : '按产品'}
             </button>
           ))}
-          <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
+          <span className="ml-auto flex items-center gap-1">
+            {[3, 6, 12].map((value) => (
+              <button key={value} type="button" onClick={() => setMonths(value)} aria-pressed={months === value}
+                className={'rounded-full px-2 py-0.5 text-[11px] transition-colors ' + (months === value
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800')}>
+                近 {value} 个月
+              </button>
+            ))}
+          </span>
+          <span className="basis-full text-[11px] text-slate-400 dark:text-slate-500 sm:basis-auto">
             {trend ? (trend.centerName ? trend.centerName + ' · ' : '') + trend.months.length + ' 个月' : ''}
           </span>
         </div>
@@ -102,9 +117,10 @@ export function RefundTrendCard({ reportId }: { reportId: number }) {
                 <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{pct(latest?.refundRate ?? null)}</div>
               </div>
             </div>
-            <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money} />
+            <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money}
+              onSeriesClick={onPick ? (key) => onPick(dimension, key) : undefined} />
             <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
-              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；点折线圆点看当月金额。
+              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；点折线圆点看当月金额{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
             </p>
           </>
         )}

@@ -456,12 +456,14 @@ export interface TrendLineSeries {
 }
 
 /** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
-export function TrendLines({ labels, series, height = 176, formatValue, unit = '' }: {
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick }: {
   labels: string[];
   series: TrendLineSeries[];
   height?: number;
   formatValue?: (value: number) => string;
   unit?: string;
+  /** 传了就允许点图例下钻到这条序列的合同 */
+  onSeriesClick?: (key: string) => void;
 }) {
   const width = 640;
   const left = 46;
@@ -505,13 +507,26 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
         })}
       </svg>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        {series.map((item) => (
-          <span key={item.key} className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
-            <span>{item.key}</span>
-            <span className="tabular-nums text-slate-400 dark:text-slate-500">{format(item.values.reduce((sum, value) => sum + value, 0))}{unit}</span>
-          </span>
-        ))}
+        {series.map((item) => {
+          const label = (
+            <>
+              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
+              <span>{item.key}</span>
+              <span className="tabular-nums text-slate-400 dark:text-slate-500">{format(item.values.reduce((sum, value) => sum + value, 0))}{unit}</span>
+            </>
+          );
+          return onSeriesClick ? (
+            <button key={item.key} type="button" onClick={() => onSeriesClick(item.key)}
+              title={'只看 ' + item.key + ' 的退费合同'}
+              className="inline-flex items-center gap-1.5 rounded-full px-1.5 py-0.5 text-[11px] text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+              {label}
+            </button>
+          ) : (
+            <span key={item.key} className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+              {label}
+            </span>
+          );
+        })}
       </div>
     </div>
   );

@@ -1839,7 +1839,10 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       </div>
 
       <div className="mt-5">
-        <RefundTrendCard reportId={reportId} />
+        <RefundTrendCard reportId={reportId} onPick={(dimension, key) => {
+          if (dimension === 'manager') openPerf(key + ' · 退费明细', { person: key, refundOnly: true });
+          else openPerf(key + ' · 退费明细', { product: key, refundOnly: true });
+        }} />
       </div>
 
       <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"
