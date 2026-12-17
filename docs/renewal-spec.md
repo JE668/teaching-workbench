@@ -200,3 +200,14 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - 比率键为 `assessRate`（考核率），不复用历史的 `evaluateRate`（覆盖率），旧月份需重新同步后才会出现考核率，否则显示 —。
 - 页面文案统一写「考核率」；覆盖率只在明确需要时单独取 `total_must_upload_num`。
 
+
+## 12. 退费时间趋势（2026-12 起）
+
+续费看板现金流下方新增「退费趋势」卡，按最近 6 个月（可传 `months`，2–12）看退费金额怎么走。
+
+- 数据只读 `renewal_live_perf` 实时快照：Excel 个人业绩表没有退费列，不参与这条趋势。
+- `gross = total_amount + refund_amount`（不扣退费），`refund = ABS(refund_amount)`，`refundRate = refund / gross × 100`，`gross = 0` 时为 null 显示 —。
+- 同账号、同学习中心（`center_name` 非空时）才合并月度；同月别的中心、别的账号不混入。
+- 维度：按学管（`person`，空归「未标注学管」）或按产品（`perfProductLabel`）。系列按区间退费合计降序，前端最多画前 6 条，其余折叠成提示。
+- 区间 KPI 的「期间退费率」是合计退费 ÷ 合计现金流入，不是各月退费率的平均；「最新月退费率」单列。
+

@@ -1,0 +1,114 @@
+import { useEffect, useMemo, useState } from 'react';
+import { api } from '../../../api/client';
+import type { RenewalRefundTrend } from '../../../lib/renewal';
+import { Card, CardBody } from '../../ui/Card';
+import { TrendLines } from './BiCharts';
+
+const COLORS = ['#4338ca', '#0ea5e9', '#16a34a', '#d97706', '#db2777', '#7c3aed'];
+
+function PanelTitle({ title, description }: { title: string; description: string }) {
+  return (
+    <div className="px-5 pb-1 pt-4">
+      <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+      <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{description}</p>
+    </div>
+  );
+}
+
+function money(value: number): string {
+  if (Math.abs(value) >= 10000) return (value / 10000).toFixed(2) + ' 万';
+  return Math.round(value).toLocaleString('zh-CN') + ' 元';
+}
+
+function pct(value: number | null): string {
+  return value == null ? '—' : value.toFixed(2) + '%';
+}
+
+/** 退费月度趋势：学管 / 产品两个维度，只读实时快照（Excel 无退费列） */
+export function RefundTrendCard({ reportId }: { reportId: number }) {
+  const [trend, setTrend] = useState<RenewalRefundTrend | null>(null);
+  const [dimension, setDimension] = useState<'manager' | 'product'>('manager');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setError(null);
+    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId)
+      .then((res) => { if (alive) setTrend(res.trend); })
+      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [reportId]);
+
+  const series = useMemo(() => {
+    if (!trend) return [];
+    const source = dimension === 'manager' ? trend.byManager : trend.byProduct;
+    return source.slice(0, 6).map((item, index) => ({
+      key: item.key,
+      color: COLORS[index % COLORS.length],
+      values: item.points.map((point) => point.refund),
+    }));
+  }, [trend, dimension]);
+
+  const totals = trend?.totals ?? [];
+  const totalRefund = totals.reduce((sum, point) => sum + point.refund, 0);
+  const totalGross = totals.reduce((sum, point) => sum + point.gross, 0);
+  const latest = totals[totals.length - 1];
+  const allSeries = trend ? (dimension === 'manager' ? trend.byManager : trend.byProduct) : [];
+  const hidden = Math.max(0, allSeries.length - 6);
+
+  return (
+    <Card>
+      <PanelTitle title="退费趋势" description="近几个月退费金额怎么走 · 退费率 = 退费 ÷ 现金流入（不扣退费），只统计有退费的合同" />
+      <CardBody className="px-5 pb-4 pt-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          {(['manager', 'product'] as const).map((key) => (
+            <button key={key} type="button" onClick={() => setDimension(key)} aria-pressed={dimension === key}
+              className={'rounded-full border px-3 py-1 text-[11px] transition-colors ' + (dimension === key
+                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400')}>
+              {key === 'manager' ? '按学管' : '按产品'}
+            </button>
+          ))}
+          <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
+            {trend ? (trend.centerName ? trend.centerName + ' · ' : '') + trend.months.length + ' 个月' : ''}
+          </span>
+        </div>
+
+        {loading && <p className="py-8 text-center text-xs text-slate-400">加载退费趋势…</p>}
+        {!loading && error && <p className="py-8 text-center text-xs text-rose-500">{error}</p>}
+        {!loading && !error && trend && totals.length === 0 && (
+          <p className="py-8 text-center text-xs text-slate-400">这个批次还没有可用的实时业绩快照，导一次 BOSS 业绩后这里会出现趋势。</p>
+        )}
+        {!loading && !error && trend && totals.length > 0 && (
+          <>
+            <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div className="rounded-lg bg-rose-50 px-3 py-2 dark:bg-rose-500/10">
+                <div className="text-[10px] text-rose-600 dark:text-rose-300">退费合计</div>
+                <div className="text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-200">{money(totalRefund)}</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">现金流入合计</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{money(totalGross)}</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">期间退费率</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{pct(totalGross > 0 ? (totalRefund / totalGross) * 100 : null)}</div>
+              </div>
+              <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
+                <div className="text-[10px] text-slate-500 dark:text-slate-400">最新月退费率</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{pct(latest?.refundRate ?? null)}</div>
+              </div>
+            </div>
+            <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money} />
+            <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；点折线圆点看当月金额。
+            </p>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}

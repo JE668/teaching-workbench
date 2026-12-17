@@ -698,3 +698,27 @@ export interface PlanVsActualOverview {
   /** 业绩里有但计划没分配的金额 */
   unplannedActualAmount: number;
 }
+
+/** 退费时间趋势：一个学管 / 产品在近几个月的走势（接口 DTO） */
+export interface RenewalRefundTrendPoint {
+  month: string;
+  gross: number;
+  refund: number;
+  refundRate: number | null;
+  contracts: number;
+}
+
+export interface RenewalRefundTrendSeries {
+  key: string;
+  totalRefund: number;
+  points: RenewalRefundTrendPoint[];
+}
+
+export interface RenewalRefundTrend {
+  months: string[];
+  totals: RenewalRefundTrendPoint[];
+  byManager: RenewalRefundTrendSeries[];
+  byProduct: RenewalRefundTrendSeries[];
+  centerName: string | null;
+}
+

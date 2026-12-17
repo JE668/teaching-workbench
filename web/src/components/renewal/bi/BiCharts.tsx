@@ -448,3 +448,71 @@ export function Heatmap({
     </div>
   );
 }
+
+export interface TrendLineSeries {
+  key: string;
+  color: string;
+  values: number[];
+}
+
+/** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '' }: {
+  labels: string[];
+  series: TrendLineSeries[];
+  height?: number;
+  formatValue?: (value: number) => string;
+  unit?: string;
+}) {
+  const width = 640;
+  const left = 46;
+  const right = 14;
+  const top = 14;
+  const bottom = 26;
+  const plotWidth = width - left - right;
+  const plotHeight = height - top - bottom;
+  const max = Math.max(1, ...series.flatMap((item) => item.values.map((value) => Math.max(0, value))));
+  const xOf = (index: number) => labels.length <= 1 ? left + plotWidth / 2 : left + (index / (labels.length - 1)) * plotWidth;
+  const yOf = (value: number) => top + plotHeight - (Math.max(0, value) / max) * plotHeight;
+  const format = formatValue ?? ((value: number) => value.toLocaleString('zh-CN'));
+  return (
+    <div>
+      <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label="退费月度趋势">
+        {[0, 0.5, 1].map((ratio) => {
+          const y = top + plotHeight - ratio * plotHeight;
+          return (
+            <g key={ratio}>
+              <line x1={left} y1={y} x2={width - right} y2={y} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={ratio === 0 ? undefined : '3 4'} />
+              <text x={left - 6} y={y + 3} textAnchor="end" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: 10 }}>{format(max * ratio)}</text>
+            </g>
+          );
+        })}
+        {labels.map((label, index) => (
+          <text key={label} x={xOf(index)} y={height - 8} textAnchor="middle" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: 10 }}>{label}</text>
+        ))}
+        {series.map((item) => {
+          const points = item.values.map((value, index) => [xOf(index), yOf(value)] as const);
+          const path = points.map(([x, y], index) => (index === 0 ? 'M ' : 'L ') + x + ' ' + y).join(' ');
+          return (
+            <g key={item.key}>
+              <path d={path} fill="none" stroke={item.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+              {points.map(([x, y], index) => (
+                <circle key={index} cx={x} cy={y} r={3} fill={item.color} stroke="white" strokeWidth={1}>
+                  <title>{item.key + ' · ' + labels[index] + ' · ' + format(item.values[index] ?? 0) + unit}</title>
+                </circle>
+              ))}
+            </g>
+          );
+        })}
+      </svg>
+      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {series.map((item) => (
+          <span key={item.key} className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
+            <span>{item.key}</span>
+            <span className="tabular-nums text-slate-400 dark:text-slate-500">{format(item.values.reduce((sum, value) => sum + value, 0))}{unit}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}

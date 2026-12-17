@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { RefundTrendCard } from './RefundTrendCard';
 import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
@@ -1835,6 +1836,10 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
             </div>
           </CardBody>
         </Card>
+      </div>
+
+      <div className="mt-5">
+        <RefundTrendCard reportId={reportId} />
       </div>
 
       <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"

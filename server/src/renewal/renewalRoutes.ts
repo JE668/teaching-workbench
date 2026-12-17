@@ -8,6 +8,7 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
 import { renewalSources } from './sources.js';
+import { getRefundTrend } from './refundTrend.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -636,6 +637,14 @@ router.get('/analytics/rate-students', asyncHandler(async (req: AuthenticatedReq
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ rows: getRateStudents(reportId) });
+}));
+
+/** 退费时间趋势：近 N 个月按学管 / 产品拆开，只看实时业绩快照 */
+router.get('/analytics/refund-trend', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const months = Number(req.query.months);
+  res.json({ trend: getRefundTrend(reportId, req.userId!, { months: Number.isFinite(months) ? months : undefined }) });
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */
