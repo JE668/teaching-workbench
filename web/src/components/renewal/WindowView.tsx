@@ -83,6 +83,9 @@ export default function WindowView({ rows, freshness }: Props) {
   };
   const [groupBy, setGroupBy] = useState<'row' | 'student'>('row');
   const [copied, setCopied] = useState(false);
+  // 大表分页：一个批次上千科次，整表进 DOM 滚动会卡，先按 100 条一页
+  const [pageSize, setPageSize] = useState(100);
+  const [page, setPage] = useState(1);
   const subjectOptions = useMemo(
     () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
@@ -235,6 +238,14 @@ export default function WindowView({ rows, freshness }: Props) {
     }
     return Array.from(map.values()).sort((a, b) => b.urgent - a.urgent || b.hours - a.hours);
   })();
+
+  // 分页只切显示层，导出/复制仍用完整 visible，别让人只导到一页
+  const pageList = groupBy === 'student' ? groupedStudents : visible;
+  const pageCount = Math.max(1, Math.ceil(pageList.length / pageSize));
+  const pageIndex = Math.min(page, pageCount);
+  const pageStart = (pageIndex - 1) * pageSize;
+  const pageStudents = groupedStudents.slice(pageStart, pageStart + pageSize);
+  const pageRows = visible.slice(pageStart, pageStart + pageSize);
 
   const studentColumns = [
     { label: '学生', value: (row: (typeof groupedStudents)[number]) => row.studentName },
@@ -568,7 +579,7 @@ export default function WindowView({ rows, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {groupBy === 'student' && groupedStudents.map(row => (
+                {groupBy === 'student' && pageStudents.map(row => (
                   <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                     <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">
                       {row.studentName}
@@ -601,7 +612,7 @@ export default function WindowView({ rows, freshness }: Props) {
                     <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
                   </tr>
                 ))}
-                {groupBy === 'row' && visible.map(row => {
+                {groupBy === 'row' && pageRows.map(row => {
                   const key = row.studentId || row.studentName + '|' + (row.subject || '');
                   return (
                     <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
@@ -637,11 +648,44 @@ export default function WindowView({ rows, freshness }: Props) {
               </tbody>
             </table>
           </div>
-          <p role="status" className="mt-2 text-xs text-slate-400 dark:text-slate-500">
-            {groupBy === 'student'
-              ? `显示 ${groupedStudents.length} 名学生 / 共 ${rows.length} 个科次`
-              : `显示 ${visible.length} / ${rows.length} 个科次`}
-          </p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+            <p role="status">
+              {groupBy === 'student'
+                ? `显示 ${groupedStudents.length} 名学生 / 共 ${rows.length} 个科次`
+                : `显示 ${visible.length} / ${rows.length} 个科次`}
+              {pageCount > 1 ? ` · 第 ${pageIndex} / ${pageCount} 页` : ''}
+            </p>
+            <div className="ml-auto flex items-center gap-1.5">
+              <label className="flex items-center gap-1">
+                每页
+                <select
+                  aria-label="每页条数"
+                  value={pageSize}
+                  onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
+                  className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                >
+                  {[50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}
+                </select>
+                条
+              </label>
+              <button
+                type="button"
+                onClick={() => setPage(Math.max(1, pageIndex - 1))}
+                disabled={pageIndex <= 1}
+                className="h-7 rounded-md border border-slate-200 px-2 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                上一页
+              </button>
+              <button
+                type="button"
+                onClick={() => setPage(Math.min(pageCount, pageIndex + 1))}
+                disabled={pageIndex >= pageCount}
+                className="h-7 rounded-md border border-slate-200 px-2 font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                下一页
+              </button>
+            </div>
+          </div>
         </CardBody>
       </Card>
     </div>

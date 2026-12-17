@@ -283,4 +283,32 @@ describe('WindowView', () => {
     expect(screen.getByText('显示 6 / 6 个科次')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /导出 6 行/ })).toBeInTheDocument();
   });
+
+  it('大表分页：切每页条数后只渲染当前页，翻页能到最后一条，导出仍是全量', async () => {
+    const user = userEvent.setup();
+    const many = Array.from({ length: 60 }, (_, i) => makeRow({
+      studentName: '学生' + String(i).padStart(2, '0'),
+      studentId: 'S' + String(i).padStart(3, '0'),
+      remainingHours: i,
+    }));
+    render(<WindowView rows={many} />);
+
+    // 默认每页 100 条，60 条一页装得下，不显示页码
+    expect(screen.getByText('显示 60 / 60 个科次')).toBeInTheDocument();
+    expect(screen.queryByText(/第 1 \/ 1 页/)).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText('每页条数'), '50');
+    expect(screen.getByText(/第 1 \/ 2 页/)).toBeInTheDocument();
+    const table = screen.getByTestId('window-detail-table');
+    // 表头 1 行 + 当前页 50 行
+    expect(within(table).getAllByRole('row')).toHaveLength(51);
+
+    await user.click(screen.getByRole('button', { name: '下一页' }));
+    expect(screen.getByText(/第 2 \/ 2 页/)).toBeInTheDocument();
+    expect(within(table).getAllByRole('row')).toHaveLength(11);
+    expect(screen.getByText('学生59')).toBeInTheDocument();
+
+    // 导出始终是全量，不是当前页
+    expect(screen.getByRole('button', { name: /导出 60 行/ })).toBeInTheDocument();
+  });
 });
