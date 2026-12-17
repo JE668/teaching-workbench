@@ -11,7 +11,7 @@ import { renewalDb } from '../renewal/db.js';
 export const TEACHING_MODELS = [
   { key: 'feedback', label: '课堂反馈', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
   { key: 'tutorplan', label: '个辅方案', mustKey: 'planNum', doneKey: 'finishNum', pendingKey: null },
-  { key: 'evaluate_analysis', label: '阶段评估', mustKey: 'totalMustUploadNum', doneKey: 'totalUploadNum', pendingKey: 'totalNotUploadNum' },
+  { key: 'evaluate_analysis', label: '阶段评估', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
   { key: 'prepare', label: '课前备课', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
 ] as const;
 

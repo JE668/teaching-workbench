@@ -235,7 +235,7 @@ export default function Service3SView() {
       {reports.length > 0 && (
         <MetricTiles
           title={month ? month + ' 教学服务四件事' : '教学服务四件事'}
-          hint="每个板块的完成率/覆盖率都由落库明细算出；点「看明细」看具体是哪些行"
+          hint="每个板块的完成率/考核率都由落库明细算出；点「看明细」看具体是哪些行"
           reports={reports}
           onDrill={openReport}
           columnClass="xl:grid-cols-4"

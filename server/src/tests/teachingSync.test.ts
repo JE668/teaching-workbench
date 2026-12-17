@@ -74,7 +74,7 @@ test('课前备课：按期次统计，「线上按时备课」算完成、「�
   assert.equal(facts.rate, 0.5);
 });
 
-test('个辅方案与阶段评估：分母取计划数 / 应阶测数，不取行数', () => {
+test('个辅方案与阶段评估：分母取计划数 / 应考核数，不取行数', () => {
   const tutor = teachingMonthFacts(handle('tutorplan'), [
     { mustUploadNum: 2, uploadNum: 2 },
     { mustUploadNum: 1, uploadNum: 0 },
@@ -82,11 +82,13 @@ test('个辅方案与阶段评估：分母取计划数 / 应阶测数，不取�
   assert.equal(tutor.must, 3);
   assert.equal(tutor.uploaded, 2);
   const evaluate = teachingMonthFacts(handle('evaluate_analysis'), [
-    { totalMustUploadNum: 4, totalUploadNum: 1 },
+    { mustUploadNum: 4, uploadNum: 1 },
   ]);
   assert.equal(evaluate.must, 4);
   assert.equal(evaluate.uploaded, 1);
   assert.equal(evaluate.rate, 0.25);
+  assert.equal(evaluate.rateKey, 'assessRate');
+  assert.equal(evaluate.rateLabel, '考核率');
 });
 
 test('分母为 0 时不出率，宁可「待同步」也不印 0%', () => {
@@ -154,7 +156,7 @@ test('3S 同步：四块落库，率按百分比存，board 里能读到分子�
       : url.includes('tutorplan')
         ? [{ mustUploadNum: 2, uploadNum: 1 }]
         : url.includes('evaluateanalysis')
-          ? [{ totalMustUploadNum: 4, totalUploadNum: 3 }]
+          ? [{ mustUploadNum: 4, uploadNum: 3 }]
           : [{ uploadNum: 1, stateName: '按时完成' }, { uploadNum: 0, stateName: '未按时完成' }];
     return new Response(JSON.stringify({ code: 200, data: { criteria: { totalPage: 1, result: rows } } }), {
       status: 200, headers: { 'Content-Type': 'application/json' },

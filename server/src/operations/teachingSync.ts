@@ -55,7 +55,7 @@ interface ModelDef {
 export const TEACHING_MODELS: ModelDef[] = [
   { model: 'feedback', label: '课堂反馈', path: '/tea_api/v1/mon/feedback/detail', columnType: 'course_num', rateKey: 'uploadRate', rateLabel: '完成率' },
   { model: 'tutorplan', label: '个辅方案', path: '/tea_api/v1/mon/tutorplan/detail', columnType: 'must_upload_num', mustKey: 'mustUploadNum', uploadKey: 'uploadNum', rateKey: 'tutorRate', rateLabel: '完成率' },
-  { model: 'evaluate_analysis', label: '阶段评估', path: '/tea_api/v1/mon/evaluateanalysis/detail', columnType: 'must_upload_num', mustKey: 'totalMustUploadNum', uploadKey: 'totalUploadNum', rateKey: 'evaluateRate', rateLabel: '覆盖率' },
+  { model: 'evaluate_analysis', label: '阶段评估', path: '/tea_api/v1/mon/evaluateanalysis/detail', columnType: 'must_upload_num', mustKey: 'mustUploadNum', uploadKey: 'uploadNum', rateKey: 'assessRate', rateLabel: '考核率' },
   { model: 'prepare', label: '课前备课', path: '/tea_api/management/statistics/v2/1v1/prepare-leasons/details', columnType: 'course_num', rateKey: 'uploadRate', rateLabel: '完成率' },
 ];
 
@@ -318,8 +318,9 @@ export async function runTeachingSync(month: string, tokenInput?: string): Promi
         { key: 'rows', label: '明细行数', unit: 'count', value: facts.rows, rows: facts.rows },
         { key: 'students', label: '学生数', unit: 'count', value: facts.students, rows: facts.rows },
       ];
-      if (facts.must !== null) drafts.push({ key: 'mustUploadNum', label: '应完成', unit: 'count', value: facts.must, rows: facts.rows });
-      if (facts.uploaded !== null) drafts.push({ key: 'uploadNum', label: '已完成', unit: 'count', value: facts.uploaded, rows: facts.rows });
+      const evaluate = handle.model === 'evaluate_analysis';
+      if (facts.must !== null) drafts.push({ key: 'mustUploadNum', label: evaluate ? '应考核科次' : '应完成', unit: 'count', value: facts.must, rows: facts.rows });
+      if (facts.uploaded !== null) drafts.push({ key: 'uploadNum', label: evaluate ? '按时完成科次' : '已完成', unit: 'count', value: facts.uploaded, rows: facts.rows });
       if (facts.rate !== null) drafts.push({ key: facts.rateKey, label: facts.rateLabel, unit: 'pct', value: Math.round(facts.rate * 10000) / 100, rows: facts.rows });
       if (rows.length === 0) {
         writeSyncRow(handle, month, 'empty', 0, '这个月教学平台没有数据');
@@ -327,7 +328,7 @@ export async function runTeachingSync(month: string, tokenInput?: string): Promi
         continue;
       }
       writeFacts(null, 'teaching.' + handle.model, month, drafts);
-      writeSyncRow(handle, month, 'succeeded', rows.length, '已完成 ' + (facts.uploaded ?? 0) + ' / 应完成 ' + (facts.must ?? 0));
+      writeSyncRow(handle, month, 'succeeded', rows.length, (handle.model === 'evaluate_analysis' ? '按时完成 ' : '已完成 ') + (facts.uploaded ?? 0) + ' / ' + (handle.model === 'evaluate_analysis' ? '应考核 ' : '应完成 ') + (facts.must ?? 0));
       results.push({ ...facts, status: 'succeeded', message: '' });
     } catch (error) {
       const auth = error instanceof TeachingAuthError;

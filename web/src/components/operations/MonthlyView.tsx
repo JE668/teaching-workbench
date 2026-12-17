@@ -539,7 +539,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
           })}
         </div>
         <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
-          课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应阶测科次。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
+          课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应考核科次，率的分子是按时完成科次（考核率），不是覆盖率。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
         </p>
       </section>
       <section className="glass-surface rounded-2xl border p-5">

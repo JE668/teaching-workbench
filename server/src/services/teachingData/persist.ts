@@ -50,7 +50,7 @@ const DERIVED_RATES: Record<string, { key: string; label: string; num: string; d
   feedback: [{ key: 'uploadRate', label: '完成率', num: 'uploadNum', den: 'mustUploadNum' }],
   prepare: [{ key: 'uploadRate', label: '完成率', num: 'uploadNum', den: 'mustUploadNum' }],
   tutorplan: [{ key: 'tutorRate', label: '完成率', num: 'finishNum', den: 'planNum' }],
-  evaluate_analysis: [{ key: 'evaluateRate', label: '覆盖率', num: 'totalUploadNum', den: 'totalMustUploadNum' }],
+  evaluate_analysis: [{ key: 'assessRate', label: '考核率', num: 'uploadNum', den: 'mustUploadNum' }],
 };
 
 function numberish(raw: unknown): number {
@@ -122,7 +122,10 @@ export function teachingFacts(rows: Array<Record<string, unknown>>, modelType: s
 
   for (const [key, value] of counts) {
     if (key === 'courseNum') continue;
-    facts.push({ key, label: labelOf(key), unit: 'count', value: Math.round(value * 100) / 100, rows: rows.length });
+    const label = modelType === 'evaluate_analysis'
+      ? ({ mustUploadNum: '应考核科次', uploadNum: '按时完成科次', notUploadNum: '待考核科次' } as Record<string, string>)[key] ?? labelOf(key)
+      : labelOf(key);
+    facts.push({ key, label, unit: 'count', value: Math.round(value * 100) / 100, rows: rows.length });
   }
 
   for (const rate of DERIVED_RATES[modelType] ?? []) {

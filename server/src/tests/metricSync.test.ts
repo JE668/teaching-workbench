@@ -191,12 +191,12 @@ test('阶段评估行里没有上课日期，落库归到提取当月并说明�
   const result = recordTeachingBatch({
     ownerId: 7555, fetchId: 'f-2', modelType: 'evaluate_analysis', dept: 'math',
     startDate: '', endDate: '', schoolYear: '2025-2026', term: '1', examType: '1',
-    rows: [{ teacherName: '许迪麟', studentName: '张三', totalMustUploadNum: 4, totalUploadNum: 3 }],
+    rows: [{ teacherName: '许迪麟', studentName: '张三', mustUploadNum: 4, uploadNum: 3 }],
     warnings: [],
   }, '2026-12-08');
   assert.deepEqual(result.months, ['2026-12']);
   const rate = renewalDb.prepare(
-    "SELECT value FROM renewal_metric_fact WHERE report_code = 'teaching.evaluate_analysis' AND stat_month = '2026-12' AND metric_key = 'evaluateRate'",
+    "SELECT value FROM renewal_metric_fact WHERE report_code = 'teaching.evaluate_analysis' AND stat_month = '2026-12' AND metric_key = 'assessRate'",
   ).get() as { value: number };
   assert.equal(rate.value, 75);
 });

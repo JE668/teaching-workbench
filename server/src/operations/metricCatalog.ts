@@ -216,8 +216,8 @@ export const TEACHING_REPORTS: MetricReportDef[] = [
     source: 'teaching',
     monthKeys: [],
     extraKeys: [],
-    primary: ['应阶测科次', '按时完成科次', '覆盖率', '完成率'],
-    note: '阶段评估按学期发布、行里没有上课日期，落库时归到提取当月',
+    primary: ['应考核科次', '按时完成科次', '考核率', '完成率'],
+    note: '阶段评估按学期发布、行里没有上课日期，落库时归到提取当月；率口径为考核率（按时完成 ÷ 应考核），不是覆盖率',
   },
   {
     code: 'teaching.prepare',

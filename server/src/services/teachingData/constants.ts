@@ -68,7 +68,7 @@ export const COLUMN_LABELS: Record<string, string> = {
   mustUploadNum: '应上传', uploadNum: '已上传', notOnTimeUploadNum: '未按时上传',
   notUploadNum: '未上传', uploadRate: '完成率', totalMustUploadNum: '应阶测科次',
   totalUploadNum: '按时完成科次', totalNotOnTimeUploadNum: '未按时完成科次',
-  totalNotUploadNum: '待完成科次', evaluateRate: '覆盖率', tutorRate: '完成率',
+  totalNotUploadNum: '待完成科次', evaluateRate: '覆盖率', assessRate: '考核率', tutorRate: '完成率',
   planNum: '计划数', finishNum: '完成数', createTime: '创建时间', updateTime: '更新时间', remark: '备注',
 };
 

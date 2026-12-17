@@ -79,7 +79,7 @@ function board(overrides: Partial<OpsMonthlyBoard> = {}): OpsMonthlyBoard {
       blocks: [
         { code: 'teaching.feedback', label: '课堂反馈', rate: 66.6, uploaded: 347, must: 521, rows: 521, rateLabel: '完成率', status: 'succeeded', message: null },
         { code: 'teaching.tutorplan', label: '个辅方案', rate: 90.9, uploaded: 10, must: 11, rows: 11, rateLabel: '完成率', status: 'succeeded', message: null },
-        { code: 'teaching.evaluate_analysis', label: '阶段评估', rate: 43, uploaded: 179, must: 416, rows: 416, rateLabel: '覆盖率', status: 'succeeded', message: null },
+        { code: 'teaching.evaluate_analysis', label: '阶段评估', rate: 43, uploaded: 179, must: 416, rows: 416, rateLabel: '考核率', status: 'succeeded', message: null },
         { code: 'teaching.prepare', label: '课前备课', rate: 44.3, uploaded: 532, must: 1200, rows: 1200, rateLabel: '完成率', status: 'succeeded', message: null },
       ],
     },
@@ -177,7 +177,7 @@ describe('MonthlyView', () => {
     // pct2 保留两位：0.666 → 66.60%
     expect(screen.getByText('66.60%')).toBeInTheDocument();
     expect(screen.getByText('完成率 347 / 521 · 521 行')).toBeInTheDocument();
-    expect(screen.getByText('覆盖率 179 / 416 · 416 行')).toBeInTheDocument();
+    expect(screen.getByText('考核率 179 / 416 · 416 行')).toBeInTheDocument();
     expect(screen.getByText(/上次同步 2026-12-12 18:20/)).toBeInTheDocument();
   });
 
