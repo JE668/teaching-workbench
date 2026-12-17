@@ -97,7 +97,7 @@ describe('续费看板 · 归属部门', () => {
     render(<BiBoard reportId={9} view="manager" />);
     fireEvent.click(await screen.findByRole('button', { name: '全部' }));
     await waitFor(() => expect(get.mock.calls.some(([path]) => String(path).includes('department=' + encodeURIComponent('全部')))).toBe(true));
-    expect(await screen.findByText('全部现金流')).toBeInTheDocument();
+    expect(await screen.findByText('全部学管业绩')).toBeInTheDocument();
     expect(screen.queryByText(/达成 —/)).not.toBeInTheDocument();
   });
 

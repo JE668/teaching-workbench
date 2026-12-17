@@ -2859,7 +2859,14 @@ export interface BiOverview {
     }[];
     /** 每个业绩人员的部门与来源，给「设置归属」弹窗用 */
     personDepartments: { person: string; department: string; source: 'manual' | 'organization' | 'role' }[];
+    /** 学管业绩：新签 + 续费 - 退费（净额） */
     total: number;
+    /** 现金流入：新签 + 续费，不扣退费 */
+    gross: number;
+    /** 退费金额（正数） */
+    refund: number;
+    /** 退费率 = 退费 / 现金流入 */
+    refundRate: number | null;
     task: number;
     completion: number | null;
     contracts: number;
@@ -2876,7 +2883,12 @@ export interface BiOverview {
     byProduct: { product: string; amount: number }[];
     byManager: {
       manager: string;
+      /** 学管业绩：扣退费后的净额 */
       cashflow: number;
+      /** 现金流入：不扣退费 */
+      gross: number;
+      refund: number;
+      refundRate: number | null;
       task: number;
       completion: number | null;
       contracts: number;
@@ -2908,15 +2920,20 @@ export interface BiOverview {
 /** 实时业绩的按人聚合（Boss 同步写入 renewal_live_perf）。没有快照返回 null。 */
 interface LivePerfAgg {
   rows: number;
+  /** 扣退费后的学管业绩（净额），沿用旧字段名 */
   total: number;
+  /** 现金流入：新签 + 续费，不扣退费 */
+  gross: number;
+  /** 退费金额（正数） */
+  refund: number;
   /** 当前口径内的续费合同数（学管达成口径） */
   contracts: number;
   /** 当前口径内的全部合同数（含新签）：部门现金流口径 */
   allContracts: number;
   product: { one2one: number; one2many: number; small: number; other: number };
-  byPerson: Map<string, { cash: number; contracts: number; allContracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  byPerson: Map<string, { cash: number; gross: number; refund: number; contracts: number; allContracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
   /** 全部业绩人员按部门汇总；不受当前筛选影响，用来渲染部门芯片 */
-  byDepartment: Map<string, { cash: number; contracts: Set<string>; allContracts: Set<string>; persons: Set<string>; personalized: number; inferred: boolean }>;
+  byDepartment: Map<string, { cash: number; gross: number; refund: number; contracts: Set<string>; allContracts: Set<string>; persons: Set<string>; personalized: number; inferred: boolean }>;
   personDepartments: Array<{ person: string; department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }>;
   /** 名册外签单：进不了学管榜，但得让人看见 */
   offRoster: BiOffRosterPerf;
@@ -2938,17 +2955,19 @@ function livePerfAgg(
 ): LivePerfAgg | null {
   const rows = renewalDb.prepare(`
     SELECT person, student, grade, contract_type, product_type, organization,
-           renew_amount, total_amount, fetched_at
+           renew_amount, refund_amount, total_amount, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
   `).all(reportId) as Array<{
     person: string | null; student: string | null; grade: string | null; contract_type: string | null;
     product_type: string | null; organization: string | null;
-    renew_amount: number | null; total_amount: number | null; fetched_at: string | null;
+    renew_amount: number | null; refund_amount: number | null; total_amount: number | null; fetched_at: string | null;
   }>;
   if (rows.length === 0) return null;
   const agg: LivePerfAgg = {
     rows: rows.length,
     total: 0,
+    gross: 0,
+    refund: 0,
     contracts: 0,
     allContracts: 0,
     product: { one2one: 0, one2many: 0, small: 0, other: 0 },
@@ -2984,6 +3003,9 @@ function livePerfAgg(
   let offAmount = 0;
   for (const r of rows) {
     const cash = Number(r.total_amount) || 0;
+    const refund = Math.abs(Number(r.refund_amount) || 0);
+    // Boss 的 total = new + renew - refund；gross 回加退费就是未扣退费的现金流入。
+    const gross = Math.round((cash + refund) * 100) / 100;
     const isRenewContract = (Number(r.renew_amount) || 0) > 0;
     // 历史同步里可能有「业绩人员=校区名」的错归属行（见 bossClient.parseBonusStaff），
     // 读时再兜一层：组织名一律当未归属，不计进任何学管的达成率。
@@ -2994,10 +3016,12 @@ function livePerfAgg(
     const { department, source } = departmentOf(person, ctx, r.contract_type ?? '');
     if (person !== '' && department !== '' && source !== 'none') {
       const dept = agg.byDepartment.get(department) ?? {
-        cash: 0, contracts: new Set<string>(), allContracts: new Set<string>(),
+        cash: 0, gross: 0, refund: 0, contracts: new Set<string>(), allContracts: new Set<string>(),
         persons: new Set<string>(), personalized: 0, inferred: false,
       };
       dept.cash += cash;
+      dept.gross += gross;
+      dept.refund += refund;
       dept.persons.add(person);
       // 部门芯片上的「合同」含新签：规划部、精品课堂部几乎全是新签合同，
       // 只数续费合同会显示 0 份，和旁边的金额对不上。
@@ -3031,15 +3055,19 @@ function livePerfAgg(
       continue;
     }
     agg.total += cash;
+    agg.gross += gross;
+    agg.refund += refund;
     const key = productKey;
     agg.product[key] += cash;
     const bucket = contractKeys.get(person) ?? new Set<string>();
     if (isRenewContract) bucket.add(contractKey);
     contractKeys.set(person, bucket);
     const item = agg.byPerson.get(person) ?? {
-      cash: 0, contracts: 0, allContracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
+      cash: 0, gross: 0, refund: 0, contracts: 0, allContracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     };
     item.cash += cash;
+    item.gross += gross;
+    item.refund += refund;
     item.product[key] += cash;
     agg.byPerson.set(person, item);
     if (r.fetched_at) agg.syncedAt = agg.syncedAt && agg.syncedAt > r.fetched_at ? agg.syncedAt : r.fetched_at;
@@ -3055,6 +3083,8 @@ function livePerfAgg(
   });
   agg.allContracts = scopeAllKeys.size;
   agg.total = Math.round(agg.total * 100) / 100;
+  agg.gross = Math.round(agg.gross * 100) / 100;
+  agg.refund = Math.round(agg.refund * 100) / 100;
   agg.offRoster = {
     contracts: offKeys.size,
     amount: Math.round(offAmount * 100) / 100,
@@ -3473,9 +3503,14 @@ export function getBiOverview(
     const person = (m.managerName || '').trim();
     const hit = live?.byPerson.get(person);
     const cashflow = hit ? hit.cash : (m.cashflowTotal ?? 0);
+    const gross = hit ? hit.gross : cashflow;
+    const refund = hit ? hit.refund : 0;
     return {
       manager: person,
       cashflow,
+      gross,
+      refund,
+      refundRate: hit && gross > 0 ? (refund / gross) * 100 : null,
       task: m.taskAmount ?? 0,
       completion: m.completionRate ?? null,
       contracts: hit ? hit.contracts : (contractsByPerson.get(person) ?? 0),
@@ -3498,7 +3533,9 @@ export function getBiOverview(
     live.byPerson.forEach((hit, person) => {
       if (seen.has(person)) return;
       cashByManager.push({
-        manager: person, cashflow: hit.cash, task: 0, completion: null, contracts: hit.contracts,
+        manager: person, cashflow: hit.cash, gross: hit.gross, refund: hit.refund,
+        refundRate: hit.gross > 0 ? (hit.refund / hit.gross) * 100 : null,
+        task: 0, completion: null, contracts: hit.contracts,
         renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
       });
     });
@@ -3508,7 +3545,9 @@ export function getBiOverview(
   if (!managerScope && live) {
     live.byPerson.forEach((hit, person) => {
       cashByManager.push({
-        manager: person, cashflow: hit.cash, task: 0, completion: null, contracts: hit.allContracts,
+        manager: person, cashflow: hit.cash, gross: hit.gross, refund: hit.refund,
+        refundRate: hit.gross > 0 ? (hit.refund / hit.gross) * 100 : null,
+        task: 0, completion: null, contracts: hit.allContracts,
         renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
       });
     });
@@ -3591,6 +3630,9 @@ export function getBiOverview(
       departments,
       personDepartments: live?.personDepartments ?? [],
       total: totalCash,
+      gross: live ? live.gross : totalCash,
+      refund: live ? live.refund : 0,
+      refundRate: live && live.gross > 0 ? (live.refund / live.gross) * 100 : null,
       task: totalTask,
       completion: managerScope && totalTask > 0 ? (totalCash / totalTask) * 100 : null,
       contracts: totalContracts,

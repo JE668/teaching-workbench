@@ -8,7 +8,12 @@ import { pct2 } from '../../../lib/percent';
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
 export interface ManagerDrillRow {
   manager: string;
+  /** 学管业绩：扣退费后的净额 */
   cashflow: number;
+  /** 现金流入：不扣退费；旧接口可能缺省 */
+  gross?: number;
+  refund?: number;
+  refundRate?: number | null;
   task: number;
   completion: number | null;
   contracts: number;

@@ -26,7 +26,7 @@ function newReport(): number {
 function insertLive(
   reportId: number,
   person: string,
-  opts: { renew?: number; fresh?: number; product?: string; type?: string; student?: string } = {},
+  opts: { renew?: number; fresh?: number; refund?: number; product?: string; type?: string; student?: string } = {},
 ): void {
   renewalDb.prepare(`
     INSERT INTO renewal_live_perf
@@ -34,7 +34,7 @@ function insertLive(
        contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount,
        total_amount, bonus_type, source_row)
     VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三',
-       ?, ?, ?, ?, 0, 0, 0, ?, 'USER_USER', 2)
+       ?, ?, ?, ?, ?, 0, ?, ?, 'USER_USER', 2)
   `).run(
     reportId, USER, person,
     opts.student ?? '学生甲',
@@ -42,7 +42,9 @@ function insertLive(
     opts.product ?? '一对一',
     opts.fresh ?? 0,
     opts.renew ?? 0,
-    (opts.fresh ?? 0) + (opts.renew ?? 0),
+    opts.refund ?? 0,
+    opts.refund ?? 0,
+    (opts.fresh ?? 0) + (opts.renew ?? 0) - (opts.refund ?? 0),
   );
 }
 
@@ -165,6 +167,25 @@ test('没有实时快照时回落 Excel 口径', () => {
   assert.equal(all.total, 999, '全部档没有实时快照时也把 Excel 学管的钱加总，不是 0');
   assert.equal(all.task, 0, '全部档不显示学管目标');
   assert.deepEqual(all.byManager.map((m) => m.manager), ['张三']);
+});
+
+test('现金流拆成毛额与净额：退费单列，学管业绩扣退费', () => {
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertLive(reportId, '张三', { renew: 1000, refund: 200 });
+
+  const cash = getBiOverview(reportId, USER).cashflow;
+  assert.equal(cash.total, 800, '学管业绩是扣退费后的净额');
+  assert.equal(cash.gross, 1000, '现金流入不扣退费（新签 + 续费）');
+  assert.equal(cash.refund, 200, '退费取正数');
+  assert.equal(cash.refundRate, 20, '退费率 = 退费 ÷ 现金流入');
+  assert.equal(cash.completion, 40, '达成率仍按扣退费净额算');
+
+  const row = cash.byManager.find((m) => m.manager === '张三');
+  assert.equal(row?.cashflow, 800);
+  assert.equal(row?.gross, 1000);
+  assert.equal(row?.refund, 200);
+  assert.equal(row?.refundRate, 20);
 });
 
 test('实时快照按 report 隔离，别月的数据不会串进来', () => {

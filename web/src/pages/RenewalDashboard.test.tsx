@@ -388,12 +388,11 @@ describe('续费看板 · 现金流', () => {
     // 30.00 万 = 300000 元，两位小数；一位小数的「30.0 万」不许再出现
     expect(screen.getAllByText('30.00 万').length).toBeGreaterThan(1);
     expect(screen.queryByText('30.0 万')).toBeNull();
-    // 学管档 KPI 卡叫「学管个性化业绩」，「目标达成」卡内的 BiStat 仍叫「个性化现金流」
+    // 学管档 KPI 卡叫「学管个性化业绩」；目标达成卡里改成学管业绩与退费率两个数
     expect(screen.getByText('学管个性化业绩')).toBeInTheDocument();
-    expect(screen.getByText('个性化现金流')).toBeInTheDocument();
     expect(screen.getByText(/1对1 \+ 1对多 · 占学管现金流 100\.00%/)).toBeInTheDocument();
     // 上方看板的现金流一格也走两位小数
-    expect(screen.getAllByText(/目标 40\.00 万 · 个性化 30\.00 万/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/目标 40\.00 万 · 学管业绩 30\.00 万 · 退费 0\.00 万/).length).toBeGreaterThan(0);
   });
 });
 

@@ -175,3 +175,27 @@ X=续费小时 AA=预存 AB=续生 AC=属性
 
 所有「今天/近 N 天/券龄」都用浏览器本地自然日（`web/src/lib/localDate.ts`），服务端只存 `YYYY-MM-DD` 文本，不存时间戳再换算。
 
+### 10. 现金流：毛额、学管业绩与退费率
+
+Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 − 退费）。看板同时保留三个数，避免把「收了多少钱」和「留下多少钱」混为一谈：
+
+| 字段 | 含义 | 算法 |
+|------|------|------|
+| `cashflow.gross` | 现金流入（不扣退费） | `total_amount + refund_amount` |
+| `cashflow.total` | 学管业绩（扣退费净额） | 名册内 `total_amount` 合计 |
+| `cashflow.refund` | 退费（正数） | `ABS(refund_amount)` 合计 |
+| `cashflow.refundRate` | 退费率（占比） | `refund / gross × 100`，毛额为 0 时为 — |
+
+- 顶部管道第 04 段「现金流」显示 `gross`，并标注「未扣退费」；副行写学管业绩、退费、退费率与合同数。
+- 现金流面板首卡是「学管业绩」（净额），第二张卡是「退费率」；目标达成仍用 `total / task`。
+- 学管明细每行带 `gross / refund / refundRate`，合计行与 KPI 同源。
+- 没有实时快照、回落 Excel 口径时 `refund = 0`、`gross = total`、`refundRate = —`，不凭空造退费。
+
+### 11. 阶段评估：考核率不是覆盖率
+
+阶段评估接口的 `must_upload_num` 列语义是**考核率**（按时完成 ÷ 应考核），`total_must_upload_num` 才是覆盖率。同步与展示统一按考核率：
+
+- 应考核科次 = `mustUploadNum`，按时完成科次 = `uploadNum`，待考核科次 = `notUploadNum`。
+- 比率键为 `assessRate`（考核率），不复用历史的 `evaluateRate`（覆盖率），旧月份需重新同步后才会出现考核率，否则显示 —。
+- 页面文案统一写「考核率」；覆盖率只在明确需要时单独取 `total_must_upload_num`。
+

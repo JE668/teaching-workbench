@@ -68,7 +68,14 @@ export interface BiOverview {
     department?: string;
     departments?: { name: string; cashflow: number; contracts: number; persons: number; personalized: number; inferred: boolean }[];
     personDepartments?: { person: string; department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }[];
+    /** 学管业绩：新签 + 续费 - 退费（净额），沿用旧字段名 */
     total: number; task: number; completion: number | null; contracts: number; renewedStudents: number;
+    /** 现金流入：新签 + 续费，不扣退费 */
+    gross?: number;
+    /** 退费金额（正数） */
+    refund?: number;
+    /** 退费率 = 退费 / 现金流入 */
+    refundRate?: number | null;
     tutored: number; perStudent: number | null; avgOrder: number | null;
     perfSource?: 'live' | 'excel';
     perfSyncedAt?: string | null;
@@ -248,13 +255,14 @@ function PipelineStrip({ data }: { data: BiOverview }) {
     {
       key: 'cash', tag: '04', label: '现金流',
       // 只有学管档有目标；规划部/精品课堂部/全部没有目标，写「达成 —」会像是没完成
-      value: money2(cashflow.total),
-      unit: cashflow.department == null || cashflow.department === '学习管理部' ? '达成 ' + pctOrDash(cashflow.completion) : '部门合计',
-      // 个性化（1对1 + 1对多）单独写一行：班课与其他是另一门生意，混在总额里看不出主业的收款
+      // 顶部现金流 = 不扣退费的现金流入；学管业绩（扣退费净额）与退费率写在下面一行
+      value: money2(cashflow.gross ?? cashflow.total),
+      unit: (cashflow.department == null || cashflow.department === '学习管理部' ? '达成 ' + pctOrDash(cashflow.completion) : '部门合计') + ' · 未扣退费',
       sub: (cashflow.department == null || cashflow.department === '学习管理部'
         ? '目标 ' + money2(cashflow.task) + ' · '
-        : '') + '个性化 ' + money2(cashflow.personalized ?? 0)
-        + ' · 班课/其他 ' + money2(cashflow.total - (cashflow.personalized ?? 0))
+        : '') + '学管业绩 ' + money2(cashflow.total)
+        + ' · 退费 ' + money2(cashflow.refund ?? 0)
+        + '（退费率 ' + pctOrDash(cashflow.refundRate ?? null) + '）'
         + ' · ' + cashflow.contracts + ' 份合同',
       dot: 'bg-amber-500', bar: 'bg-amber-500',
       width: cashflow.department == null || cashflow.department === '学习管理部' ? cashflow.completion ?? 0 : 0,
@@ -1325,6 +1333,9 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
 interface CashRow {
   manager: string;
   cashflow: number;
+  gross: number;
+  refund: number;
+  refundRate: number | null;
   task: number;
   completion: number | null;
   personalized: number | null;
@@ -1384,9 +1395,14 @@ export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): 
     const cell = roster.get((row.manager || '').trim() || '未分配');
     const base = cell?.base ?? row.tutored ?? 0;
     const renewed = cell?.renewed ?? row.renewed ?? 0;
+    const gross = row.gross ?? row.cashflow;
+    const refund = row.refund ?? 0;
     return {
       manager: row.manager,
       cashflow: row.cashflow,
+      gross,
+      refund,
+      refundRate: gross > 0 ? (refund / gross) * 100 : null,
       task: row.task,
       completion: row.completion,
       personalized: row.productCashflow ? row.productCashflow.one2one + row.productCashflow.one2many : null,
@@ -1405,6 +1421,9 @@ export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): 
     rows.push({
       manager: name,
       cashflow: 0,
+      gross: 0,
+      refund: 0,
+      refundRate: null,
       task: 0,
       completion: null,
       personalized: 0,
@@ -1599,12 +1618,12 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
         </p>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {managerScope
-          ? <KpiCard label="学管总业绩" value={money2(cashflow.total)} tone="amber" icon={<Activity className="h-4 w-4" />}
-              hint={'目标 ' + money2(cashflow.task) + ' · 缺口 ' + money2(Math.max(0, cashflow.task - cashflow.total))
-                + ' · 含班课/其他 ' + money2(cashflow.total - (cashflow.personalized ?? 0))} />
-          : <KpiCard label={department === '' ? '全部现金流' : '部门现金流'} value={money2(cashflow.total)} tone="amber" icon={<Activity className="h-4 w-4" />} hint={(department === '' ? '所有部门' : scopeName) + ' · 合同 ' + cashflow.contracts + ' 份'} />}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-6">
+        <KpiCard label={managerScope ? '学管业绩' : department === '' ? '全部学管业绩' : scopeName + '业绩'} value={money2(cashflow.total)} tone="amber" icon={<Activity className="h-4 w-4" />}
+          hint={(managerScope ? '目标 ' + money2(cashflow.task) + ' · 缺口 ' + money2(Math.max(0, cashflow.task - cashflow.total)) + ' · ' : (department === '' ? '所有部门' : scopeName) + ' · ')
+            + '已扣退费 · 现金流入 ' + money2(cashflow.gross ?? cashflow.total) + ' · 退费 ' + money2(cashflow.refund ?? 0)} />
+        <KpiCard label="退费率" value={pctOrDash(cashflow.refundRate ?? null)} tone="red" icon={<CircleSlash className="h-4 w-4" />}
+          hint={'退费 ' + money2(cashflow.refund ?? 0) + ' / 现金流入 ' + money2(cashflow.gross ?? cashflow.total) + '（不扣退费）'} />
         {/* 个性化现金流单列一张卡：1对1 + 1对多 才是这门业务的收款主力，班课与其他不混进来 */}
         <KpiCard label={managerScope ? '学管个性化业绩' : '个性化现金流'} value={money2(cashflow.personalized ?? 0)} tone="sky" icon={<BadgeDollarSign className="h-4 w-4" />}
           hint={'1对1 + 1对多 · 占' + (managerScope ? '学管' : department !== '' ? '部门' : '') + '现金流 ' + pctOrDash(personalizedShare) + (personalizedShare != null && personalizedShare > 100 ? '（班课/其他退费冲抵）' : '')} />
@@ -1638,7 +1657,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       <div className={'grid gap-4 ' + (managerScope ? 'xl:grid-cols-3' : 'xl:grid-cols-2')}>
         {managerScope && <Card className="flex h-full flex-col">
           <div className="flex items-start justify-between gap-2">
-            <PanelTitle title="目标达成" description="现金流 / 有效任务 · 点仪表看学管明细" />
+            <PanelTitle title="目标达成" description="学管业绩（扣退费）/ 有效任务 · 点仪表看学管明细" />
             <button type="button" onClick={openTargets}
               className="mr-4 mt-4 shrink-0 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
               设目标
@@ -1653,14 +1672,14 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                 })))} />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2">
-              <BiStat label="现金流" value={money2(cashflow.total)} tone="amber" />
-              <BiStat label="个性化现金流" value={money2(cashflow.personalized ?? 0)} tone="sky" />
+              <BiStat label="学管业绩" value={money2(cashflow.total)} tone="amber" hint={'现金流入 ' + money2(cashflow.gross ?? cashflow.total)} />
+              <BiStat label="退费率" value={pctOrDash(cashflow.refundRate ?? null)} tone="amber" hint={'退费 ' + money2(cashflow.refund ?? 0)} />
             </div>
           </CardBody>
         </Card>}
 
         <Card className="flex h-full flex-col">
-          <PanelTitle title="产品结构" description="按现金流金额 · 点一段看学生级合同明细" />
+          <PanelTitle title="产品结构" description="按学管业绩（扣退费后）· 点一段看学生级合同明细" />
           <CardBody className="flex flex-1 items-center px-5 pb-4 pt-2">
             <Donut
               data={cashflow.byProduct.map((item, index) => ({
@@ -1671,7 +1690,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                 color: [SKY, PURPLE, GREEN, GRAY][index % 4],
               }))}
               centerValue={money2(cashflow.total)}
-              centerLabel="现金流"
+              centerLabel="学管业绩"
               formatValue={(value) => money2(value)}
               onPick={(label) => openPerf('产品结构 · ' + label, { product: label.replace('（含退费）', '') })}
             />
@@ -1694,7 +1713,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       <SectionHead index="02" title={managerScope ? '学管拆解' : department === '' ? '人员拆解' : scopeName + '拆解'} hint={managerScope ? '谁在扛现金流，谁的带生效率更高' : department === '' ? '所有部门里谁在扛现金流' : '这个部门里谁在扛现金流'} />
       <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
         <Card>
-          <PanelTitle title={managerScope ? '学管现金流' : department === '' ? '人员现金流' : scopeName + '现金流'} description={managerScope ? '条形 = 实际现金流，右侧写达成率 · 点一行看学生级合同' : '条形 = 实际现金流 · 点一行看学生级合同'} />
+          <PanelTitle title={managerScope ? '学管业绩' : department === '' ? '人员业绩' : scopeName + '业绩'} description={managerScope ? '条形 = 学管业绩（扣退费），右侧写达成率 · 点一行看学生级合同' : '条形 = 学管业绩（扣退费）· 点一行看学生级合同'} />
           <CardBody className="space-y-3 px-5 pb-4 pt-2">
             {cashflow.byManager.map((row) => (
               <div key={row.manager} role="button" tabIndex={0}
@@ -1730,9 +1749,10 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                 <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
                   <tr className="border-b border-slate-100 dark:border-slate-800">
                     <th className="py-2 pr-3 font-medium">{managerScope ? '学管' : '人员'}</th>
-                    <th className="py-2 pr-3 font-medium">现金流</th>
+                    <th className="py-2 pr-3 font-medium" title="学管业绩 = 新签 + 续费 − 退费">学管业绩</th>
                     <th className="py-2 pr-3 font-medium">个性化</th>
                     <th className="py-2 pr-3 font-medium">合同</th>
+                    <th className="py-2 pr-3 font-medium" title="退费 ÷ 现金流入（新签 + 续费，不扣退费）">退费率</th>
                     <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里「本月是否续费 = 是」的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
                     <th className="py-2 pr-3 font-medium">续生率</th>
                     <th className="py-2 font-medium">带生单产</th>
@@ -1761,6 +1781,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                           {row.personalized == null ? '—' : money2(row.personalized)}
                         </td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
+                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400" title={'退费 ' + money2(row.refund) + ' / 现金流入 ' + money2(row.gross)}>{pctOrDash(row.refundRate)}</td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400"
                           title={'业绩表口径：续费 ' + row.perfRenewed + ' / 带生 ' + (row.perfTutored ?? '—')}>
                           {row.renewed} / {row.base}
@@ -1771,7 +1792,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                     );
                   })}
                   {managerRows.length === 0 && (
-                    <tr><td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">{managerScope ? '还没有学管业绩数据' : department === '' ? '还没有业绩数据' : '这个部门还没有业绩数据'}</td></tr>
+                    <tr><td colSpan={8} className="py-8 text-center text-slate-400 dark:text-slate-500">{managerScope ? '还没有学管业绩数据' : department === '' ? '还没有业绩数据' : '这个部门还没有业绩数据'}</td></tr>
                   )}
                 </tbody>
                 {managerRows.length > 0 && (
@@ -1782,6 +1803,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                       <td className="py-2 pr-3 font-semibold tabular-nums">{money2(cashflow.total)}</td>
                       <td className="py-2 pr-3 font-semibold tabular-nums">{money2(cashflow.personalized ?? 0)}</td>
                       <td className="py-2 pr-3 font-semibold tabular-nums">{cashflow.contracts}</td>
+                      <td className="py-2 pr-3 font-semibold tabular-nums">{pctOrDash(cashflow.refundRate ?? null)}</td>
                       <td className="py-2 pr-3 font-semibold tabular-nums">{totalRenewed} / {totalBase}</td>
                       <td className="py-2 pr-3 font-semibold tabular-nums">{pctOrDash(totalRate)}</td>
                       <td className="py-2 font-semibold tabular-nums">{totalPerStudent == null ? '—' : money2(totalPerStudent)}</td>

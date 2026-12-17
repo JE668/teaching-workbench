@@ -80,8 +80,8 @@ describe('续费看板 · 现金流明细的续生率', () => {
 
     // 王学管：学生表两个人一个都没续，业绩表却写 1/2
     expect(screen.getByText('0 / 2')).toBeInTheDocument();
-    // 王学管 0/2 与「未分配」0/1 都是 0.00%
-    expect(screen.getAllByText('0.00%')).toHaveLength(2);
+    // 王学管 0/2 与「未分配」0/1 都是 0.00%；另外两行退费率也是 0.00%（这批没有退费）
+    expect(screen.getAllByText('0.00%')).toHaveLength(4);
   });
 
   it('学生表里有、业绩表里没有的学管补一行，合计与顶部漏斗带一致', async () => {
