@@ -4,7 +4,9 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { log } from '../utils/logger.js';
 import {
   compareRenewalReports,
+  listActionLog,
   listRiskFollowups,
+  saveActionLog,
   RenewalActionError,
   upsertRiskFollowup,
 } from './actionService.js';
@@ -58,6 +60,19 @@ actionRouter.get('/compare', handle('获取续费批次对比失败', (req, res)
   const compareReportId = reportIdOf(req.query.compareReportId, 'compareReportId');
   const comparison = compareRenewalReports(reportId, compareReportId, userIdOf(req), tabOf(req.query.tab));
   res.json(comparison);
+}));
+
+actionRouter.get('/action-log', handle('获取今日催办记录失败', (req, res) => {
+  const reportId = reportIdOf(req.query.reportId);
+  res.json({ reportId, records: listActionLog(reportId, userIdOf(req), req.query.date) });
+}));
+
+// POST 而不是 PUT /:key：actionKey 里带科目名与中文冒号，放进路径就要处理编码，徒增出错面。
+actionRouter.post('/action-log', handle('保存今日催办记录失败', (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const reportId = reportIdOf(body.reportId);
+  const record = saveActionLog(reportId, userIdOf(req), body);
+  res.json({ record });
 }));
 
 actionRouter.get('/risk-followups', handle('获取风险跟进失败', (req, res) => {

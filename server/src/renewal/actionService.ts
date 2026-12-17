@@ -164,6 +164,24 @@ export function initRenewalActions(): void {
       PRIMARY KEY (report_id, student_key)
     )
   `);
+  // 今日该催名单的按天跟进记录；主键不含操作人：同一天同一件事只需要一个「已催」状态，谁点的记在 updated_by
+  renewalDb.exec(`
+    CREATE TABLE IF NOT EXISTS renewal_action_log (
+      report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+      action_date TEXT NOT NULL,
+      action_key TEXT NOT NULL,
+      student_id TEXT,
+      student_name TEXT,
+      kind TEXT,
+      owner TEXT,
+      channel TEXT,
+      note TEXT,
+      updated_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+      PRIMARY KEY (report_id, action_date, action_key)
+    )
+  `);
 }
 
 function assertReportId(reportId: number, field = 'reportId'): void {
@@ -574,3 +592,123 @@ export function upsertRiskFollowup(
     return getRiskFollowup(reportId, studentKey);
   })();
 }
+
+/** 今日该催名单的「已催」记录：按天保存，第二天名单重来，历史仍可追溯谁在哪天催过。 */
+export interface ActionLogRecord {
+  reportId: number;
+  actionDate: string;
+  actionKey: string;
+  studentId: string | null;
+  studentName: string | null;
+  kind: string | null;
+  owner: string | null;
+  channel: string | null;
+  note: string | null;
+  updatedBy: number | null;
+  updatedAt: string;
+}
+
+interface ActionLogRow {
+  report_id: number;
+  action_date: string;
+  action_key: string;
+  student_id: string | null;
+  student_name: string | null;
+  kind: string | null;
+  owner: string | null;
+  channel: string | null;
+  note: string | null;
+  updated_by: number | null;
+  updated_at: string;
+}
+
+function toActionLog(row: ActionLogRow): ActionLogRecord {
+  return {
+    reportId: row.report_id,
+    actionDate: row.action_date,
+    actionKey: row.action_key,
+    studentId: row.student_id,
+    studentName: row.student_name,
+    kind: row.kind,
+    owner: row.owner,
+    channel: row.channel,
+    note: row.note,
+    updatedBy: row.updated_by,
+    updatedAt: row.updated_at,
+  };
+}
+
+function optionalText(value: unknown, field: string, maxLength: number): string | null {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string') throw new RenewalActionError(`${field} 必须是文本`);
+  const text = value.trim();
+  if (!text) return null;
+  if (text.length > maxLength) throw new RenewalActionError(`${field} 不能超过 ${maxLength} 个字符`);
+  return text;
+}
+
+function assertActionDate(value: unknown): string {
+  if (typeof value !== 'string' || !validDate(value)) {
+    throw new RenewalActionError('actionDate 必须是 YYYY-MM-DD 格式的有效日期');
+  }
+  return value;
+}
+
+export function listActionLog(reportId: number, userId: number, date: unknown): ActionLogRecord[] {
+  const actionDate = assertActionDate(date);
+  getReport(reportId, userId);
+  const rows = renewalDb.prepare(`
+    SELECT report_id, action_date, action_key, student_id, student_name, kind,
+           owner, channel, note, updated_by, updated_at
+    FROM renewal_action_log
+    WHERE report_id = ? AND action_date = ?
+    ORDER BY updated_at DESC, action_key ASC
+  `).all(reportId, actionDate) as ActionLogRow[];
+  return rows.map(toActionLog);
+}
+
+export function saveActionLog(reportId: number, userId: number, input: unknown): ActionLogRecord | null {
+  if (!input || typeof input !== 'object') throw new RenewalActionError('请求体必须是对象');
+  const body = input as Record<string, unknown>;
+  const actionKey = optionalText(body.actionKey, 'actionKey', 200);
+  if (!actionKey) throw new RenewalActionError('actionKey 不能为空');
+  const actionDate = assertActionDate(body.actionDate);
+  if (typeof body.done !== 'boolean') throw new RenewalActionError('done 必须是布尔值');
+  const studentId = optionalText(body.studentId, 'studentId', 64);
+  const studentName = optionalText(body.studentName, 'studentName', 64);
+  const kind = optionalText(body.kind, 'kind', 16);
+  const owner = optionalText(body.owner, 'owner', 64);
+  const channel = optionalText(body.channel, 'channel', 32);
+  const note = optionalText(body.note, 'note', 500);
+  return renewalDb.transaction(() => {
+    getReport(reportId, userId);
+    if (!body.done) {
+      renewalDb.prepare(`DELETE FROM renewal_action_log WHERE report_id = ? AND action_date = ? AND action_key = ?`)
+        .run(reportId, actionDate, actionKey);
+      return null;
+    }
+    renewalDb.prepare(`
+      INSERT INTO renewal_action_log
+        (report_id, action_date, action_key, student_id, student_name, kind, owner,
+         channel, note, updated_by, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW}, ${SQL_NOW})
+      ON CONFLICT(report_id, action_date, action_key) DO UPDATE SET
+        student_id = excluded.student_id,
+        student_name = excluded.student_name,
+        kind = excluded.kind,
+        owner = excluded.owner,
+        channel = excluded.channel,
+        note = excluded.note,
+        updated_by = excluded.updated_by,
+        updated_at = ${SQL_NOW}
+    `).run(reportId, actionDate, actionKey, studentId, studentName, kind, owner, channel, note, userId);
+    const row = renewalDb.prepare(`
+      SELECT report_id, action_date, action_key, student_id, student_name, kind,
+             owner, channel, note, updated_by, updated_at
+      FROM renewal_action_log
+      WHERE report_id = ? AND action_date = ? AND action_key = ?
+    `).get(reportId, actionDate, actionKey) as ActionLogRow | undefined;
+    return row ? toActionLog(row) : null;
+  })();
+}
+

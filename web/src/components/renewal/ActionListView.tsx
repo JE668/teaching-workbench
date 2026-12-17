@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlarmClock, Check, Copy, Download, PhoneCall, Users, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -7,6 +7,7 @@ import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
+import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
 
 /**
  * 今日该催名单 —— 把两张表里「今天就能打电话」的事合成一张清单。
@@ -170,9 +171,11 @@ interface Props {
   windowRows: RenewalWindowRow[];
   depositOverview: DepositOverview | null;
   freshness?: KpiFreshness;
+  /** 报表批次：有它才能把「已催」记到服务端；没有（老调用/测试）就退回只存本机 */
+  reportId?: number | null;
 }
 
-export default function ActionListView({ windowRows, depositOverview, freshness }: Props) {
+export default function ActionListView({ windowRows, depositOverview, freshness, reportId }: Props) {
   const depositRows = depositOverview?.rows ?? [];
   const items = useMemo(() => buildItems(windowRows, depositRows), [windowRows, depositRows]);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
@@ -182,6 +185,36 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
   const [today] = useState(todayKey);
   const [contacted, setContacted] = useState<Record<string, string>>(readContacted);
   const [hideContacted, setHideContacted] = useState(false);
+  // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
+  const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
+
+  // 打开页面先把今天服务端记录的「已催」并进本地状态：换台电脑、换个人接手都能看到同样的进度。
+  useEffect(() => {
+    if (!reportId) {
+      setLogState('local');
+      return;
+    }
+    let cancelled = false;
+    fetchActionLog(reportId, today)
+      .then(records => {
+        if (cancelled) return;
+        if (records.length > 0) {
+          setContacted(prev => {
+            const next = { ...prev };
+            for (const record of records) next[record.actionKey] = today;
+            return next;
+          });
+        }
+        setLogState('server');
+      })
+      .catch(() => {
+        if (!cancelled) setLogState('local');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reportId, today]);
+
 
   const stats = useMemo(() => {
     const urgent5 = items.filter(item => item.kind === 'hours' && item.rank === 0);
@@ -243,13 +276,40 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
       // 隐私模式下写不进去也不影响当前会话，标记只在这次打开有效
     }
   };
-  const toggleContacted = (key: string) => {
+  // 先把界面改掉（勾选要跟手），再异步写服务端；写失败就退回「仅本机记录」，下次打开重试拉取。
+  const pushLog = (input: Parameters<typeof saveActionLog>[0]) => {
+    if (!reportId) return;
+    saveActionLog(input)
+      .then(() => setLogState('server'))
+      .catch(() => setLogState('local'));
+  };
+  const toggleContacted = (item: ActionItem) => {
+    const key = item.key;
+    const wasDone = contacted[key] === today;
     const next = { ...contacted };
-    if (next[key] === today) delete next[key];
+    if (wasDone) delete next[key];
     else next[key] = today;
     persistContacted(next);
+    if (!reportId) return;
+    pushLog({
+      reportId,
+      actionDate: today,
+      actionKey: key,
+      done: !wasDone,
+      studentId: item.studentId,
+      studentName: item.studentName,
+      kind: item.kind,
+      owner: item.owner,
+    });
   };
-  const clearContacted = () => persistContacted({});
+  const clearContacted = () => {
+    const doneItems = items.filter(item => contacted[item.key] === today);
+    persistContacted({});
+    if (!reportId) return;
+    for (const item of doneItems) {
+      pushLog({ reportId, actionDate: today, actionKey: item.key, done: false });
+    }
+  };
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
@@ -511,6 +571,16 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
                 清空已催标记
               </button>
             )}
+            <span
+              className="text-[11px] text-slate-400 dark:text-slate-500"
+              title={logState === 'server'
+                ? '已催记录存在服务端，换台电脑或换人接手都能看到'
+                : logState === 'pending'
+                  ? '正在读取今天的已催记录'
+                  : '还没连上服务端，勾选只记在这台电脑上'}
+            >
+              {logState === 'server' ? '已同步到服务端' : logState === 'pending' ? '同步中…' : '仅本机记录'}
+            </span>
             {filtering && (
               <button
                 type="button"
@@ -616,7 +686,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness 
                       <td className="py-2.5 pl-3">
                         <button
                           type="button"
-                          onClick={() => toggleContacted(item.key)}
+                          onClick={() => toggleContacted(item)}
                           aria-pressed={done}
                           aria-label={(done ? '取消已催标记 ' : '标记已催 ') + item.studentName}
                           className={cn(

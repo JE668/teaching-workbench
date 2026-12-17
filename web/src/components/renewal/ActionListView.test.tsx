@@ -4,6 +4,23 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 
+const { fetchActionLogMock, saveActionLogMock } = vi.hoisted(() => ({
+  fetchActionLogMock: vi.fn(),
+  saveActionLogMock: vi.fn(),
+}));
+
+vi.mock('../../lib/renewalActionLog', () => ({
+  fetchActionLog: (...args: unknown[]) => fetchActionLogMock(...args),
+  saveActionLog: (...args: unknown[]) => saveActionLogMock(...args),
+}));
+
+/** 本地自然日，与组件 todayKey() 同口径 */
+function todayKey(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+}
+
 function makeWindowRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
   return {
     studentName: '学生A',
@@ -78,8 +95,8 @@ function makeOverview(rows: DepositCouponRow[]): DepositOverview {
   };
 }
 
-function renderView() {
-  return render(<ActionListView windowRows={WINDOW_ROWS} depositOverview={makeOverview(COUPONS)} freshness="live" />);
+function renderView(props: { reportId?: number } = {}) {
+  return render(<ActionListView windowRows={WINDOW_ROWS} depositOverview={makeOverview(COUPONS)} freshness="live" {...props} />);
 }
 
 function detailRows() {
@@ -89,6 +106,55 @@ function detailRows() {
 describe('ActionListView 今日该催名单', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    fetchActionLogMock.mockReset().mockResolvedValue([]);
+    saveActionLogMock.mockReset().mockResolvedValue(null);
+  });
+
+  it('有批次号时读服务端今天的已催记录：勾选与清空都写回服务端', async () => {
+    const user = userEvent.setup();
+    fetchActionLogMock.mockResolvedValue([{
+      reportId: 7,
+      actionDate: todayKey(),
+      actionKey: 'hours:id:S1:数学',
+      studentId: 'S1',
+      studentName: '张三',
+      kind: 'hours',
+      owner: '郑淼林',
+      channel: null,
+      note: null,
+      updatedBy: 42,
+      updatedAt: '2026-12-17 09:00:00',
+    }]);
+    saveActionLogMock.mockResolvedValue(null);
+    renderView({ reportId: 7 });
+
+    // 服务端已经记过张三的课时事项：打开就是已催，且状态行说明记录在服务端
+    expect(await screen.findByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
+    expect(fetchActionLogMock).toHaveBeenCalledWith(7, todayKey());
+    expect(screen.getByText('已同步到服务端')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '标记已催 李四' }));
+    expect(saveActionLogMock).toHaveBeenCalledWith(expect.objectContaining({
+      reportId: 7,
+      actionDate: todayKey(),
+      actionKey: 'hours:id:S2:英语',
+      done: true,
+      studentName: '李四',
+      kind: 'hours',
+    }));
+
+    saveActionLogMock.mockClear();
+    await user.click(screen.getByRole('button', { name: '清空已催标记' }));
+    const cleared = saveActionLogMock.mock.calls.map(call => call[0] as { actionKey: string; done: boolean });
+    expect(cleared.length).toBeGreaterThan(0);
+    expect(cleared.every(item => item.done === false)).toBe(true);
+    expect(cleared.map(item => item.actionKey)).toContain('hours:id:S1:数学');
+  });
+
+  it('没有批次号时只在本机记：不发请求、状态行说明仅本机', () => {
+    renderView();
+    expect(fetchActionLogMock).not.toHaveBeenCalled();
+    expect(screen.getByText('仅本机记录')).toBeInTheDocument();
   });
 
   it('把课时见底与定金未付合成一张名单，>10h 的科次不进名单', () => {
@@ -168,10 +234,11 @@ describe('ActionListView 今日该催名单', () => {
     expect(screen.getAllByRole('button', { name: '标记已催 张三' })).toHaveLength(2);
   });
 
-  it('已催标记写进 localStorage，关掉页面再打开仍在', () => {
+  it('已催标记写进 localStorage，关掉页面再打开仍在', async () => {
+    const user = userEvent.setup();
     const first = renderView();
     const buttons = screen.getAllByRole('button', { name: '标记已催 李四' });
-    buttons[0].click();
+    await user.click(buttons[0]);
     first.unmount();
 
     renderView();
