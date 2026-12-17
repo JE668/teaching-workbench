@@ -749,7 +749,7 @@ export default function RenewalDashboard() {
     if (view === 'window') return renderLazyView(currentLoaded ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
     // 今日行动把两张表合成一张清单：任一方没取到就不出名单，避免「只催了一半」被当成全部
     if (view === 'action') return renderLazyView(currentLoaded ? <ActionListView windowRows={windowRows} depositOverview={depositOverview} freshness={dataFreshness} reportId={reportId} /> : null);
-    if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} /> : null);
+    if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} onUpdated={setRecon} /> : null);
     if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
     return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
   };

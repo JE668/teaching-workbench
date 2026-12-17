@@ -1,8 +1,16 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { useState } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ReconciliationView from './ReconciliationView';
-import type { RenewalRecon } from '../../lib/renewal';
+import type { ReconGapLine, RenewalRecon } from '../../lib/renewal';
+
+const put = vi.fn();
+vi.mock('../../api/client', () => ({ api: { put: (...args: unknown[]) => put(...args) } }));
+
+beforeEach(() => {
+  put.mockReset();
+});
 
 function makeRecon(overrides: Partial<RenewalRecon> = {}): RenewalRecon {
   return {
@@ -132,5 +140,140 @@ describe('业绩对账三档', () => {
     const recon = makeRecon({ perfTotal: 0, subjectRenewedHours: 0, lines: [], pending: 0, byProduct: [], byPerson: [] });
     render(<ReconciliationView recon={recon} />);
     expect(screen.getByText('本批次没有可用于对账的业绩或科次数据')).toBeInTheDocument();
+  });
+});
+
+const EXTRA_KEY = 'extra_product|陈思源|小班|7080.00';
+const UNPLANNED_KEY = 'unplanned_student|严芷慧|一对一|500.00';
+
+function withKeys(status: 'open' | 'explained' = 'open', notes: Record<string, string> = {}): RenewalRecon {
+  const base = makeRecon();
+  const gapBreakdown: ReconGapLine[] = base.gapBreakdown.map(line => {
+    const key = line.student === '陈思源' ? EXTRA_KEY : UNPLANNED_KEY;
+    const st = line.student === '陈思源' ? status : 'open';
+    return { ...line, key, noteStatus: st, note: notes[key] ?? '' };
+  });
+  return { ...base, gapBreakdown };
+}
+
+/** 模拟页面：收到 onUpdated 就把本地对账整块换成接口返回的那份 */
+function Harness({ initial, onUpdated }: { initial: RenewalRecon; onUpdated: (recon: RenewalRecon) => void }) {
+  const [recon, setRecon] = useState(initial);
+  return <ReconciliationView recon={recon} onUpdated={next => { setRecon(next); onUpdated(next); }} />;
+}
+
+describe('对账差额逐条核销', () => {
+  it('标为已解释：PUT 带行 key，父级用返回的对账刷新，金额口径不动', async () => {
+    const user = userEvent.setup();
+    const initial = withKeys('open');
+    const explained = withKeys('explained');
+    put.mockResolvedValueOnce({ recon: explained }).mockResolvedValueOnce({ recon: initial });
+    const onUpdated = vi.fn();
+    render(<Harness initial={initial} onUpdated={onUpdated} />);
+
+    // 默认全部待确认
+    expect(within(screen.getByTestId('gap-extra_product')).getByText('待确认')).toBeInTheDocument();
+    expect(screen.getByText('不进任何 KPI，等人工核对')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '标为已解释 陈思源' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/renewal/analytics/recon/gap-note', {
+      reportId: 1, key: EXTRA_KEY, status: 'explained', note: '',
+    }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '改回待确认 陈思源' })).toBeInTheDocument());
+    expect(onUpdated).toHaveBeenCalledTimes(1);
+    expect(onUpdated.mock.calls[0][0].gapBreakdown[0].noteStatus).toBe('explained');
+    expect(within(screen.getByTestId('gap-extra_product')).getByText('已解释')).toBeInTheDocument();
+
+    // 核销只推进度：标题合计、待确认差额 KPI 与三档金额都保持原值
+    expect(screen.getByText(/已解释 1 \/ 待确认 1/)).toBeInTheDocument();
+    expect(screen.getByText('1 条已解释 ¥7,080 · 尚未核 ¥500')).toBeInTheDocument();
+    expect(screen.getAllByText('¥88,180').length).toBeGreaterThan(0);
+    expect(screen.getByTestId('tier-pending')).toHaveTextContent('¥94,000');
+
+    // 点回待确认：发 status=open，行恢复待确认
+    await user.click(screen.getByRole('button', { name: '改回待确认 陈思源' }));
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/renewal/analytics/recon/gap-note', {
+      reportId: 1, key: EXTRA_KEY, status: 'open', note: '',
+    }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '标为已解释 陈思源' })).toBeInTheDocument());
+    expect(within(screen.getByTestId('gap-extra_product')).getByText('待确认')).toBeInTheDocument();
+  });
+
+  it('备注：输入后点保存或回车才发请求，成功后显示落库备注', async () => {
+    const user = userEvent.setup();
+    const initial = withKeys('explained');
+    const saved = withKeys('explained', { [EXTRA_KEY]: '家长确认小班另签' });
+    put.mockResolvedValueOnce({ recon: saved });
+    const onUpdated = vi.fn();
+    render(<Harness initial={initial} onUpdated={onUpdated} />);
+
+    const input = screen.getByLabelText('备注 陈思源');
+    const saveButton = screen.getByRole('button', { name: '保存备注 陈思源' });
+    expect(saveButton).toBeDisabled(); // 没改动不用保存
+    await user.type(input, '家长确认小班另签');
+    expect(put).not.toHaveBeenCalled(); // 输入过程中不自动落库
+    expect(saveButton).toBeEnabled();
+    await user.click(saveButton);
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/renewal/analytics/recon/gap-note', {
+      reportId: 1, key: EXTRA_KEY, status: 'explained', note: '家长确认小班另签',
+    }));
+    await waitFor(() => expect(input).toHaveValue('家长确认小班另签'));
+    expect(saveButton).toBeDisabled(); // 已与落库备注一致
+    expect(onUpdated).toHaveBeenCalledTimes(1);
+
+    // 回车保存：待确认的行保持待确认，只写备注
+    const note = '预存转出，已对流水';
+    put.mockResolvedValueOnce({ recon: withKeys('explained', { [EXTRA_KEY]: '家长确认小班另签', [UNPLANNED_KEY]: note }) });
+    const other = screen.getByLabelText('备注 严芷慧');
+    await user.type(other, note + '{Enter}');
+    await waitFor(() => expect(put).toHaveBeenLastCalledWith('/renewal/analytics/recon/gap-note', {
+      reportId: 1, key: UNPLANNED_KEY, status: 'open', note,
+    }));
+    await waitFor(() => expect(other).toHaveValue(note));
+    expect(within(screen.getByTestId('gap-unplanned_student')).getByText('待确认')).toBeInTheDocument();
+  });
+
+  it('按核销状态筛选：待确认 / 已解释 / 全部状态，合计跟着变', async () => {
+    const user = userEvent.setup();
+    render(<ReconciliationView recon={withKeys('explained')} />);
+
+    await user.click(screen.getByRole('button', { name: '待确认 1' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
+    expect(screen.queryByTestId('gap-extra_product')).not.toBeInTheDocument();
+    expect(screen.getByTestId('gap-unplanned_student')).toHaveTextContent('严芷慧');
+    expect(screen.getByRole('button', { name: '待确认 1' })).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(screen.getByRole('button', { name: '已解释 1' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 1 / 共 2 条');
+    expect(screen.getByTestId('gap-extra_product')).toHaveTextContent('陈思源');
+    expect(screen.queryByTestId('gap-unplanned_student')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '全部状态 2' }));
+    expect(screen.getByRole('status')).toHaveTextContent('筛出 2 / 共 2 条');
+  });
+
+  it('保存失败：显示接口报错，行状态不变，按钮恢复可点', async () => {
+    const user = userEvent.setup();
+    put.mockRejectedValueOnce(new Error('差额行不存在，可能批次已更新，请刷新后重试'));
+    render(<ReconciliationView recon={withKeys('open')} />);
+
+    const button = screen.getByRole('button', { name: '标为已解释 严芷慧' });
+    await user.click(button);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('保存失败：差额行不存在，可能批次已更新，请刷新后重试');
+    expect(screen.getByRole('button', { name: '标为已解释 严芷慧' })).toBeEnabled();
+    expect(within(screen.getByTestId('gap-unplanned_student')).getByText('待确认')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '改回待确认 严芷慧' })).not.toBeInTheDocument();
+  });
+
+  it('未保存的备注草稿按批次隔离，切到别的月份不串', async () => {
+    const user = userEvent.setup();
+    const recon = withKeys('open');
+    const { rerender } = render(<ReconciliationView recon={recon} />);
+    await user.type(screen.getByLabelText('备注 陈思源'), '只属于 12 月');
+    expect(screen.getByLabelText('备注 陈思源')).toHaveValue('只属于 12 月');
+
+    rerender(<ReconciliationView recon={{ ...recon, reportId: 2 }} />);
+    expect(screen.getByLabelText('备注 陈思源')).toHaveValue('');
   });
 });

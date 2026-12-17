@@ -153,6 +153,9 @@ X=续费小时 AA=预存 AB=续生 AC=属性
 
 - `pending`（跨表口径）= 业绩 − 预存转化 − 续科率续出课时；续科率未回填时它等于业绩全额，**不能当真实差额看**。
 - `pendingFromPerf`（学生级口径）= 业绩 − 续费分配计划额，逐条可销账，页面显示的是这一档。
+- 差额拆解每条有稳定行标识 `key` = `成因|学生|产品|金额`（同学生同产品同金额的重复行追加 `#n`）；人工核销记录存 `renewal_recon_note`，按 `report_id` 级联，换批次或删批次后不串月。
+- `PUT /api/renewal/analytics/recon/gap-note`（body：`reportId / key / status / note`）把一条差额标为「已解释」或改回「待确认」，可附 ≤500 字备注；保存成功后返回整份对账，页面整块替换。
+- 核销只推进度：`gapExplainedAmount` / `gapOpenAmount` / `gapExplainedCount` 随状态变化，`pending`、`pendingFromPerf`、三档金额与业绩口径保持不变；已解释的差额仍留在待确认合计里，不因点按钮而缩小。
 
 ### 6. 续费窗口
 

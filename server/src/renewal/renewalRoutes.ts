@@ -41,6 +41,8 @@ import {
   getWindowList,
   getSubjectRenewal,
   getRenewalRecon,
+  setReconGapNote,
+  type ReconGapStatus,
   getPlanVsActual,
   getMultiPeriodComparison,
   getAvailableStatMonths,
@@ -682,6 +684,35 @@ router.get('/analytics/recon', asyncHandler(async (req: AuthenticatedRequest, re
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ recon: getRenewalRecon(reportId) });
+}));
+
+/**
+ * 对账差额逐条核销：标为已解释 / 改回待确认，可附备注。
+ * 只写核销记录表，不改业绩与计划金额；返回更新后的完整对账供前端整块替换。
+ */
+router.put('/analytics/recon/gap-note', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { reportId?: unknown; key?: unknown; status?: unknown; note?: unknown };
+  const reportId = resolveReportId(body.reportId as any, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const status = body.status;
+  if (status !== 'open' && status !== 'explained') {
+    return res.status(400).json({ error: '无效的核销状态' });
+  }
+  if (typeof body.key !== 'string' || !body.key.trim()) {
+    return res.status(400).json({ error: '缺少差额行标识' });
+  }
+  try {
+    const recon = setReconGapNote(
+      reportId,
+      body.key,
+      status as ReconGapStatus,
+      typeof body.note === 'string' ? body.note : undefined,
+      req.userId ?? null,
+    );
+    res.json({ recon });
+  } catch (err: any) {
+    res.status(400).json({ error: err?.message || '保存核销状态失败' });
+  }
 }));
 
 /** 计划 vs 实际：续费分配（学管计划）↔ 个人业绩统计（实际签约） */

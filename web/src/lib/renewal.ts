@@ -616,6 +616,11 @@ export interface ReconGapLine {
   productType: string;
   amount: number;
   reason: string;
+  /** 稳定行标识（成因|学生|产品|金额），核销状态按它持久化；旧接口夹具可缺省 */
+  key?: string;
+  /** open=待确认；explained=已人工核对。只作核销进度，不改金额口径 */
+  noteStatus?: 'open' | 'explained';
+  note?: string;
 }
 
 /** 业绩 ↔ 续课对账（接口 DTO，与 server RenewalReconDto 对应） */
@@ -629,6 +634,11 @@ export interface RenewalRecon {
   gapBreakdown: ReconGapLine[];
   /** 仅由业绩表内部推出的差额（业绩 - 续费分配计划额），与 pending 同口径时互相校验 */
   pendingFromPerf: number;
+  /** 已人工标为「已解释」的差额合计，只是核销进度，不回写 pending */
+  gapExplainedAmount?: number;
+  /** 尚未核销的差额合计 = pending - gapExplainedAmount */
+  gapOpenAmount?: number;
+  gapExplainedCount?: number;
   byProduct: { productType: string; amount: number; contracts: number }[];
   byPerson: { person: string; personNo: string | null; amount: number; contracts: number }[];
 }

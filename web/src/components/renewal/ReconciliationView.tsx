@@ -5,6 +5,7 @@ import { Badge } from '../../components/ui/Badge';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { downloadCsv } from '../../lib/exportCsv';
+import { api } from '../../api/client';
 import {
   RECON_GAP_KIND_META,
   RECON_TIER_META,
@@ -32,9 +33,21 @@ function fmtMoney(n: number): string {
   return CNY.format(n);
 }
 
+/**
+ * 与 server withGapKeys 同构的行标识：新接口直接带 key；老夹具没带时按同一规则拼，
+ * 让核销按钮在夹具里也能走到 PUT。重复行（同学生同产品同金额）的 #n 只有服务端知道，
+ * 真实数据一律以服务端返回的 key 为准。
+ */
+function gapLineKey(line: ReconGapLine): string {
+  if (line.key) return line.key;
+  return [line.kind, line.student, line.productType, line.amount.toFixed(2)].join('|');
+}
+
 interface Props {
   recon: RenewalRecon;
   freshness?: KpiFreshness;
+  /** 保存核销后收到的整份最新对账，由页面替换本地状态 */
+  onUpdated?: (recon: RenewalRecon) => void;
 }
 
 function TierRow({ line, total }: { line: ReconLineDto; total: number }) {
@@ -62,12 +75,25 @@ function TierRow({ line, total }: { line: ReconLineDto; total: number }) {
   );
 }
 
+interface GapRowProps {
+  line: ReconGapLine;
+  /** 输入框当前值（有未保存草稿时是草稿，否则是已落库备注） */
+  draft: string;
+  saving: boolean;
+  onToggle: () => void;
+  onDraft: (value: string) => void;
+  onSaveNote: () => void;
+}
+
 /**
- * 拆解的一行：学生 / 归谁 / 产品 / 金额 / 为什么算在计划外。
+ * 拆解的一行：学生 / 归谁 / 产品 / 金额 / 为什么算在计划外 / 核销状态 / 备注。
  * 学生名可能重名（真实数据里有 3 个「陈思源」式重名），所以 key 带上金额与产品，不靠姓名唯一。
+ * 核销只记录「这行为什么可以销掉」，不改金额口径：已解释的差额仍留在待确认合计里。
  */
-function GapRow({ line }: { line: ReconGapLine }) {
+function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowProps) {
   const meta = RECON_GAP_KIND_META[line.kind];
+  const explained = line.noteStatus === 'explained';
+  const noteDirty = draft.trim() !== (line.note ?? '').trim();
   return (
     <tr data-testid={"gap-" + line.kind}>
       <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{line.student}</td>
@@ -83,11 +109,60 @@ function GapRow({ line }: { line: ReconGapLine }) {
         {fmtMoney(line.amount)}
       </td>
       <td className="py-2 text-xs text-slate-400 dark:text-slate-500">{line.reason}</td>
+      <td className="py-2 pr-2">
+        <div className="flex items-center gap-1.5">
+          <span
+            className={'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ' + (explained ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300')}
+          >
+            <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + (explained ? 'bg-emerald-500' : 'bg-amber-500')} />
+            {explained ? '已解释' : '待确认'}
+          </span>
+          <button
+            type="button"
+            onClick={onToggle}
+            disabled={saving}
+            aria-label={(explained ? '改回待确认 ' : '标为已解释 ') + line.student}
+            title={explained ? '撤销核销，这条重新计入待确认' : '核对清楚后标为已解释：只推进核销进度，不改金额'}
+            className="whitespace-nowrap rounded-md border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            {saving ? '保存中…' : explained ? '改回待确认' : '标为已解释'}
+          </button>
+        </div>
+      </td>
+      <td className="py-2">
+        <div className="flex items-center gap-1.5">
+          <input
+            type="text"
+            value={draft}
+            maxLength={500}
+            placeholder="备注（可选）"
+            aria-label={'备注 ' + line.student}
+            onChange={e => onDraft(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') {
+                e.preventDefault();
+                onSaveNote();
+              }
+            }}
+            className="h-7 w-40 rounded-md border border-slate-200 bg-white px-2 text-xs text-slate-600 placeholder:text-slate-300 focus:border-slate-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          />
+          <button
+            type="button"
+            onClick={onSaveNote}
+            disabled={saving || !noteDirty}
+            aria-label={'保存备注 ' + line.student}
+            title={noteDirty ? '保存这条备注' : '备注没有改动'}
+            className="whitespace-nowrap rounded-md border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+          >
+            保存备注
+          </button>
+        </div>
+      </td>
     </tr>
   );
 }
 
-export default function ReconciliationView({ recon, freshness }: Props) {
+export default function ReconciliationView({ recon, freshness, onUpdated }: Props) {
   const hasData = recon.byPerson.length > 0 || recon.perfTotal !== 0 || recon.subjectRenewedHours !== 0;
 
   if (!hasData) {
@@ -112,6 +187,48 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   const [kindFilter, setKindFilter] = useState<ReconGapLine['kind'] | 'all'>('all');
   const [personFilter, setPersonFilter] = useState('all');
   const [gapSort, setGapSort] = useState<'amount-desc' | 'amount-asc' | 'student'>('amount-desc');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'open' | 'explained'>('all');
+  // 备注先落在草稿里，点保存/回车才发请求；按行 key 存，切换筛选不丢未保存的输入
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [noteError, setNoteError] = useState<string | null>(null);
+
+  // 核销进度从当前拆解直接算，和行内状态徽标始终同源；总额口径（pending / perfTotal）不参与
+  const explainedLines = gapBreakdown.filter(line => line.noteStatus === 'explained');
+  const explainedCount = explainedLines.length;
+  const openCount = gapBreakdown.length - explainedCount;
+  const explainedAmount = explainedLines.reduce((sum, line) => sum + line.amount, 0);
+  const openAmount = gapTotal - explainedAmount;
+
+  async function persistLine(line: ReconGapLine, status: 'open' | 'explained', note: string) {
+    const key = gapLineKey(line);
+    // 草稿按「批次 + 行 key」存：切到别的月份时，上个月没保存的输入不会串到这一个月
+    const draftKey = recon.reportId + '::' + key;
+    setNoteError(null);
+    setSavingKey(key);
+    try {
+      const data = await api.put<{ recon?: RenewalRecon }>('/renewal/analytics/recon/gap-note', {
+        reportId: recon.reportId,
+        key,
+        status,
+        note,
+      });
+      if (data?.recon) {
+        // 落库成功后丢弃这行草稿，输入框回落到服务端返回的备注；页面用新对账整体替换
+        setDrafts(prev => {
+          if (!(draftKey in prev)) return prev;
+          const next = { ...prev };
+          delete next[draftKey];
+          return next;
+        });
+        onUpdated?.(data.recon);
+      }
+    } catch (err) {
+      setNoteError(err instanceof Error ? err.message : '保存核销状态失败，请稍后再试');
+    } finally {
+      setSavingKey(null);
+    }
+  }
 
   // 拆解表要能回答两个问题：这类差额一共多少（成因筛选）、先核哪几笔（金额排序）。
   const kindCounts = useMemo(() => {
@@ -126,7 +243,8 @@ export default function ReconciliationView({ recon, freshness }: Props) {
   const shownGaps = useMemo(() => {
     const list = gapBreakdown.filter(line =>
       (kindFilter === 'all' || line.kind === kindFilter)
-      && (personFilter === 'all' || barePerson(line.person) === personFilter),
+      && (personFilter === 'all' || barePerson(line.person) === personFilter)
+      && (statusFilter === 'all' || (line.noteStatus ?? 'open') === statusFilter),
     );
     return [...list].sort((a, b) =>
       gapSort === 'student'
@@ -135,7 +253,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
           ? a.amount - b.amount
           : b.amount - a.amount,
     );
-  }, [gapBreakdown, kindFilter, gapSort, personFilter]);
+  }, [gapBreakdown, kindFilter, gapSort, personFilter, statusFilter]);
 
   const shownGapTotal = shownGaps.reduce((sum, line) => sum + line.amount, 0);
   const personGapCounts = useMemo(() => {
@@ -157,6 +275,8 @@ export default function ReconciliationView({ recon, freshness }: Props) {
       { label: '成因', value: (line: ReconGapLine) => RECON_GAP_KIND_META[line.kind].label },
       { label: '金额', value: (line: ReconGapLine) => line.amount },
       { label: '说明', value: (line: ReconGapLine) => line.reason },
+      { label: '核销状态', value: (line: ReconGapLine) => (line.noteStatus === 'explained' ? '已解释' : '待确认') },
+      { label: '备注', value: (line: ReconGapLine) => line.note ?? '' },
     ], shownGaps);
   }
 
@@ -185,7 +305,9 @@ export default function ReconciliationView({ recon, freshness }: Props) {
           tone="amber"
           freshness={freshness}
           icon={<CircleHelp className="h-4 w-4" />}
-          hint="不进任何 KPI，等人工核对"
+          hint={explainedCount > 0
+            ? `${explainedCount} 条已解释 ${fmtMoney(explainedAmount)} · 尚未核 ${fmtMoney(openAmount)}`
+            : '不进任何 KPI，等人工核对'}
         />
         <KpiCard
           label="可解释差额"
@@ -218,7 +340,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
         <Card>
           <CardHeader
             title="差额拆解 · 学生级"
-            description={`${gapBreakdown.length} 条 · 合计 ${fmtMoney(gapTotal)} · 每条都能落到具体学生`}
+            description={`${gapBreakdown.length} 条 · 合计 ${fmtMoney(gapTotal)} · 每条都能落到具体学生 · 已解释 ${explainedCount} / 待确认 ${openCount}`}
             icon={<CircleHelp className="h-5 w-5" />}
             action={(
               <button
@@ -261,6 +383,26 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                   </button>
                 );
               })}
+              <span className="flex items-center gap-1.5" role="group" aria-label="按核销状态筛选">
+                {([
+                  ['all', `全部状态 ${gapBreakdown.length}`],
+                  ['open', `待确认 ${openCount}`],
+                  ['explained', `已解释 ${explainedCount}`],
+                ] as const).map(([value, label]) => {
+                  const active = statusFilter === value;
+                  return (
+                    <button
+                      key={value}
+                      type="button"
+                      onClick={() => setStatusFilter(value)}
+                      aria-pressed={active}
+                      className={'rounded-full px-2.5 py-1 text-xs ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </span>
               <select
                 aria-label="拆解排序"
                 value={gapSort}
@@ -293,6 +435,11 @@ export default function ReconciliationView({ recon, freshness }: Props) {
             <p className="text-xs text-slate-400 dark:text-slate-500" role="status">
               筛出 {shownGaps.length} / 共 {gapBreakdown.length} 条 · 合计 {fmtMoney(shownGapTotal)}
             </p>
+            {noteError && (
+              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+                保存失败：{noteError}
+              </p>
+            )}
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-800/40 dark:text-slate-400">
               拆解口径：每名学生在「续费分配」里的计划额即本次预算。预算里没有的学生整笔记「无计划签约」，
               有预算但多签了小班/其他产品的逐条记「计划外产品」。低于预算的不算差额（那是没签满，不是多签）。
@@ -307,15 +454,31 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                     <th className="py-2 font-medium">成因</th>
                     <th className="py-2 text-right font-medium">金额</th>
                     <th className="py-2 font-medium">说明</th>
+                    <th className="py-2 font-medium">核销状态</th>
+                    <th className="py-2 font-medium">备注</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {shownGaps.map(line => (
-                    <GapRow key={line.student + '|' + line.productType + '|' + line.amount} line={line} />
-                  ))}
+                  {shownGaps.map(line => {
+                    const key = gapLineKey(line);
+                    const draftKey = recon.reportId + '::' + key;
+                    const explained = line.noteStatus === 'explained';
+                    const currentNote = drafts[draftKey] ?? line.note ?? '';
+                    return (
+                      <GapRow
+                        key={key}
+                        line={line}
+                        draft={currentNote}
+                        saving={savingKey === key}
+                        onToggle={() => persistLine(line, explained ? 'open' : 'explained', currentNote)}
+                        onDraft={value => setDrafts(prev => ({ ...prev, [draftKey]: value }))}
+                        onSaveNote={() => persistLine(line, line.noteStatus ?? 'open', currentNote)}
+                      />
+                    );
+                  })}
                   {shownGaps.length === 0 && (
                     <tr>
-                      <td colSpan={6} className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+                      <td colSpan={8} className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">
                         当前筛选下没有差额，换个筛选看。
                       </td>
                     </tr>
@@ -327,7 +490,7 @@ export default function ReconciliationView({ recon, freshness }: Props) {
                     <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
                       {fmtMoney(shownGapTotal)}
                     </td>
-                    <td />
+                    <td colSpan={3} />
                   </tr>
                 </tfoot>
               </table>

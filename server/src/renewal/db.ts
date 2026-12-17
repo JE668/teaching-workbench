@@ -238,6 +238,19 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_actual_perf_report ON renewal_actual_perf(report_id);
 
+  -- 对账差额行的人工核销记录：只记「这行为什么可以销掉」，不改任何金额口径。
+  -- 键是 buildGapBreakdown 生成的稳定行标识（成因|学生|产品|金额），批次重导后仍能对上同一行。
+  CREATE TABLE IF NOT EXISTS renewal_recon_note (
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    gap_key TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open',
+    note TEXT NOT NULL DEFAULT '',
+    updated_by INTEGER,
+    updated_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (report_id, gap_key)
+  );
+  CREATE INDEX IF NOT EXISTS idx_recon_note_report ON renewal_recon_note(report_id);
+
   -- 续结比（「续结比」sheet：学生×科目 的新增结课/新增续费事件）
   CREATE TABLE IF NOT EXISTS renewal_close_event (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

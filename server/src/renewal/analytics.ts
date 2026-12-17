@@ -1,4 +1,4 @@
-import { renewalDb } from './db.js';
+import { renewalDb, SQL_NOW } from './db.js';
 import { resolveSubjectColor } from './parser.js';
 import type { ManagerProductTargets } from './managerTargetService.js';
 import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
@@ -2278,6 +2278,11 @@ export interface RenewalReconDto {
   gapBreakdown: ReconGapLine[];
   /** 仅由业绩表内部推出的差额（业绩 - 计划），与 pending 同口径时互相校验 */
   pendingFromPerf: number;
+  /** 已被人工标为「已解释」的差额合计；只是核销进度，不回写 pending 口径 */
+  gapExplainedAmount: number;
+  /** 还没核销的差额合计 = pending - gapExplainedAmount */
+  gapOpenAmount: number;
+  gapExplainedCount: number;
 }
 
 /** 预存转化白名单：这些行的续费业绩来自上月预存转续费，不参与续生率一致性校验 */
@@ -2362,7 +2367,20 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
   });
 
   const gapBreakdown = buildGapBreakdown(planRows, perfRows);
+  // 人工核销只贴状态与备注，不参与金额计算：已解释的差额仍留在 pending 里，
+  // 否则「待确认差额」会随着有人点按钮就变小，KPI 口径会被操作动作污染。
+  const gapNotes = loadGapNotes(reportId);
+  gapBreakdown.forEach((line) => {
+    const saved = gapNotes.get(line.key);
+    if (saved) {
+      line.noteStatus = saved.status;
+      line.note = saved.note;
+    }
+  });
   const pendingFromPerf = round2(gapBreakdown.reduce((s, x) => s + x.amount, 0));
+  const gapExplainedAmount = round2(gapBreakdown.filter(x => x.noteStatus === 'explained').reduce((s, x) => s + x.amount, 0));
+  const gapOpenAmount = round2(pendingFromPerf - gapExplainedAmount);
+  const gapExplainedCount = gapBreakdown.filter(x => x.noteStatus === 'explained').length;
   // 待确认差额的两种口径必须一起披露：
   //   pending         = 业绩 - 预存转化 - 续科率续出课时（跨表口径，续科率未回填时等于业绩全额）
   //   pendingFromPerf = 业绩 - 续费分配计划额（学生级，逐条可销账）
@@ -2405,6 +2423,9 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     byProduct: [...byProductMap.values()].sort((a, b) => b.amount - a.amount),
     byPerson: [...byPersonMap.values()].sort((a, b) => b.amount - a.amount),
     gapBreakdown,
+    gapExplainedAmount,
+    gapOpenAmount,
+    gapExplainedCount,
   };
 }
 
@@ -2416,6 +2437,8 @@ function isPrepaidTransfer(row: any, prepaidOnceSet: Set<string>): boolean {
 }
 /** 待确认差额向下拆到学生级的一条原因 */
 export interface ReconGapLine {
+  /** 稳定行标识：成因|学生|产品|金额（重复行追加 #n），人工核销记录按它持久化 */
+  key: string;
   /** 学生的哪个产品超出了计划，或计划里根本没有他 */
   kind: 'extra_product' | 'unplanned_student' | 'prepaid_transfer';
   student: string;
@@ -2424,7 +2447,13 @@ export interface ReconGapLine {
   amount: number;
   /** 人类可读原因，直接显示在页面上 */
   reason: string;
+  /** open=待确认（默认）；explained=已人工核对并标明原因。只影响核销进度，不改金额口径 */
+  noteStatus: ReconGapStatus;
+  /** 人工备注，比如「家长确认小班另签」「预存 500 转出，已对系统流水」 */
+  note: string;
 }
+
+export type ReconGapStatus = 'open' | 'explained';
 
 /**
  * 把待确认差额拆到学生级。
@@ -2434,6 +2463,8 @@ export interface ReconGapLine {
  * 计划里根本没有的学生，整笔单列为 unplanned_student。
  * 刻意不做负数处理：实签低于计划不属于「差额」，那是没签满，差额在上游已经体现。
  */
+type ReconGapDraft = Omit<ReconGapLine, 'key' | 'noteStatus' | 'note'>;
+
 function buildGapBreakdown(
   planRows: any[],
   perfRows: any[],
@@ -2445,7 +2476,7 @@ function buildGapBreakdown(
     planByStudent.set(name, round2((planByStudent.get(name) ?? 0) + (Number(r.amount) || 0)));
   });
 
-  const lines: ReconGapLine[] = [];
+  const lines: ReconGapDraft[] = [];
   perfRows.forEach((r) => {
     const amount = Number(r.renew_amount) || 0;
     if (amount <= 0) return;
@@ -2497,7 +2528,65 @@ function buildGapBreakdown(
     });
   });
 
-  return lines.sort((a, b) => b.amount - a.amount);
+  return withGapKeys(lines).sort((a, b) => b.amount - a.amount);
+}
+
+/**
+ * 给每条差额分配稳定 key。同一学生同产品同金额可能出现两行（两笔一模一样的合同），
+ * 用 #n 后缀区分；不把行号放进 key，批次重导后同一行还能对上之前的核销记录。
+ */
+function withGapKeys(lines: ReconGapDraft[]): ReconGapLine[] {
+  const seen = new Map<string, number>();
+  return lines.map((line) => {
+    const base = [line.kind, line.student, line.productType, line.amount.toFixed(2)].join('|');
+    const count = (seen.get(base) ?? 0) + 1;
+    seen.set(base, count);
+    return { ...line, key: count === 1 ? base : base + '#' + count, noteStatus: 'open' as const, note: '' };
+  });
+}
+
+/** 读已落库的核销记录；换批次/删批次时随 report 级联清掉，不会串月。 */
+function loadGapNotes(reportId: number): Map<string, { status: ReconGapStatus; note: string }> {
+  const rows = renewalDb.prepare('SELECT gap_key, status, note FROM renewal_recon_note WHERE report_id = ?').all(reportId) as any[];
+  const map = new Map<string, { status: ReconGapStatus; note: string }>();
+  rows.forEach((row) => {
+    const status: ReconGapStatus = row.status === 'explained' ? 'explained' : 'open';
+    map.set(String(row.gap_key), { status, note: String(row.note ?? '') });
+  });
+  return map;
+}
+
+/**
+ * 人工核销一条差额：标为已解释 / 改回待确认，可附一句备注。
+ * 只写 renewal_recon_note，不动 renewal_actual_perf / renewal_plan_allocation，
+ * 因此不会悄悄改掉业绩或计划额；recon.pending 仍是报表现场算出的那个数。
+ * 返回更新后的完整对账，前端直接用它替换本地状态。
+ */
+export function setReconGapNote(
+  reportId: number,
+  gapKey: string,
+  status: ReconGapStatus,
+  note: string | null | undefined,
+  updatedBy: number | null,
+): RenewalReconDto {
+  const key = String(gapKey ?? '').trim();
+  if (!key) throw new Error('缺少差额行标识');
+  if (status !== 'open' && status !== 'explained') throw new Error('无效的核销状态');
+  const current = getRenewalRecon(reportId);
+  if (!current.gapBreakdown.some(line => line.key === key)) {
+    throw new Error('差额行不存在，可能批次已更新，请刷新后重试');
+  }
+  const text = String(note ?? '').trim().slice(0, 500);
+  renewalDb.prepare(`
+    INSERT INTO renewal_recon_note (report_id, gap_key, status, note, updated_by, updated_at)
+    VALUES (?, ?, ?, ?, ?, ${SQL_NOW})
+    ON CONFLICT(report_id, gap_key) DO UPDATE SET
+      status = excluded.status,
+      note = excluded.note,
+      updated_by = excluded.updated_by,
+      updated_at = ${SQL_NOW}
+  `).run(reportId, key, status, text, updatedBy);
+  return getRenewalRecon(reportId);
 }
 
 function fmtCents(n: number): string {
