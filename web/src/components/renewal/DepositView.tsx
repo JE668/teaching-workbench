@@ -8,6 +8,7 @@ import { CaliberStrip, BoardFoot } from './CaliberStrip';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
+import { startOfLocalDay } from '../../lib/localDate';
 import { type DepositCouponRow, type DepositOverview } from '../../lib/renewal';
 
 /** 定金是几百到千元级，直接用「¥元」展示；money() 的「万」单位在小数下不直观。 */
@@ -77,9 +78,7 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
 function couponAgeDays(createdAt: string): number {
   const created = Date.parse(createdAt);
   if (Number.isNaN(created)) return 0;
-  const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  return Math.max(0, Math.round((startOfToday - created) / 86400000));
+  return Math.max(0, Math.round((startOfLocalDay() - created) / 86400000));
 }
 
 /**

@@ -7,6 +7,7 @@ import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
 import { type RenewalWindowRow } from '../../lib/renewal';
+import { localDaysAgoKey } from '../../lib/localDate';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
  *  口径：数据来自本批次「在册科次明细」，按剩余课时升序；
@@ -53,8 +54,7 @@ interface Props {
 /** 首次报读日期是否落在最近 N 天内（含今天）；没有日期的一律不算新签 */
 function enrolledWithinDays(date: string | null | undefined, days: number): boolean {
   if (!date) return false;
-  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  return date >= cutoff;
+  return date >= localDaysAgoKey(days);
 }
 
 function enrollOrder(a: string | null | undefined, b: string | null | undefined, newestFirst: boolean): number {

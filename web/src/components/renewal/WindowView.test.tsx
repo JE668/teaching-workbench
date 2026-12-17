@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import WindowView from './WindowView';
 import type { RenewalWindowRow } from '../../lib/renewal';
+import { localDaysAgoKey } from '../../lib/localDate';
 
 function makeRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
   return {
@@ -68,7 +69,7 @@ describe('WindowView', () => {
 
   it('近 30 天新签筛选只留新学生，学管汇总同步显示新签人数', async () => {
     const user = userEvent.setup();
-    const daysAgo = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const daysAgo = (days: number) => localDaysAgoKey(days);
     const rows = [
       makeRow({ studentName: '新学生', studentId: 'S900', remainingHours: 6, firstEnrollDate: daysAgo(5), manager: '王学管' }),
       makeRow({ studentName: '旧学生', studentId: 'S901', remainingHours: 7, firstEnrollDate: daysAgo(50), manager: '李学管', managerNo: 'X002' }),

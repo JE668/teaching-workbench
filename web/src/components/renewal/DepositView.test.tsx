@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import DepositView from './DepositView';
 import type { DepositCouponRow, DepositOverview } from '../../lib/renewal';
+import { localDateKey } from '../../lib/localDate';
 
 function makeRow(overrides: Partial<DepositCouponRow> = {}): DepositCouponRow {
   return {
@@ -129,7 +130,7 @@ describe('DepositView', () => {
       const date = new Date();
       date.setDate(date.getDate() - days);
       date.setHours(12, 0, 0, 0);
-      return date.toISOString().slice(0, 10);
+      return localDateKey(date);
     };
     const overview = makeOverview({
       rows: [
@@ -238,7 +239,7 @@ describe('DepositView', () => {
       const date = new Date();
       date.setDate(date.getDate() - days);
       date.setHours(12, 0, 0, 0);
-      return date.toISOString().slice(0, 10);
+      return localDateKey(date);
     };
     const overview = makeOverview({
       rows: [
