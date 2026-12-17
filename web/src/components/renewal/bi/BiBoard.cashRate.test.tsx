@@ -1,9 +1,17 @@
 import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BiBoard from './BiBoard';
+import { downloadCsv } from '../../../lib/exportCsv';
 
 const get = vi.fn();
 vi.mock('../../../api/client', () => ({ api: { get: (...args: unknown[]) => get(...args) } }));
+vi.mock('../../../lib/exportCsv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/exportCsv')>();
+  return { ...actual, downloadCsv: vi.fn() };
+});
+
+const downloadMock = vi.mocked(downloadCsv);
 
 /**
  * 现金流明细的续生率只能有一个分子分母：续生率-学生明细。
@@ -64,6 +72,26 @@ function mockBi() {
 }
 
 describe('续费看板 · 现金流明细的续生率', () => {
+  beforeEach(() => {
+    downloadMock.mockClear();
+  });
+
+  it('导出的学管明细带现金流入、退费与退费率，导出和屏幕同源', async () => {
+    mockBi();
+    render(<BiBoard reportId={9} view="manager" />);
+    await screen.findByText('学管明细');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '导出本页明细' }));
+
+    const [, columns] = downloadMock.mock.calls[0];
+    expect(columns.map((column) => column.label)).toEqual(expect.arrayContaining([
+      '学管业绩（扣退费净额）',
+      '现金流入（未扣退费）',
+      '退费',
+      '退费率（%）',
+    ]));
+  });
+
   it('明细按续生率-学生明细算，业绩表的续费/带生只做悬停对照', async () => {
     mockBi();
     render(<BiBoard reportId={9} view="manager" />);

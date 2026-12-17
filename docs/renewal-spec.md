@@ -188,8 +188,8 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 
 - 顶部管道第 04 段「现金流」显示 `gross`，并标注「未扣退费」；副行写学管业绩、退费、退费率与合同数。
 - 现金流面板首卡是「学管业绩」（净额），第二张卡是「退费率」；目标达成仍用 `total / task`。
-- 学管明细每行带 `gross / refund / refundRate`，合计行与 KPI 同源。
-- 没有实时快照、回落 Excel 口径时 `refund = 0`、`gross = total`、`refundRate = —`，不凭空造退费。
+- 学管明细每行带 `gross / refund / refundRate`，合计行与 KPI 同源；下钻抽屉同样单列学管业绩、退费、退费率并给出筛选后的合计，导出的学管明细 CSV 也带这三个字段。
+- 没有实时快照、回落 Excel 口径时 `refund = 0`、`gross = total`、`refundRate = —`，不凭空造退费；前端沿用后端的 `null`，不在页面上把缺数据算成 0%。
 
 ### 11. 阶段评估：考核率不是覆盖率
 

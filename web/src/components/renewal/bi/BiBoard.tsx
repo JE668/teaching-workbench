@@ -1402,7 +1402,9 @@ export function buildCashSummary(data: BiOverview, students: RateStudentRow[]): 
       cashflow: row.cashflow,
       gross,
       refund,
-      refundRate: gross > 0 ? (refund / gross) * 100 : null,
+      // 后端给了 null 就是「这个月没有实时退费口径」，沿用 null 显示 —；
+      // 只有老接口完全没这个字段时才退回用毛额与退费现算。
+      refundRate: row.refundRate !== undefined ? row.refundRate : (gross > 0 ? (refund / gross) * 100 : null),
       task: row.task,
       completion: row.completion,
       personalized: row.productCashflow ? row.productCashflow.one2one + row.productCashflow.one2many : null,
@@ -1989,7 +1991,10 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
     if (view === 'manager') {
       downloadCsv(stamp + '-学管明细', [
         { label: '学管', value: (row: CashRow) => row.manager },
-        { label: '现金流', value: (row: CashRow) => row.cashflow },
+        { label: '学管业绩（扣退费净额）', value: (row: CashRow) => row.cashflow },
+        { label: '现金流入（未扣退费）', value: (row: CashRow) => row.gross },
+        { label: '退费', value: (row: CashRow) => row.refund },
+        { label: '退费率（%）', value: (row: CashRow) => (row.refundRate == null ? null : Math.round(row.refundRate * 10) / 10) },
         { label: '个性化', value: (row: CashRow) => row.personalized },
         { label: '合同', value: (row: CashRow) => row.contracts },
         { label: '续生', value: (row: CashRow) => row.renewed },

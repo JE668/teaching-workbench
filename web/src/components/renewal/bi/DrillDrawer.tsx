@@ -139,6 +139,13 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
   const visibleProducts = productRows.slice(0, PAGE);
   const visiblePerf = perfRows.slice(0, PAGE);
 
+  // 学管下钻同样要能把「收了多少钱」和「退了多少」分开看：
+  // 现金流入不扣退费，学管业绩扣退费；退费率只在后端给了实时口径时显示，Excel 回落不硬算 0%。
+  const managerGross = managerRows.reduce((sum, row) => sum + (row.gross ?? row.cashflow), 0);
+  const managerRefund = managerRows.reduce((sum, row) => sum + (row.refund ?? 0), 0);
+  const managerHasRefundRate = managerRows.some((row) => row.refundRate != null);
+  const managerRefundRate = managerHasRefundRate && managerGross > 0 ? (managerRefund / managerGross) * 100 : null;
+
   // 抽屉挂到 body：看板外层有 transform / overflow，固定在内部会被页头压住。
   return createPortal(
     <div className="fixed inset-0 z-[1000] flex justify-end">
@@ -251,33 +258,44 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
           )}
 
           {kind === 'managers' && (
-            <table className="w-full text-left text-xs">
-              <thead className={HEAD}>
-                <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2 pr-3 font-medium">学管</th>
-                  <th className="py-2 pr-3 font-medium">现金流</th>
-                  <th className="py-2 pr-3 font-medium">合同</th>
-                  <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里整生续费的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
-                  <th className="py-2 pr-3 font-medium">续生率</th>
-                  <th className="py-2 font-medium">带生单产</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibleManagers.length === 0 && (
-                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">没有匹配的学管</td></tr>
-                )}
-                {visibleManagers.map((row) => (
-                  <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
-                    <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.manager}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
-                    <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pct(row.rate)}</td>
-                    <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money(row.perStudent)}</td>
+            <>
+              <div data-testid="manager-drill-summary" className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>现金流入（未扣退费） <b className="tabular-nums text-slate-700 dark:text-slate-200">{money(managerGross)}</b></span>
+                <span>退费 <b className="tabular-nums text-rose-600 dark:text-rose-400">{money(managerRefund)}</b></span>
+                <span>退费率 <b className="tabular-nums text-slate-700 dark:text-slate-200">{pct(managerRefundRate)}</b></span>
+              </div>
+              <table className="w-full text-left text-xs">
+                <thead className={HEAD}>
+                  <tr className="border-b border-slate-100 dark:border-slate-800">
+                    <th className="py-2 pr-3 font-medium">学管</th>
+                    <th className="py-2 pr-3 font-medium" title="学管业绩 = 已扣退费后的净额">学管业绩</th>
+                    <th className="py-2 pr-3 font-medium">退费</th>
+                    <th className="py-2 pr-3 font-medium" title="退费 ÷ 现金流入（未扣退费）">退费率</th>
+                    <th className="py-2 pr-3 font-medium">合同</th>
+                    <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里整生续费的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
+                    <th className="py-2 pr-3 font-medium">续生率</th>
+                    <th className="py-2 font-medium">带生单产</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {visibleManagers.length === 0 && (
+                    <tr><td colSpan={8} className="py-10 text-center text-slate-400">没有匹配的学管</td></tr>
+                  )}
+                  {visibleManagers.map((row) => (
+                    <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
+                      <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">{row.manager}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300">{money(row.cashflow)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-rose-600 dark:text-rose-400">{money(row.refund ?? 0)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pct(row.refundRate)}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.renewed} / {row.tutored ?? 0}</td>
+                      <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{pct(row.rate)}</td>
+                      <td className="py-2 tabular-nums text-slate-500 dark:text-slate-400">{row.perStudent == null ? '—' : money(row.perStudent)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </>
           )}
 
           {kind === 'product' && payload.kind === 'product' && (
