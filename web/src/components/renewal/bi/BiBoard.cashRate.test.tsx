@@ -128,6 +128,46 @@ describe('续费看板 · 现金流明细的续生率', () => {
     expect(within(foot as HTMLElement).getByText('42.86%')).toBeInTheDocument();
   });
 
+  it('点退费率下钻只看退过钱的合同', async () => {
+    const overview = {
+      ...OVERVIEW,
+      cashflow: {
+        ...OVERVIEW.cashflow,
+        gross: 120000,
+        refund: 20000,
+        refundRate: 16.67,
+        byManager: [
+          { ...OVERVIEW.cashflow.byManager[0], gross: 100000, refund: 20000, refundRate: 20 },
+          OVERVIEW.cashflow.byManager[1],
+        ],
+      },
+    };
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview });
+      if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
+      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: [] } });
+      if (path.includes('/analytics/perf-detail')) {
+        return Promise.resolve({
+          rows: [
+            { person: '李学管', student: '甲', grade: '初二', contractType: '续费合同', productType: '一对一', newAmount: 0, renewAmount: 10000, refundAmount: 2000, totalAmount: 8000 },
+            { person: '李学管', student: '乙', grade: '初二', contractType: '续费合同', productType: '一对一', newAmount: 0, renewAmount: 5000, refundAmount: 0, totalAmount: 5000 },
+          ],
+        });
+      }
+      return Promise.resolve({});
+    });
+
+    render(<BiBoard reportId={9} view="manager" />);
+    await screen.findByText('学管明细');
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '20.00%' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/只含退费合同/)).toBeInTheDocument();
+    expect(within(dialog).getByText('甲')).toBeInTheDocument();
+    expect(within(dialog).queryByText('乙')).toBeNull();
+  });
+
   it('生均单产的分母跟明细同源，不再用业绩表带生量', async () => {
     mockBi();
     render(<BiBoard reportId={9} view="manager" />);

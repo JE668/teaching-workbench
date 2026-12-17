@@ -1486,7 +1486,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
    * 合同级下钻：聚合卡片说的是「某学管做了多少钱」，
    * 点进来必须能落到每一个学生、每一份合同，否则看板只是好看。
    */
-  async function openPerf(title: string, opts: { person?: string; product?: string } = {}) {
+  async function openPerf(title: string, opts: { person?: string; product?: string; refundOnly?: boolean } = {}) {
     if (perfBusy) return;
     setPerfBusy(true);
     try {
@@ -1494,7 +1494,15 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       if (opts.person) query.set('person', opts.person);
       if (opts.product) query.set('product', opts.product);
       const res = await api.get<{ rows: PerfDealRow[] }>('/renewal/analytics/perf-detail?' + query.toString());
-      onDrill({ kind: 'perf', title, subtitle: '学生级续费明细 · 按金额降序', rows: res.rows ?? [] });
+      // 退费下钻只要退过钱的合同：业绩明细是合同级数据，有退费的通常只有几行，
+      // 在已经按人筛过的结果上再过滤，不必为此多开一个后端接口。
+      const rows = (res.rows ?? []).filter((row) => !opts.refundOnly || row.refundAmount > 0);
+      onDrill({
+        kind: 'perf',
+        title,
+        subtitle: opts.refundOnly ? '只含退费合同 · 按金额降序' : '学生级续费明细 · 按金额降序',
+        rows,
+      });
     } catch (err) {
       onDrill({ kind: 'perf', title, subtitle: '取数失败：' + (err as Error).message, rows: [] });
     } finally {
@@ -1625,6 +1633,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
           hint={(managerScope ? '目标 ' + money2(cashflow.task) + ' · 缺口 ' + money2(Math.max(0, cashflow.task - cashflow.total)) + ' · ' : (department === '' ? '所有部门' : scopeName) + ' · ')
             + '已扣退费 · 现金流入 ' + money2(cashflow.gross ?? cashflow.total) + ' · 退费 ' + money2(cashflow.refund ?? 0)} />
         <KpiCard label="退费率" value={pctOrDash(cashflow.refundRate ?? null)} tone="red" icon={<CircleSlash className="h-4 w-4" />}
+          onClick={managerScope && (cashflow.refund ?? 0) > 0 ? () => openPerf('退费明细', { refundOnly: true }) : undefined}
           hint={'退费 ' + money2(cashflow.refund ?? 0) + ' / 现金流入 ' + money2(cashflow.gross ?? cashflow.total) + '（不扣退费）'} />
         {/* 个性化现金流单列一张卡：1对1 + 1对多 才是这门业务的收款主力，班课与其他不混进来 */}
         <KpiCard label={managerScope ? '学管个性化业绩' : '个性化现金流'} value={money2(cashflow.personalized ?? 0)} tone="sky" icon={<BadgeDollarSign className="h-4 w-4" />}
@@ -1783,7 +1792,17 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
                           {row.personalized == null ? '—' : money2(row.personalized)}
                         </td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                        <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400" title={'退费 ' + money2(row.refund) + ' / 现金流入 ' + money2(row.gross)}>{pctOrDash(row.refundRate)}</td>
+                        <td className="py-2 pr-3 tabular-nums" title={'退费 ' + money2(row.refund) + ' / 现金流入 ' + money2(row.gross)}>
+                          {row.refund > 0 ? (
+                            <button type="button"
+                              onClick={() => openPerf(row.manager + ' · 退费明细', { person: row.manager, refundOnly: true })}
+                              className="rounded text-rose-600 underline-offset-2 hover:underline dark:text-rose-400">
+                              {pctOrDash(row.refundRate)}
+                            </button>
+                          ) : (
+                            <span className="text-slate-500 dark:text-slate-400">{pctOrDash(row.refundRate)}</span>
+                          )}
+                        </td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400"
                           title={'业绩表口径：续费 ' + row.perfRenewed + ' / 带生 ' + (row.perfTutored ?? '—')}>
                           {row.renewed} / {row.base}
