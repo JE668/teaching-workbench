@@ -167,6 +167,16 @@ function IssueGroup({ group, defaultOpen }: {
   const [showAll, setShowAll] = useState(false);
   const visibleRows = showAll ? group.rows : group.rows.slice(0, 20);
   const sheetCount = new Set(group.rows.map((row) => row.sheetName || '未指定 Sheet')).size;
+  // 公式缓存缺失通常是「整列都没值」：按字段聚合，让人先看受影响的是哪些指标列，而不是逐条翻单元格
+  const isFormulaIssue = group.key.endsWith('formula_cache_missing') || group.key.endsWith('formula_error');
+  const affectedFields = isFormulaIssue
+    ? [...group.rows.reduce((map, row) => {
+      const field = row.fieldName || '未命名字段';
+      map.set(field, (map.get(field) ?? 0) + 1);
+      return map;
+    }, new Map<string, number>()).entries()]
+      .sort((a, b) => b[1] - a[1])
+    : [];
   return (
     <details
       className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 open:border-slate-300 dark:open:border-slate-600"
@@ -181,6 +191,11 @@ function IssueGroup({ group, defaultOpen }: {
             <Badge variant={group.severity === 'error' ? 'destructive' : 'warning'}>{group.rows.length} 条</Badge>
           </span>
           <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">涉及 {sheetCount} 个 Sheet{open ? '，点击收起' : '，点击展开处理建议与位置'}</span>
+          {affectedFields.length > 0 && (
+            <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">
+              受影响列：{affectedFields.map(([field, count]) => `${FIELD_LABELS[field] || field} ${count} 处`).join(' · ')}
+            </span>
+          )}
         </span>
       </summary>
       {open && (

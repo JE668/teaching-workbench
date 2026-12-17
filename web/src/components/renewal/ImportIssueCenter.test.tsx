@@ -66,6 +66,8 @@ describe('导入问题分组中心', () => {
     expect(screen.getByText('导入问题与警告 · 批次 #9')).toBeInTheDocument();
     expect(screen.getByText('公式缓存缺失')).toBeInTheDocument();
     expect(screen.getByText('158 条')).toBeInTheDocument();
+    // 公式缓存缺失按受影响列聚合：先看哪些指标列整列没值，再决定要不要逐条翻
+    expect(screen.getByText('受影响列：学生网格 158 处')).toBeInTheDocument();
     expect(screen.queryByText(formulaMessage)).not.toBeInTheDocument();
     expect(screen.getAllByText('汇总值：306 · 明细值：305')).toHaveLength(1);
     expect(screen.getByText('学生网格超出支持范围')).toBeInTheDocument();
