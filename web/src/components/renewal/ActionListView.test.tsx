@@ -4,9 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 
-const { fetchActionLogMock, saveActionLogMock } = vi.hoisted(() => ({
+const { fetchActionLogMock, saveActionLogMock, fetchActionListMock } = vi.hoisted(() => ({
   fetchActionLogMock: vi.fn(),
   saveActionLogMock: vi.fn(),
+  fetchActionListMock: vi.fn(),
+}));
+vi.mock('../../lib/renewalActionList', () => ({
+  fetchActionList: (...args: unknown[]) => fetchActionListMock(...args),
 }));
 
 vi.mock('../../lib/renewalActionLog', () => ({
@@ -108,6 +112,7 @@ describe('ActionListView 今日该催名单', () => {
     window.localStorage.clear();
     fetchActionLogMock.mockReset().mockResolvedValue([]);
     saveActionLogMock.mockReset().mockResolvedValue(null);
+    fetchActionListMock.mockReset().mockRejectedValue(new Error('no action-list server in tests'));
   });
 
   it('有批次号时读服务端今天的已催记录：勾选与清空都写回服务端', async () => {
@@ -149,6 +154,27 @@ describe('ActionListView 今日该催名单', () => {
     expect(cleared.length).toBeGreaterThan(0);
     expect(cleared.every(item => item.done === false)).toBe(true);
     expect(cleared.map(item => item.actionKey)).toContain('hours:id:S1:数学');
+  });
+
+  it('有批次号时以服务端名单为准；请求失败回落本地计算', async () => {
+    fetchActionListMock.mockResolvedValueOnce({
+      date: todayKey(),
+      items: [{
+        key: 'hours:id:S1:数学', kind: 'hours', studentKey: 'id:S1', studentName: '张三', studentId: 'S1',
+        owner: '郑淼林', grade: '初二', subject: '数学', remainingHours: 4, studentStatus: '在读',
+        subjectStatus: '在读', amount: null, ageDays: null, useStatus: null, alsoOther: false, rank: 0, advice: '本周内约谈续科',
+      }],
+      stats: { urgent5: 1, hours10: 1, hoursStudents: 1, depositCount: 0, depositAmount: 0, oldDeposits: 0, students: 1, bothStudents: 0, bothItems: 0 },
+    });
+    const first = renderView({ reportId: 9 });
+    expect(await screen.findByText('共 1 条 · 1 名学生')).toBeInTheDocument();
+    expect(fetchActionListMock).toHaveBeenCalledWith(9, todayKey());
+    expect(detailRows()).toHaveLength(2);
+    expect(screen.queryByText('李四')).not.toBeInTheDocument();
+    first.unmount();
+
+    renderView({ reportId: 9 });
+    expect(await screen.findByText('共 4 条 · 3 名学生')).toBeInTheDocument();
   });
 
   it('没有批次号时只在本机记：不发请求、状态行说明仅本机', () => {

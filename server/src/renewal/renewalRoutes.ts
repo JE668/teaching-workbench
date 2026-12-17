@@ -9,6 +9,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
 import { renewalSources } from './sources.js';
 import { getRefundTrend } from './refundTrend.js';
+import { getActionList } from './actionList.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -645,6 +646,14 @@ router.get('/analytics/refund-trend', asyncHandler(async (req: AuthenticatedRequ
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   const months = Number(req.query.months);
   res.json({ trend: getRefundTrend(reportId, req.userId!, { months: Number.isFinite(months) ? months : undefined }) });
+}));
+
+/** 今日该催名单：课时见底 + 未支付定金券合成一张清单，券龄按 date 的自然日算 */
+router.get('/analytics/action-list', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const date = typeof req.query.date === 'string' ? req.query.date : undefined;
+  res.json(getActionList(reportId, date));
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */

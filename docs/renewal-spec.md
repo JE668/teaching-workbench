@@ -211,3 +211,15 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - 维度：按学管（`person`，空归「未标注学管」）或按产品（`perfProductLabel`）。系列按区间退费合计降序，前端最多画前 6 条，其余折叠成提示。
 - 区间 KPI 的「期间退费率」是合计退费 ÷ 合计现金流入，不是各月退费率的平均；「最新月退费率」单列。
 
+
+## 13. 今日该催名单：服务端统一计算（2026-12 起）
+
+`GET /api/renewal/analytics/action-list?reportId=&date=YYYY-MM-DD` 一次返回 `{ date, items, stats }`。
+
+- 课时见底：`renewal_remaining_hours.remaining_hours <= 10`，`<= 5` 标高危并排最前。
+- 定金未付：`renewal_deposit_coupon.pay_status = '未支付'`，按券龄倒序；券龄 ≥ 7 天提示「今天催付」。
+- 同一学生 `studentKey = id:<student_id>`（无 ID 才退回 `name:<姓名>`）；两张表都有事时 `alsoOther = true`，KPI 按人计。
+- 券龄以调用方传入的 `date` 为「今天」的零点算，非法日期回落服务器本地自然日，避免服务器时区与学管看到的日期差一天。
+- 前端 `ActionListView` 有 `reportId` 时以服务端名单为准；请求失败或老调用没有批次号时回落到本地同口径计算，页面不空白。
+- 「已催」仍走 `renewal_action_log` 按天留痕，与名单计算分开：名单是事实，催办是动作。
+

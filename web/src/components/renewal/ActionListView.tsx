@@ -8,6 +8,7 @@ import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
+import { fetchActionList } from '../../lib/renewalActionList';
 
 /**
  * 今日该催名单 —— 把两张表里「今天就能打电话」的事合成一张清单。
@@ -177,7 +178,11 @@ interface Props {
 
 export default function ActionListView({ windowRows, depositOverview, freshness, reportId }: Props) {
   const depositRows = depositOverview?.rows ?? [];
-  const items = useMemo(() => buildItems(windowRows, depositRows), [windowRows, depositRows]);
+  const localItems = useMemo(() => buildItems(windowRows, depositRows), [windowRows, depositRows]);
+  // 有批次号就以服务端名单为准：同一份数据、同一套阈值，换个人打开看到的是同一张单子。
+  // 请求失败或老调用没有 reportId 时，仍用本地算的那份，页面不会空。
+  const [serverItems, setServerItems] = useState<ActionItem[] | null>(null);
+  const items = serverItems ?? localItems;
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [ownerFilter, setOwnerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
@@ -187,6 +192,20 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
   const [hideContacted, setHideContacted] = useState(false);
   // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
   const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
+
+  useEffect(() => {
+    if (!reportId) {
+      setServerItems(null);
+      return;
+    }
+    let cancelled = false;
+    fetchActionList(reportId, today)
+      .then(payload => { if (!cancelled) setServerItems(payload.items as ActionItem[]); })
+      .catch(() => { if (!cancelled) setServerItems(null); });
+    return () => {
+      cancelled = true;
+    };
+  }, [reportId, today]);
 
   // 打开页面先把今天服务端记录的「已催」并进本地状态：换台电脑、换个人接手都能看到同样的进度。
   useEffect(() => {
