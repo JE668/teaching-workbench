@@ -659,7 +659,7 @@ export default function WindowView({ rows, freshness }: Props) {
               <label className="flex items-center gap-1">
                 每页
                 <select
-                  aria-label="每页条数"
+                  aria-label="窗口明细每页条数"
                   value={pageSize}
                   onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
                   className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"

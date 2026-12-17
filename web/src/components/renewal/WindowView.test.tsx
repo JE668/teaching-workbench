@@ -297,7 +297,7 @@ describe('WindowView', () => {
     expect(screen.getByText('显示 60 / 60 个科次')).toBeInTheDocument();
     expect(screen.queryByText(/第 1 \/ 1 页/)).toBeNull();
 
-    await user.selectOptions(screen.getByLabelText('每页条数'), '50');
+    await user.selectOptions(screen.getByLabelText('窗口明细每页条数'), '50');
     expect(screen.getByText(/第 1 \/ 2 页/)).toBeInTheDocument();
     const table = screen.getByTestId('window-detail-table');
     // 表头 1 行 + 当前页 50 行
