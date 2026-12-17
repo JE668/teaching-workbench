@@ -132,6 +132,28 @@ describe('WindowView', () => {
     expect(screen.getByText('显示 4 / 6 个科次')).toBeInTheDocument();
   });
 
+  it('表头的 aria-sort 跟着排序下拉走，读屏用户也能听出当前方向', async () => {
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    // 学管汇总表也有「学生」列，必须限定到明细表里找
+    const detail = within(screen.getByTestId('window-detail-table'));
+    const hours = detail.getByRole('columnheader', { name: '剩余课时' });
+    const student = detail.getByRole('columnheader', { name: '学生' });
+    const enroll = detail.getByRole('columnheader', { name: '首次报读' });
+    expect(hours).toHaveAttribute('aria-sort', 'ascending');
+    expect(student).toHaveAttribute('aria-sort', 'none');
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'hours-desc');
+    expect(hours).toHaveAttribute('aria-sort', 'descending');
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'enroll-desc');
+    expect(hours).toHaveAttribute('aria-sort', 'none');
+    expect(enroll).toHaveAttribute('aria-sort', 'descending');
+
+    await user.selectOptions(screen.getByLabelText('排序'), 'student');
+    expect(student).toHaveAttribute('aria-sort', 'ascending');
+  });
+
   it('导出与复制只带当前筛选结果，不导整份', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);

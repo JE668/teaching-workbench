@@ -74,6 +74,13 @@ export default function WindowView({ rows, freshness }: Props) {
   const [keyword, setKeyword] = useState('');
   // 服务端已按课时升序返回；这里再给一次本地排序，是为了在筛完人之后仍能按人/按课时反着看
   const [sort, setSort] = useState<'hours-asc' | 'hours-desc' | 'student' | 'enroll-desc' | 'enroll-asc'>('hours-asc');
+
+  // 排序入口是下拉框；aria-sort 让读屏用户同样知道当前按哪列、什么方向
+  const sortState = (field: 'student' | 'hours' | 'enroll'): 'ascending' | 'descending' | 'none' => {
+    if (field === 'student') return sort === 'student' ? 'ascending' : 'none';
+    if (field === 'hours') return sort === 'hours-asc' ? 'ascending' : sort === 'hours-desc' ? 'descending' : 'none';
+    return sort === 'enroll-asc' ? 'ascending' : sort === 'enroll-desc' ? 'descending' : 'none';
+  };
   const [groupBy, setGroupBy] = useState<'row' | 'student'>('row');
   const [copied, setCopied] = useState(false);
   const subjectOptions = useMemo(
@@ -548,13 +555,13 @@ export default function WindowView({ rows, freshness }: Props) {
             <table data-testid="window-detail-table" className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
-                  <th className="px-4 py-3 font-medium">学生</th>
+                  <th className="sticky left-0 z-20 bg-slate-50 px-4 py-3 font-medium dark:bg-slate-900" aria-sort={sortState('student')}>学生</th>
                   <th className="px-4 py-3 font-medium">年级</th>
-                  <th className="px-4 py-3 font-medium">首次报读</th>
+                  <th className="px-4 py-3 font-medium" aria-sort={sortState('enroll')}>首次报读</th>
                   <th className="px-4 py-3 font-medium">学管师</th>
                   <th className="px-4 py-3 font-medium">在读学校</th>
                   <th className="px-4 py-3 font-medium">科目</th>
-                  <th className="px-4 py-3 text-right font-medium">剩余课时</th>
+                  <th className="px-4 py-3 text-right font-medium" aria-sort={sortState('hours')}>剩余课时</th>
                   <th className="px-4 py-3 font-medium">学生状态</th>
                   <th className="px-4 py-3 font-medium">{groupBy === 'student' ? '科目数' : '科目状态'}</th>
                   <th className="px-4 py-3 font-medium">停/结课日期</th>
