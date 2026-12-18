@@ -131,7 +131,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await openConsumption();
     await screen.findAllByText('80 h');
-    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    await userEvent.click(screen.getByRole('tab', { name: '合同业绩' }));
     expect((await screen.findAllByText('10.00 万')).length).toBeGreaterThan(0);
     expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
     // 一次取数覆盖课时与营收两块：选中课时消耗时拉一次，再切营业收入不再打接口

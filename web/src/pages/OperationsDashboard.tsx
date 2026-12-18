@@ -47,7 +47,7 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
-  { key: 'revenue', label: '营业收入', hint: '合同确认金额、产品与年级结构、学管贡献' },
+  { key: 'revenue', label: '合同业绩', hint: '合同确认金额、产品与年级结构、学管贡献；不是财务营业收入' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
 ];
 

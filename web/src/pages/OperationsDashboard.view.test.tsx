@@ -62,7 +62,7 @@ beforeEach(() => {
 describe('经营看板 · 视图与取数', () => {
   it('URL 带 view=revenue 时直接落在营业收入，不用手点 tab', async () => {
     renderWithProviders(<OperationsDashboard />, { route: '/operations?view=revenue' });
-    expect(await screen.findByRole('tab', { name: '营业收入' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: '合同业绩' })).toHaveAttribute('aria-selected', 'true');
     // 落在营业收入就应该真渲染这一块，而不是空 tab
     expect(await screen.findByText(/合同确认金额/)).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'false');
@@ -77,7 +77,7 @@ describe('经营看板 · 视图与取数', () => {
     renderWithProviders(<OperationsDashboard />);
     await userEvent.click(await screen.findByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    await userEvent.click(screen.getByRole('tab', { name: '合同业绩' }));
     expect(await screen.findByText(/合同确认金额/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();

@@ -43,6 +43,8 @@ describe('RevenueView', () => {
     renderWithProviders(<RevenueView data={DATA} />);
     expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
     expect(screen.getByText(/现金流看板数的是到账/)).toBeInTheDocument();
+    expect(screen.getByRole('note')).toHaveTextContent('不等于财务确认的营业收入');
+    expect(screen.getByRole('note')).toHaveTextContent('暂不展示营业收入同比与增长率');
     expect(screen.getAllByText('350.23 万').length).toBeGreaterThan(0);
   });
 
@@ -61,7 +63,7 @@ describe('RevenueView', () => {
 
   it('签单人榜把学管和代签人排在一起，非学管带标记，几百块的回落成元', () => {
     renderWithProviders(<RevenueView data={DATA} />);
-    const card = screen.getByText('签单人收入榜').closest('div')!.parentElement!.parentElement as HTMLElement;
+    const card = screen.getByText('签单人合同业绩榜').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(card).getByText('郑淼林')).toBeInTheDocument();
     // 代签人也在这张榜上，而不是被塞到下面一小段
     expect(within(card).getByText('小榄龙山学习中心')).toBeInTheDocument();
@@ -82,9 +84,9 @@ describe('RevenueView', () => {
     expect(canvas!.parentElement!.className).toContain('overflow-x-auto');
   });
 
-  it('TOP 合同表按单份合同列', () => {
+  it('TOP 合同业绩表按单份合同列', () => {
     renderWithProviders(<RevenueView data={DATA} />);
-    const card = screen.getByText('TOP 收入合同').closest('div')!.parentElement!.parentElement as HTMLElement;
+    const card = screen.getByText('TOP 合同业绩').closest('div')!.parentElement!.parentElement as HTMLElement;
     expect(within(card).getByText('陈致文')).toBeInTheDocument();
     expect(within(card).getByText('11.60 万')).toBeInTheDocument();
   });

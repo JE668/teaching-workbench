@@ -11,10 +11,10 @@ import { wan2 as wan, yuanSmall as tiny } from '../../lib/money';
 import type { OpsRevenue, OpsRevenueBucket, OpsRevenuePerson, OpsRevenueStudent, OperationsTrend } from '../../lib/operations';
 
 /**
- * 营业收入视图。
+ * 合同业绩视图（原误标为「营业收入」）。
  *
- * 口径：营业收入 = 新签 + 续费（Boss 实时业绩快照的合同确认额），退费单列、不冲减。
- * 和「现金流」看板的总业绩/收款口径不是一回事，页面里明写，别让人拿两个数互相打脸。
+ * 口径：新签 + 续费 = 业绩人员业绩快照的合同确认额，退费单列、不冲减。
+ * 个人业绩不是财务确认的营业收入；正确营业收入源接入前只展示明确的合同业绩，不冒用营业收入或编造同比。
  */
 
 /** 卡片头：CardHeader 只认 title/description 属性，children 会被丢掉，这里自己写一个能放右侧小字的版本 */
@@ -164,7 +164,7 @@ export default function RevenueView({
   const eraRevenue = eras.filter(point => point.revenue > 0);
   const eraItems = eraRevenue.map(point => ({
     label: point.month.split('-')[1] + '月',
-    segments: [{ label: '营业收入', value: point.revenue, color: SKY }],
+    segments: [{ label: '合同业绩（未扣退费）', value: point.revenue, color: SKY }],
   }));
   const hasEra = eras.length > 1;
   const sparkline = (trend?.points ?? []).slice(-8).map(point => point.revenue);
@@ -185,13 +185,16 @@ export default function RevenueView({
 
   return (
     <div className="space-y-5">
+      <p role="note" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-relaxed text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+        口径校对：这里统计的是个人业绩的新签 + 续费合同额，不等于财务确认的营业收入。当前未接入教学服务确认收入源，因此暂不展示营业收入同比与增长率；以下数字只用于合同业绩分析。
+      </p>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        <KpiCard label="本学年营业收入" value={schoolStart ? wan(schoolTotal) : '—'}
+        <KpiCard label="本学年合同业绩（未扣退费）" value={schoolStart ? wan(schoolTotal) : '—'}
           hint={schoolStart
             ? schoolStart + '-01 起 · ' + schoolPoints.length + ' 个月 · 合同 ' + schoolContracts + ' 份'
             : '跨批次趋势还没加载，先看当月'}
           tone="emerald" />
-        <KpiCard label="当月营业收入" value={wan(data.total)}
+        <KpiCard label="当月合同业绩（未扣退费）" value={wan(data.total)}
           hint={(currentMonth ? currentMonth + ' · ' : '') + '合同 ' + data.contracts + ' 份 · 覆盖 ' + data.students + ' 名学生'
             + (data.detailRows > data.contracts ? ' · 明细 ' + data.detailRows + ' 行' : '')}
           sparkline={sparkline.length > 1 ? sparkline : undefined}
@@ -201,23 +204,23 @@ export default function RevenueView({
             + (data.zeroContracts > 0 ? '（含 ' + data.zeroContracts + ' 份零金额）' : '')
             + ' · 续费 ' + wan(data.renewAmount)} tone="sky" />
         <KpiCard label="退费金额" value={wan(Math.abs(data.refundAmount))}
-          hint={'退费率 ' + pct(data.refundRate) + '（占新签+续费）· 单独列，不冲减营业收入'} tone={Math.abs(data.refundAmount) > 0 ? 'red' : 'slate'} />
+          hint={'退费率 ' + pct(data.refundRate) + '（占新签+续费）· 单独列，不冲减合同业绩'} tone={Math.abs(data.refundAmount) > 0 ? 'red' : 'slate'} />
         <KpiCard label="新签占比" value={pct(netRate)}
           hint={data.source === 'live' ? '实时业绩快照' + (data.syncedAt ? ' · ' + data.syncedAt.slice(5, 16) : '') : 'Excel 个人业绩表（非实时）'} tone="violet" />
       </div>
 
       <Card>
         <Head
-          title="收入构成"
-          description="新签 + 续费 = 营业收入（合同确认口径，不是收款；退费单列，不冲减；本学年累计只加这一列）"
+          title="合同业绩构成"
+          description="新签 + 续费 = 合同业绩（未扣退费；合同确认口径，不是收款；退费单列，不冲减；本学年累计只加这一列）"
           right={<p className="text-[11px] text-slate-400 dark:text-slate-500">现金流看板数的是到账，这里数的是合同额，两者本来就会差</p>}
         />
         <CardBody>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <BiStat label="新签合同额" value={wan(data.newAmount)} hint={pct(netRate) + ' 的营业收入'} tone="sky" />
+            <BiStat label="新签合同额" value={wan(data.newAmount)} hint={pct(netRate) + ' 的合同业绩'} tone="sky" />
             <BiStat label="续费合同额" value={wan(data.renewAmount)} hint="续费合同（含预存转化）" tone="emerald" />
-            <BiStat label="退费（单列）" value={wan(Math.abs(data.refundAmount))} hint={'退费率 ' + pct(data.refundRate) + ' · 不冲减收入'} tone="amber" />
-            <BiStat label="营业收入" value={wan(data.total)} hint="新签 + 续费" tone="amber" />
+            <BiStat label="退费（单列）" value={wan(Math.abs(data.refundAmount))} hint={'退费率 ' + pct(data.refundRate) + ' · 不冲减合同业绩'} tone="amber" />
+            <BiStat label="合同业绩（未扣退费）" value={wan(data.total)} hint="新签 + 续费" tone="amber" />
           </div>
         </CardBody>
       </Card>
@@ -225,16 +228,16 @@ export default function RevenueView({
       {hasEra && (
         <Card>
           <Head
-            title="跨批次收入对照"
-            description="同一个月有多份批次时只取最新一份；柱高 = 该期营业收入"
+            title="跨批次合同业绩对照"
+            description="同一个月有多份批次时只取最新一份；柱高 = 该期合同业绩（未扣退费）"
             right={
               <div className="flex items-center gap-2">
                 <span className="text-xs text-slate-400 dark:text-slate-500">最近 {eras.length} 期</span>
-                <ExportButton label="导出 CSV" onClick={() => downloadCsv('经营看板-收入走势',
+                <ExportButton label="导出 CSV" onClick={() => downloadCsv('经营看板-合同业绩走势',
                   [
                     { label: '统计月', value: row => row.month },
                     { label: '批次', value: row => row.reportId },
-                    { label: '营业收入', value: row => row.revenue },
+                    { label: '合同业绩（未扣退费）', value: row => row.revenue },
                     { label: '合同数', value: row => row.contracts },
                     { label: '学生数', value: row => row.students },
                     { label: '课时', value: row => row.actualHours },
@@ -264,9 +267,9 @@ export default function RevenueView({
 
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card>
-          <Head title="产品结构" description="按合同确认额（新签 + 续费），退费不冲减产品收入" />
+          <Head title="产品结构" description="按合同确认额（新签 + 续费），退费不冲减产品合同业绩" />
           <CardBody>
-            <Donut data={productData} centerValue={wan(data.total)} centerLabel="营业收入"
+            <Donut data={productData} centerValue={wan(data.total)} centerLabel="合同业绩"
               formatValue={(value) => wan(value)} />
             {data.byProduct.some(item => item.amount < 0) && (
               <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
@@ -298,13 +301,13 @@ export default function RevenueView({
       <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
         <Card>
           <Head
-            title="签单人收入榜"
+            title="签单人合同业绩榜"
             description="学管和其他签单人（代签、教务代录）都在同一张榜上；点名字看这一位的合同级明细"
-            right={<ExportButton label="导出签单人明细" onClick={() => downloadCsv('经营看板-签单人收入',
+            right={<ExportButton label="导出签单人明细" onClick={() => downloadCsv('经营看板-签单人业绩',
               [
                 { label: '签单人', value: (row: OpsRevenuePerson) => row.person },
                 { label: '角色', value: (row: OpsRevenuePerson) => (row.isManager ? '学管' : '非学管') },
-                { label: '营业收入', value: (row: OpsRevenuePerson) => row.amount },
+                { label: '合同业绩（未扣退费）', value: (row: OpsRevenuePerson) => row.amount },
                 { label: '合同数', value: (row: OpsRevenuePerson) => row.contracts },
                 { label: '退费', value: (row: OpsRevenuePerson) => row.refund },
               ], data.byPerson)} />}
@@ -330,9 +333,9 @@ export default function RevenueView({
 
         <Card>
           <Head
-            title="TOP 收入合同"
+            title="TOP 合同业绩"
             description={'单份合同金额最高的 ' + topContracts.length + ' 份，同一学生多笔会分别列出'}
-            right={<ExportButton label="导出明细" onClick={() => downloadCsv('经营看板-TOP收入合同',
+            right={<ExportButton label="导出明细" onClick={() => downloadCsv('经营看板-TOP合同业绩',
               [
                 { label: '学生', value: (row: OpsRevenueStudent) => row.student },
                 { label: '年级', value: (row: OpsRevenueStudent) => row.grade },
