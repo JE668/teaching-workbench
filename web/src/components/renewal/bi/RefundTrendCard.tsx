@@ -33,8 +33,10 @@ export interface RefundMonthScope {
   key: string;
 }
 
-export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
+export function RefundTrendCard({ reportId, refreshKey = 0, onPick, onMonthPick }: {
   reportId: number;
+  /** 部门归属/目标等设置保存后由上层自增，立即按新归属重取趋势 */
+  refreshKey?: number;
   /** 点图例下钻：按学管 / 按产品，只看有退费的合同 */
   onPick?: (dimension: 'manager' | 'product', key: string, department?: string) => void;
   /** 点某月或折线圆点下钻：列当月退费合同；scope 缺省表示全部，带 key 表示那条线的范围；选了部门才带第三个参数 */
@@ -58,7 +60,7 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [reportId, months, department]);
+  }, [reportId, months, department, refreshKey]);
 
   const series = useMemo(() => {
     if (!trend) return [];

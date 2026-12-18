@@ -201,6 +201,15 @@ describe('RefundTrendCard', () => {
     expect(screen.queryByText('零退费6')).toBeNull();
   });
 
+  it('部门归属保存后 refreshKey 自增，立即重取退费趋势', async () => {
+    get.mockResolvedValue({ trend: TREND });
+    const view = render(<RefundTrendCard reportId={7} refreshKey={0} />);
+    await screen.findByText('退费合计');
+    const before = get.mock.calls.length;
+    view.rerender(<RefundTrendCard reportId={7} refreshKey={1} />);
+    await waitFor(() => expect(get.mock.calls.length).toBe(before + 1));
+  });
+
   it('没有传 onMonthPick 时不渲染月份入口，圆点也不带点击光标', async () => {
     get.mockResolvedValue({ trend: TREND });
     render(<RefundTrendCard reportId={7} />);

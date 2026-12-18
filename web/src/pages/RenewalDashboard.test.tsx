@@ -260,7 +260,7 @@ describe('续费看板 · BI 大板骨架', () => {
     expect(tabs).toEqual(['今日行动', '续生率', '续科率', '现金流', '流失预警', '产能预测']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('预存').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('预存覆盖率').length).toBeGreaterThan(0);
   });
 
   it('显示报表选择器（已提交批次出现在下拉里）', async () => {
@@ -392,7 +392,10 @@ describe('续费看板 · 现金流', () => {
     expect(screen.getByText('学管个性化业绩')).toBeInTheDocument();
     expect(screen.getByText(/1对1 \+ 1对多 · 占学管现金流 100\.00%/)).toBeInTheDocument();
     // 上方看板的现金流一格也走两位小数
-    expect(screen.getAllByText(/目标 40\.00 万 · 学管业绩 30\.00 万 · 退费 0\.00 万/).length).toBeGreaterThan(0);
+    // 顶部主值与未扣退费口径一致；达成率明确绑定扣退费净业绩
+    expect(screen.getAllByText(/目标 40\.00 万 · 退费 0\.00 万（退费率/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/扣退费净业绩 30\.00 万 · 达成 75\.00%/).length).toBeGreaterThan(0);
+    expect(screen.getByText('学管业绩（未扣退费）')).toBeInTheDocument();
   });
 });
 
