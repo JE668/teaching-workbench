@@ -292,13 +292,61 @@ export default function DataHubPanel({ onChanged }: Props) {
           </div>
         )}
 
-        <div>
+        {status?.readiness && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="mb-1 text-sm font-medium text-slate-900 dark:text-white">看板数据就绪 · {status.readiness.month}</h3>
+              <p className="mb-2 text-[11px] text-slate-400">按当前账号、所选月份核对该看板依赖的明细或指标事实；历史同步成功不等于本月有数。</p>
+              <div className="space-y-2">
+                {status.readiness.boards.map(item => (
+                  <div key={item.id} className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{item.label}</span>
+                      <span className={cn('rounded px-1.5 py-0.5 text-[10px]', item.state === 'ready' ? 'bg-emerald-50 text-emerald-700' : item.state === 'failed' ? 'bg-rose-50 text-rose-700' : item.state === 'partial' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600')}>{item.state === 'ready' ? '就绪' : item.state === 'failed' ? '同步失败' : item.state === 'partial' ? '部分就绪' : '缺数据'}</span>
+                    </div>
+                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
+                      {item.required.map(asset => (
+                        <span key={asset.key} className={asset.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'} title={asset.message ?? undefined}>
+                          {asset.status === 'ok' ? '✓' : asset.status === 'failed' ? '✕' : '○'} {asset.label} · {asset.rows.toLocaleString('zh-CN')} 行
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div>
+              <h3 className="mb-2 text-sm font-medium text-slate-900 dark:text-white">指标同步明细 <span className="ml-1 text-xs font-normal text-slate-400">所选月份事实行 / 最近一次同步返回行</span></h3>
+              <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-700/60">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-neutral-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400"><tr><th className="px-3 py-2 font-medium">报表 / 指标</th><th className="px-3 py-2 font-medium">来源</th><th className="px-3 py-2 font-medium">最近同步</th><th className="px-3 py-2 text-right font-medium">本月事实行</th><th className="px-3 py-2 text-right font-medium">指标数</th><th className="px-3 py-2 text-right font-medium">最近返回行</th><th className="px-3 py-2 font-medium">覆盖月份</th><th className="px-3 py-2 font-medium">说明</th></tr></thead>
+                  <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
+                    {status.readiness.metrics.map(m => (
+                      <tr key={m.code} className="text-slate-600 dark:text-slate-300">
+                        <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{m.title}</td>
+                        <td className="px-3 py-2">{m.source === 'bi' ? 'BI' : '教学平台'}</td>
+                        <td className="px-3 py-2">{m.fetchedAt ? relativeTime(m.fetchedAt) : '从未同步'}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{m.factRows.toLocaleString('zh-CN')}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{m.metricCount}</td>
+                        <td className="px-3 py-2 text-right tabular-nums">{m.lastSyncRows.toLocaleString('zh-CN')}</td>
+                        <td className="px-3 py-2 text-[11px]">{m.coveredMonths.length > 0 ? m.coveredMonths.join('、') : '—'}</td>
+                        <td className="max-w-[240px] px-3 py-2 text-[11px] text-slate-400">{m.message || (m.missing.length > 0 ? '缺列：' + m.missing.join('、') : '—')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+<div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-slate-900 dark:text-white">
               本地数据库现状
               <span className="ml-2 text-xs font-normal text-slate-400">共 {status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0} 行</span>
             </h3>
-            <span className="text-[11px] text-slate-400">{status ? formatDate(status.generatedAt) : ''}</span>
+            <span className="text-[11px] text-slate-400">全库物理表 · 所有账号与批次 · {status ? formatDate(status.generatedAt) : ''}</span>
           </div>
           <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-700/60">
             <table className="w-full text-left text-xs">

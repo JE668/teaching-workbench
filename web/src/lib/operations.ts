@@ -748,10 +748,15 @@ export interface DataInventory {
   generatedAt: string;
 }
 
+export interface MetricDataStatus { code: string; title: string; source: 'bi' | 'teaching'; syncStatus: 'succeeded' | 'empty' | 'failed' | 'auth_expired' | 'never'; lastSyncRows: number; factRows: number; metricCount: number; coveredMonths: string[]; missing: string[]; message: string | null; fetchedAt: string | null; }
+export interface ReadinessAsset { key: string; label: string; source: string; status: 'ok' | 'missing' | 'failed'; rows: number; message: string | null; }
+export interface BoardReadiness { id: string; label: string; state: 'ready' | 'partial' | 'missing' | 'failed'; required: ReadinessAsset[]; missing: string[]; }
+export interface DataReadiness { month: string; metrics: MetricDataStatus[]; boards: BoardReadiness[]; generatedAt: string; }
 export interface DataHubStatus {
   job: DataSyncJob | null;
   inventory: DataInventory;
   sources: RenewalSources | null;
+  readiness?: DataReadiness;
   generatedAt: string;
 }
 

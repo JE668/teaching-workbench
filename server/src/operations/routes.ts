@@ -19,6 +19,7 @@ import { getChurnDetail, getMonthlyBoard } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
 import { getDataInventory } from './dataInventory.js';
+import { getDataReadiness } from './dataReadiness.js';
 import { renewalSources } from '../renewal/sources.js';
 import {
   clearTeachingSession,
@@ -483,6 +484,7 @@ router.get('/data/status', (req: AuthenticatedRequest, res) => {
   res.json({
     job: getDataSyncJob(),
     inventory: getDataInventory(),
+    readiness: getDataReadiness(month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : new Date().toISOString().slice(0, 7), req.userId!),
     sources,
     generatedAt: new Date().toISOString(),
   });

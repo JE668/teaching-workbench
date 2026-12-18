@@ -2,6 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
+import { clearBossSession, saveBossSessionFromCookieHeader } from '../renewal/bossClient.js';
 import {
   BOSS_EARLIEST_STAT_MONTH,
   EARLIEST_STAT_MONTH,
@@ -161,6 +162,30 @@ test('早于 2022-09 的月份不查 BI：只补业绩，也不该被当成 BI �
   assert.match(job.months[0].bi.message, /2022-09/);
   assert.equal(job.months[0].boss.status, 'auth_expired');
   assert.equal(job.months[1].boss.status, 'skipped');
+});
+
+test('Boss 确认该月无业绩时回填步骤记 empty，不记 failed', async () => {
+  const userId = owner('bossempty');
+  const realFetch = globalThis.fetch;
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
+  (globalThis as any).fetch = async (url: string) => {
+    const json = (payload: unknown) => ({ status: 200, text: async () => JSON.stringify(payload) });
+    if (String(url).includes('pageDepositOnlyOrder')) return json({ resultCode: 0, data: { list: [], total: 0 } });
+    return json({ resultCode: 0, records: 0, rows: [] });
+  };
+  try {
+    const started = startHistorySync(userId, { months: ['2015-01'], wait: async () => {} });
+    assert.equal(started.started, true);
+    for (let i = 0; i < 100 && getHistoryJob().running; i++) await new Promise(r => setTimeout(r, 10));
+    const job = getHistoryJob();
+    assert.equal(job.months[0].boss.status, 'empty');
+    assert.match(job.months[0].boss.message, /没有签约业绩/);
+    const matrix = historyMatrix(userId, 144, '2026-12').find(row => row.statMonth === '2015-01');
+    assert.equal(matrix?.boss?.status, 'empty');
+  } finally {
+    (globalThis as any).fetch = realFetch;
+    clearBossSession();
+  }
 });
 
 test('回填在跑的时候不再启动第二批', async () => {

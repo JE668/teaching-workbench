@@ -192,7 +192,9 @@ export function getHistoryJob(): HistoryJob {
 function stepOf(result: { status: string; message: string; rows: number }): HistoryStep {
   if (result.status === 'succeeded') return { status: 'succeeded', rows: result.rows, message: result.message };
   if (result.status === 'auth_expired') return { status: 'auth_expired', rows: 0, message: result.message };
-  if (/返回 0 行|0 行/.test(result.message)) return { status: 'empty', rows: 0, message: result.message };
+  // Boss 确认该月无业绩时返回的是 empty（消息里是「没有签约业绩」，不带 0 行），
+  // 不能掉进 failed：那是在说系统坏了/要重登，和「这个月本来就没业务」是两回事。
+  if (result.status === 'empty' || /返回 0 行|0 行/.test(result.message)) return { status: 'empty', rows: 0, message: result.message };
   return { status: 'failed', rows: 0, message: result.message };
 }
 

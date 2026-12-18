@@ -157,9 +157,9 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
   if (key === 'boss') {
     const result = await runBossSync(userId, { statMonth: month });
     if (result.status === 'succeeded') {
-      return { status: 'succeeded', rows: result.perfRows, message: result.perfRows + ' 条 · ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN') };
+      return { status: 'succeeded', rows: result.perfRows + result.depositRows, message: result.perfRows + ' 条业绩 · ' + result.depositRows + ' 条预存券 · ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN') };
     }
-    if (result.status === 'empty') return { status: 'skipped', rows: 0, message: result.message || 'BOSS 这个月没有签约业绩' };
+    if (result.status === 'empty') return { status: 'skipped', rows: result.perfRows + result.depositRows, message: result.message || 'BOSS 这个月没有签约业绩' };
     return { status: 'failed', rows: result.perfRows, message: result.message };
   }
   if (key === 'teaching') {

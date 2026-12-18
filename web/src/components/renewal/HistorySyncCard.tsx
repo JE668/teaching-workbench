@@ -180,7 +180,7 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
           <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
           <span>
             {rows.length} 个月的窗口里，{doneCount} 个月拿到了 BI 明细。回填可以断点续跑：停在哪个月，下次从那个月接着补；
-            「该月无数据」是 BI 那边还没开表，不用管；「需重新授权」要去重新保存 Cookie。
+            「该月无数据」表示对应来源该月返回 0 行（BI 尚未开表，或 Boss 该月没有签约业绩/预存券），不是同步失败；「需重新授权」要去重新保存 Cookie。
           </span>
         </p>
         <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
