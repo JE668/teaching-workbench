@@ -149,7 +149,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
 
   it('切换月份重算达成率与同比，缺基期时直说不补数', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     await user.selectOptions(screen.getByLabelText('消费目标月份'), '2026-11');
     expect(screen.getAllByText('2,673.5 h').length).toBeGreaterThan(0);
     expect(screen.getAllByText('111.1%').length).toBeGreaterThan(0);
@@ -157,7 +157,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
   });
 
   it('教师逐日卡只展示有数据日期，给出合计、峰值和明细', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
     expect(screen.getByText('2,026.2 h')).toBeInTheDocument();
     expect(screen.getByText('¥257,486.73')).toBeInTheDocument();
@@ -170,7 +170,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
   });
 
   it('有目标月报但所选月没有逐日行时给空态，不造 0 课时', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={{ ...LIVE, daily: [] }} />);
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={{ ...LIVE, daily: [] }} />);
     expect(screen.getByText(/所选月暂无日课消快照；缺失不按 0 补/)).toBeInTheDocument();
     expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
     expect(screen.queryByText(/逐日明细/)).toBeNull();
