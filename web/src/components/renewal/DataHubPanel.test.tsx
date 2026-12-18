@@ -115,6 +115,20 @@ describe('DataHubPanel', () => {
     expect(screen.getByText('0 行 · 从未同步')).toBeInTheDocument();
   });
 
+  it('教学平台已连接时点重新登录直接出现表单，无需先断开', async () => {
+    const connected = status();
+    const base = connected.sources!;
+    connected.sources = { ...base, sources: base.sources.map(source => source.key === 'teaching' ? { ...source, state: 'ok', hasSession: true, rows: 12, detail: '3S 已同步' } : source) };
+    fetchStatus.mockResolvedValue(connected);
+    const user = userEvent.setup();
+    renderWithProviders(<DataHubPanel />);
+    await screen.findByText('教学平台 3S');
+    await user.click(screen.getByRole('button', { name: '重新登录教学平台' }));
+    expect(await screen.findByLabelText(/教学平台账号/)).toBeInTheDocument();
+    expect(screen.getByLabelText(/教学平台密码/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '断开连接' })).toBeInTheDocument();
+  });
+
   it('教学平台没登录时给出登录入口', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);

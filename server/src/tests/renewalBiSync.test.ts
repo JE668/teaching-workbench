@@ -210,6 +210,35 @@ test('登录节流：同步过就跳过，超过 30 分钟或没有会话时按�
   }
 });
 
+test('并发同步按账号与月份隔离：同键合并、不同键各取各的数据', async () => {
+  saveSessionFromCookieHeader(COOKIE);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  (globalThis as any).fetch = async (url: string) => {
+    calls += 1;
+    await gate;
+    if (url.includes('rptRenewSubjectDetailRtMon')) return response({ code: 0, data: [subjectRow('STU1', '是')] });
+    return response({ code: 0, data: [studentRow('STU1', '是')] });
+  };
+  try {
+    const nov = runBiSync(109, { sumMonth: 202611 });
+    const dec = runBiSync(110, { sumMonth: 202612 });
+    const sameKey = runBiSync(109, { sumMonth: 202611 });
+    assert.equal(isBiSyncRunning(), true);
+    release();
+    const [a, b, c] = await Promise.all([nov, dec, sameKey]);
+    assert.equal(calls, 4, '两个不同键各拉两张报表；同键的第三次只复用，不发请求');
+    assert.equal(a.statMonth, '2026-11');
+    assert.equal(b.statMonth, '2026-12');
+    assert.strictEqual(a, c);
+    assert.equal(isBiSyncRunning(), false);
+  } finally {
+    restoreFetch();
+    clearSession();
+  }
+});
+
 test('importCookieArray 把 Playwright 导出的 cookie 数组灌进会话', () => {
   clearSession();
   importCookieArray(108, [{ name: 'a', value: '1' }, { value: 'no-name' } as any]);

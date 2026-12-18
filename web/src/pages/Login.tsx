@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { safeLoginRedirect } from '../lib/authRedirect';
 import {
   GraduationCap,
   User,
@@ -33,6 +34,7 @@ export default function Login() {
 
   const { login, register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const toast = useToast();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -49,11 +51,11 @@ export default function Login() {
         await login(username, password);
         toast.success('登录成功');
       }
-      navigate('/');
+      navigate(safeLoginRedirect((location.state as { from?: unknown } | null)?.from), { replace: true });
     } catch (err: any) {
       const msg = err.message || '操作失败';
+      // 表单内已经逐字展示错误，不再额外弹同一条 toast，避免同屏重复与遮挡移动端输入。
       setError(msg);
-      toast.error(msg);
     } finally {
       setLoading(false);
     }

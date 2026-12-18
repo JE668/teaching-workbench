@@ -60,10 +60,10 @@ export class BiSyncError extends Error {
 const ROW_SWING_LIMIT = 0.35;
 
 /** 同一进程内串行执行，避免「登录钩子 + 手动刷新」同时写同一个月份。 */
-let inFlight: Promise<BiSyncResult> | null = null;
+const inFlight = new Map<string, Promise<BiSyncResult>>();
 
 export function isBiSyncRunning(): boolean {
-  return inFlight !== null;
+  return inFlight.size > 0;
 }
 
 /**
@@ -198,10 +198,13 @@ function recordSync(userId: number, reportId: number | null, statMonth: string |
 
 /** 执行一次同步（幂等）。失败不抛，统一返回带 status 的结果，便于登录钩子 fire-and-forget。 */
 export async function runBiSync(userId: number, options: { sumMonth?: number; force?: boolean } = {}): Promise<BiSyncResult> {
-  if (inFlight) return inFlight;
-  inFlight = (async () => {
+  const sumMonth = options.sumMonth ?? currentSumMonth();
+  // 同一用户同一自然月只需合并一次请求；不同用户或不同月份必须各自运行，不能复用别人的返回。
+  const flightKey = userId + ':' + sumMonth;
+  const existing = inFlight.get(flightKey);
+  if (existing) return existing;
+  const pending = (async (): Promise<BiSyncResult> => {
     const startedAt = Date.now();
-    const sumMonth = options.sumMonth ?? currentSumMonth();
     const statMonth = sumMonthToStatMonth(sumMonth);
     const session = readSession();
     if (!session) {
@@ -255,11 +258,10 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
       // 无会话分支在上面就 return 了，走不到这里；真正的复位统一由外层的 settled 回调做
     }
   })();
-  const pending = inFlight as Promise<BiSyncResult>;
-  // 复位必须覆盖所有出口（包括「没有会话」那条提前 return），否则一次 auth_expired
-  // 之后 inFlight 永远非空，用户保存完 Cookie 再点同步仍然拿到上一次的过期结果。
+  inFlight.set(flightKey, pending);
+  // 复位覆盖所有出口（含无会话的提前 return），并且只清自己这条，不影响并发中的别的用户/月份。
   const reset = () => {
-    if (inFlight === pending) inFlight = null;
+    if (inFlight.get(flightKey) === pending) inFlight.delete(flightKey);
   };
   pending.then(reset, reset);
   return pending;

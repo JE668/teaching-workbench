@@ -40,10 +40,10 @@ export interface BossSyncResult {
 }
 
 const ROW_SWING_LIMIT = 0.35;
-let inFlight: Promise<BossSyncResult> | null = null;
+const inFlight = new Map<string, Promise<BossSyncResult>>();
 
 export function isBossSyncRunning(): boolean {
-  return inFlight !== null;
+  return inFlight.size > 0;
 }
 
 function localStamp(iso: string | null): string {
@@ -168,10 +168,13 @@ function emptyResult(status: BossSyncStatus, statMonth: string | null, message: 
 
 /** 执行一次业绩同步（幂等）。永不抛异常，登录钩子可以直接 fire-and-forget。 */
 export async function runBossSync(userId: number, options: { statMonth?: string } = {}): Promise<BossSyncResult> {
-  if (inFlight) return inFlight;
+  const statMonth = options.statMonth ?? currentStatMonth();
+  // 同一用户同一月份合并；不同用户/月份并发互不复用结果。
+  const flightKey = userId + ':' + statMonth;
+  const existing = inFlight.get(flightKey);
+  if (existing) return existing;
   const pending = (async (): Promise<BossSyncResult> => {
     const startedAt = Date.now();
-    const statMonth = options.statMonth ?? currentStatMonth();
     const session = readBossSession();
     if (!session) {
       const message = '还没有保存 Boss 会话，请先在 Boss 校长登录后把 Cookie 粘进设置里';
@@ -236,9 +239,9 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
       return emptyResult(status, statMonth, message, durationMs);
     }
   })();
-  inFlight = pending;
+  inFlight.set(flightKey, pending);
   const reset = (): void => {
-    if (inFlight === pending) inFlight = null;
+    if (inFlight.get(flightKey) === pending) inFlight.delete(flightKey);
   };
   pending.then(reset, reset);
   return pending;

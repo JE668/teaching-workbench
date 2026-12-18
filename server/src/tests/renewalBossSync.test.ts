@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { clearBossSession, saveBossSessionFromCookieHeader } from '../renewal/bossClient.js';
 import {
+  isBossSyncRunning,
   currentStatMonth,
   getBossSyncSummary,
   runBossSync,
@@ -243,6 +244,39 @@ test('只有预存券没有签约业绩时也要建报告并记成功，不能�
     assert.equal(result.depositRows, 1);
     assert.equal(liveCount(result.reportId!), 0);
     assert.equal(depositCount(result.reportId!), 1);
+  } finally {
+    restoreFetch();
+    clearBossSession();
+  }
+});
+
+test('并发同步按账号与月份隔离：同键合并，不同键各自完成', async () => {
+  saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  (globalThis as any).fetch = async (url: string) => {
+    calls += 1;
+    await gate;
+    if (String(url).includes('pageDepositOnlyOrder')) {
+      return json({ resultCode: 0, data: { list: [depositRow(100)], total: 1 } });
+    }
+    return json({ resultCode: 0, records: 1, rows: [bonusRow('并行学生', 500)] });
+  };
+  try {
+    const nov = runBossSync(221, { statMonth: '2026-11' });
+    const dec = runBossSync(222, { statMonth: '2026-12' });
+    const duplicate = runBossSync(221, { statMonth: '2026-11' });
+    assert.equal(isBossSyncRunning(), true);
+    release();
+    const [a, b, c] = await Promise.all([nov, dec, duplicate]);
+    assert.equal(calls, 4, '每个不同键各拉业绩与预存券；同键不重复请求');
+    assert.equal(a.statMonth, '2026-11');
+    assert.equal(b.statMonth, '2026-12');
+    assert.strictEqual(a, c);
+    assert.equal(a.status, 'succeeded');
+    assert.equal(b.status, 'succeeded');
+    assert.equal(isBossSyncRunning(), false);
   } finally {
     restoreFetch();
     clearBossSession();

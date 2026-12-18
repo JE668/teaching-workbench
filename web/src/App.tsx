@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { ToastProvider, useToast } from './components/ui/Toast';
 import { usePreferences } from './hooks/usePreferences';
 import { onAppUpdated } from './lib/serviceWorker';
+import { safeLoginRedirect } from './lib/authRedirect';
 import { emitAppCommand } from './lib/appEvents';
 import Layout from './components/Layout';
 import { CommandPalette } from './components/ui/CommandPalette';
@@ -61,8 +62,20 @@ const VolunteerInfo = lazy(() => import('./pages/VolunteerInfo'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  const location = useLocation();
+  if (!isAuthenticated) {
+    const from = location.pathname + location.search + location.hash;
+    return <Navigate to="/login" replace state={{ from }} />;
+  }
   return <>{children}</>;
+}
+
+/** 已登录访问登录页时也尊重原目标；非法/缺失回跳地址统一落到首页。 */
+function LoginRoute() {
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+  if (isAuthenticated) return <Navigate to={safeLoginRedirect((location.state as { from?: unknown } | null)?.from)} replace />;
+  return <Login />;
 }
 
 /**
@@ -96,11 +109,10 @@ function LoadingFallback() {
 }
 
 function AppRoutes() {
-  const { isAuthenticated } = useAuth();
   return (
     <Suspense fallback={<LoadingFallback />}>
       <Routes>
-        <Route path="/login" element={isAuthenticated ? <Navigate to="/" replace /> : <Login />} />
+        <Route path="/login" element={<LoginRoute />} />
         <Route path="/parent-view/:token" element={<ParentView />} />
         <Route path="/" element={<ProtectedRoute><Layout /></ProtectedRoute>}>
           <Route index element={<Dashboard />} />

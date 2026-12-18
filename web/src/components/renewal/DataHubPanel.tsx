@@ -261,6 +261,7 @@ export default function DataHubPanel({ onChanged }: Props) {
           <ConnectionPanel
             connected={teachingConnected}
             shared={teachingConnected}
+            allowRelogin={teachingConnected}
             onToken={token => void handleTeachingToken(token)}
             onDisconnect={() => void disconnectTeaching()}
           />

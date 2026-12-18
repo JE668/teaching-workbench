@@ -6,6 +6,7 @@
  * 其余 tab（教师统计、科组、对账、计划…）是过程表，不参与决策，先撤出导航。
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
 import { AlertTriangle, ChevronDown } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import type { ImportIssueGroup } from '../../lib/renewalWarnings';
@@ -266,7 +267,7 @@ export default function DashboardHeader({
                       </div>
                     )}
                     <div className="mt-3 flex items-center justify-between">
-                      <a href="/renewal-upload" className="text-brand-600 hover:underline dark:text-brand-400">去查看导入问题 →</a>
+                      <Link to="/renewal/upload" className="text-brand-600 hover:underline dark:text-brand-400">去查看导入问题 →</Link>
                       <button
                         type="button"
                         onClick={() => { onDismissWarnings?.(); setWarningOpen(false); }}

@@ -22,11 +22,13 @@ interface ConnectionPanelProps {
   connected: boolean;
   /** 登录态来自工作台共享会话（数据提取页或看板存过的那份），不是本页刚登录的 */
   shared?: boolean;
+  /** 已连接时也允许直接展开账号/Token 表单覆盖旧会话，无需先断开 */
+  allowRelogin?: boolean;
   onToken: (token: string) => void;
   onDisconnect: () => void;
 }
 
-export default function ConnectionPanel({ connected, shared = false, onToken, onDisconnect }: ConnectionPanelProps) {
+export default function ConnectionPanel({ connected, shared = false, allowRelogin = false, onToken, onDisconnect }: ConnectionPanelProps) {
   const { success, error } = useToast();
   const [mode, setMode] = useState<'account' | 'manual'>('account');
   const [account, setAccount] = useState('');
@@ -157,8 +159,8 @@ export default function ConnectionPanel({ connected, shared = false, onToken, on
         ) : undefined}
       />
       <CardBody>
-        {connected ? (
-          <div className="flex flex-col gap-3 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+        {connected && (
+          <div className="mb-4 flex flex-col gap-3 rounded-xl border border-emerald-100 dark:border-emerald-900/60 bg-emerald-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
             {shared ? (
               <p className="text-sm text-emerald-900">已复用工作台保存的教学平台登录态，直接设置筛选条件即可提取；过期时在这里重新登录一次。</p>
             ) : (
@@ -168,8 +170,10 @@ export default function ConnectionPanel({ connected, shared = false, onToken, on
               断开连接
             </Button>
           </div>
-        ) : (
+        )}
+        {(!connected || allowRelogin) && (
           <div className="space-y-5">
+            {connected && <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">重新登录会直接覆盖当前教学平台会话，无需先断开；账号密码与验证码不会保存到浏览器。</p>}
             <div className="flex w-fit rounded-xl bg-slate-100 dark:bg-slate-800 p-1" aria-label="连接方式">
               {(['account', 'manual'] as const).map((item) => (
                 <button

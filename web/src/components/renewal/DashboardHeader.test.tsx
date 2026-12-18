@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import DashboardHeader, { type DashboardViewKey } from './DashboardHeader';
 import { describeImportIssue } from '../../lib/renewalWarnings';
@@ -8,14 +9,16 @@ const noop = (_view: DashboardViewKey) => {};
 
 function renderHeader(overrides: Partial<Parameters<typeof DashboardHeader>[0]> = {}) {
   return render(
-    <DashboardHeader
-      view="teacher"
-      onViewChange={noop}
-      labelOf={view => view}
-      uploadedAt="2026-12-06 07:36:21"
-      warningCount={153}
-      {...overrides}
-    />,
+    <MemoryRouter>
+      <DashboardHeader
+        view="teacher"
+        onViewChange={noop}
+        labelOf={view => view}
+        uploadedAt="2026-12-06 07:36:21"
+        warningCount={153}
+        {...overrides}
+      />
+    </MemoryRouter>,
   );
 }
 
@@ -47,7 +50,9 @@ describe('DashboardHeader 视图导航', () => {
     expect(onViewChange).toHaveBeenCalledWith('deposit');
 
     rerender(
-      <DashboardHeader view="deposit" onViewChange={onViewChange} labelOf={key => labels[key]} />,
+      <MemoryRouter>
+        <DashboardHeader view="deposit" onViewChange={onViewChange} labelOf={key => labels[key]} />
+      </MemoryRouter>,
     );
     // 停在过程表时，触发按钮本身就是当前位置，不能五个主标签全灰
     expect(screen.getByRole('button', { name: /预存/ })).toHaveAttribute('aria-expanded', 'false');
