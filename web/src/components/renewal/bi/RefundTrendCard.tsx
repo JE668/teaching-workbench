@@ -57,6 +57,17 @@ export function RefundTrendCard({ reportId, onPick }: {
     }));
   }, [trend, dimension]);
 
+  /** 虚线叠加的是「整体退费率」（全部有退费合同的退费 ÷ 现金流入），不随学管/产品维度切换，缺数月份断线 */
+  const rateOverlay = useMemo(() => {
+    if (!trend || trend.totals.length === 0) return undefined;
+    return {
+      key: '整体退费率（右轴）',
+      color: '#e11d48',
+      values: trend.totals.map((point) => point.refundRate),
+      formatValue: (value: number) => pct(value),
+    };
+  }, [trend]);
+
   const totals = trend?.totals ?? [];
   const totalRefund = totals.reduce((sum, point) => sum + point.refund, 0);
   const totalGross = totals.reduce((sum, point) => sum + point.gross, 0);
@@ -118,9 +129,11 @@ export function RefundTrendCard({ reportId, onPick }: {
               </div>
             </div>
             <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money}
+              overlay={rateOverlay}
               onSeriesClick={onPick ? (key) => onPick(dimension, key) : undefined} />
             <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
               按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；点折线圆点看当月金额{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
+              虚线是整体退费率，看右轴；没有现金流入的月份不画点。
             </p>
           </>
         )}

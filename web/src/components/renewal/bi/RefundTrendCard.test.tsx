@@ -76,5 +76,61 @@ describe('RefundTrendCard', () => {
     get.mockResolvedValue({ trend: { months: [], totals: [], byManager: [], byProduct: [], centerName: null } });
     render(<RefundTrendCard reportId={7} />);
     expect(await screen.findByText(/还没有可用的实时业绩快照/)).toBeTruthy();
+    expect(screen.queryByTestId('rate-overlay')).toBeNull();
+  });
+
+  it('金额折线上叠加整体退费率虚线：右轴百分比刻度，切学管/产品维度不换线', async () => {
+    get.mockResolvedValue({ trend: TREND });
+    const user = userEvent.setup();
+    render(<RefundTrendCard reportId={7} />);
+    await screen.findByText('退费合计');
+
+    const overlay = screen.getByTestId('rate-overlay');
+    expect(overlay.getAttribute('data-series-key')).toBe('整体退费率（右轴）');
+    const paths = overlay.querySelectorAll('path');
+    expect(paths.length).toBe(1);
+    expect(paths[0].getAttribute('stroke-dasharray')).toBe('5 4');
+    expect(paths[0].getAttribute('stroke')).toBe('#e11d48');
+    // 右轴 0 — 100.00% — 200.00%（当月最高 133.33%，向上取整到 200%）
+    const svg = overlay.closest('svg') as SVGElement;
+    const tickTexts = Array.from(svg.querySelectorAll('text')).map((node) => node.textContent);
+    expect(tickTexts).toContain('200.00%');
+    expect(tickTexts).toContain('100.00%');
+    expect(tickTexts).toContain('0.00%');
+    // 每个点都带百分比提示，不是金额
+    expect(Array.from(overlay.querySelectorAll('title')).map((node) => node.textContent)).toEqual([
+      '整体退费率（右轴） · 11 月 · 10.00%',
+      '整体退费率（右轴） · 12 月 · 133.33%',
+    ]);
+    expect(overlay.querySelectorAll('circle').length).toBe(2);
+    const legend = screen.getByTestId('rate-legend');
+    expect(legend).toHaveTextContent('整体退费率（右轴）');
+    expect(legend.querySelector('button')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '按产品' }));
+    expect(screen.getByTestId('rate-overlay')).toBe(overlay);
+  });
+
+  it('整体退费率缺数（当月没有现金流入）时断线不补 0', async () => {
+    const gapped = {
+      ...TREND,
+      months: ['2026-10', '2026-11', '2026-12'],
+      totals: [
+        { month: '2026-10', gross: 0, refund: 0, refundRate: null, contracts: 0 },
+        TREND.totals[0],
+        TREND.totals[1],
+      ],
+    };
+    get.mockResolvedValue({ trend: gapped });
+    render(<RefundTrendCard reportId={7} />);
+    await screen.findByText('退费合计');
+    const overlay = screen.getByTestId('rate-overlay');
+    expect(overlay.querySelectorAll('path').length).toBe(1);
+    expect(overlay.querySelectorAll('circle').length).toBe(2);
+    expect(Array.from(overlay.querySelectorAll('title')).map((node) => node.textContent)).toEqual([
+      '整体退费率（右轴） · 11 月 · 10.00%',
+      '整体退费率（右轴） · 12 月 · 133.33%',
+    ]);
+    expect(overlay.textContent).not.toContain('10 月');
   });
 });

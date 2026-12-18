@@ -455,8 +455,26 @@ export interface TrendLineSeries {
   values: number[];
 }
 
+/** 叠加在金额折线之上的副轴折线（如退费率）：空值断线，不补 0 */
+export interface TrendLineOverlay {
+  key: string;
+  color: string;
+  values: Array<number | null>;
+  /** 右轴刻度与圆点提示的格式化（含单位），缺省为 value + '%' */
+  formatValue?: (value: number) => string;
+}
+
+/** 把上限收成好看的刻度基数（1 / 2 / 2.5 / 5 / 10 乘以 10 的幂），全为 0 时按 10 */
+function niceCeil(value: number): number {
+  if (!(value > 0)) return 10;
+  const exp = Math.pow(10, Math.floor(Math.log10(value)));
+  const f = value / exp;
+  const step = f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10;
+  return step * exp;
+}
+
 /** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
-export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick }: {
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, overlay }: {
   labels: string[];
   series: TrendLineSeries[];
   height?: number;
@@ -464,10 +482,12 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   unit?: string;
   /** 传了就允许点图例下钻到这条序列的合同 */
   onSeriesClick?: (key: string) => void;
+  /** 副轴折线：右轴单独标刻度，虚线绘制；空值月份不画点、断开连线 */
+  overlay?: TrendLineOverlay;
 }) {
   const width = 640;
   const left = 46;
-  const right = 14;
+  const right = overlay ? 42 : 14;
   const top = 14;
   const bottom = 26;
   const plotWidth = width - left - right;
@@ -476,6 +496,26 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   const xOf = (index: number) => labels.length <= 1 ? left + plotWidth / 2 : left + (index / (labels.length - 1)) * plotWidth;
   const yOf = (value: number) => top + plotHeight - (Math.max(0, value) / max) * plotHeight;
   const format = formatValue ?? ((value: number) => value.toLocaleString('zh-CN'));
+  const formatOverlay = overlay?.formatValue ?? ((value: number) => value + '%');
+  const overlayTicks = overlay ? [0, 0.5, 1] : [];
+  const overlayMax = overlay
+    ? niceCeil(Math.max(0, ...overlay.values.slice(0, labels.length).map((value) => (value != null && Number.isFinite(value) ? Math.max(0, value) : 0))))
+    : 1;
+  const yOfOverlay = (value: number) => top + plotHeight - (Math.max(0, value) / overlayMax) * plotHeight;
+  const overlaySegments: Array<Array<{ index: number; x: number; y: number; value: number }>> = [];
+  if (overlay) {
+    let current: Array<{ index: number; x: number; y: number; value: number }> = [];
+    labels.forEach((_, index) => {
+      const value = overlay.values[index];
+      if (value == null || !Number.isFinite(value)) {
+        if (current.length > 0) overlaySegments.push(current);
+        current = [];
+        return;
+      }
+      current.push({ index, x: xOf(index), y: yOfOverlay(value), value });
+    });
+    if (current.length > 0) overlaySegments.push(current);
+  }
   return (
     <div>
       <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label="退费月度趋势">
@@ -486,6 +526,14 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
               <line x1={left} y1={y} x2={width - right} y2={y} className="stroke-slate-100 dark:stroke-slate-800" strokeDasharray={ratio === 0 ? undefined : '3 4'} />
               <text x={left - 6} y={y + 3} textAnchor="end" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: 10 }}>{format(max * ratio)}</text>
             </g>
+          );
+        })}
+        {overlay && overlayTicks.map((ratio) => {
+          const y = top + plotHeight - ratio * plotHeight;
+          return (
+            <text key={'overlay-' + ratio} x={width - right + 4} y={y + 3} textAnchor="start" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: 10 }}>
+              {formatOverlay(overlayMax * ratio)}
+            </text>
           );
         })}
         {labels.map((label, index) => (
@@ -505,6 +553,21 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
             </g>
           );
         })}
+        {overlay && (
+          <g data-testid="rate-overlay" data-series-key={overlay.key}>
+            {overlaySegments.map((segment, segmentIndex) => (
+              <g key={segmentIndex}>
+                <path d={segment.map((point, index) => (index === 0 ? 'M ' : 'L ') + point.x + ' ' + point.y).join(' ')}
+                  fill="none" stroke={overlay.color} strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" strokeLinecap="round" />
+                {segment.map((point) => (
+                  <circle key={point.index} cx={point.x} cy={point.y} r={3.5} fill={overlay.color} stroke="white" strokeWidth={1}>
+                    <title>{overlay.key + ' · ' + labels[point.index] + ' · ' + formatOverlay(point.value)}</title>
+                  </circle>
+                ))}
+              </g>
+            ))}
+          </g>
+        )}
       </svg>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {series.map((item) => {
@@ -527,6 +590,12 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
             </span>
           );
         })}
+        {overlay && (
+          <span data-testid="rate-legend" className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="inline-block h-0 w-4 border-t-2 border-dashed" style={{ borderColor: overlay.color }} />
+            <span>{overlay.key}</span>
+          </span>
+        )}
       </div>
     </div>
   );
