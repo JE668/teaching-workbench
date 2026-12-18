@@ -1,4 +1,4 @@
-import { renewalDb, SQL_NOW } from '../renewal/db.js';
+import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 
 /** BI「教师营业收入(实时)」；按日/月查询，与财务学习中心小计是两个口径。 */
