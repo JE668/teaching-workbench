@@ -3232,7 +3232,7 @@ export interface PerfDetailOverview {
  */
 export function getPerfDetail(
   reportId: number,
-  opts: { person?: string | null; product?: string | null; keyword?: string | null } = {},
+  opts: { person?: string | null; product?: string | null; keyword?: string | null; department?: string | null; userId?: number } = {},
 ): PerfDetailOverview {
   const live = renewalDb.prepare(`
     SELECT person, person_no, student, grade, contract_type, product_type,
@@ -3284,9 +3284,13 @@ export function getPerfDetail(
   const person = (opts.person ?? '').trim();
   const product = (opts.product ?? '').trim();
   const kw = (opts.keyword ?? '').trim().toLowerCase();
+  const department = (opts.department ?? '').trim();
+  // 部门归属与现金流看板共用同一份上下文：人工调岗、岗位推断、合同类型兜底规则都一致。
+  const deptContext = department && opts.userId != null ? getBiDepartmentContext(reportId, opts.userId) : null;
   const filtered = rows.filter((r) => {
     if (person && r.person !== person) return false;
     if (product && r.productType !== product) return false;
+    if (deptContext && departmentOf(r.person, deptContext, r.contractType ?? undefined).department !== department) return false;
     if (kw && !r.student.toLowerCase().includes(kw) && !r.person.toLowerCase().includes(kw)) return false;
     return true;
   }).sort((a, b) => b.totalAmount - a.totalAmount);
@@ -3351,6 +3355,32 @@ function managersFromStudents(reportId: number, userId: number, students: RateSt
     avgOrder: null,
     gap80: null,
   }));
+}
+
+/** 与 BI 大板同源的人员→部门上下文（含人工归属）：退费趋势等旁路接口也用它，改口径只改这一处。 */
+export function getBiDepartmentContext(reportId: number, userId: number): DepartmentContext {
+  const students = getRateStudents(reportId);
+  const subject = getSubjectRenewal(reportId);
+  let managerPerf = getManagerPerf(reportId, userId);
+  if (managerPerf.length === 0) managerPerf = managersFromStudents(reportId, userId, students);
+  const managerNames = new Set<string>();
+  for (const m of managerPerf) { const name = (m.managerName ?? '').trim(); if (name) managerNames.add(name); }
+  for (const s of students) { const name = (s.managerName ?? '').trim(); if (name && name !== '未分配') managerNames.add(name); }
+  const teacherNames = new Set<string>();
+  for (const row of subject.rows) {
+    for (const name of ((row.teacher ?? '').trim()).split(' / ')) {
+      const clean = name.trim();
+      if (clean) teacherNames.add(clean);
+    }
+  }
+  const manualDepartments = loadManualDepartments(userId);
+  return {
+    manual: manualDepartments,
+    managers: managerNames,
+    teachers: teacherNames,
+    roles: new Map(),
+    organizations: new Map(),
+  };
 }
 
 export function getBiOverview(
@@ -3544,6 +3574,8 @@ export function getBiOverview(
   }
   for (const [person, dept] of manualDepartments) {
     if (dept === '学习管理部') managerRoster.add(person);
+    // 人工改到其它部门的人必须从两份名册里移除：只在 add 上生效会让旧名册继续把他算进学管档。
+    if (dept !== '学习管理部') { managerRoster.delete(person); roster.delete(person); }
   }
   const ctx: DepartmentContext = {
     manual: manualDepartments,

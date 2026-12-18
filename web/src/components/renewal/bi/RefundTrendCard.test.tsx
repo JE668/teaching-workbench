@@ -172,6 +172,35 @@ describe('RefundTrendCard', () => {
     expect(onPick).toHaveBeenCalledWith('manager', '张学管');
   });
 
+  it('按部门筛选重新取数；图例、圆点和月份下钻都带部门范围', async () => {
+    get.mockResolvedValue({ trend: TREND });
+    const onPick = vi.fn();
+    const onMonthPick = vi.fn();
+    const user = userEvent.setup();
+    render(<RefundTrendCard reportId={7} onPick={onPick} onMonthPick={onMonthPick} />);
+    await screen.findByText('退费合计');
+    await user.selectOptions(screen.getByRole('combobox', { name: '按部门筛选退费' }), '学习管理部');
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/renewal/analytics/refund-trend?reportId=7&months=6&department=' + encodeURIComponent('学习管理部')));
+    await user.click(screen.getByRole('button', { name: /张学管/ }));
+    expect(onPick).toHaveBeenLastCalledWith('manager', '张学管', '学习管理部');
+    await user.click(screen.getByRole('button', { name: '看 2026-11 的退费合同' }));
+    expect(onMonthPick).toHaveBeenLastCalledWith('2026-11', undefined, '学习管理部');
+  });
+
+  it('学管档保留零退费人员，默认画前 6 位，可展开显示全部', async () => {
+    const zero = (i: number) => ({ key: '零退费' + i, totalRefund: 0, points: TREND.months.map((month) => ({ month, gross: 0, refund: 0, refundRate: 0, contracts: 0 })) });
+    get.mockResolvedValue({ trend: { ...TREND, byManager: [...TREND.byManager, ...Array.from({ length: 6 }, (_, i) => zero(i + 1))] } });
+    const user = userEvent.setup();
+    render(<RefundTrendCard reportId={7} />);
+    await screen.findByText('退费合计');
+    expect(screen.queryByText('零退费6')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '显示全部 7 位人员' }));
+    expect(screen.getByText('零退费6')).toBeTruthy();
+    expect(screen.getByText('7 位业绩人员 · 1 位有退费')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '只看前 6 位' }));
+    expect(screen.queryByText('零退费6')).toBeNull();
+  });
+
   it('没有传 onMonthPick 时不渲染月份入口，圆点也不带点击光标', async () => {
     get.mockResolvedValue({ trend: TREND });
     render(<RefundTrendCard reportId={7} />);

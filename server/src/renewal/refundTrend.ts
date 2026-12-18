@@ -1,5 +1,6 @@
 import { renewalDb } from './db.js';
-import { perfProductLabel } from './analytics.js';
+import { getBiDepartmentContext, perfProductLabel } from './analytics.js';
+import { departmentOf } from './personDepartment.js';
 
 /** 退费趋势的一个月：金额都是正数；退费率 = 当月退费 / 当月现金流入 */
 export interface RefundTrendPoint {
@@ -73,7 +74,7 @@ function refundRateOf(refund: number, gross: number): number | null {
 export function getRefundTrend(
   reportId: number,
   userId: number,
-  options: { months?: number } = {},
+  options: { months?: number; department?: string } = {},
 ): RefundTrendOverview {
   const report = renewalDb.prepare(
     'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?',
@@ -83,6 +84,10 @@ export function getRefundTrend(
   const currentMonth = (report.stat_month ?? '').trim() || monthKeyOf(new Date());
   const limit = Math.max(2, Math.min(12, Math.floor(options.months ?? 6)));
   const centerSql = center === '' ? '' : " AND COALESCE(r.center_name, '') = ?";
+  const deptFilter = (options.department ?? '').trim();
+  const scopedDept = deptFilter !== '' && deptFilter !== '全部';
+  // 部门归属与 BI 大板同源：人工设定优先，其次岗位/组织；只筛行不改趋势口径。
+  const deptCtx = scopedDept ? getBiDepartmentContext(reportId, userId) : null;
 
   const monthRows = renewalDb.prepare(
     'SELECT DISTINCT COALESCE(p.stat_month, r.stat_month) AS month'
@@ -99,12 +104,13 @@ export function getRefundTrend(
   const placeholders = months.map(() => '?').join(',');
   const rows = renewalDb.prepare(
     "SELECT COALESCE(p.stat_month, r.stat_month) AS month, COALESCE(p.person, '') AS person,"
-    + " COALESCE(p.product_type, '') AS productType, COALESCE(p.refund_amount, 0) AS refundAmount,"
+    + " COALESCE(p.product_type, '') AS productType, COALESCE(p.contract_type, '') AS contractType,"
+    + " COALESCE(p.refund_amount, 0) AS refundAmount,"
     + ' COALESCE(p.total_amount, 0) AS totalAmount'
     + ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id'
     + ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) IN (' + placeholders + ')' + centerSql,
   ).all(...(center === '' ? [userId, ...months] : [userId, ...months, center])) as Array<{
-    month: string; person: string; productType: string; refundAmount: number; totalAmount: number;
+    month: string; person: string; productType: string; contractType: string; refundAmount: number; totalAmount: number;
   }>;
 
   type PointMap = Map<string, RefundTrendPoint>;
@@ -125,6 +131,7 @@ export function getRefundTrend(
   for (const row of rows) {
     const monthTotal = monthMap.get(row.month);
     if (!monthTotal) continue;
+    if (deptCtx && departmentOf(row.person.trim(), deptCtx, row.contractType).department !== deptFilter) continue;
     const refund = Math.abs(Number(row.refundAmount) || 0);
     const gross = Math.round(((Number(row.totalAmount) || 0) + refund) * 100) / 100;
     const manager = row.person.trim() || '未标注学管';
@@ -151,7 +158,7 @@ export function getRefundTrend(
     const gross = Math.round(point.gross * 100) / 100;
     return { ...point, refund, gross, refundRate: refundRateOf(refund, gross) };
   };
-  const toSeries = (map: Map<string, PointMap>): RefundTrendSeries[] =>
+  const toSeries = (map: Map<string, PointMap>, keepAll = false): RefundTrendSeries[] =>
     [...map.entries()]
       .map(([key, points]) => {
         const ordered = months.map((month) => roundPoint(points.get(month) ?? emptyPoint(month)));
@@ -161,14 +168,14 @@ export function getRefundTrend(
           points: ordered,
         };
       })
-      // 全期没退过费的学管 / 产品不进图例，否则一条 0 线占满空间还看不出信息
-      .filter((series) => series.totalRefund > 0.001)
+      // 人员档保留全期零退费的人，才能说清「全部业绩人员」里谁没退；产品档只留有退费的。
+      .filter((series) => keepAll || series.totalRefund > 0.001)
       .sort((a, b) => b.totalRefund - a.totalRefund || a.key.localeCompare(b.key, 'zh-Hans-CN'));
 
   return {
     months,
     totals: months.map((month) => roundPoint(monthMap.get(month)!)),
-    byManager: toSeries(managerMap),
+    byManager: toSeries(managerMap, true),
     byProduct: toSeries(productMap),
     centerName: report.center_name ?? null,
   };
@@ -183,7 +190,7 @@ export function getRefundMonthContracts(
   reportId: number,
   userId: number,
   month: string,
-  options: { person?: string | null; product?: string | null } = {},
+  options: { person?: string | null; product?: string | null; department?: string | null } = {},
 ): RefundMonthContracts {
   const empty = (centerName: string | null): RefundMonthContracts => ({
     month,
@@ -197,9 +204,12 @@ export function getRefundMonthContracts(
   if (!report) return empty(null);
   const center = (report.center_name ?? '').trim();
   const centerSql = center === '' ? '' : " AND COALESCE(r.center_name, '') = ?";
+  const deptFilter = (options.department ?? '').trim();
+  const scopedDept = deptFilter !== '' && deptFilter !== '全部';
+  const deptCtx = scopedDept ? getBiDepartmentContext(reportId, userId) : null;
   const raw = renewalDb.prepare(
     "SELECT COALESCE(p.person, '') AS person, p.person_no AS personNo, COALESCE(p.student, '') AS student,"
-    + ' p.grade AS grade, p.contract_type AS contractType, COALESCE(p.product_type, \'\') AS productType,'
+    + ' p.grade AS grade, COALESCE(p.contract_type, \'\') AS contractType, COALESCE(p.product_type, \'\') AS productType,'
     + ' COALESCE(p.new_amount, 0) AS newAmount, COALESCE(p.renew_amount, 0) AS renewAmount,'
     + ' COALESCE(p.refund_amount, 0) AS refundAmount, COALESCE(p.total_amount, 0) AS totalAmount,'
     + ' p.sign_staff AS signStaff'
@@ -217,7 +227,9 @@ export function getRefundMonthContracts(
   let monthContracts = 0;
   const entries: Array<{ row: RefundMonthContractRow; refundSort: number }> = [];
   for (const item of raw) {
-    const person = String(item.person ?? '').trim() || '未标注学管';
+    const rawPerson = String(item.person ?? '').trim();
+    if (deptCtx && departmentOf(rawPerson, deptCtx, item.contractType ?? '').department !== deptFilter) continue;
+    const person = rawPerson || '未标注学管';
     const product = perfProductLabel(item.productType ?? '');
     if (personFilter !== '' && person !== personFilter) continue;
     if (productFilter !== '' && product !== productFilter) continue;

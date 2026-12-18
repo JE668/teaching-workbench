@@ -215,12 +215,13 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - 数据只读 `renewal_live_perf` 实时快照：Excel 个人业绩表没有退费列，不参与这条趋势。
 - `gross = total_amount + refund_amount`（不扣退费），`refund = ABS(refund_amount)`，`refundRate = refund / gross × 100`，`gross = 0` 时为 null 显示 —。
 - 同账号、同学习中心（`center_name` 非空时）才合并月度；同月别的中心、别的账号不混入。
-- 维度：按学管（`person`，空归「未标注学管」）或按产品（`perfProductLabel`）。系列按区间退费合计降序，前端最多画前 6 条，其余折叠成提示。
+- 维度：按学管（`person`，空归「未标注学管」）或按产品（`perfProductLabel`）。系列按区间退费合计降序，学管档保留零退费的业绩人员，默认画前 6 条并可点「显示全部」展开；产品档只列有退费的产品。
+- 部门：卡片可选「全部部门」或具体部门。所选部门与现金流看板共用同一部门归属上下文（人工调岗 > 机构/岗位推断）；筛选作用于趋势、图例下钻和月合同。`perf-detail` 与 `refund-trend/contracts` 同样支持 `department`，人工调岗后立即生效。
 - 区间 KPI 的「期间退费率」是合计退费 ÷ 合计现金流入，不是各月退费率的平均；「最新月退费率」单列。
 - 金额折线上叠加一条虚线「整体退费率（右轴）」：取 `totals[].refundRate`（全部有退费合同的退费 ÷ 现金流入），不随「按学管 / 按产品」维度切换；左轴是金额，右轴是百分比，上限按当月最高费率的 1 / 2 / 2.5 / 5 / 10×10ⁿ 向上取整（三档刻度 0 / 一半 / 上限）。当月 `gross = 0` 时 `refundRate` 为 null，该月断线、不补 0、不画点；圆点提示显示百分比，金额折线的点仍显示金额。图例里的退费率只做说明，不参与下钻。
 
-- 交互：维度旁可切近 3 / 6 / 12 个月（重新取数，默认 6）；点图例下钻到该学管 / 产品在当前批次的退费合同（`perf-detail` + `refundOnly`）。
-- 按月下钻：点图下的月份按钮 = 当月全部；点某条学管线 / 产品线上某月的圆点 = 当月 + 该线的学管 / 产品范围；点右轴「整体退费率」圆点 = 当月全部。数据走 `GET /api/renewal/analytics/refund-trend/contracts?reportId=&month=YYYY-MM[&person=&product=]`，口径与趋势一致：同账号、同学习中心、跨批次合并实时快照。
+- 交互：维度旁可切近 3 / 6 / 12 个月（重新取数，默认 6）；点图例下钻到该学管 / 产品在当前批次的退费合同（`perf-detail` + `refundOnly`，选了部门时带 `department`）。
+- 按月下钻：点图下的月份按钮 = 当月全部；点某条学管线 / 产品线上某月的圆点 = 当月 + 该线的学管 / 产品范围；点右轴「整体退费率」圆点 = 当月全部。数据走 `GET /api/renewal/analytics/refund-trend/contracts?reportId=&month=YYYY-MM[&person=&product=&department=]`，口径与趋势一致：同账号、同学习中心、跨批次合并实时快照。
 - 月度合同列表只含退过费的合同（`ABS(refund_amount) > 0`），按退费金额降序（再按合计、学管、学生排序）。每行 `refundAmount` 是正的退费绝对额，`totalAmount` 是扣退费后的净额，`gross = totalAmount + refundAmount`。
 - 月度 `summary`：`refundContracts` 列表份数、`monthContracts` 当月全部合同数（含没退费的）、`refundTotal`、`grossTotal`、`refundRate`（`gross > 0` 才算，否则 null 显示 —）。这五个数与趋势图对应月份的点逐项同源，不另立口径。
 - 月度筛选：`person` 按归一化后的名字精确匹配（`trim` 后为空归「未标注学管」）；`product` 按 `perfProductLabel` 归一化后的值精确匹配（页面写「1 对 1」「班课」，原始写法「一对一」不算命中）。不匹配时返回空列表和空 summary，不回退成当月全部。`month` 必须是 `YYYY-MM`，否则 400；`reportId` 不属于当前账号或指定月份无数据则返回空列表。

@@ -2,7 +2,9 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getRefundTrend } from '../renewal/refundTrend.js';
+import { getRefundMonthContracts, getRefundTrend } from '../renewal/refundTrend.js';
+import { savePersonDepartments } from '../renewal/personDepartment.js';
+import { getPerfDetail } from '../renewal/analytics.js';
 
 initRenewalDb();
 const USER = 513;
@@ -64,4 +66,39 @@ test('退费趋势：months 限制只取最近 N 个月；越权 / 不存在的�
   assert.deepEqual(trend.months, ['2026-11', '2026-12']);
   assert.deepEqual(getRefundTrend(dec.id, OTHER).months, []);
   assert.deepEqual(getRefundTrend(999999, USER).months, []);
+});
+
+test('退费趋势与月合同按部门归属筛选，人员档保留零退费业绩人员，人工调岗立即生效', () => {
+  renewalDb.exec('DELETE FROM renewal_report;');
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
+  const dec = newReport('2026-12', '中心A');
+  for (const [i, manager] of ['张学管', '李学管', '赵新'].entries()) {
+    renewalDb.prepare("INSERT INTO student_funnel (report_id, manager_name, student_id, student_name, grade, renewed, source_row) VALUES (?, ?, ?, '测试生', '初二', 0, ?)").run(dec, manager, 'S' + i, i + 1);
+  }
+  renewalDb.prepare("INSERT INTO renewal_subject_detail (report_id, student_id, student_name, teacher, manager, grade, subject, subject_renewed, source_row) VALUES (?, 'S0', '测试生', '王老师', '李学管', '初二', '数学', 0, 1)").run(dec);
+  live(dec, '2026-12', '张学管', '一对一', 1000, 100);
+  live(dec, '2026-12', '李学管', '一对一', 1000, 50);
+  live(dec, '2026-12', '王老师', '一对一', 1000, 200);
+  live(dec, '2026-12', '赵新', '一对一', 500, 0);
+
+  const all = getRefundTrend(dec, USER);
+  assert.deepEqual(all.byManager.map((s) => s.key).sort(), ['张学管', '李学管', '王老师', '赵新'].sort(), '人员档含零退费的业绩人员');
+  assert.equal(all.byManager.find((s) => s.key === '赵新')?.totalRefund, 0);
+  const managers = getRefundTrend(dec, USER, { department: '学习管理部' });
+  assert.deepEqual(managers.byManager.map((s) => s.key), ['张学管', '李学管', '赵新'], '学管档只含学管部人员，零退费的赵新也在');
+  assert.equal(managers.totals[0]?.refund, 150);
+  assert.equal(managers.totals[0]?.gross, 2500);
+  assert.deepEqual(getRefundTrend(dec, USER, { department: '个性化教学部' }).byManager.map((s) => s.key), ['王老师']);
+
+  savePersonDepartments(USER, [{ person: '张学管', department: '学习规划部' }]);
+  const planning = getRefundTrend(dec, USER, { department: '学习规划部' });
+  assert.deepEqual(planning.byManager.map((s) => s.key), ['张学管'], '人工把学管调到规划部后按规划部统计');
+  assert.equal(getRefundMonthContracts(dec, USER, '2026-12', { department: '学习规划部' }).summary.refundTotal, 100);
+  assert.deepEqual(getRefundMonthContracts(dec, USER, '2026-12', { department: '学习管理部' }).rows.map((r) => r.person), ['李学管']);
+  assert.equal(getRefundMonthContracts(dec, USER, '2026-12', { department: '全部' }).summary.monthContracts, 4);
+  assert.deepEqual(getRefundTrend(dec, USER, { department: '学习管理部' }).byManager.map((s) => s.key), ['李学管', '赵新']);
+  assert.deepEqual(getPerfDetail(dec, { department: '学习规划部', userId: USER }).rows.map((r) => r.person), ['张学管']);
+  assert.deepEqual(getPerfDetail(dec, { department: '个性化教学部', userId: USER }).rows.map((r) => r.person), ['王老师']);
+  assert.equal(getPerfDetail(dec, { department: '学习管理部', userId: USER }).rows.length, 2);
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
 });

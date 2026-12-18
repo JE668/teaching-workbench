@@ -253,6 +253,23 @@ test('部门筛选：学管看名册，规划部与全部只数业绩', () => {
   assert.deepEqual(all.byManager.map((m) => m.manager).sort(), ['张三', '王五']);
 });
 
+test('人工把学管调到其他部门，学管档不再算进他和他的合同', () => {
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
+  const reportId = newReport();
+  insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
+  insertManagerPerf(reportId, '李四', 0, 0, 0, 0);
+  insertLive(reportId, '张三', { renew: 1000 });
+  insertLive(reportId, '李四', { renew: 500 });
+  savePersonDepartments(USER, [{ person: '张三', department: '学习规划部' }]);
+
+  const manager = getBiOverview(reportId, USER, { department: '学习管理部' }).cashflow;
+  assert.deepEqual(manager.byManager.map((m) => m.manager), ['李四'], '被调走的人不出现在学管拆解');
+  assert.equal(manager.total, 500, '学管档只算剩下在名册内的人');
+  assert.equal(manager.contracts, 1);
+  assert.equal(manager.departments?.find((d) => d.name === '学习规划部')?.cashflow, 1000, '他的业绩在规划部下仍然可见');
+  renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
+});
+
 test('人工把顾问设成学习管理部，会补进学管名册', () => {
   renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id = ?').run(USER);
   const reportId = newReport();

@@ -611,6 +611,8 @@ router.get('/analytics/perf-detail', asyncHandler(async (req: AuthenticatedReque
     person: typeof req.query.person === 'string' ? req.query.person : null,
     product: typeof req.query.product === 'string' ? req.query.product : null,
     keyword: typeof req.query.keyword === 'string' ? req.query.keyword : null,
+    department: typeof req.query.department === 'string' ? req.query.department : null,
+    userId: req.userId,
   }));
 }));
 
@@ -648,7 +650,10 @@ router.get('/analytics/refund-trend', asyncHandler(async (req: AuthenticatedRequ
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   const months = Number(req.query.months);
-  res.json({ trend: getRefundTrend(reportId, req.userId!, { months: Number.isFinite(months) ? months : undefined }) });
+  res.json({ trend: getRefundTrend(reportId, req.userId!, {
+    months: Number.isFinite(months) ? months : undefined,
+    department: typeof req.query.department === 'string' ? req.query.department : undefined,
+  }) });
 }));
 
 /** 退费趋势按月下钻：只列当月退过费的合同，合计口径与趋势点一致；person / product 对应点某条序列的圆点 */
@@ -661,6 +666,7 @@ router.get('/analytics/refund-trend/contracts', asyncHandler(async (req: Authent
     detail: getRefundMonthContracts(reportId, req.userId!, month, {
       person: typeof req.query.person === 'string' ? req.query.person : null,
       product: typeof req.query.product === 'string' ? req.query.product : null,
+      department: typeof req.query.department === 'string' ? req.query.department : null,
     }),
   });
 }));

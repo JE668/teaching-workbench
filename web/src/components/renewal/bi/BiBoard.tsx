@@ -1488,13 +1488,14 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
    * 合同级下钻：聚合卡片说的是「某学管做了多少钱」，
    * 点进来必须能落到每一个学生、每一份合同，否则看板只是好看。
    */
-  async function openPerf(title: string, opts: { person?: string; product?: string; refundOnly?: boolean } = {}) {
+  async function openPerf(title: string, opts: { person?: string; product?: string; refundOnly?: boolean; department?: string } = {}) {
     if (perfBusy) return;
     setPerfBusy(true);
     try {
       const query = new URLSearchParams({ reportId: String(reportId) });
       if (opts.person) query.set('person', opts.person);
       if (opts.product) query.set('product', opts.product);
+      if (opts.department) query.set('department', opts.department);
       const res = await api.get<{ rows: PerfDealRow[] }>('/renewal/analytics/perf-detail?' + query.toString());
       // 退费下钻只要退过钱的合同：业绩明细是合同级数据，有退费的通常只有几行，
       // 在已经按人筛过的结果上再过滤，不必为此多开一个后端接口。
@@ -1517,7 +1518,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
    * 口径与趋势同一个接口家族（refund-trend/contracts），summary 能对回图上那个月的退费、现金流入、退费率。
    * 范围缺省 = 当月全部；带 scope = 该学管或产品当月（点某条线的圆点）。
    */
-  async function openRefundMonth(month: string, scope?: RefundMonthScope) {
+  async function openRefundMonth(month: string, scope?: RefundMonthScope, departmentFilter?: string) {
     if (perfBusy) return;
     setPerfBusy(true);
     const title = scope ? scope.key + ' · ' + month + ' 退费合同' : month + ' · 退费合同';
@@ -1525,6 +1526,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       const query = new URLSearchParams({ reportId: String(reportId), month });
       if (scope?.dimension === 'manager') query.set('person', scope.key);
       if (scope?.dimension === 'product') query.set('product', scope.key);
+      if (departmentFilter) query.set('department', departmentFilter);
       const res = await api.get<{ detail: RenewalRefundMonthDetail }>('/renewal/analytics/refund-trend/contracts?' + query.toString());
       const detail = res.detail;
       const s = detail.summary;
@@ -1879,10 +1881,10 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
       </div>
 
       <div className="mt-5">
-        <RefundTrendCard reportId={reportId} onPick={(dimension, key) => {
-          if (dimension === 'manager') openPerf(key + ' · 退费明细', { person: key, refundOnly: true });
-          else openPerf(key + ' · 退费明细', { product: key, refundOnly: true });
-        }} onMonthPick={(month, scope) => { void openRefundMonth(month, scope); }} />
+        <RefundTrendCard reportId={reportId} onPick={(dimension, key, departmentFilter) => {
+          if (dimension === 'manager') openPerf(key + ' · 退费明细', { person: key, refundOnly: true, department: departmentFilter });
+          else openPerf(key + ' · 退费明细', { product: key, refundOnly: true, department: departmentFilter });
+        }} onMonthPick={(month, scope, departmentFilter) => { void openRefundMonth(month, scope, departmentFilter); }} />
       </div>
 
       <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"

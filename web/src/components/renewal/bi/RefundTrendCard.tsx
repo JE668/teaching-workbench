@@ -5,6 +5,8 @@ import { Card, CardBody } from '../../ui/Card';
 import { TrendLines } from './BiCharts';
 
 const COLORS = ['#4338ca', '#0ea5e9', '#16a34a', '#d97706', '#db2777', '#7c3aed'];
+/** 与后端 personDepartment.DEPARTMENT_NAMES 同序；卡片自带筛选，默认看全部部门。 */
+const DEPARTMENTS = ['全部', '学习管理部', '个性化教学部', '学习规划部', '精品课堂部', '其他'];
 
 function PanelTitle({ title, description }: { title: string; description: string }) {
   return (
@@ -34,13 +36,15 @@ export interface RefundMonthScope {
 export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
   reportId: number;
   /** 点图例下钻：按学管 / 按产品，只看有退费的合同 */
-  onPick?: (dimension: 'manager' | 'product', key: string) => void;
-  /** 点某月或折线圆点下钻：列当月退费合同；scope 缺省表示全部，带 key 表示那条线的范围 */
-  onMonthPick?: (month: string, scope?: RefundMonthScope) => void;
+  onPick?: (dimension: 'manager' | 'product', key: string, department?: string) => void;
+  /** 点某月或折线圆点下钻：列当月退费合同；scope 缺省表示全部，带 key 表示那条线的范围；选了部门才带第三个参数 */
+  onMonthPick?: (month: string, scope?: RefundMonthScope, department?: string) => void;
 }) {
   const [trend, setTrend] = useState<RenewalRefundTrend | null>(null);
   const [dimension, setDimension] = useState<'manager' | 'product'>('manager');
   const [months, setMonths] = useState(6);
+  const [department, setDepartment] = useState('全部');
+  const [showAllPeople, setShowAllPeople] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -48,22 +52,25 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
     let alive = true;
     setLoading(true);
     setError(null);
-    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId + '&months=' + months)
+    const deptQuery = department === '全部' ? '' : '&department=' + encodeURIComponent(department);
+    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId + '&months=' + months + deptQuery)
       .then((res) => { if (alive) setTrend(res.trend); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [reportId, months]);
+  }, [reportId, months, department]);
 
   const series = useMemo(() => {
     if (!trend) return [];
     const source = dimension === 'manager' ? trend.byManager : trend.byProduct;
-    return source.slice(0, 6).map((item, index) => ({
+    // 人员档默认前 6 位保证可读；点「全部 N 位」把其余零退费/小额退费人员也画上。
+    const picked = dimension === 'manager' && showAllPeople ? source : source.slice(0, 6);
+    return picked.map((item, index) => ({
       key: item.key,
       color: COLORS[index % COLORS.length],
       values: item.points.map((point) => point.refund),
     }));
-  }, [trend, dimension]);
+  }, [trend, dimension, showAllPeople]);
 
   /** 虚线叠加的是「整体退费率」（全部有退费合同的退费 ÷ 现金流入），不随学管/产品维度切换，缺数月份断线 */
   const rateOverlay = useMemo(() => {
@@ -81,11 +88,12 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
   const totalGross = totals.reduce((sum, point) => sum + point.gross, 0);
   const latest = totals[totals.length - 1];
   const allSeries = trend ? (dimension === 'manager' ? trend.byManager : trend.byProduct) : [];
-  const hidden = Math.max(0, allSeries.length - 6);
+  const hidden = Math.max(0, allSeries.length - series.length);
+  const departmentArg = department === '全部' ? [] as const : [department] as const;
 
   return (
     <Card>
-      <PanelTitle title="退费趋势" description="近几个月退费金额怎么走 · 退费率 = 退费 ÷ 现金流入（不扣退费），只统计有退费的合同" />
+      <PanelTitle title="退费趋势" description="近几个月退费金额怎么走 · 退费率 = 退费 ÷ 现金流入（不扣退费）；人员档含全部业绩人员，零退费也在" />
       <CardBody className="px-5 pb-4 pt-2">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {(['manager', 'product'] as const).map((key) => (
@@ -106,8 +114,13 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
               </button>
             ))}
           </span>
+          <select aria-label="按部门筛选退费" value={department}
+            onChange={(event) => { setDepartment(event.target.value); setShowAllPeople(false); }}
+            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 outline-none transition-colors focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
+            {DEPARTMENTS.map((name) => <option key={name} value={name}>{name === '全部' ? '全部部门' : name}</option>)}
+          </select>
           <span className="basis-full text-[11px] text-slate-400 dark:text-slate-500 sm:basis-auto">
-            {trend ? (trend.centerName ? trend.centerName + ' · ' : '') + trend.months.length + ' 个月' : ''}
+            {trend ? (trend.centerName ? trend.centerName + ' · ' : '') + trend.months.length + ' 个月' + (department === '全部' ? ' · 全部部门' : ' · ' + department) : ''}
           </span>
         </div>
 
@@ -138,18 +151,31 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
             </div>
             <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money}
               overlay={rateOverlay}
-              onSeriesClick={onPick ? (key) => onPick(dimension, key) : undefined}
+              onSeriesClick={onPick ? (key) => onPick(dimension, key, ...departmentArg) : undefined}
               onPointClick={onMonthPick ? (index, seriesKey) => {
                 const month = trend.months[index];
                 if (!month) return;
-                if (seriesKey !== undefined) onMonthPick(month, { dimension, key: seriesKey });
-                else onMonthPick(month);
+                if (seriesKey !== undefined) onMonthPick(month, { dimension, key: seriesKey }, ...departmentArg);
+                else if (department === '全部') onMonthPick(month);
+                else onMonthPick(month, undefined, department);
               } : undefined} />
+            {dimension === 'manager' && allSeries.length > 6 && (
+              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
+                <button type="button" aria-pressed={showAllPeople}
+                  onClick={() => setShowAllPeople((value) => !value)}
+                  className={'rounded-full border px-2.5 py-1 transition-colors ' + (showAllPeople
+                    ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                    : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300')}>
+                  {showAllPeople ? '只看前 6 位' : '显示全部 ' + allSeries.length + ' 位人员'}
+                </button>
+                <span className="text-slate-400 dark:text-slate-500">{allSeries.length} 位业绩人员 · {allSeries.filter((item) => item.totalRefund > 0).length} 位有退费</span>
+              </div>
+            )}
             {onMonthPick && (
               <div data-testid="month-drill" className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-slate-400 dark:text-slate-500">看某月退费合同：</span>
                 {trend.months.map((month) => (
-                  <button key={month} type="button" onClick={() => onMonthPick(month)}
+                  <button key={month} type="button" onClick={() => { if (department === '全部') onMonthPick(month); else onMonthPick(month, undefined, department); }}
                     aria-label={'看 ' + month + ' 的退费合同'}
                     title={'看 ' + month + ' 当月全部退费合同'}
                     className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200">
@@ -159,7 +185,7 @@ export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
               </div>
             )}
             <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
-              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；{onMonthPick ? '点圆点看这条线当月退过的合同，点上面月份看当月全部' : '点折线圆点看当月金额'}{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
+              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示，可点上面「显示全部」）' : dimension === 'manager' ? '，已画全部 ' + allSeries.length + ' 位人员' : ''}；{onMonthPick ? '点圆点看这条线当月退过的合同，点上面月份看当月全部' : '点折线圆点看当月金额'}{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
               虚线是整体退费率，看右轴；没有现金流入的月份不画点。
             </p>
           </>
