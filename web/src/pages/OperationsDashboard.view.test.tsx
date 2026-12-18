@@ -45,6 +45,12 @@ const OVERVIEW = {
   },
 } as unknown as OperationsOverview;
 
+const INCOME = {
+  month: '2026-12', months: ['2026-12', '2026-11'], title: '营业收入（财务月度）', total: 495496.5,
+  actualTotal: 453986.16, promotionTotal: 41510.34,
+  byProduct: [{ key: 'one_on_one', label: '1对1', total: 180552, actual: 172131.92, promotion: 8420.08, share: 36.44 }],
+  otherAdjustments: [{ key: 'is_normal', label: '划归收入', value: 57104 }], yoy: null, fetchedAt: '2026-12-12T09:35:38.684Z',
+};
 const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
 
 beforeEach(() => {
@@ -54,6 +60,7 @@ beforeEach(() => {
   get.mockImplementation((path: string) => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
+    if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
     return Promise.reject(new Error('unexpected: ' + path));
   });
@@ -62,9 +69,11 @@ beforeEach(() => {
 describe('经营看板 · 视图与取数', () => {
   it('URL 带 view=revenue 时直接落在营业收入，不用手点 tab', async () => {
     renderWithProviders(<OperationsDashboard />, { route: '/operations?view=revenue' });
-    expect(await screen.findByRole('tab', { name: '合同业绩' })).toHaveAttribute('aria-selected', 'true');
-    // 落在营业收入就应该真渲染这一块，而不是空 tab
-    expect(await screen.findByText(/合同确认金额/)).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: '营业收入' })).toHaveAttribute('aria-selected', 'true');
+    // 落在营业收入就应该真渲染财务确认收入，而不是空的旧合同业绩 tab
+    expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/income?month=2026-12'));
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
     expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'false');
   });
 
@@ -77,8 +86,8 @@ describe('经营看板 · 视图与取数', () => {
     renderWithProviders(<OperationsDashboard />);
     await userEvent.click(await screen.findByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: '合同业绩' }));
-    expect(await screen.findByText(/合同确认金额/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
 

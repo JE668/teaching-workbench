@@ -1,4 +1,59 @@
 import { api } from '../api/client';
+/* ==================== 财务确认营业收入 ==================== */
+/** 对应 server/src/operations/income.ts；BI「财务类 / 营业收入」月度报表。 */
+export interface OpsIncomePart {
+  key: string;
+  label: string;
+  total: number;
+  actual: number | null;
+  promotion: number | null;
+  share: number | null;
+}
+
+export interface OpsOperatingIncome {
+  month: string;
+  months: string[];
+  title: string;
+  total: number;
+  actualTotal: number | null;
+  promotionTotal: number | null;
+  byProduct: OpsIncomePart[];
+  otherAdjustments: Array<{ key: string; label: string; value: number }>;
+  yoy: { month: string; value: number; growth: number | null } | null;
+  fetchedAt: string | null;
+}
+
+export async function fetchOperatingIncome(month?: string | null): Promise<OpsOperatingIncome> {
+  const query = month ? '?month=' + encodeURIComponent(month) : '';
+  const res = await api.get<{ income: OpsOperatingIncome }>('/operations/income' + query);
+  return res.income;
+}
+
+/** 教师营业收入：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */
+export interface OpsTeacherIncomeRow {
+  teacherId: string; teacherNo: string; teacherName: string;
+  group: '数学组' | '理综组' | '文科组' | '归属待确认' | '未归类';
+  groupSource: 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
+  workType: string; lineName: string; stationName: string; department: string; campus: string;
+  oneOnOne: number; oneToManyExam: number; oneToManyQuality: number;
+  smallClassExam: number; smallClassQuality: number; eliteClass: number; total: number;
+}
+export interface OpsTeacherGroup {
+  group: OpsTeacherIncomeRow['group']; total: number; share: number | null; teachers: number;
+  oneOnOne: number; oneToMany: number; smallClass: number; other: number;
+}
+export interface OpsTeacherIncomeOverview {
+  month: string; months: string[]; date: string | null; dates: string[];
+  total: number; teacherCount: number; rows: OpsTeacherIncomeRow[]; byGroup: OpsTeacherGroup[];
+  scopeNote: string; fetchedAt: string | null;
+}
+export async function fetchTeacherIncome(month: string, date?: string | null): Promise<OpsTeacherIncomeOverview> {
+  const query = new URLSearchParams({ month });
+  if (date) query.set('date', date);
+  const res = await api.get<{ overview: OpsTeacherIncomeOverview }>('/operations/teacher-income?' + query.toString());
+  return res.overview;
+}
+
 import type { RenewalSources } from './renewalBi';
 
 /**

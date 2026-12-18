@@ -58,6 +58,10 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
       message: failed ? m.message : m.syncStatus === 'never' ? '从未同步' : m.syncStatus === 'empty' ? '该月无数据' : status === 'missing' ? '所选月份暂无事实数据' : m.missing.length > 0 ? '有列未取到：' + m.missing.slice(0, 4).join('、') : null };
   };
   const tableAsset = (key: string): ReadinessAsset => {
+    if (key === 'teacher_income') {
+      const rows = numberValue("SELECT COUNT(*) FROM renewal_teacher_income WHERE period_kind = 'month' AND stat_month = ?", [month]);
+      return { key, label: '教师营业收入（实时）', source: 'BI', status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选月份没有教师收入月汇总；自动同步会同时抓月汇总和逐日明细' };
+    }
     const def = DETAIL_SOURCES[key];
     const rows = key === 'report' ? numberValue('SELECT COUNT(*) FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?', [userId, month]) : detailRows(key, month, userId);
     return { key, label: key === 'report' ? '续费统计批次' : def.label, source: key === 'report' ? '批次' : def.source, status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选账号与月份没有数据' };
@@ -74,6 +78,8 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
     board('cashflow', '续费分析 · 现金流 / 学管业绩', ['report', 'live_perf']),
     board('deposit', '续费分析 · 预存券', ['report', 'deposit_coupon']),
     board('operations', '经营看板 · 课时 / 排课 / 经营总览', ['report', 'live_perf', 'subject_detail', 'lesson_session', 'month_consume']),
+    board('operating_income', '经营看板 · 营业收入（财务）', ['metric:rptXhIncomeCampusMon']),
+    board('teacher_income', '经营看板 · 教师 / 科组营业收入', ['teacher_income']),
     board('service3s', '教学服务 3S · 全部指标', metrics.map(m => 'metric:' + m.code)),
   ];
   return { month, metrics, boards, generatedAt: new Date().toISOString() };

@@ -3,13 +3,13 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
-import { fetchOperationsOverview, fetchOperationsTrend, type OperationsOverview, type OperationsTrend } from '../lib/operations';
+import { fetchOperationsOverview, type OperationsOverview } from '../lib/operations';
 import { scrollToHash } from '../lib/scroll';
 import BiSyncButton from '../components/renewal/BiSyncButton';
 import MonthlyView from '../components/operations/MonthlyView';
 import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
-import RevenueView from '../components/operations/RevenueView';
+import OperatingRevenueView from '../components/operations/OperatingRevenueView';
 import Service3SView from '../components/operations/Service3SView';
 
 /**
@@ -47,7 +47,7 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
-  { key: 'revenue', label: '合同业绩', hint: '合同确认金额、产品与年级结构、学管贡献；不是财务营业收入' },
+  { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
 ];
 
@@ -71,7 +71,6 @@ export default function OperationsDashboard() {
   const [dataId, setDataId] = useState<number | null>(null);
   /** 同一个批次来回切 tab 不再重拉；点「同步数据」后批次号变，自然走到新 id */
   const cacheRef = useRef(new Map<number, OperationsOverview>());
-  const [trend, setTrend] = useState<OperationsTrend | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -124,8 +123,8 @@ export default function OperationsDashboard() {
     }
   }, []);
 
-  /** 只有课时消耗与营业收入用 overview；经营总览与 3S 各自走自己的接口 */
-  const needsOverview = view === 'consumption' || view === 'revenue';
+  /** 只有课时消耗用 overview；营业收入读 BI 财务月度报表，经营总览与 3S 各自走自己的接口 */
+  const needsOverview = view === 'consumption';
 
   useEffect(() => {
     // 经营总览走 /operations/business 自己的接口，不必为它预取 overview
@@ -135,20 +134,6 @@ export default function OperationsDashboard() {
   // 只认当前批次的数据：切换批次时旧数不出现在新标签下
   const shown = dataId === reportId ? data : null;
   const switching = loading && reportId !== null && dataId !== reportId;
-
-  /** 跨批次趋势与批次无关（取账号下所有已提交批次），所以只拉一次；失败不影响主视图 */
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      try {
-        const next = await fetchOperationsTrend();
-        if (alive) setTrend(next);
-      } catch {
-        if (alive) setTrend(null);
-      }
-    })();
-    return () => { alive = false; };
-  }, []);
 
   const thisMonth = currentStatMonth();
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
@@ -263,9 +248,7 @@ export default function OperationsDashboard() {
       {needsOverview && shown && view === 'consumption' && (
         <ConsumptionView data={shown.consumption} meta={shown.meta} />
       )}
-      {needsOverview && shown && view === 'revenue' && (
-        <RevenueView data={shown.revenue} trend={trend} reportId={reportId} />
-      )}
+      {view === 'revenue' && <OperatingRevenueView initialMonth={currentReport?.statMonth ?? null} />}
     </div>
   );
 }

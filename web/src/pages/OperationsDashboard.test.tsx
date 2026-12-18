@@ -52,6 +52,12 @@ const OVERVIEW: OperationsOverview = {
   },
 };
 
+const INCOME = {
+  month: '2026-12', months: ['2026-12', '2026-11'], title: '营业收入（财务月度）', total: 495496.5,
+  actualTotal: 453986.16, promotionTotal: 41510.34,
+  byProduct: [{ key: 'one_on_one', label: '1对1', total: 180552, actual: 172131.92, promotion: 8420.08, share: 36.44 }],
+  otherAdjustments: [{ key: 'is_normal', label: '划归收入', value: 57104 }], yoy: null, fetchedAt: '2026-12-12T09:35:38.684Z',
+};
 const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
 
 /** 经营总览首屏就是月度矩阵：没有这一份 mock，默认视图会直接报接口异常 */
@@ -97,6 +103,7 @@ beforeEach(() => {
   get.mockImplementation((path: string) => {
     if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
+    if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
     if (path.startsWith('/operations/metrics')) {
       return Promise.resolve({ board: {
@@ -123,21 +130,21 @@ describe('OperationsDashboard', () => {
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
     expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByText('80 h').length).toBeGreaterThan(0);
-    // 跨批次趋势与批次无关，只拉一次
-    await waitFor(() => expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/trend')).length).toBe(1));
+    // 旧合同趋势不再服务营业收入页，也不再由页面预取
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/trend'))).toBe(false);
   });
 
-  it('切到营业收入会渲染合同口径的 KPI', async () => {
+  it('切到营业收入读取财务确认收入，不用合同业绩替代', async () => {
     renderWithProviders(<OperationsDashboard />);
     await openConsumption();
     await screen.findAllByText('80 h');
-    await userEvent.click(screen.getByRole('tab', { name: '合同业绩' }));
-    expect((await screen.findAllByText('10.00 万')).length).toBeGreaterThan(0);
-    expect(screen.getByText(/合同确认口径，不是收款/)).toBeInTheDocument();
-    // 一次取数覆盖课时与营收两块：选中课时消耗时拉一次，再切营业收入不再打接口
-    // （消费视图从总览里掉出去时 effect 会重跑，所以这里只断言「不超过一次重复请求」）
-    const overviewCalls = get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview')).length;
-    expect(overviewCalls).toBeLessThanOrEqual(2);
+    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    expect((await screen.findAllByText('49.55 万')).length).toBeGreaterThan(0);
+    expect(screen.getByRole('note')).toHaveTextContent('财务确认口径');
+    expect(screen.getByText(/2025-12 尚未同步/)).toBeInTheDocument();
+    expect(get).toHaveBeenCalledWith('/operations/income?month=2026-12');
+    // overview 只服务课时消耗；财务收入走自己接口。
+    await waitFor(() => expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview'))).toHaveLength(1));
   });
 
   it('后端报错时给出提示与重试', async () => {

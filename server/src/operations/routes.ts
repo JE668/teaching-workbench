@@ -20,6 +20,8 @@ import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
 import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
+import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
+import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
 import {
   clearTeachingSession,
@@ -54,6 +56,55 @@ router.get('/trend', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '经营趋势读取失败');
     res.status(500).json({ error: '经营趋势读取失败，请稍后重试' });
+  }
+});
+
+/** 财务确认营业收入：直接读 BI 月度收入报表，和合同业绩/现金流分开。 */
+router.get('/income', (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  if (raw && !/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
+    res.status(400).json({ error: '月份格式应为 YYYY-MM' });
+    return;
+  }
+  try {
+    const months = listOperatingIncomeMonths();
+    const month = raw || months[0];
+    if (!month) {
+      res.status(404).json({ error: '尚未同步营业收入（财务月度），请先同步 BI 经营指标' });
+      return;
+    }
+    const income = getOperatingIncome(month);
+    if (!income) {
+      res.status(404).json({ error: month + ' 没有财务营业收入数据' });
+      return;
+    }
+    res.json({ income });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '营业收入读取失败');
+    res.status(500).json({ error: '营业收入读取失败，请稍后重试' });
+  }
+});
+
+/** 教师营业收入：同一张实时报表的月汇总/单日明细；与财务小计分开呈现。 */
+router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
+  const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  const date = typeof req.query.date === 'string' ? req.query.date.trim() : '';
+  if (rawMonth && !/^\d{4}-(0[1-9]|1[0-2])$/.test(rawMonth)) {
+    res.status(400).json({ error: '月份格式应为 YYYY-MM' }); return;
+  }
+  if (date && !/^\d{4}-(0[1-9]|1[0-2])-\d{2}$/.test(date)) {
+    res.status(400).json({ error: '日期格式应为 YYYY-MM-DD' }); return;
+  }
+  try {
+    const month = rawMonth || listTeacherIncomeMonths()[0];
+    if (!month) { res.status(404).json({ error: '尚未同步教师营业收入，请先同步 BI 经营指标' }); return; }
+    if (date && date.slice(0, 7) !== month) { res.status(400).json({ error: '所选日期不属于这个月份' }); return; }
+    const overview = getTeacherIncomeOverview(month, date || null);
+    if (!overview) { res.status(404).json({ error: date ? date + ' 没有教师营业收入数据' : month + ' 没有教师营业收入数据' }); return; }
+    res.json({ overview });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '教师营业收入读取失败');
+    res.status(500).json({ error: '教师营业收入读取失败，请稍后重试' });
   }
 });
 

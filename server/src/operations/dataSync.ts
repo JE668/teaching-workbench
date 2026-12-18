@@ -11,6 +11,7 @@ import {
   TeachingAuthError,
 } from './teachingSync.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
+import { syncTeacherIncome } from './teacherIncome.js';
 
 /**
  * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
@@ -176,7 +177,20 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     const ok = results.filter(item => item.status === 'succeeded');
     const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
     if (failed.length > 0) return { status: 'failed', rows: ok.reduce((sum, item) => sum + item.rows, 0), message: ok.length + ' 张成功 · ' + failed.length + ' 张失败：' + failed.slice(0, 3).map(item => item.title + '（' + (item.message || item.status) + '）').join('、') };
-    return { status: 'succeeded', rows: ok.reduce((sum, item) => sum + item.rows, 0), message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' };
+    const metricRows = ok.reduce((sum, item) => sum + item.rows, 0);
+    let teacherRows = 0;
+    let teacherNote = '';
+    try {
+      // 教师实时收入只补本次所选月：另取月汇总和逐日明细两张查询，不把历史 24 个月重复扫描。
+      const teacher = await syncTeacherIncome(month, session);
+      teacherRows = teacher.monthRows + teacher.dayRows;
+      teacherNote = ' · 教师收入 ' + teacher.monthRows + ' 位 / ' + teacher.dayRows + ' 条日记录';
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason, month }, '教师营业收入同步失败，保留原有快照');
+      return { status: 'failed', rows: metricRows, message: ok.length + ' 张报表已更新；教师营业收入同步失败（' + reason + '），原有教师收入快照保留' };
+    }
+    return { status: 'succeeded', rows: metricRows + teacherRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };
