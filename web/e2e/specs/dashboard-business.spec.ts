@@ -353,13 +353,12 @@ test.describe('看板业务表达浏览器验收', () => {
 
     await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
     await expect(page.getByRole('tab')).toHaveText(['今日行动', '续生率', '续科率', '现金流', '流失预警', '产能预测']);
-    await expect(page.getByText('7.50 万', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('15 张已支付', { exact: true })).toBeVisible();
-    await expect(page.getByText('建券 22 张 · 覆盖 12 名学生', { exact: true })).toBeVisible();
+    await expect(page.getByText('12 / 40 名学生已预存', { exact: true }).first()).toBeVisible();
+    await expect(page.getByText('已支付券面额 7.50 万 · 15 张已支付 · 建券 22 张', { exact: true })).toBeVisible();
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
-    await expect(page.getByText('达成 75.00% · 未扣退费', { exact: true })).toBeVisible();
-    await expect(page.getByText('目标 40.00 万 · 学管业绩 30.00 万 · 退费 2.00 万（退费率 6.25%） · 18 份合同', { exact: true })).toBeVisible();
+    await expect(page.getByText('扣退费净业绩 30.00 万 · 达成 75.00%', { exact: true })).toBeVisible();
+    await expect(page.getByText('目标 40.00 万 · 退费 2.00 万（退费率 6.25%，分母为未扣退费现金流入） · 18 份合同', { exact: true })).toBeVisible();
     await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
     await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
 
@@ -448,11 +447,11 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('生均单产', { exact: true })).toBeVisible();
     // 单产与续生率都跟学管明细同分母：续生率-学生明细里有几个学生，就是几个人
     await expect(page.getByText('分母 = 学管名册内 3 人', { exact: true })).toBeVisible();
-    await expect(page.getByText('30.00 万 / 40.00 万', { exact: true })).toBeVisible();
+    await expect(page.getByText('净业绩 30.00 万 / 目标 40.00 万', { exact: true })).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '目标达成', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '产品结构', exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '预存 → 收款', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '定金券：建券 → 已支付 → 已使用', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '学管业绩', exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: '学管明细', exact: true })).toBeVisible();
 
