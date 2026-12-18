@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { getActionList } from '../renewal/actionList.js';
+import { getPlanDaySnapshot, writePlanDay } from '../renewal/biPlan.js';
 
 initRenewalDb();
 
@@ -169,6 +170,7 @@ test('今日行动：本周即将结课、未排课、续生未续合成名单�
     total: 8,
     students: 6,
     urgent: 2,
+    classToday: 0,
     hours: 2,
     hoursRunout: 1,
     unrenewed: 3,
@@ -199,6 +201,7 @@ test('今日行动：没有排课或续生率数据时返回空清单而不是�
     total: 0,
     students: 0,
     urgent: 0,
+    classToday: 0,
     hours: 0,
     hoursRunout: 0,
     unrenewed: 0,
@@ -206,4 +209,33 @@ test('今日行动：没有排课或续生率数据时返回空清单而不是�
     multiStudents: 0,
     multiItems: 0,
   });
+});
+
+test('今日行动：BI 日快照按学生合并多科今日课程，零行快照和未同步分开', () => {
+  const reportId = seed();
+  const row = (studentId: string, studentName: string, subject: string, hours: number, courseNum = 1) => ({
+    planDate: '2026-12-17', studentId, studentName, grade: '初二', manager: '李学管', teacher: null, subject,
+    productType: '1对1', studentStatus: '在读', chargeStatus: '正常', periodName: '晚间', courseNum, planHours: hours, sourceRow: 2,
+  });
+  writePlanDay(reportId, '2026-12-17', [row('S1', '张三', '数学', 2), row('S1', '张三', '物理', 1.5), row('S6', '孙八', '英语', 2, 2)]);
+  const payload = getActionList(reportId, '2026-12-17');
+  const classes = payload.items.filter((item) => item.kind === 'classToday');
+  assert.deepEqual(classes.map((item) => item.key).sort(), ['classToday:id:S1', 'classToday:id:S6']);
+  const zhang = classes.find((item) => item.key === 'classToday:id:S1')!;
+  assert.equal(zhang.planHours, 3.5);
+  assert.equal(zhang.subject, '数学、物理');
+  assert.equal(zhang.rank, 1);
+  assert.match(zhang.riskReason, /今天有 2 次课，共 3.5h/);
+  assert.equal(payload.stats.classToday, 2);
+  assert.ok(payload.items.some((item) => item.key === 'hours:id:S1'));
+
+  assert.throws(() => writePlanDay(reportId, '2026-12-16', [row('S1', '张三', '数学', 2)]), /日期不符/);
+  assert.equal(getPlanDaySnapshot(reportId, '2026-12-17')!.rows.length, 3);
+  assert.equal(getPlanDaySnapshot(reportId, '2026-12-18'), null);
+  assert.equal(getActionList(reportId, '2026-12-18').stats.classToday, 0);
+
+  writePlanDay(reportId, '2026-12-17', []);
+  const emptyDay = getPlanDaySnapshot(reportId, '2026-12-17')!;
+  assert.equal(emptyDay.rows.length, 0);
+  assert.equal(getActionList(reportId, '2026-12-17').stats.classToday, 0);
 });

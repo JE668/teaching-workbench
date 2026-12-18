@@ -1,5 +1,5 @@
 import { getRateStudents } from './analytics.js';
-import { getPlanBoard, isoToday } from './biPlan.js';
+import { getPlanBoard, getPlanDaySnapshot, isoToday } from './biPlan.js';
 
 /**
  * 今日行动：只呈现当前批次能确认真值的经营动作。
@@ -7,10 +7,11 @@ import { getPlanBoard, isoToday } from './biPlan.js';
  *   unrenewed 续生率未续（续生率学生明细 renewed = 0）
  *   noPlan    未排课（上周有课、本周无排课，且仍有剩余课时或余额未知；余额已耗尽的交给续费动作）
  *
- * 当前没有按日排课明细数据源，无法确认「今天具体上哪节课」，所以不生成 classToday，
- * 也不再用定金券凑数。
+ *   classToday 今日上课（仅当 BI「排课数据总览(实时)」存在该自然日完整快照；按学生合并科目/课时）
+ *
+ * 无日快照、零行日快照与同步失败是不同状态；不会拿周排课或定金券凑数。
  */
-export type ActionKind = 'hours' | 'unrenewed' | 'noPlan';
+export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan';
 
 export interface ActionListItem {
   key: string;
@@ -23,7 +24,7 @@ export interface ActionListItem {
   /** 科目（排课口径）或课程产品（续生率口径） */
   subject: string | null;
   remainingHours: number | null;
-  /** hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
+  /** classToday＝今日排课课时；hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
   planHours: number | null;
   /** 本周排完后预计剩余课时（仅 hours 有值） */
   afterHours: number | null;
@@ -40,6 +41,7 @@ export interface ActionListStats {
   total: number;
   students: number;
   urgent: number;
+  classToday: number;
   hours: number;
   hoursRunout: number;
   unrenewed: number;
@@ -79,7 +81,7 @@ function fmtHours(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, unrenewed: 2 };
+const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, unrenewed: 2, classToday: 3 };
 
 /**
  * 今日行动清单（服务端统一口径）。
@@ -90,6 +92,36 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
   const board = getPlanBoard(reportId, date);
   const rateStudents = getRateStudents(reportId);
   const items: ActionListItem[] = [];
+
+  // 0) 今日上课：以指定日期的整日快照为准，同一学生多科/多次课合并展示
+  const daySnapshot = getPlanDaySnapshot(reportId, date);
+  if (daySnapshot) {
+    const classes = new Map<string, { name: string; id: string | null; owner: string; grade: string | null; status: string | null; subjects: string[]; count: number; hours: number }>();
+    for (const row of daySnapshot.rows) {
+      const studentKey = studentKeyOf(row.studentName, row.studentId);
+      if (!studentKey) continue;
+      const current = classes.get(studentKey) ?? {
+        name: row.studentName.trim(), id: row.studentId || null, owner: ownerOf(row.manager),
+        grade: row.grade, status: row.studentStatus, subjects: [], count: 0, hours: 0,
+      };
+      if (row.subject && !current.subjects.includes(row.subject)) current.subjects.push(row.subject);
+      current.count += row.courseNum && row.courseNum > 0 ? row.courseNum : 1;
+      current.hours += row.planHours ?? 0;
+      classes.set(studentKey, current);
+    }
+    for (const [studentKey, row] of classes) {
+      items.push({
+        key: 'classToday:' + studentKey, kind: 'classToday', studentKey,
+        studentName: row.name || '未填学生', studentId: row.id, owner: row.owner, grade: row.grade,
+        subject: row.subjects.length > 0 ? row.subjects.join('、') : null,
+        remainingHours: null, planHours: row.hours, afterHours: null, studentStatus: row.status,
+        alsoOther: false, rank: 1,
+        riskReason: '今天有 ' + row.count + ' 次课，共 ' + fmtHours(row.hours) + 'h' +
+          (row.subjects.length > 0 ? '（' + row.subjects.join('、') + '）' : ''),
+        advice: '上课前确认到课安排，课后及时向家长反馈学习情况',
+      });
+    }
+  }
 
   // 1) 本周即将结课：本周有排课，且剩余课时 <= 本周排课 * 2（含本周排完归零）
   for (const row of board.finish) {
@@ -220,6 +252,7 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
   }
 
   const hours = items.filter((item) => item.kind === 'hours');
+  const classToday = items.filter((item) => item.kind === 'classToday');
   const unrenewed = items.filter((item) => item.kind === 'unrenewed');
   const noPlan = items.filter((item) => item.kind === 'noPlan');
   const multi = items.filter((item) => item.alsoOther);
@@ -227,6 +260,7 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
     total: items.length,
     students: groups.size,
     urgent: items.filter((item) => item.rank === 0).length,
+    classToday: classToday.length,
     hours: hours.length,
     hoursRunout: hours.filter((item) => item.rank === 0).length,
     unrenewed: unrenewed.length,

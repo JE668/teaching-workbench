@@ -363,6 +363,35 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_plan_course_report ON renewal_plan_course(report_id, week_start);
   CREATE INDEX IF NOT EXISTS idx_plan_course_student ON renewal_plan_course(report_id, student_id);
 
+  -- 排课按日快照：与周表分开，单日结果不得伪装成周口径。每次整日覆盖，零行也记头。
+  CREATE TABLE IF NOT EXISTS renewal_plan_day_sync (
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    plan_date TEXT NOT NULL,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (report_id, plan_date)
+  );
+  CREATE TABLE IF NOT EXISTS renewal_plan_day (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
+    plan_date TEXT NOT NULL,
+    student_id TEXT,
+    student_name TEXT,
+    grade TEXT,
+    manager TEXT,
+    teacher TEXT,
+    subject TEXT,
+    product_type TEXT,
+    student_status TEXT,
+    charge_status TEXT,
+    period_name TEXT,
+    course_num REAL,
+    plan_hours REAL,
+    fetched_at TEXT,
+    source_row INTEGER
+  );
+  CREATE INDEX IF NOT EXISTS idx_plan_day_report ON renewal_plan_day(report_id, plan_date);
+
   -- BI 实时科目余额（「学生科目状态统计-学生科目明细」按 dt 分日的那份）
   -- Excel 的剩余小时列就是这份数据的导出，导出停在 11-30 之后本地数只会越来越旧；
   -- 排课断档 / 结课预警问的是「现在还剩多少」，所以存 BI 今天的快照。

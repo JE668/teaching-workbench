@@ -58,12 +58,12 @@ function planRows(dt: string): unknown[] {
   // 窗口跟着「今天」走，写死日期会在下一周悄悄失效
   const [last, current] = planWindows();
   if (dt.startsWith(last.start.replaceAll('-', ''))) {
-    return [{ student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', plan_subject_name: '数学', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 2, plan_hours: 4 }];
+    return [{ dt: dt.slice(0, 8), student_id: 'A', student_name: '王建颖', grade_name: '初二', study_manager_name: '郑淼林', plan_subject_name: '数学', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 2, plan_hours: 4 }];
   }
   if (dt.startsWith(current.start.replaceAll('-', ''))) {
-    return [{ student_id: 'B', student_name: '陈思源', grade_name: '初三', study_manager_name: '林家琪', plan_subject_name: '英语', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 1, plan_hours: 2 }];
+    return [{ dt: dt.slice(0, 8), student_id: 'B', student_name: '陈思源', grade_name: '初三', study_manager_name: '林家琪', plan_subject_name: '英语', product_type_name: '1对1', ooo_student_status_name: '在读', plan_course_num: 1, plan_hours: 2 }];
   }
-  return [{ student_id: 'C', student_name: '唐语芊', grade_name: '高二', study_manager_name: '何欣渝', plan_subject_name: '物理', product_type_name: '1对多', otm_student_status_name: '在读', plan_course_num: 1, plan_hours: 1.5 }];
+  return [{ dt: dt.slice(0, 8), student_id: 'C', student_name: '唐语芊', grade_name: '高二', study_manager_name: '何欣渝', plan_subject_name: '物理', product_type_name: '1对多', otm_student_status_name: '在读', plan_course_num: 1, plan_hours: 1.5 }];
 }
 
 before(async () => {

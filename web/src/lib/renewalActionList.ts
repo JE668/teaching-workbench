@@ -1,9 +1,10 @@
 import { api } from '../api/client';
 
-/** 今日行动类型：只含当前批次能确认真实的经营动作（不再含定金券） */
-export type ActionKind = 'hours' | 'unrenewed' | 'noPlan';
+/** 今日行动类型：含已同步日快照的今天上课，不含定金券或周排课冒充日排课 */
+export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan';
 
 export const ACTION_KIND_LABEL: Record<ActionKind, string> = {
+  classToday: '今天上课',
   hours: '本周即将结课',
   unrenewed: '续生未续',
   noPlan: '未排课',
@@ -26,7 +27,7 @@ export interface ActionListItem {
   /** 科目（排课口径）或课程产品（续生率口径） */
   subject: string | null;
   remainingHours: number | null;
-  /** hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
+  /** classToday＝今日排课课时；hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
   planHours: number | null;
   /** 本周排完后预计剩余课时（仅 hours 有值） */
   afterHours: number | null;
@@ -43,6 +44,7 @@ export interface ActionListStats {
   total: number;
   students: number;
   urgent: number;
+  classToday: number;
   hours: number;
   hoursRunout: number;
   unrenewed: number;

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
+import { AlarmClock, BookOpen, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -18,13 +18,13 @@ import {
 } from '../../lib/renewalActionList';
 
 /**
- * 今日行动 —— 学管每天能直接处理的三类经营动作：
+ * 今日行动 —— 学管每天能直接处理的经营动作：
+ *   今天上课（classToday）：BI 按日排课快照中今天有课的学生，多科合并
  *   本周即将结课（hours）：本周有排课，剩余课时不超过本周排课的两倍（含本周排完归零）
  *   续生未续（unrenewed）：续生率学生明细里 renewed = 0 的学生
  *   未排课（noPlan）：上周有课、本周没排，且仍有剩余课时或余额未知
  *
- * 当前批次没有可以确认「今天具体上哪一节」的按日排课明细，所以不生成「今天上课」清单；
- * 定金券也不再进入今日行动。名单由服务端统一生成，前后端看到同一张单子。
+ * 没同步或同步失败时没有可确认的今日清单，不用周排课补造；名单由服务端统一生成。
  */
 
 const ALL = '__all__';
@@ -76,6 +76,7 @@ function computeStats(items: ActionListItem[]): ActionListStats {
     total: items.length,
     students: students.size,
     urgent: items.filter((item) => item.rank === 0).length,
+    classToday: items.filter((item) => item.kind === 'classToday').length,
     hours: hours.length,
     hoursRunout: hours.filter((item) => item.rank === 0).length,
     unrenewed: items.filter((item) => item.kind === 'unrenewed').length,
@@ -92,6 +93,7 @@ function rankVariant(rank: number): 'danger' | 'warning' | 'neutral' {
 }
 
 function kindVariant(kind: ActionKind): 'brand' | 'warning' | 'info' {
+  if (kind === 'classToday') return 'info';
   if (kind === 'hours') return 'brand';
   if (kind === 'unrenewed') return 'warning';
   return 'info';
@@ -254,11 +256,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
-    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; hours: number; unrenewed: number; noPlan: number }>();
+    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; classToday: number; hours: number; unrenewed: number; noPlan: number }>();
     const entry = (owner: string) => {
       let item = map.get(owner);
       if (!item) {
-        item = { owner, students: new Set(), urgent: 0, hours: 0, unrenewed: 0, noPlan: 0 };
+        item = { owner, students: new Set(), urgent: 0, classToday: 0, hours: 0, unrenewed: 0, noPlan: 0 };
         map.set(owner, item);
       }
       return item;
@@ -267,12 +269,13 @@ export default function ActionListView({ freshness, reportId }: Props) {
       const target = entry(item.owner);
       target.students.add(item.studentKey);
       if (item.rank === 0) target.urgent += 1;
-      if (item.kind === 'hours') target.hours += 1;
+      if (item.kind === 'classToday') target.classToday += 1;
+      else if (item.kind === 'hours') target.hours += 1;
       else if (item.kind === 'unrenewed') target.unrenewed += 1;
       else target.noPlan += 1;
     }
     return Array.from(map.values()).sort((a, b) =>
-      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed)
+      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed) || (b.classToday - a.classToday)
       || a.owner.localeCompare(b.owner, 'zh-CN'));
   }, [items]);
 
@@ -285,7 +288,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     { label: '类型', value: (item: ActionListItem) => ACTION_KIND_LABEL[item.kind] },
     { label: '科目/产品', value: (item: ActionListItem) => item.subject },
     { label: '剩余课时', value: (item: ActionListItem) => item.remainingHours },
-    { label: '本周/上周排课课时', value: (item: ActionListItem) => item.planHours },
+    { label: '今日/本周/上周排课课时', value: (item: ActionListItem) => item.planHours },
     { label: '本周排完后剩余', value: (item: ActionListItem) => item.afterHours },
     { label: '风险原因', value: (item: ActionListItem) => item.riskReason },
     { label: '建议动作', value: (item: ActionListItem) => item.advice },
@@ -293,6 +296,9 @@ export default function ActionListView({ freshness, reportId }: Props) {
   ];
 
   const clueOf = (item: ActionListItem): string => {
+    if (item.kind === 'classToday') {
+      return (item.subject || '科目未填') + ' · 今天排 ' + fmtHours(item.planHours) + 'h';
+    }
     if (item.kind === 'hours') {
       return (item.subject || '科目未填') + ' · 剩余 ' + fmtHours(item.remainingHours) + 'h（本周排 '
         + fmtHours(item.planHours) + 'h，排后剩 ' + fmtHours(item.afterHours) + 'h）';
@@ -381,7 +387,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
         <EmptyState
           icon={<PhoneCall className="h-7 w-7" />}
           title="今天没有需要跟进的经营事项"
-          description="当前批次没有未续学生，本周排课也没有即将结课或未排课的学生；有新数据同步后这里会自动更新。"
+          description="当前已同步数据里没有今日排课、未续学生、即将结课或未排课线索；有新数据同步后这里会自动更新。"
         />
       </Card>
     );
@@ -389,7 +395,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
         <KpiCard
           label="今日待跟进"
           value={String(items.length)}
@@ -400,6 +406,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
           hint={stats.students + ' 名学生 · 今天已催 ' + contactedCount + ' 条'}
           onClick={() => setKindFilter('all')}
           pressed={kindFilter === 'all'}
+        />
+        <KpiCard
+          label="今天上课"
+          value={String(stats.classToday)}
+          unit="人"
+          tone="sky"
+          freshness={freshness}
+          icon={<BookOpen className="h-4 w-4" />}
+          hint="已同步今日排课快照 · 多科合并到学生"
+          onClick={() => toggleKind('classToday')}
+          pressed={kindFilter === 'classToday'}
         />
         <KpiCard
           label="本周即将结课"
@@ -451,7 +468,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
         <Card>
           <CardHeader
             title="按负责人看今天要跟进什么"
-            description="排课类按学管师归属，续生未续按续生率名单学管归属；点名字把下面明细筛到这个人"
+          description="排课类按学管师归属，续生未续按续生率名单学管归属；点名字把下面明细筛到这个人"
             icon={<Users className="h-5 w-5" />}
           />
           <CardBody className="p-4">
@@ -462,6 +479,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                     <th className="py-2 pr-4 font-medium">学管</th>
                     <th className="py-2 pr-4 text-right font-medium">待跟进学生</th>
                     <th className="py-2 pr-4 text-right font-medium">紧急</th>
+                    <th className="py-2 pr-4 text-right font-medium">今天上课</th>
                     <th className="py-2 pr-4 text-right font-medium">本周即将结课</th>
                     <th className="py-2 pr-4 text-right font-medium">续生未续</th>
                     <th className="py-2 text-right font-medium">未排课</th>
@@ -486,6 +504,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                       </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students.size}</td>
                       <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500')}>{row.urgent}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.classToday}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.unrenewed}</td>
                       <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.noPlan}</td>
@@ -501,13 +520,14 @@ export default function ActionListView({ freshness, reportId }: Props) {
       <Card>
         <CardHeader
           title="今日行动"
-          description="按紧急程度排序：本周排完归零、有余额未排课优先，其次即将结课、余额偏低，最后续费跟进；同一学生跨类型时先打这一通"
+          description="按紧急程度排序：本周排完归零、有余额未排课优先，其次今天上课、即将结课与续费跟进；同一学生跨类型时合并看"
           icon={<PhoneCall className="h-5 w-5" />}
         />
         <CardBody className="p-4">
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
             {([
               { key: 'all', label: '全部 ' + items.length },
+              { key: 'classToday', label: '今天上课 ' + stats.classToday },
               { key: 'hours', label: '本周即将结课 ' + stats.hours },
               { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
               { key: 'noPlan', label: '未排课 ' + stats.noPlan },
@@ -702,9 +722,10 @@ export default function ActionListView({ freshness, reportId }: Props) {
             </div>
           )}
           <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-            口径：本周即将结课＝本周（周一至周日）有排课且剩余课时不超过本周排课的两倍（含本周排完归零）；
+            口径：今天上课＝BI 按日排课快照中指定日期有排课的学生（零行已同步快照不生成名单，未同步也不生成）；
+            本周即将结课＝本周（周一至周日）有排课且剩余课时不超过本周排课的两倍（含本周排完归零）；
             未排课＝上周有排课、本周无排课且仍有剩余课时（余额未知也列出，余额已耗尽不列）；
-            续生未续＝续生率学生明细中未续学生。当前批次没有可确认的「今日逐节排课」按日明细，故不生成「今天上课」清单；定金券不再进入行动清单。
+            续生未续＝续生率学生明细中未续学生；定金券不进入行动清单。
           </p>
         </CardBody>
       </Card>

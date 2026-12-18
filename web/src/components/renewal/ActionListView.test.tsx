@@ -38,7 +38,7 @@ const ITEMS: ActionListItem[] = [
   makeItem({ key: 'noPlan:id:S3', kind: 'noPlan', studentKey: 'id:S3', studentName: '王五', studentId: 'S3', grade: '初一', subject: '数学', remainingHours: 20, planHours: 8, afterHours: null, alsoOther: false, rank: 1, riskReason: '上周有课、本周未排', advice: '补上本周排课' }),
 ];
 function serverList(items = ITEMS) {
-  return { date: todayKey(), items, stats: { total: items.length, students: 3, urgent: 1, hours: 1, hoursRunout: 1, unrenewed: 1, noPlan: 2, multiStudents: 1, multiItems: 2 } };
+  return { date: todayKey(), items, stats: { total: items.length, students: 3, urgent: 1, classToday: 0, hours: 1, hoursRunout: 1, unrenewed: 1, noPlan: 2, multiStudents: 1, multiItems: 2 } };
 }
 function renderView(reportId: number | null) {
   return render(<ActionListView reportId={reportId} freshness="live" />);
@@ -117,6 +117,26 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(text).toContain('风险：本周排完就归零 → 建议：立即约谈续费');
     expect(text).not.toContain('李四');
     expect(text).not.toContain('王五');
+  });
+
+  it('今天上课单列 KPI 与类型筛选，明细及复制保留今日课时口径', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    fetchActionListMock.mockResolvedValue(serverList([makeItem({
+      key: 'classToday:id:S1', kind: 'classToday', remainingHours: null, planHours: 3.5, afterHours: null,
+      alsoOther: false, rank: 1, subject: '数学、物理', riskReason: '今天有 2 次课，共 3.5h（数学、物理）',
+      advice: '上课前确认到课安排',
+    })]));
+    renderView(9);
+    expect(await screen.findByText('共 1 条 · 1 名学生')).toBeInTheDocument();
+    expect(screen.getByText('已同步今日排课快照 · 多科合并到学生')).toBeInTheDocument();
+    expect(detailRows()[1]).toHaveTextContent('今天上课');
+    expect(detailRows()[1]).toHaveTextContent('今天有 2 次课，共 3.5h（数学、物理）');
+    await user.click(screen.getAllByRole('button', { name: /今天上课/ })[0]);
+    expect(screen.getByText('筛出 1 / 共 1 条')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '复制名单' }));
+    expect(writeText.mock.calls[0][0]).toContain('今天上课 · 数学、物理 · 今天排 3.5h');
   });
 
   it('勾选写回服务端；按天缓存、只看未催、清空，并在重新打开后保留当天标记', async () => {

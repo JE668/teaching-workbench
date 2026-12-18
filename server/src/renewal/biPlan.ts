@@ -88,6 +88,63 @@ function writeWindow(reportId: number, win: PlanWindow, rows: BiPlanRow[]): numb
 
 export type PlanSyncStatus = 'succeeded' | 'auth_expired' | 'failed';
 
+/** 整日快照：替换明细并写入同步头；零行是真实的「当天没排课」，与「尚未同步」区分。 */
+export function writePlanDay(reportId: number, planDate: string, rows: BiPlanRow[]): number {
+  const fetchedAt = new Date().toISOString();
+  const invalid = rows.find(r => r.planDate !== planDate);
+  if (invalid) {
+    throw new Error('排课日快照日期不符：期望 ' + planDate + '，BI 返回 ' + (invalid.planDate ?? '空'));
+  }
+  const replace = renewalDb.transaction(() => {
+    renewalDb.prepare('DELETE FROM renewal_plan_day WHERE report_id = ? AND plan_date = ?').run(reportId, planDate);
+    const ins = renewalDb.prepare(`
+      INSERT INTO renewal_plan_day
+        (report_id, plan_date, student_id, student_name, grade, manager, teacher, subject,
+         product_type, student_status, charge_status, period_name, course_num, plan_hours, fetched_at, source_row)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of rows) {
+      ins.run(reportId, planDate, r.studentId, r.studentName, r.grade, r.manager, r.teacher, r.subject,
+        r.productType, r.studentStatus, r.chargeStatus, r.periodName, r.courseNum, r.planHours, fetchedAt, r.sourceRow);
+    }
+    renewalDb.prepare(`
+      INSERT INTO renewal_plan_day_sync (report_id, plan_date, row_count, fetched_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT(report_id, plan_date) DO UPDATE SET row_count = excluded.row_count, fetched_at = excluded.fetched_at
+    `).run(reportId, planDate, rows.length, fetchedAt);
+  });
+  replace();
+  return rows.length;
+}
+
+export interface PlanDaySnapshot {
+  date: string;
+  fetchedAt: string;
+  rows: Array<{
+    studentId: string;
+    studentName: string;
+    grade: string | null;
+    manager: string | null;
+    subject: string | null;
+    studentStatus: string | null;
+    courseNum: number | null;
+    planHours: number | null;
+  }>;
+}
+
+/** 某天的完整排课快照；没有同步头返回 null，不能用周表或空数组替代。 */
+export function getPlanDaySnapshot(reportId: number, date: string): PlanDaySnapshot | null {
+  const head = renewalDb.prepare('SELECT fetched_at FROM renewal_plan_day_sync WHERE report_id = ? AND plan_date = ?')
+    .get(reportId, date) as { fetched_at: string } | undefined;
+  if (!head) return null;
+  const rows = renewalDb.prepare(`
+    SELECT student_id AS studentId, student_name AS studentName, grade, manager, subject,
+           student_status AS studentStatus, course_num AS courseNum, plan_hours AS planHours
+    FROM renewal_plan_day WHERE report_id = ? AND plan_date = ?
+    ORDER BY manager, student_id, id
+  `).all(reportId, date) as PlanDaySnapshot['rows'];
+  return { date, fetchedAt: head.fetched_at, rows };
+}
+
 export interface PlanSyncResult {
   status: PlanSyncStatus;
   reportId: number;
@@ -101,6 +158,8 @@ export interface PlanSyncResult {
   registerRows: number;
   /** 同步回来的本月辅导科次行数 */
   consumeRows: number;
+  /** 今天的按日排课快照行数（零行也会写入快照头） */
+  dayRows: number;
   /** 本月辅导对应的统计月，形如 2026-12 */
   consumeMonth: string;
   fetchedAt: string | null;
@@ -140,14 +199,15 @@ export async function runPlanSync(
     return {
       status: 'auth_expired', reportId, anchor,
       windows: wins.map(w => ({ ...w, rows: 0 })),
-      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, consumeMonth,
+      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, dayRows: 0, consumeMonth,
       fetchedAt: null,
       message: '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里',
     };
   }
   try {
-    const [fetched, balance, register, consume] = await Promise.all([
+    const [fetched, todayPlan, balance, register, consume] = await Promise.all([
       Promise.all(wins.map(w => fetchPlanWindow(session, w.start, w.end))),
+      fetchPlanWindow(session, anchor, anchor),
       fetchSubjectStatusLive(session, dt),
       fetchRegisterStudents(session, dt),
       fetchMonthConsume(session, sumMonth),
@@ -157,6 +217,7 @@ export async function runPlanSync(
     if (total === 0) {
       throw new Error('BI 排课明细返回 0 行（' + anchor + ' 起三周），请确认该中心是否已排课');
     }
+    const dayRows = writePlanDay(reportId, anchor, todayPlan);
     const balanceRows = balance.length > 0 ? writeBalance(reportId, snapshotIso, balance) : 0;
     const registerRows = register.length > 0 ? writeRegister(reportId, snapshotIso, register) : 0;
     const consumeRows = consume.length > 0 ? writeConsume(reportId, consumeMonth, snapshotIso, consume) : 0;
@@ -166,13 +227,13 @@ export async function runPlanSync(
     if (consumeRows === 0) notes.push('本月辅导 0 行，沿用上次');
     return {
       status: 'succeeded', reportId, anchor, windows: counts,
-      snapshot: dt, balanceRows, registerRows, consumeRows, consumeMonth,
+      snapshot: dt, balanceRows, registerRows, consumeRows, dayRows, consumeMonth,
       fetchedAt: new Date().toISOString(),
       message: '已同步排课：本周 ' + (counts.find(w => w.key === 'this')?.rows ?? 0) + ' 行 / 下周 ' +
         (counts.find(w => w.key === 'next')?.rows ?? 0) + ' 行；' + dt + ' 科目余额 ' +
         (balanceRows > 0 ? balanceRows + ' 行' : '沿用旧值') + '；在册 ' +
         (registerRows > 0 ? registerRows + ' 人' : '沿用旧值') + '；' +
-        consumeMonth + ' 辅导 ' + (consumeRows > 0 ? consumeRows + ' 行' : '沿用旧值') +
+        consumeMonth + ' 辅导 ' + (consumeRows > 0 ? consumeRows + ' 行' : '沿用旧值') + '；今日排课 ' + dayRows + ' 行' +
         (notes.length > 0 ? '（' + notes.join('；') + '）' : ''),
     };
   } catch (error) {
@@ -182,7 +243,7 @@ export async function runPlanSync(
     return {
       status, reportId, anchor,
       windows: wins.map(w => ({ ...w, rows: 0 })),
-      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, consumeMonth,
+      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, dayRows: 0, consumeMonth,
       fetchedAt: null, message,
     };
   }

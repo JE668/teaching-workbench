@@ -492,6 +492,8 @@ const PLAN_ORDER = [
 ];
 
 export interface BiPlanRow {
+  /** BI 返回的 dt（YYYYMMDD → YYYY-MM-DD）；单日快照必须以此为准，不能拿同步锚点冒充 */
+  planDate: string | null;
   studentId: string;
   studentName: string;
   grade: string | null;
@@ -509,7 +511,10 @@ export interface BiPlanRow {
 }
 
 export function mapPlanRow(raw: Record<string, unknown>, index: number): BiPlanRow {
+  const digits = String(raw.dt ?? '').replace(/\D/g, '');
+  const planDate = digits.length === 8 ? digits.slice(0, 4) + '-' + digits.slice(4, 6) + '-' + digits.slice(6) : null;
   return {
+    planDate,
     studentId: String(raw.student_id ?? '').trim(),
     studentName: String(raw.student_name ?? '').trim(),
     grade: biText(raw.grade_name),
