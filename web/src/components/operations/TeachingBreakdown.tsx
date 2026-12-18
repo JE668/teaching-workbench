@@ -136,8 +136,10 @@ export function TeachingUnfinishedBoard({
 }) {
   const [stateFilter, setStateFilter] = useState('all');
   const [dateScope, setDateScope] = useState<DateScope>('all');
+  const [teacherFilter, setTeacherFilter] = useState('all');
   const [page, setPage] = useState(1);
   useEffect(() => { setStateFilter('all'); setDateScope('all'); }, [board.month]);
+  useEffect(() => { setTeacherFilter('all'); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope]);
   const states = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of board.unfinished.items) {
@@ -159,20 +161,20 @@ export function TeachingUnfinishedBoard({
     week: dated.filter(entry => entry.day !== null && entry.day >= week.start && entry.day <= week.end).length,
     overdue: dated.filter(entry => entry.day !== null && entry.day < today).length,
   };
-  const items = dated.filter(({ day }) => dateScope === 'all' || (day !== null && (dateScope === 'today' ? day === today : dateScope === 'week' ? day >= week.start && day <= week.end : day < today))).map(entry => entry.item);
-  useEffect(() => { setPage(1); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, items.length]);
+  const dateItems = dated.filter(({ day }) => dateScope === 'all' || (day !== null && (dateScope === 'today' ? day === today : dateScope === 'week' ? day >= week.start && day <= week.end : day < today))).map(entry => entry.item);
   const teachers = useMemo(() => {
     const map = new Map<string, { missing: number; count: number }>();
-    for (const item of items) {
+    for (const item of dateItems) {
       if (item.teacher === '—') continue;
       const old = map.get(item.teacher) ?? { missing: 0, count: 0 };
       map.set(item.teacher, { missing: old.missing + item.missing, count: old.count + 1 });
     }
     return [...map.entries()]
       .map(([teacher, value]) => ({ teacher, ...value }))
-      .sort((a, b) => b.missing - a.missing || b.count - a.count)
-      .slice(0, 8);
-  }, [items]);
+      .sort((a, b) => b.missing - a.missing || b.count - a.count);
+  }, [dateItems]);
+  const items = teacherFilter === 'all' ? dateItems : dateItems.filter(item => item.teacher === teacherFilter);
+  useEffect(() => { setPage(1); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, teacherFilter, items.length]);
   const maxMissing = teachers[0]?.missing ?? 1;
   const filteredMissing = items.reduce((sum, item) => sum + item.missing, 0);
   const totalMissing = board.unfinished.byModel.reduce((sum, item) => sum + item.missing, 0);
@@ -182,7 +184,7 @@ export function TeachingUnfinishedBoard({
   const scopeLabel: Record<DateScope, string> = { all: '', today: '今天', week: '本周', overdue: '已逾期' };
 
   const exportCsv = () => {
-    downloadCsv('3S-未完成-' + (board.month ?? '当月') + (scopeLabel[dateScope] ? '-' + scopeLabel[dateScope] : ''), [
+    downloadCsv('3S-未完成-' + (board.month ?? '当月') + (scopeLabel[dateScope] ? '-' + scopeLabel[dateScope] : '') + (teacherFilter !== 'all' ? '-' + teacherFilter.replace(/[\\/:*?"<>|]/g, '_') : ''), [
       { label: '模块', value: item => item.label },
       { label: '学生', value: item => item.student },
       { label: '科组', value: item => item.group },
@@ -286,28 +288,49 @@ export function TeachingUnfinishedBoard({
         ) : (
           <div className="mt-4 grid gap-5 lg:grid-cols-[15rem_1fr]">
             <div>
-              <div className="flex items-baseline justify-between">
+              <div className="flex items-baseline justify-between gap-2">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按老师</p>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500">缺口 Top 8</p>
+                <p className="text-[10px] text-slate-400 dark:text-slate-500">{teachers.length} 位 · 点名字筛明细</p>
               </div>
-              <ul className="mt-2 space-y-2.5">
-                {teachers.map((teacher, index) => (
-                  <li key={teacher.teacher}>
-                    <div className="flex items-baseline justify-between gap-2 text-[11px]">
-                      <span className="truncate text-slate-600 dark:text-slate-300">{index + 1}. {teacher.teacher}</span>
-                      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{teacher.missing}</span>
-                    </div>
-                    <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                      <div className="h-full rounded-full bg-brand-500" style={{ width: (teacher.missing / maxMissing) * 100 + '%' }} />
-                    </div>
-                    <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{teacher.count} 条</p>
-                  </li>
-                ))}
+              <ul className="mt-2 max-h-[32rem] space-y-2 overflow-y-auto pr-1">
+                {teachers.map((teacher, index) => {
+                  const active = teacherFilter === teacher.teacher;
+                  return (
+                    <li key={teacher.teacher}>
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        title={active ? '取消只看这位老师' : '只看' + teacher.teacher + '的未完成明细'}
+                        onClick={() => setTeacherFilter(active ? 'all' : teacher.teacher)}
+                        className={'w-full rounded-lg px-1.5 py-1 text-left ' + (active ? 'bg-brand-50 ring-1 ring-brand-300 dark:bg-brand-900/30 dark:ring-brand-700' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60')}
+                      >
+                        <span className="flex items-baseline justify-between gap-2 text-[11px]">
+                          <span className="truncate text-slate-600 dark:text-slate-300">{index + 1}. {teacher.teacher}</span>
+                          <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">{teacher.missing}</span>
+                        </span>
+                        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                          <span className="block h-full rounded-full bg-brand-500" style={{ width: (teacher.missing / maxMissing) * 100 + '%' }} />
+                        </span>
+                        <span className="mt-0.5 block text-[10px] text-slate-400 dark:text-slate-500">{teacher.count} 条</span>
+                      </button>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
             <div>
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">明细</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-xs font-medium text-slate-600 dark:text-slate-300">明细</p>
+                  {teacherFilter !== 'all' && (
+                    <button
+                      type="button"
+                      onClick={() => setTeacherFilter('all')}
+                      title="清除老师筛选，查看当前日期与模块下的全部明细"
+                      className="rounded-full border border-brand-300 bg-brand-50 px-2 py-0.5 text-[10px] text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                    >只看 {teacherFilter} · 清除</button>
+                  )}
+                </div>
                 <div className="flex items-center gap-3">
                   <p className="text-[10px] text-slate-400 dark:text-slate-500">当前 {items.length} 条 · 缺口 {filteredMissing}</p>
                   <button
@@ -368,7 +391,7 @@ export function TeachingUnfinishedBoard({
                   >下一页</button>
                 </div>
               </div>
-              <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">「导出 CSV」包含当前模块、科组、状态、日期筛选下的全部 {items.length} 条，不只是本页。</p>
+              <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">「导出 CSV」包含当前模块、科组、状态、日期、老师筛选下的全部 {items.length} 条，不只是本页。</p>
               {board.unfinished.truncated && (
                 <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
                   这份结果被提前截断，页面与导出都不完整；请重新同步后再试。

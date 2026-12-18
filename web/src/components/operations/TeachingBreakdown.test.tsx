@@ -11,8 +11,8 @@ vi.mock('../../lib/exportCsv', async (importOriginal) => {
 });
 const downloadMock = vi.mocked(downloadCsv);
 
-function row(student: string, date: string): OpsTeachingUnfinishedItem {
-  return { model: 'feedback', label: '课堂反馈', group: '数学组', teacher: '张老师', student, subject: '数学', date, state: '待提交', must: 1, done: 0, missing: 1 };
+function row(student: string, date: string, teacher = '张老师', missing = 1): OpsTeachingUnfinishedItem {
+  return { model: 'feedback', label: '课堂反馈', group: '数学组', teacher, student, subject: '数学', date, state: '待提交', must: missing, done: 0, missing };
 }
 function board(items: OpsTeachingUnfinishedItem[]): OpsTeachingServiceBoard {
   return {
@@ -57,6 +57,35 @@ describe('3S 未完成：按日期追欠', () => {
 
     await user.click(screen.getByRole('button', { name: '全部日期 8' }));
     expect(screen.getByText('无日期学生')).toBeInTheDocument();
+  });
+});
+
+describe('3S 未完成：按老师追欠', () => {
+  it('列出当前日期范围的全部老师，不只是前 8 位；点名字只留该老师的明细，可清除', async () => {
+    const names = ['张老师', '李老师', '王老师', '赵老师', '陈老师', '刘老师', '杨老师', '黄老师', '周老师', '吴老师'];
+    const students = ['甲同学', '乙同学', '丙同学', '丁同学', '戊同学', '己同学', '庚同学', '辛同学', '壬同学', '癸同学'];
+    view(board(names.map((teacher, i) => row(students[i], '2026-12-08', teacher, i + 1))));
+    const user = userEvent.setup();
+    for (const teacher of names) expect(screen.getByRole('button', { name: new RegExp(teacher) })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '今天 10' }));
+    await user.click(screen.getByRole('button', { name: /^\d+\. 李老师/ }));
+    expect(screen.getByRole('button', { name: /^\d+\. 李老师/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /只看 李老师/ })).toBeInTheDocument();
+    expect(screen.getByText('乙同学')).toBeInTheDocument();
+    expect(screen.queryByText('甲同学')).toBeNull();
+    expect(screen.getByText(/当前 1 条 · 缺口 2/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const [filename, , rawRows] = downloadMock.mock.calls[0];
+    const rows = rawRows as OpsTeachingUnfinishedItem[];
+    expect(filename).toBe('3S-未完成-2026-12-今天-李老师');
+    expect(rows.map(item => item.student)).toEqual(['乙同学']);
+
+    await user.click(screen.getByRole('button', { name: /只看 李老师/ }));
+    expect(screen.queryByRole('button', { name: /只看 李老师/ })).toBeNull();
+    expect(screen.getByText('甲同学')).toBeInTheDocument();
+    expect(screen.getByText('乙同学')).toBeInTheDocument();
+    expect(screen.getByText(/当前筛选 10 条/)).toBeInTheDocument();
   });
 });
 
