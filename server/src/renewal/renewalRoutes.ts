@@ -8,7 +8,7 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalDb, RENEWAL_UPLOAD_DIR } from './db.js';
 import { renewalSources } from './sources.js';
-import { getRefundTrend } from './refundTrend.js';
+import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
 import { getActionList } from './actionList.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
@@ -649,6 +649,20 @@ router.get('/analytics/refund-trend', asyncHandler(async (req: AuthenticatedRequ
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   const months = Number(req.query.months);
   res.json({ trend: getRefundTrend(reportId, req.userId!, { months: Number.isFinite(months) ? months : undefined }) });
+}));
+
+/** 退费趋势按月下钻：只列当月退过费的合同，合计口径与趋势点一致；person / product 对应点某条序列的圆点 */
+router.get('/analytics/refund-trend/contracts', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: '月份格式应为 YYYY-MM' });
+  res.json({
+    detail: getRefundMonthContracts(reportId, req.userId!, month, {
+      person: typeof req.query.person === 'string' ? req.query.person : null,
+      product: typeof req.query.product === 'string' ? req.query.product : null,
+    }),
+  });
 }));
 
 /** 今日该催名单：课时见底 + 未支付定金券合成一张清单，券龄按 date 的自然日算 */

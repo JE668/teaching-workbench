@@ -25,10 +25,18 @@ function pct(value: number | null): string {
 }
 
 /** 退费月度趋势：学管 / 产品两个维度，只读实时快照（Excel 无退费列） */
-export function RefundTrendCard({ reportId, onPick }: {
+/** 点圆点 / 月份下钻时附带的范围：不带 scope = 当月全部，带 scope = 该学管或产品当月 */
+export interface RefundMonthScope {
+  dimension: 'manager' | 'product';
+  key: string;
+}
+
+export function RefundTrendCard({ reportId, onPick, onMonthPick }: {
   reportId: number;
   /** 点图例下钻：按学管 / 按产品，只看有退费的合同 */
   onPick?: (dimension: 'manager' | 'product', key: string) => void;
+  /** 点某月或折线圆点下钻：列当月退费合同；scope 缺省表示全部，带 key 表示那条线的范围 */
+  onMonthPick?: (month: string, scope?: RefundMonthScope) => void;
 }) {
   const [trend, setTrend] = useState<RenewalRefundTrend | null>(null);
   const [dimension, setDimension] = useState<'manager' | 'product'>('manager');
@@ -130,9 +138,28 @@ export function RefundTrendCard({ reportId, onPick }: {
             </div>
             <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money}
               overlay={rateOverlay}
-              onSeriesClick={onPick ? (key) => onPick(dimension, key) : undefined} />
+              onSeriesClick={onPick ? (key) => onPick(dimension, key) : undefined}
+              onPointClick={onMonthPick ? (index, seriesKey) => {
+                const month = trend.months[index];
+                if (!month) return;
+                if (seriesKey !== undefined) onMonthPick(month, { dimension, key: seriesKey });
+                else onMonthPick(month);
+              } : undefined} />
+            {onMonthPick && (
+              <div data-testid="month-drill" className="mt-2 flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] text-slate-400 dark:text-slate-500">看某月退费合同：</span>
+                {trend.months.map((month) => (
+                  <button key={month} type="button" onClick={() => onMonthPick(month)}
+                    aria-label={'看 ' + month + ' 的退费合同'}
+                    title={'看 ' + month + ' 当月全部退费合同'}
+                    className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200">
+                    {month.slice(5)} 月
+                  </button>
+                ))}
+              </div>
+            )}
             <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
-              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；点折线圆点看当月金额{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
+              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示）' : ''}；{onMonthPick ? '点圆点看这条线当月退过的合同，点上面月份看当月全部' : '点折线圆点看当月金额'}{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
               虚线是整体退费率，看右轴；没有现金流入的月份不画点。
             </p>
           </>

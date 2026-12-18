@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { RefundTrendCard } from './RefundTrendCard';
+import { RefundTrendCard, type RefundMonthScope } from './RefundTrendCard';
 import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
@@ -8,7 +8,8 @@ import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
 import { cn } from '../../../lib/utils';
-import { count, money2, SUBJECT_COLOR_META, subjectColorMeta, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
+import { count, money2, SUBJECT_COLOR_META, subjectColorMeta, type RateStudentRow, type RenewalRefundMonthDetail, type SubjectRenewalRow } from '../../../lib/renewal';
+import { yuanSmall } from '../../../lib/money';
 import { pct2, pt2 } from '../../../lib/percent';
 import {
   CompareBars,
@@ -1512,6 +1513,45 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
   }
 
   /**
+   * 按月下钻：退费趋势某个点（或某条线某个点）对应的当月退费合同。
+   * 口径与趋势同一个接口家族（refund-trend/contracts），summary 能对回图上那个月的退费、现金流入、退费率。
+   * 范围缺省 = 当月全部；带 scope = 该学管或产品当月（点某条线的圆点）。
+   */
+  async function openRefundMonth(month: string, scope?: RefundMonthScope) {
+    if (perfBusy) return;
+    setPerfBusy(true);
+    const title = scope ? scope.key + ' · ' + month + ' 退费合同' : month + ' · 退费合同';
+    try {
+      const query = new URLSearchParams({ reportId: String(reportId), month });
+      if (scope?.dimension === 'manager') query.set('person', scope.key);
+      if (scope?.dimension === 'product') query.set('product', scope.key);
+      const res = await api.get<{ detail: RenewalRefundMonthDetail }>('/renewal/analytics/refund-trend/contracts?' + query.toString());
+      const detail = res.detail;
+      const s = detail.summary;
+      const rows: PerfDealRow[] = detail.rows ?? [];
+      onDrill({
+        kind: 'perf',
+        title,
+        subtitle: month + (scope
+          ? ' · 只含该' + (scope.dimension === 'manager' ? '学管' : '产品') + '当月退过费的合同'
+          : ' · 当月退过费的合同') + ' · 按退费金额降序',
+        rows,
+        summary: [
+          { label: '退费合同', value: count(s.refundContracts) + ' 份' },
+          { label: '当月合同', value: count(s.monthContracts) + ' 份' },
+          { label: '退费合计', value: yuanSmall(s.refundTotal), tone: 'rose' },
+          { label: '现金流入', value: yuanSmall(s.grossTotal) },
+          { label: '退费率', value: pct2(s.refundRate) },
+        ],
+      });
+    } catch (err) {
+      onDrill({ kind: 'perf', title, subtitle: '取数失败：' + (err instanceof Error ? err.message : '取数失败'), rows: [] });
+    } finally {
+      setPerfBusy(false);
+    }
+  }
+
+  /**
    * 名册外那段说明拼成一整句：JSX 里跨行写中文会在换行处塞进空格（「6.77 万 收款」「， 是」），
    * 拼好再塞进去，排版才是干净的。
    */
@@ -1842,7 +1882,7 @@ function CashflowPanel({ data, summary, reportId, department, onDepartment, onDr
         <RefundTrendCard reportId={reportId} onPick={(dimension, key) => {
           if (dimension === 'manager') openPerf(key + ' · 退费明细', { person: key, refundOnly: true });
           else openPerf(key + ' · 退费明细', { product: key, refundOnly: true });
-        }} />
+        }} onMonthPick={(month, scope) => { void openRefundMonth(month, scope); }} />
       </div>
 
       <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"

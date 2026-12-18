@@ -743,3 +743,34 @@ export interface RenewalRefundTrend {
   centerName: string | null;
 }
 
+/** 退费趋势按月下钻的一行：refundAmount 已取绝对值（正数）；totalAmount 是扣退费后的合同净额 */
+export interface RenewalRefundContractRow {
+  person: string;
+  personNo: string | null;
+  student: string;
+  grade: string | null;
+  contractType: string | null;
+  productType: string;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+  signStaff: string | null;
+}
+
+/** 某个月的退费合同明细（接口 DTO）：summary 与趋势图那个月的点同一个算法 */
+export interface RenewalRefundMonthDetail {
+  month: string;
+  centerName: string | null;
+  rows: RenewalRefundContractRow[];
+  summary: {
+    /** 列表里的退费合同份数 */
+    refundContracts: number;
+    /** 当月全部业绩合同份数（含没退费的），对应趋势点的 contracts */
+    monthContracts: number;
+    refundTotal: number;
+    grossTotal: number;
+    refundRate: number | null;
+  };
+}
+

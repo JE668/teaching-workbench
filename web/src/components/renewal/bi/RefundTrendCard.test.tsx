@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { RefundTrendCard } from './RefundTrendCard';
@@ -132,5 +132,52 @@ describe('RefundTrendCard', () => {
       '整体退费率（右轴） · 12 月 · 133.33%',
     ]);
     expect(overlay.textContent).not.toContain('10 月');
+  });
+
+  it('点月份看当月全部退费合同；点圆点带上这条线的学管或产品范围', async () => {
+    get.mockResolvedValue({ trend: TREND });
+    const onPick = vi.fn();
+    const onMonthPick = vi.fn();
+    const user = userEvent.setup();
+    render(<RefundTrendCard reportId={7} onPick={onPick} onMonthPick={onMonthPick} />);
+    await screen.findByText('退费合计');
+
+    // 月份按钮：不带范围 = 当月全部（副轴整体退费率圆点也是这个口径）
+    const chips = screen.getByTestId('month-drill');
+    expect(chips.textContent).toContain('看某月退费合同');
+    await user.click(screen.getByRole('button', { name: '看 2026-11 的退费合同' }));
+    expect(onMonthPick).toHaveBeenLastCalledWith('2026-11');
+
+    const svg = screen.getByTestId('rate-overlay').closest('svg') as SVGElement;
+    const circleByTitle = (title: string) => {
+      const found = Array.from(svg.querySelectorAll('circle')).find((node) => node.querySelector('title')?.textContent === title);
+      if (!found) throw new Error('missing circle: ' + title);
+      return found;
+    };
+    expect(svg.querySelectorAll('circle[style*="cursor"]').length).toBeGreaterThan(0);
+    fireEvent.click(circleByTitle('整体退费率（右轴） · 12 月 · 133.33%'));
+    expect(onMonthPick).toHaveBeenLastCalledWith('2026-12');
+
+    // 学管线上的圆点：按学管范围
+    fireEvent.click(circleByTitle('张学管 · 12 月 · 400 元'));
+    expect(onMonthPick).toHaveBeenLastCalledWith('2026-12', { dimension: 'manager', key: '张学管' });
+
+    // 切到按产品后，同一个圆点带的是产品范围
+    await user.click(screen.getByRole('button', { name: '按产品' }));
+    fireEvent.click(circleByTitle('1 对 1 · 12 月 · 400 元'));
+    expect(onMonthPick).toHaveBeenLastCalledWith('2026-12', { dimension: 'product', key: '1 对 1' });
+    // 下钻不改变原来的图例下钻
+    await user.click(screen.getByRole('button', { name: '按学管' }));
+    await user.click(screen.getByRole('button', { name: /张学管/ }));
+    expect(onPick).toHaveBeenCalledWith('manager', '张学管');
+  });
+
+  it('没有传 onMonthPick 时不渲染月份入口，圆点也不带点击光标', async () => {
+    get.mockResolvedValue({ trend: TREND });
+    render(<RefundTrendCard reportId={7} />);
+    await screen.findByText('退费合计');
+    expect(screen.queryByTestId('month-drill')).toBeNull();
+    const svg = screen.getByTestId('rate-overlay').closest('svg') as SVGElement;
+    expect(Array.from(svg.querySelectorAll('circle')).every((node) => !node.getAttribute('style'))).toBe(true);
   });
 });

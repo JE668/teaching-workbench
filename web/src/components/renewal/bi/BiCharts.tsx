@@ -474,7 +474,7 @@ function niceCeil(value: number): number {
 }
 
 /** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
-export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, overlay }: {
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, onPointClick, overlay }: {
   labels: string[];
   series: TrendLineSeries[];
   height?: number;
@@ -482,6 +482,8 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   unit?: string;
   /** 传了就允许点图例下钻到这条序列的合同 */
   onSeriesClick?: (key: string) => void;
+  /** 传了就允许点圆点下钻到该月明细：金额圆点带系列 key，副轴圆点不带（代表整体当月） */
+  onPointClick?: (index: number, seriesKey?: string) => void;
   /** 副轴折线：右轴单独标刻度，虚线绘制；空值月份不画点、断开连线 */
   overlay?: TrendLineOverlay;
 }) {
@@ -546,7 +548,9 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
             <g key={item.key}>
               <path d={path} fill="none" stroke={item.color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
               {points.map(([x, y], index) => (
-                <circle key={index} cx={x} cy={y} r={3} fill={item.color} stroke="white" strokeWidth={1}>
+                <circle key={index} cx={x} cy={y} r={3} fill={item.color} stroke="white" strokeWidth={1}
+                  onClick={onPointClick ? () => onPointClick(index, item.key) : undefined}
+                  style={onPointClick ? { cursor: 'pointer' } : undefined}>
                   <title>{item.key + ' · ' + labels[index] + ' · ' + format(item.values[index] ?? 0) + unit}</title>
                 </circle>
               ))}
@@ -560,7 +564,9 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
                 <path d={segment.map((point, index) => (index === 0 ? 'M ' : 'L ') + point.x + ' ' + point.y).join(' ')}
                   fill="none" stroke={overlay.color} strokeWidth={2} strokeDasharray="5 4" strokeLinejoin="round" strokeLinecap="round" />
                 {segment.map((point) => (
-                  <circle key={point.index} cx={point.x} cy={point.y} r={3.5} fill={overlay.color} stroke="white" strokeWidth={1}>
+                  <circle key={point.index} cx={point.x} cy={point.y} r={3.5} fill={overlay.color} stroke="white" strokeWidth={1}
+                    onClick={onPointClick ? () => onPointClick(point.index) : undefined}
+                    style={onPointClick ? { cursor: 'pointer' } : undefined}>
                     <title>{overlay.key + ' · ' + labels[point.index] + ' · ' + formatOverlay(point.value)}</title>
                   </circle>
                 ))}

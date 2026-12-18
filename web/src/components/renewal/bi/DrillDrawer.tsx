@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { count, money, subjectColorMeta, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import { pct2 } from '../../../lib/percent';
+import { yuanSmall } from '../../../lib/money';
 
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
 export interface ManagerDrillRow {
@@ -41,12 +42,19 @@ export interface PerfDealRow {
   signStaff?: string | null;
 }
 
+/** 下钻抽屉顶部的汇总条：由调用方决定算哪些指标（比如某月退费合同的当月口径） */
+export interface DrillSummaryItem {
+  label: string;
+  value: string;
+  tone?: 'default' | 'rose' | 'emerald';
+}
+
 export type DrillPayload =
   | { kind: 'students'; title: string; subtitle?: string; rows: RateStudentRow[] }
   | { kind: 'subjects'; title: string; subtitle?: string; rows: SubjectRenewalRow[] }
   | { kind: 'managers'; title: string; subtitle?: string; rows: ManagerDrillRow[] }
   | { kind: 'product'; title: string; subtitle?: string; product: string; rows: ProductDrillRow[] }
-  | { kind: 'perf'; title: string; subtitle?: string; rows: PerfDealRow[] };
+  | { kind: 'perf'; title: string; subtitle?: string; rows: PerfDealRow[]; summary?: DrillSummaryItem[] };
 
 const PAGE = 100;
 
@@ -328,11 +336,24 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
 
           {kind === 'perf' && (
             <>
-              <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
-                <span>合同 {count(perfRows.length)} 份</span>
-                <span>现金流 <b className="tabular-nums text-slate-700 dark:text-slate-200">{money(perfSum)}</b></span>
-                {perfRefund !== 0 && <span className="text-rose-600 dark:text-rose-400">含退费 {money(perfRefund)}</span>}
-              </div>
+              {payload.summary && payload.summary.length > 0 ? (
+                <div data-testid="perf-drill-summary" className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {payload.summary.map((item) => (
+                    <span key={item.label}>{item.label}{' '}
+                      <b className={cn('tabular-nums',
+                        item.tone === 'rose' ? 'text-rose-600 dark:text-rose-400'
+                          : item.tone === 'emerald' ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-700 dark:text-slate-200')}>{item.value}</b>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <div className="mb-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  <span>合同 {count(perfRows.length)} 份</span>
+                  <span>现金流 <b className="tabular-nums text-slate-700 dark:text-slate-200">{yuanSmall(perfSum)}</b></span>
+                  {perfRefund !== 0 && <span className="text-rose-600 dark:text-rose-400">含退费 {yuanSmall(perfRefund)}</span>}
+                </div>
+              )}
               <table className="w-full text-left text-xs">
                 <thead className={HEAD}>
                   <tr className="border-b border-slate-100 dark:border-slate-800">
@@ -347,7 +368,9 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 </thead>
                 <tbody>
                   {visiblePerf.length === 0 && (
-                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">没有匹配的合同</td></tr>
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">
+                      {payload.rows.length === 0 && payload.summary ? '这个月没有退费合同' : '没有匹配的合同'}
+                    </td></tr>
                   )}
                   {visiblePerf.map((row, index) => (
                     <tr key={row.person + row.student + index} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
@@ -363,12 +386,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                         {row.productType}
                         {row.contractType && <span className="ml-1 text-[10px] text-slate-400">{row.contractType}</span>}
                       </td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{money(row.renewAmount)}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{yuanSmall(row.renewAmount)}</td>
                       <td className={cn('py-2 pr-3 text-right tabular-nums', row.refundAmount !== 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400')}>
-                        {row.refundAmount !== 0 ? money(row.refundAmount) : '—'}
+                        {row.refundAmount !== 0 ? yuanSmall(row.refundAmount) : '—'}
                       </td>
                       <td className={cn('py-2 text-right font-medium tabular-nums', row.totalAmount < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200')}>
-                        {money(row.totalAmount)}
+                        {yuanSmall(row.totalAmount)}
                       </td>
                     </tr>
                   ))}

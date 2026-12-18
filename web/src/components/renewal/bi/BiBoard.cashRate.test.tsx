@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BiBoard from './BiBoard';
@@ -177,5 +177,95 @@ describe('续费看板 · 现金流明细的续生率', () => {
     // 100000 / 7 = 14285.7 → 1.43 万（KPI 与合计行各一次）；用业绩表带生 4 会算成 2.50 万
     expect(screen.getAllByText('1.43 万')).toHaveLength(2);
     expect(screen.queryByText('2.50 万')).toBeNull();
+  });
+
+  it('退费趋势点月份 / 圆点 → 走同口径的月度合同接口开抽屉，学管与产品圆点各带各的范围', async () => {
+    const trend = {
+      months: ['2026-11', '2026-12'],
+      totals: [
+        { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
+        { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+      ],
+      byManager: [
+        { key: '张学管', totalRefund: 500, points: [
+          { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
+          { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+        ] },
+      ],
+      byProduct: [
+        { key: '1 对 1', totalRefund: 400, points: [
+          { month: '2026-11', gross: 800, refund: 0, refundRate: 0, contracts: 2 },
+          { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+        ] },
+        { key: '班课', totalRefund: 100, points: [
+          { month: '2026-11', gross: 200, refund: 100, refundRate: 50, contracts: 1 },
+          { month: '2026-12', gross: 0, refund: 0, refundRate: null, contracts: 0 },
+        ] },
+      ],
+      centerName: '中心A',
+    };
+    const detail = {
+      month: '2026-12', centerName: '中心A',
+      rows: [{ person: '张学管', personNo: 'X1', student: '甲', grade: '初三', contractType: '续费合同', productType: '1 对 1', newAmount: 0, renewAmount: 1000, refundAmount: 400, totalAmount: 600, signStaff: '张学管' }],
+      summary: { refundContracts: 1, monthContracts: 2, refundTotal: 400, grossTotal: 300, refundRate: 133.33 },
+    };
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/refund-trend/contracts')) return Promise.resolve({ detail });
+      if (path.includes('/analytics/refund-trend')) return Promise.resolve({ trend });
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW });
+      if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
+      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: [] } });
+      return Promise.resolve({});
+    });
+    const contractCalls = () => get.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/analytics/refund-trend/contracts?'));
+
+    render(<BiBoard reportId={9} view="manager" />);
+    await screen.findByText('学管明细');
+    await screen.findByText('退费合计');
+    const user = userEvent.setup();
+
+    // 1) 月份按钮 = 当月全部，不带 person/product
+    await user.click(screen.getByRole('button', { name: '看 2026-12 的退费合同' }));
+    let dialog = await screen.findByRole('dialog', { name: '2026-12 · 退费合同' });
+    expect(get).toHaveBeenCalledWith('/renewal/analytics/refund-trend/contracts?reportId=9&month=2026-12');
+    const summary = within(dialog).getByTestId('perf-drill-summary');
+    expect(summary).toHaveTextContent('退费合同 1 份');
+    expect(summary).toHaveTextContent('当月合同 2 份');
+    expect(summary).toHaveTextContent('退费合计 400 元');
+    expect(summary).toHaveTextContent('退费率 133.33%');
+    expect(within(dialog).getByText(/当月退过费的合同 · 按退费金额降序/)).toBeInTheDocument();
+    expect(within(dialog).getByText('甲')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '关闭明细' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // 2) 学管线上的圆点 = 当月 + 该学管
+    const svg = screen.getByTestId('rate-overlay').closest('svg') as SVGElement;
+    const circleByTitle = (title: string) => {
+      const found = Array.from(svg.querySelectorAll('circle')).find((node) => node.querySelector('title')?.textContent === title);
+      if (!found) throw new Error('missing circle: ' + title);
+      return found;
+    };
+    fireEvent.click(circleByTitle('张学管 · 12 月 · 400 元'));
+    dialog = await screen.findByRole('dialog', { name: '张学管 · 2026-12 退费合同' });
+    await waitFor(() => expect(contractCalls()).toHaveLength(2));
+    let params = new URL('http://x' + contractCalls()[1]).searchParams;
+    expect(params.get('reportId')).toBe('9');
+    expect(params.get('month')).toBe('2026-12');
+    expect(params.get('person')).toBe('张学管');
+    expect(params.get('product')).toBeNull();
+    expect(within(dialog).getByText(/只含该学管当月退过费的合同/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '关闭明细' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // 3) 切按产品后，产品线的圆点 = 当月 + 该产品
+    await user.click(screen.getByRole('button', { name: '按产品' }));
+    fireEvent.click(circleByTitle('1 对 1 · 12 月 · 400 元'));
+    dialog = await screen.findByRole('dialog', { name: '1 对 1 · 2026-12 退费合同' });
+    await waitFor(() => expect(contractCalls()).toHaveLength(3));
+    params = new URL('http://x' + contractCalls()[2]).searchParams;
+    expect(params.get('month')).toBe('2026-12');
+    expect(params.get('product')).toBe('1 对 1');
+    expect(params.get('person')).toBeNull();
+    expect(within(dialog).getByText(/只含该产品当月退过费的合同/)).toBeInTheDocument();
   });
 });
