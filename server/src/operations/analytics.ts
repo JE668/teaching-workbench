@@ -3,6 +3,7 @@ import { liveRemaining } from '../renewal/biPlan.js';
 import { listReports } from '../renewal/renewalService.js';
 import { perfContractKey } from '../renewal/perfContract.js';
 import { biMonthReport, opsMonths, type OpsBasis, type OpsMonthOption } from './sources.js';
+import { getOpsLive, type OpsLive } from './opsLive.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
@@ -151,6 +152,8 @@ export interface OperationsOverview {
   };
   consumption: OpsConsumption;
   revenue: OpsRevenue;
+  /** BI 经营实时快照：月消费目标达成与所选月逐日老师授课合计；未同步时数组为空 */
+  live: OpsLive;
 }
 
 function num(value: unknown): number {
@@ -616,6 +619,7 @@ export function getOperationsOverview(reportId: number): OperationsOverview {
     },
     consumption: getConsumption(reportId),
     revenue: getRevenue(reportId),
+    live: getOpsLive(),
   };
 }
 

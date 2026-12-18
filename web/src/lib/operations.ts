@@ -225,10 +225,37 @@ export interface OperationsTrend {
   note: string;
 }
 
+export interface OpsTargetMonth {
+  month: string;
+  actualHours: number;
+  targetHours: number;
+  /** 源表原值：0.508 = 50.8%，展示时再乘 100 */
+  finishPercent: number | null;
+}
+
+export interface OpsDailyConsume {
+  date: string;
+  hours: number;
+  amount: number;
+  students: number;
+  teachers: number;
+}
+
+export interface OpsLive {
+  targets: OpsTargetMonth[];
+  /** 源表返回的所选月逐日合计，缺失日期不按 0 补 */
+  daily: OpsDailyConsume[];
+  dailyMonth: string | null;
+  dailyFetchedAt: string | null;
+  targetFetchedAt: string | null;
+}
+
 export interface OperationsOverview {
   meta: { centerName: string | null; statMonth: string | null };
   consumption: OpsConsumption;
   revenue: OpsRevenue;
+  /** 旧接口/夹具可缺省；同步过 BI 经营快照后才有 */
+  live?: OpsLive;
 }
 
 export async function fetchOperationsOverview(reportId: number): Promise<OperationsOverview> {

@@ -12,6 +12,7 @@ import {
 } from './teachingSync.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { syncTeacherIncome } from './teacherIncome.js';
+import { syncOpsLive } from './opsLive.js';
 
 /**
  * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
@@ -190,7 +191,19 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason, month }, '教师营业收入同步失败，保留原有快照');
       return { status: 'failed', rows: metricRows, message: ok.length + ' 张报表已更新；教师营业收入同步失败（' + reason + '），原有教师收入快照保留' };
     }
-    return { status: 'succeeded', rows: metricRows + teacherRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote };
+    let liveRows = 0;
+    let liveNote = '';
+    try {
+      // 目标达成取所选年及上一年；逐日授课合计只取所选月。两张源表独立于上方通用指标。
+      const live = await syncOpsLive(month, session);
+      liveRows = live.targetRows + live.dayRows;
+      liveNote = ' · 经营快照 目标 ' + live.targetRows + ' 月 / 逐日 ' + live.dayRows + ' 天';
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason, month }, '经营实时快照同步失败，保留原有快照');
+      return { status: 'failed', rows: metricRows + teacherRows, message: ok.length + ' 张报表已更新；经营实时快照同步失败（' + reason + '），原有目标与逐日快照保留' };
+    }
+    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };

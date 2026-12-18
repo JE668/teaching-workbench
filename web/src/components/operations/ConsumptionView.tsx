@@ -8,8 +8,11 @@ import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import {
   OPS_BASIS_LABEL,
   type OpsConsumption,
+  type OpsDailyConsume,
+  type OpsLive,
   type OpsMonthly,
   type OpsSegment,
+  type OpsTargetMonth,
 } from '../../lib/operations';
 
 /**
@@ -105,12 +108,153 @@ function ExportButton({ onClick, label }: { onClick: () => void; label: string }
   );
 }
 
+const TARGET_COLUMNS: CsvColumn<OpsTargetMonth>[] = [
+  { label: '月份', value: row => row.month },
+  { label: '消费小时', value: row => row.actualHours },
+  { label: '目标小时', value: row => row.targetHours },
+  { label: '达成率', value: row => (row.finishPercent === null ? '' : (row.finishPercent * 100).toFixed(1) + '%') },
+];
+
+const DAILY_COLUMNS: CsvColumn<OpsDailyConsume>[] = [
+  { label: '日期', value: row => row.date },
+  { label: '授课老师合计课时', value: row => row.hours },
+  { label: '课消金额', value: row => row.amount },
+  { label: '带生人数', value: row => row.students },
+  { label: '授课老师数', value: row => row.teachers },
+];
+
+function TargetCard({ targets, preferredMonth, baseName }: {
+  targets: OpsTargetMonth[];
+  preferredMonth?: string | null;
+  baseName: string;
+}) {
+  const [picked, setPicked] = useState('');
+  const selected = targets.find(item => item.month === picked)
+    ?? targets.find(item => item.month === preferredMonth)
+    ?? targets[targets.length - 1];
+  if (!selected) return null;
+  const ratePct = selected.finishPercent === null ? null : selected.finishPercent * 100;
+  const [year, monthPart] = selected.month.split('-');
+  const prior = targets.find(item => item.month === (Number(year) - 1) + '-' + monthPart);
+  const yoy = prior && prior.actualHours > 0 ? (selected.actualHours - prior.actualHours) / prior.actualHours * 100 : null;
+  const rateTone = ratePct === null ? 'slate' : ratePct >= 100 ? 'emerald' : ratePct >= 80 ? 'amber' : 'violet';
+  const barColor = ratePct === null ? 'bg-slate-300' : ratePct >= 100 ? 'bg-emerald-500' : ratePct >= 80 ? 'bg-amber-500' : 'bg-violet-500';
+  return (
+    <Card>
+      <Head
+        title="月度消费目标达成"
+        description="BI 个人课消完成率（月）· 全中心汇总，实际与目标均为个性化月报口径"
+        right={
+          <div className="flex items-center gap-2">
+            <label className="text-[11px] text-slate-500 dark:text-slate-400" htmlFor="ops-target-month">目标月份</label>
+            <select
+              id="ops-target-month"
+              aria-label="消费目标月份"
+              value={selected.month}
+              onChange={event => setPicked(event.target.value)}
+              className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+            >
+              {targets.map(item => <option key={item.month} value={item.month}>{item.month}</option>)}
+            </select>
+            <ExportButton label="导出目标达成" onClick={() => downloadCsv(baseName + '-消费目标达成', TARGET_COLUMNS, targets)} />
+          </div>
+        }
+      />
+      <CardBody>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <BiStat label={selected.month + ' 实际消费'} value={hours(selected.actualHours)} tone="sky" />
+          <BiStat label={selected.month + ' 消费目标'} value={hours(selected.targetHours)} tone="slate" />
+          <BiStat label="目标达成率" value={ratePct === null ? '—' : pct(ratePct)} tone={rateTone} />
+        </div>
+        <div className="mt-4">
+          <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500 dark:text-slate-400">
+            <span>实际 ÷ 目标</span>
+            <span>{ratePct === null ? '目标为 0，达成率不计算' : pct(ratePct)}</span>
+          </div>
+          <div
+            role="progressbar"
+            aria-label="消费目标达成进度"
+            aria-valuemin={0}
+            aria-valuemax={Math.max(100, Math.ceil(ratePct ?? 0))}
+            aria-valuenow={ratePct ?? 0}
+            className="h-2.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+          >
+            <div className={'h-full rounded-full transition-all ' + barColor} style={{ width: Math.min(100, Math.max(0, ratePct ?? 0)) + '%' }} />
+          </div>
+        </div>
+        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+          {prior ? '去年同月实际 ' + hours(prior.actualHours) + '，目标 ' + hours(prior.targetHours) + (yoy === null ? '；去年实际为 0，不算同比' : '；实际同比 ' + (yoy >= 0 ? '+' : '') + yoy.toFixed(1) + '%') : '库里暂无去年同月快照，补齐基期后再展示同比'}。
+        </p>
+      </CardBody>
+    </Card>
+  );
+}
+
+function DailyConsumeCard({ live, baseName }: { live: OpsLive; baseName: string }) {
+  const daily = live.daily;
+  if (daily.length === 0) {
+    return (
+      <Card>
+        <Head title="教师逐日课时（校区合计）" description={'BI 学习中心课消（日）· ' + (live.dailyMonth ?? '所选月') + ' 没有返回逐日教师汇总行'} />
+        <CardBody><p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">目标月报已接入，但所选月暂无日课消快照；缺失不按 0 补。</p></CardBody>
+      </Card>
+    );
+  }
+  const totalHours = daily.reduce((sum, row) => sum + row.hours, 0);
+  const totalAmount = daily.reduce((sum, row) => sum + row.amount, 0);
+  const peak = daily.reduce((best, row) => row.hours > best.hours ? row : best, daily[0]);
+  const labels = daily.map(row => row.date.slice(5).replace('-', '/'));
+  const items = daily.map((row, index) => ({
+    label: labels[index],
+    segments: [{ label: '授课老师合计', value: row.hours, color: SKY }],
+  }));
+  return (
+    <Card>
+      <Head
+        title="教师逐日课时（校区合计）"
+        description="BI 学习中心课消（日）· 授课老师、全产品、全用工类型汇总。只画源表返回的有数据日期；与上方个性化目标月报口径不同，不对减。"
+        right={<ExportButton label="导出逐日明细" onClick={() => downloadCsv(baseName + '-教师逐日课时', DAILY_COLUMNS, daily)} />}
+      />
+      <CardBody>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <BiStat label="区间课时合计" value={hours(totalHours)} tone="sky" hint={daily.length + ' 个有数据日 · ' + daily[0].date.slice(5) + ' ~ ' + daily[daily.length - 1].date.slice(5)} />
+          <BiStat label="课消金额合计" value={'¥' + totalAmount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} tone="emerald" hint="源表 consume_amount 合计" />
+          <BiStat label="单日峰值" value={hours(peak.hours)} tone="amber" hint={peak.date + ' · ' + peak.students + ' 名学生 · ' + peak.teachers + ' 位老师'} />
+        </div>
+        <div className="mt-5">
+          <StackedColumns items={items} height={170} unit="小时" formatValue={value => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} />
+          <ColumnAxis labels={labels} />
+        </div>
+        <details className="mt-4 rounded-xl border border-slate-100 dark:border-slate-800">
+          <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300">逐日明细（{daily.length} 天）</summary>
+          <div className="max-h-72 overflow-auto border-t border-slate-100 dark:border-slate-800">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                <tr><th className="px-3 py-2 font-medium">日期</th><th className="px-3 py-2 text-right font-medium">授课老师合计课时</th><th className="px-3 py-2 text-right font-medium">课消金额</th><th className="px-3 py-2 text-right font-medium">带生人数</th><th className="px-3 py-2 text-right font-medium">授课老师数</th></tr>
+              </thead>
+              <tbody>
+                {daily.map(row => (
+                  <tr key={row.date} className="border-t border-slate-100 tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                    <td className="px-3 py-1.5">{row.date}</td><td className="px-3 py-1.5 text-right">{hours(row.hours)}</td><td className="px-3 py-1.5 text-right">¥{row.amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</td><td className="px-3 py-1.5 text-right">{row.students}</td><td className="px-3 py-1.5 text-right">{row.teachers}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      </CardBody>
+    </Card>
+  );
+}
+
 export default function ConsumptionView({
   data,
   meta,
+  live,
 }: {
   data: OpsConsumption;
   meta?: { centerName: string | null; statMonth: string | null };
+  live?: OpsLive;
 }) {
   const { total, months, byTeacher, inventory, bySubjectHours } = data;
   /**
@@ -228,6 +372,11 @@ export default function ConsumptionView({
           </div>
         </CardBody>
       </Card>
+
+      {live && live.targets.length > 0 && (
+        <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} />
+      )}
+      {live && <DailyConsumeCard live={live} baseName={baseName} />}
 
       {/* 库存整宽：分段与科目并排，两列各自撑满，右侧不再挂一大块空白 */}
       <Card>

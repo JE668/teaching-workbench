@@ -246,7 +246,7 @@ export default function OperationsDashboard() {
       )}
 
       {needsOverview && shown && view === 'consumption' && (
-        <ConsumptionView data={shown.consumption} meta={shown.meta} />
+        <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} />
       )}
       {view === 'revenue' && <OperatingRevenueView initialMonth={currentReport?.statMonth ?? null} />}
     </div>

@@ -1,8 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithProviders } from '../../test/test-utils';
 import ConsumptionView from './ConsumptionView';
-import type { OpsConsumption } from '../../lib/operations';
+import type { OpsConsumption, OpsLive } from '../../lib/operations';
 
 const DATA: OpsConsumption = {
   schoolYearStart: '2026-09',
@@ -116,5 +117,62 @@ describe('ConsumptionView 升级项', () => {
     // 月度柱图仍然按月把已结算/未结算摊开
     expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
     expect(screen.getByText(/12月·进行中/)).toBeInTheDocument();
+  });
+});
+
+const LIVE: OpsLive = {
+  targets: [
+    { month: '2025-12', actualHours: 1000, targetHours: 2000, finishPercent: 0.5 },
+    { month: '2026-11', actualHours: 2673.5, targetHours: 2406, finishPercent: 1.1112 },
+    { month: '2026-12', actualHours: 1274.68, targetHours: 2509, finishPercent: 0.508 },
+  ],
+  daily: [
+    { date: '2026-12-01', hours: 5.5, amount: 1466.92, students: 3, teachers: 3 },
+    { date: '2026-12-05', hours: 2020.68, amount: 256019.81, students: 768, teachers: 63 },
+  ],
+  dailyMonth: '2026-12',
+  dailyFetchedAt: '2026-12-18T02:00:00.000Z',
+  targetFetchedAt: '2026-12-18T02:00:00.000Z',
+};
+
+describe('ConsumptionView BI 经营实时快照', () => {
+  it('默认展示批次月目标达成，并把去年的实际/目标作同比基期', () => {
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    expect(screen.getByText('月度消费目标达成')).toBeInTheDocument();
+    expect(screen.getByLabelText('消费目标月份')).toHaveValue('2026-12');
+    expect(screen.getAllByText('1,274.7 h').length).toBeGreaterThan(0);
+    expect(screen.getByText('2,509 h')).toBeInTheDocument();
+    expect(screen.getAllByText('50.8%').length).toBeGreaterThan(0);
+    expect(screen.getByRole('progressbar', { name: '消费目标达成进度' })).toHaveAttribute('aria-valuenow', '50.8');
+    expect(screen.getByText(/去年同月实际 1,000 h，目标 2,000 h；实际同比 \+27\.5%/)).toBeInTheDocument();
+  });
+
+  it('切换月份重算达成率与同比，缺基期时直说不补数', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={LIVE} />);
+    await user.selectOptions(screen.getByLabelText('消费目标月份'), '2026-11');
+    expect(screen.getAllByText('2,673.5 h').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('111.1%').length).toBeGreaterThan(0);
+    expect(screen.getByText(/库里暂无去年同月快照/)).toBeInTheDocument();
+  });
+
+  it('教师逐日卡只展示有数据日期，给出合计、峰值和明细', () => {
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={LIVE} />);
+    expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
+    expect(screen.getByText('2,026.2 h')).toBeInTheDocument();
+    expect(screen.getByText('¥257,486.73')).toBeInTheDocument();
+    expect(screen.getAllByText('2,020.7 h').length).toBeGreaterThan(0);
+    expect(screen.getByText('2026-12-05 · 768 名学生 · 63 位老师')).toBeInTheDocument();
+    expect(screen.getByTitle('12/05 · 2,020.7 小时')).toBeInTheDocument();
+    expect(screen.getByText('逐日明细（2 天）')).toBeInTheDocument();
+    expect(screen.getAllByText('2026-12-05').length).toBeGreaterThan(0);
+    expect(screen.queryByText('2026-12-08')).toBeNull();
+  });
+
+  it('有目标月报但所选月没有逐日行时给空态，不造 0 课时', () => {
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ statMonth: '2026-12' }} live={{ ...LIVE, daily: [] }} />);
+    expect(screen.getByText(/所选月暂无日课消快照；缺失不按 0 补/)).toBeInTheDocument();
+    expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
+    expect(screen.queryByText(/逐日明细/)).toBeNull();
   });
 });

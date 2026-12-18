@@ -752,6 +752,26 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_teacher_income_month ON renewal_teacher_income(stat_month, period_kind, period_key);
 
+  -- BI 经营实时快照：消费目标达成（月级汇总口径，personalized）。只存全中心汇总，不混入老师/科组明细。
+  CREATE TABLE IF NOT EXISTS renewal_ops_target (
+    stat_month TEXT PRIMARY KEY,
+    consume_hours REAL NOT NULL DEFAULT 0,
+    target_value REAL NOT NULL DEFAULT 0,
+    finish_percent REAL,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  -- BI 学习中心课消（日级、授课老师合计）。每日只留 ALL_ID 产品 / TEACHER / ALL_ID 用工类型的那条汇总，避免与明细重复相加。
+  CREATE TABLE IF NOT EXISTS renewal_ops_daily_consume (
+    stat_date TEXT PRIMARY KEY,
+    stat_month TEXT NOT NULL,
+    consume_hours REAL NOT NULL DEFAULT 0,
+    consume_amount REAL NOT NULL DEFAULT 0,
+    student_count INTEGER NOT NULL DEFAULT 0,
+    staff_count INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_daily_consume_month ON renewal_ops_daily_consume(stat_month, stat_date);
+
   -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
   CREATE TABLE IF NOT EXISTS sso_credential (
     user_id INTEGER PRIMARY KEY,
