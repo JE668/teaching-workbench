@@ -12,6 +12,35 @@ const RATE_TONE = (rate: number | null) => rate === null
 const RATE_BAR = (rate: number | null) => rate === null ? 'bg-slate-300 dark:bg-slate-600'
   : rate >= 80 ? 'bg-emerald-500' : rate >= 50 ? 'bg-amber-500' : 'bg-red-500';
 
+const PAGE_SIZE = 20;
+
+type DateScope = 'all' | 'today' | 'week' | 'overdue';
+
+/** 明细的日期是课程发生日；识别不了就留空，不能归到「今天」或「逾期」。 */
+function isoDateOf(raw: string): string | null {
+  const hit = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(raw.trim());
+  if (!hit) return null;
+  const month = Number(hit[2]); const day = Number(hit[3]);
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const iso = hit[1] + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+  const check = new Date(iso + 'T12:00:00Z');
+  return Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
+function localToday(): string {
+  const now = new Date();
+  return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+}
+
+/** 周一到周日；用 UTC 正午计算日期，避免夏令时或时区把边界推一天。 */
+function weekBounds(today: string): { start: string; end: string } {
+  const base = new Date(today + 'T12:00:00Z');
+  const mondayOffset = (base.getUTCDay() + 6) % 7;
+  const start = new Date(base.getTime() - mondayOffset * 86400000);
+  const end = new Date(start.getTime() + 6 * 86400000);
+  return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
+}
+
 /** 四块完成率按科组摊开。格子既可读又能点：点一个科组，下面的未完成看板只留这个组。 */
 export function TeachingGroupMatrix({
   groups, activeGroup, onPickGroup,
@@ -95,16 +124,20 @@ export function TeachingGroupMatrix({
 
 /** 未完成看板：左边先找谁欠得最多，右边看具体是哪个学生哪节课。 */
 export function TeachingUnfinishedBoard({
-  board, modelFilter, groupFilter, onModelFilter, onGroupFilter,
+  board, modelFilter, groupFilter, onModelFilter, onGroupFilter, today: todayProp,
 }: {
   board: OpsTeachingServiceBoard;
   modelFilter: string;
   groupFilter: string;
   onModelFilter: (model: string) => void;
   onGroupFilter: (group: string) => void;
+  /** 仅用于固定「今天」的测试时钟；页面默认取浏览器本地自然日。 */
+  today?: string;
 }) {
   const [stateFilter, setStateFilter] = useState('all');
-  useEffect(() => { setStateFilter('all'); }, [board.month]);
+  const [dateScope, setDateScope] = useState<DateScope>('all');
+  const [page, setPage] = useState(1);
+  useEffect(() => { setStateFilter('all'); setDateScope('all'); }, [board.month]);
   const states = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of board.unfinished.items) {
@@ -112,11 +145,22 @@ export function TeachingUnfinishedBoard({
     }
     return [...map.entries()].map(([state, count]) => ({ state, count }));
   }, [board.unfinished.items]);
-  const items = board.unfinished.items.filter(item =>
+  const scoped = board.unfinished.items.filter(item =>
     (modelFilter === 'all' || item.model === modelFilter) &&
     (groupFilter === 'all' || item.group === groupFilter) &&
     (stateFilter === 'all' || item.state === stateFilter),
   );
+  const today = todayProp ?? localToday();
+  const week = weekBounds(today);
+  const dated = scoped.map(item => ({ item, day: isoDateOf(item.date) }));
+  const dateCounts: Record<DateScope | 'week', number> = {
+    all: scoped.length,
+    today: dated.filter(entry => entry.day === today).length,
+    week: dated.filter(entry => entry.day !== null && entry.day >= week.start && entry.day <= week.end).length,
+    overdue: dated.filter(entry => entry.day !== null && entry.day < today).length,
+  };
+  const items = dated.filter(({ day }) => dateScope === 'all' || (day !== null && (dateScope === 'today' ? day === today : dateScope === 'week' ? day >= week.start && day <= week.end : day < today))).map(entry => entry.item);
+  useEffect(() => { setPage(1); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, items.length]);
   const teachers = useMemo(() => {
     const map = new Map<string, { missing: number; count: number }>();
     for (const item of items) {
@@ -132,10 +176,13 @@ export function TeachingUnfinishedBoard({
   const maxMissing = teachers[0]?.missing ?? 1;
   const filteredMissing = items.reduce((sum, item) => sum + item.missing, 0);
   const totalMissing = board.unfinished.byModel.reduce((sum, item) => sum + item.missing, 0);
-  const visible = items.slice(0, 20);
+  const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount);
+  const visible = items.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const scopeLabel: Record<DateScope, string> = { all: '', today: '今天', week: '本周', overdue: '已逾期' };
 
   const exportCsv = () => {
-    downloadCsv('3S-未完成-' + (board.month ?? '当月'), [
+    downloadCsv('3S-未完成-' + (board.month ?? '当月') + (scopeLabel[dateScope] ? '-' + scopeLabel[dateScope] : ''), [
       { label: '模块', value: item => item.label },
       { label: '学生', value: item => item.student },
       { label: '科组', value: item => item.group },
@@ -217,9 +264,24 @@ export function TeachingUnfinishedBoard({
           ))}
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="按课程日期追欠">
+          <span className="text-[11px] text-slate-400 dark:text-slate-500">追欠日期 · 今天 {today}</span>
+          {([['all', '全部日期'], ['today', '今天'], ['week', '本周'], ['overdue', '已逾期']] as Array<[DateScope, string]>).map(([scope, label]) => (
+            <button
+              key={scope}
+              type="button"
+              aria-pressed={dateScope === scope}
+              onClick={() => setDateScope(scope)}
+              title={scope === 'week' ? '本周一至周日（含本周内早于今天的未完成项）' : scope === 'overdue' ? '课程日期早于今天且仍未完成' : undefined}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (dateScope === scope ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >{label} {dateCounts[scope]}</button>
+          ))}
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">日期不明的记录只计入全部日期</span>
+        </div>
+
         {items.length === 0 ? (
           <div className="mt-6 rounded-xl border border-dashed border-slate-300 px-4 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
-            {board.unfinished.total === 0 ? '这个月没有未完成项。' : '当前筛选下没有未完成项，换个模块或科组看看。'}
+            {board.unfinished.total === 0 ? '这个月没有未完成项。' : '当前筛选下没有未完成项，换个模块、科组或日期看看。'}
           </div>
         ) : (
           <div className="mt-4 grid gap-5 lg:grid-cols-[15rem_1fr]">
@@ -288,14 +350,28 @@ export function TeachingUnfinishedBoard({
                   </tbody>
                 </table>
               </div>
-              {items.length > 20 && (
-                <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">
-                  表里先摆 {visible.length} 条，导出 CSV 看全部 {items.length} 条。
-                </p>
-              )}
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <span>当前筛选 {items.length} 条 · 本页显示第 {items.length === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1}–{Math.min(currentPage * PAGE_SIZE, items.length)} 条</span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPage(currentPage - 1)}
+                    disabled={currentPage <= 1}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 font-medium text-slate-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+                  >上一页</button>
+                  <span className="tabular-nums">第 {currentPage} / {pageCount} 页 · 每页 {PAGE_SIZE} 条</span>
+                  <button
+                    type="button"
+                    onClick={() => setPage(currentPage + 1)}
+                    disabled={currentPage >= pageCount}
+                    className="rounded-lg border border-slate-200 px-2.5 py-1 font-medium text-slate-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300"
+                  >下一页</button>
+                </div>
+              </div>
+              <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">「导出 CSV」包含当前模块、科组、状态、日期筛选下的全部 {items.length} 条，不只是本页。</p>
               {board.unfinished.truncated && (
                 <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
-                  这个月未完成超过 200 条，页面只取了缺口最大的 200 条；导出 CSV 也只含这 200 条。
+                  这份结果被提前截断，页面与导出都不完整；请重新同步后再试。
                 </p>
               )}
             </div>

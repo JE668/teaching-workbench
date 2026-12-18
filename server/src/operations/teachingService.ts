@@ -258,7 +258,7 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
     };
   });
 
-  const LIMIT = 200;
+  // 全量返回当月未完成：页面分页查看，CSV 导出当前筛选的全部记录。
   return {
     month,
     hasRows: rowCount > 0,
@@ -268,8 +268,8 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
     unfinished: {
       total: items.length,
       byModel,
-      items: items.slice(0, LIMIT),
-      truncated: items.length > LIMIT,
+      items,
+      truncated: false,
     },
     note: rowCount === 0
       ? '这个月只有汇总指标，没有明细行；去「教学数据提取」重跑一次才能拆科组和列出未完成。'

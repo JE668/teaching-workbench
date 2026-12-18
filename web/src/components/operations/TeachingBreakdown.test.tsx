@@ -1,0 +1,102 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { TeachingUnfinishedBoard } from './TeachingBreakdown';
+import { downloadCsv } from '../../lib/exportCsv';
+import type { OpsTeachingServiceBoard, OpsTeachingUnfinishedItem } from '../../lib/operations';
+
+vi.mock('../../lib/exportCsv', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/exportCsv')>();
+  return { ...actual, downloadCsv: vi.fn() };
+});
+const downloadMock = vi.mocked(downloadCsv);
+
+function row(student: string, date: string): OpsTeachingUnfinishedItem {
+  return { model: 'feedback', label: '课堂反馈', group: '数学组', teacher: '张老师', student, subject: '数学', date, state: '待提交', must: 1, done: 0, missing: 1 };
+}
+function board(items: OpsTeachingUnfinishedItem[]): OpsTeachingServiceBoard {
+  return {
+    month: '2026-12', hasRows: true, groups: [], blocks: [], byTeacher: [],
+    unfinished: { total: items.length, byModel: [{ code: 'feedback', label: '课堂反馈', count: items.length, missing: items.length }], items, truncated: false },
+    note: '口径说明',
+  };
+}
+function view(data: OpsTeachingServiceBoard) {
+  return render(<TeachingUnfinishedBoard board={data} modelFilter="all" groupFilter="all" onModelFilter={vi.fn()} onGroupFilter={vi.fn()} today="2026-12-08" />);
+}
+
+beforeEach(() => { downloadMock.mockClear(); });
+
+describe('3S 未完成：按日期追欠', () => {
+  it('今天、本周、已逾期按本地自然日划分；无日期不归入追欠档', async () => {
+    view(board([
+      row('今日学生', '2026-12-08'), row('周一学生', '2026-12-07'), row('周日学生', '2026-12-13'), row('未来本周学生', '2026-12-09'),
+      row('下周一学生', '2026-12-14'), row('昨日学生', '2026-12-06'), row('更早学生', '2026-12-03'), row('无日期学生', '—'),
+    ]));
+    const user = userEvent.setup();
+    expect(screen.getByRole('button', { name: '全部日期 8' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: '今天 1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '本周 4' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '已逾期 3' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '今天 1' }));
+    expect(screen.getByText('今日学生')).toBeInTheDocument();
+    for (const name of ['周一学生', '无日期学生', '昨日学生']) expect(screen.queryByText(name)).toBeNull();
+    expect(screen.getByText(/当前筛选 1 条/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '本周 4' }));
+    for (const name of ['今日学生', '周一学生', '周日学生', '未来本周学生']) expect(screen.getByText(name)).toBeInTheDocument();
+    for (const name of ['下周一学生', '昨日学生', '无日期学生']) expect(screen.queryByText(name)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '已逾期 3' }));
+    expect(screen.getByText('周一学生')).toBeInTheDocument();
+    expect(screen.getByText('昨日学生')).toBeInTheDocument();
+    expect(screen.getByText('更早学生')).toBeInTheDocument();
+    expect(screen.queryByText('今日学生')).toBeNull();
+    expect(screen.queryByText('无日期学生')).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: '全部日期 8' }));
+    expect(screen.getByText('无日期学生')).toBeInTheDocument();
+  });
+});
+
+describe('3S 未完成：分页与全量导出', () => {
+  it('每页 20 条；翻页不丢记录，CSV 导出当前日期筛选的全部 45 条', async () => {
+    const todayRows = Array.from({ length: 45 }, (_, i) => row('学生' + i, '2026-12-08'));
+    const overdueRows = Array.from({ length: 5 }, (_, i) => row('逾期' + i, '2026-12-07'));
+    view(board([...todayRows, ...overdueRows]));
+    const user = userEvent.setup();
+    const previous = screen.getByRole('button', { name: '上一页' });
+    const next = screen.getByRole('button', { name: '下一页' });
+    expect(previous).toBeDisabled();
+    expect(screen.getByText('学生0')).toBeInTheDocument();
+    expect(screen.getByText('学生19')).toBeInTheDocument();
+    expect(screen.queryByText('学生20')).toBeNull();
+    expect(screen.getByText('第 1 / 3 页 · 每页 20 条')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '今天 45' }));
+    expect(screen.getByText('第 1 / 3 页 · 每页 20 条')).toBeInTheDocument();
+    expect(previous).toBeDisabled();
+    expect(screen.queryByText('逾期0')).toBeNull();
+    await user.click(next);
+    expect(screen.getByText('学生20')).toBeInTheDocument();
+    expect(screen.getByText('学生39')).toBeInTheDocument();
+    expect(screen.queryByText('学生0')).toBeNull();
+    expect(previous).toBeEnabled();
+    expect(screen.getByText('第 2 / 3 页 · 每页 20 条')).toBeInTheDocument();
+    await user.click(next);
+    expect(screen.getByText('学生44')).toBeInTheDocument();
+    expect(screen.queryByText('学生0')).toBeNull();
+    expect(next).toBeDisabled();
+    expect(screen.getByText('第 3 / 3 页 · 每页 20 条')).toBeInTheDocument();
+    expect(screen.getByText(/当前筛选 45 条/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    expect(downloadMock).toHaveBeenCalledTimes(1);
+    const [filename, , rawRows] = downloadMock.mock.calls[0];
+    const rows = rawRows as OpsTeachingUnfinishedItem[];
+    expect(filename).toBe('3S-未完成-2026-12-今天');
+    expect(rows).toHaveLength(45);
+    expect(rows.map(item => item.student)).toEqual(todayRows.map(item => item.student));
+  });
+});

@@ -80,6 +80,18 @@ describe('3S 科组拆分与未完成清单', () => {
     assert.deepEqual(board.byTeacher[0], { teacher: '许迪麟', missing: 4, count: 2 });
   });
 
+  test('超过 200 条未完成也全量返回，供页面分页和导出当前筛选', () => {
+    addBatch('feedback', '2026-10-01', '2026-10-31', Array.from({ length: 205 }, (_, i) => ({
+      科组: i % 2 === 0 ? '数学组' : '文科组', teacherName: '老师' + (i % 3), studentName: '学生' + i,
+      courseDate: '2026-10-15', mustUploadNum: 1, uploadNum: 0,
+    })));
+    const board = getTeachingServiceBoard('2026-10', OWNER);
+    assert.equal(board.unfinished.total, 205);
+    assert.equal(board.unfinished.items.length, 205);
+    assert.equal(board.unfinished.truncated, false);
+    assert.equal(board.unfinished.byModel[0].count, 205);
+  });
+
   test('没有明细行的月份标记 hasRows=false，不拿空数组冒充「没有未完成」', () => {
     const board = getTeachingServiceBoard('2025-01', OWNER);
     assert.equal(board.hasRows, false);
