@@ -71,7 +71,7 @@ const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(
                   'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
                   'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                  'data-[state=active]:bg-white dark:bg-slate-900 data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
+                  'data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-brand-600 dark:data-[state=active]:text-brand-300 data-[state=active]:shadow-sm',
                   (child.props as { className?: string } | undefined)?.className
                 )
               })
@@ -104,7 +104,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
           'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
           'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-          'data-[state=active]:bg-white dark:bg-slate-900 data-[state=active]:text-brand-600 data-[state=active]:shadow-sm',
+          'data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-brand-600 dark:data-[state=active]:text-brand-300 data-[state=active]:shadow-sm',
           className
         )}
         {...props}

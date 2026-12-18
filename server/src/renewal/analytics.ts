@@ -4142,7 +4142,7 @@ export interface InsightRefundOverview {
     rate: number | null;
     netAmount: number;
   };
-  byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number }[];
+  byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number; personalizedRenewAmount: number; personalizedRefundAmount: number; personalizedRate: number | null }[];
   byProduct: { product: string; renewAmount: number; refundAmount: number; rate: number | null }[];
   byGrade: { grade: string; renewAmount: number; refundAmount: number; rate: number | null }[];
   rows: InsightRefundRow[];
@@ -4374,9 +4374,22 @@ function refundOverview(reportId: number): InsightRefundOverview {
       rate: insightRate(Math.abs(refundAmount), renewAmount),
       netAmount: renewAmount - Math.abs(refundAmount),
     },
-    byManager: group((row) => row.person || '未标注学管')
-      .map(([manager, value]) => ({ manager, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
-        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount), contracts: value.contracts })),
+    byManager: (() => {
+      const map = new Map<string, { renewAmount: number; refundAmount: number; contracts: number; pRenew: number; pRefund: number }>();
+      for (const row of rows) {
+        const key = row.person || '未标注学管';
+        const b = map.get(key) ?? { renewAmount: 0, refundAmount: 0, contracts: 0, pRenew: 0, pRefund: 0 };
+        b.renewAmount += row.renewAmount; b.refundAmount += row.refundAmount; b.contracts += 1;
+        const product = liveProductKey(row.productType);
+        if (product === 'one2one' || product === 'one2many') { b.pRenew += row.renewAmount; b.pRefund += row.refundAmount; }
+        map.set(key, b);
+      }
+      return [...map].sort((a, b) => Math.abs(b[1].refundAmount) - Math.abs(a[1].refundAmount)).map(([manager, v]) => ({
+        manager, renewAmount: v.renewAmount, refundAmount: v.refundAmount, contracts: v.contracts,
+        rate: insightRate(Math.abs(v.refundAmount), v.renewAmount),
+        personalizedRenewAmount: v.pRenew, personalizedRefundAmount: v.pRefund, personalizedRate: insightRate(Math.abs(v.pRefund), v.pRenew),
+      }));
+    })(),
     byProduct: group((row) => productLabel(row.productType))
       .map(([product, value]) => ({ product, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
         rate: insightRate(Math.abs(value.refundAmount), value.renewAmount) })),

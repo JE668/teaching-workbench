@@ -18,8 +18,8 @@ const insights = {
   refund: {
     summary: { contracts: 2, refundContracts: 1, renewAmount: 10000, refundAmount: 500, rate: 5, netAmount: 9500 },
     byManager: [
-      { manager: '郑淼林', renewAmount: 10000, refundAmount: 500, rate: 5, contracts: 2 },
-      { manager: '莫乔汐', renewAmount: 0, refundAmount: 8000, rate: null, contracts: 1 },
+      { manager: '郑淼林', renewAmount: 10000, refundAmount: 500, rate: 5, contracts: 2, personalizedRenewAmount: 10000, personalizedRefundAmount: 500, personalizedRate: 5 },
+      { manager: '莫乔汐', renewAmount: 0, refundAmount: 8000, rate: null, contracts: 1, personalizedRenewAmount: 0, personalizedRefundAmount: 8000, personalizedRate: null },
     ],
     byProduct: [],
     byGrade: [],
@@ -66,11 +66,11 @@ async function renderBoard(view: 'risk' | 'capacity') {
 describe('InsightBoard 流失预警', () => {
   it('按剩余课时排序给出挽回名单，并标出停课与已预存', async () => {
     await renderBoard('risk');
-    expect(screen.getByText('大课时待挽回')).toBeInTheDocument();
+    expect(screen.getByText('高优先待续')).toBeInTheDocument();
     expect(screen.getByText('停课学生')).toBeInTheDocument();
     expect(screen.getByText(/钟嘉濠/)).toBeInTheDocument();
-    // 默认只看大课时，切到「全部未续」才能同时看到两条
-    fireEvent.click(screen.getByRole('button', { name: '全部未续' }));
+    // 默认即显示全部未续，名单数量和顶部总人数一致
+    expect(screen.getByText(/当前筛选 2 人 \/ 全部未续 2 人/)).toBeInTheDocument();
     const names = screen.getAllByRole('cell').map((cell) => cell.textContent ?? '');
     expect(names.findIndex((text) => text.includes('钟嘉濠'))).toBeLessThan(names.findIndex((text) => text.includes('杨雨涵')));
     expect(screen.getAllByText('停课').length).toBeGreaterThan(0);

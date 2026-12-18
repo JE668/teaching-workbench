@@ -38,7 +38,7 @@ type Insights = {
   };
   refund: {
     summary: { contracts: number; refundContracts: number; renewAmount: number; refundAmount: number; rate: number | null; netAmount: number };
-    byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number }[];
+    byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number; personalizedRenewAmount?: number; personalizedRefundAmount?: number; personalizedRate?: number | null }[];
     byProduct: { product: string; renewAmount: number; refundAmount: number; rate: number | null }[];
     byGrade: { grade: string; renewAmount: number; refundAmount: number; rate: number | null }[];
     rows: { person: string; student: string; grade: string | null; productType: string; renewAmount: number; refundAmount: number; totalAmount: number }[];
@@ -114,7 +114,7 @@ function Empty({ text }: { text: string }) {
 }
 
 const RISK_FILTERS = [
-  { key: 'high', label: '大课时' },
+  { key: 'high', label: '高优先 ≥24h / 停课' },
   { key: 'all', label: '全部未续' },
   { key: 'stopped', label: '停课' },
   { key: 'deposit', label: '已预存' },
@@ -124,7 +124,7 @@ const RISK_FILTERS = [
 type RiskFilter = typeof RISK_FILTERS[number]['key'];
 
 function RiskPanel({ risk }: { risk: Insights['risk'] }) {
-  const [filter, setFilter] = useState<RiskFilter>('high');
+  const [filter, setFilter] = useState<RiskFilter>('all');
   const [keyword, setKeyword] = useState('');
   const [limit, setLimit] = useState(30);
 
@@ -151,12 +151,12 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
           <span>口径：续生率里「本月未续费」的学生，按科次剩余课时合计排序</span>
           <span className="tabular-nums">待挽回 <b className="text-slate-700 dark:text-slate-200">{risk.summary.pendingStudents}</b> 人</span>
           <span className="tabular-nums">课时合计 <b className="text-slate-700 dark:text-slate-200">{risk.summary.hours.toFixed(1)}</b> 小时</span>
-          <span className="tabular-nums">大课时（≥ 24h）<b className="text-rose-600 dark:text-rose-400">{risk.summary.highHoursAmount.toFixed(1)}</b> 小时</span>
+          <span className="tabular-nums">高优先学生课时 <b className="text-rose-600 dark:text-rose-400">{risk.summary.highHoursAmount.toFixed(1)}</b> 小时 <span title="剩余课时 ≥24 小时，或任一科次已停课">ⓘ</span></span>
         </div>
       </Card>
 
       <div className="grid gap-4 lg:grid-cols-4">
-        <BiStat label="大课时待挽回" value={risk.summary.highHours + ' 人'} hint="≥ 24 小时或已停课" tone="amber" />
+        <BiStat label="高优先待续" value={risk.summary.highHours + ' 人'} hint="剩余 ≥24 小时或任一科停课" tone="amber" />
         <BiStat label="停课学生" value={risk.summary.stopped + ' 人'} hint="有科次处于停课" tone="slate" />
         <BiStat label="已预存仍未续" value={risk.summary.depositCovered + ' 人'} hint="有已支付券，钱还在账上" tone="violet" />
         <BiStat label="课时合计" value={risk.summary.hours.toFixed(1) + ' h'} hint="全部未续学生的剩余课时" tone="sky" />
@@ -181,7 +181,7 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <SectionHead index="03" title="挽回名单" hint="按课时厚度排序，越靠前越值得先打电话" />
+          <SectionHead index="03" title="待续名单" hint="先处理高优先（≥24h / 停课），再按课时厚度排序" />
           <div className="ml-auto flex flex-wrap items-center gap-1.5">
             {RISK_FILTERS.map((item) => (
               <button key={item.key} type="button"
@@ -202,6 +202,7 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
             />
           </div>
         </div>
+        <div className="mb-2 text-[11px] text-slate-500 dark:text-slate-400">当前筛选 {rows.length} 人 / 全部未续 {risk.students.length} 人 · 显示 {visible.length} 人</div>
         {visible.length === 0 ? <Empty text="这个筛选下没有学生" /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -214,6 +215,7 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
                   <th className="py-2 pr-3 text-right font-medium">未续科次</th>
                   <th className="py-2 pr-3 font-medium">科目</th>
                   <th className="py-2 pr-3 font-medium">上月上课</th>
+                  <th className="py-2 pr-3 font-medium">优先原因 / 建议</th>
                   <th className="py-2 font-medium">标记</th>
                 </tr>
               </thead>
@@ -235,6 +237,10 @@ function RiskPanel({ risk }: { risk: Insights['risk'] }) {
                     <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">{student.subjects.join(' / ') || '—'}</td>
                     <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">
                       {student.classLast1 === 1 ? '有' : student.classLast2 === 1 ? '仅上上月' : '两个月没上'}
+                    </td>
+                    <td className="max-w-[240px] py-1.5 pr-3 text-[11px] text-slate-600 dark:text-slate-300">
+                      {[student.priority === 'high' ? (student.hours >= 24 ? '剩余 ≥24h' : '已停课') : '', student.depositPaid ? '已缴预存仍未续' : '', student.classLast1 !== 1 && student.classLast2 !== 1 ? '连续两月未上课' : ''].filter(Boolean).join(' · ') || '剩余课时待确认'}
+                      <div className="text-slate-400">建议：{student.priority === 'high' || student.depositPaid ? '优先回访，核对续费方案与时间' : '确认未续原因与下个学习计划'}</div>
                     </td>
                     <td className="py-1.5">
                       <span className="flex flex-wrap gap-1">
@@ -271,9 +277,10 @@ function CapacityPanel({ insights }: { insights: Insights }) {
     [teacher.rows, minStudents],
   );
 
-  // 只排有续费金额的学管：纯退费学管 rate 为 null，画成条形会被误读成"退费率很高"
+  // 产能预测看个性化续费责任：只用 1对1 / 1对多 的续费作分母，班课与其他不进分母。
   const refundBars = useMemo(
-    () => refund.byManager.filter((row) => row.rate !== null && row.renewAmount > 0).slice(0, 5),
+    () => refund.byManager.filter((row) => row.personalizedRate != null && (row.personalizedRenewAmount ?? 0) > 0)
+      .sort((a, b) => (b.personalizedRate ?? 0) - (a.personalizedRate ?? 0)).slice(0, 5),
     [refund.byManager],
   );
 
@@ -313,9 +320,9 @@ function CapacityPanel({ insights }: { insights: Insights }) {
         </Card>
 
         <Card>
-          <SectionHead index="02" title="退费责任" hint="按合同级退费金额，负数为退" />
+          <SectionHead index="02" title="个性化退费责任" hint="合同级退费 ÷ 个性化续费额（仅 1对1 / 1对多；全产品见退费分析）" />
           <div className="grid grid-cols-3 gap-2">
-            <BiStat label="退费率" value={pct(refund.summary.rate)} tone={refund.summary.rate && refund.summary.rate > 3 ? 'amber' : 'slate'} hint="退费 / 续费金额" />
+            <BiStat label="全产品退费率" value={pct(refund.summary.rate)} tone={refund.summary.rate && refund.summary.rate > 3 ? 'amber' : 'slate'} hint="全部退费 ÷ 全部续费金额" />
             <BiStat label="退费金额" value={wan(Math.abs(refund.summary.refundAmount))} tone="violet" hint={refund.summary.refundContracts + ' 份合同'} />
             {/* 这不是收款：续费合同额减退费。收款口径在现金流的「目标达成」里，两者差手续费/预存转化，别混着说 */}
             <BiStat label="净合同额" value={wan(refund.summary.netAmount)} tone="emerald" hint="续费合同额 − 退费" />
@@ -324,10 +331,10 @@ function CapacityPanel({ insights }: { insights: Insights }) {
             <div className="mt-3">
               <CompareBars rows={refundBars.map((row) => ({
                 label: row.manager,
-                value: row.rate,
-                base: row.renewAmount,
+                value: row.personalizedRate ?? 0,
+                base: row.personalizedRenewAmount ?? 0,
                 color: '#a855f7',
-                hint: '退 ' + wan0(Math.abs(row.refundAmount)) + ' / 续 ' + wan0(row.renewAmount) + ' · ' + row.contracts + ' 份',
+                hint: '个性化退 ' + wan0(Math.abs(row.personalizedRefundAmount ?? 0)) + ' / 个性化续 ' + wan0(row.personalizedRenewAmount ?? 0),
               }))} />
             </div>
           )}

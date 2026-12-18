@@ -123,13 +123,13 @@ export default function KpiCard({
     <div
       {...interactiveProps}
       className={cn(
-        'glass-surface glass-hover rounded-2xl border p-5',
+        'glass-surface glass-hover flex h-full flex-col rounded-2xl border p-5',
         onClick && 'cursor-pointer text-left transition-shadow hover:shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40',
         pressed && 'ring-2 ring-brand-500/60',
         className,
       )}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex flex-1 items-start justify-between gap-3">
         <div className="flex-1 min-w-0">
           <div className="flex items-start justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
@@ -158,7 +158,7 @@ export default function KpiCard({
               <span className="text-lg font-medium text-slate-400 dark:text-slate-500 self-end mb-1">{unit}</span>
             )}
           </div>
-          {hint && <div className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">{hint}</div>}
+          {hint && <div className="mt-1.5 text-xs leading-relaxed text-slate-400 dark:text-slate-500" title={hint}>{hint}</div>}
           {trend && (
             <div className="mt-2.5 flex items-center gap-1.5">
               <span className={cn(

@@ -37,12 +37,12 @@ function insertSubject(reportId: number, id: string, name: string, opts: { subje
   `).run(reportId, id, name, opts.teacher ?? '张晋铭', opts.teacherNo ?? 'X1', opts.subject ?? '数学', opts.hours ?? 30, opts.status ?? '在读', opts.renewed === undefined ? 0 : opts.renewed);
 }
 
-function insertLivePerf(reportId: number, person: string, opts: { renew?: number; refund?: number; student?: string } = {}): void {
+function insertLivePerf(reportId: number, person: string, opts: { renew?: number; refund?: number; student?: string; product?: string } = {}): void {
   renewalDb.prepare(`
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
-    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三', '续费合同', '一对一', 0, ?, ?, 0, 0, 0, 'USER_USER', 2)
-  `).run(reportId, USER, person, opts.student ?? '学生甲', opts.renew ?? 0, opts.refund ?? 0);
+    VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三', '续费合同', ?, 0, ?, ?, 0, 0, 0, 'USER_USER', 2)
+  `).run(reportId, USER, person, opts.student ?? '学生甲', opts.product ?? '一对一', opts.renew ?? 0, opts.refund ?? 0);
 }
 
 function insertConsumption(reportId: number, teacher: string, sessions: number, hours: number): void {
@@ -104,6 +104,22 @@ test('退费责任按合同级退费金额算，率的分母是续费金额', ()
   assert.equal(refund.summary.netAmount, 9500);
   assert.equal(refund.rows.length, 1);
   assert.equal(refund.rows[0].student, '学生乙');
+});
+
+test('个性化退费责任只用 1对1 / 1对多 作分母，班课不稀释也不冒充个性化', () => {
+  const reportId = newReport();
+  insertLivePerf(reportId, '郑淼林', { renew: 10000, product: '一对一' });
+  insertLivePerf(reportId, '郑淼林', { renew: 0, refund: 500, product: '一对一', student: '学生乙' });
+  insertLivePerf(reportId, '郑淼林', { renew: 9000, product: '小班' });
+  insertLivePerf(reportId, '莫乔汐', { renew: 3000, refund: 1000, product: '小班' });
+  const refund = getInsights(reportId, USER).refund;
+  const zheng = refund.byManager.find(row => row.manager === '郑淼林')!;
+  assert.equal(zheng.renewAmount, 19000, '全产品续费额仍保留');
+  assert.equal(zheng.personalizedRenewAmount, 10000, '个性化分母不含班课');
+  assert.equal(zheng.personalizedRefundAmount, 500);
+  assert.equal(zheng.personalizedRate, 5);
+  assert.equal(refund.byManager.find(row => row.manager === '莫乔汐')!.personalizedRenewAmount, 0);
+  assert.equal(refund.byManager.find(row => row.manager === '莫乔汐')!.personalizedRate, null);
 });
 
 test('没有实时快照时退费回落到 Excel 业绩表，退费记 0', () => {
