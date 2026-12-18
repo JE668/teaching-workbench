@@ -393,7 +393,11 @@ function BatchDrillButton({
       >
         {busy ? '加载中…' : '明细'}
       </button>
-      {failed && <span className="ml-2 text-[11px] text-amber-600 dark:text-amber-400">{failed}</span>}
+      {failed && (
+        <p className="mt-1 max-w-[16rem] whitespace-normal break-words text-left text-[11px] leading-4 text-amber-600 [overflow-wrap:anywhere] dark:text-amber-400">
+          {failed}
+        </p>
+      )}
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
     </>
   );

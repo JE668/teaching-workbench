@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CloudDownload, Loader2, ShieldAlert } from 'lucide-react';
 import { Button } from '../ui/Button';
 import { cn } from '../../lib/utils';
+import { readRetryAfter } from '../../api/client';
 import {
   describeBossSyncState,
   describeSyncState,
@@ -99,8 +100,22 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
   const [mfaMode, setMfaMode] = useState<MfaMode>(readMfaMode);
   /** 这个 twoStepId 上是否已经发过码：来回切页签时不重复触发发送 */
   const [codeSentFor, setCodeSentFor] = useState<string | null>(null);
+  /** 服务端 retryAfter 驱动的发码倒计时（秒），> 0 时禁用发送 */
+  const [sendCooldown, setSendCooldown] = useState(0);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const alive = useRef(true);
+
+  useEffect(() => {
+    if (sendCooldown <= 0) return;
+    const timer = setTimeout(() => setSendCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [sendCooldown]);
+
+  const startSendCooldown = useCallback((seconds: unknown) => {
+    const value = Number(seconds);
+    if (!Number.isFinite(value) || value <= 0) return;
+    setSendCooldown(Math.max(1, Math.ceil(value)));
+  }, []);
 
   const loadStatus = useCallback(async () => {
     const [biNext, bossNext] = await Promise.all([
@@ -271,6 +286,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     setCookie('');
     setBossCookie('');
     setTwoStep(null);
+    setSendCooldown(0);
     setCode('');
     setQr(null);
     setQrState('loading');
@@ -343,16 +359,22 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     setError(null);
     try {
       const result = await ssoSendCode(id, method);
-      if (!result.ok) { setError(result.message || '验证码发送失败'); return; }
+      if (!result.ok) {
+        startSendCooldown(result.retryAfter);
+        setError(result.message || '验证码发送失败');
+        return;
+      }
       setCodeSentFor(id);
+      startSendCooldown(result.retryAfter ?? 60);
       // 服务端把两条上游的 message 都透传回来，措辞不可靠（短信成功也可能回「已发到企业微信」），这里按通道自己说
       setHint(method === 'wx' ? '验证码已发到企业微信' : '验证码已发到手机');
     } catch (err) {
+      startSendCooldown(readRetryAfter(err));
       setError(err instanceof Error ? err.message : '验证码发送失败');
     } finally {
       setSsoBusy(null);
     }
-  }, []);
+  }, [startSendCooldown]);
 
   const handleSsoLogin = useCallback(async (opts: { silent?: boolean } = {}) => {
     const savedReady = Boolean(savedCred?.hasPassword);
@@ -374,6 +396,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
         setTwoStep({ id: result.twoStepId, mask: result.phoneMask });
         setMfaMode(mode);
         setCodeSentFor(null);
+        setSendCooldown(0);
         setCode('');
         setHint(result.message ?? '需要二次验证');
         if (mode === 'qr') void startQr(result.twoStepId);
@@ -412,9 +435,9 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
   }, [afterSsoOk, ssoCookie]);
 
   const handleSendCode = useCallback(() => {
-    if (!twoStep) return;
+    if (!twoStep || sendCooldown > 0) return;
     void sendCode(twoStep.id, mfaMode === 'sms' ? 'sms' : 'wx');
-  }, [mfaMode, sendCode, twoStep]);
+  }, [mfaMode, sendCode, sendCooldown, twoStep]);
 
   /** 换验证方式：切到扫码就取二维码，切到验证码就先发一条（同一个 twoStep 不重复发） */
   const switchMfa = useCallback((mode: MfaMode) => {
@@ -428,8 +451,9 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
       setHint(mode === 'sms' ? '验证码已发到手机' : '验证码已发到企业微信');
       return;
     }
+    if (sendCooldown > 0) return;
     void sendCode(twoStep.id, mode === 'sms' ? 'sms' : 'wx');
-  }, [codeSentFor, sendCode, startQr, twoStep]);
+  }, [codeSentFor, sendCode, sendCooldown, startQr, twoStep]);
 
   const handleSsoVerify = useCallback(async () => {
     if (!twoStep || !code.trim()) { setError('请填写验证码'); return; }
@@ -612,8 +636,8 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
                           aria-label="验证码"
                           className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
                         />
-                        <Button variant="outline" size="sm" disabled={ssoBusy !== null} onClick={() => handleSendCode()}>
-                          {ssoBusy === 'send' ? '发送中…' : codeSentFor === twoStep.id ? '重新发送' : '发送验证码'}
+                        <Button variant="outline" size="sm" disabled={ssoBusy !== null || sendCooldown > 0} onClick={() => handleSendCode()}>
+                          {ssoBusy === 'send' ? '发送中…' : sendCooldown > 0 ? `${sendCooldown} 秒后重发` : codeSentFor === twoStep.id ? '重新发送' : '发送验证码'}
                         </Button>
                       </div>
                       <div className="mt-2 flex justify-end">

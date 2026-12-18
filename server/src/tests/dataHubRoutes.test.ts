@@ -37,7 +37,7 @@ test('只跑教学平台时，未登录应标 skipped 且其它步骤不动', as
   });
   assert.ok(started.status === 202 || started.status === 200);
   const body = started.body as any;
-  assert.equal(body.job.steps.length, 5);
+  assert.equal(body.job.steps.length, 6);
   assert.equal(body.job.steps.find((step: any) => step.key === 'bi').status, 'skipped');
   let job = body.job;
   for (let i = 0; i < 20 && job.status !== 'done'; i += 1) {

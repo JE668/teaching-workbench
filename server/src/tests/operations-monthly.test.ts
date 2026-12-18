@@ -197,11 +197,45 @@ describe('流失明细', () => {
     renewalDb.prepare(
       "INSERT INTO renewal_close_event (report_id, student_name, subject, month, teacher, status) VALUES (?, '丁', '英语', '2026年12月', '王老师', '结课')",
     ).run(reportId);
+    renewalDb.prepare(
+      "INSERT INTO renewal_close_event (report_id, student_name, subject, month, teacher, status) VALUES (?, '甲', '数学', '2026年12月', '张老师', '结课')",
+    ).run(reportId);
     const detail = getChurnDetail('2026-12', 'finish');
-    assert.equal(detail.rows.length, 1);
-    assert.equal(detail.rows[0].date, '2026年12月');
-    assert.equal(detail.rows[0].note, '老师 王老师');
-    renewalDb.prepare("DELETE FROM renewal_close_event WHERE student_name = '丁'").run();
+    assert.equal(detail.rows.length, 2);
+    const ding = detail.rows.find(row => row.student === '丁')!;
+    assert.equal(ding.date, '2026年12月');
+    assert.equal(ding.note, '老师 王老师');
+    assert.equal(ding.group, '文科组');
+    assert.equal(ding.event, '新增结课');
+    assert.equal(ding.eventKey, 'finish');
+    // 结课也按科组筛选：文科组只有英语，数学组只有数学
+    const liberal = getChurnDetail('2026-12', 'finish', '文科组');
+    assert.deepEqual(liberal.rows.map(row => row.student), ['丁']);
+    const math = getChurnDetail('2026-12', 'finish', '数学组');
+    assert.deepEqual(math.rows.map(row => row.student), ['甲']);
+    renewalDb.prepare("DELETE FROM renewal_close_event WHERE student_name IN ('丁','甲')").run();
+  });
+
+  test('快照明细按科组过滤，未归类科目只进校区合计', () => {
+    const all = getChurnDetail('2026-12', 'stop', '校区');
+    assert.equal(all.rows.length, 2);
+    const psych = all.rows.find(row => row.student === '戊')!;
+    assert.equal(psych.group, '未归类');
+    assert.equal(psych.event, '新增停课');
+    assert.equal(psych.eventKey, 'stop');
+    const math = getChurnDetail('2026-12', 'stop', '数学组');
+    assert.deepEqual(math.rows.map(row => row.student), ['甲']);
+    assert.equal(math.rows[0].group, '数学组');
+    assert.equal(getChurnDetail('2026-12', 'stop', '文科组').rows.length, 0);
+    // 激活：丁（数学）→ 数学组；丙（英语）→ 文科组；校区含两人
+    assert.deepEqual(getChurnDetail('2026-12', 'active', '数学组').rows.map(row => row.student), ['丁']);
+    assert.deepEqual(getChurnDetail('2026-12', 'active', '文科组').rows.map(row => row.student), ['丙']);
+    assert.equal(getChurnDetail('2026-12', 'active', '校区').rows.length, 2);
+    assert.equal(getChurnDetail('2026-12', 'active', '文科组').rows[0].event, '停课激活');
+    // 三类合并：结课没有事件、停课 2、激活 2，按科组各自过滤
+    const mathAll = getChurnDetail('2026-12', 'all', '数学组');
+    assert.deepEqual(mathAll.rows.map(row => row.eventKey).sort(), ['active', 'stop']);
+    assert.equal(getChurnDetail('2026-12', 'all', '文科组').rows.length, 1);
   });
 });
 
@@ -255,6 +289,28 @@ describe('激停比明细（BI 事件优先于快照差值）', () => {
     const active = getChurnDetail('2026-12', 'active');
     assert.deepEqual(active.rows.map(row => row.student), ['丙']);
     assert.equal(active.rows[0].subject, '英语');
+  });
+
+  test('事件明细按所选科组/校区过滤，并标出事件类型', () => {
+    const mathStop = getChurnDetail('2026-12', 'stop', '数学组');
+    assert.deepEqual(mathStop.rows.map(row => row.student), ['甲', '己']);
+    assert.ok(mathStop.rows.every(row => row.group === '数学组' && row.event === '新增停课' && row.eventKey === 'stop'));
+    assert.equal(mathStop.title, '2026-12 数学组 新增停课');
+    assert.equal(getChurnDetail('2026-12', 'stop', '文科组').rows.length, 0);
+    assert.equal(getChurnDetail('2026-12', 'stop', '理综组').rows.length, 0);
+    // 校区仍看全部事件（含未归类科目）
+    assert.equal(getChurnDetail('2026-12', 'stop', '校区').rows.length, 2);
+    const liberalActive = getChurnDetail('2026-12', 'active', '文科组');
+    assert.deepEqual(liberalActive.rows.map(row => row.student), ['丙']);
+    assert.equal(liberalActive.rows[0].event, '停课激活');
+    assert.equal(getChurnDetail('2026-12', 'active', '数学组').rows.length, 0);
+    // 三类合并：只给数学组的停课事件，不会混入文科组激活
+    const allMath = getChurnDetail('2026-12', 'all', '数学组');
+    assert.equal(allMath.rows.length, 2);
+    assert.ok(allMath.rows.every(row => row.eventKey === 'stop' && row.event === '新增停课'));
+    const allCampus = getChurnDetail('2026-12', 'all', '校区');
+    assert.deepEqual(allCampus.rows.map(row => row.eventKey), ['stop', 'stop', 'active']);
+    assert.equal(allCampus.title, '2026-12 科次流失事件');
   });
 });
 

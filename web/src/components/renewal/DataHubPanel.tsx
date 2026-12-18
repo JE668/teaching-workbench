@@ -253,7 +253,7 @@ export default function DataHubPanel({ onChanged }: Props) {
           <BiSyncButton
             inline
             onSynced={() => void load()}
-            onAllSynced={() => void runSync(['monthly', 'plan'], 'BI/BOSS 登录后自动同步')}
+            onAllSynced={() => void runSync(['metrics', 'monthly', 'plan'], 'BI/BOSS 登录后自动同步')}
           />
         </div>
 

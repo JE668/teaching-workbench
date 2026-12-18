@@ -253,5 +253,27 @@ describe('BiSyncButton 账号直登', () => {
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
     expect(await screen.findByText(/要求滑块验证/)).toBeInTheDocument();
   });
-});
 
+  it('BI/Boss 发码返回 429 retryAfter 时按服务端秒数倒计时禁用，结束后恢复可发', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-cd', methods: ['wx'], phoneMask: '138****8000' });
+    sendCodeMock.mockResolvedValue({ ok: false, message: '验证码发送过于频繁，请 2 秒后再试', retryAfter: 2 });
+    render(<BiSyncButton />);
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
+    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
+    await userEvent.type(screen.getByLabelText('密码'), 'pw');
+    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    const blocked = await screen.findByRole('button', { name: '2 秒后重发' });
+    expect(blocked).toBeDisabled();
+    expect(await screen.findByText('验证码发送过于频繁，请 2 秒后再试')).toBeInTheDocument();
+    await userEvent.click(blocked);
+    expect(sendCodeMock).toHaveBeenCalledTimes(1);
+    expect(await screen.findByRole('button', { name: '1 秒后重发' }, { timeout: 1500 })).toBeDisabled();
+    const enabled = await screen.findByRole('button', { name: '发送验证码' }, { timeout: 1500 });
+    expect(enabled).toBeEnabled();
+    sendCodeMock.mockResolvedValue({ ok: true, message: '验证码已发送', retryAfter: 2 });
+    await userEvent.click(enabled);
+    expect(sendCodeMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: '2 秒后重发' })).toBeDisabled();
+  });
+});

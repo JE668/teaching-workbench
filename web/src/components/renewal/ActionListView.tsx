@@ -1,27 +1,39 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, Check, Copy, Download, PhoneCall, Users, Wallet } from 'lucide-react';
+import { AlarmClock, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
-import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
+import type { DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
-import { fetchActionList } from '../../lib/renewalActionList';
+import {
+  ACTION_KIND_LABEL,
+  ACTION_RANK_LABEL,
+  fetchActionList,
+  type ActionKind,
+  type ActionListItem,
+  type ActionListStats,
+} from '../../lib/renewalActionList';
 
 /**
- * 今日该催名单 —— 把两张表里「今天就能打电话」的事合成一张清单。
- *   课时见底：在册科次剩余课时 ≤10h（≤5h 最急），来自续费窗口（renewal_remaining_hours）。
- *   定金未付：支付状态为「未支付」的定金券，来自预存（BOSS 定金券）。
- * 口径都在行里写明，不把两边的金额/课时相加；同一个学生两件事都有时打「两件事」标记，
- * 让学管一通电话把两件事一起谈。
+ * 今日行动 —— 学管每天能直接处理的三类经营动作：
+ *   本周即将结课（hours）：本周有排课，剩余课时不超过本周排课的两倍（含本周排完归零）
+ *   续生未续（unrenewed）：续生率学生明细里 renewed = 0 的学生
+ *   未排课（noPlan）：上周有课、本周没排，且仍有剩余课时或余额未知
+ *
+ * 当前批次没有可以确认「今天具体上哪一节」的按日排课明细，所以不生成「今天上课」清单；
+ * 定金券也不再进入今日行动。名单由服务端统一生成，前后端看到同一张单子。
  */
 
 const ALL = '__all__';
 const SELECT_CLASS = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 /** 已催标记只存当天：第二天名单重来，昨天的「已催」不该继续压着今天的事 */
 const CONTACTED_KEY = 'renewal.action.contacted.v1';
+
+type KindFilter = 'all' | ActionKind | 'multi';
+type ListState = 'idle' | 'loading' | 'ready' | 'error';
 
 function todayKey(): string {
   const now = new Date();
@@ -50,139 +62,53 @@ function readContacted(): Record<string, string> {
   }
 }
 
-type ActionKind = 'hours' | 'deposit';
-type KindFilter = 'all' | 'hours' | 'deposit' | 'both';
-
-interface ActionItem {
-  key: string;
-  kind: ActionKind;
-  studentKey: string;
-  studentName: string;
-  studentId: string | null;
-  owner: string;
-  grade: string | null;
-  subject: string | null;
-  remainingHours: number | null;
-  studentStatus: string | null;
-  subjectStatus: string | null;
-  amount: number | null;
-  ageDays: number | null;
-  useStatus: string | null;
-  /** 同一学生是否另一张表也有事 */
-  alsoOther: boolean;
-  /** 排序键：越小越先打 */
-  rank: number;
-  advice: string;
-}
-
-function studentKeyOf(name: string | null, id: string | null): string {
-  const clean = (name || '').trim();
-  if (id) return 'id:' + id;
-  return 'name:' + clean;
-}
-
-function fmtHours(value: number): string {
+function fmtHours(value: number | null): string {
+  if (value === null) return '—';
   const rounded = Math.round(value * 10) / 10;
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-function money(value: number): string {
-  return '¥' + value.toLocaleString('zh-CN');
+function computeStats(items: ActionListItem[]): ActionListStats {
+  const students = new Set(items.map((item) => item.studentKey));
+  const multi = items.filter((item) => item.alsoOther);
+  const hours = items.filter((item) => item.kind === 'hours');
+  return {
+    total: items.length,
+    students: students.size,
+    urgent: items.filter((item) => item.rank === 0).length,
+    hours: hours.length,
+    hoursRunout: hours.filter((item) => item.rank === 0).length,
+    unrenewed: items.filter((item) => item.kind === 'unrenewed').length,
+    noPlan: items.filter((item) => item.kind === 'noPlan').length,
+    multiStudents: new Set(multi.map((item) => item.studentKey)).size,
+    multiItems: multi.length,
+  };
 }
 
-/** 建券到今天的天数，与预存页同口径：解析失败按 0，不让 NaN 进制表 */
-function couponAgeDays(createdAt: string | null): number {
-  if (!createdAt) return 0;
-  const created = Date.parse(createdAt);
-  if (Number.isNaN(created)) return 0;
-  const today = new Date();
-  const startOfToday = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-  return Math.max(0, Math.round((startOfToday - created) / 86400000));
+function rankVariant(rank: number): 'danger' | 'warning' | 'neutral' {
+  if (rank === 0) return 'danger';
+  if (rank === 1) return 'warning';
+  return 'neutral';
 }
 
-function buildItems(windowRows: RenewalWindowRow[], depositRows: DepositCouponRow[]): ActionItem[] {
-  const hoursKeys = new Set<string>();
-  const depositKeys = new Set<string>();
-  for (const row of windowRows) {
-    if (row.remainingHours <= 10) hoursKeys.add(studentKeyOf(row.studentName, row.studentId));
-  }
-  for (const row of depositRows) {
-    if (row.payStatus === '未支付') depositKeys.add(studentKeyOf(row.studentName, row.studentId));
-  }
-
-  const items: ActionItem[] = [];
-  for (const row of windowRows) {
-    if (row.remainingHours > 10) continue;
-    const key = studentKeyOf(row.studentName, row.studentId);
-    const urgent = row.remainingHours <= 5;
-    items.push({
-      key: 'hours:' + key + ':' + (row.subject || ''),
-      kind: 'hours',
-      studentKey: key,
-      studentName: row.studentName,
-      studentId: row.studentId,
-      owner: row.manager || '未分配',
-      grade: row.grade,
-      subject: row.subject,
-      remainingHours: row.remainingHours,
-      studentStatus: row.studentStatus,
-      subjectStatus: row.subjectStatus,
-      amount: null,
-      ageDays: null,
-      useStatus: null,
-      alsoOther: depositKeys.has(key),
-      rank: urgent ? 0 : 1,
-      advice: urgent ? '本周内约谈续科' : '排续科沟通',
-    });
-  }
-  for (const row of depositRows) {
-    if (row.payStatus !== '未支付') continue;
-    const key = studentKeyOf(row.studentName, row.studentId);
-    const age = row.createdAt ? couponAgeDays(row.createdAt) : 0;
-    items.push({
-      key: 'deposit:' + row.id,
-      kind: 'deposit',
-      studentKey: key,
-      studentName: row.studentName || '未关联学生',
-      studentId: row.studentId,
-      owner: row.employee || '未分配',
-      grade: row.grade || row.intendedGrade,
-      subject: null,
-      remainingHours: null,
-      studentStatus: null,
-      subjectStatus: null,
-      amount: row.amount,
-      ageDays: age,
-      useStatus: row.useStatus,
-      alsoOther: hoursKeys.has(key),
-      rank: 2,
-      advice: age >= 7 ? '今天催付（建券超 7 天易流失）' : '提醒家长完成支付',
-    });
-  }
-  items.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank;
-    if (a.kind === 'hours' && b.kind === 'hours') return (a.remainingHours ?? 0) - (b.remainingHours ?? 0);
-    if (a.kind === 'deposit' && b.kind === 'deposit') return (b.ageDays ?? 0) - (a.ageDays ?? 0);
-    return a.studentName.localeCompare(b.studentName, 'zh-CN');
-  });
-  return items;
+function kindVariant(kind: ActionKind): 'brand' | 'warning' | 'info' {
+  if (kind === 'hours') return 'brand';
+  if (kind === 'unrenewed') return 'warning';
+  return 'info';
 }
 
 interface Props {
-  windowRows: RenewalWindowRow[];
-  depositOverview: DepositOverview | null;
+  /** 旧调用仍会传窗口行与预存数据；今日行动已改由服务端统一生成，这两个 prop 仅为兼容保留 */
+  windowRows?: RenewalWindowRow[];
+  depositOverview?: DepositOverview | null;
   freshness?: KpiFreshness;
-  /** 报表批次：有它才能把「已催」记到服务端；没有（老调用/测试）就退回只存本机 */
   reportId?: number | null;
 }
 
-export default function ActionListView({ windowRows, depositOverview, freshness, reportId }: Props) {
-  const depositRows = depositOverview?.rows ?? [];
-  const localItems = useMemo(() => buildItems(windowRows, depositRows), [windowRows, depositRows]);
-  // 有批次号就以服务端名单为准：同一份数据、同一套阈值，换个人打开看到的是同一张单子。
-  // 请求失败或老调用没有 reportId 时，仍用本地算的那份，页面不会空。
-  const [serverItems, setServerItems] = useState<ActionItem[] | null>(null);
-  const items = serverItems ?? localItems;
+export default function ActionListView({ freshness, reportId }: Props) {
+  const [items, setItems] = useState<ActionListItem[]>([]);
+  const [listState, setListState] = useState<ListState>(reportId ? 'loading' : 'idle');
+  const [reloadToken, setReloadToken] = useState(0);
   const [kindFilter, setKindFilter] = useState<KindFilter>('all');
   const [ownerFilter, setOwnerFilter] = useState(ALL);
   const [keyword, setKeyword] = useState('');
@@ -195,17 +121,28 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
 
   useEffect(() => {
     if (!reportId) {
-      setServerItems(null);
+      setItems([]);
+      setListState('idle');
       return;
     }
     let cancelled = false;
+    setListState('loading');
+    setItems([]);
     fetchActionList(reportId, today)
-      .then(payload => { if (!cancelled) setServerItems(payload.items as ActionItem[]); })
-      .catch(() => { if (!cancelled) setServerItems(null); });
+      .then(payload => {
+        if (cancelled) return;
+        setItems(payload.items);
+        setListState('ready');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setItems([]);
+        setListState('error');
+      });
     return () => {
       cancelled = true;
     };
-  }, [reportId, today]);
+  }, [reportId, today, reloadToken]);
 
   // 打开页面先把今天服务端记录的「已催」并进本地状态：换台电脑、换个人接手都能看到同样的进度。
   useEffect(() => {
@@ -234,27 +171,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
     };
   }, [reportId, today]);
 
-
-  const stats = useMemo(() => {
-    const urgent5 = items.filter(item => item.kind === 'hours' && item.rank === 0);
-    const hours10 = items.filter(item => item.kind === 'hours');
-    const deposits = items.filter(item => item.kind === 'deposit');
-    const students = new Set(items.map(item => item.studentKey));
-    const bothStudents = new Set(items.filter(item => item.alsoOther).map(item => item.studentKey));
-    const oldDeposits = deposits.filter(item => (item.ageDays ?? 0) >= 7);
-    return {
-      urgent5: urgent5.length,
-      hours10: hours10.length,
-      hoursStudents: new Set(hours10.map(item => item.studentKey)).size,
-      depositCount: deposits.length,
-      depositAmount: deposits.reduce((sum, item) => sum + (item.amount ?? 0), 0),
-      oldDeposits: oldDeposits.length,
-      students: students.size,
-      bothStudents: bothStudents.size,
-      bothItems: items.filter(item => item.alsoOther).length,
-    };
-  }, [items]);
-
+  const stats = useMemo(() => computeStats(items), [items]);
   const contactedCount = useMemo(() => items.filter(item => contacted[item.key] === today).length, [items, contacted, today]);
 
   const ownerOptions = useMemo(
@@ -263,16 +180,21 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
   );
 
   const visible = useMemo(() => {
-    const bothKeys = new Set(items.filter(item => item.alsoOther).map(item => item.studentKey));
+    const multiKeys = new Set(items.filter(item => item.alsoOther).map(item => item.studentKey));
     const kw = keyword.trim().toLowerCase();
     return items.filter(item => {
-      if (kindFilter === 'hours' && item.kind !== 'hours') return false;
-      if (kindFilter === 'deposit' && item.kind !== 'deposit') return false;
-      if (kindFilter === 'both' && !bothKeys.has(item.studentKey)) return false;
+      if (kindFilter === 'multi') {
+        if (!multiKeys.has(item.studentKey)) return false;
+      } else if (kindFilter !== 'all' && item.kind !== kindFilter) {
+        return false;
+      }
       if (hideContacted && contacted[item.key] === today) return false;
       if (ownerFilter !== ALL && item.owner !== ownerFilter) return false;
       if (kw) {
-        const hay = [item.studentName, item.owner, item.grade, item.subject].filter(Boolean).join(' ').toLowerCase();
+        const hay = [
+          item.studentName, item.owner, item.grade, item.subject,
+          item.riskReason, item.advice, ACTION_KIND_LABEL[item.kind],
+        ].filter(Boolean).join(' ').toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -302,7 +224,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
       .then(() => setLogState('server'))
       .catch(() => setLogState('local'));
   };
-  const toggleContacted = (item: ActionItem) => {
+  const toggleContacted = (item: ActionListItem) => {
     const key = item.key;
     const wasDone = contacted[key] === today;
     const next = { ...contacted };
@@ -332,11 +254,11 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
-    const map = new Map<string, { owner: string; students: Set<string>; urgent5: number; hours10: number; deposits: number; depositAmount: number }>();
+    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; hours: number; unrenewed: number; noPlan: number }>();
     const entry = (owner: string) => {
       let item = map.get(owner);
       if (!item) {
-        item = { owner, students: new Set(), urgent5: 0, hours10: 0, deposits: 0, depositAmount: 0 };
+        item = { owner, students: new Set(), urgent: 0, hours: 0, unrenewed: 0, noPlan: 0 };
         map.set(owner, item);
       }
       return item;
@@ -344,40 +266,48 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
     for (const item of items) {
       const target = entry(item.owner);
       target.students.add(item.studentKey);
-      if (item.kind === 'hours') {
-        target.hours10 += 1;
-        if (item.rank === 0) target.urgent5 += 1;
-      } else {
-        target.deposits += 1;
-        target.depositAmount += item.amount ?? 0;
-      }
+      if (item.rank === 0) target.urgent += 1;
+      if (item.kind === 'hours') target.hours += 1;
+      else if (item.kind === 'unrenewed') target.unrenewed += 1;
+      else target.noPlan += 1;
     }
     return Array.from(map.values()).sort((a, b) =>
-      (b.urgent5 - a.urgent5) || (b.deposits - a.deposits) || (b.hours10 - a.hours10) || a.owner.localeCompare(b.owner, 'zh-CN'));
+      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed)
+      || a.owner.localeCompare(b.owner, 'zh-CN'));
   }, [items]);
 
   const exportColumns = [
-    { label: '优先级', value: (item: ActionItem) => (item.kind === 'deposit' ? '定金待收' : item.rank === 0 ? '高危≤5h' : '课时≤10h') },
-    { label: '学生', value: (item: ActionItem) => item.studentName },
-    { label: '学生ID', value: (item: ActionItem) => item.studentId },
-    { label: '年级', value: (item: ActionItem) => item.grade },
-    { label: '学管/建券人', value: (item: ActionItem) => item.owner },
-    { label: '类型', value: (item: ActionItem) => (item.kind === 'hours' ? '课时见底' : '定金未付') },
-    { label: '科目', value: (item: ActionItem) => item.subject },
-    { label: '剩余课时', value: (item: ActionItem) => item.remainingHours },
-    { label: '待收定金', value: (item: ActionItem) => item.amount },
-    { label: '建券天数', value: (item: ActionItem) => item.ageDays },
-    { label: '两件事都有', value: (item: ActionItem) => (item.alsoOther ? '是' : '') },
-    { label: '建议动作', value: (item: ActionItem) => item.advice },
+    { label: '优先级', value: (item: ActionListItem) => ACTION_RANK_LABEL[item.rank] ?? '跟进' },
+    { label: '学生', value: (item: ActionListItem) => item.studentName },
+    { label: '学生ID', value: (item: ActionListItem) => item.studentId },
+    { label: '年级', value: (item: ActionListItem) => item.grade },
+    { label: '学管', value: (item: ActionListItem) => item.owner },
+    { label: '类型', value: (item: ActionListItem) => ACTION_KIND_LABEL[item.kind] },
+    { label: '科目/产品', value: (item: ActionListItem) => item.subject },
+    { label: '剩余课时', value: (item: ActionListItem) => item.remainingHours },
+    { label: '本周/上周排课课时', value: (item: ActionListItem) => item.planHours },
+    { label: '本周排完后剩余', value: (item: ActionListItem) => item.afterHours },
+    { label: '风险原因', value: (item: ActionListItem) => item.riskReason },
+    { label: '建议动作', value: (item: ActionListItem) => item.advice },
+    { label: '多类行动', value: (item: ActionListItem) => (item.alsoOther ? '是' : '') },
   ];
+
+  const clueOf = (item: ActionListItem): string => {
+    if (item.kind === 'hours') {
+      return (item.subject || '科目未填') + ' · 剩余 ' + fmtHours(item.remainingHours) + 'h（本周排 '
+        + fmtHours(item.planHours) + 'h，排后剩 ' + fmtHours(item.afterHours) + 'h）';
+    }
+    if (item.kind === 'noPlan') {
+      return (item.subject || '科目未填') + ' · 上周排 ' + fmtHours(item.planHours) + 'h，本周未排';
+    }
+    return (item.subject || '产品未填') + ' · 续生率未续';
+  };
 
   const copyList = async () => {
     if (visible.length === 0) return;
-    const today = new Date();
-    const pad = (n: number) => String(n).padStart(2, '0');
-    const head = '今日该催名单 · ' + today.getFullYear() + '-' + pad(today.getMonth() + 1) + '-' + pad(today.getDate())
+    const head = '今日行动名单 · ' + today
       + ' · 共 ' + visible.length + ' 条 / ' + new Set(visible.map(item => item.studentKey)).size + ' 名学生';
-    const groups = new Map<string, ActionItem[]>();
+    const groups = new Map<string, ActionListItem[]>();
     for (const item of visible) {
       const list = groups.get(item.owner) ?? [];
       list.push(item);
@@ -388,10 +318,9 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
       body.push('【' + owner + '】' + list.length + ' 条');
       for (const item of list) {
         const who = item.studentName + (item.grade ? '（' + item.grade + '）' : '');
-        const clue = item.kind === 'hours'
-          ? (item.subject || '科目未填') + ' 剩余 ' + fmtHours(item.remainingHours ?? 0) + 'h'
-          : '定金 ' + money(item.amount ?? 0) + ' 未支付' + (item.ageDays !== null ? '（建券 ' + item.ageDays + ' 天）' : '');
-        body.push('- ' + who + ' · ' + clue + (item.alsoOther ? ' · 两件事都有' : '') + ' → ' + item.advice);
+        body.push('- ' + who + ' · ' + ACTION_KIND_LABEL[item.kind] + ' · ' + clueOf(item)
+          + (item.alsoOther ? ' · 多类行动' : '')
+          + ' · 风险：' + item.riskReason + ' → 建议：' + item.advice);
       }
     }
     const text = [head, ...body].join('\n');
@@ -400,18 +329,59 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      // 剪贴板不给权限时退化成导出，不弹失败提示打断催续
-      downloadCsv('今日该催名单-' + visible.length + '条.csv', exportColumns, visible);
+      // 剪贴板不给权限时退化成导出，不弹失败提示打断跟进
+      downloadCsv('今日行动名单-' + visible.length + '条.csv', exportColumns, visible);
     }
   };
+
+  if (!reportId) {
+    return (
+      <Card>
+        <EmptyState
+          icon={<PhoneCall className="h-7 w-7" />}
+          title="选择统计月后查看今日行动"
+          description="今日行动按当前批次的续生率与排课数据生成。"
+        />
+      </Card>
+    );
+  }
+
+  if (listState === 'loading') {
+    return (
+      <Card>
+        <div role="status" className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在生成今日行动…</div>
+      </Card>
+    );
+  }
+
+  if (listState === 'error') {
+    return (
+      <Card>
+        <EmptyState
+          icon={<PhoneCall className="h-7 w-7" />}
+          title="今日行动加载失败"
+          description="没有拿到当前批次的续生率与排课数据，未展示任何推测名单。"
+          action={(
+            <button
+              type="button"
+              onClick={() => setReloadToken(token => token + 1)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              重新加载
+            </button>
+          )}
+        />
+      </Card>
+    );
+  }
 
   if (items.length === 0) {
     return (
       <Card>
         <EmptyState
           icon={<PhoneCall className="h-7 w-7" />}
-          title="今天没有要催的名单"
-          description="课时都还有余量、定金券也都付清了；有新数据同步后这里会自动更新。"
+          title="今天没有需要跟进的经营事项"
+          description="当前批次没有未续学生，本周排课也没有即将结课或未排课的学生；有新数据同步后这里会自动更新。"
         />
       </Card>
     );
@@ -419,58 +389,69 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <KpiCard
-          label="今日该催"
+          label="今日待跟进"
           value={String(items.length)}
           unit="条"
           tone="brand"
           freshness={freshness}
           icon={<PhoneCall className="h-4 w-4" />}
-          hint={stats.students + ' 名学生 · 今天已催 ' + contactedCount + ' 条'} 
+          hint={stats.students + ' 名学生 · 今天已催 ' + contactedCount + ' 条'}
           onClick={() => setKindFilter('all')}
           pressed={kindFilter === 'all'}
         />
         <KpiCard
-          label="高危 ≤5h"
-          value={String(stats.urgent5)}
-          unit="科次"
+          label="本周即将结课"
+          value={String(stats.hours)}
+          unit="人"
           tone="red"
           freshness={freshness}
           icon={<AlarmClock className="h-4 w-4" />}
-          hint={stats.hours10 + ' 个科次 ≤10h · 点开只看课时见底'}
+          hint={'本周排完归零 ' + stats.hoursRunout + ' 人 · 点开只看结课'}
           onClick={() => toggleKind('hours')}
           pressed={kindFilter === 'hours'}
         />
         <KpiCard
-          label="定金待收"
-          value={String(stats.depositCount)}
-          unit="笔"
+          label="续生未续"
+          value={String(stats.unrenewed)}
+          unit="人"
           tone="amber"
           freshness={freshness}
-          icon={<Wallet className="h-4 w-4" />}
-          hint={money(stats.depositAmount) + ' 未支付 · 其中建券≥7天 ' + stats.oldDeposits + ' 张'}
-          onClick={() => toggleKind('deposit')}
-          pressed={kindFilter === 'deposit'}
+          icon={<UserX className="h-4 w-4" />}
+          hint="续生率学生明细中未续的名单"
+          onClick={() => toggleKind('unrenewed')}
+          pressed={kindFilter === 'unrenewed'}
         />
         <KpiCard
-          label="两件事都有"
-          value={String(stats.bothStudents)}
+          label="未排课"
+          value={String(stats.noPlan)}
           unit="人"
+          tone="sky"
+          freshness={freshness}
+          icon={<CalendarX className="h-4 w-4" />}
+          hint="上周有课、本周未排 · 仍有余额或余额未知"
+          onClick={() => toggleKind('noPlan')}
+          pressed={kindFilter === 'noPlan'}
+        />
+        <KpiCard
+          label="多类行动"
+          value={String(stats.multiItems)}
+          unit="条"
           tone="violet"
           freshness={freshness}
           icon={<Users className="h-4 w-4" />}
-          hint={'课时见底且定金未付 · ' + stats.bothItems + ' 条线索，今天先打'}
-          onClick={() => toggleKind('both')}
-          pressed={kindFilter === 'both'}
+          hint={stats.multiStudents + ' 名学生 · 跨类型线索今天先打'}
+          onClick={() => toggleKind('multi')}
+          pressed={kindFilter === 'multi'}
         />
       </div>
 
       {summary.length > 0 && (
         <Card>
           <CardHeader
-            title="按负责人看今天该催什么"
-            description="课时见底按学管师归属；定金未付按建券员工归属（券上只记建券人）。点名字把下面明细筛到这个人"
+            title="按负责人看今天要跟进什么"
+            description="排课类按学管师归属，续生未续按续生率名单学管归属；点名字把下面明细筛到这个人"
             icon={<Users className="h-5 w-5" />}
           />
           <CardBody className="p-4">
@@ -478,12 +459,12 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
               <table data-testid="action-summary-table" className="w-full text-left text-sm">
                 <thead className="text-xs text-slate-500 dark:text-slate-400">
                   <tr className="border-b border-slate-100 dark:border-slate-800">
-                    <th className="py-2 pr-4 font-medium">学管 / 建券人</th>
-                    <th className="py-2 pr-4 text-right font-medium">待催学生</th>
-                    <th className="py-2 pr-4 text-right font-medium">≤5h 科次</th>
-                    <th className="py-2 pr-4 text-right font-medium">≤10h 科次</th>
-                    <th className="py-2 pr-4 text-right font-medium">定金待收</th>
-                    <th className="py-2 text-right font-medium">待收金额</th>
+                    <th className="py-2 pr-4 font-medium">学管</th>
+                    <th className="py-2 pr-4 text-right font-medium">待跟进学生</th>
+                    <th className="py-2 pr-4 text-right font-medium">紧急</th>
+                    <th className="py-2 pr-4 text-right font-medium">本周即将结课</th>
+                    <th className="py-2 pr-4 text-right font-medium">续生未续</th>
+                    <th className="py-2 text-right font-medium">未排课</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -504,10 +485,10 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
                         </button>
                       </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students.size}</td>
-                      <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent5 > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500')}>{row.urgent5}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours10}</td>
-                      <td className={cn('py-2 pr-4 text-right tabular-nums', row.deposits > 0 ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500')}>{row.deposits}</td>
-                      <td className="py-2 text-right tabular-nums text-slate-700 dark:text-slate-200">{row.depositAmount > 0 ? money(row.depositAmount) : '—'}</td>
+                      <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500')}>{row.urgent}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.unrenewed}</td>
+                      <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.noPlan}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -519,17 +500,18 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
 
       <Card>
         <CardHeader
-          title="今日该催名单"
-          description="课时 ≤5h 排最前，其次 ≤10h，最后是定金未付（建券越久越靠前）；两件事都在一个学生身上时先打这一通"
+          title="今日行动"
+          description="按紧急程度排序：本周排完归零、有余额未排课优先，其次即将结课、余额偏低，最后续费跟进；同一学生跨类型时先打这一通"
           icon={<PhoneCall className="h-5 w-5" />}
         />
         <CardBody className="p-4">
-          <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="催办类型筛选">
+          <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
             {([
               { key: 'all', label: '全部 ' + items.length },
-              { key: 'hours', label: '课时见底 ' + stats.hours10 },
-              { key: 'deposit', label: '定金待收 ' + stats.depositCount },
-              { key: 'both', label: '两件事都有 ' + stats.bothStudents },
+              { key: 'hours', label: '本周即将结课 ' + stats.hours },
+              { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
+              { key: 'noPlan', label: '未排课 ' + stats.noPlan },
+              { key: 'multi', label: '多类行动 ' + stats.multiItems },
             ] as { key: KindFilter; label: string }[]).map(item => (
               <button
                 key={item.key}
@@ -549,13 +531,13 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="action-keyword">搜索学生 / 学管 / 科目</label>
+            <label className="sr-only" htmlFor="action-keyword">搜索学生 / 学管 / 科目 / 风险原因</label>
             <input
               id="action-keyword"
               value={keyword}
               onChange={event => setKeyword(event.target.value)}
-              placeholder="搜学生 / 学管 / 科目"
-              className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              placeholder="搜学生 / 学管 / 科目 / 风险"
+              className="h-9 w-52 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
             <label className="sr-only" htmlFor="action-owner">按负责人筛选</label>
             <select
@@ -625,7 +607,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
               </button>
               <button
                 type="button"
-                onClick={() => downloadCsv('今日该催名单-' + visible.length + '条.csv', exportColumns, visible)}
+                onClick={() => downloadCsv('今日行动名单-' + visible.length + '条.csv', exportColumns, visible)}
                 disabled={visible.length === 0}
                 className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
               >
@@ -636,7 +618,7 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
           </div>
 
           {visible.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">当前筛选下没有待催事项</p>
+            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">当前筛选下没有待跟进事项</p>
           ) : (
             <div className="overflow-x-auto">
               <table data-testid="action-table" className="w-full text-left text-sm">
@@ -645,10 +627,12 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
                     <th className="py-2 pr-3 font-medium">优先级</th>
                     <th className="py-2 pr-3 font-medium">学生</th>
                     <th className="py-2 pr-3 font-medium">年级</th>
-                    <th className="py-2 pr-3 font-medium">学管 / 建券人</th>
-                    <th className="py-2 pr-3 font-medium">线索</th>
-                    <th className="py-2 pr-3 text-right font-medium">课时 / 金额</th>
-                    <th className="py-2 font-medium">建议动作</th>
+                    <th className="py-2 pr-3 font-medium">学管</th>
+                    <th className="py-2 pr-3 font-medium">类型</th>
+                    <th className="py-2 pr-3 font-medium">科目 / 产品</th>
+                    <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
+                    <th className="py-2 pr-3 font-medium">风险原因</th>
+                    <th className="py-2 pr-3 font-medium">建议动作</th>
                     <th className="py-2 pl-3 font-medium">催办</th>
                   </tr>
                 </thead>
@@ -656,70 +640,61 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
                   {visible.map(item => {
                     const done = contacted[item.key] === today;
                     return (
-                    <tr key={item.key} className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', done && 'opacity-60')}>
-                      <td className="py-2.5 pr-3">
-                        {item.kind === 'hours' ? (
-                          item.rank === 0
-                            ? <Badge variant="danger">高危 ≤5h</Badge>
-                            : <Badge variant="warning">≤10h</Badge>
-                        ) : (
-                          <Badge variant="info">定金未付</Badge>
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
-                        <span>{item.studentName}</span>
-                        {item.alsoOther && (
-                          <span
-                            className="ml-1.5 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
-                            title="这个学生课时见底和定金未付两件事都有，一通电话一起谈"
-                          >
-                            两件事
-                          </span>
-                        )}
-                        {done && (
-                          <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
-                            已催
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 pr-3 text-slate-500 dark:text-slate-400">{item.grade || '—'}</td>
-                      <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.owner}</td>
-                      <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">
-                        {item.kind === 'hours' ? (
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>{item.subject || '科目未填'} · 剩余 {fmtHours(item.remainingHours ?? 0)}h</span>
-                            {item.studentStatus && item.studentStatus !== '在读' && <Badge variant="warning" size="sm">{item.studentStatus}</Badge>}
-                            {item.subjectStatus && item.subjectStatus !== '在读' && <Badge variant="neutral" size="sm">{item.subjectStatus}</Badge>}
-                          </span>
-                        ) : (
-                          <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <span>定金未支付{item.ageDays !== null ? ' · 建券 ' + item.ageDays + ' 天' : ''}</span>
-                            {item.useStatus && item.useStatus !== '待使用' && <Badge variant="neutral" size="sm">{item.useStatus}</Badge>}
-                          </span>
-                        )}
-                      </td>
-                      <td className={cn('py-2.5 pr-3 text-right tabular-nums font-semibold', item.kind === 'hours' ? (item.rank === 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400') : 'text-slate-700 dark:text-slate-200')}>
-                        {item.kind === 'hours' ? fmtHours(item.remainingHours ?? 0) + 'h' : money(item.amount ?? 0)}
-                      </td>
-                      <td className="py-2.5 text-slate-600 dark:text-slate-300">{item.advice}</td>
-                      <td className="py-2.5 pl-3">
-                        <button
-                          type="button"
-                          onClick={() => toggleContacted(item)}
-                          aria-pressed={done}
-                          aria-label={(done ? '取消已催标记 ' : '标记已催 ') + item.studentName}
-                          className={cn(
-                            'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition-colors',
-                            done
-                              ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
-                              : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+                      <tr key={item.key} className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', done && 'opacity-60')}>
+                        <td className="py-2.5 pr-3">
+                          <Badge variant={rankVariant(item.rank)}>{ACTION_RANK_LABEL[item.rank] ?? '跟进'}</Badge>
+                        </td>
+                        <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
+                          <span>{item.studentName}</span>
+                          {item.alsoOther && (
+                            <span
+                              className="ml-1.5 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
+                              title="这个学生在两类及以上行动中出现，一通电话一起谈"
+                            >
+                              多类行动
+                            </span>
                           )}
-                        >
-                          {done && <Check className="h-3 w-3" aria-hidden />}
-                          {done ? '已催' : '标记已催'}
-                        </button>
-                      </td>
-                    </tr>
+                          {done && (
+                            <span className="ml-1.5 inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300">
+                              已催
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pr-3 text-slate-500 dark:text-slate-400">{item.grade || '—'}</td>
+                        <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.owner}</td>
+                        <td className="py-2.5 pr-3">
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <Badge variant={kindVariant(item.kind)} size="sm">{ACTION_KIND_LABEL[item.kind]}</Badge>
+                            {item.studentStatus && item.studentStatus !== '在读' && <Badge variant="warning" size="sm">{item.studentStatus}</Badge>}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.subject || '—'}</td>
+                        <td className={cn(
+                          'py-2.5 pr-3 text-right tabular-nums font-semibold',
+                          item.remainingHours === null ? 'text-slate-400 dark:text-slate-500' : item.rank === 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400',
+                        )}>
+                          {item.remainingHours === null ? '—' : fmtHours(item.remainingHours) + 'h'}
+                        </td>
+                        <td className="min-w-[220px] py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.riskReason}</td>
+                        <td className="min-w-[200px] py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.advice}</td>
+                        <td className="py-2.5 pl-3">
+                          <button
+                            type="button"
+                            onClick={() => toggleContacted(item)}
+                            aria-pressed={done}
+                            aria-label={(done ? '取消已催标记 ' : '标记已催 ') + item.studentName}
+                            className={cn(
+                              'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition-colors',
+                              done
+                                ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+                            )}
+                          >
+                            {done && <Check className="h-3 w-3" aria-hidden />}
+                            {done ? '已催' : '标记已催'}
+                          </button>
+                        </td>
+                      </tr>
                     );
                   })}
                 </tbody>
@@ -727,8 +702,9 @@ export default function ActionListView({ windowRows, depositOverview, freshness,
             </div>
           )}
           <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-            口径：课时见底＝在册科次剩余课时 ≤10h（单科）；定金未付＝定金券支付状态「未支付」。两者是不同的事，金额与课时不相加。
-            名单由当前批次的续费窗口与定金券两套数据合成，不是历史欠费催收。
+            口径：本周即将结课＝本周（周一至周日）有排课且剩余课时不超过本周排课的两倍（含本周排完归零）；
+            未排课＝上周有排课、本周无排课且仍有剩余课时（余额未知也列出，余额已耗尽不列）；
+            续生未续＝续生率学生明细中未续学生。当前批次没有可确认的「今日逐节排课」按日明细，故不生成「今天上课」清单；定金券不再进入行动清单。
           </p>
         </CardBody>
       </Card>

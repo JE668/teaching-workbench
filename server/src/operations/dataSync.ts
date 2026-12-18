@@ -2,7 +2,8 @@ import { log } from '../utils/logger.js';
 import { latestReportId } from '../renewal/renewalService.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
-import { readSession } from '../renewal/biClient.js';
+import { fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
+import { syncMetricReports } from './metricSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
 import {
   readTeachingSession,
@@ -18,7 +19,7 @@ import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
  * 这里按依赖顺序串成一条后台任务：BI 先落续科/续生底表，月度矩阵与排课才有 report 可挂；
  * 任一步失败只标那一步，不阻断后面的步骤（BOSS 与 teaching 本来就是独立来源）。
  */
-export type DataSyncStepKey = 'bi' | 'boss' | 'teaching' | 'monthly' | 'plan';
+export type DataSyncStepKey = 'bi' | 'boss' | 'metrics' | 'teaching' | 'monthly' | 'plan';
 export type DataSyncStepStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed';
 
 export interface DataSyncStep {
@@ -45,6 +46,7 @@ export interface DataSyncJob {
 const STEPS: Array<{ key: DataSyncStepKey; label: string }> = [
   { key: 'bi', label: 'BI 续科率 / 续生率' },
   { key: 'boss', label: 'BOSS 个人业绩' },
+  { key: 'metrics', label: 'BI 经营指标' },
   { key: 'teaching', label: '教学平台 3S' },
   { key: 'monthly', label: '月度矩阵与流失' },
   { key: 'plan', label: '排课与结课预警' },
@@ -161,6 +163,20 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     }
     if (result.status === 'empty') return { status: 'skipped', rows: result.perfRows + result.depositRows, message: result.message || 'BOSS 这个月没有签约业绩' };
     return { status: 'failed', rows: result.perfRows, message: result.message };
+  }
+  if (key === 'metrics') {
+    const session = readSession();
+    if (!session) return { status: 'skipped', rows: 0, message: 'BI 还没登录，登录后会自动补' };
+    const list = monthsEndingAt(month, Math.min(Math.max(months, 1), 24));
+    const results = await syncMetricReports([], {
+      orgId: session.orgId,
+      struct: code => fetchReportStruct(session, code),
+      rows: (code, select) => fetchReportRows(session, code, select),
+    }, { months: list });
+    const ok = results.filter(item => item.status === 'succeeded');
+    const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
+    if (failed.length > 0) return { status: 'failed', rows: ok.reduce((sum, item) => sum + item.rows, 0), message: ok.length + ' 张成功 · ' + failed.length + ' 张失败：' + failed.slice(0, 3).map(item => item.title + '（' + (item.message || item.status) + '）').join('、') };
+    return { status: 'succeeded', rows: ok.reduce((sum, item) => sum + item.rows, 0), message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };

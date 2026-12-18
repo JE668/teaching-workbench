@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { OpsTeachingGroup, OpsTeachingServiceBoard } from '../../lib/operations';
@@ -103,9 +103,19 @@ export function TeachingUnfinishedBoard({
   onModelFilter: (model: string) => void;
   onGroupFilter: (group: string) => void;
 }) {
+  const [stateFilter, setStateFilter] = useState('all');
+  useEffect(() => { setStateFilter('all'); }, [board.month]);
+  const states = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of board.unfinished.items) {
+      map.set(item.state, (map.get(item.state) ?? 0) + 1);
+    }
+    return [...map.entries()].map(([state, count]) => ({ state, count }));
+  }, [board.unfinished.items]);
   const items = board.unfinished.items.filter(item =>
     (modelFilter === 'all' || item.model === modelFilter) &&
-    (groupFilter === 'all' || item.group === groupFilter),
+    (groupFilter === 'all' || item.group === groupFilter) &&
+    (stateFilter === 'all' || item.state === stateFilter),
   );
   const teachers = useMemo(() => {
     const map = new Map<string, { missing: number; count: number }>();
@@ -185,7 +195,25 @@ export function TeachingUnfinishedBoard({
               type="button"
               onClick={() => onGroupFilter(group.label)}
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (groupFilter === group.label ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
-            >{group.label}</button>
+              >{group.label}</button>
+            ))}
+          {states.length > 1 && (
+            <span className="mx-1 h-5 w-px self-center bg-slate-200 dark:bg-slate-700" aria-hidden />
+          )}
+          {states.length > 1 && (
+            <button
+              type="button"
+              onClick={() => setStateFilter('all')}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (stateFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >全部状态</button>
+          )}
+          {states.length > 1 && states.map(item => (
+            <button
+              key={item.state}
+              type="button"
+              onClick={() => setStateFilter(item.state)}
+              className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (stateFilter === item.state ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+            >{item.state} {item.count}</button>
           ))}
         </div>
 
@@ -228,26 +256,33 @@ export function TeachingUnfinishedBoard({
                 </div>
               </div>
               <div className="mt-2 overflow-x-auto">
-                <table className="min-w-full text-left text-xs">
+                <table className="w-full table-auto text-left text-xs">
                   <thead className="text-[11px] text-slate-400 dark:text-slate-500">
                     <tr>
                       <th className="py-1.5 pr-3 font-medium">模块</th>
                       <th className="py-1.5 pr-3 font-medium">学生</th>
                       <th className="py-1.5 pr-3 font-medium">科组</th>
+                      <th className="py-1.5 pr-3 font-medium">科目</th>
                       <th className="py-1.5 pr-3 font-medium">老师</th>
                       <th className="py-1.5 pr-3 font-medium">日期</th>
-                      <th className="py-1.5 text-right font-medium">缺</th>
+                      <th className="py-1.5 pr-3 font-medium">状态</th>
+                      <th className="py-1.5 text-right font-medium">缺口</th>
                     </tr>
                   </thead>
                   <tbody className="text-slate-600 dark:text-slate-300">
                     {visible.map((item, index) => (
                       <tr key={item.model + '-' + item.student + '-' + item.date + '-' + index} className="border-t border-slate-100 dark:border-slate-800">
                         <td className="py-1.5 pr-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{item.label}</td>
-                        <td className="py-1.5 pr-3 text-slate-700 dark:text-slate-200">{item.student}</td>
-                        <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">{item.group}</td>
-                        <td className="py-1.5 pr-3 text-slate-500 dark:text-slate-400">{item.teacher}</td>
-                        <td className="py-1.5 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
-                        <td className="py-1.5 text-right font-medium tabular-nums text-amber-600 dark:text-amber-400">{item.missing}</td>
+                        <td className="max-w-[12rem] break-words py-1.5 pr-3 align-top text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{item.student}</td>
+                        <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.group}</td>
+                        <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.subject}</td>
+                        <td className="max-w-[10rem] break-words py-1.5 pr-3 align-top text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{item.teacher}</td>
+                        <td className="whitespace-nowrap py-1.5 pr-3 align-top tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
+                        <td className="whitespace-nowrap py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.state}</td>
+                        <td className="whitespace-nowrap py-1.5 text-right align-top font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                          {item.missing}
+                          <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">已 {item.done} / 应 {item.must}</span>
+                        </td>
                       </tr>
                     ))}
                   </tbody>

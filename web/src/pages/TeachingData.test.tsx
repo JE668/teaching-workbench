@@ -5,14 +5,18 @@ import TeachingData from './TeachingData';
 import { api } from '../api/client';
 import { renderWithProviders } from '../test/test-utils';
 
-vi.mock('../api/client', () => ({
-  api: {
-    get: vi.fn(),
-    post: vi.fn(),
-    request: vi.fn(),
-    downloadFile: vi.fn(),
-  },
-}));
+vi.mock('../api/client', async () => {
+  const actual = await vi.importActual<typeof import('../api/client')>('../api/client');
+  return {
+    ...actual,
+    api: {
+      get: vi.fn(),
+      post: vi.fn(),
+      request: vi.fn(),
+      downloadFile: vi.fn(),
+    },
+  };
+});
 
 const getMock = api.get as Mock;
 const postMock = api.post as Mock;
@@ -131,6 +135,40 @@ describe('TeachingData', () => {
     expect(postMock.mock.calls[2][1]).toEqual({ twoStepId: 'two-step-id', method: 'sms', phone: '13800138000', code: '123456' });
     expect(JSON.stringify(localStorage)).not.toContain('verified-upstream-token');
     expect(JSON.stringify(localStorage)).not.toContain('account-password');
+  });
+
+  it('教学平台发送验证码返回 429 retryAfter 时按服务端秒数倒计时禁用，结束后恢复可发', async () => {
+    const user = userEvent.setup();
+    let sendAttempts = 0;
+    postMock.mockImplementation(async (path: string) => {
+      if (path === '/teaching-data/login') return { needTwoStep: true, twoStepId: 'two-step-id', methods: ['sms'], message: '请选择验证方式' };
+      if (path === '/teaching-data/2step/send') {
+        sendAttempts++;
+        if (sendAttempts === 1) throw Object.assign(new Error('验证码发送过于频繁，请 2 秒后再试'), { status: 429, retryAfter: 2 });
+        return { message: '短信验证码已发送', retryAfter: 2 };
+      }
+      throw new Error('unexpected request');
+    });
+    renderWithProviders(<TeachingData />);
+    await screen.findByText(/单页提取上限 50 条/);
+    await user.type(screen.getByLabelText('教学平台账号'), 'teacher@example.com');
+    await user.type(screen.getByLabelText('教学平台密码'), 'account-password');
+    await user.click(screen.getByRole('button', { name: '登录并连接' }));
+    await screen.findByText('请选择验证方式');
+    await user.type(screen.getByLabelText('账号绑定手机号'), '13800138000');
+    await user.click(screen.getByRole('button', { name: '发送验证码' }));
+    const blocked = await screen.findByRole('button', { name: '2 秒后重发' });
+    expect(blocked).toBeDisabled();
+    expect(screen.getByText('验证码发送过于频繁，请 2 秒后再试', { selector: '[role="alert"]' })).toBeInTheDocument();
+    await user.click(blocked);
+    expect(postMock).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('button', { name: '1 秒后重发' }, { timeout: 1500 })).toBeDisabled();
+    const enabled = await screen.findByRole('button', { name: '发送验证码' }, { timeout: 1500 });
+    expect(enabled).toBeEnabled();
+    await user.click(enabled);
+    expect(await screen.findByText('短信验证码已发送', { selector: 'p' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: '2 秒后重发' })).toBeDisabled();
+    expect(sendAttempts).toBe(2);
   });
 
   it('reuses the workbench session saved elsewhere instead of asking for a token again', async () => {

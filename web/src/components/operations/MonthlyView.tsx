@@ -107,6 +107,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
   const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
   const [serviceBusy, setServiceBusy] = useState(false);
   const [cellNote, setCellNote] = useState<CellNote | null>(null);
+  const [churnGroup, setChurnGroup] = useState<OpsMatrixColumn>('校区');
 
   const load = useCallback(async (target: string | null) => {
     setError(null);
@@ -150,6 +151,7 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
   const pickMonth = async (next: string) => {
     setMonth(next);
+    setChurnGroup('校区');
     const loaded = await load(next);
     if (!loaded) return;
     // 切到没同步过的月份时，页面原来只显示灰色的「这个月没数」，得再去点一次同步。
@@ -202,19 +204,20 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
       setServiceBusy(false);
     }
   };
-  const openChurn = async (key: 'finish' | 'stop' | 'active') => {
+  const openChurn = async (key: 'finish' | 'stop' | 'active' | 'all', column: OpsMatrixColumn = churnGroup) => {
     if (!board) return;
     setDrillBusy(true);
     try {
-      const detail = await fetchChurnDetail(board.month, key);
+      const detail = await fetchChurnDetail(board.month, key, column);
+      const fallbackEvent = key === 'finish' ? '新增结课' : key === 'stop' ? '新增停课' : key === 'active' ? '停课激活' : '—';
       setDrill({
-        title: detail.title + ' · ' + board.month,
+        title: detail.title,
         note: detail.rows.length === 0
-          ? '这个月的明细还没同步（续结比 / 激停比的明细表）；明细里有这个事件时才会出现在这里，没有就是空表。'
-          : undefined,
-        headers: ['学生', '科目', '日期', '说明'],
-        rows: detail.rows.map(row => [row.student, row.subject, row.date, row.note]),
-        filename: '科次流失-' + key + '-' + board.month + '.csv',
+          ? '这个月的明细还没同步（续结比 / 激停比的明细表）；如果已同步，这个范围内没有对应事件时也会是空表。'
+          : column === '校区' ? '校区合计包含未归类科目（其他/心理/体育等），所以可能比三个科组加起来多。' : undefined,
+        headers: ['学生', '科目', '科组', '事件', '日期', '说明'],
+        rows: detail.rows.map(row => [row.student, row.subject, row.group ?? '—', row.event ?? fallbackEvent, row.date, row.note]),
+        filename: '科次流失-' + key + '-' + column + '-' + board.month + '.csv',
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : '明细拉取失败');
@@ -352,22 +355,37 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-          <span>科次流失率 =（新增结课 + 新增停课 − 停课激活）÷ 辅导科次，点开看明细：</span>
+          <span>科次流失率 =（新增结课 + 新增停课 − 停课激活）÷ 辅导科次；先选科组/校区，再点事件看明细：</span>
+          <select
+            aria-label="流失明细科组"
+            value={churnGroup}
+            onChange={event => setChurnGroup(event.target.value as OpsMatrixColumn)}
+            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          >
+            {board.columns.map(column => (
+              <option key={column} value={column}>{column}</option>
+            ))}
+          </select>
           {([
-            ['finish', '新增结课', board.churn.finish],
-            ['stop', '新增停课', board.churn.stop],
-            ['active', '停课激活', board.churn.reactivated],
-          ] as const).map(([key, label, value]) => (
+            ['all', '全部事件'],
+            ['finish', '新增结课'],
+            ['stop', '新增停课'],
+            ['active', '停课激活'],
+          ] as const).map(([key, label]) => (
             <button
               key={key}
-              onClick={() => void openChurn(key)}
+              onClick={() => void openChurn(key, churnGroup)}
               disabled={drillBusy}
               className="rounded-full border border-slate-200 px-2 py-0.5 tabular-nums text-slate-600 hover:border-brand-300 hover:text-brand-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
             >
-              {label} {value}
+              {label} {key === 'all'
+                ? board.churn.byColumn[churnGroup].finish + board.churn.byColumn[churnGroup].stop + board.churn.byColumn[churnGroup].reactivated
+                : key === 'finish' ? board.churn.byColumn[churnGroup].finish
+                : key === 'stop' ? board.churn.byColumn[churnGroup].stop
+                : board.churn.byColumn[churnGroup].reactivated}
             </button>
           ))}
-          <span className="text-slate-400 dark:text-slate-500">分母：辅导科次 {board.churn.subjects}</span>
+          <span className="text-slate-400 dark:text-slate-500">分母：{churnGroup}辅导科次 {board.churn.byColumn[churnGroup].subjects}</span>
         </div>
       </section>
 
@@ -405,17 +423,26 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
               </div>
             )}
             {(cellNote.row.key === 'churn' || cellNote.row.key === 'activeStop') && (
-              <button
-                type="button"
-                onClick={() => {
-                  const key = cellNote.row.key === 'activeStop' ? 'stop' : 'finish';
-                  setCellNote(null);
-                  void openChurn(key);
-                }}
-                className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                {cellNote.row.key === 'activeStop' ? '看新增停课明细' : '看结课明细'}
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {(cellNote.row.key === 'churn'
+                  ? ([['all', '看全部事件明细'], ['finish', '看新增结课明细'], ['stop', '看新增停课明细'], ['active', '看停课激活明细']] as const)
+                  : ([['stop', '看新增停课明细'], ['active', '看停课激活明细']] as const)
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => {
+                      const column = cellNote.column;
+                      setCellNote(null);
+                      setChurnGroup(column);
+                      void openChurn(key, column);
+                    }}
+                    className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    {label}（{cellNote.column}）
+                  </button>
+                ))}
+              </div>
             )}
             <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">
               这一格的数来自「数据接入」页同步的 BI 月度报表；原表是聚合值，没有学生级明细的格子不假装能拆到人。

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type React from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
@@ -125,6 +126,19 @@ export default function ConsumptionView({
     ? schoolMonths[0].month + ' ~ ' + schoolMonths[schoolMonths.length - 1].month
     : '—';
   const biMonths = months.filter(item => item.basis === 'bi');
+  const [execMonth, setExecMonth] = useState<string>('__total');
+  const selectedExec = execMonth === '__total' ? null : months.find(item => item.month === execMonth) ?? null;
+  const execValue = selectedExec ? selectedExec.execution : total.execution;
+  const execMonths = months.filter(item => item.execution !== null);
+  const execActual = execMonths.reduce((sum, item) => sum + item.actualHours, 0);
+  const execScheduled = execMonths.reduce((sum, item) => sum + item.scheduledHours + item.unsettledHours, 0);
+  const execHint = selectedExec
+    ? selectedExec.execution === null
+      ? selectedExec.month + ' 来自' + OPS_BASIS_LABEL[selectedExec.basis] + '，源表没有排课小时，该月执行率算不出（不拿累计值顶替）'
+      : selectedExec.month + ' · 已结算 ' + hours(selectedExec.actualHours) + ' ÷ 排课 ' + hours(selectedExec.scheduledHours + selectedExec.unsettledHours) + '（含未结算）'
+    : total.execution === null
+      ? '这批没有排课小时（BI 排课字段为空），执行率暂不统计'
+      : '只算有排课小时的月份（' + execMonths.map(item => item.month).join('、') + '）：' + hours(execActual) + ' ÷ ' + hours(execScheduled);
   const basisNote = biMonths.length > 0
     ? '其中 ' + biMonths.map(item => item.month).join('、') + ' 来自 BI 已辅导（按月实时，只有上了多少）'
     : null;
@@ -163,11 +177,9 @@ export default function ConsumptionView({
             ? latest.month + ' · ' + latest.sessions + ' 节 · ' + OPS_BASIS_LABEL[latest.basis] + (latest.partial ? ' · 进行中' : '')
             : '没有月份数据'}
           icon={<span className="text-base">📅</span>} tone="slate" />
-        <KpiCard label="课时执行率" value={total.execution === null ? '未接入' : pct(total.execution)}
-          hint={total.scheduledHours > 0
-            ? '排课 ' + hours(total.scheduledHours) + (total.unsettledHours > 0 ? ' · 另有 ' + hours(total.unsettledHours) + ' 未结算' : '')
-            : '这批没有排课小时（BI 排课字段为空），执行率暂不统计'}
-          progress={total.execution ?? undefined} progressTone="neutral" tone="slate" />
+        <KpiCard label="课时执行率" value={execValue === null ? '未接入' : pct(execValue)}
+          hint={execHint}
+          progress={execValue ?? undefined} progressTone="neutral" tone="slate" />
         <KpiCard label="在册学生" value={total.students.toLocaleString('zh-CN') + ' 人'}
           hint={'生均 ' + hours(total.hoursPerStudent)} icon={<span className="text-base">👥</span>} tone="violet" />
         <KpiCard label="剩余课时库存" value={hours(inventory.remainingHours)}
@@ -178,9 +190,21 @@ export default function ConsumptionView({
       <Card>
         <Head
           title="月度课时消耗"
-          description={'柱内分已结算 / 未结算，柱顶是执行率' + (basisNote ? '。' + basisNote : '')}
+          description={'柱内分已结算 / 未结算，柱顶是执行率' + (basisNote ? '。' + basisNote : '') + '。执行率只有校区月级：源表到月×老师，缺科组维度与去年同月批次，暂不展示科组拆分和同比。'}
           right={
             <div className="flex items-center gap-2">
+              <label className="text-[11px] text-slate-500 dark:text-slate-400" htmlFor="ops-exec-month">执行率月份</label>
+              <select
+                id="ops-exec-month"
+                value={execMonth}
+                onChange={event => setExecMonth(event.target.value)}
+                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+              >
+                <option value="__total">累计（有排课月份）</option>
+                {months.map(item => (
+                  <option key={item.month} value={item.month}>{item.month}{item.execution === null ? '（无排课数据）' : ''}</option>
+                ))}
+              </select>
               <p className="text-xs text-slate-400 dark:text-slate-500">当月刚开几十节课时标「进行中」</p>
               <ExportButton label="导出 CSV" onClick={() => downloadCsv(baseName + '-课时消耗', MONTH_COLUMNS, months)} />
             </div>

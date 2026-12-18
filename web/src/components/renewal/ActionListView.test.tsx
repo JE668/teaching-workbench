@@ -2,272 +2,160 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
-import type { DepositCouponRow, DepositOverview, RenewalWindowRow } from '../../lib/renewal';
+import type { ActionListItem } from '../../lib/renewalActionList';
 
 const { fetchActionLogMock, saveActionLogMock, fetchActionListMock } = vi.hoisted(() => ({
   fetchActionLogMock: vi.fn(),
   saveActionLogMock: vi.fn(),
   fetchActionListMock: vi.fn(),
 }));
-vi.mock('../../lib/renewalActionList', () => ({
-  fetchActionList: (...args: unknown[]) => fetchActionListMock(...args),
-}));
-
+vi.mock('../../lib/renewalActionList', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/renewalActionList')>();
+  return { ...actual, fetchActionList: (...args: unknown[]) => fetchActionListMock(...args) };
+});
 vi.mock('../../lib/renewalActionLog', () => ({
   fetchActionLog: (...args: unknown[]) => fetchActionLogMock(...args),
   saveActionLog: (...args: unknown[]) => saveActionLogMock(...args),
 }));
 
-/** 本地自然日，与组件 todayKey() 同口径 */
 function todayKey(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
 }
-
-function makeWindowRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
+function makeItem(overrides: Partial<ActionListItem> = {}): ActionListItem {
   return {
-    studentName: '学生A',
-    studentId: 'S001',
-    grade: '初一',
-    school: '一中',
-    subject: '数学',
-    studentStatus: '在读',
-    subjectStatus: '在读',
-    manager: '王学管',
-    managerNo: 'X001',
-    remainingHours: 3,
-    stopDate: null,
+    key: 'hours:id:S1', kind: 'hours', studentKey: 'id:S1', studentName: '张三', studentId: 'S1',
+    owner: '郑淼林', grade: '初二', subject: '数学', remainingHours: 4, planHours: 4, afterHours: 0,
+    studentStatus: '在读', alsoOther: true, rank: 0, riskReason: '本周排完就归零', advice: '立即约谈续费',
     ...overrides,
   };
 }
-
-/** 固定在本地中午，避开「差 0.5 天」的四舍五入抖动：couponAgeDays 用 startOfToday 减建券时刻再 round */
-function daysAgo(days: number): string {
-  const date = new Date();
-  date.setDate(date.getDate() - days);
-  date.setHours(12, 0, 0, 0);
-  return date.toISOString();
-}
-
-function makeCoupon(overrides: Partial<DepositCouponRow> = {}): DepositCouponRow {
-  return {
-    id: 1,
-    employee: '王学管',
-    amount: 500,
-    createdAt: daysAgo(10),
-    useStatus: '待使用',
-    useRefundAt: null,
-    contractNo: null,
-    payStatus: '未支付',
-    studentId: 'S001',
-    studentName: '学生A',
-    grade: '初一',
-    intendedGrade: null,
-    remark: null,
-    ...overrides,
-  };
-}
-
-const WINDOW_ROWS: RenewalWindowRow[] = [
-  // 张三：4h 高危，同时在预存里有一张未支付定金券 → 两件事
-  makeWindowRow({ studentName: '张三', studentId: 'S1', grade: '初二', subject: '数学', remainingHours: 4, manager: '郑淼林' }),
-  makeWindowRow({ studentName: '李四', studentId: 'S2', grade: '初三', subject: '英语', remainingHours: 8, manager: '林碧桃' }),
-  // 王五 20h 不该进名单
-  makeWindowRow({ studentName: '王五', studentId: 'S3', grade: '初一', subject: '数学', remainingHours: 20, manager: '郑淼林' }),
+const ITEMS: ActionListItem[] = [
+  makeItem(),
+  makeItem({ key: 'noPlan:id:S1', kind: 'noPlan', subject: null, remainingHours: 8, planHours: 6, afterHours: null, rank: 1, riskReason: '上周有课、本周未排', advice: '确认本周排课' }),
+  makeItem({ key: 'unrenewed:id:S2', kind: 'unrenewed', studentKey: 'id:S2', studentName: '李四', studentId: 'S2', owner: '林碧桃', grade: '初三', subject: '英语', remainingHours: null, planHours: null, afterHours: null, alsoOther: false, rank: 2, riskReason: '续生率未续', advice: '本周约谈续费' }),
+  makeItem({ key: 'noPlan:id:S3', kind: 'noPlan', studentKey: 'id:S3', studentName: '王五', studentId: 'S3', grade: '初一', subject: '数学', remainingHours: 20, planHours: 8, afterHours: null, alsoOther: false, rank: 1, riskReason: '上周有课、本周未排', advice: '补上本周排课' }),
 ];
-
-const COUPONS: DepositCouponRow[] = [
-  makeCoupon({ id: 11, employee: '郑淼林', amount: 500, studentId: 'S1', studentName: '张三', grade: '初二' }),
-  makeCoupon({ id: 12, employee: '郑淼林', amount: 1000, studentId: 'S6', studentName: '赵六', grade: '高一', createdAt: daysAgo(2) }),
-  makeCoupon({ id: 13, employee: '林碧桃', amount: 300, studentId: 'S7', studentName: '钱七', payStatus: '已支付' }),
-];
-
-function makeOverview(rows: DepositCouponRow[]): DepositOverview {
-  return {
-    totalCoupons: rows.length,
-    totalAmount: rows.reduce((sum, row) => sum + row.amount, 0),
-    paid: { count: 0, amount: 0 },
-    unpaid: { count: 0, amount: 0 },
-    cancelled: { count: 0, amount: 0 },
-    unused: { count: 0, amount: 0 },
-    used: { count: 0, amount: 0 },
-    linkedStudents: rows.length,
-    byIntendedGrade: [],
-    byPayStatus: [],
-    rows,
-  };
+function serverList(items = ITEMS) {
+  return { date: todayKey(), items, stats: { total: items.length, students: 3, urgent: 1, hours: 1, hoursRunout: 1, unrenewed: 1, noPlan: 2, multiStudents: 1, multiItems: 2 } };
 }
-
-function renderView(props: { reportId?: number } = {}) {
-  return render(<ActionListView windowRows={WINDOW_ROWS} depositOverview={makeOverview(COUPONS)} freshness="live" {...props} />);
+function renderView(reportId: number | null) {
+  return render(<ActionListView reportId={reportId} freshness="live" />);
 }
-
 function detailRows() {
   return within(screen.getByTestId('action-table')).getAllByRole('row');
 }
 
-describe('ActionListView 今日该催名单', () => {
+describe('ActionListView 今日行动：服务端事实名单与催办', () => {
   beforeEach(() => {
     window.localStorage.clear();
     fetchActionLogMock.mockReset().mockResolvedValue([]);
     saveActionLogMock.mockReset().mockResolvedValue(null);
-    fetchActionListMock.mockReset().mockRejectedValue(new Error('no action-list server in tests'));
+    fetchActionListMock.mockReset().mockResolvedValue(serverList());
   });
 
-  it('有批次号时读服务端今天的已催记录：勾选与清空都写回服务端', async () => {
-    const user = userEvent.setup();
-    fetchActionLogMock.mockResolvedValue([{
-      reportId: 7,
-      actionDate: todayKey(),
-      actionKey: 'hours:id:S1:数学',
-      studentId: 'S1',
-      studentName: '张三',
-      kind: 'hours',
-      owner: '郑淼林',
-      channel: null,
-      note: null,
-      updatedBy: 42,
-      updatedAt: '2026-12-17 09:00:00',
-    }]);
-    saveActionLogMock.mockResolvedValue(null);
-    renderView({ reportId: 7 });
-
-    // 服务端已经记过张三的课时事项：打开就是已催，且状态行说明记录在服务端
-    expect(await screen.findByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
-    expect(fetchActionLogMock).toHaveBeenCalledWith(7, todayKey());
-    expect(screen.getByText('已同步到服务端')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('button', { name: '标记已催 李四' }));
-    expect(saveActionLogMock).toHaveBeenCalledWith(expect.objectContaining({
-      reportId: 7,
-      actionDate: todayKey(),
-      actionKey: 'hours:id:S2:英语',
-      done: true,
-      studentName: '李四',
-      kind: 'hours',
-    }));
-
-    saveActionLogMock.mockClear();
-    await user.click(screen.getByRole('button', { name: '清空已催标记' }));
-    const cleared = saveActionLogMock.mock.calls.map(call => call[0] as { actionKey: string; done: boolean });
-    expect(cleared.length).toBeGreaterThan(0);
-    expect(cleared.every(item => item.done === false)).toBe(true);
-    expect(cleared.map(item => item.actionKey)).toContain('hours:id:S1:数学');
-  });
-
-  it('有批次号时以服务端名单为准；请求失败回落本地计算', async () => {
-    fetchActionListMock.mockResolvedValueOnce({
-      date: todayKey(),
-      items: [{
-        key: 'hours:id:S1:数学', kind: 'hours', studentKey: 'id:S1', studentName: '张三', studentId: 'S1',
-        owner: '郑淼林', grade: '初二', subject: '数学', remainingHours: 4, studentStatus: '在读',
-        subjectStatus: '在读', amount: null, ageDays: null, useStatus: null, alsoOther: false, rank: 0, advice: '本周内约谈续科',
-      }],
-      stats: { urgent5: 1, hours10: 1, hoursStudents: 1, depositCount: 0, depositAmount: 0, oldDeposits: 0, students: 1, bothStudents: 0, bothItems: 0 },
-    });
-    const first = renderView({ reportId: 9 });
-    expect(await screen.findByText('共 1 条 · 1 名学生')).toBeInTheDocument();
-    expect(fetchActionListMock).toHaveBeenCalledWith(9, todayKey());
-    expect(detailRows()).toHaveLength(2);
-    expect(screen.queryByText('李四')).not.toBeInTheDocument();
+  it('没有批次时不生成推测名单；服务端成功返回才列出真实三类事项', async () => {
+    const first = renderView(null);
+    expect(screen.getByText('选择统计月后查看今日行动')).toBeInTheDocument();
+    expect(fetchActionListMock).not.toHaveBeenCalled();
     first.unmount();
-
-    renderView({ reportId: 9 });
+    renderView(9);
+    expect(screen.getByRole('status')).toHaveTextContent('正在生成今日行动');
     expect(await screen.findByText('共 4 条 · 3 名学生')).toBeInTheDocument();
-  });
-
-  it('没有批次号时只在本机记：不发请求、状态行说明仅本机', () => {
-    renderView();
-    expect(fetchActionLogMock).not.toHaveBeenCalled();
-    expect(screen.getByText('仅本机记录')).toBeInTheDocument();
-  });
-
-  it('把课时见底与定金未付合成一张名单，>10h 的科次不进名单', () => {
-    renderView();
-    expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
+    expect(fetchActionListMock).toHaveBeenCalledWith(9, todayKey());
     expect(detailRows()).toHaveLength(5);
-    expect(screen.queryByText('王五')).not.toBeInTheDocument();
-    // 课时 ≤5h 排最前；定金未付排最后，且建券越久越靠前（张三 10 天在赵六 2 天之前）
-    expect(detailRows()[1]).toHaveTextContent('高危 ≤5h');
-    expect(detailRows()[1]).toHaveTextContent('张三');
-    expect(detailRows()[3]).toHaveTextContent('张三');
-    expect(detailRows()[3]).toHaveTextContent('¥500');
-    expect(detailRows()[3]).toHaveTextContent('建券 10 天');
-    expect(detailRows()[4]).toHaveTextContent('赵六');
-    expect(detailRows()[4]).toHaveTextContent('建券 2 天');
+    expect(detailRows()[1]).toHaveTextContent('紧急');
+    expect(detailRows()[1]).toHaveTextContent('本周排完就归零');
+    expect(detailRows()[1]).toHaveTextContent('立即约谈续费');
+    expect(screen.queryByText(/定金待收/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('action-summary-table')).toHaveTextContent('郑淼林');
   });
 
-  it('两件事都有：同一学生两条线索都标出来，KPI 按人计数', async () => {
+  it('请求失败显示错误且没有旧窗口或定金兜底；重试后恢复名单', async () => {
     const user = userEvent.setup();
-    renderView();
-    // KPI 卡与下方类型药丸同名，用卡内独有的 hint 文案定位到 KPI 卡
-    const card = screen.getByText(/2 条线索/).closest('[role="button"]') as HTMLElement;
-    expect(within(card).getByText('1')).toBeInTheDocument();
-    expect(within(card).getByText(/2 条线索/)).toBeInTheDocument();
+    fetchActionListMock.mockRejectedValueOnce(new Error('offline'));
+    renderView(9);
+    expect(await screen.findByText('今日行动加载失败')).toBeInTheDocument();
+    expect(screen.queryByText('张三')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '重新加载' }));
+    expect(await screen.findByText('共 4 条 · 3 名学生')).toBeInTheDocument();
+    expect(fetchActionListMock).toHaveBeenCalledTimes(2);
+  });
 
-    await user.click(card);
+  it('多类行动按学生合并标记；按负责人筛选后清空恢复全部', async () => {
+    const user = userEvent.setup();
+    renderView(9);
+    await screen.findByText('共 4 条 · 3 名学生');
+    const multi = screen.getByText(/1 名学生 · 跨类型线索今天先打/).closest('[role="button"]') as HTMLElement;
+    await user.click(multi);
     expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
     expect(detailRows()).toHaveLength(3);
-    expect(screen.getAllByText('两件事')).toHaveLength(2);
-  });
-
-  it('按负责人筛选，点学管名字只看这个人；清空筛选复位', async () => {
-    const user = userEvent.setup();
-    renderView();
+    expect(within(screen.getByTestId('action-table')).getAllByText('多类行动')).toHaveLength(2);
     await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
-    expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
-
+    expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     expect(screen.getByText('共 4 条 · 3 名学生')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
   });
 
-  it('复制名单按负责人分组，只带当前筛选结果', async () => {
-    // 先 setup 再接管 clipboard：userEvent.setup() 会替换 navigator.clipboard
+  it('复制名单按负责人分组，只包含当前筛选结果及风险建议', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    renderView();
-
-    // 用 KPI 卡独有 hint 定位（药丸按钮「定金待收 2」同名）
-    await user.click(screen.getByText(/¥1,500 未支付/).closest('[role="button"]') as HTMLElement);
-    await user.click(screen.getByRole('button', { name: /复制名单/ }));
-
+    renderView(9);
+    await screen.findByText('共 4 条 · 3 名学生');
+    await user.click(screen.getByText(/1 名学生 · 跨类型线索今天先打/).closest('[role="button"]') as HTMLElement);
+    await user.click(screen.getByRole('button', { name: '复制名单' }));
     expect(writeText).toHaveBeenCalledTimes(1);
     const text = writeText.mock.calls[0][0] as string;
-    const lines = text.split('\n');
-    expect(lines[0]).toContain('今日该催名单');
-    expect(lines[0]).toContain('共 2 条 / 2 名学生');
+    expect(text.split('\n')[0]).toContain('今日行动名单');
+    expect(text).toContain('共 2 条 / 1 名学生');
     expect(text).toContain('【郑淼林】2 条');
-    expect(text).toContain('张三（初二） · 定金 ¥500 未支付（建券 10 天）');
+    expect(text).toContain('张三（初二） · 本周即将结课');
+    expect(text).toContain('风险：本周排完就归零 → 建议：立即约谈续费');
     expect(text).not.toContain('李四');
+    expect(text).not.toContain('王五');
   });
 
-  it('标记已催：行置灰、可只看未催、也能一次清空', async () => {
+  it('勾选写回服务端；按天缓存、只看未催、清空，并在重新打开后保留当天标记', async () => {
     const user = userEvent.setup();
-    renderView();
-
+    saveActionLogMock.mockReset().mockResolvedValue(null);
+    const first = renderView(7);
+    await screen.findByText('共 4 条 · 3 名学生');
     await user.click(screen.getAllByRole('button', { name: '标记已催 张三' })[0]);
     expect(screen.getByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
-    // 只写当天这一条，隔天读的时候会被丢掉
+    expect(saveActionLogMock).toHaveBeenCalledWith(expect.objectContaining({ reportId: 7, actionDate: todayKey(), actionKey: 'hours:id:S1', done: true, studentName: '张三', kind: 'hours' }));
     expect(Object.keys(JSON.parse(window.localStorage.getItem('renewal.action.contacted.v1') ?? '{}'))).toHaveLength(1);
-
     await user.click(screen.getByRole('button', { name: /只看未催/ }));
     expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
-
     await user.click(screen.getByRole('button', { name: '清空已催标记' }));
     expect(screen.getByText('筛出 4 / 共 4 条')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '标记已催 张三' })).toHaveLength(2);
+    expect(saveActionLogMock.mock.calls.some(call => (call[0] as { done: boolean }).done === false)).toBe(true);
+    first.unmount();
+    const second = renderView(7);
+    await screen.findByText('共 4 条 · 3 名学生');
+    await user.click(screen.getAllByRole('button', { name: '标记已催 李四' })[0]);
+    second.unmount();
+    renderView(7);
+    expect(await screen.findByRole('button', { name: '取消已催标记 李四' })).toBeInTheDocument();
   });
 
-  it('已催标记写进 localStorage，关掉页面再打开仍在', async () => {
+  it('有批次时读取服务端今天的记录，状态行标明同步；无记录时仅本机', async () => {
     const user = userEvent.setup();
-    const first = renderView();
-    const buttons = screen.getAllByRole('button', { name: '标记已催 李四' });
-    await user.click(buttons[0]);
+    fetchActionListMock.mockResolvedValue(serverList());
+    fetchActionLogMock.mockResolvedValueOnce([{ reportId: 7, actionDate: todayKey(), actionKey: 'hours:id:S1', studentId: 'S1', studentName: '张三', kind: 'hours', owner: '郑淼林', channel: null, note: null, updatedBy: 42, updatedAt: '2026-12-17 09:00:00' }]);
+    const first = renderView(7);
+    expect(await screen.findByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
+    expect(fetchActionLogMock).toHaveBeenCalledWith(7, todayKey());
+    expect(screen.getByText('已同步到服务端')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空已催标记' }));
+    expect(saveActionLogMock).toHaveBeenCalledWith(expect.objectContaining({ actionKey: 'hours:id:S1', done: false }));
     first.unmount();
-
-    renderView();
-    expect(screen.getByRole('button', { name: '取消已催标记 李四' })).toBeInTheDocument();
+    fetchActionLogMock.mockRejectedValueOnce(new Error('offline'));
+    renderView(7);
+    expect(await screen.findByText('仅本机记录')).toBeInTheDocument();
   });
 });

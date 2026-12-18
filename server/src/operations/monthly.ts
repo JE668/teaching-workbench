@@ -39,10 +39,31 @@ export interface ChurnPart {
 }
 
 export interface ChurnDetail {
-  key: 'finish' | 'stop' | 'active';
+  key: ChurnDetailScope;
+  /** 当前明细按哪一列筛选：科组或校区合计 */
+  column: MatrixColumn;
   title: string;
-  rows: Array<{ student: string; subject: string; date: string; note: string }>;
+  rows: Array<{
+    student: string;
+    subject: string;
+    /** 科目映射后的科组；映射不出（其他/心理/体育等）记「未归类」，只在校区合计里出现 */
+    group: string;
+    /** 事件类型：新增结课 / 新增停课 / 停课激活 */
+    event: string;
+    eventKey: ChurnDetailKey;
+    date: string;
+    note: string;
+  }>;
 }
+
+export type ChurnDetailKey = 'finish' | 'stop' | 'active';
+export type ChurnDetailScope = ChurnDetailKey | 'all';
+
+export const CHURN_EVENT_LABEL: Record<ChurnDetailKey, string> = {
+  finish: '新增结课',
+  stop: '新增停课',
+  active: '停课激活',
+};
 
 export interface StructureSlice {
   label: string;
@@ -547,64 +568,84 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
  * 结课取续结比同源事件；停课 / 激活优先取 BI 激停比明细的事件，
  * 该月没有事件明细时才退回两月快照差值（note 里带剩余课时）。
  */
-export function getChurnDetail(month: string, key: 'finish' | 'stop' | 'active'): ChurnDetail {
+export function getChurnDetail(
+  month: string,
+  key: ChurnDetailScope = 'finish',
+  column: MatrixColumn = '校区',
+): ChurnDetail {
   const [yearText, monthText] = month.split('-');
   const prevMonth = Number(monthText) === 1
     ? String(Number(yearText) - 1) + '-12'
     : yearText + '-' + String(Number(monthText) - 1).padStart(2, '0');
-  if (key === 'finish') {
-    const rows = renewalDb.prepare(
+  const rows: ChurnDetail['rows'] = [];
+  const wants = (part: ChurnDetailKey) => key === 'all' || key === part;
+  // 校区列是合计，包含没有科组的科目；选具体科组时按同一套映射过滤，数字才对得上矩阵那一列。
+  const keepGroup = (group: SubjectGroup | null) => column === '校区' || group === column;
+  if (wants('finish')) {
+    const finishRows = renewalDb.prepare(
       "SELECT student_name AS student, subject, month, teacher FROM renewal_close_event" +
       " WHERE REPLACE(REPLACE(TRIM(month), '年', '-'), '月', '') = ? AND status LIKE '%结课%'" +
       ' ORDER BY student_name LIMIT 500',
     ).all(month) as Array<{ student: string; subject: string | null; month: string; teacher: string | null }>;
-    return {
-      key, title: month + ' 新增结课',
-      rows: rows.map(row => ({
+    for (const row of finishRows) {
+      const group = groupOfSubject(row.subject);
+      if (!keepGroup(group)) continue;
+      rows.push({
         student: row.student || '',
         subject: row.subject || '',
+        group: group ?? '未归类',
+        event: CHURN_EVENT_LABEL.finish,
+        eventKey: 'finish',
         date: row.month,
         note: row.teacher ? '老师 ' + row.teacher : '',
-      })),
-    };
+      });
+    }
   }
-  // 事件明细优先：一个月有事件行，就以它为准（没有激活行 = 真的 0，不再去快照里凑）。
-  const events = renewalDb.prepare(
-    'SELECT student_name AS student, subject, biz_date AS date, status, manager, teacher' +
-    ' FROM renewal_active_stop_event WHERE stat_month = ? ORDER BY biz_date, student_name LIMIT 500',
-  ).all(month) as Array<{ student: string | null; subject: string | null; date: string | null; status: string; manager: string | null; teacher: string | null }>;
-  if (events.length > 0 || stopEventsSynced(month)) {
-    const hit = events.filter(row => (key === 'stop' ? isStopStatus(row.status) : isActiveStatus(row.status)));
-    return {
-      key,
-      title: month + (key === 'stop' ? ' 新增停课' : ' 停课激活'),
-      rows: hit.map(row => ({
-        student: row.student || '',
-        subject: row.subject || '',
-        date: row.date || '',
-        note: [row.manager ? '学管 ' + row.manager : '', row.teacher ? '老师 ' + row.teacher : ''].filter(Boolean).join(' · '),
-      })),
-    };
+  if (wants('stop') || wants('active')) {
+    // 事件明细优先：一个月有事件行，就以它为准（没有激活行 = 真的 0，不再去快照里凑）。
+    const events = renewalDb.prepare(
+      'SELECT student_name AS student, subject, subject_group, biz_date AS date, status, manager, teacher' +
+      ' FROM renewal_active_stop_event WHERE stat_month = ? ORDER BY biz_date, student_name LIMIT 500',
+    ).all(month) as Array<{ student: string | null; subject: string | null; subject_group: string | null; date: string | null; status: string; manager: string | null; teacher: string | null }>;
+    if (events.length > 0 || stopEventsSynced(month)) {
+      for (const row of events) {
+        const group = subjectGroupOf(row.subject_group) ?? groupOfSubject(row.subject);
+        if (!keepGroup(group)) continue;
+        const note = [row.manager ? '学管 ' + row.manager : '', row.teacher ? '老师 ' + row.teacher : ''].filter(Boolean).join(' · ');
+        if (isStopStatus(row.status) && wants('stop')) {
+          rows.push({ student: row.student || '', subject: row.subject || '', group: group ?? '未归类', event: CHURN_EVENT_LABEL.stop, eventKey: 'stop', date: row.date || '', note });
+        }
+        if (isActiveStatus(row.status) && wants('active')) {
+          rows.push({ student: row.student || '', subject: row.subject || '', group: group ?? '未归类', event: CHURN_EVENT_LABEL.active, eventKey: 'active', date: row.date || '', note });
+        }
+      }
+    } else {
+      const moves = renewalDb.prepare(
+        'SELECT cur.student_name AS student, cur.subject AS subject, cur.subject_status AS curStatus, prev.subject_status AS prevStatus,' +
+        ' cur.change_date AS date, cur.remaining_hours AS hours' +
+        ' FROM renewal_subject_status_month cur' +
+        ' LEFT JOIN renewal_subject_status_month prev' +
+        '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+        ' WHERE cur.stat_month = ? ORDER BY cur.student_name LIMIT 500',
+      ).all(prevMonth, month) as Array<{ student: string; subject: string; curStatus: string | null; prevStatus: string | null; date: string | null; hours: number | null }>;
+      for (const row of moves) {
+        const group = groupOfSubject(row.subject);
+        if (!keepGroup(group)) continue;
+        const now = (row.curStatus ?? '').trim();
+        const before = (row.prevStatus ?? '').trim();
+        const wentStop = now === '停课' && before !== '' && before !== '停课';
+        const cameBack = before === '停课' && now !== '' && now !== '停课';
+        const note = row.hours === null ? '' : '剩余 ' + num(row.hours) + ' h';
+        if (wentStop && wants('stop')) {
+          rows.push({ student: row.student || '', subject: row.subject || '', group: group ?? '未归类', event: CHURN_EVENT_LABEL.stop, eventKey: 'stop', date: row.date || '', note });
+        }
+        if (cameBack && wants('active')) {
+          rows.push({ student: row.student || '', subject: row.subject || '', group: group ?? '未归类', event: CHURN_EVENT_LABEL.active, eventKey: 'active', date: row.date || '', note });
+        }
+      }
+    }
   }
-  const rows = renewalDb.prepare(
-    'SELECT cur.student_name AS student, cur.subject AS subject, cur.change_date AS date, cur.remaining_hours AS hours' +
-    ' FROM renewal_subject_status_month cur' +
-    ' LEFT JOIN renewal_subject_status_month prev' +
-    '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
-    ' WHERE cur.stat_month = ?' +
-    (key === 'stop'
-      ? " AND cur.subject_status = '停课' AND prev.subject_status IS NOT NULL AND prev.subject_status <> '停课'"
-      : " AND prev.subject_status = '停课' AND cur.subject_status <> '停课'") +
-    ' ORDER BY cur.student_name LIMIT 500',
-  ).all(prevMonth, month) as Array<{ student: string; subject: string; date: string | null; hours: number | null }>;
-  return {
-    key,
-    title: month + (key === 'stop' ? ' 新增停课' : ' 停课激活'),
-    rows: rows.map(row => ({
-      student: row.student || '',
-      subject: row.subject || '',
-      date: row.date || '',
-      note: row.hours === null ? '' : '剩余 ' + num(row.hours) + ' h',
-    })),
-  };
+  const label = key === 'all' ? '科次流失事件' : CHURN_EVENT_LABEL[key];
+  const title = (column === '校区' ? month : month + ' ' + column) + ' ' + label;
+  return { key, column, title, rows };
 }

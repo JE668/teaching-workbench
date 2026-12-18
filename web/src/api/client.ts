@@ -5,6 +5,37 @@ import { useAIBudgetStore } from '../store';
 
 type UnauthorizedHandler = () => void;
 
+/** HTTP 错误：保留原有 message，同时把状态码与服务端 retryAfter 带给页面（如验证码冷却倒计时） */
+export class ApiError extends Error {
+  readonly status?: number;
+  readonly retryAfter?: number;
+  readonly data?: Record<string, unknown>;
+
+  constructor(message: string, init: { status?: number; retryAfter?: number; data?: Record<string, unknown> } = {}) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = init.status;
+    this.retryAfter = init.retryAfter;
+    this.data = init.data;
+  }
+}
+
+function parseRetryAfter(errorData: Record<string, unknown>, response: Response): number | undefined {
+  const raw = errorData.retryAfter ?? response.headers?.get?.('Retry-After');
+  if (raw === null || raw === undefined || raw === '') return undefined;
+  const seconds = Number(raw);
+  if (!Number.isFinite(seconds) || seconds <= 0) return undefined;
+  return Math.max(1, Math.ceil(seconds));
+}
+
+/** 从 ApiError（或其他带 retryAfter 的异常）读取冷却秒数 */
+export function readRetryAfter(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const raw = (error as { retryAfter?: unknown }).retryAfter;
+  if (typeof raw !== 'number' || !Number.isFinite(raw) || raw <= 0) return undefined;
+  return Math.max(1, Math.ceil(raw));
+}
+
 // 简单的 token 估算：中文约 1.5 token/字符，英文约 0.75 token/字符
 export function estimateTokens(text: string): number {
   const chinese = (text.match(/[一-龥]/g) || []).length;
@@ -194,11 +225,15 @@ class ApiClient {
     });
 
     if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
+      const errorData = await response.json().catch(() => ({})) as Record<string, unknown>;
       if (response.status === 401) {
         this.handleUnauthorized(path, !!this.token);
       }
-      throw new Error(errorData.error || '请求失败');
+      throw new ApiError((errorData.error as string) || '请求失败', {
+        status: response.status,
+        retryAfter: parseRetryAfter(errorData, response),
+        data: errorData,
+      });
     }
 
     // 204 / 无 Content-Length 的成功响应没有 JSON body，

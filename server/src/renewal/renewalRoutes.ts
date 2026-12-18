@@ -580,7 +580,13 @@ router.post('/sso/2step/send', asyncHandler(async (req: AuthenticatedRequest, re
   const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
   const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
   if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
-  res.json(await ssoSendCode(twoStepId, method, phone));
+  const result = await ssoSendCode(twoStepId, method, phone);
+  if (!result.ok && result.retryAfter) {
+    const message = result.message || `验证码发送过于频繁，请 ${result.retryAfter} 秒后再试`;
+    res.setHeader('Retry-After', String(result.retryAfter));
+    return res.status(429).json({ ...result, error: message, message, retryAfter: result.retryAfter });
+  }
+  res.json(result);
 }));
 
 router.post('/sso/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res) => {

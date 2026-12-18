@@ -27,9 +27,9 @@ function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => vo
           弹窗留在里面时 z-50 会被侧栏的 z-30 压住，左边一列看不全。 */}
       <div className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-          <div>
+          <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{drill.title}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="mt-0.5 break-words text-[11px] leading-4 text-slate-400 dark:text-slate-500 [overflow-wrap:anywhere]">
               共 {drill.rows.length} 行{drill.note ? ' · ' + drill.note : ''}
             </p>
           </div>
@@ -50,12 +50,12 @@ function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => vo
             </button>
           </div>
         </div>
-        <div className="flex-1 overflow-auto">
-          <table className="w-full text-left text-xs">
+        <div className="min-w-0 flex-1 overflow-auto">
+          <table className="w-full table-auto text-left text-xs">
             <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
               <tr>
                 {drill.headers.map(header => (
-                  <th key={header} className="whitespace-nowrap px-3 py-2 font-medium">{header}</th>
+                  <th key={header} className="whitespace-nowrap px-3 py-2 align-bottom font-medium">{header}</th>
                 ))}
               </tr>
             </thead>
@@ -63,7 +63,10 @@ function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => vo
               {drill.rows.map((row, index) => (
                 <tr key={index} className="border-t border-slate-100 text-slate-700 dark:border-slate-800 dark:text-slate-200">
                   {row.map((cell, cellIndex) => (
-                    <td key={cellIndex} className="whitespace-nowrap px-3 py-1.5">{cell}</td>
+                    <td
+                      key={cellIndex}
+                      className="max-w-[32rem] whitespace-normal break-words px-3 py-1.5 align-top [overflow-wrap:anywhere]"
+                    >{cell}</td>
                   ))}
                 </tr>
               ))}

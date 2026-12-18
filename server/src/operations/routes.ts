@@ -15,7 +15,7 @@ import { getMetricBoard } from './metrics.js';
 import { getTeachingServiceBoard } from './teachingService.js';
 import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
-import { getChurnDetail, getMonthlyBoard } from './monthly.js';
+import { getChurnDetail, getMonthlyBoard, MATRIX_COLUMNS, type ChurnDetailScope, type MatrixColumn } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
 import { getDataInventory } from './dataInventory.js';
@@ -335,16 +335,22 @@ router.get('/monthly', (req: AuthenticatedRequest, res) => {
   }
 });
 
-/** 流失三块的明细：结课 / 新增停课 / 停课激活，最多 500 行。 */
+/** 流失明细：结课 / 新增停课 / 停课激活（all = 三类合并），可按科组或校区筛选，每类最多 500 行。 */
 router.get('/monthly/churn', (req: AuthenticatedRequest, res) => {
   try {
     const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
     const key = typeof req.query.key === 'string' ? req.query.key.trim() : '';
-    if (!/^\d{4}-\d{2}$/.test(month) || !['finish', 'stop', 'active'].includes(key)) {
-      res.status(400).json({ error: '要 month=YYYY-MM 与 key=finish|stop|active' });
+    const rawGroup = typeof req.query.group === 'string' ? req.query.group.trim() : '';
+    if (!/^\d{4}-\d{2}$/.test(month) || !['finish', 'stop', 'active', 'all'].includes(key)) {
+      res.status(400).json({ error: '要 month=YYYY-MM 与 key=finish|stop|active|all' });
       return;
     }
-    res.json(getChurnDetail(month, key as 'finish' | 'stop' | 'active'));
+    if (rawGroup && !(MATRIX_COLUMNS as readonly string[]).includes(rawGroup)) {
+      res.status(400).json({ error: 'group 只能是 ' + MATRIX_COLUMNS.join('|') });
+      return;
+    }
+    const group = (rawGroup || '校区') as MatrixColumn;
+    res.json(getChurnDetail(month, key as ChurnDetailScope, group));
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '流失明细读取失败');
     res.status(500).json({ error: '流失明细读取失败，请稍后重试' });
@@ -459,7 +465,7 @@ router.post('/data/sync', (req: AuthenticatedRequest, res) => {
     ? body.month.trim()
     : undefined;
   const months = typeof body.months === 'number' && Number.isFinite(body.months) ? body.months : undefined;
-  const allowed: DataSyncStepKey[] = ['bi', 'boss', 'teaching', 'monthly', 'plan'];
+  const allowed: DataSyncStepKey[] = ['bi', 'boss', 'metrics', 'teaching', 'monthly', 'plan'];
   const steps = Array.isArray(body.steps)
     ? allowed.filter(key => (body.steps as unknown[]).includes(key))
     : undefined;

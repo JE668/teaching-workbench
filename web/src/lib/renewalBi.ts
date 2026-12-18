@@ -218,7 +218,7 @@ export async function ssoLogin(account: string, password: string, remember = tru
   return api.post<SsoLoginResponse>('/renewal/sso/login', { account, password, remember });
 }
 
-export async function ssoSendCode(twoStepId: string, method: string, phone?: string): Promise<{ ok: boolean; message: string }> {
+export async function ssoSendCode(twoStepId: string, method: string, phone?: string): Promise<{ ok: boolean; message: string; retryAfter?: number }> {
   return api.post('/renewal/sso/2step/send', { twoStepId, method, phone });
 }
 

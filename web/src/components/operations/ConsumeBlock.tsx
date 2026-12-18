@@ -139,7 +139,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: column.color }} aria-hidden />
                       {column.title}
                     </p>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按学生课时 · {column.items.length} 项</span>
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按教师课时 · {column.items.length} 项</span>
                   </div>
                   <ul className="mt-2 space-y-1">
                     {shown.map(item => {

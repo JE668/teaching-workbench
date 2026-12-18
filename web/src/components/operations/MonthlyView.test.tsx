@@ -149,6 +149,43 @@ describe('MonthlyView', () => {
     expect(await screen.findByText(/这个月的明细还没同步/)).toBeInTheDocument();
   });
 
+  it('流失明细按所选科组下钻，并展示科组与事件类型', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/churn')) {
+        return Promise.resolve({
+          key: 'stop', column: '数学组', title: '2026-12 数学组 新增停课',
+          rows: [{ student: '孙沐羽', subject: '数学', group: '数学组', event: '新增停课', eventKey: 'stop', date: '2026-12-09', note: '剩余 66 h' }],
+        });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await screen.findByText('当月续结比');
+    await userEvent.selectOptions(screen.getByLabelText('流失明细科组'), '数学组');
+    await userEvent.click(screen.getByRole('button', { name: /新增停课 3/ }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly/churn?month=2026-12&key=stop&group=' + encodeURIComponent('数学组')));
+    const dialog = await screen.findByRole('dialog', { name: /数学组 新增停课/ });
+    expect(dialog).toHaveTextContent('科组');
+    expect(dialog).toHaveTextContent('事件');
+    expect(dialog).toHaveTextContent('孙沐羽');
+    expect(dialog).toHaveTextContent('数学组');
+  });
+
+  it('从矩阵格子点开时按该列科组下钻，激停比可看停课与激活两类事件', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/churn')) {
+        return Promise.resolve({ key: 'active', column: '数学组', title: '2026-12 数学组 停课激活', rows: [] });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: '1.30%' }));
+    const note = await screen.findByRole('dialog', { name: /当月科次流失率 · 数学组/ });
+    expect(note).toHaveTextContent('看停课激活明细（数学组）');
+    await userEvent.click(screen.getByRole('button', { name: '看停课激活明细（数学组）' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly/churn?month=2026-12&key=active&group=' + encodeURIComponent('数学组')));
+  });
+
   it('营业收入与现金流各给结构占比', async () => {
     renderWithProviders(<MonthlyView reportId={4} />);
     expect(await screen.findByText('营业收入 · 2026-12')).toBeInTheDocument();

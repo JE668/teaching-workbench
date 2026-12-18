@@ -1,5 +1,5 @@
 import './setup.js';
-import test from 'node:test';
+import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ssoAccountLogin,
@@ -8,6 +8,8 @@ import {
   ssoSendCode,
   ssoStartQr,
   ssoVerifyCode,
+  resetSsoSendCooldownForTests,
+  setSsoSendCooldownNowForTests,
 } from '../renewal/ssoLogin.js';
 import { initRenewalDb } from '../renewal/db.js';
 import { getBiSyncSummary } from '../renewal/biSync.js';
@@ -19,6 +21,7 @@ import { getSsoTrace } from '../renewal/ssoLogin.js';
  */
 
 initRenewalDb();
+beforeEach(() => resetSsoSendCooldownForTests());
 
 const realFetch = globalThis.fetch;
 
@@ -47,6 +50,19 @@ function redirect(location: string): any {
 
 function stubFetch(handler: (url: string, init?: RequestInit) => any): void {
   (globalThis as any).fetch = async (url: string, init?: RequestInit) => handler(String(url), init);
+}
+
+async function openPending(account: string): Promise<string> {
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    return json({});
+  });
+  const login = await ssoAccountLogin(account, 'pw');
+  if (login.ok || !login.needTwoStep || !login.twoStepId) throw new Error('expected pending two-step session');
+  return login.twoStepId;
 }
 
 /** 覆盖三件事：密码不是明文、错误话术透传、成功时两边会话都写进本机。 */
@@ -391,4 +407,71 @@ test('企业微信验证码：发送与校验各走自己的端点，不落回�
   const verifyCall = calls.find(c => c.url.endsWith('/v2/oauth2/2step/wxMsOAuth'));
   assert.ok(verifyCall, '校验该走 wxMsOAuth');
   assert.deepEqual(JSON.parse(verifyCall.body), { code: '654321' });
+});
+
+test('BI/Boss 发码冷却按规范化账号共享：同账号不同 twoStepId/方式被拦，60 秒后放行', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; resetSsoSendCooldownForTests(); });
+  resetSsoSendCooldownForTests();
+  let now = 1_700_000_000_000;
+  setSsoSendCooldownNowForTests(() => now);
+  const id1 = await openPending(' Student-A ');
+  const id2 = await openPending('student-a');
+  const idOther = await openPending('student-b');
+  const sends: string[] = [];
+  stubFetch((url) => {
+    if (url.includes('/2step/')) sends.push(url);
+    return json({ success: true, msg: '验证码已发送' });
+  });
+
+  const first = await ssoSendCode(id1, 'sms');
+  assert.equal(first.ok, true);
+  assert.equal(first.retryAfter, 60);
+  assert.equal(sends.length, 1);
+
+  // 同一登录系统（bi_boss）+ 同一规范化账号，换两次验证或换发送方式都不能绕开冷却。
+  const blocked = await ssoSendCode(id2, 'wx');
+  assert.equal(blocked.ok, false);
+  assert.equal(blocked.retryAfter, 60);
+  assert.match(blocked.message, /60 秒/);
+  assert.equal(sends.length, 1, '被冷却拦截时不应再请求上游');
+
+  // 不同账号互不阻塞。
+  const other = await ssoSendCode(idOther, 'wx');
+  assert.equal(other.ok, true);
+  assert.equal(other.retryAfter, 60);
+  assert.equal(sends.length, 2);
+
+  now += 59_999;
+  const remaining = await ssoSendCode(id2, 'sms');
+  assert.equal(remaining.ok, false);
+  assert.equal(remaining.retryAfter, 1);
+  assert.equal(sends.length, 2);
+
+  now += 1;
+  const again = await ssoSendCode(id2, 'sms');
+  assert.equal(again.ok, true);
+  assert.equal(again.retryAfter, 60);
+  assert.equal(sends.length, 3);
+});
+
+test('BI/Boss 发码上游失败时释放占位，可立即重发', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  resetSsoSendCooldownForTests();
+  const id = await openPending('student-retry');
+  let fail = true;
+  let count = 0;
+  stubFetch((url) => {
+    if (url.includes('/2step/')) {
+      count++;
+      return json(fail ? { success: false, msg: '平台繁忙' } : { success: true, msg: '验证码已发送' });
+    }
+    return json({});
+  });
+  const failed = await ssoSendCode(id, 'wx');
+  assert.equal(failed.ok, false);
+  assert.equal(failed.retryAfter, undefined);
+  fail = false;
+  const retry = await ssoSendCode(id, 'wx');
+  assert.equal(retry.ok, true);
+  assert.equal(count, 2);
 });

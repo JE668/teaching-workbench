@@ -6,68 +6,204 @@ import { getActionList } from '../renewal/actionList.js';
 
 initRenewalDb();
 
+const THIS_WEEK = '2026-12-14';
+const LAST_WEEK = '2026-12-07';
+
+function seedReport(fileName = 'actions.xlsx'): number {
+  const report = renewalDb.prepare(
+    "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES (?, 1, '2026-12', '中心A', 0, 0, 'committed', 521)",
+  ).run(fileName);
+  return Number(report.lastInsertRowid);
+}
+
 function seed(): number {
   renewalDb.exec('DELETE FROM renewal_report;');
-  const report = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('actions.xlsx', 1, '2026-12', '中心A', 0, 0, 'committed', 521)",
-  ).run();
-  const reportId = Number(report.lastInsertRowid);
-  const hours = renewalDb.prepare(
-    'INSERT INTO renewal_remaining_hours (report_id, student_name, student_id, grade, subject, student_status, subject_status, remaining_hours, manager) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  const reportId = seedReport();
+
+  const plan = renewalDb.prepare(
+    'INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, student_name, grade, manager, subject, student_status, course_num, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
-  hours.run(reportId, '张三', 'S1', '初二', '数学', '在读', '在读', 3, '李学管');
-  hours.run(reportId, '李四', 'S2', '初三', '英语', '在读', '在读', 9, '王学管');
-  hours.run(reportId, '王五', 'S3', '初一', '物理', '在读', '在读', 20, '李学管');
+  const planRow = (
+    which: 'this' | 'last',
+    studentId: string,
+    studentName: string,
+    grade: string,
+    manager: string,
+    subject: string,
+    hours: number,
+  ) => {
+    plan.run(
+      reportId,
+      which === 'this' ? THIS_WEEK : LAST_WEEK,
+      which === 'this' ? '2026-12-20' : '2026-12-13',
+      studentId, studentName, grade, manager, subject, '在读', 1, hours, '2026-12-17T08:00:00Z',
+    );
+  };
+
+  // 本周排课：张三本周排完归零；赵六两周内结课；王五余额充足不进结课预警
+  planRow('this', 'S1', '张三', '初二', '李学管', '数学', 10);
+  planRow('this', 'S3', '王五', '初一', '李学管', '物理', 4);
+  planRow('this', 'S4', '赵六', '高一', '王学管', '数学', 2);
+  // 上周有课、本周没排：李四有余额；周九余额偏低；钱七余额已耗尽；吴十余额未知
+  planRow('last', 'S2', '李四', '初三', '王学管', '英语', 8);
+  planRow('last', 'S5', '钱七', '初三', '李学管', '化学', 6);
+  planRow('last', 'S7', '周九', '初二', '王学管', '数学', 2);
+  planRow('last', 'S8', '吴十', '初三', '李学管', '物理', 3);
+
+  const remaining = renewalDb.prepare(
+    'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, remaining_hours, last_month_subject_status) VALUES (?, ?, ?, ?, ?, ?)',
+  );
+  remaining.run(reportId, 'S1', '张三', '数学', 6, '在读');
+  remaining.run(reportId, 'S2', '李四', '英语', 12, '在读');
+  remaining.run(reportId, 'S3', '王五', '物理', 30, '在读');
+  remaining.run(reportId, 'S4', '赵六', '数学', 3, '在读');
+  remaining.run(reportId, 'S5', '钱七', '化学', 0, '在读');
+  remaining.run(reportId, 'S7', '周九', '数学', 1, '在读');
+  // S8 吴十故意不写余额行 -> gap bucket unknown
+
+  const rate = renewalDb.prepare(
+    'INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, enroll_days, course_product, class_last1, class_last2, renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  const rateRow = (
+    studentId: string, studentName: string, manager: string, grade: string, enrollDays: number,
+    courseProduct: string, class1: number, class2: number, renewed: number, sourceRow: number,
+  ) => {
+    rate.run(reportId, studentId, studentName, manager, grade, enrollDays, courseProduct, class1, class2, renewed, sourceRow);
+  };
+  rateRow('S1', '张三', '李学管', '初二', 90, '数学', 2, 3, 0, 2);
+  rateRow('S2', '李四', '王学管', '初三', 120, '英语', 4, 5, 1, 3);
+  rateRow('S3', '王五', '李学管', '初一', 60, '物理', 5, 6, 1, 4);
+  rateRow('S4', '赵六', '王学管', '高一', 40, '数学', 3, 4, 1, 5);
+  rateRow('S5', '钱七', '李学管', '初三', 200, '化学', 2, 2, 1, 6);
+  rateRow('S6', '孙八', '王学管', '高一', 20, '1对1', 0, 2, 0, 7);
+  rateRow('S7', '周九', '王学管', '初二', 80, '数学', 3, 3, 0, 8);
+  rateRow('S8', '吴十', '李学管', '初三', 150, '物理', 6, 6, 1, 9);
+
+  // 未支付定金券仍在库中，但今日行动不应再把它当成经营动作
   const coupon = renewalDb.prepare(
     'INSERT INTO renewal_deposit_coupon (report_id, employee, amount, created_at, pay_status, student_id, student_name, grade, use_status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   coupon.run(reportId, '李学管', 500, '2026-12-01T10:00:00+08:00', '未支付', 'S1', '张三', '初二', '未使用');
-  coupon.run(reportId, '王学管', 1000, '2026-12-16T09:00:00+08:00', '未支付', 'S4', '赵六', '初二', '未使用');
-  coupon.run(reportId, '王学管', 800, '2026-12-02T09:00:00+08:00', '已支付', 'S5', '钱七', '初三', '未使用');
   return reportId;
 }
 
-test('今日行动：课时见底与未支付定金合并且按紧急度排序，券龄按传入日期算', () => {
+test('今日行动：本周即将结课、未排课、续生未续合成名单，去掉定金券并按紧急度排序', () => {
   const reportId = seed();
   const payload = getActionList(reportId, '2026-12-17');
   assert.equal(payload.date, '2026-12-17');
   assert.deepEqual(payload.items.map((item) => item.key), [
-    'hours:id:S1:数学',
-    'hours:id:S2:英语',
-    'deposit:1',
-    'deposit:2',
+    'hours:id:S1',
+    'noPlan:id:S2',
+    'hours:id:S4',
+    'noPlan:id:S7',
+    'unrenewed:id:S6',
+    'noPlan:id:S8',
+    'unrenewed:id:S1',
+    'unrenewed:id:S7',
   ]);
-  const [zhang, li, coupon1, coupon2] = payload.items;
-  assert.equal(zhang.rank, 0);
-  assert.equal(zhang.advice, '本周内约谈续科');
-  assert.equal(zhang.alsoOther, true);
-  assert.equal(li.rank, 1);
-  assert.equal(li.remainingHours, 9);
-  assert.equal(coupon1.ageDays, 16);
-  assert.equal(coupon1.advice, '今天催付（建券超 7 天易流失）');
-  assert.equal(coupon1.alsoOther, true);
-  assert.equal(coupon2.ageDays, 1);
-  assert.equal(coupon2.advice, '提醒家长完成支付');
+  assert.ok(payload.items.every((item) => item.kind !== ('deposit' as string)));
+
+  const byKey = new Map(payload.items.map((item) => [item.key, item]));
+
+  const zhangHours = byKey.get('hours:id:S1')!;
+  assert.equal(zhangHours.studentName, '张三');
+  assert.equal(zhangHours.studentKey, 'id:S1');
+  assert.equal(zhangHours.owner, '李学管');
+  assert.equal(zhangHours.subject, '数学');
+  assert.equal(zhangHours.remainingHours, 6);
+  assert.equal(zhangHours.planHours, 10);
+  assert.equal(zhangHours.afterHours, 0);
+  assert.equal(zhangHours.rank, 0);
+  assert.equal(zhangHours.alsoOther, true);
+  assert.match(zhangHours.riskReason, /本周排完就归零/);
+  assert.match(zhangHours.advice, /立即约谈续费/);
+
+  const zhaoHours = byKey.get('hours:id:S4')!;
+  assert.equal(zhaoHours.rank, 1);
+  assert.equal(zhaoHours.remainingHours, 3);
+  assert.equal(zhaoHours.planHours, 2);
+  assert.equal(zhaoHours.afterHours, 1);
+  assert.equal(zhaoHours.alsoOther, false);
+  assert.match(zhaoHours.riskReason, /两周内结课/);
+
+  const liNoPlan = byKey.get('noPlan:id:S2')!;
+  assert.equal(liNoPlan.rank, 0);
+  assert.equal(liNoPlan.subject, '英语');
+  assert.equal(liNoPlan.remainingHours, 12);
+  assert.equal(liNoPlan.planHours, 8);
+  assert.match(liNoPlan.riskReason, /上周排课 8h，本周未排课/);
+  assert.match(liNoPlan.riskReason, /仍有剩余 12h/);
+  assert.match(liNoPlan.advice, /补上本周排课/);
+
+  const zhouNoPlan = byKey.get('noPlan:id:S7')!;
+  assert.equal(zhouNoPlan.rank, 1);
+  assert.equal(zhouNoPlan.remainingHours, 1);
+  assert.match(zhouNoPlan.riskReason, /剩余仅 1h/);
+  assert.match(zhouNoPlan.advice, /补排时间/);
+
+  const wuNoPlan = byKey.get('noPlan:id:S8')!;
+  assert.equal(wuNoPlan.rank, 2);
+  assert.equal(wuNoPlan.remainingHours, null);
+  assert.equal(wuNoPlan.planHours, 3);
+  assert.match(wuNoPlan.riskReason, /剩余课时未知/);
+
+  const sunUnrenewed = byKey.get('unrenewed:id:S6')!;
+  assert.equal(sunUnrenewed.rank, 1);
+  assert.equal(sunUnrenewed.owner, '王学管');
+  assert.equal(sunUnrenewed.subject, '1对1');
+  assert.match(sunUnrenewed.riskReason, /续生率未续，上月课消 0 节，入学 20 天/);
+  assert.match(sunUnrenewed.advice, /复课或续费/);
+
+  const zhangUnrenewed = byKey.get('unrenewed:id:S1')!;
+  assert.equal(zhangUnrenewed.rank, 2);
+  assert.equal(zhangUnrenewed.alsoOther, true);
+  assert.match(zhangUnrenewed.riskReason, /上月课消 2 节/);
+  assert.match(zhangUnrenewed.advice, /确认续费意向/);
+  assert.equal(byKey.get('unrenewed:id:S7')!.alsoOther, true);
+
+  // 王五余额充足不进结课预警；钱七余额为 0 不作为「未排课」让学管去排课
+  assert.equal(byKey.has('hours:id:S3'), false);
+  assert.equal(byKey.has('noPlan:id:S5'), false);
+
   assert.deepEqual({ ...payload.stats }, {
-    urgent5: 1,
-    hours10: 2,
-    hoursStudents: 2,
-    depositCount: 2,
-    depositAmount: 1500,
-    oldDeposits: 1,
-    students: 3,
-    bothStudents: 1,
-    bothItems: 2,
+    total: 8,
+    students: 6,
+    urgent: 2,
+    hours: 2,
+    hoursRunout: 1,
+    unrenewed: 3,
+    noPlan: 3,
+    multiStudents: 2,
+    multiItems: 4,
   });
 });
 
-test('今日行动：日期非法回落今天；没有课时或券时返回空清单而不是报错', () => {
+test('今日行动：只传 reportId 也兼容；日期非法回落今天且不报错', () => {
   const reportId = seed();
+  const onlyReport = getActionList(reportId);
+  assert.match(onlyReport.date, /^\d{4}-\d{2}-\d{2}$/);
+  assert.ok(Array.isArray(onlyReport.items));
+  assert.equal(typeof onlyReport.stats.total, 'number');
+
   const fallback = getActionList(reportId, '2026-02-30');
   assert.match(fallback.date, /^\d{4}-\d{2}-\d{2}$/);
   assert.notEqual(fallback.date, '2026-02-30');
-  renewalDb.exec('DELETE FROM renewal_remaining_hours; DELETE FROM renewal_deposit_coupon;');
+});
+
+test('今日行动：没有排课或续生率数据时返回空清单而不是报错', () => {
+  renewalDb.exec('DELETE FROM renewal_report;');
+  const reportId = seedReport('empty.xlsx');
   const empty = getActionList(reportId, '2026-12-17');
   assert.deepEqual(empty.items, []);
-  assert.equal(empty.stats.students, 0);
+  assert.deepEqual({ ...empty.stats }, {
+    total: 0,
+    students: 0,
+    urgent: 0,
+    hours: 0,
+    hoursRunout: 0,
+    unrenewed: 0,
+    noPlan: 0,
+    multiStudents: 0,
+    multiItems: 0,
+  });
 });

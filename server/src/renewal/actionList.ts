@@ -1,6 +1,16 @@
-import { getDepositOverview, getWindowList } from './analytics.js';
+import { getRateStudents } from './analytics.js';
+import { getPlanBoard, isoToday } from './biPlan.js';
 
-export type ActionKind = 'hours' | 'deposit';
+/**
+ * 今日行动：只呈现当前批次能确认真值的经营动作。
+ *   hours     本周即将结课（本周有排课，剩余课时不超过本周排课的两倍；含本周排完归零）
+ *   unrenewed 续生率未续（续生率学生明细 renewed = 0）
+ *   noPlan    未排课（上周有课、本周无排课，且仍有剩余课时或余额未知；余额已耗尽的交给续费动作）
+ *
+ * 当前没有按日排课明细数据源，无法确认「今天具体上哪节课」，所以不生成 classToday，
+ * 也不再用定金券凑数。
+ */
+export type ActionKind = 'hours' | 'unrenewed' | 'noPlan';
 
 export interface ActionListItem {
   key: string;
@@ -10,39 +20,38 @@ export interface ActionListItem {
   studentId: string | null;
   owner: string;
   grade: string | null;
+  /** 科目（排课口径）或课程产品（续生率口径） */
   subject: string | null;
   remainingHours: number | null;
+  /** hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
+  planHours: number | null;
+  /** 本周排完后预计剩余课时（仅 hours 有值） */
+  afterHours: number | null;
   studentStatus: string | null;
-  subjectStatus: string | null;
-  amount: number | null;
-  ageDays: number | null;
-  useStatus: string | null;
+  /** 同一学生在两类及以上行动中出现 */
   alsoOther: boolean;
+  /** 0=紧急，1=重点，2=跟进 */
   rank: number;
+  riskReason: string;
   advice: string;
 }
 
 export interface ActionListStats {
-  urgent5: number;
-  hours10: number;
-  hoursStudents: number;
-  depositCount: number;
-  depositAmount: number;
-  oldDeposits: number;
+  total: number;
   students: number;
-  bothStudents: number;
-  bothItems: number;
+  urgent: number;
+  hours: number;
+  hoursRunout: number;
+  unrenewed: number;
+  noPlan: number;
+  multiStudents: number;
+  multiItems: number;
 }
 
 export interface ActionListPayload {
   date: string;
   items: ActionListItem[];
   stats: ActionListStats;
-}
-
-function localDateKey(now = new Date()): string {
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
 }
 
 function validDate(value: unknown): string | null {
@@ -58,106 +67,172 @@ function validDate(value: unknown): string | null {
 function studentKeyOf(name: string | null, id: string | null): string {
   const clean = (name || '').trim();
   if (id) return 'id:' + id;
-  return 'name:' + clean;
+  return clean ? 'name:' + clean : '';
 }
 
-/** 券龄：统一从 date 的本地零点倒推，避免服务器时区与用户看到的「今天」差一天 */
-function couponAgeDays(createdAt: string | null, date: string): number {
-  if (!createdAt) return 0;
-  const created = Date.parse(createdAt);
-  if (Number.isNaN(created)) return 0;
-  const start = new Date(date + 'T00:00:00').getTime();
-  return Math.max(0, Math.round((start - created) / 86400000));
+function ownerOf(value: string | null): string {
+  return (value || '').trim() || '未分配';
 }
+
+function fmtHours(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+}
+
+const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, unrenewed: 2 };
 
 /**
- * 今日该催名单（服务端口径）：与前端原来的 buildItems 完全一致，
- * 差别只在这里能拿到整批数据，且券龄按调用方传来的自然日算。
+ * 今日行动清单（服务端统一口径）。
+ * date 只决定排课看板的自然周锚点；不传 or 非法时按北京时间今天。
  */
 export function getActionList(reportId: number, dateInput?: string): ActionListPayload {
-  const date = validDate(dateInput) ?? localDateKey();
-  const windowRows = getWindowList(reportId);
-  const depositRows = getDepositOverview(reportId).rows;
-
-  const hoursKeys = new Set<string>();
-  const depositKeys = new Set<string>();
-  for (const row of windowRows) {
-    if (row.remainingHours <= 10) hoursKeys.add(studentKeyOf(row.studentName, row.studentId));
-  }
-  for (const row of depositRows) {
-    if (row.payStatus === '未支付') depositKeys.add(studentKeyOf(row.studentName, row.studentId));
-  }
-
+  const date = validDate(dateInput) ?? isoToday();
+  const board = getPlanBoard(reportId, date);
+  const rateStudents = getRateStudents(reportId);
   const items: ActionListItem[] = [];
-  for (const row of windowRows) {
-    if (row.remainingHours > 10) continue;
-    const key = studentKeyOf(row.studentName, row.studentId);
-    const urgent = row.remainingHours <= 5;
+
+  // 1) 本周即将结课：本周有排课，且剩余课时 <= 本周排课 * 2（含本周排完归零）
+  for (const row of board.finish) {
+    if (!(row.hours > 0)) continue;
+    const remaining = row.remainingHours;
+    if (remaining === null) continue;
+    const studentKey = studentKeyOf(row.studentName, row.studentId);
+    if (!studentKey) continue;
+    const runout = row.bucket === 'runout';
+    const afterHours = row.afterHours ?? Math.max(0, remaining - row.hours);
     items.push({
-      key: 'hours:' + key + ':' + (row.subject || ''),
+      key: 'hours:' + studentKey,
       kind: 'hours',
-      studentKey: key,
-      studentName: row.studentName,
+      studentKey,
+      studentName: row.studentName || '未填学生',
       studentId: row.studentId,
-      owner: row.manager || '未分配',
+      owner: ownerOf(row.manager),
       grade: row.grade,
-      subject: row.subject,
-      remainingHours: row.remainingHours,
+      subject: row.subjects.length > 0 ? row.subjects.join('、') : null,
+      remainingHours: remaining,
+      planHours: row.hours,
+      afterHours,
       studentStatus: row.studentStatus,
-      subjectStatus: row.subjectStatus,
-      amount: null,
-      ageDays: null,
-      useStatus: null,
-      alsoOther: depositKeys.has(key),
-      rank: urgent ? 0 : 1,
-      advice: urgent ? '本周内约谈续科' : '排续科沟通',
+      alsoOther: false,
+      rank: runout ? 0 : 1,
+      riskReason: runout
+        ? '本周排课 ' + fmtHours(row.hours) + 'h，剩余 ' + fmtHours(remaining) + 'h，本周排完就归零'
+        : '本周排课 ' + fmtHours(row.hours) + 'h，剩余 ' + fmtHours(remaining) + 'h，两周内结课',
+      advice: runout ? '立即约谈续费，本周锁定续科方案' : '本周约谈续费，提前确认续科方案',
     });
   }
-  for (const row of depositRows) {
-    if (row.payStatus !== '未支付') continue;
-    const key = studentKeyOf(row.studentName, row.studentId);
-    const age = couponAgeDays(row.createdAt, date);
+
+  // 2) 未排课：上周有课、本周没有排课；已经 0 余额的不再让学管去「排课」
+  for (const row of board.gap) {
+    if (row.remainingHours !== null && row.remainingHours <= 0.5) continue;
+    const studentKey = studentKeyOf(row.studentName, row.studentId);
+    if (!studentKey) continue;
+    const remaining = row.remainingHours;
+    const bucket: 'idle' | 'low' | 'unknown' = row.bucket === 'idle' ? 'idle' : row.bucket === 'low' ? 'low' : 'unknown';
+    const base = '上周排课 ' + fmtHours(row.hours) + 'h，本周未排课';
+    const riskReason = bucket === 'idle'
+      ? base + '；仍有剩余 ' + fmtHours(remaining ?? 0) + 'h'
+      : bucket === 'low'
+        ? base + '；剩余仅 ' + fmtHours(remaining ?? 0) + 'h，断档易流失'
+        : base + '；剩余课时未知';
+    const advice = bucket === 'idle'
+      ? '今天联系家长确认排课时间，补上本周排课'
+      : bucket === 'low'
+        ? '先约谈续费，同时确认本周补排时间'
+        : '核对剩余课时并确认本周排课安排';
     items.push({
-      key: 'deposit:' + row.id,
-      kind: 'deposit',
-      studentKey: key,
-      studentName: row.studentName || '未关联学生',
+      key: 'noPlan:' + studentKey,
+      kind: 'noPlan',
+      studentKey,
+      studentName: row.studentName || '未填学生',
       studentId: row.studentId,
-      owner: row.employee || '未分配',
-      grade: row.grade || row.intendedGrade,
-      subject: null,
-      remainingHours: null,
-      studentStatus: null,
-      subjectStatus: null,
-      amount: row.amount,
-      ageDays: age,
-      useStatus: row.useStatus,
-      alsoOther: hoursKeys.has(key),
-      rank: 2,
-      advice: age >= 7 ? '今天催付（建券超 7 天易流失）' : '提醒家长完成支付',
+      owner: ownerOf(row.manager),
+      grade: row.grade,
+      subject: row.subjects.length > 0 ? row.subjects.join('、') : null,
+      remainingHours: remaining,
+      planHours: row.hours,
+      afterHours: null,
+      studentStatus: row.studentStatus,
+      alsoOther: false,
+      rank: bucket === 'idle' ? 0 : bucket === 'low' ? 1 : 2,
+      riskReason,
+      advice,
     });
   }
+
+  // 3) 续生率未续：直接取续生率学生明细里 renewed = 0 的真实名单
+  const seenUnrenewed = new Set<string>();
+  for (const row of rateStudents) {
+    if (row.renewed) continue;
+    const studentKey = studentKeyOf(row.studentName, row.studentId);
+    if (!studentKey || seenUnrenewed.has(studentKey)) continue;
+    seenUnrenewed.add(studentKey);
+    const last1 = Number.isFinite(row.classLast1) ? row.classLast1 : 0;
+    const enroll = row.enrollDays === null ? '' : '，入学 ' + row.enrollDays + ' 天';
+    const riskReason = '续生率未续，上月课消 ' + last1 + ' 节' + enroll;
+    const advice = last1 <= 0
+      ? '今天联系家长，了解停课原因并安排复课或续费'
+      : row.enrollDays !== null && row.enrollDays <= 30
+        ? '本周约谈家长，新签学生尽快确认续费意向'
+        : '本周约谈续费，确认续费意向与方案';
+    items.push({
+      key: 'unrenewed:' + studentKey,
+      kind: 'unrenewed',
+      studentKey,
+      studentName: (row.studentName || '').trim() || '未填学生',
+      studentId: row.studentId,
+      owner: ownerOf(row.managerName),
+      grade: row.grade,
+      subject: row.courseProduct,
+      remainingHours: null,
+      planHours: null,
+      afterHours: null,
+      studentStatus: null,
+      alsoOther: false,
+      rank: last1 <= 0 ? 1 : 2,
+      riskReason,
+      advice,
+    });
+  }
+
   items.sort((a, b) => {
     if (a.rank !== b.rank) return a.rank - b.rank;
-    if (a.kind === 'hours' && b.kind === 'hours') return (a.remainingHours ?? 0) - (b.remainingHours ?? 0);
-    if (a.kind === 'deposit' && b.kind === 'deposit') return (b.ageDays ?? 0) - (a.ageDays ?? 0);
-    return a.studentName.localeCompare(b.studentName, 'zh-CN');
+    const kind = KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
+    if (kind !== 0) return kind;
+    if (a.remainingHours !== null && b.remainingHours !== null && a.remainingHours !== b.remainingHours) {
+      return a.remainingHours - b.remainingHours;
+    }
+    if (a.remainingHours === null && b.remainingHours !== null) return 1;
+    if (a.remainingHours !== null && b.remainingHours === null) return -1;
+    return a.studentName.localeCompare(b.studentName, 'zh-CN') || a.key.localeCompare(b.key, 'zh-CN');
   });
 
-  const urgent5 = items.filter((item) => item.kind === 'hours' && item.rank === 0);
-  const hours10 = items.filter((item) => item.kind === 'hours');
-  const deposits = items.filter((item) => item.kind === 'deposit');
-  const oldDeposits = deposits.filter((item) => (item.ageDays ?? 0) >= 7);
+  const groups = new Map<string, ActionListItem[]>();
+  for (const item of items) {
+    const list = groups.get(item.studentKey) ?? [];
+    list.push(item);
+    groups.set(item.studentKey, list);
+  }
+  for (const group of groups.values()) {
+    if (group.length > 1) {
+      for (const item of group) item.alsoOther = true;
+    }
+  }
+
+  const hours = items.filter((item) => item.kind === 'hours');
+  const unrenewed = items.filter((item) => item.kind === 'unrenewed');
+  const noPlan = items.filter((item) => item.kind === 'noPlan');
+  const multi = items.filter((item) => item.alsoOther);
   const stats: ActionListStats = {
-    urgent5: urgent5.length,
-    hours10: hours10.length,
-    hoursStudents: new Set(hours10.map((item) => item.studentKey)).size,
-    depositCount: deposits.length,
-    depositAmount: deposits.reduce((sum, item) => sum + (item.amount ?? 0), 0),
-    oldDeposits: oldDeposits.length,
-    students: new Set(items.map((item) => item.studentKey)).size,
-    bothStudents: new Set(items.filter((item) => item.alsoOther).map((item) => item.studentKey)).size,
-    bothItems: items.filter((item) => item.alsoOther).length,
+    total: items.length,
+    students: groups.size,
+    urgent: items.filter((item) => item.rank === 0).length,
+    hours: hours.length,
+    hoursRunout: hours.filter((item) => item.rank === 0).length,
+    unrenewed: unrenewed.length,
+    noPlan: noPlan.length,
+    multiStudents: new Set(multi.map((item) => item.studentKey)).size,
+    multiItems: multi.length,
   };
   return { date, items, stats };
 }

@@ -646,9 +646,18 @@ export interface OpsMonthlyBoard {
 }
 
 export interface OpsChurnDetail {
-  key: 'finish' | 'stop' | 'active';
+  key: 'finish' | 'stop' | 'active' | 'all';
+  column?: '数学组' | '文科组' | '理综组' | '校区';
   title: string;
-  rows: Array<{ student: string; subject: string; date: string; note: string }>;
+  rows: Array<{
+    student: string;
+    subject: string;
+    group?: string;
+    event?: string;
+    eventKey?: 'finish' | 'stop' | 'active';
+    date: string;
+    note: string;
+  }>;
 }
 
 export async function fetchMonthlyBoard(month?: string | null): Promise<OpsMonthlyBoard> {
@@ -659,9 +668,11 @@ export async function fetchMonthlyBoard(month?: string | null): Promise<OpsMonth
 
 export async function fetchChurnDetail(
   month: string,
-  key: 'finish' | 'stop' | 'active',
+  key: 'finish' | 'stop' | 'active' | 'all',
+  group?: string,
 ): Promise<OpsChurnDetail> {
-  return api.get<OpsChurnDetail>('/operations/monthly/churn?month=' + encodeURIComponent(month) + '&key=' + key);
+  const groupQuery = group ? '&group=' + encodeURIComponent(group) : '';
+  return api.get<OpsChurnDetail>('/operations/monthly/churn?month=' + encodeURIComponent(month) + '&key=' + key + groupQuery);
 }
 
 export interface OpsMonthlySyncResult {
@@ -705,7 +716,7 @@ export async function saveTeachingToken(token: string): Promise<{ saved: boolean
   return api.post<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session', { token });
 }
 
-export type DataSyncStepKey = 'bi' | 'boss' | 'teaching' | 'monthly' | 'plan';
+export type DataSyncStepKey = 'bi' | 'boss' | 'metrics' | 'teaching' | 'monthly' | 'plan';
 export type DataSyncStepStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed';
 
 export interface DataSyncStep {

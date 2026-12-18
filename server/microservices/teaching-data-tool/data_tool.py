@@ -9,6 +9,8 @@ import uuid
 import base64
 import threading
 import logging
+import math
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 from functools import wraps
@@ -256,6 +258,25 @@ SSO_2STEP_VERIFY_SMS = SSO_BASE + "/v2/oauth2/2step"        # {code} 短信码�
 SSO_2STEP_VERIFY_WX = SSO_BASE + "/v2/oauth2/2step/wxMsOAuth"  # {code} 企微码提交
 TWO_STEP_SESSIONS = {}   # two_step_id -> {"session": requests.Session, "ts": float}
 TWO_STEP_TTL = 600       # 二次验证会话有效期（秒）
+# 发码冷却按「登录系统 + 规范化账号」隔离：教学平台只和自己的桶共享 60 秒间隔，
+# 账号开了多个二次验证会话或换了验证方式也不能绕过。BI/Boss 在 Node 服务里另有独立桶。
+TWO_STEP_SEND_COOLDOWN = 60
+TWO_STEP_SEND_COOLDOWNS = {}   # bucket -> expires_at (epoch seconds)
+
+def _normalize_account(account):
+    return unicodedata.normalize("NFKC", str(account or "")).strip().casefold()
+
+def _two_step_send_bucket(account, two_step_id):
+    normalized = _normalize_account(account)
+    # 老会话若没有账号，退化为按会话隔离，至少不会把不同用户混进同一个全局桶
+    if normalized:
+        return "teaching:" + normalized
+    return "teaching:session:" + str(two_step_id or "")
+
+def _release_two_step_cooldown(bucket, expires_at):
+    with DATA_STORE_LOCK:
+        if TWO_STEP_SEND_COOLDOWNS.get(bucket) == expires_at:
+            TWO_STEP_SEND_COOLDOWNS.pop(bucket, None)
 
 # --- 校区 / 分支机构配置 ---
 # 默认值用于小榄龙山学习中心；换校区时优先用环境变量，前端也可临时覆盖
@@ -607,7 +628,9 @@ def login():
         # 账密正确但需要二次验证：暂存会话，前端弹出验证码面板
         if landed_auth:
             two_step_id = uuid.uuid4().hex[:12]
-            TWO_STEP_SESSIONS[two_step_id] = {"session": s, "ts": time.time()}
+            TWO_STEP_SESSIONS[two_step_id] = {
+                "session": s, "ts": time.time(), "account": _normalize_account(username),
+            }
             # 清理过期会话
             for k in [k for k, v in TWO_STEP_SESSIONS.items() if time.time() - v["ts"] > TWO_STEP_TTL]:
                 TWO_STEP_SESSIONS.pop(k, None)
@@ -640,14 +663,19 @@ def login():
 
     return jsonify({"token": token})
 
-def _get_2step_session(two_step_id):
-    """取二次验证暂存会话，过期/不存在返回 None。"""
+def _get_2step_entry(two_step_id):
+    """取二次验证暂存条目，过期/不存在返回 None。"""
     entry = TWO_STEP_SESSIONS.get(two_step_id or '')
     if not entry or time.time() - entry["ts"] > TWO_STEP_TTL:
         TWO_STEP_SESSIONS.pop(two_step_id or '', None)
         return None
     entry["ts"] = time.time()
-    return entry["session"]
+    return entry
+
+def _get_2step_session(two_step_id):
+    """取二次验证暂存会话，过期/不存在返回 None。"""
+    entry = _get_2step_entry(two_step_id)
+    return entry["session"] if entry else None
 
 def _finish_login(s, redirect_uri):
     """二次验证通过后：从 redirect_uri 解析最终 code → 换 access-token。"""
@@ -678,28 +706,51 @@ def _finish_login(s, redirect_uri):
 def two_step_send():
     """发送二次验证码：method=sms 需带手机号（须与账号绑定手机号一致）；method=wx 推送到企业微信。"""
     p = request.json or {}
-    s = _get_2step_session(p.get('twoStepId') or '')
-    if s is None:
+    two_step_id = p.get('twoStepId') or ''
+    entry = _get_2step_entry(two_step_id)
+    if entry is None:
         return jsonify({"error": "二次验证会话已过期，请重新登录。"}), 410
+    s = entry["session"]
     method = p.get('method') or 'sms'
+    phone = ''
+    if method == 'sms':
+        phone = (p.get('phone') or '').strip()
+        if not phone:
+            return jsonify({"error": "请输入账号绑定的手机号。"}), 400
+    elif method != 'wx':
+        return jsonify({"error": "不支持的验证方式。"}), 400
+    bucket = _two_step_send_bucket(entry.get('account'), two_step_id)
+    now = time.time()
+    with DATA_STORE_LOCK:
+        for k in [k for k, v in TWO_STEP_SEND_COOLDOWNS.items() if v <= now]:
+            TWO_STEP_SEND_COOLDOWNS.pop(k, None)
+        until = TWO_STEP_SEND_COOLDOWNS.get(bucket)
+        if until and until > now:
+            retry_after = max(1, int(math.ceil(until - now)))
+            busy_msg = f"验证码发送过于频繁，请 {retry_after} 秒后再试。"
+            return jsonify({
+                "error": busy_msg, "message": busy_msg, "retryAfter": retry_after,
+            }), 429, {"Retry-After": str(retry_after)}
+        reserved_until = now + TWO_STEP_SEND_COOLDOWN
+        TWO_STEP_SEND_COOLDOWNS[bucket] = reserved_until
     try:
         if method == 'sms':
-            phone = (p.get('phone') or '').strip()
-            if not phone:
-                return jsonify({"error": "请输入账号绑定的手机号。"}), 400
             r = s.post(SSO_2STEP_SEND_SMS, json={"phone": phone}, timeout=15)
-        elif method == 'wx':
-            r = s.post(SSO_2STEP_SEND_WX, json={}, timeout=15)
         else:
-            return jsonify({"error": "不支持的验证方式。"}), 400
+            r = s.post(SSO_2STEP_SEND_WX, json={}, timeout=15)
         r.raise_for_status()
         res = r.json()
     except (requests.exceptions.RequestException, ValueError) as e:
+        _release_two_step_cooldown(bucket, reserved_until)
         return jsonify({"error": f"发送验证码失败: {type(e).__name__}: {e}"}), 502
     if not res.get('success'):
+        _release_two_step_cooldown(bucket, reserved_until)
         return jsonify({"error": res.get('msg') or "验证码发送失败。"}), 401
     sent_msg = res.get('msg') or "验证码已发送，请查收。"
-    return jsonify({"sent": True, "msg": sent_msg, "message": sent_msg})
+    return jsonify({
+        "sent": True, "msg": sent_msg, "message": sent_msg,
+        "retryAfter": TWO_STEP_SEND_COOLDOWN,
+    }), 200, {"Retry-After": str(TWO_STEP_SEND_COOLDOWN)}
 
 @api_route('/2step/verify', methods=['POST'])
 def two_step_verify():

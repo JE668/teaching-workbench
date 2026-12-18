@@ -366,6 +366,21 @@ test('本月辅导分组按课时降序，科次多但课时少的排后面', ()
   assert.equal(consume.bySubject[1].courseNum, 3);
 });
 
+test('本月辅导分组优先按教师课时降序：1对多垫高学生课时也不抢排位', () => {
+  const reportId = planReport('排课-辅导教师课时排序.xlsx');
+  addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });
+  // 数学：1对多 6h，全是未折算的学生课时，教师课时 0；英语：1对1 2h，教师课时 2h
+  addConsume(reportId, 'A', '学生甲', '数学', 6, 1200, { productType: '1对多' });
+  addConsume(reportId, 'B', '学生乙', '英语', 2, 400);
+
+  const consume = getPlanBoard(reportId, '2026-12-09').consume!;
+  assert.equal(consume.bySubject[0].key, '英语');
+  assert.equal(consume.bySubject[0].teacherHours, 2);
+  assert.equal(consume.bySubject[1].key, '数学');
+  assert.equal(consume.bySubject[1].hours, 6);
+  assert.equal(consume.bySubject[1].teacherHours, 0);
+});
+
 test('1对1 的学生课时就是教师课时（一节课一个学生）', () => {
   const reportId = planReport('排课-师生课时.xlsx');
   addPlan(reportId, '2026-12-07', { student: '学生甲', studentId: 'A', hours: 2 });

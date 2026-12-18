@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { CheckCircle2, KeyRound, Link2, LogOut, MessageSquareText } from 'lucide-react';
-import { api } from '../../api/client';
+import { api, readRetryAfter } from '../../api/client';
 import type { TwoStepMethod } from '../../lib/teachingData';
 import { useToast } from '../ui/Toast';
 import { Button } from '../ui/Button';
@@ -42,6 +42,20 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
   const [message, setMessage] = useState('');
   const [localError, setLocalError] = useState('');
   const [busy, setBusy] = useState<'login' | 'send' | 'verify' | null>(null);
+  /** 服务端 retryAfter 驱动的发码倒计时（秒），> 0 时禁用发送 */
+  const [sendCooldown, setSendCooldown] = useState(0);
+
+  useEffect(() => {
+    if (sendCooldown <= 0) return;
+    const timer = setTimeout(() => setSendCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [sendCooldown]);
+
+  function startSendCooldown(seconds: unknown) {
+    const value = Number(seconds);
+    if (!Number.isFinite(value) || value <= 0) return;
+    setSendCooldown(Math.max(1, Math.ceil(value)));
+  }
 
   function fail(reason: unknown) {
     const text = reason instanceof Error ? reason.message : '连接教学平台失败';
@@ -55,6 +69,7 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
     setManualToken('');
     setCode('');
     setTwoStepId('');
+    setSendCooldown(0);
     setMessage('');
     setLocalError('');
     success('教学平台连接成功');
@@ -63,6 +78,7 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
     setLocalError('');
+    setSendCooldown(0);
     if (mode === 'manual') {
       if (!manualToken.trim()) {
         setLocalError('请输入教学平台 Token');
@@ -100,7 +116,7 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
   }
 
   async function sendCode() {
-    if (!twoStepId) return;
+    if (!twoStepId || busy || sendCooldown > 0) return;
     // 短信验证码必须由服务端带上账号绑定手机号去请求，否则平台侧直接 400
     if (method === 'sms' && !phone.trim()) {
       setLocalError('短信验证需要填写账号绑定的手机号');
@@ -109,13 +125,15 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
     setBusy('send');
     setLocalError('');
     try {
-      const response = await api.post<{ message?: string; msg?: string }>('/teaching-data/2step/send', {
+      const response = await api.post<{ message?: string; msg?: string; retryAfter?: number }>('/teaching-data/2step/send', {
         twoStepId,
         method,
         phone: phone.trim(),
       });
       setMessage(response.message || response.msg || '验证码已发送');
+      startSendCooldown(response.retryAfter ?? 60);
     } catch (reason) {
+      startSendCooldown(readRetryAfter(reason));
       fail(reason);
     } finally {
       setBusy(null);
@@ -180,7 +198,7 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
                   key={item}
                   type="button"
                   aria-pressed={mode === item}
-                  onClick={() => { setMode(item); setLocalError(''); setTwoStepId(''); setMessage(''); }}
+                  onClick={() => { setMode(item); setLocalError(''); setTwoStepId(''); setSendCooldown(0); setMessage(''); }}
                   className={'rounded-lg px-4 py-2 text-sm font-medium transition ' + (mode === item ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-sm' : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-100')}
                 >
                   {item === 'account' ? '账号登录' : '手动 Token'}
@@ -211,7 +229,9 @@ export default function ConnectionPanel({ connected, shared = false, allowRelogi
                 <div className="grid gap-4 md:grid-cols-[minmax(0,1fr)_180px_auto] md:items-end">
                   <Input label="验证码" value={code} onChange={(event) => setCode(event.target.value)} inputMode="numeric" autoComplete="one-time-code" placeholder="请输入收到的验证码" />
                   <Select label="接收方式" value={method} onChange={(event) => setMethod(event.target.value as TwoStepMethod)} options={methods.map((item) => ({ value: item, label: item === 'sms' ? '短信' : '企业微信' }))} />
-                  <Button type="button" variant="outline" loading={busy === 'send'} onClick={sendCode}>发送验证码</Button>
+                  <Button type="button" variant="outline" loading={busy === 'send'} disabled={busy !== null || sendCooldown > 0} onClick={sendCode}>
+                    {sendCooldown > 0 ? `${sendCooldown} 秒后重发` : '发送验证码'}
+                  </Button>
                 </div>
                 {method === 'sms' && (
                   <Input label="账号绑定手机号" value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" autoComplete="tel" placeholder="短信验证码需与平台绑定手机号一致" />

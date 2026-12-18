@@ -403,6 +403,11 @@ export function getConsumption(reportId: number): OpsConsumption {
   const totalScheduled = cumulativeMonths.reduce((sum, item) => sum + item.scheduledHours, 0);
   const totalActual = cumulativeMonths.reduce((sum, item) => sum + item.actualHours, 0);
   const totalUnsettled = cumulativeMonths.reduce((sum, item) => sum + item.unsettledHours, 0);
+  // 执行率只在有排课小时的月份上算：BI 已辅导月份只有实上课时、没有排课分母，
+  // 把它算进分子会把执行率抬到 100% 以上，也和这些月份的分子分母对不上。
+  const executionMonths = cumulativeMonths.filter(item => item.scheduledHours + item.unsettledHours > 0);
+  const executionActual = executionMonths.reduce((sum, item) => sum + item.actualHours, 0);
+  const executionDenom = executionMonths.reduce((sum, item) => sum + item.scheduledHours + item.unsettledHours, 0);
   const stock = inventory(reportId);
 
   // 完整的月份才计入「月均课时」，避免当月刚开几天把可支撑月数拉长
@@ -430,7 +435,7 @@ export function getConsumption(reportId: number): OpsConsumption {
       actualHours: round1(totalActual),
       unsettledHours: round1(totalUnsettled),
       settledHours: round1(totalActual),
-      execution: rate(totalActual, totalScheduled + totalUnsettled),
+      execution: rate(executionActual, executionDenom),
       avgSessionHours: totalSessions > 0 ? round1(totalActual / totalSessions) : null,
       students,
       hoursPerStudent: students > 0 ? round1(totalActual / students) : null,

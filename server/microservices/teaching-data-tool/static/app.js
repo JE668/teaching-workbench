@@ -141,6 +141,7 @@ async function doLogin() {
     const username = document.getElementById('login-username').value.trim();
     const password = document.getElementById('login-password').value;
     if (!username || !password) { toast('请输入账号和密码', 'warn'); return; }
+    reset2StepCountdown();
     btn.disabled = true; btn.innerText = '登录中…';
     try {
         const response = await fetch(API_BASE + '/login', {
@@ -151,6 +152,7 @@ async function doLogin() {
         if (res.error) { toast(res.error, 'error', 5000); return; }
         if (res.need_2step) {
             twoStepId = res.twoStepId;
+            reset2StepCountdown();
             document.getElementById('ts-msg').innerText = res.msg || '该账号开启了二次验证，请选择验证方式。';
             document.getElementById('login-panel').style.display = 'none';
             document.getElementById('twostep-panel').style.display = 'block';
@@ -169,6 +171,33 @@ async function doLogin() {
 // ---- 二次验证（短信 / 企业微信验证码）----
 let twoStepId = '';
 let tsMethod = 'sms';
+let twoStepSendTimer = null;
+
+function stop2StepCountdown() {
+    if (twoStepSendTimer) { clearInterval(twoStepSendTimer); twoStepSendTimer = null; }
+}
+
+function reset2StepCountdown() {
+    stop2StepCountdown();
+    const btn = document.getElementById('ts-send-btn');
+    if (btn) { btn.disabled = false; btn.innerText = '发送验证码'; }
+}
+
+function start2StepCountdown(seconds) {
+    stop2StepCountdown();
+    const btn = document.getElementById('ts-send-btn');
+    let n = Math.max(1, Math.ceil(Number(seconds)));
+    if (btn) { btn.disabled = true; btn.innerText = n + 's 后重发'; }
+    twoStepSendTimer = setInterval(() => {
+        n--;
+        if (n <= 0) {
+            stop2StepCountdown();
+            if (btn) { btn.disabled = false; btn.innerText = '发送验证码'; }
+        } else if (btn) {
+            btn.innerText = n + 's 后重发';
+        }
+    }, 1000);
+}
 
 function switch2StepMethod(m) {
     tsMethod = m;
@@ -181,24 +210,28 @@ async function send2StepCode() {
     const btn = document.getElementById('ts-send-btn');
     const phone = (document.getElementById('ts-phone') || {}).value || '';
     if (tsMethod === 'sms' && !phone.trim()) { toast('请先输入账号绑定的手机号', 'warn'); return; }
+    if (btn.disabled) return;
     btn.disabled = true; btn.innerText = '发送中…';
     try {
         const response = await fetch(API_BASE + '/2step/send', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ twoStepId, method: tsMethod, phone: phone.trim() })
         });
-        const res = await response.json();
-        if (res.error) { toast(res.error, 'error'); btn.disabled = false; btn.innerText = '发送验证码'; return; }
-        toast(res.msg || '验证码已发送', 'success');
-        let n = 60; btn.innerText = n + 's';
-        const timer = setInterval(() => {
-            n--;
-            if (n <= 0) { clearInterval(timer); btn.disabled = false; btn.innerText = '发送验证码'; }
-            else btn.innerText = n + 's';
-        }, 1000);
+        const res = await response.json().catch(() => ({}));
+        const retryAfter = Math.ceil(Number(res.retryAfter));
+        const retrySeconds = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 0;
+        if (!response.ok || res.error) {
+            toast(res.error || res.message || '发送验证码失败', 'error');
+            if (retrySeconds > 0) start2StepCountdown(retrySeconds);
+            else { btn.disabled = false; btn.innerText = '发送验证码'; }
+            return;
+        }
+        toast(res.msg || res.message || '验证码已发送', 'success');
+        start2StepCountdown(retrySeconds > 0 ? retrySeconds : 60);
         document.getElementById('ts-code').focus();
     } catch (e) {
         toast('发送失败，连接中断', 'error');
+        stop2StepCountdown();
         btn.disabled = false; btn.innerText = '发送验证码';
     }
 }
@@ -216,6 +249,7 @@ async function verify2Step() {
         const res = await response.json();
         if (res.error) { toast(res.error, 'error'); return; }
         document.getElementById('token').value = res.token;
+        reset2StepCountdown();
         document.getElementById('twostep-panel').style.display = 'none';
         document.getElementById('login-panel').style.display = 'block';
         toast('验证成功，Token 已填入', 'success');
@@ -227,6 +261,7 @@ async function verify2Step() {
 }
 
 function backToLogin() {
+    reset2StepCountdown();
     document.getElementById('twostep-panel').style.display = 'none';
     document.getElementById('login-panel').style.display = 'block';
     twoStepId = '';

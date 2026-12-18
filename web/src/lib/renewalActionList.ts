@@ -1,6 +1,19 @@
 import { api } from '../api/client';
 
-export type ActionKind = 'hours' | 'deposit';
+/** 今日行动类型：只含当前批次能确认真实的经营动作（不再含定金券） */
+export type ActionKind = 'hours' | 'unrenewed' | 'noPlan';
+
+export const ACTION_KIND_LABEL: Record<ActionKind, string> = {
+  hours: '本周即将结课',
+  unrenewed: '续生未续',
+  noPlan: '未排课',
+};
+
+export const ACTION_RANK_LABEL: Record<number, string> = {
+  0: '紧急',
+  1: '重点',
+  2: '跟进',
+};
 
 export interface ActionListItem {
   key: string;
@@ -10,28 +23,32 @@ export interface ActionListItem {
   studentId: string | null;
   owner: string;
   grade: string | null;
+  /** 科目（排课口径）或课程产品（续生率口径） */
   subject: string | null;
   remainingHours: number | null;
+  /** hours＝本周排课课时；noPlan＝上周排课课时；unrenewed＝null */
+  planHours: number | null;
+  /** 本周排完后预计剩余课时（仅 hours 有值） */
+  afterHours: number | null;
   studentStatus: string | null;
-  subjectStatus: string | null;
-  amount: number | null;
-  ageDays: number | null;
-  useStatus: string | null;
+  /** 同一学生在两类及以上行动中出现 */
   alsoOther: boolean;
+  /** 0=紧急，1=重点，2=跟进 */
   rank: number;
+  riskReason: string;
   advice: string;
 }
 
 export interface ActionListStats {
-  urgent5: number;
-  hours10: number;
-  hoursStudents: number;
-  depositCount: number;
-  depositAmount: number;
-  oldDeposits: number;
+  total: number;
   students: number;
-  bothStudents: number;
-  bothItems: number;
+  urgent: number;
+  hours: number;
+  hoursRunout: number;
+  unrenewed: number;
+  noPlan: number;
+  multiStudents: number;
+  multiItems: number;
 }
 
 export interface ActionListPayload {
@@ -40,9 +57,10 @@ export interface ActionListPayload {
   stats: ActionListStats;
 }
 
-/** 服务端统一算好的今日该催名单；失败时调用方回落到本地计算 */
-export async function fetchActionList(reportId: number, date: string): Promise<ActionListPayload> {
-  const query = new URLSearchParams({ reportId: String(reportId), date });
+/** 服务端统一算好的今日行动清单；失败时展示加载失败，不再用旧窗口数据编造名单 */
+export async function fetchActionList(reportId: number, date?: string): Promise<ActionListPayload> {
+  const query = new URLSearchParams({ reportId: String(reportId) });
+  if (date) query.set('date', date);
   const res = await api.get<ActionListPayload>('/renewal/analytics/action-list?' + query.toString());
   return { date: res.date, items: res.items ?? [], stats: res.stats };
 }

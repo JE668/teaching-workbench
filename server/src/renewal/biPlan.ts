@@ -531,11 +531,12 @@ function round2(value: number | null | undefined): number {
 }
 
 /**
- * 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT。
- *
- * 排序按课时降序，不按科次：科次在老师这一层几乎没有区分度（实测前五名都是 11–14 科次），
- * 学管要判断「谁的课重」看的是课时；科次相同再按课次兜底，保证顺序稳定。
- */
+* 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT。
+*
+* 排序按课时降序，不按科次：科次在老师这一层几乎没有区分度（实测前五名都是 11–14 科次），
+ * 学管要判断「谁的课重」看的是课时；1对多学生课时会因班额被放大，所以老师、科组、
+ * 科目都优先按教师课时（可折算的 1对1 部分）降序，再按学生课时、科次兜底，顺序稳定。
+*/
 function consumeGroup(reportId: number, month: string, group: ConsumeGroup): ConsumeBucket[] {
   const spec = CONSUME_GROUPS[group];
   const rows = renewalDb.prepare(`
@@ -548,7 +549,7 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
            ${MULTI_HOURS_SQL} AS multiHours,
            ${MULTI_COUNT_SQL} AS multiCourses
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
-    GROUP BY label ORDER BY hours DESC, courseNum DESC
+    GROUP BY label ORDER BY teacherHours DESC, hours DESC, courseNum DESC, label ASC
   `).all(spec.empty, reportId, month) as Array<{
     label: string; courseNum: number; students: number; hours: number | null; amount: number | null;
     teacherHours: number | null; multiHours: number | null; multiCourses: number | null;

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { api } from './client';
+import { api, ApiError, readRetryAfter } from './client';
 import { useAIBudgetStore } from '../store';
 
 // Mock fetch
@@ -116,6 +116,34 @@ describe('ApiClient', () => {
       // 上面用 require 取 store 的写法早就失效也没人发现。
       const after = useAIBudgetStore.getState().currentMonthSpent;
       expect(after).toBeGreaterThan(before);
+    });
+
+    it('429 保留原错误话术、状态码和服务端 retryAfter（body 优先，其次 Retry-After 头）', async () => {
+      (fetch as any).mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        json: () => Promise.resolve({ error: '验证码发送过于频繁，请 12 秒后再试', retryAfter: 12 }),
+        headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
+      });
+      let caught: unknown;
+      try { await api.post('/teaching-data/2step/send', {}); } catch (err) { caught = err; }
+      expect(caught).toBeInstanceOf(ApiError);
+      expect((caught as ApiError).message).toBe('验证码发送过于频繁，请 12 秒后再试');
+      expect((caught as ApiError).status).toBe(429);
+      expect((caught as ApiError).retryAfter).toBe(12);
+      expect(readRetryAfter(caught)).toBe(12);
+
+      (fetch as any).mockResolvedValueOnce({
+        ok: false,
+        status: 429,
+        json: () => Promise.resolve({ error: '过于频繁' }),
+        headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
+      });
+      let fromHeader: unknown;
+      try { await api.post('/test', {}); } catch (err) { fromHeader = err; }
+      expect((fromHeader as ApiError).retryAfter).toBe(30);
+      expect(readRetryAfter(fromHeader)).toBe(30);
+      expect(readRetryAfter(new Error('普通错误'))).toBeUndefined();
     });
   });
 

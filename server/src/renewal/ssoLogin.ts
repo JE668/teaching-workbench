@@ -158,6 +158,29 @@ interface PendingLogin {
 
 const pending = new Map<string, PendingLogin>();
 const PENDING_TTL_MS = 10 * 60 * 1000;
+/** 发码冷却按「登录系统 + 规范化账号」隔离：BI/Boss 共用 bi_boss 桶，教学平台另有自己的桶 */
+const SEND_COOLDOWN_MS = 60 * 1000;
+const sendCooldowns = new Map<string, number>();
+let sendCooldownNow: () => number = () => Date.now();
+
+export function resetSsoSendCooldownForTests(): void {
+  sendCooldowns.clear();
+  sendCooldownNow = () => Date.now();
+}
+
+/** 注入时钟，测试里无需真等 60 秒即可验证冷却到期 */
+export function setSsoSendCooldownNowForTests(clock: (() => number) | null): void {
+  sendCooldownNow = clock ?? (() => Date.now());
+}
+
+function sendCooldownKey(account: string, twoStepId: string): string {
+  const normalized = String(account ?? '').normalize('NFKC').trim().toLowerCase();
+  return normalized ? 'bi_boss:' + normalized : 'bi_boss:session:' + twoStepId;
+}
+
+function releaseSendCooldown(key: string, expiresAt: number): void {
+  if (sendCooldowns.get(key) === expiresAt) sendCooldowns.delete(key);
+}
 
 function sweepPending(): void {
   const now = Date.now();
@@ -523,17 +546,48 @@ export async function ssoAccountLogin(account: string, password: string): Promis
  * SSO 的「身份验证」页是这么调的：短信 POST /v2/oauth2/2step/sms {phone}，
  * 企业微信 POST /v2/oauth2/2step/wxMs（无 body），语音 POST /v2/oauth2/2step/tts。
  */
-export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string): Promise<{ ok: boolean; message: string }> {
+export interface SsoSendCodeResult {
+  ok: boolean;
+  message: string;
+  /** 冷却中或刚发送成功时返回，前端据此展示倒计时 */
+  retryAfter?: number;
+}
+
+export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string): Promise<SsoSendCodeResult> {
   const item = pending.get(twoStepId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   const target = item.phone ?? phone;
   if (method === 'sms' && !target) return { ok: false, message: '没取到 SSO 绑定的手机号，请改用企业微信验证码' };
   const path = method === 'wx' ? '/v2/oauth2/2step/wxMs' : method === 'tts' ? '/v2/oauth2/2step/tts' : '/v2/oauth2/2step/sms';
   const body: Record<string, unknown> = method === 'sms' ? { phone: target } : {};
-  const res = await postSso(path, item.jar, body);
-  if (res.status >= 400) return { ok: false, message: (res.json?.msg as string) || '发送失败（HTTP ' + res.status + '）' };
+  const now = sendCooldownNow();
+  for (const [key, expiresAt] of sendCooldowns) if (expiresAt <= now) sendCooldowns.delete(key);
+  const key = sendCooldownKey(item.account, twoStepId);
+  const existing = sendCooldowns.get(key);
+  if (existing && existing > now) {
+    const retryAfter = Math.max(1, Math.ceil((existing - now) / 1000));
+    return { ok: false, message: '验证码发送过于频繁，请 ' + retryAfter + ' 秒后再试', retryAfter };
+  }
+  // 先占位再请求上游：并发点两次时只有第一次能发出去，失败再释放
+  const reservedUntil = now + SEND_COOLDOWN_MS;
+  sendCooldowns.set(key, reservedUntil);
+  let res: Awaited<ReturnType<typeof postSso>>;
+  try {
+    res = await postSso(path, item.jar, body);
+  } catch (err) {
+    releaseSendCooldown(key, reservedUntil);
+    throw err;
+  }
+  if (res.status >= 400) {
+    releaseSendCooldown(key, reservedUntil);
+    return { ok: false, message: (res.json?.msg as string) || '发送失败（HTTP ' + res.status + '）' };
+  }
   const ok = res.json?.success !== false;
-  return { ok, message: (res.json?.msg as string) || (ok ? '验证码已发送' : '发送失败') };
+  if (!ok) {
+    releaseSendCooldown(key, reservedUntil);
+    return { ok: false, message: (res.json?.msg as string) || '发送失败' };
+  }
+  return { ok: true, message: (res.json?.msg as string) || '验证码已发送', retryAfter: SEND_COOLDOWN_MS / 1000 };
 }
 
 /**
@@ -712,5 +766,4 @@ export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
   if (state === 'failed') return { state, message: '扫码状态读取失败，请重试' };
   return { state, message: '等待扫码' };
 }
-
 
