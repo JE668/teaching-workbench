@@ -35,7 +35,7 @@ export const SECONDARY_VIEWS: DashboardViewKey[] = [
 ];
 
 const VIEW_HINT: Record<DashboardViewKey, string> = {
-  action: '今日该催名单：课时见底（≤10h）与定金未付合成一张每日行动清单',
+  action: '今日该催名单：本周即将结课、续生率未续与上周有课本周未排合成一张每日行动清单',
   teacher: '按老师聚合学段学生与预存，看谁在漏',
   group: '把老师的成绩并到科组，看学科整体',
   manager: '续费合同的实收现金流与目标完成率',
