@@ -139,6 +139,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
   it('默认展示批次月目标达成，并把去年的实际/目标作同比基期', () => {
     renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     expect(screen.getByText('月度消费目标达成')).toBeInTheDocument();
+    expect(screen.getByText(/全中心汇总.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
     expect(screen.getByLabelText('消费目标月份')).toHaveValue('2026-12');
     expect(screen.getAllByText('1,274.7 h').length).toBeGreaterThan(0);
     expect(screen.getByText('2,509 h')).toBeInTheDocument();
@@ -159,6 +160,7 @@ describe('ConsumptionView BI 经营实时快照', () => {
   it('教师逐日卡只展示有数据日期，给出合计、峰值和明细', () => {
     renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
+    expect(screen.getByText(/只画源表返回的有数据日期.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
     expect(screen.getByText('2,026.2 h')).toBeInTheDocument();
     expect(screen.getByText('¥257,486.73')).toBeInTheDocument();
     expect(screen.getAllByText('2,020.7 h').length).toBeGreaterThan(0);

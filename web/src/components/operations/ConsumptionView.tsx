@@ -52,6 +52,11 @@ function monthLabel(month: string): string {
   return parts.length === 2 ? parts[1] + '月' : month;
 }
 
+/** 快照入库时刻：保留与 BI 页其他卡一致的 UTC 截断写法，避免声称实时。 */
+function snapshotStamp(value: string | null): string {
+  return value ? ' · 快照于 ' + value.slice(0, 16).replace('T', ' ') : '';
+}
+
 const SEGMENT_COLOR: Record<string, string> = {
   '0-12小时': GRAY,
   '12-24小时': SKY,
@@ -123,10 +128,11 @@ const DAILY_COLUMNS: CsvColumn<OpsDailyConsume>[] = [
   { label: '授课老师数', value: row => row.teachers },
 ];
 
-function TargetCard({ targets, preferredMonth, baseName }: {
+function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
   targets: OpsTargetMonth[];
   preferredMonth?: string | null;
   baseName: string;
+  fetchedAt?: string | null;
 }) {
   const [picked, setPicked] = useState('');
   const selected = targets.find(item => item.month === picked)
@@ -143,7 +149,7 @@ function TargetCard({ targets, preferredMonth, baseName }: {
     <Card>
       <Head
         title="月度消费目标达成"
-        description="BI 个人课消完成率（月）· 全中心汇总，实际与目标均为个性化月报口径"
+        description={'BI 个人课消完成率（月）· 全中心汇总，实际与目标均为个性化月报口径' + snapshotStamp(fetchedAt ?? null)}
         right={
           <div className="flex items-center gap-2">
             <label className="text-[11px] text-slate-500 dark:text-slate-400" htmlFor="ops-target-month">目标月份</label>
@@ -195,7 +201,7 @@ function DailyConsumeCard({ live, baseName }: { live: OpsLive; baseName: string 
   if (daily.length === 0) {
     return (
       <Card>
-        <Head title="教师逐日课时（校区合计）" description={'BI 学习中心课消（日）· ' + (live.dailyMonth ?? '所选月') + ' 没有返回逐日教师汇总行'} />
+        <Head title="教师逐日课时（校区合计）" description={'BI 学习中心课消（日）· ' + (live.dailyMonth ?? '所选月') + ' 没有返回逐日教师汇总行' + snapshotStamp(live.dailyFetchedAt)} />
         <CardBody><p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">目标月报已接入，但所选月暂无日课消快照；缺失不按 0 补。</p></CardBody>
       </Card>
     );
@@ -212,7 +218,7 @@ function DailyConsumeCard({ live, baseName }: { live: OpsLive; baseName: string 
     <Card>
       <Head
         title="教师逐日课时（校区合计）"
-        description="BI 学习中心课消（日）· 授课老师、全产品、全用工类型汇总。只画源表返回的有数据日期；与上方个性化目标月报口径不同，不对减。"
+        description={'BI 学习中心课消（日）· 授课老师、全产品、全用工类型汇总。只画源表返回的有数据日期；与上方个性化目标月报口径不同，不对减' + snapshotStamp(live.dailyFetchedAt) + '。'}
         right={<ExportButton label="导出逐日明细" onClick={() => downloadCsv(baseName + '-教师逐日课时', DAILY_COLUMNS, daily)} />}
       />
       <CardBody>
@@ -374,7 +380,7 @@ export default function ConsumptionView({
       </Card>
 
       {live && live.targets.length > 0 && (
-        <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} />
+        <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
       )}
       {live && <DailyConsumeCard live={live} baseName={baseName} />}
 
