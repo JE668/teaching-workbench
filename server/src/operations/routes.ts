@@ -25,6 +25,7 @@ import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
+import { getOpportunityWindows } from './opportunities.js';
 import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
 import {
@@ -110,6 +111,16 @@ router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '教师营业收入读取失败');
     res.status(500).json({ error: '教师营业收入读取失败，请稍后重试' });
+  }
+});
+
+/** 经营窗口提醒：只读本地库，汇总周均无排课、12h 续科、3S 待补、月底停复课四个节点。 */
+router.get('/opportunity-windows', (req: AuthenticatedRequest, res) => {
+  try {
+    res.json({ board: getOpportunityWindows(req.userId ?? 1) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '经营窗口提醒读取失败');
+    res.status(500).json({ error: '经营窗口提醒读取失败，请稍后重试' });
   }
 });
 

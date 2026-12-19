@@ -215,7 +215,7 @@ export default function OperationsDashboard() {
       {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
       {view === 'business' && (
         <div className="space-y-4">
-          <MonthlyView reportId={reportId} />
+          <MonthlyView reportId={reportId} onOpenView={setView} />
           {reportId !== null ? (
             <PlanPanel reportId={reportId} />
           ) : (

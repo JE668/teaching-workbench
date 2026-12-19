@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import OpportunityWindowsCard from './OpportunityWindowsCard';
 import { Link } from 'react-router-dom';
 import { DrillModal, type Drill } from './DrillModal';
 import Modal from '../ui/Modal';
@@ -96,7 +97,7 @@ function StructureCard({
   );
 }
 
-export default function MonthlyView({ reportId }: { reportId: number | null }) {
+export default function MonthlyView({ reportId, onOpenView }: { reportId: number | null; onOpenView?: (view: 'weekly' | 'service3s') => void }) {
   const [board, setBoard] = useState<OpsMonthlyBoard | null>(null);
   const [month, setMonth] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -254,6 +255,8 @@ export default function MonthlyView({ reportId }: { reportId: number | null }) {
 
   return (
     <div className="space-y-4">
+      <OpportunityWindowsCard onOpenView={onOpenView} />
+
       <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

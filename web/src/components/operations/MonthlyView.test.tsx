@@ -301,4 +301,33 @@ describe('MonthlyView', () => {
     renderWithProviders(<MonthlyView reportId={4} />);
     expect(await screen.findByText('登录态失效：去「数据接入」页重新登录教学平台后再同步')).toBeInTheDocument();
   });
+
+  it('经营窗口提醒的按钮能切换经营看板的子视图', async () => {
+    const onOpenView = vi.fn();
+    const opportunities = {
+      today: '2026-12-19',
+      month: '2026-12',
+      hints: [{
+        key: 'weeklyPlan' as const,
+        title: '周均无排课名单',
+        eyebrow: '周日 24:00 截止 · 还剩 1 天',
+        value: 7,
+        unit: '名学生',
+        summary: '上周在分母的 20 名学生中，7 人本周排课快照还没有正课时记录。',
+        detail: '按学生 ID 做差集。',
+        tone: 'urgent' as const,
+        view: 'weekly' as const,
+        to: null,
+        actionLabel: '查看周均无排课',
+      }],
+    };
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/opportunity-windows') return Promise.resolve({ board: opportunities });
+      if (path === '/operations/teaching/session') return Promise.resolve({ saved: true, savedAt: null });
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} onOpenView={onOpenView} />);
+    await userEvent.click(await screen.findByRole('button', { name: /查看周均无排课/ }));
+    expect(onOpenView).toHaveBeenCalledWith('weekly');
+  });
 });

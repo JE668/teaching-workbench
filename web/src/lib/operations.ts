@@ -995,3 +995,29 @@ export async function fetchDataHubStatus(month?: string | null): Promise<DataHub
   const query = month ? '?month=' + encodeURIComponent(month) : '';
   return api.get<DataHubStatus>('/operations/data/status' + query);
 }
+
+/** 经营窗口提醒：由服务端按今天和当前月算，只读本地快照。 */
+export type OpportunityTone = 'urgent' | 'soon' | 'normal' | 'calm' | 'muted';
+export interface OpportunityHint {
+  key: 'weeklyPlan' | 'renewTwelveHour' | 'service3s' | 'monthEnd';
+  title: string;
+  eyebrow: string;
+  value: number | null;
+  unit: string;
+  summary: string;
+  detail: string;
+  tone: OpportunityTone;
+  view: 'weekly' | 'service3s' | null;
+  to: string | null;
+  actionLabel: string | null;
+}
+export interface OpsOpportunityBoard {
+  today: string;
+  month: string;
+  hints: OpportunityHint[];
+}
+
+export async function fetchOpportunityWindows(): Promise<OpsOpportunityBoard> {
+  const res = await api.get<{ board: OpsOpportunityBoard }>('/operations/opportunity-windows');
+  return res.board;
+}
