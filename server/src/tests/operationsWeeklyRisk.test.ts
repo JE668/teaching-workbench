@@ -286,6 +286,21 @@ test('A 上周科次本周下周均未排：按学生×科目，不误伤仅排�
   assert.equal(b.pairCount, 3);
 });
 
+
+test('同一学生上周排数学和英语、本周只排数学：未排名单只显示英语科次', () => {
+  clearFixtures();
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S1', studentName: '甲', subject: '英语' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-12-14', 'S1', '数学', 2, 1);
+  seedPlan(reportId, '2026-12-21', 'S1', '数学', 2, 1);
+  const board = getWeeklyRisk('2026-12-19');
+  assert.deepEqual(board.subjectPlan.unplanned.rows.map(row => row.studentId + ':' + row.subject), ['S1:英语']);
+  assert.equal(board.subjectPlan.unlisted.rows.length, 0);
+});
+
 test('C 连续两周单科明细都在且两周计划小时严格低于 2h；双周快照缺失只让 C 等待', () => {
   clearFixtures();
   seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
