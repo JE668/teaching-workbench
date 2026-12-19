@@ -19,6 +19,7 @@ import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard, MATRIX_COLUMNS, type ChurnDetailScope, type MatrixColumn } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
+import { getSyncCenterStatus, getSyncRun, hasActiveSyncRun, retrySyncRun, startSyncRun, SyncCenterError, type SyncRunInput } from './syncCenter.js';
 import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
@@ -551,6 +552,10 @@ router.post('/data/sync', (req: AuthenticatedRequest, res) => {
     res.status(400).json({ error: 'steps 至少要包含一项：bi、boss、teaching、monthly、plan' });
     return;
   }
+  if (hasActiveSyncRun()) {
+    res.status(409).json({ error: '统一同步中心有任务正在运行，等它结束或在同步中心继续它' });
+    return;
+  }
   const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : undefined;
   const result = startDataSync(req.userId!, { month, months, steps, reason });
   res.status(result.started ? 202 : 200).json(result);
@@ -565,13 +570,78 @@ router.get('/data/status', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.warn({ err: err instanceof Error ? err.message : String(err) }, '数据接入：三源状态读取失败');
   }
+  let syncCenter = null;
+  try {
+    syncCenter = getSyncCenterStatus(5, req.userId!);
+  } catch (err) {
+    log.warn({ err: err instanceof Error ? err.message : String(err) }, '数据接入：同步中心状态读取失败');
+  }
   res.json({
     job: getDataSyncJob(),
     inventory: getDataInventory(),
     readiness: getDataReadiness(month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : new Date().toISOString().slice(0, 7), req.userId!),
     sources,
+    syncCenter,
     generatedAt: new Date().toISOString(),
   });
+});
+
+/** 统一同步中心：任务与断点持久化到库里，轮询此接口看每个类别 × 周期的独立结果。 */
+router.get('/sync-center/status', (req: AuthenticatedRequest, res) => {
+  try {
+    const raw = typeof req.query.limit === 'string' ? Number(req.query.limit) : 5;
+    const limit = Number.isFinite(raw) ? raw : 5;
+    res.json(getSyncCenterStatus(limit, req.userId!));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '同步中心状态读取失败');
+    res.status(500).json({ error: '同步中心状态读取失败，请稍后重试' });
+  }
+});
+
+router.get('/sync-center/runs/:id', (req: AuthenticatedRequest, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: '任务 ID 不合法' }); return; }
+  const run = getSyncRun(id, req.userId!);
+  if (!run) { res.status(404).json({ error: '同步任务不存在' }); return; }
+  res.json({ run });
+});
+
+/** 新建一次增量 / 历史回填 / 实时快照刷新，立即返回 run，前端轮询 status。 */
+router.post('/sync-center/runs', (req: AuthenticatedRequest, res) => {
+  const legacy = getDataSyncJob();
+  if (legacy && legacy.status === 'running') {
+    res.status(409).json({ error: '旧版全量同步正在运行，等它结束后再启动新的同步任务' });
+    return;
+  }
+  try {
+    const body = (req.body ?? {}) as SyncRunInput;
+    const run = startSyncRun(req.userId!, body);
+    res.status(202).json({ run });
+  } catch (err) {
+    if (err instanceof SyncCenterError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '启动同步中心任务失败');
+    res.status(500).json({ error: '启动同步任务失败，请稍后重试' });
+  }
+});
+
+/** 继续被中断的任务 / 只重试失败与跳过的项，已完成项不重跑。 */
+router.post('/sync-center/runs/:id/retry', (req: AuthenticatedRequest, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: '任务 ID 不合法' }); return; }
+  const legacy = getDataSyncJob();
+  if (legacy && legacy.status === 'running') {
+    res.status(409).json({ error: '旧版全量同步正在运行，等它结束后再重试' });
+    return;
+  }
+  try {
+    const body = (req.body ?? {}) as { includeSkipped?: boolean };
+    const run = retrySyncRun(req.userId!, id, { includeSkipped: body.includeSkipped !== false });
+    res.status(202).json({ run });
+  } catch (err) {
+    if (err instanceof SyncCenterError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '重试同步任务失败');
+    res.status(500).json({ error: '重试同步任务失败，请稍后重试' });
+  }
 });
 
 export default router;

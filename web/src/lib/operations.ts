@@ -997,7 +997,47 @@ export interface DataHubStatus {
   inventory: DataInventory;
   sources: RenewalSources | null;
   readiness?: DataReadiness;
+  syncCenter?: SyncCenterStatus;
   generatedAt: string;
+}
+
+export type SyncRunMode = 'incremental' | 'backfill' | 'refresh';
+export type SyncTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
+export type SyncRunStatus = 'running' | 'interrupted' | 'succeeded' | 'partial' | 'failed' | 'empty';
+export type SyncSource = 'BI' | 'BOSS' | '教学平台';
+export type SyncCadence = '月度' | '周度' | '实时快照';
+export interface SyncCategoryDef {
+  key: string; label: string; source: SyncSource; cadence: SyncCadence; description: string;
+}
+export interface SyncTaskDto {
+  id: number; seq: number; category: string; categoryLabel: string; source: SyncSource; cadence: SyncCadence;
+  period: string; status: SyncTaskStatus; attempts: number; rows: number; message: string;
+  checkpoint: unknown; startedAt: string | null; finishedAt: string | null; updatedAt: string;
+}
+export interface SyncRunDto {
+  id: number; mode: SyncRunMode; status: SyncRunStatus; params: Record<string, unknown>;
+  createdAt: string; startedAt: string | null; finishedAt: string | null; message: string;
+  counts: { total: number; succeeded: number; failed: number; skipped: number; pending: number; running: number };
+  tasks: SyncTaskDto[];
+}
+export interface SyncCenterStatus {
+  activeRunId: number | null; categories: SyncCategoryDef[]; runs: SyncRunDto[]; generatedAt: string;
+}
+export interface SyncRunInput {
+  mode?: SyncRunMode; categories?: string[]; months?: string[]; monthsBack?: number; weekStarts?: string[]; weekCount?: number;
+}
+export async function fetchSyncCenterStatus(limit = 5): Promise<SyncCenterStatus> {
+  return api.get<SyncCenterStatus>('/operations/sync-center/status?limit=' + limit);
+}
+export async function startSyncCenterRun(input: SyncRunInput): Promise<{ run: SyncRunDto }> {
+  return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs', {
+    method: 'POST', body: JSON.stringify(input), timeoutMs: 20_000,
+  });
+}
+export async function retrySyncCenterRun(runId: number, includeSkipped = true): Promise<{ run: SyncRunDto }> {
+  return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/retry', {
+    method: 'POST', body: JSON.stringify({ includeSkipped }), timeoutMs: 20_000,
+  });
 }
 
 export interface StartDataSyncOptions {

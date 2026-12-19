@@ -1,0 +1,168 @@
+import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import SyncCenterPanel from './SyncCenterPanel';
+import { renderWithProviders } from '../../test/test-utils';
+import { fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun } from '../../lib/operations';
+import type { SyncCategoryDef, SyncCenterStatus, SyncRunDto, SyncTaskDto } from '../../lib/operations';
+
+vi.mock('../../lib/operations', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/operations')>();
+  return {
+    ...actual,
+    fetchSyncCenterStatus: vi.fn(),
+    startSyncCenterRun: vi.fn(),
+    retrySyncCenterRun: vi.fn(),
+  };
+});
+
+const fetchStatus = fetchSyncCenterStatus as Mock;
+const startRun = startSyncCenterRun as Mock;
+const retryRun = retrySyncCenterRun as Mock;
+
+const CATEGORIES: SyncCategoryDef[] = [
+  { key: 'renewal_rates', label: '续科率 / 续生率', source: 'BI', cadence: '月度', description: '续科与续生明细' },
+  { key: 'weekly_avg', label: '单科周均分母', source: 'BI', cadence: '周度', description: '已结算周明细与指标' },
+  { key: 'ops_cashflow', label: '月度现金流快照', source: 'BI', cadence: '实时快照', description: '当前完整月现金流' },
+  { key: 'plan_snapshot', label: '排课与余额快照', source: 'BI', cadence: '实时快照', description: '本周下周排课与余额' },
+];
+
+function task(overrides: Partial<SyncTaskDto>): SyncTaskDto {
+  return {
+    id: 1, seq: 1, category: 'renewal_rates', categoryLabel: '续科率 / 续生率', source: 'BI', cadence: '月度',
+    period: '2026-12', status: 'succeeded', attempts: 1, rows: 308, message: '', checkpoint: null,
+    startedAt: null, finishedAt: null, updatedAt: '2026-12-19T10:00:00.000Z', ...overrides,
+  };
+}
+
+function run(overrides: Partial<SyncRunDto> = {}): SyncRunDto {
+  return {
+    id: 9, mode: 'incremental', status: 'partial', params: {},
+    createdAt: '2026-12-19T10:00:00.000Z', startedAt: null, finishedAt: null, message: '',
+    counts: { total: 4, succeeded: 2, failed: 1, skipped: 1, pending: 0, running: 0 },
+    tasks: [
+      task({ id: 1, seq: 1, rows: 308, message: '续科 308 行 · 续生 236 行' }),
+      task({ id: 2, seq: 2, category: 'weekly_avg', categoryLabel: '单科周均分母', cadence: '周度', period: '2026-12-07', status: 'failed', message: 'BI 会话已过期，请重新登录', rows: 0 }),
+      task({ id: 3, seq: 3, category: 'plan_snapshot', categoryLabel: '排课与余额快照', cadence: '实时快照', period: 'latest', status: 'skipped', message: '没有找到可用的排课批次', rows: 0 }),
+      task({ id: 4, seq: 4, category: 'ops_cashflow', categoryLabel: '月度现金流快照', cadence: '实时快照', period: 'latest', status: 'succeeded', rows: 135 }),
+    ],
+    ...overrides,
+  };
+}
+
+function center(overrides: Partial<SyncCenterStatus> = {}): SyncCenterStatus {
+  return { activeRunId: null, categories: CATEGORIES, runs: [], generatedAt: '2026-12-19T10:00:00.000Z', ...overrides };
+}
+
+describe('SyncCenterPanel', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    fetchStatus.mockResolvedValue(center());
+  });
+
+  it('最近一次同步逐类展示状态、来源、周期、行数和失败原因', async () => {
+    renderWithProviders(<SyncCenterPanel initial={center({ runs: [run()] })} />);
+    expect(screen.getByText('统一同步中心')).toBeInTheDocument();
+    expect(screen.getByTestId('sync-task-renewal_rates-2026-12-succeeded')).toHaveTextContent('完成');
+    expect(screen.getByTestId('sync-task-renewal_rates-2026-12-succeeded')).toHaveTextContent('BI');
+    expect(screen.getByTestId('sync-task-renewal_rates-2026-12-succeeded')).toHaveTextContent('2026-12');
+    expect(screen.getByTestId('sync-task-renewal_rates-2026-12-succeeded')).toHaveTextContent('308');
+    expect(screen.getByTestId('sync-task-weekly_avg-2026-12-07-failed')).toHaveTextContent('失败');
+    expect(screen.getByTestId('sync-task-weekly_avg-2026-12-07-failed')).toHaveTextContent('BI 会话已过期，请重新登录');
+    expect(screen.getByTestId('sync-task-weekly_avg-2026-12-07-failed')).toHaveTextContent('2026-12-07 起');
+    expect(screen.getByTestId('sync-task-plan_snapshot-latest-skipped')).toHaveTextContent('跳过');
+    expect(screen.getByTestId('sync-task-plan_snapshot-latest-skipped')).toHaveTextContent('最新快照');
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('部分完成');
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('2 成功 · 1 失败 · 1 跳过 / 共 4 项');
+    expect(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ })).toBeEnabled();
+  });
+
+  it('历史回填按所选月数与周数估算任务，并只提交勾选的类别', async () => {
+    const user = userEvent.setup();
+    startRun.mockResolvedValue({ run: run({ id: 10, mode: 'backfill', status: 'running', counts: { total: 3, succeeded: 0, failed: 0, skipped: 0, pending: 10, running: 0 }, tasks: [] }) });
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: '历史回填' }));
+    expect(screen.queryByRole('button', { name: /月度现金流快照/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('3');
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('1 类 × 1 个月 + 1 类 × 2 周');
+
+    await user.selectOptions(screen.getByLabelText('月度回填月数'), '3');
+    await user.selectOptions(screen.getByLabelText('周度回填周数'), '4');
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('7');
+    await user.click(screen.getByRole('button', { name: /单科周均分母/ }));
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('3');
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('1 类 × 3 个月 + 0 类 × 4 周');
+    await user.click(screen.getByRole('button', { name: /开始历史回填（3 项）/ }));
+
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'backfill', categories: ['renewal_rates'], monthsBack: 3, weekCount: 4 }));
+  });
+
+  it('快照刷新只列出并提交实时快照类别', async () => {
+    const user = userEvent.setup();
+    startRun.mockResolvedValue({ run: run({ id: 11, mode: 'refresh', status: 'running', counts: { total: 2, succeeded: 0, failed: 0, skipped: 0, pending: 2, running: 0 }, tasks: [] }) });
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: '快照刷新' }));
+    expect(screen.queryByRole('button', { name: /续科率 \/ 续生率/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /月度现金流快照/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /排课与余额快照/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: /刷新最新快照（2 项）/ }));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'refresh', categories: ['ops_cashflow', 'plan_snapshot'] }));
+  });
+
+  it('运行中禁用再次启动并轮询进度，结束后通知外层刷新', async () => {
+    const onChanged = vi.fn();
+    const running = run({ id: 12, mode: 'refresh', status: 'running', counts: { total: 2, succeeded: 0, failed: 0, skipped: 0, pending: 1, running: 1 }, tasks: [] });
+    const finished = run({ id: 12, mode: 'refresh', status: 'succeeded', counts: { total: 2, succeeded: 2, failed: 0, skipped: 0, pending: 0, running: 0 }, tasks: [] });
+    fetchStatus.mockResolvedValue(center({ activeRunId: null, runs: [finished] }));
+    renderWithProviders(<SyncCenterPanel initial={center({ activeRunId: 12, runs: [running] })} onChanged={onChanged} />);
+    expect(screen.getByRole('button', { name: /同步进行中/ })).toBeDisabled();
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('运行中');
+    await waitFor(() => expect(fetchStatus).toHaveBeenCalledWith(5), { timeout: 3000 });
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('全部完成');
+    expect(screen.getByRole('button', { name: /开始增量同步/ })).toBeEnabled();
+  });
+
+  it('部分完成后重试只带 includeSkipped，并把同一个任务重新置为运行中', async () => {
+    const user = userEvent.setup();
+    retryRun.mockResolvedValue({ run: run({ id: 9, status: 'running', counts: { total: 4, succeeded: 2, failed: 0, skipped: 0, pending: 2, running: 0 }, tasks: [] }) });
+    fetchStatus.mockResolvedValue(center({ activeRunId: null, runs: [run({ id: 9, status: 'succeeded', counts: { total: 4, succeeded: 4, failed: 0, skipped: 0, pending: 0, running: 0 }, tasks: [] })] }));
+    renderWithProviders(<SyncCenterPanel initial={center({ runs: [run()] })} />);
+    await user.click(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ }));
+    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, true));
+    expect(screen.getByRole('button', { name: /同步进行中/ })).toBeDisabled();
+    await waitFor(() => expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('全部完成'), { timeout: 3000 });
+  });
+
+  it('启动失败时显示服务端原因，不伪造运行中状态', async () => {
+    const user = userEvent.setup();
+    startRun.mockRejectedValue(new Error('上一次同步仍在运行，请等它结束或重试失败项'));
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: /开始增量同步（4 项）/ }));
+    expect((await screen.findAllByText('上一次同步仍在运行，请等它结束或重试失败项')).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('sync-latest-run')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /开始增量同步（4 项）/ })).toBeEnabled();
+  });
+
+  it('中断后已完成的项不重跑，直接继续剩下的待执行项', async () => {
+    const user = userEvent.setup();
+    const interrupted = run({
+      id: 9, status: 'interrupted', message: '上次同步被中断，点「重试失败与中断项」从断点继续',
+      counts: { total: 4, succeeded: 2, failed: 0, skipped: 0, pending: 2, running: 0 },
+      tasks: [
+        task({ id: 1, seq: 1, rows: 308 }),
+        task({ id: 2, seq: 2, category: 'weekly_avg', categoryLabel: '单科周均分母', cadence: '周度', period: '2026-12-07' }),
+        task({ id: 3, seq: 3, category: 'plan_snapshot', categoryLabel: '排课与余额快照', cadence: '实时快照', period: 'latest', status: 'pending', rows: 0 }),
+        task({ id: 4, seq: 4, category: 'ops_cashflow', categoryLabel: '月度现金流快照', cadence: '实时快照', period: 'latest', status: 'pending', rows: 0 }),
+      ],
+    });
+    retryRun.mockResolvedValue({ run: run({ id: 9, status: 'running', counts: { total: 4, succeeded: 2, failed: 0, skipped: 0, pending: 2, running: 0 }, tasks: [] }) });
+    fetchStatus.mockResolvedValue(center({ runs: [run({ id: 9, status: 'succeeded', counts: { total: 4, succeeded: 4, failed: 0, skipped: 0, pending: 0, running: 0 }, tasks: [] })] }));
+    renderWithProviders(<SyncCenterPanel initial={center({ runs: [interrupted] })} />);
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('已中断');
+    expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('2 成功 · 0 失败 · 0 跳过 · 2 待继续 / 共 4 项');
+    await user.click(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ }));
+    await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, true));
+  });
+
+});

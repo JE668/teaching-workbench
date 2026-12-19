@@ -233,6 +233,27 @@ export function previousSettledWeek(anchor = isoToday()): { weekId: number; week
   };
 }
 
+/** 给定周一返回那一周的 BI weekId 与周日结束日（周一不是合法日期时抛错）。 */
+export function settledWeekOf(weekStart: string): { weekId: number; weekStart: string; weekEnd: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart) || weekStartOf(weekStart) !== weekStart) {
+    throw new Error('周起始日必须是周一（YYYY-MM-DD）：' + weekStart);
+  }
+  const weekEnd = addDays(weekStart, 6);
+  const d = new Date(weekEnd + 'T00:00:00Z');
+  return {
+    weekId: Number(weekEnd.slice(0, 7).replace('-', '')) * 10 + Math.ceil(d.getUTCDate() / 7),
+    weekStart,
+    weekEnd,
+  };
+}
+
+/** 从最近一个已结算周起往前数 count 周，新的在前；用于同步中心逐周建任务。 */
+export function recentSettledWeeks(count: number, now: Date = new Date()): Array<{ weekId: number; weekStart: string; weekEnd: string }> {
+  const n = Math.max(1, Math.min(104, Math.floor(count)));
+  const latest = previousSettledWeek(isoToday(now));
+  return Array.from({ length: n }, (_, index) => settledWeekOf(addDays(latest.weekStart, -7 * index)));
+}
+
 type RawRow = Record<string, unknown>;
 type Fetcher = typeof fetchReportRows;
 type SyncOneResult = Omit<WeeklyRiskSyncResult, 'priorWeek'>;
@@ -337,6 +358,21 @@ export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; 
     ? prefix + '；连续周 ' + (prior.weekName ?? prior.weekStart) + '：单科 ' + prior.subjectRows + ' 行'
     : prefix + '；上上周（' + priorTarget.weekStart + ' ~ ' + priorTarget.weekEnd + '）未同步：' + prior.message;
   return { ...latest, message, priorWeek };
+}
+
+/** 同步指定周（weekStart 为周一，且必须已结算）；整周替换，失败保留旧快照，不抛异常。 */
+export async function syncWeeklyRiskWeek(
+  session: BiSession,
+  weekStart: string,
+  options: { now?: Date; fetcher?: Fetcher } = {},
+): Promise<WeeklyRiskSyncResult> {
+  const target = settledWeekOf(weekStart);
+  const currentWeekStart = weekStartOf(isoToday(options.now ?? new Date()));
+  if (target.weekEnd >= currentWeekStart) {
+    return { status: 'failed', weekId: target.weekId, weekName: null, weekStart: target.weekStart, weekEnd: target.weekEnd, studentRows: 0, subjectRows: 0, fetchedAt: null, message: '该周还没结算完（' + target.weekEnd + '），不能按已结算周同步' };
+  }
+  const result = await syncOneWeek(session, target, options.fetcher ?? fetchReportRows);
+  return { ...result, priorWeek: null };
 }
 
 interface StoredWeekRow {

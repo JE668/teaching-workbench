@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataHubPanel from './DataHubPanel';
 import { renderWithProviders } from '../../test/test-utils';
-import { fetchDataHubStatus, startFullDataSync } from '../../lib/operations';
+import { fetchDataHubStatus, fetchSyncCenterStatus, retrySyncCenterRun, startFullDataSync, startSyncCenterRun } from '../../lib/operations';
 import type { DataHubStatus } from '../../lib/operations';
 
 vi.mock('../../lib/operations', async (importOriginal) => {
@@ -12,6 +12,9 @@ vi.mock('../../lib/operations', async (importOriginal) => {
     ...actual,
     fetchDataHubStatus: vi.fn(),
     startFullDataSync: vi.fn(),
+    fetchSyncCenterStatus: vi.fn(),
+    startSyncCenterRun: vi.fn(),
+    retrySyncCenterRun: vi.fn(),
     saveTeachingToken: vi.fn(),
   };
 });
@@ -22,6 +25,9 @@ vi.mock('./BiSyncButton', () => ({
 
 const fetchStatus = fetchDataHubStatus as Mock;
 const startSync = startFullDataSync as Mock;
+const fetchCenter = fetchSyncCenterStatus as Mock;
+const startCenterRun = startSyncCenterRun as Mock;
+const retryCenterRun = retrySyncCenterRun as Mock;
 
 function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
   return {
@@ -153,6 +159,29 @@ describe('DataHubPanel', () => {
     expect(await screen.findByLabelText(/教学平台账号/)).toBeInTheDocument();
     expect(screen.getByLabelText(/教学平台密码/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '断开连接' })).toBeInTheDocument();
+  });
+
+  it('数据接入页挂载统一同步中心，可按数据类别查看和发起同步', async () => {
+    const withCenter = status({
+      syncCenter: {
+        activeRunId: null,
+        categories: [
+          { key: 'renewal_rates', label: '续科率 / 续生率', source: 'BI', cadence: '月度', description: '续科与续生明细' },
+          { key: 'weekly_avg', label: '单科周均分母', source: 'BI', cadence: '周度', description: '已结算周明细' },
+        ],
+        runs: [],
+        generatedAt: '2026-12-19T10:00:00.000Z',
+      },
+    });
+    fetchStatus.mockResolvedValue(withCenter);
+    fetchCenter.mockResolvedValue(withCenter.syncCenter);
+    startCenterRun.mockReturnValue(new Promise(() => {}));
+    retryCenterRun.mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<DataHubPanel />);
+    const panel = await screen.findByTestId('sync-center-panel');
+    expect(within(panel).getByText('统一同步中心')).toBeInTheDocument();
+    expect(within(panel).getByRole('button', { name: /续科率 \/ 续生率/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(panel).getByRole('button', { name: /开始增量同步（2 项）/ })).toBeEnabled();
   });
 
   it('教学平台没登录时给出登录入口', async () => {

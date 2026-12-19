@@ -20,6 +20,9 @@ test('数据接入状态返回库况与三源，即使没有任务', async () =>
   assert.ok(body.inventory.items.length >= 8);
   assert.equal(typeof body.inventory.totalRows, 'number');
   assert.ok(body.sources === null || Array.isArray(body.sources.sources));
+  assert.ok(Array.isArray(body.syncCenter.categories));
+  assert.equal(body.syncCenter.categories.length, 13);
+  assert.ok(Array.isArray(body.syncCenter.runs));
 });
 
 test('未知步骤直接 400，不会误跑成全部同步', async () => {
@@ -49,4 +52,31 @@ test('只跑教学平台时，未登录应标 skipped 且其它步骤不动', as
   const teaching = job.steps.find((step: any) => step.key === 'teaching');
   assert.equal(teaching.status, 'skipped');
   assert.match(teaching.message, /还没登录/);
+});
+
+test('同步中心状态需要登录，并只返回本账号的任务', async () => {
+  const anonymous = await req('GET', '/api/operations/sync-center/status');
+  assert.equal(anonymous.status, 401);
+  const token = await createUser('sync-center-status');
+  const r = await req('GET', '/api/operations/sync-center/status?limit=3', { token });
+  assert.equal(r.status, 200);
+  const body = r.body as any;
+  assert.ok(Array.isArray(body.categories));
+  assert.equal(body.categories.length, 13);
+  assert.ok(Array.isArray(body.runs));
+  assert.equal(body.activeRunId, null);
+});
+
+test('同步中心拒绝非法范围且不会建出半个任务', async () => {
+  const token = await createUser('sync-center-bad-range');
+  const badMode = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'whatever' } });
+  assert.equal(badMode.status, 400);
+  assert.match(String((badMode.body as any).error), /同步模式/);
+  const mixed = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'refresh', categories: ['renewal_rates'] } });
+  assert.equal(mixed.status, 400);
+  assert.match(String((mixed.body as any).error), /快照刷新只接受/);
+  const missing = await req('GET', '/api/operations/sync-center/runs/999999', { token });
+  assert.equal(missing.status, 404);
+  const status = await req('GET', '/api/operations/sync-center/status', { token });
+  assert.deepEqual((status.body as any).runs, []);
 });

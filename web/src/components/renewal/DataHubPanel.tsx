@@ -21,6 +21,7 @@ import { Input } from '../ui/Field';
 import { useToast } from '../ui/Toast';
 import ConnectionPanel from '../teachingData/ConnectionPanel';
 import BiSyncButton from './BiSyncButton';
+import SyncCenterPanel from './SyncCenterPanel';
 
 interface Props {
   /** 同步完成后通知外面的报表列表刷新 */
@@ -328,6 +329,13 @@ export default function DataHubPanel({ onChanged }: Props) {
               ))}
             </ul>
           </div>
+        )}
+
+        {status?.syncCenter && (
+          <SyncCenterPanel
+            initial={status.syncCenter}
+            onChanged={() => { void load(); onChanged?.(); }}
+          />
         )}
 
         {status?.readiness && (

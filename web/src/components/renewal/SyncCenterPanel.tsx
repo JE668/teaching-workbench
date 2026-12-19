@@ -1,0 +1,287 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, Circle, CloudDownload, Loader2, MinusCircle, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
+import {
+  fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun,
+  type SyncCategoryDef, type SyncCenterStatus, type SyncRunDto, type SyncRunInput, type SyncRunMode, type SyncRunStatus, type SyncTaskStatus,
+} from '../../lib/operations';
+import { cn, relativeTime } from '../../lib/utils';
+import { Button } from '../ui/Button';
+import { useToast } from '../ui/Toast';
+
+interface Props {
+  initial: SyncCenterStatus;
+  /** 同步结束后通知外层刷新三源状态、数据目录和其它看板 */
+  onChanged?: () => void;
+}
+
+const MODE_TEXT: Record<SyncRunMode, string> = { incremental: '增量同步', backfill: '历史回填', refresh: '快照刷新' };
+const MODE_HINT: Record<SyncRunMode, string> = {
+  incremental: '本月各月度类别 + 最近一个已结算周 + 3 个最新快照。默认操作，不改历史周期。',
+  backfill: '按所选月数 × 月度类别，以及最近已结算周数，逐项补齐历史；失败的项之后可单独重试。',
+  refresh: '只重拉 3 个实时快照的最新完整数据并整体替换快照；不动月度与周度历史。',
+};
+const RUN_TEXT: Record<SyncRunStatus, string> = { running: '运行中', interrupted: '已中断', succeeded: '全部完成', partial: '部分完成', failed: '失败', empty: '没有可同步数据' };
+const RUN_TONE: Record<SyncRunStatus, string> = {
+  running: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+  interrupted: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  succeeded: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  partial: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  failed: 'bg-red-50 text-red-700 dark:bg-red-500/10 dark:text-red-300',
+  empty: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+};
+const TASK_TEXT: Record<SyncTaskStatus, string> = { pending: '待执行', running: '同步中', succeeded: '完成', failed: '失败', skipped: '跳过' };
+const TASK_TONE: Record<SyncTaskStatus, string> = {
+  pending: 'text-slate-400', running: 'text-sky-600', succeeded: 'text-emerald-700 dark:text-emerald-400',
+  failed: 'text-red-700 dark:text-red-400', skipped: 'text-amber-700 dark:text-amber-400',
+};
+const SOURCE_TONE: Record<string, string> = {
+  BI: 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
+  BOSS: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+  教学平台: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
+};
+
+function defaultsFor(mode: SyncRunMode, categories: SyncCategoryDef[]): string[] {
+  if (mode === 'refresh') return categories.filter(item => item.cadence === '实时快照').map(item => item.key);
+  if (mode === 'backfill') return categories.filter(item => item.cadence !== '实时快照').map(item => item.key);
+  return categories.map(item => item.key);
+}
+
+function taskIcon(status: SyncTaskStatus) {
+  if (status === 'running') return <Loader2 className='h-3.5 w-3.5 animate-spin' />;
+  if (status === 'succeeded') return <CheckCircle2 className='h-3.5 w-3.5' />;
+  if (status === 'failed') return <XCircle className='h-3.5 w-3.5' />;
+  if (status === 'skipped') return <MinusCircle className='h-3.5 w-3.5' />;
+  return <Circle className='h-3.5 w-3.5' />;
+}
+
+function periodText(task: SyncRunDto['tasks'][number]): string {
+  if (task.cadence === '实时快照') return '最新快照';
+  if (task.cadence === '周度') return task.period + ' 起';
+  return task.period;
+}
+
+/**
+ * 统一同步中心：选同步模式与范围、逐类查看结果、继续中断或重试失败。
+ * 调度与断点在服务端（每个类别 × 周期一条任务），这个组件只提交范围并轮询状态。
+ */
+export default function SyncCenterPanel({ initial, onChanged }: Props) {
+  const { success, error: toastError } = useToast();
+  const [center, setCenter] = useState<SyncCenterStatus>(initial);
+  const [mode, setMode] = useState<SyncRunMode>('incremental');
+  const [selected, setSelected] = useState<string[]>(() => defaultsFor('incremental', initial.categories));
+  const [monthsBack, setMonthsBack] = useState(1);
+  const [weekCount, setWeekCount] = useState(2);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refreshWhenDone = useRef(false);
+  const latest = center.runs[0] ?? null;
+  const active = center.activeRunId !== null || latest?.status === 'running';
+
+  const load = useCallback(async () => {
+    try {
+      const next = await fetchSyncCenterStatus(5);
+      setCenter(next);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '读取同步进度失败');
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const timer = setInterval(() => { void load(); }, 1500);
+    return () => clearInterval(timer);
+  }, [active, load]);
+
+  useEffect(() => {
+    if (active) { refreshWhenDone.current = true; return; }
+    if (refreshWhenDone.current && latest) {
+      refreshWhenDone.current = false;
+      onChanged?.();
+    }
+  }, [active, latest?.id, latest?.finishedAt, onChanged]);
+
+  const changeMode = (nextMode: SyncRunMode) => {
+    setMode(nextMode);
+    setSelected(defaultsFor(nextMode, center.categories));
+    setError(null);
+  };
+
+  const chosen = useMemo(() => center.categories.filter(item => selected.includes(item.key)), [center.categories, selected]);
+  const months = mode === 'backfill' ? monthsBack : 1;
+  const weeks = mode === 'backfill' ? weekCount : 1;
+  const estimated = chosen.reduce((sum, item) => sum + (item.cadence === '月度' ? months : item.cadence === '周度' ? weeks : 1), 0);
+  const toggle = (key: string) => {
+    setSelected(prev => prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]);
+  };
+
+  const submit = async () => {
+    if (chosen.length === 0 || submitting || active) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const input: SyncRunInput = { mode, categories: chosen.map(item => item.key) };
+      if (mode === 'backfill') { input.monthsBack = monthsBack; input.weekCount = weekCount; }
+      const result = await startSyncCenterRun(input);
+      refreshWhenDone.current = true;
+      setCenter(prev => ({ ...prev, activeRunId: result.run.id, runs: [result.run, ...prev.runs.filter(run => run.id !== result.run.id)] }));
+      success(MODE_TEXT[mode] + '已启动：' + result.run.counts.total + ' 项在后台逐类执行');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '启动同步失败';
+      setError(message);
+      toastError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const retry = async () => {
+    if (!latest || submitting || active) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await retrySyncCenterRun(latest.id, true);
+      refreshWhenDone.current = true;
+      setCenter(prev => ({ ...prev, activeRunId: result.run.id, runs: prev.runs.map(run => run.id === result.run.id ? result.run : run) }));
+      success('已继续任务 #' + latest.id + '：只跑失败、跳过或待继续的项');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '重试同步失败';
+      setError(message);
+      toastError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const retryable = latest ? latest.counts.failed + latest.counts.skipped + latest.counts.pending : 0;
+  const done = latest ? latest.counts.succeeded + latest.counts.failed + latest.counts.skipped : 0;
+  const progress = latest && latest.counts.total > 0 ? Math.round((done / latest.counts.total) * 100) : 0;
+
+  return (
+    <section data-testid='sync-center-panel' className='rounded-xl border border-neutral-200 p-4 dark:border-slate-700/60'>
+      <div className='flex flex-wrap items-start justify-between gap-2'>
+        <div>
+          <h3 className='flex items-center gap-2 text-sm font-medium text-slate-900 dark:text-white'>
+            <CloudDownload className='h-4 w-4 text-brand-600' />统一同步中心
+          </h3>
+          <p className='mt-1 text-[11px] text-slate-500 dark:text-slate-400'>BI / BOSS / 教学平台按「数据类别 × 周期」拆成独立任务，结果逐项写入本地库；关页或重启后已完成的项不重跑。</p>
+        </div>
+        <Button variant='ghost' size='sm' disabled={submitting} onClick={() => void load()} icon={<RefreshCw className={cn('h-3.5 w-3.5', active && 'animate-spin')} />}>刷新进度</Button>
+      </div>
+
+      {error && (
+        <div className='mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'>
+          <AlertTriangle className='mt-0.5 h-3.5 w-3.5 flex-shrink-0' /><span>{error}</span>
+        </div>
+      )}
+
+      <div className='mt-3 flex flex-wrap gap-1.5' role='group' aria-label='同步模式'>
+        {(['incremental', 'backfill', 'refresh'] as SyncRunMode[]).map(item => (
+          <button
+            key={item} type='button' aria-pressed={mode === item} onClick={() => changeMode(item)}
+            className={cn('rounded-lg border px-3 py-1.5 text-xs transition-colors', mode === item
+              ? 'border-brand-300 bg-brand-50 font-medium text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+              : 'border-neutral-200 text-slate-600 hover:bg-neutral-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800')}
+          >
+            {MODE_TEXT[item]}
+          </button>
+        ))}
+      </div>
+      <p className='mt-1.5 text-[11px] text-slate-500 dark:text-slate-400'>{MODE_HINT[mode]}</p>
+
+      <div className='mt-3'>
+        <div className='mb-1.5 flex items-center justify-between'>
+          <span className='text-[11px] font-medium text-slate-600 dark:text-slate-300'>同步范围 · {chosen.length} / {center.categories.length} 类</span>
+          <div className='flex gap-2 text-[11px]'>
+            <button type='button' className='text-brand-600 hover:underline' onClick={() => setSelected(defaultsFor(mode, center.categories))}>恢复默认勾选</button>
+            <button type='button' className='text-brand-600 hover:underline' onClick={() => setSelected(center.categories.filter(item => mode === 'refresh' ? item.cadence === '实时快照' : mode === 'backfill' ? item.cadence !== '实时快照' : true).map(item => item.key))}>全选可选项</button>
+          </div>
+        </div>
+        <div className='flex flex-wrap gap-1.5'>
+          {center.categories.filter(item => mode === 'refresh' ? item.cadence === '实时快照' : mode === 'backfill' ? item.cadence !== '实时快照' : true).map(item => {
+            const on = selected.includes(item.key);
+            return (
+              <button
+                key={item.key} type='button' aria-pressed={on} title={item.description} onClick={() => toggle(item.key)}
+                className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition-colors', on
+                  ? 'border-brand-200 bg-brand-50/70 text-slate-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-slate-100'
+                  : 'border-neutral-200 text-slate-400 hover:border-neutral-300 dark:border-slate-700')}
+              >
+                <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-brand-500' : 'bg-neutral-300 dark:bg-slate-600')} />
+                {item.label}
+                <span className='text-[10px] text-slate-400'>{item.source} · {item.cadence}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {mode === 'backfill' && (
+        <div className='mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-neutral-50 px-3 py-2 dark:bg-slate-800/40'>
+          <label className='text-[11px] text-slate-600 dark:text-slate-300'>月度回填<span className='mt-1 block'><select aria-label='月度回填月数' value={monthsBack} onChange={event => setMonthsBack(Number(event.target.value))} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+            {[1, 3, 6, 12].map(value => <option key={value} value={value}>最近 {value} 个月</option>)}
+          </select></span></label>
+          <label className='text-[11px] text-slate-600 dark:text-slate-300'>周度回填<span className='mt-1 block'><select aria-label='周度回填周数' value={weekCount} onChange={event => setWeekCount(Number(event.target.value))} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+            {[2, 4, 8, 12].map(value => <option key={value} value={value}>最近 {value} 个已结算周</option>)}
+          </select></span></label>
+          <p className='pb-1.5 text-[11px] text-slate-500 dark:text-slate-400'>每个类别 × 每个周期各执行一次，整项替换该周期；失败的月份/周可稍后单独重试。</p>
+        </div>
+      )}
+
+      <div className='mt-3 flex flex-wrap items-center justify-between gap-2'>
+        <p className='text-[11px] text-slate-500 dark:text-slate-400'>本次将生成 <span className='font-semibold text-slate-800 dark:text-slate-100'>{estimated}</span> 项任务
+          {mode === 'backfill' ? '（' + chosen.filter(item => item.cadence === '月度').length + ' 类 × ' + months + ' 个月 + ' + chosen.filter(item => item.cadence === '周度').length + ' 类 × ' + weeks + ' 周）' : ''}
+        </p>
+        <Button variant='primary' size='sm' loading={submitting} disabled={active || chosen.length === 0} onClick={() => void submit()} icon={<CloudDownload className='h-4 w-4' />}>
+          {active ? '同步进行中…' : (mode === 'incremental' ? '开始增量同步' : mode === 'backfill' ? '开始历史回填' : '刷新最新快照') + '（' + estimated + ' 项）'}
+        </Button>
+      </div>
+
+      {latest && (
+        <div data-testid='sync-latest-run' className='mt-4 rounded-xl border border-neutral-200 dark:border-slate-700/60'>
+          <div className='flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 dark:border-slate-800'>
+            <div className='flex flex-wrap items-center gap-2 text-xs'>
+              <span className='font-medium text-slate-900 dark:text-white'>任务 #{latest.id}</span>
+              <span className='text-slate-400'>{MODE_TEXT[latest.mode]}</span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', RUN_TONE[latest.status])}>{RUN_TEXT[latest.status]}</span>
+              <span className='text-[11px] text-slate-400'>{relativeTime(latest.createdAt)}发起</span>
+            </div>
+            <div className='flex flex-wrap items-center gap-2'>
+              {!active && retryable > 0 && (
+                <Button variant='outline' size='sm' loading={submitting} onClick={() => void retry()} icon={<RotateCcw className='h-3.5 w-3.5' />}>继续 / 重试未完成项（{retryable}）</Button>
+              )}
+            </div>
+          </div>
+          <div className='px-3 py-2'>
+            <div className='h-1.5 overflow-hidden rounded-full bg-neutral-100 dark:bg-slate-800'>
+              <div className={cn('h-full rounded-full transition-all', latest.counts.failed > 0 ? 'bg-amber-500' : 'bg-brand-500')} style={{ width: progress + '%' }} />
+            </div>
+            <div className='mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400'>
+              <span>{latest.counts.succeeded} 成功 · {latest.counts.failed} 失败 · {latest.counts.skipped} 跳过{latest.counts.pending + latest.counts.running > 0 ? ' · ' + (latest.counts.pending + latest.counts.running) + ' 待继续' : ''} / 共 {latest.counts.total} 项</span>
+              <span>{latest.message || (active ? '执行中，已完成项已落库' : '')}</span>
+            </div>
+          </div>
+          <div className='max-h-96 overflow-auto border-t border-neutral-100 dark:border-slate-800'>
+            <table className='w-full text-left text-[11px]'>
+              <thead className='sticky top-0 bg-neutral-50 text-slate-500 dark:bg-slate-800/90 dark:text-slate-400'>
+                <tr><th className='px-3 py-1.5 font-medium'>状态</th><th className='px-2 py-1.5 font-medium'>来源</th><th className='px-2 py-1.5 font-medium'>数据类别</th><th className='px-2 py-1.5 font-medium'>周期</th><th className='px-2 py-1.5 text-right font-medium'>行数</th><th className='px-2 py-1.5 font-medium'>结果</th></tr>
+              </thead>
+              <tbody className='divide-y divide-neutral-100 dark:divide-slate-800'>
+                {latest.tasks.map(task => (
+                  <tr key={task.id} data-testid={'sync-task-' + task.category + '-' + task.period + '-' + task.status}>
+                    <td className={cn('whitespace-nowrap px-3 py-1.5', TASK_TONE[task.status])}><span className='inline-flex items-center gap-1'>{taskIcon(task.status)}{TASK_TEXT[task.status]}</span></td>
+                    <td className='whitespace-nowrap px-2 py-1.5'><span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[task.source] ?? 'bg-slate-100 text-slate-600')}>{task.source}</span></td>
+                    <td className='whitespace-nowrap px-2 py-1.5 font-medium text-slate-700 dark:text-slate-200'>{task.categoryLabel}</td>
+                    <td className='whitespace-nowrap px-2 py-1.5 text-slate-500'>{periodText(task)}</td>
+                    <td className='whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300'>{task.rows.toLocaleString('zh-CN')}</td>
+                    <td className='max-w-[360px] px-2 py-1.5 text-slate-500 dark:text-slate-400'>{task.attempts > 1 ? '第 ' + task.attempts + ' 次 · ' : ''}{task.message || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
