@@ -1097,3 +1097,64 @@ export async function fetchOpportunityWindows(): Promise<OpsOpportunityBoard> {
   const res = await api.get<{ board: OpsOpportunityBoard }>('/operations/opportunity-windows');
   return res.board;
 }
+
+/** 学管综合台账：学管汇总 → 学生 → 学生×科目，均来自本地快照。 */
+export interface ManagerLedgerSubject {
+  subject: string;
+  remainingHours: number | null;
+  statuses: string[];
+  productTypes: string[];
+  lastChangeDate: string | null;
+  consumeHours: number;
+}
+export interface ManagerLedgerStudent {
+  key: string;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  managerKey: string;
+  managerNo: string | null;
+  managerName: string | null;
+  status: string;
+  restHours: number | null;
+  restHoursSource: 'register' | 'subject-sum' | 'none';
+  subjectRestHours: number;
+  unallocatedHours: number;
+  subjectCount: number;
+  consumeHours: number;
+  consumeSubjectCount: number;
+  subjects: ManagerLedgerSubject[];
+}
+export interface ManagerLedgerManager {
+  managerKey: string;
+  managerNo: string | null;
+  managerName: string | null;
+  students: number;
+  inClassStudents: number;
+  stopStudents: number;
+  pendingStudents: number;
+  unknownStatusStudents: number;
+  subjectCount: number;
+  pendingSubjects: number;
+  restHours: number;
+  subjectRestHours: number;
+  unallocatedHours: number;
+  consumeHours: number;
+  consumeStudents: number;
+  consumeSubjectCount: number;
+  avgConsumeHours: number | null;
+}
+export interface ManagerLedgerTotals {
+  students: number; registerStudents: number; balanceStudents: number; consumeStudents: number;
+  subjectCount: number; balanceRows: number; consumeRows: number; pendingSubjects: number;
+  restHours: number; subjectRestHours: number; unallocatedHours: number; consumeHours: number;
+}
+export interface ManagerLedger {
+  reportId: number; month: string | null; snapshotAt: string | null; fetchedAt: string | null;
+  managers: ManagerLedgerManager[]; students: ManagerLedgerStudent[]; totals: ManagerLedgerTotals; note: string;
+}
+export async function fetchManagerLedger(reportId?: number | null): Promise<ManagerLedger | null> {
+  const query = reportId ? '?reportId=' + encodeURIComponent(String(reportId)) : '';
+  const res = await api.get<{ ledger: ManagerLedger | null }>('/operations/manager-ledger' + query);
+  return res.ledger;
+}

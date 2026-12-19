@@ -215,4 +215,23 @@ describe('OperationsDashboard', () => {
     expect(await screen.findByText(/2026-12 还没有批次/)).toBeInTheDocument();
     expect(screen.getByText(/现在看的是 2026-11/)).toBeInTheDocument();
   });
+
+  it('学管综合台账 tab 独立读取自己的接口，不跟业绩批次下拉走', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
+      if (path.startsWith('/operations/manager-ledger')) return Promise.resolve({ ledger: null });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findByRole('combobox', { name: '选择报表批次' });
+    await userEvent.click(screen.getByRole('tab', { name: '学管综合台账' }));
+    expect(await screen.findByRole('heading', { name: '学管综合管理台账' })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
+    expect(screen.getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
+    expect(screen.getByText('还没有可用的学管台账')).toBeInTheDocument();
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+  });
+
 });

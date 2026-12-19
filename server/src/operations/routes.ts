@@ -26,6 +26,7 @@ import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
+import { getManagerLedger } from './managerLedger.js';
 import { getOpportunityWindows } from './opportunities.js';
 import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
@@ -122,6 +123,22 @@ router.get('/opportunity-windows', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '经营窗口提醒读取失败');
     res.status(500).json({ error: '经营窗口提醒读取失败，请稍后重试' });
+  }
+});
+
+/** 学管综合台账：本地快照三层汇总，可传 reportId 指定已归属且含在册/余额快照的批次，不传取最新。 */
+router.get('/manager-ledger', (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.reportId === 'string' ? req.query.reportId.trim() : '';
+  let requested: number | null = null;
+  if (raw) {
+    requested = Number(raw);
+    if (!Number.isInteger(requested) || requested <= 0) { res.status(400).json({ error: 'reportId 必须是正整数' }); return; }
+  }
+  try {
+    res.json({ ledger: getManagerLedger(req.userId!, requested) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '学管综合台账读取失败');
+    res.status(500).json({ error: '学管综合台账读取失败，请稍后重试' });
   }
 });
 

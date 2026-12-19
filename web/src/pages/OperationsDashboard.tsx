@@ -12,6 +12,7 @@ import ConsumptionView from '../components/operations/ConsumptionView';
 import OperatingRevenueView from '../components/operations/OperatingRevenueView';
 import Service3SView from '../components/operations/Service3SView';
 import WeeklyRiskView from '../components/operations/WeeklyRiskView';
+import ManagerLedgerView from '../components/operations/ManagerLedgerView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -22,7 +23,7 @@ import WeeklyRiskView from '../components/operations/WeeklyRiskView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly' | 'ledger';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -50,6 +51,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
+  { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
   { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（按排课计划小时 < 2h），按学管分工赶在周日前核实处理' },
 ];
 
@@ -143,6 +145,8 @@ export default function OperationsDashboard() {
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
   const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
+  /** 教学 3S、单科周均调控和学管台账各自选数据源，不跟业绩批次下拉走。 */
+  const batchFree = view === 'service3s' || view === 'weekly' || view === 'ledger';
 
   return (
     <div className="space-y-6">
@@ -155,9 +159,9 @@ export default function OperationsDashboard() {
           </p>
         </div>
         {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
-        {view !== 'service3s' && (
+        {!batchFree && (
         <div className="flex flex-wrap items-center gap-2">
-          {view !== 'weekly' && <select
+          {!batchFree && <select
             value={reportId ?? ''}
             onChange={event => setReportId(Number(event.target.value))}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
@@ -177,7 +181,7 @@ export default function OperationsDashboard() {
         )}
       </div>
 
-      {view !== 'weekly' && reports.length > 0 && !monthReport && (
+      {!batchFree && reports.length > 0 && !monthReport && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
           <span className="font-medium">{thisMonth} 还没有批次。</span>
           <span>
@@ -205,7 +209,7 @@ export default function OperationsDashboard() {
             {item.label}
           </button>
         ))}
-        {currentReport && view !== 'weekly' && (
+        {currentReport && !batchFree && (
           <span className="ml-auto pb-2 text-xs text-slate-400 dark:text-slate-500">
             数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
           </span>
@@ -227,6 +231,7 @@ export default function OperationsDashboard() {
       )}
 
       {view === 'service3s' && <Service3SView />}
+      {view === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
       {view === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
 
       {needsOverview && error && (
