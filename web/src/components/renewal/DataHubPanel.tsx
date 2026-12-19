@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Circle, CloudDownload, Database, Loader2, MinusCircle, RefreshCw, XCircle,
 } from 'lucide-react';
@@ -8,8 +8,11 @@ import {
   saveTeachingToken,
   startFullDataSync,
   type DataHubStatus,
+  type DataInventoryItem,
   type DataSyncJob,
   type DataSyncStep,
+  type InventoryDomain,
+  type InventoryState,
 } from '../../lib/operations';
 import { cn, formatDate, relativeTime } from '../../lib/utils';
 import { Button } from '../ui/Button';
@@ -45,7 +48,28 @@ const SOURCE_TONE: Record<string, string> = {
   BOSS: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
   教学平台: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
   Excel: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+  'BI / Excel': 'bg-violet-50 text-violet-700 dark:bg-violet-500/10 dark:text-violet-300',
+  'BOSS / Excel': 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
 };
+
+const INVENTORY_STATE_TEXT: Record<InventoryState, string> = {
+  ok: '正常', stale: '该更新了', empty: '暂无数据', unknown: '无时间',
+};
+
+const INVENTORY_STATE_TONE: Record<InventoryState, string> = {
+  ok: 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300',
+  stale: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  empty: 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400',
+  unknown: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
+};
+
+function inventoryUnit(item: DataInventoryItem): string {
+  if (!item.months) return '—';
+  if (item.unit === '周') return item.months + ' 周';
+  if (item.unit === '日') return item.months + ' 天';
+  if (item.unit === '批') return item.months + ' 批';
+  return item.months + ' 个月';
+}
 
 function currentMonth(): string {
   const now = new Date();
@@ -77,6 +101,7 @@ export default function DataHubPanel({ onChanged }: Props) {
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(currentMonth);
+  const [domain, setDomain] = useState<'all' | InventoryDomain>('all');
   const [teachingOpen, setTeachingOpen] = useState(false);
   const notifiedJob = useRef<string | null>(null);
 
@@ -155,6 +180,19 @@ export default function DataHubPanel({ onChanged }: Props) {
   const teaching = status?.sources?.sources.find(source => source.key === 'teaching');
   const teachingConnected = teaching?.hasSession === true;
   const sources = status?.sources?.sources ?? [];
+  const inventory = status?.inventory ?? null;
+  const inventoryDomains = inventory?.domains ?? [];
+  const visibleDomains = useMemo(
+    () => inventoryDomains.filter(item => domain === 'all' || item.key === domain),
+    [inventoryDomains, domain],
+  );
+  const activeDomainSummary = domain === 'all' ? null : inventoryDomains.find(item => item.key === domain) ?? null;
+  const domainItems = useCallback(
+    (key: InventoryDomain): DataInventoryItem[] => (inventory?.items ?? []).filter(item => item.domain === key),
+    [inventory],
+  );
+  const inventoryStale = inventoryDomains.reduce((sum, item) => sum + item.stale, 0);
+  const inventoryEmpty = inventoryDomains.reduce((sum, item) => sum + item.empty, 0);
 
   return (
     <Card className="overflow-hidden">
@@ -348,39 +386,132 @@ export default function DataHubPanel({ onChanged }: Props) {
             </h3>
             <span className="text-[11px] text-slate-400">全库物理表 · 所有账号与批次 · {status ? formatDate(status.generatedAt) : ''}</span>
           </div>
-          <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-700/60">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-neutral-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
-                <tr>
-                  <th className="px-3 py-2 font-medium">数据块</th>
-                  <th className="px-3 py-2 font-medium">来源</th>
-                  <th className="px-3 py-2 text-right font-medium">行数</th>
-                  <th className="px-3 py-2 font-medium">覆盖范围</th>
-                  <th className="px-3 py-2 font-medium">最近写入</th>
-                  <th className="px-3 py-2 font-medium">说明</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
-                {status?.inventory.items.map(item => (
-                  <tr key={item.key} className="text-slate-600 dark:text-slate-300">
-                    <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{item.label}</td>
-                    <td className="px-3 py-2">
-                      <span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[item.source] ?? SOURCE_TONE.Excel)}>{item.source}</span>
-                    </td>
-                    <td className="px-3 py-2 text-right tabular-nums">{item.rows.toLocaleString('zh-CN')}</td>
-                    <td className="px-3 py-2 tabular-nums">{item.months ? item.months + ' ' + (item.unit === '周' ? '周' : '个月') : '-'}<span className="ml-1 text-slate-400">{item.range}</span></td>
-                    <td className="px-3 py-2">{item.latest ? relativeTime(item.latest) : '-'}</td>
-                    <td className="px-3 py-2 text-[11px] text-slate-400">{item.note}</td>
-                  </tr>
-                ))}
-                {status && status.inventory.items.length === 0 && (
-                  <tr><td colSpan={6} className="px-3 py-6 text-center text-slate-400">库里还没有任何经营数据</td></tr>
+
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+            <button
+              type="button"
+              onClick={() => setDomain('all')}
+              aria-pressed={domain === 'all'}
+              data-testid="data-inventory-domain-all"
+              className={cn(
+                'rounded-xl border p-3 text-left transition-colors',
+                domain === 'all'
+                  ? 'border-brand-300 bg-brand-50/60 ring-1 ring-brand-200 dark:border-brand-500/40 dark:bg-brand-500/10 dark:ring-brand-500/30'
+                  : 'border-neutral-200 bg-white hover:border-brand-200 hover:bg-neutral-50 dark:border-slate-700/60 dark:bg-slate-900/40 dark:hover:bg-slate-800/60',
+              )}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-900 dark:text-white">全部业务域</span>
+                <span className="text-[10px] text-slate-400">{inventory?.items.length ?? 0} 类</span>
+              </div>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0}<span className="ml-1 text-[10px] font-normal text-slate-400">行</span></p>
+              <p className="mt-0.5 text-[11px] text-slate-400">
+                {inventoryStale > 0 ? inventoryStale + ' 类该更新了' : '时间范围均正常'}
+                {inventoryEmpty > 0 ? ' · ' + inventoryEmpty + ' 类暂无数据' : ''}
+              </p>
+            </button>
+            {inventoryDomains.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setDomain(domain === item.key ? 'all' : item.key)}
+                aria-pressed={domain === item.key}
+                data-testid={'data-inventory-domain-' + item.key}
+                className={cn(
+                  'rounded-xl border p-3 text-left transition-colors',
+                  domain === item.key
+                    ? 'border-brand-300 bg-brand-50/60 ring-1 ring-brand-200 dark:border-brand-500/40 dark:bg-brand-500/10 dark:ring-brand-500/30'
+                    : 'border-neutral-200 bg-white hover:border-brand-200 hover:bg-neutral-50 dark:border-slate-700/60 dark:bg-slate-900/40 dark:hover:bg-slate-800/60',
                 )}
-              </tbody>
-            </table>
+                title={item.hint}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-slate-900 dark:text-white">{item.label}</span>
+                  <span className="text-[10px] text-slate-400">{item.items} 类</span>
+                </div>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{item.rows.toLocaleString('zh-CN')}<span className="ml-1 text-[10px] font-normal text-slate-400">行</span></p>
+                <p className="mt-0.5 text-[11px] text-slate-400">
+                  {item.latest ? '最近写入 ' + relativeTime(item.latest) : '还没有写入'}
+                  {item.empty > 0 ? ' · ' + item.empty + ' 类空' : ''}
+                  {item.stale > 0 ? ' · ' + item.stale + ' 类过期' : ''}
+                </p>
+              </button>
+            ))}
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-400">
-            行数含历史批次，同一月份多次同步会重复计数；「最近写入」看的是最后一次落库时间。
+
+          {activeDomainSummary && (
+            <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+              正在只看「{activeDomainSummary.label}」：{activeDomainSummary.hint}
+              <span className="ml-2 text-slate-400">再点一次业务域卡片回到全部</span>
+            </p>
+          )}
+
+          <div className="mt-3 space-y-3">
+            {visibleDomains.map(item => {
+              const rows = domainItems(item.key);
+              return (
+                <section key={item.key} data-testid={'data-inventory-section-' + item.key} className="overflow-hidden rounded-xl border border-neutral-200 dark:border-slate-700/60">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h4 className="text-xs font-medium text-slate-800 dark:text-slate-100">{item.label}</h4>
+                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-slate-500 ring-1 ring-neutral-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-700">{item.items} 类 · {item.rows.toLocaleString('zh-CN')} 行</span>
+                        {item.stale > 0 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">{item.stale} 类该更新了</span>}
+                        {item.empty > 0 && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{item.empty} 类暂无数据</span>}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-slate-400">{item.hint}{item.latest ? ' · 最近写入 ' + relativeTime(item.latest) : ''}</p>
+                    </div>
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-white text-slate-500 dark:bg-slate-900/40 dark:text-slate-400">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">数据块</th>
+                          <th className="px-3 py-2 font-medium">来源</th>
+                          <th className="px-3 py-2 text-right font-medium">行数</th>
+                          <th className="px-3 py-2 font-medium">覆盖范围</th>
+                          <th className="px-3 py-2 font-medium">最近写入</th>
+                          <th className="px-3 py-2 font-medium">状态</th>
+                          <th className="px-3 py-2 font-medium">说明</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-neutral-100 dark:divide-slate-800">
+                        {rows.map(row => {
+                          const state = (row.state ?? 'ok') as InventoryState;
+                          return (
+                            <tr key={row.key} data-testid={'data-inventory-item-' + row.key} className="text-slate-600 dark:text-slate-300">
+                              <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{row.label}</td>
+                              <td className="px-3 py-2">
+                                <span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[row.source] ?? SOURCE_TONE.Excel)}>{row.source}</span>
+                              </td>
+                              <td className="px-3 py-2 text-right tabular-nums">{row.rows.toLocaleString('zh-CN')}</td>
+                              <td className="px-3 py-2 tabular-nums">{inventoryUnit(row)}<span className="ml-1 text-slate-400">{row.range}</span></td>
+                              <td className="px-3 py-2" title={row.latest ?? undefined}>{row.latest ? relativeTime(row.latest) : '—'}</td>
+                              <td className="px-3 py-2">
+                                <span className={cn('inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium', INVENTORY_STATE_TONE[state] ?? INVENTORY_STATE_TONE.empty)}>
+                                  <span className="text-[8px]">●</span>
+                                  {row.stateLabel ?? INVENTORY_STATE_TEXT[state]}
+                                </span>
+                              </td>
+                              <td className="max-w-[260px] px-3 py-2 text-[11px] text-slate-400">{row.note}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+
+          {inventory && inventory.items.length === 0 && (
+            <div className="rounded-xl border border-dashed border-neutral-200 px-3 py-6 text-center text-xs text-slate-400 dark:border-slate-700/60">
+              库里还没有任何经营数据
+            </div>
+          )}
+          <p className="mt-2 text-[11px] text-slate-400">
+            行数含历史批次，同一月份多次同步会重复计数；「状态」按该表的更新节奏判断：月度 45 天、周度 14 天、逐日 5 天、快照 7 天、批次 60 天。全库口径，不按账号过滤。
           </p>
         </div>
       </CardBody>

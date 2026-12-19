@@ -944,21 +944,46 @@ export interface DataSyncJob {
   steps: DataSyncStep[];
 }
 
+/** 数据资产目录的业务域；与 server/src/operations/dataInventory.ts 的 INVENTORY_DOMAINS 一一对应。 */
+export type InventoryDomain =
+  | 'renewal' | 'performance' | 'schedule' | 'weekly' | 'metrics'
+  | 'teaching' | 'finance' | 'archive' | 'manual';
+
+export type InventoryCadence = 'month' | 'week' | 'day' | 'snapshot' | 'batch' | 'manual';
+export type InventoryState = 'ok' | 'stale' | 'empty' | 'unknown';
+
 export interface DataInventoryItem {
   key: string;
   label: string;
-  source: 'BI' | 'BOSS' | '教学平台' | 'Excel';
+  source: 'BI' | 'BOSS' | '教学平台' | 'Excel' | 'BI / Excel' | 'BOSS / Excel';
+  domain: InventoryDomain;
   table: string;
   rows: number;
   months: number;
   range: string;
   latest: string | null;
   note: string;
-  unit?: '月' | '周';
+  /** 覆盖单位的显示后缀：月 / 周 / 日 / 批 */
+  unit?: '月' | '周' | '日' | '批';
+  cadence: InventoryCadence;
+  state: InventoryState;
+  stateLabel: string;
+}
+
+export interface DataInventoryDomainSummary {
+  key: InventoryDomain;
+  label: string;
+  hint: string;
+  items: number;
+  rows: number;
+  empty: number;
+  stale: number;
+  latest: string | null;
 }
 
 export interface DataInventory {
   items: DataInventoryItem[];
+  domains: DataInventoryDomainSummary[];
   totalRows: number;
   generatedAt: string;
 }

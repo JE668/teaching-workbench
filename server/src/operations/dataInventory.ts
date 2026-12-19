@@ -1,26 +1,96 @@
 import { renewalDb } from '../renewal/db.js';
 
-export type InventorySource = 'BI' | 'BOSS' | '教学平台' | 'Excel';
+/**
+ * 数据资产目录：本地库里每一类源数据到底有什么、覆盖到哪、最后一次写是什么时候。
+ *
+ * 这张目录同时服务于三件事：
+ *   1. 数据接入页按业务域展示覆盖情况，解决「库里有数但页面看不见」；
+ *   2. 同步任务按数据类别报告结果，不再把一整块指标糊成一步；
+ *   3. 全量重拉时确认每个分区该替换哪张表。
+ *
+ * 约定：只读 sqlite_master 与聚合查询；表不存在时回 0 而不是抛错。
+ */
+
+export type InventorySource = 'BI' | 'BOSS' | '教学平台' | 'Excel' | 'BI / Excel' | 'BOSS / Excel';
+
+export type InventoryDomain =
+  | 'renewal' | 'performance' | 'schedule' | 'weekly' | 'metrics'
+  | 'teaching' | 'finance' | 'archive' | 'manual';
+
+export type InventoryCadence = 'month' | 'week' | 'day' | 'snapshot' | 'batch' | 'manual';
+
+export type InventoryState = 'ok' | 'stale' | 'empty' | 'unknown';
+
+export interface InventoryDomainDef {
+  key: InventoryDomain;
+  label: string;
+  hint: string;
+}
+
+export const INVENTORY_DOMAINS: InventoryDomainDef[] = [
+  { key: 'renewal', label: '续费与续生', hint: '续科率、续生率与学员明细：看板标色和续费分析的底表' },
+  { key: 'performance', label: '业绩与预存', hint: '个人业绩、定金券、续费分配：业绩归属与预存转化' },
+  { key: 'schedule', label: '排课与课消', hint: '排课计划、余额、在册、逐日课消与课次流水' },
+  { key: 'weekly', label: '周均与学管', hint: '单科周平均、单位学员周平均及学管维度明细' },
+  { key: 'metrics', label: '经营指标', hint: 'BI 月度指标事实、原始行与指标同步记录' },
+  { key: 'teaching', label: '教学平台', hint: '3S 服务指标与教学平台原始抓取明细' },
+  { key: 'finance', label: '财务与目标', hint: '现金流、财务日收入、课时消耗、教师收入与目标' },
+  { key: 'archive', label: '原始归档', hint: 'BI 原始行归档：排查口径与重放数据用的审计底稿' },
+  { key: 'manual', label: '人工维护', hint: '人工录入的目标、核销、跟进与规则，不随同步覆盖' },
+];
 
 export interface InventoryItem {
   key: string;
   label: string;
   source: InventorySource;
+  domain: InventoryDomain;
   table: string;
   rows: number;
   months: number;
   range: string;
   latest: string | null;
   note: string;
-  /** 覆盖单位的显示后缀；排课按周统计，其余按月 */
-  unit?: '月' | '周';
+  /** 覆盖单位的显示后缀 */
+  unit: '月' | '周' | '日' | '批';
+  /** 数据更新节奏，用来判断「有没有过期」 */
+  cadence: InventoryCadence;
+  state: InventoryState;
+  stateLabel: string;
+}
+
+export interface InventoryDomainSummary {
+  key: InventoryDomain;
+  label: string;
+  hint: string;
+  items: number;
+  rows: number;
+  empty: number;
+  stale: number;
+  latest: string | null;
 }
 
 export interface DataInventory {
   items: InventoryItem[];
+  domains: InventoryDomainSummary[];
   totalRows: number;
   generatedAt: string;
 }
+
+const CADENCE_DAYS: Record<InventoryCadence, number> = {
+  month: 45,
+  week: 14,
+  day: 5,
+  snapshot: 7,
+  batch: 60,
+  manual: 3650,
+};
+
+const STATE_TEXT: Record<InventoryState, string> = {
+  ok: '正常',
+  stale: '该更新了',
+  empty: '暂无数据',
+  unknown: '无时间',
+};
 
 function hasTable(name: string): boolean {
   const hit = renewalDb.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) as { ok?: number } | undefined;
@@ -47,163 +117,251 @@ function text(sql: string, params: unknown[] = []): string | null {
   }
 }
 
-function item(input: Omit<InventoryItem, 'rows' | 'months' | 'range' | 'latest'> & {
-  rowsSql: string; monthsSql?: string; firstSql?: string; lastSql?: string; latestSql?: string;
-}): InventoryItem {
+function latestDate(value: string | null): number | null {
+  if (!value) return null;
+  if (/^\d{8}$/.test(value)) return Date.parse(value.slice(0, 4) + '-' + value.slice(4, 6) + '-' + value.slice(6, 8) + 'T00:00:00+08:00');
+  if (/^\d{14}$/.test(value)) return Date.parse(value.slice(0, 4) + '-' + value.slice(4, 6) + '-' + value.slice(6, 8) + 'T' + value.slice(8, 10) + ':' + value.slice(10, 12) + ':' + value.slice(12, 14) + '+08:00');
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+interface ItemSeed {
+  key: string;
+  label: string;
+  source: InventorySource;
+  domain: InventoryDomain;
+  table: string;
+  note: string;
+  cadence: InventoryCadence;
+  rowsSql: string;
+  monthsSql?: string;
+  firstSql?: string;
+  lastSql?: string;
+  latestSql?: string;
+  unit?: InventoryItem['unit'];
+}
+
+function buildItem(seed: ItemSeed, now = Date.now()): InventoryItem {
+  const rows = scalar(seed.rowsSql);
+  const latest = seed.latestSql ? text(seed.latestSql) : null;
+  const time = latestDate(latest);
+  let state: InventoryState;
+  if (rows === 0) state = 'empty';
+  else if (time === null) state = 'unknown';
+  else state = now - time > CADENCE_DAYS[seed.cadence] * 86400000 ? 'stale' : 'ok';
   return {
-    key: input.key, label: input.label, source: input.source, table: input.table, note: input.note,
-    unit: input.unit,
-    rows: scalar(input.rowsSql),
-    months: input.monthsSql ? scalar(input.monthsSql) : 0,
-    range: [input.firstSql ? text(input.firstSql) : null, input.lastSql ? text(input.lastSql) : null]
+    key: seed.key, label: seed.label, source: seed.source, domain: seed.domain, table: seed.table, note: seed.note,
+    unit: seed.unit ?? '月', cadence: seed.cadence, state, stateLabel: STATE_TEXT[state],
+    rows,
+    months: seed.monthsSql ? scalar(seed.monthsSql) : 0,
+    range: [seed.firstSql ? text(seed.firstSql) : null, seed.lastSql ? text(seed.lastSql) : null]
       .filter((part): part is string => !!part)
       .join(' ~ '),
-    latest: input.latestSql ? text(input.latestSql) : null,
+    latest,
   };
 }
 
-/**
- * 本地库现状：每张表到底进来了多少行、覆盖哪几个月、最后一次写入是什么时候。
- *
- * 只读 sqlite_master 与 COUNT，不碰上游；表不存在时回 0 而不是抛，
- * 这样旧库升级后页面也能打开，用户能看到「哪块还没同步」而不是一个 500。
- */
-export function getDataInventory(): DataInventory {
-  const items: InventoryItem[] = [];
+/** 从 renewal_report 挂靠批次取月份与上传时间，供 Excel/BI 落库的明细共用。 */
+function reportScope(table: string) {
+  return {
+    rowsSql: 'SELECT COUNT(*) FROM ' + table,
+    monthsSql: 'SELECT COUNT(DISTINCT r.stat_month) FROM ' + table + ' d JOIN renewal_report r ON r.id = d.report_id',
+    firstSql: 'SELECT MIN(r.stat_month) FROM ' + table + ' d JOIN renewal_report r ON r.id = d.report_id',
+    lastSql: 'SELECT MAX(r.stat_month) FROM ' + table + ' d JOIN renewal_report r ON r.id = d.report_id',
+    latestSql: 'SELECT MAX(r.uploaded_at) FROM ' + table + ' d JOIN renewal_report r ON r.id = d.report_id',
+  };
+}
 
-  if (hasTable('renewal_subject_detail')) {
-    items.push(item({
-      key: 'subject_detail', label: '续科率科次明细', source: 'BI', table: 'renewal_subject_detail',
-      note: '续科率标紫/标绿的底表',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_subject_detail',
-      monthsSql: 'SELECT COUNT(DISTINCT r.stat_month) FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id',
-      firstSql: 'SELECT MIN(r.stat_month) FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id',
-      lastSql: 'SELECT MAX(r.stat_month) FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id',
-      latestSql: 'SELECT MAX(r.uploaded_at) FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id',
-    }));
-  }
+function directScope(table: string, dateCol: string, latestCol = dateCol, endCol = dateCol, unit: InventoryItem['unit'] = '月') {
+  return {
+    rowsSql: 'SELECT COUNT(*) FROM ' + table,
+    monthsSql: 'SELECT COUNT(DISTINCT ' + dateCol + ') FROM ' + table,
+    firstSql: 'SELECT MIN(' + dateCol + ') FROM ' + table,
+    lastSql: 'SELECT MAX(' + endCol + ') FROM ' + table,
+    latestSql: 'SELECT MAX(' + latestCol + ') FROM ' + table,
+    unit,
+  };
+}
 
-  if (hasTable('renewal_student_detail')) {
-    items.push(item({
-      key: 'student_detail', label: '续生率学生明细', source: 'BI', table: 'renewal_student_detail',
-      note: '续生标绿的底表',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_student_detail',
-      monthsSql: 'SELECT COUNT(DISTINCT r.stat_month) FROM renewal_student_detail d JOIN renewal_report r ON r.id = d.report_id',
-      firstSql: 'SELECT MIN(r.stat_month) FROM renewal_student_detail d JOIN renewal_report r ON r.id = d.report_id',
-      lastSql: 'SELECT MAX(r.stat_month) FROM renewal_student_detail d JOIN renewal_report r ON r.id = d.report_id',
-      latestSql: 'SELECT MAX(r.uploaded_at) FROM renewal_student_detail d JOIN renewal_report r ON r.id = d.report_id',
-    }));
-  }
+function reportItem(seed: Omit<ItemSeed, 'rowsSql'|'monthsSql'|'firstSql'|'lastSql'|'latestSql'> & { table: string }): ItemSeed {
+  return { ...seed, ...reportScope(seed.table) };
+}
 
-  if (hasTable('renewal_live_perf')) {
-    items.push(item({
-      key: 'live_perf', label: '个人业绩明细', source: 'BOSS', table: 'renewal_live_perf',
-      note: '现金流与业绩归属的底表',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_live_perf',
-      monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_live_perf',
-      firstSql: 'SELECT MIN(stat_month) FROM renewal_live_perf',
-      lastSql: 'SELECT MAX(stat_month) FROM renewal_live_perf',
-      latestSql: 'SELECT MAX(fetched_at) FROM renewal_live_perf',
-    }));
-  }
+function directItem(seed: Omit<ItemSeed, 'rowsSql'|'monthsSql'|'firstSql'|'lastSql'|'latestSql'> & { dateCol: string; latestCol?: string; endCol?: string }): ItemSeed {
+  const scope = directScope(seed.table, seed.dateCol, seed.latestCol, seed.endCol, seed.unit);
+  return { ...seed, ...scope };
+}
 
-  if (hasTable('renewal_metric_fact')) {
-    items.push(item({
-      key: 'metric_fact', label: '经营月度指标', source: 'BI', table: 'renewal_metric_fact',
-      note: '九项指标矩阵、流失与营收结构',
-      rowsSql: "SELECT COUNT(*) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
-      monthsSql: "SELECT COUNT(DISTINCT stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
-      firstSql: "SELECT MIN(stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
-      lastSql: "SELECT MAX(stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
-      latestSql: "SELECT MAX(fetched_at) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
-    }));
-    items.push(item({
-      key: 'teaching_fact', label: '教学服务 3S', source: '教学平台', table: 'renewal_metric_fact',
-      note: '课堂反馈 / 个辅方案 / 课前备课 / 阶段评估',
-      rowsSql: "SELECT COUNT(*) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-      monthsSql: "SELECT COUNT(DISTINCT stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-      firstSql: "SELECT MIN(stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-      lastSql: "SELECT MAX(stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-      latestSql: "SELECT MAX(fetched_at) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-    }));
-  }
+function seeds(): ItemSeed[] {
+  const out: ItemSeed[] = [];
+  const table = (name: string) => hasTable(name);
 
-  if (hasTable('renewal_plan_course')) {
-    items.push(item({
-      key: 'plan_course', label: '排课计划', source: 'BI', table: 'renewal_plan_course',
-      note: '本周 / 下周排课与结课预警',
-      unit: '周',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_plan_course',
-      monthsSql: 'SELECT COUNT(DISTINCT week_start) FROM renewal_plan_course',
-      firstSql: 'SELECT MIN(week_start) FROM renewal_plan_course',
-      lastSql: 'SELECT MAX(week_end) FROM renewal_plan_course',
-      latestSql: 'SELECT MAX(fetched_at) FROM renewal_plan_course',
-    }));
-  }
-
-  if (hasTable('renewal_subject_status_month')) {
-    items.push(item({
-      key: 'status_month', label: '科目状态快照', source: 'BI', table: 'renewal_subject_status_month',
-      note: '停课 / 结课与剩余课时分段',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_subject_status_month',
-      monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_subject_status_month',
-      firstSql: 'SELECT MIN(stat_month) FROM renewal_subject_status_month',
-      lastSql: 'SELECT MAX(stat_month) FROM renewal_subject_status_month',
-      latestSql: 'SELECT MAX(fetched_at) FROM renewal_subject_status_month',
-    }));
-  }
-
-  if (hasTable('renewal_active_stop_event')) {
-    items.push(item({
-      key: 'stop_event', label: '停课 / 激活明细', source: 'BI', table: 'renewal_active_stop_event',
-      note: '流失率分子的权威来源',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_active_stop_event',
-      monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_active_stop_event',
-      firstSql: 'SELECT MIN(stat_month) FROM renewal_active_stop_event',
-      lastSql: 'SELECT MAX(stat_month) FROM renewal_active_stop_event',
-      latestSql: 'SELECT MAX(fetched_at) FROM renewal_active_stop_event',
-    }));
-  }
-
-  if (hasTable('renewal_lesson_session')) {
-    items.push(item({
-      key: 'lesson_session', label: '已结课次', source: 'Excel', table: 'renewal_lesson_session',
-      note: '教师课时与排课断档（按已结课次）',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_lesson_session',
-      monthsSql: 'SELECT COUNT(DISTINCT lesson_month) FROM renewal_lesson_session',
-      firstSql: 'SELECT MIN(lesson_month) FROM renewal_lesson_session',
-      lastSql: 'SELECT MAX(lesson_month) FROM renewal_lesson_session',
-      latestSql: 'SELECT MAX(r.uploaded_at) FROM renewal_lesson_session l JOIN renewal_report r ON r.id = l.report_id',
-    }));
-  }
-
-  if (hasTable('renewal_month_consume')) {
-    items.push(item({
-      key: 'month_consume', label: '月度课时消耗', source: 'BI', table: 'renewal_month_consume',
-      note: '课时消耗与收入回填',
-      rowsSql: 'SELECT COUNT(*) FROM renewal_month_consume',
-      monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_month_consume',
-      firstSql: 'SELECT MIN(stat_month) FROM renewal_month_consume',
-      lastSql: 'SELECT MAX(stat_month) FROM renewal_month_consume',
-      latestSql: "SELECT MAX(substr(snapshot_dt,1,4) || '-' || substr(snapshot_dt,5,2) || '-' || substr(snapshot_dt,7,2)) FROM renewal_month_consume",
-    }));
-  }
-
-  if (hasTable('renewal_report')) {
-    items.push(item({
-      key: 'report', label: '续费批次', source: 'Excel', table: 'renewal_report',
-      note: 'Excel 上传与 BI 同步挂靠的批次',
+  if (table('renewal_report')) {
+    out.push({
+      key: 'report', label: '续费导出批次', source: 'Excel', domain: 'renewal', table: 'renewal_report',
+      note: 'Excel 上传与 BI 同步挂靠的批次；下钻数据的归属线索', cadence: 'batch',
       rowsSql: 'SELECT COUNT(*) FROM renewal_report',
       monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_report',
       firstSql: 'SELECT MIN(stat_month) FROM renewal_report',
       lastSql: 'SELECT MAX(stat_month) FROM renewal_report',
       latestSql: 'SELECT MAX(uploaded_at) FROM renewal_report',
-    }));
+    });
   }
+  if (table('renewal_subject_detail')) out.push(reportItem({ key: 'subject_detail', label: '续科率科次明细', source: 'BI / Excel', domain: 'renewal', table: 'renewal_subject_detail', note: '续科率标紫的底表；学生×科目粒度', cadence: 'month' }));
+  if (table('renewal_student_detail')) out.push(reportItem({ key: 'student_detail', label: '续生率学生明细', source: 'BI / Excel', domain: 'renewal', table: 'renewal_student_detail', note: '续生标绿与续费分析的底表；一名学生一行', cadence: 'month' }));
+  if (table('renewal_bi_sync')) out.push({
+    key: 'bi_sync', label: 'BI 续费同步记录', source: 'BI', domain: 'renewal', table: 'renewal_bi_sync',
+    note: '每个月是否取过续科/续生、结果与行数；不存明细', cadence: 'month',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_bi_sync', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_bi_sync',
+    firstSql: 'SELECT MIN(stat_month) FROM renewal_bi_sync', lastSql: 'SELECT MAX(stat_month) FROM renewal_bi_sync',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_bi_sync',
+  });
+  if (table('renewal_boss_sync')) out.push({
+    key: 'boss_sync', label: 'BOSS 业绩同步记录', source: 'BOSS', domain: 'performance', table: 'renewal_boss_sync',
+    note: '每个月是否取过个人业绩与定金券、结果与金额', cadence: 'month',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_boss_sync', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_boss_sync',
+    firstSql: 'SELECT MIN(stat_month) FROM renewal_boss_sync', lastSql: 'SELECT MAX(stat_month) FROM renewal_boss_sync',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_boss_sync',
+  });
+  if (table('renewal_live_perf')) out.push({
+    key: 'live_perf', label: '个人业绩明细', source: 'BOSS', domain: 'performance', table: 'renewal_live_perf',
+    note: '现金流与业绩归属的底表；合同级一行', cadence: 'month',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_live_perf', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_live_perf',
+    firstSql: 'SELECT MIN(stat_month) FROM renewal_live_perf', lastSql: 'SELECT MAX(stat_month) FROM renewal_live_perf',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_live_perf',
+  });
+  if (table('renewal_deposit_coupon')) out.push(reportItem({ key: 'deposit_coupon', label: '定金券明细', source: 'BOSS / Excel', domain: 'performance', table: 'renewal_deposit_coupon', note: '预存转化与待收定金的底表；一张券一行', cadence: 'month' }));
+  if (table('renewal_plan_allocation')) out.push(reportItem({ key: 'plan_allocation', label: '续费分配', source: 'Excel', domain: 'performance', table: 'renewal_plan_allocation', note: '学管手工填的学生×老师续费目标与课时', cadence: 'batch' }));
+  if (table('renewal_actual_perf')) out.push(reportItem({ key: 'actual_perf', label: '个人业绩统计', source: 'Excel', domain: 'performance', table: 'renewal_actual_perf', note: '网页复制的个人业绩统计，含合同级续费金额', cadence: 'batch' }));
+  if (table('renewal_close_event')) out.push(reportItem({ key: 'close_event', label: '续结比事件', source: 'Excel', domain: 'renewal', table: 'renewal_close_event', note: '学生×科目的新增结课/新增续费事件', cadence: 'batch' }));
+  if (table('renewal_remaining_hours')) out.push(reportItem({ key: 'remaining_hours', label: '在册科次明细', source: 'Excel', domain: 'renewal', table: 'renewal_remaining_hours', note: '学生×科目的剩余课时与停结课状态', cadence: 'batch' }));
+  if (table('renewal_consumption_monthly')) out.push(reportItem({ key: 'consumption_monthly', label: '课消月度汇总', source: 'Excel', domain: 'schedule', table: 'renewal_consumption_monthly', note: '预排课程按月份×老师聚合的课次与课时', cadence: 'batch' }));
+  if (table('renewal_lesson_session')) out.push(reportItem({ key: 'lesson_session', label: '已结课次流水', source: 'Excel', domain: 'schedule', table: 'renewal_lesson_session', note: '逐节事实：谁在哪天上了什么课；排课断档的依据', cadence: 'batch' }));
+  if (table('renewal_plan_course')) out.push(directItem({ key: 'plan_course', label: '排课计划（周）', source: 'BI', domain: 'schedule', table: 'renewal_plan_course', note: '本周/下周排课与结课预警；按自然周整窗覆盖', cadence: 'week', dateCol: 'week_start', endCol: 'week_end', latestCol: 'fetched_at', unit: '周' }));
+  if (table('renewal_plan_day')) out.push(directItem({ key: 'plan_day', label: '排课计划（日）', source: 'BI', domain: 'schedule', table: 'renewal_plan_day', note: '单日排课快照；不能与周表混算', cadence: 'day', dateCol: 'plan_date', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_plan_day_sync')) out.push(directItem({ key: 'plan_day_sync', label: '排课日快照记录', source: 'BI', domain: 'schedule', table: 'renewal_plan_day_sync', note: '每个自然日是否取过排课、取到多少行', cadence: 'day', dateCol: 'plan_date', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_plan_balance')) out.push(directItem({ key: 'plan_balance', label: '科目余额快照', source: 'BI', domain: 'schedule', table: 'renewal_plan_balance', note: '学生×科目的实时余额；一周均调控的剩余课时来源', cadence: 'snapshot', dateCol: 'snapshot_dt', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_student_register')) out.push(directItem({ key: 'student_register', label: '在册学生快照', source: 'BI', domain: 'schedule', table: 'renewal_student_register', note: '学生级总余额、状态与在读产品', cadence: 'snapshot', dateCol: 'snapshot_dt', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_month_consume')) out.push(directItem({ key: 'month_consume', label: '月度课时消耗', source: 'BI', domain: 'finance', table: 'renewal_month_consume', note: '课时消耗与收入回填；学生×科目×月', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_subject_status_month')) out.push(directItem({ key: 'status_month', label: '科目状态快照', source: 'BI', domain: 'schedule', table: 'renewal_subject_status_month', note: '停课/结课与剩余课时分段', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_active_stop_event')) out.push(directItem({ key: 'stop_event', label: '停课 / 激活明细', source: 'BI', domain: 'schedule', table: 'renewal_active_stop_event', note: '流失率分子的权威来源：新增停课与停课激活', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_weekly_avg_week')) out.push(directItem({ key: 'weekly_avg_week', label: '单科周平均周表', source: 'BI', domain: 'weekly', table: 'renewal_weekly_avg_week', note: '每个自然周的中心/学生/科次分母与课消小时', cadence: 'week', dateCol: 'week_start', endCol: 'week_end', latestCol: 'fetched_at', unit: '周' }));
+  if (table('renewal_weekly_avg_row')) out.push({
+    key: 'weekly_avg_row', label: '单科周平均明细', source: 'BI', domain: 'weekly', table: 'renewal_weekly_avg_row',
+    note: '学生与科次两级明细；单科周均调控 A/B/C 的分母', cadence: 'week',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_weekly_avg_row',
+    monthsSql: 'SELECT COUNT(DISTINCT w.week_start) FROM renewal_weekly_avg_row r JOIN renewal_weekly_avg_week w ON w.week_id = r.week_id',
+    firstSql: 'SELECT MIN(w.week_start) FROM renewal_weekly_avg_row r JOIN renewal_weekly_avg_week w ON w.week_id = r.week_id',
+    lastSql: 'SELECT MAX(w.week_end) FROM renewal_weekly_avg_row r JOIN renewal_weekly_avg_week w ON w.week_id = r.week_id',
+    latestSql: 'SELECT MAX(w.fetched_at) FROM renewal_weekly_avg_row r JOIN renewal_weekly_avg_week w ON w.week_id = r.week_id',
+    unit: '周',
+  });
+  if (table('renewal_metric_fact')) {
+    out.push({
+      key: 'metric_fact', label: '经营月度指标', source: 'BI', domain: 'metrics', table: 'renewal_metric_fact',
+      note: '九项指标矩阵、流失与营收结构；按账号/报表/月存事实', cadence: 'month',
+      rowsSql: "SELECT COUNT(*) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
+      monthsSql: "SELECT COUNT(DISTINCT stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
+      firstSql: "SELECT MIN(stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
+      lastSql: "SELECT MAX(stat_month) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
+      latestSql: "SELECT MAX(fetched_at) FROM renewal_metric_fact WHERE report_code NOT LIKE 'teaching.%'",
+    });
+    out.push({
+      key: 'teaching_fact', label: '教学服务 3S', source: '教学平台', domain: 'teaching', table: 'renewal_metric_fact',
+      note: '课堂反馈 / 个辅方案 / 课前备课 / 阶段评估', cadence: 'month',
+      rowsSql: "SELECT COUNT(*) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
+      monthsSql: "SELECT COUNT(DISTINCT stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
+      firstSql: "SELECT MIN(stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
+      lastSql: "SELECT MAX(stat_month) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
+      latestSql: "SELECT MAX(fetched_at) FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
+    });
+  }
+  if (table('renewal_metric_raw')) out.push({
+    key: 'metric_raw', label: 'BI 指标原始行', source: 'BI', domain: 'metrics', table: 'renewal_metric_raw',
+    note: '每张指标报表最近一次原始 payload，供排查列与口径', cadence: 'month',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_metric_raw', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_metric_raw',
+    firstSql: 'SELECT MIN(stat_month) FROM renewal_metric_raw', lastSql: 'SELECT MAX(stat_month) FROM renewal_metric_raw',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_metric_raw',
+  });
+  if (table('renewal_metric_sync')) out.push({
+    key: 'metric_sync', label: '指标同步记录', source: 'BI', domain: 'metrics', table: 'renewal_metric_sync',
+    note: '每张报表最近一次同步状态、行数、缺失列；不存明细', cadence: 'month',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_metric_sync', monthsSql: 'SELECT COUNT(DISTINCT months) FROM renewal_metric_sync',
+    firstSql: 'SELECT MIN(months) FROM renewal_metric_sync', lastSql: 'SELECT MAX(months) FROM renewal_metric_sync',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_metric_sync',
+  });
+  if (table('renewal_teacher_income')) out.push(directItem({ key: 'teacher_income', label: '教师营业收入', source: 'BI', domain: 'finance', table: 'renewal_teacher_income', note: '教师维度的月汇总与逐日收入', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_ops_target')) out.push(directItem({ key: 'ops_target', label: '经营目标', source: 'BI', domain: 'finance', table: 'renewal_ops_target', note: '月度课消目标与达成率', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_ops_daily_consume')) out.push(directItem({ key: 'ops_daily_consume', label: '逐日课消', source: 'BI', domain: 'finance', table: 'renewal_ops_daily_consume', note: '按天记录课消小时与金额', cadence: 'day', dateCol: 'stat_date', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_ops_daily_income')) out.push(directItem({ key: 'ops_daily_income', label: '财务日营业收入', source: 'BI', domain: 'finance', table: 'renewal_ops_daily_income', note: '财务确认口径的日收入；不与银行现金流混算', cadence: 'day', dateCol: 'stat_date', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_ops_cashflow_month')) out.push(directItem({ key: 'ops_cashflow_month', label: '现金流月快照', source: 'BI', domain: 'finance', table: 'renewal_ops_cashflow_month', note: '经营总览与现金流看板的月度快照来源', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_ops_teach_month')) out.push(directItem({ key: 'ops_teach_month', label: '分科教学月报', source: 'BI', domain: 'teaching', table: 'renewal_ops_teach_month', note: '实际/计划课时的分科月报；教学平台之外的教学经营口径', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_ops_capacity_snapshot')) out.push(directItem({ key: 'ops_capacity_snapshot', label: '排课产能快照', source: 'BI', domain: 'schedule', table: 'renewal_ops_capacity_snapshot', note: '未来 30 天排课产能汇总', cadence: 'snapshot', dateCol: 'range_from', endCol: 'range_to', latestCol: 'fetched_at', unit: '日' }));
+  if (table('renewal_ops_capacity_day')) out.push(directItem({ key: 'ops_capacity_day', label: '排课产能逐日', source: 'BI', domain: 'schedule', table: 'renewal_ops_capacity_day', note: '未来 30 天逐日排课小时与教师数', cadence: 'day', dateCol: 'stat_date', latestCol: 'fetched_at', unit: '日' }));
+  if (table('teaching_fetch_batch')) out.push({
+    key: 'teaching_batch', label: '教学平台抓取批次', source: '教学平台', domain: 'teaching', table: 'teaching_fetch_batch',
+    note: '每次 3S 抓取的批次头：模型、日期范围、行数', cadence: 'batch',
+    rowsSql: 'SELECT COUNT(*) FROM teaching_fetch_batch', monthsSql: 'SELECT COUNT(DISTINCT start_date) FROM teaching_fetch_batch',
+    firstSql: 'SELECT MIN(start_date) FROM teaching_fetch_batch', lastSql: 'SELECT MAX(end_date) FROM teaching_fetch_batch',
+    latestSql: 'SELECT MAX(created_at) FROM teaching_fetch_batch', unit: '批',
+  });
+  if (table('teaching_fetch_row')) out.push({
+    key: 'teaching_row', label: '教学平台抓取明细', source: '教学平台', domain: 'teaching', table: 'teaching_fetch_row',
+    note: '3S 原始抓取行；按批次挂靠，不直接参与指标聚合', cadence: 'batch',
+    rowsSql: 'SELECT COUNT(*) FROM teaching_fetch_row',
+    monthsSql: 'SELECT COUNT(DISTINCT b.start_date) FROM teaching_fetch_row r JOIN teaching_fetch_batch b ON b.id = r.batch_id',
+    firstSql: 'SELECT MIN(b.start_date) FROM teaching_fetch_row r JOIN teaching_fetch_batch b ON b.id = r.batch_id',
+    lastSql: 'SELECT MAX(b.end_date) FROM teaching_fetch_row r JOIN teaching_fetch_batch b ON b.id = r.batch_id',
+    latestSql: 'SELECT MAX(b.created_at) FROM teaching_fetch_row r JOIN teaching_fetch_batch b ON b.id = r.batch_id', unit: '批',
+  });
+  if (table('renewal_source_archive_batch')) out.push({
+    key: 'archive_batch', label: 'BI 原始归档批次', source: 'BI', domain: 'archive', table: 'renewal_source_archive_batch',
+    note: '每次 BI 取数的原始行归档头；审计与重放用', cadence: 'batch',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_source_archive_batch', monthsSql: "SELECT COUNT(DISTINCT source || ':' || dataset) FROM renewal_source_archive_batch",
+    firstSql: 'SELECT MIN(substr(fetched_at,1,10)) FROM renewal_source_archive_batch', lastSql: 'SELECT MAX(substr(fetched_at,1,10)) FROM renewal_source_archive_batch',
+    latestSql: 'SELECT MAX(fetched_at) FROM renewal_source_archive_batch', unit: '批',
+  });
+  if (table('renewal_source_archive_row')) out.push({
+    key: 'archive_row', label: 'BI 原始归档行', source: 'BI', domain: 'archive', table: 'renewal_source_archive_row',
+    note: '归档批次里的原始 payload；行数很大，只用于追溯', cadence: 'batch',
+    rowsSql: 'SELECT COUNT(*) FROM renewal_source_archive_row',
+    monthsSql: 'SELECT COUNT(DISTINCT b.dataset) FROM renewal_source_archive_row r JOIN renewal_source_archive_batch b ON b.id = r.batch_id',
+    firstSql: 'SELECT MIN(substr(b.fetched_at,1,10)) FROM renewal_source_archive_row r JOIN renewal_source_archive_batch b ON b.id = r.batch_id',
+    lastSql: 'SELECT MAX(substr(b.fetched_at,1,10)) FROM renewal_source_archive_row r JOIN renewal_source_archive_batch b ON b.id = r.batch_id',
+    latestSql: 'SELECT MAX(b.fetched_at) FROM renewal_source_archive_row r JOIN renewal_source_archive_batch b ON b.id = r.batch_id', unit: '批',
+  });
+  if (table('renewal_import_error')) out.push({ key: 'import_error', label: '导入校验错误', source: 'Excel', domain: 'renewal', table: 'renewal_import_error', note: 'Excel 上传时被拦下的行与原因；正常应为空', cadence: 'batch', rowsSql: 'SELECT COUNT(*) FROM renewal_import_error' });
+  if (table('renewal_manager_target')) out.push({ key: 'manager_target', label: '学管目标人工覆盖', source: 'Excel', domain: 'manual', table: 'renewal_manager_target', note: '人工录入的学管目标额，不随同步覆盖', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_manager_target', monthsSql: 'SELECT COUNT(DISTINCT report_id) FROM renewal_manager_target', latestSql: 'SELECT MAX(updated_at) FROM renewal_manager_target' });
+  if (table('renewal_person_department')) out.push({ key: 'person_department', label: '业绩人员归属部门', source: 'Excel', domain: 'manual', table: 'renewal_person_department', note: '人工修正的业绩人员部门归属', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_person_department', latestSql: 'SELECT MAX(updated_at) FROM renewal_person_department' });
+  if (table('renewal_recon_note')) out.push({ key: 'recon_note', label: '对账差额核销', source: 'Excel', domain: 'manual', table: 'renewal_recon_note', note: '人工标注的已解释/待确认差额，不改金额口径', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_recon_note', latestSql: 'SELECT MAX(updated_at) FROM renewal_recon_note' });
+  if (table('renewal_prepaid_rule')) out.push({ key: 'prepaid_rule', label: '预存转化规则', source: 'Excel', domain: 'manual', table: 'renewal_prepaid_rule', note: '按账号与月份配置的预存面额规则', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_prepaid_rule', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_prepaid_rule', firstSql: 'SELECT MIN(stat_month) FROM renewal_prepaid_rule', lastSql: 'SELECT MAX(stat_month) FROM renewal_prepaid_rule', latestSql: 'SELECT MAX(updated_at) FROM renewal_prepaid_rule' });
+  if (table('renewal_risk_followup')) out.push({ key: 'risk_followup', label: '续费风险跟进', source: 'Excel', domain: 'manual', table: 'renewal_risk_followup', note: '人工记录的跟进状态与下次跟进日', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_risk_followup', latestSql: 'SELECT MAX(updated_at) FROM renewal_risk_followup' });
+  if (table('renewal_action_log')) out.push({ key: 'action_log', label: '行动记录', source: 'Excel', domain: 'manual', table: 'renewal_action_log', note: '今日行动/跟进的操作留痕', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_action_log', latestSql: 'SELECT MAX(updated_at) FROM renewal_action_log' });
 
+  return out;
+}
+
+export function getDataInventory(now = Date.now()): DataInventory {
+  const items = seeds().map(seed => buildItem(seed, now));
+  const domains = INVENTORY_DOMAINS.map(def => {
+    const own = items.filter(item => item.domain === def.key);
+    const latest = own.map(item => item.latest)
+      .filter((value): value is string => !!value)
+      .sort((a, b) => (latestDate(a) ?? 0) - (latestDate(b) ?? 0))
+      .at(-1) ?? null;
+    return {
+      key: def.key, label: def.label, hint: def.hint,
+      items: own.length,
+      rows: own.reduce((sum, item) => sum + item.rows, 0),
+      empty: own.filter(item => item.state === 'empty').length,
+      stale: own.filter(item => item.state === 'stale').length,
+      latest,
+    };
+  }).filter(domain => domain.items > 0);
   return {
     items,
-    totalRows: items.reduce((sum, row) => sum + row.rows, 0),
+    domains,
+    totalRows: items.reduce((sum, item) => sum + item.rows, 0),
     generatedAt: new Date().toISOString(),
   };
 }

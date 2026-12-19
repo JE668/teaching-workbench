@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataHubPanel from './DataHubPanel';
 import { renderWithProviders } from '../../test/test-utils';
@@ -30,8 +30,12 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
       totalRows: 1234,
       generatedAt: '2026-12-13T10:00:00.000Z',
       items: [
-        { key: 'subject_detail', label: '续科率科次明细', source: 'BI', table: 'renewal_subject_detail', rows: 308, months: 1, range: '2026-12 ~ 2026-12', latest: '2026-12-13 09:00:00', note: '续科率标紫/标绿的底表' },
-        { key: 'live_perf', label: '个人业绩明细', source: 'BOSS', table: 'renewal_live_perf', rows: 926, months: 3, range: '2026-10 ~ 2026-12', latest: '2026-12-13 08:00:00', note: '现金流与业绩归属的底表' },
+        { key: 'subject_detail', label: '续科率科次明细', source: 'BI', domain: 'renewal', table: 'renewal_subject_detail', rows: 308, months: 1, range: '2026-12 ~ 2026-12', latest: '2026-12-13 09:00:00', note: '续科率标紫/标绿的底表', cadence: 'month', state: 'ok', stateLabel: '正常' },
+        { key: 'live_perf', label: '个人业绩明细', source: 'BOSS', domain: 'performance', table: 'renewal_live_perf', rows: 926, months: 3, range: '2026-10 ~ 2026-12', latest: '2026-12-13 08:00:00', note: '现金流与业绩归属的底表', cadence: 'month', state: 'ok', stateLabel: '正常' },
+      ],
+      domains: [
+        { key: 'renewal', label: '续费与续生', hint: '续科率、续生率与学员明细', items: 1, rows: 308, empty: 0, stale: 0, latest: '2026-12-13 09:00:00' },
+        { key: 'performance', label: '业绩与预存', hint: '个人业绩、定金券、续费分配', items: 1, rows: 926, empty: 0, stale: 0, latest: '2026-12-13 08:00:00' },
       ],
     },
     sources: {
@@ -73,6 +77,28 @@ describe('DataHubPanel', () => {
     expect(screen.getByText(/共 1,234 行/)).toBeInTheDocument();
     expect(screen.getByText('BI / BOSS 账号登录')).toBeInTheDocument();
     expect(screen.getAllByText('BI-BOSS-登录入口')).toHaveLength(1);
+  });
+
+  it('本地库按业务域分组，点业务域卡片只保留该组', async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<DataHubPanel />);
+    await screen.findByText('续科率科次明细');
+    const renewal = screen.getByTestId('data-inventory-section-renewal');
+    const performance = screen.getByTestId('data-inventory-section-performance');
+    expect(within(renewal).getByText('续费与续生')).toBeInTheDocument();
+    expect(within(renewal).getByText('续科率科次明细')).toBeInTheDocument();
+    expect(within(performance).getByText('个人业绩明细')).toBeInTheDocument();
+    expect(within(renewal).getByText('正常')).toBeInTheDocument();
+
+    const renewalCard = screen.getByTestId('data-inventory-domain-renewal');
+    expect(renewalCard).toHaveTextContent('308');
+    await user.click(renewalCard);
+    expect(screen.getByTestId('data-inventory-section-renewal')).toBeInTheDocument();
+    expect(screen.queryByTestId('data-inventory-section-performance')).not.toBeInTheDocument();
+    expect(screen.getByText(/正在只看「续费与续生」/)).toBeInTheDocument();
+
+    await user.click(renewalCard);
+    expect(screen.getByTestId('data-inventory-section-performance')).toBeInTheDocument();
   });
 
   it('点全部同步启动后台任务并显示步骤', async () => {
