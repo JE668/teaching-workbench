@@ -177,4 +177,22 @@ describe('ConsumptionView BI 经营实时快照', () => {
     expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
     expect(screen.queryByText(/逐日明细/)).toBeNull();
   });
+
+  it('仅当下发教师课消快照时渲染月度明细卡', () => {
+    const teacherConsume = {
+      latestMonth: '2026-12',
+      note: '学生课消口径；1对多不折算教师课时。',
+      months: [{
+        month: '2026-12', hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, teachers: 1, students: 2, records: 2, fetchedAt: '2026-12-18T02:00:00.000Z',
+        rows: [{ teacher: '张晋铭', teacherNo: 'X120141', groups: ['数学组' as const], subjects: ['数学'], hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, students: 2 }],
+        byGroup: [{ group: '数学组' as const, hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, share: 100, teachers: 1 }],
+      }],
+    };
+    const { unmount } = renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={{ ...LIVE, teacherConsume }} />);
+    expect(screen.getByRole('heading', { name: '教师课消课时（月度明细）' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: '教师课消明细' })).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    expect(screen.queryByRole('heading', { name: '教师课消课时（月度明细）' })).toBeNull();
+  });
 });

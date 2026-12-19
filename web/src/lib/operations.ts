@@ -314,6 +314,47 @@ export interface OpsCapacityLive {
   fetchedAt: string | null;
 }
 
+/** 月度课消明细按教师读数：学生课时不等于所有产品形态的教师实际授课时长。 */
+export type OpsTeacherConsumeGroup = '数学组' | '理综组' | '文科组' | '其他/未归类';
+export interface OpsTeacherConsumeRow {
+  teacher: string;
+  teacherNo: string;
+  groups: OpsTeacherConsumeGroup[];
+  subjects: string[];
+  hours: number;
+  oneOnOneHours: number;
+  oneToManyHours: number;
+  otherHours: number;
+  students: number;
+}
+export interface OpsTeacherConsumeGroupRow {
+  group: OpsTeacherConsumeGroup;
+  hours: number;
+  oneOnOneHours: number;
+  oneToManyHours: number;
+  otherHours: number;
+  share: number;
+  teachers: number;
+}
+export interface OpsTeacherConsumeMonth {
+  month: string;
+  hours: number;
+  oneOnOneHours: number;
+  oneToManyHours: number;
+  otherHours: number;
+  teachers: number;
+  students: number;
+  records: number;
+  fetchedAt: string | null;
+  rows: OpsTeacherConsumeRow[];
+  byGroup: OpsTeacherConsumeGroupRow[];
+}
+export interface OpsTeacherConsumeLive {
+  months: OpsTeacherConsumeMonth[];
+  latestMonth: string | null;
+  note: string;
+}
+
 export interface OpsLive {
   targets: OpsTargetMonth[];
   /** 源表返回的所选月逐日合计，缺失日期不按 0 补 */
@@ -325,6 +366,8 @@ export interface OpsLive {
   teaching?: OpsTeachLive;
   /** 可选：旧接口或旧测试夹具没有排课产能快照时，不渲染排课产能卡。 */
   schedule?: OpsCapacityLive;
+  /** 可选：旧接口或旧测试夹具没有教师课消明细时，不渲染教师课消卡。 */
+  teacherConsume?: OpsTeacherConsumeLive;
 }
 
 export interface OperationsOverview {

@@ -4,6 +4,7 @@ import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
 import TeachPlanCard from './TeachPlanCard';
 import ScheduleCapacityCard from './ScheduleCapacityCard';
+import TeacherConsumeCard from './TeacherConsumeCard';
 import { pct } from '../../lib/renewal';
 import { ColumnAxis, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
@@ -385,6 +386,7 @@ export default function ConsumptionView({
         <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
       )}
       {live && <DailyConsumeCard live={live} baseName={baseName} />}
+      {live?.teacherConsume && <TeacherConsumeCard teacherConsume={live.teacherConsume} baseName={baseName} />}
       {live?.schedule && <ScheduleCapacityCard capacity={live.schedule} baseName={baseName} />}
       {live?.teaching && (
         <TeachPlanCard teaching={live.teaching} preferredMonth={meta?.statMonth} baseName={baseName} />

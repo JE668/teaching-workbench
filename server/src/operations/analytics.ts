@@ -6,6 +6,7 @@ import { biMonthReport, opsMonths, type OpsBasis, type OpsMonthOption } from './
 import { getOpsLive, type OpsLive } from './opsLive.js';
 import { getOpsTeach, type OpsTeachLive } from './opsTeach.js';
 import { getOpsCapacity, type OpsCapacityLive } from './opsCapacity.js';
+import { getOpsTeacherConsume, type OpsTeacherConsumeLive } from './teacherConsume.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
@@ -154,8 +155,8 @@ export interface OperationsOverview {
   };
   consumption: OpsConsumption;
   revenue: OpsRevenue;
-  /** BI 经营实时快照：月度目标达成、逐日老师授课合计、分科计划执行与同月基期、未来排课产能；未同步时数组为空 */
-  live: OpsLive & { teaching: OpsTeachLive; schedule: OpsCapacityLive };
+  /** BI 经营实时快照：月度目标达成、逐日老师授课合计、分科计划执行与同月基期、未来排课产能、教师课消明细；未同步时数组为空 */
+  live: OpsLive & { teaching: OpsTeachLive; schedule: OpsCapacityLive; teacherConsume: OpsTeacherConsumeLive };
 }
 
 function num(value: unknown): number {
@@ -621,7 +622,7 @@ export function getOperationsOverview(reportId: number): OperationsOverview {
     },
     consumption: getConsumption(reportId),
     revenue: getRevenue(reportId),
-    live: { ...getOpsLive(), teaching: getOpsTeach(), schedule: getOpsCapacity() },
+    live: { ...getOpsLive(), teaching: getOpsTeach(), schedule: getOpsCapacity(), teacherConsume: getOpsTeacherConsume() },
   };
 }
 
