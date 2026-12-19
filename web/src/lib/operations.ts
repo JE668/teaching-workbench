@@ -10,6 +10,23 @@ export interface OpsIncomePart {
   share: number | null;
 }
 
+/** BI 财务类/营业收入日表快照；与月度财务确认口径分开取数，不是银行到账或现金流净额。 */
+export interface OpsDailyIncomePoint {
+  date: string;
+  cashReceived: number;
+  cashReversal: number;
+  actualIncome: number;
+  discountReceived: number;
+  discountReversal: number;
+  promotionIncome: number;
+  totalIncome: number;
+}
+export interface OpsDailyIncomeLive {
+  month: string | null;
+  rows: OpsDailyIncomePoint[];
+  fetchedAt: string | null;
+}
+
 export interface OpsOperatingIncome {
   month: string;
   months: string[];
@@ -21,12 +38,14 @@ export interface OpsOperatingIncome {
   otherAdjustments: Array<{ key: string; label: string; value: number }>;
   yoy: { month: string; value: number; growth: number | null } | null;
   fetchedAt: string | null;
+  /** 可选：老接口或旧测试夹具没有日表快照时，页面不渲染日收入卡。 */
+  daily?: OpsDailyIncomeLive;
 }
 
 export async function fetchOperatingIncome(month?: string | null): Promise<OpsOperatingIncome> {
   const query = month ? '?month=' + encodeURIComponent(month) : '';
-  const res = await api.get<{ income: OpsOperatingIncome }>('/operations/income' + query);
-  return res.income;
+  const res = await api.get<{ income: OpsOperatingIncome; daily?: OpsDailyIncomeLive }>('/operations/income' + query);
+  return res.daily ? { ...res.income, daily: res.daily } : res.income;
 }
 
 /** 教师营业收入：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */

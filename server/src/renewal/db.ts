@@ -772,6 +772,21 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_ops_daily_consume_month ON renewal_ops_daily_consume(stat_month, stat_date);
 
+  -- BI 财务类/营业收入日表快照：财务确认口径，保留实收/优惠资金与历史冲销原值；不等同于银行到账现金流。
+  CREATE TABLE IF NOT EXISTS renewal_ops_daily_income (
+    stat_date TEXT PRIMARY KEY,
+    stat_month TEXT NOT NULL,
+    cash_received REAL NOT NULL DEFAULT 0,
+    cash_reversal REAL NOT NULL DEFAULT 0,
+    actual_income REAL NOT NULL DEFAULT 0,
+    discount_received REAL NOT NULL DEFAULT 0,
+    discount_reversal REAL NOT NULL DEFAULT 0,
+    promotion_income REAL NOT NULL DEFAULT 0,
+    total_income REAL NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  CREATE INDEX IF NOT EXISTS idx_ops_daily_income_month ON renewal_ops_daily_income(stat_month, stat_date);
+
   -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
   CREATE TABLE IF NOT EXISTS sso_credential (
     user_id INTEGER PRIMARY KEY,

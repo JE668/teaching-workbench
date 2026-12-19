@@ -95,4 +95,29 @@ describe('OperatingRevenueView', () => {
     await user.click(screen.getByRole('button', { name: '重新读取' }));
     expect(await screen.findByText('收入口径对账')).toBeTruthy();
   });
+
+  it('随财务月份展示日收入快照，切换月份后不保留旧月日期', async () => {
+    const decDaily = {
+      month: '2026-12', fetchedAt: '2026-12-18T10:20:30.000Z',
+      rows: [{ date: '2026-12-05', cashReceived: 256019.81, cashReversal: 0, actualIncome: 256019.81, discountReceived: 34187.49, discountReversal: 0, promotionIncome: 34187.49, totalIncome: 290207.30 }],
+    };
+    const novDaily = {
+      month: '2026-11', fetchedAt: '2026-12-01T01:00:00.000Z',
+      rows: [{ date: '2026-11-28', cashReceived: 100, cashReversal: 0, actualIncome: 100, discountReceived: 0, discountReversal: 0, promotionIncome: 0, totalIncome: 100 }],
+    };
+    get.mockImplementation((url: string) => {
+      if (url.startsWith('/operations/teacher-income')) return Promise.resolve({ overview: TEACHER });
+      if (url.includes('month=2026-11')) return Promise.resolve({ income: { ...INCOME, month: '2026-11', months: ['2026-12', '2026-11'], yoy: null }, daily: novDaily });
+      return Promise.resolve({ income: INCOME, daily: decDaily });
+    });
+    const user = userEvent.setup();
+    render(<OperatingRevenueView initialMonth="2026-12" />);
+    expect(await screen.findByRole('heading', { name: '财务日收入（实收与冲销）' })).toBeTruthy();
+    expect(screen.getAllByText('¥290,207.30').length).toBeGreaterThan(0);
+    expect(screen.getByText('2026-12-05')).toBeTruthy();
+    await user.selectOptions(screen.getByRole('combobox', { name: '选择财务月份' }), '2026-11');
+    await waitFor(() => expect(screen.getByText('2026-11-28')).toBeTruthy());
+    expect(screen.queryByText('2026-12-05')).toBeNull();
+    expect(screen.getAllByText('¥100.00').length).toBeGreaterThan(0);
+  });
 });

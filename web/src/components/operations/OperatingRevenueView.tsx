@@ -6,6 +6,7 @@ import { fetchOperatingIncome, type OpsOperatingIncome } from '../../lib/operati
 import { wan2 as wan } from '../../lib/money';
 import { pct } from '../../lib/renewal';
 import TeacherIncomeBoard from './TeacherIncomeBoard';
+import DailyFinanceCard from './DailyFinanceCard';
 
 const COLORS = ['#0ea5e9', '#8b5cf6', '#16a34a', '#f59e0b', '#94a3b8'];
 const signedPct = (value: number | null) => value === null ? '—' : (value > 0 ? '+' : '') + value.toFixed(2) + '%';
@@ -95,6 +96,8 @@ export default function OperatingRevenueView({ initialMonth = null }: { initialM
           同比基期缺失：需要财务营业收入报表的 {lastYearMonth} 数据。当前只显示已入库的财务月份，不用合同额或其他系统数字代替基期。
         </p>
       )}
+
+      {income.daily && <DailyFinanceCard daily={income.daily} />}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
