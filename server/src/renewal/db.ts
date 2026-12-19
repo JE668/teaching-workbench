@@ -919,6 +919,10 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_boss_sync', 'deposit_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
+  // 单科周平均（周）：中心周汇总值，用来展示连续两周趋势；明细只有科次行，不重复存汇总指标。
+  ensureColumn('renewal_weekly_avg_week', 'subject_avg_count', 'REAL');
+  ensureColumn('renewal_weekly_avg_week', 'total_subject_count', 'INTEGER');
+  ensureColumn('renewal_weekly_avg_week', 'consume_hours', 'REAL');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
   // 在册科次明细自带学管师/工号（和续科率同一份导出），窗口视图要按学管分派催续

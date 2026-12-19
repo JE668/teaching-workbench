@@ -50,7 +50,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
-  { key: 'weekly', label: '周均无排课', hint: '上周在单科/单位周平均明细、但本周排课快照没有正课时记录的学生，按学管分工赶在周日前处理' },
+  { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（按排课计划小时 < 2h），按学管分工赶在周日前核实处理' },
 ];
 
 export default function OperationsDashboard() {

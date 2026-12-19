@@ -62,23 +62,28 @@ export function getOpportunityWindows(userId: number, now = new Date()): Opportu
   const weekly = getWeeklyRisk(today);
   const hints: OpportunityHint[] = [];
 
-  // 1) 周均无排课：周日 24:00 前是处理节点。风险名单由上周分母 × 本周排课快照差集算出。
-  const weekEnd = weekly.nextWeek.end;
+  // 1) 单科周均调控：先处理 A（两周均未排），B/C 作为核实线索，不把计划指标说成确认课消。
+  const weekEnd = weekly.thisWeek.end;
   const weekDays = daysBetween(today, weekEnd);
+  const subjectPlan = weekly.status === 'ready' ? weekly.subjectPlan : null;
+  const unplanned = subjectPlan?.unplanned;
+  const unlisted = subjectPlan?.unlisted;
+  const lowAverage = subjectPlan?.lowAverage;
+  const lowAverageText = lowAverage?.status === 'ready' ? lowAverage.rows.length + ' 个' : '待补数据';
   hints.push({
     key: 'weeklyPlan',
-    title: '周均无排课名单',
+    title: '单科周均调控',
     eyebrow: weekdayOf(weekEnd) + ' 24:00 截止 · ' + daysText(weekDays),
-    value: weekly.status === 'ready' ? weekly.riskStudents.length : null,
-    unit: '名学生',
-    summary: weekly.status === 'ready'
-      ? '上周在分母的 ' + weekly.denominatorStudents + ' 名学生中，' + weekly.riskStudents.length + ' 人本周排课快照还没有正课时记录。'
+    value: unplanned ? unplanned.pairCount : null,
+    unit: '个未排科次',
+    summary: unplanned && unlisted && lowAverage
+      ? '上周单科周均分母 ' + unplanned.denominatorPairs + ' 个科次：A 本周与下周都未排 ' + unplanned.pairCount + ' 个（' + unplanned.studentCount + ' 人）；B 本周新排未在上周分母 ' + unlisted.pairCount + ' 个；C 连续两周低周均 ' + lowAverageText + '。'
       : '本周名单还没算出来：' + (weekly.reason ?? '排课或周均快照未同步'),
-    detail: '分母 = 上周在单科/单位周平均明细的学生；对比本周排课快照（课时或课次数 > 0）。按学生 ID 做差集，不按姓名。',
-    tone: weekly.status !== 'ready' ? 'muted' : weekly.riskStudents.length === 0 ? 'calm' : weekDays <= 1 ? 'urgent' : weekDays <= 3 ? 'soon' : 'normal',
+    detail: '科次 = 学生 ID + 科目。A/B 对照本周、下周排课快照（计划小时或课次数 > 0）；C 要求两周排课计划小时均严格小于 2，平均 = 两周计划小时之和 ÷ 2，不是财务确认课消。先处理 A，再核实 B 的统计归属和 C 的低频原因。',
+    tone: !unplanned ? 'muted' : unplanned.pairCount === 0 && unlisted?.pairCount === 0 && lowAverage?.status === 'ready' && lowAverage.rows.length === 0 ? 'calm' : weekDays <= 1 ? 'urgent' : weekDays <= 3 ? 'soon' : 'normal',
     view: 'weekly',
     to: null,
-    actionLabel: '查看周均无排课',
+    actionLabel: '查看单科周均调控',
   });
 
   // 2) 续科 12 小时窗口：读当前账号最新批次，回填为 0 时提醒是真实的业务待办，不是展示故障。

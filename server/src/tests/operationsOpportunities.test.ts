@@ -32,18 +32,25 @@ before(async () => {
   subject.run(reportId, 'S-WINDOW-1', '测试甲', '数学', 8, 0);
   subject.run(reportId, 'S-WINDOW-2', '测试乙', '英语', 30, 1);
 
-  // 上周（12-07~12-13）分母两名学生，本周只给测试甲排了正课时 → 风险 1 名。
+  // 上周（12-07~12-13）分母两名学生、两个科次；本周/下周只给测试甲排了数学 → A 只含测试乙英语 1 个科次。
   renewalDb.prepare(
     'INSERT INTO renewal_weekly_avg_week (week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', 2, 0, '2026-12-14T01:00:00Z');
+  ).run(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', 2, 2, '2026-12-14T01:00:00Z');
   const avgRow = renewalDb.prepare(
     "INSERT INTO renewal_weekly_avg_row (week_id, source, row_index, student_id, student_name, manager_name, payload) VALUES (2026122, 'student', ?, ?, ?, ?, '{}')",
   );
   avgRow.run(1, 'S-WINDOW-1', '测试甲', '测试学管');
   avgRow.run(2, 'S-WINDOW-2', '测试乙', '测试学管');
-  renewalDb.prepare(
+  const subjectAvgRow = renewalDb.prepare(
+    "INSERT INTO renewal_weekly_avg_row (week_id, source, row_index, student_id, student_name, subject_name, manager_name, payload) VALUES (2026122, 'subject', ?, ?, ?, ?, '测试学管', '{}')",
+  );
+  subjectAvgRow.run(3, 'S-WINDOW-1', '测试甲', '数学');
+  subjectAvgRow.run(4, 'S-WINDOW-2', '测试乙', '英语');
+  const planCourse = renewalDb.prepare(
     'INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, student_name, subject, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-  ).run(reportId, '2026-12-14', '2026-12-20', 'S-WINDOW-1', '测试甲', '数学', 2, '2026-12-19T02:00:00Z');
+  );
+  planCourse.run(reportId, '2026-12-14', '2026-12-20', 'S-WINDOW-1', '测试甲', '数学', 2, '2026-12-19T02:00:00Z');
+  planCourse.run(reportId, '2026-12-21', '2026-12-27', 'S-WINDOW-1', '测试甲', '数学', 2, '2026-12-19T02:00:00Z');
 
   // 3S 只造一块有分子分母：must 4 / uploaded 3 → 待补 1 项次；其余三块留待同步。
   const fact = renewalDb.prepare(
@@ -79,11 +86,15 @@ test('经营窗口提醒：四个节点给出真实待办量、截止日和缺�
   assert.deepEqual(first.hints.map(hint => hint.key), ['weeklyPlan', 'renewTwelveHour', 'service3s', 'monthEnd']);
 
   const weekly = first.hints[0];
+  assert.equal(weekly.title, '单科周均调控');
   assert.equal(weekly.value, 1);
+  assert.equal(weekly.unit, '个未排科次');
   assert.match(weekly.eyebrow, /周日 24:00 截止 · 还剩 1 天/);
-  assert.match(weekly.summary, /2 名学生中，1 人/);
+  assert.match(weekly.summary, /上周单科周均分母 2 个科次：A 本周与下周都未排 1 个（1 人）；B 本周新排未在上周分母 0 个；C 连续两周低周均 待补数据/);
+  assert.match(weekly.detail, /计划小时.*不是财务确认课消/);
   assert.equal(weekly.tone, 'urgent');
   assert.equal(weekly.view, 'weekly');
+  assert.equal(weekly.actionLabel, '查看单科周均调控');
 
   const renew = first.hints[1];
   assert.equal(renew.value, 1);
