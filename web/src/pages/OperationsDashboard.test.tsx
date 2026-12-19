@@ -234,4 +234,22 @@ describe('OperationsDashboard', () => {
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
   });
 
+  it('余额排课缺口 tab 独立读取余额排课接口，不跟业绩批次下拉走', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
+      if (path.startsWith('/operations/balance-plan')) return Promise.resolve({ board: null });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findByRole('combobox', { name: '选择报表批次' });
+    await userEvent.click(screen.getByRole('tab', { name: '余额排课缺口' }));
+    expect(await screen.findByRole('heading', { name: '余额排课缺口' })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/balance-plan'));
+    expect(screen.getByRole('tab', { name: '余额排课缺口' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
+    expect(screen.getByText('还没有可核对的余额排课数据')).toBeInTheDocument();
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+  });
+
 });

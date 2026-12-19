@@ -27,6 +27,7 @@ import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
 import { getManagerLedger } from './managerLedger.js';
+import { getBalanceGapBoard } from './balancePlan.js';
 import { getOpportunityWindows } from './opportunities.js';
 import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
@@ -139,6 +140,22 @@ router.get('/manager-ledger', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '学管综合台账读取失败');
     res.status(500).json({ error: '学管综合台账读取失败，请稍后重试' });
+  }
+});
+
+/** 余额排课缺口：取学管台账同一批次余额，对照同一批次本周、下周排课快照。 */
+router.get('/balance-plan', (req: AuthenticatedRequest, res) => {
+  const raw = typeof req.query.reportId === 'string' ? req.query.reportId.trim() : '';
+  let requested: number | null = null;
+  if (raw) {
+    requested = Number(raw);
+    if (!Number.isInteger(requested) || requested <= 0) { res.status(400).json({ error: 'reportId 必须是正整数' }); return; }
+  }
+  try {
+    res.json({ board: getBalanceGapBoard(req.userId!, requested) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '余额排课缺口读取失败');
+    res.status(500).json({ error: '余额排课缺口读取失败，请稍后重试' });
   }
 });
 

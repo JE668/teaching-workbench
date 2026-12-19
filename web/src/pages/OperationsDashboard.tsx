@@ -13,6 +13,7 @@ import OperatingRevenueView from '../components/operations/OperatingRevenueView'
 import Service3SView from '../components/operations/Service3SView';
 import WeeklyRiskView from '../components/operations/WeeklyRiskView';
 import ManagerLedgerView from '../components/operations/ManagerLedgerView';
+import BalanceGapView from '../components/operations/BalanceGapView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -23,7 +24,7 @@ import ManagerLedgerView from '../components/operations/ManagerLedgerView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly' | 'ledger';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly' | 'ledger' | 'balance-gap';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -52,6 +53,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
   { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
+  { key: 'balance-gap', label: '余额排课缺口', hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列' },
   { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（按排课计划小时 < 2h），按学管分工赶在周日前核实处理' },
 ];
 
@@ -145,8 +147,8 @@ export default function OperationsDashboard() {
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
   const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
-  /** 教学 3S、单科周均调控和学管台账各自选数据源，不跟业绩批次下拉走。 */
-  const batchFree = view === 'service3s' || view === 'weekly' || view === 'ledger';
+  /** 教学 3S、单科周均调控、学管台账和余额排课缺口各自选数据源，不跟业绩批次下拉走。 */
+  const batchFree = view === 'service3s' || view === 'weekly' || view === 'ledger' || view === 'balance-gap';
 
   return (
     <div className="space-y-6">
@@ -232,6 +234,7 @@ export default function OperationsDashboard() {
 
       {view === 'service3s' && <Service3SView />}
       {view === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
+      {view === 'balance-gap' && <BalanceGapView refreshKey={weeklyVersion} />}
       {view === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
 
       {needsOverview && error && (

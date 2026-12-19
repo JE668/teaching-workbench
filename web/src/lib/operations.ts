@@ -1158,3 +1158,44 @@ export async function fetchManagerLedger(reportId?: number | null): Promise<Mana
   const res = await api.get<{ ledger: ManagerLedger | null }>('/operations/manager-ledger' + query);
   return res.ledger;
 }
+
+/** 余额排课缺口：学管台账同一批次余额对照本周、下周排课；缺周时 status=waiting。 */
+export interface BalanceGapSubject {
+  subject: string; remainingHours: number; statuses: string[]; productTypes: string[];
+}
+export interface BalanceGapStudent {
+  key: string; studentId: string; studentName: string; grade: string | null;
+  managerKey: string; managerNo: string | null; managerName: string | null; status: string;
+  restHours: number | null; unallocatedHours: number; consumeHours: number;
+  positiveSubjectCount: number; missingSubjects: BalanceGapSubject[]; missingSubjectCount: number;
+  missingHours: number; completeMissing: boolean; thisWeekPlanHours: number; nextWeekPlanHours: number;
+}
+export interface BalanceGapManager {
+  managerKey: string; managerNo: string | null; managerName: string | null;
+  inClassBalanceStudents: number; inClassMissingStudents: number; inClassCompleteMissingStudents: number;
+  inClassMissingSubjects: number; inClassMissingHours: number; inClassCompleteMissingHours: number;
+  stoppedMissingStudents: number; stoppedMissingSubjects: number; stoppedMissingHours: number;
+  pendingMissingStudents: number; pendingMissingSubjects: number; pendingMissingHours: number;
+}
+export interface BalanceGapTotals {
+  studentsWithPositiveBalance: number; positiveSubjects: number; inClassBalanceStudents: number;
+  stoppedBalanceStudents: number; pendingBalanceStudents: number;
+  inClassMissingStudents: number; inClassCompleteMissingStudents: number; inClassMissingSubjects: number;
+  inClassMissingHours: number; inClassCompleteMissingHours: number;
+  stoppedMissingStudents: number; stoppedMissingSubjects: number; stoppedMissingHours: number;
+  pendingMissingStudents: number; pendingMissingSubjects: number; pendingMissingHours: number;
+}
+export interface BalanceGapWeekCoverage {
+  weekStart: string; weekEnd: string; rows: number; activeRows: number; ready: boolean; fetchedAt: string | null;
+}
+export interface BalanceGapBoard {
+  status: 'ready' | 'waiting'; reportId: number; month: string | null; snapshotAt: string | null; today: string;
+  thisWeek: { weekStart: string; weekEnd: string }; nextWeek: { weekStart: string; weekEnd: string };
+  coverage: { thisWeek: BalanceGapWeekCoverage; nextWeek: BalanceGapWeekCoverage };
+  missingWeeks: string[]; totals: BalanceGapTotals; managers: BalanceGapManager[]; students: BalanceGapStudent[]; note: string;
+}
+export async function fetchBalanceGapBoard(reportId?: number | null): Promise<BalanceGapBoard | null> {
+  const query = reportId ? '?reportId=' + encodeURIComponent(String(reportId)) : '';
+  const res = await api.get<{ board: BalanceGapBoard | null }>('/operations/balance-plan' + query);
+  return res.board;
+}
