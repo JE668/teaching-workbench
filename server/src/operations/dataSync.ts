@@ -17,6 +17,7 @@ import { syncOpsDailyIncome } from './opsDailyIncome.js';
 import { syncOpsCashflow } from './opsCashflow.js';
 import { syncOpsTeaching } from './opsTeach.js'
 import { syncOpsCapacity } from './opsCapacity.js'
+import { syncWeeklyRisk } from './weeklyRisk.js';
 
 /**
  * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
@@ -186,6 +187,8 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     let teachNote = '';
     let capacityRows = 0;
     let capacityNote = '';
+    let weeklyRows = 0;
+    let weeklyNote = '';
     try {
       // 先刷现金流月快照；下方通用指标里的现金流只读这份快照，避免重复请求不返回列定义的 BI 报表。
       const cashflow = await syncOpsCashflow(session);
@@ -258,14 +261,26 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason }, '排课产能快照同步失败，保留原有排课产能快照');
       failures.push('排课产能快照同步失败（' + reason + '），原有排课产能快照保留');
     }
-    if (failures.length > 0) {
-      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
+    try {
+      // 周均分母只取最近已结算周（BI 周一 0 点更新）；尚未结算按 empty 处理，不覆写已有该周快照。
+      const weekly = await syncWeeklyRisk(session);
+      weeklyRows = weekly.studentRows + weekly.subjectRows;
+      weeklyNote = weekly.status === 'succeeded' ? ' · ' + weekly.message : ' · ' + weekly.message;
+      if (weekly.status === 'failed') failures.push(weekly.message);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason }, '周均分母同步失败，保留已有周快照');
+      failures.push('周均分母同步失败（' + reason + '），已有周快照保留');
     }
-    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote + capacityNote };
+    const totalRows = metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows + weeklyRows;
+    if (failures.length > 0) {
+      return { status: 'failed', rows: totalRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
+    }
+    return { status: 'succeeded', rows: totalRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote + capacityNote + weeklyNote };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };
-    const result = await runTeachingSync(month);
+    const result = await runTeachingSync(month, undefined, userId);
     const rows = result.models.reduce((sum, item) => sum + item.rows, 0);
     const failed = result.models.filter(item => item.status === 'failed');
     const expired = result.models.filter(item => item.status === 'auth_expired');

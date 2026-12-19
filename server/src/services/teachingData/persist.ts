@@ -144,7 +144,7 @@ export function teachingFacts(rows: Array<Record<string, unknown>>, modelType: s
 }
 
 /** 落一次提取：批次 + 全量行 + 按月的指标事实。整批在一个事务里。 */
-export function recordTeachingBatch(input: TeachingBatchInput, today = new Date().toISOString().slice(0, 10)): TeachingBatchResult {
+export function recordTeachingBatch(input: TeachingBatchInput, today = new Date().toISOString().slice(0, 10), options: { skipFacts?: boolean } = {}): TeachingBatchResult {
   const insertBatch = renewalDb.prepare(`
     INSERT INTO teaching_fetch_batch
       (owner_id, fetch_id, model_type, dept, start_date, end_date, school_year, term, exam_type, rows, warnings)
@@ -167,6 +167,10 @@ export function recordTeachingBatch(input: TeachingBatchInput, today = new Date(
     return id;
   })();
 
+  if (options.skipFacts) {
+    log.info({ batchId, modelType: input.modelType, rows: input.rows.length }, '教学原始明细已归档（指标由同步器按既有口径写入）');
+    return { batchId, rows: input.rows.length, months: [], facts: 0 };
+  }
   const byMonth = new Map<string, Array<Record<string, unknown>>>();
   for (const row of input.rows) {
     const month = monthOfRow(row) ?? fallbackMonth(input, today);

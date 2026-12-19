@@ -4,6 +4,7 @@ import { env } from '../config/env.js';
 import { log } from '../utils/logger.js';
 import { renewalDb } from '../renewal/db.js';
 import { writeFacts, type MetricFactDraft } from './metricSync.js';
+import { recordTeachingBatch } from '../services/teachingData/persist.js';
 
 /**
  * 教学平台（teaching.xiaojiaoyu100.com）四张服务报表只读客户端。
@@ -306,7 +307,7 @@ export interface TeachingSyncResult {
  * 抓一个月四块 3S 并落库。单块失败不影响其它块，失败原因写进 message 给页面显示。
  * 同步完写 renewal_metric_sync，页脚能看出「为什么不显示数字」。
  */
-export async function runTeachingSync(month: string, tokenInput?: string): Promise<TeachingSyncResult> {
+export async function runTeachingSync(month: string, tokenInput?: string, ownerId = 0): Promise<TeachingSyncResult> {
   const token = (tokenInput ?? '').trim() || readTeachingSession()?.token || '';
   if (!token) throw new TeachingAuthError('还没有教学平台 access-token：在 teaching 页面登录后，把请求头里的 access-token 贴进来');
   const results: TeachingSyncModelResult[] = [];
@@ -327,6 +328,13 @@ export async function runTeachingSync(month: string, tokenInput?: string): Promi
         results.push({ ...facts, status: 'empty', message: '这个月教学平台没有数据' });
         continue;
       }
+      // 原始全量行与批次一起归档，3S 看板以后可离线按周筛选、按科组/老师下钻。
+      const range = monthRange(month);
+      recordTeachingBatch({
+        ownerId, fetchId: 'auto-' + month + '-' + handle.model + '-' + Date.now(),
+        modelType: handle.model, dept: '', startDate: range.startDate, endDate: range.endDate,
+        schoolYear: '', term: '', examType: '', rows, warnings: [],
+      }, new Date().toISOString().slice(0, 10), { skipFacts: true });
       writeFacts(null, 'teaching.' + handle.model, month, drafts);
       writeSyncRow(handle, month, 'succeeded', rows.length, (handle.model === 'evaluate_analysis' ? '按时完成 ' : '已完成 ') + (facts.uploaded ?? 0) + ' / ' + (handle.model === 'evaluate_analysis' ? '应考核 ' : '应完成 ') + (facts.must ?? 0));
       results.push({ ...facts, status: 'succeeded', message: '' });

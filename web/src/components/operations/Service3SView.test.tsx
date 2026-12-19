@@ -220,6 +220,22 @@ describe('Service3SView', () => {
     expect(screen.queryByText('王五')).toBeNull();
   });
 
+  it('点科组×模块格子直接下钻到该科组的阶段评估未完成，再点恢复全部', async () => {
+    fetchBoard.mockResolvedValue(board());
+    fetchDetail.mockResolvedValue(DETAIL);
+    renderWithProviders(<Service3SView />);
+    const cell = await screen.findByRole('button', { name: '数学组 阶段评估 未完成 110' });
+    await userEvent.click(cell);
+    expect(cell).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByText('赵六')).toBeInTheDocument();
+    expect(screen.queryByText('张三')).toBeNull();
+    expect(screen.queryByText('李四')).toBeNull();
+    expect(screen.getByRole('button', { name: '阶段评估 1' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(cell);
+    expect(screen.getByText('张三')).toBeInTheDocument();
+    expect(screen.getByText('李四')).toBeInTheDocument();
+  });
+
   it('只有汇总没有明细时，说清去哪儿补明细', async () => {
     fetchBoard.mockResolvedValue(board());
     renderWithProviders(<Service3SView />);

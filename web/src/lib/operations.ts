@@ -764,6 +764,7 @@ export interface OpsTeachingBlock {
   label: string;
   must: number;
   done: number;
+  missing?: number;
   rate: number | null;
 }
 
@@ -789,6 +790,7 @@ export interface OpsTeachingUnfinishedItem {
   must: number;
   done: number;
   missing: number;
+  raw?: Record<string, unknown>;
 }
 
 export interface OpsTeachingServiceBoard {

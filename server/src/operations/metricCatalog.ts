@@ -77,6 +77,8 @@ export interface MetricReportDef {
   periodTable?: string;
   /** 读本地专用快照，不再向 BI 重新请求（避免与独立快照任务重复或报错） */
   snapshot?: 'cashflow-month';
+  /** BI 真实周报：按最近已结算自然周（周一更新）取一次，事实记到所选月。 */
+  weeklyLatest?: boolean;
   /** 只认这几个列标签当主指标（其余数值列仍会入库，只是排后面） */
   primary?: string[];
   /** 卡片上的一句口径说明 */
@@ -123,24 +125,26 @@ export const METRIC_REPORTS: MetricReportDef[] = [
     note: '饱和度 = 已排/可排，看的是课表填满程度',
   },
   {
-    code: 'rptXhPersonSubjectGroupSubjectAvgMon',
-    title: '单科周平均（科组·月）',
+    code: 'rptXhPersonSubjectGroupSubjectAvgWeek',
+    title: '单科周平均（周）',
     group: 'subject',
     source: 'bi',
-    monthKeys: ['sum_month', 'month', 'stat_month'],
-    extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
-    primary: ['单科周平均', '周平均', '科次周平均'],
-    note: '一个科目一周平均排几节',
+    monthKeys: ['week_id'],
+    extraKeys: [],
+    weeklyLatest: true,
+    primary: ['单科周平均', '科次周平均'],
+    note: 'BI 单科周平均：最近已结算自然周汇总，事实记在所选月',
   },
   {
-    code: 'rptXhPersonSubjectGroupStudentAvgMon',
-    title: '单位周平均（学生·月）',
+    code: 'rptXhPersonSubjectGroupStudentAvgWeek',
+    title: '单位周平均（学生·周）',
     group: 'subject',
     source: 'bi',
-    monthKeys: ['sum_month', 'month', 'stat_month'],
-    extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
-    primary: ['单位周平均', '学生周平均', '生均周课时'],
-    note: '一个学生一周平均上几节（或几小时）',
+    monthKeys: ['week_id'],
+    extraKeys: [],
+    weeklyLatest: true,
+    primary: ['单位学员周平均', '单位周平均', '学生周平均'],
+    note: 'BI 单位学员周平均：最近已结算自然周汇总，事实记在所选月',
   },
   {
     code: 'subjectGroupRenewFinishMon',

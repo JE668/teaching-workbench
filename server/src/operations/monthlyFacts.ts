@@ -107,18 +107,6 @@ const REPORTS: ReportPlan[] = [
     orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }, { key: 'subject_group_id', asc: true }],
   },
   {
-    code: 'rptXhPersonSubjectGroupStudentAvgMon',
-    withGroups: true,
-    extras: { branch_tag_id: ALL, product_type: ALL, subject_group_id: ALL, subject_id: ALL, grade_id: ALL },
-    orderBy: [],
-  },
-  {
-    code: 'rptXhPersonSubjectGroupSubjectAvgMon',
-    withGroups: true,
-    extras: { branch_tag_id: ALL, product_type: ALL, subject_group_id: ALL, subject_id: ALL, grade_id: ALL, teacher_id: ALL },
-    orderBy: [],
-  },
-  {
     code: 'rptXhPersonConsumeSubjectMon',
     withGroups: false,
     extras: { branch_tag_id: ALL, product_type: ALL, grade_id: ALL, product_character_id: ALL },

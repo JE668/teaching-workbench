@@ -10,7 +10,8 @@ import { renewalDb } from '../renewal/db.js';
 
 export const TEACHING_MODELS = [
   { key: 'feedback', label: '课堂反馈', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
-  { key: 'tutorplan', label: '个辅方案', mustKey: 'planNum', doneKey: 'finishNum', pendingKey: null },
+  // 教学平台原始明细实际字段是 mustUploadNum / uploadNum（与课堂反馈同名），不是汇总表里的 planNum / finishNum。
+  { key: 'tutorplan', label: '个辅方案', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
   { key: 'evaluate_analysis', label: '阶段评估', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
   { key: 'prepare', label: '课前备课', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
 ] as const;
@@ -22,6 +23,8 @@ export interface TeachingBlock {
   label: string;
   must: number;
   done: number;
+  /** 未完成缺口（应完成 − 已完成），和矩阵同一口径，可直接定位到欠得最多的格子。 */
+  missing: number;
   rate: number | null;
 }
 
@@ -47,6 +50,8 @@ export interface TeachingUnfinishedItem {
   must: number;
   done: number;
   missing: number;
+  /** 原始明细字段，供点击一行核对来源；不丢教学平台返回但卡片未展示的信息。 */
+  raw: Record<string, unknown>;
 }
 
 export interface TeachingServiceBoard {
@@ -81,11 +86,21 @@ function text(raw: unknown): string {
 }
 
 function groupOf(row: Record<string, unknown>): string {
-  const raw = text(row['科组']) || text(row.departmentName);
-  if (raw.includes('数学')) return '数学组';
-  if (raw.includes('理综') || raw.includes('物理') || raw.includes('化学') || raw.includes('生物')) return '理综组';
-  if (raw.includes('文科') || raw.includes('语文') || raw.includes('英语') || raw.includes('历史')) return '文科组';
-  return raw || '未分组';
+  // 原始 3S 接口通常只给 departmentId（内部编号）和 subjectName。不能把编号原样当科组名，
+  // 有明确科组名先用它，否则按科目做展示归并（不属于教师组织架构）。
+  for (const raw of [text(row['科组']), text(row.departmentName), text(row.subjectGroupName)]) {
+    if (raw.includes('数学')) return '数学组';
+    if (raw.includes('理综') || raw.includes('物理') || raw.includes('化学') || raw.includes('生物')) return '理综组';
+    if (raw.includes('文科') || raw.includes('语文') || raw.includes('英语') || raw.includes('历史') || raw.includes('政治') || raw.includes('地理')) return '文科组';
+    if (raw && /组|部门/.test(raw) && !/^\d+$/.test(raw)) return raw;
+  }
+  for (const raw of [text(row.subjectName), text(row['科目']), text(row.bossSubject), text(row.sectionSubjectName)]) {
+    if (!raw) continue;
+    if (raw.includes('数学')) return '数学组';
+    if (raw.includes('物理') || raw.includes('化学') || raw.includes('生物')) return '理综组';
+    if (raw.includes('语文') || raw.includes('英语') || raw.includes('历史') || raw.includes('政治') || raw.includes('地理')) return '文科组';
+  }
+  return '未分组';
 }
 
 function monthOfRow(row: Record<string, unknown>): string | null {
@@ -144,11 +159,31 @@ function rowsOf(batchId: number, month: string): Array<Record<string, unknown>> 
 
 interface RowMetric { must: number; done: number; missing: number }
 
+/** 与 teachingSync.teachingMonthFacts 的 isDone 同口径：按时/已完成/已备课，排除未、逾期、待。 */
+function isDoneState(text: string): boolean {
+  return /按时|已完成|已上传|已备课/.test(text) && !/未|逾期|待/.test(text);
+}
+
+/** 把教学平台实际返回的行形状归一到应完成/已完成/缺口。
+ *  - 反馈：原始行没有 mustUploadNum，一行一节课，应完成 = 1，完成看 uploadNum；未按时上传也算缺口。
+ *  - 备课：原始行没有 mustUploadNum/uploadNum，应完成 = 1，完成按 prepareStateName 的「线上按时备课」等状态；线下/超时不算已完成（与汇总事实一致）。
+ *  - 个辅、评估：直接取 mustUploadNum / uploadNum。
+ *  旧测试/旧快照若显式带 mustUploadNum，优先生效。缺口一律是应完成 − 已完成，不用 notUploadNum（它不含逾期未交）。
+ */
 function metricOf(row: Record<string, unknown>, model: (typeof TEACHING_MODELS)[number]): RowMetric {
-  const must = numberish(row[model.mustKey]);
-  const done = numberish(row[model.doneKey]);
-  const pending = model.pendingKey ? numberish(row[model.pendingKey]) : 0;
-  return { must, done, missing: Math.max(must - done, pending, 0) };
+  const rawMust = numberish(row[model.mustKey]);
+  const rawDone = numberish(row[model.doneKey]);
+  const hasUpload = Object.prototype.hasOwnProperty.call(row, model.doneKey);
+  if (model.key === 'prepare' && rawMust === 0 && rawDone === 0) {
+    const done = isDoneState(text(row.prepareStateName)) ? 1 : 0;
+    return { must: 1, done, missing: 1 - done };
+  }
+  if (model.key === 'feedback' && rawMust === 0) {
+    const done = hasUpload ? rawDone : (isDoneState(text(row.stateName)) ? 1 : 0);
+    return { must: 1, done, missing: Math.max(1 - done, 0) };
+  }
+  const done = hasUpload ? rawDone : (isDoneState(text(row.stateName)) ? 1 : 0);
+  return { must: rawMust, done, missing: Math.max(rawMust - done, 0) };
 }
 
 function rateOf(done: number, must: number): number | null {
@@ -199,6 +234,7 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
           group,
           teacher: text(row.teacherName) || text(row['教师姓名']) || '—',
           student: text(row.studentName) || text(row['学生姓名']) || '—',
+          raw: row,
           subject: text(row.subjectName) || text(row['科目']) || '—',
           date: text(row.courseDate) || text(row['上课日期']) || '—',
           state: text(row.stateName) || text(row['状态']) || '—',
@@ -218,6 +254,7 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
         label: model.label,
         must: metric?.must ?? 0,
         done: metric?.done ?? 0,
+        missing: metric?.missing ?? 0,
         rate: metric ? rateOf(metric.done, metric.must) : null,
       };
     });
@@ -233,7 +270,8 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
   const blocks = TEACHING_MODELS.map(model => {
     const must = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.must ?? 0), 0);
     const done = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.done ?? 0), 0);
-    return { code: model.key, label: model.label, must, done, rate: rateOf(done, must) };
+    const missing = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.missing ?? 0), 0);
+    return { code: model.key, label: model.label, must, done, missing, rate: rateOf(done, must) };
   });
 
   items.sort((a, b) => b.missing - a.missing || a.date.localeCompare(b.date));

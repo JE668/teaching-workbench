@@ -12,6 +12,7 @@ import {
   type MetricUnit,
 } from './metricCatalog.js';
 import { getOpsCashflow } from './opsCashflow.js';
+import { previousSettledWeek } from './weeklyRisk.js';
 
 /**
  * 3S 指标同步：把 BI 报表按月抓成「指标事实」。
@@ -360,6 +361,7 @@ export async function syncMetricReport(
   const columnsUsed: Record<string, string> = {};
   const notes: string[] = [];
   let periodName = '';
+  let weekPeriod = '';
 
   try {
     columns = await reader.struct(code);
@@ -368,7 +370,30 @@ export async function syncMetricReport(
     }
     let periodId: string | undefined;
     let months = options.months;
-    if (def.periodTable) {
+    if (def.weeklyLatest) {
+      // 旧 AvgMon 是失效报表；真实周报只认 week_id 范围控件，取最近已结算周（周一更新）。
+      const target = previousSettledWeek(today);
+      weekPeriod = target.weekStart + ' ~ ' + target.weekEnd;
+      const statMonth = options.months[0] ?? today.slice(0, 7);
+      const rows = await reader.rows(code, {
+        week_id: [target.weekId + '$$' + target.weekId],
+        org_id: [reader.orgId],
+        branch_tag_id: [BI_ORG_ALL],
+        product_type: [BI_ORG_ALL],
+        grade_id: ['GRADE_ALL_ID'],
+        subject_group_id: [BI_ORG_ALL],
+        subject_id: [BI_ORG_ALL],
+        ...(code.endsWith('SubjectAvgWeek') ? { teacher_id: [BI_ORG_ALL] } : {}),
+      });
+      rowCount += rows.length;
+      const facts = factsOf(columns, rows);
+      for (const fact of facts) columnsUsed[fact.key] = fact.label;
+      writeFacts(options.reportId ?? null, code, statMonth, facts);
+      factCount += facts.length;
+      rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows).rows;
+      done.push(statMonth);
+      months = [statMonth];
+    } else if (def.periodTable) {
       if (!reader.defaultPeriod) throw new BiQueryError(def.code + '：读取 BI 默认统计期需要 defaultPeriod 适配器');
       const period = await reader.defaultPeriod(def.periodTable);
       if (!period?.id) throw new BiQueryError(def.code + '：BI 没有返回当前统计期（' + def.periodTable + '）');
@@ -377,7 +402,7 @@ export async function syncMetricReport(
       // 返学率是统计期快照，不是逐月流水：只取一次，记到所选月（默认最新月），避免重复覆盖。
       months = options.months.length > 0 ? [options.months[0]] : [today.slice(0, 7)];
     }
-    for (const statMonth of months) {
+    for (const statMonth of def.weeklyLatest ? [] : months) {
       const { rows } = await resolveSelect(def, reader, statMonth, today, periodId);
       rowCount += rows.length;
       const facts = factsOf(columns, rows);
@@ -418,7 +443,8 @@ export async function syncMetricReport(
       : '拿到 ' + rowCount + ' 行 / ' + Object.keys(columnsUsed).length + ' 个数值列，覆盖 ' +
         done.join('、') + '；原始行 ' + rawRows + ' 行已入库' +
         (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''))
-      + (periodName ? '；BI 当前统计期：' + periodName + '（非自然月，快照记在 ' + done[0] + '）' : ''),
+      + (periodName ? '；BI 当前统计期：' + periodName + '（非自然月，快照记在 ' + done[0] + '）' : '')
+      + (weekPeriod ? '；BI 最近已结算周：' + weekPeriod + '（周一更新，事实快照记在 ' + done[0] + '）' : ''),
     fetchedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
   };

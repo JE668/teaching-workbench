@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { OpsTeachingGroup, OpsTeachingServiceBoard } from '../../lib/operations';
@@ -14,7 +14,7 @@ const RATE_BAR = (rate: number | null) => rate === null ? 'bg-slate-300 dark:bg-
 
 const PAGE_SIZE = 20;
 
-type DateScope = 'all' | 'today' | 'week' | 'overdue';
+type DateScope = 'all' | 'today' | 'week' | 'lastweek' | 'overdue';
 
 /** 明细的日期是课程发生日；识别不了就留空，不能归到「今天」或「逾期」。 */
 function isoDateOf(raw: string): string | null {
@@ -41,13 +41,34 @@ function weekBounds(today: string): { start: string; end: string } {
   return { start: start.toISOString().slice(0, 10), end: end.toISOString().slice(0, 10) };
 }
 
+/** 上周一到上周日（相对传入的“今天”）。 */
+function previousWeekBounds(today: string): { start: string; end: string } {
+  const shift = new Date(today + 'T12:00:00Z');
+  shift.setUTCDate(shift.getUTCDate() - 7);
+  return weekBounds(shift.toISOString().slice(0, 10));
+}
+
+const DETAIL_LABELS: Record<string, string> = {
+  studentExtId: '学生编号', teacherExtId: '老师编号', studentName: '学生', teacherName: '老师', subjectName: '科目',
+  examTypeName: '评估类型', examType: '评估类型编号', termType: '学期', stateName: '状态', courseDate: '上课日期',
+  courseStartTime: '开始时间', courseTime: '上课时间', sumDay: '上课日期数值', deadline: '截止日期', courseId: '个辅方案编号',
+  courseExtId: '课次编号', mustUploadNum: '应完成', uploadNum: '已完成', notUploadNum: '待完成',
+  overdueNotUploadNum: '逾期未完成', overdueUploadNum: '逾期已完成', totalMustUploadNum: '累计应完成',
+  totalNotUploadNum: '累计待完成', totalOverdueNotUploadNum: '累计逾期未完成', totalUploadNum: '累计已完成',
+  tutorTypeName: '辅导类型', gradeName: '年级', productTypeName: '产品类型', courseNum: '课次', prepareStateName: '备课状态',
+  courseStateName: '课程状态', teacherName2: '老师2',
+};
+
 /** 四块完成率按科组摊开。格子既可读又能点：点一个科组，下面的未完成看板只留这个组。 */
 export function TeachingGroupMatrix({
-  groups, activeGroup, onPickGroup,
+  groups, activeGroup, onPickGroup, onPickBlock, activeModel,
 }: {
   groups: OpsTeachingGroup[];
   activeGroup: string;
   onPickGroup: (group: string) => void;
+  /** 点住一个科组 × 模块格子：下面只留这个科组，这个模块的未完成，例如数学组阶段评估。 */
+  onPickBlock?: (group: string, model: string) => void;
+  activeModel?: string;
 }) {
   if (groups.length === 0) return null;
   return (
@@ -57,7 +78,7 @@ export function TeachingGroupMatrix({
           <div>
             <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">科组完成率 · 四块横向对比</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
-              同一块看三个科组谁拖后腿；点科组名可筛下面的未完成清单，再点一次取消。
+              同一块看三个科组谁拖后腿；点科组名看整个科组，点任意格子直接看「这个科组 × 这个模块」的未完成，再点取消。
             </p>
           </div>
           <p className="text-[11px] text-slate-400 dark:text-slate-500">数字 = 已完成 / 应完成</p>
@@ -90,19 +111,38 @@ export function TeachingGroupMatrix({
                       </button>
                       <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{group.rows} 行明细</p>
                     </td>
-                    {group.blocks.map(block => (
-                      <td key={block.code} className="px-3 py-3">
-                        <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(block.rate)}>
-                          {block.rate === null ? '—' : block.rate.toFixed(1) + '%'}
-                        </p>
-                        <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                          <div className={'h-full rounded-full ' + RATE_BAR(block.rate)} style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }} />
-                        </div>
-                        <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
-                          {block.done.toLocaleString('zh-CN')} / {block.must.toLocaleString('zh-CN')}
-                        </p>
-                      </td>
-                    ))}
+                    {group.blocks.map(block => {
+                      const cellActive = activeGroup === group.label && activeModel === block.code;
+                      const missing = block.missing ?? Math.max(0, block.must - block.done);
+                      return (
+                        <td key={block.code} className="px-1 py-2">
+                          <button
+                            type="button"
+                            disabled={!onPickBlock}
+                            aria-pressed={onPickBlock ? cellActive : undefined}
+                            aria-label={onPickBlock ? group.label + ' ' + block.label + ' 未完成 ' + missing : undefined}
+                            title={onPickBlock ? '只看' + group.label + '的' + block.label + '未完成' : undefined}
+                            onClick={() => onPickBlock?.(group.label, block.code)}
+                            className={'w-full rounded-lg px-2 py-1 text-left transition ' + (cellActive
+                              ? 'bg-amber-50 ring-1 ring-amber-300 dark:bg-amber-900/20 dark:ring-amber-800'
+                              : onPickBlock ? 'hover:bg-slate-50 dark:hover:bg-slate-800/60' : '')}
+                          >
+                            <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(block.rate)}>
+                              {block.rate === null ? '—' : block.rate.toFixed(1) + '%'}
+                            </p>
+                            <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                              <div className={'h-full rounded-full ' + RATE_BAR(block.rate)} style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }} />
+                            </div>
+                            <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                              {block.done.toLocaleString('zh-CN')} / {block.must.toLocaleString('zh-CN')}
+                            </p>
+                            <p className={'mt-0.5 text-[10px] tabular-nums ' + (missing > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}>
+                              {missing > 0 ? '待补 ' + missing.toLocaleString('zh-CN') : '已齐'}
+                            </p>
+                          </button>
+                        </td>
+                      );
+                    })}
                     <td className="py-3 pl-3 text-right">
                       <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(group.rate)}>
                         {group.rate === null ? '—' : group.rate.toFixed(1) + '%'}
@@ -138,6 +178,7 @@ export function TeachingUnfinishedBoard({
   const [dateScope, setDateScope] = useState<DateScope>('all');
   const [teacherFilter, setTeacherFilter] = useState('all');
   const [page, setPage] = useState(1);
+  const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => { setStateFilter('all'); setDateScope('all'); }, [board.month]);
   useEffect(() => { setTeacherFilter('all'); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope]);
   const states = useMemo(() => {
@@ -154,14 +195,24 @@ export function TeachingUnfinishedBoard({
   );
   const today = todayProp ?? localToday();
   const week = weekBounds(today);
+  const lastWeek = previousWeekBounds(today);
   const dated = scoped.map(item => ({ item, day: isoDateOf(item.date) }));
-  const dateCounts: Record<DateScope | 'week', number> = {
+  const inDateScope = (day: string | null): boolean => {
+    if (dateScope === 'all') return true;
+    if (day === null) return false;
+    if (dateScope === 'today') return day === today;
+    if (dateScope === 'week') return day >= week.start && day <= week.end;
+    if (dateScope === 'lastweek') return day >= lastWeek.start && day <= lastWeek.end;
+    return day < today;
+  };
+  const dateCounts: Record<DateScope, number> = {
     all: scoped.length,
     today: dated.filter(entry => entry.day === today).length,
     week: dated.filter(entry => entry.day !== null && entry.day >= week.start && entry.day <= week.end).length,
+    lastweek: dated.filter(entry => entry.day !== null && entry.day >= lastWeek.start && entry.day <= lastWeek.end).length,
     overdue: dated.filter(entry => entry.day !== null && entry.day < today).length,
   };
-  const dateItems = dated.filter(({ day }) => dateScope === 'all' || (day !== null && (dateScope === 'today' ? day === today : dateScope === 'week' ? day >= week.start && day <= week.end : day < today))).map(entry => entry.item);
+  const dateItems = dated.filter(entry => inDateScope(entry.day)).map(entry => entry.item);
   const teachers = useMemo(() => {
     const map = new Map<string, { missing: number; count: number }>();
     for (const item of dateItems) {
@@ -174,14 +225,14 @@ export function TeachingUnfinishedBoard({
       .sort((a, b) => b.missing - a.missing || b.count - a.count);
   }, [dateItems]);
   const items = teacherFilter === 'all' ? dateItems : dateItems.filter(item => item.teacher === teacherFilter);
-  useEffect(() => { setPage(1); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, teacherFilter, items.length]);
+  useEffect(() => { setPage(1); setExpanded(null); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, teacherFilter, items.length]);
   const maxMissing = teachers[0]?.missing ?? 1;
   const filteredMissing = items.reduce((sum, item) => sum + item.missing, 0);
   const totalMissing = board.unfinished.byModel.reduce((sum, item) => sum + item.missing, 0);
   const pageCount = Math.max(1, Math.ceil(items.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const visible = items.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const scopeLabel: Record<DateScope, string> = { all: '', today: '今天', week: '本周', overdue: '已逾期' };
+  const scopeLabel: Record<DateScope, string> = { all: '', today: '今天', week: '本周', lastweek: '上周', overdue: '已逾期' };
 
   const exportCsv = () => {
     downloadCsv('3S-未完成-' + (board.month ?? '当月') + (scopeLabel[dateScope] ? '-' + scopeLabel[dateScope] : '') + (teacherFilter !== 'all' ? '-' + teacherFilter.replace(/[\\/:*?"<>|]/g, '_') : ''), [
@@ -191,6 +242,11 @@ export function TeachingUnfinishedBoard({
       { label: '老师', value: item => item.teacher },
       { label: '科目', value: item => item.subject },
       { label: '日期', value: item => item.date },
+      { label: '截止日期', value: item => typeof item.raw?.deadline === 'string' ? item.raw.deadline : '' },
+      { label: '学生编号', value: item => typeof item.raw?.studentExtId === 'string' ? item.raw.studentExtId : '' },
+      { label: '老师编号', value: item => typeof item.raw?.teacherExtId === 'string' ? item.raw.teacherExtId : '' },
+      { label: '评估类型', value: item => typeof item.raw?.examTypeName === 'string' ? item.raw.examTypeName : '' },
+      { label: '学期', value: item => typeof item.raw?.termType === 'string' ? item.raw.termType : '' },
       { label: '状态', value: item => item.state },
       { label: '应完成', value: item => item.must },
       { label: '已完成', value: item => item.done },
@@ -218,6 +274,7 @@ export function TeachingUnfinishedBoard({
           <button
             type="button"
             onClick={() => onModelFilter('all')}
+            aria-pressed={modelFilter === 'all'}
             className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (modelFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
           >全部 {board.unfinished.total}</button>
           {board.unfinished.byModel.map(item => (
@@ -225,6 +282,7 @@ export function TeachingUnfinishedBoard({
               key={item.code}
               type="button"
               onClick={() => onModelFilter(item.code)}
+              aria-pressed={modelFilter === item.code}
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (modelFilter === item.code ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
             >{item.label} {item.count}</button>
           ))}
@@ -235,6 +293,7 @@ export function TeachingUnfinishedBoard({
             <button
               type="button"
               onClick={() => onGroupFilter('all')}
+              aria-pressed={groupFilter === 'all'}
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (groupFilter === 'all' ? 'border-slate-300 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
             >全部科组</button>
           )}
@@ -243,6 +302,7 @@ export function TeachingUnfinishedBoard({
               key={group.key}
               type="button"
               onClick={() => onGroupFilter(group.label)}
+              aria-pressed={groupFilter === group.label}
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (groupFilter === group.label ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
               >{group.label}</button>
             ))}
@@ -268,17 +328,17 @@ export function TeachingUnfinishedBoard({
 
         <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="按课程日期追欠">
           <span className="text-[11px] text-slate-400 dark:text-slate-500">追欠日期 · 今天 {today}</span>
-          {([['all', '全部日期'], ['today', '今天'], ['week', '本周'], ['overdue', '已逾期']] as Array<[DateScope, string]>).map(([scope, label]) => (
+          {([['all', '全部日期'], ['today', '今天'], ['week', '本周'], ['lastweek', '上周'], ['overdue', '已逾期']] as Array<[DateScope, string]>).map(([scope, label]) => (
             <button
               key={scope}
               type="button"
               aria-pressed={dateScope === scope}
               onClick={() => setDateScope(scope)}
-              title={scope === 'week' ? '本周一至周日（含本周内早于今天的未完成项）' : scope === 'overdue' ? '课程日期早于今天且仍未完成' : undefined}
+              title={scope === 'week' ? '本周一至周日（含本周内早于今天的未完成项）' : scope === 'lastweek' ? '上周一至上周日，课程日期在上周且仍未完成' : scope === 'overdue' ? '课程日期早于今天且仍未完成' : undefined}
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (dateScope === scope ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
             >{label} {dateCounts[scope]}</button>
           ))}
-          <span className="text-[10px] text-slate-400 dark:text-slate-500">日期不明的记录只计入全部日期</span>
+          <span className="text-[10px] text-slate-400 dark:text-slate-500">上周 {lastWeek.start} ~ {lastWeek.end} · 无课程日期的记录（如阶段评估）只计入全部日期</span>
         </div>
 
         {items.length === 0 ? (
@@ -351,25 +411,65 @@ export function TeachingUnfinishedBoard({
                       <th className="py-1.5 pr-3 font-medium">老师</th>
                       <th className="py-1.5 pr-3 font-medium">日期</th>
                       <th className="py-1.5 pr-3 font-medium">状态</th>
-                      <th className="py-1.5 text-right font-medium">缺口</th>
+                      <th className="py-1.5 pr-3 text-right font-medium">缺口</th>
+                      <th className="py-1.5 text-right font-medium">详情</th>
                     </tr>
                   </thead>
                   <tbody className="text-slate-600 dark:text-slate-300">
-                    {visible.map((item, index) => (
-                      <tr key={item.model + '-' + item.student + '-' + item.date + '-' + index} className="border-t border-slate-100 dark:border-slate-800">
-                        <td className="py-1.5 pr-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{item.label}</td>
-                        <td className="max-w-[12rem] break-words py-1.5 pr-3 align-top text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{item.student}</td>
-                        <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.group}</td>
-                        <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.subject}</td>
-                        <td className="max-w-[10rem] break-words py-1.5 pr-3 align-top text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{item.teacher}</td>
-                        <td className="whitespace-nowrap py-1.5 pr-3 align-top tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
-                        <td className="whitespace-nowrap py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.state}</td>
-                        <td className="whitespace-nowrap py-1.5 text-right align-top font-medium tabular-nums text-amber-600 dark:text-amber-400">
-                          {item.missing}
-                          <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">已 {item.done} / 应 {item.must}</span>
-                        </td>
-                      </tr>
-                    ))}
+                    {visible.map((item, index) => {
+                      const rowKey = String((currentPage - 1) * PAGE_SIZE + index);
+                      const open = expanded === rowKey;
+                      const rawFields = Object.entries(item.raw ?? {}).filter(([, value]) =>
+                        (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
+                        && String(value).trim() !== '' && String(value) !== '0');
+                      return (
+                        <Fragment key={rowKey}>
+                          <tr className="border-t border-slate-100 dark:border-slate-800">
+                            <td className="py-1.5 pr-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{item.label}</td>
+                            <td className="max-w-[12rem] break-words py-1.5 pr-3 align-top text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{item.student}</td>
+                            <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.group}</td>
+                            <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.subject}</td>
+                            <td className="max-w-[10rem] break-words py-1.5 pr-3 align-top text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{item.teacher}</td>
+                            <td className="whitespace-nowrap py-1.5 pr-3 align-top tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
+                            <td className="whitespace-nowrap py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.state}</td>
+                            <td className="whitespace-nowrap py-1.5 pr-3 text-right align-top font-medium tabular-nums text-amber-600 dark:text-amber-400">
+                              {item.missing}
+                              <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">已 {item.done} / 应 {item.must}</span>
+                            </td>
+                            <td className="whitespace-nowrap py-1.5 text-right align-top">
+                              <button
+                                type="button"
+                                onClick={() => setExpanded(open ? null : rowKey)}
+                                aria-expanded={open}
+                                aria-label={(open ? '收起 ' : '查看 ') + item.student + ' ' + item.label + ' 明细'}
+                                className="rounded-md border border-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              >{open ? '收起' : '明细'}</button>
+                            </td>
+                          </tr>
+                          {open && (
+                            <tr className="bg-slate-50/70 dark:bg-slate-800/30">
+                              <td colSpan={9} className="px-3 py-2.5">
+                                {rawFields.length > 0 ? (
+                                  <>
+                                    <p className="mb-1.5 text-[10px] text-slate-400 dark:text-slate-500">教学平台原始字段 · {item.label} · {item.student}（只读）</p>
+                                    <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-3 xl:grid-cols-4">
+                                      {rawFields.map(([key, value]) => (
+                                        <div key={key} className="flex min-w-0 gap-1.5">
+                                          <dt className="shrink-0 text-slate-400 dark:text-slate-500">{DETAIL_LABELS[key] ?? key}</dt>
+                                          <dd className="break-words text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{String(value)}</dd>
+                                        </div>
+                                      ))}
+                                    </dl>
+                                  </>
+                                ) : (
+                                  <p className="text-[11px] text-slate-400 dark:text-slate-500">这条记录来自旧快照，没有原始字段明细；重新同步后即可查看。编号、截止日期等也可在「导出 CSV」里找到。</p>
+                                )}
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

@@ -252,7 +252,13 @@ export default function Service3SView() {
         <TeachingGroupMatrix
           groups={detail.groups}
           activeGroup={groupFilter}
-          onPickGroup={group => setGroupFilter(current => current === group ? 'all' : group)}
+          activeModel={modelFilter}
+          onPickGroup={group => { setModelFilter('all'); setGroupFilter(current => current === group ? 'all' : group); }}
+          onPickBlock={(group, model) => {
+            const same = groupFilter === group && modelFilter === model;
+            setGroupFilter(same ? 'all' : group);
+            setModelFilter(same ? 'all' : model);
+          }}
         />
       )}
 

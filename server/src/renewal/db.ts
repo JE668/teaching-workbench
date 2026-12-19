@@ -699,6 +699,57 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_metric_raw_month ON renewal_metric_raw(stat_month, report_code);
 
+  -- 跨数据源只追加原始快照：BI/BOSS 每次实际取回的行完整留档（字段不裁剪），
+  -- 用于离线重算与追溯。相同数据重复抓取按 content_hash 去重，不堆重复批次。
+  -- 教学平台继续使用 teaching_fetch_batch/teaching_fetch_row（同样保存全量原始行）。
+  CREATE TABLE IF NOT EXISTS renewal_source_archive_batch (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    source TEXT NOT NULL,
+    dataset TEXT NOT NULL,
+    scope TEXT NOT NULL,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    content_hash TEXT NOT NULL,
+    meta_json TEXT,
+    fetched_at TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_source_archive_key ON renewal_source_archive_batch(source, dataset, scope, id DESC);
+  CREATE TABLE IF NOT EXISTS renewal_source_archive_row (
+    batch_id INTEGER NOT NULL REFERENCES renewal_source_archive_batch(id) ON DELETE CASCADE,
+    row_index INTEGER NOT NULL,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(batch_id, row_index)
+  );
+
+  -- 周均分母快照：BI「单科周平均 / 单位周平均」的周汇总 + 周明细，按周留存。
+  -- 单位=学生分母（学生级明细），单科=学生×科目分母（含任课老师）；用于和下一周排课按学生 ID 比对。
+  CREATE TABLE IF NOT EXISTS renewal_weekly_avg_week (
+    week_id INTEGER PRIMARY KEY,
+    week_name TEXT NOT NULL,
+    week_start TEXT NOT NULL,
+    week_end TEXT NOT NULL,
+    student_rows INTEGER NOT NULL DEFAULT 0,
+    subject_rows INTEGER NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS renewal_weekly_avg_row (
+    week_id INTEGER NOT NULL REFERENCES renewal_weekly_avg_week(week_id) ON DELETE CASCADE,
+    source TEXT NOT NULL CHECK(source IN ('student', 'subject')),
+    row_index INTEGER NOT NULL,
+    student_id TEXT NOT NULL,
+    student_name TEXT,
+    grade_name TEXT,
+    subject_name TEXT,
+    teacher_name TEXT,
+    last_teacher_name TEXT,
+    manager_name TEXT,
+    manager_no TEXT,
+    product_type_name TEXT,
+    status_flag TEXT,
+    payload TEXT NOT NULL,
+    PRIMARY KEY(week_id, source, row_index)
+  );
+  CREATE INDEX IF NOT EXISTS idx_weekly_avg_student ON renewal_weekly_avg_row(week_id, student_id);
+
   -- 教学数据提取落库：以前只放在微服务内存里（30 分钟 TTL，重启即失），
   -- 提取完就再也看不到「上周那次的完成率是多少」。现在每批都留一份：
   -- 批次一行 + 明细逐行 JSON，key 用平台原始字段名（中文列名由前端常量表翻译）。

@@ -39,6 +39,17 @@ before(() => {
   addBatch('feedback', '2026-11-01', '2026-11-30', [
     { 科组: '数学组', teacherName: '十一月', studentName: '十一月', courseDate: '2026-11-10', mustUploadNum: 50, uploadNum: 0 },
   ], '2026-12-01 09:00:00');
+  // 真实接口形状：个辅方案用 mustUploadNum/uploadNum；没有科组名，只有 departmentId + subjectName。
+  addBatch('tutorplan', '2026-09-01', '2026-09-30', [
+    { departmentId: 102, subjectName: '英语', teacherName: '李老师', teacherExtId: 'T102', studentName: '个辅学生', studentExtId: 'PLAN-STU-1', deadline: '2026-09-30', courseId: 'PLAN-9', mustUploadNum: 2, uploadNum: 1, notUploadNum: 1 },
+  ], '2026-10-01 09:00:00');
+  addBatch('evaluate_analysis', '2026-09-01', '2026-09-30', [
+    { departmentId: 103, subjectName: '化学', teacherName: '王老师', teacherExtId: 'T103', studentName: '评估学生', studentExtId: 'EVAL-STU-1', examTypeName: '期中考试', termType: '秋季', mustUploadNum: 3, uploadNum: 0, notUploadNum: 3 },
+  ], '2026-10-01 09:05:00');
+  addBatch('prepare', '2026-09-01', '2026-09-30', [
+    { subjectName: '数学', teacherName: '陈老师', studentName: '备课学生一', prepareStateName: '线上按时备课', courseDate: '2026-09-10 (星期四)' },
+    { subjectName: '数学', teacherName: '陈老师', studentName: '备课学生二', prepareStateName: '待备课', courseDate: '2026-09-11 (星期五)' },
+  ], '2026-10-01 09:10:00');
 });
 
 after(() => {
@@ -90,6 +101,28 @@ describe('3S 科组拆分与未完成清单', () => {
     assert.equal(board.unfinished.items.length, 205);
     assert.equal(board.unfinished.truncated, false);
     assert.equal(board.unfinished.byModel[0].count, 205);
+  });
+
+  test('真实个辅字段 mustUploadNum/uploadNum 生效；无科组名时按科目归组；未完成行保留原始字段与编号', () => {
+    const board = getTeachingServiceBoard('2026-09', OWNER);
+    assert.deepEqual(board.groups.map(group => group.label).sort(), ['数学组', '文科组', '理综组'].sort());
+    const tutor = board.blocks.find(block => block.code === 'tutorplan')!;
+    assert.deepEqual([tutor.must, tutor.done, tutor.missing], [2, 1, 1], '不能再用不存在的 planNum/finishNum 归零');
+    const evaluate = board.blocks.find(block => block.code === 'evaluate_analysis')!;
+    assert.deepEqual([evaluate.must, evaluate.done, evaluate.missing], [3, 0, 3]);
+    assert.equal(board.unfinished.total, 3);
+    const prepare = board.blocks.find(block => block.code === 'prepare')!;
+    assert.deepEqual([prepare.must, prepare.done, prepare.missing], [2, 1, 1], '真实备课行没有 mustUploadNum，按状态判完成');
+    const item = board.unfinished.items.find(row => row.student === '个辅学生')!;
+    assert.equal(item.group, '文科组');
+    assert.equal(item.missing, 1);
+    assert.equal(item.raw.studentExtId, 'PLAN-STU-1');
+    assert.equal(item.raw.deadline, '2026-09-30');
+    assert.equal(item.raw.courseId, 'PLAN-9');
+    assert.equal(board.unfinished.items.find(row => row.model === 'evaluate_analysis')!.raw.examTypeName, '期中考试');
+    const mathBlock = getTeachingServiceBoard('2026-12', OWNER).groups.find(group => group.label === '数学组')!.blocks.find(block => block.code === 'feedback')!;
+    assert.equal(mathBlock.missing, 2);
+    assert.equal(mathBlock.must, 4, '真实反馈行缺 mustUploadNum 时一行算一个应完成');
   });
 
   test('没有明细行的月份标记 hasRows=false，不拿空数组冒充「没有未完成」', () => {

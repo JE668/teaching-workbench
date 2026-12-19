@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
+import { archiveSourceRows, scopeOfSelect } from '../operations/sourceArchive.js';
 import { log } from '../utils/logger.js';
 
 /**
@@ -288,6 +289,8 @@ async function fetchAll(
     // total 不可信（这条报表一直回 0）时只能按「短页即到底」判断
     if (batch.length < DETAIL_PAGE_SIZE) break;
   }
+  // 全量行原样归档：这是所有 BI 报表（含旧快照/目标/周报）的共同出口。
+  archiveSourceRows('bi', reportId, scopeOfSelect(select as Record<string, unknown>), collected);
   return collected;
 }
 

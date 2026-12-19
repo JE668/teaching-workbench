@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { TeachingUnfinishedBoard } from './TeachingBreakdown';
+import { TeachingGroupMatrix, TeachingUnfinishedBoard } from './TeachingBreakdown';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { OpsTeachingServiceBoard, OpsTeachingUnfinishedItem } from '../../lib/operations';
 
@@ -57,6 +57,49 @@ describe('3S 未完成：按日期追欠', () => {
 
     await user.click(screen.getByRole('button', { name: '全部日期 8' }));
     expect(screen.getByText('无日期学生')).toBeInTheDocument();
+  });
+
+  it('「上周」只看上周一至上周日：不含本周、上上周和无日期', async () => {
+    view(board([row('上上周学生', '2026-11-29'), row('上周一学生', '2026-11-30'), row('上周日学生', '2026-12-06'),
+      row('本周学生', '2026-12-07'), row('下周日学生', '2026-12-13'), row('无日期学生', '—')]));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '上周 2' }));
+    expect(screen.getByText('上周一学生')).toBeInTheDocument();
+    expect(screen.getByText('上周日学生')).toBeInTheDocument();
+    for (const name of ['上上周学生', '本周学生', '下周日学生', '无日期学生']) expect(screen.queryByText(name)).toBeNull();
+    expect(screen.getByText(/当前筛选 2 条/)).toBeInTheDocument();
+  });
+
+  it('点明细展开这一行的教学平台原始字段，再点收起；无原始快照时说明原因', async () => {
+    const detailed = { ...row('甲同学', '2026-12-08'), model: 'evaluate', label: '阶段评估', state: '待提交', raw: { studentExtId: 'STU001', teacherExtId: 'T100', examTypeName: '期末考试', termType: '秋季' } };
+    view(board([detailed, row('旧同学', '2026-12-08')]));
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: '查看 甲同学 阶段评估 明细' }));
+    expect(screen.getByText('STU001')).toBeInTheDocument();
+    expect(screen.getByText('期末考试')).toBeInTheDocument();
+    expect(screen.getByText('秋季')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '收起 甲同学 阶段评估 明细' }));
+    expect(screen.queryByText('STU001')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '查看 旧同学 课堂反馈 明细' }));
+    expect(screen.getByText(/来自旧快照，没有原始字段明细/)).toBeInTheDocument();
+  });
+});
+
+describe('3S 科组 × 模块矩阵', () => {
+  it('每个格子显示未完成缺口，点击返回科组和模块（含 0 缺口）', async () => {
+    const onPickBlock = vi.fn();
+    render(<TeachingGroupMatrix
+      groups={[{ key: '数学组', label: '数学组', rows: 2, must: 4, done: 3, rate: 75, blocks: [
+        { code: 'feedback', label: '课堂反馈', must: 2, done: 1, missing: 1, rate: 50 },
+        { code: 'evaluate', label: '阶段评估', must: 2, done: 2, missing: 0, rate: 100 },
+      ] }]}
+      activeGroup="all" onPickGroup={vi.fn()} onPickBlock={onPickBlock} activeModel="all"
+    />);
+    const user = userEvent.setup();
+    expect(screen.getByText('待补 1')).toBeInTheDocument();
+    expect(screen.getByText('已齐')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '数学组 阶段评估 未完成 0' }));
+    expect(onPickBlock).toHaveBeenCalledWith('数学组', 'evaluate');
   });
 });
 

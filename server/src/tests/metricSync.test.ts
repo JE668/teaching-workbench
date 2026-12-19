@@ -259,6 +259,48 @@ test('通用指标里的现金流只复用本地快照，不再问返回空列�
   assert.deepEqual(sync, { status: 'succeeded', rows: 1 });
 });
 
+test('周均指标改用真实周报：取最近已结算周并映射事实，记到所选月', async () => {
+  const reportId = ownedReport(7511);
+  const seen: Array<{ code: string; select: Record<string, unknown> }> = [];
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    struct: async code => code.endsWith('SubjectAvgWeek')
+      ? [
+        { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
+        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_subject_count', label: '总科次' },
+        { prop: 'subject_avg_count', label: '单科周平均' },
+      ]
+      : [
+        { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
+        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_student_count', label: '总学生数' },
+        { prop: 'student_avg_count', label: '单位学员周平均' },
+      ],
+    rows: async (code, select) => {
+      seen.push({ code, select });
+      return code.endsWith('SubjectAvgWeek')
+        ? [{ week_name: '2026-12 第2周', week_duration: '20261207 ~ 20261213', consume_hours: 623.5, total_subject_count: 368, subject_avg_count: 1.69 }]
+        : [{ week_name: '2026-12 第2周', week_duration: '20261207 ~ 20261213', consume_hours: 623.5, total_student_count: 263, student_avg_count: 2.37 }];
+    },
+  };
+  const subject = await syncMetricReport('rptXhPersonSubjectGroupSubjectAvgWeek', reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
+  const student = await syncMetricReport('rptXhPersonSubjectGroupStudentAvgWeek', reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
+  assert.equal(subject.status, 'succeeded');
+  assert.equal(student.status, 'succeeded');
+  assert.equal(seen.length, 2, '每张周报只请求一次汇总，不按月份重复打 BI');
+  assert.equal(seen[0].code, 'rptXhPersonSubjectGroupSubjectAvgWeek');
+  assert.deepEqual(seen[0].select.week_id, ['2026122$$2026122']);
+  assert.deepEqual(seen[0].select.grade_id, ['GRADE_ALL_ID']);
+  assert.deepEqual(seen[0].select.teacher_id, ['ALL_ID']);
+  assert.equal('teacher_id' in seen[1].select, false);
+  assert.match(subject.message, /2026-12-07 ~ 2026-12-13/);
+  assert.deepEqual(subject.months, ['2034-02']);
+  const facts = renewalDb.prepare('SELECT report_code, stat_month, metric_key, value FROM renewal_metric_fact WHERE report_id = ? ORDER BY report_code, metric_key').all(reportId) as Array<{ report_code: string; stat_month: string; metric_key: string; value: number }>;
+  assert.ok(facts.every(row => row.stat_month === '2034-02'));
+  assert.equal(facts.find(row => row.report_code.endsWith('SubjectAvgWeek') && row.metric_key === 'subject_avg_count')?.value, 1.69);
+  assert.equal(facts.find(row => row.report_code.endsWith('StudentAvgWeek') && row.metric_key === 'student_avg_count')?.value, 2.37);
+  assert.equal(facts.some(row => row.report_code.endsWith('Mon')), false);
+});
+
 test('阶段评估行里没有上课日期，落库归到提取当月并说明口径', () => {
   const result = recordTeachingBatch({
     ownerId: 7555, fetchId: 'f-2', modelType: 'evaluate_analysis', dept: 'math',

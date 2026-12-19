@@ -1,4 +1,5 @@
 import { renewalDb, SQL_NOW } from './db.js';
+import { archiveSourceRows } from '../operations/sourceArchive.js';
 import { resolveMonthReport } from './monthReport.js';
 import { log } from '../utils/logger.js';
 import { BiAuthError, BiQueryError } from './biClient.js';
@@ -187,6 +188,9 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
       // 不能像以前那样业绩成功、预存静默 0。
       const perf = await fetchBossMonth(session, statMonth);
       const deposit = await fetchBossDepositCoupons(session, statMonth);
+      // 行数波动拦截、金额过滤之前先完整留档：拿到什么就存什么，规则拒绝覆盖也不影响离线原始数据。
+      archiveSourceRows('boss', 'performance', statMonth, perf.rawRows ?? (perf.rows as unknown as Array<Record<string, unknown>>), { records: perf.records, fetchedAt: perf.fetchedAt });
+      archiveSourceRows('boss', 'deposit_coupon', statMonth, deposit.rawRows ?? (deposit.rows as unknown as Array<Record<string, unknown>>), { total: deposit.total, beginDate: deposit.beginDate, endDate: deposit.endDate, fetchedAt: deposit.fetchedAt });
       if (perf.rows.length === 0 && deposit.rows.length === 0) {
         // 0 行不是失败：2015-01 这种更早的月份 Boss 里本来就没签约。
         // 记成 failed 会在月份表里显示红「失败」，用户以为要重授权，实际是没业务。

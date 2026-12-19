@@ -11,6 +11,7 @@ import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import OperatingRevenueView from '../components/operations/OperatingRevenueView';
 import Service3SView from '../components/operations/Service3SView';
+import WeeklyRiskView from '../components/operations/WeeklyRiskView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -21,7 +22,7 @@ import Service3SView from '../components/operations/Service3SView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -49,6 +50,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
   { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
+  { key: 'weekly', label: '周均无排课', hint: '上周在单科/单位周平均明细、但本周排课快照没有正课时记录的学生，按学管分工赶在周日前处理' },
 ];
 
 export default function OperationsDashboard() {
@@ -73,6 +75,8 @@ export default function OperationsDashboard() {
   const cacheRef = useRef(new Map<number, OperationsOverview>());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 顶层「同步数据」成功后通知周均名单重新读取本地快照。 */
+  const [weeklyVersion, setWeeklyVersion] = useState(0);
 
   /** prefer：同步回来的批次 ID；不带就按「当月 → 手选 → 最新」挑 */
   const loadReports = useCallback(async (prefer: number | null = null) => {
@@ -153,7 +157,7 @@ export default function OperationsDashboard() {
         {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
         {view !== 'service3s' && (
         <div className="flex flex-wrap items-center gap-2">
-          <select
+          {view !== 'weekly' && <select
             value={reportId ?? ''}
             onChange={event => setReportId(Number(event.target.value))}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
@@ -166,14 +170,14 @@ export default function OperationsDashboard() {
                 {report.statMonth === thisMonth ? ' · 当月' : ''}
               </option>
             ))}
-          </select>
+          </select>}
           {/* 同步回来的批次可能还是同一个 id：先把它从缓存里摘掉，否则页面继续显示同步前的数 */}
-          <BiSyncButton onSynced={(id) => { if (id !== null) cacheRef.current.delete(id); void loadReports(id); }} />
+          <BiSyncButton onSynced={(id) => { if (id !== null) cacheRef.current.delete(id); void loadReports(id); setWeeklyVersion(v => v + 1); }} />
         </div>
         )}
       </div>
 
-      {reports.length > 0 && !monthReport && (
+      {view !== 'weekly' && reports.length > 0 && !monthReport && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200">
           <span className="font-medium">{thisMonth} 还没有批次。</span>
           <span>
@@ -201,7 +205,7 @@ export default function OperationsDashboard() {
             {item.label}
           </button>
         ))}
-        {currentReport && (
+        {currentReport && view !== 'weekly' && (
           <span className="ml-auto pb-2 text-xs text-slate-400 dark:text-slate-500">
             数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
           </span>
@@ -223,6 +227,7 @@ export default function OperationsDashboard() {
       )}
 
       {view === 'service3s' && <Service3SView />}
+      {view === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
 
       {needsOverview && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20" role="alert">

@@ -60,6 +60,8 @@ export interface BossPerfSnapshot {
   fetchedAt: string;
   records: number;
   rows: BossPerfRow[];
+  /** 接口原始行（未归一化/未过滤）用于离线全量归档 */
+  rawRows?: Array<Record<string, unknown>>;
 }
 
 function readSessionFile(): BossSession | null {
@@ -348,6 +350,7 @@ export async function fetchBossMonth(session: BossSession, statMonth: string): P
     fetchedAt: new Date().toISOString(),
     records,
     rows,
+    rawRows: collected,
   };
 }
 
@@ -377,6 +380,8 @@ export interface BossDepositSnapshot {
   endDate: string;
   total: number;
   rows: BossDepositRow[];
+  /** 接口原始行（含金额<=0的占位券）用于离线全量归档 */
+  rawRows?: Array<Record<string, unknown>>;
 }
 
 /**
@@ -519,5 +524,6 @@ export async function fetchBossDepositCoupons(
     endDate: window.endDate,
     total: total || collected.length,
     rows,
+    rawRows: collected,
   };
 }

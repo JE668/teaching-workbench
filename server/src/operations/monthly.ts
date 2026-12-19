@@ -451,12 +451,12 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonConsumeSubjectMon', 'total_subject_count'), v => v, 'count', () => null)])) as Record<MatrixColumn, MatrixCell>,
     },
     {
-      key: 'studentAvg', label: '当月单位周平均', hint: '每名学生每周上几小时',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgMon', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数')])) as Record<MatrixColumn, MatrixCell>,
+      key: 'studentAvg', label: '最近结算周单位周平均', hint: 'BI 单位学员周平均（周）；仅全中心，记在所选月',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数；BI 周报仅提供全中心，不拆科组')])) as Record<MatrixColumn, MatrixCell>,
     },
     {
-      key: 'subjectAvg', label: '当月单科周平均', hint: '每个科次每周上几小时',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgMon', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数')])) as Record<MatrixColumn, MatrixCell>,
+      key: 'subjectAvg', label: '最近结算周单科周平均', hint: 'BI 单科周平均（周）；仅全中心，记在所选月',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数；BI 周报仅提供全中心，不拆科组')])) as Record<MatrixColumn, MatrixCell>,
     },
     {
       key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',
