@@ -86,11 +86,12 @@ after(() => {
 });
 
 describe('月度经营矩阵', () => {
-  test('九行 × 四列，四个列名固定', () => {
+  test('十二行 × 四列：3S 四个模型拆开，四个列名固定', () => {
     const board = getMonthlyBoard();
     assert.deepEqual(board.columns, [...MATRIX_COLUMNS]);
     assert.deepEqual(board.columns, ['数学组', '文科组', '理综组', '校区']);
-    assert.equal(board.rows.length, 9);
+    assert.equal(board.rows.length, 12);
+    assert.deepEqual(board.rows.slice(-4).map(row => row.key), ['service3s:feedback', 'service3s:tutorplan', 'service3s:evaluate_analysis', 'service3s:prepare']);
     assert.equal(board.month, '2026-12');
     assert.match(board.dataThrough!, /^\d{4}-\d{2}-\d{2}$/, '数据截止日要精确到天，页面据此标「进行中」');
   });

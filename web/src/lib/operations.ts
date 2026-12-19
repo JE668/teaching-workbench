@@ -870,6 +870,27 @@ export async function fetchMonthlyBoard(month?: string | null): Promise<OpsMonth
   return res.board;
 }
 
+export interface OpsMetricDetail {
+  available: boolean;
+  title: string;
+  note: string;
+  headers: string[];
+  rows: Array<Array<string | number>>;
+  filename: string;
+}
+
+/** 经营总览下钻：3S / 流失率返回逐条记录，BI 仅汇总的返回对应事实并说明粒度。 */
+export async function fetchMetricDetail(
+  month: string,
+  row: string,
+  column: OpsMatrixColumn,
+): Promise<OpsMetricDetail> {
+  const res = await api.get<{ detail: OpsMetricDetail }>(
+    '/operations/monthly/detail?month=' + encodeURIComponent(month) + '&row=' + encodeURIComponent(row) + '&column=' + encodeURIComponent(column),
+  );
+  return res.detail;
+}
+
 export async function fetchChurnDetail(
   month: string,
   key: 'finish' | 'stop' | 'active' | 'all',

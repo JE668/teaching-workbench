@@ -314,3 +314,52 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
       : '按教学平台明细行统计：一条明细里应完成 − 已完成 > 0 就算一条未完成；同一学生多节课会分行。',
   };
 }
+/** 3S 完成率下钻：按所选月份、当前账号、模型和科组返回原始明细行（含已完成项）。 */
+export interface TeachingDetail {
+  model: TeachingModelKey;
+  label: string;
+  month: string;
+  group: string;
+  headers: string[];
+  rows: Array<Array<string | number>>;
+  note: string;
+}
+
+export function getTeachingDetail(
+  month: string,
+  ownerId: number,
+  modelKey: TeachingModelKey,
+  group = '校区',
+): TeachingDetail {
+  const model = TEACHING_MODELS.find(item => item.key === modelKey)!;
+  const headers = ['上课日期', '教师', '学生', '科目', '科组', '应完成', '已完成', '未完成', '状态', '完成判定'];
+  const batch = batchFor(model.key, month, ownerId);
+  if (!batch) {
+    return { model: model.key, label: model.label, month, group, headers, rows: [], note: '这个月当前账号还没有提取' + model.label + '原始明细；先到「教学数据提取」同步后即可核对逐条记录。' };
+  }
+  const all = rowsOf(batch.id, month);
+  const rows: Array<Array<string | number>> = [];
+  for (const row of all) {
+    const rowGroup = groupOf(row);
+    if (group !== '校区' && rowGroup !== group) continue;
+    const metric = metricOf(row, model);
+    const state = text(row.stateName) || text(row['状态']) || text(row.prepareStateName) || '—';
+    rows.push([
+      text(row.courseDate) || text(row['上课日期']) || '—',
+      text(row.teacherName) || text(row['教师姓名']) || '—',
+      text(row.studentName) || text(row['学生姓名']) || '—',
+      text(row.subjectName) || text(row['科目']) || '—',
+      rowGroup,
+      metric.must,
+      metric.done,
+      metric.missing,
+      state,
+      metric.must === 0 ? '无需完成' : metric.missing === 0 ? '已完成' : '未完成',
+    ]);
+  }
+  const scope = group === '校区' ? '当前账号全部科组' : group;
+  return {
+    model: model.key, label: model.label, month, group, headers, rows,
+    note: '来源：教学平台原始明细（批 #' + batch.id + '，' + scope + '，共 ' + rows.length + ' 条）。应完成、已完成、未完成按与完成率相同的口径逐行计算；同一学生多节课会分行。',
+  };
+}

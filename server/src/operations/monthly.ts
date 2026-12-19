@@ -3,12 +3,19 @@ import { departmentOf, loadManualDepartments, type DepartmentContext } from '../
 import { SUBJECT_GROUPS, groupOfSubject, recentMonths, type SubjectGroup } from './monthlyFacts.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { teachingServiceBlocks, type TeachingServiceBlock } from './teachingSync.js';
+import { getTeachingServiceBoard, TEACHING_MODELS } from './teachingService.js';
 
 /** 矩阵的四列：三科组 + 校区合计。顺序即展示顺序。 */
 export const MATRIX_COLUMNS = [...SUBJECT_GROUPS, '校区'] as const;
 export type MatrixColumn = typeof MATRIX_COLUMNS[number];
 
 const TEACHING_CODES = ALL_METRIC_REPORTS.filter(def => def.source === 'teaching').map(def => def.code);
+
+/** BI 周报只有全中心值；三个科组是维度不适用，不是尚未同步。 */
+function centerOnlyCell(column: MatrixColumn, cell: MatrixCell): MatrixCell {
+  if (column === '校区') return cell;
+  return { value: null, unit: cell.unit, detail: 'BI 周报仅提供全中心汇总，不拆科组；请查看「校区」列', stale: false, na: true };
+}
 
 export interface MatrixCell {
   value: number | null;
@@ -434,9 +441,8 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
   }
 
   const service = { ...serviceDone(month), syncedAt: teachingSyncedAt(), blocks: teachingServiceBlocks(month) };
-  const serviceText = service.blocks.length === 0
-    ? null
-    : service.blocks.map(block => block.label + ' ' + (block.rate === null ? '待同步' : block.rate.toFixed(1) + '%')).join(' · ');
+  // 逐科组完成率必须来自教学平台原始明细；月汇总事实只用于「校区」格，避免把汇总值冒充成科组值。
+  const serviceGroups = getTeachingServiceBoard(month, userId);
   const rows: MatrixRow[] = [
     {
       key: 'saturation', label: '当月饱和度', hint: '饱和度课消 ÷ 教师产能',
@@ -452,11 +458,17 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
     },
     {
       key: 'studentAvg', label: '最近结算周单位周平均', hint: 'BI 单位学员周平均（周）；仅全中心，记在所选月',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数；BI 周报仅提供全中心，不拆科组')])) as Record<MatrixColumn, MatrixCell>,
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        const cell = matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数；BI 周报仅提供全中心，不拆科组');
+        return [column, column === '校区' ? cell : centerOnlyCell(column, cell)];
+      })) as Record<MatrixColumn, MatrixCell>,
     },
     {
       key: 'subjectAvg', label: '最近结算周单科周平均', hint: 'BI 单科周平均（周）；仅全中心，记在所选月',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数；BI 周报仅提供全中心，不拆科组')])) as Record<MatrixColumn, MatrixCell>,
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        const cell = matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数；BI 周报仅提供全中心，不拆科组');
+        return [column, column === '校区' ? cell : centerOnlyCell(column, cell)];
+      })) as Record<MatrixColumn, MatrixCell>,
     },
     {
       key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',
@@ -504,19 +516,36 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
         }];
       })) as Record<MatrixColumn, MatrixCell>,
     },
-    {
-      key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, {
-        value: null,
-        text: column === '校区' ? (serviceText ?? '待同步') : undefined,
-        unit: 'count' as const,
-        detail: column === '校区'
-          ? service.done + '/' + service.total + ' 块有数' + (service.missing.length ? '，缺 ' + service.missing.join('、') : '')
-          : '3S 是校区级统计，不分科组',
-        stale: column === '校区' && service.done === 0,
-        na: column !== '校区',
-      }])) as Record<MatrixColumn, MatrixCell>,
-    },
+    ...TEACHING_MODELS.map(handle => {
+      const key = 'service3s:' + handle.key;
+      const block = service.blocks.find(item => item.code === 'teaching.' + handle.key);
+      const cells = Object.fromEntries(MATRIX_COLUMNS.map(column => {
+        if (column === '校区') {
+          return [column, {
+            value: block?.rate ?? null,
+            unit: 'pct' as const,
+            detail: block && block.rate !== null
+              ? handle.label + '：' + (block.rateLabel === '完成率' ? '已完成' : '已上传') + ' ' + (block.uploaded ?? '—') + ' / ' + (block.must ?? '—') + ' · ' + block.rows + ' 行'
+              : handle.label + '：' + (block?.message ?? '月汇总尚未同步'),
+            stale: !block || block.rate === null,
+          }];
+        }
+        const group = serviceGroups.groups.find(item => item.label === column);
+        if (!serviceGroups.hasRows && !group) {
+          return [column, { value: null, unit: 'pct' as const, detail: '教学平台明细尚未提取，取不到' + column + '的' + handle.label + '完成率', stale: true }];
+        }
+        const item = group?.blocks.find(entry => entry.code === handle.key);
+        if (!item || item.must === 0) {
+          return [column, { value: null, unit: 'pct' as const, detail: group ? column + '本月无' + handle.label + '应完成项' : column + '本月没有教学明细', stale: false, na: true }];
+        }
+        return [column, { value: item.rate, unit: 'pct' as const, detail: handle.label + ' · ' + column + '：已完成 ' + item.done + ' / 应完成 ' + item.must + '（缺口 ' + item.missing + '）', stale: item.rate === null }];
+      })) as Record<MatrixColumn, MatrixCell>;
+      return {
+        key, label: '3S · ' + handle.label,
+        hint: '教学服务 3S：' + handle.label + '完成率 = 已完成应完成项 ÷ 应完成项；科组取自教学平台原始明细，校区取自月汇总',
+        cells,
+      };
+    }),
   ];
 
   const cashByProduct = structureOf(month, 'product_type');

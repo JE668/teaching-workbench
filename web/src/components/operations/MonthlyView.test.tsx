@@ -98,7 +98,7 @@ beforeEach(() => {
 });
 
 describe('MonthlyView', () => {
-  it('九宫格式指标矩阵：按列给值，没同步的格子写「待同步」而不是 0', async () => {
+  it('指标矩阵按列给值，没同步的格子写「待同步」而不是 0', async () => {
     renderWithProviders(<MonthlyView reportId={4} />);
     expect(await screen.findByText('当月续结比')).toBeInTheDocument();
     expect(screen.getByText('98.91%')).toBeInTheDocument();
@@ -218,22 +218,92 @@ describe('MonthlyView', () => {
     expect(screen.getByText(/上次同步 2026-12-12 18:20/)).toBeInTheDocument();
   });
 
-  it('3S 在校区格直接写四块率，不把「4」当成完成率', async () => {
+  it('3S 四个维度各占一行，分别显示三个科组与校区的完成率', async () => {
     const base = board();
-    const cell = { value: null, unit: 'pct' as const, detail: '4/4 块有数', stale: false };
+    const cell = (value: number | null, detail: string, extra: Partial<OpsMonthlyBoard['rows'][number]['cells']['校区']> = {}) => ({ value, unit: 'pct' as const, detail, stale: false, ...extra });
+    const make = (key: string, label: string, rates: [number | null, number | null, number | null, number | null]) => ({
+      key: 'service3s:' + key, label: '3S · ' + label, hint: label + '：已完成 ÷ 应完成',
+      cells: {
+        数学组: cell(rates[0], '数学组 ' + label), 文科组: cell(rates[1], '文科组 ' + label), 理综组: cell(rates[2], '理综组 ' + label), 校区: cell(rates[3], '校区 ' + label),
+      },
+    });
     get.mockImplementation(() => Promise.resolve({ board: board({
-      rows: [...base.rows, {
-        key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课',
-        cells: {
-          数学组: { ...cell, na: true },
-          文科组: { ...cell, na: true },
-          理综组: { ...cell, na: true },
-          校区: { ...cell, text: '课堂反馈 66.6% · 个辅方案 90.9% · 阶段评估 43.0% · 课前备课 47.4%' },
-        },
-      }],
+      rows: [...base.rows,
+        make('feedback', '课堂反馈', [76.1, 80.6, 75.6, 66.6]),
+        make('tutorplan', '个辅方案', [100, 100, 80, 90.9]),
+        make('evaluate_analysis', '阶段评估', [46.5, 60.6, 64, 43]),
+        make('prepare', '课前备课', [66.8, 69.2, 64.1, 47.4]),
+      ],
     }) }));
     renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText(/课堂反馈 66\.6% · 个辅方案 90\.9%/)).toBeInTheDocument();
+    expect(await screen.findByText('3S · 课堂反馈')).toBeInTheDocument();
+    expect(screen.getByText('3S · 个辅方案')).toBeInTheDocument();
+    expect(screen.getByText('3S · 阶段评估')).toBeInTheDocument();
+    expect(screen.getByText('3S · 课前备课')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '76.10%' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '46.50%' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '64.10%' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '47.40%' })).toBeInTheDocument();
+  });
+
+  it('3S 格子点开口径后可直接看原始教学明细，区分科组且标出完成判定', async () => {
+    const base = board();
+    const cell = (value: number | null, extra: Partial<OpsMonthlyBoard['rows'][number]['cells']['校区']> = {}) => ({ value, unit: 'pct' as const, detail: '来源说明', stale: false, ...extra });
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/detail')) return Promise.resolve({ detail: {
+        available: true, title: '2026-12 · 3S · 课堂反馈 · 数学组 · 原始明细', note: '来源：教学平台原始明细（批 #1，共 2 条）',
+        headers: ['上课日期', '教师', '学生', '完成判定'], rows: [['2026-12-03', '王老师', '毛同学', '已完成'], ['2026-12-05', '王老师', '齐同学', '未完成']], filename: '教学3S.csv',
+      } });
+      return Promise.resolve({ board: board({ rows: [...base.rows, { key: 'service3s:feedback', label: '3S · 课堂反馈', hint: '已完成 ÷ 应完成', cells: { 数学组: cell(50), 文科组: cell(100), 理综组: cell(null, { na: true }), 校区: cell(66.6) } }] }) });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: '50.00%' }));
+    expect(await screen.findByRole('dialog', { name: /3S · 课堂反馈 · 数学组/ })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: '查看逐条教学明细' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly/detail?month=2026-12&row=service3s%3Afeedback&column=' + encodeURIComponent('数学组')));
+    const dialog = await screen.findByRole('dialog', { name: /原始明细/ });
+    expect(dialog).toHaveTextContent('毛同学');
+    expect(dialog).toHaveTextContent('齐同学');
+    expect(dialog).toHaveTextContent('未完成');
+  });
+
+  it('普通 BI 汇总指标点开也能看落库明细，读取失败可就地重试', async () => {
+    let tries = 0;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/detail')) {
+        tries += 1;
+        if (tries === 1) return Promise.reject(new Error('网络开小差'));
+        return Promise.resolve({ detail: { available: true, title: '2026-12 · 当月续结比 · 数学组', note: '来源：BI；仅中心汇总，本地没有学生逐条记录', headers: ['数据维度', '指标字段', '指标值', '单位'], rows: [['数学组', 'renew_finish_rate', 98.91, '%']], filename: '续结比.csv' } });
+      }
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: '98.91%' }));
+    await userEvent.click(screen.getByRole('button', { name: '查看这一格的明细' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('网络开小差');
+    await userEvent.click(screen.getByRole('button', { name: '重试' }));
+    const dialog = await screen.findByRole('dialog', { name: /当月续结比 · 数学组/ });
+    expect(dialog).toHaveTextContent('renew_finish_rate');
+    expect(dialog).toHaveTextContent('仅中心汇总');
+  });
+
+  it('原始明细超过一页时可翻页，导出仍带上全部行', async () => {
+    const rows = Array.from({ length: 120 }, (_, i) => ['2026-12-03', '学生' + String(i + 1).padStart(3, '0')]);
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly/detail')) return Promise.resolve({ detail: { available: true, title: '当月续结比 · 校区 · 明细', note: '来源：BI', headers: ['日期', '学生'], rows, filename: '续结比.csv' } });
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} />);
+    await userEvent.click(await screen.findByRole('button', { name: '95.15%' }));
+    await userEvent.click(screen.getByRole('button', { name: '查看这一格的明细' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('第 1–100 条，共 120 条');
+    expect(dialog).toHaveTextContent('学生001');
+    expect(dialog).not.toHaveTextContent('学生101');
+    await userEvent.click(screen.getByRole('button', { name: '下一页' }));
+    expect(dialog).toHaveTextContent('第 101–120 条，共 120 条');
+    expect(dialog).toHaveTextContent('学生120');
+    expect(dialog).toHaveTextContent('导出包含全部 120 行');
   });
 
   it('现金流按业绩部门拆，附一句与续费看板的对账说明', async () => {

@@ -46,11 +46,11 @@ after(async () => {
   await once(server, 'close');
 });
 
-test('库里没有指标事实时也给矩阵壳：九行、四列、全部 stale', async () => {
+test('库里没有指标事实时也给矩阵壳：十二行、四列、全部 stale', async () => {
   const res = await realFetch(baseUrl + '/api/operations/monthly');
   assert.equal(res.status, 200);
   const body = await res.json() as { board: { rows: unknown[]; columns: string[]; month: string; stale: string[] } };
-  assert.equal(body.board.rows.length, 9);
+  assert.equal(body.board.rows.length, 12);
   assert.deepEqual(body.board.columns, ['数学组', '文科组', '理综组', '校区']);
   assert.match(body.board.month, /^\d{4}-\d{2}$/);
   assert.ok(body.board.stale.length > 0, '3S 没数据要说明缺什么');

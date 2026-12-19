@@ -17,6 +17,7 @@ import { getTeachingServiceBoard } from './teachingService.js';
 import { readRaw, recentMonths, syncMetricReports, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard, MATRIX_COLUMNS, type ChurnDetailScope, type MatrixColumn } from './monthly.js';
+import { getMetricDetail } from './metricDetail.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
 import { getSyncCenterStatus, getSyncRun, hasActiveSyncRun, retrySyncRun, rollbackSyncRun, startSyncRun, SyncCenterError, type SyncRunInput } from './syncCenter.js';
@@ -445,6 +446,25 @@ router.get('/monthly', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '月度矩阵读取失败');
     res.status(500).json({ error: '月度矩阵读取失败，请稍后重试' });
+  }
+});
+
+/** 经营指标下钻：3S 返回逐条教学原始记录，流失率返回事件；BI 仅汇总的指标返回对应已落库事实并说明粒度。 */
+router.get('/monthly/detail', (req: AuthenticatedRequest, res) => {
+  const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  const row = typeof req.query.row === 'string' ? req.query.row.trim() : '';
+  const column = typeof req.query.column === 'string' ? req.query.column.trim() : '';
+  if (!/^\d{4}-(?:0[1-9]|1[0-2])$/.test(month) || !(MATRIX_COLUMNS as readonly string[]).includes(column) || !row || row.length > 64) {
+    res.status(400).json({ error: '要 month=YYYY-MM、合法的 row 和 column=' + MATRIX_COLUMNS.join('|') });
+    return;
+  }
+  try {
+    const detail = getMetricDetail(month, row, column as MatrixColumn, req.userId ?? 1);
+    if (!detail) { res.status(404).json({ error: '这个指标没有可下钻的明细或来源' }); return; }
+    res.json({ detail });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '经营指标明细读取失败');
+    res.status(500).json({ error: '经营指标明细读取失败，请稍后重试' });
   }
 });
 

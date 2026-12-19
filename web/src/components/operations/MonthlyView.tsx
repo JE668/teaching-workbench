@@ -5,6 +5,7 @@ import { DrillModal, type Drill } from './DrillModal';
 import Modal from '../ui/Modal';
 import {
   fetchChurnDetail,
+  fetchMetricDetail,
   fetchMonthlyBoard,
   fetchTeachingSession,
   syncMonthlyBoard,
@@ -21,8 +22,9 @@ import { wan2 } from '../../lib/money';
 /**
  * 经营总览（BI / BOSS 口径）。
  *
- * 九行指标 × 四列（三科组 + 校区合计）。每一格都带来源说明，没同步的格子写「待同步」，
- * 不写 0 —— 0 和「没拿到」在经营口径上是两件事。科次流失率的三块可以点开看明细。
+ * 十二行指标 × 四列（三科组 + 校区合计），3S 的四个维度各自一行、逐科组显示完成率。
+ * 没同步的格子写「待同步」，不写 0；BI 周报仅提供中心汇总的周均三科组写「—」并解释不适用。
+ * 点开一格先看口径，再从口径说明进入已落库明细：3S 下钻到教学原始记录，其余到指标事实。
  */
 
 /** 业绩表同一行可正可负（退费责任抵减），分片出现负数时要说清，不然像算错 */
@@ -104,6 +106,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
   const [busy, setBusy] = useState(false);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [drillBusy, setDrillBusy] = useState(false);
+  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailError, setDetailError] = useState<string | null>(null);
   const [tokenDraft, setTokenDraft] = useState('');
   const [tokenSaved, setTokenSaved] = useState<boolean | null>(null);
   const [serviceBusy, setServiceBusy] = useState(false);
@@ -205,6 +209,27 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
       setServiceBusy(false);
     }
   };
+  const openMetricDetail = async () => {
+    if (!board || !cellNote || cellNote.cell.na || detailBusy) return;
+    setDetailBusy(true);
+    setDetailError(null);
+    try {
+      const detail = await fetchMetricDetail(board.month, cellNote.row.key, cellNote.column);
+      setDrill({
+        title: detail.title,
+        note: detail.note,
+        headers: detail.headers,
+        rows: detail.rows,
+        filename: detail.filename,
+      });
+      setCellNote(null);
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : '明细读取失败，请稍后重试');
+    } finally {
+      setDetailBusy(false);
+    }
+  };
+
   const openChurn = async (key: 'finish' | 'stop' | 'active' | 'all', column: OpsMatrixColumn = churnGroup) => {
     if (!board) return;
     setDrillBusy(true);
@@ -323,7 +348,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
                         {cell.na ? (
                           <button
                             type="button"
-                            onClick={() => setCellNote({ row, column, cell })}
+                            onClick={() => { setDetailError(null); setCellNote({ row, column, cell }); }}
                             className="cursor-pointer text-slate-300 underline decoration-dotted underline-offset-2 dark:text-slate-600"
                             title={cell.detail ?? undefined}
                           >
@@ -335,7 +360,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
                           <>
                             <button
                               type="button"
-                              onClick={() => setCellNote({ row, column, cell })}
+                              onClick={() => { setDetailError(null); setCellNote({ row, column, cell }); }}
                               className={(cell.text
                                 ? 'text-[11px] leading-snug text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
                                 : 'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300')}
@@ -409,20 +434,21 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">口径与来源</p>
               <p className="mt-1 leading-6">{cellNote.cell.detail ?? '这一格是 BI 月度聚合值，原表没有更细的拆分说明。'}</p>
             </div>
-            {cellNote.row.key === 'service3s' && (
+            {!cellNote.cell.na && (
               <div>
-                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">四块 3S 完成率</p>
-                <ul className="mt-2 space-y-2">
-                  {(board.service?.blocks ?? []).map(block => (
-                    <li key={block.code} className="flex items-baseline justify-between gap-3 rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
-                      <span>{block.label}</span>
-                      <span className="tabular-nums text-slate-500 dark:text-slate-400">
-                        {block.rate === null ? '—' : pct2(block.rate)}
-                        {block.must === null ? '' : ' · ' + (block.uploaded ?? 0) + '/' + block.must}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <button
+                  type="button"
+                  onClick={() => void openMetricDetail()}
+                  disabled={detailBusy}
+                  className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-60"
+                >
+                  {detailBusy ? '正在读取明细…' : cellNote.row.key.startsWith('service3s:') ? '查看逐条教学明细' : '查看这一格的明细'}
+                </button>
+                {detailError && (
+                  <p role="alert" className="mt-2 text-xs leading-5 text-red-600 dark:text-red-400">
+                    {detailError}　<button type="button" onClick={() => void openMetricDetail()} disabled={detailBusy} className="font-medium underline">重试</button>
+                  </p>
+                )}
               </div>
             )}
             {(cellNote.row.key === 'churn' || cellNote.row.key === 'activeStop') && (
@@ -448,7 +474,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
               </div>
             )}
             <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">
-              这一格的数来自「数据接入」页同步的 BI 月度报表；原表是聚合值，没有学生级明细的格子不假装能拆到人。
+              明细按来源粒度展示：3S 和流失事件可看到逐条记录；BI 只回汇总的指标，展示已落库的事实与字段，并标明本地没有逐条原始记录。
             </p>
           </div>
         )}
