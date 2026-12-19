@@ -11,6 +11,7 @@ import {
   type MetricReportDef,
   type MetricUnit,
 } from './metricCatalog.js';
+import { getOpsCashflow } from './opsCashflow.js';
 
 /**
  * 3S 指标同步：把 BI 报表按月抓成「指标事实」。
@@ -28,6 +29,8 @@ export interface MetricReader {
   orgId: string;
   struct(reportCode: string): Promise<BiStructColumn[]>;
   rows(reportCode: string, select: Record<string, unknown>): Promise<Array<Record<string, unknown>>>;
+  /** 读 BI 维度的默认项（返学率的 returnPeriod 等）；普通月报不用实现 */
+  defaultPeriod?(tableId: string): Promise<{ id: string; name: string } | null>;
 }
 
 export type MetricSyncStatus = 'succeeded' | 'empty' | 'auth_expired' | 'failed';
@@ -81,11 +84,13 @@ function monthValueOf(key: string, statMonth: string, today: string): string {
   return BI_ORG_ALL;
 }
 
-/** 「could not find name X in map[a b c]」里取 X 与已有的键 */
+/** 「could not find name X in map[a b c]」或 SQL 的未知列报错里取 X；后者没有可选列清单 */
 export function parseNameError(message: string): { name: string; known: string[] } | null {
   const hit = /could not find name ([\w.\-]+) in map\[([^\]]*)\]/i.exec(message);
-  if (!hit) return null;
-  return { name: hit[1], known: hit[2].split(/[,\s]+/).filter(Boolean) };
+  if (hit) return { name: hit[1], known: hit[2].split(/[,\s]+/).filter(Boolean) };
+  const sql = /(?:Unknown column|Column)\s+['`]([\w.]+)['`]\s+(?:in ['`]where clause['`]|cannot be resolved)/i.exec(message);
+  if (!sql) return null;
+  return { name: sql[1].split('.').pop() ?? sql[1], known: [] };
 }
 
 /**
@@ -100,10 +105,16 @@ export async function resolveSelect(
   reader: MetricReader,
   statMonth: string,
   today: string,
+  periodId?: string,
 ): Promise<{ select: Record<string, unknown>; rows: Array<Record<string, unknown>>; attempts: string[] }> {
   const select: Record<string, unknown> = { org_id: [reader.orgId || 'ORG0000000706'] };
-  select[def.monthKeys[0] ?? 'sum_month'] = [monthValueOf(def.monthKeys[0] ?? 'sum_month', statMonth, today)];
-  for (const key of def.extraKeys) select[key] = [BI_ORG_ALL];
+  if (def.periodTable) {
+    if (!periodId) throw new BiQueryError(def.code + '：缺少 BI 默认统计期（' + def.periodTable + '）');
+    select[def.monthKeys[0] ?? 'dt'] = [periodId];
+  } else {
+    select[def.monthKeys[0] ?? 'sum_month'] = [monthValueOf(def.monthKeys[0] ?? 'sum_month', statMonth, today)];
+  }
+  for (const key of def.extraKeys) select[key] = [def.filterValues?.[key] ?? BI_ORG_ALL];
   const banned = new Set<string>();
   const attempts: string[] = [];
 
@@ -267,6 +278,54 @@ function recordSync(result: MetricSyncResult): void {
   );
 }
 
+/**
+ * 通用指标里的「现金流（运营视窗·月）」直接映射本地现金流月快照。
+ * 该 BI 报表 /struct 不返回列定义，且独立快照已经负责取数落库；这里只复用快照，
+ * 让 3S 页与就绪面板有正确的指标事实/同步状态，不再重复打 BI 或保留旧的失败记录。
+ */
+function syncCashflowSnapshot(
+  def: MetricReportDef,
+  options: { months: string[]; reportId?: number | null },
+  started: number,
+): MetricSyncResult {
+  const snapshot = getOpsCashflow();
+  const months = options.months.length > 0 ? options.months : [new Date().toISOString().slice(0, 7)];
+  const byMonth = new Map(snapshot.rows.map(row => [row.month, row]));
+  const columnsUsed: Record<string, string> = {
+    new_amount: '新签资金', renewal_amount: '续费资金', total_amount: '现金流实际', target_amount: '现金流月度目标',
+  };
+  const done: string[] = [];
+  let rowCount = 0;
+  let factCount = 0;
+  let rawRows = 0;
+  for (const statMonth of months) {
+    const row = byMonth.get(statMonth);
+    const facts: MetricFactDraft[] = row ? [
+      { key: 'new_amount', label: '新签资金', unit: 'money', value: row.newAmount, rows: 1 },
+      { key: 'renewal_amount', label: '续费资金', unit: 'money', value: row.renewalAmount, rows: 1 },
+      { key: 'total_amount', label: '现金流实际', unit: 'money', value: row.totalAmount, rows: 1 },
+      { key: 'target_amount', label: '现金流月度目标', unit: 'money', value: row.targetAmount, rows: 1 },
+    ] : [];
+    const raw = row ? [{ month: row.month, new_amount: row.newAmount, renewal_amount: row.renewalAmount, total_amount: row.totalAmount, target_amount: row.targetAmount }] : [];
+    writeFacts(options.reportId ?? null, def.code, statMonth, facts);
+    rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw).rows;
+    factCount += facts.length;
+    if (row) rowCount += 1;
+    done.push(statMonth);
+  }
+  const result: MetricSyncResult = {
+    code: def.code, title: def.title, status: rowCount === 0 ? 'empty' : 'succeeded',
+    rows: rowCount, months: done, facts: factCount, rawRows, columnsUsed, missing: [],
+    message: rowCount === 0
+      ? '本地月度现金流快照没有所选月份；先在数据接入页同步，通用指标不再向不返回列定义的 BI 报表取数'
+      : '已复用本地月度现金流快照 ' + rowCount + ' 个月（新签/续费资金与目标）；未重复请求 BI',
+    fetchedAt: rowCount > 0 ? snapshot.fetchedAt : null,
+    durationMs: Date.now() - started,
+  };
+  recordSync(result);
+  return result;
+}
+
 /** 同步一张 BI 报表的若干个月 */
 export async function syncMetricReport(
   code: string,
@@ -291,6 +350,8 @@ export async function syncMetricReport(
     };
   }
 
+  if (def.snapshot === 'cashflow-month') return syncCashflowSnapshot(def, options, started);
+
   const done: string[] = [];
   let columns: BiStructColumn[] = [];
   let rowCount = 0;
@@ -298,14 +359,26 @@ export async function syncMetricReport(
   let rawRows = 0;
   const columnsUsed: Record<string, string> = {};
   const notes: string[] = [];
+  let periodName = '';
 
   try {
     columns = await reader.struct(code);
     if (columns.length === 0) {
       throw new BiQueryError(code + '：BI 没有返回这张报表的列定义（可能没有权限，或报表已改名）');
     }
-    for (const statMonth of options.months) {
-      const { rows } = await resolveSelect(def, reader, statMonth, today);
+    let periodId: string | undefined;
+    let months = options.months;
+    if (def.periodTable) {
+      if (!reader.defaultPeriod) throw new BiQueryError(def.code + '：读取 BI 默认统计期需要 defaultPeriod 适配器');
+      const period = await reader.defaultPeriod(def.periodTable);
+      if (!period?.id) throw new BiQueryError(def.code + '：BI 没有返回当前统计期（' + def.periodTable + '）');
+      periodId = period.id;
+      periodName = period.name;
+      // 返学率是统计期快照，不是逐月流水：只取一次，记到所选月（默认最新月），避免重复覆盖。
+      months = options.months.length > 0 ? [options.months[0]] : [today.slice(0, 7)];
+    }
+    for (const statMonth of months) {
+      const { rows } = await resolveSelect(def, reader, statMonth, today, periodId);
       rowCount += rows.length;
       const facts = factsOf(columns, rows);
       for (const fact of facts) columnsUsed[fact.key] = fact.label;
@@ -340,11 +413,12 @@ export async function syncMetricReport(
     rawRows,
     columnsUsed,
     missing,
-    message: rowCount === 0
+    message: (rowCount === 0
       ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
       : '拿到 ' + rowCount + ' 行 / ' + Object.keys(columnsUsed).length + ' 个数值列，覆盖 ' +
         done.join('、') + '；原始行 ' + rawRows + ' 行已入库' +
-        (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''),
+        (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''))
+      + (periodName ? '；BI 当前统计期：' + periodName + '（非自然月，快照记在 ' + done[0] + '）' : ''),
     fetchedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
   };

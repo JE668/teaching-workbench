@@ -6,6 +6,7 @@ import { getBusiness, getBusinessLessons, getOperationsOverview, getOperationsTr
 import { opsHealth, opsMonths } from './sources.js';
 import { getConsumeRows, getPlanBoard, hasPlanSnapshot, runPlanSync } from '../renewal/biPlan.js';
 import {
+  fetchDimensionDefault,
   fetchReportRows,
   fetchReportStruct,
   readSession,
@@ -327,6 +328,7 @@ function biReader(session: BiSession): MetricReader {
     orgId: session.orgId,
     struct: code => fetchReportStruct(session, code),
     rows: (code, select) => fetchReportRows(session, code, select),
+    defaultPeriod: tableId => fetchDimensionDefault(session, tableId),
   };
 }
 

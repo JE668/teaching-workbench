@@ -2,7 +2,7 @@ import { log } from '../utils/logger.js';
 import { latestReportId } from '../renewal/renewalService.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
-import { fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
+import { fetchDimensionDefault, fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
 import { syncMetricReports } from './metricSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
 import {
@@ -173,14 +173,35 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     const session = readSession();
     if (!session) return { status: 'skipped', rows: 0, message: 'BI 还没登录，登录后会自动补' };
     const list = monthsEndingAt(month, Math.min(Math.max(months, 1), 24));
+    // 指标步骤里各来源互不阻断：一张报表失败不代表教师收入、专用快照或教学平台都要丢。
+    const failures: string[] = [];
+    let liveRows = 0;
+    let liveNote = '';
+    let financeRows = 0;
+    let financeNote = '';
+    let cashflowRows = 0;
+    let cashflowNote = '';
+    let teachRows = 0;
+    let teachNote = '';
+    try {
+      // 先刷现金流月快照；下方通用指标里的现金流只读这份快照，避免重复请求不返回列定义的 BI 报表。
+      const cashflow = await syncOpsCashflow(session);
+      cashflowRows = cashflow.rows;
+      cashflowNote = ' · 现金流月表 ' + cashflow.rows + ' 月';
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason }, '月度现金流快照同步失败，保留原有快照');
+      failures.push('月度现金流快照同步失败（' + reason + '），原有快照保留');
+    }
     const results = await syncMetricReports([], {
       orgId: session.orgId,
       struct: code => fetchReportStruct(session, code),
       rows: (code, select) => fetchReportRows(session, code, select),
+      defaultPeriod: tableId => fetchDimensionDefault(session, tableId),
     }, { months: list });
     const ok = results.filter(item => item.status === 'succeeded');
     const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
-    if (failed.length > 0) return { status: 'failed', rows: ok.reduce((sum, item) => sum + item.rows, 0), message: ok.length + ' 张成功 · ' + failed.length + ' 张失败：' + failed.slice(0, 3).map(item => item.title + '（' + (item.message || item.status) + '）').join('、') };
+    if (failed.length > 0) failures.push(ok.length + ' 张成功 · ' + failed.length + ' 张失败：' + failed.slice(0, 3).map(item => item.title + '（' + (item.message || item.status) + '）').join('、'));
     const metricRows = ok.reduce((sum, item) => sum + item.rows, 0);
     let teacherRows = 0;
     let teacherNote = '';
@@ -192,17 +213,8 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       log.warn({ err: reason, month }, '教师营业收入同步失败，保留原有快照');
-      return { status: 'failed', rows: metricRows, message: ok.length + ' 张报表已更新；教师营业收入同步失败（' + reason + '），原有教师收入快照保留' };
+      failures.push('教师营业收入同步失败（' + reason + '），原有教师收入快照保留');
     }
-    let liveRows = 0;
-    let liveNote = '';
-    let financeRows = 0;
-    let financeNote = '';
-    let cashflowRows = 0;
-    let cashflowNote = '';
-    let teachRows = 0;
-    let teachNote = '';
-    const liveFailures: string[] = [];
     try {
       // 目标达成取所选年及上一年；逐日授课合计只取所选月。两张源表独立于上方通用指标。
       const live = await syncOpsLive(month, session);
@@ -211,7 +223,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       log.warn({ err: reason, month }, '经营实时快照同步失败，保留原有目标与逐日课消快照');
-      liveFailures.push('经营实时快照同步失败（' + reason + '），原有目标与逐日课消快照保留');
+      failures.push('经营实时快照同步失败（' + reason + '），原有目标与逐日课消快照保留');
     }
     try {
       // 财务类营业收入日表单独取数；它是财务确认口径，不与银行现金流或教师个人收入混算。
@@ -221,17 +233,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       log.warn({ err: reason, month }, '财务日营业收入同步失败，保留原有快照');
-      liveFailures.push('财务日营业收入同步失败（' + reason + '），原有财务日收入快照保留');
-    }
-    try {
-      // 现金流月报是另一个财务口径：只取当前 BI 组织的月级新签/续费资金与目标，不能冒充逐日净额。
-      const cashflow = await syncOpsCashflow(session);
-      cashflowRows = cashflow.rows;
-      cashflowNote = ' · 现金流月表 ' + cashflow.rows + ' 月';
-    } catch (err) {
-      const reason = err instanceof Error ? err.message : String(err);
-      log.warn({ err: reason }, '月度现金流快照同步失败，保留原有快照');
-      liveFailures.push('月度现金流快照同步失败（' + reason + '），原有快照保留');
+      failures.push('财务日营业收入同步失败（' + reason + '），原有财务日收入快照保留');
     }
     try {
       // 分科教学月报：取所选年及其上一年；实际/计划为经营总览口径，不能与上面目标达成报表直接对减。
@@ -241,10 +243,10 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       log.warn({ err: reason, month }, '分科教学月报同步失败，保留原有分科快照');
-      liveFailures.push('分科教学月报同步失败（' + reason + '），原有分科快照保留');
+      failures.push('分科教学月报同步失败（' + reason + '），原有分科快照保留');
     }
-    if (liveFailures.length > 0) {
-      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows, message: ok.length + ' 张报表已更新；' + liveFailures.join('；') };
+    if (failures.length > 0) {
+      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
     }
     return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote };
   }

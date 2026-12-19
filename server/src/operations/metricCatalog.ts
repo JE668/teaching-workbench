@@ -71,6 +71,12 @@ export interface MetricReportDef {
   monthKeys: string[];
   /** 需要额外带的过滤键（多数组要求 ALL_ID），给不到的会在同步时报错并记录 */
   extraKeys: string[];
+  /** 非 ALL_ID 的固定筛选值（如返学率的 grade_id = GRADE_ALL_ID）；未列出的 extraKeys 默认 ALL_ID */
+  filterValues?: Record<string, string>;
+  /** 该报表按 BI 默认统计期取数（如 returnPeriod），不能拿自然月硬套；只写一份到所选月 */
+  periodTable?: string;
+  /** 读本地专用快照，不再向 BI 重新请求（避免与独立快照任务重复或报错） */
+  snapshot?: 'cashflow-month';
   /** 只认这几个列标签当主指标（其余数值列仍会入库，只是排后面） */
   primary?: string[];
   /** 卡片上的一句口径说明 */
@@ -103,7 +109,8 @@ export const METRIC_REPORTS: MetricReportDef[] = [
     monthKeys: ['sum_month', 'month', 'stat_month'],
     extraKeys: ['branch_tag_id', 'grade_id', 'product_type', 'product_character_id', 'department_id', 'staff_account'],
     primary: ['现金流', '收款', '业绩'],
-    note: '运营视窗的现金流，按月；与业绩快照可能差几天',
+    note: '运营视窗的现金流，按月；由本地现金流月快照映射，不再单独请求 BI',
+    snapshot: 'cashflow-month',
   },
   {
     code: 'subjectGroupSaturationMon',
@@ -111,7 +118,7 @@ export const METRIC_REPORTS: MetricReportDef[] = [
     group: 'subject',
     source: 'bi',
     monthKeys: ['sum_month', 'month', 'stat_month'],
-    extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
+    extraKeys: ['subject_group_id', 'subject_id'],
     primary: ['饱和度', '课时饱和度', '排课饱和度'],
     note: '饱和度 = 已排/可排，看的是课表填满程度',
   },
@@ -160,20 +167,24 @@ export const METRIC_REPORTS: MetricReportDef[] = [
     title: '科次返学率（科组·月）',
     group: 'study',
     source: 'bi',
-    monthKeys: ['sum_month', 'month', 'stat_month'],
-    extraKeys: ['subject_group_id', 'subject_group_type', 'grade_id', 'branch_tag_id', 'staff_account'],
+    monthKeys: ['dt'],
+    extraKeys: ['product_type', 'grade_id', 'subject_group_id', 'subject_id', 'teacher_type', 'study_manager_type'],
+    filterValues: { grade_id: 'GRADE_ALL_ID' },
+    periodTable: 'returnPeriod',
     primary: ['科次返学率', '返学率', '返学科次'],
-    note: '科次口径的返学率；标签以 BI 返回为准，不是本地算的',
+    note: '科次口径返学率；按 BI 当前返学统计期（returnPeriod 默认项，不等于自然月），快照记在所选月',
   },
   {
     code: 'rptXhReturnStudentRate',
     title: '学生返学率（学管·月）',
     group: 'study',
     source: 'bi',
-    monthKeys: ['sum_month', 'month', 'stat_month'],
-    extraKeys: ['grade_id', 'branch_tag_id', 'staff_account', 'department_id'],
+    monthKeys: ['dt'],
+    extraKeys: ['product_type', 'grade_id', 'study_manager_type'],
+    filterValues: { grade_id: 'GRADE_ALL_ID' },
+    periodTable: 'returnPeriod',
     primary: ['学生返学率', '返学率', '返学人数'],
-    note: '学生口径的返学率；与科次返学率的分子不同（人 vs 科次）',
+    note: '学生口径返学率；按 BI 当前返学统计期（不等于自然月），与科次返学率的分子不同（人 vs 科次）',
   },
   {
     code: 'rptXhPersonConsumeSubjectMon',

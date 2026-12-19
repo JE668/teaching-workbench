@@ -305,3 +305,12 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - 执行率在读取层派生：计划 > 0 时为实际 ÷ 计划；计划为 0 时留空显示「—」。同比按同月同 `subject_id` 的去年实际课时：(今年 − 去年) ÷ 去年；缺基期或去年实际不高于 0 留空，不补 0。UI 只列实际或计划非 0 的科目，合计直接取源表汇总行，不能把汇总与分科再次相加。
 - 口径冲突：同中心同月，`mgtOooTeachMon` 实际课时与「月度消费目标达成」源表 `rptXhPersonConsumeFinishRateMon` 不一致（如 2026-12 为 1,213 h vs 1,274.68 h），原因尚未确认。因此独立成卡「分科课时执行与同比」、标明 BI 经营总览教学月报，不改动也不对减目标达成卡。最新月可能未结算完成，页面标明；科组、教师逐人粒度该报表不提供。
 - 该报表取数失败则保留原有分科快照；重复行按 `month|subject_id` 保第一条。真实 2026-12 同步入库 24 个月 / 247 行，2026-12 汇总实际 1,213 h、计划 2,584.5 h、执行率 46.9%，去年同月实际 2,219.24 h（同比 −45.3%）。
+
+## 18. 经营指标同步修复与统计期口径（2026-12）
+
+- **失败隔离**：经营指标同步先更新月度现金流快照，再拉通用 BI 指标；教师收入、目标达成、逐日课消、财务日收入、现金流、分科月报分别独立 try/catch，失败项汇总进该步骤的 `failed` 返回，不再让一张报表或教师收入失败阻断后续独立步骤。
+- **现金流复用**：`cashflowOrgViewMon` 的 `/struct` 返回 0 列。通用指标同步遇到 `snapshot: 'cashflow-month'` 时改读本地 `renewal_ops_cashflow_month`，映射为新签资金、续费资金、现金流实际、现金流月度目标四项事实并要求成功复用快照；不重复请求 BI，也不再报「BI 没有返回列定义」。
+- **饱和度**：`subjectGroupSaturationMon` 的筛选只保留 `org_id`、`sum_month` 和科组/科目筛选；不再发送该报表不接受的 `subject_group_type`、`grade_id`、`branch_tag_id`、`staff_account`。
+- **返学率**：`rptXhReturnSubjectRate` / `rptXhReturnStudentRate` 的时间列是统计期 `dt`，不是 `sum_month`。默认统计期由 BI 维度接口 `GET /api/v2.0/common/dimension?orgID=xhBoss&tableID=returnPeriod` 动态读取，当前默认 `20271`（2027 学年秋季 9 月）；按该期取数，落库与同步消息明确写「当前统计期、非自然月」，事实按本次选定月归档。不要把 `dt` 猜成某一天。
+- **教学平台 3S**：教学平台 `access-token` 失效时四项完成率同步失败；从已登录的 `teaching.xiaojiaoyu100.com` 浏览器会话刷新 access-token 后重新执行教学平台同步即可恢复。真实 2026-12 刷新后四项均成功：课堂反馈 850 应完成 / 649 已完成、个辅方案 21 / 20、阶段评估 444 / 240、课前备课 1,319 / 884。
+- **真实实测**：2026-12 经营指标同步成功更新 8 张 BI 报表（498 条事实）、教师收入 69 位 / 289 条日记录、分科月报 24 个月 / 247 行等；教师收入就绪状态从 0 行转为 ready。`rptXhPersonSubjectGroupSubjectAvgMon` 与 `rptXhPersonSubjectGroupStudentAvgMon` 仍因 BI 返回 401 Access Denied 显示缺失；其余 3S 指标已正常，不再整体 failed。

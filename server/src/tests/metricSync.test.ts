@@ -187,6 +187,78 @@ test('教学平台提取：率用分子合计除分母合计，行按上课日�
   assert.equal(facts.v, 3);
 });
 
+
+test('parseNameError 也认得 SQL 的未知列与无法解析列报错', () => {
+  assert.deepEqual(parseNameError("Unknown column 'subject_group_type' in 'where clause'"), { name: 'subject_group_type', known: [] });
+  assert.deepEqual(parseNameError("Column 'r.sum_month' cannot be resolved"), { name: 'sum_month', known: [] });
+});
+
+test('饱和度只带它认识的筛选键，不再发送被 BI 拒绝的科组类型等列', async () => {
+  let seen: Record<string, unknown> | null = null;
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    struct: async () => [
+      { prop: 'sum_month', label: '年月' },
+      { prop: 'saturation_value', label: '本月课消饱和度' },
+      { prop: 'consume_hours', label: '饱和度课消' },
+    ],
+    rows: async (_code, select) => { seen = select; return [{ sum_month: 202611, saturation_value: 0.6243, consume_hours: 2785.5 }]; },
+  };
+  const result = await syncMetricReport('subjectGroupSaturationMon', reader, { months: ['2026-11'] });
+  assert.equal(result.status, 'succeeded');
+  assert.deepEqual(seen, { org_id: ['ORG0000000706'], sum_month: ['202611'], subject_group_id: ['ALL_ID'], subject_id: ['ALL_ID'] });
+});
+
+test('返学率按 BI 默认统计期取一次并写入所选月，不拿自然月当 dt', async () => {
+  let seen: Record<string, unknown> | null = null;
+  let periodCalls = 0;
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    struct: async () => [
+      { prop: 'period_name', label: '统计周期' },
+      { prop: 'return_rate', label: '科次返学率' },
+      { prop: 'dm_student_num', label: '前期排课科次数' },
+    ],
+    rows: async (_code, select) => { seen = select; return [{ period_name: '2027学年秋季9月', return_rate: 0.6517, dm_student_num: 379, mc_student_num: 247 }]; },
+    defaultPeriod: async tableId => { periodCalls += 1; assert.equal(tableId, 'returnPeriod'); return { id: '20271', name: '2027学年秋季9月' }; },
+  };
+  const result = await syncMetricReport('rptXhReturnSubjectRate', reader, { months: ['2026-12', '2026-11'] });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(periodCalls, 1, '一次同步只取一次默认统计期');
+  assert.equal(result.rows, 1);
+  assert.deepEqual(result.months, ['2026-12'], '统计期不是月报，只记录到最新所选月');
+  assert.deepEqual(seen, {
+    org_id: ['ORG0000000706'], dt: ['20271'], product_type: ['ALL_ID'], grade_id: ['GRADE_ALL_ID'],
+    subject_group_id: ['ALL_ID'], subject_id: ['ALL_ID'], teacher_type: ['ALL_ID'], study_manager_type: ['ALL_ID'],
+  });
+  assert.match(result.message, /2027学年秋季9月/);
+  assert.equal(result.rawRows, 1);
+  const fact = renewalDb.prepare("SELECT value FROM renewal_metric_fact WHERE report_code = 'rptXhReturnSubjectRate' AND stat_month = '2026-12' AND metric_key = 'return_rate'").get() as { value: number };
+  assert.equal(fact.value, 0.6517);
+});
+
+test('通用指标里的现金流只复用本地快照，不再问返回空列定义的 BI 报表', async () => {
+  const month = '2034-01';
+  renewalDb.prepare("INSERT OR REPLACE INTO renewal_ops_cashflow_month (stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at) VALUES (?, 1000, 2000, 3000, 4000, '2034-02-01T00:00:00.000Z')").run(month);
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    struct: async () => { throw new Error('现金流指标不应再请求 /struct'); },
+    rows: async () => { throw new Error('现金流指标不应再请求 /report'); },
+  };
+  const result = await syncMetricReport('cashflowOrgViewMon', reader, { months: [month] });
+  assert.equal(result.status, 'succeeded');
+  assert.equal(result.rows, 1);
+  assert.equal(result.facts, 4);
+  assert.equal(result.fetchedAt, '2034-02-01T00:00:00.000Z');
+  const facts = renewalDb.prepare("SELECT metric_key, value FROM renewal_metric_fact WHERE report_code = 'cashflowOrgViewMon' AND stat_month = ? ORDER BY metric_key").all(month) as Array<{ metric_key: string; value: number }>;
+  assert.deepEqual(facts, [
+    { metric_key: 'new_amount', value: 1000 }, { metric_key: 'renewal_amount', value: 2000 },
+    { metric_key: 'target_amount', value: 4000 }, { metric_key: 'total_amount', value: 3000 },
+  ]);
+  const sync = renewalDb.prepare("SELECT status, rows FROM renewal_metric_sync WHERE report_code = 'cashflowOrgViewMon'").get() as { status: string; rows: number };
+  assert.deepEqual(sync, { status: 'succeeded', rows: 1 });
+});
+
 test('阶段评估行里没有上课日期，落库归到提取当月并说明口径', () => {
   const result = recordTeachingBatch({
     ownerId: 7555, fetchId: 'f-2', modelType: 'evaluate_analysis', dept: 'math',
