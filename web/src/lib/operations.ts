@@ -297,6 +297,23 @@ export interface OpsTeachLive {
   fetchedAt: string | null;
 }
 
+/** BI 排课产能监控：未来 30 天已排课计划，不是实际课消；区间总计来自源表 total_*。 */
+export interface OpsCapacityDay {
+  date: string;
+  scheduledHours: number;
+  scheduledTeachers: number;
+  avgTeacherHours: number;
+}
+export interface OpsCapacityLive {
+  rangeFrom: string | null;
+  rangeTo: string | null;
+  rows: OpsCapacityDay[];
+  totalHours: number;
+  totalTeachers: number;
+  avgTeacherHours: number;
+  fetchedAt: string | null;
+}
+
 export interface OpsLive {
   targets: OpsTargetMonth[];
   /** 源表返回的所选月逐日合计，缺失日期不按 0 补 */
@@ -306,6 +323,8 @@ export interface OpsLive {
   targetFetchedAt: string | null;
   /** 可选：旧接口或旧测试夹具没有分科月报快照时，不渲染分科卡。 */
   teaching?: OpsTeachLive;
+  /** 可选：旧接口或旧测试夹具没有排课产能快照时，不渲染排课产能卡。 */
+  schedule?: OpsCapacityLive;
 }
 
 export interface OperationsOverview {

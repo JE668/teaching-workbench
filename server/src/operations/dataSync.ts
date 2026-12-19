@@ -16,6 +16,7 @@ import { syncOpsLive } from './opsLive.js';
 import { syncOpsDailyIncome } from './opsDailyIncome.js';
 import { syncOpsCashflow } from './opsCashflow.js';
 import { syncOpsTeaching } from './opsTeach.js'
+import { syncOpsCapacity } from './opsCapacity.js'
 
 /**
  * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
@@ -183,6 +184,8 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     let cashflowNote = '';
     let teachRows = 0;
     let teachNote = '';
+    let capacityRows = 0;
+    let capacityNote = '';
     try {
       // 先刷现金流月快照；下方通用指标里的现金流只读这份快照，避免重复请求不返回列定义的 BI 报表。
       const cashflow = await syncOpsCashflow(session);
@@ -245,10 +248,20 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason, month }, '分科教学月报同步失败，保留原有分科快照');
       failures.push('分科教学月报同步失败（' + reason + '），原有分科快照保留');
     }
-    if (failures.length > 0) {
-      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
+    try {
+      // 排课产能监控是今天起未来 30 天的排课计划，不随所选统计月回溯；失败保留上一张快照。
+      const capacity = await syncOpsCapacity(session);
+      capacityRows = capacity.rows;
+      capacityNote = ' · 排课产能 ' + capacity.rows + ' 天';
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason }, '排课产能快照同步失败，保留原有排课产能快照');
+      failures.push('排课产能快照同步失败（' + reason + '），原有排课产能快照保留');
     }
-    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote };
+    if (failures.length > 0) {
+      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
+    }
+    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote + capacityNote };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };

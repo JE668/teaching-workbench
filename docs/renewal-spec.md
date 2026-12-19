@@ -314,3 +314,11 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - **返学率**：`rptXhReturnSubjectRate` / `rptXhReturnStudentRate` 的时间列是统计期 `dt`，不是 `sum_month`。默认统计期由 BI 维度接口 `GET /api/v2.0/common/dimension?orgID=xhBoss&tableID=returnPeriod` 动态读取，当前默认 `20271`（2027 学年秋季 9 月）；按该期取数，落库与同步消息明确写「当前统计期、非自然月」，事实按本次选定月归档。不要把 `dt` 猜成某一天。
 - **教学平台 3S**：教学平台 `access-token` 失效时四项完成率同步失败；从已登录的 `teaching.xiaojiaoyu100.com` 浏览器会话刷新 access-token 后重新执行教学平台同步即可恢复。真实 2026-12 刷新后四项均成功：课堂反馈 850 应完成 / 649 已完成、个辅方案 21 / 20、阶段评估 444 / 240、课前备课 1,319 / 884。
 - **真实实测**：2026-12 经营指标同步成功更新 8 张 BI 报表（498 条事实）、教师收入 69 位 / 289 条日记录、分科月报 24 个月 / 247 行等；教师收入就绪状态从 0 行转为 ready。`rptXhPersonSubjectGroupSubjectAvgMon` 与 `rptXhPersonSubjectGroupStudentAvgMon` 仍因 BI 返回 401 Access Denied 显示缺失；其余 3S 指标已正常，不再整体 failed。
+
+## 19. 排课产能监控（已排课计划，2026-12 起）
+
+- 数据源：BI 智能排班 / 排课产能监控 `rptXhScheduleCapacityIndex`，筛选 `org_id`、`org_type=CAMPUS`，日期 `dt` 为北京时间今天起含今天共 31 天，按 `dt` 升序。落 `renewal_ops_capacity_snapshot`（最新区间总计）与 `renewal_ops_capacity_day`（逐日）。
+- 口径：这是未来 31 天的**已排课计划，不是实际授课或课消**；越远的日期可能尚未排完。逐日字段 `course_minutes` → `scheduled_hours`、`teacher_num` → `scheduled_teachers`、`avg_teacher_num` → `avg_teacher_hours`。源列名虽含 minutes，但 BI 页面按「小时」展示且与区间总计同一量级，绝不能除以 60。
+- 合计保真：区间「已排课小时 / 已排课教师 / 师均小时」取源表头 `total_course_minutes / total_teacher_num / total_avg_teacher_num`，不用逐日重新求和覆盖（真实快照逐日合计 2,827 h，而源表区间总计 2,823 h，差 4 h）；逐日重复日期保留第一条。缺失日期不由本模块补造；同步成功返回 0 行则如实清空快照。
+- 展示：经营看板课时消耗页在「教师逐日课时（校区合计）」下方显示「排课产能监控（已排课计划）」卡，仅当接口 `live.schedule` 存在时渲染；逐日柱图、汇总与明细、CSV 导出。同步失败保留上一张快照，并在指标同步结果汇总该失败。
+- 实测：2026-12-19 同步取到 2026-12-19 至 2027-01-18 共 31 天，区间已排 2,823 h / 38 位教师 / 师均 74 h；首日 360 h、12-20 255 h，末日 0 h。

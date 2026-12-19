@@ -809,6 +809,24 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     PRIMARY KEY (stat_month, subject_id)
   );
 
+  -- BI 排课产能监控（未来 30 天快照）：只有一张最新表头 + 逐日已排小时/教师数；排课计划不是实际课消。
+  CREATE TABLE IF NOT EXISTS renewal_ops_capacity_snapshot (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    range_from TEXT NOT NULL,
+    range_to TEXT NOT NULL,
+    total_hours REAL NOT NULL DEFAULT 0,
+    total_teachers REAL NOT NULL DEFAULT 0,
+    avg_teacher_hours REAL NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+  CREATE TABLE IF NOT EXISTS renewal_ops_capacity_day (
+    stat_date TEXT PRIMARY KEY,
+    scheduled_hours REAL NOT NULL DEFAULT 0,
+    scheduled_teachers INTEGER NOT NULL DEFAULT 0,
+    avg_teacher_hours REAL NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+
   -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
   CREATE TABLE IF NOT EXISTS sso_credential (
     user_id INTEGER PRIMARY KEY,
