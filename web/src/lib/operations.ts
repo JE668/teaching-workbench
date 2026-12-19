@@ -1001,7 +1001,8 @@ export interface DataHubStatus {
   generatedAt: string;
 }
 
-export type SyncRunMode = 'incremental' | 'backfill' | 'refresh';
+export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
+export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
 export type SyncTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
 export type SyncRunStatus = 'running' | 'interrupted' | 'succeeded' | 'partial' | 'failed' | 'empty';
 export type SyncSource = 'BI' | 'BOSS' | '教学平台';
@@ -1017,6 +1018,8 @@ export interface SyncTaskDto {
 export interface SyncRunDto {
   id: number; mode: SyncRunMode; status: SyncRunStatus; params: Record<string, unknown>;
   createdAt: string; startedAt: string | null; finishedAt: string | null; message: string;
+  backupStatus?: SyncBackupStatus; backedUpAt?: string | null; rolledBackAt?: string | null; backupRows?: number;
+  backupTables?: Array<{ table: string; rows: number }>;
   counts: { total: number; succeeded: number; failed: number; skipped: number; pending: number; running: number };
   tasks: SyncTaskDto[];
 }
@@ -1025,6 +1028,8 @@ export interface SyncCenterStatus {
 }
 export interface SyncRunInput {
   mode?: SyncRunMode; categories?: string[]; months?: string[]; monthsBack?: number; weekStarts?: string[]; weekCount?: number;
+  /** overwrite 模式必须显式确认为 true */
+  confirmOverwrite?: boolean;
 }
 export async function fetchSyncCenterStatus(limit = 5): Promise<SyncCenterStatus> {
   return api.get<SyncCenterStatus>('/operations/sync-center/status?limit=' + limit);
@@ -1037,6 +1042,12 @@ export async function startSyncCenterRun(input: SyncRunInput): Promise<{ run: Sy
 export async function retrySyncCenterRun(runId: number, includeSkipped = true): Promise<{ run: SyncRunDto }> {
   return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/retry', {
     method: 'POST', body: JSON.stringify({ includeSkipped }), timeoutMs: 20_000,
+  });
+}
+
+export async function rollbackSyncCenterRun(runId: number): Promise<{ run: SyncRunDto }> {
+  return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/rollback', {
+    method: 'POST', body: JSON.stringify({}), timeoutMs: 30_000,
   });
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Circle, CloudDownload, Loader2, MinusCircle, RefreshCw, RotateCcw, XCircle } from 'lucide-react';
 import {
-  fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun,
+  fetchSyncCenterStatus, retrySyncCenterRun, rollbackSyncCenterRun, startSyncCenterRun,
   type SyncCategoryDef, type SyncCenterStatus, type SyncRunDto, type SyncRunInput, type SyncRunMode, type SyncRunStatus, type SyncTaskStatus,
 } from '../../lib/operations';
 import { cn, relativeTime } from '../../lib/utils';
@@ -14,11 +14,12 @@ interface Props {
   onChanged?: () => void;
 }
 
-const MODE_TEXT: Record<SyncRunMode, string> = { incremental: '增量同步', backfill: '历史回填', refresh: '快照刷新' };
+const MODE_TEXT: Record<SyncRunMode, string> = { incremental: '增量同步', backfill: '历史回填', refresh: '快照刷新', overwrite: '全量重拉并覆盖' };
 const MODE_HINT: Record<SyncRunMode, string> = {
   incremental: '本月各月度类别 + 最近一个已结算周 + 3 个最新快照。默认操作，不改历史周期。',
   backfill: '按所选月数 × 月度类别，以及最近已结算周数，逐项补齐历史；失败的项之后可单独重试。',
   refresh: '只重拉 3 个实时快照的最新完整数据并整体替换快照；不动月度与周度历史。',
+  overwrite: '按所选类别与周期重新全量拉取，先备份受影响分区再替换本地数据；覆盖会纠正本地历史，提交前必须勾选确认。',
 };
 const RUN_TEXT: Record<SyncRunStatus, string> = { running: '运行中', interrupted: '已中断', succeeded: '全部完成', partial: '部分完成', failed: '失败', empty: '没有可同步数据' };
 const RUN_TONE: Record<SyncRunStatus, string> = {
@@ -72,6 +73,9 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
   const [monthsBack, setMonthsBack] = useState(1);
   const [weekCount, setWeekCount] = useState(2);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [rollingBack, setRollingBack] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refreshWhenDone = useRef(false);
   const latest = center.runs[0] ?? null;
@@ -104,27 +108,35 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
   const changeMode = (nextMode: SyncRunMode) => {
     setMode(nextMode);
     setSelected(defaultsFor(nextMode, center.categories));
+    setConfirmOpen(false);
+    setAcknowledged(false);
     setError(null);
   };
 
   const chosen = useMemo(() => center.categories.filter(item => selected.includes(item.key)), [center.categories, selected]);
-  const months = mode === 'backfill' ? monthsBack : 1;
-  const weeks = mode === 'backfill' ? weekCount : 1;
+  const withPeriod = mode === 'backfill' || mode === 'overwrite';
+  const months = withPeriod ? monthsBack : 1;
+  const weeks = withPeriod ? weekCount : 1;
   const estimated = chosen.reduce((sum, item) => sum + (item.cadence === '月度' ? months : item.cadence === '周度' ? weeks : 1), 0);
   const toggle = (key: string) => {
     setSelected(prev => prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]);
+    setAcknowledged(false);
   };
 
   const submit = async () => {
     if (chosen.length === 0 || submitting || active) return;
+    if (mode === 'overwrite' && !acknowledged) return;
     setSubmitting(true);
     setError(null);
     try {
       const input: SyncRunInput = { mode, categories: chosen.map(item => item.key) };
-      if (mode === 'backfill') { input.monthsBack = monthsBack; input.weekCount = weekCount; }
+      if (withPeriod) { input.monthsBack = monthsBack; input.weekCount = weekCount; }
+      if (mode === 'overwrite') input.confirmOverwrite = true;
       const result = await startSyncCenterRun(input);
       refreshWhenDone.current = true;
       setCenter(prev => ({ ...prev, activeRunId: result.run.id, runs: [result.run, ...prev.runs.filter(run => run.id !== result.run.id)] }));
+      setConfirmOpen(false);
+      setAcknowledged(false);
       success(MODE_TEXT[mode] + '已启动：' + result.run.counts.total + ' 项在后台逐类执行');
     } catch (err) {
       const message = err instanceof Error ? err.message : '启动同步失败';
@@ -153,6 +165,24 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
     }
   };
 
+  const rollback = async () => {
+    if (!latest || rollingBack || active || latest.mode !== 'overwrite' || latest.backupStatus !== 'ready') return;
+    setRollingBack(true);
+    setError(null);
+    try {
+      const result = await rollbackSyncCenterRun(latest.id);
+      setCenter(prev => ({ ...prev, runs: prev.runs.map(run => run.id === result.run.id ? result.run : run) }));
+      onChanged?.();
+      success('已回滚任务 #' + latest.id + '：各分区恢复为覆盖前备份');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '回滚失败';
+      setError(message);
+      toastError(message);
+    } finally {
+      setRollingBack(false);
+    }
+  };
+
   const retryable = latest ? latest.counts.failed + latest.counts.skipped + latest.counts.pending : 0;
   const done = latest ? latest.counts.succeeded + latest.counts.failed + latest.counts.skipped : 0;
   const progress = latest && latest.counts.total > 0 ? Math.round((done / latest.counts.total) * 100) : 0;
@@ -176,11 +206,11 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
       )}
 
       <div className='mt-3 flex flex-wrap gap-1.5' role='group' aria-label='同步模式'>
-        {(['incremental', 'backfill', 'refresh'] as SyncRunMode[]).map(item => (
+        {(['incremental', 'backfill', 'refresh', 'overwrite'] as SyncRunMode[]).map(item => (
           <button
             key={item} type='button' aria-pressed={mode === item} onClick={() => changeMode(item)}
             className={cn('rounded-lg border px-3 py-1.5 text-xs transition-colors', mode === item
-              ? 'border-brand-300 bg-brand-50 font-medium text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
+              ? item === 'overwrite' ? 'border-red-300 bg-red-50 font-medium text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300' : 'border-brand-300 bg-brand-50 font-medium text-brand-700 dark:border-brand-500/40 dark:bg-brand-500/10 dark:text-brand-300'
               : 'border-neutral-200 text-slate-600 hover:bg-neutral-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800')}
           >
             {MODE_TEXT[item]}
@@ -193,8 +223,8 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
         <div className='mb-1.5 flex items-center justify-between'>
           <span className='text-[11px] font-medium text-slate-600 dark:text-slate-300'>同步范围 · {chosen.length} / {center.categories.length} 类</span>
           <div className='flex gap-2 text-[11px]'>
-            <button type='button' className='text-brand-600 hover:underline' onClick={() => setSelected(defaultsFor(mode, center.categories))}>恢复默认勾选</button>
-            <button type='button' className='text-brand-600 hover:underline' onClick={() => setSelected(center.categories.filter(item => mode === 'refresh' ? item.cadence === '实时快照' : mode === 'backfill' ? item.cadence !== '实时快照' : true).map(item => item.key))}>全选可选项</button>
+            <button type='button' className='text-brand-600 hover:underline' onClick={() => { setSelected(defaultsFor(mode, center.categories)); setAcknowledged(false); }}>恢复默认勾选</button>
+            <button type='button' className='text-brand-600 hover:underline' onClick={() => { setSelected(center.categories.filter(item => mode === 'refresh' ? item.cadence === '实时快照' : mode === 'backfill' ? item.cadence !== '实时快照' : true).map(item => item.key)); setAcknowledged(false); }}>全选可选项</button>
           </div>
         </div>
         <div className='flex flex-wrap gap-1.5'>
@@ -216,13 +246,20 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
         </div>
       </div>
 
-      {mode === 'backfill' && (
+      {mode === 'overwrite' && (
+        <div className='mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-[11px] text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'>
+          <span className='inline-flex items-center gap-1.5 font-medium'><AlertTriangle className='h-3.5 w-3.5' />覆盖前请确认范围与周期</span>
+          <p className='mt-1'>会重新全量拉取所选类别并替换对应分区，可能纠正本地历史数据；其它月份、其它周与其它人的数据不受影响。每类写入前自动备份，任务失败会自动恢复该分区，成功后也可手动回滚。</p>
+        </div>
+      )}
+
+      {(mode === 'backfill' || mode === 'overwrite') && (
         <div className='mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-neutral-50 px-3 py-2 dark:bg-slate-800/40'>
-          <label className='text-[11px] text-slate-600 dark:text-slate-300'>月度回填<span className='mt-1 block'><select aria-label='月度回填月数' value={monthsBack} onChange={event => setMonthsBack(Number(event.target.value))} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+          <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖月度范围' : '月度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖月度范围' : '月度回填月数'} value={monthsBack} onChange={event => { setMonthsBack(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
             {[1, 3, 6, 12].map(value => <option key={value} value={value}>最近 {value} 个月</option>)}
           </select></span></label>
-          <label className='text-[11px] text-slate-600 dark:text-slate-300'>周度回填<span className='mt-1 block'><select aria-label='周度回填周数' value={weekCount} onChange={event => setWeekCount(Number(event.target.value))} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
-            {[2, 4, 8, 12].map(value => <option key={value} value={value}>最近 {value} 个已结算周</option>)}
+          <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖周度范围' : '周度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖周度范围' : '周度回填周数'} value={weekCount} onChange={event => { setWeekCount(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+            {(mode === 'overwrite' ? [1, 2, 4, 8, 12] : [2, 4, 8, 12]).map(value => <option key={value} value={value}>最近 {value} 个已结算周</option>)}
           </select></span></label>
           <p className='pb-1.5 text-[11px] text-slate-500 dark:text-slate-400'>每个类别 × 每个周期各执行一次，整项替换该周期；失败的月份/周可稍后单独重试。</p>
         </div>
@@ -230,12 +267,27 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
 
       <div className='mt-3 flex flex-wrap items-center justify-between gap-2'>
         <p className='text-[11px] text-slate-500 dark:text-slate-400'>本次将生成 <span className='font-semibold text-slate-800 dark:text-slate-100'>{estimated}</span> 项任务
-          {mode === 'backfill' ? '（' + chosen.filter(item => item.cadence === '月度').length + ' 类 × ' + months + ' 个月 + ' + chosen.filter(item => item.cadence === '周度').length + ' 类 × ' + weeks + ' 周）' : ''}
+          {withPeriod ? '（' + chosen.filter(item => item.cadence === '月度').length + ' 类 × ' + months + ' 个月 + ' + chosen.filter(item => item.cadence === '周度').length + ' 类 × ' + weeks + ' 周）' : ''}
         </p>
-        <Button variant='primary' size='sm' loading={submitting} disabled={active || chosen.length === 0} onClick={() => void submit()} icon={<CloudDownload className='h-4 w-4' />}>
-          {active ? '同步进行中…' : (mode === 'incremental' ? '开始增量同步' : mode === 'backfill' ? '开始历史回填' : '刷新最新快照') + '（' + estimated + ' 项）'}
+        <Button variant={mode === 'overwrite' ? 'danger' : 'primary'} size='sm' loading={submitting} disabled={active || chosen.length === 0} onClick={() => { if (mode === 'overwrite') { setAcknowledged(false); setConfirmOpen(true); } else void submit(); }} icon={<CloudDownload className='h-4 w-4' />}>
+          {active ? '同步进行中…' : (mode === 'incremental' ? '开始增量同步' : mode === 'backfill' ? '开始历史回填' : mode === 'refresh' ? '刷新最新快照' : '全量重拉并覆盖') + '（' + estimated + ' 项）'}
         </Button>
       </div>
+
+      {mode === 'overwrite' && confirmOpen && (
+        <div data-testid='overwrite-confirm' className='mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-500/30 dark:bg-red-500/5'>
+          <p className='text-xs font-medium text-red-800 dark:text-red-200'>确认全量重拉并覆盖？</p>
+          <p className='mt-1 text-[11px] text-red-700/90 dark:text-red-300/90'>范围：{chosen.length} 类 · {chosen.filter(item => item.cadence === '月度').length} 类各覆盖最近 {months} 个月，{chosen.filter(item => item.cadence === '周度').length} 类各覆盖最近 {weeks} 个已结算周，{chosen.filter(item => item.cadence === '实时快照').length} 类重拉最新快照；共 {estimated} 项。会先备份受影响分区，再替换本地数据。</p>
+          <label className='mt-2 flex items-start gap-2 text-[11px] text-red-800 dark:text-red-200'>
+            <input type='checkbox' className='mt-0.5' checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} aria-label='确认覆盖风险' />
+            <span>我已确认范围与周期，了解这会重新全量拉取并替换这些分区的本地数据，且覆盖可能纠正历史口径。</span>
+          </label>
+          <div className='mt-2 flex gap-2'>
+            <Button variant='danger' size='sm' loading={submitting} disabled={!acknowledged || active} onClick={() => void submit()}>确认全量重拉并覆盖（{estimated} 项）</Button>
+            <Button variant='ghost' size='sm' disabled={submitting} onClick={() => { setConfirmOpen(false); setAcknowledged(false); }}>取消</Button>
+          </div>
+        </div>
+      )}
 
       {latest && (
         <div data-testid='sync-latest-run' className='mt-4 rounded-xl border border-neutral-200 dark:border-slate-700/60'>
@@ -245,8 +297,17 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
               <span className='text-slate-400'>{MODE_TEXT[latest.mode]}</span>
               <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', RUN_TONE[latest.status])}>{RUN_TEXT[latest.status]}</span>
               <span className='text-[11px] text-slate-400'>{relativeTime(latest.createdAt)}发起</span>
+              {latest.mode === 'overwrite' && latest.backupStatus === 'ready' && (
+                <span data-testid='backup-ready' className='rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'>已备份 {Number(latest.backupRows ?? 0).toLocaleString('zh-CN')} 行 · 可回滚</span>
+              )}
+              {latest.mode === 'overwrite' && latest.backupStatus === 'restored' && (
+                <span data-testid='backup-restored' className='rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'>已回滚到覆盖前备份</span>
+              )}
             </div>
             <div className='flex flex-wrap items-center gap-2'>
+              {!active && latest.mode === 'overwrite' && latest.backupStatus === 'ready' && (
+                <Button variant='outline' size='sm' loading={rollingBack} disabled={rollingBack} onClick={() => void rollback()} icon={<RotateCcw className='h-3.5 w-3.5' />}>回滚到覆盖前备份</Button>
+              )}
               {!active && retryable > 0 && (
                 <Button variant='outline' size='sm' loading={submitting} onClick={() => void retry()} icon={<RotateCcw className='h-3.5 w-3.5' />}>继续 / 重试未完成项（{retryable}）</Button>
               )}

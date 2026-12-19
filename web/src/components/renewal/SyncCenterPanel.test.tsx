@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SyncCenterPanel from './SyncCenterPanel';
 import { renderWithProviders } from '../../test/test-utils';
-import { fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun } from '../../lib/operations';
+import { fetchSyncCenterStatus, retrySyncCenterRun, rollbackSyncCenterRun, startSyncCenterRun } from '../../lib/operations';
 import type { SyncCategoryDef, SyncCenterStatus, SyncRunDto, SyncTaskDto } from '../../lib/operations';
 
 vi.mock('../../lib/operations', async (importOriginal) => {
@@ -13,12 +13,14 @@ vi.mock('../../lib/operations', async (importOriginal) => {
     fetchSyncCenterStatus: vi.fn(),
     startSyncCenterRun: vi.fn(),
     retrySyncCenterRun: vi.fn(),
+    rollbackSyncCenterRun: vi.fn(),
   };
 });
 
 const fetchStatus = fetchSyncCenterStatus as Mock;
 const startRun = startSyncCenterRun as Mock;
 const retryRun = retrySyncCenterRun as Mock;
+const rollbackRun = rollbackSyncCenterRun as Mock;
 
 const CATEGORIES: SyncCategoryDef[] = [
   { key: 'renewal_rates', label: '续科率 / 续生率', source: 'BI', cadence: '月度', description: '续科与续生明细' },
@@ -163,6 +165,44 @@ describe('SyncCenterPanel', () => {
     expect(screen.getByTestId('sync-latest-run')).toHaveTextContent('2 成功 · 0 失败 · 0 跳过 · 2 待继续 / 共 4 项');
     await user.click(screen.getByRole('button', { name: /继续 \/ 重试未完成项（2）/ }));
     await waitFor(() => expect(retryRun).toHaveBeenCalledWith(9, true));
+  });
+
+  it('全量重拉并覆盖必须看清范围、勾选确认后才提交，取消不触发请求', async () => {
+    const user = userEvent.setup();
+    startRun.mockResolvedValue({ run: run({ id: 13, mode: 'overwrite', status: 'running', counts: { total: 7, succeeded: 0, failed: 0, skipped: 0, pending: 7, running: 0 }, tasks: [] }) });
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: '全量重拉并覆盖' }));
+    expect(screen.getByRole('button', { name: /月度现金流快照/ })).toHaveAttribute('aria-pressed', 'true');
+    await user.selectOptions(screen.getByLabelText('覆盖月度范围'), '3');
+    await user.selectOptions(screen.getByLabelText('覆盖周度范围'), '2');
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('7');
+    await user.click(screen.getByRole('button', { name: /全量重拉并覆盖（7 项）/ }));
+    const confirm = screen.getByTestId('overwrite-confirm');
+    expect(confirm).toHaveTextContent('1 类各覆盖最近 3 个月');
+    expect(confirm).toHaveTextContent('1 类各覆盖最近 2 个已结算周');
+    expect(confirm).toHaveTextContent('2 类重拉最新快照');
+    expect(screen.getByRole('button', { name: /确认全量重拉并覆盖（7 项）/ })).toBeDisabled();
+    expect(startRun).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: '取消' }));
+    expect(screen.queryByTestId('overwrite-confirm')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /全量重拉并覆盖（7 项）/ }));
+    await user.click(screen.getByLabelText('确认覆盖风险'));
+    await user.click(screen.getByRole('button', { name: /确认全量重拉并覆盖（7 项）/ }));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'overwrite', categories: ['renewal_rates', 'weekly_avg', 'ops_cashflow', 'plan_snapshot'], monthsBack: 3, weekCount: 2, confirmOverwrite: true }));
+  });
+
+  it('覆盖成功后可回滚到备份，回滚后不再显示可回滚按钮', async () => {
+    const user = userEvent.setup();
+    const onChanged = vi.fn();
+    const backup = { backupStatus: 'ready' as const, backupRows: 1200 };
+    rollbackRun.mockResolvedValue({ run: run({ id: 9, mode: 'overwrite', status: 'succeeded', backupStatus: 'restored', backupRows: 1200, rolledBackAt: '2026-12-19T11:00:00.000Z' }) });
+    renderWithProviders(<SyncCenterPanel initial={center({ runs: [run({ id: 9, mode: 'overwrite', status: 'succeeded', ...backup })] })} onChanged={onChanged} />);
+    expect(screen.getByTestId('backup-ready')).toHaveTextContent('已备份 1,200 行 · 可回滚');
+    await user.click(screen.getByRole('button', { name: /回滚到覆盖前备份/ }));
+    await waitFor(() => expect(rollbackRun).toHaveBeenCalledWith(9));
+    expect(screen.getByTestId('backup-restored')).toHaveTextContent('已回滚到覆盖前备份');
+    expect(screen.queryByRole('button', { name: /回滚到覆盖前备份/ })).not.toBeInTheDocument();
+    expect(onChanged).toHaveBeenCalled();
   });
 
 });

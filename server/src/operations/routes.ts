@@ -19,7 +19,7 @@ import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { getChurnDetail, getMonthlyBoard, MATRIX_COLUMNS, type ChurnDetailScope, type MatrixColumn } from './monthly.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { getDataSyncJob, startDataSync, type DataSyncStepKey } from './dataSync.js';
-import { getSyncCenterStatus, getSyncRun, hasActiveSyncRun, retrySyncRun, startSyncRun, SyncCenterError, type SyncRunInput } from './syncCenter.js';
+import { getSyncCenterStatus, getSyncRun, hasActiveSyncRun, retrySyncRun, rollbackSyncRun, startSyncRun, SyncCenterError, type SyncRunInput } from './syncCenter.js';
 import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
@@ -641,6 +641,20 @@ router.post('/sync-center/runs/:id/retry', (req: AuthenticatedRequest, res) => {
     if (err instanceof SyncCenterError) { res.status(err.statusCode).json({ error: err.message }); return; }
     log.error({ err: err instanceof Error ? err.message : String(err) }, '重试同步任务失败');
     res.status(500).json({ error: '重试同步任务失败，请稍后重试' });
+  }
+});
+
+/** 回滚一次已完成的「全量重拉并覆盖」：把各分区恢复为覆盖前备份。 */
+router.post('/sync-center/runs/:id/rollback', (req: AuthenticatedRequest, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: '任务 ID 不合法' }); return; }
+  try {
+    const run = rollbackSyncRun(req.userId!, id);
+    res.json({ run });
+  } catch (err) {
+    if (err instanceof SyncCenterError) { res.status(err.statusCode).json({ error: err.message }); return; }
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '回滚覆盖任务失败');
+    res.status(500).json({ error: '回滚失败，备份仍保留，可稍后重试' });
   }
 });
 

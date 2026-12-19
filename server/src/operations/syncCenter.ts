@@ -9,6 +9,7 @@ import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
 import { syncMetricReports, type MetricReader } from './metricSync.js';
+import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { syncMonthlyFacts, syncConsumeHistory } from './monthlyFacts.js';
 import { runTeachingSync, TeachingAuthError } from './teachingSync.js';
 import { syncTeacherIncome } from './teacherIncome.js';
@@ -19,7 +20,8 @@ import { syncOpsCapacity } from './opsCapacity.js';
 import { syncOpsCashflow } from './opsCashflow.js';
 import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf } from './weeklyRisk.js';
 
-export type SyncRunMode = 'incremental' | 'backfill' | 'refresh';
+export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
+export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
 export type SyncTaskStatus = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
 export type SyncRunStatus = 'running' | 'interrupted' | 'succeeded' | 'partial' | 'failed' | 'empty';
 export type SyncSource = 'BI' | 'BOSS' | '教学平台';
@@ -73,6 +75,11 @@ export interface SyncTaskDto {
 export interface SyncRunDto {
   id: number; mode: SyncRunMode; status: SyncRunStatus; params: Record<string, unknown>;
   createdAt: string; startedAt: string | null; finishedAt: string | null; message: string;
+  backupStatus: SyncBackupStatus;
+  backedUpAt: string | null;
+  rolledBackAt: string | null;
+  backupRows: number;
+  backupTables: Array<{ table: string; rows: number }>;
   counts: { total: number; succeeded: number; failed: number; skipped: number; pending: number; running: number };
   tasks: SyncTaskDto[];
 }
@@ -84,6 +91,8 @@ export interface SyncCenterStatus {
   generatedAt: string;
 }
 
+export interface SyncBackupTable { table: string; rows: number; }
+
 export interface SyncRunInput {
   mode?: SyncRunMode;
   categories?: string[];
@@ -91,6 +100,8 @@ export interface SyncRunInput {
   monthsBack?: number;
   weekStarts?: string[];
   weekCount?: number;
+  /** 覆盖模式必须显式确认；确认后先备份旧分区，再全量重拉替换。 */
+  confirmOverwrite?: boolean;
 }
 
 export interface SyncTaskOutcome {
@@ -100,7 +111,7 @@ export interface SyncTaskOutcome {
   checkpoint?: Record<string, unknown>;
 }
 
-export type SyncTaskExecutor = (task: SyncTaskRecord, context: { userId: number; runId: number }) => Promise<SyncTaskOutcome>;
+export type SyncTaskExecutor = (task: SyncTaskRecord, context: { userId: number; runId: number; mode: SyncRunMode }) => Promise<SyncTaskOutcome>;
 
 let tablesReady = false;
 let activeRunId: number | null = null;
@@ -118,7 +129,24 @@ function ensureTables(): void {
     '  message TEXT NOT NULL DEFAULT \'\',',
     '  created_at TEXT NOT NULL,',
     '  started_at TEXT,',
-    '  finished_at TEXT',
+    '  finished_at TEXT,',
+    '  backup_status TEXT NOT NULL DEFAULT "none",',
+    '  backed_up_at TEXT,',
+    '  rolled_back_at TEXT,',
+    '  backup_rows INTEGER NOT NULL DEFAULT 0',
+    ');',
+    'CREATE TABLE IF NOT EXISTS data_sync_backup (',
+    '  id INTEGER PRIMARY KEY AUTOINCREMENT,',
+    '  run_id INTEGER NOT NULL,',
+    '  seq INTEGER NOT NULL,',
+    '  table_name TEXT NOT NULL,',
+    '  backup_table TEXT NOT NULL,',
+    '  where_sql TEXT NOT NULL,',
+    '  where_params_json TEXT NOT NULL,',
+    '  columns_json TEXT NOT NULL,',
+    '  rows INTEGER NOT NULL DEFAULT 0,',
+    '  created_at TEXT NOT NULL,',
+    '  UNIQUE(run_id, seq, table_name)',
     ');',
     'CREATE TABLE IF NOT EXISTS data_sync_task (',
     '  id INTEGER PRIMARY KEY AUTOINCREMENT,',
@@ -141,6 +169,11 @@ function ensureTables(): void {
     ');',
     'CREATE INDEX IF NOT EXISTS idx_data_sync_task_run ON data_sync_task(run_id, seq);',
   ].join('\n'));
+  const runColumns = new Set((renewalDb.prepare('PRAGMA table_info(data_sync_run)').all() as Array<{ name: string }>).map(item => item.name));
+  if (!runColumns.has('backup_status')) renewalDb.exec("ALTER TABLE data_sync_run ADD COLUMN backup_status TEXT NOT NULL DEFAULT 'none'");
+  if (!runColumns.has('backed_up_at')) renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN backed_up_at TEXT');
+  if (!runColumns.has('rolled_back_at')) renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN rolled_back_at TEXT');
+  if (!runColumns.has('backup_rows')) renewalDb.exec('ALTER TABLE data_sync_run ADD COLUMN backup_rows INTEGER NOT NULL DEFAULT 0');
   tablesReady = true;
 }
 
@@ -176,7 +209,12 @@ function runDto(row: any, tasks: SyncTaskRecord[]): SyncRunDto {
   return {
     id: row.id, mode: row.mode, status: row.status, params: parseJson(row.params_json),
     createdAt: row.created_at, startedAt: row.started_at, finishedAt: row.finished_at,
-    message: row.message, counts: countsOf(tasks), tasks: tasks.map(taskDto),
+    message: row.message,
+    backupStatus: row.backup_status ?? 'none', backedUpAt: row.backed_up_at ?? null,
+    rolledBackAt: row.rolled_back_at ?? null, backupRows: Number(row.backup_rows ?? 0),
+    backupTables: (renewalDb.prepare('SELECT table_name, rows FROM data_sync_backup WHERE run_id = ? ORDER BY seq').all(row.id) as Array<{ table_name: string; rows: number }>)
+      .map(item => ({ table: item.table_name, rows: Number(item.rows) })),
+    counts: countsOf(tasks), tasks: tasks.map(taskDto),
   };
 }
 
@@ -244,8 +282,8 @@ export function getSyncRun(runId: number, userId?: number): SyncRunDto | null {
 
 function assertMode(value: unknown): SyncRunMode {
   if (value === undefined || value === null || value === '') return 'incremental';
-  if (value === 'incremental' || value === 'backfill' || value === 'refresh') return value;
-  throw new SyncCenterError('同步模式只能是 incremental / backfill / refresh');
+  if (value === 'incremental' || value === 'backfill' || value === 'refresh' || value === 'overwrite') return value;
+  throw new SyncCenterError('同步模式只能是 incremental / backfill / refresh / overwrite');
 }
 
 function normalizedMonths(input: SyncRunInput, now: Date): string[] {
@@ -298,6 +336,7 @@ export function planSyncTasks(input: SyncRunInput, now: Date = new Date()): { mo
   if (mode === 'refresh' && hasPeriodic) throw new SyncCenterError('快照刷新不能混入月度或周度类别，请改用增量或历史回填');
   if (mode === 'backfill' && !hasPeriodic) throw new SyncCenterError('历史回填只接受月度或周度类别');
   if (mode === 'backfill' && hasSnapshot) throw new SyncCenterError('实时快照没有历史可回填，请改用快照刷新');
+  if (mode === 'overwrite' && input.confirmOverwrite !== true) throw new SyncCenterError('全量重拉并覆盖必须先确认：会按所选类别与周期备份后替换本地数据', 400);
 
   const months = chosen.some(item => item.cadence === '月度') ? normalizedMonths(input, now) : [];
   const weeks = chosen.some(item => item.cadence === '周度') ? normalizedWeekStarts(input, now) : [];
@@ -325,22 +364,222 @@ function finalRunStatus(tasks: SyncTaskRecord[]): { status: SyncRunStatus; messa
   return { status: done === c.total ? 'empty' : 'partial', message: summary };
 }
 
+interface BackupScope { table: string; where: string; params: unknown[] }
+interface BackupMeta { id: number; run_id: number; seq: number; table_name: string; backup_table: string; where_sql: string; where_params_json: string; columns_json: string; rows: number }
+
+function quoteIdent(name: string): string { return '"' + name.replace(/"/g, '""') + '"'; }
+function tableExists(table: string): boolean {
+  return Boolean(renewalDb.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
+}
+
+function reportScopes(userId: number, month: string, tables: string[]): BackupScope[] {
+  const sub = 'report_id IN (SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?)';
+  return [
+    ...tables.map(table => ({ table, where: sub, params: [userId, month] })),
+    { table: 'renewal_report', where: 'uploaded_by = ? AND stat_month = ?', params: [userId, month] },
+  ];
+}
+
+function planReportForUser(userId: number): number | null {
+  const statMonth = beijingMonth();
+  const row = (renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1').get(userId, statMonth)
+    ?? renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? ORDER BY stat_month DESC, id DESC LIMIT 1').get(userId)) as { id: number } | undefined;
+  return row ? Number(row.id) : null;
+}
+
+/** 每个任务执行前要备份的本地分区：where 与原同步函数实际替换的周期一致。 */
+function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
+  const month = task.period;
+  const [year] = month.split('-').map(Number);
+  switch (task.category) {
+    case 'renewal_rates':
+      return reportScopes(userId, month, ['renewal_subject_detail', 'renewal_student_detail']);
+    case 'personal_performance':
+      return reportScopes(userId, month, ['renewal_live_perf', 'renewal_deposit_coupon']);
+    case 'monthly_metrics': {
+      const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
+      if (codes.length === 0) return [];
+      return [{ table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] }];
+    }
+    case 'monthly_matrix': {
+      const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
+      const codeFilter = codes.length > 0 ? ' AND report_code IN (' + codes.map(() => '?').join(',') + ')' : '';
+      return [
+        { table: 'renewal_metric_fact', where: 'stat_month = ?' + codeFilter, params: [month, ...codes] },
+        { table: 'renewal_active_stop_event', where: 'stat_month = ?', params: [month] },
+        { table: 'renewal_subject_status_month', where: 'stat_month = ?', params: [month] },
+        { table: 'renewal_month_consume', where: 'stat_month = ?', params: [month] },
+      ];
+    }
+    case 'teaching_3s': {
+      const start = month + '-01';
+      const end = new Date(Date.UTC(year, Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+      return [
+        { table: 'teaching_fetch_row', where: 'batch_id IN (SELECT id FROM teaching_fetch_batch WHERE owner_id = ? AND start_date = ? AND end_date = ?)', params: [userId, start, end] },
+        { table: 'teaching_fetch_batch', where: 'owner_id = ? AND start_date = ? AND end_date = ?', params: [userId, start, end] },
+        { table: 'renewal_metric_fact', where: "stat_month = ? AND report_code LIKE 'teaching.%'", params: [month] },
+      ];
+    }
+    case 'teacher_income':
+      return [{ table: 'renewal_teacher_income', where: 'stat_month = ?', params: [month] }];
+    case 'ops_live':
+      return [
+        { table: 'renewal_ops_target', where: 'stat_month BETWEEN ? AND ?', params: [(year - 1) + '-01', year + '-12'] },
+        { table: 'renewal_ops_daily_consume', where: 'stat_month = ?', params: [month] },
+      ];
+    case 'finance_daily':
+      return [{ table: 'renewal_ops_daily_income', where: 'stat_month = ?', params: [month] }];
+    case 'ops_teaching':
+      return [{ table: 'renewal_ops_teach_month', where: 'stat_month BETWEEN ? AND ?', params: [(year - 1) + '-01', year + '-12'] }];
+    case 'ops_cashflow':
+      return [{ table: 'renewal_ops_cashflow_month', where: '1 = 1', params: [] }];
+    case 'ops_capacity':
+      return [
+        { table: 'renewal_ops_capacity_day', where: '1 = 1', params: [] },
+        { table: 'renewal_ops_capacity_snapshot', where: '1 = 1', params: [] },
+      ];
+    case 'plan_snapshot': {
+      const reportId = planReportForUser(userId);
+      if (reportId === null) return [];
+      const tables = ['renewal_plan_course', 'renewal_plan_day', 'renewal_plan_day_sync', 'renewal_plan_balance', 'renewal_student_register', 'renewal_month_consume'];
+      return tables.map(table => ({ table, where: 'report_id = ?', params: [reportId] }));
+    }
+    case 'weekly_avg': {
+      const target = settledWeekOf(task.period);
+      return [
+        { table: 'renewal_weekly_avg_row', where: 'week_id = ?', params: [target.weekId] },
+        { table: 'renewal_weekly_avg_week', where: 'week_id = ?', params: [target.weekId] },
+      ];
+    }
+    default:
+      return [];
+  }
+}
+
+/** 覆盖前的前置校验：所有将替换的分区必须可读、参数与列可用，任何一项不通过就不创建任务。 */
+function validateOverwritePlan(tasks: PlannedTask[], userId: number): void {
+  for (const planned of tasks) {
+    const pseudo = { category: planned.category.key, period: planned.period } as SyncTaskRecord;
+    for (const scope of backupScopesFor(pseudo, userId)) {
+      if (!tableExists(scope.table)) throw new SyncCenterError('覆盖前置校验失败：本地缺少数据表 ' + scope.table, 400);
+      try {
+        renewalDb.prepare('SELECT 1 FROM ' + quoteIdent(scope.table) + ' WHERE ' + scope.where + ' LIMIT 0').all(...scope.params);
+      } catch (error) {
+        throw new SyncCenterError('覆盖前置校验失败：' + scope.table + '（' + (error instanceof Error ? error.message : String(error)) + '）', 400);
+      }
+    }
+  }
+}
+
+function backupsFor(runId: number, seq?: number): BackupMeta[] {
+  if (seq === undefined) return renewalDb.prepare('SELECT * FROM data_sync_backup WHERE run_id = ? ORDER BY seq, id').all(runId) as BackupMeta[];
+  return renewalDb.prepare('SELECT * FROM data_sync_backup WHERE run_id = ? AND seq = ? ORDER BY id').all(runId, seq) as BackupMeta[];
+}
+
+/** 在任务写库前，把任务将替换的分区复制到独立备份表。备份失败就不执行写入。 */
+function backupTaskPartition(runId: number, task: SyncTaskRecord, userId: number): void {
+  if (backupsFor(runId, task.seq).length > 0) return; // 重试沿用第一次执行前的备份，避免把失败重试前已改动的值当旧值
+  const scopes = backupScopesFor(task, userId).filter(scope => tableExists(scope.table));
+  const created: string[] = [];
+  const stamp = nowIso();
+  try {
+    renewalDb.transaction(() => {
+      scopes.forEach((scope, index) => {
+        const backupTable = 'data_sync_bak_' + runId + '_' + task.seq + '_' + index;
+        created.push(backupTable);
+        renewalDb.prepare('CREATE TABLE ' + quoteIdent(backupTable) + ' AS SELECT * FROM ' + quoteIdent(scope.table) + ' WHERE ' + scope.where).run(...scope.params);
+        const rows = Number((renewalDb.prepare('SELECT COUNT(*) AS n FROM ' + quoteIdent(backupTable)).get() as { n: number }).n);
+        const columns = (renewalDb.prepare('PRAGMA table_info(' + quoteIdent(scope.table) + ')').all() as Array<{ name: string }>).map(item => item.name);
+        renewalDb.prepare('INSERT INTO data_sync_backup (run_id, seq, table_name, backup_table, where_sql, where_params_json, columns_json, rows, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(runId, task.seq, scope.table, backupTable, scope.where, JSON.stringify(scope.params), JSON.stringify(columns), rows, stamp);
+      });
+      if (scopes.length > 0) renewalDb.prepare("UPDATE data_sync_run SET backup_status = 'ready', backed_up_at = COALESCE(backed_up_at, ?), backup_rows = backup_rows + (SELECT COALESCE(SUM(rows), 0) FROM data_sync_backup WHERE run_id = ?) WHERE id = ?").run(stamp, runId, runId);
+    })();
+  } catch (error) {
+    for (const name of created) {
+      try { renewalDb.exec('DROP TABLE IF EXISTS ' + quoteIdent(name)); } catch { /* 回滚时忽略清理失败 */ }
+    }
+    throw error;
+  }
+}
+
+/** 用备份覆盖回原表。先恢复引用方（明细/行），最后恢复报告头或批次头。 */
+function restoreBackups(runId: number, seq?: number): void {
+  const metas = backupsFor(runId, seq);
+  if (metas.length === 0) return;
+  const ordered = [...metas].sort((a, b) => {
+    const rank = (table: string) => table === 'renewal_report' || table === 'teaching_fetch_batch' || table === 'renewal_weekly_avg_week' ? 1 : 0;
+    return rank(a.table_name) - rank(b.table_name) || a.seq - b.seq || a.id - b.id;
+  });
+  renewalDb.transaction(() => {
+    for (const meta of metas) {
+      if (!tableExists(meta.table_name) || !tableExists(meta.backup_table)) throw new SyncCenterError('备份已失效：' + meta.table_name, 409);
+      const params = JSON.parse(meta.where_params_json) as unknown[];
+      // 先清当前受影响分区（父表可能级联删子表）；待全部清完后先插父表再插子表，避免刚恢复的明细被级联删除。
+      renewalDb.prepare('DELETE FROM ' + quoteIdent(meta.table_name) + ' WHERE ' + meta.where_sql).run(...params);
+    }
+    for (const meta of [...ordered].reverse()) {
+      const columns = (JSON.parse(meta.columns_json) as string[]).map(quoteIdent).join(', ');
+      renewalDb.prepare('INSERT INTO ' + quoteIdent(meta.table_name) + ' (' + columns + ') SELECT ' + columns + ' FROM ' + quoteIdent(meta.backup_table)).run();
+    }
+    for (const meta of metas) renewalDb.exec('DROP TABLE IF EXISTS ' + quoteIdent(meta.backup_table));
+    renewalDb.prepare('DELETE FROM data_sync_backup WHERE run_id = ?' + (seq === undefined ? '' : ' AND seq = ?')).run(...(seq === undefined ? [runId] : [runId, seq]));
+  })();
+}
+
+/** 手动回滚一次覆盖任务：只有成功执行且尚未回滚的 overwrite 任务可用。 */
+export function rollbackSyncRun(userId: number, runId: number): SyncRunDto {
+  ensureTables();
+  recoverInterrupted();
+  if (activeRunId !== null) throw new SyncCenterError('已有同步任务在运行（#' + activeRunId + '），等它结束后再回滚', 409);
+  const row = renewalDb.prepare('SELECT * FROM data_sync_run WHERE id = ?').get(runId) as any;
+  if (!row) throw new SyncCenterError('同步任务不存在', 404);
+  if (row.user_id !== userId) throw new SyncCenterError('只能回滚自己的同步任务', 403);
+  if (row.mode !== 'overwrite') throw new SyncCenterError('只有「全量重拉并覆盖」任务可以回滚', 409);
+  if (row.rolled_back_at) throw new SyncCenterError('这次覆盖任务已经回滚过了', 409);
+  if (row.backup_status !== 'ready') throw new SyncCenterError('这次任务没有可用的覆盖前备份', 409);
+  restoreBackups(runId);
+  const stamp = nowIso();
+  renewalDb.prepare("UPDATE data_sync_run SET backup_status = 'restored', rolled_back_at = ?, message = message || ' · 已回滚到覆盖前备份' WHERE id = ?").run(stamp, runId);
+  return readRun(runId)!;
+}
+
 function launchWorker(runId: number, userId: number, execute: SyncTaskExecutor): void {
   activeRunId = runId;
   activePromise = (async () => {
     try {
       const runRow = renewalDb.prepare('SELECT * FROM data_sync_run WHERE id = ?').get(runId) as any;
+      const mode = (runRow?.mode ?? 'incremental') as SyncRunMode;
       if (runRow && !runRow.started_at) renewalDb.prepare('UPDATE data_sync_run SET started_at = ? WHERE id = ?').run(nowIso(), runId);
       for (;;) {
         const task = renewalDb.prepare("SELECT * FROM data_sync_task WHERE run_id = ? AND status = 'pending' ORDER BY seq, id LIMIT 1").get(runId) as SyncTaskRecord | undefined;
         if (!task) break;
         const startedAt = nowIso();
         renewalDb.prepare("UPDATE data_sync_task SET status = 'running', attempts = attempts + 1, message = '', started_at = ?, finished_at = NULL, updated_at = ? WHERE id = ?").run(startedAt, startedAt, task.id);
-        let outcome: SyncTaskOutcome;
-        try {
-          outcome = await execute(task, { userId, runId });
-        } catch (error) {
-          outcome = { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+        let outcome: SyncTaskOutcome | undefined;
+        let backedUp = false;
+        if (mode === 'overwrite') {
+          try {
+            backupTaskPartition(runId, task, userId);
+            backedUp = true;
+          } catch (error) {
+            outcome = { status: 'failed', message: '覆盖前备份失败，未执行写入：' + (error instanceof Error ? error.message : String(error)) };
+          }
+        }
+        if (!outcome!) {
+          try {
+            outcome = await execute(task, { userId, runId, mode });
+          } catch (error) {
+            outcome = { status: 'failed', message: error instanceof Error ? error.message : String(error) };
+          }
+          if (mode === 'overwrite' && outcome.status !== 'succeeded' && backedUp) {
+            try {
+              restoreBackups(runId, task.seq);
+              outcome = { ...outcome, message: (outcome.message || '未完成') + '；已自动恢复该分区覆盖前备份' };
+            } catch (error) {
+              outcome = { ...outcome, message: (outcome.message || '未完成') + '；自动恢复失败：' + (error instanceof Error ? error.message : String(error)) };
+            }
+          }
         }
         const finishedAt = nowIso();
         renewalDb.prepare('UPDATE data_sync_task SET status = ?, rows = ?, message = ?, checkpoint_json = ?, finished_at = ?, updated_at = ? WHERE id = ?')
@@ -348,6 +587,9 @@ function launchWorker(runId: number, userId: number, execute: SyncTaskExecutor):
       }
       const tasks = tasksOfRun(runId);
       const final = finalRunStatus(tasks);
+      if (mode === 'overwrite' && backupsFor(runId).length === 0) {
+        renewalDb.prepare("UPDATE data_sync_run SET backup_status = 'none' WHERE id = ?").run(runId);
+      }
       renewalDb.prepare('UPDATE data_sync_run SET status = ?, message = ?, finished_at = ? WHERE id = ?').run(final.status, final.message, nowIso(), runId);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -365,6 +607,7 @@ export function startSyncRun(userId: number, input: SyncRunInput = {}, options: 
   recoverInterrupted();
   if (activeRunId !== null) throw new SyncCenterError('已有同步任务在运行（#' + activeRunId + '），等它结束或先继续它', 409);
   const plan = planSyncTasks(input, options.now ?? new Date());
+  if (plan.mode === 'overwrite') validateOverwritePlan(plan.tasks, userId);
   const createdAt = nowIso();
   let runId = 0;
   const create = renewalDb.transaction(() => {
@@ -387,6 +630,7 @@ export function retrySyncRun(userId: number, runId: number, options: { execute?:
   const row = renewalDb.prepare('SELECT * FROM data_sync_run WHERE id = ?').get(runId) as any;
   if (!row) throw new SyncCenterError('同步任务不存在', 404);
   if (row.user_id !== userId) throw new SyncCenterError('只能继续自己的同步任务', 403);
+  if (row.rolled_back_at) throw new SyncCenterError('这次覆盖任务已经回滚，请新建一次任务', 409);
   const reset = renewalDb.transaction(() => {
     const now = nowIso();
     const statuses = options.includeSkipped === false ? ['failed'] : ['failed', 'skipped'];
@@ -420,7 +664,7 @@ function readerFor(session: BiSession): MetricReader {
   };
 }
 
-export async function executeSyncTask(task: SyncTaskRecord, context: { userId: number; runId: number }): Promise<SyncTaskOutcome> {
+export async function executeSyncTask(task: SyncTaskRecord, context: { userId: number; runId: number; mode?: SyncRunMode }): Promise<SyncTaskOutcome> {
   const { category, period } = task;
   const session = readSession();
   if (category === 'renewal_rates') {
@@ -460,7 +704,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
   }
   if (category === 'monthly_matrix') {
     const facts = await syncMonthlyFacts(session!, [period], { withSnapshots: true });
-    const consume = await syncConsumeHistory(session!, [period], context.userId);
+    const consume = await syncConsumeHistory(session!, [period], context.userId, { force: context.mode === 'overwrite' });
     const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
     const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
     const errors = facts.reports.filter(item => item.error);
