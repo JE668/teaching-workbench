@@ -13,7 +13,8 @@ import {
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { syncTeacherIncome } from './teacherIncome.js';
 import { syncOpsLive } from './opsLive.js';
-import { syncOpsDailyIncome } from './opsDailyIncome.js'
+import { syncOpsDailyIncome } from './opsDailyIncome.js';
+import { syncOpsTeaching } from './opsTeach.js'
 
 /**
  * 一次登录之后要补的数：BI 底表、BOSS 业绩、教学平台 3S、月度矩阵、排课快照。
@@ -196,6 +197,8 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     let liveNote = '';
     let financeRows = 0;
     let financeNote = '';
+    let teachRows = 0;
+    let teachNote = '';
     const liveFailures: string[] = [];
     try {
       // 目标达成取所选年及上一年；逐日授课合计只取所选月。两张源表独立于上方通用指标。
@@ -217,10 +220,20 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason, month }, '财务日营业收入同步失败，保留原有快照');
       liveFailures.push('财务日营业收入同步失败（' + reason + '），原有财务日收入快照保留');
     }
-    if (liveFailures.length > 0) {
-      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows, message: ok.length + ' 张报表已更新；' + liveFailures.join('；') };
+    try {
+      // 分科教学月报：取所选年及其上一年；实际/计划为经营总览口径，不能与上面目标达成报表直接对减。
+      const teaching = await syncOpsTeaching(month, session);
+      teachRows = teaching.rows;
+      teachNote = ' · 分科教学月报 ' + teaching.months + ' 月 / ' + teaching.rows + ' 行';
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      log.warn({ err: reason, month }, '分科教学月报同步失败，保留原有分科快照');
+      liveFailures.push('分科教学月报同步失败（' + reason + '），原有分科快照保留');
     }
-    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote };
+    if (liveFailures.length > 0) {
+      return { status: 'failed', rows: metricRows + teacherRows + liveRows + financeRows + teachRows, message: ok.length + ' 张报表已更新；' + liveFailures.join('；') };
+    }
+    return { status: 'succeeded', rows: metricRows + teacherRows + liveRows + financeRows + teachRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + teachNote };
   }
   if (key === 'teaching') {
     if (!readTeachingSession()) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };

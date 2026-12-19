@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type React from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
+import TeachPlanCard from './TeachPlanCard';
 import { pct } from '../../lib/renewal';
 import { ColumnAxis, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
@@ -383,6 +384,9 @@ export default function ConsumptionView({
         <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
       )}
       {live && <DailyConsumeCard live={live} baseName={baseName} />}
+      {live?.teaching && (
+        <TeachPlanCard teaching={live.teaching} preferredMonth={meta?.statMonth} baseName={baseName} />
+      )}
 
       {/* 库存整宽：分段与科目并排，两列各自撑满，右侧不再挂一大块空白 */}
       <Card>

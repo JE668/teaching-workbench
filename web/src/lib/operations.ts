@@ -260,6 +260,25 @@ export interface OpsDailyConsume {
   teachers: number;
 }
 
+/** BI 经营总览教学月报：按科目给出实际与计划课时，summary 行是汇总不能再和分科行相加。 */
+export interface OpsTeachRow {
+  subjectId: string;
+  subjectName: string;
+  summary: boolean;
+  actualHours: number;
+  planHours: number;
+}
+export interface OpsTeachMonth {
+  month: string;
+  summary: OpsTeachRow | null;
+  subjects: OpsTeachRow[];
+}
+export interface OpsTeachLive {
+  months: OpsTeachMonth[];
+  latestMonth: string | null;
+  fetchedAt: string | null;
+}
+
 export interface OpsLive {
   targets: OpsTargetMonth[];
   /** 源表返回的所选月逐日合计，缺失日期不按 0 补 */
@@ -267,6 +286,8 @@ export interface OpsLive {
   dailyMonth: string | null;
   dailyFetchedAt: string | null;
   targetFetchedAt: string | null;
+  /** 可选：旧接口或旧测试夹具没有分科月报快照时，不渲染分科卡。 */
+  teaching?: OpsTeachLive;
 }
 
 export interface OperationsOverview {
