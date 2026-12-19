@@ -26,6 +26,18 @@ export interface OpsDailyIncomeLive {
   rows: OpsDailyIncomePoint[];
   fetchedAt: string | null;
 }
+/** BI 现金流/组织现金流月报：月级新签/续费资金与目标，不是银行流水或逐日净额。 */
+export interface OpsCashflowMonth {
+  month: string;
+  newAmount: number;
+  renewalAmount: number;
+  totalAmount: number;
+  targetAmount: number;
+}
+export interface OpsCashflowLive {
+  rows: OpsCashflowMonth[];
+  fetchedAt: string | null;
+}
 
 export interface OpsOperatingIncome {
   month: string;
@@ -40,12 +52,18 @@ export interface OpsOperatingIncome {
   fetchedAt: string | null;
   /** 可选：老接口或旧测试夹具没有日表快照时，页面不渲染日收入卡。 */
   daily?: OpsDailyIncomeLive;
+  /** 可选：老接口或旧测试夹具没有现金流月表快照时，不渲染现金流卡。 */
+  cashflow?: OpsCashflowLive;
 }
 
 export async function fetchOperatingIncome(month?: string | null): Promise<OpsOperatingIncome> {
   const query = month ? '?month=' + encodeURIComponent(month) : '';
-  const res = await api.get<{ income: OpsOperatingIncome; daily?: OpsDailyIncomeLive }>('/operations/income' + query);
-  return res.daily ? { ...res.income, daily: res.daily } : res.income;
+  const res = await api.get<{ income: OpsOperatingIncome; daily?: OpsDailyIncomeLive; cashflow?: OpsCashflowLive }>('/operations/income' + query);
+  return {
+    ...res.income,
+    ...(res.daily ? { daily: res.daily } : {}),
+    ...(res.cashflow ? { cashflow: res.cashflow } : {}),
+  };
 }
 
 /** 教师营业收入：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */

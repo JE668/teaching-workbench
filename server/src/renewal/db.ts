@@ -787,6 +787,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_ops_daily_income_month ON renewal_ops_daily_income(stat_month, stat_date);
 
+  -- BI 现金流/组织现金流月报：只有月级新签/续费资金与目标，不是银行流水，也不与财务营业收入混算。
+  CREATE TABLE IF NOT EXISTS renewal_ops_cashflow_month (
+    stat_month TEXT PRIMARY KEY,
+    new_amount REAL NOT NULL DEFAULT 0,
+    renewal_amount REAL NOT NULL DEFAULT 0,
+    total_amount REAL NOT NULL DEFAULT 0,
+    target_amount REAL NOT NULL DEFAULT 0,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+  );
+
   -- BI 经营总览「个性化教学月报」月度分科快照：一行是一个月的一个科目；ALL_ID 是汇总行，不能和分科行相加。
   CREATE TABLE IF NOT EXISTS renewal_ops_teach_month (
     stat_month TEXT NOT NULL,

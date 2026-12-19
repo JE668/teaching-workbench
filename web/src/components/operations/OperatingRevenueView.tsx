@@ -7,6 +7,7 @@ import { wan2 as wan } from '../../lib/money';
 import { pct } from '../../lib/renewal';
 import TeacherIncomeBoard from './TeacherIncomeBoard';
 import DailyFinanceCard from './DailyFinanceCard';
+import MonthlyCashflowCard from './MonthlyCashflowCard';
 
 const COLORS = ['#0ea5e9', '#8b5cf6', '#16a34a', '#f59e0b', '#94a3b8'];
 const signedPct = (value: number | null) => value === null ? '—' : (value > 0 ? '+' : '') + value.toFixed(2) + '%';
@@ -98,6 +99,7 @@ export default function OperatingRevenueView({ initialMonth = null }: { initialM
       )}
 
       {income.daily && <DailyFinanceCard daily={income.daily} />}
+      {income.cashflow && <MonthlyCashflowCard cashflow={income.cashflow} month={income.month} />}
 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>

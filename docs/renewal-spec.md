@@ -263,8 +263,15 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 
 - 数据源：BI 财务类「营业收入」日报 `rptXhIncomeCampusDay`（与月度 `rptXhIncomeCampusMon` 分开同步）。经营指标同步步骤会请求所选月的 `dt_f=YYYYMM01` 至 `dt_t=YYYYMM31`，筛选分公司类型与年级均为 `ALL_ID`，落 `renewal_ops_daily_income`（`stat_date` 唯一，保留 `fetched_at`）；同步失败在写库前抛出并保留该月旧快照，返回空行则如实清空该月，不拿旧日期补。
 - 字段按源表原值保留：`total_real_amount` 实收资金、`total_real_wash_amount` 实收历史冲销、`total_real_total_amount` 实际营收总额（实收资金扣除实收历史冲销）、`total_promotion_amount` 优惠资金、`total_promotion_wash_amount` 优惠历史冲销、`total_promotion_total_amount` 优惠营收总额、`total_income` 营业收入小计（实际 + 优惠）。历史冲销的负号原样保留，不在前端改写成别的财务概念。这是财务确认口径，**不等同于银行到账或现金流净额**。
-- 接口：`GET /api/operations/income?month=YYYY-MM` 返回 `{ income, daily }`；可选 `daily?: { month, rows, fetchedAt }` 保持旧夹具兼容。页面「营业收入」标签在月度 KPI 下新增「财务日收入（实收与冲销）」卡：实收资金/实收历史冲销/实际营收/日表营业小计合计、实际营收柱图、逐日明细表与 CSV 导出。只展示源表真实返回的日期（含显式的 0 值日），缺失日期不补 0，不补未来日期。
+- 接口：`GET /api/operations/income?month=YYYY-MM` 返回 `{ income, daily, cashflow }`；可选 `daily?: { month, rows, fetchedAt }` 与 `cashflow?: { rows, fetchedAt }` 保持旧夹具兼容。页面「营业收入」标签在月度 KPI 下新增「财务日收入（实收与冲销）」卡：实收资金/实收历史冲销/实际营收/日表营业小计合计、实际营收柱图、逐日明细表与 CSV 导出。只展示源表真实返回的日期（含显式的 0 值日），缺失日期不补 0，不补未来日期。
 - 2026-12-18 实测快照 18 天（12-01 至 12-18，12-18 全为 0）：日表营业收入小计合计 ¥942,318.00、实收资金 ¥833,624.26、实收历史冲销 -¥3,715.96、实际营收 ¥837,340.22、优惠营收 ¥104,977.78；逐日实际营收 = 实收资金 − 实收历史冲销且营业收入小计 = 实际 + 优惠，全部日期恒等式通过。当前可访问源仍无银行到账/日现金流净额报表，本卡不冒充单日现金流。
+
+### 月度现金流目标达成（BI 组织月报，仅月级）
+
+- 数据源：BI「现金流」月报 `cashflowOrgViewMon`，只传当前 `org_id` 取数；实测返回 2015-10 至 2026-12 共 135 月，每个组织月一行。同步写入 `renewal_ops_cashflow_month`（`stat_month` 唯一、保留 `fetched_at`），整表替换；请求失败在写库前抛错并保留旧快照，成功但空响应如实清空。
+- 字段原值映射：`funds_amount_new` 新签资金、`funds_amount_re` 续费资金、`funds_amount_real` 现金流实际、`target_value` 月度目标；同月多行相加。目标达成率 = 实际 ÷ 目标（目标为 0 显示「—」），同比只用库里去年同月实际（去年未同步或为 0 不计算）。构成条以实际为分母，单独展示新签与续费占比，源表新签 + 续费 = 实际。
+- 口径边界：这是 BI 现金流月报资金与目标，不是银行到账流水，也不是「财务类 / 营业收入」；两者分卡、不同报表、不混算。单日现金流报表 `cashflowProductCampusRtXhDay` 当前 401 Access Denied，`cashflowProductCampusRtXhMon` 亦不可访问；可访问的本表只到月级，不拆日、不补未来日。经营指标同步独立 try/catch，失败不影响其他财务快照。
+- 接口与页面：`GET /api/operations/income` 响应新增 `cashflow`；营业收入页新增「月度现金流目标达成（BI 月表）」，随所选财务月份切换，展示实际/目标/达成率/同比、新签与续费构成条、目标进度、CSV 导出全部已存月份；该月缺快照保留标题说明，不拿其他月份或其他报表替代。真实 2026-12：实际 ¥3,827,743.00（新签 ¥310,429.00、续费 ¥3,517,314.00）、目标 ¥4,560,000.00、达成 83.9%；2025-12 实际 ¥4,050,066.80，同比约 −5.5%。未到月末，当月进度不等于最终结果。
 
 ### 教师 / 科组实时营业收入
 

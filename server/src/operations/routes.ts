@@ -22,6 +22,7 @@ import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
+import { getOpsCashflow } from './opsCashflow.js';
 import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
 import {
@@ -79,8 +80,8 @@ router.get('/income', (req: AuthenticatedRequest, res) => {
       res.status(404).json({ error: month + ' 没有财务营业收入数据' });
       return;
     }
-    // 财务日营业收入是同一财务口径下的独立快照；没有同步过日表时返回空行，不影响月度收入展示。
-    res.json({ income, daily: getOpsDailyIncome(month) });
+    // 日收入是财务口径，月现金流是另一张 BI 报表；独立读取，均不拿营业收入替代。
+    res.json({ income, daily: getOpsDailyIncome(month), cashflow: getOpsCashflow() });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '营业收入读取失败');
     res.status(500).json({ error: '营业收入读取失败，请稍后重试' });

@@ -120,4 +120,28 @@ describe('OperatingRevenueView', () => {
     expect(screen.queryByText('2026-12-05')).toBeNull();
     expect(screen.getAllByText('¥100.00').length).toBeGreaterThan(0);
   });
+
+  it('月度现金流卡跟随财务所选月份，切换后显示对应月份的新签与续费', async () => {
+    const cashflow = {
+      fetchedAt: '2026-12-19T00:28:14.000Z',
+      rows: [
+        { month: '2026-11', newAmount: 100000, renewalAmount: 200000, totalAmount: 300000, targetAmount: 400000 },
+        { month: '2026-12', newAmount: 600000, renewalAmount: 400000, totalAmount: 1000000, targetAmount: 800000 },
+      ],
+    };
+    get.mockImplementation((url: string) => {
+      if (url.startsWith('/operations/teacher-income')) return Promise.resolve({ overview: TEACHER });
+      if (url.includes('month=2026-11')) return Promise.resolve({ income: { ...INCOME, month: '2026-11', months: ['2026-12', '2026-11'], yoy: null }, cashflow });
+      return Promise.resolve({ income: INCOME, cashflow });
+    });
+    const user = userEvent.setup();
+    render(<OperatingRevenueView initialMonth="2026-12" />);
+    expect(await screen.findByRole('heading', { name: '月度现金流目标达成（BI 月表）' })).toBeTruthy();
+    expect(screen.getByText('新签资金 ¥600,000.00 · 占 60.0%')).toBeTruthy();
+    expect(screen.getByText('续费资金 ¥400,000.00 · 占 40.0%')).toBeTruthy();
+    await user.selectOptions(screen.getByRole('combobox', { name: '选择财务月份' }), '2026-11');
+    await waitFor(() => expect(screen.getByText('新签资金 ¥100,000.00 · 占 33.3%')).toBeTruthy());
+    expect(screen.getByText('续费资金 ¥200,000.00 · 占 66.7%')).toBeTruthy();
+    expect(screen.queryByText('¥1,000,000.00')).toBeNull();
+  });
 });
