@@ -699,6 +699,26 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_metric_raw_month ON renewal_metric_raw(stat_month, report_code);
 
+  -- 科组周报原始汇总：一行 = 一张周报 × 自然周 × BI 科组（ALL_ID 为全中心）。
+  -- 经营总览的数学组/文科组/理综组直接读逐组结果；不能拿全中心行拆科组或平均。
+  -- 历史回填只写本表，不覆盖最新月份的指标事实；覆盖任务的备份按周分区。
+  CREATE TABLE IF NOT EXISTS renewal_weekly_group_metric (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
+    report_code TEXT NOT NULL,
+    week_id INTEGER NOT NULL,
+    week_name TEXT,
+    week_start TEXT NOT NULL,
+    week_end TEXT NOT NULL,
+    subject_group_id TEXT NOT NULL,
+    subject_group_name TEXT NOT NULL,
+    rows INTEGER NOT NULL DEFAULT 0,
+    payload TEXT NOT NULL,
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    UNIQUE(report_code, week_id, subject_group_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_weekly_group_metric_week ON renewal_weekly_group_metric(week_id, report_code);
+
   -- 跨数据源只追加原始快照：BI/BOSS 每次实际取回的行完整留档（字段不裁剪），
   -- 用于离线重算与追溯。相同数据重复抓取按 content_hash 去重，不堆重复批次。
   -- 教学平台继续使用 teaching_fetch_batch/teaching_fetch_row（同样保存全量原始行）。

@@ -3,7 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { BiAuthError, BiQueryError, type BiStructColumn } from '../renewal/biClient.js';
-import { factsOf, parseNameError, resolveSelect, syncMetricReport, type MetricReader } from '../operations/metricSync.js';
+import { factsOf, parseNameError, resolveSelect, syncMetricReport, syncWeeklyGroupArchive, type MetricReader } from '../operations/metricSync.js';
+import { settledWeekOf } from '../operations/weeklyRisk.js';
 import { getMetricBoard } from '../operations/metrics.js';
 import { recordTeachingBatch, teachingFacts } from '../services/teachingData/persist.js';
 
@@ -259,46 +260,150 @@ test('通用指标里的现金流只复用本地快照，不再问返回空列�
   assert.deepEqual(sync, { status: 'succeeded', rows: 1 });
 });
 
-test('周均指标改用真实周报：取最近已结算周并映射事实，记到所选月', async () => {
+test('周均指标逐组取周报：中心与科组事实分行保存，原始汇总整周归档', async () => {
   const reportId = ownedReport(7511);
   const seen: Array<{ code: string; select: Record<string, unknown> }> = [];
+  const subjectCode = 'rptXhPersonSubjectGroupSubjectAvgWeek';
+  const studentCode = 'rptXhPersonSubjectGroupStudentAvgWeek';
+  const subjectGroups = [
+    { id: 'DAT0000000436', name: '数学组', subject: { hours: 307, total: 181, avg: 1.70 }, student: { hours: 307, total: 181, avg: 1.70 } },
+    { id: 'DAT0000000440', name: '理综组', subject: { hours: 127, total: 73, avg: 1.74 }, student: { hours: 127, total: 66, avg: 1.92 } },
+    { id: 'DAT0000000443', name: '文科组', subject: { hours: 204.34, total: 114, avg: 1.79 }, student: { hours: 204.34, total: 107, avg: 1.91 } },
+  ];
   const reader: MetricReader = {
     orgId: 'ORG0000000706',
+    dimensions: async tableId => { assert.equal(tableId, 'subjectGroup'); return [{ id: 'ALL_ID', name: '汇总' }, ...subjectGroups.map(item => ({ id: item.id, name: item.name }))]; },
     struct: async code => code.endsWith('SubjectAvgWeek')
       ? [
-        { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
-        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_subject_count', label: '总科次' },
-        { prop: 'subject_avg_count', label: '单科周平均' },
+        { prop: 'week_id', label: '周' }, { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
+        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_subject_count', label: '总科次' }, { prop: 'subject_avg_count', label: '单科周平均' },
       ]
       : [
-        { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
-        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_student_count', label: '总学生数' },
-        { prop: 'student_avg_count', label: '单位学员周平均' },
+        { prop: 'week_id', label: '周' }, { prop: 'week_name', label: '周' }, { prop: 'week_duration', label: '周起止日期' },
+        { prop: 'consume_hours', label: '学生课消' }, { prop: 'total_student_count', label: '总学生数' }, { prop: 'student_avg_count', label: '单位学员周平均' },
       ],
     rows: async (code, select) => {
       seen.push({ code, select });
-      return code.endsWith('SubjectAvgWeek')
-        ? [{ week_name: '2026-12 第2周', week_duration: '20261207 ~ 20261213', consume_hours: 623.5, total_subject_count: 368, subject_avg_count: 1.69 }]
-        : [{ week_name: '2026-12 第2周', week_duration: '20261207 ~ 20261213', consume_hours: 623.5, total_student_count: 263, student_avg_count: 2.37 }];
+      const requested = Number(String((select.week_id as string[])[0]).split('$$')[0]);
+      const groupId = String((select.subject_group_id as string[])[0]);
+      const subjectReport = code.endsWith('SubjectAvgWeek');
+      const group = subjectGroups.find(item => item.id === groupId);
+      const data = group ? (subjectReport ? group.subject : group.student) : subjectReport
+        ? { hours: 638.34, total: 368, avg: 1.73 } : { hours: 638.34, total: 263, avg: 2.43 };
+      return [{
+        week_id: requested, week_name: '2026-12 第2周', week_duration: '20261207 ~ 20261213',
+        subject_group_id: groupId, subject_group_name: group?.name ?? '全中心',
+        consume_hours: data.hours, ...(subjectReport ? { total_subject_count: data.total, subject_avg_count: data.avg } : { total_student_count: data.total, student_avg_count: data.avg }),
+      }];
     },
   };
-  const subject = await syncMetricReport('rptXhPersonSubjectGroupSubjectAvgWeek', reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
-  const student = await syncMetricReport('rptXhPersonSubjectGroupStudentAvgWeek', reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
-  assert.equal(subject.status, 'succeeded');
-  assert.equal(student.status, 'succeeded');
-  assert.equal(seen.length, 2, '每张周报只请求一次汇总，不按月份重复打 BI');
-  assert.equal(seen[0].code, 'rptXhPersonSubjectGroupSubjectAvgWeek');
-  assert.deepEqual(seen[0].select.week_id, ['2026122$$2026122']);
-  assert.deepEqual(seen[0].select.grade_id, ['GRADE_ALL_ID']);
-  assert.deepEqual(seen[0].select.teacher_id, ['ALL_ID']);
-  assert.equal('teacher_id' in seen[1].select, false);
+  const subject = await syncMetricReport(subjectCode, reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
+  const student = await syncMetricReport(studentCode, reader, { months: ['2034-02', '2034-01'], reportId, today: '2026-12-19' });
+  assert.equal(subject.status, 'succeeded', subject.message);
+  assert.equal(student.status, 'succeeded', student.message);
+  assert.equal(seen.length, 8, '两张周报各查中心一次、三个具体科组各一次；不按月份重复');
+  const subjectQueries = seen.filter(item => item.code === subjectCode);
+  assert.equal(subjectQueries.length, 4);
+  for (const query of subjectQueries) assert.deepEqual(query.select.week_id, ['2026122$$2026122']);
+  assert.deepEqual(subjectQueries[0].select.grade_id, ['GRADE_ALL_ID']);
+  assert.deepEqual(subjectQueries[0].select.teacher_id, ['ALL_ID']);
+  assert.deepEqual(subjectQueries.map(item => (item.select.subject_group_id as string[])[0]), ['ALL_ID', 'DAT0000000436', 'DAT0000000440', 'DAT0000000443']);
+  assert.equal('teacher_id' in seen.find(item => item.code === studentCode)!.select, false);
   assert.match(subject.message, /2026-12-07 ~ 2026-12-13/);
+  assert.match(subject.message, /逐科组归档 4 条，其中 3 个具体科组/);
   assert.deepEqual(subject.months, ['2034-02']);
-  const facts = renewalDb.prepare('SELECT report_code, stat_month, metric_key, value FROM renewal_metric_fact WHERE report_id = ? ORDER BY report_code, metric_key').all(reportId) as Array<{ report_code: string; stat_month: string; metric_key: string; value: number }>;
-  assert.ok(facts.every(row => row.stat_month === '2034-02'));
-  assert.equal(facts.find(row => row.report_code.endsWith('SubjectAvgWeek') && row.metric_key === 'subject_avg_count')?.value, 1.69);
-  assert.equal(facts.find(row => row.report_code.endsWith('StudentAvgWeek') && row.metric_key === 'student_avg_count')?.value, 2.37);
-  assert.equal(facts.some(row => row.report_code.endsWith('Mon')), false);
+  const facts = renewalDb.prepare('SELECT report_code, stat_month, metric_key, dim_type, dim_value, value FROM renewal_metric_fact WHERE report_id = ? ORDER BY report_code, metric_key').all(reportId) as Array<{ report_code: string; stat_month: string; metric_key: string; dim_type: string; dim_value: string; value: number }>;
+  assert.ok(facts.length > 0 && facts.every(row => row.stat_month === '2034-02'));
+  const valueOf = (code: string, key: string, dimType: string, dimValue: string) => facts.find(row => row.report_code === code && row.metric_key === key && row.dim_type === dimType && row.dim_value === dimValue)?.value;
+  assert.equal(valueOf(subjectCode, 'subject_avg_count', 'total', ''), 1.73);
+  assert.equal(valueOf(subjectCode, 'subject_avg_count', 'subjectGroup', '数学组'), 1.70);
+  assert.equal(valueOf(subjectCode, 'subject_avg_count', 'subjectGroup', '文科组'), 1.79);
+  assert.equal(valueOf(studentCode, 'student_avg_count', 'total', ''), 2.43);
+  assert.equal(valueOf(studentCode, 'student_avg_count', 'subjectGroup', '数学组'), 1.70);
+  assert.equal(valueOf(studentCode, 'student_avg_count', 'subjectGroup', '理综组'), 1.92);
+  assert.equal(valueOf(studentCode, 'student_avg_count', 'subjectGroup', '文科组'), 1.91);
+  assert.equal(valueOf(studentCode, 'consume_hours', 'subjectGroup', '文科组'), 204.34);
+  assert.equal(valueOf(studentCode, 'student_avg_count', 'subjectGroup', '全中心'), undefined, '中心只记 total，不能再伪造一个 summary 组');
+  const archived = renewalDb.prepare('SELECT report_code, week_id, subject_group_id, subject_group_name, rows, payload FROM renewal_weekly_group_metric WHERE report_id = ? ORDER BY report_code, id').all(reportId) as Array<{ report_code: string; week_id: number; subject_group_id: string; subject_group_name: string; rows: number; payload: string }>;
+  assert.equal(archived.length, 8);
+  assert.ok(archived.every(row => row.week_id === 2026122 && row.rows === 1));
+  assert.deepEqual(archived.filter(row => row.report_code === subjectCode).map(row => row.subject_group_name), ['全中心', '数学组', '理综组', '文科组']);
+  const artsArchive = archived.find(row => row.report_code === studentCode && row.subject_group_id === 'DAT0000000443');
+  assert.equal((JSON.parse(artsArchive!.payload) as Array<{ consume_hours: number }>)[0].consume_hours, 204.34);
+  const raw = renewalDb.prepare('SELECT report_code, rows FROM renewal_metric_raw WHERE report_id = ? ORDER BY report_code').all(reportId) as Array<{ report_code: string; rows: number }>;
+  assert.deepEqual(raw, [{ report_code: studentCode, rows: 1 }, { report_code: subjectCode, rows: 1 }], 'raw 表是中心汇总快照；完整分组原文在周归档表');
+  assert.equal(subject.rows, 4);
+  assert.equal(subject.rawRows, 1);
+});
+
+test('逐组取数中途失败：不更新事实、中心 raw 或科组归档，旧快照原样保留', async () => {
+  const reportId = ownedReport(7512);
+  const code = 'rptXhPersonSubjectGroupStudentAvgWeek';
+  const oldWeek = 2026121;
+  const fetchedWeek = 2026122;
+  const insertFact = renewalDb.prepare('INSERT INTO renewal_metric_fact (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  insertFact.run(reportId, code, '2034-03', 'student_avg_count', '单位学员周平均', 'ratio', 9.99, 'subjectGroup', '数学组', 1);
+  insertFact.run(reportId, code, '2034-03', 'student_avg_count', '单位学员周平均', 'ratio', 8.88, 'total', '', 1);
+  renewalDb.prepare('INSERT INTO renewal_metric_raw (report_id, report_code, stat_month, rows, payload, truncated) VALUES (?, ?, ?, ?, ?, 0)').run(reportId, code, '2034-03', 1, JSON.stringify([{ old: true }]));
+  renewalDb.prepare('INSERT INTO renewal_weekly_group_metric (report_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(reportId, code, oldWeek, '旧周', '2026-11-30', '2026-12-06', 'DAT0000000436', '数学组', 1, JSON.stringify([{ consume_hours: 1, old: true }]));
+  let calls = 0;
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    dimensions: async () => [{ id: 'ALL_ID', name: '汇总' }, { id: 'DAT0000000436', name: '数学组' }, { id: 'DAT0000000440', name: '理综组' }],
+    struct: async () => [{ prop: 'week_id', label: '周' }, { prop: 'consume_hours', label: '学生课消' }, { prop: 'student_avg_count', label: '单位学员周平均' }],
+    rows: async (_code, select) => {
+      calls += 1;
+      const groupId = String((select.subject_group_id as string[])[0]);
+      if (groupId === 'DAT0000000440') throw new BiQueryError('模拟理综组请求超时');
+      return [{ week_id: fetchedWeek, subject_group_id: groupId, consume_hours: groupId === 'ALL_ID' ? 200 : 100, student_avg_count: groupId === 'ALL_ID' ? 2 : 3 }];
+    },
+  };
+  const result = await syncMetricReport(code, reader, { months: ['2034-03'], reportId, today: '2026-12-19' });
+  assert.equal(result.status, 'failed');
+  assert.match(result.message, /模拟理综组请求超时/);
+  assert.equal(calls, 3, '中心、数学组成功，理综组失败后不继续写库');
+  const facts = renewalDb.prepare('SELECT value FROM renewal_metric_fact WHERE report_id = ? ORDER BY value DESC').all(reportId) as Array<{ value: number }>;
+  assert.deepEqual(facts.map(row => row.value), [9.99, 8.88]);
+  const raw = renewalDb.prepare('SELECT payload FROM renewal_metric_raw WHERE report_id = ?').get(reportId) as { payload: string };
+  assert.deepEqual(JSON.parse(raw.payload), [{ old: true }]);
+  const archive = renewalDb.prepare('SELECT week_name, subject_group_name, payload FROM renewal_weekly_group_metric WHERE report_id = ?').all(reportId) as Array<{ week_name: string; subject_group_name: string; payload: string }>;
+  assert.equal(archive.length, 1);
+  assert.equal(archive[0].week_name, '旧周');
+  assert.equal(archive[0].subject_group_name, '数学组');
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_weekly_group_metric WHERE report_id = ? AND week_id = ?').get(reportId, fetchedWeek) as { n: number }).n, 0, '失败的新周快照没有写入任何科组');
+  assert.deepEqual(JSON.parse(archive[0].payload), [{ consume_hours: 1, old: true }]);
+});
+
+test('历史周回填只归档两张周报的中心与逐科组原行，不改当前事实或中心 raw', async () => {
+  const reportId = ownedReport(7513);
+  const code = 'rptXhPersonSubjectGroupStudentAvgWeek';
+  renewalDb.prepare('INSERT INTO renewal_metric_fact (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(reportId, code, '2034-05', 'consume_hours', '学生课消', 'hour', 777, 'total', '', 1);
+  renewalDb.prepare('INSERT INTO renewal_metric_raw (report_id, report_code, stat_month, rows, payload, truncated) VALUES (?, ?, ?, 1, ?, 0)').run(reportId, code, '2034-05', JSON.stringify([{ current: true }]));
+  const target = settledWeekOf('2026-11-30');
+  const reader: MetricReader = {
+    orgId: 'ORG0000000706',
+    dimensions: async () => [{ id: 'ALL_ID', name: '汇总' }, { id: 'DAT0000000436', name: '数学组' }],
+    struct: async () => [{ prop: 'week_id', label: '周' }, { prop: 'consume_hours', label: '学生课消' }, { prop: 'student_avg_count', label: '单位学员周平均' }, { prop: 'subject_avg_count', label: '单科周平均' }],
+    rows: async (_code, select) => {
+      const groupId = String((select.subject_group_id as string[])[0]);
+      return [{ week_id: target.weekId, week_name: '历史周', subject_group_id: groupId, subject_group_name: groupId === 'ALL_ID' ? '汇总' : '数学组', consume_hours: groupId === 'ALL_ID' ? 200 : 120, student_avg_count: groupId === 'ALL_ID' ? 2 : 1.5, subject_avg_count: groupId === 'ALL_ID' ? 1.8 : 1.4 }];
+    },
+  };
+  const result = await syncWeeklyGroupArchive(reader, { weekStart: '2026-11-30', factMonth: null, reportId });
+  assert.equal(result.weekId, target.weekId);
+  assert.equal(result.rows, 4);
+  assert.equal(result.archiveRows, 4);
+  const facts = renewalDb.prepare('SELECT value, stat_month FROM renewal_metric_fact WHERE report_id = ?').all(reportId) as Array<{ value: number; stat_month: string }>;
+  assert.deepEqual(facts, [{ value: 777, stat_month: '2034-05' }]);
+  const raw = renewalDb.prepare('SELECT payload FROM renewal_metric_raw WHERE report_id = ?').get(reportId) as { payload: string };
+  assert.deepEqual(JSON.parse(raw.payload), [{ current: true }]);
+  const archive = renewalDb.prepare('SELECT report_code, week_start, week_end, subject_group_name, payload FROM renewal_weekly_group_metric WHERE report_id = ? ORDER BY report_code, subject_group_name').all(reportId) as Array<{ report_code: string; week_start: string; week_end: string; subject_group_name: string; payload: string }>;
+  assert.equal(archive.length, 4);
+  assert.ok(archive.every(row => row.week_start === '2026-11-30' && row.week_end === '2026-12-06'));
+  assert.deepEqual([...new Set(archive.map(row => row.subject_group_name))].sort(), ['汇总', '数学组'].sort());
+  const math = JSON.parse(archive.find(row => row.report_code.endsWith('StudentAvgWeek') && row.subject_group_name === '数学组')!.payload)[0];
+  assert.equal(math.consume_hours, 120);
+  assert.equal(math.week_id, target.weekId);
 });
 
 test('阶段评估行里没有上课日期，落库归到提取当月并说明口径', () => {

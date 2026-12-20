@@ -4,11 +4,11 @@
  * 未完成的继续，失败/跳过的按同一个月或周重试。旧 /operations/data/sync 保留不动。
  */
 import { renewalDb } from '../renewal/db.js';
-import { readSession, fetchReportStruct, fetchReportRows, fetchDimensionDefault, type BiSession } from '../renewal/biClient.js';
+import { readSession, fetchReportStruct, fetchReportRows, fetchDimensionDefault, fetchDimensionOptions, type BiSession } from '../renewal/biClient.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
-import { syncMetricReports, type MetricReader } from './metricSync.js';
+import { syncMetricReports, syncWeeklyGroupArchive, WEEKLY_GROUP_CODES, type MetricReader } from './metricSync.js';
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { syncMonthlyFacts, syncConsumeHistory } from './monthlyFacts.js';
 import { runTeachingSync, TeachingAuthError } from './teachingSync.js';
@@ -18,7 +18,7 @@ import { syncOpsDailyIncome } from './opsDailyIncome.js';
 import { syncOpsTeaching } from './opsTeach.js';
 import { syncOpsCapacity } from './opsCapacity.js';
 import { syncOpsCashflow } from './opsCashflow.js';
-import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf } from './weeklyRisk.js';
+import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf, previousSettledWeek } from './weeklyRisk.js';
 
 export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
 export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
@@ -48,7 +48,7 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
   { key: 'ops_cashflow', label: '月度现金流快照', source: 'BI', cadence: '实时快照', description: '当前组织完整月现金流快照' },
   { key: 'ops_capacity', label: '排课产能快照', source: 'BI', cadence: '实时快照', description: '今天起 31 天排课产能' },
   { key: 'plan_snapshot', label: '排课与余额快照', source: 'BI', cadence: '实时快照', description: '本周/下周排课、今日余额、在册学生与本月课消' },
-  { key: 'weekly_avg', label: '单科周均分母', source: 'BI', cadence: '周度', description: '已结算周的单位/单科明细和汇总指标，按周整周替换' },
+  { key: 'weekly_avg', label: '单科周均与科组周报', source: 'BI', cadence: '周度', description: '已结算周的单位/单科明细、中心汇总与逐科组原始汇总，按周整周替换' },
 ];
 
 export const SNAPSHOT_CATEGORIES = SYNC_CATEGORIES.filter(item => item.cadence === '实时快照').map(item => item.key);
@@ -179,6 +179,7 @@ function ensureTables(): void {
 
 function nowIso(): string { return new Date().toISOString(); }
 function beijingMonth(now = new Date()): string { return new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 7); }
+function beijingDate(now = new Date()): string { return new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10); }
 function monthList(latestMonth: string, count: number): string[] {
   const [year, month] = latestMonth.split('-').map(Number);
   const list: string[] = [];
@@ -399,7 +400,12 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     case 'monthly_metrics': {
       const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
       if (codes.length === 0) return [];
-      return [{ table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] }];
+      // 周报的最新已结算周也由本类别刷新：备份必须包含这一周的逐组归档，才能随指标事实一起回滚。
+      const latestWeek = previousSettledWeek(beijingDate()).weekId;
+      return [
+        { table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] },
+        { table: 'renewal_weekly_group_metric', where: 'week_id = ? AND report_code IN (?, ?)', params: [latestWeek, ...WEEKLY_GROUP_CODES] },
+      ];
     }
     case 'monthly_matrix': {
       const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
@@ -449,6 +455,7 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
       return [
         { table: 'renewal_weekly_avg_row', where: 'week_id = ?', params: [target.weekId] },
         { table: 'renewal_weekly_avg_week', where: 'week_id = ?', params: [target.weekId] },
+        { table: 'renewal_weekly_group_metric', where: 'week_id = ? AND report_code IN (?, ?)', params: [target.weekId, ...WEEKLY_GROUP_CODES] },
       ];
     }
     default:
@@ -661,6 +668,7 @@ function readerFor(session: BiSession): MetricReader {
     struct: code => fetchReportStruct(session, code),
     rows: (code, select) => fetchReportRows(session, code, select),
     defaultPeriod: tableId => fetchDimensionDefault(session, tableId),
+    dimensions: tableId => fetchDimensionOptions(session, tableId),
   };
 }
 
@@ -748,7 +756,24 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
   }
   if (category === 'weekly_avg') {
     const result = await syncWeeklyRiskWeek(session!, period);
-    if (result.status === 'succeeded') return { status: 'succeeded', rows: result.studentRows + result.subjectRows, message: result.message, checkpoint: { weekId: result.weekId, weekStart: result.weekStart, weekEnd: result.weekEnd, studentRows: result.studentRows, subjectRows: result.subjectRows, fetchedAt: result.fetchedAt } };
+    if (result.status === 'succeeded') {
+      // 只有最近已结算周更新经营总览事实；历史回填仅归档各科组原始汇总，不动当前月份。
+      const latest = previousSettledWeek(beijingDate());
+      const factMonth = settledWeekOf(period).weekId === latest.weekId ? beijingMonth() : null;
+      const archive = await syncWeeklyGroupArchive(readerFor(session!), { weekStart: period, factMonth });
+      const groups = archive.reports.reduce((sum, item) => sum + item.groups, 0);
+      return {
+        status: 'succeeded',
+        rows: result.studentRows + result.subjectRows + archive.rows,
+        message: result.message + '；科组周报中心与 ' + groups + ' 个科组共归档 ' + archive.rows + ' 行' + (factMonth ? '（已刷新 ' + factMonth + ' 事实）' : '（历史周，只归档）'),
+        checkpoint: {
+          weekId: result.weekId, weekStart: result.weekStart, weekEnd: result.weekEnd,
+          studentRows: result.studentRows, subjectRows: result.subjectRows, fetchedAt: result.fetchedAt,
+          archiveRows: archive.rows, archiveEntries: archive.archiveRows, archiveGroups: groups, factMonth,
+          weeklyReports: archive.reports,
+        },
+      };
+    }
     return { status: result.status === 'empty' ? 'skipped' : 'failed', rows: result.studentRows + result.subjectRows, message: result.message };
   }
   return { status: 'failed', message: '未实现的同步类别：' + category };

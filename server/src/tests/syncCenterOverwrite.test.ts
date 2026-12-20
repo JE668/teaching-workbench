@@ -3,6 +3,7 @@ import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { getSyncCenterStatus, getSyncRun, planSyncTasks, rollbackSyncRun, startSyncRun, waitForActiveSync, type SyncTaskExecutor } from '../operations/syncCenter.js';
+import { settledWeekOf } from '../operations/weeklyRisk.js';
 
 initRenewalDb();
 const now = new Date('2026-12-19T12:00:00+08:00');
@@ -11,7 +12,7 @@ function cleanSyncCenter(): void {
   getSyncCenterStatus();
   const backups = renewalDb.prepare('SELECT backup_table FROM data_sync_backup').all() as Array<{ backup_table: string }>;
   for (const item of backups) renewalDb.exec('DROP TABLE IF EXISTS "' + item.backup_table.replace(/"/g, '""') + '"');
-  renewalDb.exec('DELETE FROM data_sync_backup; DELETE FROM data_sync_task; DELETE FROM data_sync_run; DELETE FROM renewal_subject_detail; DELETE FROM renewal_student_detail; DELETE FROM renewal_report;');
+  renewalDb.exec('DELETE FROM data_sync_backup; DELETE FROM data_sync_task; DELETE FROM data_sync_run; DELETE FROM renewal_subject_detail; DELETE FROM renewal_student_detail; DELETE FROM renewal_report; DELETE FROM renewal_weekly_group_metric; DELETE FROM renewal_weekly_avg_row; DELETE FROM renewal_weekly_avg_week;');
 }
 function seedReport(userId: number, month: string, name: string): number {
   const info = renewalDb.prepare("INSERT INTO renewal_report (file_name, file_size, stat_month, uploaded_by, uploaded_at, error_count, status) VALUES (?, 1, ?, ?, '2026-12-01T00:00:00.000Z', 0, 'committed')").run('sample.xlsx', month, userId);
@@ -102,4 +103,37 @@ test('非覆盖任务没有备份，也不能走回滚入口', async () => {
   assert.equal(run.backupStatus, 'none');
   assert.equal(run.backupRows, 0);
   assert.throws(() => rollbackSyncRun(7, started.id), /只有「全量重拉并覆盖」/);
+});
+
+test('周度覆盖按周备份科组归档：回滚恢复旧科组、撤销新科组，不碰另一周', async () => {
+  const code = 'rptXhPersonSubjectGroupStudentAvgWeek';
+  const seedArchive = (weekId: number, start: string, end: string, groupId: string, groupName: string, avg: number) => {
+    renewalDb.prepare(`INSERT INTO renewal_weekly_group_metric
+      (report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload)
+      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(code, weekId, start + ' ~ ' + end, start, end, groupId, groupName, JSON.stringify([{ subject_avg_count: avg }]));
+  };
+  const targetWeek = settledWeekOf('2026-11-30').weekId;
+  const otherWeek = settledWeekOf('2026-11-23').weekId;
+  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000436', '数学组', 1.7);
+  seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000440', '理综组', 1.9);
+  seedArchive(otherWeek, '2026-11-23', '2026-11-29', 'DAT0000000436', '数学组', 1.5);
+  const replace: SyncTaskExecutor = async task => {
+    assert.equal(task.period, '2026-11-30');
+    renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE report_code = ? AND week_id = ?').run(code, targetWeek);
+    seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000438', '文科组', 2.1);
+    return { status: 'succeeded', rows: 1, message: '周度已重拉' };
+  };
+  const started = startSyncRun(7, { mode: 'overwrite', confirmOverwrite: true, categories: ['weekly_avg'], weekStarts: ['2026-11-30'] }, { execute: replace, now });
+  await waitForActiveSync();
+  const detail = () => renewalDb.prepare('SELECT week_id, subject_group_name, payload FROM renewal_weekly_group_metric ORDER BY week_id = ?, subject_group_name').all(targetWeek) as Array<{ week_id: number; subject_group_name: string; payload: string }>;
+  let run = getSyncRun(started.id, 7)!;
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.backupStatus, 'ready');
+  assert.ok(run.backupTables.some(item => item.table === 'renewal_weekly_group_metric'));
+  assert.deepEqual(detail().map(row => row.subject_group_name), ['数学组', '文科组'], '重拉后目标周只有新科组，另一周原样保留');
+  run = rollbackSyncRun(7, started.id);
+  assert.equal(run.backupStatus, 'restored');
+  const restored = detail();
+  assert.deepEqual(restored.map(row => [row.week_id, row.subject_group_name]), [[otherWeek, '数学组'], [targetWeek, '数学组'], [targetWeek, '理综组']]);
+  assert.equal(JSON.parse(restored[2].payload)[0].subject_avg_count, 1.9);
 });

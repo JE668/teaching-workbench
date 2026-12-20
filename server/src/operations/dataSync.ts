@@ -2,7 +2,7 @@ import { log } from '../utils/logger.js';
 import { latestReportId } from '../renewal/renewalService.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
-import { fetchDimensionDefault, fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
+import { fetchDimensionDefault, fetchDimensionOptions, fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
 import { syncMetricReports } from './metricSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
 import {
@@ -204,6 +204,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       struct: code => fetchReportStruct(session, code),
       rows: (code, select) => fetchReportRows(session, code, select),
       defaultPeriod: tableId => fetchDimensionDefault(session, tableId),
+      dimensions: tableId => fetchDimensionOptions(session, tableId),
     }, { months: list });
     const ok = results.filter(item => item.status === 'succeeded');
     const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');

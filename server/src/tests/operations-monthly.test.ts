@@ -40,6 +40,16 @@ before(() => {
   group('subjectGroupActiveStopMon', 'active_subject_count', 1, '数学组', 'count');
   group('subjectGroupActiveStopMon', 'total_active_subject_count', 7, '数学组', 'count');
 
+  // 两张 BI 周报：中心原值与逐科组原值独立保存，不能把中心值复制到三个组。
+  total('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', 2.43, 'ratio');
+  group('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', 1.70, '数学组', 'ratio');
+  group('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', 1.91, '文科组', 'ratio');
+  group('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', 1.92, '理综组', 'ratio');
+  total('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', 1.73, 'ratio');
+  group('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', 1.70, '数学组', 'ratio');
+  group('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', 1.79, '文科组', 'ratio');
+  group('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', 1.74, '理综组', 'ratio');
+
   total('rptXhIncomeCampusMon', 'total_income', 100000);
   total('rptXhIncomeCampusMon', 'one_on_one_income_total', 60000);
   total('rptXhIncomeCampusMon', 'small_class_income_total', 40000);
@@ -106,6 +116,21 @@ describe('月度经营矩阵', () => {
     assert.equal(saturation.cells['数学组'].value, 62);
     assert.equal(saturation.cells['文科组'].value, 41);
     assert.equal(saturation.cells['理综组'].value, null);
+  });
+
+  test('单位与单科周平均按科组取真实原值，校区独立取全中心原值', () => {
+    const board = getMonthlyBoard();
+    const studentAvg = board.rows.find(row => row.key === 'studentAvg')!;
+    assert.deepEqual(MATRIX_COLUMNS.map(column => studentAvg.cells[column].value), [1.70, 1.91, 1.92, 2.43]);
+    assert.ok(MATRIX_COLUMNS.every(column => studentAvg.cells[column].stale === false && studentAvg.cells[column].na !== true));
+    assert.match(studentAvg.cells['数学组'].detail!, /BI 原表/);
+    assert.match(studentAvg.hint, /科组与校区分别取周报原值/);
+    const subjectAvg = board.rows.find(row => row.key === 'subjectAvg')!;
+    assert.deepEqual(MATRIX_COLUMNS.map(column => subjectAvg.cells[column].value), [1.70, 1.79, 1.74, 1.73]);
+    assert.ok(MATRIX_COLUMNS.every(column => subjectAvg.cells[column].stale === false && subjectAvg.cells[column].na !== true));
+    assert.doesNotMatch(subjectAvg.cells['文科组'].detail!, /仅提供全中心/);
+    // 中心单位周平均 2.43 不是三组算术平均 (1.70+1.91+1.92)/3 = 1.84，也不是按人数加权前直接相加。
+    assert.notEqual(studentAvg.cells['校区'].value, 1.84);
   });
 
   test('续结比带分子分母说明，比率换算成百分数', () => {

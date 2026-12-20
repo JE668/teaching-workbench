@@ -246,6 +246,7 @@ function seeds(): ItemSeed[] {
   if (table('renewal_subject_status_month')) out.push(directItem({ key: 'status_month', label: '科目状态快照', source: 'BI', domain: 'schedule', table: 'renewal_subject_status_month', note: '停课/结课与剩余课时分段', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
   if (table('renewal_active_stop_event')) out.push(directItem({ key: 'stop_event', label: '停课 / 激活明细', source: 'BI', domain: 'schedule', table: 'renewal_active_stop_event', note: '流失率分子的权威来源：新增停课与停课激活', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
   if (table('renewal_weekly_avg_week')) out.push(directItem({ key: 'weekly_avg_week', label: '单科周平均周表', source: 'BI', domain: 'weekly', table: 'renewal_weekly_avg_week', note: '每个自然周的中心/学生/科次分母与课消小时', cadence: 'week', dateCol: 'week_start', endCol: 'week_end', latestCol: 'fetched_at', unit: '周' }));
+  if (table('renewal_weekly_group_metric')) out.push(directItem({ key: 'weekly_group_metric', label: '科组周报汇总', source: 'BI', domain: 'weekly', table: 'renewal_weekly_group_metric', note: '单科/单位周平均的原始科组行，含全中心（ALL_ID）；每行是一张周报×自然周×科组，不是学生或教师明细', cadence: 'week', dateCol: 'week_start', endCol: 'week_end', latestCol: 'fetched_at', unit: '周' }));
   if (table('renewal_weekly_avg_row')) out.push({
     key: 'weekly_avg_row', label: '单科周平均明细', source: 'BI', domain: 'weekly', table: 'renewal_weekly_avg_row',
     note: '学生与科次两级明细；单科周均调控 A/B/C 的分母', cadence: 'week',

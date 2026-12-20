@@ -79,6 +79,9 @@ export function getMetricDetail(
   if (facts.length === 0) {
     return empty(title, '这一格当前没有已落库的来源指标。数据可能尚未同步，或 BI 周报不提供该维度；确认不是实际值 0。', '经营指标来源-' + rowKey + '-' + column + '-' + month + '.csv');
   }
+  const archive = spec.code.endsWith('AvgWeek')
+    ? renewalDb.prepare('SELECT COUNT(*) AS entries, COALESCE(SUM(rows), 0) AS total FROM renewal_weekly_group_metric WHERE report_code = ? AND week_id = (SELECT MAX(week_id) FROM renewal_weekly_group_metric WHERE report_code = ?)').get(spec.code, spec.code) as { entries: number; total: number }
+    : null;
   const rows = facts.map(row => [
     row.dim_type === 'total' ? '全中心（校区）' : column,
     row.metric_key,
@@ -89,6 +92,7 @@ export function getMetricDetail(
     available: true,
     title,
     note: '来源：BI 报表 ' + spec.code + '；本地已保存 ' + (raw?.rows ?? 0) + ' 条源表汇总行' + (raw?.truncated ? '（当时被截断）' : '') + (raw?.fetched_at ? '，落库 ' + raw.fetched_at : '') +
+      (archive && archive.entries > 0 ? '；原始周报按科组归档：中心及具体科组共 ' + archive.entries + ' 条汇总、' + archive.total + ' 行源表记录（存于科组周报汇总，不在学生明细中）' : '') +
       '。下面是与这格对应的已落库指标事实。该 BI 报表当前只提供汇总粒度，本地没有学生/教师逐条底层记录，因此不把它伪装成逐条明细；3S 四行的逐条记录可在对应行直接查看。',
     headers: ['数据维度', '指标字段', '指标值', '单位'],
     rows,

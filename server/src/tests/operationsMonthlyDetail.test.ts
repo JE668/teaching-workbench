@@ -32,6 +32,14 @@ before(async () => {
   const fact = renewalDb.prepare('INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, unit, value, dim_type, dim_value) VALUES (?, ?, ?, ?, ?, ?, ?)');
   fact.run('rptXhPersonSubjectGroupStudentAvgWeek', month, 'student_avg_count', 'ratio', 2.37, 'total', '');
   fact.run('rptXhPersonSubjectGroupSubjectAvgWeek', month, 'subject_avg_count', 'ratio', 1.69, 'total', '');
+  for (const [code, key, group, value] of [
+    ['rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', '数学组', 1.70],
+    ['rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', '文科组', 1.91],
+    ['rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', '理综组', 1.92],
+    ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '数学组', 1.70],
+    ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '文科组', 1.79],
+    ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '理综组', 1.74],
+  ] as const) fact.run(code, month, key, 'ratio', value, 'subjectGroup', group);
   fact.run('teaching.feedback', month, 'uploadRate', 'pct', 66.7, 'total', '');
   fact.run('teaching.feedback', month, 'uploadNum', 'count', 2, 'total', '');
   fact.run('teaching.feedback', month, 'mustUploadNum', 'count', 3, 'total', '');
@@ -70,16 +78,21 @@ after(async () => {
 });
 
 describe('经营总览：3S 拆四行与指标下钻', () => {
-  test('周均是全中心指标：三个科组标不适用，不再显示待同步；校区仍保留 2.37 / 1.69', () => {
+  test('周均科组读取各自真实事实，不用中心值复制；校区仍读全中心 2.37 / 1.69', () => {
     const board = getMonthlyBoard(null, OWNER);
-    for (const key of ['studentAvg', 'subjectAvg']) {
+    const expected = { studentAvg: [1.70, 1.91, 1.92], subjectAvg: [1.70, 1.79, 1.74] } as const;
+    for (const key of ['studentAvg', 'subjectAvg'] as const) {
       const row = board.rows.find(item => item.key === key)!;
-      for (const group of ['数学组', '文科组', '理综组'] as const) {
-        assert.equal(row.cells[group].na, true, key + ' ' + group + ' 应不适用');
-        assert.equal(row.cells[group].stale, false);
-        assert.equal(row.cells[group].value, null);
-        assert.match(row.cells[group].detail!, /仅提供全中心/);
-      }
+      const values: Array<number | null> = [];
+      ['数学组', '文科组', '理综组'].forEach((group, index) => {
+        const cell = row.cells[group];
+        assert.equal(cell.stale, false, key + ' ' + group);
+        assert.equal(cell.na, undefined, key + ' ' + group);
+        assert.equal(cell.value, expected[key][index], key + ' ' + group);
+        assert.match(cell.detail!, /BI 原表/);
+        values.push(cell.value);
+      });
+      assert.ok(!values.includes(row.cells['校区'].value), '中心值不与任何具体科组混用');
       assert.equal(row.cells['校区'].na, undefined);
       assert.equal(row.cells['校区'].stale, false);
     }

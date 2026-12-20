@@ -11,12 +11,6 @@ export type MatrixColumn = typeof MATRIX_COLUMNS[number];
 
 const TEACHING_CODES = ALL_METRIC_REPORTS.filter(def => def.source === 'teaching').map(def => def.code);
 
-/** BI 周报只有全中心值；三个科组是维度不适用，不是尚未同步。 */
-function centerOnlyCell(column: MatrixColumn, cell: MatrixCell): MatrixCell {
-  if (column === '校区') return cell;
-  return { value: null, unit: cell.unit, detail: 'BI 周报仅提供全中心汇总，不拆科组；请查看「校区」列', stale: false, na: true };
-}
-
 export interface MatrixCell {
   value: number | null;
   /** 一格要讲多件事时用它（3S 四块完成率），优先于 value 展示 */
@@ -457,18 +451,12 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonConsumeSubjectMon', 'total_subject_count'), v => v, 'count', () => null)])) as Record<MatrixColumn, MatrixCell>,
     },
     {
-      key: 'studentAvg', label: '最近结算周单位周平均', hint: 'BI 单位学员周平均（周）；仅全中心，记在所选月',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
-        const cell = matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读学生 ÷ 周数；BI 周报仅提供全中心，不拆科组');
-        return [column, column === '校区' ? cell : centerOnlyCell(column, cell)];
-      })) as Record<MatrixColumn, MatrixCell>,
+      key: 'studentAvg', label: '最近结算周单位周平均', hint: 'BI 单位学员周平均（周）；科组与校区分别取周报原值，记在所选月',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : 'BI 原表：学生课消小时 ÷ 总学生数；同一学生可同时计入多个科组，校区取全中心原值，不把各组人数相加')])) as Record<MatrixColumn, MatrixCell>,
     },
     {
-      key: 'subjectAvg', label: '最近结算周单科周平均', hint: 'BI 单科周平均（周）；仅全中心，记在所选月',
-      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
-        const cell = matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : '课时 ÷ 在读科次 ÷ 周数；BI 周报仅提供全中心，不拆科组');
-        return [column, column === '校区' ? cell : centerOnlyCell(column, cell)];
-      })) as Record<MatrixColumn, MatrixCell>,
+      key: 'subjectAvg', label: '最近结算周单科周平均', hint: 'BI 单科周平均（周）；科组与校区分别取周报原值，记在所选月',
+      cells: Object.fromEntries(MATRIX_COLUMNS.map(column => [column, matrixCell(column, readOf('rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count'), v => (v === null ? null : Math.round(v * 100) / 100), 'ratio', v => v === null ? null : 'BI 原表：学生课消小时 ÷ 总科次；科组直接取逐组周报，校区取全中心原值')])) as Record<MatrixColumn, MatrixCell>,
     },
     {
       key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',

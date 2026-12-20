@@ -816,29 +816,33 @@ export async function fetchReportStruct(
   return columns;
 }
 
-/**
- * 读 BI 维度选项里标了 isdefault 的那一项。返学率等报表按「统计期」筛选，
- * 期号（如 20271 = 2027学年秋季9月）不是自然月，不能拿 YYYYMM 或日期硬猜。
- */
-export async function fetchDimensionDefault(
-  session: BiSession,
-  tableId: string,
-): Promise<{ id: string; name: string }> {
+export interface BiDimensionOption { id: string; name: string; isDefault: boolean }
+
+/** 读一个 BI 维度的全部选项（含默认标记）。周报需要逐科组查询，不能只取默认项。 */
+export async function fetchDimensionOptions(session: BiSession, tableId: string): Promise<BiDimensionOption[]> {
   const query = '/common/dimension?orgID=xhBoss&tableID=' + encodeURIComponent(tableId);
   const payload = await biRequest<Record<string, unknown>>(session, query);
   const list = (payload as unknown as Record<string, unknown>)[tableId + 'List'];
   if (!Array.isArray(list)) {
     throw new BiQueryError('BI 没有返回 ' + tableId + ' 维度选项' + (payload.msg ? '：' + payload.msg : ''));
   }
-  const options = list
+  return list
     .map(item => item && typeof item === 'object' ? item as Record<string, unknown> : null)
-    .filter((item): item is Record<string, unknown> => !!item && item.id !== undefined && item.id !== null && String(item.id) !== '');
-  const chosen = options.find(item => item.isdefault === true || item.isdefault === 'true') ?? options[0];
-  if (!chosen) throw new BiQueryError('BI 的 ' + tableId + ' 维度没有可用选项');
-  const id = String(chosen.id);
-  return { id, name: typeof chosen.name === 'string' && chosen.name ? chosen.name : id };
+    .filter((item): item is Record<string, unknown> => !!item && item.id !== undefined && item.id !== null && String(item.id).trim() !== '')
+    .map(item => ({
+      id: String(item.id).trim(),
+      name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : String(item.id).trim(),
+      isDefault: item.isdefault === true || item.isdefault === 'true',
+    }));
 }
 
+/** 读 BI 维度选项里标了 isdefault 的那一项。返学率等报表按「统计期」筛选，期号不是自然月，不能硬猜。 */
+export async function fetchDimensionDefault(session: BiSession, tableId: string): Promise<{ id: string; name: string }> {
+  const options = await fetchDimensionOptions(session, tableId);
+  const chosen = options.find(item => item.isDefault) ?? options[0];
+  if (!chosen) throw new BiQueryError('BI 的 ' + tableId + ' 维度没有可用选项');
+  return { id: chosen.id, name: chosen.name };
+}
 /** 通用报表取数：select 由调用方给（各报表必填项不同）。 */
 export async function fetchReportRows(
   session: BiSession,
