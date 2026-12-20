@@ -496,7 +496,7 @@ test.describe('看板业务表达浏览器验收', () => {
     expect(errors).toEqual([]);
   });
 
-  test('Excel 导入与粘贴入口退役，旧数据接入地址转到经营看板', async ({ page }, testInfo) => {
+  test('Excel 导入与粘贴入口退役，数据同步中心接管旧数据接入地址', async ({ page }, testInfo) => {
     await loginAsNewUser(page, username('renewretire'));
     await mockRenewal(page);
     await page.goto('/renewal');
@@ -507,7 +507,8 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.screenshot({ path: testInfo.outputPath('renewal-no-excel.png'), fullPage: true, animations: 'disabled' });
 
     await page.goto('/renewal/upload');
-    await expect(page).toHaveURL(/\/operations$/);
+    await expect(page).toHaveURL(/\/renewal\/upload$/);
+    await expect(page.getByRole('heading', { name: '数据同步中心', exact: true })).toBeVisible();
     await expect(page.locator('input[type=file]')).toHaveCount(0);
   });
 

@@ -27,6 +27,7 @@ import {
   ChevronLeft,
   ChevronDown,
   ClipboardList,
+  HardDriveDownload,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
@@ -53,6 +54,7 @@ const navItems = [
   { to: '/volunteer', label: '志愿填报模拟', icon: GraduationCapIcon },
   { to: '/knowledge', label: '教研知识库', icon: Library },
   { to: '/ai-metrics', label: 'AI 指标看板', icon: BarChart3 },
+  { to: '/renewal/upload', label: '数据同步', icon: HardDriveDownload },
   { to: '/renewal', label: '续费分析', icon: TrendingUpIcon, end: true },
   { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
@@ -75,7 +77,7 @@ const navGroups = [
     // 续费分析放到首位：它是运营每天开的第一块板（续生率/续科率/现金流），
     // 名称也从「续费看板」改成「续费分析」，避免和「经营看板」两个「看板」打架。
     // 经营看板紧跟续费分析：两块板是同一个月的两张脸（谁续了 / 收了多少钱），挨着放省得来回跳。
-    items: ['/renewal', '/operations', '/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics']
+    items: ['/renewal/upload', '/renewal', '/operations', '/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics']
       .map(byPath), // 续费分析、经营看板、听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板
   },
   {

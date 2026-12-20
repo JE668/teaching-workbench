@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CloudDownload, DatabaseZap, RefreshCw } from 'lucide-react';
 import { api } from '../api/client';
-import ConnectionPanel from '../components/teachingData/ConnectionPanel';
+import { Link } from 'react-router-dom';
 import ExtractionForm from '../components/teachingData/ExtractionForm';
 import ExtractionResult from '../components/teachingData/ExtractionResult';
 import { Button } from '../components/ui/Button';
@@ -9,7 +9,6 @@ import { Card, CardBody } from '../components/ui/Card';
 import { useToast } from '../components/ui/Toast';
 import type { TeachingDataConfig, TeachingDataFilters, TeachingDataResult } from '../lib/teachingData';
 import { defaultTeachingDataFilters, MODEL_OPTIONS, saveDownloadedFile } from '../lib/teachingData';
-import { saveTeachingToken, startFullDataSync } from '../lib/operations';
 
 export default function TeachingData() {
   const { success, error, info } = useToast();
@@ -17,7 +16,6 @@ export default function TeachingData() {
   const [configError, setConfigError] = useState('');
   const [configVersion, setConfigVersion] = useState(0);
   const [filters, setFilters] = useState<TeachingDataFilters | null>(null);
-  const [platformToken, setPlatformToken] = useState('');
   // 工作台里已经存过教学平台登录态（本页登录、或看板 3S 贴过），就不用再登一次。
   const [sharedSession, setSharedSession] = useState(false);
   const [result, setResult] = useState<TeachingDataResult | null>(null);
@@ -47,41 +45,12 @@ export default function TeachingData() {
     return () => { active = false; };
   }, []);
 
-  const connected = Boolean(platformToken) || sharedSession;
-
-  function connect(token: string) {
-    setPlatformToken(token);
-    setSharedSession(true);
-    setResult(null);
-    // 登录完顺手把 3S、月度矩阵、排课补一遍：省得用户再去经营看板点同步。
-    // 失败不阻断本页提取——提取本身用的是刚给的 token，和后台任务互不影响。
-    const month = (() => {
-      const now = new Date();
-      return String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
-    })();
-    void saveTeachingToken(token)
-      .then(() => startFullDataSync({
-        month,
-        months: 3,
-        steps: ['teaching', 'monthly', 'plan'],
-        reason: '教学平台登录后自动同步',
-      }))
-      .then(result => {
-        if (result.started) info('教学平台已连上，正在后台同步 3S 与经营看板数据');
-      })
-      .catch(() => { info('登录态已保存；自动同步没启动，可在「数据接入」页点「全部同步」'); });
-  }
-
-  function disconnect() {
-    setPlatformToken('');
-    setSharedSession(false);
-    setResult(null);
-    info('已断开教学平台的页面连接');
-  }
+  // 登录只在数据同步中心完成；本页只读工作台保存的共享会话，用于手动提取。
+  const connected = sharedSession;
 
   async function extract() {
     if (!filters || !connected) {
-      error('请先连接教学平台并设置提取条件');
+      error('请先到「数据同步」登录教学平台并设置提取条件');
       return;
     }
     if (filters.modelType !== 'evaluate_analysis') {
@@ -104,7 +73,8 @@ export default function TeachingData() {
     try {
       const response = await api.request<TeachingDataResult>('/teaching-data/fetch', {
         method: 'POST',
-        body: JSON.stringify({ token: platformToken, ...filters }),
+        // 空 token 让服务端使用共享会话；页面不再接触账号、密码或登录态。
+        body: JSON.stringify({ token: '', ...filters }),
         timeoutMs: 300000,
       });
       setResult(response);
@@ -135,7 +105,7 @@ export default function TeachingData() {
   }
 
   const steps = [
-    { label: '连接平台', done: connected },
+    { label: '共享登录态', done: connected },
     { label: '设置筛选', done: Boolean(connected && filters) },
     { label: '预览导出', done: Boolean(result) },
   ];
@@ -162,12 +132,12 @@ export default function TeachingData() {
         </div>
       </header>
 
-      <ConnectionPanel
-        connected={connected}
-        shared={sharedSession && !platformToken}
-        onToken={connect}
-        onDisconnect={disconnect}
-      />
+      {!connected && (
+        <Card><CardBody className='flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600 dark:text-slate-300'>
+          <span>教学平台登录已统一到数据同步中心；这里不再单独登录，登录后回到本页设置条件并提取。</span>
+          <Link to='/renewal/upload' className='rounded-lg bg-brand-600 px-3 py-2 text-xs font-medium text-white hover:bg-brand-700'>去数据同步</Link>
+        </CardBody></Card>
+      )}
 
       {filters ? (
         <ExtractionForm value={filters} onChange={setFilters} onSubmit={extract} connected={connected} busy={busy} />

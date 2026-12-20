@@ -5,7 +5,6 @@ import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, type OperationsOverview } from '../lib/operations';
 import { scrollToHash } from '../lib/scroll';
-import BiSyncButton from '../components/renewal/BiSyncButton';
 import MonthlyView from '../components/operations/MonthlyView';
 import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
@@ -79,8 +78,8 @@ export default function OperationsDashboard() {
   const cacheRef = useRef(new Map<number, OperationsOverview>());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 顶层「同步数据」成功后通知周均名单重新读取本地快照。 */
-  const [weeklyVersion, setWeeklyVersion] = useState(0);
+  /** 自动同步集中在数据同步中心；返回本页时子视图重新挂载，自带刷新入口读取最新快照。 */
+  const weeklyVersion = 0;
 
   /** prefer：同步回来的批次 ID；不带就按「当月 → 手选 → 最新」挑 */
   const loadReports = useCallback(async (prefer: number | null = null) => {
@@ -178,7 +177,6 @@ export default function OperationsDashboard() {
             ))}
           </select>}
           {/* 同步回来的批次可能还是同一个 id：先把它从缓存里摘掉，否则页面继续显示同步前的数 */}
-          <BiSyncButton onSynced={(id) => { if (id !== null) cacheRef.current.delete(id); void loadReports(id); setWeeklyVersion(v => v + 1); }} />
         </div>
         )}
       </div>
@@ -189,7 +187,7 @@ export default function OperationsDashboard() {
           <span>
             现在看的是 {currentReport?.statMonth || '上一次批次'}
             {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。
-            点右上「同步数据」把 {thisMonth} 从 BI 拉进来，或到「续费数据接入」导入当月 Excel。
+            到 <Link to="/renewal/upload" className="font-medium underline">数据同步中心</Link> 登录并同步 {thisMonth} 的 BI 数据。
           </span>
         </div>
       )}
@@ -226,7 +224,7 @@ export default function OperationsDashboard() {
             <PlanPanel reportId={reportId} />
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
-              排课与断档要按批次算：点右上「同步数据」从 BI 拉一次，或到「续费数据接入」导入 Excel
+              排课与断档要按批次算：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 同步最新一批 BI 数据
             </div>
           )}
         </div>
@@ -254,7 +252,7 @@ export default function OperationsDashboard() {
 
       {needsOverview && !error && !loading && reports.length === 0 && (
         <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
-          还没有可用的批次：点右上「同步数据」从 BI 拉一次，或到「续费数据接入」导入 Excel
+          还没有可用的批次：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 登录并同步 BI 数据
         </div>
       )}
 

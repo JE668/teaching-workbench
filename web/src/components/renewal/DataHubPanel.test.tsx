@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataHubPanel from './DataHubPanel';
 import { renderWithProviders } from '../../test/test-utils';
-import { fetchDataHubStatus, fetchSyncCenterStatus, retrySyncCenterRun, startFullDataSync, startSyncCenterRun } from '../../lib/operations';
+import { fetchDataHubStatus, fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun } from '../../lib/operations';
 import type { DataHubStatus } from '../../lib/operations';
 
 vi.mock('../../lib/operations', async (importOriginal) => {
@@ -11,7 +11,6 @@ vi.mock('../../lib/operations', async (importOriginal) => {
   return {
     ...actual,
     fetchDataHubStatus: vi.fn(),
-    startFullDataSync: vi.fn(),
     fetchSyncCenterStatus: vi.fn(),
     startSyncCenterRun: vi.fn(),
     retrySyncCenterRun: vi.fn(),
@@ -24,7 +23,6 @@ vi.mock('./BiSyncButton', () => ({
 }));
 
 const fetchStatus = fetchDataHubStatus as Mock;
-const startSync = startFullDataSync as Mock;
 const fetchCenter = fetchSyncCenterStatus as Mock;
 const startCenterRun = startSyncCenterRun as Mock;
 const retryCenterRun = retrySyncCenterRun as Mock;
@@ -61,16 +59,6 @@ describe('DataHubPanel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     fetchStatus.mockResolvedValue(status());
-    startSync.mockResolvedValue({
-      started: true,
-      job: {
-        id: 'job-1', status: 'running', reason: '数据接入页手动全部同步', month: '2026-12', months: 3,
-        startedAt: '2026-12-13T10:00:00.000Z', finishedAt: null,
-        steps: [
-          { key: 'bi', label: 'BI 续科率 / 续生率', status: 'pending', message: '', rows: 0, startedAt: null, finishedAt: null },
-        ],
-      },
-    });
   });
 
   it('把三源状态与本地库行数摆在一页', async () => {
@@ -107,23 +95,11 @@ describe('DataHubPanel', () => {
     expect(screen.getByTestId('data-inventory-section-performance')).toBeInTheDocument();
   });
 
-  it('点全部同步启动后台任务并显示步骤', async () => {
-    const user = userEvent.setup();
-    const running = status();
-    running.job = {
-      id: 'job-1', status: 'running', reason: '数据接入页手动全部同步', month: '2026-12', months: 3,
-      startedAt: '2026-12-13T10:00:00.000Z', finishedAt: null,
-      steps: [
-        { key: 'bi', label: 'BI 续科率 / 续生率', status: 'running', message: '正在拉续科率 / 续生率', rows: 0, startedAt: '2026-12-13T10:00:00.000Z', finishedAt: null },
-      ],
-    };
-    fetchStatus.mockResolvedValueOnce(status()).mockResolvedValue(running);
+  it('统一同步中心接管同步入口，旧的绕过范围控制的全部同步按钮不再出现', async () => {
     renderWithProviders(<DataHubPanel />);
     await screen.findByText('BI 续科/续生');
-    await user.click(screen.getByRole('button', { name: '全部同步' }));
-    await waitFor(() => expect(startSync).toHaveBeenCalledWith(expect.objectContaining({ months: 3 })));
-    expect(await screen.findByText('正在同步')).toBeInTheDocument();
-    expect(screen.getByText('BI 续科率 / 续生率')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '全部同步' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument();
   });
 
   it('自动同步没跑过但库里有数，卡片写「库里 N 行」而不是 0 行', async () => {

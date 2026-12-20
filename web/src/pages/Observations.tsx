@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Plus, Sparkles, Trash2, ClipboardCheck, BarChart3, MessageSquareText } from 'lucide-react';
+import { Eye, EyeOff, Plus, Sparkles, Trash2, ClipboardCheck, BarChart3, MessageSquareText, UserCog } from 'lucide-react';
+import ObservationTeacherManager from '../components/ObservationTeacherManager';
 import { api } from '../api/client';
 import {
   Observation,
@@ -35,6 +36,7 @@ export default function Observations() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [lessonTypeFilter, setLessonTypeFilter] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<Observation | null>(null);
+  const [teacherManagerOpen, setTeacherManagerOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   /** 回复闭环待办数（待反馈 + 已反馈未回），列表页角标提醒 */
   const [replyOpen, setReplyOpen] = useState(0);
@@ -120,6 +122,9 @@ export default function Observations() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" icon={<UserCog className="h-4 w-4" />} onClick={() => setTeacherManagerOpen(true)}>
+            管理老师
+          </Button>
           <Button variant="outline" icon={<BarChart3 className="h-4 w-4" />} onClick={() => navigate('/observations/stats')}>
             老师统计
           </Button>
@@ -258,6 +263,12 @@ export default function Observations() {
           </div>
         )}
       </Card>
+
+      <ObservationTeacherManager
+        open={teacherManagerOpen}
+        onClose={() => setTeacherManagerOpen(false)}
+        onChanged={() => void load(lessonTypeFilter || undefined, page, false)}
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

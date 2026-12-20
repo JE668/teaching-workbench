@@ -11,6 +11,7 @@ import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
   latestReportId,
+  listReports,
   ownsReport,
 } from './renewalService.js';
 import {
@@ -78,6 +79,11 @@ import {
 
 /** 续费看板路由。数据只由 BI / BOSS 同步写入；旧 Excel 上传和粘贴入口已退役。 */
 const router = Router();
+
+/** 看板月份/批次列表：Excel 接入退役后仍要列出 BI/BOSS 自动同步生成的报告。 */
+router.get('/reports', (req: AuthenticatedRequest, res: Response) => {
+  res.json({ reports: listReports(req.userId!) });
+});
 
 
 

@@ -43,8 +43,8 @@ interface Props {
   className?: string;
   /** 嵌在数据接入页里用：不显示同步按钮，授权面板在文档流里展开，不做浮层 */
   inline?: boolean;
-  /** 登录或手动同步完成后：数据接入页借此把月度矩阵、排课等下游数据一并补齐 */
-  onAllSynced?: () => void;
+  /** 登录或手动同步完成后告知实际登录成功的来源；只补该来源的下游板块，不触发另一平台。 */
+  onAllSynced?: (sources?: { bi: boolean; boss: boolean }) => void;
 }
 
 const POLL_MS = 2500;
@@ -234,7 +234,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     setHint(null);
     await runSync(true);
     await runBossSync(true);
-    onAllSynced?.();
+    onAllSynced?.({ bi: true, boss: true });
   }, [onAllSynced, runBossSync, runSync]);
 
   const saveCookie = useCallback(async (target: 'bi' | 'boss') => {
@@ -254,7 +254,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
           setBusy('bi');
           await loadStatus();
           await runSync();
-          onAllSynced?.();
+          onAllSynced?.({ bi: true, boss: false });
         }
       } else {
         const result = await saveBossSessionCookie(raw);
@@ -267,7 +267,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
           setBusy('boss');
           await loadStatus();
           await runBossSync();
-          onAllSynced?.();
+          onAllSynced?.({ bi: false, boss: true });
         }
       }
     } catch (err) {
@@ -310,7 +310,8 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
       if (bossOk) await runBossSync();
     } finally {
       setBusy(null);
-      onAllSynced?.();
+      // BOSS 刚由 runBossSync 拉完；BI 续科/续生刚拉完后，再补 BI 其它经营板块。
+      onAllSynced?.({ bi: biOk, boss: bossOk });
     }
   }, [loadStatus, onAllSynced, runBossSync, runSync]);
 

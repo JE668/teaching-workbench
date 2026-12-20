@@ -76,8 +76,8 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
         );
       })}
       {!data.complete && (
-        <Link to="/operations" className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">
-          去经营看板补齐 →
+        <Link to="/renewal/upload" className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">
+          去数据同步中心 →
         </Link>
       )}
     </div>

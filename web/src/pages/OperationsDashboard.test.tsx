@@ -179,7 +179,8 @@ describe('OperationsDashboard', () => {
     // 矩阵走 BI 落库的数据，跟 Excel 批次无关：没批次也看得到
     expect(await screen.findByText('当月饱和度')).toBeInTheDocument();
     expect(screen.getByText(/排课与断档要按批次算/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /同步数据/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /同步数据/ })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: '数据同步中心' })[0]).toHaveAttribute('href', '/renewal/upload');
   });
 
   it('批次列表里既有上月又有当月时，默认选当月，不选最新上传的那条', async () => {
@@ -201,7 +202,7 @@ describe('OperationsDashboard', () => {
     expect(screen.getByRole('option', { name: /12 月 · 当月|2026-12 · 当月/ })).toBeInTheDocument();
   });
 
-  it('当月还没有批次时给一条提示，指向右上角的同步数据', async () => {
+  it('当月还没有批次时给一条提示，指向数据同步中心', async () => {
     get.mockImplementation((path: string) => {
       if (path.startsWith('/renewal/reports')) {
         return Promise.resolve({ reports: [
@@ -214,6 +215,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     expect(await screen.findByText(/2026-12 还没有批次/)).toBeInTheDocument();
     expect(screen.getByText(/现在看的是 2026-11/)).toBeInTheDocument();
+    expect(screen.getByText(/同步 2026-12 的 BI 数据/)).toBeInTheDocument();
   });
 
   it('学管综合台账 tab 独立读取自己的接口，不跟业绩批次下拉走', async () => {

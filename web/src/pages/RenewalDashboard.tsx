@@ -10,7 +10,6 @@ import WindowView from '../components/renewal/WindowView';
 import ActionListView from '../components/renewal/ActionListView';
 import BiBoard from '../components/renewal/bi/BiBoard';
 import InsightBoard from '../components/renewal/bi/InsightBoard';
-import BiSyncButton from '../components/renewal/BiSyncButton';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
@@ -690,7 +689,6 @@ export default function RenewalDashboard() {
         经营看板 →
       </Link>
       {/* BI 同步放在最左：它决定下面所有数字是哪一刻的，比导出更靠前 */}
-      <BiSyncButton onSynced={() => void refresh()} />
       {/* 多期对比比的是教师统计表（基数 / 预存 / 续科），BI 大板没有这张表，按钮会变成无反馈的死控件 */}
       {/* BI 三个 tab 的导出在 BiBoard 里（屏幕与 CSV 同源），页头这颗只管其余视图 */}
       {!hidesHeaderExport(view) && (

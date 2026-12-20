@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertTriangle, CheckCircle2, Circle, CloudDownload, Database, Loader2, MinusCircle, RefreshCw, XCircle,
+  AlertTriangle, CheckCircle2, Circle, Database, Loader2, MinusCircle, RefreshCw, XCircle,
 } from 'lucide-react';
 import { api } from '../../api/client';
 import {
   fetchDataHubStatus,
   saveTeachingToken,
-  startFullDataSync,
+  startSyncCenterRun,
   type DataHubStatus,
   type DataInventoryItem,
   type DataSyncJob,
@@ -99,7 +99,6 @@ export default function DataHubPanel({ onChanged }: Props) {
   const { success, error: toastError } = useToast();
   const [status, setStatus] = useState<DataHubStatus | null>(null);
   const [loading, setLoading] = useState(true);
-  const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(currentMonth);
   const [domain, setDomain] = useState<'all' | InventoryDomain>('all');
@@ -135,35 +134,38 @@ export default function DataHubPanel({ onChanged }: Props) {
     onChanged?.();
   }, [status?.job?.id, status?.job?.status, onChanged]);
 
-  const runSync = useCallback(async (steps?: DataSyncJob['steps'][number]['key'][], reason?: string) => {
-    setStarting(true);
-    setError(null);
+  const startAutoRun = useCallback(async (categories: string[], label: string) => {
     try {
-      const result = await startFullDataSync({ month, months: 3, steps, reason });
-      if (!result.started) toastError('已有一个同步任务在跑，这次没有重复排队');
-      else success('同步任务已启动：' + result.job.steps.length + ' 个步骤在后台跑');
+      await startSyncCenterRun({ mode: 'incremental', categories });
+      success(label + '已登录，正在后台更新对应数据');
       await load();
+      onChanged?.();
     } catch (err) {
-      const message = err instanceof Error ? err.message : '启动同步失败';
-      setError(message);
+      const message = err instanceof Error ? err.message : '启动自动同步失败';
       toastError(message);
-    } finally {
-      setStarting(false);
+      await load();
     }
-  }, [load, month, success, toastError]);
+  }, [load, onChanged, success, toastError]);
 
   const handleTeachingToken = useCallback(async (token: string) => {
     try {
       await saveTeachingToken(token);
-      // 登录完直接把 3S、月度矩阵、排课一起补一遍；BI 已登录时这些才有数据
-      await runSync(['teaching', 'monthly', 'plan'], '教学平台登录后自动同步');
       setTeachingOpen(false);
+      // 只启动教学平台 3S：不借机刷新 BI 的月度矩阵或排课快照。
+      await startAutoRun(['teaching_3s'], '教学平台');
     } catch (err) {
       const message = err instanceof Error ? err.message : '保存教学平台登录态失败';
       setError(message);
       toastError(message);
     }
-  }, [runSync, toastError]);
+  }, [startAutoRun, toastError]);
+
+  // BI/BOSS 登录后，续科与业绩已由授权控件直接同步；这里只补 BI 其余下游板块。
+  const afterBiLogin = useCallback((sources?: { bi: boolean; boss: boolean }) => {
+    if (!sources?.bi) return;
+    const categories = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg'];
+    void startAutoRun(categories, 'BI / BOSS');
+  }, [startAutoRun]);
 
   const disconnectTeaching = useCallback(async () => {
     try {
@@ -177,7 +179,6 @@ export default function DataHubPanel({ onChanged }: Props) {
   }, [load, success, toastError]);
 
   const job = status?.job ?? null;
-  const running = job?.status === 'running' || starting;
   const teaching = status?.sources?.sources.find(source => source.key === 'teaching');
   const teachingConnected = teaching?.hasSession === true;
   const sources = status?.sources?.sources ?? [];
@@ -218,15 +219,6 @@ export default function DataHubPanel({ onChanged }: Props) {
               icon={<RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />}
             >
               刷新
-            </Button>
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={running}
-              onClick={() => void runSync(undefined, '数据接入页手动全部同步')}
-              icon={running ? <Loader2 className="h-4 w-4 animate-spin" /> : <CloudDownload className="h-4 w-4" />}
-            >
-              {running ? '同步中…' : '全部同步'}
             </Button>
           </div>
         )}
@@ -292,7 +284,7 @@ export default function DataHubPanel({ onChanged }: Props) {
           <BiSyncButton
             inline
             onSynced={() => void load()}
-            onAllSynced={() => void runSync(['metrics', 'monthly', 'plan'], 'BI/BOSS 登录后自动同步')}
+            onAllSynced={afterBiLogin}
           />
         </div>
 
