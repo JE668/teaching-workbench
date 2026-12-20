@@ -91,7 +91,9 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await user.click(multi);
     expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
     expect(detailRows()).toHaveLength(3);
-    expect(within(screen.getByTestId('action-table')).getAllByText('多类行动')).toHaveLength(2);
+    const actionTable = within(screen.getByTestId('action-table'));
+    expect(actionTable.getByText('还涉及：未排课')).toBeInTheDocument();
+    expect(actionTable.getByText('还涉及：本周即将结课')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
     expect(screen.getByText('筛出 2 / 共 4 条')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
@@ -129,14 +131,19 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
       advice: '上课前确认到课安排',
     })]));
     renderView(9);
-    expect(await screen.findByText('共 1 条 · 1 名学生')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /今天上课 \d+/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: '行动类型筛选' })).not.toHaveAccessibleName(/今天上课/);
+    expect(await screen.findByText('共 0 条 · 0 名学生')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^今天上课 \d+/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('今天有 2 次课，共 3.5h（数学、物理）')).not.toBeInTheDocument();
+    expect(screen.getByText(/今天只有上课提醒，已默认收起/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '复制名单' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: '显示今天上课（1）' }));
+    expect(screen.getByText('共 1 条 · 1 名学生')).toBeInTheDocument();
     expect(detailRows()[1]).toHaveTextContent('今天上课');
     expect(detailRows()[1]).toHaveTextContent('今天有 2 次课，共 3.5h（数学、物理）');
-    expect(screen.getByText('共 1 条 · 1 名学生')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '复制名单' }));
     expect(writeText.mock.calls[0][0]).toContain('今天上课 · 数学、物理 · 今天排 3.5h');
+    await user.click(screen.getByRole('button', { name: '隐藏今天上课（1）' }));
+    expect(screen.getByText('共 0 条 · 0 名学生')).toBeInTheDocument();
   });
 
   it('勾选写回服务端；按天缓存、只看未催、清空，并在重新打开后保留当天标记', async () => {

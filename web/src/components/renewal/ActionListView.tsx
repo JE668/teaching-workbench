@@ -118,6 +118,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const [today] = useState(todayKey);
   const [contacted, setContacted] = useState<Record<string, string>>(readContacted);
   const [hideContacted, setHideContacted] = useState(false);
+  const [includeClassToday, setIncludeClassToday] = useState(false);
   // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
   const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
 
@@ -173,20 +174,43 @@ export default function ActionListView({ freshness, reportId }: Props) {
     };
   }, [reportId, today]);
 
-  const stats = useMemo(() => computeStats(items), [items]);
-  const contactedCount = useMemo(() => items.filter(item => contacted[item.key] === today).length, [items, contacted, today]);
+  // 今天上课只是排课提醒，默认不混进需要催办的名单；老师一键可把只上课的学生加回同一张表。
+  const baseItems = useMemo(
+    () => includeClassToday ? items : items.filter(item => item.kind !== 'classToday'),
+    [items, includeClassToday],
+  );
+  const kindsByStudent = useMemo(() => {
+    const map = new Map<string, ActionKind[]>();
+    for (const item of baseItems) {
+      const kinds = map.get(item.studentKey) ?? [];
+      if (!kinds.includes(item.kind)) kinds.push(item.kind);
+      map.set(item.studentKey, kinds);
+    }
+    return map;
+  }, [baseItems]);
+  const stats = useMemo(() => {
+    const base = computeStats(baseItems);
+    const multiStudents = Array.from(kindsByStudent.values()).filter(kinds => kinds.length > 1);
+    return {
+      ...base,
+      // 今日上课虽默认收起，仍要报出可展开的条数；其余统计都只看当前展示的待跟进事项。
+      classToday: items.filter(item => item.kind === 'classToday').length,
+      multiStudents: multiStudents.length,
+      multiItems: baseItems.filter(item => (kindsByStudent.get(item.studentKey)?.length ?? 0) > 1).length,
+    };
+  }, [items, baseItems, kindsByStudent]);
+  const contactedCount = useMemo(() => baseItems.filter(item => contacted[item.key] === today).length, [baseItems, contacted, today]);
 
   const ownerOptions = useMemo(
-    () => Array.from(new Set(items.map(item => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
-    [items],
+    () => Array.from(new Set(baseItems.map(item => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    [baseItems],
   );
 
   const visible = useMemo(() => {
-    const multiKeys = new Set(items.filter(item => item.alsoOther).map(item => item.studentKey));
     const kw = keyword.trim().toLowerCase();
-    return items.filter(item => {
+    return baseItems.filter(item => {
       if (kindFilter === 'multi') {
-        if (!multiKeys.has(item.studentKey)) return false;
+        if ((kindsByStudent.get(item.studentKey)?.length ?? 0) < 2) return false;
       } else if (kindFilter !== 'all' && item.kind !== kindFilter) {
         return false;
       }
@@ -201,7 +225,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
       }
       return true;
     });
-  }, [items, kindFilter, ownerFilter, keyword, hideContacted, contacted, today]);
+  }, [baseItems, kindsByStudent, kindFilter, ownerFilter, keyword, hideContacted, contacted, today]);
 
   const filtering = kindFilter !== 'all' || ownerFilter !== ALL || keyword.trim() !== '' || hideContacted;
   const clearFilters = () => {
@@ -265,7 +289,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
       }
       return item;
     };
-    for (const item of items) {
+    for (const item of baseItems) {
       const target = entry(item.owner);
       target.students.add(item.studentKey);
       if (item.rank === 0) target.urgent += 1;
@@ -277,7 +301,10 @@ export default function ActionListView({ freshness, reportId }: Props) {
     return Array.from(map.values()).sort((a, b) =>
       (b.urgent - a.urgent) || (b.hours - a.hours) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed) || (b.classToday - a.classToday)
       || a.owner.localeCompare(b.owner, 'zh-CN'));
-  }, [items]);
+  }, [baseItems]);
+
+  const otherKindsOf = (item: ActionListItem): ActionKind[] =>
+    (kindsByStudent.get(item.studentKey) ?? []).filter(kind => kind !== item.kind);
 
   const exportColumns = [
     { label: '优先级', value: (item: ActionListItem) => ACTION_RANK_LABEL[item.rank] ?? '跟进' },
@@ -292,7 +319,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     { label: '本周排完后剩余', value: (item: ActionListItem) => item.afterHours },
     { label: '风险原因', value: (item: ActionListItem) => item.riskReason },
     { label: '建议动作', value: (item: ActionListItem) => item.advice },
-    { label: '多类行动', value: (item: ActionListItem) => (item.alsoOther ? '是' : '') },
+    { label: '同时涉及的行动', value: (item: ActionListItem) => otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、') },
   ];
 
   const clueOf = (item: ActionListItem): string => {
@@ -325,7 +352,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
       for (const item of list) {
         const who = item.studentName + (item.grade ? '（' + item.grade + '）' : '');
         body.push('- ' + who + ' · ' + ACTION_KIND_LABEL[item.kind] + ' · ' + clueOf(item)
-          + (item.alsoOther ? ' · 多类行动' : '')
+          + (otherKindsOf(item).length > 0 ? ' · 同时涉及：' + otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、') : '')
           + ' · 风险：' + item.riskReason + ' → 建议：' + item.advice);
       }
     }
@@ -398,7 +425,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <KpiCard
           label="今日待跟进"
-          value={String(items.length)}
+          value={String(baseItems.length)}
           unit="条"
           tone="brand"
           freshness={freshness}
@@ -468,7 +495,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                     <th className="py-2 pr-4 font-medium">学管</th>
                     <th className="py-2 pr-4 text-right font-medium">待跟进学生</th>
                     <th className="py-2 pr-4 text-right font-medium">紧急</th>
-                    <th className="py-2 pr-4 text-right font-medium">今天上课</th>
+                    {includeClassToday && <th className="py-2 pr-4 text-right font-medium">今天上课</th>}
                     <th className="py-2 pr-4 text-right font-medium">本周即将结课</th>
                     <th className="py-2 pr-4 text-right font-medium">续生未续</th>
                     <th className="py-2 text-right font-medium">未排课</th>
@@ -493,7 +520,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                       </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students.size}</td>
                       <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500')}>{row.urgent}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.classToday}</td>
+                      {includeClassToday && <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.classToday}</td>}
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.unrenewed}</td>
                       <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.noPlan}</td>
@@ -515,7 +542,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
         <CardBody className="p-4">
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
             {([
-              { key: 'all', label: '全部 ' + items.length },
+              { key: 'all', label: '全部 ' + baseItems.length },
               { key: 'hours', label: '本周即将结课 ' + stats.hours },
               { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
               { key: 'noPlan', label: '未排课 ' + stats.noPlan },
@@ -569,7 +596,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
               )}
               title="把今天已催过的行藏起来，只留还没打的电话"
             >
-              只看未催{contactedCount > 0 ? '（剩 ' + (items.length - contactedCount) + '）' : ''}
+              只看未催{contactedCount > 0 ? '（剩 ' + (baseItems.length - contactedCount) + '）' : ''}
             </button>
             {contactedCount > 0 && (
               <button
@@ -578,6 +605,22 @@ export default function ActionListView({ freshness, reportId }: Props) {
                 className="rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
               >
                 清空已催标记
+              </button>
+            )}
+            {stats.classToday > 0 && (
+              <button
+                type="button"
+                onClick={() => setIncludeClassToday(value => !value)}
+                aria-pressed={includeClassToday}
+                className={cn(
+                  'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
+                  includeClassToday
+                    ? 'bg-sky-600 text-white hover:bg-sky-700'
+                    : 'text-sky-700 hover:bg-sky-50 dark:text-sky-300 dark:hover:bg-sky-500/10',
+                )}
+                title="今天只上课、没有其他待跟进事项的学生默认不列出；需要看课时提醒时再展开"
+              >
+                {includeClassToday ? '隐藏今天上课（' + stats.classToday + '）' : '显示今天上课（' + stats.classToday + '）'}
               </button>
             )}
             <span
@@ -600,7 +643,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
               </button>
             )}
             <span className="text-xs text-slate-500 dark:text-slate-400" role="status">
-              {filtering ? '筛出 ' + visible.length + ' / 共 ' + items.length + ' 条' : '共 ' + items.length + ' 条 · ' + stats.students + ' 名学生'}
+              {filtering ? '筛出 ' + visible.length + ' / 共 ' + baseItems.length + ' 条' : '共 ' + baseItems.length + ' 条 · ' + stats.students + ' 名学生'}
             </span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
               <button
@@ -626,7 +669,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
           </div>
 
           {visible.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">当前筛选下没有待跟进事项</p>
+            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">{!includeClassToday && stats.classToday > 0 && !filtering ? '今天只有上课提醒，已默认收起；需要看课时安排时点「显示今天上课」' : '当前筛选下没有待跟进事项'}</p>
           ) : (
             <div className="overflow-x-auto">
               <table data-testid="action-table" className="w-full text-left text-sm">
@@ -654,12 +697,12 @@ export default function ActionListView({ freshness, reportId }: Props) {
                         </td>
                         <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
                           <span>{item.studentName}</span>
-                          {item.alsoOther && (
+                          {otherKindsOf(item).length > 0 && (
                             <span
                               className="ml-1.5 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
-                              title="这个学生在两类及以上行动中出现，一通电话一起谈"
+                              title="这个学生同时还在其他行动名单里，一通电话一起谈"
                             >
-                              多类行动
+                              还涉及：{otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、')}
                             </span>
                           )}
                           {done && (
@@ -672,7 +715,9 @@ export default function ActionListView({ freshness, reportId }: Props) {
                         <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.owner}</td>
                         <td className="py-2.5 pr-3">
                           <span className="inline-flex flex-wrap items-center gap-1.5">
-                            <Badge variant={kindVariant(item.kind)} size="sm">{ACTION_KIND_LABEL[item.kind]}</Badge>
+                            {(kindsByStudent.get(item.studentKey) ?? [item.kind]).map(kind => (
+                              <Badge key={kind} variant={kindVariant(kind)} size="sm">{ACTION_KIND_LABEL[kind]}</Badge>
+                            ))}
                             {item.studentStatus && item.studentStatus !== '在读' && <Badge variant="warning" size="sm">{item.studentStatus}</Badge>}
                           </span>
                         </td>
