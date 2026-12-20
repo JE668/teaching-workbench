@@ -375,11 +375,12 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText(/课时多的反而更容易续/)).toBeVisible();
     await expect(page.getByText('共 3 人 · 率只是结果，名单才是动作', { exact: true })).toBeVisible();
 
-    await page.getByPlaceholder('搜学生 / 学生ID').fill('李小四');
-    await expect(page.getByText('李小四', { exact: true })).toBeVisible();
-    await expect(page.getByText('王小明', { exact: true })).toHaveCount(0);
-    await page.getByPlaceholder('搜学生 / 学生ID').fill('S003');
-    await expect(page.getByText('赵小华', { exact: true })).toBeVisible();
+    const rateList = page.getByTestId('renewal-rate-list');
+    await rateList.getByPlaceholder('搜学生 / 学生ID').fill('李小四');
+    await expect(rateList.getByText('李小四', { exact: true })).toBeVisible();
+    await expect(rateList.getByText('王小明', { exact: true })).toHaveCount(0);
+    await rateList.getByPlaceholder('搜学生 / 学生ID').fill('S003');
+    await expect(rateList.getByText('赵小华', { exact: true })).toBeVisible();
 
     await page.screenshot({ path: testInfo.outputPath('renewal-bi-funnel.png'), fullPage: true, animations: 'disabled' });
     expect(riskRequests).toEqual([]);
