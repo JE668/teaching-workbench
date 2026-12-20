@@ -495,50 +495,19 @@ test.describe('看板业务表达浏览器验收', () => {
     expect(errors).toEqual([]);
   });
 
-  test('导入问题按类型分组，公式缓存默认折叠且可导出完整清单', async ({ page }, testInfo) => {
-    await loginAsNewUser(page, username('renewissues'));
-    const issues = [
-      ...Array.from({ length: 158 }, (_, index) => ({
-        sheet_name: '老师学生', row_number: index + 2, column_number: 8,
-        error_type: 'formula_cache_missing', severity: 'warning',
-        error_message: '公式缺少缓存 ' + (index + 1), field_name: 'student_grid', details_json: null,
-      })),
-      { sheet_name: '学段汇总', row_number: 5, column_number: 4, error_type: 'summary_detail_mismatch', severity: 'warning', error_message: '学生基数汇总与网格不一致', field_name: 'base_count', details_json: JSON.stringify({ summaryCount: 10, detailCount: 9 }) },
-      { sheet_name: '学段汇总', row_number: 8, column_number: 4, error_type: 'summary_detail_mismatch', severity: 'warning', error_message: '预存人数汇总与网格不一致', field_name: 'prepaid_count', details_json: JSON.stringify({ summaryCount: 8, detailCount: 7 }) },
-      { sheet_name: '老师学生', row_number: 2, column_number: 30, error_type: 'grid_truncated', severity: 'warning', error_message: '学生网格超出模板范围', field_name: 'student_grid', details_json: null },
-    ];
-    await page.route('**/api/renewal/**', async (route) => {
-      const path = new URL(route.request().url()).pathname;
-      if (path === '/api/renewal/reports') {
-        await route.fulfill({ json: { reports: [{ reportId: 1, fileName: 'fixture.xlsx', statMonth: '2026-11', centerName: '测试中心', rowCount: 1258, errorCount: 161, status: 'committed_with_warnings', uploadedAt: '2026-11-23 09:00:00' }] } });
-      } else if (path === '/api/renewal/reports/1/errors') {
-        await route.fulfill({ json: { reportId: 1, errors: issues } });
-      } else {
-        await route.fulfill({ status: 404, json: { error: 'unexpected browser mock: ' + path } });
-      }
-    });
+  test('Excel 导入与粘贴入口退役，旧数据接入地址转到经营看板', async ({ page }, testInfo) => {
+    await loginAsNewUser(page, username('renewretire'));
+    await mockRenewal(page);
+    await page.goto('/renewal');
+    await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
+    await expect(page.getByText('数据接入', { exact: true })).toHaveCount(0);
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /粘贴个人业绩|上传续费表/ })).toHaveCount(0);
+    await page.screenshot({ path: testInfo.outputPath('renewal-no-excel.png'), fullPage: true, animations: 'disabled' });
+
     await page.goto('/renewal/upload');
-    await page.getByTitle('查看导入问题与警告', { exact: true }).click();
-
-    await expect(page.getByRole('heading', { name: '导入问题与警告 · 批次 #1', exact: true })).toBeVisible();
-    await expect(page.getByText('汇总与明细不一致', { exact: true })).toBeVisible();
-    await expect(page.locator('summary').filter({ hasText: '学生网格超出模板范围' })).toBeVisible();
-    await expect(page.getByText('公式缓存缺失', { exact: true })).toBeVisible();
-    await expect(page.getByText('汇总值：10 · 明细值：9', { exact: true })).toBeVisible();
-    await expect(page.getByText('公式缺少缓存 1', { exact: true })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('renewal-import-issues.png'), fullPage: true, animations: 'disabled' });
-
-    await page.locator('summary').filter({ hasText: '公式缓存缺失' }).click();
-    await expect(page.getByText('公式缺少缓存 1', { exact: true })).toBeVisible();
-    await expect(page.getByText('公式缺少缓存 21', { exact: true })).toHaveCount(0);
-    await page.getByRole('button', { name: '展开全部 158 个位置', exact: true }).click();
-    await expect(page.getByText('公式缺少缓存 158', { exact: true })).toBeVisible();
-    const downloadPromise = page.waitForEvent('download');
-    await page.getByRole('button', { name: '下载已记录问题清单', exact: true }).click();
-    const download = await downloadPromise;
-    const csv = await readFile((await download.path())!, 'utf8');
-    expect(csv).toContain('公式缺少缓存 158');
-    expect(csv).toContain('学生基数汇总与网格不一致');
+    await expect(page).toHaveURL(/\/operations$/);
+    await expect(page.locator('input[type=file]')).toHaveCount(0);
   });
 
   test('教学复盘只显示业务名称、单位和真实成功率趋势', async ({ page }, testInfo) => {
