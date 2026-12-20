@@ -79,7 +79,7 @@ export interface BiOverview {
     /** 退费率 = 退费 / 现金流入 */
     refundRate?: number | null;
     tutored: number; perStudent: number | null; avgOrder: number | null;
-    perfSource?: 'live' | 'excel';
+    perfSource?: 'live' | 'none' | 'excel' | 'boss';
     perfSyncedAt?: string | null;
     /** 个性化现金流 = 1对1 + 1对多；班课与其他不计入 */
     personalized?: number;
@@ -1693,7 +1693,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
       <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
         {cashflow.perfSource === 'live'
           ? '业绩口径：Boss 实时快照' + (cashflow.perfSyncedAt ? '（' + cashflow.perfSyncedAt + '）' : '') + '，合同级明细可直接下钻'
-          : '业绩口径：批次里粘贴的个人业绩统计；点「同步业绩」可换成实时快照'}
+          : '业绩尚未同步：金额、合同、产品结构与达成计算暂为空；请到「经营看板」同步 BOSS 业绩快照。'}
         。合同按「业绩人员 + 学生 + 年级」去重：同一笔续费被产品拆成 1对1 / 小班 / 其他 多行的，只算一单，否则单均合同会被摊薄。
         {managerScope ? '' : '部门口径的合同数含新签合同，学管口径只数续费合同。'}
         {offRosterNote !== '' && <> {offRosterNote}</>}

@@ -81,16 +81,16 @@ test('金额走业绩快照，课次月份和业绩月份不一样时各自报�
   const reportId = bizReport('经营总览-金额.xlsx');
   addLesson(reportId, { date: '2026-11-03', courseId: 'C1', student: '学生甲', product: '1对1' });
   renewalDb.prepare(`
-    INSERT INTO renewal_actual_perf (report_id, person, person_no, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
-    VALUES (?, '郑淼林', 'X49763', '续费合同', '学生甲', '初二', ?, ?, ?, ?, 2)
+    INSERT INTO renewal_live_perf (report_id, uploaded_by, person, person_no, contract_type, student, grade, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
+    VALUES (?, 1, '郑淼林', 'X49763', '续费合同', '学生甲', '初二', ?, ?, ?, 0, ?, 2)
   `).run(reportId, '一对一', 3000, 20000, 23000);
   renewalDb.prepare(`
-    INSERT INTO renewal_actual_perf (report_id, person, person_no, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
-    VALUES (?, '郑淼林', 'X49763', '续费合同', '学生乙', '初二', ?, ?, ?, ?, 3)
+    INSERT INTO renewal_live_perf (report_id, uploaded_by, person, person_no, contract_type, student, grade, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
+    VALUES (?, 1, '郑淼林', 'X49763', '续费合同', '学生乙', '初二', ?, ?, ?, 0, ?, 3)
   `).run(reportId, '小班', 4000, 0, 4000);
 
   const business = getBusiness(reportId, '2026-11');
-  assert.equal(business.revenue.source, 'excel');
+  assert.equal(business.revenue.source, 'live');
   assert.equal(business.revenue.newPersonal, 3000, '新签个性化只收 1对1/1对多，小班不进个性化现金流');
   assert.equal(business.revenue.newAmount, 7000);
   assert.equal(business.revenue.month, '2026-12', '业绩月份来自批次统计月，和课次月份 2026-11 分开报');

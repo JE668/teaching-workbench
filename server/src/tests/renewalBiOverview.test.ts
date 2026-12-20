@@ -68,24 +68,33 @@ function addCoupon(reportId: number, row: { studentId: string; payStatus: string
   `).run(reportId, row.amount ?? 500, row.payStatus, row.studentId, row.sourceRow);
 }
 
+/** BI 续生名册与实际带生量；金额不从这里来（旧的 Excel manager_perf 已退役）。 */
 function addManager(reportId: number, row: { manager: string; cashflow: number; task: number; renewed: number; tutored: number; sourceRow: number }): void {
-  renewalDb.prepare(`
-    INSERT INTO manager_perf (
-      report_id, manager_name, renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
-      newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total,
-      renewed_count, tutored_count, task_amount, cashflow_total, source_row
-    ) VALUES (?, ?, ?, 0, 0, 0, ?, 0, 0, 0, 0, 0, ?, ?, ?, ?, ?)
-  `).run(reportId, row.manager, row.cashflow, row.cashflow, row.renewed, row.tutored, row.task, row.cashflow, row.sourceRow);
+  void row.cashflow;
+  renewalDb.prepare('INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, 1, ?, ?)')
+    .run(reportId, row.manager, row.task);
+  // 续科率中的学管师是名册主来源；名单外但出现在续生明细的人不能自动混进学管档。
+  renewalDb.prepare(`INSERT INTO renewal_subject_detail
+    (report_id, student_id, student_name, manager, subject, subject_renewed, source_row)
+    VALUES (?, ?, '带生0', ?, '数学', 0, 1)`).run(reportId, 'roster-subject-' + row.manager, row.manager);
+  for (let i = 0; i < Math.max(1, row.tutored); i += 1) {
+    renewalDb.prepare(`INSERT INTO renewal_student_detail
+      (report_id, student_id, student_name, manager, grade, renewed, source_row)
+      VALUES (?, ?, ?, ?, '初二', ?, 1)`)
+      .run(reportId, `roster-${row.manager}-${i}`, '带生' + i, row.manager, i < row.renewed ? 1 : 0);
+  }
 }
 
+/** BOSS 同步后的合同级业绩快照（个人业绩粘贴表已退役）。 */
 function addActualPerf(reportId: number, row: {
   person: string; amount: number; sourceRow: number;
   student?: string; grade?: string; product?: string; contractType?: string;
 }): void {
   renewalDb.prepare(`
-    INSERT INTO renewal_actual_perf (
-      report_id, person, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row
-    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
+    INSERT INTO renewal_live_perf (
+      report_id, uploaded_by, person, contract_type, student, grade, product_type,
+      new_amount, renew_amount, refund_amount, total_amount, source_row
+    ) VALUES (?, 1, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)
   `).run(
     reportId, row.person, row.contractType ?? '续费合同', row.student ?? '学生甲',
     row.grade ?? '初二', row.product ?? '一对一', row.amount, row.amount, row.sourceRow,
@@ -311,17 +320,15 @@ test('名册外说明段按金额从大到小列人，机构汇总行不算签�
 test('个性化现金流只算 1对1 + 1对多，班课与其他不并进来', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
-  // 一行学管:1对1 30000 + 1对多 20000 + 小班 5000 + 其他 1000,现金合计 56100
-  renewalDb.prepare(`
-    INSERT INTO manager_perf (
-      report_id, manager_name, renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
-      newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total,
-      renewed_count, tutored_count, task_amount, cashflow_total, source_row
-    ) VALUES (?, '郑淼林(X49763)', 30000, 20000, 5000, 1000, 56000, 0, 0, 0, 0, 0, 2, 10, 100000, 56100, 2)
-  `).run(id);
+  addManager(id, { manager: '郑淼林(X49763)', cashflow: 56100, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
+  // BOSS 快照：1对1 30000 + 1对多 20000 + 小班 5000 + 其他 1000，现金合计 56000。
+  addActualPerf(id, { person: '郑淼林(X49763)', amount: 30000, product: '一对一', sourceRow: 2 });
+  addActualPerf(id, { person: '郑淼林(X49763)', amount: 20000, product: '一对多', sourceRow: 3 });
+  addActualPerf(id, { person: '郑淼林(X49763)', amount: 5000, product: '小班', sourceRow: 4 });
+  addActualPerf(id, { person: '郑淼林(X49763)', amount: 1000, product: '其他', sourceRow: 5 });
 
   const bi = getBiOverview(id, 1);
-  assert.equal(bi.cashflow.total, 56100);
+  assert.equal(bi.cashflow.total, 56000);
   assert.equal(bi.cashflow.personalized, 50000, '个性化 = 1对1 + 1对多，不能用现金流合计代');
   assert.deepEqual(bi.cashflow.byProduct, [
     { product: '1 对 1', amount: 30000 },

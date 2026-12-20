@@ -2733,25 +2733,6 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
 
 /* ============================ BI 大板 ============================ */
 
-/** 合同去重规则见 perfContract.ts：续费看板与经营看板共用同一把尺。 */
-function biContractCountByPerson(reportId: number): Map<string, number> {
-  const rows = renewalDb.prepare(`
-    SELECT person, student, contract_grade, contract_type, COALESCE(renew_amount, 0) AS renew_amount
-    FROM renewal_actual_perf WHERE report_id = ?
-  `).all(reportId) as any[];
-  const keys = new Map<string, Set<string>>();
-  for (const r of rows) {
-    if ((Number(r.renew_amount) || 0) <= 0) continue;
-    const person = String(r.person ?? '').trim();
-    const bucket = keys.get(person) ?? new Set<string>();
-    bucket.add(perfContractKey(person, String(r.student ?? ''), String(r.contract_grade ?? ''), String(r.contract_type ?? '')));
-    keys.set(person, bucket);
-  }
-  const map = new Map<string, number>();
-  keys.forEach((bucket, person) => map.set(person, bucket.size));
-  return map;
-}
-
 /**
  * 学管名册外的业绩：签单人不是学管（主管代签、教务代录），学管表里没有这个人，
  * 钱自然不进学管达成率。但必须显式说出来 —— 否则「KPI 的合同数比学管明细加总多」
@@ -2777,33 +2758,6 @@ function rankOffRosterPersons(byPerson: Map<string, number>): string[] {
     .filter(([person]) => person !== '' && !isOrgRow(person))
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-Hans-CN'))
     .map(([person]) => person);
-}
-
-/** 批次里粘贴的个人业绩统计中，业绩人员不在学管名册上的那部分 */
-function biOffRosterPerf(reportId: number, roster: Set<string>): BiOffRosterPerf {
-  const rows = renewalDb.prepare(`
-    SELECT person, student, contract_grade, contract_type,
-           COALESCE(renew_amount, 0) AS renew_amount, COALESCE(total_amount, 0) AS total_amount
-    FROM renewal_actual_perf WHERE report_id = ?
-  `).all(reportId) as any[];
-  const keys = new Set<string>();
-  const byPerson = new Map<string, number>();
-  let amount = 0;
-  for (const r of rows) {
-    const person = String(r.person ?? '').trim();
-    if (roster.has(person)) continue;
-    const cash = Number(r.total_amount) || 0;
-    amount += cash;
-    if (person !== '') byPerson.set(person, (byPerson.get(person) ?? 0) + cash);
-    if ((Number(r.renew_amount) || 0) > 0) {
-      keys.add(perfContractKey(person, String(r.student ?? ''), String(r.contract_grade ?? ''), String(r.contract_type ?? '')));
-    }
-  }
-  return {
-    contracts: keys.size,
-    amount: Math.round(amount * 100) / 100,
-    persons: rankOffRosterPersons(byPerson),
-  };
 }
 
 export interface BiBucket {
@@ -2973,7 +2927,8 @@ export interface BiOverview {
     perStudent: number | null;
     avgOrder: number | null;
     /** live = 实时业绩快照；excel = 批次里粘贴的个人业绩统计 */
-    perfSource: 'live' | 'excel';
+    /** 业绩只取 BOSS 同步快照；none 表示尚未同步，不是 Excel 回退。 */
+  perfSource: 'live' | 'none';
     /** 实时业绩最后一次同步时刻（UTC+8 文本），excel 口径为 null */
     perfSyncedAt: string | null;
     /** 个性化现金流 = 1对1 + 1对多；班课与其他不计入 */
@@ -3112,6 +3067,10 @@ function livePerfAgg(
     const productKey = liveProductKey(r.product_type);
     // 合同类型要传进去：同样的「运营主任」，续费合同归学管、新签合同归学规。
     const { department, source } = departmentOf(person, ctx, r.contract_type ?? '');
+    // BOSS 没给岗位时，未进任何名册的签单人会被保守归到规划部；
+    // 学管档里这类身份未明的签单人仍进名册外说明，不静默归到规划部。
+    const unknownFallback = source === 'role' && !ctx.managers.has(person) && !ctx.teachers.has(person)
+      && !(ctx.roles?.has(person) ?? false);
     if (person !== '' && department !== '' && source !== 'none') {
       const dept = agg.byDepartment.get(department) ?? {
         cash: 0, gross: 0, refund: 0, contracts: new Set<string>(), allContracts: new Set<string>(),
@@ -3132,7 +3091,8 @@ function livePerfAgg(
       personCash.set(person, seen);
     }
     // 部门筛选：先按归属部门筛，再谈名册；否则切到规划部会一个人都不剩。
-    if (scoped && department !== deptFilter) continue;
+    const unassignedOrgRow = managerScope && person === '';
+    if (scoped && department !== deptFilter && !(managerScope && unknownFallback) && !unassignedOrgRow) continue;
     const contractKey = perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? ''));
     if (person !== '' && department !== '') {
       scopeAllKeys.add(contractKey);
@@ -3218,8 +3178,8 @@ export interface PerfDetailRow {
 }
 
 export interface PerfDetailOverview {
-  /** live = 实时业绩快照；excel = 批次里粘贴的个人业绩统计 */
-  source: 'live' | 'excel';
+  /** live = BOSS 实时业绩快照；none = 尚未同步 */
+  source: 'live' | 'none';
   syncedAt: string | null;
   rows: PerfDetailRow[];
   summary: { rows: number; students: number; total: number; renewTotal: number; refundTotal: number };
@@ -3240,46 +3200,23 @@ export function getPerfDetail(
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
   `).all(reportId) as any[];
 
-  let source: 'live' | 'excel' = 'live';
+  // 仅展示 BOSS 实时业绩明细。旧 Excel 粘贴批次不再参与明细或合计。
+  const source: 'live' | 'none' = live.length > 0 ? 'live' : 'none';
   let syncedAt: string | null = null;
-  let rows: PerfDetailRow[];
-
-  if (live.length > 0) {
-    rows = live.map((r) => ({
-      person: String(r.person ?? '').trim() || '未标注业绩人员',
-      personNo: r.person_no ?? null,
-      student: String(r.student ?? '').trim() || '未标注学生',
-      grade: r.grade ?? null,
-      contractType: r.contract_type ?? null,
-      productType: perfProductLabel(r.product_type),
-      newAmount: Number(r.new_amount) || 0,
-      renewAmount: Number(r.renew_amount) || 0,
-      refundAmount: Number(r.refund_amount) || 0,
-      totalAmount: Number(r.total_amount) || 0,
-      signStaff: r.sign_staff ?? null,
-    }));
-    for (const r of live) if (r.fetched_at) syncedAt = syncedAt && syncedAt > r.fetched_at ? syncedAt : r.fetched_at;
-  } else {
-    source = 'excel';
-    const excel = renewalDb.prepare(`
-      SELECT person, person_no, student, contract_grade, contract_type, product_type,
-             new_amount, renew_amount, total_amount
-      FROM renewal_actual_perf WHERE report_id = ? ORDER BY source_row, id
-    `).all(reportId) as any[];
-    rows = excel.map((r) => ({
-      person: String(r.person ?? '').trim() || '未标注业绩人员',
-      personNo: r.person_no ?? null,
-      student: String(r.student ?? '').trim() || '未标注学生',
-      grade: r.contract_grade ?? null,
-      contractType: r.contract_type ?? null,
-      productType: perfProductLabel(r.product_type),
-      newAmount: Number(r.new_amount) || 0,
-      renewAmount: Number(r.renew_amount) || 0,
-      refundAmount: 0,
-      totalAmount: Number(r.total_amount) || 0,
-      signStaff: null,
-    }));
-  }
+  const rows: PerfDetailRow[] = live.map((r) => ({
+    person: String(r.person ?? '').trim() || '未标注业绩人员',
+    personNo: r.person_no ?? null,
+    student: String(r.student ?? '').trim() || '未标注学生',
+    grade: r.grade ?? null,
+    contractType: r.contract_type ?? null,
+    productType: perfProductLabel(r.product_type),
+    newAmount: Number(r.new_amount) || 0,
+    renewAmount: Number(r.renew_amount) || 0,
+    refundAmount: Number(r.refund_amount) || 0,
+    totalAmount: Number(r.total_amount) || 0,
+    signStaff: r.sign_staff ?? null,
+  }));
+  for (const r of live) if (r.fetched_at) syncedAt = syncedAt && syncedAt > r.fetched_at ? syncedAt : r.fetched_at;
 
   const person = (opts.person ?? '').trim();
   const product = (opts.product ?? '').trim();
@@ -3361,8 +3298,7 @@ function managersFromStudents(reportId: number, userId: number, students: RateSt
 export function getBiDepartmentContext(reportId: number, userId: number): DepartmentContext {
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
-  let managerPerf = getManagerPerf(reportId, userId);
-  if (managerPerf.length === 0) managerPerf = managersFromStudents(reportId, userId, students);
+  const managerPerf = managersFromStudents(reportId, userId, students);
   const managerNames = new Set<string>();
   for (const m of managerPerf) { const name = (m.managerName ?? '').trim(); if (name) managerNames.add(name); }
   for (const s of students) { const name = (s.managerName ?? '').trim(); if (name && name !== '未分配') managerNames.add(name); }
@@ -3391,11 +3327,9 @@ export function getBiOverview(
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
   const deposit = getDepositOverview(reportId);
-  // 名册优先用 Excel 导入的 manager_perf；整月没有 Excel 批次时用 BI 学管兜底，
-  // 否则现金流会因为没有名册而全部落进 offRoster。
-  let managerPerf = getManagerPerf(reportId, userId);
-  if (managerPerf.length === 0) managerPerf = managersFromStudents(reportId, userId, students);
-  const contractsByPerson = biContractCountByPerson(reportId);
+  // Excel / 手工粘贴业绩已退役：学管名册、带生量只从 BI 续生明细派生，目标从手工目标表读取。
+  // 业绩金额 / 合同只从 BOSS 实时快照读取；未同步时保持空态，绝不混入旧 Excel 批次。
+  const managerPerf = managersFromStudents(reportId, userId, students);
 
   const base = students.length;
   const renewed = students.filter((s) => s.renewed).length;
@@ -3530,8 +3464,8 @@ export function getBiOverview(
     gradeSubj.set(key, item);
   }
 
-  // 业绩口径：有实时快照（Boss 同步）就用它，否则回落 Excel 粘贴的「个人业绩统计」。
-  // 两者差的是「哪一刻」，任务额始终来自 Excel 批次或手工目标，不受影响。
+  // 业绩口径：只取 BOSS 实时快照；任务额来自手工目标表。
+  // 快照尚未同步时，金额、合同、产品结构返回明确的空值，不拿旧 Excel 批次冒充当前业绩。
   // 学管名册：现金流、合同数、达成率三者必须同一批人，否则「加总对不上总数」。
   // 名册外签单（主管代签、教务代录）不丢，单独进 offRoster 说明段。
   const roster = new Set(managerPerf.map((m) => (m.managerName || '').trim()).filter((name) => name !== ''));
@@ -3565,6 +3499,19 @@ export function getBiOverview(
     const name = (row.manager ?? '').trim();
     if (name !== '' && name !== '未分配') subjectRoster.add(name);
   }
+  // 续生明细里也可能出现非学管人员；有续科名册时，以续科「学管师」为唯一学管角色来源。
+  // 仅出现在续生明细、不在续科名册的人不按学管归类，避免 BOSS 里他们的其它业绩混进学管档。
+  const studentManagers = new Set<string>();
+  for (const s of students) {
+    const name = (s.managerName ?? '').trim();
+    if (name !== '' && name !== '未分配') studentManagers.add(name);
+  }
+  const authoritativeManagers = subjectRoster.size > 0 ? subjectRoster : studentManagers;
+  managerNames.clear();
+  for (const name of authoritativeManagers) managerNames.add(name);
+  for (const [person, dept] of manualDepartments) {
+    if (dept === '学习管理部') { managerNames.add(person); }
+  }
   const managerRoster = new Set<string>(subjectRoster);
   if (managerRoster.size === 0) {
     for (const m of managerPerf) {
@@ -3581,7 +3528,6 @@ export function getBiOverview(
     manual: manualDepartments,
     managers: managerNames,
     teachers: teacherNames,
-    // BOSS USER 视角没有「人事主岗位」原文；这里留空，靠上面的两张明细表兜底。
     roles: new Map(),
     organizations: new Map(),
   };
@@ -3594,66 +3540,46 @@ export function getBiOverview(
   // 整月没有 Excel/续科率名册时，退回学生明细里的学管师（BI-only 月份不能归零）。
   const perfRoster = managerScope && managerRoster.size > 0 ? managerRoster : roster;
   const live = livePerfAgg(reportId, perfRoster, { department: selectedDept, ctx });
-  const offRoster: BiOffRosterPerf = live ? live.offRoster : biOffRosterPerf(reportId, roster);
-  const managerRows = managerScope || (selectedDept === '' && !live)
-    ? managerPerf.filter((m) => selectedDept === '' || departmentOf(m.managerName ?? '', ctx).department === selectedDept)
+  const offRoster: BiOffRosterPerf = live ? live.offRoster : { contracts: 0, amount: 0, persons: [] };
+  const managerRows = managerScope
+    ? managerPerf.filter((m) => {
+      const name = (m.managerName ?? '').trim();
+      return perfRoster.has(name) && departmentOf(name, ctx).department === selectedDept;
+    })
     : [];
-  // 目标与带生量只属于学管档；「全部」即使回落到 Excel 也不拿学管目标当分母。
+  // 目标与带生量只属于学管档；「全部」是跨部门口径，不拿学管目标当分母。
   const totalTask = managerScope ? managerRows.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0) : 0;
   const renewedStudents = managerScope ? managerRows.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0) : 0;
   const tutored = managerScope ? managerRows.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0) : 0;
-  const product = { one2one: 0, one2many: 0, small: 0, other: 0 };
-  if (live) {
-    product.one2one = live.product.one2one;
-    product.one2many = live.product.one2many;
-    product.small = live.product.small;
-    product.other = live.product.other;
-  } else {
-    managerPerf.forEach((m) => {
-      product.one2one += m.productCashflow?.one2one ?? 0;
-      product.one2many += m.productCashflow?.one2many ?? 0;
-      product.small += m.productCashflow?.small ?? 0;
-      product.other += m.productCashflow?.other ?? 0;
-    });
-  }
-  // 没有实时快照时，能成行的只有 managerRows（学管档，或「全部」档的 Excel 学管）；
-  // 规划部/精品课堂部没有别的来源，合计就是 0。
-  const totalCash = live
-    ? live.total
-    : managerRows.reduce((sum, m) => sum + (m.cashflowTotal ?? 0), 0);
-  // 只数当前口径内的人：明细表的行加总必须等于这张卡片上的数
-  const excelContracts = [...contractsByPerson.entries()]
-    .filter(([person]) => (selectedDept === '' ? true : managerScope && roster.has(person)))
-    .reduce((acc, [, count]) => acc + count, 0);
-  // 学管档只认续费合同（考核口径）；部门档算全部合同，否则规划部/精品课堂部
-  // 全是新签，合同数会显示 0，和旁边的金额自相矛盾。
-  const totalContracts = live ? (managerScope ? live.contracts : live.allContracts) : excelContracts;
+  const product = live
+    ? { one2one: live.product.one2one, one2many: live.product.one2many, small: live.product.small, other: live.product.other }
+    : { one2one: 0, one2many: 0, small: 0, other: 0 };
+  // 没有 BOSS 快照就没有业绩；目标、带生量仍照常展示，避免把未同步显示成零业绩。
+  const totalCash = live ? live.total : 0;
+  // 学管档只认续费合同（考核口径）；部门档算全部合同。
+  const totalContracts = live ? (managerScope ? live.contracts : live.allContracts) : 0;
 
   const cashByManager: BiOverview['cashflow']['byManager'] = managerRows.map((m) => {
     const person = (m.managerName || '').trim();
     const hit = live?.byPerson.get(person);
-    const cashflow = hit ? hit.cash : (m.cashflowTotal ?? 0);
-    const gross = hit ? hit.gross : cashflow;
+    const cashflow = hit ? hit.cash : 0;
+    const gross = hit ? hit.gross : 0;
     const refund = hit ? hit.refund : 0;
+    const task = m.taskAmount ?? 0;
     return {
       manager: person,
       cashflow,
       gross,
       refund,
       refundRate: hit && gross > 0 ? (refund / gross) * 100 : null,
-      task: m.taskAmount ?? 0,
-      completion: m.completionRate ?? null,
-      contracts: hit ? hit.contracts : (contractsByPerson.get(person) ?? 0),
+      task,
+      completion: hit && task > 0 ? Math.round((cashflow / task) * 10000) / 100 : null,
+      contracts: hit ? hit.contracts : 0,
       renewed: m.renewedCount ?? 0,
       tutored: m.tutoredCount ?? 0,
       rate: (m.tutoredCount ?? 0) > 0 ? ((m.renewedCount ?? 0) / m.tutoredCount!) * 100 : null,
-      perStudent: (m.tutoredCount ?? 0) > 0 ? cashflow / m.tutoredCount! : null,
-      productCashflow: hit ? { ...hit.product } : {
-        one2one: m.productCashflow?.one2one ?? 0,
-        one2many: m.productCashflow?.one2many ?? 0,
-        small: m.productCashflow?.small ?? 0,
-        other: m.productCashflow?.other ?? 0,
-      },
+      perStudent: hit && (m.tutoredCount ?? 0) > 0 ? cashflow / m.tutoredCount! : null,
+      productCashflow: hit ? { ...hit.product } : { one2one: 0, one2many: 0, small: 0, other: 0 },
     };
   });
   // 人工补进学管名册、但 Excel/BI 里没有学管行的人（例如代签的顾问），
@@ -3764,13 +3690,13 @@ export function getBiOverview(
       refund: live ? live.refund : 0,
       refundRate: live && live.gross > 0 ? (live.refund / live.gross) * 100 : null,
       task: totalTask,
-      completion: managerScope && totalTask > 0 ? (totalCash / totalTask) * 100 : null,
+      completion: managerScope && live && totalTask > 0 ? (totalCash / totalTask) * 100 : null,
       contracts: totalContracts,
       renewedStudents,
       tutored,
-      perStudent: tutored > 0 ? totalCash / tutored : null,
+      perStudent: managerScope && live && tutored > 0 ? totalCash / tutored : null,
       avgOrder: totalContracts > 0 ? totalCash / totalContracts : null,
-      perfSource: live ? 'live' : 'excel',
+      perfSource: live ? 'live' : 'none',
       perfSyncedAt: live?.syncedAt ?? null,
       personalized: product.one2one + product.one2many,
       byProduct: [
@@ -4335,15 +4261,7 @@ function refundOverview(reportId: number): InsightRefundOverview {
        FROM renewal_live_perf WHERE report_id = ?`,
   ).all(reportId) as InsightRefundRow[];
 
-  if (rows.length === 0) {
-    const excel = renewalDb.prepare(
-      `SELECT COALESCE(person,'') AS person, COALESCE(student,'') AS student, contract_grade AS grade,
-              COALESCE(product_type,'') AS productType, COALESCE(renew_amount,0) AS renewAmount,
-              0 AS refundAmount, COALESCE(total_amount,0) AS totalAmount
-         FROM renewal_actual_perf WHERE report_id = ?`,
-    ).all(reportId) as InsightRefundRow[];
-    rows.push(...excel);
-  }
+  // 没有 BOSS 退费快照时返回空表；历史 Excel 没有退费列，不再用续费额冒充业务结果。
 
   const refundRows = rows.filter((row) => Math.abs(row.refundAmount) > 0.001)
     .sort((a, b) => Math.abs(b.refundAmount) - Math.abs(a.refundAmount));

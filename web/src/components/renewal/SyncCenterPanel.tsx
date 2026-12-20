@@ -17,7 +17,7 @@ interface Props {
 const MODE_TEXT: Record<SyncRunMode, string> = { incremental: '增量同步', backfill: '历史回填', refresh: '快照刷新', overwrite: '全量重拉并覆盖' };
 const MODE_HINT: Record<SyncRunMode, string> = {
   incremental: '本月各月度类别 + 最近一个已结算周 + 3 个最新快照。默认操作，不改历史周期。',
-  backfill: '按所选月数 × 月度类别，以及最近已结算周数，逐项补齐历史；失败的项之后可单独重试。',
+  backfill: '可选最近数量，也可指定任意起止月份与已结算周，逐项补齐历史；失败的项之后可单独重试。',
   refresh: '只重拉 3 个实时快照的最新完整数据并整体替换快照；不动月度与周度历史。',
   overwrite: '按所选类别与周期重新全量拉取，先备份受影响分区再替换本地数据；覆盖会纠正本地历史，提交前必须勾选确认。',
 };
@@ -40,6 +40,40 @@ const SOURCE_TONE: Record<string, string> = {
   BOSS: 'bg-sky-50 text-sky-700 dark:bg-sky-500/10 dark:text-sky-300',
   教学平台: 'bg-teal-50 text-teal-700 dark:bg-teal-500/10 dark:text-teal-300',
 };
+
+const MAX_MONTHS = 600;
+const MAX_WEEKS = 1040;
+const DAY_MS = 86_400_000;
+
+function beijingToday(): string { return new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10); }
+function latestSettledMonday(): string {
+  const date = new Date(beijingToday() + 'T00:00:00Z');
+  date.setUTCDate(date.getUTCDate() - (date.getUTCDay() + 6) % 7 - 7);
+  return date.toISOString().slice(0, 10);
+}
+function shiftMonth(month: string, delta: number): string {
+  const [year, mon] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(year, mon - 1 + delta, 1));
+  return date.toISOString().slice(0, 7);
+}
+function shiftWeek(monday: string, delta: number): string {
+  return new Date(Date.parse(monday + 'T00:00:00Z') + delta * 7 * DAY_MS).toISOString().slice(0, 10);
+}
+/** 把起止月份展开成连续的 YYYY-MM；不合法、倒置或越界时返回空数组。 */
+function monthsBetween(start: string, end: string): string[] {
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(start) || !/^\d{4}-(0[1-9]|1[0-2])$/.test(end) || start > end) return [];
+  const out: string[] = [];
+  for (let month = start; month <= end && out.length <= MAX_MONTHS; month = shiftMonth(month, 1)) out.push(month);
+  return out.length <= MAX_MONTHS ? out : [];
+}
+/** 周只能选周一到周日已结算的完整周；首尾都必须是周一。 */
+function weeksBetween(start: string, end: string): string[] {
+  const valid = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value + 'T00:00:00Z')) && new Date(value + 'T00:00:00Z').toISOString().slice(0, 10) === value && new Date(value + 'T00:00:00Z').getUTCDay() === 1;
+  if (!valid(start) || !valid(end) || start > end) return [];
+  const out: string[] = [];
+  for (let day = start; day <= end && out.length <= MAX_WEEKS; day = shiftWeek(day, 1)) out.push(day);
+  return out.length <= MAX_WEEKS ? out : [];
+}
 
 function defaultsFor(mode: SyncRunMode, categories: SyncCategoryDef[]): string[] {
   if (mode === 'refresh') return categories.filter(item => item.cadence === '实时快照').map(item => item.key);
@@ -72,6 +106,12 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
   const [selected, setSelected] = useState<string[]>(() => defaultsFor('incremental', initial.categories));
   const [monthsBack, setMonthsBack] = useState(1);
   const [weekCount, setWeekCount] = useState(2);
+  const [customRange, setCustomRange] = useState(false);
+  // 快捷范围依托默认值；自定义范围默认展示最近半年、最近 8 周，可任选更早的原始数据。
+  const [monthStart, setMonthStart] = useState(() => shiftMonth(beijingToday().slice(0, 7), -5));
+  const [monthEnd, setMonthEnd] = useState(() => beijingToday().slice(0, 7));
+  const [weekStart, setWeekStart] = useState(() => shiftWeek(latestSettledMonday(), -7));
+  const [weekEnd, setWeekEnd] = useState(() => latestSettledMonday());
   const [submitting, setSubmitting] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -115,8 +155,16 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
 
   const chosen = useMemo(() => center.categories.filter(item => selected.includes(item.key)), [center.categories, selected]);
   const withPeriod = mode === 'backfill' || mode === 'overwrite';
-  const months = withPeriod ? monthsBack : 1;
-  const weeks = withPeriod ? weekCount : 1;
+  const customMonths = useMemo(() => monthsBetween(monthStart, monthEnd), [monthStart, monthEnd]);
+  const customWeeks = useMemo(() => weeksBetween(weekStart, weekEnd), [weekStart, weekEnd]);
+  const latestAllowedWeek = useMemo(latestSettledMonday, []);
+  const rangeProblem = !withPeriod || !customRange ? null
+    : customMonths.length === 0 ? (monthStart > monthEnd ? '起始月份不能晚于结束月份' : '月份范围有效值最多 ' + MAX_MONTHS + ' 个月，请缩短范围')
+    : customWeeks.length === 0 ? (weekStart > weekEnd ? '起始周一不能晚于结束周一' : '请选择周一起始、周日结束的已结算周，最多 ' + MAX_WEEKS + ' 周')
+    : weekEnd > latestAllowedWeek ? '周范围只能选到最近已结算的周（' + latestAllowedWeek + ' 起）'
+    : null;
+  const months = withPeriod ? (customRange ? customMonths.length : monthsBack) : 1;
+  const weeks = withPeriod ? (customRange ? customWeeks.length : weekCount) : 1;
   const estimated = chosen.reduce((sum, item) => sum + (item.cadence === '月度' ? months : item.cadence === '周度' ? weeks : 1), 0);
   const toggle = (key: string) => {
     setSelected(prev => prev.includes(key) ? prev.filter(item => item !== key) : [...prev, key]);
@@ -124,13 +172,14 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
   };
 
   const submit = async () => {
-    if (chosen.length === 0 || submitting || active) return;
+    if (chosen.length === 0 || submitting || active || rangeProblem) return;
     if (mode === 'overwrite' && !acknowledged) return;
     setSubmitting(true);
     setError(null);
     try {
       const input: SyncRunInput = { mode, categories: chosen.map(item => item.key) };
-      if (withPeriod) { input.monthsBack = monthsBack; input.weekCount = weekCount; }
+      if (withPeriod && customRange) { input.months = customMonths; input.weekStarts = customWeeks; }
+      else if (withPeriod) { input.monthsBack = monthsBack; input.weekCount = weekCount; }
       if (mode === 'overwrite') input.confirmOverwrite = true;
       const result = await startSyncCenterRun(input);
       refreshWhenDone.current = true;
@@ -253,15 +302,39 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
         </div>
       )}
 
-      {(mode === 'backfill' || mode === 'overwrite') && (
-        <div className='mt-3 flex flex-wrap items-end gap-3 rounded-lg bg-neutral-50 px-3 py-2 dark:bg-slate-800/40'>
-          <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖月度范围' : '月度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖月度范围' : '月度回填月数'} value={monthsBack} onChange={event => { setMonthsBack(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
-            {[1, 3, 6, 12].map(value => <option key={value} value={value}>最近 {value} 个月</option>)}
-          </select></span></label>
-          <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖周度范围' : '周度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖周度范围' : '周度回填周数'} value={weekCount} onChange={event => { setWeekCount(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
-            {(mode === 'overwrite' ? [1, 2, 4, 8, 12] : [2, 4, 8, 12]).map(value => <option key={value} value={value}>最近 {value} 个已结算周</option>)}
-          </select></span></label>
-          <p className='pb-1.5 text-[11px] text-slate-500 dark:text-slate-400'>每个类别 × 每个周期各执行一次，整项替换该周期；失败的月份/周可稍后单独重试。</p>
+      {withPeriod && (
+        <div className='mt-3 rounded-lg bg-neutral-50 px-3 py-2 dark:bg-slate-800/40'>
+          <div className='flex flex-wrap items-center gap-2'>
+            <span className='text-[11px] font-medium text-slate-600 dark:text-slate-300'>时间范围</span>
+            <div className='inline-flex rounded-lg border border-neutral-200 bg-white p-0.5 text-[11px] dark:border-slate-700 dark:bg-slate-900' role='group' aria-label='时间范围选择方式'>
+              <button type='button' aria-pressed={!customRange} onClick={() => { setCustomRange(false); setAcknowledged(false); }} className={cn('rounded-md px-2 py-1', !customRange ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/20 dark:text-brand-200' : 'text-slate-500')}>最近数量</button>
+              <button type='button' aria-pressed={customRange} onClick={() => { setCustomRange(true); setAcknowledged(false); }} className={cn('rounded-md px-2 py-1', customRange ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/20 dark:text-brand-200' : 'text-slate-500')}>自定义起止</button>
+            </div>
+            <span className='text-[11px] text-slate-400'>月度可选任意历史月份，周度仅可选已结算完整周</span>
+          </div>
+          {!customRange ? (
+            <div className='mt-2 flex flex-wrap items-end gap-3'>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖月度范围' : '月度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖月度范围' : '月度回填月数'} value={monthsBack} onChange={event => { setMonthsBack(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+                {[1, 3, 6, 12].map(value => <option key={value} value={value}>最近 {value} 个月</option>)}
+              </select></span></label>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>{mode === 'overwrite' ? '覆盖周度范围' : '周度回填'}<span className='mt-1 block'><select aria-label={mode === 'overwrite' ? '覆盖周度范围' : '周度回填周数'} value={weekCount} onChange={event => { setWeekCount(Number(event.target.value)); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900'>
+                {(mode === 'overwrite' ? [1, 2, 4, 8, 12] : [2, 4, 8, 12]).map(value => <option key={value} value={value}>最近 {value} 个已结算周</option>)}
+              </select></span></label>
+              <p className='pb-1.5 text-[11px] text-slate-500 dark:text-slate-400'>每个类别 × 每个周期各执行一次，整项替换该周期；失败的月份/周可稍后单独重试。</p>
+            </div>
+          ) : (
+            <div className='mt-2 flex flex-wrap items-end gap-3'>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>起始月份<span className='mt-1 block'><input type='month' aria-label='起始月份' value={monthStart} max={monthEnd} onChange={event => { setMonthStart(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
+              <span className='pb-2 text-slate-400'>至</span>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>结束月份<span className='mt-1 block'><input type='month' aria-label='结束月份' value={monthEnd} min={monthStart} onChange={event => { setMonthEnd(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
+              <span className='mx-1 pb-2 text-slate-300'>|</span>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>起始周（周一）<span className='mt-1 block'><input type='date' aria-label='起始周一' value={weekStart} step={7} max={weekEnd} onChange={event => { setWeekStart(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
+              <span className='pb-2 text-slate-400'>至</span>
+              <label className='text-[11px] text-slate-600 dark:text-slate-300'>结束周（周一）<span className='mt-1 block'><input type='date' aria-label='结束周一' value={weekEnd} step={7} min={weekStart} max={latestAllowedWeek} onChange={event => { setWeekEnd(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
+            </div>
+          )}
+          {rangeProblem && <p role='alert' className='mt-1.5 text-[11px] text-red-600 dark:text-red-400'>{rangeProblem}</p>}
+          <p className='mt-1.5 text-[11px] text-slate-500 dark:text-slate-400'>起止均包含在内；每个类别 × 每个周期各执行一次，整项替换该周期，失败的月份/周可稍后单独重试。</p>
         </div>
       )}
 
@@ -269,7 +342,7 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
         <p className='text-[11px] text-slate-500 dark:text-slate-400'>本次将生成 <span className='font-semibold text-slate-800 dark:text-slate-100'>{estimated}</span> 项任务
           {withPeriod ? '（' + chosen.filter(item => item.cadence === '月度').length + ' 类 × ' + months + ' 个月 + ' + chosen.filter(item => item.cadence === '周度').length + ' 类 × ' + weeks + ' 周）' : ''}
         </p>
-        <Button variant={mode === 'overwrite' ? 'danger' : 'primary'} size='sm' loading={submitting} disabled={active || chosen.length === 0} onClick={() => { if (mode === 'overwrite') { setAcknowledged(false); setConfirmOpen(true); } else void submit(); }} icon={<CloudDownload className='h-4 w-4' />}>
+        <Button variant={mode === 'overwrite' ? 'danger' : 'primary'} size='sm' loading={submitting} disabled={active || chosen.length === 0 || Boolean(rangeProblem)} onClick={() => { if (mode === 'overwrite') { setAcknowledged(false); setConfirmOpen(true); } else void submit(); }} icon={<CloudDownload className='h-4 w-4' />}>
           {active ? '同步进行中…' : (mode === 'incremental' ? '开始增量同步' : mode === 'backfill' ? '开始历史回填' : mode === 'refresh' ? '刷新最新快照' : '全量重拉并覆盖') + '（' + estimated + ' 项）'}
         </Button>
       </div>
@@ -277,7 +350,7 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
       {mode === 'overwrite' && confirmOpen && (
         <div data-testid='overwrite-confirm' className='mt-3 rounded-xl border border-red-200 bg-red-50/60 p-3 dark:border-red-500/30 dark:bg-red-500/5'>
           <p className='text-xs font-medium text-red-800 dark:text-red-200'>确认全量重拉并覆盖？</p>
-          <p className='mt-1 text-[11px] text-red-700/90 dark:text-red-300/90'>范围：{chosen.length} 类 · {chosen.filter(item => item.cadence === '月度').length} 类各覆盖最近 {months} 个月，{chosen.filter(item => item.cadence === '周度').length} 类各覆盖最近 {weeks} 个已结算周，{chosen.filter(item => item.cadence === '实时快照').length} 类重拉最新快照；共 {estimated} 项。会先备份受影响分区，再替换本地数据。</p>
+          <p className='mt-1 text-[11px] text-red-700/90 dark:text-red-300/90'>范围：{chosen.length} 类 · {chosen.filter(item => item.cadence === '月度').length} 类{withPeriod && customRange ? `各覆盖 ${monthStart} 至 ${monthEnd} 共 ${months} 个月` : `各覆盖最近 ${months} 个月`}，{chosen.filter(item => item.cadence === '周度').length} 类{withPeriod && customRange ? `各覆盖 ${weekStart} 至 ${weekEnd} 共 ${weeks} 个已结算周` : `各覆盖最近 ${weeks} 个已结算周`}，{chosen.filter(item => item.cadence === '实时快照').length} 类重拉最新快照；共 {estimated} 项。会先备份受影响分区，再替换本地数据。</p>
           <label className='mt-2 flex items-start gap-2 text-[11px] text-red-800 dark:text-red-200'>
             <input type='checkbox' className='mt-0.5' checked={acknowledged} onChange={event => setAcknowledged(event.target.checked)} aria-label='确认覆盖风险' />
             <span>我已确认范围与周期，了解这会重新全量拉取并替换这些分区的本地数据，且覆盖可能纠正历史口径。</span>

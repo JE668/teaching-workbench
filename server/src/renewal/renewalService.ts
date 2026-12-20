@@ -3,7 +3,6 @@ import { renewalDb, SQL_NOW } from './db.js';
 import fs from 'fs';
 import { createHash } from 'crypto';
 import { log } from '../utils/logger.js';
-import { perfContractKey } from './perfContract.js';
 import {
   buildColorContext,
   parseTeacherStats,
@@ -12,7 +11,6 @@ import {
   parseDepositCoupon,
   parsePlanAllocation,
   parseActualPerf,
-  parseActualPerfGrid,
   parseCloseEvents,
   parseRemainingHours,
   parseConsumptionMonthly,
@@ -522,49 +520,7 @@ export async function importRenewalFile(
     if (activeImports.get(importKey) === task) activeImports.delete(importKey);
   }
 }
-/** 所有续费读取都先经过所有者校验；历史未绑定所有者的数据默认隐藏。 */
-/**
- * 网页复制的个人业绩统计写入某一批次：整块替换这批的业绩行。
- *
- * 为什么是替换而不是追加：网页上那份表就是这一批的全量业绩，粘贴两次不该翻倍。
- * 返回合同数用 perfContractKey 去重 —— 与两个看板同一把尺（一人一学生一年级一份合同）。
- */
-export interface ActualPerfPasteResult {
-  reportId: number;
-  rows: number;
-  contracts: number;
-  amount: number;
-  persons: number;
-}
 
-export function replaceActualPerfFromGrid(reportId: number, userId: number, grid: string[][]): ActualPerfPasteResult {
-  if (!ownsReport(reportId, userId)) throw new Error('批次不存在或不属于当前用户');
-  const rows = parseActualPerfGrid(grid);
-  if (rows.length === 0) {
-    throw new Error('没有从粘贴内容里认出业绩行：请从网页表格连表头一起复制（表头要有「业绩人员」）');
-  }
-  const run = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_actual_perf WHERE report_id = ?').run(reportId);
-    insertActualPerfs(reportId, rows);
-  });
-  run();
-  const keys = new Set<string>();
-  let amount = 0;
-  const persons = new Set<string>();
-  rows.forEach(row => {
-    keys.add(perfContractKey(row.person, row.student, row.contractGrade, row.contractType));
-    amount += row.totalAmount;
-    persons.add(row.person);
-  });
-  log.info({ reportId, rows: rows.length, contracts: keys.size }, '个人业绩粘贴入库');
-  return {
-    reportId,
-    rows: rows.length,
-    contracts: keys.size,
-    amount: Math.round(amount * 100) / 100,
-    persons: persons.size,
-  };
-}
 export function ownsReport(reportId: number, userId: number): boolean {
   return renewalDb.prepare('SELECT 1 FROM renewal_report WHERE id = ? AND uploaded_by = ?').get(reportId, userId) !== undefined;
 }

@@ -84,7 +84,7 @@ describe('经营总览：3S 拆四行与指标下钻', () => {
     for (const key of ['studentAvg', 'subjectAvg'] as const) {
       const row = board.rows.find(item => item.key === key)!;
       const values: Array<number | null> = [];
-      ['数学组', '文科组', '理综组'].forEach((group, index) => {
+      (['数学组', '文科组', '理综组'] as const).forEach((group, index) => {
         const cell = row.cells[group];
         assert.equal(cell.stale, false, key + ' ' + group);
         assert.equal(cell.na, undefined, key + ' ' + group);

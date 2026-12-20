@@ -165,7 +165,7 @@ test('零金额合同也占一份合同，单均分母里单独数出来', () =>
   assert.equal(revenue.avgOrder, 5000);
 });
 
-test('没有实时快照时回落到 Excel 个人业绩表，source 标 excel', () => {
+test('没有实时快照时不回退 Excel 个人业绩表，source 标 none', () => {
   const reportId = newReport('经营看板-回落.xlsx');
   renewalDb.prepare(`
     INSERT INTO renewal_actual_perf
@@ -174,8 +174,8 @@ test('没有实时快照时回落到 Excel 个人业绩表，source 标 excel', 
   `).run(reportId);
 
   const revenue = getOperationsOverview(reportId).revenue;
-  assert.equal(revenue.source, 'excel');
-  assert.equal(revenue.total, 8000);
+  assert.equal(revenue.source, 'none');
+  assert.equal(revenue.total, 0);
   assert.equal(revenue.syncedAt, null);
 });
 
@@ -186,7 +186,7 @@ test('空批次不炸：课时与收入都返回零值骨架', () => {
   assert.equal(overview.consumption.total.execution, null);
   assert.equal(overview.consumption.inventory.monthsCover, null);
   assert.equal(overview.revenue.total, 0);
-  assert.equal(overview.revenue.source, 'excel');
+  assert.equal(overview.revenue.source, 'none');
   assert.equal(overview.revenue.topStudents.length, 0);
 });
 

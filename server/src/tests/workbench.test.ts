@@ -50,8 +50,12 @@ function wbSubject(reportId: number, studentId: string, subject: string, renewed
 }
 
 function wbManager(reportId: number, cashflow: number, task: number): void {
-  renewalDb.prepare('INSERT INTO manager_perf (report_id, manager_name, renew_total, newsign_total, renewed_count, tutored_count, task_amount, cashflow_total, source_row) VALUES (?, ?, ?, 0, 1, 4, ?, ?, 1)')
-    .run(reportId, '郑淼林', cashflow, task, cashflow);
+  renewalDb.prepare('INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
+    .run(reportId, WB_USER, '郑淼林', task);
+  renewalDb.prepare(`INSERT INTO renewal_live_perf
+    (report_id, uploaded_by, person, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
+    VALUES (?, ?, '郑淼林', '首页学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`)
+    .run(reportId, WB_USER, cashflow, cashflow);
 }
 
 before(async () => {
@@ -73,7 +77,7 @@ test('一个批次都没有：首页给上传提示，不摆一排 0', () => {
   assert.equal(digest.report, null);
   assert.equal(digest.renew, null);
   assert.equal(digest.todos.length, 0);
-  assert.ok(digest.alerts.some((alert) => alert.key === 'no-report' && alert.href === '/renewal/upload'));
+  assert.ok(digest.alerts.some((alert) => alert.key === 'no-report' && alert.href === '/operations'));
 });
 
 test('有批次：续生率、未续人数各算各的，待办指到对应页面', () => {

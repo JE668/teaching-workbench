@@ -54,7 +54,7 @@ export interface WorkbenchDigest {
     emptyTables: string[];
   };
   renew: { base: number; renewed: number; rate: number | null; purpleStudents: number; greenStudents: number } | null;
-  cash: { total: number; task: number; completion: number | null; renewedStudents: number; perfSource: 'live' | 'excel' } | null;
+  cash: { total: number; task: number; completion: number | null; renewedStudents: number; perfSource: 'live' | 'none' } | null;
   consume: { sessions: number; students: number; hours: number } | null;
   teaching: {
     ready: number;

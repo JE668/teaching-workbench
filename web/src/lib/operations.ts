@@ -220,7 +220,7 @@ export interface OpsRevenueStudent {
 }
 
 export interface OpsRevenue {
-  source: 'live' | 'excel';
+  source: 'live' | 'none';
   syncedAt: string | null;
   total: number;
   newAmount: number;
@@ -254,7 +254,7 @@ export interface OpsTrendPoint {
   revenue: number;
   contracts: number;
   students: number;
-  revenueSource: 'live' | 'excel';
+  revenueSource: 'live' | 'none';
 }
 
 export interface OperationsTrend {
@@ -514,7 +514,7 @@ export interface OpsBusiness {
   };
   revenue: {
     month: string | null;
-    source: 'live' | 'excel';
+    source: 'live' | 'none';
     syncedAt: string | null;
     newAmount: number;
     renewAmount: number;

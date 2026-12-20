@@ -96,7 +96,7 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
       ? '目标 ' + wan2(data.cash.task) + ' · 达成 ' + pct2(data.cash.completion)
       : data.cash.perfSource === 'live'
         ? 'Boss 实时业绩 · 没设目标'
-        : 'Excel 业绩 · 没设目标'
+        : '业绩尚未同步 · 没设目标'
     : '这个月还没有业绩数';
 
   return (

@@ -249,7 +249,7 @@ export function settledWeekOf(weekStart: string): { weekId: number; weekStart: s
 
 /** 从最近一个已结算周起往前数 count 周，新的在前；用于同步中心逐周建任务。 */
 export function recentSettledWeeks(count: number, now: Date = new Date()): Array<{ weekId: number; weekStart: string; weekEnd: string }> {
-  const n = Math.max(1, Math.min(104, Math.floor(count)));
+  const n = Math.max(1, Math.min(1040, Math.floor(count)));
   const latest = previousSettledWeek(isoToday(now));
   return Array.from({ length: n }, (_, index) => settledWeekOf(addDays(latest.weekStart, -7 * index)));
 }

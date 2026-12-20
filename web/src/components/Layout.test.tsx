@@ -148,7 +148,7 @@ it('在 /followups/history 只高亮「回访历史」，不把「课后回访�
   });
 
   it('子路由优先匹配更长的菜单路径', () => {
-    renderAt('/renewal/upload');
-    expect(document.title).toBe('数据接入 · 教学工作台');
+    renderAt('/renewal');
+    expect(document.title).toBe('续费分析 · 教学工作台');
   });
 });

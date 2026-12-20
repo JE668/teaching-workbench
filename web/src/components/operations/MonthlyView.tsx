@@ -539,7 +539,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
           <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
             <p>
               还没连上教学平台。去
-              <Link to="/renewal/upload" className="mx-1 font-medium underline">数据接入</Link>
+              <Link to="/operations" className="mx-1 font-medium underline">经营看板</Link>
               页用账号登录一次，登录态会存到工作台，这里不用再单独贴 token；
               <Link to="/teaching-data" className="mx-1 font-medium underline">去登录</Link>
               后回来点「从教学平台同步」即可。过期了同样在那边重登一次。

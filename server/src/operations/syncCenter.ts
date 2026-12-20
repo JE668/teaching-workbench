@@ -38,7 +38,7 @@ export interface SyncCategoryDef {
 export const SYNC_CATEGORIES: SyncCategoryDef[] = [
   { key: 'renewal_rates', label: '续科率 / 续生率', source: 'BI', cadence: '月度', description: '续科科次明细与续生学生明细，合并进当月续费批次' },
   { key: 'personal_performance', label: '个人业绩与预存券', source: 'BOSS', cadence: '月度', description: '个人业绩统计明细、预存定金券' },
-  { key: 'monthly_metrics', label: '3S 通用经营指标', source: 'BI', cadence: '月度', description: '所有 source=bi 的月度指标报表，逐张落指标与原始行' },
+  { key: 'monthly_metrics', label: '3S 通用经营指标', source: 'BI', cadence: '月度', description: '通用月度指标报表；两张课消/收入报表归月矩阵，周报归周均，跨类别不重复抓取' },
   { key: 'monthly_matrix', label: '月度事实矩阵与课消历史', source: 'BI', cadence: '月度', description: '月度事实、状态快照、停课事件与历史课消' },
   { key: 'teaching_3s', label: '教学平台 3S', source: '教学平台', cadence: '月度', description: '教学平台各模型指标与原始批次' },
   { key: 'teacher_income', label: '教师收入', source: 'BI', cadence: '月度', description: '教师月收入与逐日明细' },
@@ -54,6 +54,15 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
 export const SNAPSHOT_CATEGORIES = SYNC_CATEGORIES.filter(item => item.cadence === '实时快照').map(item => item.key);
 export const BACKFILL_CATEGORIES = SYNC_CATEGORIES.filter(item => item.cadence !== '实时快照').map(item => item.key);
 const CATEGORY_MAP = new Map(SYNC_CATEGORIES.map(item => [item.key, item]));
+
+/** 月报任务与月矩阵/周报任务的报表归属边界：跨类别不重复抓同一张报表。 */
+const MATRIX_OWNED_METRIC_CODES = new Set(['rptXhPersonConsumeSubjectMon', 'rptXhIncomeCampusMon']);
+export const monthlyMetricCodes = () => ALL_METRIC_REPORTS
+  .filter(item => item.source === 'bi' && !item.weeklyLatest && !MATRIX_OWNED_METRIC_CODES.has(item.code))
+  .map(item => item.code);
+const MAX_MONTHS_PER_RUN = 600;
+const MAX_WEEKS_PER_RUN = 1040;
+const MAX_TASKS_PER_RUN = 10000;
 
 export class SyncCenterError extends Error {
   statusCode: number;
@@ -291,33 +300,35 @@ function normalizedMonths(input: SyncRunInput, now: Date): string[] {
   const current = beijingMonth(now);
   if (Array.isArray(input.months) && input.months.length > 0) {
     const unique = [...new Set(input.months)];
-    if (unique.length > 36) throw new SyncCenterError('一次最多回填 36 个月');
+    if (unique.length > MAX_MONTHS_PER_RUN) throw new SyncCenterError('一次最多回填 ' + MAX_MONTHS_PER_RUN + ' 个月，请缩小时间范围');
     for (const month of unique) {
       if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new SyncCenterError('月份格式应为 YYYY-MM：' + month);
+      if (month > current) throw new SyncCenterError('月份不能晚于当前月：' + month);
     }
     return unique.sort().reverse();
   }
   const count = input.monthsBack === undefined ? 1 : Number(input.monthsBack);
-  if (!Number.isInteger(count) || count < 1 || count > 36) throw new SyncCenterError('回填月数需为 1–36 的整数');
+  if (!Number.isInteger(count) || count < 1 || count > MAX_MONTHS_PER_RUN) throw new SyncCenterError('回填月数需为 1–' + MAX_MONTHS_PER_RUN + ' 的整数');
   return monthList(current, count);
 }
 
 function normalizedWeekStarts(input: SyncRunInput, now: Date): string[] {
   if (Array.isArray(input.weekStarts) && input.weekStarts.length > 0) {
     const unique = [...new Set(input.weekStarts)];
-    if (unique.length > 52) throw new SyncCenterError('一次最多回填 52 周');
+    if (unique.length > MAX_WEEKS_PER_RUN) throw new SyncCenterError('一次最多回填 ' + MAX_WEEKS_PER_RUN + ' 周，请缩小时间范围');
     const currentWeekStart = recentSettledWeeks(1, now)[0];
     const targets = unique.map(weekStart => {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) throw new SyncCenterError('周起始日格式应为 YYYY-MM-DD：' + weekStart);
       let target;
       try { target = settledWeekOf(weekStart); } catch (error) { throw new SyncCenterError(error instanceof Error ? error.message : String(error)); }
-      if (target.weekEnd >= currentWeekStart.weekStart) throw new SyncCenterError('这一周还没结算完：' + weekStart);
+      // 可选的最新一周就是最近已结算周本身；只拒绝本周（尚未结算）及未来周。
+      if (target.weekStart > currentWeekStart.weekStart) throw new SyncCenterError('这一周还没结算完：' + weekStart);
       return weekStart;
     });
     return targets.sort().reverse();
   }
   const count = input.weekCount === undefined ? 1 : Number(input.weekCount);
-  if (!Number.isInteger(count) || count < 1 || count > 52) throw new SyncCenterError('回填周数需为 1–52 的整数');
+  if (!Number.isInteger(count) || count < 1 || count > MAX_WEEKS_PER_RUN) throw new SyncCenterError('回填周数需为 1–' + MAX_WEEKS_PER_RUN + ' 的整数');
   return recentSettledWeeks(count, now).map(item => item.weekStart);
 }
 
@@ -352,7 +363,7 @@ export function planSyncTasks(input: SyncRunInput, now: Date = new Date()): { mo
     }
   }
   if (tasks.length === 0) throw new SyncCenterError('没有可执行的同步任务');
-  if (tasks.length > 240) throw new SyncCenterError('一次任务超过 240 项，请缩小月份或类别范围');
+  if (tasks.length > MAX_TASKS_PER_RUN) throw new SyncCenterError('一次任务超过 ' + MAX_TASKS_PER_RUN + ' 项，请缩小月份或类别范围');
   return { mode, tasks, params: { months, weekStarts: weeks, categories: chosen.map(item => item.key) } };
 }
 
@@ -398,14 +409,10 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     case 'personal_performance':
       return reportScopes(userId, month, ['renewal_live_perf', 'renewal_deposit_coupon']);
     case 'monthly_metrics': {
-      const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
+      const codes = monthlyMetricCodes();
       if (codes.length === 0) return [];
-      // 周报的最新已结算周也由本类别刷新：备份必须包含这一周的逐组归档，才能随指标事实一起回滚。
-      const latestWeek = previousSettledWeek(beijingDate()).weekId;
-      return [
-        { table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] },
-        { table: 'renewal_weekly_group_metric', where: 'week_id = ? AND report_code IN (?, ?)', params: [latestWeek, ...WEEKLY_GROUP_CODES] },
-      ];
+      // 周报归 weekly_avg，两张复用报表归 monthly_matrix；这里只备份本类别实际替换的月度事实。
+      return [{ table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] }];
     }
     case 'monthly_matrix': {
       const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
@@ -702,7 +709,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
   const needsBi = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg'];
   if (needsBi.includes(category) && !session) return { status: 'skipped', message: '还没有保存 BI 会话，请先登录 BI' };
   if (category === 'monthly_metrics') {
-    const results = await syncMetricReports([], readerFor(session!), { months: [period] });
+    const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), { months: [period] });
     const ok = results.filter(item => item.status === 'succeeded');
     const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
     const rows = ok.reduce((sum, item) => sum + item.rows, 0);
@@ -747,7 +754,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
     // 快照没有历史周期：排课余额始终按今天的月份取最新一份
     const statMonth = beijingMonth();
     const row = (renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1').get(context.userId, statMonth) ?? renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? ORDER BY stat_month DESC, id DESC LIMIT 1').get(context.userId)) as { id: number } | undefined;
-    if (!row) return { status: 'skipped', message: '还没有续费批次，先同步续科率 / 续生率或上传 Excel' };
+    if (!row) return { status: 'skipped', message: '还没有续费批次，请先同步续科率 / 续生率' };
     const result = await runPlanSync(row.id, { sumMonth: Number(statMonth.replace('-', '')) });
     if (result.status === 'auth_expired') return { status: 'skipped', message: result.message };
     const rows = result.windows.reduce((sum, item) => sum + item.rows, 0) + result.balanceRows + result.registerRows + result.consumeRows + result.dayRows;

@@ -14,7 +14,7 @@ import { getOpsTeacherConsume, type OpsTeacherConsumeLive } from './teacherConsu
  * 数据都来自续费统计批次（同一学习中心、同一统计月）：
  * - 课时消耗：renewal_consumption_monthly（月 × 老师：节数 / 排课小时 / 实上课时 / 未结算）
  * - 剩余课时：renewal_subject_detail（在册科次明细，按学生×科目摊开，可汇总成「课时库存」）
- * - 营业收入：renewal_live_perf（Boss 实时业绩快照），没有快照时回落到 renewal_actual_perf
+ * - 营业收入：renewal_live_perf（BOSS 实时业绩快照），没有快照时返回空数据，不再回退旧 Excel 导入
  *
  * 口径提醒（前端文案同源）：
  * - 课时消耗只到「老师」这一层，没有科目 / 年级维度，因为源表就是这么导出的；
@@ -126,7 +126,7 @@ export interface OpsRevenueStudent {
 }
 
 export interface OpsRevenue {
-  source: 'live' | 'excel';
+  source: 'live' | 'none';
   syncedAt: string | null;
   total: number;
   newAmount: number;
@@ -483,17 +483,6 @@ function liveRows(reportId: number): PerfRow[] {
   `).all(reportId) as PerfRow[];
 }
 
-function excelRows(reportId: number): PerfRow[] {
-  return renewalDb.prepare(`
-    SELECT person, person_no, student, contract_grade AS grade, contract_type, product_type,
-           new_amount, renew_amount,
-           -- 个人业绩表没有独立的退费列，退费由「新签 + 续费 − 合同额」反推
-           (COALESCE(new_amount, 0) + COALESCE(renew_amount, 0) - COALESCE(total_amount, 0)) AS refund_amount,
-           total_amount, NULL AS fetched_at
-    FROM renewal_actual_perf WHERE report_id = ? ORDER BY id
-  `).all(reportId) as PerfRow[];
-}
-
 /** 合同身份走 perfContract.ts 那把共用的尺，经营看板只做字段映射，不自留一份规则 */
 const contractKeyOf = (row: PerfRow): string =>
   perfContractKey(row.person, row.student, row.grade, row.contract_type);
@@ -522,9 +511,9 @@ function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = f
 }
 
 export function getRevenue(reportId: number): OpsRevenue {
-  const live = liveRows(reportId);
-  const source: 'live' | 'excel' = live.length > 0 ? 'live' : 'excel';
-  const rows = live.length > 0 ? live : excelRows(reportId);
+  // 营业收入只读 BOSS 实时业绩；未同步返回空表，历史 Excel 粘贴不参与统计。
+  const rows = liveRows(reportId);
+  const source: 'live' | 'none' = rows.length > 0 ? 'live' : 'none';
   const syncedAt = source === 'live' && rows.length > 0 ? (rows[0].fetched_at ?? null) : null;
 
   // 学管名单取自在册科次明细，用来把「签单人」拆成「学管」和「其他签单人」
@@ -639,7 +628,7 @@ export interface OpsTrendPoint {
   revenue: number;
   contracts: number;
   students: number;
-  revenueSource: 'live' | 'excel';
+  revenueSource: 'live' | 'none';
 }
 
 export interface OperationsTrend {
@@ -814,7 +803,7 @@ export interface OpsBusiness {
   };
   revenue: {
     month: string | null;
-    source: 'live' | 'excel';
+    source: 'live' | 'none';
     syncedAt: string | null;
     newAmount: number;
     renewAmount: number;
@@ -944,16 +933,15 @@ function lessonSplit(reportId: number, month: string): {
 }
 
 function revenueSplit(reportId: number): {
-  source: 'live' | 'excel';
+  source: 'live' | 'none';
   syncedAt: string | null;
   month: string | null;
   products: OpsProductLine[];
   newAmount: number; renewAmount: number; refundAmount: number; totalAmount: number;
   newPersonal: number; renewPersonal: number;
 } {
-  const live = liveRows(reportId);
-  const source: 'live' | 'excel' = live.length > 0 ? 'live' : 'excel';
-  const rows = live.length > 0 ? live : excelRows(reportId);
+  const rows = liveRows(reportId);
+  const source: 'live' | 'none' = rows.length > 0 ? 'live' : 'none';
   const products = new Map<OpsProductKey, OpsProductLine>();
   for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
   let newAmount = 0;

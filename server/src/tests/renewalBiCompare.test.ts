@@ -50,13 +50,12 @@ function addSubject(reportId: number, studentId: string, subject: string, renewe
 }
 
 function addManager(reportId: number, row: { manager: string; cashflow: number; task: number }): void {
-  renewalDb.prepare(`
-    INSERT INTO manager_perf (
-      report_id, manager_name, renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
-      newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total,
-      renewed_count, tutored_count, task_amount, cashflow_total, source_row
-    ) VALUES (?, ?, ?, 0, 0, 0, ?, 0, 0, 0, 0, 0, 0, 1, ?, ?, 1)
-  `).run(reportId, row.manager, row.cashflow, row.cashflow, row.task, row.cashflow);
+  renewalDb.prepare(`INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount)
+    SELECT id, uploaded_by, ?, ? FROM renewal_report WHERE id = ?`).run(row.manager, row.task, reportId);
+  renewalDb.prepare(`INSERT INTO renewal_live_perf
+    (report_id, uploaded_by, person, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
+    VALUES (?, 1, ?, '环比学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`)
+    .run(reportId, row.manager, row.cashflow, row.cashflow);
 }
 
 /** 一批完整数据：4 个学生 3 个续费，4 个科次 2 个紫，现金流 4 万 × scale / 目标 8 万 */

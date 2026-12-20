@@ -73,7 +73,7 @@ export interface WorkbenchDigest {
     task: number;
     completion: number | null;
     renewedStudents: number;
-    perfSource: 'live' | 'excel';
+    perfSource: 'live' | 'none';
   } | null;
   consume: { sessions: number; students: number; hours: number } | null;
   teaching: { ready: number; total: number; blocks: WorkbenchBlock[] } | null;
@@ -127,7 +127,7 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   };
 
   if (!report) {
-    digest.alerts.push({ key: 'no-report', text: '还没有上传任何续费统计表：先去「续费上传」传一份，或者用 BI 同步建一条当月批次。', tone: 'warning', href: '/renewal/upload' });
+    digest.alerts.push({ key: 'no-report', text: '还没有这个月的续费数据：到「经营看板」同步 BI 续科率 / 续生率明细后会按自动同步批次出数。', tone: 'warning', href: '/operations' });
     return digest;
   }
 
@@ -265,7 +265,7 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   }
 
   if (bi && bi.funnel.base === 0 && bi.subject.courses === 0) {
-    digest.alerts.push({ key: 'bi-empty', text: (month ?? '这个月') + ' 没有续科 / 续生明细：BI 明细还没同步到这个批次。', tone: 'warning', href: '/renewal/upload' });
+    digest.alerts.push({ key: 'bi-empty', text: (month ?? '这个月') + ' 没有续科 / 续生明细：BI 明细还没同步到这个批次。', tone: 'warning', href: '/operations' });
   }
   if (digest.freshness.emptyTables.length > 0) {
     digest.alerts.push({

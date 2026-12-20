@@ -2,7 +2,7 @@ import './setup.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getSyncCenterStatus, getSyncRun, planSyncTasks, retrySyncRun, startSyncRun, waitForActiveSync, type SyncTaskExecutor } from '../operations/syncCenter.js';
+import { getSyncCenterStatus, getSyncRun, monthlyMetricCodes, planSyncTasks, retrySyncRun, startSyncRun, waitForActiveSync, type SyncTaskExecutor } from '../operations/syncCenter.js';
 
 initRenewalDb();
 const now = new Date('2026-12-19T12:00:00+08:00'); // 周六：最近已结算周为 12-07 ~ 12-13
@@ -42,8 +42,9 @@ test('历史回填按 月 × 类别 与 周 × 类别 展开，不含实时快�
 
 test('周期范围校验：月份格式、回填上限、周必须周一起且已结算', () => {
   assert.throws(() => planSyncTasks({ mode: 'backfill', months: ['2026-13'] }, now), /月份格式/);
-  assert.throws(() => planSyncTasks({ mode: 'backfill', monthsBack: 37 }, now), /1–36/);
-  assert.throws(() => planSyncTasks({ mode: 'backfill', weekCount: 53 }, now), /1–52/);
+  assert.throws(() => planSyncTasks({ mode: 'backfill', monthsBack: 601 }, now), /1–600/);
+  assert.throws(() => planSyncTasks({ mode: 'backfill', weekCount: 1041 }, now), /1–1040/);
+  assert.throws(() => planSyncTasks({ mode: 'backfill', months: ['2027-01'], categories: ['renewal_rates'] }, now), /不能晚于当前月/);
   assert.throws(() => planSyncTasks({ mode: 'backfill', weekStarts: ['2026-12-08'] }, now), /必须是周一/);
   assert.throws(() => planSyncTasks({ mode: 'backfill', weekStarts: ['2026-12-14'] }, now), /还没结算完/);
   assert.throws(() => planSyncTasks({ mode: 'backfill', categories: ['unknown'] }, now), /未知同步类别/);
@@ -156,4 +157,24 @@ test('进程死在任务刚建立、尚未开始任何一项时：标为已中�
   assert.equal(calls, 1);
   assert.equal(done.status, 'succeeded');
   assert.equal(done.tasks[0].attempts, 1);
+});
+
+test('任意起止范围覆盖跨年历史；重复输入的月份和周只生成一项任务', () => {
+  const plan = planSyncTasks({ mode: 'backfill', categories: ['renewal_rates', 'weekly_avg'], monthsBack: 134, weekStarts: ['2026-12-07', '2026-11-30', '2026-12-07'] }, now);
+  assert.equal(plan.tasks.filter(item => item.category.key === 'renewal_rates').length, 134);
+  assert.equal(plan.tasks.filter(item => item.category.key === 'weekly_avg').length, 2);
+  assert.equal(new Set(plan.tasks.map(item => item.category.key + '|' + item.period)).size, plan.tasks.length);
+  const explicit = planSyncTasks({ mode: 'backfill', categories: ['renewal_rates', 'weekly_avg'], months: ['2024-02', '2024-01', '2024-02'], weekStarts: ['2026-11-30', '2026-12-07', '2026-12-07'] }, now);
+  assert.deepEqual(explicit.params.months, ['2024-02', '2024-01']);
+  assert.deepEqual(explicit.params.weekStarts, ['2026-12-07', '2026-11-30']);
+  assert.equal(explicit.tasks.length, 4);
+});
+
+test('月报、月矩阵和周报各管各的报表：跨类别不重抓、不重写', () => {
+  const codes = monthlyMetricCodes();
+  for (const owned of ['rptXhPersonSubjectGroupSubjectAvgWeek', 'rptXhPersonSubjectGroupStudentAvgWeek', 'rptXhPersonConsumeSubjectMon', 'rptXhIncomeCampusMon']) {
+    assert.equal(codes.includes(owned), false, owned + ' 应归月矩阵或周均类别');
+  }
+  assert.equal(new Set(codes).size, codes.length);
+  assert.ok(codes.length > 0);
 });

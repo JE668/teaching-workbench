@@ -206,7 +206,7 @@ export default function RevenueView({
         <KpiCard label="退费金额" value={wan(Math.abs(data.refundAmount))}
           hint={'退费率 ' + pct(data.refundRate) + '（占新签+续费）· 单独列，不冲减合同业绩'} tone={Math.abs(data.refundAmount) > 0 ? 'red' : 'slate'} />
         <KpiCard label="新签占比" value={pct(netRate)}
-          hint={data.source === 'live' ? '实时业绩快照' + (data.syncedAt ? ' · ' + data.syncedAt.slice(5, 16) : '') : 'Excel 个人业绩表（非实时）'} tone="violet" />
+          hint={data.source === 'live' ? '实时业绩快照' + (data.syncedAt ? ' · ' + data.syncedAt.slice(5, 16) : '') : '业绩尚未同步 · 请到经营看板同步 BOSS'} tone="violet" />
       </div>
 
       <Card>
@@ -241,7 +241,7 @@ export default function RevenueView({
                     { label: '合同数', value: row => row.contracts },
                     { label: '学生数', value: row => row.students },
                     { label: '课时', value: row => row.actualHours },
-                    { label: '数据源', value: row => (row.revenueSource === 'live' ? 'Boss 实时快照' : 'Excel 业绩表') },
+                    { label: '数据源', value: row => (row.revenueSource === 'live' ? 'BOSS 实时快照' : '未同步') },
                   ], eras)} />
               </div>
             }

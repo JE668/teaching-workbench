@@ -1,37 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Download, RefreshCw, TrendingUp, Upload } from 'lucide-react';
+import { AlertTriangle, Download, RefreshCw, TrendingUp } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
-import TeacherViewEnhanced from '../components/renewal/TeacherViewEnhanced';
-import GroupViewEnhanced from '../components/renewal/GroupViewEnhanced';
-import RiskViewEnhanced from '../components/renewal/RiskViewEnhanced';
 import DepositView from '../components/renewal/DepositView';
-import PanoramaView from '../components/renewal/PanoramaView';
 import WindowView from '../components/renewal/WindowView';
 import ActionListView from '../components/renewal/ActionListView';
-import ReconciliationView from '../components/renewal/ReconciliationView';
-import PlanVsActualView from '../components/renewal/PlanVsActualView';
 import BiBoard from '../components/renewal/bi/BiBoard';
 import InsightBoard from '../components/renewal/bi/InsightBoard';
 import BiSyncButton from '../components/renewal/BiSyncButton';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
-import RenewalOverviewKpis from '../components/renewal/RenewalOverviewKpis';
 import { useAutoRefresh } from '../hooks/useRefresh';
 import { ToastProvider, useToastManager } from '../components/Toast';
 import type { RefreshEvent } from '../hooks/useRefresh';
 import { downloadCsv } from '../lib/exportCsv';
-import type { ImportIssueGroup } from '../lib/renewalWarnings';
 import { cn } from '../lib/utils';
 import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import { fetchBossSyncStatus } from '../lib/renewalBi';
 import {
-  buildRenewalOverview,
-  gridLegend,
   type DepositOverview,
   type FunnelRow,
   type GroupGradeMatrix,
@@ -68,12 +58,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'followup', label: '流失预警' },
   { key: 'capacity', label: '产能预测' },
   { key: 'deposit', label: '预存' },
-  { key: 'panorama', label: '续费全景' },
   { key: 'window', label: '续费窗口' },
-  { key: 'teacher', label: '教师统计' },
-  { key: 'group', label: '科组对比' },
-  { key: 'recon', label: '业绩对账' },
-  { key: 'plan', label: '计划 vs 实际' },
 ];
 
 /** 页头只要「键 → 中文名」，查表不到就回落成键本身，不抛错。 */
@@ -170,10 +155,9 @@ export default function RenewalDashboard() {
     const found = VIEWS.find(item => item.key === raw);
     return (found?.key ?? 'funnel') as View;
   });
-  const [tab, setTab] = useState('stage');
+  const [tab] = useState('stage');
   const viewRef = useRef<View>(view);
   viewRef.current = view;
-  const [dismissedWarning, setDismissedWarning] = useState(false);
 
   const [teacherRows, setTeacherRows] = useState<TeacherStatRow[]>([]);
   const [groupRows, setGroupRows] = useState<GroupSummaryRow[]>([]);
@@ -181,17 +165,17 @@ export default function RenewalDashboard() {
   const [funnelRows, setFunnelRows] = useState<FunnelRow[]>([]);
   const [riskRows, setRiskRows] = useState<RiskStudentRow[]>([]);
   const [, setStatusRows] = useState<{ status: string; count: number }[]>([]);
-  const [mentorMatrix, setMentorMatrix] = useState<MentorMatrix | null>(null);
-  const [teacherGradeMatrix, setTeacherGradeMatrix] = useState<TeacherGradeMatrix | null>(null);
-  const [groupGradeMatrix, setGroupGradeMatrix] = useState<GroupGradeMatrix | null>(null);
-  const [rateOverview, setRateOverview] = useState<RateOverview | null>(null);
+  const [_mentorMatrix, setMentorMatrix] = useState<MentorMatrix | null>(null);
+  const [_teacherGradeMatrix, setTeacherGradeMatrix] = useState<TeacherGradeMatrix | null>(null);
+  const [_groupGradeMatrix, setGroupGradeMatrix] = useState<GroupGradeMatrix | null>(null);
+  const [_rateOverview, setRateOverview] = useState<RateOverview | null>(null);
   const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
   const [panorama, setPanorama] = useState<PanoramaOverview | null>(null);
   const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
   const [subjectOverview, setSubjectOverview] = useState<SubjectRenewalOverview | null>(null);
-  const [recon, setRecon] = useState<RenewalRecon | null>(null);
-  const [planOverview, setPlanOverview] = useState<PlanVsActualOverview | null>(null);
-  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [_recon, setRecon] = useState<RenewalRecon | null>(null);
+  const [_planOverview, setPlanOverview] = useState<PlanVsActualOverview | null>(null);
+  const [_expanded, setExpanded] = useState<Set<string>>(new Set());
 
 
   // Real-time refresh integration
@@ -422,15 +406,9 @@ export default function RenewalDashboard() {
 
   const selectReport = (id: number) => {
     resetReportData();
-    setDismissedWarning(false);
     reportIdRef.current = id;
     setReportId(id);
     replaceReportParam(id);
-  };
-
-  const selectTab = (nextTab: string) => {
-    tabRef.current = nextTab;
-    setTab(nextTab);
   };
 
   const selectView = (next: View) => {
@@ -465,17 +443,6 @@ export default function RenewalDashboard() {
     if (id !== null) void loadSection(section, id, tabRef.current);
   };
 
-  const toggleTeacher = (name: string) => {
-    setExpanded(previous => {
-      const next = new Set(previous);
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-      return next;
-    });
-  };
-
-  const overview = useMemo(() => buildRenewalOverview(teacherRows), [teacherRows]);
-
   const currentReport = reports.find(report => report.reportId === reportId);
 
   // 业绩时刻单独问一次 Boss 状态：reports 列表里只带了 BI 明细的同步时刻，
@@ -497,40 +464,7 @@ export default function RenewalDashboard() {
     return () => { alive = false; };
   }, [reportId, dataVersion]);
 
-  // 导入问题按类型分组：页头气泡原先只有「含 153 条警告」这种总数，
-  // 用户无法判断是「公式没缓存」这种可忽略的，还是「整表跳过」这种致命的。
-  const [issueGroups, setIssueGroups] = useState<{ warnings: ImportIssueGroup[]; errors: ImportIssueGroup[] }>({ warnings: [], errors: [] });
-  useEffect(() => {
-    if (!reportId) {
-      setIssueGroups({ warnings: [], errors: [] });
-      return;
-    }
-    let alive = true;
-    api.request<{ summary: { groups: ImportIssueGroup[] } }>(`/renewal/reports/${reportId}/errors`)
-      .then(data => {
-        if (!alive) return;
-        // 公式缓存缺失是 Excel 导出常态（保存时未写公式结果），不当作需要用户处理的问题：
-        // 158 条这种噪声会把「整表跳过」这类真问题埋掉，所以进页头之前就滤掉。
-        const groups = (Array.isArray(data?.summary?.groups) ? data.summary.groups : [])
-          .filter(group => group.errorType !== 'formula_cache_missing');
-        setIssueGroups({
-          warnings: groups.filter(group => group.severity === 'warning'),
-          errors: groups.filter(group => group.severity === 'error'),
-        });
-      })
-      .catch(() => {
-        // 拉不到分组只是少了说明，不该把看板打成错误态：保留总数气泡即可
-        if (alive) setIssueGroups({ warnings: [], errors: [] });
-      });
-    return () => {
-      alive = false;
-    };
-  }, [reportId]);
-  // 页头警告数按过滤后的分组求和：批次总数里含公式缓存缺失，直接显示会虚高一个量级
-  const reviewWarningCount = useMemo(
-    () => issueGroups.warnings.reduce((sum, group) => sum + group.count, 0),
-    [issueGroups.warnings],
-  );
+
   // 数据新鲜度：按当前批次的 uploadedAt 计算（1 小时内 live / 1 天内 recent / 更旧 stale）。
   // 服务端返回 'YYYY-MM-DD HH:MM:SS'（UTC+8，无 T），补上时区标记后解析。
   const dataFreshness = useMemo<KpiFreshness>(() => {
@@ -678,11 +612,10 @@ export default function RenewalDashboard() {
           <EmptyState
             icon={<TrendingUp className="h-7 w-7" />}
             title="还没有这个月的续费数据"
-            description="续科率 / 续生率来自 BI，业绩来自 BOSS 个人业绩统计，教学 3S 来自教学平台。在经营看板同步三系统后，这里按月出数；旧 Excel 仍可从兼容导入补。"
+            description="续科率 / 续生率来自 BI，业绩来自 BOSS 个人业绩统计，教学 3S 来自教学平台。在经营看板同步三系统后，这里按月出数。"
             action={
               <div className="flex flex-wrap items-center justify-center gap-2">
                 <Link to="/operations"><Button icon={<RefreshCw className="h-4 w-4" />}>去经营看板同步</Button></Link>
-                <Link to="/renewal/upload"><Button variant="outline" icon={<Upload className="h-4 w-4" />}>兼容导入（旧 Excel）</Button></Link>
               </div>
             }
           />
@@ -727,31 +660,10 @@ export default function RenewalDashboard() {
     if (!currentLoaded) {
       return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{currentPending ? '加载中…' : '等待报表数据…'}</div>;
     }
-    if (view === 'teacher') {
-      return <TeacherViewEnhanced
-        rows={teacherRows}
-        tab={tab}
-        setTab={selectTab}
-        expanded={expanded}
-        toggleTeacher={toggleTeacher}
-        mentorMatrix={mentorMatrix ?? undefined}
-        teacherGradeMatrix={teacherGradeMatrix ?? undefined}
-        groupGradeMatrix={groupGradeMatrix ?? undefined}
-        rateOverview={rateOverview ?? undefined}
-        matrixLoading={pendingSections.has('matrices')}
-      />;
-    }
-    if (view === 'group') return <GroupViewEnhanced rows={groupRows} tab={tab} setTab={selectTab} />;
     if (view === 'deposit') return renderLazyView(depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : null);
-    if (view === 'panorama') return renderLazyView(panorama ? <PanoramaView overview={panorama} freshness={dataFreshness} /> : null);
-    // 窗口行空也要把组件交出去：它自带「本批次没有在册科次」空态，
-    // 比懒加载兜底的「这个月没有续费窗口数据」更能说明缺的是哪张表。
     if (view === 'window') return renderLazyView(currentLoaded ? <WindowView rows={windowRows} freshness={dataFreshness} /> : null);
-    // 今日行动把两张表合成一张清单：任一方没取到就不出名单，避免「只催了一半」被当成全部
     if (view === 'action') return renderLazyView(currentLoaded ? <ActionListView windowRows={windowRows} depositOverview={depositOverview} freshness={dataFreshness} reportId={reportId} /> : null);
-    if (view === 'recon') return renderLazyView(recon ? <ReconciliationView recon={recon} freshness={dataFreshness} onUpdated={setRecon} /> : null);
-    if (view === 'plan') return renderLazyView(planOverview ? <PlanVsActualView overview={planOverview} freshness={dataFreshness} /> : null);
-    return reportId === null ? null : <RiskViewEnhanced key={reportId} rows={riskRows} reportId={reportId} />;
+    return null;
   };
 
   // 批次操作区：从原来页面顶部那一行搬进 DashboardHeader 的 actions 插槽，
@@ -808,26 +720,13 @@ export default function RenewalDashboard() {
             view={view}
             onViewChange={selectView}
             labelOf={viewLabel}
-            legend={gridLegend()}
-            uploadedAt={currentReport?.uploadedAt}
             biSyncedAt={currentReport?.biSyncedAt ?? null}
             bossSyncedAt={bossSyncedAt}
-            warningCount={reviewWarningCount}
-            errorCount={issueGroups.errors.reduce((sum, group) => sum + group.count, 0)}
-            warningGroups={issueGroups.warnings}
-            errorGroups={issueGroups.errors}
-            warningsDismissed={dismissedWarning}
-            onDismissWarnings={() => setDismissedWarning(true)}
             actions={batchActions}
           />
 
           {/* 三源状态：这一屏的数字分别由 BI / BOSS / teaching 供给，缺哪块就在这一行点名 */}
           <SourceStrip month={currentReport?.statMonth ?? null} refreshKey={dataVersion} />
-
-          {/* 总览 KPI 紧贴页头：先看「谁在看」，再看「在看什么数字」 */}
-          {(view === 'teacher' || view === 'group') && loadedSections.has('teacher') && (
-            <RenewalOverviewKpis tab={tab} overview={overview} freshness={dataFreshness} />
-          )}
 
           {/* 批次警告已收进 DashboardHeader 的琥珀气泡，不再占一整行 */}
 

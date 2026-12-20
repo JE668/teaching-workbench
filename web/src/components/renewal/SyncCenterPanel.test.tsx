@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import SyncCenterPanel from './SyncCenterPanel';
 import { renderWithProviders } from '../../test/test-utils';
@@ -191,18 +191,46 @@ describe('SyncCenterPanel', () => {
     await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'overwrite', categories: ['renewal_rates', 'weekly_avg', 'ops_cashflow', 'plan_snapshot'], monthsBack: 3, weekCount: 2, confirmOverwrite: true }));
   });
 
-  it('覆盖成功后可回滚到备份，回滚后不再显示可回滚按钮', async () => {
+  it('自定义跨年月份与周区间：按实际包含的周期计数，不合法范围不提交', async () => {
     const user = userEvent.setup();
-    const onChanged = vi.fn();
-    const backup = { backupStatus: 'ready' as const, backupRows: 1200 };
-    rollbackRun.mockResolvedValue({ run: run({ id: 9, mode: 'overwrite', status: 'succeeded', backupStatus: 'restored', backupRows: 1200, rolledBackAt: '2026-12-19T11:00:00.000Z' }) });
-    renderWithProviders(<SyncCenterPanel initial={center({ runs: [run({ id: 9, mode: 'overwrite', status: 'succeeded', ...backup })] })} onChanged={onChanged} />);
-    expect(screen.getByTestId('backup-ready')).toHaveTextContent('已备份 1,200 行 · 可回滚');
-    await user.click(screen.getByRole('button', { name: /回滚到覆盖前备份/ }));
-    await waitFor(() => expect(rollbackRun).toHaveBeenCalledWith(9));
-    expect(screen.getByTestId('backup-restored')).toHaveTextContent('已回滚到覆盖前备份');
-    expect(screen.queryByRole('button', { name: /回滚到覆盖前备份/ })).not.toBeInTheDocument();
-    expect(onChanged).toHaveBeenCalled();
+    startRun.mockResolvedValue({ run: run({ id: 14, mode: 'backfill', status: 'running', counts: { total: 6, succeeded: 0, failed: 0, skipped: 0, pending: 6, running: 0 }, tasks: [] }) });
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: '历史回填' }));
+    await user.click(screen.getByRole('button', { name: '自定义起止' }));
+    expect(screen.queryByLabelText('月度回填月数')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('起始月份'), { target: { value: '2025-11' } });
+    fireEvent.change(screen.getByLabelText('结束月份'), { target: { value: '2026-02' } });
+    fireEvent.change(screen.getByLabelText('起始周一'), { target: { value: '2023-12-25' } });
+    fireEvent.change(screen.getByLabelText('结束周一'), { target: { value: '2024-01-08' } });
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('7');
+    expect(screen.getByText(/本次将生成/).parentElement).toHaveTextContent('1 类 × 4 个月 + 1 类 × 3 周');
+    await user.click(screen.getByRole('button', { name: /开始历史回填（7 项）/ }));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'backfill', categories: ['renewal_rates', 'weekly_avg'], months: ['2025-11', '2025-12', '2026-01', '2026-02'], weekStarts: ['2023-12-25', '2024-01-01', '2024-01-08'] }));
+  });
+
+  it('自定义范围倒置或周不是周一时提示原因，覆盖确认显示明确起止', async () => {
+    const user = userEvent.setup();
+    startRun.mockResolvedValue({ run: run({ id: 15, mode: 'overwrite', status: 'running', counts: { total: 7, succeeded: 0, failed: 0, skipped: 0, pending: 7, running: 0 }, tasks: [] }) });
+    renderWithProviders(<SyncCenterPanel initial={center()} />);
+    await user.click(screen.getByRole('button', { name: '全量重拉并覆盖' }));
+    await user.click(screen.getByRole('button', { name: '自定义起止' }));
+    fireEvent.change(screen.getByLabelText('起始周（周一）'), { target: { value: '2024-01-02' } });
+    expect(screen.getByRole('alert')).toHaveTextContent(/周一起始/);
+    expect(screen.getByRole('button', { name: /全量重拉并覆盖（\d+ 项）/ })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('起始月份'), { target: { value: '2024-03' } });
+    fireEvent.change(screen.getByLabelText('结束月份'), { target: { value: '2024-02' } });
+    fireEvent.change(screen.getByLabelText('起始周一'), { target: { value: '2024-01-01' } });
+    fireEvent.change(screen.getByLabelText('结束周一'), { target: { value: '2024-01-15' } });
+    expect(screen.getByRole('alert')).toHaveTextContent('起始月份不能晚于结束月份');
+    fireEvent.change(screen.getByLabelText('结束月份'), { target: { value: '2024-03' } });
+    fireEvent.change(screen.getByLabelText('起始月份'), { target: { value: '2024-02' } });
+    await user.click(screen.getByRole('button', { name: /全量重拉并覆盖（7 项）/ }));
+    const confirm = screen.getByTestId('overwrite-confirm');
+    expect(confirm).toHaveTextContent('1 类各覆盖 2024-02 至 2024-03 共 2 个月');
+    expect(confirm).toHaveTextContent('1 类各覆盖 2024-01-01 至 2024-01-15 共 3 个已结算周');
+    await user.click(screen.getByLabelText('确认覆盖风险'));
+    await user.click(screen.getByRole('button', { name: /确认全量重拉并覆盖（7 项）/ }));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'overwrite', categories: ['renewal_rates', 'weekly_avg', 'ops_cashflow', 'plan_snapshot'], months: ['2024-02', '2024-03'], weekStarts: ['2024-01-01', '2024-01-08', '2024-01-15'], confirmOverwrite: true }));
   });
 
 });

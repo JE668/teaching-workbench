@@ -51,7 +51,6 @@ const Catalog = lazy(() => import('./pages/Catalog'));
 const Reports = lazy(() => import('./pages/Reports'));
 const ReportEdit = lazy(() => import('./pages/ReportEdit'));
 const AiMetrics = lazy(() => import('./pages/AiMetrics'));
-const RenewalUpload = lazy(() => import('./pages/RenewalUpload'));
 const RenewalDashboard = lazy(() => import('./pages/RenewalDashboard'));
 const OperationsDashboard = lazy(() => import('./pages/OperationsDashboard'));
 const LessonPlanner = lazy(() => import('./pages/LessonPlanner'));
@@ -140,7 +139,7 @@ function AppRoutes() {
           <Route path="knowledge" element={<KnowledgeBase />} />
           <Route path="ai-metrics" element={<AiMetrics />} />
           <Route path="renewal" element={<RenewalDashboard />} />
-          <Route path="renewal/upload" element={<RenewalUpload />} />
+          <Route path="renewal/upload" element={<Navigate to="/operations" replace />} />
           <Route path="operations" element={<OperationsDashboard />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

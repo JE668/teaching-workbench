@@ -6,9 +6,8 @@ import { getBiOverview } from '../renewal/analytics.js';
 import { savePersonDepartments } from '../renewal/personDepartment.js';
 
 /**
- * 现金流换源：有实时业绩快照（Boss 同步）时覆盖金额/合同/产品结构，
- * 任务额仍来自 Excel 批次。名册（manager_perf）决定谁进达成率：名册外的人
- * 只进 offRoster 说明，不补成没有目标额的学管行，否则明细加总与 KPI 对不上。
+ * 业绩只认 BOSS 实时快照。名册、带生量、已续人数都从 BI 明细派生，任务额来自手工目标表。
+ * 旧 Excel 的 manager_perf 不参与；名册外签单单列，不补进达成率。
  */
 
 initRenewalDb();
@@ -49,10 +48,17 @@ function insertLive(
 }
 
 function insertManagerPerf(reportId: number, name: string, cashflow: number, task: number, renewed: number, tutored: number): void {
-  renewalDb.prepare(`
-    INSERT INTO manager_perf (report_id, manager_name, cashflow_total, task_amount, renewed_count, tutored_count)
-    VALUES (?, ?, ?, ?, ?, ?)
-  `).run(reportId, name, cashflow, task, renewed, tutored);
+  // Excel 名册退役后，用 BI 续生新生与手工目标造数；cashflow 是旧夹具参数，刻意不写入任何表。
+  void cashflow;
+  renewalDb.prepare('INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
+    .run(reportId, USER, name, task);
+  // BI 续科率里的学管师才是名册依据，不能把续生明细里所有人自动当成学管。
+  renewalDb.prepare(`INSERT INTO renewal_subject_detail
+    (report_id, student_id, student_name, manager, subject, subject_renewed, source_row)
+    VALUES (?, ?, '名册学生', ?, '数学', 0, 1)`).run(reportId, 'roster-' + name, name);
+  for (let i = 0; i < Math.max(1, tutored); i += 1) {
+    insertStudent(reportId, name + '-S' + i, name, i < renewed ? 1 : 0);
+  }
 }
 
 test('有实时快照时，现金流、合同数、产品结构都取实时口径', () => {
@@ -88,7 +94,7 @@ test('实时快照里名册外的人只进 offRoster，不进达成率', () => {
   assert.equal(cash.total, 1000, '名册外的钱不进现金流');
   assert.equal(cash.contracts, 1);
   assert.deepEqual(cash.byManager.map((m) => m.manager), ['张三'], '非学管不补成学管行');
-  assert.deepEqual(cash.offRoster, { contracts: 0, amount: 0, persons: [] }, '王五归学习规划部，不算名册外');
+  assert.deepEqual(cash.offRoster, { contracts: 1, amount: 300, persons: ['王五'] }, '身份未明、不在续科名册的签单人单列');
   const planning = cash.departments?.find((d) => d.name === '学习规划部');
   assert.equal(planning?.cashflow, 300, '非学管部门单独成档，钱不丢');
 });
@@ -96,7 +102,10 @@ test('实时快照里名册外的人只进 offRoster，不进达成率', () => {
 test('学生明细里的非学管不进现金流：学管档按名册算钱，钱去 offRoster', () => {
   const reportId = newReport();
   insertManagerPerf(reportId, '张三', 0, 2000, 10, 20);
-  // 学生明细里出现王五，但 Excel 学管名册只有张三
+  // 续科率（BI）学管师名单只有张三；续生明细里虽出现王五，但他不在学管名册。
+  renewalDb.prepare(`INSERT INTO renewal_subject_detail
+    (report_id, student_id, student_name, manager, subject, subject_renewed, source_row)
+    VALUES (?, 'R1', '学生R1', '张三', '数学', 0, 1)`).run(reportId);
   insertStudent(reportId, 'S1', '王五', 1);
   insertLive(reportId, '张三', { renew: 1000 });
   insertLive(reportId, '王五', { renew: 300 });
@@ -153,20 +162,45 @@ test('实时覆盖金额但不覆盖任务额与带生量', () => {
   assert.equal(cash.byManager.length, 1, '已存在的人不重复补行');
 });
 
-test('没有实时快照时回落 Excel 口径', () => {
+test('没有实时快照时不回退 Excel：业绩为空，手工目标和 BI 带生仍可见', () => {
   const reportId = newReport();
   insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
 
   const cash = getBiOverview(reportId, USER).cashflow;
-  assert.equal(cash.perfSource, 'excel');
+  assert.equal(cash.perfSource, 'none');
   assert.equal(cash.perfSyncedAt, null);
-  assert.equal(cash.total, 999);
+  assert.equal(cash.total, 0);
+  assert.equal(cash.contracts, 0);
+  assert.equal(cash.completion, null);
   assert.equal(cash.task, 2000);
+  const zhang = cash.byManager.find((m) => m.manager === '张三');
+  assert.equal(zhang?.cashflow, 0);
+  assert.equal(zhang?.completion, null);
+  assert.equal(zhang?.tutored, 20);
 
   const all = getBiOverview(reportId, USER, { department: '全部' }).cashflow;
-  assert.equal(all.total, 999, '全部档没有实时快照时也把 Excel 学管的钱加总，不是 0');
+  assert.equal(all.total, 0, '全部档没有 BOSS 快照不拿 Excel 旧金额填数');
   assert.equal(all.task, 0, '全部档不显示学管目标');
-  assert.deepEqual(all.byManager.map((m) => m.manager), ['张三']);
+  assert.deepEqual(all.byManager, []);
+});
+
+test('退役的 Excel 个人业绩与粘贴分配即使还留在库里，也不充当当前业绩', () => {
+  const reportId = newReport();
+  insertStudent(reportId, 'legacy-1', '张三', 1);
+  renewalDb.prepare(`INSERT INTO renewal_actual_perf
+    (report_id, person, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
+    VALUES (?, '张三', '续费合同', '旧学生', '初二', '一对一', 0, 999, 999, 1)`).run(reportId);
+  renewalDb.prepare(`INSERT INTO manager_perf
+    (report_id, manager_name, renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
+     newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total, renewed_count, tutored_count, task_amount, cashflow_total, source_row)
+    VALUES (?, '张三', 0, 0, 0, 0, 999, 0, 0, 0, 0, 0, 0, 0, 5000, 999, 1)`).run(reportId);
+  const cash = getBiOverview(reportId, USER).cashflow;
+  assert.equal(cash.perfSource, 'none');
+  assert.equal(cash.total, 0);
+  assert.equal(cash.contracts, 0);
+  assert.equal(cash.task, 0);
+  assert.equal(cash.completion, null);
+  assert.equal(cash.byManager.find((m) => m.manager === '张三')?.cashflow, 0);
 });
 
 test('现金流拆成毛额与净额：退费单列，学管业绩扣退费', () => {
@@ -196,7 +230,7 @@ test('实时快照按 report 隔离，别月的数据不会串进来', () => {
 
   assert.equal(getBiOverview(reportA, USER).cashflow.total, 1000);
   assert.equal(getBiOverview(reportB, USER).cashflow.total, 0);
-  assert.equal(getBiOverview(reportB, USER).cashflow.perfSource, 'excel');
+  assert.equal(getBiOverview(reportB, USER).cashflow.perfSource, 'none');
 });
 function insertStudent(reportId: number, studentId: string, manager: string, renewed: number): void {
   renewalDb.prepare(`
