@@ -1,0 +1,168 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../../api/client';
+import { Card, CardBody } from '../../ui/Card';
+import Modal from '../../ui/Modal';
+
+type Since = 'sep' | 'mar';
+interface Allocation {
+  teacherKey: string; teacherName: string; teacherNo: string; subjects: string[];
+  currentMonthHours: number; cumulativeHours: number; share: number; allocatedAmount: number; commission: number;
+}
+interface CommissionRow {
+  studentKey: string; studentName: string; grade: string; manager: string; eligibleRenewAmount: number;
+  allocations: Allocation[]; unassigned: { reason: string; message: string } | null; splitSource: 'default' | 'ratio';
+}
+interface TeacherRow {
+  teacherKey: string; teacherName: string; teacherNo: string; students: number; allocatedAmount: number; commission: number;
+}
+export interface TeacherCommissionBoard {
+  reportId: number; month: string; since: Since; sinceMonth: string; rate: number; rows: CommissionRow[]; teachers: TeacherRow[];
+  totals: { eligibleRenewAmount: number; allocatedAmount: number; unassignedAmount: number; commission: number; students: number; assignedStudents: number; unassignedStudents: number };
+  note: string;
+}
+function yuan(value: number): string { return value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' 元'; }
+function shareText(value: number): string { return (value * 100).toFixed(1) + '%'; }
+
+export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: number; refreshKey?: number }) {
+  const [board, setBoard] = useState<TeacherCommissionBoard | null>(null);
+  const [since, setSince] = useState<Since>('sep');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retry, setRetry] = useState(0);
+  const [editing, setEditing] = useState<CommissionRow | null>(null);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [onlyUnassigned, setOnlyUnassigned] = useState(false);
+
+  useEffect(() => {
+    let alive = true; setLoading(true); setError(null);
+    api.get<{ board: TeacherCommissionBoard }>('/renewal/analytics/teacher-commission?reportId=' + reportId + '&since=' + since)
+      .then(res => { if (alive) setBoard(res.board); })
+      .catch(err => { if (alive) setError(err instanceof Error ? err.message : '教师提成加载失败'); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [reportId, since, refreshKey, retry]);
+
+  function openSplit(row: CommissionRow) {
+    setEditing(row); setFormError(null);
+    setDraft(Object.fromEntries(row.allocations.map(a => [a.teacherKey, (a.share * 100).toFixed(2)])));
+  }
+  async function saveSplit() {
+    if (!editing || saving) return;
+    const weights = editing.allocations.map(a => ({ teacherKey: a.teacherKey, weight: Number(draft[a.teacherKey] ?? '') }));
+    if (weights.some(item => !Number.isFinite(item.weight) || item.weight < 0)) { setFormError('每位老师的比例请填写不低于 0 的数字'); return; }
+    if (weights.reduce((sum, item) => sum + item.weight, 0) <= 0) { setFormError('比例合计必须大于 0'); return; }
+    setSaving(true); setFormError(null);
+    try {
+      const res = await api.post<{ board: TeacherCommissionBoard }>('/renewal/analytics/teacher-commission/split', { reportId, studentKey: editing.studentKey, weights, since });
+      setBoard(res.board); setEditing(null);
+    } catch (err) { setFormError(err instanceof Error ? err.message : '保存失败'); }
+    finally { setSaving(false); }
+  }
+  async function resetSplit(row: CommissionRow) {
+    if (saving) return;
+    setSaving(true); setError(null);
+    try {
+      await api.delete('/renewal/analytics/teacher-commission/split?reportId=' + reportId + '&studentKey=' + encodeURIComponent(row.studentKey));
+      const res = await api.get<{ board: TeacherCommissionBoard }>('/renewal/analytics/teacher-commission?reportId=' + reportId + '&since=' + since);
+      setBoard(res.board);
+    } catch (err) { setError(err instanceof Error ? err.message : '恢复均分失败'); }
+    finally { setSaving(false); }
+  }
+  const rows = board ? board.rows.filter(row => !onlyUnassigned || row.allocations.length === 0) : [];
+  const totalDraft = editing ? editing.allocations.reduce((sum, a) => { const value = Number(draft[a.teacherKey] ?? ''); return sum + (Number.isFinite(value) && value > 0 ? value : 0); }, 0) : 0;
+
+  return (
+    <Card>
+      <CardBody>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">教师续费提成</h3>
+            <p className="mt-1 text-xs text-slate-500">BOSS 个人续费合同业绩 · 按本月实际授课老师分配 · 提成参考比例 {board?.rate ?? 2}%</p>
+          </div>
+          <div role="group" aria-label="累计课时起算月份" className="flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-700">
+            {(['sep', 'mar'] as const).map(value => (
+              <button key={value} type="button" aria-pressed={since === value} onClick={() => setSince(value)}
+                className={'px-3 py-1.5 ' + (since === value ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-300 dark:hover:bg-slate-800')}>
+                {value === 'sep' ? '9 月起累计' : '3 月起累计'}
+              </button>
+            ))}
+          </div>
+        </div>
+        {board && !loading && !error && (
+          <>
+            <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><div className="text-[11px] text-slate-500">可分配续费业绩</div><div className="mt-1 text-base font-semibold tabular-nums">{yuan(board.totals.eligibleRenewAmount)}</div><div className="mt-1 text-[11px] text-slate-400">{board.totals.students} 名学生</div></div>
+              <div className="rounded-xl bg-indigo-50 p-3 dark:bg-indigo-950/40"><div className="text-[11px] text-indigo-600">已分配到老师</div><div className="mt-1 text-base font-semibold tabular-nums text-indigo-800 dark:text-indigo-200">{yuan(board.totals.allocatedAmount)}</div><div className="mt-1 text-[11px] text-indigo-500">默认按老师均分</div></div>
+              <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30"><div className="text-[11px] text-amber-700">待人工核对</div><div className="mt-1 text-base font-semibold tabular-nums text-amber-800 dark:text-amber-200">{yuan(board.totals.unassignedAmount)}</div><div className="mt-1 text-[11px] text-amber-600">{board.totals.unassignedStudents} 名学生未匹配</div></div>
+              <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-[11px] text-emerald-700">教师续费提成合计</div><div className="mt-1 text-base font-semibold tabular-nums text-emerald-800 dark:text-emerald-200">{yuan(board.totals.commission)}</div><div className="mt-1 text-[11px] text-emerald-600">{board.sinceMonth} 起累计课时</div></div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{board.month} · 学生分配明细</h4>
+              <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" checked={onlyUnassigned} onChange={event => setOnlyUnassigned(event.target.checked)} />只看待人工核对</label>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">教师按<b>当月实际正课时</b>匹配，累计课时从 {board.sinceMonth} 至 {board.month}；多老师默认均分，可按权重调整。{board.since === 'sep' ? '3–8 月记录不参与 9 月方案。' : '方案可切到 9 月。'}</p>
+            <div className="mt-3 overflow-x-auto">
+              <table className="w-full min-w-[1020px] text-left text-xs" aria-label="学生续费分配明细">
+                <thead><tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700"><th className="py-2 pr-3">学生</th><th className="py-2 pr-3">学管</th><th className="py-2 pr-3 text-right">续费业绩</th><th className="py-2 pr-3">上课老师</th><th className="py-2 pr-3">科目</th><th className="py-2 pr-3 text-right">本月 / 累计课时</th><th className="py-2 pr-3 text-right">比例</th><th className="py-2 pr-3 text-right">分配业绩</th><th className="py-2 pr-3 text-right">提成 2%</th><th className="py-2">操作</th></tr></thead>
+                <tbody>
+                  {rows.map(row => {
+                    const missing = row.allocations.length === 0;
+                    return (
+                      <tr key={row.studentKey} className="border-b border-slate-100 align-top dark:border-slate-800">
+                        <td className="py-2.5 pr-3"><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="text-[11px] text-slate-400">{row.grade || '年级未填'}</div></td>
+                        <td className="py-2.5 pr-3">{row.manager || '—'}</td>
+                        <td className="py-2.5 pr-3 text-right tabular-nums">{yuan(row.eligibleRenewAmount)}</td>
+                        {missing ? (
+                          <td colSpan={6} className="py-2.5 pr-3 text-amber-700 dark:text-amber-300"><span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px]">未分配</span>{row.unassigned?.message ?? '暂无归属老师'}</td>
+                        ) : (
+                          <>
+                            <td className="py-2.5 pr-3">{row.allocations.map(a => <div key={a.teacherKey}>{a.teacherName}{a.teacherNo ? '（' + a.teacherNo + '）' : ''}</div>)}</td>
+                            <td className="py-2.5 pr-3">{row.allocations.map(a => <div key={a.teacherKey}>{a.subjects.join('、') || '—'}</div>)}</td>
+                            <td className="py-2.5 pr-3 text-right tabular-nums">{row.allocations.map(a => <div key={a.teacherKey}>{a.currentMonthHours} / {a.cumulativeHours} h</div>)}</td>
+                            <td className="py-2.5 pr-3 text-right tabular-nums">{row.allocations.map(a => <div key={a.teacherKey}>{shareText(a.share)}</div>)}</td>
+                            <td className="py-2.5 pr-3 text-right tabular-nums">{row.allocations.map(a => <div key={a.teacherKey}>{yuan(a.allocatedAmount)}</div>)}</td>
+                            <td className="py-2.5 pr-3 text-right tabular-nums">{row.allocations.map(a => <div key={a.teacherKey}>{yuan(a.commission)}</div>)}</td>
+                          </>
+                        )}
+                        <td className="py-2.5">{row.allocations.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            <button type="button" onClick={() => openSplit(row)} className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300">{row.splitSource === 'ratio' ? '修改比例' : '调整比例'}</button>
+                            {row.splitSource === 'ratio' && <button type="button" disabled={saving} onClick={() => { void resetSplit(row); }} className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50">恢复均分</button>}
+                          </div>
+                        )}</td>
+                      </tr>
+                    );
+                  })}
+                  {rows.length === 0 && <tr><td colSpan={10} className="py-8 text-center text-slate-400">{board.rows.length === 0 ? '本月没有符合条件的 BOSS 非电子个人续费业绩' : '本月没有待人工核对的记录'}</td></tr>}
+                </tbody>
+              </table>
+            </div>
+            {onlyUnassigned && rows.length === 0 && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">本月所有可分配续费业绩均已匹配到上课老师。</p>}
+            <h4 className="mt-6 text-sm font-semibold text-slate-800 dark:text-slate-100">老师本月提成汇总</h4>
+            <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs" aria-label="老师续费提成汇总"><thead><tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700"><th className="py-2 pr-3">老师</th><th className="py-2 pr-3">工号</th><th className="py-2 pr-3 text-right">关联学生</th><th className="py-2 pr-3 text-right">分配业绩</th><th className="py-2 pr-3 text-right">续费提成</th></tr></thead><tbody>{board.teachers.map(t => <tr key={t.teacherKey} className="border-b border-slate-100 dark:border-slate-800"><td className="py-2.5 pr-3">{t.teacherName}</td><td className="py-2.5 pr-3">{t.teacherNo || '—'}</td><td className="py-2.5 pr-3 text-right tabular-nums">{t.students}</td><td className="py-2.5 pr-3 text-right tabular-nums">{yuan(t.allocatedAmount)}</td><td className="py-2.5 pr-3 text-right font-medium tabular-nums text-emerald-700 dark:text-emerald-300">{yuan(t.commission)}</td></tr>)}</tbody></table></div>
+            {board.teachers.length === 0 && <p className="mt-2 text-xs text-slate-400">还没有匹配到有当月个性化课时的老师。</p>}
+            <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-900">{board.note}</p>
+          </>
+        )}
+        {loading && !board && <p className="py-8 text-center text-xs text-slate-400">正在计算老师课时与续费提成…</p>}
+        {error && <div role="alert" className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700"><span>{error}</span><button type="button" onClick={() => setRetry(previous => previous + 1)} className="underline">重新取数</button></div>}
+      </CardBody>
+      <Modal open={editing !== null} onClose={() => { if (!saving) setEditing(null); }} size="md" title={editing ? '调整续费提成比例 · ' + editing.studentName : '调整比例'} description="填权重即可（不必相加为 100），保存时自动换算为比例；合计百分比需大于 0。"
+        footer={<div className="flex justify-end gap-2"><button type="button" disabled={saving} onClick={() => setEditing(null)} className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs">取消</button><button type="button" disabled={saving} onClick={() => { void saveSplit(); }} className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs text-white disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900">{saving ? '保存中…' : '保存比例'}</button></div>}>
+        {editing && <div className="space-y-3">
+          <div className="text-xs text-slate-500">可分配续费业绩：{yuan(editing.eligibleRenewAmount)}</div>
+          {editing.allocations.map(a => (
+            <label key={a.teacherKey} className="flex items-center justify-between gap-3 text-xs">
+              <span>{a.teacherName} <span className="text-slate-400">· 本月 {a.currentMonthHours}h · 累计 {a.cumulativeHours}h</span></span>
+              <span className="flex items-center gap-1"><input type="number" min="0" step="0.1" aria-label={a.teacherName + ' 权重'} value={draft[a.teacherKey] ?? ''} onChange={event => setDraft(previous => ({ ...previous, [a.teacherKey]: event.target.value }))} className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-right tabular-nums dark:border-slate-700 dark:bg-slate-900" />%</span>
+            </label>
+          ))}
+          <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-900">权重合计 {totalDraft}；{editing.allocations.map(a => { const value = Number(draft[a.teacherKey] ?? ''); return a.teacherName + ' ' + (totalDraft > 0 && Number.isFinite(value) && value > 0 ? (value / totalDraft * 100).toFixed(1) + '%' : '0.0%'); }).join(' · ')}</div>
+          {formError && <p role="alert" className="text-xs text-rose-600">{formError}</p>}
+        </div>}
+      </Modal>
+    </Card>
+  );
+}

@@ -5,6 +5,7 @@ import { rateLimit } from '../middleware/rateLimit.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalSources } from './sources.js';
 import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
+import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from './teacherCommission.js';
 import { getActionList } from './actionList.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
@@ -466,6 +467,33 @@ router.put('/analytics/person-departments', asyncHandler(async (req: Authenticat
   } catch (error) {
     res.status(400).json({ error: (error as Error).message });
   }
+}));
+
+/** 教师续费提成：BOSS 非电子个人续费业绩按授课老师分配，支持人工比例覆盖 */
+router.get('/analytics/teacher-commission', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const since = req.query.since === 'mar' ? 'mar' : 'sep';
+  res.json({ board: getTeacherCommission(reportId, since) });
+}));
+
+router.post('/analytics/teacher-commission/split', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const body = (req.body ?? {}) as { reportId?: unknown; studentKey?: unknown; weights?: unknown; since?: unknown };
+  const reportId = resolveReportId(body.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  if (typeof body.studentKey !== 'string' || !body.studentKey) return res.status(400).json({ error: '缺少 studentKey' });
+  try {
+    const board = saveCommissionSplit(reportId, req.userId!, body.studentKey, body.weights, body.since);
+    res.json({ board });
+  } catch (error) { res.status(400).json({ error: (error as Error).message }); }
+}));
+
+router.delete('/analytics/teacher-commission/split', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  const studentKey = typeof req.query.studentKey === 'string' ? req.query.studentKey : '';
+  if (!studentKey) return res.status(400).json({ error: '缺少 studentKey' });
+  clearCommissionSplit(reportId, studentKey); res.json({ ok: true });
 }));
 
 /** 续生率名单（每生一行，给「谁没续」下钻用） */

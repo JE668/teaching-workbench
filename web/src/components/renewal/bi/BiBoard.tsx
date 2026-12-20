@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefundTrendCard, type RefundMonthScope } from './RefundTrendCard';
+import { TeacherCommissionCard } from './TeacherCommissionCard';
 import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
@@ -1982,6 +1983,10 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
           if (dimension === 'manager') openPerf(key + ' · 退费明细', { person: key, refundOnly: true, department: departmentFilter });
           else openPerf(key + ' · 退费明细', { product: key, refundOnly: true, department: departmentFilter });
         }} onMonthPick={(month, scope, departmentFilter) => { void openRefundMonth(month, scope, departmentFilter); }} />
+      </div>
+
+      <div className="mt-5">
+        <TeacherCommissionCard reportId={reportId} refreshKey={refreshKey} />
       </div>
 
       <Modal open={targetOpen} onClose={() => { if (!targetBusy) setTargetOpen(false); }} size="md"
