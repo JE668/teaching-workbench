@@ -1182,7 +1182,7 @@ export async function fetchManagerLedger(reportId?: number | null): Promise<Mana
 
 /** 余额排课缺口：学管台账同一批次余额对照本周、下周排课；缺周时 status=waiting。 */
 export interface BalanceGapSubject {
-  subject: string; remainingHours: number; statuses: string[]; productTypes: string[];
+  subject: string; remainingHours: number; statuses: string[]; productTypes: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
 }
 export interface BalanceGapStudent {
   key: string; studentId: string; studentName: string; grade: string | null;

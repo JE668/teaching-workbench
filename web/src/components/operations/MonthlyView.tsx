@@ -252,6 +252,14 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
     }
   };
 
+  /** 流失事件逐条可读，点格子直接打开对应事件；其他指标仍先看口径。 */
+  const openCell = (row: OpsMonthlyBoard['rows'][number], column: OpsMatrixColumn, cell: OpsMonthlyBoard['rows'][number]['cells'][OpsMatrixColumn]) => {
+    if (row.key === 'churn') { void openChurn('all', column); return; }
+    if (row.key === 'activeStop') { void openChurn('stop', column); return; }
+    setDetailError(null);
+    setCellNote({ row, column, cell });
+  };
+
   if (error && !board) {
     return (
       <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300">
@@ -348,7 +356,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
                         {cell.na ? (
                           <button
                             type="button"
-                            onClick={() => { setDetailError(null); setCellNote({ row, column, cell }); }}
+                            onClick={() => openCell(row, column, cell)}
                             className="cursor-pointer text-slate-300 underline decoration-dotted underline-offset-2 dark:text-slate-600"
                             title={cell.detail ?? undefined}
                           >
@@ -360,7 +368,7 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
                           <>
                             <button
                               type="button"
-                              onClick={() => { setDetailError(null); setCellNote({ row, column, cell }); }}
+                              onClick={() => openCell(row, column, cell)}
                               className={(cell.text
                                 ? 'text-[11px] leading-snug text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
                                 : 'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300')}

@@ -308,8 +308,10 @@ describe('续费看板 · 续生率', () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     await user.click(screen.getByRole('button', { name: '未续' }));
-    await waitFor(() => expect(screen.queryByText('学生甲')).not.toBeInTheDocument());
-    expect(screen.getAllByText('学生乙').length).toBeGreaterThan(0);
+    const rateList = screen.getByTestId('renewal-rate-list');
+    await waitFor(() => expect(within(rateList).queryByText('学生甲')).not.toBeInTheDocument());
+    expect(within(rateList).getAllByText('学生乙').length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('renewed-unallocated-list')).getByText('学生甲')).toBeInTheDocument();
   });
 });
 

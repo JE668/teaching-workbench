@@ -16,6 +16,7 @@ export interface WeeklyUnplannedRow {
   remainingHours: number | null; studentRemainingHours: number | null;
   studentRemainingSource: 'register' | 'subject-sum' | 'none';
   unallocatedHours: number | null; pendingContractHours: number | null; hasUnallocatedContract: boolean;
+  balanceStatuses?: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
 }
 export interface WeeklyUnlistedRow {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; subject: string;
@@ -27,6 +28,7 @@ export interface WeeklyLowAverageRow {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; managerNo: string | null;
   statusFlag: string | null; productTypes: string[]; subject: string; teachers: string[];
   beforeWeekHours: number; lastWeekHours: number; twoWeekAvg: number; remainingHours: number | null;
+  balanceStatuses?: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
 }
 /** A = 上周单科明细中本周、下周都没排课的科次；B = 本周新排、不在上周明细的科次；C = 连续两周排课计划小时 < 2h。 */
 export interface WeeklySubjectPlanBoard {

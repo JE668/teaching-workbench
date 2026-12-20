@@ -26,6 +26,15 @@ function remainingTone(value: number | null): string {
   return value <= 0 ? 'font-medium text-rose-600 dark:text-rose-400' : value <= 12 ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200';
 }
 function managerOf(row: AnyRow): string { return row.manager || '未匹配学管'; }
+function statusesOf(row: AnyRow): string[] {
+  const statuses = ('balanceStatuses' in row ? row.balanceStatuses : undefined) ?? [];
+  if (statuses.length > 0) return statuses;
+  const fallback = 'statusFlag' in row ? row.statusFlag : null;
+  return fallback ? [fallback] : [];
+}
+function settledOf(row: AnyRow): string {
+  return ('lastSettledDate' in row ? row.lastSettledDate : null) ?? '—';
+}
 function rowText(row: AnyRow): string {
   return [row.studentName, row.studentId, row.grade, row.manager, row.subject, ...row.teachers, ...row.productTypes].filter(Boolean).join(' ').toLowerCase();
 }
@@ -37,7 +46,8 @@ export const WEEKLY_UNPLANNED_COLUMNS: CsvColumn<WeeklyUnplannedRow>[] = [
   { label: '学管师', value: row => row.manager },
   { label: '学管师工号', value: row => row.managerNo },
   { label: '科目', value: row => row.subject },
-  { label: '上周状态', value: row => row.statusFlag },
+  { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
+  { label: '上次已结算日期', value: row => settledOf(row) },
   { label: '任课老师', value: row => row.teachers.join('、') },
   { label: '产品类型', value: row => row.productTypes.join('、') },
   { label: '该科剩余小时', value: row => row.remainingHours },
@@ -70,7 +80,8 @@ export const WEEKLY_LOW_AVG_COLUMNS: CsvColumn<WeeklyLowAverageRow>[] = [
   { label: '学管师', value: row => row.manager },
   { label: '学管师工号', value: row => row.managerNo },
   { label: '科目', value: row => row.subject },
-  { label: '上周状态', value: row => row.statusFlag },
+  { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
+  { label: '上次已结算日期', value: row => settledOf(row) },
   { label: '任课老师', value: row => row.teachers.join('、') },
   { label: '产品类型', value: row => row.productTypes.join('、') },
   { label: '上上周计划小时', value: row => row.beforeWeekHours },
@@ -98,6 +109,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const [active, setActive] = useState<TabKey>('A');
   const [manager, setManager] = useState('全部');
   const [query, setQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('全部');
+  const [gradeFilter, setGradeFilter] = useState('全部');
   const [reasonFilter, setReasonFilter] = useState<'all' | 'student' | 'subject'>('all');
   const [onlyUnallocated, setOnlyUnallocated] = useState(false);
 
@@ -134,7 +147,10 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const sp = board.subjectPlan;
   const week = board.week;
   const lowWaiting = sp.lowAverage.status === 'waiting';
-  const clearFilters = () => { setManager('全部'); setQuery(''); setReasonFilter('all'); setOnlyUnallocated(false); };
+  const allRows = [...sp.unplanned.rows, ...sp.unlisted.rows, ...sp.lowAverage.rows] as AnyRow[];
+  const statusOptions = [...new Set(allRows.flatMap(statusesOf))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const gradeOptions = [...new Set(allRows.map(row => row.grade || '未填写'))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const clearFilters = () => { setManager('全部'); setQuery(''); setStatusFilter('全部'); setGradeFilter('全部'); setReasonFilter('all'); setOnlyUnallocated(false); };
   const switchTab = (next: TabKey) => { setActive(next); clearFilters(); };
 
   if (board.status === 'waiting') {
@@ -163,10 +179,13 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
       ? sp.unlisted.rows.filter(row => reasonFilter === 'all' || row.reason === reasonFilter)
       : sp.lowAverage.rows;
   const q = query.trim().toLowerCase();
-  const visible: AnyRow[] = baseRows.filter(row => (manager === '全部' || managerOf(row) === manager) && (!q || rowText(row).includes(q)));
+  const visible: AnyRow[] = baseRows.filter(row => (manager === '全部' || managerOf(row) === manager)
+    && (statusFilter === '全部' || statusesOf(row).includes(statusFilter))
+    && (gradeFilter === '全部' || (row.grade || '未填写') === gradeFilter)
+    && (!q || rowText(row).includes(q)));
   const managerCount = new Map<string, number>();
   for (const row of baseRows) managerCount.set(managerOf(row), (managerCount.get(managerOf(row)) ?? 0) + 1);
-  const filtering = manager !== '全部' || q !== '' || reasonFilter !== 'all' || onlyUnallocated;
+  const filtering = manager !== '全部' || q !== '' || statusFilter !== '全部' || gradeFilter !== '全部' || reasonFilter !== 'all' || onlyUnallocated;
   const unallocatedCount = sp.unplanned.rows.filter(row => row.hasUnallocatedContract).length;
   const unlistedReasonCount = (reason: 'student' | 'subject') => sp.unlisted.rows.filter(row => row.reason === reason).length;
   const tabLabel = active === 'A' ? 'A · 两周都未排' : active === 'B' ? 'B · 本周新排未在上周分母' : 'C · 连续两周低周均';
@@ -263,6 +282,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索学生、学生 ID、学管、科目或老师" aria-label="搜索调控名单" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <select aria-label="按科目状态筛选" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部科目状态</option>{statusOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
+                <select aria-label="按年级筛选" value={gradeFilter} onChange={event => setGradeFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部年级</option>{gradeOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 {active === 'A' && <button type="button" aria-pressed={onlyUnallocated} onClick={() => setOnlyUnallocated(v => !v)} className={chip(onlyUnallocated)}>只看有未分配课时合同（{unallocatedCount}）</button>}
                 {active === 'B' && (<>
                   <button type="button" aria-pressed={reasonFilter === 'all'} onClick={() => setReasonFilter('all')} className={chip(reasonFilter === 'all')}>全部原因（{sp.unlisted.rows.length}）</button>
@@ -273,28 +294,27 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
               </div>
 
               <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
-                <table className="w-full min-w-[1080px] text-left text-xs" aria-label={tableName}>
+                <table className="w-full min-w-[1260px] text-left text-xs" aria-label={tableName}>
                   <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
                     <tr>
                       {active === 'A' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>上周状态</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'B' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>与上周差异</th><th className={TH}>本周计划</th><th className={TH}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>与上周差异</th><th className={TH}>本周计划</th><th className={TH}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'C' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>上周状态</th><th className={TH}>任课老师</th><th className={TH}>上上周计划</th><th className={TH}>上周计划</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>任课老师</th><th className={TH}>上上周计划</th><th className={TH}>上周计划</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>建议动作</th>
                       </>}
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map(row => {
-                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[10px] text-slate-400">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td></>;
+                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[10px] text-slate-400">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td></>;
                       if (active === 'A') {
                         const a = row as WeeklyUnplannedRow;
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                           {common}
-                          <td className={TD}>{a.statusFlag || '—'}</td>
                           <td className={TD}>{a.teachers.length > 0 ? a.teachers.join('、') : '—'}</td>
                           <td className={TD + ' whitespace-nowrap tabular-nums ' + remainingTone(a.remainingHours)}>{hours(a.remainingHours)}</td>
                           <td className={TD + ' whitespace-nowrap tabular-nums'}><span className={remainingTone(a.studentRemainingHours)}>{hours(a.studentRemainingHours)}</span>{a.studentRemainingSource !== 'none' && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{a.studentRemainingSource === 'register' ? '在册余额' : '科目合计'}</span>}</td>
@@ -323,7 +343,6 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                       const c = row as WeeklyLowAverageRow;
                       return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                         {common}
-                        <td className={TD}>{c.statusFlag || '—'}</td>
                         <td className={TD}>{c.teachers.length > 0 ? c.teachers.join('、') : '—'}</td>
                         <td className={TD + ' whitespace-nowrap tabular-nums'}>{hours(c.beforeWeekHours)}</td>
                         <td className={TD + ' whitespace-nowrap tabular-nums'}>{hours(c.lastWeekHours)}</td>
@@ -357,6 +376,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
           <li>• 排课快照的科目可能是「数学,物理」这类多科合计行：所列科目都算已排（用于 A/B 的命中），但整行小时和课次数不能分摊到单科，单列标为「多科合计」。单科排课行的小时/课次才计入 C 与单科展示。</li>
           <li>• B：本周已排科次不在上周单科明细，原因区分「上周无该生」与「该生新增该科目」，用于核对首次排课或统计归属。</li>
           <li>• C：上上周与上周都在单科明细的交集科次，两周单科排课计划小时均严格 &lt; {lowThreshold}h（等于 {lowThreshold}h 不计入）；两周平均 = 两周计划小时之和 ÷ 2。任一周只命中多科合计行时无法归属单科小时，单列为「多科合计未判定」，不推断为低周均。它是排课计划指标，不是财务确认的实际课消。</li>
+          <li>• 科目当前状态取最新余额快照（同一科多产品时全部列出）；未匹配余额时回退上周周报状态。上次已结算日期只取已结算且有实际课消的最近授课日，未同步返回「—」，不用排课计划或余额变动日代替。</li>
           <li>• 本页只提供提醒和动作建议，不自动调课、不修改课时与业绩数据；名单每周一 0 点后更新。</li>
         </ul>
       </CardBody></Card>

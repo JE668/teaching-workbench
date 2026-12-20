@@ -171,19 +171,17 @@ describe('MonthlyView', () => {
     expect(dialog).toHaveTextContent('数学组');
   });
 
-  it('从矩阵格子点开时按该列科组下钻，激停比可看停课与激活两类事件', async () => {
+  it('从科次流失率矩阵点格子直接按该列打开事件，不再先弹 BI 口径', async () => {
     get.mockImplementation((path: string) => {
       if (path.startsWith('/operations/monthly/churn')) {
-        return Promise.resolve({ key: 'active', column: '数学组', title: '2026-12 数学组 停课激活', rows: [] });
+        return Promise.resolve({ key: 'all', column: '数学组', title: '2026-12 数学组 科次流失事件', rows: [{ student: '孙沐羽', subject: '数学', group: '数学组', event: '新增停课', eventKey: 'stop', date: '2026-12-09', note: '剩余 66 h' }] });
       }
       return Promise.resolve({ board: board() });
     });
     renderWithProviders(<MonthlyView reportId={4} />);
     await userEvent.click(await screen.findByRole('button', { name: '1.30%' }));
-    const note = await screen.findByRole('dialog', { name: /当月科次流失率 · 数学组/ });
-    expect(note).toHaveTextContent('看停课激活明细（数学组）');
-    await userEvent.click(screen.getByRole('button', { name: '看停课激活明细（数学组）' }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly/churn?month=2026-12&key=active&group=' + encodeURIComponent('数学组')));
+    expect(await screen.findByRole('dialog', { name: /数学组 科次流失事件/ })).toHaveTextContent('孙沐羽');
+    expect(get).toHaveBeenCalledWith('/operations/monthly/churn?month=2026-12&key=all&group=' + encodeURIComponent('数学组'));
   });
 
   it('营业收入与现金流各给结构占比', async () => {

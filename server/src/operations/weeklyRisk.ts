@@ -9,6 +9,7 @@
 import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 import { isoToday, weekStartOf, addDays } from '../renewal/biPlan.js';
+import { readLastSettledDates } from './settlementDates.js';
 
 export const WEEKLY_STUDENT_SUMMARY = 'rptXhPersonSubjectGroupStudentAvgWeek';
 export const WEEKLY_STUDENT_DETAIL = 'rptXhPersonSubjectGroupStudentAvgDetailWeek';
@@ -73,6 +74,12 @@ export interface WeeklyUnplannedRow {
   pendingContractHours: number | null;
   /** 是否有未分配课时或待开课的合同 */
   hasUnallocatedContract: boolean;
+  /** 余额快照的当前科目状态（可能同时有多产品）；未匹配余额时回退上周周报状态。 */
+  balanceStatuses: string[];
+  /** 上次已结算且有实际课消的日期，未同步课次时为 null。 */
+  lastSettledDate: string | null;
+  /** 余额最近变更日，仅辅助参考。 */
+  lastBalanceChangeDate: string | null;
 }
 
 export interface WeeklyUnlistedRow {
@@ -110,6 +117,9 @@ export interface WeeklyLowAverageRow {
   lastWeekHours: number;
   twoWeekAvg: number;
   remainingHours: number | null;
+  balanceStatuses: string[];
+  lastSettledDate: string | null;
+  lastBalanceChangeDate: string | null;
 }
 
 export interface WeeklySubjectPlanBoard {
@@ -482,20 +492,24 @@ function foldPlan(rows: PlanLite[]): Map<string, PlanPair> {
   return map;
 }
 
-interface StudentBalanceSummary { subjectHours: Map<string, number>; totalSubjectHours: number; pendingHours: number }
+interface StudentBalanceSummary { subjectHours: Map<string, number>; statuses: Map<string, Set<string>>; changes: Map<string, string>; totalSubjectHours: number; pendingHours: number }
 
 function readBalances(reportId: number): Map<string, StudentBalanceSummary> {
   const map = new Map<string, StudentBalanceSummary>();
-  const rows = renewalDb.prepare('SELECT student_id, subject, subject_status, remaining_hours FROM renewal_plan_balance WHERE report_id = ?').all(reportId) as Array<{
-    student_id: string; subject: string | null; subject_status: string | null; remaining_hours: number | null;
+  const rows = renewalDb.prepare('SELECT student_id, subject, subject_status, remaining_hours, change_date FROM renewal_plan_balance WHERE report_id = ?').all(reportId) as Array<{
+    student_id: string; subject: string | null; subject_status: string | null; remaining_hours: number | null; change_date: string | null;
   }>;
   for (const row of rows) {
     const id = str(row.student_id);
     if (!id) continue;
     let item = map.get(id);
-    if (!item) { item = { subjectHours: new Map(), totalSubjectHours: 0, pendingHours: 0 }; map.set(id, item); }
+    if (!item) { item = { subjectHours: new Map(), statuses: new Map(), changes: new Map(), totalSubjectHours: 0, pendingHours: 0 }; map.set(id, item); }
     const hours = Number(row.remaining_hours ?? 0);
     const subject = normKey(row.subject);
+    const status = str(row.subject_status);
+    if (status) { const set = item.statuses.get(subject) ?? new Set<string>(); set.add(status); item.statuses.set(subject, set); }
+    const changed = str(row.change_date);
+    if (changed && (!item.changes.has(subject) || changed > item.changes.get(subject)!)) item.changes.set(subject, changed);
     item.subjectHours.set(subject, round2((item.subjectHours.get(subject) ?? 0) + hours));
     item.totalSubjectHours = round2(item.totalSubjectHours + hours);
     if (str(row.subject_status) === '待开课') item.pendingHours = round2(item.pendingHours + hours);
@@ -525,6 +539,8 @@ function balanceInfo(studentId: string, subject: string, balances: Map<string, S
   return {
     remainingHours, studentRemainingHours, studentRemainingSource, unallocatedHours, pendingContractHours,
     hasUnallocatedContract: (unallocatedHours ?? 0) > 0.01 || (pendingContractHours ?? 0) > 0.01,
+    balanceStatuses: [...(sb?.statuses.get(subjectKey) ?? [])].sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    lastBalanceChangeDate: sb?.changes.get(subjectKey) ?? null,
   };
 }
 
@@ -601,6 +617,7 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   const nextPairs = foldPlan(nextRows);
   const lastDetails = foldDetails(allRows.filter(row => row.source === 'subject'));
   const balances = readBalances(snapshot.report_id);
+  const lastSettled = readLastSettledDates();
   const registers = readRegisterTotals(snapshot.report_id);
 
   // 兼容旧的学管分工（学生级口径），新版页面用 subjectPlan 三张表。
@@ -627,6 +644,7 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
     unplannedRows.push({
       key: detail.key, studentId: detail.studentId, studentName: detail.studentName, grade: detail.grade, manager: detail.manager,
       managerNo: detail.managerNo, statusFlag: detail.statusFlag, productTypes: detail.productTypes, subject: detail.subject, teachers: detail.teachers, ...bi,
+      lastSettledDate: lastSettled.get(detail.key) ?? null,
     });
   }
   unplannedRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
@@ -677,6 +695,7 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
         managerNo: detail.managerNo || prevDetail.managerNo, statusFlag: detail.statusFlag || prevDetail.statusFlag, productTypes: detail.productTypes,
         subject: detail.subject, teachers: detail.teachers.length > 0 ? detail.teachers : prevDetail.teachers,
         beforeWeekHours: round2(h1), lastWeekHours: round2(h2), twoWeekAvg: round2((h1 + h2) / 2), remainingHours: bi.remainingHours,
+        balanceStatuses: bi.balanceStatuses, lastSettledDate: lastSettled.get(detail.key) ?? null, lastBalanceChangeDate: bi.lastBalanceChangeDate,
       });
     }
     lowRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));

@@ -21,6 +21,8 @@ export const BALANCE_GAP_CSV_COLUMNS: CsvColumn<BalanceGapStudent>[] = [
   { label: '在册余额(小时)', value: row => row.restHours },
   { label: '未分配余额(小时)', value: row => row.unallocatedHours },
   { label: '两周均未排科目', value: row => row.missingSubjects.map(item => item.subject + ' ' + item.remainingHours.toFixed(1) + 'h').join('；') },
+  { label: '未排科目状态', value: row => row.missingSubjects.map(item => item.subject + '：' + (item.statuses.length ? item.statuses.join('/') : '未知')).join('；') },
+  { label: '上次已结算日期（按未排科目）', value: row => row.missingSubjects.map(item => item.subject + '：' + (item.lastSettledDate ?? '—')).join('；') },
   { label: '未排科次', value: row => row.missingSubjectCount },
   { label: '未排余额(小时)', value: row => row.missingHours },
   { label: '本周计划(小时)', value: row => row.thisWeekPlanHours },
@@ -250,10 +252,10 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table aria-label="余额排课缺口明细" className="w-full min-w-[960px] text-left text-xs">
+                <table aria-label="余额排课缺口明细" className="w-full min-w-[1180px] text-left text-xs">
                   <thead className="bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
                     <tr>
-                      <th className="px-4 py-2.5 font-medium">学管</th><th className="px-3 py-2.5 font-medium">学生</th><th className="px-3 py-2.5 font-medium">状态</th><th className="px-3 py-2.5 font-medium">在册余额</th><th className="px-3 py-2.5 font-medium">两周均未排的有余额科次</th><th className="px-3 py-2.5 font-medium">未排余额</th><th className="px-3 py-2.5 font-medium">本周计划</th><th className="px-3 py-2.5 font-medium">下周计划</th>
+                      <th className="px-4 py-2.5 font-medium">学管</th><th className="px-3 py-2.5 font-medium">学生</th><th className="px-3 py-2.5 font-medium">状态</th><th className="px-3 py-2.5 font-medium">在册余额</th><th className="px-3 py-2.5 font-medium">两周均未排的有余额科次 · 科目状态</th><th className="px-3 py-2.5 font-medium" title="最近已结算且有实际课消的授课日；无课次明细时为 —，不用排课或余额变动日期代替">上次已结算日期</th><th className="px-3 py-2.5 font-medium">未排余额</th><th className="px-3 py-2.5 font-medium">本周计划</th><th className="px-3 py-2.5 font-medium">下周计划</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -263,7 +265,8 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
                         <td className="px-3 py-3"><span className="font-medium text-slate-900 dark:text-slate-100">{row.studentName}</span>{row.completeMissing && <span className="ml-1.5 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">全部未排</span>}<span className="mt-0.5 block font-mono text-[10px] text-slate-400">{row.studentId}{row.grade ? ' · ' + row.grade : ''}</span></td>
                         <td className="px-3 py-3"><span className={cn('inline-block rounded-full px-2 py-0.5 text-[11px] font-medium', row.status === '在读' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : row.status === '停课' ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300')}>{row.status}</span></td>
                         <td className="px-3 py-3 tabular-nums text-slate-700 dark:text-slate-200">{hours(row.restHours)}{row.unallocatedHours > 0 && <span className="mt-0.5 block text-[10px] text-amber-600 dark:text-amber-400" title="在册余额减科目余额合计的差额，仅作核实提示">未分配 {row.unallocatedHours.toFixed(1)}h</span>}</td>
-                        <td className="px-3 py-3"><div className="flex flex-wrap gap-1.5">{row.missingSubjects.map(item => <span key={item.subject} title="本周未排 · 下周未排" className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">{item.subject}<span className="font-semibold tabular-nums">{item.remainingHours.toFixed(1)}h</span></span>)}</div></td>
+                        <td className="px-3 py-3"><div className="flex flex-wrap gap-1.5">{row.missingSubjects.map(item => <span key={item.subject} title="本周未排 · 下周未排" className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">{item.subject}<span className="font-semibold tabular-nums">{item.remainingHours.toFixed(1)}h</span><span className="rounded bg-white/70 px-1 text-[10px] dark:bg-slate-900/50">{item.statuses.length ? item.statuses.join(' / ') : '状态未知'}</span></span>)}</div></td>
+                        <td className="px-3 py-3"><div className="flex flex-col gap-1">{row.missingSubjects.map(item => <span key={item.subject} className={cn('whitespace-nowrap text-[11px]', item.lastSettledDate ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400')} title={item.lastBalanceChangeDate ? '余额最近变更日 ' + item.lastBalanceChangeDate + '（非结算日）' : undefined}><span className="mr-1 text-slate-400">{item.subject}</span>{item.lastSettledDate ?? '—'}</span>)}</div></td>
                         <td className="px-3 py-3 font-semibold tabular-nums text-amber-700 dark:text-amber-300">{row.missingHours.toFixed(1)}h</td>
                         <td className={cn('px-3 py-3 tabular-nums', row.thisWeekPlanHours > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-rose-600 dark:text-rose-400')}>{row.thisWeekPlanHours.toFixed(1)}h</td>
                         <td className={cn('px-3 py-3 tabular-nums', row.nextWeekPlanHours > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-rose-600 dark:text-rose-400')}>{row.nextWeekPlanHours.toFixed(1)}h</td>

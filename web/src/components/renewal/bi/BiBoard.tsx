@@ -175,6 +175,35 @@ function hoursBucket(hours: number) {
   return '80 小时以上';
 }
 
+/** 把任意分组 × 分档的续费明细汇总成和原热力图同口径的矩阵（命中数、样本量、合计）。 */
+function buildCrossMatrix(points: Array<{ row: string; col: string; hit: boolean }>, rowOrder: string[], colOrder: string[]): BiHeatMatrix {
+  const knownRows = new Set(points.map(point => point.row));
+  const knownCols = new Set(points.map(point => point.col));
+  const rows = rowOrder.filter(row => knownRows.has(row)).concat([...knownRows].filter(row => !rowOrder.includes(row)));
+  const cols = colOrder.concat([...knownCols].filter(col => !colOrder.includes(col)));
+  const buckets = new Map<string, { base: number; renewed: number }>();
+  for (const point of points) {
+    const key = point.row + '\u0001' + point.col;
+    const item = buckets.get(key) ?? { base: 0, renewed: 0 };
+    item.base += 1; if (point.hit) item.renewed += 1; buckets.set(key, item);
+  }
+  const cells: HeatCell[] = [];
+  const rowTotals: HeatRowTotal[] = [];
+  for (const row of rows) {
+    let base = 0; let renewed = 0;
+    for (const col of cols) {
+      const item = buckets.get(row + '\u0001' + col);
+      if (!item || item.base === 0) continue;
+      cells.push({ row, col, base: item.base, renewed: item.renewed, rate: item.renewed / item.base * 100 });
+      base += item.base; renewed += item.renewed;
+    }
+    if (base > 0) rowTotals.push({ row, base, renewed, rate: renewed / base * 100 });
+  }
+  return { rows, cols, cells, rowTotals };
+}
+
+const HOUR_COLUMNS = ['0-24 小时', '24-40 小时', '40-60 小时', '60-80 小时', '80 小时以上'];
+
 /** 多档合并后的合计率：结论句只比「薄课时」和「厚课时」两端，中间档不单独下结论 */
 function heatColumnMany(matrix: { cells: HeatCell[] }, cols: string[]) {
   let base = 0;
@@ -435,6 +464,21 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   }, [subjectRows]);
 
   const foldedGrades = data.heatmap.student.foldedRows ?? [];
+  const gradeColumns = useMemo(() => [...new Set(students.map(student => student.grade ?? '未知年级'))].sort((a, b) => gradeRank(a) - gradeRank(b)), [students]);
+  const managerColumns = useMemo(() => (funnel.byManager ?? []).map(row => row.key), [funnel.byManager]);
+  /** 学管 × 剩余课时：只统计能按学生 ID 关联到科次余额的学生；未续/已续与学管续生榜同分母。 */
+  const managerHoursHeat = useMemo(() => buildCrossMatrix(students.flatMap(student => {
+    const id = student.studentId ?? '';
+    if (!studentHours.has(id)) return [];
+    return [{ row: student.managerName || '未分配', col: hoursBucket(studentHours.get(id) ?? 0), hit: student.renewed }];
+  }), managerColumns, HOUR_COLUMNS), [students, studentHours, managerColumns]);
+  /** 学管 × 年级：看每个学管究竟在哪个年级漏续，不把低年级和毕业年级混成一个人均值。 */
+  const managerGradeHeat = useMemo(() => buildCrossMatrix(students.map(student => ({
+    row: student.managerName || '未分配', col: student.grade ?? '未知年级', hit: student.renewed,
+  })), managerColumns, gradeColumns), [students, managerColumns, gradeColumns]);
+  /** 已续生但名下还有正余额课时：名单交给学管排课/确认分配，零余额不凑数。 */
+  const renewedWithHours = useMemo(() => students.filter(student => student.renewed && (studentHours.get(student.studentId ?? '') ?? 0) > 0)
+    .sort((a, b) => (studentHours.get(b.studentId ?? '') ?? 0) - (studentHours.get(a.studentId ?? '') ?? 0)), [students, studentHours]);
   const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
 
   /** 老师名下的学生 ID：续生率的学生明细里没有老师列，师生关系只能从续科率的科次明细里取 */
@@ -512,6 +556,18 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
         if (!target.includes(student.grade ?? '未知年级')) return false;
         if (!studentHours.has(id)) return false;
         return hoursBucket(studentHours.get(id) ?? 0) === col;
+      }),
+    });
+  }
+
+  function drillManagerHeat(kind: 'hours' | 'grade', row: string, col: string) {
+    onDrill({
+      kind: 'students', title: row + ' × ' + col, subtitle: '续生率明细',
+      rows: students.filter(student => {
+        if ((student.managerName || '未分配') !== row) return false;
+        if (kind === 'grade') return (student.grade ?? '未知年级') === col;
+        const id = student.studentId ?? '';
+        return studentHours.has(id) && hoursBucket(studentHours.get(id) ?? 0) === col;
       }),
     });
   }
@@ -733,8 +789,24 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
         </CardBody>
       </Card>
 
-      <SectionHead index="03" title="动作清单" hint="率只是结果，名单才是动作" />
-      <Card>
+      <SectionHead index="03" title="学管交叉分析" hint="课时厚度 × 年级 · 点任意格看学生名单" />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card data-testid="manager-hours-matrix"><PanelTitle title="学管 × 剩余课时" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<Users className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={managerHoursHeat.rows} cols={managerHoursHeat.cols} cells={managerHoursHeat.cells} rowTotals={managerHoursHeat.rowTotals} unit="人" caption="按学生 ID 汇总该生全部科次余额；分母只算能关联到余额的学生。" onPick={(row, col) => drillManagerHeat('hours', row, col)} /></CardBody></Card>
+        <Card data-testid="manager-grade-matrix"><PanelTitle title="学管 × 年级" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={managerGradeHeat.rows} cols={managerGradeHeat.cols} cells={managerGradeHeat.cells} rowTotals={managerGradeHeat.rowTotals} unit="人" caption="分母是学管名下该年级学生数，和学管续生榜同源。" onPick={(row, col) => drillManagerHeat('grade', row, col)} /></CardBody></Card>
+      </div>
+      <Card data-testid="renewed-unallocated-list"><PanelTitle title="已续生 · 仍有余额课时名单" description={'共 ' + renewedWithHours.length + ' 人 · 按余额课时从高到低 · 点学生看明细，交给学管确认排课或分配'} />
+        <CardBody className="px-5 pb-4 pt-2">
+          {renewedWithHours.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">已续生学生暂时没有正余额课时</p> : (
+            <div className="max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900"><tr><th className="py-2 pr-3 font-medium">学生</th><th className="py-2 pr-3 font-medium">学管</th><th className="py-2 pr-3 font-medium">年级</th><th className="py-2 text-right font-medium">剩余课时合计</th></tr></thead><tbody>
+              {renewedWithHours.map(student => <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800"><td className="py-2 pr-3"><button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => drillManager(student.managerName || '未分配')}>{student.studentName}</button></td><td className="py-2 pr-3 text-slate-500">{student.managerName || '未分配'}</td><td className="py-2 pr-3 text-slate-500">{student.grade ?? '—'}</td><td className="py-2 text-right font-medium tabular-nums">{count(studentHours.get(student.studentId ?? '') ?? 0)} h</td></tr>)}
+            </tbody></table></div>
+          )}
+        </CardBody></Card>
+
+      <SectionHead index="04" title="动作清单" hint="率只是结果，名单才是动作" />
+      <Card data-testid="renewal-rate-list">
         <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作'} />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -839,6 +911,21 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
     rows.forEach((row) => { if (row.subjectGroup) set.add(row.subjectGroup); });
     return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   }, [rows]);
+  const groupOrder = useMemo(() => (subject.byGroup ?? []).map(item => item.group), [subject.byGroup]);
+  const subjectGroupLabel = (row: SubjectRenewalRow) => (row.subjectGroup ?? '').trim() || '未标注科组';
+  const subjectGradeColumns = useMemo(() => [...new Set(rows.map(row => row.grade ?? '未知年级'))].sort((a, b) => gradeRank(a) - gradeRank(b)), [rows]);
+  const groupHoursHeat = useMemo(() => buildCrossMatrix(rows.map(row => ({ row: subjectGroupLabel(row), col: hoursBucket(row.remainingHours || 0), hit: row.color === 'purple' })), groupOrder, HOUR_COLUMNS), [rows, groupOrder]);
+  const groupGradeHeat = useMemo(() => buildCrossMatrix(rows.map(row => ({ row: subjectGroupLabel(row), col: row.grade ?? '未知年级', hit: row.color === 'purple' })), groupOrder, subjectGradeColumns), [rows, groupOrder, subjectGradeColumns]);
+  function drillGroupHeat(kind: 'hours' | 'grade', row: string, col: string) {
+    const title = row + ' × ' + col;
+    const selected = rows.filter(rowItem => {
+      if (subjectGroupLabel(rowItem) !== row) return false;
+      if (kind === 'grade') return (rowItem.grade ?? '未知年级') === col;
+      return hoursBucket(rowItem.remainingHours || 0) === col;
+    });
+    onDrill({ kind: 'subjects', title, subtitle: '续科率科次明细', rows: selected });
+  }
+
 
   /** 老师列表跟着科组走：选了科组就只列这个科组的老师，避免选到「数学组 + 英语老师」这种空组合 */
   const teachers = useMemo(() => {
@@ -1140,6 +1227,14 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
           </p>
         </CardBody>
       </Card>
+
+      <SectionHead index="03" title="科组交叉分析" hint="科组 × 课时厚度 / 年级 · 点格看科次 · 行尾为科组合计" />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+        <Card data-testid="group-hours-matrix"><PanelTitle title="科组 × 剩余课时" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupHoursHeat.rows} cols={groupHoursHeat.cols} cells={groupHoursHeat.cells} rowTotals={groupHoursHeat.rowTotals} unit="科次" caption="同科多产品行按原有科次口径展示；余额为空的科次归入 0-24 小时。" onPick={(row, col) => drillGroupHeat('hours', row, col)} /></CardBody></Card>
+        <Card data-testid="group-grade-matrix"><PanelTitle title="科组 × 年级" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
+          <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupGradeHeat.rows} cols={groupGradeHeat.cols} cells={groupGradeHeat.cells} rowTotals={groupGradeHeat.rowTotals} unit="科次" caption="按原始明细的科组与年级直接汇总，不摇动中心续科率。" onPick={(row, col) => drillGroupHeat('grade', row, col)} /></CardBody></Card>
+      </div>
 
       <SectionHead index="04" title="老师个人续科率" hint="每个老师名下的科次续没续 · 点一行看他的科次" />
       <Card>

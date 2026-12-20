@@ -11,6 +11,7 @@
  */
 import { renewalDb } from '../renewal/db.js';
 import { getManagerLedger, type ManagerLedger, type ManagerLedgerStudent } from './managerLedger.js';
+import { normalizedPair, readLastSettledDates } from './settlementDates.js';
 
 const SUBJECT_SPLIT = /[,，、;；/]+/;
 
@@ -19,6 +20,10 @@ export interface BalanceGapSubject {
   remainingHours: number;
   statuses: string[];
   productTypes: string[];
+  /** 最近一条已结算且有实际课时的授课日期；未同步课次明细时为 null。 */
+  lastSettledDate: string | null;
+  /** BI 余额快照的最近变更日（YYYYMMDD），只作辅助，不是结算日。 */
+  lastBalanceChangeDate: string | null;
 }
 
 export interface BalanceGapStudent {
@@ -167,7 +172,7 @@ function coverageOf(reportId: number, week: { weekStart: string; weekEnd: string
   return { ...week, rows, activeRows: Number(row?.active_rows ?? 0), ready: rows > 0, fetchedAt: row?.fetched_at ?? null };
 }
 
-const NOTE = '口径：余额取学管台账同一批次（学生×科已聚合），只核对剩余小时大于 0 的科次；排课取同一批次本周、下周活跃行（计划小时或课次大于 0）。同一排课行的学科字段可能是「物理,数学」等多科合并值，本看板拆成科目标签判断是否已排；该行计划小时只按排课行合计到学生，不拆分到单科。停课与待开课单独归类；缺任一周排课快照时不作缺口判断。';
+const NOTE = '口径：余额取学管台账同一批次（学生×科已聚合），只核对剩余小时大于 0 的科次；排课取同一批次本周、下周活跃行（计划小时或课次大于 0）。同一排课行的学科字段可能是「物理,数学」等多科合并值，本看板拆成科目标签判断是否已排；该行计划小时只按排课行合计到学生，不拆分到单科。停课与待开课单独归类；缺任一周排课快照时不作缺口判断。上次已结算日期取已结算且实际课消小时大于 0 的最近授课日，无记录显示「—」，不拿排课计划或余额变动日代替。';
 
 function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, weeks: ReturnType<typeof balanceGapWeeks>): BalanceGapBoard {
   const coverageThis = coverageOf(reportId, weeks.thisWeek);
@@ -205,6 +210,7 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
     }
   }
 
+  const lastSettled = readLastSettledDates();
   const totals = emptyTotals();
   const managerMap = new Map<string, BalanceGapManager>();
   const students: BalanceGapStudent[] = [];
@@ -234,6 +240,8 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
       remainingHours: Number(subject.remainingHours),
       statuses: subject.statuses,
       productTypes: subject.productTypes,
+      lastSettledDate: lastSettled.get(normalizedPair(row.studentId, subject.subject)) ?? null,
+      lastBalanceChangeDate: subject.lastChangeDate ?? null,
     })).sort((a, b) => b.remainingHours - a.remainingHours || a.subject.localeCompare(b.subject, 'zh-CN'));
     if (missing.length === 0) continue;
     const missingHours = round2(missing.reduce((sum, subject) => sum + subject.remainingHours, 0));

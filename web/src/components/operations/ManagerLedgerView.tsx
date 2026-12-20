@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import { fetchManagerLedger, type ManagerLedger, type ManagerLedgerStudent } from '../../lib/operations';
@@ -63,6 +63,63 @@ function Figure({ label, value, hint, tone = 'slate' }: { label: string; value: 
   );
 }
 
+/**
+ * 第三层明细行：直接渲染在点击的学生行下方（表格 tbody 内），
+ * 避免 399 名学生的长表格把明细推到表格末尾、点击后看不到任何反馈。
+ */
+function StudentDetailRow({ id, student, colSpan, onClose }: { id: string; student: ManagerLedgerStudent; colSpan: number; onClose: () => void }) {
+  const cellRef = useRef<HTMLTableCellElement>(null);
+  useEffect(() => {
+    const node = cellRef.current;
+    if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
+  }, []);
+  const emptyHint = student.consumeHours > 0
+    ? '该生只有月课消记录，没有在读或待开课的科目余额快照。'
+    : student.restHours !== null
+      ? '该生在册快照有余额，但暂无科目余额快照，本月也没有课消记录。'
+      : '该生暂无科目余额快照，本月也没有课消记录。';
+  return (
+    <tr className="bg-brand-50/30 dark:bg-brand-900/10">
+      <td id={id} ref={cellRef} colSpan={colSpan} className="p-3" data-testid="ledger-student-detail">
+        <div className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-900/60 dark:bg-slate-900">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">第三层 · {student.studentName} 的科目明细</h4>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{student.studentId} · {student.managerName || '未分配学管'} · {student.grade || '年级未填'} · {student.status}</p>
+            </div>
+            <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">收起科目明细</button>
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2 text-xs">
+            <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-200">在册总余额 <b className="tabular-nums">{hours(student.restHours)}</b>（{SOURCE_LABELS[student.restHoursSource]}）</span>
+            <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300">科目余额合计 <b className="tabular-nums">{hours(student.subjectRestHours)}</b></span>
+            {student.unallocatedHours > 0 && <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">未分配余额 <b className="tabular-nums">{hours(student.unallocatedHours)}</b>：在册总额高于在读科目合计，合同可能待开课或未分配，请核实</span>}
+            <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">本月已消耗 <b className="tabular-nums">{hours(student.consumeHours)}</b></span>
+          </div>
+          {student.subjects.length > 0 ? (
+            <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
+              <table className="w-full min-w-[720px] text-left text-xs" aria-label={student.studentName + ' 的科目明细'}>
+                <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400"><tr>{['科目', '科目剩余课时', '科目状态', '产品类型', '最近变更', '本月课消'].map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{heading}</th>)}</tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {student.subjects.map(item => (
+                    <tr key={item.subject}>
+                      <td className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-800 dark:text-slate-100">{item.subject}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(item.remainingHours)}</td>
+                      <td className="px-3 py-2.5">{item.statuses.length > 0 ? item.statuses.join(' / ') : '—'}</td>
+                      <td className="px-3 py-2.5">{item.productTypes.length > 0 ? item.productTypes.join(' / ') : '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{item.lastChangeDate || '—'}</td>
+                      <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(item.consumeHours)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p data-testid="ledger-subject-empty" className="mt-3 rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">暂无学生×科目明细：{emptyHint}</p>}
+        </div>
+      </td>
+    </tr>
+  );
+}
+
 export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: number }) {
   const [ledger, setLedger] = useState<ManagerLedger | null>(null);
   const [loading, setLoading] = useState(true);
@@ -107,7 +164,6 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
     });
   }, [ledger, query, managerKey, status, balanceBand, subject]);
 
-  const selectedStudent = selectedStudentKey ? (ledger?.students ?? []).find(row => row.key === selectedStudentKey) ?? null : null;
   const filtering = query.trim() !== '' || managerKey !== 'all' || status !== 'all' || balanceBand !== 'all' || subject !== 'all';
   const clearFilters = () => { setQuery(''); setManagerKey('all'); setStatus('all'); setBalanceBand('all'); setSubject('all'); };
   const exportRows = () => {
@@ -234,8 +290,10 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {filteredStudents.map(student => {
                     const active = selectedStudentKey === student.key;
+                    const detailId = 'ledger-student-detail-' + student.key.replace(/[^A-Za-z0-9_-]/g, '_');
                     return (
-                      <tr key={student.key} className={cn(active && 'bg-brand-50/60 dark:bg-brand-900/20')}>
+                      <Fragment key={student.key}>
+                        <tr className={cn(active && 'bg-brand-50/60 dark:bg-brand-900/20')}>
                         <td className="whitespace-nowrap px-3 py-2.5"><div className="font-medium text-slate-800 dark:text-slate-100">{student.studentName}</div><div className="mt-0.5 font-mono text-[11px] text-slate-400">{student.studentId}</div></td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{student.managerName || '未分配学管'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5">{student.grade || '—'}</td>
@@ -244,8 +302,10 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
                         <td className="px-3 py-2.5 tabular-nums">{student.subjectCount}</td>
                         <td className={cn('whitespace-nowrap px-3 py-2.5 tabular-nums', student.unallocatedHours > 0 && 'font-medium text-amber-700 dark:text-amber-400')}>{student.unallocatedHours > 0 ? hours(student.unallocatedHours) : '—'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(student.consumeHours)}</td>
-                        <td className="px-3 py-2.5"><button type="button" aria-label={'查看 ' + student.studentName + ' 的科目明细'} aria-pressed={active} onClick={() => setSelectedStudentKey(active ? null : student.key)} className="whitespace-nowrap rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-600 hover:border-brand-400 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-brand-300">{active ? '已展开' : '科目明细'}</button></td>
-                      </tr>
+                        <td className="px-3 py-2.5"><button type="button" aria-label={'查看 ' + student.studentName + ' 的科目明细'} aria-expanded={active} aria-controls={detailId} onClick={() => setSelectedStudentKey(active ? null : student.key)} className="whitespace-nowrap rounded-md border border-slate-300 px-2 py-1 text-xs font-medium text-slate-600 hover:border-brand-400 hover:text-brand-700 dark:border-slate-700 dark:text-slate-300 dark:hover:text-brand-300">{active ? '已展开' : '科目明细'}</button></td>
+                        </tr>
+                        {active && <StudentDetailRow id={detailId} student={student} colSpan={9} onClose={() => setSelectedStudentKey(null)} />}
+                      </Fragment>
                     );
                   })}
                   {filteredStudents.length === 0 && <tr><td colSpan={9} className="px-3 py-10 text-center text-sm text-slate-500 dark:text-slate-400">没有符合当前筛选条件的学生。</td></tr>}
@@ -253,42 +313,6 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
               </table>
             </div>
 
-            {selectedStudent && (
-              <div className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-900/60 dark:bg-slate-900" data-testid="ledger-student-detail">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">第三层 · {selectedStudent.studentName} 的科目明细</h4>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{selectedStudent.studentId} · {selectedStudent.managerName || '未分配学管'} · {selectedStudent.grade || '年级未填'} · {selectedStudent.status}</p>
-                  </div>
-                  <button type="button" onClick={() => setSelectedStudentKey(null)} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">收起科目明细</button>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-lg bg-slate-100 px-2.5 py-1 text-slate-700 dark:bg-slate-800 dark:text-slate-200">在册总余额 <b className="tabular-nums">{hours(selectedStudent.restHours)}</b>（{SOURCE_LABELS[selectedStudent.restHoursSource]}）</span>
-                  <span className="rounded-lg bg-sky-50 px-2.5 py-1 text-sky-800 dark:bg-sky-900/30 dark:text-sky-300">科目余额合计 <b className="tabular-nums">{hours(selectedStudent.subjectRestHours)}</b></span>
-                  {selectedStudent.unallocatedHours > 0 && <span className="rounded-lg bg-amber-50 px-2.5 py-1 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300">未分配余额 <b className="tabular-nums">{hours(selectedStudent.unallocatedHours)}</b>：在册总额高于在读科目合计，合同可能待开课或未分配，请核实</span>}
-                  <span className="rounded-lg bg-emerald-50 px-2.5 py-1 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">本月已消耗 <b className="tabular-nums">{hours(selectedStudent.consumeHours)}</b></span>
-                </div>
-                {selectedStudent.subjects.length > 0 ? (
-                  <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
-                    <table className="w-full min-w-[720px] text-left text-xs" aria-label={selectedStudent.studentName + ' 的科目明细'}>
-                      <thead className="border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400"><tr>{['科目', '科目剩余课时', '科目状态', '产品类型', '最近变更', '本月课消'].map(heading => <th key={heading} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">{heading}</th>)}</tr></thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {selectedStudent.subjects.map(item => (
-                          <tr key={item.subject}>
-                            <td className="whitespace-nowrap px-3 py-2.5 font-medium text-slate-800 dark:text-slate-100">{item.subject}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(item.remainingHours)}</td>
-                            <td className="px-3 py-2.5">{item.statuses.length > 0 ? item.statuses.join(' / ') : '—'}</td>
-                            <td className="px-3 py-2.5">{item.productTypes.length > 0 ? item.productTypes.join(' / ') : '—'}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{item.lastChangeDate || '—'}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(item.consumeHours)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : <p className="mt-3 rounded-xl border border-dashed border-slate-300 px-3 py-4 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">该生只有月课消记录，没有在读或待开课的科目余额快照。</p>}
-              </div>
-            )}
           </div>
         </>
       )}

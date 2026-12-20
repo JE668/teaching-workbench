@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, BookOpen, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
+import { AlarmClock, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -395,7 +395,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
         <KpiCard
           label="今日待跟进"
           value={String(items.length)}
@@ -406,17 +406,6 @@ export default function ActionListView({ freshness, reportId }: Props) {
           hint={stats.students + ' 名学生 · 今天已催 ' + contactedCount + ' 条'}
           onClick={() => setKindFilter('all')}
           pressed={kindFilter === 'all'}
-        />
-        <KpiCard
-          label="今天上课"
-          value={String(stats.classToday)}
-          unit="人"
-          tone="sky"
-          freshness={freshness}
-          icon={<BookOpen className="h-4 w-4" />}
-          hint="已同步今日排课快照 · 多科合并到学生"
-          onClick={() => toggleKind('classToday')}
-          pressed={kindFilter === 'classToday'}
         />
         <KpiCard
           label="本周即将结课"
@@ -527,7 +516,6 @@ export default function ActionListView({ freshness, reportId }: Props) {
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
             {([
               { key: 'all', label: '全部 ' + items.length },
-              { key: 'classToday', label: '今天上课 ' + stats.classToday },
               { key: 'hours', label: '本周即将结课 ' + stats.hours },
               { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
               { key: 'noPlan', label: '未排课 ' + stats.noPlan },

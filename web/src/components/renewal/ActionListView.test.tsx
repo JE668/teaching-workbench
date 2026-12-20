@@ -119,7 +119,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(text).not.toContain('王五');
   });
 
-  it('今天上课单列 KPI 与类型筛选，明细及复制保留今日课时口径', async () => {
+  it('今天上课并入所有学生的统一行动表，不单列 KPI 或类型标签，复制保留今日课时口径', async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
@@ -130,11 +130,11 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     })]));
     renderView(9);
     expect(await screen.findByText('共 1 条 · 1 名学生')).toBeInTheDocument();
-    expect(screen.getByText('已同步今日排课快照 · 多科合并到学生')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /今天上课 \d+/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: '行动类型筛选' })).not.toHaveAccessibleName(/今天上课/);
     expect(detailRows()[1]).toHaveTextContent('今天上课');
     expect(detailRows()[1]).toHaveTextContent('今天有 2 次课，共 3.5h（数学、物理）');
-    await user.click(screen.getAllByRole('button', { name: /今天上课/ })[0]);
-    expect(screen.getByText('筛出 1 / 共 1 条')).toBeInTheDocument();
+    expect(screen.getByText('共 1 条 · 1 名学生')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '复制名单' }));
     expect(writeText.mock.calls[0][0]).toContain('今天上课 · 数学、物理 · 今天排 3.5h');
   });
