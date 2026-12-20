@@ -5,13 +5,24 @@ import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 export const TEACHER_INCOME_REPORT = 'rptXhIncomeTeacherDay';
 const ORDER = [{ key: 'teacher_id', asc: true }, { key: 'period_name', asc: false }, { key: 'org_order', asc: true }];
 
-export type TeacherGroup = '数学组' | '理综组' | '文科组' | '归属待确认' | '未归类';
+export type TeacherGroup = string;
+export type BusinessDepartment = '个性化教学部' | '班课教学部' | '其他';
+export const BUSINESS_DEPARTMENTS: BusinessDepartment[] = ['个性化教学部', '班课教学部', '其他'];
+export interface TeacherAttrAssignment {
+  teacherId: string;
+  department: BusinessDepartment | null;
+  subjectGroup: string | null;
+  updatedAt: string;
+}
 export interface TeacherIncomeRow {
   teacherId: string;
   teacherNo: string;
   teacherName: string;
   group: TeacherGroup;
-  groupSource: 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
+  groupSource: 'manual' | 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
+  /** 老师业务部门：手动属性优先，否则按 BI line_name（个性化/精品课堂）推断。 */
+  businessDepartment: BusinessDepartment;
+  businessDepartmentSource: 'manual' | 'line' | 'missing';
   workType: string;
   lineName: string;
   stationName: string;
@@ -24,6 +35,10 @@ export interface TeacherIncomeRow {
   smallClassQuality: number;
   eliteClass: number;
   total: number;
+  /** 教师收入按产品拆：个性化 = 1对1 + 1对多，班课 = 小班/精品课堂，差额保留在其他。 */
+  personalizedRevenue: number;
+  classRevenue: number;
+  otherRevenue: number;
 }
 export interface TeacherGroupSummary {
   group: TeacherGroup;
@@ -66,6 +81,36 @@ function periodDay(v: unknown): string {
   const m = text(v).match(/^(\d{4})[/-](\d{1,2})[/-](\d{1,2})/);
   if (!m || Number(m[2]) < 1 || Number(m[2]) > 12 || Number(m[3]) < 1 || Number(m[3]) > 31) return '';
   return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
+}
+
+/** 老师业务属性是本系统的展示归类，不改 BI 原始教师收入。 */
+export function ensureTeacherAttrTable(): void {
+  renewalDb.exec('CREATE TABLE IF NOT EXISTS teacher_attr_assignment (teacher_id TEXT PRIMARY KEY, department TEXT, subject_group TEXT, updated_at TEXT NOT NULL)');
+}
+
+export function listTeacherAttrAssignments(): Map<string, TeacherAttrAssignment> {
+  ensureTeacherAttrTable();
+  const rows = renewalDb.prepare('SELECT teacher_id, department, subject_group, updated_at FROM teacher_attr_assignment').all() as Array<{ teacher_id: string; department: string | null; subject_group: string | null; updated_at: string }>;
+  return new Map(rows.map(row => [row.teacher_id, { teacherId: row.teacher_id, department: (row.department as BusinessDepartment | null) || null, subjectGroup: row.subject_group || null, updatedAt: String(row.updated_at) }]));
+}
+
+export function saveTeacherAttrAssignment(teacherId: string, input: { department?: string | null; subjectGroup?: string | null }): TeacherAttrAssignment {
+  const id = text(teacherId);
+  if (!id) throw new Error('缺少教师编号');
+  const department = text(input.department);
+  const subjectGroup = text(input.subjectGroup);
+  if (department && !(BUSINESS_DEPARTMENTS as string[]).includes(department)) throw new Error('老师属性部门需为：个性化教学部 / 班课教学部 / 其他');
+  if (department.length > 30 || subjectGroup.length > 30) throw new Error('部门或科组名称不能超过 30 字');
+  ensureTeacherAttrTable();
+  if (!department && !subjectGroup) {
+    renewalDb.prepare('DELETE FROM teacher_attr_assignment WHERE teacher_id = ?').run(id);
+    return { teacherId: id, department: null, subjectGroup: null, updatedAt: new Date().toISOString() };
+  }
+  const updatedAt = new Date().toISOString();
+  renewalDb.prepare(`INSERT INTO teacher_attr_assignment (teacher_id, department, subject_group, updated_at) VALUES (?, ?, ?, ?)
+    ON CONFLICT(teacher_id) DO UPDATE SET department = excluded.department, subject_group = excluded.subject_group, updated_at = excluded.updated_at`)
+    .run(id, department || null, subjectGroup || null, updatedAt);
+  return { teacherId: id, department: (department as BusinessDepartment) || null, subjectGroup: subjectGroup || null, updatedAt };
 }
 
 /**
@@ -131,7 +176,8 @@ function subjectGroups(): { byName: Map<string, Set<string>>; byNo: Map<string, 
   return { byName, byNo };
 }
 function groupOf(row: Pick<StoredRow, 'teacher_name' | 'teacher_no' | 'department_name'>,
-  map: { byName: Map<string, Set<string>>; byNo: Map<string, Set<string>> }): Pick<TeacherIncomeRow, 'group' | 'groupSource'> {
+  map: { byName: Map<string, Set<string>>; byNo: Map<string, Set<string>> }, manualGroup?: string | null): Pick<TeacherIncomeRow, 'group' | 'groupSource'> {
+  if (manualGroup) return { group: manualGroup, groupSource: 'manual' };
   // 工号命中优先；工号未收录时退回同名的唯一归属。组、部门名称包含即归类，不猜个性化缺档老师。
   const no = text(row.teacher_no); const name = text(row.teacher_name);
   const groups = (no && map.byNo.get(no)?.size ? map.byNo.get(no) : map.byName.get(name)) ?? new Set<string>();
@@ -145,6 +191,13 @@ function groupOf(row: Pick<StoredRow, 'teacher_name' | 'teacher_no' | 'departmen
   if (/物理|化学|生物|理综/.test(dept)) return { group: '理综组', groupSource: 'department' };
   if (/语文|英语|历史|政治|地理|文科/.test(dept)) return { group: '文科组', groupSource: 'department' };
   return { group: '未归类', groupSource: 'unclassified' };
+}
+
+function businessDepartmentOf(lineName: string, manualDepartment?: BusinessDepartment | null): Pick<TeacherIncomeRow, 'businessDepartment' | 'businessDepartmentSource'> {
+  if (manualDepartment) return { businessDepartment: manualDepartment, businessDepartmentSource: 'manual' };
+  if (/个性化/.test(lineName)) return { businessDepartment: '个性化教学部', businessDepartmentSource: 'line' };
+  if (/精品课堂|班课|小班/.test(lineName)) return { businessDepartment: '班课教学部', businessDepartmentSource: 'line' };
+  return { businessDepartment: '其他', businessDepartmentSource: 'missing' };
 }
 
 export function listTeacherIncomeMonths(): string[] {
@@ -166,18 +219,23 @@ export function getTeacherIncomeOverview(requestedMonth?: string | null, request
     GROUP BY teacher_id`).all(month, date ? 'day' : 'month', date, date) as Array<StoredRow & { fetched_at: string }>;
   if (stored.length === 0) return null;
   const map = subjectGroups();
+  const assignments = listTeacherAttrAssignments();
   const rows: TeacherIncomeRow[] = stored.map(row => {
-    const { group, groupSource } = groupOf(row, map);
+    const manual = assignments.get(text(row.teacher_id));
+    const { group, groupSource } = groupOf(row, map, manual?.subjectGroup);
+    const personalizedRevenue = round2((row.one_on_one || 0) + (row.otm_exam || 0) + (row.otm_quality || 0));
+    const classRevenue = round2((row.small_exam || 0) + (row.small_quality || 0) + (row.elite || 0));
     return {
       teacherId: text(row.teacher_id), teacherNo: text(row.teacher_no), teacherName: text(row.teacher_name) || '未标注老师',
       group, groupSource, workType: text(row.work_type), lineName: text(row.line_name), stationName: text(row.station_name),
-      department: text(row.department_name), campus: text(row.campus_name), oneOnOne: round2(row.one_on_one || 0),
+      department: text(row.department_name), campus: text(row.campus_name), ...businessDepartmentOf(text(row.line_name), manual?.department), oneOnOne: round2(row.one_on_one || 0),
       oneToManyExam: round2(row.otm_exam || 0), oneToManyQuality: round2(row.otm_quality || 0), smallClassExam: round2(row.small_exam || 0),
       smallClassQuality: round2(row.small_quality || 0), eliteClass: round2(row.elite || 0), total: round2(row.total || 0),
+      personalizedRevenue, classRevenue, otherRevenue: round2((row.total || 0) - personalizedRevenue - classRevenue),
     };
   }).sort((a, b) => b.total - a.total || a.teacherName.localeCompare(b.teacherName, 'zh-Hans-CN'));
   const total = round2(rows.reduce((s, r) => s + r.total, 0));
-  const order: TeacherGroup[] = ['数学组', '理综组', '文科组', '归属待确认', '未归类'];
+  const order: TeacherGroup[] = ['数学组', '理综组', '文科组', '归属待确认', '未归类', ...new Set(rows.map(row => row.group).filter(group => !['数学组', '理综组', '文科组', '归属待确认', '未归类'].includes(group)))];
   const byGroup: TeacherGroupSummary[] = [];
   for (const group of order) {
     const items = rows.filter(r => r.group === group); if (items.length === 0) continue;

@@ -4,6 +4,8 @@ import { cn } from '../../../lib/utils';
 import { wan2 } from '../../../lib/money';
 import { pct2 } from '../../../lib/percent';
 import { BiStat, CompareBars, Gauge, StackedColumns, ColumnAxis } from './BiCharts';
+import { SubjectChurnWarningPanel } from './SubjectChurnWarningPanel';
+import CapacityForecastPanel from '../../operations/CapacityForecastPanel';
 
 /**
  * 两块「该谁去做」的板：
@@ -290,6 +292,7 @@ function CapacityPanel({ insights }: { insights: Insights }) {
 
   return (
     <div className="space-y-4">
+      <CapacityForecastPanel month={forecast.statMonth} />
       <Card>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
           <span>口径：达成进度对时间进度（不外推，避免合同提前录满时虚高）；退费取 Boss 合同级退费责任业绩；课耗取月度课耗表</span>
@@ -522,5 +525,11 @@ export default function InsightBoard({ reportId, view }: { reportId: number; vie
   }
   if (!insights) return null;
 
-  return view === 'risk' ? <RiskPanel risk={insights.risk} /> : <CapacityPanel insights={insights} />;
+  if (view === 'capacity') return <CapacityPanel insights={insights} />;
+  return (
+    <div className="space-y-5">
+      <SubjectChurnWarningPanel reportId={reportId} />
+      <RiskPanel risk={insights.risk} />
+    </div>
+  );
 }

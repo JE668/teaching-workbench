@@ -98,6 +98,32 @@ export default function OperatingRevenueView({ initialMonth = null }: { initialM
         </p>
       )}
 
+      {(income.byCampus?.length || income.byBusiness?.length) ? (
+        <div className="grid gap-5 xl:grid-cols-2">
+          {income.byCampus && income.byCampus.length > 0 && (
+            <Card><CardBody>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">实际营收按校区拆分</h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">来自 BI 财务营业收入校区明细；只看财务确认的实际营收，不用教师扣费或合同业绩替代校区归属。</p>
+              <div className="mt-3 overflow-x-auto"><table data-testid="revenue-campus-table" className="w-full min-w-[420px] text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">校区</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{income.byCampus.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
+              </table></div>
+            </CardBody></Card>
+          )}
+          {income.byBusiness && income.byBusiness.length > 0 && (
+            <Card><CardBody>
+              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">实际营收按个性化 / 班课拆分</h3>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班；其他单列。与右侧调整项相加并对齐财务实际营收总额。</p>
+              <div className="mt-3 overflow-x-auto"><table data-testid="revenue-business-table" className="w-full min-w-[420px] text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">业务类型</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{income.byBusiness.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
+              </table></div>
+              {(income.actualAdjustments ?? []).some(row => Math.abs(row.value) > 0.004) && <p role="note" className="mt-2 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">对账调整（未摊入业务类型）：{(income.actualAdjustments ?? []).filter(row => Math.abs(row.value) > 0.004).map(row => row.label + ' ' + yuanExact(row.value)).join('；')}。差额保留在调整项，不用比例分摊。</p>}
+            </CardBody></Card>
+          )}
+        </div>
+      ) : null}
+
       {income.daily && <DailyFinanceCard daily={income.daily} />}
       {income.cashflow && <MonthlyCashflowCard cashflow={income.cashflow} month={income.month} />}
 

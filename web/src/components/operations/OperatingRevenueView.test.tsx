@@ -144,4 +144,21 @@ describe('OperatingRevenueView', () => {
     expect(screen.getByText('续费资金 ¥200,000.00 · 占 66.7%')).toBeTruthy();
     expect(screen.queryByText('¥1,000,000.00')).toBeNull();
   });
+  it('展示校区与个性化/班课实际营收拆分，并把业务线外调整单列', async () => {
+    const split = {
+      ...INCOME,
+      byCampus: [{ key: '校区甲', label: '校区甲', total: 300000, actual: 280000, promotion: 20000, share: 60.55 }, { key: '校区乙', label: '校区乙', total: 195496.5, actual: 173986.16, promotion: 21510.34, share: 39.45 }],
+      byBusiness: [{ key: 'personalized', label: '个性化', total: 250000, actual: 230000, promotion: 20000, share: 50.45 }, { key: 'class', label: '班课', total: 240850, actual: 223986.16, promotion: 16863.84, share: 48.61 }],
+      actualAdjustments: [{ key: 'business_adjustment', label: '业务线外调整（如划归收入）', value: -320 }],
+    };
+    get.mockImplementation(routeGet(split));
+    render(<OperatingRevenueView initialMonth="2026-12" />);
+    const campus = await screen.findByTestId('revenue-campus-table');
+    expect(within(campus).getByText('校区甲').closest('tr')!.textContent).toContain('¥280,000.00¥20,000.00¥300,000.0060.5%');
+    expect(within(campus).getAllByRole('row')).toHaveLength(3);
+    const business = screen.getByTestId('revenue-business-table');
+    expect(within(business).getByText('个性化').closest('tr')!.textContent).toContain('¥230,000.00');
+    expect(within(business).getByText('班课').closest('tr')!.textContent).toContain('¥223,986.16');
+    expect(screen.getByText(/对账调整（未摊入业务类型）：业务线外调整（如划归收入） ¥-320.00/)).toBeTruthy();
+  });
 });

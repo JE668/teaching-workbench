@@ -2,7 +2,7 @@ import { renewalDb } from '../renewal/db.js';
 import { isPersonalizedProduct } from './teacherConsume.js';
 
 /** 个性化月课消的唯一读取口径：同一月只取最新完整 BI 快照，仅保留 1对1 / 1对多。 */
-export interface PersonalizedConsumeRow { month: string; reportId: number; teacher: string; studentId: string; productType: string; hours: number; fetchedAt: string | null; }
+export interface PersonalizedConsumeRow { month: string; reportId: number; teacher: string; studentId: string; subject: string; productType: string; hours: number; fetchedAt: string | null; }
 
 export function readPersonalizedConsume(ownerId?: number): PersonalizedConsumeRow[] {
   const sources = renewalDb.prepare(`
@@ -15,15 +15,15 @@ export function readPersonalizedConsume(ownerId?: number): PersonalizedConsumeRo
   const chosen = new Map<string, { reportId: number; fetchedAt: string | null }>();
   for (const row of sources) if (!chosen.has(row.month)) chosen.set(row.month, { reportId: row.report_id, fetchedAt: row.fetched_at });
   const read = renewalDb.prepare(`
-    SELECT stat_month, report_id, teacher, product_type, student_id, consume_hours, fetched_at
+    SELECT stat_month, report_id, teacher, subject, product_type, student_id, consume_hours, fetched_at
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ? ORDER BY id
   `);
   const out: PersonalizedConsumeRow[] = [];
   for (const [month, source] of chosen) {
-    for (const row of read.all(source.reportId, month) as Array<{ stat_month: string; report_id: number; teacher: string | null; product_type: string | null; student_id: string | null; consume_hours: number | null; fetched_at: string | null }>) {
+    for (const row of read.all(source.reportId, month) as Array<{ stat_month: string; report_id: number; teacher: string | null; subject: string | null; product_type: string | null; student_id: string | null; consume_hours: number | null; fetched_at: string | null }>) {
       const hours = Number(row.consume_hours ?? 0);
       if (!Number.isFinite(hours) || hours <= 0 || !isPersonalizedProduct(row.product_type)) continue;
-      out.push({ month, reportId: source.reportId, teacher: String(row.teacher ?? '').trim(), studentId: String(row.student_id ?? '').trim(), productType: String(row.product_type ?? '').trim(), hours, fetchedAt: row.fetched_at ?? source.fetchedAt });
+      out.push({ month, reportId: source.reportId, teacher: String(row.teacher ?? '').trim(), studentId: String(row.student_id ?? '').trim(), subject: String(row.subject ?? '').trim(), productType: String(row.product_type ?? '').trim(), hours, fetchedAt: row.fetched_at ?? source.fetchedAt });
     }
   }
   return out;

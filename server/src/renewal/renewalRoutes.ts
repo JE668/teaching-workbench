@@ -51,6 +51,7 @@ import { ManagerTargetError, saveManagerTargets } from './managerTargetService.j
 import { savePersonDepartments } from './personDepartment.js';
 import { savePrepaidRule } from './prepaidRule.js';
 import { runBiSync, getBiSyncSummary } from './biSync.js';
+import { getSubjectChurnWarnings } from '../operations/subjectChurnWarning.js';
 import { runBossSync, getBossSyncSummary, currentStatMonth } from './bossSync.js';
 import {
   BOSS_EARLIEST_STAT_MONTH,
@@ -178,6 +179,27 @@ router.get('/analytics/insights', asyncHandler(async (req: AuthenticatedRequest,
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (reportId === null) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json({ insights: getInsights(reportId, req.userId!) });
+}));
+
+/** 科次级停课/结课预警：只读本账号归属批次的最新余额与排课快照。 */
+router.get('/analytics/subject-warnings', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const rawReport = typeof req.query.reportId === 'string' ? req.query.reportId.trim() : '';
+  const requested = rawReport ? Number(rawReport) : null;
+  if (requested !== null && (!Number.isInteger(requested) || requested <= 0)) {
+    res.status(400).json({ error: 'reportId 必须是正整数' });
+    return;
+  }
+  const rawAsOf = typeof req.query.asOf === 'string' ? req.query.asOf.trim() : '';
+  if (rawAsOf && (!/^\d{4}-\d{2}-\d{2}$/.test(rawAsOf) || Number.isNaN(Date.parse(rawAsOf + 'T00:00:00Z')))) {
+    res.status(400).json({ error: 'asOf 格式应为 YYYY-MM-DD' });
+    return;
+  }
+  try {
+    res.json({ warnings: getSubjectChurnWarnings(req.userId!, { reportId: requested, ...(rawAsOf ? { asOf: rawAsOf } : {}) }) });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '科次预警读取失败');
+    res.status(500).json({ error: '科次预警读取失败，请稍后重试' });
+  }
 }));
 
 // ---------------------------------------------------------------- BI 直连同步

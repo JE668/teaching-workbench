@@ -25,13 +25,14 @@ import { getSyncCenterStatus, getSyncRun, hasActiveSyncRun, retrySyncRun, rollba
 import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
+import { getCapacityForecast, parseForecastMonth } from './capacityForecast.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getBalanceGapBoard } from './balancePlan.js';
 import { getOpportunityWindows } from './opportunities.js';
-import { getTeacherIncomeOverview, listTeacherIncomeMonths } from './teacherIncome.js';
+import { getTeacherIncomeOverview, listTeacherAttrAssignments, listTeacherIncomeMonths, saveTeacherAttrAssignment } from './teacherIncome.js';
 import { renewalSources } from '../renewal/sources.js';
 import {
   clearTeachingSession,
@@ -97,6 +98,13 @@ router.get('/income', (req: AuthenticatedRequest, res) => {
 });
 
 /** 教师营业收入：同一张实时报表的月汇总/单日明细；与财务小计分开呈现。 */
+router.get('/capacity-forecast', (req: AuthenticatedRequest, res) => {
+  const month = parseForecastMonth(req.query.month);
+  if (month === undefined) { res.status(400).json({ error: 'month 格式应为 YYYY-MM' }); return; }
+  const asOf = typeof req.query.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.asOf) ? req.query.asOf : undefined;
+  res.json({ forecast: getCapacityForecast(req.userId!, month, { asOf }) });
+});
+
 router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
   const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
   const date = typeof req.query.date === 'string' ? req.query.date.trim() : '';
@@ -116,6 +124,45 @@ router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '教师营业收入读取失败');
     res.status(500).json({ error: '教师营业收入读取失败，请稍后重试' });
+  }
+});
+
+/** 老师业务属性：人工指定部门 / 科组，不改 BI 原始收入。 */
+router.get('/teacher-income/attributes', (_req: AuthenticatedRequest, res) => {
+  try {
+    res.json({ assignments: [...listTeacherAttrAssignments().values()] });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '读取老师属性失败');
+    res.status(500).json({ error: '读取老师属性失败，请稍后重试' });
+  }
+});
+
+router.put('/teacher-income/attributes/:teacherId', (req: AuthenticatedRequest, res) => {
+  try {
+    const teacherId = String(req.params.teacherId ?? '').trim();
+    if (!teacherId) { res.status(400).json({ error: '缺少教师编号' }); return; }
+    const body = (req.body ?? {}) as { department?: unknown; subjectGroup?: unknown };
+    if (body.department !== undefined && typeof body.department !== 'string') { res.status(400).json({ error: '部门格式不正确' }); return; }
+    if (body.subjectGroup !== undefined && typeof body.subjectGroup !== 'string') { res.status(400).json({ error: '科组格式不正确' }); return; }
+    const assignment = saveTeacherAttrAssignment(teacherId, { department: body.department, subjectGroup: body.subjectGroup });
+    res.json({ assignment });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (/需为|不能超过|缺少教师编号/.test(message)) { res.status(400).json({ error: message }); return; }
+    log.error({ err: message }, '保存老师属性失败');
+    res.status(500).json({ error: '保存老师属性失败，请稍后重试' });
+  }
+});
+
+router.delete('/teacher-income/attributes/:teacherId', (req: AuthenticatedRequest, res) => {
+  try {
+    const teacherId = String(req.params.teacherId ?? '').trim();
+    if (!teacherId) { res.status(400).json({ error: '缺少教师编号' }); return; }
+    saveTeacherAttrAssignment(teacherId, {});
+    res.json({ assignment: null, teacherId });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '清除老师属性失败');
+    res.status(500).json({ error: '清除老师属性失败，请稍后重试' });
   }
 });
 

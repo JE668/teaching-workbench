@@ -2,9 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import TeacherIncomeBoard from './TeacherIncomeBoard';
+import type { OpsTeacherIncomeRow } from '../../lib/operations';
 
 const get = vi.fn();
-vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => get(...args) } }));
+const put = vi.fn();
+const remove = vi.fn();
+vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => get(...args), put: (...args: unknown[]) => put(...args), delete: (...args: unknown[]) => remove(...args) } }));
 const row = (teacherName: string, group: '数学组' | '文科组' | '未归类' | '归属待确认', groupSource: 'subject_detail' | 'department' | 'unclassified' | 'ambiguous', total: number) => ({
   teacherId: teacherName, teacherNo: 'T-' + teacherName, teacherName, group, groupSource, workType: '', lineName: '个性化', stationName: '', department: group === '文科组' ? '初中英语产品部' : '', campus: '测试学习中心',
   oneOnOne: total, oneToManyExam: 0, oneToManyQuality: 0, smallClassExam: 0, smallClassQuality: 0, eliteClass: 0, total,
@@ -23,7 +26,7 @@ const DAY1 = { ...MONTH, date: '2026-12-01', total: 270, teacherCount: 2, rows: 
 const DAY2 = { ...MONTH, date: '2026-12-02', total: 30, teacherCount: 2, rows: [row('数学张老师', '数学组', 'subject_detail', 30), row('待归类王老师', '未归类', 'unclassified', 0)], byGroup: [{ ...MONTH.byGroup[0], total: 30, share: 100 }, { ...MONTH.byGroup[3], total: 0, share: 0 }] };
 
 describe('TeacherIncomeBoard', () => {
-  beforeEach(() => { get.mockReset(); });
+  beforeEach(() => { get.mockReset(); put.mockReset(); remove.mockReset(); });
   it('月汇总显示老师、科组、归属依据，按科组筛选并保留总计和分类合计', async () => {
     get.mockResolvedValue({ overview: MONTH });
     const user = userEvent.setup();
@@ -84,5 +87,28 @@ describe('TeacherIncomeBoard', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('尚未同步教师营业收入');
     await user.click(screen.getByRole('button', { name: '重新读取' }));
     expect(await screen.findByText('2026-12 教师营业收入')).toBeTruthy();
+  });
+  it('按业务部门筛选老师，展示个性化与班课营收，并可保存人工部门/科组属性', async () => {
+    get.mockResolvedValue({ overview: { ...MONTH, rows: MONTH.rows.map((row, index): OpsTeacherIncomeRow => index === 0 ? { ...row, businessDepartment: '个性化教学部', businessDepartmentSource: 'line', personalizedRevenue: 160, classRevenue: 40, otherRevenue: 0 } : index === 1 ? { ...row, businessDepartment: '班课教学部', businessDepartmentSource: 'manual', personalizedRevenue: 0, classRevenue: 100, otherRevenue: 0 } : { ...row, businessDepartment: '其他', businessDepartmentSource: 'line', personalizedRevenue: 50, classRevenue: 0, otherRevenue: 0 }) } });
+    put.mockResolvedValue({ assignment: { teacherId: '英语李老师', department: '班课教学部', subjectGroup: '物理组', updatedAt: '2026-12-20T00:00:00.000Z' } });
+    const user = userEvent.setup();
+    render(<TeacherIncomeBoard month="2026-12" />);
+    await screen.findByText('2026-12 教师营业收入');
+    const business = screen.getByTestId('teacher-business-table');
+    expect(within(business).getAllByRole('row')).toHaveLength(4);
+    expect(within(business).getByText('个性化教学部').closest('tr')!.textContent).toContain('¥160.00¥40.00¥0.00¥200.001 位');
+    expect(within(business).getByText('班课教学部').closest('tr')!.textContent).toContain('¥0.00¥100.00¥0.00¥100.001 位');
+    await user.click(screen.getByRole('button', { name: '按业务部门' }));
+    const departmentCards = screen.getByLabelText('按业务部门筛选老师');
+    await user.click(within(departmentCards).getByRole('button', { name: /个性化教学部/ }));
+    const table = screen.getByRole('table', { name: '教师营业收入明细' });
+    expect(within(table).getByText('英语李老师')).toBeTruthy();
+    expect(within(table).queryByText('数学张老师')).toBeNull();
+    await user.click(within(table).getByRole('button', { name: '设置老师属性 英语李老师' }));
+    await user.selectOptions(screen.getByRole('combobox', { name: '业务部门' }), '班课教学部');
+    await user.selectOptions(screen.getByRole('combobox', { name: '所属科组' }), '物理组');
+    await user.click(screen.getByRole('button', { name: '保存属性' }));
+    await waitFor(() => expect(put).toHaveBeenCalledWith('/operations/teacher-income/attributes/' + encodeURIComponent('英语李老师'), { department: '班课教学部', subjectGroup: '物理组' }));
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
   });
 });

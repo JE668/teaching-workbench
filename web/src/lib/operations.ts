@@ -47,6 +47,11 @@ export interface OpsOperatingIncome {
   actualTotal: number | null;
   promotionTotal: number | null;
   byProduct: OpsIncomePart[];
+  /** 财务实际营收按校区的拆分；历史快照或旧夹具可为空。 */
+  byCampus?: OpsIncomePart[];
+  /** 个性化（1对1+1对多）/ 班课（小班）/ 其他。 */
+  byBusiness?: OpsIncomePart[];
+  actualAdjustments?: Array<{ key: string; label: string; value: number }>;
   otherAdjustments: Array<{ key: string; label: string; value: number }>;
   yoy: { month: string; value: number; growth: number | null } | null;
   fetchedAt: string | null;
@@ -69,11 +74,16 @@ export async function fetchOperatingIncome(month?: string | null): Promise<OpsOp
 /** 教师营业收入：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */
 export interface OpsTeacherIncomeRow {
   teacherId: string; teacherNo: string; teacherName: string;
-  group: '数学组' | '理综组' | '文科组' | '归属待确认' | '未归类';
-  groupSource: 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
+  group: string;
+  groupSource: 'manual' | 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
+  businessDepartment?: '个性化教学部' | '班课教学部' | '其他';
+  businessDepartmentSource?: 'manual' | 'line' | 'missing';
   workType: string; lineName: string; stationName: string; department: string; campus: string;
   oneOnOne: number; oneToManyExam: number; oneToManyQuality: number;
   smallClassExam: number; smallClassQuality: number; eliteClass: number; total: number;
+  personalizedRevenue?: number;
+  classRevenue?: number;
+  otherRevenue?: number;
 }
 export interface OpsTeacherGroup {
   group: OpsTeacherIncomeRow['group']; total: number; share: number | null; teachers: number;
@@ -89,6 +99,15 @@ export async function fetchTeacherIncome(month: string, date?: string | null): P
   if (date) query.set('date', date);
   const res = await api.get<{ overview: OpsTeacherIncomeOverview }>('/operations/teacher-income?' + query.toString());
   return res.overview;
+}
+
+export interface TeacherAttrInput { department: '' | '个性化教学部' | '班课教学部' | '其他'; subjectGroup: string }
+/** 保存人工老师属性（部门、科组）；两个都留空即清除，恢复自动归类。 */
+export async function saveTeacherAttribute(teacherId: string, input: TeacherAttrInput): Promise<{ assignment: { teacherId: string; department: string | null; subjectGroup: string | null; updatedAt: string } }> {
+  return api.put('/operations/teacher-income/attributes/' + encodeURIComponent(teacherId), input);
+}
+export async function clearTeacherAttribute(teacherId: string): Promise<void> {
+  await api.delete('/operations/teacher-income/attributes/' + encodeURIComponent(teacherId));
 }
 
 import type { RenewalSources } from './renewalBi';
@@ -1219,4 +1238,21 @@ export async function fetchBalanceGapBoard(reportId?: number | null): Promise<Ba
   const query = reportId ? '?reportId=' + encodeURIComponent(String(reportId)) : '';
   const res = await api.get<{ board: BalanceGapBoard | null }>('/operations/balance-plan' + query);
   return res.board;
+}
+/** 月度产能预测：任务达成、部门现金流、科组/校区营收与课时同比。 */
+export interface ForecastLine { key: string; label: string; amount: number; sharePct: number | null; lastYearAmount: number | null; yoyPct: number | null }
+export interface DepartmentForecastLine extends ForecastLine { refundAmount: number; netAmount: number; classification: string }
+export interface GroupForecastLine extends ForecastLine { hours: number | null; lastYearHours: number | null; hoursYoyPct: number | null }
+export interface CampusForecastLine extends GroupForecastLine { hoursAsOf: string | null; lastYearHoursAsOf: string | null }
+export interface CapacityForecast {
+  month: string; previousYearMonth: string; asOf: string; reportId: number | null;
+  taskAchievement: { newAmount: number; renewAmount: number; achievement: number; refundAmount: number; netAmount: number; targetAmount: number | null; completionPct: number | null; targetSource: string; refundExcluded: true };
+  byDepartment: DepartmentForecastLine[]; byGroup: GroupForecastLine[]; byCampus: CampusForecastLine[];
+  hoursForecast: { actualHours: number; targetHours: number | null; elapsedWorkingDays: number; totalWorkingDays: number; workingProgressPct: number | null; projectedHours: number | null; completionPct: number | null; projectedCompletionPct: number | null; gapHours: number | null; projectedGapHours: number | null; dataAsOf: string | null; progressAsOf: string; thisWeekStart: string; thisWeekPlanHours: number | null; nextWeekPlanHours: number | null; activePlanPairs: number | null; newPlanPairs: number | null };
+  notes: string[];
+}
+export async function fetchCapacityForecast(month?: string | null): Promise<CapacityForecast | null> {
+  const query = month ? '?month=' + encodeURIComponent(month) : '';
+  const res = await api.get<{ forecast: CapacityForecast | null }>('/operations/capacity-forecast' + query);
+  return res.forecast;
 }
