@@ -24,7 +24,6 @@ export const TEACHER_CONSUME_COLUMNS: CsvColumn<TeacherConsumeCsvRow>[] = [
   { label: '学生课消课时', value: row => row.hours },
   { label: '其中1对1课时', value: row => row.oneOnOneHours },
   { label: '其中1对多学生课时', value: row => row.oneToManyHours },
-  { label: '其中其他产品学生课时', value: row => row.otherHours },
   { label: '覆盖学生数', value: row => row.students },
 ];
 
@@ -87,11 +86,10 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
             </button>
           </div>
         </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <BiStat label="学生课消课时合计" value={hours(active.hours)} tone="sky" hint={active.teachers + ' 位教师 · ' + active.students + ' 名学生'} />
           <BiStat label="1对1 学生课时" value={hours(active.oneOnOneHours)} tone="emerald" hint="等于 1对1 教师实际授课时长" />
           <BiStat label="1对多 学生课时" value={hours(active.oneToManyHours)} tone="amber" hint="班额未提供，不等于教师授课时长" />
-          <BiStat label="其他产品学生课时" value={hours(active.otherHours)} tone="violet" hint="非 1对1 / 1对多，不折算教师课时" />
         </div>
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
           <div>

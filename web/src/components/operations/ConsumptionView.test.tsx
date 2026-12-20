@@ -33,17 +33,18 @@ const DATA: OpsConsumption = {
 };
 
 describe('ConsumptionView', () => {
-  it('KPI 报的是累计课时、最近一月、执行率与库存还能撑几个月', () => {
+  it('KPI 报的是个性化累计课时、最近一月、在册学生与库存还能撑几个月', () => {
     renderWithProviders(<ConsumptionView data={DATA} />);
     // 累计口径是学年：每年 9 月 1 日起，不把上一学年混进来
     expect(screen.getByText('本学年累计课时')).toBeInTheDocument();
-    expect(screen.getByText(/2026-09-01 起 · 3 个月（2026-10 ~ 2026-12）· 93 节/)).toBeInTheDocument();
+    expect(screen.getByText(/2026-09 起 · 3 个月（2026-10 ~ 2026-12）· 93 条科次明细 · 每条 2 h/)).toBeInTheDocument();
     expect(screen.getAllByText('186 h').length).toBeGreaterThan(0);
-    expect(screen.getByText('90.3%')).toBeInTheDocument();
+    expect(screen.getByText('在册学生')).toBeInTheDocument();
+    expect(screen.queryByText('课时执行率')).toBeNull();
     // 最近一月单独一张卡，12 月那几百小时就落在这里
     expect(screen.getByText('最近一月课时')).toBeInTheDocument();
     expect(screen.getAllByText('6 h').length).toBeGreaterThan(0);
-    expect(screen.getByText('2026-12 · 3 节 · BI 已辅导 · 进行中')).toBeInTheDocument();
+    expect(screen.getByText('2026-12 · 3 条明细 · 进行中')).toBeInTheDocument();
     expect(screen.getAllByText('180 h').length).toBeGreaterThan(0);
     // 库存卡里的可支撑月数复用月均口径：180 / 90 = 2
     expect(screen.getByText('2 个月')).toBeInTheDocument();
@@ -71,44 +72,30 @@ describe('ConsumptionView', () => {
     expect(within(stockCard).getByText(/80小时以上/)).toBeInTheDocument();
   });
 
-  it('没有排课小时时执行率写「未接入」，不画一条 0% 的进度', () => {
-    const noPlan: OpsConsumption = {
-      ...DATA,
-      total: { ...DATA.total, scheduledHours: 0, execution: null },
-      byTeacherScope: 'month',
-      byTeacherMonth: '2026-12',
-    };
-    renderWithProviders(<ConsumptionView data={noPlan} />);
-    expect(screen.getByText('未接入')).toBeInTheDocument();
-    expect(screen.getByText(/这批没有排课小时/)).toBeInTheDocument();
-    expect(screen.queryByText('0%')).toBeNull();
-    expect(screen.getByText(/按 2026-12 辅导明细统计/)).toBeInTheDocument();
+  it('实际课消只声明个性化口径，不根据不完整的排课小时造执行率', () => {
+    renderWithProviders(<ConsumptionView data={DATA} />);
+    expect(screen.getByText(/仅统计 BI 个性化实际课消（1对1、1对多）/)).toBeInTheDocument();
+    expect(screen.queryByText(/BI 已辅导/)).toBeNull();
+    expect(screen.getByText(/93 条科次明细/)).toBeInTheDocument();
   });
 });
 
 describe('ConsumptionView 升级项', () => {
-  it('上月样本太小时不给环比数字，只说明样本量', () => {
+  it('上月样本太小时不给环比数字，只说明科次明细样本量', () => {
     const thin: OpsConsumption = {
       ...DATA,
       total: { ...DATA.total, mom: null, momReliable: false, prevMonthSessions: 3, prevMonthActual: 6 },
     };
     renderWithProviders(<ConsumptionView data={thin} />);
-    expect(screen.getByText(/上月只有 3 节课，样本太小，环比不作数/)).toBeInTheDocument();
+    expect(screen.getByText(/上月只有 3 条明细，样本太小，环比不作数/)).toBeInTheDocument();
     expect(screen.queryByText(/最近完整月环比/)).toBeNull();
   });
 
-  it('有 BI 月份时在月度卡上说明这个月的数出自 BI', () => {
+  it('月度卡明确只统计个性化 1对1 / 1对多，不再沿用旧的全产品叙述', () => {
     renderWithProviders(<ConsumptionView data={DATA} />);
-    expect(screen.getByText(/其中 2026-12 来自 BI 已辅导/)).toBeInTheDocument();
-  });
-
-  it('全部是 Excel 课次流水时不加 BI 说明', () => {
-    const excelOnly: OpsConsumption = {
-      ...DATA,
-      months: DATA.months.map(item => ({ ...item, basis: 'lesson' as const, snapshotAt: null })),
-    };
-    renderWithProviders(<ConsumptionView data={excelOnly} />);
-    expect(screen.queryByText(/来自 BI 已辅导/)).toBeNull();
+    expect(screen.getByText(/每月取最新快照，避免重复累计，其他产品及班课不计入/)).toBeInTheDocument();
+    expect(screen.getByText('个性化课时（1对1 + 1对多）')).toBeInTheDocument();
+    expect(screen.queryByText('其中 2026-12 来自 BI 已辅导')).toBeNull();
   });
 
   it('不再摆「跨批次课时对照」：一个批次可能跨好几个月，整批合计和单月不可比', () => {
@@ -157,25 +144,13 @@ describe('ConsumptionView BI 经营实时快照', () => {
     expect(screen.getByText(/库里暂无去年同月快照/)).toBeInTheDocument();
   });
 
-  it('教师逐日卡只展示有数据日期，给出合计、峰值和明细', () => {
+  it('全产品逐日汇总即使下发也不渲染，避免把班课与个性化混在一起', () => {
     renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
-    expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
-    expect(screen.getByText(/只画源表返回的有数据日期.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
-    expect(screen.getByText('2,026.2 h')).toBeInTheDocument();
-    expect(screen.getByText('¥257,486.73')).toBeInTheDocument();
-    expect(screen.getAllByText('2,020.7 h').length).toBeGreaterThan(0);
-    expect(screen.getByText('2026-12-05 · 768 名学生 · 63 位老师')).toBeInTheDocument();
-    expect(screen.getByTitle('12/05 · 2,020.7 小时')).toBeInTheDocument();
-    expect(screen.getByText('逐日明细（2 天）')).toBeInTheDocument();
-    expect(screen.getAllByText('2026-12-05').length).toBeGreaterThan(0);
-    expect(screen.queryByText('2026-12-08')).toBeNull();
-  });
-
-  it('有目标月报但所选月没有逐日行时给空态，不造 0 课时', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={{ ...LIVE, daily: [] }} />);
-    expect(screen.getByText(/所选月暂无日课消快照；缺失不按 0 补/)).toBeInTheDocument();
-    expect(screen.getByText('教师逐日课时（校区合计）')).toBeInTheDocument();
+    expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
+    expect(screen.queryByText('教师逐日课时（校区合计）')).toBeNull();
+    expect(screen.queryByText('¥257,486.73')).toBeNull();
     expect(screen.queryByText(/逐日明细/)).toBeNull();
+    expect(screen.getByText(/仅统计 BI 个性化实际课消（1对1、1对多）/)).toBeInTheDocument();
   });
 
   it('仅当下发教师课消快照时渲染月度明细卡', () => {

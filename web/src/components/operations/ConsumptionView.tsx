@@ -2,16 +2,13 @@ import { useState } from 'react';
 import type React from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
-import TeachPlanCard from './TeachPlanCard';
 import ScheduleCapacityCard from './ScheduleCapacityCard';
 import TeacherConsumeCard from './TeacherConsumeCard';
 import { pct } from '../../lib/renewal';
 import { ColumnAxis, StackedColumns, BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import {
-  OPS_BASIS_LABEL,
   type OpsConsumption,
-  type OpsDailyConsume,
   type OpsLive,
   type OpsMonthly,
   type OpsSegment,
@@ -74,7 +71,7 @@ const SEGMENT_COLOR: Record<string, string> = {
 const MONTH_COLUMNS: CsvColumn<OpsMonthly>[] = [
   { label: '统计月', value: row => row.month },
   { label: '是否进行中', value: row => (row.partial ? '进行中' : '完整月') },
-  { label: '节数', value: row => row.sessions },
+  { label: '明细条数', value: row => row.sessions },
   { label: '排课小时', value: row => row.scheduledHours },
   { label: '已结算小时', value: row => row.actualHours },
   { label: '未结算小时', value: row => row.unsettledHours },
@@ -96,7 +93,7 @@ function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; r
           <div className="h-full rounded-full" style={{ width: (row.share ?? 0) * 4 + '%', backgroundColor: SKY }} />
         </div>
         <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
-          {row.sessions} 节 · 占 {pct(row.share, 1)} · 带 {row.students} 人 · 生均 {hours(row.hoursPerStudent)}
+          {row.sessions} 条 · 占 {pct(row.share, 1)} · 带 {row.students} 人 · 生均 {hours(row.hoursPerStudent)}
           {row.unsettledHours > 0 ? ' · 未结算 ' + hours(row.unsettledHours) : ''}
         </p>
       </div>
@@ -121,14 +118,6 @@ const TARGET_COLUMNS: CsvColumn<OpsTargetMonth>[] = [
   { label: '消费小时', value: row => row.actualHours },
   { label: '目标小时', value: row => row.targetHours },
   { label: '达成率', value: row => (row.finishPercent === null ? '' : (row.finishPercent * 100).toFixed(1) + '%') },
-];
-
-const DAILY_COLUMNS: CsvColumn<OpsDailyConsume>[] = [
-  { label: '日期', value: row => row.date },
-  { label: '授课老师合计课时', value: row => row.hours },
-  { label: '课消金额', value: row => row.amount },
-  { label: '带生人数', value: row => row.students },
-  { label: '授课老师数', value: row => row.teachers },
 ];
 
 function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
@@ -199,63 +188,6 @@ function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
   );
 }
 
-function DailyConsumeCard({ live, baseName }: { live: OpsLive; baseName: string }) {
-  const daily = live.daily;
-  if (daily.length === 0) {
-    return (
-      <Card>
-        <Head title="教师逐日课时（校区合计）" description={'BI 学习中心课消（日）· ' + (live.dailyMonth ?? '所选月') + ' 没有返回逐日教师汇总行' + snapshotStamp(live.dailyFetchedAt)} />
-        <CardBody><p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">目标月报已接入，但所选月暂无日课消快照；缺失不按 0 补。</p></CardBody>
-      </Card>
-    );
-  }
-  const totalHours = daily.reduce((sum, row) => sum + row.hours, 0);
-  const totalAmount = daily.reduce((sum, row) => sum + row.amount, 0);
-  const peak = daily.reduce((best, row) => row.hours > best.hours ? row : best, daily[0]);
-  const labels = daily.map(row => row.date.slice(5).replace('-', '/'));
-  const items = daily.map((row, index) => ({
-    label: labels[index],
-    segments: [{ label: '授课老师合计', value: row.hours, color: SKY }],
-  }));
-  return (
-    <Card>
-      <Head
-        title="教师逐日课时（校区合计）"
-        description={'BI 学习中心课消（日）· 授课老师、全产品、全用工类型汇总。只画源表返回的有数据日期；与上方个性化目标月报口径不同，不对减' + snapshotStamp(live.dailyFetchedAt) + '。'}
-        right={<ExportButton label="导出逐日明细" onClick={() => downloadCsv(baseName + '-教师逐日课时', DAILY_COLUMNS, daily)} />}
-      />
-      <CardBody>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <BiStat label="区间课时合计" value={hours(totalHours)} tone="sky" hint={daily.length + ' 个有数据日 · ' + daily[0].date.slice(5) + ' ~ ' + daily[daily.length - 1].date.slice(5)} />
-          <BiStat label="课消金额合计" value={'¥' + totalAmount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })} tone="emerald" hint="源表 consume_amount 合计" />
-          <BiStat label="单日峰值" value={hours(peak.hours)} tone="amber" hint={peak.date + ' · ' + peak.students + ' 名学生 · ' + peak.teachers + ' 位老师'} />
-        </div>
-        <div className="mt-5">
-          <StackedColumns items={items} height={170} unit="小时" formatValue={value => value.toLocaleString('zh-CN', { maximumFractionDigits: 1 })} />
-          <ColumnAxis labels={labels} />
-        </div>
-        <details className="mt-4 rounded-xl border border-slate-100 dark:border-slate-800">
-          <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300">逐日明细（{daily.length} 天）</summary>
-          <div className="max-h-72 overflow-auto border-t border-slate-100 dark:border-slate-800">
-            <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
-                <tr><th className="px-3 py-2 font-medium">日期</th><th className="px-3 py-2 text-right font-medium">授课老师合计课时</th><th className="px-3 py-2 text-right font-medium">课消金额</th><th className="px-3 py-2 text-right font-medium">带生人数</th><th className="px-3 py-2 text-right font-medium">授课老师数</th></tr>
-              </thead>
-              <tbody>
-                {daily.map(row => (
-                  <tr key={row.date} className="border-t border-slate-100 tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
-                    <td className="px-3 py-1.5">{row.date}</td><td className="px-3 py-1.5 text-right">{hours(row.hours)}</td><td className="px-3 py-1.5 text-right">¥{row.amount.toLocaleString('zh-CN', { maximumFractionDigits: 2 })}</td><td className="px-3 py-1.5 text-right">{row.students}</td><td className="px-3 py-1.5 text-right">{row.teachers}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </details>
-      </CardBody>
-    </Card>
-  );
-}
-
 export default function ConsumptionView({
   data,
   meta,
@@ -278,34 +210,8 @@ export default function ConsumptionView({
   const schoolSpan = schoolMonths.length > 0
     ? schoolMonths[0].month + ' ~ ' + schoolMonths[schoolMonths.length - 1].month
     : '—';
-  const biMonths = months.filter(item => item.basis === 'bi');
-  const [execMonth, setExecMonth] = useState<string>('__total');
-  const selectedExec = execMonth === '__total' ? null : months.find(item => item.month === execMonth) ?? null;
-  const execValue = selectedExec ? selectedExec.execution : total.execution;
-  const execMonths = months.filter(item => item.execution !== null);
-  const execActual = execMonths.reduce((sum, item) => sum + item.actualHours, 0);
-  const execScheduled = execMonths.reduce((sum, item) => sum + item.scheduledHours + item.unsettledHours, 0);
-  const execHint = selectedExec
-    ? selectedExec.execution === null
-      ? selectedExec.month + ' 来自' + OPS_BASIS_LABEL[selectedExec.basis] + '，源表没有排课小时，该月执行率算不出（不拿累计值顶替）'
-      : selectedExec.month + ' · 已结算 ' + hours(selectedExec.actualHours) + ' ÷ 排课 ' + hours(selectedExec.scheduledHours + selectedExec.unsettledHours) + '（含未结算）'
-    : total.execution === null
-      ? '这批没有排课小时（BI 排课字段为空），执行率暂不统计'
-      : '只算有排课小时的月份（' + execMonths.map(item => item.month).join('、') + '）：' + hours(execActual) + ' ÷ ' + hours(execScheduled);
-  const basisNote = biMonths.length > 0
-    ? '其中 ' + biMonths.map(item => item.month).join('、') + ' 来自 BI 已辅导（按月实时，只有上了多少）'
-    : null;
-  const trendItems = months.map(item => ({
-    label: monthLabel(item.month) + (item.partial ? '·进行中' : ''),
-    segments: [
-      { label: '已结算', value: item.actualHours, color: SKY },
-      { label: '未结算', value: item.unsettledHours, color: AMBER },
-    ],
-  }));
+  const trendItems = months.map(item => ({ label: monthLabel(item.month) + (item.partial ? '·进行中' : ''), segments: [{ label: '个性化课时', value: item.actualHours, color: SKY }] }));
   const trendLabels = months.map(item => monthLabel(item.month) + (item.partial ? '·进行中' : ''));
-  // 进行中的月份只跑了几节课，执行率算出来是 100.0%，柱顶印这个数会被当成「本月排的课全上完了」；
-  // 改成印「进行中」，比率等结算完再看。
-  const trendTop = months.map(item => (item.partial ? '进行中' : item.execution === null ? null : pct(item.execution)));
   const segTotal = inventory.segments.reduce((sum, seg) => sum + seg.hours, 0) || 1;
   const subjectTotal = bySubjectHours.reduce((sum, item) => sum + item.hours, 0) || 1;
   const topTeachers = byTeacher.slice(0, 20);
@@ -317,22 +223,16 @@ export default function ConsumptionView({
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-        {/* 环比是「月对月」，挂在累计卡上会被读成「这批比上批涨了多少」——放最近一月那张卡才对 */}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="本学年累计课时" value={hours(total.actualHours)}
-          hint={(data.schoolYearStart ? data.schoolYearStart + '-01 起 · ' : '') + schoolMonths.length + ' 个月（' + schoolSpan + '）· '
-            + total.sessions.toLocaleString('zh-CN') + ' 节 · 平均 ' + hours(total.avgSessionHours) + '/节'}
+          hint={(data.schoolYearStart ? data.schoolYearStart + ' 起 · ' : '') + schoolMonths.length + ' 个月（' + schoolSpan + '）· '
+            + total.sessions.toLocaleString('zh-CN') + ' 条科次明细 · 每条 ' + hours(total.avgSessionHours)}
           sparkline={sparkline.length > 1 ? sparkline : undefined}
           icon={<span className="text-base">⏱</span>} tone="sky" />
         <KpiCard label="最近一月课时" value={hours(latest?.actualHours)}
           trend={total.momReliable && total.mom !== null ? { value: total.mom, label: '比上一个完整月' } : null}
-          hint={latest
-            ? latest.month + ' · ' + latest.sessions + ' 节 · ' + OPS_BASIS_LABEL[latest.basis] + (latest.partial ? ' · 进行中' : '')
-            : '没有月份数据'}
+          hint={latest ? latest.month + ' · ' + latest.sessions + ' 条明细' + (latest.partial ? ' · 进行中' : '') : '没有月份数据'}
           icon={<span className="text-base">📅</span>} tone="slate" />
-        <KpiCard label="课时执行率" value={execValue === null ? '未接入' : pct(execValue)}
-          hint={execHint}
-          progress={execValue ?? undefined} progressTone="neutral" tone="slate" />
         <KpiCard label="在册学生" value={total.students.toLocaleString('zh-CN') + ' 人'}
           hint={'生均 ' + hours(total.hoursPerStudent)} icon={<span className="text-base">👥</span>} tone="violet" />
         <KpiCard label="剩余课时库存" value={hours(inventory.remainingHours)}
@@ -343,38 +243,20 @@ export default function ConsumptionView({
       <Card>
         <Head
           title="月度课时消耗"
-          description={'柱内分已结算 / 未结算，柱顶是执行率' + (basisNote ? '。' + basisNote : '') + '。执行率只有校区月级：源表到月×老师，缺科组维度与去年同月批次，暂不展示科组拆分和同比。'}
-          right={
-            <div className="flex items-center gap-2">
-              <label className="text-[11px] text-slate-500 dark:text-slate-400" htmlFor="ops-exec-month">执行率月份</label>
-              <select
-                id="ops-exec-month"
-                value={execMonth}
-                onChange={event => setExecMonth(event.target.value)}
-                className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
-              >
-                <option value="__total">累计（有排课月份）</option>
-                {months.map(item => (
-                  <option key={item.month} value={item.month}>{item.month}{item.execution === null ? '（无排课数据）' : ''}</option>
-                ))}
-              </select>
-              <p className="text-xs text-slate-400 dark:text-slate-500">当月刚开几十节课时标「进行中」</p>
-              <ExportButton label="导出 CSV" onClick={() => downloadCsv(baseName + '-课时消耗', MONTH_COLUMNS, months)} />
-            </div>
-          }
+          description="仅统计 BI 个性化实际课消（1对1、1对多）；每月取最新快照，避免重复累计，其他产品及班课不计入。"
+          right={<ExportButton label="导出 CSV" onClick={() => downloadCsv(baseName + '-课时消耗', MONTH_COLUMNS, months)} />}
         />
         <CardBody>
-          <StackedColumns items={trendItems} topLabels={trendTop} height={190} unit="小时" />
+          <StackedColumns items={trendItems} height={190} unit="小时" />
           <ColumnAxis labels={trendLabels} />
           <div className="mt-3 flex flex-wrap gap-4 text-[11px] text-slate-500 dark:text-slate-400">
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: SKY }} />已结算课时</span>
-            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: AMBER }} />未结算课时</span>
+            <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ backgroundColor: SKY }} />个性化课时（1对1 + 1对多）</span>
             {total.mom !== null && total.momReliable ? (
               <span className="ml-auto">最近完整月环比 {total.mom >= 0 ? '+' : ''}{total.mom.toFixed(1)}%（{hours(total.lastMonthActual)}）</span>
             ) : (
               <span className="ml-auto text-slate-400 dark:text-slate-500">
                 {total.momReliable === false && total.prevMonthSessions !== null
-                  ? '上月只有 ' + total.prevMonthSessions + ' 节课，样本太小，环比不作数'
+                  ? '上月只有 ' + total.prevMonthSessions + ' 条明细，样本太小，环比不作数'
                   : '缺上一个完整月，暂无环比'}
               </span>
             )}
@@ -385,12 +267,8 @@ export default function ConsumptionView({
       {live && live.targets.length > 0 && (
         <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
       )}
-      {live && <DailyConsumeCard live={live} baseName={baseName} />}
       {live?.teacherConsume && <TeacherConsumeCard teacherConsume={live.teacherConsume} baseName={baseName} />}
       {live?.schedule && <ScheduleCapacityCard capacity={live.schedule} baseName={baseName} />}
-      {live?.teaching && (
-        <TeachPlanCard teaching={live.teaching} preferredMonth={meta?.statMonth} baseName={baseName} />
-      )}
 
       {/* 库存整宽：分段与科目并排，两列各自撑满，右侧不再挂一大块空白 */}
       <Card>
@@ -447,15 +325,12 @@ export default function ConsumptionView({
           title="老师课时榜"
           description={data.byTeacherScope === 'month'
             ? '按 ' + (data.byTeacherMonth ?? '当月') + ' 辅导明细统计（月报没带老师列）；条形长度 = 占比'
-            : '按本学年实上课时排，条形长度 = 占比；生均课时看带的是大课还是小课'}
+            : '按本学年个性化实际课消排（1对1、1对多），条形长度 = 占比；生均课时按去重学生计'}
           right={<ExportButton label="导出老师明细" onClick={() => downloadCsv(baseName + '-老师课时',
             [
               { label: '老师', value: row => row.teacher },
-              { label: '节数', value: row => row.sessions },
-              { label: '排课小时', value: row => row.scheduledHours },
-              { label: '已结算小时', value: row => row.actualHours },
-              { label: '未结算小时', value: row => row.unsettledHours },
-              { label: '执行率', value: row => (row.execution === null ? '' : row.execution.toFixed(1) + '%') },
+              { label: '科次明细条数', value: row => row.sessions },
+              { label: '个性化已消课时', value: row => row.actualHours },
               { label: '带生人数', value: row => row.students },
               { label: '生均课时', value: row => (row.hoursPerStudent === null ? '' : row.hoursPerStudent.toFixed(1)) },
               { label: '占比', value: row => (row.share === null ? '' : row.share.toFixed(1) + '%') },

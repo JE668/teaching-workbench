@@ -8,7 +8,7 @@ import { renewalDb } from '../renewal/db.js';
  * 1对1 中学生课时等于教师实际授课课时；1对多没有班额字段，不能折算教师实际上课时间。
  * 同一月份若存在多份 report_id（历史重复导入），只取最新 fetched_at 的那份，避免重复累计。
  */
-export const TEACHER_CONSUME_NOTE = 'BI 个性化辅导科次明细 · 实际课消的学生课时；1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。';
+export const TEACHER_CONSUME_NOTE = 'BI 个性化辅导科次明细 · 仅统计 1对1 与 1对多，其他产品（含班课）不计入课时、教师、科目或学生人数。学生实际课消课时；1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。';
 
 export type TeacherConsumeGroup = '数学组' | '理综组' | '文科组' | '其他/未归类';
 const GROUP_ORDER: TeacherConsumeGroup[] = ['数学组', '理综组', '文科组', '其他/未归类'];
@@ -88,6 +88,10 @@ function productBucket(productType: string): 'oneOnOne' | 'oneToMany' | 'other' 
   return 'other';
 }
 
+export function isPersonalizedProduct(productType: string | null | undefined): boolean {
+  return productBucket(text(productType)) !== 'other';
+}
+
 interface RowAcc { teacherNo: string; subjects: Map<string, number>; students: Set<string>; hours: number; oneOnOneHours: number; oneToManyHours: number; otherHours: number; }
 interface GroupAcc { hours: number; oneOnOneHours: number; oneToManyHours: number; otherHours: number; teachers: Set<string>; }
 
@@ -107,6 +111,9 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
     const subject = text(raw.subject) || '未标注科目';
     const studentId = text(raw.student_id);
     const hours = num(raw.consume_hours);
+    const bucket = productBucket(text(raw.product_type));
+    // 班课与其他产品不属于个性化课时：整行排除，不能只把金额留在 total 里。
+    if (bucket === 'other' || hours <= 0) continue;
     const key = teacher + '\u0000' + teacherNo;
     let entry = byTeacher.get(key);
     if (!entry) {
@@ -116,7 +123,6 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
     entry.subjects.set(subject, (entry.subjects.get(subject) ?? 0) + hours);
     if (studentId) { entry.students.add(studentId); allStudents.add(studentId); }
     entry.hours += hours;
-    const bucket = productBucket(text(raw.product_type));
     if (bucket === 'oneOnOne') entry.oneOnOneHours += hours;
     else if (bucket === 'oneToMany') entry.oneToManyHours += hours;
     else entry.otherHours += hours;

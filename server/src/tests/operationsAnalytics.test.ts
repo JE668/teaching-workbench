@@ -13,19 +13,21 @@ initRenewalDb();
 
 const USER = 777;
 
-function newReport(name = '经营看板测试.xlsx'): number {
+function newReport(name = '经营看板测试.xlsx', owner = USER): number {
   const inserted = renewalDb.prepare(`
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
-  `).run(name, USER);
+  `).run(name, owner);
   return Number(inserted.lastInsertRowid);
 }
 
-function addConsumption(reportId: number, month: string, teacher: string, sessions: number, scheduled: number, actual: number, unsettledHours: number): void {
-  renewalDb.prepare(`
-    INSERT INTO renewal_consumption_monthly (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
-    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
-  `).run(reportId, month, teacher, sessions, scheduled, actual, unsettledHours);
+let consumeRow = 0;
+function addConsumption(reportId: number, month: string, teacher: string, records: number, _scheduled: number, actual: number, _unsettledHours: number, product = '1对1'): void {
+  // 已退役的 Excel 月表不再读；每个科次明细一行，覆盖 1对1 / 1对多两种个性化产品。
+  const insert = renewalDb.prepare('INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, teacher_no, product_type, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  for (let i = 0; i < records; i += 1) {
+    insert.run(reportId, month, 'S' + (++consumeRow), '数学', teacher, 'X1', product, actual / records, '2026-12-20T08:00:00.000Z');
+  }
 }
 
 function addSubject(reportId: number, id: string, name: string, opts: { subject?: string; hours?: number; segment?: string; manager?: string; teacher?: string } = {}): void {
@@ -44,9 +46,10 @@ function addLivePerf(reportId: number, person: string, opts: { student?: string;
   `).run(reportId, USER, person, opts.student ?? '学生甲', opts.grade ?? '初三', opts.product ?? '一对一', opts.renew ?? 0, opts.refund ?? 0, opts.renew ?? 0, opts.refund ?? 0);
 }
 
-test('课时执行率的分母含未结算课时，进行中月份不进环比也不进月均', () => {
+test('课时只统计个性化：班课不计入，进行中月份不进环比也不进月均', () => {
   const reportId = newReport('经营看板-课时.xlsx');
   addConsumption(reportId, '2026-10', '张晋铭', 50, 110, 100, 10);
+  addConsumption(reportId, '2026-10', '王班课', 5, 0, 999, 0, '班课');
   addConsumption(reportId, '2026-11', '张晋铭', 40, 80, 80, 0);
   addConsumption(reportId, '2026-12', '张晋铭', 3, 6, 6, 0);
   addSubject(reportId, 'stu-1', '学生甲', { hours: 90, segment: '24-40小时' });
@@ -56,13 +59,14 @@ test('课时执行率的分母含未结算课时，进行中月份不进环比�
   const consumption = overview.consumption;
 
   assert.equal(consumption.months.length, 3);
-  assert.equal(consumption.months[2].partial, true, '3 节的当月应标进行中');
+  assert.equal(consumption.months[2].partial, true, '3 条明细的当月应标进行中');
   assert.equal(consumption.months[1].partial, false);
 
-  // 100 / (110 + 10) = 83.3%：分母漏掉未结算就会虚高
-  assert.equal(Math.round(consumption.months[0].execution ?? -1), 83);
-  // 累计 186 / (196 + 10)
-  assert.equal(Math.round(consumption.total.execution ?? -1), 90);
+  // BI 科次明细不含排课与结算字段，不造执行率；班课的 999h 不在任何个性化汇总里。
+  assert.equal(consumption.months[0].execution, null);
+  assert.equal(consumption.total.execution, null);
+  assert.equal(consumption.total.actualHours, 186);
+  assert.equal(consumption.byTeacher.length, 1, '只有班课课时的老师也不得进入个性化老师榜');
 
   // 环比只比完整月：80 vs 100 → −20%
   assert.equal(Math.round(consumption.total.mom ?? 0), -20);
@@ -81,7 +85,7 @@ test('累计课时从每年 9 月 1 日起算，上一学年留在趋势轴但�
   assert.equal(schoolYearStartOf('2026-09'), '2026-09');
   assert.equal(schoolYearStartOf('未识别'), null);
 
-  const reportId = newReport('经营看板-学年.xlsx');
+  const reportId = newReport('经营看板-学年.xlsx', 779);
   addConsumption(reportId, '2026-08', '张晋铭', 10, 20, 20, 0);
   addConsumption(reportId, '2026-09', '张晋铭', 20, 40, 40, 0);
   addConsumption(reportId, '2026-10', '张晋铭', 30, 60, 60, 0);
@@ -93,6 +97,7 @@ test('累计课时从每年 9 月 1 日起算，上一学年留在趋势轴但�
   assert.equal(consumption.total.actualHours, 100, '20 + 60 + 20 中的 8 月不计入');
   assert.equal(consumption.byTeacher[0].actualHours, 100);
   assert.equal(consumption.byTeacher[0].sessions, 50);
+  assert.equal(consumption.byTeacher[0].actualHours, 100, '累计范围与上方本学年课时同口径，不出现两个合计');
 });
 
 test('营业收入走实时快照，金额按新签+续费，退费单列；合同按人+学生+年级+类型去重', () => {
@@ -180,7 +185,7 @@ test('没有实时快照时不回退 Excel 个人业绩表，source 标 none', (
 });
 
 test('空批次不炸：课时与收入都返回零值骨架', () => {
-  const reportId = newReport('经营看板-空.xlsx');
+  const reportId = newReport('经营看板-空.xlsx', 780);
   const overview = getOperationsOverview(reportId);
   assert.equal(overview.consumption.months.length, 0);
   assert.equal(overview.consumption.total.execution, null);

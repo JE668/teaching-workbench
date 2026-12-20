@@ -10,7 +10,7 @@ const raw = (over: Record<string, unknown> = {}) => ({
   student_id: 'S1', consume_hours: 2, fetched_at: '2026-12-18T10:00:00.000Z', ...over,
 });
 
-test('教师课消按姓名+工号聚合：产品拆分、学生去重、科目归组', () => {
+test('教师课消只保留个性化：班课/其他整行排除，按姓名+工号聚合、学生去重、科目归组', () => {
   const month = aggregateTeacherConsumeMonth('2026-12', [
     raw(),
     raw({ student_id: 'S1', subject: '数学', consume_hours: '3.5' }),
@@ -20,30 +20,29 @@ test('教师课消按姓名+工号聚合：产品拆分、学生去重、科目�
     raw({ student_id: 'S4', teacher: '李老师', teacher_no: 'T3', subject: '化学', product_type: '1对1', consume_hours: 1 }),
     raw({ teacher: '  ', consume_hours: 99 }),
   ] as never)!;
-  assert.equal(month.hours, 14.5);
-  assert.equal(month.oneOnOneHours, 6.5);
-  assert.equal(month.oneToManyHours, 7);
-  assert.equal(month.otherHours, 1);
+  assert.equal(month.hours, 13.5, '体育其他产品 1h 不进合计');
+  assert.equal(month.oneOnOneHours, 6.5, '张老师 5.5 + 李老师化学 1');
+  assert.equal(month.oneToManyHours, 7, '张老师英语 4 + 李老师物理 3');
   assert.equal(month.teachers, 3);
   assert.equal(month.students, 4);
-  assert.equal(month.records, 6);
+  assert.equal(month.records, 5, '只计纳入的 1对1 / 1对多明细，排除其他产品与空教师');
   assert.equal(month.fetchedAt, '2026-12-19T08:00:00.000Z');
   const zhang = month.rows.find(row => row.teacher === '张老师')!;
   assert.deepEqual(zhang, {
-    teacher: '张老师', teacherNo: 'T1', groups: ['数学组', '文科组', '其他/未归类'], subjects: ['数学', '英语', '体育'],
-    hours: 10.5, oneOnOneHours: 5.5, oneToManyHours: 4, otherHours: 1, students: 2,
+    teacher: '张老师', teacherNo: 'T1', groups: ['数学组', '文科组'], subjects: ['数学', '英语'],
+    hours: 9.5, oneOnOneHours: 5.5, oneToManyHours: 4, otherHours: 0, students: 2,
   });
   // 同名但不同工号不能直接并成一个人。
   assert.equal(month.rows.filter(row => row.teacher === '李老师').length, 2);
   const groups = Object.fromEntries(month.byGroup.map(group => [group.group, group]));
-  assert.deepEqual(Object.keys(groups), ['数学组', '理综组', '文科组', '其他/未归类']);
+  assert.deepEqual(Object.keys(groups), ['数学组', '理综组', '文科组']);
   assert.equal(groups['数学组'].hours, 5.5);
   assert.equal(groups['数学组'].oneOnOneHours, 5.5);
-  assert.equal(groups['数学组'].share, 37.9);
+  assert.equal(groups['数学组'].share, 40.7);
   assert.equal(groups['理综组'].hours, 4);
   assert.equal(groups['理综组'].teachers, 2);
   assert.equal(groups['文科组'].oneToManyHours, 4);
-  assert.deepEqual(groups['其他/未归类'].otherHours, 1);
+  assert.equal(groups['其他/未归类'], undefined, '只有其他产品的科目组不得出现在结果中');
   assert.equal(aggregateTeacherConsumeMonth('2026-12', [raw({ teacher: null })] as never), null);
   assert.equal(teacherConsumeGroupOf('政治'), '文科组');
   assert.equal(teacherConsumeGroupOf(null), '其他/未归类');

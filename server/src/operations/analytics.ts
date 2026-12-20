@@ -7,17 +7,18 @@ import { getOpsLive, type OpsLive } from './opsLive.js';
 import { getOpsTeach, type OpsTeachLive } from './opsTeach.js';
 import { getOpsCapacity, type OpsCapacityLive } from './opsCapacity.js';
 import { getOpsTeacherConsume, type OpsTeacherConsumeLive } from './teacherConsume.js';
+import { readPersonalizedConsume, type PersonalizedConsumeRow } from './personalizedConsume.js';
 
 /**
  * 经营看板取数：课时消耗 + 营业收入。
  *
  * 数据都来自续费统计批次（同一学习中心、同一统计月）：
- * - 课时消耗：renewal_consumption_monthly（月 × 老师：节数 / 排课小时 / 实上课时 / 未结算）
+ * - 课时消耗：BI 个性化课消明细，只统计 1对1 / 1对多；每月只取同一账号最新快照，避免重复累计
  * - 剩余课时：renewal_subject_detail（在册科次明细，按学生×科目摊开，可汇总成「课时库存」）
  * - 营业收入：renewal_live_perf（BOSS 实时业绩快照），没有快照时返回空数据，不再回退旧 Excel 导入
  *
  * 口径提醒（前端文案同源）：
- * - 课时消耗只到「老师」这一层，没有科目 / 年级维度，因为源表就是这么导出的；
+ * - 课时消耗到月 / 老师 / 科目，无排课小时与结算状态；不能把明细条数叫作节数；
  * - 营业收入是「合同确认金额」（新签 + 续费 − 退费），与现金流看板的「收款」不是一回事。
  */
 
@@ -189,23 +190,6 @@ export function schoolYearStartOf(month: string | null | undefined): string | nu
   return (mon >= 9 ? year : year - 1) + '-09';
 }
 
-interface MonthRow {
-  month: string | null;
-  sessions: number | null;
-  scheduled_hours: number | null;
-  actual_hours: number | null;
-  unsettled: number | null;
-  unsettled_hours: number | null;
-}
-
-interface TeacherRow {
-  teacher: string | null;
-  sessions: number | null;
-  scheduled_hours: number | null;
-  actual_hours: number | null;
-  unsettled_hours: number | null;
-}
-
 /**
  * 月 × 老师 → 月度趋势。
  *
@@ -214,72 +198,21 @@ interface TeacherRow {
  * 每个月标清口径——否则「12 月批次」里看不到 12 月，一页同时出现「合计 0」和「累计 7,688h」。
  */
 function monthlyTrend(reportId: number): OpsMonthly[] {
-  const rows = renewalDb.prepare(`
-    SELECT month,
-           SUM(sessions) AS sessions,
-           SUM(scheduled_hours) AS scheduled_hours,
-           SUM(actual_hours) AS actual_hours,
-           SUM(unsettled) AS unsettled,
-           SUM(unsettled_hours) AS unsettled_hours
-    FROM renewal_consumption_monthly WHERE report_id = ? GROUP BY month ORDER BY month
-  `).all(reportId) as MonthRow[];
-  const monthly = new Map<string, MonthRow>();
+  const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
+  const rows = owner == null ? [] : readPersonalizedConsume(owner);
+  const monthly = new Map<string, { hours: number; records: number; students: Set<string>; fetchedAt: string | null }>();
   for (const row of rows) {
-    const month = (row.month ?? '').trim();
-    if (month) monthly.set(month, row);
+    const entry = monthly.get(row.month) ?? { hours: 0, records: 0, students: new Set<string>(), fetchedAt: null };
+    entry.hours += row.hours; entry.records += 1;
+    if (row.studentId) entry.students.add(row.studentId);
+    if (row.fetchedAt && (!entry.fetchedAt || row.fetchedAt > entry.fetchedAt)) entry.fetchedAt = row.fetchedAt;
+    monthly.set(row.month, entry);
   }
-  const out: OpsMonthly[] = [];
-  for (const option of opsMonths(reportId)) {
-    if (option.basis === 'bi') {
-      // BI 只回已经上了多少课时，没有「排课」这一维，执行率算不出来，宁可不给
-      out.push({
-        month: option.month,
-        sessions: option.sessions,
-        scheduledHours: 0,
-        actualHours: round1(option.actualHours),
-        unsettledHours: 0,
-        execution: null,
-        avgSessionHours: option.sessions > 0 ? round1(option.actualHours / option.sessions) : null,
-        partial: option.sessions > 0 && option.sessions < PARTIAL_SESSIONS,
-        basis: 'bi',
-        snapshotAt: option.snapshotAt,
-      });
-      continue;
-    }
-    const row = monthly.get(option.month);
-    if (option.basis === 'lesson' || !row) {
-      out.push({
-        month: option.month,
-        sessions: option.sessions,
-        scheduledHours: 0,
-        actualHours: round1(option.actualHours),
-        unsettledHours: 0,
-        execution: null,
-        avgSessionHours: option.sessions > 0 ? round1(option.actualHours / option.sessions) : null,
-        partial: option.sessions > 0 && option.sessions < PARTIAL_SESSIONS,
-        basis: option.basis,
-        snapshotAt: null,
-      });
-      continue;
-    }
-    const sessions = num(row.sessions);
-    const scheduled = num(row.scheduled_hours);
-    const actual = num(row.actual_hours);
-    out.push({
-      month: option.month,
-      sessions,
-      scheduledHours: round1(scheduled),
-      actualHours: round1(actual),
-      unsettledHours: round1(num(row.unsettled_hours)),
-      // 执行率分母补上「排了但没结算」的课时，否则漏掉这一截会虚高
-      execution: rate(actual, scheduled + num(row.unsettled_hours)),
-      avgSessionHours: sessions > 0 ? round1(actual / sessions) : null,
-      partial: sessions > 0 && sessions < PARTIAL_SESSIONS,
-      basis: 'monthly',
-      snapshotAt: null,
-    });
-  }
-  return out.sort((a, b) => a.month.localeCompare(b.month));
+  return [...monthly.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, entry]) => ({
+    month, sessions: entry.records, scheduledHours: 0, actualHours: round1(entry.hours), unsettledHours: 0,
+    execution: null, avgSessionHours: entry.records > 0 ? round1(entry.hours / entry.records) : null,
+    partial: entry.records > 0 && entry.records < PARTIAL_SESSIONS, basis: 'bi' as const, snapshotAt: entry.fetchedAt,
+  }));
 }
 
 /** 课时库存：在册科次剩余课时，用来判断还能撑几个月 */
@@ -321,82 +254,26 @@ function subjectHours(reportId: number): OpsSubjectHours[] {
   return rows.map(row => ({ subject: row.subject, hours: round1(num(row.hours)), students: num(row.students) }));
 }
 
-function teacherStudentsMap(reportId: number): Map<string, number> {
-  const rows = renewalDb.prepare(`
-    SELECT TRIM(teacher) AS teacher, COUNT(DISTINCT student_id) AS students
-    FROM renewal_subject_detail WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''
-    GROUP BY TRIM(teacher)
-  `).all(reportId) as Array<{ teacher: string; students: number | null }>;
-  return new Map(rows.map(row => [row.teacher, num(row.students)]));
-}
-
-function byTeacher(reportId: number, totalActual: number, fromMonth: string | null = null): OpsTeacher[] {
-  const students = teacherStudentsMap(reportId);
-  const monthFilter = fromMonth === null ? '' : ' AND month >= ?';
-  const rows = renewalDb.prepare(`
-    SELECT TRIM(teacher) AS teacher,
-           SUM(sessions) AS sessions,
-           SUM(scheduled_hours) AS scheduled_hours,
-           SUM(actual_hours) AS actual_hours,
-           SUM(unsettled_hours) AS unsettled_hours
-    FROM renewal_consumption_monthly
-    WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''${monthFilter}
-    GROUP BY TRIM(teacher) ORDER BY SUM(actual_hours) DESC
-  `).all(...(fromMonth === null ? [reportId] : [reportId, fromMonth])) as TeacherRow[];
-  return rows.map(row => {
-    const sessions = num(row.sessions);
-    const actual = num(row.actual_hours);
-    const scheduled = num(row.scheduled_hours);
-    const held = students.get(row.teacher ?? '') ?? 0;
-    return {
-      teacher: row.teacher ?? '未知',
-      sessions,
-      scheduledHours: round1(scheduled),
-      actualHours: round1(actual),
-      unsettledHours: round1(num(row.unsettled_hours)),
-      execution: rate(actual, scheduled + num(row.unsettled_hours)),
-      students: held,
-      hoursPerStudent: held > 0 ? round1(actual / held) : null,
-      share: totalActual > 0 ? actual / totalActual * 100 : null,
-    };
-  });
-}
-
-/**
- * 当月辅导明细（学生×科目×老师）里的老师课时。
- * BI 月报的课时消耗如果没带老师列，renewal_consumption_monthly 会是空的，
- * 老师榜就整块消失；这张表按天抓、一定带老师，用它兜住当月。
- */
-function byTeacherFromMonth(reportId: number, month: string | null): OpsTeacher[] {
-  if (!month) return [];
-  const rows = renewalDb.prepare(`
-    SELECT TRIM(teacher) AS teacher,
-           COUNT(*) AS sessions,
-           SUM(COALESCE(consume_hours, 0)) AS hours,
-           COUNT(DISTINCT student_id) AS students
-    FROM renewal_month_consume
-    WHERE report_id = ? AND stat_month = ? AND TRIM(COALESCE(teacher, '')) <> ''
-    GROUP BY TRIM(teacher) ORDER BY SUM(COALESCE(consume_hours, 0)) DESC
-  `).all(reportId, month) as Array<{ teacher: string; sessions: number; hours: number | null; students: number }>;
-  const total = rows.reduce((sum, row) => sum + num(row.hours), 0);
-  return rows.map(row => {
-    const actual = num(row.hours);
-    const students = num(row.students);
-    return {
-      teacher: row.teacher,
-      sessions: num(row.sessions),
-      scheduledHours: 0,
-      actualHours: round1(actual),
-      unsettledHours: 0,
-      execution: null,
-      students,
-      hoursPerStudent: students > 0 ? round1(actual / students) : null,
-      share: total > 0 ? Math.round((actual / total) * 1000) / 10 : null,
-    };
-  });
+function byTeacher(rows: PersonalizedConsumeRow[], totalActual: number, fromMonth: string | null = null): OpsTeacher[] {
+  const teachers = new Map<string, { records: number; hours: number; students: Set<string> }>();
+  for (const row of rows) {
+    if (!row.teacher || (fromMonth !== null && row.month < fromMonth)) continue;
+    const entry = teachers.get(row.teacher) ?? { records: 0, hours: 0, students: new Set<string>() };
+    entry.records += 1; entry.hours += row.hours;
+    if (row.studentId) entry.students.add(row.studentId);
+    teachers.set(row.teacher, entry);
+  }
+  return [...teachers.entries()].sort(([, a], [, b]) => b.hours - a.hours || a.hours - b.hours).map(([teacher, entry]) => ({
+    teacher, sessions: entry.records, scheduledHours: 0, actualHours: round1(entry.hours), unsettledHours: 0,
+    execution: null, students: entry.students.size,
+    hoursPerStudent: entry.students.size > 0 ? round1(entry.hours / entry.students.size) : null,
+    share: totalActual > 0 ? entry.hours / totalActual * 100 : null,
+  }));
 }
 
 export function getConsumption(reportId: number): OpsConsumption {
+  const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
+  const personalizedRows = owner == null ? [] : readPersonalizedConsume(owner);
   const months = monthlyTrend(reportId);
   // 累计口径从每年 9 月 1 日起算：不把上一学年的课时混进本学年。
   // 月份轴仍保留全部月份（趋势图要看跨学年走势），但 total / 老师榜 / 月均只算本学年。
@@ -429,8 +306,9 @@ export function getConsumption(reportId: number): OpsConsumption {
   const last = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null;
   const momReliable = Boolean(prev && (prev.sessions ?? 0) >= PARTIAL_SESSIONS);
-  const schoolYearTeachers = byTeacher(reportId, totalActual, schoolYearStart);
-  const monthTeachers = schoolYearTeachers.length === 0 ? byTeacherFromMonth(reportId, latestMonth) : [];
+  const personalizedYearRows = personalizedRows.filter(row => schoolYearStart === null || row.month >= schoolYearStart);
+  const yearHours = personalizedYearRows.reduce((sum, row) => sum + row.hours, 0);
+  const schoolYearTeachers = byTeacher(personalizedYearRows, yearHours);
 
   return {
     months,
@@ -453,9 +331,9 @@ export function getConsumption(reportId: number): OpsConsumption {
         : null,
       momReliable,
     },
-    byTeacher: schoolYearTeachers.length > 0 ? schoolYearTeachers : monthTeachers,
-    byTeacherScope: schoolYearTeachers.length > 0 ? 'schoolYear' : monthTeachers.length > 0 ? 'month' : undefined,
-    byTeacherMonth: schoolYearTeachers.length === 0 && monthTeachers.length > 0 ? latestMonth : null,
+    byTeacher: schoolYearTeachers,
+    byTeacherScope: 'schoolYear',
+    byTeacherMonth: null,
     inventory: stock,
     bySubjectHours: subjectHours(reportId),
   };
@@ -659,14 +537,17 @@ export function getOperationsTrend(userId: number): OperationsTrend {
   for (const [month, reportId] of byMonth.entries()) {
     const consumption = getConsumption(reportId);
     const revenue = getRevenue(reportId);
+    const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
+    const monthRows = readPersonalizedConsume(owner ?? undefined).filter(row => row.month === month);
+    const monthHours = monthRows.reduce((sum, row) => sum + row.hours, 0);
     points.push({
       reportId,
       month,
       centerName: reports.find(report => report.reportId === reportId)?.centerName ?? null,
-      sessions: consumption.total.sessions,
-      actualHours: consumption.total.actualHours,
-      unsettledHours: consumption.total.unsettledHours,
-      execution: consumption.total.execution,
+      sessions: monthRows.length,
+      actualHours: round1(monthHours),
+      unsettledHours: 0,
+      execution: null,
       remainingHours: consumption.inventory.remainingHours,
       revenue: revenue.total,
       contracts: revenue.contracts,

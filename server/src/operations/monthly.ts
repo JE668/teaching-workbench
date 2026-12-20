@@ -4,6 +4,7 @@ import { SUBJECT_GROUPS, groupOfSubject, recentMonths, type SubjectGroup } from 
 import { ALL_METRIC_REPORTS } from './metricCatalog.js';
 import { teachingServiceBlocks, type TeachingServiceBlock } from './teachingSync.js';
 import { getTeachingServiceBoard, TEACHING_MODELS } from './teachingService.js';
+import { readPersonalizedConsume } from './personalizedConsume.js';
 
 /** 矩阵的四列：三科组 + 校区合计。顺序即展示顺序。 */
 export const MATRIX_COLUMNS = [...SUBJECT_GROUPS, '校区'] as const;
@@ -325,17 +326,16 @@ function revenueByProduct(month: string): { total: number; byProduct: StructureS
   };
 }
 
-function consumptionSeries(): { months: string[]; hours: number[]; subjects: number[]; students: number[] } {
-  const rows = renewalDb.prepare(
-    'SELECT stat_month AS month, COUNT(*) AS subjects, COUNT(DISTINCT student_id) AS students, SUM(COALESCE(consume_hours, 0)) AS hours' +
-    ' FROM renewal_month_consume WHERE stat_month IS NOT NULL GROUP BY stat_month ORDER BY stat_month',
-  ).all() as Array<{ month: string; subjects: number; students: number; hours: number }>;
-  return {
-    months: rows.map(row => row.month),
-    hours: rows.map(row => Math.round(Number(row.hours || 0) * 10) / 10),
-    subjects: rows.map(row => Number(row.subjects || 0)),
-    students: rows.map(row => Number(row.students || 0)),
-  };
+export function consumptionSeries(): { months: string[]; hours: number[]; subjects: number[]; students: number[] } {
+  const buckets = new Map<string, { hours: number; subjects: number; students: Set<string> }>();
+  for (const row of readPersonalizedConsume()) {
+    const bucket = buckets.get(row.month) ?? { hours: 0, subjects: 0, students: new Set<string>() };
+    bucket.hours += row.hours; bucket.subjects += 1;
+    if (row.studentId) bucket.students.add(row.studentId);
+    buckets.set(row.month, bucket);
+  }
+  const rows = [...buckets.entries()].sort(([a], [b]) => a.localeCompare(b));
+  return { months: rows.map(([month]) => month), hours: rows.map(([, row]) => Math.round(row.hours * 10) / 10), subjects: rows.map(([, row]) => row.subjects), students: rows.map(([, row]) => row.students.size) };
 }
 
 function availableMonths(): string[] {

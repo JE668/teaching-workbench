@@ -79,12 +79,13 @@ before(() => {
   perf.run(reportId, '2026-12', '古镇中心', '一对一', '新签合同', 50000);
 
   const consume = renewalDb.prepare(
-    'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, consume_hours)' +
-    ' VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, product_type, consume_hours)' +
+    ' VALUES (?, ?, ?, ?, ?, ?, ?)',
   );
-  consume.run(reportId, '2026-11', 'S1', '数学', 10);
-  consume.run(reportId, '2026-12', 'S1', '数学', 8);
-  consume.run(reportId, '2026-12', 'S2', '数学', 4);
+  consume.run(reportId, '2026-11', 'S1', '数学', '张老师', '1对1', 10);
+  consume.run(reportId, '2026-12', 'S1', '数学', '张老师', '1对1', 8);
+  consume.run(reportId, '2026-12', 'S2', '数学', '李老师', '1对多', 4);
+  consume.run(reportId, '2026-12', 'S3', '体育', '王老师', '班课', 99);
 });
 
 after(() => {
@@ -189,10 +190,11 @@ describe('月度经营矩阵', () => {
     ]);
   });
 
-  test('课时消耗按月给序列，够画趋势', () => {
+  test('课时消耗只按月汇总 BI 个性化实际课消，班课不进趋势', () => {
     const board = getMonthlyBoard();
     assert.deepEqual(board.consumption.months, ['2026-11', '2026-12']);
     assert.deepEqual(board.consumption.hours, [10, 12]);
+    assert.deepEqual(board.consumption.subjects, [1, 2], '每条个性化科次明细计一次，11 月 1 条、12 月 2 条');
     assert.deepEqual(board.consumption.students, [1, 2]);
   });
 

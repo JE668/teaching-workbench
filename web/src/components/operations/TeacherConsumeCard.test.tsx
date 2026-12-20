@@ -12,20 +12,19 @@ vi.mock('../../lib/exportCsv', async (importOriginal) => {
 
 const DATA: OpsTeacherConsumeLive = {
   latestMonth: '2026-12',
-  note: 'BI 个性化辅导科次明细 · 实际课消的学生课时；1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。',
+  note: 'BI 个性化辅导科次明细 · 仅统计 1对1 与 1对多，其他产品（含班课）不计入。1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。',
   months: [
     {
-      month: '2026-12', hours: 13.5, oneOnOneHours: 5.5, oneToManyHours: 7, otherHours: 1,
-      teachers: 2, students: 3, records: 6, fetchedAt: '2026-12-18T10:00:00.000Z',
+      month: '2026-12', hours: 13.5, oneOnOneHours: 6.5, oneToManyHours: 7, otherHours: 0,
+      teachers: 2, students: 3, records: 5, fetchedAt: '2026-12-18T10:00:00.000Z',
       rows: [
-        { teacher: '张老师', teacherNo: 'T1', groups: ['数学组', '文科组', '其他/未归类'], subjects: ['数学', '英语', '体育'], hours: 10.5, oneOnOneHours: 5.5, oneToManyHours: 4, otherHours: 1, students: 2 },
-        { teacher: '李老师', teacherNo: 'T2', groups: ['理综组'], subjects: ['物理'], hours: 3, oneOnOneHours: 0, oneToManyHours: 3, otherHours: 0, students: 1 },
+        { teacher: '张老师', teacherNo: 'T1', groups: ['数学组', '文科组'], subjects: ['数学', '英语'], hours: 9.5, oneOnOneHours: 5.5, oneToManyHours: 4, otherHours: 0, students: 2 },
+        { teacher: '李老师', teacherNo: 'T2', groups: ['理综组'], subjects: ['物理', '化学'], hours: 4, oneOnOneHours: 1, oneToManyHours: 3, otherHours: 0, students: 1 },
       ],
       byGroup: [
         { group: '数学组', hours: 5.5, oneOnOneHours: 5.5, oneToManyHours: 0, otherHours: 0, share: 40.7, teachers: 1 },
-        { group: '理综组', hours: 3, oneOnOneHours: 0, oneToManyHours: 3, otherHours: 0, share: 22.2, teachers: 1 },
+        { group: '理综组', hours: 4, oneOnOneHours: 1, oneToManyHours: 3, otherHours: 0, share: 29.6, teachers: 1 },
         { group: '文科组', hours: 4, oneOnOneHours: 0, oneToManyHours: 4, otherHours: 0, share: 29.6, teachers: 1 },
-        { group: '其他/未归类', hours: 1, oneOnOneHours: 0, oneToManyHours: 0, otherHours: 1, share: 7.4, teachers: 1 },
       ],
     },
     {
@@ -42,7 +41,7 @@ const DATA: OpsTeacherConsumeLive = {
 describe('TeacherConsumeCard', () => {
   beforeEach(() => { vi.mocked(downloadCsv).mockClear(); });
 
-  it('默认展示最新月、四项口径 KPI、科目归组与教师明细', () => {
+  it('默认展示最新月、个性化口径 KPI、科目归组与教师明细，不再显示其他产品', () => {
     render(<TeacherConsumeCard teacherConsume={DATA} />);
     expect(screen.getByRole('heading', { name: '教师课消课时（月度明细）' })).toBeTruthy();
     expect(screen.getByText(/1对多未提供班额，不能折算教师课时/)).toBeTruthy();
@@ -52,12 +51,13 @@ describe('TeacherConsumeCard', () => {
     expect(screen.getByText('13.5h')).toBeTruthy();
     expect(screen.getByText('2 位教师 · 3 名学生')).toBeTruthy();
     expect(screen.getByText('1对1 学生课时')).toBeTruthy();
-    expect(screen.getAllByText('5.5h').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('6.5h').length).toBeGreaterThan(0);
     expect(screen.getByText('1对多 学生课时')).toBeTruthy();
     expect(screen.getByText('7h')).toBeTruthy();
-    expect(screen.getByText('其他产品学生课时')).toBeTruthy();
+    expect(screen.queryByText('其他产品学生课时')).toBeNull();
+    expect(screen.getByText(/仅统计 1对1 与 1对多/)).toBeTruthy();
     expect(screen.getByText('5.5h · 40.7%')).toBeTruthy();
-    expect(screen.getByText('1h · 7.4%')).toBeTruthy();
+    expect(screen.queryByText(/7\.4%/)).toBeNull();
     expect(screen.getByText('教师课消明细（2 位）')).toBeTruthy();
     const table = screen.getByRole('table', { name: '教师课消明细' });
     const rows = within(table).getAllByRole('row');
@@ -65,14 +65,14 @@ describe('TeacherConsumeCard', () => {
     const zhang = rows[1];
     expect(within(zhang).getByText('张老师')).toBeTruthy();
     expect(within(zhang).getByText('T1')).toBeTruthy();
-    expect(within(zhang).getByText('数学组、文科组、其他/未归类')).toBeTruthy();
-    expect(within(zhang).getByText('10.5h')).toBeTruthy();
+    expect(within(zhang).getByText('数学组、文科组')).toBeTruthy();
+    expect(within(zhang).getByText('9.5h')).toBeTruthy();
     expect(within(zhang).getByText('2 人')).toBeTruthy();
-    expect(within(zhang).getByText('数学、英语、体育')).toBeTruthy();
+    expect(within(zhang).getByText('数学、英语')).toBeTruthy();
     const li = rows[2];
     expect(within(li).getByText('李老师')).toBeTruthy();
     expect(within(li).getByText('T2')).toBeTruthy();
-    expect(within(li).getAllByText('3h').length).toBeGreaterThan(0);
+    expect(within(li).getAllByText('4h').length).toBeGreaterThan(0);
     expect(within(li).getByText('1 人')).toBeTruthy();
   });
 
@@ -94,7 +94,7 @@ describe('TeacherConsumeCard', () => {
     const user = userEvent.setup();
     render(<TeacherConsumeCard teacherConsume={DATA} baseName="小榄中心-2026-12" />);
     expect(TEACHER_CONSUME_COLUMNS.map(column => column.label)).toEqual([
-      '月份', '教师', '工号', '归并科目组', '涉及科目', '学生课消课时', '其中1对1课时', '其中1对多学生课时', '其中其他产品学生课时', '覆盖学生数',
+      '月份', '教师', '工号', '归并科目组', '涉及科目', '学生课消课时', '其中1对1课时', '其中1对多学生课时', '覆盖学生数',
     ]);
     await user.click(screen.getByRole('button', { name: '导出教师课消明细' }));
     expect(downloadCsv).toHaveBeenLastCalledWith('小榄中心-2026-12-教师课消-2026-12', TEACHER_CONSUME_COLUMNS, [
