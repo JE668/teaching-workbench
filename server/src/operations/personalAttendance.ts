@@ -12,7 +12,9 @@ export interface AttendanceSyncResult { month: string; status: 'succeeded' | 'em
 export interface AttendanceDaily { date: string; weekday: string; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; chargedRows: number; chargedHours: number; }
 export interface AttendanceWeek { weekStart: string; weekEnd: string; scheduledHours: number; scheduledToDateHours: number; attendedHours: number; chargedHours: number; chargedRows: number; attendanceConfirmPct: number | null; chargedOverScheduledPct: number | null; priorWeekChargedHours: number | null; days: AttendanceDaily[]; }
 export interface AttendanceForecast { status: 'ok' | 'insufficient_window' | 'incomplete_duration'; windowFrom: string; windowTo: string; observedDays: number; windowChargedHours: number; dailyAverageHours: number | null; cumulativeChargedHours: number; remainingDays: number; projectedMonthHours: number | null; targetHours: number | null; projectedCompletionPct: number | null; projectedGapHours: number | null; upcomingScheduledHours: number; }
-export interface PersonalAttendanceBoard { month: string; snapshotDate: string; fetchedAt: string; asOf: string; rows: number; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; unchargedAttendedRows: number; unchargedAttendedHours: number; chargedRows: number; chargedHours: number; missingDurationRows: number; datesWithChargedHours: number; week: AttendanceWeek; forecast: AttendanceForecast; notes: string[]; }
+export type AttendancePendingState = 'pending_charge' | 'pending_manager_confirm' | 'pending_attendance';
+export interface AttendancePendingRow { id: number; courseId: string | null; courseDate: string; courseTime: string | null; durationHours: number | null; studentId: string | null; studentName: string; subject: string; teacherName: string | null; managerName: string | null; attendStatus: string | null; teacherAttendAt: string | null; managerAuditAt: string | null; paidAt: string | null; state: AttendancePendingState; }
+export interface PersonalAttendanceBoard { month: string; snapshotDate: string; fetchedAt: string; asOf: string; rows: number; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; unchargedAttendedRows: number; unchargedAttendedHours: number; chargedRows: number; chargedHours: number; missingDurationRows: number; datesWithChargedHours: number; week: AttendanceWeek; forecast: AttendanceForecast; pending: AttendancePendingRow[]; notes: string[]; }
 
 const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 const round2 = (value: number): number => Math.round((value + Number.EPSILON) * 100) / 100;
@@ -20,6 +22,8 @@ const clean = (value: unknown): string => String(value ?? '').trim();
 const textOrNull = (value: unknown): string | null => clean(value) || null;
 
 export function beijingIsoToday(now: Date = new Date()): string { return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 10); }
+function beijingMinuteOfDay(now: Date): number { const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', hourCycle: 'h23' }).format(now)); const minute = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', minute: '2-digit' }).format(now)); return hour * 60 + minute; }
+function courseStartMinute(courseTime: unknown): number | null { const match = /^(\d{1,2}):(\d{2})/.exec(clean(courseTime)); if (!match) return null; const hour = Number(match[1]); const minute = Number(match[2]); return hour <= 23 && minute <= 59 ? hour * 60 + minute : null; }
 function isValidMonth(value: string): boolean { return /^\d{4}-(0[1-9]|1[0-2])$/.test(value); }
 function utcMs(iso: string): number { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d); }
 function isoOf(ms: number): string { return new Date(ms).toISOString().slice(0, 10); }
@@ -99,17 +103,20 @@ export async function syncPersonalAttendance(userId: number, month: string, sess
   return result;
 }
 
-interface StoredAttendance { course_date: string; duration_hours: number | null; attended: number; charged: number; paid_at: string | null; }
+interface StoredAttendance { id: number; course_id: string | null; course_date: string; course_time: string | null; duration_hours: number | null; student_id: string | null; student_name: string | null; subject: string | null; teacher_name: string | null; manager_name: string | null; attend_status: string | null; teacher_attend_at: string | null; manager_audit_at: string | null; attended: number; charged: number; paid_at: string | null; }
+const PENDING_ORDER: Record<AttendancePendingState, number> = { pending_charge: 0, pending_manager_confirm: 1, pending_attendance: 2 };
 function dailyEmpty(date: string): AttendanceDaily { return { date, weekday: WEEKDAYS[new Date(utcMs(date)).getUTCDay()], scheduledRows: 0, scheduledHours: 0, attendedRows: 0, attendedHours: 0, chargedRows: 0, chargedHours: 0 }; }
-export function getPersonalAttendance(ownerId: number, requestedMonth?: string | null, options: { asOf?: string } = {}): PersonalAttendanceBoard | null {
+export function getPersonalAttendance(ownerId: number, requestedMonth?: string | null, options: { asOf?: string; now?: Date } = {}): PersonalAttendanceBoard | null {
   const month = requestedMonth && isValidMonth(requestedMonth) ? requestedMonth : '';
   if (!month || !Number.isInteger(ownerId) || ownerId <= 0) return null;
   const head = renewalDb.prepare('SELECT snapshot_dt, fetched_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? ORDER BY snapshot_dt DESC, fetched_at DESC LIMIT 1').get(ownerId, month) as { snapshot_dt: string; fetched_at: string } | undefined;
   if (!head) return null;
-  const rows = renewalDb.prepare('SELECT course_date, duration_hours, attended, charged, paid_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ?').all(ownerId, month, head.snapshot_dt) as StoredAttendance[];
+  const rows = renewalDb.prepare('SELECT id, course_id, course_date, course_time, duration_hours, student_id, student_name, subject, teacher_name, manager_name, attend_status, teacher_attend_at, manager_audit_at, attended, charged, paid_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ? ORDER BY course_date, course_time, id').all(ownerId, month, head.snapshot_dt) as StoredAttendance[];
   if (rows.length === 0) return null;
   const { start, end } = monthBounds(month);
-  const requestedAsOf = options.asOf && isValidIso(options.asOf) ? options.asOf : beijingIsoToday();
+  const now = options.now ?? new Date();
+  const today = beijingIsoToday(now);
+  const requestedAsOf = options.asOf && isValidIso(options.asOf) ? options.asOf : today;
   // 不向未来借课消：取请求基准日与 BI 快照日较早者，再夹在本月范围。
   const asOf = requestedAsOf > head.snapshot_dt ? head.snapshot_dt : requestedAsOf < start ? start : requestedAsOf > end ? end : requestedAsOf;
   const daily = new Map<string, AttendanceDaily>();
@@ -146,12 +153,25 @@ export function getPersonalAttendance(ownerId: number, requestedMonth?: string |
   const projectedMonthHours = status === 'ok' && dailyAverageHours !== null ? round2(cumulativeChargedHours + dailyAverageHours * remainingDays) : null;
   const upcomingScheduledHours = round2(days.filter(day => day.date > asOf).reduce((total, day) => total + day.scheduledHours, 0));
   const forecast: AttendanceForecast = { status, windowFrom, windowTo: asOf, observedDays, windowChargedHours, dailyAverageHours, cumulativeChargedHours, remainingDays, projectedMonthHours, targetHours, projectedCompletionPct: projectedMonthHours !== null && targetHours !== null && targetHours > 0 ? round2(projectedMonthHours / targetHours * 100) : null, projectedGapHours: projectedMonthHours !== null && targetHours !== null ? round2(projectedMonthHours - targetHours) : null, upcomingScheduledHours };
+  const pending: AttendancePendingRow[] = [];
+  const nowMinute = beijingMinuteOfDay(now);
+  for (const row of rows) {
+    if (row.course_date > asOf) continue;
+    // 只对「今天且还没有到开始时间」的课免催；历史基准日与时间不明的课仍列出，避免漏办。
+    if (asOf === today && row.course_date === today) { const startMinute = courseStartMinute(row.course_time); if (startMinute !== null && startMinute > nowMinute) continue; }
+    const paidDate = row.paid_at ? dateOnly(row.paid_at.slice(0, 10)) : null;
+    const chargedByAsOf = row.charged === 1 && paidDate !== null && paidDate <= asOf;
+    if (chargedByAsOf) continue;
+    const state: AttendancePendingState = row.attended === 1 ? 'pending_charge' : row.teacher_attend_at ? 'pending_manager_confirm' : 'pending_attendance';
+    pending.push({ id: row.id, courseId: row.course_id, courseDate: row.course_date, courseTime: row.course_time, durationHours: row.duration_hours, studentId: row.student_id, studentName: row.student_name || '未填学生', subject: row.subject || '未填科目', teacherName: row.teacher_name, managerName: row.manager_name, attendStatus: row.attend_status, teacherAttendAt: row.teacher_attend_at, managerAuditAt: row.manager_audit_at, paidAt: row.paid_at, state });
+  }
+  pending.sort((a, b) => PENDING_ORDER[a.state] - PENDING_ORDER[b.state] || a.courseDate.localeCompare(b.courseDate) || (a.courseTime || '99:99').localeCompare(b.courseTime || '99:99') || a.studentName.localeCompare(b.studentName, 'zh-CN'));
   return {
     month, snapshotDate: head.snapshot_dt, fetchedAt: head.fetched_at, asOf, rows: rows.length,
     scheduledRows: sum(days, 'scheduledRows'), scheduledHours: sum(days, 'scheduledHours'), attendedRows: sum(eligible, 'attendedRows'), attendedHours: sum(eligible, 'attendedHours'),
     unchargedAttendedRows: Math.max(0, sum(eligible, 'attendedRows') - sum(eligible, 'chargedRows')), unchargedAttendedHours: Math.max(0, round2(sum(eligible, 'attendedHours') - sum(eligible, 'chargedHours'))),
     chargedRows: sum(eligible, 'chargedRows'), chargedHours: cumulativeChargedHours, missingDurationRows, datesWithChargedHours: eligible.filter(day => day.chargedHours > 0).length,
-    week, forecast,
+    week, forecast, pending,
     notes: [
       '计划来自课程日期与时间段；老师提交考勤且学管确认才计已确认考勤，再有扣费时间才计已扣费课消。未确认与未扣费单列，不把未来排课算作已完成。',
       '逐日小时按 course_time 起止推导（1对1与1对多都按学生×课程逐条累计）；这是课次口径，不等于财务结算。财务月累计仍以月报为准。',

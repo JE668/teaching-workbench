@@ -16,10 +16,19 @@ function AttendanceKpi({ label, value, hint }: { label: string; value: string; h
 function sessionText(value: number, rows: number): string {
   return value > 0 ? `${hours(value)} · ${rows} 节` : '—';
 }
+const PENDING_LABEL = { pending_charge: '已确认待扣费', pending_manager_confirm: '待学管确认', pending_attendance: '待老师考勤' } as const;
+const PENDING_TONE = {
+  pending_charge: 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300',
+  pending_manager_confirm: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300',
+  pending_attendance: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300',
+} as const;
 
 /** 个性化逐节考勤的当前周与逐日节奏。数字全部来自已扣费课次；排课与考勤确认只作过程量。 */
 export default function PersonalAttendanceCard({ board }: { board: PersonalAttendanceBoard }) {
   const { week, forecast: f } = board;
+  const pending = board.pending ?? [];
+  const pendingCounts = { pending_charge: 0, pending_manager_confirm: 0, pending_attendance: 0 };
+  for (const row of pending) pendingCounts[row.state] += 1;
   const paceHint = f.status === 'ok'
     ? `近 7 日（${f.windowFrom}～${f.windowTo}）日均 ${hours(f.dailyAverageHours)} × 剩余 ${f.remainingDays} 个日历日 + 已累计 ${hours(f.cumulativeChargedHours)}；另有待上课 ${hours(f.upcomingScheduledHours)}。`
     : f.status === 'insufficient_window'
@@ -62,6 +71,40 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
         </table>
       </div>
       <p className='mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400'>未来排课只展示计划，不计入已考勤或已扣费。周报与月报的财务结算口径保持原样；本表用于观察本周逐日节奏和提前发现滞后。</p>
+
+      <section data-testid='attendance-pending-list' className='mt-4 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 dark:border-amber-900/60 dark:bg-amber-950/10'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div>
+            <h5 className='text-xs font-semibold text-slate-800 dark:text-slate-100'>本月截至基准日待处理课次</h5>
+            <p className='mt-1 text-[11px] text-slate-500 dark:text-slate-400'>先处理已确认待扣费，再跟进学管确认与老师考勤；确认并扣费后自动移出。</p>
+          </div>
+          {pending.length > 0 && <div className='flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums'>
+            {pendingCounts.pending_charge > 0 && <span className='rounded-full bg-white/80 px-2 py-0.5 font-medium text-amber-700 dark:bg-amber-500/10 dark:text-amber-300'>待扣费 {pendingCounts.pending_charge}</span>}
+            {pendingCounts.pending_manager_confirm > 0 && <span className='rounded-full bg-white/80 px-2 py-0.5 font-medium text-indigo-700 dark:bg-indigo-500/10 dark:text-indigo-300'>待学管确认 {pendingCounts.pending_manager_confirm}</span>}
+            {pendingCounts.pending_attendance > 0 && <span className='rounded-full bg-white/80 px-2 py-0.5 font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300'>待老师考勤 {pendingCounts.pending_attendance}</span>}
+          </div>}
+        </div>
+        {pending.length === 0
+          ? <p data-testid='attendance-pending-empty' className='mt-2 rounded-lg bg-white/70 px-2.5 py-2 text-[11px] text-emerald-700 dark:bg-slate-900/50 dark:text-emerald-300'>没有待处理的已到课次，考勤确认与扣费均已跟上。</p>
+          : <div className='mt-2 max-h-80 overflow-auto rounded-lg border border-amber-100 bg-white dark:border-slate-800 dark:bg-slate-900/50'>
+            <table data-testid='attendance-pending-table' className='w-full text-xs'>
+              <thead className='sticky top-0 bg-white dark:bg-slate-900'><tr><th className={TH}>日期</th><th className={TH}>时间</th><th className={TH}>学生</th><th className={TH}>科目</th><th className={TH}>课时</th><th className={TH}>任课老师</th><th className={TH}>学管师</th><th className={TH}>待处理</th></tr></thead>
+              <tbody>
+                {pending.map(row => <tr key={row.id} className='border-t border-slate-100 dark:border-slate-800'>
+                  <td className={TD}>{row.courseDate.slice(5)}</td>
+                  <td className={TD} title={row.courseId ? '课程编号 ' + row.courseId : undefined}>{row.courseTime || '—'}</td>
+                  <td className={TD + ' font-medium text-slate-800 dark:text-slate-100'}>{row.studentName}</td>
+                  <td className={TD}>{row.subject}</td>
+                  <td className={TD}>{hours(row.durationHours)}</td>
+                  <td className={TD}>{row.teacherName || '—'}</td>
+                  <td className={TD}>{row.managerName || '—'}</td>
+                  <td className={TD}><span className={'inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ' + PENDING_TONE[row.state]}>{PENDING_LABEL[row.state]}</span></td>
+                </tr>)}
+              </tbody>
+            </table>
+          </div>}
+        <p className='mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400'>范围是 {board.asOf} 当日已开始及更早的未结课次；当天还没到开始时间的排课不会提前催办。待老师考勤不等于已逾期，也不代表财务确认结果。</p>
+      </section>
       <details className='mt-2'><summary className='cursor-pointer text-[11px] font-medium text-slate-500 dark:text-slate-400'>逐节考勤口径说明</summary><ul className='mt-1.5 space-y-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400'>{board.notes.map((note, index) => <li key={index}>· {note}</li>)}</ul></details>
     </div>
   </Card>;
