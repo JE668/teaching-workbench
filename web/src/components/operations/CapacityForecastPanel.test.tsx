@@ -2,9 +2,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import CapacityForecastPanel from './CapacityForecastPanel';
+import { downloadCsv } from '../../lib/exportCsv';
 import { fetchCapacityForecast, type CapacityForecast } from '../../lib/operations';
 
 vi.mock('../../lib/operations', () => ({ fetchCapacityForecast: vi.fn() }));
+vi.mock('../../lib/exportCsv', async () => {
+  const actual = await vi.importActual<typeof import('../../lib/exportCsv')>('../../lib/exportCsv');
+  return { ...actual, downloadCsv: vi.fn() };
+});
 const mockedFetch = vi.mocked(fetchCapacityForecast);
 const fixture: CapacityForecast = {
   month: '2026-12', previousYearMonth: '2025-12', asOf: '2026-12-20', reportId: 210,
@@ -15,7 +20,7 @@ const fixture: CapacityForecast = {
   hoursForecast: { actualHours: 100, targetHours: 240, elapsedWorkingDays: 12, totalWorkingDays: 23, workingProgressPct: 52.2, projectedHours: 191.67, completionPct: 41.7, projectedCompletionPct: 79.9, gapHours: 140, projectedGapHours: -48.33, dataAsOf: '2026-12-16', progressAsOf: '2026-12-16', thisWeekStart: '2026-12-15', thisWeekPlanHours: 9, nextWeekPlanHours: 6, activePlanPairs: 2, newPlanPairs: 1 },
   notes: ['退费不冲减任务达成。'],
 };
-afterEach(() => { cleanup(); mockedFetch.mockReset(); });
+afterEach(() => { cleanup(); mockedFetch.mockReset(); vi.mocked(downloadCsv).mockClear(); });
 
 describe('CapacityForecastPanel', () => {
   it('按批次月份展示任务达成、部门占比、科组校区同比和月度课时预测', async () => {
@@ -81,6 +86,32 @@ describe('CapacityForecastPanel', () => {
     expect(within(pendingList).getByText(/当天还没到开始时间的排课不会提前催办/)).toBeTruthy();
     expect(within(pendingList).getByText(/待老师考勤不等于已逾期/)).toBeTruthy();
     expect(screen.queryByText(/当前周逐日个性化考勤尚未入库/)).toBeNull();
+
+    // 待处理课次按状态与关键词筛选；导出只包含当前可见行。
+    await userEvent.click(within(pendingList).getByRole('button', { name: '待扣费 1' }));
+    expect(within(pendingList).getByText('显示 1 / 3 节 · 合计 2h')).toBeTruthy();
+    expect(within(within(pendingList).getByTestId('attendance-pending-table')).getAllByRole('row')).toHaveLength(2);
+    expect(within(pendingList).getByText('张三')).toBeTruthy();
+    expect(within(pendingList).queryByText('李四')).toBeNull();
+
+    const search = within(pendingList).getByRole('searchbox', { name: '搜索待处理课次' });
+    await userEvent.type(search, '周学管');
+    expect(within(pendingList).getByTestId('attendance-pending-filter-empty')).toBeTruthy();
+    expect(within(pendingList).queryByTestId('attendance-pending-table')).toBeNull();
+    await userEvent.click(within(pendingList).getByRole('button', { name: '清空筛选' }));
+    expect(within(pendingList).getByRole('button', { name: '全部 3' }).getAttribute('aria-pressed')).toBe('true');
+    expect((search as HTMLInputElement).value).toBe('');
+    expect(within(within(pendingList).getByTestId('attendance-pending-table')).getAllByRole('row')).toHaveLength(4);
+
+    await userEvent.type(search, '周学管');
+    expect(within(pendingList).getByText('王五')).toBeTruthy();
+    expect(within(pendingList).queryByText('张三')).toBeNull();
+    await userEvent.click(within(pendingList).getByRole('button', { name: '导出当前 1 节' }));
+    expect(downloadCsv).toHaveBeenCalledWith('个性化待处理课次-2026-12-22-筛选结果', expect.any(Array), [expect.objectContaining({ id: 3, studentName: '王五' })]);
+
+    await userEvent.click(within(pendingList).getByRole('button', { name: '清空筛选' }));
+    await userEvent.click(within(pendingList).getByRole('button', { name: '导出当前 3 节' }));
+    expect(downloadCsv).toHaveBeenLastCalledWith('个性化待处理课次-2026-12-22', expect.any(Array), expect.arrayContaining([expect.objectContaining({ studentName: '张三' }), expect.objectContaining({ studentName: '王五' })]));
   });
 
   it('任务目标未设置时显示待设置；加载失败可重试且不伪造完成率', async () => {
