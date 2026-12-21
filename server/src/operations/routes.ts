@@ -26,6 +26,7 @@ import { getDataInventory } from './dataInventory.js';
 import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getCapacityForecast, parseForecastMonth } from './capacityForecast.js';
+import { getPersonalAttendance } from './personalAttendance.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
@@ -103,6 +104,14 @@ router.get('/capacity-forecast', (req: AuthenticatedRequest, res) => {
   if (month === undefined) { res.status(400).json({ error: 'month 格式应为 YYYY-MM' }); return; }
   const asOf = typeof req.query.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.asOf) ? req.query.asOf : undefined;
   res.json({ forecast: getCapacityForecast(req.userId!, month, { asOf }) });
+});
+
+/** 个性化逐节考勤进度：最近一个完整月度快照的逐日计划 / 已确认 / 已扣费与当前周汇总。 */
+router.get('/personal-attendance', (req: AuthenticatedRequest, res) => {
+  const month = parseForecastMonth(req.query.month);
+  if (month === undefined) { res.status(400).json({ error: 'month 格式应为 YYYY-MM' }); return; }
+  const asOf = typeof req.query.asOf === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.asOf) ? req.query.asOf : undefined;
+  res.json({ attendance: getPersonalAttendance(req.userId!, month, { asOf }) });
 });
 
 router.get('/teacher-income', (req: AuthenticatedRequest, res) => {

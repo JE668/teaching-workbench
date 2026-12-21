@@ -1244,12 +1244,24 @@ export interface ForecastLine { key: string; label: string; amount: number; shar
 export interface DepartmentForecastLine extends ForecastLine { refundAmount: number; netAmount: number; classification: string }
 export interface GroupForecastLine extends ForecastLine { hours: number | null; lastYearHours: number | null; hoursYoyPct: number | null }
 export interface CampusForecastLine extends GroupForecastLine { hoursAsOf: string | null; lastYearHoursAsOf: string | null }
+export interface AttendanceDaily { date: string; weekday: string; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; chargedRows: number; chargedHours: number }
+export interface AttendanceWeek { weekStart: string; weekEnd: string; scheduledHours: number; scheduledToDateHours: number; attendedHours: number; chargedHours: number; chargedRows: number; attendanceConfirmPct: number | null; chargedOverScheduledPct: number | null; priorWeekChargedHours: number | null; days: AttendanceDaily[] }
+export interface AttendanceForecast { status: 'ok' | 'insufficient_window' | 'incomplete_duration'; windowFrom: string; windowTo: string; observedDays: number; windowChargedHours: number; dailyAverageHours: number | null; cumulativeChargedHours: number; remainingDays: number; projectedMonthHours: number | null; targetHours: number | null; projectedCompletionPct: number | null; projectedGapHours: number | null; upcomingScheduledHours: number }
+export interface PersonalAttendanceBoard { month: string; snapshotDate: string; fetchedAt: string; asOf: string; rows: number; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; unchargedAttendedRows: number; unchargedAttendedHours: number; chargedRows: number; chargedHours: number; missingDurationRows: number; datesWithChargedHours: number; week: AttendanceWeek; forecast: AttendanceForecast; notes: string[] }
 export interface CapacityForecast {
   month: string; previousYearMonth: string; asOf: string; reportId: number | null;
   taskAchievement: { newAmount: number; renewAmount: number; achievement: number; refundAmount: number; netAmount: number; targetAmount: number | null; completionPct: number | null; targetSource: string; refundExcluded: true };
   byDepartment: DepartmentForecastLine[]; byGroup: GroupForecastLine[]; byCampus: CampusForecastLine[];
   hoursForecast: { actualHours: number; targetHours: number | null; elapsedWorkingDays: number; totalWorkingDays: number; workingProgressPct: number | null; projectedHours: number | null; completionPct: number | null; projectedCompletionPct: number | null; gapHours: number | null; projectedGapHours: number | null; dataAsOf: string | null; progressAsOf: string; thisWeekStart: string; thisWeekPlanHours: number | null; nextWeekPlanHours: number | null; activePlanPairs: number | null; newPlanPairs: number | null };
+  /** 当前周逐日个性化考勤；未同步时为空，月报累计仍只用 hoursForecast。 */
+  attendance?: PersonalAttendanceBoard | null;
   notes: string[];
+}
+export async function fetchPersonalAttendance(month?: string | null, asOf?: string | null): Promise<PersonalAttendanceBoard | null> {
+  const params = new URLSearchParams(); if (month) params.set('month', month); if (asOf) params.set('asOf', asOf);
+  const query = params.toString();
+  const res = await api.get<{ attendance: PersonalAttendanceBoard | null }>('/operations/personal-attendance' + (query ? '?' + query : ''));
+  return res.attendance;
 }
 export async function fetchCapacityForecast(month?: string | null): Promise<CapacityForecast | null> {
   const query = month ? '?month=' + encodeURIComponent(month) : '';

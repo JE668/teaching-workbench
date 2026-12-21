@@ -13,9 +13,9 @@ afterEach(async () => { await waitForActiveSync(); });
 test('增量计划覆盖三类来源：本月 9 个类别 + 最近已结算周 + 3 个实时快照', () => {
   const plan = planSyncTasks({ mode: 'incremental' }, now);
   assert.equal(plan.mode, 'incremental');
-  assert.equal(plan.tasks.length, 13);
+  assert.equal(plan.tasks.length, 14);
   const monthly = plan.tasks.filter(item => item.category.cadence === '月度');
-  assert.equal(monthly.length, 9);
+  assert.equal(monthly.length, 10);
   assert.ok(monthly.every(item => item.period === '2026-12'));
   const weekly = plan.tasks.filter(item => item.category.cadence === '周度');
   assert.deepEqual(weekly.map(item => [item.category.key, item.period]), [['weekly_avg', '2026-12-07']]);
@@ -30,7 +30,7 @@ test('历史回填按 月 × 类别 与 周 × 类别 展开，不含实时快�
   const plan = planSyncTasks({ mode: 'backfill', monthsBack: 3, weekCount: 2 }, now);
   assert.deepEqual(plan.params.months, ['2026-12', '2026-11', '2026-10']);
   assert.deepEqual(plan.params.weekStarts, ['2026-12-07', '2026-11-30']);
-  assert.equal(plan.tasks.filter(item => item.category.cadence === '月度').length, 27);
+  assert.equal(plan.tasks.filter(item => item.category.cadence === '月度').length, 30);
   assert.equal(plan.tasks.filter(item => item.category.cadence === '周度').length, 2);
   assert.equal(plan.tasks.filter(item => item.category.cadence === '实时快照').length, 0);
   assert.throws(() => planSyncTasks({ mode: 'backfill', categories: ['ops_capacity'] }, now), /历史回填只接受/);

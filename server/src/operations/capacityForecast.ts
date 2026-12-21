@@ -4,6 +4,7 @@ import { getOperatingIncome, type IncomePart } from './income.js';
 import { getTeacherIncomeOverview } from './teacherIncome.js';
 import { readPersonalizedConsume } from './personalizedConsume.js';
 import { teacherConsumeGroupOf } from './teacherConsume.js';
+import { getPersonalAttendance, type PersonalAttendanceBoard } from './personalAttendance.js';
 
 export interface ForecastLine {
   key: string; label: string; amount: number; sharePct: number | null; lastYearAmount: number | null; yoyPct: number | null;
@@ -24,6 +25,8 @@ export interface CapacityForecast {
     dataAsOf: string | null; progressAsOf: string; thisWeekStart: string; thisWeekPlanHours: number | null; nextWeekPlanHours: number | null;
     activePlanPairs: number | null; newPlanPairs: number | null;
   };
+  /** 逐节考勤的独立进度与近 7 日节奏预测；未同步该月考勤时为 null，不混入月报实际课时。 */
+  attendance: PersonalAttendanceBoard | null;
   notes: string[];
 }
 
@@ -184,8 +187,9 @@ export function getCapacityForecast(ownerId: number, requestedMonth?: string | n
   const activePlanPairs = thisWeek.hours === null ? null : thisWeek.pairs.size;
   const newPlanPairs = thisWeek.hours === null || prevWeek.hours === null ? null : [...thisWeek.pairs].filter(p => !prevWeek.pairs.has(p)).length;
 
+  const attendance = getPersonalAttendance(ownerId, month, { asOf });
   return {
-    month, previousYearMonth: prevMonth, asOf, reportId, taskAchievement: {
+    month, previousYearMonth: prevMonth, asOf, reportId, attendance, taskAchievement: {
       newAmount, renewAmount, achievement, refundAmount, netAmount: round2(achievement - refundAmount), targetAmount,
       completionPct: targetAmount !== null && targetAmount > 0 ? round2(achievement / targetAmount * 100) : null,
       targetSource: 'renewal_manager_target', refundExcluded: true,
@@ -205,7 +209,9 @@ export function getCapacityForecast(ownerId: number, requestedMonth?: string | n
       '部门划分优先人工归属，其次按本批次续科明细中的学管/教师名册识别，再其次使用 BOSS 中非校区名称的部门字段；其余业务计入未归属。',
       '科组课时来自已提交的个性化 BI 月课消（1对1、1对多，每月最新快照）；校区课时来自 BI 科组饱和度快照中的个性化部分，截止日期以界面标注为准，不是整月最终值。',
       '同比仅在去年同月的已提交批次/财务快照存在时计算；基期缺失返回空，不按零计算。',
-      '月度预测按已同步的个性化月累计课时除以本月已过工作日比例估算。当前周真实逐日个性化考勤未入库，因此不伪造周完成率；本周/下周计划课时（排课计划口径）、在读计划科次与相对上周新出现的计划科次仅作前瞻参考，不并入预测值。',
+      attendance
+        ? '月报基线按已同步的个性化月累计课时除以本月已过工作日比例估算。下方逐节考勤卡另按已扣费课次与近 7 日实际节奏外推；两套口径独立列示，不混算。本周/下周计划课时与计划科次仍只作前瞻参考。'
+        : '月度预测按已同步的个性化月累计课时除以本月已过工作日比例估算。当前周真实逐日个性化考勤尚未同步，因此不伪造周完成率；本周/下周计划课时（排课计划口径）、在读计划科次与相对上周新出现的计划科次仅作前瞻参考，不并入预测值。',
     ],
   };
 }

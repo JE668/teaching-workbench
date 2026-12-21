@@ -468,6 +468,43 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_month_consume_report ON renewal_month_consume(report_id, stat_month);
   CREATE INDEX IF NOT EXISTS idx_month_consume_student ON renewal_month_consume(report_id, student_id);
+  -- 个性化逐节考勤（BI 考勤异常统计的「查看」明细）：一行 = 学生 × 课程。
+  -- 1对多同一 course_id 可对应多名学生；计划、已确认考勤、已扣费严格分开，不拿计划当课消。
+  CREATE TABLE IF NOT EXISTS renewal_personal_attendance (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL,
+    stat_month TEXT NOT NULL,
+    snapshot_dt TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    source_row INTEGER,
+    course_id TEXT,
+    course_date TEXT NOT NULL,
+    course_time TEXT,
+    duration_hours REAL,
+    student_id TEXT,
+    student_name TEXT,
+    grade TEXT,
+    subject TEXT,
+    product_type TEXT,
+    teacher_id TEXT,
+    teacher_no TEXT,
+    teacher_name TEXT,
+    manager_id TEXT,
+    manager_no TEXT,
+    manager_name TEXT,
+    attend_status TEXT,
+    exception_name TEXT,
+    teacher_attend_at TEXT,
+    manager_audit_at TEXT,
+    paid_at TEXT,
+    attended INTEGER NOT NULL DEFAULT 0,
+    charged INTEGER NOT NULL DEFAULT 0,
+    campus TEXT,
+    branch TEXT,
+    area TEXT
+  );
+  CREATE INDEX IF NOT EXISTS idx_personal_attendance_partition ON renewal_personal_attendance(owner_id, stat_month, snapshot_dt);
+  CREATE INDEX IF NOT EXISTS idx_personal_attendance_student ON renewal_personal_attendance(owner_id, student_id, subject, course_date);
   -- 续科率科次明细（系统导出的「续科率(x分钟)-科次明细」原始事实表）
   -- 粒度：一名学生 × 一个科目 = 一行。这是「这科续没续」的唯一定案来源；
   -- 教师统计表里的学生网格只有谁跟谁，没有科目，不能用它推科目级续科。

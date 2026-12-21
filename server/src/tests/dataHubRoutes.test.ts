@@ -21,7 +21,7 @@ test('数据接入状态返回库况与三源，即使没有任务', async () =>
   assert.equal(typeof body.inventory.totalRows, 'number');
   assert.ok(body.sources === null || Array.isArray(body.sources.sources));
   assert.ok(Array.isArray(body.syncCenter.categories));
-  assert.equal(body.syncCenter.categories.length, 13);
+  assert.equal(body.syncCenter.categories.length, 14);
   assert.ok(Array.isArray(body.syncCenter.runs));
 });
 
@@ -62,7 +62,7 @@ test('同步中心状态需要登录，并只返回本账号的任务', async ()
   assert.equal(r.status, 200);
   const body = r.body as any;
   assert.ok(Array.isArray(body.categories));
-  assert.equal(body.categories.length, 13);
+  assert.equal(body.categories.length, 14);
   assert.ok(Array.isArray(body.runs));
   assert.equal(body.activeRunId, null);
 });

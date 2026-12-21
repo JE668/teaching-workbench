@@ -32,6 +32,37 @@ describe('CapacityForecastPanel', () => {
     expect(within(panel).getByText(/12\/23/)).toBeTruthy();
     expect(within(panel).getByText(/退费不冲减任务达成/)).toBeTruthy();
   });
+  it('展示当前周逐日考勤与扣费节奏：未来排课不计已完成，预测独立于月报基线', async () => {
+    const attendance = {
+      month: '2026-12', snapshotDate: '2026-12-22', fetchedAt: '2026-12-22T01:00:00.000Z', asOf: '2026-12-22', rows: 8, scheduledRows: 3, scheduledHours: 6.5, attendedRows: 1, attendedHours: 2.5, unchargedAttendedRows: 1, unchargedAttendedHours: 1, chargedRows: 1, chargedHours: 1.5, missingDurationRows: 0, datesWithChargedHours: 1,
+      week: { weekStart: '2026-12-21', weekEnd: '2026-12-27', scheduledHours: 6.5, scheduledToDateHours: 2.5, attendedHours: 2.5, chargedHours: 1.5, chargedRows: 1, attendanceConfirmPct: 100, chargedOverScheduledPct: 60, priorWeekChargedHours: 12, days: [
+        { date: '2026-12-21', weekday: '周一', scheduledRows: 0, scheduledHours: 0, attendedRows: 0, attendedHours: 0, chargedRows: 0, chargedHours: 0 },
+        { date: '2026-12-22', weekday: '周二', scheduledRows: 1, scheduledHours: 2.5, attendedRows: 1, attendedHours: 2.5, chargedRows: 1, chargedHours: 1.5 },
+        { date: '2026-12-23', weekday: '周三', scheduledRows: 2, scheduledHours: 4, attendedRows: 0, attendedHours: 0, chargedRows: 0, chargedHours: 0 },
+      ] },
+      forecast: { status: 'ok', windowFrom: '2026-12-16', windowTo: '2026-12-22', observedDays: 7, windowChargedHours: 12, dailyAverageHours: 1.71, cumulativeChargedHours: 14, remainingDays: 9, projectedMonthHours: 31.1, targetHours: 30, projectedCompletionPct: 103.67, projectedGapHours: 1.1, upcomingScheduledHours: 4 },
+      notes: ['逐日小时按课程时间段推导，财务月累计仍以月报为准。'],
+    };
+    mockedFetch.mockResolvedValueOnce({ ...fixture, attendance });
+    render(<CapacityForecastPanel month='2026-12' />);
+    const card = await screen.findByTestId('personal-attendance-card');
+    expect(within(card).getByText('当前周个性化课消节奏')).toBeTruthy();
+    expect(within(card).getByText(/数据截至 2026-12-22/)).toBeTruthy();
+    expect(within(card).getByText(/本周已排 6.5h，截至基准日已到 2.5h；扣费 \/ 已到排课 60.0%/)).toBeTruthy();
+    expect(within(card).getByText(/日均 1.71h × 剩余 9 个日历日 \+ 已累计 14h/)).toBeTruthy();
+    expect(within(card).getByText('31.1h')).toBeTruthy();
+    const table = within(card).getByTestId('attendance-week-table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(5);
+    expect(rows[2].textContent).toContain('12-22');
+    expect(rows[2].textContent).toContain('2.5h · 1 节');
+    expect(rows[2].textContent).toContain('1.5h · 1 节');
+    expect(rows[3].textContent).toContain('未到');
+    expect(rows[3].textContent).toContain('4h · 2 节');
+    expect(rows[4].textContent).toContain('本周合计6.5h2.5h1.5h');
+    expect(screen.queryByText(/当前周逐日个性化考勤尚未入库/)).toBeNull();
+  });
+
   it('任务目标未设置时显示待设置；加载失败可重试且不伪造完成率', async () => {
     mockedFetch.mockRejectedValueOnce(new Error('预测服务暂不可用'));
     render(<CapacityForecastPanel month='2026-12' />);

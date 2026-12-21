@@ -19,6 +19,7 @@ import { syncOpsTeaching } from './opsTeach.js';
 import { syncOpsCapacity } from './opsCapacity.js';
 import { syncOpsCashflow } from './opsCashflow.js';
 import { syncWeeklyRiskWeek, recentSettledWeeks, settledWeekOf, previousSettledWeek } from './weeklyRisk.js';
+import { syncPersonalAttendance } from './personalAttendance.js';
 
 export type SyncRunMode = 'incremental' | 'backfill' | 'refresh' | 'overwrite';
 export type SyncBackupStatus = 'none' | 'ready' | 'restored' | 'failed' | 'expired';
@@ -45,6 +46,7 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
   { key: 'ops_live', label: '经营实时目标与逐日课消', source: 'BI', cadence: '月度', description: '目标达成（含上年同比）与逐日课消' },
   { key: 'finance_daily', label: '财务日营业收入', source: 'BI', cadence: '月度', description: '所选月财务日营业收入快照' },
   { key: 'ops_teaching', label: '分科教学月报', source: 'BI', cadence: '月度', description: '所选年与上一年的分科教学月报' },
+  { key: 'personal_attendance', label: '个性化逐节考勤', source: 'BI', cadence: '月度', description: '按月完整抓取学生×课程的逐节计划、考勤确认与扣费时间，原子替换当月快照；驱动当前周逐日课消节奏预测与停课预警' },
   { key: 'ops_cashflow', label: '月度现金流快照', source: 'BI', cadence: '实时快照', description: '当前组织完整月现金流快照' },
   { key: 'ops_capacity', label: '排课产能快照', source: 'BI', cadence: '实时快照', description: '今天起 31 天排课产能' },
   { key: 'plan_snapshot', label: '排课与余额快照', source: 'BI', cadence: '实时快照', description: '本周/下周排课、今日余额、在册学生与本月课消' },
@@ -444,6 +446,8 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
       return [{ table: 'renewal_ops_daily_income', where: 'stat_month = ?', params: [month] }];
     case 'ops_teaching':
       return [{ table: 'renewal_ops_teach_month', where: 'stat_month BETWEEN ? AND ?', params: [(year - 1) + '-01', year + '-12'] }];
+    case 'personal_attendance':
+      return [{ table: 'renewal_personal_attendance', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] }];
     case 'ops_cashflow':
       return [{ table: 'renewal_ops_cashflow_month', where: '1 = 1', params: [] }];
     case 'ops_capacity':
@@ -706,7 +710,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
       throw error;
     }
   }
-  const needsBi = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg'];
+  const needsBi = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg', 'personal_attendance'];
   if (needsBi.includes(category) && !session) return { status: 'skipped', message: '还没有保存 BI 会话，请先登录 BI' };
   if (category === 'monthly_metrics') {
     const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), { months: [period] });
@@ -729,6 +733,11 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
   if (category === 'teacher_income') {
     const result = await syncTeacherIncome(period, session!);
     return { status: 'succeeded', rows: result.monthRows + result.dayRows, message: '教师 ' + result.monthRows + ' 位，逐日 ' + result.dayRows + ' 条', checkpoint: { monthRows: result.monthRows, dayRows: result.dayRows } };
+  }
+  if (category === 'personal_attendance') {
+    const result = await syncPersonalAttendance(context.userId, period, session!);
+    if (result.status === 'empty') return { status: 'skipped', rows: 0, message: result.message };
+    return { status: 'succeeded', rows: result.rows, message: result.message, checkpoint: { attendedRows: result.attendedRows, chargedRows: result.chargedRows, chargedHours: result.chargedHours, snapshotDate: result.snapshotDate, skippedRows: result.skippedRows } };
   }
   if (category === 'ops_live') {
     const result = await syncOpsLive(period, session!);

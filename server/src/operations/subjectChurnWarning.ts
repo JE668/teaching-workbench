@@ -15,6 +15,7 @@
  */
 import { renewalDb } from '../renewal/db.js';
 import { normalizedPair, readLastSettledDates } from './settlementDates.js';
+import { readAttendanceSettledDates } from './personalAttendance.js';
 
 export const STOP_DAYS = 7;
 export const SUBJECT_SPLIT = /[,，、;；/]+/;
@@ -47,6 +48,8 @@ export interface SubjectStopWarning {
   remainingHours: number;
   /** 最近一次已结算且实际课消 > 0 的授课日。 */
   lastSettledDate: string;
+  /** 最近有效课消证据：逐节考勤已扣费优先，缺失时回退旧已结算课次。 */
+  settlementSource: 'attendance' | 'lesson_session';
   /** asOf 与该结算日的 UTC 自然日差（> 7 才入名单）。 */
   daysSinceSettled: number;
   /** 余额最近变更日（YYYYMMDD，原样展示，仅辅助参考）。 */
@@ -284,6 +287,8 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
 
   // 4) 停课：在读 + 余额 > 0 + 无活跃排课 + 距上次已结算 > 7 天。
   const lastSettled = readLastSettledDates();
+  const attendanceSettled = readAttendanceSettledDates(ownerId, asOf);
+  for (const [key, date] of attendanceSettled) if (!lastSettled.has(key) || date > lastSettled.get(key)!) lastSettled.set(key, date);
   const stop: SubjectStopWarning[] = [];
   let missingSettlement = 0;
   for (const [key, draft] of drafts) {
@@ -310,6 +315,7 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
       productTypes,
       remainingHours,
       lastSettledDate: settled,
+      settlementSource: attendanceSettled.get(key) === settled ? 'attendance' : 'lesson_session',
       daysSinceSettled: days,
       lastBalanceChangeDate: draft.lastChangeDate,
       snapshotAt: draft.snapshotAt,
@@ -391,7 +397,7 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
   const planWeekList = [...planWeekStarts].sort();
   const notes = [
     '停课预警口径：取该批次最新科目余额快照（' + (balanceSnapshotAt ?? '无') + '），仅看科目状态包含「在读」且剩余课时大于 0 的学生×科目科次；同一学生×科目有多个产品行时合并余额与状态，任一行为在读即纳入候选。学生或科目为空的余额行不参与判定。',
-    '距上次已结算且实际课消大于 0 的授课日（renewal_lesson_session）按 UTC 自然日差严格大于 ' + STOP_DAYS + ' 天才入名单（第 ' + STOP_DAYS + ' 天不算）；没有已结算记录的候选科次无法推断停课，不入名单，单独计数 missingSettlement=' + missingSettlement + '。',
+    '距上次有效课消的授课日按 UTC 自然日差严格大于 ' + STOP_DAYS + ' 天才入名单（第 ' + STOP_DAYS + ' 天不算）。优先取已同步的逐节考勤中已确认考勤且有扣费时间、学时大于 0 的最新课消日（settlementSource=attendance）；缺失时回退旧的已结算课次流水（lesson_session）。两类证据都没有的候选科次不推断停课，不入名单，单独计数 missingSettlement=' + missingSettlement + '。',
     '无活跃排课的判定：同一批次 renewal_plan_course 中不存在 week_end ≥ ' + asOf + ' 且（plan_hours > 0 或 course_num > 0）的排课行；排课行科目为「数学,语文」等合并值时拆成科目标签逐一匹配，命中任一即视为仍有排课。排课快照覆盖周：' + (planWeekList.join('、') || '无') + '；若 ' + asOf + ' 已超出该范围，请先同步排课快照再解读停课名单。',
     '结课预警口径：取同一批次排课快照中 week_start 等于本周（' + thisWeek.weekStart + '）或下周（' + nextWeek.weekStart + '）且 student_status=「结课」的计划行；本周为 ' + thisWeek.weekStart + '..' + thisWeek.weekEnd + '，下周为 ' + nextWeek.weekStart + '..' + nextWeek.weekEnd + '。这是计划/状态提示，不是考勤后的结课确认；当周或下周课程实际考勤后是否结课仍需复核。',
     '结课明细按学生×科目组合标签在周内合并多行（教师、产品去重合并，计划小时、课次求和）；排课快照的科目字段可能是「数学,语文」等合并值，本看板保留原组合标签为一行，不把整行计划小时摊到单科，避免重复计数。',

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Card } from '../ui/Card';
 import { fetchCapacityForecast, type CapacityForecast, type ForecastLine } from '../../lib/operations';
+import PersonalAttendanceCard from './PersonalAttendanceCard';
 
 const money = (value: number | null) => value === null ? '—' : '¥' + value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pctText = (value: number | null) => value === null ? '—' : value.toFixed(1) + '%';
@@ -66,8 +67,10 @@ export default function CapacityForecastPanel({ month }: { month: string }) {
           <div>本周在读计划科次：<b>{h.activePlanPairs === null ? '—' : h.activePlanPairs}</b></div>
           <div>较上周新出现的计划科次：<b>{h.newPlanPairs === null ? '—' : h.newPlanPairs}</b></div>
         </div>
-        <p className='mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400'>预测式：已同步的个性化月累计课时 ÷ 已过工作日占比。当前周逐日个性化考勤尚未入库，周计划课时与计划科次只作前瞻参考，不并入预计课时，也不把计划当成已完成课时。</p>
+        <p className='mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400'>预测式：已同步的个性化月累计课时 ÷ 已过工作日占比。{data.attendance ? '月报基线仍按工作日线性外推；下方逐节考勤单独按实际扣费节奏观察，两套口径不混算，也不把计划当成已完成课时。' : '当前周逐日个性化考勤尚未入库，周计划课时与计划科次只作前瞻参考，不并入预计课时，也不把计划当成已完成课时。'}</p>
       </Card>
+
+      {data.attendance ? <PersonalAttendanceCard board={data.attendance} /> : null}
 
       <Card>
         <h4 className='text-sm font-semibold text-slate-800 dark:text-slate-100'>部门当月现金流（新签 + 续费，退费单列）</h4>
