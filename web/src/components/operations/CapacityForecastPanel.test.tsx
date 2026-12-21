@@ -33,7 +33,7 @@ describe('CapacityForecastPanel', () => {
     expect(within(panel).getByText(/退费不冲减任务达成/)).toBeTruthy();
   });
   it('展示当前周逐日考勤与扣费节奏：未来排课不计已完成，预测独立于月报基线', async () => {
-    const attendance = {
+    const attendance: NonNullable<CapacityForecast['attendance']> = {
       month: '2026-12', snapshotDate: '2026-12-22', fetchedAt: '2026-12-22T01:00:00.000Z', asOf: '2026-12-22', rows: 8, scheduledRows: 3, scheduledHours: 6.5, attendedRows: 1, attendedHours: 2.5, unchargedAttendedRows: 1, unchargedAttendedHours: 1, chargedRows: 1, chargedHours: 1.5, missingDurationRows: 0, datesWithChargedHours: 1,
       week: { weekStart: '2026-12-21', weekEnd: '2026-12-27', scheduledHours: 6.5, scheduledToDateHours: 2.5, attendedHours: 2.5, chargedHours: 1.5, chargedRows: 1, attendanceConfirmPct: 100, chargedOverScheduledPct: 60, priorWeekChargedHours: 12, days: [
         { date: '2026-12-21', weekday: '周一', scheduledRows: 0, scheduledHours: 0, attendedRows: 0, attendedHours: 0, chargedRows: 0, chargedHours: 0 },
