@@ -109,9 +109,9 @@ describe('ConsumptionView 升级项', () => {
 
 const LIVE: OpsLive = {
   targets: [
-    { month: '2025-12', actualHours: 1000, targetHours: 2000, finishPercent: 0.5 },
-    { month: '2026-11', actualHours: 2673.5, targetHours: 2406, finishPercent: 1.1112 },
-    { month: '2026-12', actualHours: 1274.68, targetHours: 2509, finishPercent: 0.508 },
+    { month: '2025-12', actualHours: 1000, targetHours: 2000, finishPercent: 0.5, oneOnManyHours: 100 },
+    { month: '2026-11', actualHours: 2487.5, targetHours: 2406, finishPercent: 1.0339, oneOnManyHours: 186 },
+    { month: '2026-12', actualHours: 1274.68, targetHours: 2509, finishPercent: 0.508, oneOnManyHours: 121.04 },
   ],
   daily: [
     { date: '2026-12-01', hours: 5.5, amount: 1466.92, students: 3, teachers: 3 },
@@ -126,21 +126,26 @@ describe('ConsumptionView BI 经营实时快照', () => {
   it('默认展示批次月目标达成，并把去年的实际/目标作同比基期', () => {
     renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     expect(screen.getByText('月度消费目标达成')).toBeInTheDocument();
-    expect(screen.getByText(/全中心汇总.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
+    expect(screen.getByText(/目标口径：1对1.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
     expect(screen.getByLabelText('消费目标月份')).toHaveValue('2026-12');
+    expect(screen.getByText('2026-12 1对1 实际')).toBeInTheDocument();
+    expect(screen.getByText('2026-12 1对1 目标')).toBeInTheDocument();
     expect(screen.getAllByText('1,274.7 h').length).toBeGreaterThan(0);
     expect(screen.getByText('2,509 h')).toBeInTheDocument();
     expect(screen.getAllByText('50.8%').length).toBeGreaterThan(0);
+    // 1对多另有实际课消但没有目标，只作对账说明，不能把全产品合计算成达成分子。
+    expect(screen.getByText(/全产品课消为 1,395\.7 h：其中 1对多 121 h 在源表未设目标，不计入达成率/)).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: '消费目标达成进度' })).toHaveAttribute('aria-valuenow', '50.8');
-    expect(screen.getByText(/去年同月实际 1,000 h，目标 2,000 h；实际同比 \+27\.5%/)).toBeInTheDocument();
+    expect(screen.getByText(/去年同月 1对1 实际 1,000 h，1对1 目标 2,000 h；实际同比 \+27\.5%/)).toBeInTheDocument();
   });
 
   it('切换月份重算达成率与同比，缺基期时直说不补数', async () => {
     const user = userEvent.setup();
     renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
     await user.selectOptions(screen.getByLabelText('消费目标月份'), '2026-11');
-    expect(screen.getAllByText('2,673.5 h').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('111.1%').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('2,487.5 h').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('103.4%').length).toBeGreaterThan(0);
+    expect(screen.getByText(/全产品课消为 2,673\.5 h：其中 1对多 186 h/)).toBeInTheDocument();
     expect(screen.getByText(/库里暂无去年同月快照/)).toBeInTheDocument();
   });
 

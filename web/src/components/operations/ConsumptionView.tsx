@@ -115,8 +115,9 @@ function ExportButton({ onClick, label }: { onClick: () => void; label: string }
 
 const TARGET_COLUMNS: CsvColumn<OpsTargetMonth>[] = [
   { label: '月份', value: row => row.month },
-  { label: '消费小时', value: row => row.actualHours },
-  { label: '目标小时', value: row => row.targetHours },
+  { label: '1对1消费小时', value: row => row.actualHours },
+  { label: '1对多消费小时（不计目标）', value: row => row.oneOnManyHours ?? 0 },
+  { label: '1对1目标小时', value: row => row.targetHours },
   { label: '达成率', value: row => (row.finishPercent === null ? '' : (row.finishPercent * 100).toFixed(1) + '%') },
 ];
 
@@ -135,13 +136,15 @@ function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
   const [year, monthPart] = selected.month.split('-');
   const prior = targets.find(item => item.month === (Number(year) - 1) + '-' + monthPart);
   const yoy = prior && prior.actualHours > 0 ? (selected.actualHours - prior.actualHours) / prior.actualHours * 100 : null;
+  const oneOnManyHours = selected.oneOnManyHours ?? 0;
+  const totalHours = selected.actualHours + oneOnManyHours;
   const rateTone = ratePct === null ? 'slate' : ratePct >= 100 ? 'emerald' : ratePct >= 80 ? 'amber' : 'violet';
   const barColor = ratePct === null ? 'bg-slate-300' : ratePct >= 100 ? 'bg-emerald-500' : ratePct >= 80 ? 'bg-amber-500' : 'bg-violet-500';
   return (
     <Card>
       <Head
         title="月度消费目标达成"
-        description={'BI 个人课消完成率（月）· 全中心汇总，实际与目标均为个性化月报口径' + snapshotStamp(fetchedAt ?? null)}
+        description={'BI 个人课消完成率（月）· 目标口径：1对1（取产品明细），1对多不计目标' + snapshotStamp(fetchedAt ?? null)}
         right={
           <div className="flex items-center gap-2">
             <label className="text-[11px] text-slate-500 dark:text-slate-400" htmlFor="ops-target-month">目标月份</label>
@@ -160,13 +163,13 @@ function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
       />
       <CardBody>
         <div className="grid gap-3 sm:grid-cols-3">
-          <BiStat label={selected.month + ' 实际消费'} value={hours(selected.actualHours)} tone="sky" />
-          <BiStat label={selected.month + ' 消费目标'} value={hours(selected.targetHours)} tone="slate" />
+          <BiStat label={selected.month + ' 1对1 实际'} value={hours(selected.actualHours)} tone="sky" />
+          <BiStat label={selected.month + ' 1对1 目标'} value={hours(selected.targetHours)} tone="slate" />
           <BiStat label="目标达成率" value={ratePct === null ? '—' : pct(ratePct)} tone={rateTone} />
         </div>
         <div className="mt-4">
           <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-500 dark:text-slate-400">
-            <span>实际 ÷ 目标</span>
+            <span>1对1 实际 ÷ 目标</span>
             <span>{ratePct === null ? '目标为 0，达成率不计算' : pct(ratePct)}</span>
           </div>
           <div
@@ -180,8 +183,13 @@ function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
             <div className={'h-full rounded-full transition-all ' + barColor} style={{ width: Math.min(100, Math.max(0, ratePct ?? 0)) + '%' }} />
           </div>
         </div>
+        {oneOnManyHours > 0 && (
+          <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-[11px] text-slate-500 dark:bg-slate-800/60 dark:text-slate-400">
+            源表当月的全产品课消为 {hours(totalHours)}：其中 1对多 {hours(oneOnManyHours)} 在源表未设目标，不计入达成率；目标达成只比较 1对1 的实际与目标。
+          </p>
+        )}
         <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
-          {prior ? '去年同月实际 ' + hours(prior.actualHours) + '，目标 ' + hours(prior.targetHours) + (yoy === null ? '；去年实际为 0，不算同比' : '；实际同比 ' + (yoy >= 0 ? '+' : '') + yoy.toFixed(1) + '%') : '库里暂无去年同月快照，补齐基期后再展示同比'}。
+          {prior ? '去年同月 1对1 实际 ' + hours(prior.actualHours) + '，1对1 目标 ' + hours(prior.targetHours) + (yoy === null ? '；去年实际为 0，不算同比' : '；实际同比 ' + (yoy >= 0 ? '+' : '') + yoy.toFixed(1) + '%') : '库里暂无去年同月快照，补齐基期后再展示同比'}。
         </p>
       </CardBody>
     </Card>

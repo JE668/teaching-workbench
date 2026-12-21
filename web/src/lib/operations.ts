@@ -283,10 +283,13 @@ export interface OperationsTrend {
 
 export interface OpsTargetMonth {
   month: string;
+  /** 计入目标的 1对1 实际课消小时 */
   actualHours: number;
   targetHours: number;
   /** 源表原值：0.508 = 50.8%，展示时再乘 100 */
   finishPercent: number | null;
+  /** 1对多实际课消；源表未设目标，不计入达成率 */
+  oneOnManyHours?: number;
 }
 
 export interface OpsDailyConsume {

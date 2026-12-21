@@ -1,17 +1,22 @@
 import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 
-/** BI「个人课消完成率(月)」：只取全中心汇总，实际与目标同为 personalized 月级口径。 */
+/** BI「个人课消完成率(月)」：取产品类型明细，目标只覆盖 1对1；1对多单独保留为不计目标课时。 */
 export const OPS_TARGET_REPORT = 'rptXhPersonConsumeFinishRateMon';
+const TARGET_PRODUCT_TYPE = 'ONE_ON_ONE_COURSE';
+const UNTARGETED_PRODUCT_TYPE = 'ONE_ON_MANY';
 /** BI「学习中心课消(日)」：取产品、人员类型、用工类型均为 ALL_ID / TEACHER 的授课老师合计。 */
 export const OPS_DAILY_REPORT = 'consumeCampusDay';
 
 export interface OpsTargetMonth {
   month: string;
+  /** 计入目标的 1对1 实际课消小时 */
   actualHours: number;
   targetHours: number;
   /** 源表原值：0.508 = 50.8%，不在这里重复换算成百分数 */
   finishPercent: number | null;
+  /** 1对多实际课消；源表未对它设目标，不参与达成率，只用于和源表全产品汇总对账 */
+  oneOnManyHours: number;
 }
 
 export interface OpsDailyConsume {
@@ -54,21 +59,46 @@ function dateOf(value: unknown): string | null {
   return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? raw.slice(0, 4) + '-' + raw.slice(4, 6) + '-' + raw.slice(6, 8) : null;
 }
 
-/** 只保留全中心、全产品、全产品组的汇总行，原始明细行不落这张表。 */
+/**
+ * 只保留全中心、全产品组的月度目标明细，并拆出两类产品：
+ * - ONE_ON_ONE_COURSE（1对1）才有目标值，是达成率唯一分子/分母；
+ * - ONE_ON_MANY（1对多）源表目标为 0，只保留实际课消用于说明全产品汇总为何更高。
+ * 直接取 ALL_ID 全产品行会把无目标的 1对多小时算进分子、分母仍是 1对1 目标，虚增达成率，因此不复用那行。
+ * 同月同一产品类型按源表顺序取第一条，避免重复汇总。
+ */
 export function mapTargetRows(rawRows: Array<Record<string, unknown>>, fromMonth: string, toMonth: string): OpsTargetMonth[] {
-  const byMonth = new Map<string, OpsTargetMonth>();
+  type Accumulator = OpsTargetMonth & { seenTarget: boolean; seenUntargeted: boolean };
+  const byMonth = new Map<string, Accumulator>();
   for (const raw of rawRows) {
-    if (text(raw.branch_tag_id) !== 'ALL_ID' || text(raw.product_type) !== 'ALL_ID' || text(raw.product_group_id) !== 'ALL_ID') continue;
+    if (text(raw.branch_tag_id) !== 'ALL_ID' || text(raw.product_group_id) !== 'ALL_ID') continue;
+    const productType = text(raw.product_type);
+    if (productType !== TARGET_PRODUCT_TYPE && productType !== UNTARGETED_PRODUCT_TYPE) continue;
     const month = monthOf(raw.sum_month) ?? monthOf(raw.month_name);
-    if (!month || month < fromMonth || month > toMonth || byMonth.has(month)) continue;
+    if (!month || month < fromMonth || month > toMonth) continue;
+    let item = byMonth.get(month);
+    if (!item) {
+      item = { month, actualHours: 0, targetHours: 0, finishPercent: null, oneOnManyHours: 0, seenTarget: false, seenUntargeted: false };
+      byMonth.set(month, item);
+    }
+    if (productType === UNTARGETED_PRODUCT_TYPE) {
+      if (item.seenUntargeted) continue;
+      item.seenUntargeted = true;
+      item.oneOnManyHours = round2(numberValue(raw.consume_hours));
+      continue;
+    }
+    if (item.seenTarget) continue;
+    item.seenTarget = true;
     const actualHours = round2(numberValue(raw.consume_hours));
     const targetHours = round2(numberValue(raw.target_value));
     const rawPercent = raw.finish_percent;
     const sourcePercent = rawPercent === null || rawPercent === undefined || text(rawPercent) === '' ? NaN : numberValue(rawPercent);
-    const finishPercent = Number.isFinite(sourcePercent) ? sourcePercent : targetHours > 0 ? actualHours / targetHours : null;
-    byMonth.set(month, { month, actualHours, targetHours, finishPercent });
+    item.actualHours = actualHours;
+    item.targetHours = targetHours;
+    item.finishPercent = Number.isFinite(sourcePercent) ? sourcePercent : targetHours > 0 ? actualHours / targetHours : null;
   }
-  return [...byMonth.values()].sort((a, b) => a.month.localeCompare(b.month));
+  return [...byMonth.values()]
+    .map(item => ({ month: item.month, actualHours: item.actualHours, targetHours: item.targetHours, finishPercent: item.finishPercent, oneOnManyHours: item.oneOnManyHours }))
+    .sort((a, b) => a.month.localeCompare(b.month));
 }
 
 /** 只保留教师合计行，并按日期相加，避免将来多校区返回时同一天出现多根柱。 */
@@ -93,9 +123,9 @@ export function mapDailyRows(rawRows: Array<Record<string, unknown>>, month: str
 /** 从库中读取最近一次同步的经营实时快照；没有同步过时返回空数组，页面据此说明未接入。 */
 export function getOpsLive(): OpsLive {
   const targetRows = renewalDb.prepare(`
-    SELECT stat_month, consume_hours, target_value, finish_percent, fetched_at
+    SELECT stat_month, consume_hours, target_value, finish_percent, one_on_many_hours, fetched_at
     FROM renewal_ops_target ORDER BY stat_month
-  `).all() as Array<{ stat_month: string; consume_hours: number; target_value: number; finish_percent: number | null; fetched_at: string | null }>;
+  `).all() as Array<{ stat_month: string; consume_hours: number; target_value: number; finish_percent: number | null; one_on_many_hours: number; fetched_at: string | null }>;
   const dailyMonthRow = renewalDb.prepare(`
     SELECT stat_month FROM renewal_ops_daily_consume ORDER BY stat_date DESC LIMIT 1
   `).get() as { stat_month: string } | undefined;
@@ -105,7 +135,7 @@ export function getOpsLive(): OpsLive {
     FROM renewal_ops_daily_consume WHERE stat_month = ? ORDER BY stat_date
   `).all(dailyMonth) as Array<{ stat_date: string; consume_hours: number; consume_amount: number; student_count: number; staff_count: number; fetched_at: string | null }> : [];
   return {
-    targets: targetRows.map(row => ({ month: row.stat_month, actualHours: round2(numberValue(row.consume_hours)), targetHours: round2(numberValue(row.target_value)), finishPercent: row.finish_percent })),
+    targets: targetRows.map(row => ({ month: row.stat_month, actualHours: round2(numberValue(row.consume_hours)), targetHours: round2(numberValue(row.target_value)), finishPercent: row.finish_percent, oneOnManyHours: round2(numberValue(row.one_on_many_hours)) })),
     daily: dailyRows.map(row => ({ date: row.stat_date, hours: round2(numberValue(row.consume_hours)), amount: round2(numberValue(row.consume_amount)), students: numberValue(row.student_count), teachers: numberValue(row.staff_count) })),
     dailyMonth,
     dailyFetchedAt: dailyRows[dailyRows.length - 1]?.fetched_at ?? null,
@@ -128,10 +158,12 @@ export async function syncOpsLive(
   const compact = month.replace('-', '');
   const fromMonth = (year - 1) + '-01';
   const toMonth = year + '-12';
+  // 用页面同样的扁平原生 select：传入两个具体产品类型才能同时拿到 1对1 与 1对多两行；
+  // 写成 product_type0 会只返回第一个类型，写成全产品 ALL_ID 又只有合并汇总，无法拆出无目标的 1对多小时。
   const targetFilter = {
-    org_id: [session.orgId], branch_tag_id0: ['ALL_ID'], branch_tag_id_list: ['ALL_ID'],
-    product_type0: ['ALL_ID'], product_group_id0: ['ALL_ID'], product_group_id_list: ['ALL_ID'],
-    sum_month_f: [(year - 1) + '01'], sum_month_t: [year + '12'], product_type_list: ['ALL_ID'],
+    org_id: [session.orgId], branch_tag_id: ['ALL_ID'], product_group_id: ['ALL_ID'],
+    product_type: [TARGET_PRODUCT_TYPE, UNTARGETED_PRODUCT_TYPE],
+    sum_month: [(year - 1) + '01$$' + year + '12'],
   };
   const dailyFilter = {
     org_id: [session.orgId], dt: [compact + '01$$' + compact + '31'],
@@ -143,8 +175,8 @@ export async function syncOpsLive(
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
     renewalDb.prepare('DELETE FROM renewal_ops_target WHERE stat_month BETWEEN ? AND ?').run(fromMonth, toMonth);
-    const insertTarget = renewalDb.prepare(`INSERT INTO renewal_ops_target (stat_month, consume_hours, target_value, finish_percent, fetched_at) VALUES (?, ?, ?, ?, ?)`);
-    for (const row of targets) insertTarget.run(row.month, row.actualHours, row.targetHours, row.finishPercent, fetchedAt);
+    const insertTarget = renewalDb.prepare(`INSERT INTO renewal_ops_target (stat_month, consume_hours, target_value, finish_percent, one_on_many_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?)`);
+    for (const row of targets) insertTarget.run(row.month, row.actualHours, row.targetHours, row.finishPercent, row.oneOnManyHours, fetchedAt);
     renewalDb.prepare('DELETE FROM renewal_ops_daily_consume WHERE stat_month = ?').run(month);
     const insertDay = renewalDb.prepare(`INSERT INTO renewal_ops_daily_consume (stat_date, stat_month, consume_hours, consume_amount, student_count, staff_count, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
     for (const row of daily) insertDay.run(row.date, month, row.hours, row.amount, row.students, row.teachers, fetchedAt);

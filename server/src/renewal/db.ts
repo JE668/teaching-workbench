@@ -860,7 +860,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_teacher_income_month ON renewal_teacher_income(stat_month, period_kind, period_key);
 
-  -- BI 经营实时快照：消费目标达成（月级汇总口径，personalized）。只存全中心汇总，不混入老师/科组明细。
+  -- BI 经营实时快照：消费目标达成（仅 1对1 计入目标；1对多另存 one_on_many_hours，不计达成率）。只存全中心，不混入老师/科组明细。
   CREATE TABLE IF NOT EXISTS renewal_ops_target (
     stat_month TEXT PRIMARY KEY,
     consume_hours REAL NOT NULL DEFAULT 0,
@@ -980,6 +980,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_weekly_avg_week', 'subject_avg_count', 'REAL');
   ensureColumn('renewal_weekly_avg_week', 'total_subject_count', 'INTEGER');
   ensureColumn('renewal_weekly_avg_week', 'consume_hours', 'REAL');
+  ensureColumn('renewal_ops_target', 'one_on_many_hours', 'REAL NOT NULL DEFAULT 0');
   // 课耗口径改成「已结算」后，未结算课次的小时数单独记账，不能并进 actual_hours
   ensureColumn('renewal_consumption_monthly', 'unsettled_hours', 'REAL');
   // 在册科次明细自带学管师/工号（和续科率同一份导出），窗口视图要按学管分派催续
