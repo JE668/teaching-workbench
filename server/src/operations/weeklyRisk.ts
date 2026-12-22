@@ -102,6 +102,8 @@ export interface WeeklyUnlistedRow {
   reason: 'student' | 'subject';
 }
 
+export type WeeklyLowHoursSource = 'actual_charged' | 'plan';
+
 export interface WeeklyLowAverageRow {
   key: string;
   studentId: string;
@@ -116,6 +118,8 @@ export interface WeeklyLowAverageRow {
   beforeWeekHours: number;
   lastWeekHours: number;
   twoWeekAvg: number;
+  /** actual_charged = 两周逐节考勤已扣费小时；plan = 排课计划小时（考勤快照未覆盖两周时的回退） */
+  hoursSource: WeeklyLowHoursSource;
   remainingHours: number | null;
   balanceStatuses: string[];
   lastSettledDate: string | null;
@@ -142,6 +146,8 @@ export interface WeeklySubjectPlanBoard {
     reason: string | null;
     threshold: number;
     rows: WeeklyLowAverageRow[];
+    hoursSource: WeeklyLowHoursSource;
+    attendanceSnapshots: Array<{ weekStart: string; snapshotDate: string }>;
     /** 两周内有科目只出现在多科合计排课行里的科次数；无法归属单科小时，因此不纳入低周均名单 */
     multiSubjectUnknown: number;
     previousWeek: WeeklyRiskWeek | null;
@@ -199,7 +205,7 @@ export interface WeeklyRiskSyncResult {
   } | null;
 }
 
-export const WEEKLY_RISK_NOTE = '单科周均调控按学生 ID + 科目对齐：先看两周均未排的科次与未分配课时合同，再核对本周新排但不在上周单科分母里的科次；连续两周周均 <2 的名单按两周排课计划小时判定（9 月双周实际课消日粒度未落在本地快照里）。';
+export const WEEKLY_RISK_NOTE = '单科周均调控按学生 ID + 科目对齐：先看两周均未排的科次与未分配课时合同，再核对本周新排但不在上周单科分母里的科次；连续两周 <2h 的名单在两周逐节考勤快照均完整时按已扣费实际小时判定，否则回退为排课计划小时并明确标注。';
 
 function str(value: unknown): string {
   return value === null || value === undefined ? '' : String(value).trim();
@@ -555,6 +561,57 @@ function latestPlanForWeek(weekStart: string): { reportId: number; fetchedAt: st
   return (renewalDb.prepare('SELECT report_id AS reportId, MAX(fetched_at) AS fetchedAt FROM renewal_plan_course WHERE week_start = ? GROUP BY report_id ORDER BY fetchedAt DESC, report_id DESC LIMIT 1').get(weekStart) as { reportId: number; fetchedAt: string } | undefined) ?? null;
 }
 
+interface AttendanceWeekAggregate { hoursByPair: Map<string, number>; snapshotDate: string; }
+
+function monthLastDay(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10);
+}
+
+/**
+ * 用逐节考勤算一周内每个「学生 ID + 科目」的已扣费实际小时。
+ * 只有该周覆盖到的每个自然月都有晚于覆盖末日的快照、该周存在已扣费行、且已扣费行都有时长时才返回；
+ * 否则返回 null，由调用方回退到排课计划口径，不用不完整快照把科次误判成 0。
+ */
+function attendanceWeekHours(weekStart: string, weekEnd: string): AttendanceWeekAggregate | null {
+  const months: string[] = [];
+  for (let cursor = weekStart; cursor <= weekEnd;) {
+    const month = cursor.slice(0, 7);
+    if (!months.includes(month)) months.push(month);
+    cursor = addDays(monthLastDay(month), 1);
+  }
+  const placeholders = months.map(() => '?').join(',');
+  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE stat_month IN (' + placeholders + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(...months) as Array<{ owner_id: number; fetched_at: string }>;
+  for (const owner of owners) {
+    const snapshots: Array<{ month: string; snapshotDate: string }> = [];
+    let complete = true;
+    for (const month of months) {
+      const coverageEnd = weekEnd < monthLastDay(month) ? weekEnd : monthLastDay(month);
+      const head = renewalDb.prepare('SELECT snapshot_dt FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt > ? ORDER BY snapshot_dt DESC, fetched_at DESC LIMIT 1').get(owner.owner_id, month, coverageEnd) as { snapshot_dt: string } | undefined;
+      if (!head) { complete = false; break; }
+      snapshots.push({ month, snapshotDate: head.snapshot_dt });
+    }
+    if (!complete) continue;
+    const hoursByPair = new Map<string, number>();
+    let chargedRows = 0;
+    let invalid = false;
+    for (const snap of snapshots) {
+      const rows = renewalDb.prepare('SELECT student_id, subject, duration_hours FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ? AND course_date >= ? AND course_date <= ? AND charged = 1').all(owner.owner_id, snap.month, snap.snapshotDate, weekStart, weekEnd) as Array<{ student_id: string | null; subject: string | null; duration_hours: number | null }>;
+      for (const row of rows) {
+        const studentId = normKey(row.student_id);
+        if (!studentId || row.duration_hours === null || !Number.isFinite(row.duration_hours)) { invalid = true; break; }
+        chargedRows += 1;
+        const key = pairKey(studentId, displaySubject(row.subject));
+        hoursByPair.set(key, (hoursByPair.get(key) ?? 0) + row.duration_hours);
+      }
+      if (invalid) break;
+    }
+    if (invalid || chargedRows === 0) continue;
+    const snapshotDate = snapshots.reduce((max, item) => item.snapshotDate > max ? item.snapshotDate : max, '');
+    return { hoursByPair, snapshotDate };
+  }
+  return null;
+}
 function emptySubjectPlan(anchor: string): WeeklySubjectPlanBoard {
   const thisStart = weekStartOf(anchor);
   return {
@@ -562,7 +619,7 @@ function emptySubjectPlan(anchor: string): WeeklySubjectPlanBoard {
     nextWeek: { start: addDays(thisStart, 7), end: addDays(thisStart, 13) },
     unplanned: { rows: [], pairCount: 0, studentCount: 0, denominatorPairs: 0, denominatorStudents: 0 },
     unlisted: { rows: [], pairCount: 0, scheduledPairs: 0 },
-    lowAverage: { status: 'waiting', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, previousWeek: null, lastWeek: null, snapshots: [] },
+    lowAverage: { status: 'waiting', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: null, lastWeek: null, snapshots: [] },
   };
 }
 
@@ -624,7 +681,7 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
     ORDER BY fetched_at DESC, report_id DESC LIMIT 1`).get(thisStart, nextStart) as { report_id: number; fetched_at: string } | undefined;
   if (!snapshot) {
     const onlyLast = renewalDb.prepare(`SELECT week_id FROM renewal_weekly_avg_week WHERE week_end = ?`).get(addDays(thisStart, -8));
-    const lowAverage: WeeklySubjectPlanBoard['lowAverage'] = { status: 'waiting', reason: '本周（' + thisStart + ' ~ ' + thisEnd + '）与下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照未齐，无法判断两周均未排。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
+    const lowAverage: WeeklySubjectPlanBoard['lowAverage'] = { status: 'waiting', reason: '本周（' + thisStart + ' ~ ' + thisEnd + '）与下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照未齐，无法判断两周均未排。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
     void onlyLast;
     return { ...empty, week: boardWeek, beforeWeek, denominatorStudents: studentMap.size, subjectPlan: { ...emptySubjectPlan(anchor), lowAverage }, reason: '本周（' + thisStart + ' ~ ' + thisEnd + '）或下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照还没有同步，补同步后再判断。' };
   }
@@ -680,30 +737,40 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   }
   unlistedRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
 
-  // C: 连续两周（上上周、上周）都在单科明细，且两周排课计划小时均 < 2h。
+  // C: 连续两周（上上周、上周）都在单科明细且两周都 < 2h。两周逐节考勤快照完整覆盖时按已扣费实际小时，否则回退排课计划小时。
   const beforeStart = addDays(thisStart, -14);
   const lastStart = addDays(thisStart, -7);
   const beforeDetails = beforeRow ? foldDetails(renewalDb.prepare("SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE week_id = ? AND source = 'subject' ORDER BY row_index").all(beforeRow.week_id) as StoredAvgRow[]) : new Map<string, DetailPair>();
+  const beforeActual = attendanceWeekHours(beforeStart, addDays(beforeStart, 6));
+  const lastActual = attendanceWeekHours(lastStart, addDays(lastStart, 6));
+  const useActual = beforeActual !== null && lastActual !== null;
   const beforePlan = latestPlanForWeek(beforeStart);
   const lastPlan = latestPlanForWeek(lastStart);
   let lowAverage: WeeklySubjectPlanBoard['lowAverage'];
   if (!beforeWeek || !beforeRow || beforeDetails.size === 0) {
-    lowAverage = { status: 'waiting', reason: '还缺上上周（' + beforeStart + ' ~ ' + addDays(beforeStart, 6) + '）的单科周平均明细，连续两周名单暂不能算。同步最近两周数据后再看。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
-  } else if (!beforePlan || !lastPlan) {
-    lowAverage = { status: 'waiting', reason: '连续两周名单需要 ' + beforeStart + ' 与 ' + lastStart + ' 两周的排课快照；目前缺' + (!beforePlan ? ' ' + beforeStart : '') + (!lastPlan ? ' ' + lastStart : '') + '。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
+    lowAverage = { status: 'waiting', reason: '还缺上上周（' + beforeStart + ' ~ ' + addDays(beforeStart, 6) + '）的单科周平均明细，连续两周名单暂不能算。同步最近两周数据后再看。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
+  } else if (!useActual && (!beforePlan || !lastPlan)) {
+    lowAverage = { status: 'waiting', reason: '连续两周名单需要 ' + beforeStart + ' 与 ' + lastStart + ' 两周的排课快照（或完整覆盖两周的逐节考勤快照）；目前缺' + (!beforePlan ? ' ' + beforeStart : '') + (!lastPlan ? ' ' + lastStart : '') + '。', threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
   } else {
-    const beforeAgg = foldPlan(activePlanRows(beforePlan.reportId, beforeStart));
-    const lastAgg = foldPlan(activePlanRows(lastPlan.reportId, lastStart));
+    const beforeAgg = useActual ? null : foldPlan(activePlanRows(beforePlan!.reportId, beforeStart));
+    const lastAgg = useActual ? null : foldPlan(activePlanRows(lastPlan!.reportId, lastStart));
     const lowRows: WeeklyLowAverageRow[] = [];
     let multiSubjectUnknown = 0;
     for (const detail of lastDetails.values()) {
       if (!beforeDetails.has(detail.key)) continue;
-      const beforePair = beforeAgg.get(detail.key);
-      const lastPair = lastAgg.get(detail.key);
-      // 多科合计行只说明「排过」，不能说明这一科排了几小时；不把整行小时塞给单科去判定 <2h。
-      if (beforePair?.hasMultiSubjectPlan || lastPair?.hasMultiSubjectPlan) { multiSubjectUnknown += 1; continue; }
-      const h1 = beforePair?.planHours ?? 0;
-      const h2 = lastPair?.planHours ?? 0;
+      let h1: number;
+      let h2: number;
+      if (useActual) {
+        h1 = beforeActual!.hoursByPair.get(detail.key) ?? 0;
+        h2 = lastActual!.hoursByPair.get(detail.key) ?? 0;
+      } else {
+        const beforePair = beforeAgg!.get(detail.key);
+        const lastPair = lastAgg!.get(detail.key);
+        // 多科合计行只说明「排过」，不能说明这一科排了几小时；不把整行小时塞给单科去判定 <2h。
+        if (beforePair?.hasMultiSubjectPlan || lastPair?.hasMultiSubjectPlan) { multiSubjectUnknown += 1; continue; }
+        h1 = beforePair?.planHours ?? 0;
+        h2 = lastPair?.planHours ?? 0;
+      }
       if (!(h1 < WEEKLY_SUBJECT_LOW_THRESHOLD && h2 < WEEKLY_SUBJECT_LOW_THRESHOLD)) continue;
       const prevDetail = beforeDetails.get(detail.key)!;
       const bi = balanceInfo(detail.studentId, detail.subject, balances, registers);
@@ -711,14 +778,16 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
         key: detail.key, studentId: detail.studentId, studentName: detail.studentName, grade: detail.grade || prevDetail.grade, manager: detail.manager || prevDetail.manager,
         managerNo: detail.managerNo || prevDetail.managerNo, statusFlag: detail.statusFlag || prevDetail.statusFlag, productTypes: detail.productTypes,
         subject: detail.subject, teachers: detail.teachers.length > 0 ? detail.teachers : prevDetail.teachers,
-        beforeWeekHours: round2(h1), lastWeekHours: round2(h2), twoWeekAvg: round2((h1 + h2) / 2), remainingHours: bi.remainingHours,
+        beforeWeekHours: round2(h1), lastWeekHours: round2(h2), twoWeekAvg: round2((h1 + h2) / 2), hoursSource: useActual ? 'actual_charged' : 'plan', remainingHours: bi.remainingHours,
         balanceStatuses: bi.balanceStatuses, lastSettledDate: lastSettled.get(detail.key) ?? null, lastBalanceChangeDate: bi.lastBalanceChangeDate,
       });
     }
     lowRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
     lowAverage = {
-      status: 'ready', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: lowRows, multiSubjectUnknown, previousWeek: beforeWeek, lastWeek: boardWeek,
-      snapshots: [{ weekStart: beforeStart, fetchedAt: beforePlan.fetchedAt }, { weekStart: lastStart, fetchedAt: lastPlan.fetchedAt }],
+      status: 'ready', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: lowRows, multiSubjectUnknown, hoursSource: useActual ? 'actual_charged' : 'plan',
+      attendanceSnapshots: useActual ? [{ weekStart: beforeStart, snapshotDate: beforeActual!.snapshotDate }, { weekStart: lastStart, snapshotDate: lastActual!.snapshotDate }] : [],
+      previousWeek: beforeWeek, lastWeek: boardWeek,
+      snapshots: useActual ? [] : [{ weekStart: beforeStart, fetchedAt: beforePlan!.fetchedAt }, { weekStart: lastStart, fetchedAt: lastPlan!.fetchedAt }],
     };
   }
 

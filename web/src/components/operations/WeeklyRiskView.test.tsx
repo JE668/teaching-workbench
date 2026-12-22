@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import WeeklyRiskView, { WEEKLY_LOW_AVG_COLUMNS, WEEKLY_UNLISTED_COLUMNS, WEEKLY_UNPLANNED_COLUMNS } from './WeeklyRiskView';
+import WeeklyRiskView, { WEEKLY_LOW_ACTUAL_COLUMNS, WEEKLY_LOW_AVG_COLUMNS, WEEKLY_UNLISTED_COLUMNS, WEEKLY_UNPLANNED_COLUMNS } from './WeeklyRiskView';
 import { downloadCsv } from '../../lib/exportCsv';
 import { fetchWeeklyRisk, type WeeklyRiskBoard } from '../../lib/weeklyRisk';
 
@@ -177,6 +177,42 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(screen.queryByRole('button', { name: /导出/ })).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'A · 两周都未排（3）' }));
     expect(screen.getByRole('table', { name: 'A · 本周与下周均未排科次名单' })).toBeTruthy();
+  });
+
+  it('C 两周逐节考勤完整时优先展示已扣费实际小时，并标注快照日期与实际口径导出', async () => {
+    const user = userEvent.setup();
+    vi.mocked(fetchWeeklyRisk).mockResolvedValue({
+      ...BOARD,
+      subjectPlan: {
+        ...BOARD.subjectPlan,
+        lowAverage: {
+          ...BOARD.subjectPlan.lowAverage,
+          hoursSource: 'actual_charged',
+          multiSubjectUnknown: 0,
+          attendanceSnapshots: [
+            { weekStart: '2026-11-30', snapshotDate: '2026-12-08' },
+            { weekStart: '2026-12-07', snapshotDate: '2026-12-20' },
+          ],
+          rows: BOARD.subjectPlan.lowAverage.rows.map(row => ({ ...row, hoursSource: 'actual_charged' as const })),
+        },
+      },
+    });
+    render(<WeeklyRiskView />);
+    await user.click(await screen.findByRole('tab', { name: 'C · 连续两周低周均（2）' }));
+    expect(screen.getByText(/两周逐节考勤的已扣费实际小时都严格低于 2h/)).toBeTruthy();
+    expect(screen.getByText('两周已扣费实际小时都 < 2h')).toBeTruthy();
+    const source = screen.getByTestId('low-hours-source');
+    expect(within(source).getByText('口径：逐节考勤 · 已扣费实际小时')).toBeTruthy();
+    expect(within(source).getByText('考勤快照 2026-12-08、2026-12-20')).toBeTruthy();
+    expect(screen.queryByText(/已自动回退排课计划小时/)).toBeNull();
+    const table = screen.getByRole('table', { name: 'C · 连续两周低周均科次名单' });
+    expect(within(table).getByRole('columnheader', { name: '上上周实际' })).toBeTruthy();
+    expect(within(table).getByRole('columnheader', { name: '上周实际' })).toBeTruthy();
+    expect(within(table).queryByRole('columnheader', { name: '上上周计划' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: '导出当前名单（2 个科次）' }));
+    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-C连续低周均-2026-11-30-至-2026-12-13', WEEKLY_LOW_ACTUAL_COLUMNS, BOARD.subjectPlan.lowAverage.rows.map(row => ({ ...row, hoursSource: 'actual_charged' })));
+    expect(WEEKLY_LOW_ACTUAL_COLUMNS.map(column => column.label)).toContain('上上周已扣费实际小时');
+    expect(WEEKLY_LOW_ACTUAL_COLUMNS.find(column => column.label === '口径')!.value(BOARD.subjectPlan.lowAverage.rows[0])).toContain('已扣费实际小时');
   });
 
   it('整体快照等待时展示原因且不暴露旧名单', async () => {

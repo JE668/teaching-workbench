@@ -25,13 +25,14 @@ export interface WeeklyUnlistedRow {
   hasMultiSubjectPlan?: boolean; multiSubjectPlanHours?: number; multiSubjectCourseNum?: number;
   reason: 'student' | 'subject';
 }
+export type WeeklyLowHoursSource = 'actual_charged' | 'plan';
 export interface WeeklyLowAverageRow {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; managerNo: string | null;
   statusFlag: string | null; productTypes: string[]; subject: string; teachers: string[];
-  beforeWeekHours: number; lastWeekHours: number; twoWeekAvg: number; remainingHours: number | null;
+  beforeWeekHours: number; lastWeekHours: number; twoWeekAvg: number; hoursSource?: WeeklyLowHoursSource; remainingHours: number | null;
   balanceStatuses?: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
 }
-/** A = 上周单科明细中本周、下周都没排课的科次；B = 本周新排、不在上周明细的科次；C = 连续两周排课计划小时 < 2h。 */
+/** A = 上周单科明细中本周、下周都没排课的科次；B = 本周新排、不在上周明细的科次；C = 两周逐节考勤已扣费小时完整时按实际小时，否则回退排课计划小时，均严格 < 2h。 */
 export interface WeeklySubjectPlanBoard {
   thisWeek: { start: string; end: string }; nextWeek: { start: string; end: string };
   unplanned: { rows: WeeklyUnplannedRow[]; pairCount: number; studentCount: number; denominatorPairs: number; denominatorStudents: number };
@@ -39,6 +40,8 @@ export interface WeeklySubjectPlanBoard {
   lowAverage: {
     status: 'ready' | 'waiting'; reason: string | null; threshold: number; rows: WeeklyLowAverageRow[];
     multiSubjectUnknown?: number;
+    hoursSource?: WeeklyLowHoursSource;
+    attendanceSnapshots?: Array<{ weekStart: string; snapshotDate: string }>;
     previousWeek: WeeklyRiskWeek | null; lastWeek: WeeklyRiskWeek | null; snapshots: Array<{ weekStart: string; fetchedAt: string }>;
   };
 }

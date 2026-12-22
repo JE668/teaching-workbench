@@ -53,6 +53,7 @@ function clearFixtures(): void {
   renewalDb.prepare('DELETE FROM renewal_plan_course').run();
   renewalDb.prepare('DELETE FROM renewal_plan_balance').run();
   renewalDb.prepare('DELETE FROM renewal_student_register').run();
+  renewalDb.prepare('DELETE FROM renewal_personal_attendance').run();
   renewalDb.prepare('DELETE FROM renewal_report').run();
 }
 
@@ -392,6 +393,95 @@ test('排课多科合计行：拆分科目算已排，但小时/课次不摊到�
   assert.equal(p.lowAverage.multiSubjectUnknown, 3, 'S1数学/S1英语/S2物理 上周只命中多科合计行，不判定低周均');
 });
 
+
+function seedAttendance(statMonth: string, snapshotDt: string, courseDate: string, studentId: string, subject: string, durationHours: number | null, charged = 1): void {
+  renewalDb.prepare('INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, charged) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)').run(statMonth, snapshotDt, snapshotDt + 'T10:00:00.000Z', courseDate, durationHours, studentId, subject, charged);
+}
+
+test('C 两周逐节考勤完整时按已扣费实际小时判定：能拆开多科合计行，阈值用实际小时而不是排课计划', () => {
+  clearFixtures();
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S1', studentName: '甲', subject: '英语' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+    { studentId: 'S3', studentName: '丙', subject: '物理' },
+    { studentId: 'S4', studentName: '丁', subject: '化学' },
+  ]);
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S1', studentName: '甲', subject: '英语' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+    { studentId: 'S3', studentName: '丙', subject: '物理' },
+    { studentId: 'S4', studentName: '丁', subject: '化学' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-11-30', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-11-30', 'S2', '英语', 2, 1);
+  seedPlan(reportId, '2026-12-07', 'S1', '数学,英语', 6, 3);
+  seedPlan(reportId, '2026-12-07', 'S2', '英语', 2, 1);
+  seedPlan(reportId, '2026-12-07', 'S3', '物理', 0, 0);
+  seedPlan(reportId, '2026-12-07', 'S4', '化学', 0, 0);
+  seedPlan(reportId, '2026-12-14', 'S9', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S9', '数学', 1, 1);
+  // 上上周跨 11/12 月：11 月分区与 12 月分区的快照都晚于各自覆盖末日。
+  seedAttendance('2026-11', '2026-12-07', '2026-11-30', 'S1', '数学', 0.5);
+  seedAttendance('2026-11', '2026-12-07', '2026-11-30', 'S2', '英语', 0.5);
+  seedAttendance('2026-11', '2026-12-07', '2026-11-30', 'S3', '物理', 2);
+  seedAttendance('2026-12', '2026-12-21', '2026-12-01', 'S1', '英语', 0.5);
+  seedAttendance('2026-12', '2026-12-21', '2026-12-07', 'S1', '数学', 1);
+  seedAttendance('2026-12', '2026-12-21', '2026-12-07', 'S1', '英语', 3);
+  seedAttendance('2026-12', '2026-12-21', '2026-12-07', 'S2', '英语', 1.25);
+  seedAttendance('2026-12', '2026-12-21', '2026-12-07', 'S3', '物理', 0.5);
+  renewalDb.prepare('INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, charged) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)').run('2026-12', '2026-12-21', '2026-12-21T10:00:00.000Z', '2026-12-08', 1, 'S3', '物理', 0);
+  const board = getWeeklyRisk('2026-12-19');
+  const c = board.subjectPlan.lowAverage;
+  assert.equal(c.status, 'ready');
+  assert.equal(c.hoursSource, 'actual_charged');
+  assert.equal(c.multiSubjectUnknown, 0, '有逐节实际小时后不再因多科合计排课行漏判');
+  assert.deepEqual(c.attendanceSnapshots, [{ weekStart: '2026-11-30', snapshotDate: '2026-12-21' }, { weekStart: '2026-12-07', snapshotDate: '2026-12-21' }]);
+  assert.deepEqual(c.snapshots, []);
+  assert.deepEqual(c.rows.map(row => [row.studentId, row.subject, row.beforeWeekHours, row.lastWeekHours, row.twoWeekAvg, row.hoursSource]), [
+    ['S4', '化学', 0, 0, 0, 'actual_charged'],
+    ['S1', '数学', 0.5, 1, 0.75, 'actual_charged'],
+    ['S2', '英语', 0.5, 1.25, 0.88, 'actual_charged'],
+  ]);
+});
+
+test('C 考勤只覆盖一周、缺时长或快照未晚于覆盖末日时回退排课计划口径，不把不完整考勤当 0h', () => {
+  clearFixtures();
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-11-30', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-07', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-11-30', 'S2', '英语', 4, 2);
+  seedPlan(reportId, '2026-12-07', 'S2', '英语', 4, 2);
+  seedPlan(reportId, '2026-12-14', 'S9', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S9', '数学', 1, 1);
+  // 只有上周有考勤 → 回退两周计划口径。
+  seedAttendance('2026-12', '2026-12-21', '2026-12-07', 'S1', '数学', 0.5);
+  let c = getWeeklyRisk('2026-12-19').subjectPlan.lowAverage;
+  assert.equal(c.status, 'ready');
+  assert.equal(c.hoursSource, 'plan');
+  assert.deepEqual(c.attendanceSnapshots, []);
+  assert.deepEqual(c.rows.map(row => [row.studentId, row.beforeWeekHours, row.lastWeekHours, row.hoursSource]), [['S1', 1, 1, 'plan']]);
+  // 补齐上上周，但已扣费行缺时长 → 仍回退，不把 null 当时长 0。
+  renewalDb.prepare(`INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, charged) VALUES (1, '2026-11', '2026-12-07', '2026-12-07T10:00:00.000Z', '2026-11-30', NULL, 'S1', '数学', 1)`).run();
+  seedAttendance('2026-12', '2026-12-21', '2026-12-01', 'S1', '数学', 0.5);
+  c = getWeeklyRisk('2026-12-19').subjectPlan.lowAverage;
+  assert.equal(c.hoursSource, 'plan');
+  // 时长补齐，但 11 月快照日期与覆盖末日相同（要求严格晚于）→ 仍回退。
+  renewalDb.prepare("UPDATE renewal_personal_attendance SET duration_hours = 0.5, snapshot_dt = '2026-11-30' WHERE stat_month = '2026-11'").run();
+  c = getWeeklyRisk('2026-12-19').subjectPlan.lowAverage;
+  assert.equal(c.hoursSource, 'plan');
+  assert.deepEqual(c.rows.map(row => [row.studentId, row.beforeWeekHours, row.lastWeekHours]), [['S1', 1, 1]]);
+});
 test('缺最新周时返回可回看的历史周；按回看锚点能复原上一期名单，且不再把自己列为历史', () => {
   clearFixtures();
   seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
