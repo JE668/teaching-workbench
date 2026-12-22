@@ -2,7 +2,7 @@ import './setup.js';
 import test, { beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getSyncCenterStatus, getSyncRun, monthlyMetricCodes, planSyncTasks, retrySyncRun, startSyncRun, waitForActiveSync, type SyncTaskExecutor } from '../operations/syncCenter.js';
+import { getSyncCenterStatus, getSyncFreshness, getSyncRun, monthlyMetricCodes, planSyncTasks, retrySyncRun, startSyncRun, waitForActiveSync, type SyncTaskExecutor } from '../operations/syncCenter.js';
 
 initRenewalDb();
 const now = new Date('2026-12-19T12:00:00+08:00'); // 周六：最近已结算周为 12-07 ~ 12-13
@@ -24,6 +24,27 @@ test('增量计划覆盖三类来源：本月 9 个类别 + 最近已结算周 +
   assert.ok(plan.tasks.some(item => item.category.source === 'BI'));
   assert.ok(plan.tasks.some(item => item.category.source === 'BOSS'));
   assert.ok(plan.tasks.some(item => item.category.source === '教学平台'));
+});
+
+test('新鲜度巡检按当前周期识别缺失、失败与成功，只看当前账号自己的同步记录', async () => {
+  const empty = getSyncFreshness(7, now);
+  assert.equal(empty.items.length, 14);
+  assert.equal(empty.counts.missing, 14);
+  assert.equal(empty.missingCategories.length, 14);
+  const refresh = startSyncRun(7, { mode: 'refresh' }, { execute: async () => ({ status: 'succeeded', rows: 5 }), now });
+  await waitForActiveSync();
+  const partial = getSyncFreshness(7, now);
+  assert.equal(partial.counts.ok, 3);
+  assert.equal(partial.counts.missing, 11);
+  assert.equal(partial.items.find(item => item.category === 'weekly_avg')?.state, 'missing');
+  assert.equal(partial.items.find(item => item.category === 'ops_cashflow')?.lastRunId, refresh.id);
+  assert.equal(getSyncFreshness(8, now).counts.ok, 0, '别人的成功任务不能当作当前账号已同步');
+  startSyncRun(7, { mode: 'incremental', categories: ['weekly_avg'] }, { execute: async () => ({ status: 'failed', message: '会话过期' }), now });
+  await waitForActiveSync();
+  const failed = getSyncFreshness(7, now);
+  assert.equal(failed.items.find(item => item.category === 'weekly_avg')?.state, 'failed');
+  assert.equal(failed.items.find(item => item.category === 'weekly_avg')?.message, '会话过期');
+  assert.equal(getSyncCenterStatus(5, 7).freshness.counts.failed >= 0, true);
 });
 
 test('历史回填按 月 × 类别 与 周 × 类别 展开，不含实时快照', () => {

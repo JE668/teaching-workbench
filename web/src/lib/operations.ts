@@ -1066,8 +1066,17 @@ export interface SyncRunDto {
   counts: { total: number; succeeded: number; failed: number; skipped: number; pending: number; running: number };
   tasks: SyncTaskDto[];
 }
+export interface SyncFreshnessItem {
+  category: string; categoryLabel: string; source: string; cadence: string; period: string;
+  state: 'ok' | 'missing' | 'failed' | 'running'; lastRunId: number | null; lastStatus: SyncTaskStatus | null;
+  lastAttemptAt: string | null; lastSucceededAt: string | null; rows: number; message: string;
+}
+export interface SyncFreshness {
+  items: SyncFreshnessItem[]; counts: { ok: number; missing: number; failed: number; running: number };
+  missingCategories: string[]; generatedAt: string;
+}
 export interface SyncCenterStatus {
-  activeRunId: number | null; categories: SyncCategoryDef[]; runs: SyncRunDto[]; generatedAt: string;
+  activeRunId: number | null; categories: SyncCategoryDef[]; runs: SyncRunDto[]; freshness?: SyncFreshness; generatedAt: string;
 }
 export interface SyncRunInput {
   mode?: SyncRunMode; categories?: string[]; months?: string[]; monthsBack?: number; weekStarts?: string[]; weekCount?: number;

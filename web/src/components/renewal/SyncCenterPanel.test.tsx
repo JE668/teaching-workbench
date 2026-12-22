@@ -233,4 +233,25 @@ describe('SyncCenterPanel', () => {
     await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'overwrite', categories: ['renewal_rates', 'weekly_avg', 'ops_cashflow', 'plan_snapshot'], months: ['2024-02', '2024-03'], weekStarts: ['2024-01-01', '2024-01-08', '2024-01-15'], confirmOverwrite: true }));
   });
 
+  it('新鲜度巡检列出未同步与失败类别，一键补齐只提交这些当前周期', async () => {
+    const user = userEvent.setup();
+    startRun.mockResolvedValue({ run: run({ id: 20, status: 'running', counts: { total: 2, succeeded: 0, failed: 0, skipped: 0, pending: 2, running: 0 }, tasks: [] }) });
+    const fresh = {
+      items: [
+        { category: 'renewal_rates', categoryLabel: '续科率 / 续生率', source: 'BI', cadence: '月度', period: '2026-12', state: 'ok' as const, lastRunId: 1, lastStatus: 'succeeded' as const, lastAttemptAt: '2026-12-20T00:00:00.000Z', lastSucceededAt: '2026-12-20T00:00:00.000Z', rows: 20, message: '' },
+        { category: 'weekly_avg', categoryLabel: '单科周均分母', source: 'BI', cadence: '周度', period: '2026-12-14', state: 'missing' as const, lastRunId: null, lastStatus: null, lastAttemptAt: null, lastSucceededAt: null, rows: 0, message: '尚未执行' },
+        { category: 'plan_snapshot', categoryLabel: '排课与余额快照', source: 'BI', cadence: '实时快照', period: 'latest', state: 'failed' as const, lastRunId: 2, lastStatus: 'failed' as const, lastAttemptAt: '2026-12-20T00:00:00.000Z', lastSucceededAt: null, rows: 0, message: 'BI 超时' },
+      ],
+      counts: { ok: 1, missing: 1, failed: 1, running: 0 }, missingCategories: ['weekly_avg'], generatedAt: '2026-12-20T00:00:00.000Z',
+    };
+    renderWithProviders(<SyncCenterPanel initial={center({ freshness: fresh })} />);
+    const panel = screen.getByTestId('sync-freshness');
+    expect(panel).toHaveTextContent('1 类已同步');
+    expect(panel).toHaveTextContent('2 类待补齐');
+    expect(panel).toHaveTextContent('单科周均分母 · 2026-12-14 · 未同步');
+    expect(panel).toHaveTextContent('排课与余额快照 · 最新快照 · 上次失败');
+    await user.click(within(panel).getByRole('button', { name: /一键补齐缺失周期（2 类）/ }));
+    await waitFor(() => expect(startRun).toHaveBeenCalledWith({ mode: 'incremental', categories: ['weekly_avg', 'plan_snapshot'] }));
+  });
+
 });

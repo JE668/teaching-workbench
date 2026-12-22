@@ -196,6 +196,25 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
     }
   };
 
+  const pendingFreshness = center.freshness?.items.filter(item => item.state === 'missing' || item.state === 'failed') ?? [];
+  const catchUpMissing = async () => {
+    if (pendingFreshness.length === 0 || submitting || active) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const result = await startSyncCenterRun({ mode: 'incremental', categories: [...new Set(pendingFreshness.map(item => item.category))] });
+      refreshWhenDone.current = true;
+      setCenter(prev => ({ ...prev, activeRunId: result.run.id, runs: [result.run, ...prev.runs.filter(run => run.id !== result.run.id)] }));
+      success('已启动补齐：' + pendingFreshness.length + ' 类当前周期正在后台同步');
+    } catch (err) {
+      const message = err instanceof Error ? err.message : '启动补齐失败';
+      setError(message);
+      toastError(message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const retry = async () => {
     if (!latest || submitting || active) return;
     setSubmitting(true);
@@ -251,6 +270,29 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
       {error && (
         <div className='mt-3 flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'>
           <AlertTriangle className='mt-0.5 h-3.5 w-3.5 flex-shrink-0' /><span>{error}</span>
+        </div>
+      )}
+
+      {center.freshness && (
+        <div data-testid='sync-freshness' className='mt-3 rounded-lg border border-neutral-200 px-3 py-2 dark:border-slate-700/60'>
+          <div className='flex flex-wrap items-center justify-between gap-2'>
+            <div className='text-[11px] text-slate-600 dark:text-slate-300'>
+              <span className='font-medium'>同步新鲜度巡检</span>
+              <span className='ml-2'>当前周期 {center.freshness.counts.ok} 类已同步 · <b className={center.freshness.counts.missing + center.freshness.counts.failed > 0 ? 'text-amber-700 dark:text-amber-300' : ''}>{center.freshness.counts.missing + center.freshness.counts.failed} 类待补齐</b>{center.freshness.counts.running > 0 ? ' · ' + center.freshness.counts.running + ' 类同步中' : ''}</span>
+            </div>
+            {pendingFreshness.length > 0 && (
+              <Button variant='outline' size='sm' loading={submitting} disabled={active || submitting} onClick={() => void catchUpMissing()} icon={<CloudDownload className='h-3.5 w-3.5' />}>一键补齐缺失周期（{pendingFreshness.length} 类）</Button>
+            )}
+          </div>
+          {pendingFreshness.length > 0 ? (
+            <div className='mt-1.5 flex flex-wrap gap-1.5'>
+              {pendingFreshness.map(item => (
+                <span key={item.category} title={item.message} className={cn('rounded px-1.5 py-0.5 text-[10px]', item.state === 'failed' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>
+                  {item.categoryLabel} · {item.cadence === '实时快照' ? '最新快照' : item.period} · {item.state === 'failed' ? '上次失败' : '未同步'}
+                </span>
+              ))}
+            </div>
+          ) : <p className='mt-1 text-[10px] text-emerald-700 dark:text-emerald-400'>全部类别的当前月度、已结算周与最新快照均已完成同步。</p>}
         </div>
       )}
 

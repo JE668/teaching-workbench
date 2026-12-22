@@ -95,10 +95,24 @@ export interface SyncRunDto {
   tasks: SyncTaskDto[];
 }
 
+export type SyncFreshnessState = 'ok' | 'missing' | 'failed' | 'running';
+export interface SyncFreshnessItem {
+  category: string; categoryLabel: string; source: SyncSource; cadence: SyncCadence; period: string;
+  state: SyncFreshnessState; lastRunId: number | null; lastStatus: SyncTaskStatus | null;
+  lastAttemptAt: string | null; lastSucceededAt: string | null; rows: number; message: string;
+}
+export interface SyncFreshness {
+  items: SyncFreshnessItem[];
+  counts: { ok: number; missing: number; failed: number; running: number };
+  missingCategories: string[];
+  generatedAt: string;
+}
+
 export interface SyncCenterStatus {
   activeRunId: number | null;
   categories: SyncCategoryDef[];
   runs: SyncRunDto[];
+  freshness: SyncFreshness;
   generatedAt: string;
 }
 
@@ -264,6 +278,29 @@ function recoverInterrupted(): void {
   recover();
 }
 
+/** 以统一同步中心的持久化记录为准，巡检每个类别「当前应存在的周期」是否已成功落库。 */
+export function getSyncFreshness(userId?: number, now: Date = new Date()): SyncFreshness {
+  ensureTables();
+  const expected = planSyncTasks({ mode: 'incremental' }, now).tasks;
+  const items = expected.map(task => {
+    const ownerSql = userId === undefined ? '' : ' AND r.user_id = ?';
+    const args = userId === undefined ? [task.category.key, task.period] : [task.category.key, task.period, userId];
+    const latest = renewalDb.prepare('SELECT t.*, r.created_at AS run_created_at FROM data_sync_task t JOIN data_sync_run r ON r.id = t.run_id WHERE t.category = ? AND t.period = ?' + ownerSql + ' ORDER BY t.id DESC LIMIT 1').get(...args) as any;
+    const succeeded = renewalDb.prepare("SELECT t.finished_at FROM data_sync_task t JOIN data_sync_run r ON r.id = t.run_id WHERE t.category = ? AND t.period = ? AND t.status = 'succeeded'" + ownerSql + ' ORDER BY t.id DESC LIMIT 1').get(...args) as any;
+    const state: SyncFreshnessState = !latest ? 'missing' : latest.status === 'succeeded' ? 'ok' : latest.status === 'pending' || latest.status === 'running' ? 'running' : 'failed';
+    return {
+      category: task.category.key, categoryLabel: task.category.label, source: task.category.source, cadence: task.category.cadence, period: task.period, state,
+      lastRunId: latest ? Number(latest.run_id) : null, lastStatus: latest ? latest.status as SyncTaskStatus : null,
+      lastAttemptAt: latest ? String(latest.updated_at ?? latest.run_created_at ?? '') : null,
+      lastSucceededAt: succeeded ? String(succeeded.finished_at ?? '') : null,
+      rows: latest ? Number(latest.rows ?? 0) : 0, message: latest ? String(latest.message ?? '') : '尚未执行过这个周期的同步',
+    };
+  });
+  const counts = { ok: 0, missing: 0, failed: 0, running: 0 };
+  for (const item of items) counts[item.state] += 1;
+  return { items, counts, missingCategories: items.filter(item => item.state === 'missing').map(item => item.category), generatedAt: nowIso() };
+}
+
 export function getSyncCenterStatus(limit = 5, userId?: number): SyncCenterStatus {
   ensureTables();
   recoverInterrupted();
@@ -280,7 +317,7 @@ export function getSyncCenterStatus(limit = 5, userId?: number): SyncCenterStatu
   }
   return {
     activeRunId: visibleActiveRunId, categories: SYNC_CATEGORIES,
-    runs: rows.map(row => runDto(row, tasksOfRun(row.id))), generatedAt: nowIso(),
+    runs: rows.map(row => runDto(row, tasksOfRun(row.id))), freshness: getSyncFreshness(userId), generatedAt: nowIso(),
   };
 }
 
