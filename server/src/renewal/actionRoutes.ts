@@ -10,6 +10,7 @@ import {
   RenewalActionError,
   upsertRiskFollowup,
 } from './actionService.js';
+import { getActionLedger, saveActionLedger } from './actionLedger.js';
 
 export { initRenewalActions } from './actionService.js';
 export const actionRouter = Router();
@@ -72,6 +73,18 @@ actionRouter.post('/action-log', handle('保存今日催办记录失败', (req, 
   const body = (req.body ?? {}) as Record<string, unknown>;
   const reportId = reportIdOf(body.reportId);
   const record = saveActionLog(reportId, userIdOf(req), body);
+  res.json({ record });
+}));
+
+actionRouter.get('/action-ledger', handle('获取行动闭环台账失败', (req, res) => {
+  const reportId = reportIdOf(req.query.reportId);
+  res.json(getActionLedger(reportId, userIdOf(req), req.query.date));
+}));
+
+actionRouter.post('/action-ledger', handle('保存行动闭环台账失败', (req, res) => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const reportId = reportIdOf(body.reportId);
+  const record = saveActionLedger(reportId, userIdOf(req), body);
   res.json({ record });
 }));
 

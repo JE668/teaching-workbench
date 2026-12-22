@@ -182,6 +182,36 @@ export function initRenewalActions(): void {
       PRIMARY KEY (report_id, action_date, action_key)
     )
   `);
+  // 行动闭环台账：同一账号的一条行动只保留一份可追踪记录，跨天/跨批次持续跟进，直到人工闭环或下一期自动验证解除。
+  renewalDb.exec(`
+    CREATE TABLE IF NOT EXISTS renewal_action_followup (
+      user_id INTEGER NOT NULL,
+      action_key TEXT NOT NULL,
+      source_report_id INTEGER NOT NULL,
+      action_date TEXT NOT NULL,
+      student_id TEXT,
+      student_name TEXT,
+      kind TEXT,
+      owner TEXT,
+      assignee TEXT,
+      status TEXT NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'contacted', 'scheduled', 'closed')),
+      channel TEXT,
+      note TEXT,
+      next_follow_date TEXT,
+      last_verified_date TEXT,
+      last_verified_report_id INTEGER,
+      auto_closed INTEGER NOT NULL DEFAULT 0,
+      close_reason TEXT,
+      closed_at TEXT,
+      opened_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+      updated_by INTEGER,
+      created_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+      updated_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+      PRIMARY KEY (user_id, action_key)
+    )
+  `);
+  renewalDb.exec('CREATE INDEX IF NOT EXISTS idx_action_followup_status ON renewal_action_followup(user_id, status, next_follow_date)');
 }
 
 function assertReportId(reportId: number, field = 'reportId'): void {

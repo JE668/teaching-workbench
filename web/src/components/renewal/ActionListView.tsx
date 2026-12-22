@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, CalendarX, Check, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
+import { AlarmClock, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -8,6 +8,14 @@ import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
 import type { DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
+import {
+  ACTION_LEDGER_CHANNEL_LABEL,
+  ACTION_LEDGER_STATUS_LABEL,
+  fetchActionLedger,
+  saveActionLedger,
+  type ActionLedgerPayload,
+  type ActionLedgerStatus,
+} from '../../lib/renewalActionLedger';
 import {
   ACTION_KIND_LABEL,
   ACTION_RANK_LABEL,
@@ -121,6 +129,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const [includeClassToday, setIncludeClassToday] = useState(false);
   // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
   const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
+  const [ledger, setLedger] = useState<ActionLedgerPayload | null>(null);
+  const [ledgerState, setLedgerState] = useState<'pending' | 'server' | 'error'>(reportId ? 'pending' : 'error');
+  const [ledgerReload, setLedgerReload] = useState(0);
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [draftStatus, setDraftStatus] = useState<ActionLedgerStatus>('pending');
+  const [draftAssignee, setDraftAssignee] = useState('');
+  const [draftChannel, setDraftChannel] = useState('');
+  const [draftNext, setDraftNext] = useState('');
+  const [draftNote, setDraftNote] = useState('');
+  const [savingLedger, setSavingLedger] = useState(false);
+  const [ledgerError, setLedgerError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!reportId) {
@@ -174,6 +193,70 @@ export default function ActionListView({ freshness, reportId }: Props) {
     };
   }, [reportId, today]);
 
+  // 行动闭环台账：服务端持久化状态、指派人、备注与下次跟进日；下一期数据由服务端自动验证。
+  useEffect(() => {
+    if (!reportId) {
+      setLedger(null);
+      setLedgerState('error');
+      return;
+    }
+    let cancelled = false;
+    setLedgerState('pending');
+    fetchActionLedger(reportId, today)
+      .then(payload => {
+        if (cancelled) return;
+        setLedger(payload);
+        setLedgerState('server');
+      })
+      .catch(() => {
+        if (!cancelled) setLedgerState('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reportId, today, ledgerReload]);
+
+  const ledgerByKey = useMemo(
+    () => new Map((ledger?.records ?? []).map(record => [record.actionKey, record])),
+    [ledger],
+  );
+  const editingItem = editingKey ? items.find(item => item.key === editingKey) ?? null : null;
+
+  const openLedgerEditor = (item: ActionListItem) => {
+    const existing = ledgerByKey.get(item.key);
+    setEditingKey(item.key);
+    setDraftStatus(existing?.status ?? 'pending');
+    setDraftAssignee(existing?.assignee ?? item.owner);
+    setDraftChannel(existing?.channel ?? '');
+    setDraftNext(existing?.nextFollowDate ?? '');
+    setDraftNote(existing?.note ?? '');
+    setLedgerError(null);
+  };
+
+  const submitLedger = async (item: ActionListItem) => {
+    if (!reportId) {
+      setLedgerError('当前没有可用的统计批次');
+      return;
+    }
+    setSavingLedger(true);
+    setLedgerError(null);
+    try {
+      await saveActionLedger({
+        reportId, date: today, actionKey: item.key, status: draftStatus,
+        assignee: draftAssignee.trim() || null,
+        channel: draftChannel || null,
+        note: draftNote.trim() || null,
+        nextFollowDate: draftStatus === 'closed' ? null : draftNext || null,
+      });
+      setEditingKey(null);
+      setLedgerReload(value => value + 1);
+    } catch (error) {
+      setLedgerError(error instanceof Error ? error.message : '保存跟进失败，请稍后重试');
+    } finally {
+      setSavingLedger(false);
+    }
+  };
+
   // 今天上课只是排课提醒，默认不混进需要催办的名单；老师一键可把只上课的学生加回同一张表。
   const baseItems = useMemo(
     () => includeClassToday ? items : items.filter(item => item.kind !== 'classToday'),
@@ -200,6 +283,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     };
   }, [items, baseItems, kindsByStudent]);
   const contactedCount = useMemo(() => baseItems.filter(item => contacted[item.key] === today).length, [baseItems, contacted, today]);
+  const ledgerSummary = ledger?.summary ?? null;
 
   const ownerOptions = useMemo(
     () => Array.from(new Set(baseItems.map(item => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
@@ -480,6 +564,82 @@ export default function ActionListView({ freshness, reportId }: Props) {
         />
       </div>
 
+      <Card>
+        <CardHeader
+          title="行动闭环台账"
+          description="服务端保存状态、负责人、备注与下次跟进日；下一期数据确认风险点已消失时自动闭环"
+          icon={<ClipboardCheck className="h-5 w-5" />}
+        />
+        <CardBody className="p-4">
+          <div data-testid="action-ledger-summary" className="grid grid-cols-2 gap-3 md:grid-cols-5">
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">台账条目</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100" data-testid="ledger-total">{ledgerSummary?.total ?? '—'}</p>
+              <p className="text-[11px] text-slate-400">本期 {ledgerSummary?.trackedCurrent ?? 0} / {ledgerSummary?.currentItems ?? 0} 条已建档</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">进行中</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-sky-600 dark:text-sky-400" data-testid="ledger-open">{ledgerSummary?.open ?? '—'}</p>
+              <p className="text-[11px] text-slate-400">待跟进 {ledgerSummary?.pending ?? 0} · 已联系 {ledgerSummary?.contacted ?? 0} · 已约定 {ledgerSummary?.scheduled ?? 0}</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">逾期未跟进</p>
+              <p className={cn('mt-1 text-lg font-semibold tabular-nums', (ledgerSummary?.overdue ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100')} data-testid="ledger-overdue">{ledgerSummary?.overdue ?? '—'}</p>
+              <p className="text-[11px] text-slate-400">今天到期 {ledgerSummary?.dueToday ?? 0} 条</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">已闭环</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400" data-testid="ledger-closed">{ledgerSummary?.closed ?? '—'}</p>
+              <p className="text-[11px] text-slate-400">下一期自动验证 {ledgerSummary?.autoClosed ?? 0} 条</p>
+            </div>
+            <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">累计闭环率</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100" data-testid="ledger-rate">{ledgerSummary ? ledgerSummary.closureRate + '%' : '—'}</p>
+              <p className="text-[11px] text-slate-400">已闭环 ÷ 台账条目</p>
+            </div>
+          </div>
+          {editingItem && (
+            <div data-testid="action-ledger-editor" className="mt-4 rounded-xl border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900/60 dark:bg-brand-900/10">
+              <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">跟进台账：{editingItem.studentName} · {ACTION_KIND_LABEL[editingItem.kind]}</p>
+                <button type="button" onClick={() => setEditingKey(null)} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-white dark:text-slate-400 dark:hover:bg-slate-900">收起</button>
+              </div>
+              <div className="grid gap-3 md:grid-cols-4">
+                <label className="text-xs text-slate-600 dark:text-slate-300">跟进状态
+                  <select aria-label="跟进状态" value={draftStatus} onChange={event => setDraftStatus(event.target.value as ActionLedgerStatus)} className={cn(SELECT_CLASS, 'mt-1 block w-full')}>
+                    {(Object.keys(ACTION_LEDGER_STATUS_LABEL) as ActionLedgerStatus[]).map(status => <option key={status} value={status}>{ACTION_LEDGER_STATUS_LABEL[status]}</option>)}
+                  </select>
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-300">负责人
+                  <input aria-label="跟进负责人" value={draftAssignee} onChange={event => setDraftAssignee(event.target.value)} placeholder="学管姓名" className={cn(SELECT_CLASS, 'mt-1 block w-full')} />
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-300">下次跟进日期
+                  <input aria-label="下次跟进日期" type="date" value={draftNext} disabled={draftStatus === 'closed'} onChange={event => setDraftNext(event.target.value)} className={cn(SELECT_CLASS, 'mt-1 block w-full disabled:opacity-50')} />
+                </label>
+                <label className="text-xs text-slate-600 dark:text-slate-300">沟通渠道
+                  <select aria-label="跟进渠道" value={draftChannel} onChange={event => setDraftChannel(event.target.value)} className={cn(SELECT_CLASS, 'mt-1 block w-full')}>
+                    <option value="">未填</option>
+                    {Object.entries(ACTION_LEDGER_CHANNEL_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                  </select>
+                </label>
+              </div>
+              <label className="mt-3 block text-xs text-slate-600 dark:text-slate-300">跟进备注
+                <textarea aria-label="跟进备注" value={draftNote} maxLength={1000} rows={2} onChange={event => setDraftNote(event.target.value)} placeholder="家长反馈、约定时间、下一步动作" className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              </label>
+              {ledgerError && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{ledgerError}</p>}
+              <div className="mt-3 flex items-center gap-2">
+                <button type="button" disabled={savingLedger || ledgerState !== 'server'} onClick={() => void submitLedger(editingItem)} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50">{savingLedger ? '保存中…' : '保存跟进'}</button>
+                <span className="text-[11px] text-slate-400">保存到当前账号；未勾闭环时会继续进入逾期提醒</span>
+              </div>
+            </div>
+          )}
+          {ledgerState === 'error' && (
+            <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">台账服务暂未连接，当前仅能查看行动清单；恢复后会自动读取已有跟进。</p>
+          )}
+          {ledgerState === 'pending' && !ledger && <p className="mt-3 text-xs text-slate-400">正在读取行动台账…</p>}
+        </CardBody>
+      </Card>
+
       {summary.length > 0 && (
         <Card>
           <CardHeader
@@ -685,6 +845,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                     <th className="py-2 pr-3 font-medium">风险原因</th>
                     <th className="py-2 pr-3 font-medium">建议动作</th>
                     <th className="py-2 pl-3 font-medium">催办</th>
+                    <th className="py-2 pl-3 font-medium">闭环台账</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -746,6 +907,38 @@ export default function ActionListView({ freshness, reportId }: Props) {
                             {done && <Check className="h-3 w-3" aria-hidden />}
                             {done ? '已催' : '标记已催'}
                           </button>
+                        </td>
+                        <td className="py-2.5 pl-3">
+                          {(() => {
+                            const record = ledgerByKey.get(item.key);
+                            const label = record ? ACTION_LEDGER_STATUS_LABEL[record.status] : '记录跟进';
+                            const overdue = record && record.status !== 'closed' && record.nextFollowDate !== null && record.nextFollowDate < today;
+                            return (
+                              <div className="flex flex-col items-start gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => openLedgerEditor(item)}
+                                  aria-label={'跟进记录 ' + item.studentName}
+                                  className={cn(
+                                    'whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium transition-colors',
+                                    record?.status === 'closed'
+                                      ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+                                      : record
+                                        ? 'bg-sky-100 text-sky-700 hover:bg-sky-200 dark:bg-sky-900/40 dark:text-sky-300'
+                                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300',
+                                  )}
+                                >
+                                  {label}
+                                </button>
+                                {record && record.status !== 'closed' && record.nextFollowDate && (
+                                  <span className={cn('whitespace-nowrap text-[10px]', overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-400')} title={record.assignee ? '负责人：' + record.assignee : undefined}>
+                                    {overdue ? '已逾期 ' : '下次 '}{record.nextFollowDate}
+                                  </span>
+                                )}
+                                {record?.autoClosed && <span className="whitespace-nowrap text-[10px] text-emerald-600 dark:text-emerald-400">下一期自动验证</span>}
+                              </div>
+                            );
+                          })()}
                         </td>
                       </tr>
                     );

@@ -4,10 +4,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { ActionListItem } from '../../lib/renewalActionList';
 
-const { fetchActionLogMock, saveActionLogMock, fetchActionListMock } = vi.hoisted(() => ({
+const { fetchActionLogMock, saveActionLogMock, fetchActionListMock, fetchActionLedgerMock, saveActionLedgerMock } = vi.hoisted(() => ({
   fetchActionLogMock: vi.fn(),
   saveActionLogMock: vi.fn(),
   fetchActionListMock: vi.fn(),
+  fetchActionLedgerMock: vi.fn(),
+  saveActionLedgerMock: vi.fn(),
 }));
 vi.mock('../../lib/renewalActionList', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/renewalActionList')>();
@@ -17,6 +19,14 @@ vi.mock('../../lib/renewalActionLog', () => ({
   fetchActionLog: (...args: unknown[]) => fetchActionLogMock(...args),
   saveActionLog: (...args: unknown[]) => saveActionLogMock(...args),
 }));
+vi.mock('../../lib/renewalActionLedger', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/renewalActionLedger')>();
+  return {
+    ...actual,
+    fetchActionLedger: (...args: unknown[]) => fetchActionLedgerMock(...args),
+    saveActionLedger: (...args: unknown[]) => saveActionLedgerMock(...args),
+  };
+});
 
 function todayKey(): string {
   const now = new Date();
@@ -40,6 +50,24 @@ const ITEMS: ActionListItem[] = [
 function serverList(items = ITEMS) {
   return { date: todayKey(), items, stats: { total: items.length, students: 3, urgent: 1, classToday: 0, hours: 1, hoursRunout: 1, unrenewed: 1, noPlan: 2, multiStudents: 1, multiItems: 2 } };
 }
+function ledgerPayload(records: { actionKey: string; studentName: string; status: 'pending' | 'contacted' | 'scheduled' | 'closed'; assignee?: string | null; channel?: string | null; note?: string | null; nextFollowDate?: string | null; autoClosed?: boolean }[] = []) {
+  const closed = records.filter(record => record.status === 'closed').length;
+  return {
+    reportId: 7, date: todayKey(),
+    records: records.map(record => ({
+      sourceReportId: 7, actionDate: todayKey(), studentId: 'S1', kind: 'hours', owner: '郑淼林',
+      assignee: null, channel: null, note: null, nextFollowDate: null, lastVerifiedDate: null, lastVerifiedReportId: null,
+      autoClosed: false, closeReason: null, closedAt: null, openedAt: todayKey() + ' 09:00:00', updatedAt: todayKey() + ' 09:00:00',
+      ...record,
+    })),
+    summary: {
+      total: records.length, open: records.length - closed, pending: 0, contacted: 0, scheduled: 0, closed,
+      autoClosed: records.filter(record => record.autoClosed).length, overdue: 0, dueToday: 0,
+      closureRate: records.length > 0 ? Math.round((closed / records.length) * 1000) / 10 : 0,
+      trackedCurrent: records.length, currentItems: 4,
+    },
+  };
+}
 function renderView(reportId: number | null) {
   return render(<ActionListView reportId={reportId} freshness="live" />);
 }
@@ -53,6 +81,8 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     fetchActionLogMock.mockReset().mockResolvedValue([]);
     saveActionLogMock.mockReset().mockResolvedValue(null);
     fetchActionListMock.mockReset().mockResolvedValue(serverList());
+    fetchActionLedgerMock.mockReset().mockResolvedValue(ledgerPayload());
+    saveActionLedgerMock.mockReset();
   });
 
   it('没有批次时不生成推测名单；服务端成功返回才列出真实三类事项', async () => {
@@ -184,5 +214,36 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     fetchActionLogMock.mockRejectedValueOnce(new Error('offline'));
     renderView(7);
     expect(await screen.findByText('仅本机记录')).toBeInTheDocument();
+  });
+
+  it('闭环台账显示汇总；可在行内登记状态、负责人、渠道、下次跟进与备注，保存后重新读取', async () => {
+    const user = userEvent.setup();
+    const record = {
+      actionKey: 'hours:id:S1', studentName: '张三', status: 'scheduled' as const,
+      assignee: '王学管', channel: 'wechat', note: '周六面谈', nextFollowDate: '2099-01-01', autoClosed: false,
+    };
+    fetchActionLedgerMock.mockReset()
+      .mockResolvedValueOnce(ledgerPayload([]))
+      .mockResolvedValueOnce(ledgerPayload([record]));
+    saveActionLedgerMock.mockResolvedValueOnce(record);
+    renderView(7);
+    await screen.findByText('共 4 条 · 3 名学生');
+    expect(await screen.findByTestId('ledger-total')).toHaveTextContent('0');
+    expect(screen.getByTestId('ledger-rate')).toHaveTextContent('0%');
+    await user.click(screen.getAllByRole('button', { name: '跟进记录 张三' })[0]);
+    const editor = screen.getByTestId('action-ledger-editor');
+    await user.selectOptions(within(editor).getByLabelText('跟进状态'), 'scheduled');
+    const assignee = within(editor).getByLabelText('跟进负责人');
+    await user.clear(assignee);
+    await user.type(assignee, '王学管');
+    await user.selectOptions(within(editor).getByLabelText('跟进渠道'), 'wechat');
+    await user.type(within(editor).getByLabelText('下次跟进日期'), '2099-01-01');
+    await user.type(within(editor).getByLabelText('跟进备注'), '周六面谈');
+    await user.click(within(editor).getByRole('button', { name: '保存跟进' }));
+    expect(saveActionLedgerMock).toHaveBeenCalledWith(expect.objectContaining({ reportId: 7, date: todayKey(), actionKey: 'hours:id:S1', status: 'scheduled', assignee: '王学管', channel: 'wechat', nextFollowDate: '2099-01-01', note: '周六面谈' }));
+    expect(await screen.findByTestId('ledger-total')).toHaveTextContent('1');
+    expect(fetchActionLedgerMock).toHaveBeenCalledTimes(2);
+    expect(screen.getAllByRole('button', { name: '跟进记录 张三' }).some(button => button.textContent?.includes('已约定'))).toBe(true);
+    expect(screen.queryByTestId('action-ledger-editor')).not.toBeInTheDocument();
   });
 });

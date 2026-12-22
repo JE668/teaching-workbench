@@ -339,6 +339,7 @@ function seeds(): ItemSeed[] {
   if (table('renewal_prepaid_rule')) out.push({ key: 'prepaid_rule', label: '预存转化规则', source: 'Excel', domain: 'manual', table: 'renewal_prepaid_rule', note: '按账号与月份配置的预存面额规则', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_prepaid_rule', monthsSql: 'SELECT COUNT(DISTINCT stat_month) FROM renewal_prepaid_rule', firstSql: 'SELECT MIN(stat_month) FROM renewal_prepaid_rule', lastSql: 'SELECT MAX(stat_month) FROM renewal_prepaid_rule', latestSql: 'SELECT MAX(updated_at) FROM renewal_prepaid_rule' });
   if (table('renewal_risk_followup')) out.push({ key: 'risk_followup', label: '续费风险跟进', source: 'Excel', domain: 'manual', table: 'renewal_risk_followup', note: '人工记录的跟进状态与下次跟进日', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_risk_followup', latestSql: 'SELECT MAX(updated_at) FROM renewal_risk_followup' });
   if (table('renewal_action_log')) out.push({ key: 'action_log', label: '行动记录', source: 'Excel', domain: 'manual', table: 'renewal_action_log', note: '今日行动/跟进的操作留痕', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_action_log', latestSql: 'SELECT MAX(updated_at) FROM renewal_action_log' });
+  if (table('renewal_action_followup')) out.push({ key: 'action_followup', label: '行动闭环台账', source: 'Excel', domain: 'manual', table: 'renewal_action_followup', note: '行动跟进状态、指派人、下次跟进日、备注与自动验证闭环', cadence: 'manual', rowsSql: 'SELECT COUNT(*) FROM renewal_action_followup', latestSql: 'SELECT MAX(updated_at) FROM renewal_action_followup' });
 
   return out;
 }
