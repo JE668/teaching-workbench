@@ -10,6 +10,7 @@ export interface WeeklyRiskWeek {
   weekId: number; weekName: string; weekStart: string; weekEnd: string; studentRows: number; subjectRows: number; fetchedAt: string;
   subjectAvgCount?: number | null; totalSubjectCount?: number | null; consumeHours?: number | null;
 }
+export interface WeeklyArchiveOption extends WeeklyRiskWeek { viewAnchor: string }
 export interface WeeklyUnplannedRow {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; managerNo: string | null;
   statusFlag: string | null; productTypes: string[]; subject: string; teachers: string[];
@@ -48,6 +49,8 @@ export interface WeeklyRiskBoard {
   denominatorStudents: number; plannedStudents: number; scheduledStudents: number;
   riskStudents: WeeklyRiskStudent[]; byManager: WeeklyRiskManagerRow[];
   planSnapshotAt: string | null; subjectPlan: WeeklySubjectPlanBoard; note: string;
+  /** 已同步且本期已结束的周次（倒序）；老接口缺省按空处理 */
+  archiveWeeks?: WeeklyArchiveOption[];
 }
 
 export async function fetchWeeklyRisk(anchor?: string): Promise<WeeklyRiskBoard> {

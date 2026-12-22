@@ -190,6 +190,32 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(screen.queryByRole('button', { name: /导出/ })).toBeNull();
   });
 
+  it('缺最新周时可回看上一期：按历史锚点重新取数并标明不是当前待办，也能回到当前周', async () => {
+    const user = userEvent.setup();
+    const waiting = {
+      ...BOARD, status: 'waiting' as const, reason: '还没有上周（截至 2026-12-20）的单科周平均明细。',
+      archiveWeeks: [{ weekId: 2026122, weekName: '2026-12 第2周', weekStart: '2026-12-07', weekEnd: '2026-12-13', studentRows: 3, subjectRows: 5, fetchedAt: '2026-12-19T04:23:36.000Z', subjectAvgCount: 1.73, viewAnchor: '2026-12-14' }],
+    };
+    vi.mocked(fetchWeeklyRisk).mockResolvedValueOnce(waiting).mockResolvedValueOnce(BOARD).mockResolvedValueOnce(waiting);
+    render(<WeeklyRiskView />);
+    expect(await screen.findByText('名单暂未就绪')).toBeTruthy();
+    expect(screen.getByText('已有周次可回看（历史名单，不等于本周待办）')).toBeTruthy();
+    expect(screen.queryByRole('tablist')).toBeNull();
+    const archiveButton = screen.getByRole('button', { name: /回看 2026-12-14 ~ 2026-12-20 名单/ });
+    expect(archiveButton.textContent).toContain('周均基线 2026-12-07 ~ 2026-12-13 · 单科周均 1.73');
+    await user.click(archiveButton);
+    await waitFor(() => expect(fetchWeeklyRisk).toHaveBeenLastCalledWith('2026-12-14'));
+    expect(await screen.findByText('正在回看历史周 2026-12-14 ~ 2026-12-20 的名单')).toBeTruthy();
+    expect(screen.getByText(/这是历史回看，不是当前待办/)).toBeTruthy();
+    expect(screen.getByText(/历史对照/).textContent).toContain('2026-12-14 ~ 2026-12-20');
+    expect(screen.getByRole('table', { name: 'A · 本周与下周均未排科次名单' })).toBeTruthy();
+    expect(screen.queryByText('已有周次可回看（历史名单，不等于本周待办）')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '回到当前周' }));
+    await waitFor(() => expect(fetchWeeklyRisk).toHaveBeenLastCalledWith(undefined));
+    expect(await screen.findByText('名单暂未就绪')).toBeTruthy();
+    expect(screen.queryByText(/正在回看历史周/)).toBeNull();
+  });
+
   it('读取失败可重试；refreshKey 变化重新读取，全部有排课时给明确空状态', async () => {
     const user = userEvent.setup();
     vi.mocked(fetchWeeklyRisk).mockRejectedValueOnce(new Error('读取超时'));

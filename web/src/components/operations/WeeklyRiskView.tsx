@@ -3,7 +3,7 @@ import { Card, CardBody } from '../ui/Card';
 import { BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import {
-  fetchWeeklyRisk, type WeeklyRiskBoard, type WeeklyUnplannedRow, type WeeklyUnlistedRow, type WeeklyLowAverageRow,
+  fetchWeeklyRisk, type WeeklyRiskBoard, type WeeklyArchiveOption, type WeeklyUnplannedRow, type WeeklyUnlistedRow, type WeeklyLowAverageRow,
 } from '../../lib/weeklyRisk';
 
 type TabKey = 'A' | 'B' | 'C';
@@ -15,6 +15,11 @@ function stamp(value: string | null): string {
   if (!Number.isFinite(t)) return value;
   // BI 快照时间是 UTC；统一按北京时间展示，避免周一凌晨看错日期。
   return new Date(t + 8 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+}
+function plusDays(iso: string, days: number): string {
+  const d = new Date(iso + 'T00:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
 }
 function hours(value: number | null | undefined): string {
   if (value === null || value === undefined) return '—';
@@ -113,17 +118,19 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const [gradeFilter, setGradeFilter] = useState('全部');
   const [reasonFilter, setReasonFilter] = useState<'all' | 'student' | 'subject'>('all');
   const [onlyUnallocated, setOnlyUnallocated] = useState(false);
+  /** 非空 = 正在回看历史周（值为那一期本周的周一）；默认跟随当前周。 */
+  const [archiveAnchor, setArchiveAnchor] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
     setError(null);
-    fetchWeeklyRisk()
+    fetchWeeklyRisk(archiveAnchor ?? undefined)
       .then(next => { if (alive) setBoard(next); })
       .catch(err => { if (alive) setError(err instanceof Error ? err.message : '单科周均调控名单加载失败'); })
       .finally(() => { if (alive) setLoading(false); });
     return () => { alive = false; };
-  }, [refreshKey, tick]);
+  }, [refreshKey, tick, archiveAnchor]);
 
   const managers = useMemo(() => {
     const names = new Set<string>();
@@ -152,10 +159,19 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const gradeOptions = [...new Set(allRows.map(row => row.grade || '未填写'))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   const clearFilters = () => { setManager('全部'); setQuery(''); setStatusFilter('全部'); setGradeFilter('全部'); setReasonFilter('all'); setOnlyUnallocated(false); };
   const switchTab = (next: TabKey) => { setActive(next); clearFilters(); };
+  const archiveWeeks = board.archiveWeeks ?? [];
+  const viewingArchive = archiveAnchor !== null;
+  const openArchive = (item: WeeklyArchiveOption) => { setActive('A'); clearFilters(); setArchiveAnchor(item.viewAnchor); };
 
   if (board.status === 'waiting') {
     return (
       <div className="space-y-4">
+        {viewingArchive && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-xs text-violet-800 dark:border-violet-800/60 dark:bg-violet-900/20 dark:text-violet-200">
+            <span>正在回看历史周 {board.thisWeek.start} ~ {board.thisWeek.end}：{board.reason ?? '这一期所需快照未齐，名单暂未就绪'}</span>
+            <button type="button" onClick={() => setArchiveAnchor(null)} disabled={loading} className="rounded-lg border border-violet-300 px-2.5 py-1 text-[11px] font-medium disabled:opacity-50 dark:border-violet-700">{loading ? '读取中…' : '回到当前周'}</button>
+          </div>
+        )}
         <Card><CardBody>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">单科周均调控</h2>
           <p className="mt-1 max-w-4xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">把上周单科周均分母、本周和下周排课快照放在一起，按学生 × 科目形成三张名单：A 两周都未排、B 本周新排但不在上周分母、C 连续两周低周均。仅作日常核实提醒，不自动改课、不自动改数。</p>
@@ -167,6 +183,20 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
             <p className="mt-1 text-xs leading-relaxed text-amber-700 dark:text-amber-300">{board.reason ?? '排课或周均快照未同步'}</p>
             <p className="mt-2 text-[11px] leading-relaxed text-amber-700/80 dark:text-amber-300/80">点右上角「同步数据」会一起更新最近两周的周均明细与排课快照；不会拿未就绪的旧周名单充当本周行动清单。</p>
           </div>
+          {!viewingArchive && archiveWeeks.length > 0 && (
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-700 dark:bg-slate-900/50">
+              <p className="text-xs font-medium text-slate-700 dark:text-slate-200">已有周次可回看（历史名单，不等于本周待办）</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">库里已经存有下面的周均明细。点开按当时两周的排课快照回看那一期名单，方便缺最新周时先核对上一期；当前周还是等新周报同步后再算。</p>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {archiveWeeks.map(item => (
+                  <button key={item.weekId} type="button" onClick={() => openArchive(item)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-brand-700 dark:hover:bg-brand-900/20">
+                    <span className="block text-xs font-medium text-slate-800 dark:text-slate-100">回看 {item.viewAnchor} ~ {plusDays(item.viewAnchor, 6)} 名单</span>
+                    <span className="mt-0.5 block text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">周均基线 {item.weekStart} ~ {item.weekEnd} · 单科周均 {item.subjectAvgCount ?? '—'} · 同步于 {stamp(item.fetchedAt)}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
         </CardBody></Card>
       </div>
     );
@@ -205,6 +235,15 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
 
   return (
     <div className="space-y-4">
+      {viewingArchive && week && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-violet-200 bg-violet-50/70 px-4 py-3 text-xs text-violet-800 dark:border-violet-800/60 dark:bg-violet-900/20 dark:text-violet-200">
+          <div>
+            <p className="font-medium">正在回看历史周 {board.thisWeek.start} ~ {board.thisWeek.end} 的名单</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed">周均基线 {week.weekStart} ~ {week.weekEnd}，排课取当时两周的快照；这是历史回看，不是当前待办。</p>
+          </div>
+          <button type="button" onClick={() => setArchiveAnchor(null)} disabled={loading} className="rounded-lg border border-violet-300 px-2.5 py-1 text-[11px] font-medium disabled:opacity-50 dark:border-violet-700">{loading ? '读取中…' : '回到当前周'}</button>
+        </div>
+      )}
       <Card>
         <CardBody>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -221,7 +260,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
           {error && <p role="alert" className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300">刷新失败：{error}（当前显示上一次读取的名单）</p>}
           <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
             {week && <span>上周周均：<b className="font-medium text-slate-700 dark:text-slate-200">{week.weekName}（{week.weekStart} ~ {week.weekEnd}）</b></span>}
-            <span>对照排课：<b className="font-medium text-slate-700 dark:text-slate-200">本周 {board.thisWeek.start} ~ {board.thisWeek.end} · 下周 {board.nextWeek.start} ~ {board.nextWeek.end}</b></span>
+            <span>{viewingArchive ? '历史对照' : '对照排课'}：<b className="font-medium text-slate-700 dark:text-slate-200">本周 {board.thisWeek.start} ~ {board.thisWeek.end} · 下周 {board.nextWeek.start} ~ {board.nextWeek.end}</b></span>
           </div>
           <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">周均明细快照 {stamp(week?.fetchedAt ?? null)} · 排课快照 {stamp(board.planSnapshotAt)}（北京时间）</p>
         </CardBody>

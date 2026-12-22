@@ -391,3 +391,35 @@ test('排课多科合计行：拆分科目算已排，但小时/课次不摊到�
   assert.equal(p.lowAverage.rows.length, 0);
   assert.equal(p.lowAverage.multiSubjectUnknown, 3, 'S1数学/S1英语/S2物理 上周只命中多科合计行，不判定低周均');
 });
+
+test('缺最新周时返回可回看的历史周；按回看锚点能复原上一期名单，且不再把自己列为历史', () => {
+  clearFixtures();
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+    { studentId: 'S3', studentName: '丙', subject: '物理' },
+  ]);
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-12-14', 'S1', '数学', 1.5, 1);
+  seedPlan(reportId, '2026-12-21', 'S2', '英语', 2, 1);
+
+  // 2026-12-21 这一期的周均（截至 12-20）还没同步：本周名单 waiting，但上一期可回看。
+  const current = getWeeklyRisk('2026-12-22');
+  assert.equal(current.status, 'waiting');
+  assert.equal(current.archiveWeeks[0].weekId, 2026122);
+  assert.equal(current.archiveWeeks[0].viewAnchor, '2026-12-14');
+  assert.equal(current.archiveWeeks[1].weekId, 2026121);
+  assert.equal(current.archiveWeeks[1].viewAnchor, '2026-12-07');
+
+  const archived = getWeeklyRisk(current.archiveWeeks[0].viewAnchor);
+  assert.equal(archived.status, 'ready');
+  assert.equal(archived.week?.weekId, 2026122);
+  assert.equal(archived.thisWeek.start, '2026-12-14');
+  assert.equal(archived.thisWeek.end, '2026-12-20');
+  assert.deepEqual(archived.subjectPlan.unplanned.rows.map(row => row.studentId + row.subject), ['S3物理']);
+  // 已经回看到 12-14 这一期时，12-07~13 的基线就是本期，不再列为历史选项；更早的 2026121 仍可回看。
+  assert.deepEqual(archived.archiveWeeks.map(item => item.weekId), [2026121]);
+});

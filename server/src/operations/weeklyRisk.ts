@@ -150,6 +150,11 @@ export interface WeeklySubjectPlanBoard {
   };
 }
 
+export interface WeeklyArchiveOption extends WeeklyRiskWeek {
+  /** 回看这一期名单时传给 /weekly-risk?anchor= 的日期（即那一期本周的周一） */
+  viewAnchor: string;
+}
+
 export interface WeeklyRiskBoard {
   status: 'ready' | 'waiting';
   reason: string | null;
@@ -167,6 +172,8 @@ export interface WeeklyRiskBoard {
   planSnapshotAt: string | null;
   subjectPlan: WeeklySubjectPlanBoard;
   note: string;
+  /** 已同步、且本期已经结束的周次，按周倒序；缺最新周时可回看上一期名单（历史，不当成本周清单）。 */
+  archiveWeeks: WeeklyArchiveOption[];
 }
 
 export interface WeeklyRiskSyncResult {
@@ -559,6 +566,15 @@ function emptySubjectPlan(anchor: string): WeeklySubjectPlanBoard {
   };
 }
 
+/** 已同步且本期（周均周次的后一周）已经结束的周次，用于缺周时回看上一期名单。 */
+function readArchiveWeeks(currentThisStart: string): WeeklyArchiveOption[] {
+  const rows = renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week ORDER BY week_start DESC LIMIT 12').all() as StoredWeekRow[];
+  return rows
+    .map(row => ({ ...weekDto(row), viewAnchor: addDays(row.week_start, 7) }))
+    .filter(item => item.viewAnchor < currentThisStart)
+    .slice(0, 6);
+}
+
 /** 读当前周的单科周均调控板；周报/排课未就绪返回 waiting，不拿旧周名单充当本周清单。 */
 export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   const thisStart = weekStartOf(anchor);
@@ -567,10 +583,11 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   const nextEnd = addDays(thisStart, 13);
   const thisWeek = { start: thisStart, end: thisEnd };
   const nextWeek = { start: nextStart, end: nextEnd };
+  const archiveWeeks = readArchiveWeeks(thisStart);
   const empty: WeeklyRiskBoard = {
     status: 'waiting', reason: null, anchor, week: null, beforeWeek: null, thisWeek, nextWeek,
     denominatorStudents: 0, plannedStudents: 0, scheduledStudents: 0, riskStudents: [], byManager: [], planSnapshotAt: null,
-    subjectPlan: emptySubjectPlan(anchor), note: WEEKLY_RISK_NOTE,
+    subjectPlan: emptySubjectPlan(anchor), note: WEEKLY_RISK_NOTE, archiveWeeks,
   };
   const prevEnd = addDays(thisStart, -1);
   const weekRow = readWeekByEnd(prevEnd);
@@ -715,6 +732,6 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
       unlisted: { rows: unlistedRows, pairCount: unlistedRows.length, scheduledPairs: currentPairs.size },
       lowAverage,
     },
-    note: WEEKLY_RISK_NOTE,
+    note: WEEKLY_RISK_NOTE, archiveWeeks,
   };
 }
