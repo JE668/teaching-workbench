@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { ActionListItem } from '../../lib/renewalActionList';
 
-const { fetchActionLogMock, saveActionLogMock, fetchActionListMock, fetchActionLedgerMock, saveActionLedgerMock } = vi.hoisted(() => ({
+const { fetchActionLogMock, saveActionLogMock, fetchActionListMock, fetchActionLedgerMock, saveActionLedgerMock, dossierMock } = vi.hoisted(() => ({
+  dossierMock: vi.fn(),
   fetchActionLogMock: vi.fn(),
   saveActionLogMock: vi.fn(),
   fetchActionListMock: vi.fn(),
@@ -14,6 +15,10 @@ const { fetchActionLogMock, saveActionLogMock, fetchActionListMock, fetchActionL
 vi.mock('../../lib/renewalActionList', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/renewalActionList')>();
   return { ...actual, fetchActionList: (...args: unknown[]) => fetchActionListMock(...args) };
+});
+vi.mock('../../lib/studentDossier', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/studentDossier')>();
+  return { ...actual, fetchStudentDossier: (...args: unknown[]) => dossierMock(...args) };
 });
 vi.mock('../../lib/renewalActionLog', () => ({
   fetchActionLog: (...args: unknown[]) => fetchActionLogMock(...args),
@@ -83,6 +88,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     fetchActionListMock.mockReset().mockResolvedValue(serverList());
     fetchActionLedgerMock.mockReset().mockResolvedValue(ledgerPayload());
     saveActionLedgerMock.mockReset();
+    dossierMock.mockReset();
   });
 
   it('没有批次时不生成推测名单；服务端成功返回才列出真实三类事项', async () => {
@@ -267,5 +273,19 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await user.type(screen.getByPlaceholderText('搜学生 / 学管 / 科目 / 风险'), '英语');
     expect(screen.getByText('筛出 1 / 共 2 条')).toBeInTheDocument();
     expect(within(screen.getByTestId('action-table')).getByText('乙同学')).toBeInTheDocument();
+  });
+
+  it('行动行可直接查看该生续费档案；未选批次不显示入口', async () => {
+    const user = userEvent.setup();
+    const noReport = renderView(null);
+    await screen.findByText('选择统计月后查看今日行动');
+    expect(screen.queryByRole('button', { name: '查看 张三 的续费档案' })).not.toBeInTheDocument();
+    noReport.unmount();
+    dossierMock.mockReturnValueOnce(new Promise(() => {}));
+    renderView(9);
+    await screen.findByText('共 4 条 · 3 名学生');
+    await user.click(screen.getAllByRole('button', { name: '查看 张三 的续费档案' })[0]);
+    expect(dossierMock).toHaveBeenCalledWith(9, 'S1', undefined);
+    expect(await screen.findByText('正在汇总各模块档案…')).toBeInTheDocument();
   });
 });

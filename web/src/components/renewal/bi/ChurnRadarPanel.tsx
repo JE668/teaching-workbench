@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from '../../ui/Card';
 import { EmptyState } from '../../ui/EmptyState';
 import { cn } from '../../../lib/utils';
 import { fetchChurnRadar, type ChurnRadarPayload, type ChurnRadarRow, type ChurnRiskLevel } from '../../../lib/churnRadar';
+import StudentDossierDrawer from '../StudentDossierDrawer';
 
 type RadarTab = 'all_confirmed' | ChurnRiskLevel;
 const LEVEL_LABEL: Record<ChurnRiskLevel, string> = { silent: '沉默风险', low_efficiency: '低效预警', pending: '待核实' };
@@ -27,6 +28,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
   const [owner, setOwner] = useState('__all__');
   const [keyword, setKeyword] = useState('');
   const [reload, setReload] = useState(0);
+  const [dossierStudent, setDossierStudent] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -79,6 +81,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
   ];
 
   return (
+    <>
     <Card data-testid="churn-radar">
       <CardHeader
         title="科次流失雷达"
@@ -128,7 +131,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                     {visible.map((row: ChurnRadarRow) => (
                       <tr key={row.key || row.pairKey} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-900/40">
                         <td className="whitespace-nowrap py-2.5 pr-3"><Badge variant={LEVEL_VARIANT[row.riskLevel]} size="sm">{LEVEL_LABEL[row.riskLevel]}</Badge></td>
-                        <td className="whitespace-nowrap py-2.5 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</span><span className="block text-[11px] text-slate-400">{row.grade || '年级未填'}</span></td>
+                        <td className="whitespace-nowrap py-2.5 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</span><span className="block text-[11px] text-slate-400">{row.grade || '年级未填'}</span><button type="button" onClick={() => setDossierStudent({ id: row.studentId, name: row.studentName })} aria-label={'查看 ' + row.studentName + ' 的续费档案'} className="mt-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">查看档案</button></td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600 dark:text-slate-300">{row.owner}</td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-slate-700 dark:text-slate-200">{row.subject}</td>
                         <td className={cn('whitespace-nowrap py-2.5 pr-3 text-right font-semibold tabular-nums', row.remainingHours >= data.thresholds.highBalanceHours ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200')}>{hours(row.remainingHours)}{row.riskLevel !== 'pending' && row.remainingHours >= data.thresholds.highBalanceHours && <span className="ml-1 text-[10px] font-medium text-amber-600">高余额</span>}</td>
@@ -152,5 +155,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
         )}
       </CardBody>
     </Card>
+    <StudentDossierDrawer reportId={reportId} studentId={dossierStudent?.id ?? null} studentName={dossierStudent?.name} date={data.date} onClose={() => setDossierStudent(null)} />
+    </>
   );
 }

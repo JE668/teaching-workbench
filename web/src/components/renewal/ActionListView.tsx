@@ -4,6 +4,7 @@ import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
+import StudentDossierDrawer from './StudentDossierDrawer';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
@@ -140,6 +141,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const [draftNote, setDraftNote] = useState('');
   const [savingLedger, setSavingLedger] = useState(false);
   const [ledgerError, setLedgerError] = useState<string | null>(null);
+  const [dossierStudent, setDossierStudent] = useState<{ id: string; name: string } | null>(null);
 
   useEffect(() => {
     if (!reportId) {
@@ -876,6 +878,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                         </td>
                         <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
                           <span>{item.studentName}</span>
+                          {reportId && item.studentId && <button type="button" onClick={() => setDossierStudent({ id: item.studentId!, name: item.studentName })} aria-label={'查看 ' + item.studentName + ' 的续费档案'} className="ml-1.5 whitespace-nowrap text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">查看档案</button>}
                           {otherKindsOf(item).length > 0 && (
                             <span
                               className="ml-1.5 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
@@ -973,6 +976,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
           </p>
         </CardBody>
       </Card>
+      <StudentDossierDrawer reportId={reportId ?? null} studentId={dossierStudent?.id ?? null} studentName={dossierStudent?.name} onClose={() => setDossierStudent(null)} />
     </div>
   );
 }

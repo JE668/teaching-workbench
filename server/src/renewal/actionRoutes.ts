@@ -12,6 +12,7 @@ import {
 } from './actionService.js';
 import { assertOwnedReport, getActionLedger, saveActionLedger } from './actionLedger.js';
 import { getChurnRadar } from './churnRadar.js';
+import { getStudentDossier } from './studentDossier.js';
 
 export { initRenewalActions } from './actionService.js';
 export const actionRouter = Router();
@@ -81,6 +82,11 @@ actionRouter.get('/churn-radar', handle('获取科次流失雷达失败', (req, 
   const reportId = reportIdOf(req.query.reportId);
   assertOwnedReport(reportId, userIdOf(req));
   res.json(getChurnRadar(reportId, typeof req.query.date === 'string' ? req.query.date : undefined));
+}));
+
+actionRouter.get('/student-dossier', handle('获取学生续费档案失败', (req, res) => {
+  const reportId = reportIdOf(req.query.reportId);
+  res.json(getStudentDossier(reportId, userIdOf(req), req.query.studentId, req.query.date));
 }));
 
 actionRouter.get('/action-ledger', handle('获取行动闭环台账失败', (req, res) => {

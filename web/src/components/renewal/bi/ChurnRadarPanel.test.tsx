@@ -4,7 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ChurnRadarPanel from './ChurnRadarPanel';
 import type { ChurnRadarPayload, ChurnRadarRow } from '../../../lib/churnRadar';
 
-const { fetchMock } = vi.hoisted(() => ({ fetchMock: vi.fn() }));
+const { fetchMock, dossierMock } = vi.hoisted(() => ({ fetchMock: vi.fn(), dossierMock: vi.fn() }));
+vi.mock('../../../lib/studentDossier', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/studentDossier')>();
+  return { ...actual, fetchStudentDossier: (...args: unknown[]) => dossierMock(...args) };
+});
 vi.mock('../../../lib/churnRadar', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../lib/churnRadar')>();
   return { ...actual, fetchChurnRadar: (...args: unknown[]) => fetchMock(...args) };
@@ -21,7 +25,7 @@ function payload(overrides: Partial<ChurnRadarPayload> = {}): ChurnRadarPayload 
   ], stats: { activePairs: 4, activeStudents: 4, silentPairs: 1, silentStudents: 1, silentHours: 12, highBalancePairs: 1, lowEfficiencyPairs: 1, confirmedRiskPairs: 2, confirmedRiskStudents: 2, pendingPairs: 1 }, generatedAt: '2026-12-24T08:00:00Z', ...overrides };
 }
 
-beforeEach(() => { fetchMock.mockReset(); });
+beforeEach(() => { fetchMock.mockReset(); dossierMock.mockReset(); });
 
 describe('ChurnRadarPanel 科次流失雷达', () => {
   it('默认只看已确认风险，展示科次、剩余课时、排课与高余额；待核实分开展示并可搜索', async () => {
@@ -73,5 +77,16 @@ describe('ChurnRadarPanel 科次流失雷达', () => {
     await user.click(screen.getByRole('button', { name: '重新计算流失风险' }));
     expect(await screen.findByTestId('churn-radar-table')).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('风险行按学生 ID 打开续费档案，并把同一评估日传给各模块', async () => {
+    const user = userEvent.setup();
+    dossierMock.mockReturnValueOnce(new Promise(() => {}));
+    fetchMock.mockResolvedValueOnce(payload());
+    render(<ChurnRadarPanel reportId={7} />);
+    const card = await screen.findByTestId('churn-radar');
+    await user.click(within(card).getByRole('button', { name: '查看 甲同学 的续费档案' }));
+    expect(dossierMock).toHaveBeenCalledWith(7, 'S1', '2026-12-24');
+    expect(await screen.findByText('正在汇总各模块档案…')).toBeInTheDocument();
   });
 });
