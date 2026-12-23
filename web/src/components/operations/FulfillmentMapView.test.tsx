@@ -67,7 +67,7 @@ describe('FulfillmentMapView 排课—考勤—扣费履约地图', () => {
     await user.selectOptions(screen.getByLabelText('按学管筛选'), '林学管'); expect(row('S1|数学')).toBeTruthy(); expect(row('S3|物理')).toBeTruthy(); expect(row('S2|英语')).toBeNull();
     await user.selectOptions(screen.getByLabelText('按科目筛选'), '物理'); expect(row('S3|物理')).toBeTruthy(); expect(row('S1|数学')).toBeNull(); expect(screen.getByText(/筛出 1 \/ 共 4 个科次/)).toBeTruthy();
     await user.type(screen.getByLabelText('搜索履约学生'), '不存在'); expect(screen.getByText('当前筛选下没有科次。')).toBeTruthy(); expect(screen.getByText(/筛出 0 \/ 共 4 个科次/)).toBeTruthy();
-    await user.click(screen.getAllByRole('button', { name: '清空筛选' }).at(-1)!); expect(row('S1|数学')).toBeTruthy(); expect((screen.getByLabelText('搜索履约学生') as HTMLInputElement).value).toBe('');
+    const clearButtons = screen.getAllByRole('button', { name: '清空筛选' }); await user.click(clearButtons[clearButtons.length - 1]); expect(row('S1|数学')).toBeTruthy(); expect((screen.getByLabelText('搜索履约学生') as HTMLInputElement).value).toBe('');
   });
 
   it('展开逐节明细查看考勤与扣费证据，收尾科次同样明确标出不是合同结课', async () => {
