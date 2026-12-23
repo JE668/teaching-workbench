@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import MetricTiles from './MetricTiles';
 import { DrillModal, type Drill } from './DrillModal';
@@ -43,10 +43,17 @@ function cellText(value: unknown): string | number {
   return JSON.stringify(value);
 }
 
-export default function Service3SView() {
+export default function Service3SView({ initialMonth = null, onMonthChange }: {
+  /** 经营总览带来的锚定月份；没有时沿用指标接口的默认最新月。 */
+  initialMonth?: string | null;
+  onMonthChange?: (month: string) => void;
+}) {
   const [board, setBoard] = useState<MetricBoard | null>(null);
   const [batches, setBatches] = useState<TeachingBatch[]>([]);
-  const [month, setMonth] = useState<string | null>(null);
+  const [month, setMonth] = useState<string | null>(initialMonth);
+  const initialMonthRef = useRef(initialMonth);
+  const onMonthChangeRef = useRef(onMonthChange);
+  onMonthChangeRef.current = onMonthChange;
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -62,6 +69,7 @@ export default function Service3SView() {
       const next = await fetchMetricBoard(target);
       setBoard(next);
       setMonth(next.month);
+      if (next.month) onMonthChangeRef.current?.(next.month);
       return next;
     } catch (err) {
       setError(err instanceof Error ? err.message : '教学服务数据读取失败');
@@ -97,7 +105,8 @@ export default function Service3SView() {
     }
   };
 
-  useEffect(() => { void load(null); }, [load]);
+  // 入口月份只读一次，之后由页内选月 / 父级同步驱动 load(next)，避免回写引起重复请求。
+  useEffect(() => { void load(initialMonthRef.current); }, [load]);
 
   const loadDetail = useCallback(async (target: string) => {
     setDetailError(null);

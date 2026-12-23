@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { useLocation } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
 import { renderWithProviders } from '../test/test-utils';
@@ -59,6 +60,11 @@ const INCOME = {
   otherAdjustments: [{ key: 'is_normal', label: '划归收入', value: 57104 }], yoy: null, fetchedAt: '2026-12-12T09:35:38.684Z',
 };
 const REPORTS = [{ reportId: 3, fileName: '续费统计.xlsx', statMonth: '2026-12', centerName: '小榄龙山学习中心', uploadedAt: '2026-12-06' }];
+
+function LocationProbe() {
+  const location = useLocation();
+  return <output data-testid="url-probe">{location.pathname + location.search}</output>;
+}
 
 /** 经营总览首屏就是月度矩阵：没有这一份 mock，默认视图会直接报接口异常 */
 const BOARD = {
@@ -183,7 +189,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('tab', { name: '经营总览' });
     await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics'));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics?month=2026-12'));
     expect(screen.getByRole('tab', { name: '教学服务 3S' })).toHaveAttribute('aria-selected', 'true');
     // 指标是账号级的：切到 3S 不该再去拉这个批次的 overview
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
@@ -300,6 +306,38 @@ describe('OperationsDashboard', () => {
     expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
     expect(within(screen.getByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
+  });
+
+  it('从 URL 锚定 11 月：总览、收入与 3S 都继承该月，摘要卡下钻写回月份', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/operations/monthly')) {
+        const month = path.includes('month=2026-11') ? '2026-11' : '2026-12';
+        return Promise.resolve({ board: { ...BOARD, month, revenue: { ...BOARD.revenue, month }, cashflow: { ...BOARD.cashflow, month } } });
+      }
+      if (path.startsWith('/operations/income')) {
+        const month = path.includes('month=2026-11') ? '2026-11' : '2026-12';
+        return Promise.resolve({ income: { ...INCOME, month } });
+      }
+      if (path.startsWith('/operations/metrics')) {
+        return Promise.resolve({ board: { months: ['2026-11'], month: '2026-11', coverage: { ready: 0, total: 11 }, groups: [] } });
+      }
+      return base(path);
+    });
+    renderWithProviders(<><OperationsDashboard /><LocationProbe /></>, { route: '/operations?view=business&month=2026-11' });
+    const revenueCard = await screen.findByRole('button', { name: '查看 营业收入 · 2026-11 明细' });
+    expect(get).toHaveBeenCalledWith('/operations/monthly?month=2026-11');
+    expect(screen.getByTestId('ops-period-context')).toHaveTextContent('2026-11');
+    await userEvent.click(revenueCard);
+    expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/income?month=2026-11'));
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('view=revenue');
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-11');
+    await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics?month=2026-11'));
+    await userEvent.click(screen.getByRole('tab', { name: '经营总览' }));
+    await userEvent.click(await screen.findByRole('button', { name: '查看 现金流 · 按产品 · 2026-11 明细' }));
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('/renewal?view=manager&month=2026-11');
   });
 
 });

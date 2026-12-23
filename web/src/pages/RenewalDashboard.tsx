@@ -131,16 +131,22 @@ export default function RenewalDashboard() {
         && Number.isInteger(requestedId)
         && requestedId > 0
         && available.some(report => report.reportId === requestedId);
+      // 经营总览的现金流卡按月份跳到本页：没有指定批次时按 statMonth 命中对应批次，不退回最新上传。
+      const requestedMonth = searchParamsRef.current.get('month');
+      const monthMatch = requestedMonth
+        ? available.find(report => report.statMonth === requestedMonth)?.reportId ?? null
+        : null;
       const current = reportIdRef.current;
       const selected = current !== null && available.some(report => report.reportId === current)
         ? current
-        : requestedIsValid ? requestedId : available[0]?.reportId ?? null;
+        : requestedIsValid ? requestedId : monthMatch ?? available[0]?.reportId ?? null;
       if (selected !== current) resetReportData();
       setReports(available);
       setReportsLoaded(true);
       reportIdRef.current = selected;
       setReportId(selected);
-      if (requestedRaw !== null && !requestedIsValid && current === null) replaceReportParam(selected);
+      const resolvedByMonth = requestedRaw === null && monthMatch !== null && selected === monthMatch;
+      if (((requestedRaw !== null && !requestedIsValid) || resolvedByMonth) && current === null) replaceReportParam(selected);
       return selected;
     } catch (error) {
       if (requestId === reportsRequestRef.current) setReportsError(messageOf(error, '报表列表'));

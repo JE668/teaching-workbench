@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
 import { Donut } from '../renewal/bi/BiCharts';
@@ -15,14 +15,28 @@ const yuanExact = (value: number) => '¥' + value.toLocaleString('zh-CN', { mini
 const amountOrUnknown = (value: number | null) => value === null ? '—' : yuanExact(value);
 
 /** 财务确认营业收入。与到账现金流、合同业绩分开展示，月份由本卡片独立选择。 */
-export default function OperatingRevenueView({ initialMonth = null }: { initialMonth?: string | null }) {
+export default function OperatingRevenueView({ initialMonth = null, onMonthChange }: {
+  initialMonth?: string | null;
+  /** 实际财务月份回写给经营看板，切到其他页签时继续沿用同一个月。 */
+  onMonthChange?: (month: string) => void;
+}) {
   const [month, setMonth] = useState<string | null>(initialMonth);
+  const onMonthChangeRef = useRef(onMonthChange);
+  onMonthChangeRef.current = onMonthChange;
   const [income, setIncome] = useState<OpsOperatingIncome | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
 
-  useEffect(() => { setMonth(initialMonth); }, [initialMonth]);
+  // 只在入口月份真正变化时跟随；不能因本次请求返回了别的月份就把用户刚选的月份改回去。
+  useEffect(() => {
+    if (initialMonth !== null) setMonth(previous => previous === initialMonth ? previous : initialMonth);
+  }, [initialMonth]);
+
+  // 以接口真正返回的财务月份为准（入口没带月份时由后端默认），而不是猜一个日期回写。
+  useEffect(() => {
+    if (income?.month) onMonthChangeRef.current?.(income.month);
+  }, [income?.month]);
 
   const load = useCallback(async (target: string | null) => {
     setLoading(true);

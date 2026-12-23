@@ -398,4 +398,42 @@ describe('MonthlyView', () => {
     await userEvent.click(await screen.findByRole('button', { name: /查看周均无排课/ }));
     expect(onOpenView).toHaveBeenCalledWith('weekly');
   });
+
+  it('带入口月份时直接取该月，并把实际月份回报给父级作为期间锚点', async () => {
+    const onMonthChange = vi.fn();
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/opportunities' || path === '/operations/opportunity-windows') return Promise.resolve({ board: null });
+      if (path === '/operations/teaching/session') return Promise.resolve({ saved: true, savedAt: null });
+      const month = path.includes('month=2026-11') ? '2026-11' : '2026-12';
+      const base = board();
+      return Promise.resolve({ board: board({ month, months: ['2026-12', '2026-11'], revenue: { ...base.revenue, month }, cashflow: { ...base.cashflow, month } }) });
+    });
+    renderWithProviders(<MonthlyView reportId={4} initialMonth="2026-11" onMonthChange={onMonthChange} />);
+    expect(await screen.findByText('营业收入 · 2026-11')).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly?month=2026-11'));
+    await waitFor(() => expect(onMonthChange).toHaveBeenCalledWith('2026-11'));
+  });
+
+  it('营业收入、三张现金流卡和 3S/课时摘要都能带着当前月份下钻', async () => {
+    const onOpenView = vi.fn();
+    const onOpenCashflow = vi.fn();
+    get.mockImplementation((path: string) => {
+      if (path === '/operations/opportunities' || path === '/operations/opportunity-windows') return Promise.resolve({ board: null });
+      if (path === '/operations/teaching/session') return Promise.resolve({ saved: true, savedAt: null });
+      return Promise.resolve({ board: board() });
+    });
+    renderWithProviders(<MonthlyView reportId={4} onOpenView={onOpenView} onOpenCashflow={onOpenCashflow} />);
+    await screen.findByText('营业收入 · 2026-12');
+    await userEvent.click(screen.getByRole('button', { name: '查看 营业收入 · 2026-12 明细' }));
+    expect(onOpenView).toHaveBeenLastCalledWith('revenue', '2026-12');
+    await userEvent.click(screen.getByRole('button', { name: '查看 现金流 · 按产品 · 2026-12 明细' }));
+    await userEvent.click(screen.getByRole('button', { name: '查看 现金流 · 按合同类型 明细' }));
+    await userEvent.click(screen.getByRole('button', { name: '查看 现金流 · 按业绩部门 明细' }));
+    expect(onOpenCashflow).toHaveBeenCalledTimes(3);
+    expect(onOpenCashflow).toHaveBeenNthCalledWith(1, '2026-12');
+    await userEvent.click(screen.getByRole('button', { name: /查看 3S 明细/ }));
+    expect(onOpenView).toHaveBeenLastCalledWith('service3s', '2026-12');
+    await userEvent.click(screen.getByRole('button', { name: /去课时与产能/ }));
+    expect(onOpenView).toHaveBeenLastCalledWith('consumption', '2026-12');
+  });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import OpportunityWindowsCard from './OpportunityWindowsCard';
 import { Link } from 'react-router-dom';
 import { DrillModal, type Drill } from './DrillModal';
@@ -48,7 +48,7 @@ interface CellNote {
 }
 
 function StructureCard({
-  title, hint, total, slices, tone = 'brand', negativeNote,
+  title, hint, total, slices, tone = 'brand', negativeNote, onOpen, actionLabel,
 }: {
   title: string;
   hint?: string;
@@ -57,6 +57,9 @@ function StructureCard({
   tone?: 'brand' | 'sky' | 'amber' | 'emerald';
   /** 出现负数分片时的说明，没有就只在有负数时提示 */
   negativeNote?: string;
+  /** 摘要卡下钻到对应明细页；月份由调用方带上，避免跳过去后看到默认月份。 */
+  onOpen?: () => void;
+  actionLabel?: string;
 }) {
   const toneClass = {
     brand: 'bg-brand-500',
@@ -67,7 +70,18 @@ function StructureCard({
   return (
     <div className="glass-surface glass-hover rounded-2xl border p-4">
       <div className="flex items-baseline justify-between gap-2">
-        <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{title}</p>
+        {onOpen ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            aria-label={'查看 ' + title + ' 明细'}
+            className="text-left text-sm font-medium text-slate-700 underline decoration-slate-300 decoration-dotted underline-offset-4 hover:text-brand-700 dark:text-slate-200 dark:decoration-slate-600 dark:hover:text-brand-300"
+          >
+            {title}
+          </button>
+        ) : (
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{title}</p>
+        )}
         <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-50">{wan2(total)}</p>
       </div>
       {hint && <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</p>}
@@ -95,13 +109,36 @@ function StructureCard({
           </li>
         ))}
       </ul>
+      {onOpen && (
+        <button type="button" onClick={onOpen} className="mt-3 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">
+          {actionLabel ?? '查看明细'} →
+        </button>
+      )}
     </div>
   );
 }
 
-export default function MonthlyView({ reportId, onOpenView }: { reportId: number | null; onOpenView?: (view: 'weekly' | 'service3s') => void }) {
+type OverviewDrillTarget = 'weekly' | 'service3s' | 'revenue' | 'consumption';
+
+export default function MonthlyView({
+  reportId,
+  initialMonth = null,
+  onMonthChange,
+  onOpenView,
+  onOpenCashflow,
+}: {
+  reportId: number | null;
+  /** 从 URL / 其他页签带回来的锚定月份：首次进入按它取数，而不是退回默认最新月。 */
+  initialMonth?: string | null;
+  onMonthChange?: (month: string) => void;
+  onOpenView?: (view: OverviewDrillTarget, month?: string) => void;
+  onOpenCashflow?: (month: string) => void;
+}) {
   const [board, setBoard] = useState<OpsMonthlyBoard | null>(null);
-  const [month, setMonth] = useState<string | null>(null);
+  const [month, setMonth] = useState<string | null>(initialMonth);
+  const initialMonthRef = useRef(initialMonth);
+  const onMonthChangeRef = useRef(onMonthChange);
+  onMonthChangeRef.current = onMonthChange;
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [drill, setDrill] = useState<Drill | null>(null);
@@ -119,7 +156,9 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
     try {
       const next = await fetchMonthlyBoard(target);
       setBoard(next);
-      if (!target) setMonth(next.month);
+      // 接口返回的 month 是实际展示月份；切月或首次加载都通知父级，让其他页签继承同一个期间。
+      setMonth(next.month);
+      onMonthChangeRef.current?.(next.month);
       return next;
     } catch (err) {
       setError(err instanceof Error ? err.message : '月度指标拉取失败');
@@ -127,7 +166,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
     }
   }, []);
 
-  useEffect(() => { void load(null); }, [load]);
+  // 只在挂载时读取一次入口月份；之后父级回写同一月份不再触发第二轮请求。
+  useEffect(() => { void load(initialMonthRef.current); }, [load]);
 
   const readSession = useCallback(() => {
     fetchTeachingSession()
@@ -495,6 +535,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
           total={board.revenue.total}
           slices={board.revenue.byProduct}
           tone="brand"
+          onOpen={onOpenView ? () => onOpenView('revenue', board.revenue.month) : undefined}
+          actionLabel="去收入与回款"
         />
         <StructureCard
           title={'现金流 · 按产品 · ' + board.cashflow.month}
@@ -503,6 +545,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
           slices={board.cashflow.byProduct}
           tone="sky"
           negativeNote={CASH_NEGATIVE_NOTE}
+          onOpen={onOpenCashflow ? () => onOpenCashflow(board.cashflow.month) : undefined}
+          actionLabel="去续费合同业绩"
         />
         <StructureCard
           title="现金流 · 按合同类型"
@@ -511,6 +555,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
           slices={board.cashflow.byContract}
           tone="amber"
           negativeNote={CASH_NEGATIVE_NOTE}
+          onOpen={onOpenCashflow ? () => onOpenCashflow(board.cashflow.month) : undefined}
+          actionLabel="去续费合同业绩"
         />
         <StructureCard
           title="现金流 · 按业绩部门"
@@ -519,6 +565,8 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
           slices={board.cashflow.byDepartment ?? board.cashflow.byOrg}
           tone="emerald"
           negativeNote={CASH_NEGATIVE_NOTE}
+          onOpen={onOpenCashflow ? () => onOpenCashflow(board.cashflow.month) : undefined}
+          actionLabel="去续费合同业绩"
         />
       </div>
       <p className="-mt-1 text-[11px] leading-5 text-slate-400 dark:text-slate-500">
@@ -534,13 +582,24 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
               {board.service?.syncedAt ? '上次同步 ' + board.service.syncedAt : '还没从教学平台同步过'}
             </p>
           </div>
-          <button
-            onClick={() => void syncService()}
-            disabled={serviceBusy}
-            className="rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60"
-          >
-            {serviceBusy ? '同步中…' : '从教学平台同步'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onOpenView && (
+              <button
+                type="button"
+                onClick={() => onOpenView('service3s', board.month)}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                查看 3S 明细 →
+              </button>
+            )}
+            <button
+              onClick={() => void syncService()}
+              disabled={serviceBusy}
+              className="rounded-lg bg-brand-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-60"
+            >
+              {serviceBusy ? '同步中…' : '从教学平台同步'}
+            </button>
+          </div>
         </div>
 
         {(tokenSaved === false || (board.service?.blocks ?? []).some(block => block.status === 'auth_expired')) && (
@@ -612,11 +671,22 @@ export default function MonthlyView({ reportId, onOpenView }: { reportId: number
             <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
             <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数</p>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            {board.month}：{monthHours === null ? '—' : monthHours.toFixed(2) + ' h'}
-            {monthSubjects !== null ? ' · ' + monthSubjects + ' 科次' : ''}
-            {monthStudents !== null ? ' · ' + monthStudents + ' 人' : ''}
-          </p>
+          <div className="flex flex-wrap items-center gap-3">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {board.month}：{monthHours === null ? '—' : monthHours.toFixed(2) + ' h'}
+              {monthSubjects !== null ? ' · ' + monthSubjects + ' 科次' : ''}
+              {monthStudents !== null ? ' · ' + monthStudents + ' 人' : ''}
+            </p>
+            {onOpenView && (
+              <button
+                type="button"
+                onClick={() => onOpenView('consumption', board.month)}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                去课时与产能 →
+              </button>
+            )}
+          </div>
         </div>
         <div className="mt-4 flex items-end gap-3">
           {board.consumption.months.map((item, index) => {

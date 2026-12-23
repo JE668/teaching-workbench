@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
@@ -64,6 +64,11 @@ const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] =
 ];
 const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly' };
 
+/** 看板锚定月份只接受 YYYY-MM；非法值不写回地址，也不拖累默认月份。 */
+function isStatMonth(value: string | null | undefined): value is string {
+  return !!value && /^\d{4}-(0[1-9]|1[0-2])$/.test(value);
+}
+
 /** 旧链接把三个学管子视图当成一级页签，这里统一折叠到「学管与排课」并记住子视图。 */
 function parseOpsLocation(params: URLSearchParams): { view: OpsView; managementView: ManagementView } {
   const raw = params.get('view');
@@ -79,23 +84,56 @@ export default function OperationsDashboard() {
   const [reportId, setReportId] = useState<number | null>(null);
   // 视图写进 URL：分享 / 刷新能回到同一个 tab
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const [view, setViewState] = useState<OpsView>(() => parseOpsLocation(searchParams).view);
   const [managementView, setManagementViewState] = useState<ManagementView>(() => parseOpsLocation(searchParams).managementView);
-  const setView = (next: OpsView) => {
+  /** 跨页签共享的锚定月份；只由用户切月或已加载数据实际月份回写，不从批次名猜。 */
+  const [focusMonth, setFocusMonth] = useState<string | null>(() => isStatMonth(searchParams.get('month')) ? searchParams.get('month') : null);
+  const rememberMonth = useCallback((month: string) => {
+    if (!isStatMonth(month)) return;
+    setFocusMonth(previous => previous === month ? previous : month);
+    setSearchParams(previousParams => {
+      if (previousParams.get('month') === month) return previousParams;
+      const params = new URLSearchParams(previousParams);
+      params.set('month', month);
+      return params;
+    }, { replace: true });
+  }, [setSearchParams]);
+  const navigateView = (next: OpsView, monthOverride: string | null = null) => {
+    const month = isStatMonth(monthOverride) ? monthOverride : focusMonth;
+    if (isStatMonth(monthOverride)) setFocusMonth(previous => previous === monthOverride ? previous : monthOverride);
     setViewState(next);
+    if (next === 'consumption' && month) {
+      // 进入批次驱动的课时与库存页时，优先把批次切到锚定月份对应的那一份，避免月份条与数据批次各说各话。
+      const hit = reports.find(report => report.statMonth === month);
+      if (hit && hit.reportId !== reportId) setReportId(hit.reportId);
+    }
     const params = new URLSearchParams(searchParams);
     params.set('view', next);
     if (next === 'management') params.set('sub', managementView);
     else params.delete('sub');
+    if (month) params.set('month', month);
     setSearchParams(params, { replace: true });
   };
-  const openManagementView = (next: ManagementView) => {
+  const setView = (next: OpsView) => navigateView(next);
+  const openManagementView = (next: ManagementView, monthOverride: string | null = focusMonth) => {
     setManagementViewState(next);
     setViewState('management');
     const params = new URLSearchParams(searchParams);
     params.set('view', 'management');
     params.set('sub', next);
+    if (isStatMonth(monthOverride)) params.set('month', monthOverride);
     setSearchParams(params, { replace: true });
+  };
+  /** 总览摘要下钻：把摘要的月份一起带给目标页签；3S 与收入页会按该月取数，不退回默认月份。 */
+  const openFromOverview = (target: 'weekly' | 'service3s' | 'revenue' | 'consumption', month?: string) => {
+    const anchor = isStatMonth(month) ? month : null;
+    if (target === 'weekly') {
+      if (anchor) setFocusMonth(previous => previous === anchor ? previous : anchor);
+      openManagementView('weekly', anchor);
+      return;
+    }
+    navigateView(target, anchor);
   };
 
   // 旧链接第一次落地后改成可分享的新地址；刷新或转发不再回到旧入口。
@@ -113,6 +151,8 @@ export default function OperationsDashboard() {
   const [dataId, setDataId] = useState<number | null>(null);
   /** 同一个批次来回切 tab 不再重拉；点「同步数据」后批次号变，自然走到新 id */
   const cacheRef = useRef(new Map<number, OperationsOverview>());
+  const focusMonthRef = useRef(focusMonth);
+  focusMonthRef.current = focusMonth;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   /** 自动同步集中在数据同步中心；返回本页时子视图重新挂载，自带刷新入口读取最新快照。 */
@@ -124,7 +164,15 @@ export default function OperationsDashboard() {
       const res = await api.get('/renewal/reports') as { reports?: ReportSummary[] };
       const list = Array.isArray(res.reports) ? res.reports : [];
       setReports(list);
-      setReportId(prev => pickReportId(list, prefer ?? prev));
+      setReportId(prev => {
+        if (prefer !== null) return pickReportId(list, prefer);
+        const anchor = focusMonthRef.current;
+        if (anchor) {
+          const hit = list.find(report => report.statMonth === anchor);
+          if (hit) return hit.reportId;
+        }
+        return pickReportId(list, prev);
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : '报表列表加载失败');
     }
@@ -254,10 +302,32 @@ export default function OperationsDashboard() {
         )}
       </div>
 
+      <div data-testid="ops-period-context" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
+        <span className="font-semibold text-slate-700 dark:text-slate-200">期间上下文</span>
+        {focusMonth ? (
+          <span>锚定月份 <strong className="tabular-nums text-brand-700 dark:text-brand-300">{focusMonth}</strong></span>
+        ) : (
+          <span>尚未锚定月份 · 各模块先按自己的默认月份取数</span>
+        )}
+        {!batchFree && currentReport?.statMonth && (
+          <span>数据批次 <strong className="tabular-nums">{currentReport.statMonth}</strong></span>
+        )}
+        {view === 'consumption' && focusMonth && currentReport?.statMonth && focusMonth !== currentReport.statMonth && (
+          <span className="text-amber-700 dark:text-amber-300">锚定月份与当前批次不同：月度目标按锚定月份，批次库存仍按已选批次展示。</span>
+        )}
+        {batchFree && <span>3S 与学管排课按各自数据快照时点，不跟随业绩批次</span>}
+      </div>
+
       {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
       {view === 'business' && (
         <div className="space-y-4">
-          <MonthlyView reportId={reportId} onOpenView={target => target === 'weekly' ? openManagementView('weekly') : setView('service3s')} />
+          <MonthlyView
+            reportId={reportId}
+            initialMonth={focusMonth}
+            onMonthChange={rememberMonth}
+            onOpenView={openFromOverview}
+            onOpenCashflow={month => navigate('/renewal?view=manager&month=' + encodeURIComponent(month))}
+          />
           {reportId !== null ? (
             <PlanPanel reportId={reportId} />
           ) : (
@@ -268,7 +338,7 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view === 'service3s' && <Service3SView />}
+      {view === 'service3s' && <Service3SView initialMonth={focusMonth} onMonthChange={rememberMonth} />}
       {view === 'management' && (
         <section className="space-y-4" aria-label="学管与排课">
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="学管与排课视图">
@@ -323,12 +393,12 @@ export default function OperationsDashboard() {
 
       {needsOverview && shown && view === 'consumption' && (
         <div className="space-y-5">
-          <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} />
-          <CapacityForecastPanel month={shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)} />
+          <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} preferredMonth={focusMonth ?? shown.meta.statMonth} />
+          <CapacityForecastPanel month={focusMonth ?? shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)} />
           <TeacherCapacityCard reportId={reportId} />
         </div>
       )}
-      {view === 'revenue' && <OperatingRevenueView initialMonth={currentReport?.statMonth ?? null} />}
+      {view === 'revenue' && <OperatingRevenueView initialMonth={focusMonth ?? currentReport?.statMonth ?? null} onMonthChange={rememberMonth} />}
     </div>
   );
 }

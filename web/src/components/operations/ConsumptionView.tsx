@@ -200,10 +200,13 @@ export default function ConsumptionView({
   data,
   meta,
   live,
+  preferredMonth = null,
 }: {
   data: OpsConsumption;
   meta?: { centerName: string | null; statMonth: string | null };
   live?: OpsLive;
+  /** 全局锚定月份优先选中月度课时目标；未锚定时仍跟随批次月份。 */
+  preferredMonth?: string | null;
 }) {
   const { total, months, byTeacher, inventory, bySubjectHours } = data;
   /**
@@ -273,7 +276,7 @@ export default function ConsumptionView({
       </Card>
 
       {live && live.targets.length > 0 && (
-        <TargetCard targets={live.targets} preferredMonth={meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
+        <TargetCard targets={live.targets} preferredMonth={preferredMonth ?? meta?.statMonth} baseName={baseName} fetchedAt={live.targetFetchedAt} />
       )}
       {live?.teacherConsume && <TeacherConsumeCard teacherConsume={live.teacherConsume} baseName={baseName} />}
       {live?.schedule && <ScheduleCapacityCard capacity={live.schedule} baseName={baseName} />}

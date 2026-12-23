@@ -498,4 +498,23 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     // 这五段是旧 tab 的取数，BI 三视图一个都不渲染它们，白拉约 54KB
     expect(legacy).toEqual([]);
   });
+
+  it('从经营看板带 month 跳到续费合同业绩时，按统计月命中批次而不是取最新上传', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) {
+        return Promise.resolve({ reports: [
+          { reportId: 9, fileName: '续费统计-11月.xlsx', fileSize: 1000, statMonth: '2026-11', centerName: '测试中心', rowCount: 100, errorCount: 0, status: 'committed', uploadedAt: '2026-12-08T10:00:00Z' },
+          { reportId: 1, fileName: '续费统计-12月.xlsx', fileSize: 1000, statMonth: '2026-12', centerName: '测试中心', rowCount: 100, errorCount: 0, status: 'committed', uploadedAt: '2026-12-01T10:00:00Z' },
+        ] });
+      }
+      return base(path);
+    });
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=manager&month=2026-11' });
+    await expectPipelineReady();
+    expect(reportSelect()).toHaveValue('9');
+    await waitFor(() => expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=9'))).toBe(true));
+    expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=1'))).toBe(false);
+    expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true');
+  });
 });
