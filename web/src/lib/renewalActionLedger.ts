@@ -9,6 +9,14 @@ export const ACTION_LEDGER_STATUS_LABEL: Record<ActionLedgerStatus, string> = {
   closed: '已闭环',
 };
 
+export const ACTION_LEDGER_CLOSE_REASON_LABEL: Record<string, string> = {
+  next_cycle_absent: '下一期名单中已不再出现',
+  actual_consumption_recovered: '下一期实际课时已恢复',
+  actual_consumption_resumed: '下一期实际课时已开始消耗',
+  scheduled_recovery: '下一期已重新正式排课',
+  balance_no_longer_active: '余额科次已不在读或不再有有效余额',
+};
+
 export const ACTION_LEDGER_CHANNEL_LABEL: Record<string, string> = {
   phone: '电话',
   wechat: '微信',

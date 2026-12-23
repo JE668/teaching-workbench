@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, UserX, Users } from 'lucide-react';
+import { AlarmClock, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, ShieldAlert, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -9,6 +9,7 @@ import { downloadCsv } from '../../lib/exportCsv';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
 import {
   ACTION_LEDGER_CHANNEL_LABEL,
+  ACTION_LEDGER_CLOSE_REASON_LABEL,
   ACTION_LEDGER_STATUS_LABEL,
   fetchActionLedger,
   saveActionLedger,
@@ -30,6 +31,7 @@ import {
  *   本周即将结课（hours）：本周有排课，剩余课时不超过本周排课的两倍（含本周排完归零）
  *   续生未续（unrenewed）：续生率学生明细里 renewed = 0 的学生
  *   未排课（noPlan）：上周有课、本周没排，且仍有剩余课时或余额未知
+ *   科次流失（churn）：学生×科目连续两周实际已扣费不足2h；沉默风险高优先，低效预警同样跟进
  *
  * 没同步或同步失败时没有可确认的今日清单，不用周排课补造；名单由服务端统一生成。
  */
@@ -88,6 +90,7 @@ function computeStats(items: ActionListItem[]): ActionListStats {
     hoursRunout: hours.filter((item) => item.rank === 0).length,
     unrenewed: items.filter((item) => item.kind === 'unrenewed').length,
     noPlan: items.filter((item) => item.kind === 'noPlan').length,
+    churn: items.filter((item) => item.kind === 'churn').length,
     multiStudents: new Set(multi.map((item) => item.studentKey)).size,
     multiItems: multi.length,
   };
@@ -99,9 +102,10 @@ function rankVariant(rank: number): 'danger' | 'warning' | 'neutral' {
   return 'neutral';
 }
 
-function kindVariant(kind: ActionKind): 'brand' | 'warning' | 'info' {
+function kindVariant(kind: ActionKind): 'brand' | 'warning' | 'info' | 'danger' {
   if (kind === 'classToday') return 'info';
   if (kind === 'hours') return 'brand';
+  if (kind === 'churn') return 'danger';
   if (kind === 'unrenewed') return 'warning';
   return 'info';
 }
@@ -360,11 +364,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
-    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; classToday: number; hours: number; unrenewed: number; noPlan: number }>();
+    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; classToday: number; hours: number; unrenewed: number; noPlan: number; churn: number }>();
     const entry = (owner: string) => {
       let item = map.get(owner);
       if (!item) {
-        item = { owner, students: new Set(), urgent: 0, classToday: 0, hours: 0, unrenewed: 0, noPlan: 0 };
+        item = { owner, students: new Set(), urgent: 0, classToday: 0, hours: 0, unrenewed: 0, noPlan: 0, churn: 0 };
         map.set(owner, item);
       }
       return item;
@@ -376,10 +380,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
       if (item.kind === 'classToday') target.classToday += 1;
       else if (item.kind === 'hours') target.hours += 1;
       else if (item.kind === 'unrenewed') target.unrenewed += 1;
+      else if (item.kind === 'churn') target.churn += 1;
       else target.noPlan += 1;
     }
     return Array.from(map.values()).sort((a, b) =>
-      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed) || (b.classToday - a.classToday)
+      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.churn - a.churn) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed) || (b.classToday - a.classToday)
       || a.owner.localeCompare(b.owner, 'zh-CN'));
   }, [baseItems]);
 
@@ -412,6 +417,9 @@ export default function ActionListView({ freshness, reportId }: Props) {
     }
     if (item.kind === 'noPlan') {
       return (item.subject || '科目未填') + ' · 上周排 ' + fmtHours(item.planHours) + 'h，本周未排';
+    }
+    if (item.kind === 'churn') {
+      return (item.subject || '科目未填') + ' · 剩余 ' + fmtHours(item.remainingHours) + 'h · ' + item.riskReason;
     }
     return (item.subject || '产品未填') + ' · 续生率未续';
   };
@@ -502,7 +510,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="今日待跟进"
           value={String(baseItems.length)}
@@ -524,6 +532,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
           hint={'本周排完归零 ' + stats.hoursRunout + ' 人 · 点开只看结课'}
           onClick={() => toggleKind('hours')}
           pressed={kindFilter === 'hours'}
+        />
+        <KpiCard
+          label="科次流失"
+          value={String(stats.churn ?? 0)}
+          unit="科次"
+          tone="red"
+          freshness={freshness}
+          icon={<ShieldAlert className="h-4 w-4" />}
+          hint="沉默风险 + 低效预警 · 点开只看科次流失"
+          onClick={() => toggleKind('churn')}
+          pressed={kindFilter === 'churn'}
         />
         <KpiCard
           label="续生未续"
@@ -653,6 +672,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                     <th className="py-2 pr-4 text-right font-medium">紧急</th>
                     {includeClassToday && <th className="py-2 pr-4 text-right font-medium">今天上课</th>}
                     <th className="py-2 pr-4 text-right font-medium">本周即将结课</th>
+                    <th className="py-2 pr-4 text-right font-medium" title="沉默风险 + 低效预警的已确认科次；待核实不进行动">科次流失</th>
                     <th className="py-2 pr-4 text-right font-medium">续生未续</th>
                     <th className="py-2 text-right font-medium">未排课</th>
                   </tr>
@@ -678,6 +698,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                       <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-400 dark:text-slate-500')}>{row.urgent}</td>
                       {includeClassToday && <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.classToday}</td>}
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.churn}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.unrenewed}</td>
                       <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.noPlan}</td>
                     </tr>
@@ -700,6 +721,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
             {([
               { key: 'all', label: '全部 ' + baseItems.length },
               { key: 'hours', label: '本周即将结课 ' + stats.hours },
+              { key: 'churn', label: '科次流失 ' + (stats.churn ?? 0) },
               { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
               { key: 'noPlan', label: '未排课 ' + stats.noPlan },
               { key: 'multi', label: '多类行动 ' + stats.multiItems },
@@ -931,7 +953,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
                                     {overdue ? '已逾期 ' : '下次 '}{record.nextFollowDate}
                                   </span>
                                 )}
-                                {record?.autoClosed && <span className="whitespace-nowrap text-[10px] text-emerald-600 dark:text-emerald-400">下一期自动验证</span>}
+                                {record?.autoClosed && <span className="whitespace-nowrap text-[10px] text-emerald-600 dark:text-emerald-400" title={record.closeReason ? ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason : undefined}>下一期自动验证{record.closeReason ? ' · ' + (ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason) : ''}</span>}
                               </div>
                             );
                           })()}
@@ -947,7 +969,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
             口径：今天上课＝BI 按日排课快照中指定日期有排课的学生（零行已同步快照不生成名单，未同步也不生成）；
             本周即将结课＝本周（周一至周日）有排课且剩余课时不超过本周排课的两倍（含本周排完归零）；
             未排课＝上周有排课、本周无排课且仍有剩余课时（余额未知也列出，余额已耗尽不列）；
-            续生未续＝续生率学生明细中未续学生；定金券不进入行动清单。
+            科次流失＝学生 × 科目沉默风险（连续两周实际已扣费 0h，且本周、下周都无有效排课）与低效预警（两周实际单科已扣费均低于 2h）；缺快照、多科合并无法归属的仅留作待核实，不进入行动。续生未续＝续生率学生明细中未续学生；定金券不进入行动清单。
           </p>
         </CardBody>
       </Card>

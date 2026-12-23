@@ -1,5 +1,6 @@
 import { getRateStudents } from './analytics.js';
 import { getPlanBoard, getPlanDaySnapshot, isoToday } from './biPlan.js';
+import { getChurnRadar } from './churnRadar.js';
 
 /**
  * 今日行动：只呈现当前批次能确认真值的经营动作。
@@ -8,10 +9,11 @@ import { getPlanBoard, getPlanDaySnapshot, isoToday } from './biPlan.js';
  *   noPlan    未排课（上周有课、本周无排课，且仍有剩余课时或余额未知；余额已耗尽的交给续费动作）
  *
  *   classToday 今日上课（仅当 BI「排课数据总览(实时)」存在该自然日完整快照；按学生合并科目/课时）
+ *   churn     科次流失雷达（学生×科目；沉默风险或连续两周低效，缺快照的待核实项不进入行动）
  *
  * 无日快照、零行日快照与同步失败是不同状态；不会拿周排课或定金券凑数。
  */
-export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan';
+export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan' | 'churn';
 
 export interface ActionListItem {
   key: string;
@@ -46,6 +48,8 @@ export interface ActionListStats {
   hoursRunout: number;
   unrenewed: number;
   noPlan: number;
+  /** 科次流失雷达中已确认的沉默/低效科次（不含待核实） */
+  churn: number;
   multiStudents: number;
   multiItems: number;
 }
@@ -81,7 +85,7 @@ function fmtHours(value: number): string {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 }
 
-const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, unrenewed: 2, classToday: 3 };
+const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, churn: 2, unrenewed: 3, classToday: 4 };
 
 /**
  * 今日行动清单（服务端统一口径）。
@@ -227,6 +231,30 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
     });
   }
 
+  // 4) 科次流失雷达：只把已确认的沉默/低效科次接入行动；缺考勤或排课快照的待核实项留在雷达，不催办。
+  const churn = getChurnRadar(reportId, date);
+  for (const row of churn.rows) {
+    if (row.riskLevel === 'pending') continue;
+    items.push({
+      key: row.key,
+      kind: 'churn',
+      studentKey: row.studentKey,
+      studentName: row.studentName,
+      studentId: row.studentId,
+      owner: row.owner,
+      grade: row.grade,
+      subject: row.subject,
+      remainingHours: row.remainingHours,
+      planHours: null,
+      afterHours: null,
+      studentStatus: '在读',
+      alsoOther: false,
+      rank: row.riskLevel === 'silent' ? 0 : 1,
+      riskReason: row.riskReason,
+      advice: row.advice,
+    });
+  }
+
   items.sort((a, b) => {
     if (a.rank !== b.rank) return a.rank - b.rank;
     const kind = KIND_ORDER[a.kind] - KIND_ORDER[b.kind];
@@ -255,6 +283,7 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
   const classToday = items.filter((item) => item.kind === 'classToday');
   const unrenewed = items.filter((item) => item.kind === 'unrenewed');
   const noPlan = items.filter((item) => item.kind === 'noPlan');
+  const churnItems = items.filter((item) => item.kind === 'churn');
   const multi = items.filter((item) => item.alsoOther);
   const stats: ActionListStats = {
     total: items.length,
@@ -265,6 +294,7 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
     hoursRunout: hours.filter((item) => item.rank === 0).length,
     unrenewed: unrenewed.length,
     noPlan: noPlan.length,
+    churn: churnItems.length,
     multiStudents: new Set(multi.map((item) => item.studentKey)).size,
     multiItems: multi.length,
   };

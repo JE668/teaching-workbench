@@ -3,6 +3,7 @@ import { RenewalActionError } from './actionService.js';
 import { getActionList, type ActionKind, type ActionListItem } from './actionList.js';
 import { getRateStudents } from './analytics.js';
 import { isoToday, planWindows } from './biPlan.js';
+import { evaluateChurnRadar, type ChurnEvaluation } from './churnRadar.js';
 
 export const ACTION_LEDGER_STATUSES = ['pending', 'contacted', 'scheduled', 'closed'] as const;
 export type ActionLedgerStatus = (typeof ACTION_LEDGER_STATUSES)[number];
@@ -98,7 +99,7 @@ function optionalText(value: unknown, field: string, maxLength: number): string 
   return text;
 }
 
-function assertOwnedReport(reportId: number, userId: number): void {
+export function assertOwnedReport(reportId: number, userId: number): void {
   if (!Number.isSafeInteger(reportId) || reportId <= 0) throw new RenewalActionError('reportId 必须是正整数');
   const row = renewalDb.prepare('SELECT id FROM renewal_report WHERE id = ? AND uploaded_by = ?').get(reportId, userId);
   if (!row) throw new RenewalActionError('报表批次不存在', 404);
@@ -160,8 +161,13 @@ function reconcile(userId: number, reportId: number, date: string, current: Map<
   const rows = rowsForUser(userId);
   if (rows.length === 0) return;
   const ready = verifiableKinds(reportId, date);
+  let churn: ChurnEvaluation | null = null;
+  if (rows.some(row => row.status !== 'closed' && row.kind === 'churn')) {
+    churn = evaluateChurnRadar(reportId, date);
+    if (churn.radar.status === 'ready') ready.add('churn');
+  }
   const markVerified = renewalDb.prepare('UPDATE renewal_action_followup SET last_verified_date = ?, last_verified_report_id = ? WHERE user_id = ? AND action_key = ?');
-  const autoClose = renewalDb.prepare(`UPDATE renewal_action_followup SET status = 'closed', auto_closed = 1, close_reason = 'next_cycle_absent', closed_at = ${SQL_NOW}, next_follow_date = NULL, last_verified_date = ?, last_verified_report_id = ?, updated_at = ${SQL_NOW} WHERE user_id = ? AND action_key = ?`);
+  const autoClose = renewalDb.prepare(`UPDATE renewal_action_followup SET status = 'closed', auto_closed = 1, close_reason = ?, closed_at = ${SQL_NOW}, next_follow_date = NULL, last_verified_date = ?, last_verified_report_id = ?, updated_at = ${SQL_NOW} WHERE user_id = ? AND action_key = ?`);
   renewalDb.transaction(() => {
     for (const row of rows) {
       if (row.status === 'closed') continue;
@@ -172,7 +178,19 @@ function reconcile(userId: number, reportId: number, date: string, current: Map<
       if (row.kind === 'classToday') continue;
       const isLaterCycle = row.source_report_id !== reportId || row.action_date < date;
       if (!isLaterCycle || !row.kind || !ready.has(row.kind)) continue;
-      autoClose.run(date, reportId, userId, row.action_key);
+      if (row.kind === 'churn') {
+        // 流失雷达只凭正证据关单：实际课消恢复、重新正式排课，或余额已不在读。
+        let reason: string | null = churn?.recovery.get(row.action_key) ?? null;
+        const prefix = row.action_key.match(/^churn:(?:silent|low):/);
+        if (!reason && prefix && churn?.radar.balanceSnapshotDate) {
+          const pairKey = row.action_key.slice(prefix[0].length);
+          if (!churn.activePairKeys.has(pairKey)) reason = 'balance_no_longer_active';
+        }
+        if (!reason) continue;
+        autoClose.run(reason, date, reportId, userId, row.action_key);
+        continue;
+      }
+      autoClose.run('next_cycle_absent', date, reportId, userId, row.action_key);
     }
   })();
 }

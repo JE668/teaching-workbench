@@ -175,6 +175,7 @@ test('今日行动：本周即将结课、未排课、续生未续合成名单�
     hoursRunout: 1,
     unrenewed: 3,
     noPlan: 3,
+    churn: 0,
     multiStudents: 2,
     multiItems: 4,
   });
@@ -206,6 +207,7 @@ test('今日行动：没有排课或续生率数据时返回空清单而不是�
     hoursRunout: 0,
     unrenewed: 0,
     noPlan: 0,
+    churn: 0,
     multiStudents: 0,
     multiItems: 0,
   });

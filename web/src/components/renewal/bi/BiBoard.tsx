@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefundTrendCard, type RefundMonthScope } from './RefundTrendCard';
+import ChurnRadarPanel from './ChurnRadarPanel';
 import { TeacherCommissionCard } from './TeacherCommissionCard';
 import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
@@ -2069,7 +2070,7 @@ const VIEW_TITLE: Record<BiViewKey, { title: string; hint: string }> = {
 };
 
 /** BI 大板：一个取数入口，三块视图共享同一条预存 → 续生 → 续科 → 现金流漏斗。 */
-export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: number; view: BiViewKey; refreshKey?: number }) {
+export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }: { reportId: number; view: BiViewKey; refreshKey?: number; onOpenAction?: () => void }) {
   const [data, setData] = useState<BiOverview | null>(null);
   /** 上一批的同口径数；没有更早的批次时为 null，整条环比不渲染 */
   const [compare, setCompare] = useState<BiCompare | null>(null);
@@ -2228,8 +2229,11 @@ export default function BiBoard({ reportId, view, refreshKey = 0 }: { reportId: 
           loading={loading} onDrill={setDrill} />
       )}
       {view === 'subject' && (
-        <SubjectPanel data={data} rows={subjectRows} students={students}
-          loading={loading} onDrill={setDrill} />
+        <>
+          <SubjectPanel data={data} rows={subjectRows} students={students}
+            loading={loading} onDrill={setDrill} />
+          <ChurnRadarPanel reportId={reportId} onOpenAction={onOpenAction} />
+        </>
       )}
       {view === 'manager' && (
         <CashflowPanel data={data} summary={cash} reportId={reportId} refreshKey={refreshKey + reload}

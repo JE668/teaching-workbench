@@ -338,7 +338,7 @@ export default function RenewalDashboard() {
 
   const renderCurrentView = () => {
     if (reportId === null) return null;
-    if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} />;
+    if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />;
     if (view === 'action') return <ActionListView freshness={dataFreshness} reportId={reportId} />;
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;

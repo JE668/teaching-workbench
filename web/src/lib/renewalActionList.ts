@@ -1,13 +1,14 @@
 import { api } from '../api/client';
 
 /** 今日行动类型：含已同步日快照的今天上课，不含定金券或周排课冒充日排课 */
-export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan';
+export type ActionKind = 'classToday' | 'hours' | 'unrenewed' | 'noPlan' | 'churn';
 
 export const ACTION_KIND_LABEL: Record<ActionKind, string> = {
   classToday: '今天上课',
   hours: '本周即将结课',
   unrenewed: '续生未续',
   noPlan: '未排课',
+  churn: '科次流失',
 };
 
 export const ACTION_RANK_LABEL: Record<number, string> = {
@@ -49,6 +50,8 @@ export interface ActionListStats {
   hoursRunout: number;
   unrenewed: number;
   noPlan: number;
+  /** 仅新接口返回；旧夹具缺字段时由列表按 items 自行计算 */
+  churn?: number;
   multiStudents: number;
   multiItems: number;
 }

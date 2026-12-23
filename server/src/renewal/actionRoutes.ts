@@ -10,7 +10,8 @@ import {
   RenewalActionError,
   upsertRiskFollowup,
 } from './actionService.js';
-import { getActionLedger, saveActionLedger } from './actionLedger.js';
+import { assertOwnedReport, getActionLedger, saveActionLedger } from './actionLedger.js';
+import { getChurnRadar } from './churnRadar.js';
 
 export { initRenewalActions } from './actionService.js';
 export const actionRouter = Router();
@@ -74,6 +75,12 @@ actionRouter.post('/action-log', handle('保存今日催办记录失败', (req, 
   const reportId = reportIdOf(body.reportId);
   const record = saveActionLog(reportId, userIdOf(req), body);
   res.json({ record });
+}));
+
+actionRouter.get('/churn-radar', handle('获取科次流失雷达失败', (req, res) => {
+  const reportId = reportIdOf(req.query.reportId);
+  assertOwnedReport(reportId, userIdOf(req));
+  res.json(getChurnRadar(reportId, typeof req.query.date === 'string' ? req.query.date : undefined));
 }));
 
 actionRouter.get('/action-ledger', handle('获取行动闭环台账失败', (req, res) => {

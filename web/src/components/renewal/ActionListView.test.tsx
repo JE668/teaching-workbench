@@ -246,4 +246,26 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(screen.getAllByRole('button', { name: '跟进记录 张三' }).some(button => button.textContent?.includes('已约定'))).toBe(true);
     expect(screen.queryByTestId('action-ledger-editor')).not.toBeInTheDocument();
   });
+
+  it('流失科次按学生×科目进入今日行动，沉默与低效可筛选，待核实留在雷达不混入', async () => {
+    const user = userEvent.setup();
+    const churn = [
+      makeItem({ key: 'churn:silent:id:S4|math', kind: 'churn', studentKey: 'id:S4', studentId: 'S4', studentName: '甲同学', owner: '林碧桃', subject: '数学', remainingHours: 12, planHours: null, afterHours: null, alsoOther: false, rank: 0, riskReason: '连续两个完整周已扣费 0h，且本周、下周均无有效排课', advice: '补排正式课' }),
+      makeItem({ key: 'churn:low:id:S5|english', kind: 'churn', studentKey: 'id:S5', studentId: 'S5', studentName: '乙同学', owner: '郑淼林', subject: '英语', remainingHours: 3, planHours: null, afterHours: null, alsoOther: false, rank: 1, riskReason: '上上周 0h、上周 1h，均低于2h；已排课', advice: '复盘出勤与课消' }),
+    ];
+    fetchActionListMock.mockResolvedValueOnce({ date: todayKey(), items: churn, stats: { total: 2, students: 2, urgent: 1, classToday: 0, hours: 0, hoursRunout: 0, unrenewed: 0, noPlan: 0, churn: 2, multiStudents: 0, multiItems: 0 } });
+    fetchActionLedgerMock.mockResolvedValueOnce(ledgerPayload([{ actionKey: churn[0].key, studentName: '甲同学', status: 'closed', autoClosed: true }]).valueOf());
+    renderView(7);
+    await screen.findByText('共 2 条 · 2 名学生');
+    expect(screen.getByRole('button', { name: '科次流失 2' })).toBeInTheDocument();
+    const summary = screen.getByTestId('action-summary-table');
+    expect(within(summary).getByRole('columnheader', { name: '科次流失' })).toBeInTheDocument();
+    expect(within(summary).getByRole('button', { name: '只看林碧桃' }).closest('tr')).toHaveTextContent('1');
+    expect(within(screen.getByTestId('action-table')).getAllByText('科次流失')).toHaveLength(2);
+    expect(within(screen.getByTestId('action-table')).getByText('连续两个完整周已扣费 0h，且本周、下周均无有效排课')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '科次流失 2' }));
+    await user.type(screen.getByPlaceholderText('搜学生 / 学管 / 科目 / 风险'), '英语');
+    expect(screen.getByText('筛出 1 / 共 2 条')).toBeInTheDocument();
+    expect(within(screen.getByTestId('action-table')).getByText('乙同学')).toBeInTheDocument();
+  });
 });
