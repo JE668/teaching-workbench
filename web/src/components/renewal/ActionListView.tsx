@@ -6,7 +6,6 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
-import type { DepositOverview, RenewalWindowRow } from '../../lib/renewal';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
 import {
   ACTION_LEDGER_CHANNEL_LABEL,
@@ -108,9 +107,6 @@ function kindVariant(kind: ActionKind): 'brand' | 'warning' | 'info' {
 }
 
 interface Props {
-  /** 旧调用仍会传窗口行与预存数据；今日行动已改由服务端统一生成，这两个 prop 仅为兼容保留 */
-  windowRows?: RenewalWindowRow[];
-  depositOverview?: DepositOverview | null;
   freshness?: KpiFreshness;
   reportId?: number | null;
 }

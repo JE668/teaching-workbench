@@ -1,23 +1,17 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
-export type DashboardViewKey =
-  | 'teacher' | 'group' | 'manager' | 'funnel' | 'risk'
-  | 'deposit' | 'panorama' | 'window' | 'action' | 'subject' | 'recon' | 'plan'
-  | 'followup' | 'capacity';
+export type DashboardViewKey = 'action' | 'funnel' | 'subject' | 'manager' | 'deposit' | 'window';
 export interface ViewNavItem { key: DashboardViewKey; label: string }
 /** 决策视图直接读 BI / BOSS 同步数据；教师统计、对账、计划等旧 Excel 视图已退役。 */
 export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'deposit', 'window'];
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   action: '每日行动清单：未续生、续费窗口与预存券跟进共用服务端闭环台账',
-  teacher: '', group: '', recon: '', plan: '', panorama: '',
   manager: '来自 BOSS 的续费合同业绩与学管目标完成率；不等同于财务确认营收或实际到账',
   funnel: '去重学生口径的续费率与未续名单，来自 BI',
-  risk: '', subject: '续科率染色 · 紫=该科已续，绿=整生已续，均来自 BI',
+  subject: '续科率染色 · 紫=该科已续，绿=整生已续，均来自 BI',
   deposit: '定金券的支付、核销、券龄与回款机会，来自 BOSS',
   window: '学生×科目的剩余课时，按窗口排序，来自 BI',
-  followup: '未续费学生按剩余课时排序，谁先打电话',
-  capacity: '教师产能、退费责任、月末外推与预存账龄',
 };
 const WEEKDAY = ['日', '一', '二', '三', '四', '五', '六'];
 /** 服务端时间戳 → 北京时间；解析不出来返回 null。 */

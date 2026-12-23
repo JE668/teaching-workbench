@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
 import { renderWithProviders } from '../test/test-utils';
@@ -247,10 +247,15 @@ describe('OperationsDashboard', () => {
     });
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
-    await userEvent.click(screen.getByRole('tab', { name: '学管综合台账' }));
+    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
+    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    await userEvent.click(within(groupTabs).getByRole('tab', { name: '学管综合台账' }));
     expect(await screen.findByRole('heading', { name: '学管综合管理台账' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
-    expect(screen.getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(groupTabs).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(2);
+    expect(screen.getByTestId('management-scope-note')).toHaveTextContent('不能直接相减');
     expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
     expect(screen.getByText('还没有可用的学管台账')).toBeInTheDocument();
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
@@ -265,13 +270,36 @@ describe('OperationsDashboard', () => {
     });
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
-    await userEvent.click(screen.getByRole('tab', { name: '余额排课缺口' }));
+    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
+    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    await userEvent.click(within(groupTabs).getByRole('tab', { name: '余额排课缺口' }));
     expect(await screen.findByRole('heading', { name: '余额排课缺口' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/balance-plan'));
-    expect(screen.getByRole('tab', { name: '余额排课缺口' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(groupTabs).getByRole('tab', { name: '余额排课缺口' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
     expect(screen.getByText('还没有可核对的余额排课数据')).toBeInTheDocument();
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+  });
+
+  it('旧学管链接自动收进同一父页并还原子视图', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
+      if (path.startsWith('/operations/weekly-risk')) return Promise.resolve({ risk: null });
+      if (path.startsWith('/operations/manager-ledger')) return Promise.resolve({ ledger: null });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    const first = renderWithProviders(<OperationsDashboard />, { route: '/operations?view=weekly' });
+    expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
+    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    expect(within(groupTabs).getByRole('tab', { name: '单科周均调控' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/weekly-risk'));
+    first.unmount();
+    renderWithProviders(<OperationsDashboard />, { route: '/operations?view=ledger' });
+    expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(screen.getByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
   });
 
 });

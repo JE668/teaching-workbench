@@ -461,6 +461,33 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     expect(screen.queryByText('这个月没有续费窗口数据')).not.toBeInTheDocument();
   });
 
+  it('预存明细按需加载：只拉预存接口，不预取续费窗口或 BI 大板', async () => {
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
+    expect(await screen.findByText('券面值总额')).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/renewal/analytics/deposit-overview?reportId=1'));
+    const paths = get.mock.calls.map(entry => String(entry[0]));
+    expect(paths.some(path => path.includes('/analytics/window'))).toBe(false);
+    expect(paths.some(path => path.includes('/analytics/bi'))).toBe(false);
+  });
+
+  it('预存加载失败单独提示，点重试只重拉这一块', async () => {
+    const base = get.getMockImplementation()!;
+    let attempts = 0;
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/deposit-overview')) {
+        attempts += 1;
+        if (attempts === 1) return Promise.reject(new Error('预存接口超时'));
+      }
+      return base(path);
+    });
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
+    expect(await screen.findByRole('alert')).toHaveTextContent('预存接口超时');
+    await userEvent.click(screen.getByRole('button', { name: '重试预存' }));
+    expect(await screen.findByText('券面值总额')).toBeInTheDocument();
+    expect(attempts).toBe(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('BI 三个视图不再预取 teacher-stats / group-compare 那五段旧接口', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();

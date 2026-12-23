@@ -25,7 +25,8 @@ import BalanceGapView from '../components/operations/BalanceGapView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'weekly' | 'ledger' | 'balance-gap';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'management';
+type ManagementView = 'ledger' | 'balance-gap' | 'weekly';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -53,26 +54,60 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时与产能', hint: '实际课消、目标预测、教师逐日考勤、带生续科与剩余库存统一在这里看' },
   { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
+  { key: 'management', label: '学管与排课', hint: '同一批在册余额与排课数据的三个工作视图：先查学管综合台账，再按口径用余额缺口与单科周均调控排优先级' },
+];
+
+const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] = [
   { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
   { key: 'balance-gap', label: '余额排课缺口', hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列' },
-  { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（按排课计划小时 < 2h），按学管分工赶在周日前核实处理' },
+  { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（默认计划小时 < 2h，考勤完整时按已扣费实际小时），按学管分工赶在周日前核实处理' },
 ];
+const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly' };
+
+/** 旧链接把三个学管子视图当成一级页签，这里统一折叠到「学管与排课」并记住子视图。 */
+function parseOpsLocation(params: URLSearchParams): { view: OpsView; managementView: ManagementView } {
+  const raw = params.get('view');
+  const legacy = raw ? LEGACY_MANAGEMENT_VIEWS[raw] : undefined;
+  if (legacy) return { view: 'management', managementView: legacy };
+  const view = VIEWS.find(item => item.key === raw)?.key ?? 'business';
+  const sub = params.get('sub') as ManagementView | null;
+  return { view, managementView: MANAGEMENT_VIEWS.some(item => item.key === sub) ? sub! : 'ledger' };
+}
 
 export default function OperationsDashboard() {
   const [reports, setReports] = useState<ReportSummary[]>([]);
   const [reportId, setReportId] = useState<number | null>(null);
   // 视图写进 URL：分享 / 刷新能回到同一个 tab
   const [searchParams, setSearchParams] = useSearchParams();
-  const [view, setViewState] = useState<OpsView>(() => {
-    const raw = searchParams.get('view');
-    return (VIEWS.find(item => item.key === raw)?.key ?? 'business');
-  });
+  const [view, setViewState] = useState<OpsView>(() => parseOpsLocation(searchParams).view);
+  const [managementView, setManagementViewState] = useState<ManagementView>(() => parseOpsLocation(searchParams).managementView);
   const setView = (next: OpsView) => {
     setViewState(next);
     const params = new URLSearchParams(searchParams);
     params.set('view', next);
+    if (next === 'management') params.set('sub', managementView);
+    else params.delete('sub');
     setSearchParams(params, { replace: true });
   };
+  const openManagementView = (next: ManagementView) => {
+    setManagementViewState(next);
+    setViewState('management');
+    const params = new URLSearchParams(searchParams);
+    params.set('view', 'management');
+    params.set('sub', next);
+    setSearchParams(params, { replace: true });
+  };
+
+  // 旧链接第一次落地后改成可分享的新地址；刷新或转发不再回到旧入口。
+  useEffect(() => {
+    const raw = searchParams.get('view');
+    const legacy = raw ? LEGACY_MANAGEMENT_VIEWS[raw] : undefined;
+    if (!legacy) return;
+    const params = new URLSearchParams(searchParams);
+    params.set('view', 'management');
+    params.set('sub', legacy);
+    setSearchParams(params, { replace: true });
+  }, [searchParams, setSearchParams]);
   const [data, setData] = useState<OperationsOverview | null>(null);
   /** data 属于哪个批次：切换批次时旧数配新批次标签会读成「这个月的数据变了」 */
   const [dataId, setDataId] = useState<number | null>(null);
@@ -148,8 +183,9 @@ export default function OperationsDashboard() {
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
   const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
-  /** 教学 3S、单科周均调控、学管台账和余额排课缺口各自选数据源，不跟业绩批次下拉走。 */
-  const batchFree = view === 'service3s' || view === 'weekly' || view === 'ledger' || view === 'balance-gap';
+  /** 教学 3S 与学管排课组各自选数据源，不跟业绩批次下拉走。 */
+  const batchFree = view === 'service3s' || view === 'management';
+  const activeManagement = MANAGEMENT_VIEWS.find(item => item.key === managementView)!;
 
   return (
     <div className="space-y-6">
@@ -194,7 +230,7 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist">
+      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="经营看板视图">
         {VIEWS.map(item => (
           <button
             key={item.key}
@@ -221,7 +257,7 @@ export default function OperationsDashboard() {
       {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
       {view === 'business' && (
         <div className="space-y-4">
-          <MonthlyView reportId={reportId} onOpenView={setView} />
+          <MonthlyView reportId={reportId} onOpenView={target => target === 'weekly' ? openManagementView('weekly') : setView('service3s')} />
           {reportId !== null ? (
             <PlanPanel reportId={reportId} />
           ) : (
@@ -233,9 +269,36 @@ export default function OperationsDashboard() {
       )}
 
       {view === 'service3s' && <Service3SView />}
-      {view === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
-      {view === 'balance-gap' && <BalanceGapView refreshKey={weeklyVersion} />}
-      {view === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
+      {view === 'management' && (
+        <section className="space-y-4" aria-label="学管与排课">
+          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="学管与排课视图">
+            {MANAGEMENT_VIEWS.map(item => (
+              <button
+                key={item.key}
+                type="button"
+                role="tab"
+                aria-selected={managementView === item.key}
+                onClick={() => openManagementView(item.key)}
+                className={cn(
+                  'rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+                  managementView === item.key
+                    ? 'bg-slate-800 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
+          <p data-testid="management-scope-note" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200">
+            口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。三张表人数不同源于基线与时点不同，不能直接相减；按学管核实后再决定是否排课或停课。
+          </p>
+          {managementView === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
+          {managementView === 'balance-gap' && <BalanceGapView refreshKey={weeklyVersion} />}
+          {managementView === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
+        </section>
+      )}
 
       {needsOverview && error && (
         <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20" role="alert">

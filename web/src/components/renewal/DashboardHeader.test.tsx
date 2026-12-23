@@ -9,9 +9,8 @@ function renderHeader(overrides: Partial<Parameters<typeof DashboardHeader>[0]> 
 }
 describe('DashboardHeader 数据源视图导航', () => {
   const labels: Record<DashboardViewKey, string> = {
-    teacher: '教师统计', group: '科组对比', manager: '续费合同业绩', funnel: '续生率', risk: '风险清单',
-    deposit: '预存', panorama: '续费全景', window: '续费窗口', subject: '续科率', recon: '业绩对账',
-    plan: '计划 vs 实际', followup: '流失预警', capacity: '产能预测', action: '今日行动',
+    manager: '续费合同业绩', funnel: '续生率', deposit: '预存', window: '续费窗口',
+    subject: '续科率', action: '今日行动',
   };
   it('六个决策视图全部直接可见，预存与续费窗口不再藏在更多分析里', () => {
     renderHeader({ view: 'funnel', labelOf: key => labels[key] });
