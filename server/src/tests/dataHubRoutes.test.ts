@@ -67,6 +67,16 @@ test('同步中心状态需要登录，并只返回本账号的任务', async ()
   assert.equal(body.activeRunId, null);
 });
 
+test('履约地图需要登录并拒绝非法月份或观察日；新账号显式返回空地图', async () => {
+  assert.equal((await req('GET', '/api/operations/fulfillment-map')).status, 401);
+  const token = await createUser('fulfillment-map-route');
+  assert.equal((await req('GET', '/api/operations/fulfillment-map?month=2026-13', { token })).status, 400);
+  assert.equal((await req('GET', '/api/operations/fulfillment-map?month=2026-12&asOf=2026-02-30', { token })).status, 400);
+  const r = await req('GET', '/api/operations/fulfillment-map?month=2026-12', { token });
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body, { map: null, months: [] });
+});
+
 test('同步中心拒绝非法范围且不会建出半个任务', async () => {
   const token = await createUser('sync-center-bad-range');
   const badMode = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'whatever' } });

@@ -27,6 +27,7 @@ import { getDataReadiness } from './dataReadiness.js';
 import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getCapacityForecast, parseForecastMonth } from './capacityForecast.js';
 import { getPersonalAttendance } from './personalAttendance.js';
+import { getFulfillmentMap, getFulfillmentMonths } from './fulfillmentMap.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
@@ -643,6 +644,29 @@ router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
       return;
     }
     res.status(502).json({ error: '3S 同步失败：' + message });
+  }
+});
+
+/** 排课—考勤—扣费履约地图：只读当前账号最新逐节考勤快照，不触发同步。 */
+router.get('/fulfillment-map', (req: AuthenticatedRequest, res) => {
+  const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  const asOf = typeof req.query.asOf === 'string' ? req.query.asOf.trim() : '';
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    res.status(400).json({ error: 'month 须为 YYYY-MM 格式' });
+    return;
+  }
+  if (asOf && (!/^\d{4}-\d{2}-\d{2}$/.test(asOf) || Number.isNaN(Date.parse(asOf + 'T00:00:00Z')) || new Date(asOf + 'T00:00:00Z').toISOString().slice(0, 10) !== asOf)) {
+    res.status(400).json({ error: 'asOf 须为有效的 YYYY-MM-DD 日期' });
+    return;
+  }
+  try {
+    res.json({
+      map: getFulfillmentMap(req.userId!, month, { asOf: asOf || undefined, now: new Date() }),
+      months: getFulfillmentMonths(req.userId!),
+    });
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '履约地图读取失败');
+    res.status(500).json({ error: '履约地图读取失败，请稍后重试' });
   }
 });
 

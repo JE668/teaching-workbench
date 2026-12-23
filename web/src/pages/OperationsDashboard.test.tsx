@@ -340,4 +340,25 @@ describe('OperationsDashboard', () => {
     expect(screen.getByTestId('url-probe')).toHaveTextContent('/renewal?view=manager&month=2026-11');
   });
 
+  it('学管与排课下可直接进入履约地图，只读取逐节履约接口', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.startsWith('/renewal/reports')) return Promise.resolve({ reports: REPORTS });
+      if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
+      if (path.startsWith('/operations/fulfillment-map')) return Promise.resolve({ map: null, months: [] });
+      return Promise.reject(new Error('unexpected: ' + path));
+    });
+    renderWithProviders(<OperationsDashboard />);
+    await screen.findByRole('combobox', { name: '选择报表批次' });
+    await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
+    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    await userEvent.click(within(groupTabs).getByRole('tab', { name: '履约地图' }));
+    expect(await screen.findByRole('heading', { name: '排课—考勤—扣费履约地图' })).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/fulfillment-map'));
+    expect(within(groupTabs).getByRole('tab', { name: '履约地图' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByTestId('management-scope-note')).toHaveTextContent('不等同财务月结');
+    expect(await screen.findByText('还没有逐节考勤快照')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+  });
+
 });

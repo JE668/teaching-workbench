@@ -15,6 +15,7 @@ import Service3SView from '../components/operations/Service3SView';
 import WeeklyRiskView from '../components/operations/WeeklyRiskView';
 import ManagerLedgerView from '../components/operations/ManagerLedgerView';
 import BalanceGapView from '../components/operations/BalanceGapView';
+import FulfillmentMapView from '../components/operations/FulfillmentMapView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -26,7 +27,7 @@ import BalanceGapView from '../components/operations/BalanceGapView';
  */
 
 type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'management';
-type ManagementView = 'ledger' | 'balance-gap' | 'weekly';
+type ManagementView = 'ledger' | 'balance-gap' | 'weekly' | 'fulfillment';
 
 /**
  * 当前自然月，格式与批次的 statMonth 一致（YYYY-MM）。
@@ -54,15 +55,16 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时与产能', hint: '实际课消、目标预测、教师逐日考勤、带生续科与剩余库存统一在这里看' },
   { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
-  { key: 'management', label: '学管与排课', hint: '同一批在册余额与排课数据的三个工作视图：先查学管综合台账，再按口径用余额缺口与单科周均调控排优先级' },
+  { key: 'management', label: '学管与排课', hint: '先查学管综合台账，再按口径用余额缺口、单科周均调控与逐节履约地图排优先级；三个名单口径不同，不直接相减' },
 ];
 
 const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] = [
   { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
   { key: 'balance-gap', label: '余额排课缺口', hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列' },
   { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（默认计划小时 < 2h，考勤完整时按已扣费实际小时），按学管分工赶在周日前核实处理' },
+  { key: 'fulfillment', label: '履约地图', hint: '按学生×科目×自然周看逐节考勤快照：应上的每一节到了哪一步（待上、待考勤、待学管确认、待扣费、已扣费）；只覆盖已排课次，不等同财务月结' },
 ];
-const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly' };
+const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly', fulfillment: 'fulfillment' };
 
 /** 看板锚定月份只接受 YYYY-MM；非法值不写回地址，也不拖累默认月份。 */
 function isStatMonth(value: string | null | undefined): value is string {
@@ -362,11 +364,12 @@ export default function OperationsDashboard() {
           </div>
           <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
           <p data-testid="management-scope-note" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200">
-            口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。三张表人数不同源于基线与时点不同，不能直接相减；按学管核实后再决定是否排课或停课。
+            口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。履约地图只统计逐节考勤快照中已经安排的课：缺时长不补零，截至基准日未完结不自动判流失，也不等同财务月结。四张表人数不同源于基线、时点与来源不同，不能直接相减；按学管核实后再决定是否排课、停课或催办。
           </p>
           {managementView === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
           {managementView === 'balance-gap' && <BalanceGapView refreshKey={weeklyVersion} />}
           {managementView === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
+          {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={weeklyVersion} />}
         </section>
       )}
 
