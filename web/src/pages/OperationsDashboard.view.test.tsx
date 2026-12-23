@@ -69,7 +69,7 @@ beforeEach(() => {
 describe('经营看板 · 视图与取数', () => {
   it('URL 带 view=revenue 时直接落在营业收入，不用手点 tab', async () => {
     renderWithProviders(<OperationsDashboard />, { route: '/operations?view=revenue' });
-    expect(await screen.findByRole('tab', { name: '营业收入' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByRole('tab', { name: '收入与回款' })).toHaveAttribute('aria-selected', 'true');
     // 落在营业收入就应该真渲染财务确认收入，而不是空的旧合同业绩 tab
     expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/income?month=2026-12'));
@@ -86,7 +86,7 @@ describe('经营看板 · 视图与取数', () => {
     renderWithProviders(<OperationsDashboard />);
     await userEvent.click(await screen.findByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    await userEvent.click(screen.getByRole('tab', { name: '收入与回款' }));
     expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '课时消耗' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();

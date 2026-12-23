@@ -49,7 +49,7 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
   { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
-  { key: 'revenue', label: '营业收入', hint: '财务确认收入、实收与优惠构成、产品贡献和同比增长' },
+  { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
   { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
   { key: 'balance-gap', label: '余额排课缺口', hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列' },

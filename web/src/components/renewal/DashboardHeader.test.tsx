@@ -9,14 +9,14 @@ function renderHeader(overrides: Partial<Parameters<typeof DashboardHeader>[0]> 
 }
 describe('DashboardHeader 数据源视图导航', () => {
   const labels: Record<DashboardViewKey, string> = {
-    teacher: '教师统计', group: '科组对比', manager: '现金流', funnel: '续生率', risk: '风险清单',
+    teacher: '教师统计', group: '科组对比', manager: '续费合同业绩', funnel: '续生率', risk: '风险清单',
     deposit: '预存', panorama: '续费全景', window: '续费窗口', subject: '续科率', recon: '业绩对账',
     plan: '计划 vs 实际', followup: '流失预警', capacity: '产能预测', action: '今日行动',
   };
   it('主标签保留 BI / BOSS / 行动视图，更多分析只剩预存和续费窗口', async () => {
     const user = userEvent.setup();
     renderHeader({ view: 'funnel', labelOf: key => labels[key] });
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['今日行动', '续生率', '续科率', '现金流', '流失预警', '产能预测']);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '流失预警', '产能预测']);
     await user.click(screen.getByRole('button', { name: /更多分析/ }));
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['预存', '续费窗口']);
   });

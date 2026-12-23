@@ -138,7 +138,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await openConsumption();
     await screen.findAllByText('80 h');
-    await userEvent.click(screen.getByRole('tab', { name: '营业收入' }));
+    await userEvent.click(screen.getByRole('tab', { name: '收入与回款' }));
     expect((await screen.findAllByText('49.55 万')).length).toBeGreaterThan(0);
     expect(screen.getByRole('note')).toHaveTextContent('财务确认口径');
     expect(screen.getByText(/2025-12 尚未同步/)).toBeInTheDocument();

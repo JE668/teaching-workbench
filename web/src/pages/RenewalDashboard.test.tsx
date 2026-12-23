@@ -28,7 +28,7 @@ vi.mock('../api/client', () => ({
 
 const get = api.get as Mock;
 
-/** BI 大板的取数契约：一个 overview 覆盖预存 / 续生 / 续科 / 现金流四段。 */
+/** BI 大板的取数契约：一个 overview 覆盖预存 / 续生 / 续科 / 续费合同业绩四段。 */
 const BI_OVERVIEW = {
   funnel: {
     base: 40,
@@ -253,11 +253,11 @@ beforeEach(() => {
 });
 
 describe('续费看板 · BI 大板骨架', () => {
-  it('导航保留今日行动 + 续生率 / 续科率 / 现金流 / 流失预警 / 产能预测', async () => {
+  it('导航保留今日行动 + 续生率 / 续科率 / 续费合同业绩 / 流失预警 / 产能预测', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
-    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '现金流', '流失预警', '产能预测']);
+    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '流失预警', '产能预测']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
     expect(screen.getAllByText('预存覆盖率').length).toBeGreaterThan(0);
@@ -367,12 +367,12 @@ describe('续费看板 · 续科率', () => {
   });
 });
 
-describe('续费看板 · 现金流', () => {
-  it('现金流视图显示达成率、产品结构与学管明细', async () => {
+describe('续费看板 · 续费合同业绩', () => {
+  it('续费合同业绩视图显示达成率、产品结构与学管明细', async () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    await user.click(screen.getByRole('tab', { name: '现金流' }));
+    await user.click(screen.getByRole('tab', { name: '续费合同业绩' }));
     await waitFor(() => expect(screen.getByText('目标达成')).toBeInTheDocument());
     expect(screen.getAllByText(/^75\.00%$/).length).toBeGreaterThan(0);
     expect(screen.getByText('产品结构')).toBeInTheDocument();
@@ -380,11 +380,11 @@ describe('续费看板 · 现金流', () => {
     expect(screen.getAllByText('李学管').length).toBeGreaterThan(0);
   });
 
-  it('个性化现金流（1对1 + 1对多）单独成卡，金额按万元保留 2 位小数', async () => {
+  it('个性化续费合同业绩（1对1 + 1对多）单独成卡，金额按万元保留 2 位小数', async () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    await user.click(screen.getByRole('tab', { name: '现金流' }));
+    await user.click(screen.getByRole('tab', { name: '续费合同业绩' }));
     await waitFor(() => expect(screen.getByText('目标达成')).toBeInTheDocument());
 
     // 30.00 万 = 300000 元，两位小数；一位小数的「30.0 万」不许再出现
@@ -393,7 +393,7 @@ describe('续费看板 · 现金流', () => {
     // 学管档 KPI 卡叫「学管个性化业绩」；目标达成卡里改成学管业绩与退费率两个数
     expect(screen.getByText('学管个性化业绩')).toBeInTheDocument();
     expect(screen.getByText(/1对1 \+ 1对多 · 占学管现金流 100\.00%/)).toBeInTheDocument();
-    // 上方看板的现金流一格也走两位小数
+    // 上方看板的业绩一格也走两位小数
     // 顶部主值与未扣退费口径一致；达成率明确绑定扣退费净业绩
     expect(screen.getAllByText(/目标 40\.00 万 · 退费 0\.00 万（退费率/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/扣退费净业绩 30\.00 万 · 达成 75\.00%/).length).toBeGreaterThan(0);
@@ -431,10 +431,10 @@ describe('续费看板 · 年级 × 剩余课时热力图', () => {
 });
 
 describe('续费看板 · 视图入 URL 与取数收敛', () => {
-  it('URL 带 view=manager 时直接落在现金流', async () => {
+  it('URL 带 view=manager 时直接落在续费合同业绩', async () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=manager' });
     await expectPipelineReady();
-    expect(screen.getByRole('tab', { name: '现金流' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
   });
 

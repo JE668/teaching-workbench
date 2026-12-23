@@ -13,7 +13,7 @@ export const SECONDARY_VIEWS: DashboardViewKey[] = ['deposit', 'window'];
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   action: '今日该催名单：把续费窗口与预存券合成一张每日行动清单',
   teacher: '', group: '', recon: '', plan: '', panorama: '',
-  manager: '来自 BOSS 的续费合同现金流；学管任务目标用于完成率',
+  manager: '来自 BOSS 的续费合同业绩与学管目标完成率；不等同于财务确认营收或实际到账',
   funnel: '去重学生口径的续费率与未续名单，来自 BI',
   risk: '', subject: '续科率染色 · 紫=该科已续，绿=整生已续，均来自 BI',
   deposit: '定金券的支付、核销与回款机会，来自 BOSS',

@@ -53,7 +53,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'action', label: '今日行动' },
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
-  { key: 'manager', label: '现金流' },
+  { key: 'manager', label: '续费合同业绩' },
   { key: 'followup', label: '流失预警' },
   { key: 'capacity', label: '产能预测' },
   { key: 'deposit', label: '预存' },
