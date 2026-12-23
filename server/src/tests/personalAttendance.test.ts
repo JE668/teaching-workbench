@@ -2,7 +2,7 @@ import './setup.js';
 import assert from 'node:assert/strict';
 import { before, test } from 'node:test';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { courseDurationHours, dateOnly, getPersonalAttendance, syncPersonalAttendance } from '../operations/personalAttendance.js';
+import { attendanceOrderBy, courseDurationHours, dateOnly, getPersonalAttendance, syncPersonalAttendance } from '../operations/personalAttendance.js';
 import { getSubjectChurnWarnings } from '../operations/subjectChurnWarning.js';
 import type { BiSession } from '../renewal/biClient.js';
 
@@ -19,7 +19,8 @@ const rows: Raw[] = [raw('2026/12/01', '09:00 - 11:00', 'S1', '数学')];
 for (const day of [15, 16, 17, 18, 19, 20]) rows.push(raw('2026/12/' + day, '19:00 - 21:00', 'S' + day, '英语'));
 rows.push(raw('2026/12/22', '14:00 - 16:00', 'S22', '物理', { attended: false, paid: false }));
 rows.push(raw('bad-date', '09:00 - 11:00', 'SX', '数学'));
-const fetcher = async (_session: BiSession, _code: string, select: Record<string, unknown>, _orderBy?: object[]) => { calls += 1; assert.deepEqual(select.dt, ['20261201$$20261231']); assert.deepEqual(select.period_type, ['M']); return rows; };
+// 回归：BI 只在携带页面「查看」默认排序时返回数据；传 course_date 或省略 orderBy 会报 student_name cannot be resolved。
+const fetcher = async (_session: BiSession, _code: string, select: Record<string, unknown>, orderBy?: object[]) => { calls += 1; assert.deepEqual(select, { period_type: ['M'], dt: ['20261201$$20261231'], org_id: ['ORG0000000706'] }); assert.deepEqual(orderBy, attendanceOrderBy()); assert.deepEqual(orderBy, [{ key: 'date_name', asc: false }, { key: 'org_order', asc: false }, { key: 'teacher_no', asc: true }]); return rows; };
 
 before(() => { initRenewalDb(); renewalDb.prepare('DELETE FROM renewal_personal_attendance WHERE owner_id IN (?, ?)').run(USER, OTHER); });
 

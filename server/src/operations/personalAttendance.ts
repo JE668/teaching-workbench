@@ -77,7 +77,16 @@ function mapBiRow(raw: Record<string, unknown>): MappedAttendance | null {
 
 export function attendanceSelect(session: BiSession, month: string): Record<string, unknown> {
   const { start, end } = monthBounds(month); const compact = (v: string) => v.replace(/-/g, '');
-  return { dt: [compact(start) + '$$' + compact(end)], period_type: ['M'], org_id: [session.orgId || DEFAULT_BI_ORG], product_type: ['ALL_ID'], subject_id: ['ALL_ID'], teacher_id: ['ALL_ID'], account_type: ['ALL_ID'] };
+  // 与 BI「考勤异常统计 → 查看」页面一致，只传周期、日期和机构；其它 ALL_ID 过滤不是该明细报表需要的参数。
+  return { period_type: ['M'], dt: [compact(start) + '$$' + compact(end)], org_id: [session.orgId || DEFAULT_BI_ORG] };
+}
+/**
+ * BI 的 rptXhOooAttendDetail 依赖报表定义的默认排序；传 course_date 或省略 orderBy 时，
+ * BI 后端会报 Column 'student_name' cannot be resolved。必须原样带页面「查看」的排序。
+ * 这里只约束取数请求的排序，入库后仍按课程日期、时间展示。
+ */
+export function attendanceOrderBy(): Array<{ key: string; asc: boolean }> {
+  return [{ key: 'date_name', asc: false }, { key: 'org_order', asc: false }, { key: 'teacher_no', asc: true }];
 }
 type Fetcher = (session: BiSession, reportCode: string, select: Record<string, unknown>, orderBy?: object[]) => Promise<Array<Record<string, unknown>>>;
 
@@ -86,7 +95,7 @@ export async function syncPersonalAttendance(userId: number, month: string, sess
   if (!Number.isInteger(userId) || userId <= 0) throw new Error('账号不合法');
   if (!isValidMonth(month)) throw new Error('月份格式应为 YYYY-MM');
   const fetcher = options.fetcher ?? fetchReportRows;
-  const raw = await fetcher(session, ATTENDANCE_REPORT_CODE, attendanceSelect(session, month), [{ key: 'course_date', asc: true }]);
+  const raw = await fetcher(session, ATTENDANCE_REPORT_CODE, attendanceSelect(session, month), attendanceOrderBy());
   const mapped = raw.map(mapBiRow).filter((row): row is MappedAttendance => row !== null).filter(row => row.courseDate.startsWith(month));
   const fetchedAt = (options.now ?? new Date()).toISOString();
   const snapshotDate = mapped.reduce((max, row) => row.snapshotDate && row.snapshotDate > max ? row.snapshotDate : max, '') || beijingIsoToday(options.now);
