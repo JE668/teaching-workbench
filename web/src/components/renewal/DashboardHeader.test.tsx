@@ -13,21 +13,20 @@ describe('DashboardHeader 数据源视图导航', () => {
     deposit: '预存', panorama: '续费全景', window: '续费窗口', subject: '续科率', recon: '业绩对账',
     plan: '计划 vs 实际', followup: '流失预警', capacity: '产能预测', action: '今日行动',
   };
-  it('主标签保留 BI / BOSS / 行动视图，更多分析只剩预存和续费窗口', async () => {
-    const user = userEvent.setup();
+  it('六个决策视图全部直接可见，预存与续费窗口不再藏在更多分析里', () => {
     renderHeader({ view: 'funnel', labelOf: key => labels[key] });
-    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '流失预警', '产能预测']);
-    await user.click(screen.getByRole('button', { name: /更多分析/ }));
-    expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual(['预存', '续费窗口']);
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '预存', '续费窗口']);
+    expect(screen.queryByRole('button', { name: /更多分析/ })).not.toBeInTheDocument();
+    expect(screen.queryByText('流失预警')).not.toBeInTheDocument();
+    expect(screen.queryByText('产能预测')).not.toBeInTheDocument();
   });
-  it('点菜单项切到对应视图，并把当前视图显示在触发按钮上', async () => {
+  it('点预存标签切到对应视图并反映选中态', async () => {
     const user = userEvent.setup();
     const onViewChange = vi.fn();
     const { rerender } = renderHeader({ view: 'funnel', labelOf: key => labels[key], onViewChange });
-    await user.click(screen.getByRole('button', { name: /更多分析/ }));
-    await user.click(screen.getByRole('menuitemradio', { name: '预存' }));
+    await user.click(screen.getByRole('tab', { name: '预存' }));
     expect(onViewChange).toHaveBeenCalledWith('deposit');
     rerender(<MemoryRouter><DashboardHeader view="deposit" onViewChange={onViewChange} labelOf={key => labels[key]} /></MemoryRouter>);
-    expect(screen.getByRole('button', { name: /预存/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'true');
   });
 });

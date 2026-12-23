@@ -253,11 +253,11 @@ beforeEach(() => {
 });
 
 describe('续费看板 · BI 大板骨架', () => {
-  it('导航保留今日行动 + 续生率 / 续科率 / 续费合同业绩 / 流失预警 / 产能预测', async () => {
+  it('导航收敛为六个决策视图：行动、续生、续科、续费合同业绩、预存与续费窗口', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
-    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '流失预警', '产能预测']);
+    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '预存', '续费窗口']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
     expect(screen.getAllByText('预存覆盖率').length).toBeGreaterThan(0);
@@ -438,11 +438,19 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
   });
 
+  it('旧链接 view=followup 由今日行动承接，view=capacity 由续费合同业绩承接', async () => {
+    const first = renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=followup' });
+    await waitFor(() => expect(screen.getByRole('tab', { name: '今日行动' })).toHaveAttribute('aria-selected', 'true'));
+    first.unmount();
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=capacity' });
+    await waitFor(() => expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true'));
+  });
+
   it('URL 带 view=deposit 时不会被白名单打回续生率，直接落在预存', async () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
     // 预存视图没有漏斗带，直接等它自己的 KPI 落地
     // 过程表不在五个主标签里，入口按钮自己显示当前位置
-    await waitFor(() => expect(screen.getByRole('button', { name: /预存/ })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'true'));
     await waitFor(() => expect(screen.getByText('券面值总额')).toBeInTheDocument());
     expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'false');
   });

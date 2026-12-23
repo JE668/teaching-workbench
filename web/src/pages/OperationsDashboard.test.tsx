@@ -1,14 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
 import { renderWithProviders } from '../test/test-utils';
 import { api } from '../api/client';
 import type { OperationsOverview } from '../lib/operations';
 
-/** 经营总览换了 tab 名字与首屏默认视图，这几个用例只关心课时/营收两块的取数，统一先切到课时消耗 */
+/** 经营总览换了 tab 名字与首屏默认视图，这几个用例只关心课时/营收两块的取数，统一先切到课时与产能 */
 async function openConsumption() {
-  const tab = await screen.findByRole('tab', { name: '课时消耗' });
+  const tab = await screen.findByRole('tab', { name: '课时与产能' });
   await userEvent.click(tab);
 }
 
@@ -95,6 +95,11 @@ const BOARD = {
   stale: [],
 };
 
+const TEACHER_CAPACITY = { summary: { teachers: 2, students: 4, courses: 4, rate: 50, consumeHours: 30 }, rows: [
+  { teacher: '张晋铭', teacherNo: 'X1', students: 3, courses: 3, renewed: 2, rate: 66.7, remainingHours: 60, consumeHours: 30, sessions: 12, hoursPerStudent: 20 },
+  { teacher: '谢海军', teacherNo: 'X2', students: 1, courses: 1, renewed: 0, rate: 0, remainingHours: 5, consumeHours: 0, sessions: 0, hoursPerStudent: 5 },
+] };
+
 beforeEach(() => {
   // 默认批次的挑选依赖「当前月」，时间冻住才不会过了 2027-01 就整片变红
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -105,6 +110,8 @@ beforeEach(() => {
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
     if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
+    if (path.startsWith('/operations/capacity-forecast')) return Promise.resolve({ forecast: null });
+    if (path.startsWith('/renewal/analytics/insights')) return Promise.resolve({ insights: { teacher: TEACHER_CAPACITY } });
     if (path.startsWith('/operations/metrics')) {
       return Promise.resolve({ board: {
         months: ['2026-12'], month: '2026-12',
@@ -123,15 +130,28 @@ afterEach(() => {
 });
 
 describe('OperationsDashboard', () => {
-  it('进来先选最新批次并落在经营总览，切到课时消耗才拉 overview', async () => {
+  it('进来先选最新批次并落在经营总览，切到课时与产能才拉 overview', async () => {
     renderWithProviders(<OperationsDashboard />);
     expect(await screen.findByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true');
     await openConsumption();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
-    expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: '课时与产能' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getAllByText('80 h').length).toBeGreaterThan(0);
     // 旧合同趋势不再服务营业收入页，也不再由页面预取
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/trend'))).toBe(false);
+  });
+
+  it('课时与产能挂载目标预测，并把教师续科产能从续费页迁入，门槛仍可调', async () => {
+    renderWithProviders(<OperationsDashboard />);
+    await openConsumption();
+    expect(await screen.findByText('教师续科与产能')).toBeInTheDocument();
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/capacity-forecast?month=2026-12'));
+    expect(get).toHaveBeenCalledWith('/renewal/analytics/insights?reportId=3');
+    expect(screen.getByText(/当前账号还没有可用于预测的月度数据/)).toBeInTheDocument();
+    expect(screen.queryByText('谢海军')).not.toBeInTheDocument();
+    const minInput = screen.getByLabelText('教师带生下限');
+    fireEvent.change(minInput, { target: { value: '1' } });
+    expect(screen.getByText('谢海军')).toBeInTheDocument();
   });
 
   it('切到营业收入读取财务确认收入，不用合同业绩替代', async () => {
@@ -143,7 +163,7 @@ describe('OperationsDashboard', () => {
     expect(screen.getByRole('note')).toHaveTextContent('财务确认口径');
     expect(screen.getByText(/2025-12 尚未同步/)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith('/operations/income?month=2026-12');
-    // overview 只服务课时消耗；财务收入走自己接口。
+    // overview 只服务课时与产能；财务收入走自己接口。
     await waitFor(() => expect(get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview'))).toHaveLength(1));
   });
 

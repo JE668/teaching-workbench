@@ -62,6 +62,8 @@ beforeEach(() => {
     if (path.startsWith('/operations/overview')) return Promise.resolve({ overview: OVERVIEW });
     if (path.startsWith('/operations/income')) return Promise.resolve({ income: INCOME });
     if (path.startsWith('/operations/trend')) return Promise.resolve({ points: [], note: '' });
+    if (path.startsWith('/operations/capacity-forecast')) return Promise.resolve({ forecast: null });
+    if (path.startsWith('/renewal/analytics/insights')) return Promise.resolve({ insights: { teacher: { summary: { teachers: 0, students: 0, courses: 0, rate: null, consumeHours: 0 }, rows: [] } } });
     return Promise.reject(new Error('unexpected: ' + path));
   });
 });
@@ -74,7 +76,7 @@ describe('经营看板 · 视图与取数', () => {
     expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/income?month=2026-12'));
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
-    expect(screen.getByRole('tab', { name: '课时消耗' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: '课时与产能' })).toHaveAttribute('aria-selected', 'false');
   });
 
   it('点位图外的 URL 参数落回经营总览', async () => {
@@ -84,11 +86,11 @@ describe('经营看板 · 视图与取数', () => {
 
   it('同一个批次来回切 tab 只取一次 overview', async () => {
     renderWithProviders(<OperationsDashboard />);
-    await userEvent.click(await screen.findByRole('tab', { name: '课时消耗' }));
+    await userEvent.click(await screen.findByRole('tab', { name: '课时与产能' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('tab', { name: '收入与回款' }));
     expect(await screen.findByText(/财务确认口径/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole('tab', { name: '课时消耗' }));
+    await userEvent.click(screen.getByRole('tab', { name: '课时与产能' }));
     expect(await screen.findByText(/累计课时/)).toBeInTheDocument();
 
     const overviewCalls = get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview'));
@@ -97,7 +99,7 @@ describe('经营看板 · 视图与取数', () => {
 
   it('切回经营总览时不预取 overview', async () => {
     renderWithProviders(<OperationsDashboard />);
-    await userEvent.click(await screen.findByRole('tab', { name: '课时消耗' }));
+    await userEvent.click(await screen.findByRole('tab', { name: '课时与产能' }));
     await screen.findByText(/累计课时/);
     await userEvent.click(screen.getByRole('tab', { name: '经营总览' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true'));

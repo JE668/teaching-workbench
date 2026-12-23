@@ -1,5 +1,4 @@
-import { useState, type ReactNode } from 'react';
-import { ChevronDown } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
 export type DashboardViewKey =
@@ -8,15 +7,14 @@ export type DashboardViewKey =
   | 'followup' | 'capacity';
 export interface ViewNavItem { key: DashboardViewKey; label: string }
 /** 决策视图直接读 BI / BOSS 同步数据；教师统计、对账、计划等旧 Excel 视图已退役。 */
-export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'followup', 'capacity'];
-export const SECONDARY_VIEWS: DashboardViewKey[] = ['deposit', 'window'];
+export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'deposit', 'window'];
 const VIEW_HINT: Record<DashboardViewKey, string> = {
-  action: '今日该催名单：把续费窗口与预存券合成一张每日行动清单',
+  action: '每日行动清单：未续生、续费窗口与预存券跟进共用服务端闭环台账',
   teacher: '', group: '', recon: '', plan: '', panorama: '',
   manager: '来自 BOSS 的续费合同业绩与学管目标完成率；不等同于财务确认营收或实际到账',
   funnel: '去重学生口径的续费率与未续名单，来自 BI',
   risk: '', subject: '续科率染色 · 紫=该科已续，绿=整生已续，均来自 BI',
-  deposit: '定金券的支付、核销与回款机会，来自 BOSS',
+  deposit: '定金券的支付、核销、券龄与回款机会，来自 BOSS',
   window: '学生×科目的剩余课时，按窗口排序，来自 BI',
   followup: '未续费学生按剩余课时排序，谁先打电话',
   capacity: '教师产能、退费责任、月末外推与预存账龄',
@@ -41,8 +39,6 @@ interface Props {
   actions?: ReactNode;
 }
 export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedAt, bossSyncedAt, actions }: Props) {
-  const [moreOpen, setMoreOpen] = useState(false);
-  const inSecondary = SECONDARY_VIEWS.includes(view);
   const biLabel = formatUploadedAt(biSyncedAt);
   const bossLabel = formatUploadedAt(bossSyncedAt);
   return (
@@ -66,12 +62,6 @@ export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedA
         <nav role="tablist" aria-label="看板视图" className="flex flex-wrap items-center gap-1">
           {MAIN_VIEWS.map(key => <button key={key} role="tab" aria-selected={view === key} onClick={() => onViewChange(key)} className={cn('relative -mb-px rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors', view === key ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200')}><span>{labelOf(key)}</span>{view === key && <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />}</button>)}
         </nav>
-        <div className="relative">
-          <button type="button" onClick={() => setMoreOpen(open => !open)} aria-haspopup="menu" aria-expanded={moreOpen} className={cn('relative -mb-px inline-flex items-center gap-1 rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors', inSecondary ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200')}>{inSecondary ? labelOf(view) : '更多分析'}<ChevronDown className={cn('h-3.5 w-3.5 transition-transform', moreOpen && 'rotate-180')} aria-hidden /></button>
-          {moreOpen && <div role="menu" aria-label="更多分析视图" className="absolute right-0 top-full z-[1200] mt-2 w-56 overflow-hidden rounded-xl border border-slate-200 bg-white py-1 shadow-modal dark:border-slate-700 dark:bg-slate-900">
-            {SECONDARY_VIEWS.map(key => <button key={key} type="button" role="menuitemradio" aria-checked={view === key} onClick={() => { onViewChange(key); setMoreOpen(false); }} className={cn('block w-full px-3 py-2 text-left text-sm transition-colors', view === key ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'text-slate-600 hover:bg-slate-50 dark:text-slate-800 dark:hover:bg-slate-800/60')}>{labelOf(key)}</button>)}
-          </div>}
-        </div>
       </div>
     </div>
   );

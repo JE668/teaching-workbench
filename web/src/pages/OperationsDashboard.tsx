@@ -8,6 +8,8 @@ import { scrollToHash } from '../lib/scroll';
 import MonthlyView from '../components/operations/MonthlyView';
 import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
+import CapacityForecastPanel from '../components/operations/CapacityForecastPanel';
+import TeacherCapacityCard from '../components/operations/TeacherCapacityCard';
 import OperatingRevenueView from '../components/operations/OperatingRevenueView';
 import Service3SView from '../components/operations/Service3SView';
 import WeeklyRiskView from '../components/operations/WeeklyRiskView';
@@ -48,7 +50,7 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
-  { key: 'consumption', label: '课时消耗', hint: '用了多少课时、老师怎么分、库存还能撑几个月' },
+  { key: 'consumption', label: '课时与产能', hint: '实际课消、目标预测、教师逐日考勤、带生续科与剩余库存统一在这里看' },
   { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
   { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
@@ -257,7 +259,11 @@ export default function OperationsDashboard() {
       )}
 
       {needsOverview && shown && view === 'consumption' && (
-        <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} />
+        <div className="space-y-5">
+          <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} />
+          <CapacityForecastPanel month={shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)} />
+          <TeacherCapacityCard reportId={reportId} />
+        </div>
       )}
       {view === 'revenue' && <OperatingRevenueView initialMonth={currentReport?.statMonth ?? null} />}
     </div>

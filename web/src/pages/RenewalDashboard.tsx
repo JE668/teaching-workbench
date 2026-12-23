@@ -9,7 +9,6 @@ import DepositView from '../components/renewal/DepositView';
 import WindowView from '../components/renewal/WindowView';
 import ActionListView from '../components/renewal/ActionListView';
 import BiBoard from '../components/renewal/bi/BiBoard';
-import InsightBoard from '../components/renewal/bi/InsightBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
@@ -54,8 +53,6 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '续费合同业绩' },
-  { key: 'followup', label: '流失预警' },
-  { key: 'capacity', label: '产能预测' },
   { key: 'deposit', label: '预存' },
   { key: 'window', label: '续费窗口' },
 ];
@@ -151,7 +148,9 @@ export default function RenewalDashboard() {
   // 视图写进 URL：以前刷新或分享都会掉回默认 tab，看到一半的页没法发给别人
   const [view, setView] = useState<View>(() => {
     const raw = searchParams.get('view');
-    const found = VIEWS.find(item => item.key === raw);
+    // 旧链接兼容：流失预警已由今日行动统一承接，产能预测拆回续费业绩与经营看板。
+    const legacy = raw === 'followup' ? 'action' : raw === 'capacity' ? 'manager' : raw;
+    const found = VIEWS.find(item => item.key === legacy);
     return (found?.key ?? 'funnel') as View;
   });
   const [tab] = useState('stage');
@@ -648,10 +647,6 @@ export default function RenewalDashboard() {
     // 三块主视图统一走 /analytics/bi：直接读学生明细去重口径，不再走 grid_students
     if (view === 'funnel' || view === 'subject' || view === 'manager') {
       return reportId === null ? null : <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} />;
-    }
-    if (view === 'followup' || view === 'capacity') {
-      const insightView = view === 'followup' ? 'risk' : 'capacity';
-      return reportId === null ? null : <InsightBoard reportId={reportId} view={insightView} />;
     }
     if (currentError && !currentLoaded) {
       return <SectionFailure label={SECTION_LABEL[currentSection]} message={currentError} onRetry={() => retry(currentSection)} />;
