@@ -29,6 +29,7 @@ import { getCapacityForecast, parseForecastMonth } from './capacityForecast.js';
 import { getPersonalAttendance } from './personalAttendance.js';
 import { getFulfillmentMap, getFulfillmentMonths } from './fulfillmentMap.js';
 import { getDataCoverageMap } from './coverageMap.js';
+import { getReconciliationCenter } from './reconciliationCenter.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
@@ -655,6 +656,21 @@ router.get('/coverage-map', (req: AuthenticatedRequest, res) => {
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '数据覆盖地图读取失败');
     res.status(500).json({ error: '数据覆盖地图读取失败，请稍后重试' });
+  }
+});
+
+/** 口径对账自动检查：只读本地落库数据，不补齐、不改写、不推断差异成因。 */
+router.get('/reconciliation-center', (req: AuthenticatedRequest, res) => {
+  const month = typeof req.query.month === 'string' ? req.query.month.trim() : '';
+  if (month && !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    res.status(400).json({ error: 'month 须为 YYYY-MM 格式' });
+    return;
+  }
+  try {
+    res.json(getReconciliationCenter(req.userId ?? 0, month || null));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '口径对账读取失败');
+    res.status(500).json({ error: '口径对账读取失败，请稍后重试' });
   }
 });
 

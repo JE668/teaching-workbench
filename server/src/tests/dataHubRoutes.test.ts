@@ -90,6 +90,29 @@ test('数据覆盖地图需要登录，返回按周期分组的只读摘要，�
   assert.equal(body.snapshots.length, 4);
 });
 
+test('口径对账中心需要登录、拒绝非法月份，空账号显式返回缺数据而不补零', async () => {
+  assert.equal((await req('GET', '/api/operations/reconciliation-center')).status, 401);
+  const token = await createUser('reconciliation-center-route');
+  for (const month of ['2026-13', '2026-00', '2026-1', 'abc']) {
+    const bad = await req('GET', '/api/operations/reconciliation-center?month=' + month, { token });
+    assert.equal(bad.status, 400);
+    assert.match(String((bad.body as any).error), /YYYY-MM/);
+  }
+  const r = await req('GET', '/api/operations/reconciliation-center?month=2026-12', { token });
+  assert.equal(r.status, 200);
+  const body = r.body as any;
+  assert.equal(body.month, '2026-12');
+  assert.deepEqual(body.checks.map((c: any) => c.key), ['cashflow_facts', 'consume_counts', 'teaching_detail_sum']);
+  assert.ok(body.checks.every((c: any) => c.status === 'incomplete'));
+  assert.deepEqual(body.hours.sources.map((s: any) => s.key), ['personalized_month', 'teaching_actual', 'plan_full_weeks', 'attendance_charged']);
+  assert.ok(body.hours.sources.every((s: any) => s.value === null));
+  assert.equal(body.hours.monthlyComparison.status, 'incomplete');
+  assert.equal(body.hours.monthlyComparison.left, null);
+  assert.equal(body.hours.monthlyComparison.right, null);
+  assert.equal(body.hours.monthlyComparison.delta, null);
+  assert.ok(body.months.includes('2026-12'));
+});
+
 test('同步中心拒绝非法范围且不会建出半个任务', async () => {
   const token = await createUser('sync-center-bad-range');
   const badMode = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'whatever' } });

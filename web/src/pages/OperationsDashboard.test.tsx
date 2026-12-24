@@ -106,6 +106,35 @@ const TEACHER_CAPACITY = { summary: { teachers: 2, students: 4, courses: 4, rate
   { teacher: '谢海军', teacherNo: 'X2', students: 1, courses: 1, renewed: 0, rate: 0, remainingHours: 5, consumeHours: 0, sessions: 0, hoursPerStudent: 5 },
 ] };
 
+const RECON_CENTER = {
+  month: '2026-12', months: ['2026-12', '2026-11'], generatedAt: '2026-12-24T09:00:00+08:00',
+  checks: [{
+    key: 'cashflow_facts', title: '现金流月表 ↔ 月度指标事实', question: '两条落库路径是否一致？', status: 'matched',
+    summary: '现金流四项金额全部对上，只说明两条落库路径一致。',
+    left: { label: '本地现金流月表', source: 'renewal_ops_cashflow_month', asOf: '2026-12-20' },
+    right: { label: '月度指标事实', source: 'rptXhCashflowOrgViewMon', asOf: '2026-12-20' },
+    metrics: [{ key: 'total', label: '现金流合计', unit: '元', left: 3827743, right: 3827743, delta: 0, state: 'matched' }],
+    caveats: ['只核对已入库快照。'],
+  }],
+  hours: {
+    sources: [],
+    monthlyComparison: { left: 1274.68, right: 1213, delta: 61.68, status: 'different', message: '统计范围与截止时点不同，差额待核实，不互相覆盖。' },
+  },
+  notes: ['不同口径不强行配平，只读本地快照。'],
+};
+const PERF_RECON = {
+  reportId: 3, perfTotal: 100000, subjectRenewedHours: 0,
+  lines: [
+    { tier: 'strict', label: '业绩合计（续费合同业绩）', amount: 100000, evidence: ['个人业绩统计 20 行 · 全额计入 KPI'] },
+    { tier: 'explained', label: '预存转化', amount: 6000, evidence: ['上月预存转续费 12 笔 × 500 元'] },
+    { tier: 'pending', label: '待确认差额', amount: 94000, evidence: ['不并入任一口径，等人工核对'] },
+  ],
+  pending: 94000, pendingFromPerf: 94000,
+  gapBreakdown: [{ kind: 'extra_product', student: '经营对账样例学生', person: '林碧桃', productType: '小班', amount: 7080, reason: '小班不在个性化计划内，属额外签约' }],
+  byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
+  byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
+};
+
 beforeEach(() => {
   // 默认批次的挑选依赖「当前月」，时间冻住才不会过了 2027-01 就整片变红
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -126,6 +155,8 @@ beforeEach(() => {
       } });
     }
     if (path.startsWith('/operations/monthly')) return Promise.resolve({ board: BOARD });
+    if (path.startsWith('/operations/reconciliation-center')) return Promise.resolve(RECON_CENTER);
+    if (path.startsWith('/renewal/analytics/recon')) return Promise.resolve({ recon: PERF_RECON });
     if (path.startsWith('/teaching-data/batches')) return Promise.resolve({ batches: [] });
     return Promise.reject(new Error('unexpected: ' + path));
   });
@@ -359,6 +390,24 @@ describe('OperationsDashboard', () => {
     expect(await screen.findByText('还没有逐节考勤快照')).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: '选择报表批次' })).toBeNull();
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+  });
+
+  it('口径对账页签继承总览月份，自动核对与所选批次的业绩核销同页但各读各的接口', async () => {
+    renderWithProviders(<><OperationsDashboard /><LocationProbe /></>);
+    const revenueCard = await screen.findByRole('button', { name: '查看 营业收入 · 2026-12 明细' });
+    expect(revenueCard).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: '口径对账' }));
+    expect(screen.getByRole('tab', { name: '口径对账' })).toHaveAttribute('aria-selected', 'true');
+    expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent('1 项自动核对：1 项对得上 · 0 项有差异 · 0 项缺数据');
+    expect(get).toHaveBeenCalledWith('/operations/reconciliation-center?month=2026-12');
+    expect(get).toHaveBeenCalledWith('/renewal/analytics/recon?reportId=3');
+    expect(await screen.findByText('经营对账样例学生')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '选择报表批次' })).toBeInTheDocument();
+    expect(screen.getByTestId('ops-period-context')).toHaveTextContent('2026-12');
+    expect(screen.getByTestId('url-probe')).toHaveTextContent('view=reconciliation');
+    // 页签只读核对，不自动触发同步，也不拉其他经营概览明细。
+    expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/overview'))).toBe(false);
+    expect(get.mock.calls.some(call => /\/operations\/data\/sync/.test(String(call[0])))).toBe(false);
   });
 
 });

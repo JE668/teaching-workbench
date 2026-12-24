@@ -16,6 +16,7 @@ import WeeklyRiskView from '../components/operations/WeeklyRiskView';
 import ManagerLedgerView from '../components/operations/ManagerLedgerView';
 import BalanceGapView from '../components/operations/BalanceGapView';
 import FulfillmentMapView from '../components/operations/FulfillmentMapView';
+import ReconciliationCenterView from '../components/operations/ReconciliationCenterView';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -26,7 +27,7 @@ import FulfillmentMapView from '../components/operations/FulfillmentMapView';
  * 经营总览自己按课次月份取数（课次月份与业绩统计月常常不同月），所以它不依赖上面的 overview 预取。
  */
 
-type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'management';
+type OpsView = 'business' | 'consumption' | 'revenue' | 'service3s' | 'reconciliation' | 'management';
 type ManagementView = 'ledger' | 'balance-gap' | 'weekly' | 'fulfillment';
 
 /**
@@ -55,6 +56,7 @@ const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'consumption', label: '课时与产能', hint: '实际课消、目标预测、教师逐日考勤、带生续科与剩余库存统一在这里看' },
   { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
+  { key: 'reconciliation', label: '口径对账', hint: '同口径自动核对月报与其明细、现金流两条落库路径；跨报表课时差额单列待核实，业绩差额按所选续费批次逐条核销' },
   { key: 'management', label: '学管与排课', hint: '先查学管综合台账，再按口径用余额缺口、单科周均调控与逐节履约地图排优先级；三个名单口径不同，不直接相减' },
 ];
 
@@ -341,6 +343,7 @@ export default function OperationsDashboard() {
       )}
 
       {view === 'service3s' && <Service3SView initialMonth={focusMonth} onMonthChange={rememberMonth} />}
+      {view === 'reconciliation' && <ReconciliationCenterView reportId={reportId} initialMonth={focusMonth} onMonthChange={rememberMonth} />}
       {view === 'management' && (
         <section className="space-y-4" aria-label="学管与排课">
           <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="学管与排课视图">
