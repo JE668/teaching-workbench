@@ -616,3 +616,27 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - **页面**：未完成看板工具栏在「导出 CSV」旁新增「导出图片」与一组 校区 / 科组 / 老师 的圆片（默认校区）。导出的始终是当前筛选后的名单：切了日期口径、点了某位老师、选了模块，导出内容与文件名都会跟着变。老师筛选改为可由父组件控制，3S 页面持有 `teacherFilter`，切月时清空。
 - **待办卡老师下钻**：卡片底部的老师从一行文本改成可点的圆片，点某位老师即把「该模块 + 该日期口径（有上周欠账按上周，没有课程日期按整月）+ 这位老师」一起带到未完成看板并滚动到位，不会触发整卡下钻。卡片容器由 `<button>` 改为 `<div>`（按钮里不能再嵌按钮），保留原来的整卡下钻按钮与无障碍名称。
 - **验证**：`pendingSheet.test.ts` 覆盖单位归类与空值兜底、排序与每块条数上限、副标题与页脚口径、筛选文案与块数；`TeachingBreakdown.test.tsx` 覆盖按校区/科组/老师分块、切筛选后导出内容与文件名跟着变；`TeachingTodoStrip.test.tsx` 覆盖老师圆片的模块与日期口径回调、不误触整卡下钻；`Service3SView.test.tsx` 覆盖点老师后只留这位老师那几条、模块圆片同步选中、清除筛选后恢复。`scrollIntoView` 在 jsdom 不存在，页面用统一 helper 判断后再调用。
+
+## 49. 学管综合管理台账（2026-12-24 起）
+
+入口：续费分析 → 「学管台账」tab（`?view=ledger`）。一位学管一行，把开会要用的数并排放；点学管展开未续学生名单。
+
+**口径由用户拍板（m87913 / m87914）**：① 学管只做续生率，不做续科率；② 未支付定金券按「学生当前学管」归，不按建券员工。
+
+| 列 | 口径 | 来源 |
+| --- | --- | --- |
+| 在册学生 / 剩余课时 | 最新余额快照按学生去重；无 register 快照时退回 plan_balance 最新快照并写 note | `renewal_student_register`（`rest_quantity` 合计） |
+| 续生率 | `renewed / renewStudents`，分母为续生率明细里该学管的学生数；0 分母显示「—」 | `renewal_student_detail`（按行自身 manager） |
+| 未支付待收 | `pay_status='未支付'`；`student_id` 逗号分隔多学生时金额平分、张数每个相关学管各记 1 | `renewal_deposit_coupon` |
+| 续费业绩 | 「姓名(工号)」拆姓名求和；无 actual_perf 退回 manager_perf，都没有则留空（`perf=null`）而不是 0 | `renewal_actual_perf` |
+| 今日待办 | 今日行动聚焦计划的 `byOwner`（total / picked） | `getActionList().focus` |
+
+接口：`GET /renewal/analytics/manager-ledger?reportId=`，返回 `{ rows, totals, meta }`；无报表时 404「还没有上传任何续费统计表」。`meta` 带 `snapshotDate`、`couponCount`、`couponAmount`、`perfSource`、`notes`。
+
+**合计行与行内张数的差异是故意的**：合计用券自身口径（80 张），行内张数因一张券跨两位学管会重复计数（合计 113）。页面脚注写明这一点。
+
+页面能力：6 张 KPI（在册学生 / 剩余课时 / 续生率 / 未支付待收 / 续费业绩 / 今日待办）、口径条、六列表头可点排序（升降切换）、搜学管或工号、只看有未续、展开未续名单（服务端最多 30 条，超出提示导 CSV）、导出 13 列 CSV、单独刷新。
+
+真实数据（report 210，2026-12-18 快照）：394 人在册 / 24569.6h / 续生率学生 236 人已续 144 → 61.02% / 未支付待收 42050（80 张）/ 续费业绩 503000 / 今日待办 126 条、已排 33 条。
+
+验证：`server/src/tests/managerLedger.test.ts`（3 例：按学管汇总与旧快照去重、跨学管平分券、业绩拆姓名与空批次留空）、`web/src/components/renewal/ManagerLedgerView.test.tsx`（3 例：KPI/合计/展开、排序搜索筛选与 CSV、无业绩表口径）。

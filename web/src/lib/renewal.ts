@@ -441,6 +441,57 @@ export interface DepositCouponRow {
 }
 
 /** 定金券总览 */
+/** 学管综合管理台账：一位学管一行，开会直接看这张表（学管只做续生率，不含续科率） */
+export interface ManagerLedgerRow {
+  manager: string;
+  managerNo: string | null;
+  /** 在册学生数（最新余额快照去重） */
+  students: number;
+  /** 剩余课时合计 */
+  hours: number;
+  renewStudents: number;
+  renewed: number;
+  notRenewed: number;
+  /** 续生率，两位小数；没有续生率明细时为 null */
+  renewRate: number | null;
+  /** 未支付定金券待收金额（按学生当前学管均摊） */
+  depositUnpaid: number;
+  depositCoupons: number;
+  perf: number | null;
+  todos: number;
+  picked: number;
+  /** 未续学生（姓名·年级，最多 30 个） */
+  notRenewedStudents: string[];
+}
+
+export interface ManagerLedgerTotals {
+  students: number;
+  hours: number;
+  renewStudents: number;
+  renewed: number;
+  notRenewed: number;
+  renewRate: number | null;
+  depositUnpaid: number;
+  depositCoupons: number;
+  perf: number | null;
+  todos: number;
+  picked: number;
+}
+
+export interface ManagerLedgerMeta {
+  snapshotDate: string | null;
+  couponCount: number;
+  couponAmount: number;
+  perfSource: 'actual_perf' | 'manager_perf' | 'none';
+  notes: string[];
+}
+
+export interface ManagerLedger {
+  rows: ManagerLedgerRow[];
+  totals: ManagerLedgerTotals;
+  meta: ManagerLedgerMeta;
+}
+
 export interface DepositOverview {
   totalCoupons: number;
   totalAmount: number;

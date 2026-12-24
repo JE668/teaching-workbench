@@ -1,0 +1,155 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import ManagerLedgerView from './ManagerLedgerView';
+import type { ManagerLedger, ManagerLedgerRow } from '../../lib/renewal';
+
+const { getMock, downloadCsvMock } = vi.hoisted(() => ({ getMock: vi.fn(), downloadCsvMock: vi.fn() }));
+vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
+vi.mock('../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+
+function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): ManagerLedgerRow {
+  return {
+    managerNo: null,
+    students: 0,
+    hours: 0,
+    renewStudents: 0,
+    renewed: 0,
+    notRenewed: 0,
+    renewRate: null,
+    depositUnpaid: 0,
+    depositCoupons: 0,
+    perf: null,
+    todos: 0,
+    picked: 0,
+    notRenewedStudents: [],
+    ...overrides,
+  };
+}
+
+const LEDGER: ManagerLedger = {
+  rows: [
+    row({
+      manager: '郑淼林',
+      managerNo: 'X49763',
+      students: 3,
+      hours: 91,
+      renewStudents: 2,
+      renewed: 1,
+      notRenewed: 1,
+      renewRate: 50,
+      depositUnpaid: 250,
+      depositCoupons: 1,
+      perf: 1200,
+      todos: 4,
+      picked: 2,
+      notRenewedStudents: ['张三·初二'],
+    }),
+    row({
+      manager: '林碧桃',
+      managerNo: 'X138492',
+      students: 1,
+      hours: 8,
+      renewStudents: 1,
+      renewed: 1,
+      renewRate: 100,
+    }),
+  ],
+  totals: {
+    students: 4,
+    hours: 99,
+    renewStudents: 3,
+    renewed: 2,
+    notRenewed: 1,
+    renewRate: 66.67,
+    depositUnpaid: 250,
+    depositCoupons: 1,
+    perf: 1200,
+    todos: 4,
+    picked: 2,
+  },
+  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', notes: [] },
+};
+
+function renderView(ledger: ManagerLedger = LEDGER) {
+  getMock.mockResolvedValue(ledger);
+  return render(<ManagerLedgerView reportId={9} freshness="recent" />);
+}
+
+beforeEach(() => {
+  getMock.mockReset();
+  downloadCsvMock.mockReset();
+});
+
+describe('学管综合管理台账', () => {
+  it('一位学管一行：KPI、合计行、空业绩显示破折号，点学管展开未续名单', async () => {
+    const user = userEvent.setup();
+    renderView();
+    expect(await screen.findByText('郑淼林')).toBeInTheDocument();
+    expect(getMock).toHaveBeenCalledWith('/renewal/analytics/manager-ledger?reportId=9');
+
+    // 99.0h / ¥1,200 同时出现在 KPI 卡、学管行与合计行，属于同一口径的重复呈现
+    expect(screen.getAllByText('99.0h')).toHaveLength(2);
+    expect(screen.getAllByText('¥1,200').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('¥250')).toHaveLength(3);
+    expect(screen.getAllByText('66.67%')).toHaveLength(2);
+    expect(screen.getByText('2 / 3 人已续')).toBeInTheDocument();
+
+    // 表头与行单元格必须一一对齐：曾经多出一列「在册学生」把后面所有数字顶错位
+    const header = within(screen.getAllByRole('row')[0]).getAllByRole('columnheader').map(cell => cell.textContent?.replace(/[↓↑]/g, ''));
+    expect(header).toEqual(['学管', '剩余课时', '在册学生', '续生率', '未支付待收', '续费业绩', '今日待办']);
+
+    const rows = screen.getAllByRole('row');
+    expect(within(rows[1]).getAllByRole('cell')).toHaveLength(7);
+    expect(within(rows[1]).getByText('郑淼林')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('林碧桃')).toBeInTheDocument();
+    expect(within(rows[2]).getAllByText('—').length).toBeGreaterThan(0);
+    expect(within(rows[3]).getByText('合计')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    expect(screen.getByText('张三·初二')).toBeInTheDocument();
+    expect(screen.getByText(/未续学生 1 人/)).toBeInTheDocument();
+  });
+
+  it('可按课时升降序、搜学管、只看有未续，也能导出当前名单', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('郑淼林');
+
+    await user.click(screen.getByRole('button', { name: '按剩余课时排序' }));
+    const ascending = screen.getAllByRole('row');
+    expect(within(ascending[1]).getByText('林碧桃')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '按剩余课时排序' }));
+    expect(within(screen.getAllByRole('row')[1]).getByText('郑淼林')).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText('搜索学管'), '碧');
+    expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.queryByText(/筛出 \d+ \/ 共 2 位学管/)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '只看有未续' }));
+    expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
+    expect(screen.queryByText('林碧桃')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+    const [filename, columns, rows] = downloadCsvMock.mock.calls[0] as [string, unknown[], ManagerLedgerRow[]];
+    expect(filename).toBe('学管台账-2026-12-18.csv');
+    expect(columns).toHaveLength(13);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].manager).toBe('郑淼林');
+  });
+
+  it('没有业绩表时总额显示破折号并说明口径', async () => {
+    renderView({
+      ...LEDGER,
+      totals: { ...LEDGER.totals, perf: null },
+      meta: { ...LEDGER.meta, perfSource: 'none', notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'] },
+    });
+    await screen.findByText('郑淼林');
+    expect(screen.getByText('这个批次没有业绩表')).toBeInTheDocument();
+    expect(screen.getByText('无业绩表')).toBeInTheDocument();
+    expect(screen.getByText(/留空而不是填 0/)).toBeInTheDocument();
+  });
+});

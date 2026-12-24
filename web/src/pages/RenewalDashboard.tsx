@@ -8,6 +8,7 @@ import { Card } from '../components/ui/Card';
 import DepositView from '../components/renewal/DepositView';
 import WindowView from '../components/renewal/WindowView';
 import ActionListView from '../components/renewal/ActionListView';
+import ManagerLedgerView from '../components/renewal/ManagerLedgerView';
 import BiBoard from '../components/renewal/bi/BiBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import SourceStrip from '../components/renewal/SourceStrip';
@@ -32,6 +33,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'funnel', label: '续生率' },
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '续费合同业绩' },
+  { key: 'ledger', label: '学管台账' },
   { key: 'deposit', label: '预存' },
   { key: 'window', label: '续费窗口' },
 ];
@@ -39,7 +41,7 @@ const VIEWS: { key: View; label: string }[] = [
 const viewLabel = (key: View): string => VIEWS.find(item => item.key === key)?.label ?? key;
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
-const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action';
+const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger';
 
 function messageOf(error: unknown, label: string): string {
   return error instanceof Error && error.message ? error.message : `${label}加载失败`;
@@ -356,6 +358,7 @@ export default function RenewalDashboard() {
     if (reportId === null) return null;
     if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />;
     if (view === 'action') return <ActionListView freshness={dataFreshness} reportId={reportId} />;
+    if (view === 'ledger') return <ManagerLedgerView freshness={dataFreshness} reportId={reportId} />;
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;
       return currentPending

@@ -7,6 +7,7 @@ import { renewalSources } from './sources.js';
 import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
 import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from './teacherCommission.js';
 import { getActionList } from './actionList.js';
+import { getManagerLedger } from './managerLedger.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -566,6 +567,13 @@ router.get('/analytics/action-list', asyncHandler(async (req: AuthenticatedReque
   const quotaRaw = typeof req.query.focusQuota === 'string' ? Number(req.query.focusQuota) : undefined;
   const focusQuota = Number.isFinite(quotaRaw) ? quotaRaw : undefined;
   res.json(getActionList(reportId, date, { focusQuota }));
+}));
+
+/** 学管综合管理台账：一位学管一行，续生率 / 在册课时 / 未支付待收 / 业绩 / 今日待办 */
+router.get('/analytics/manager-ledger', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json(getManagerLedger(reportId));
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */
