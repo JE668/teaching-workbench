@@ -356,4 +356,17 @@ describe('Service3SView', () => {
     expect(screen.queryByText('张三')).toBeNull();
     expect(screen.getByRole('button', { name: '阶段评估 1' })).toHaveAttribute('aria-pressed', 'true');
   });
+
+  it('待办卡里点老师名字：只留这位老师那几条，模块一起切过去，能清除', async () => {
+    fetchBoard.mockResolvedValue(board());
+    fetchDetail.mockResolvedValue(DETAIL);
+    renderWithProviders(<Service3SView />);
+    await screen.findByText('我的教学服务待办 · 今天先看这几件');
+    await userEvent.click(screen.getByRole('button', { name: '只看课堂反馈里 郑裕玲 的未完成' }));
+    expect(screen.getByText('李四')).toBeInTheDocument();
+    expect(screen.queryByText('张三')).toBeNull();
+    expect(screen.getByRole('button', { name: '课堂反馈 2' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '只看 郑裕玲 · 清除' }));
+    expect(screen.getByText('张三')).toBeInTheDocument();
+  });
 });

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { TeachingGroupMatrix, TeachingUnfinishedBoard } from './TeachingBreakdown';
 import { downloadCsv } from '../../lib/exportCsv';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
 import type { OpsTeachingServiceBoard, OpsTeachingUnfinishedItem } from '../../lib/operations';
 
 vi.mock('../../lib/exportCsv', async (importOriginal) => {
@@ -10,6 +11,12 @@ vi.mock('../../lib/exportCsv', async (importOriginal) => {
   return { ...actual, downloadCsv: vi.fn() };
 });
 const downloadMock = vi.mocked(downloadCsv);
+
+vi.mock('../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: vi.fn() };
+});
+const pngMock = vi.mocked(downloadPendingSheetPng);
 
 function row(student: string, date: string, teacher = '张老师', missing = 1): OpsTeachingUnfinishedItem {
   return { model: 'feedback', label: '课堂反馈', group: '数学组', teacher, student, subject: '数学', date, state: '待提交', must: missing, done: 0, missing };
@@ -25,7 +32,7 @@ function view(data: OpsTeachingServiceBoard) {
   return render(<TeachingUnfinishedBoard board={data} modelFilter="all" groupFilter="all" onModelFilter={vi.fn()} onGroupFilter={vi.fn()} today="2026-12-08" />);
 }
 
-beforeEach(() => { downloadMock.mockClear(); });
+beforeEach(() => { downloadMock.mockClear(); pngMock.mockClear(); });
 
 describe('3S 未完成：按日期追欠', () => {
   it('今天、本周、已逾期按本地自然日划分；无日期不归入追欠档', async () => {
@@ -170,5 +177,46 @@ describe('3S 未完成：分页与全量导出', () => {
     expect(filename).toBe('3S-未完成-2026-12-今天');
     expect(rows).toHaveLength(45);
     expect(rows.map(item => item.student)).toEqual(todayRows.map(item => item.student));
+  });
+});
+describe('3S 未完成：按校区 / 科组 / 老师导出图片', () => {
+  it('默认按校区分块，可切科组和老师；导出的是当前筛选的名单，文件名跟着口径走', async () => {
+    const items = [
+      { ...row('甲', '2026-12-08', '张老师', 4), campus: '小榄龙山' },
+      { ...row('乙', '2026-12-08', '张老师', 2), campus: '小榄龙山' },
+      { ...row('丙', '2026-12-08', '李老师', 3), campus: '古镇' },
+      row('丁', '2026-12-08', '李老师', 1),
+    ];
+    view(board(items));
+    const user = userEvent.setup();
+    // 明细里多一列校区，没补到的直接写未标注校区，不空着
+    expect(screen.getAllByText('小榄龙山')).toHaveLength(2);
+    expect(screen.getByText('未标注校区')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    let sheet = pngMock.mock.calls[0][0];
+    expect(sheet.sections.map(section => section.heading)).toEqual(['小榄龙山', '古镇', '未标注校区']);
+    expect(sheet.sections[0].rows[0][1]).toBe('甲');
+    expect(pngMock.mock.calls[0][1]).toBe('3S-未完成-2026-12-按校区.png');
+
+    await user.click(screen.getByRole('button', { name: '老师' }));
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    sheet = pngMock.mock.calls[1][0];
+    expect(sheet.sections.map(section => section.heading)).toEqual(['张老师', '李老师']);
+    expect(pngMock.mock.calls[1][1]).toBe('3S-未完成-2026-12-按老师.png');
+
+    // 点老师收口后，图片只画这位老师的，文件名也带上他
+    await user.click(screen.getByRole('button', { name: /^\d+\. 张老师/ }));
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    sheet = pngMock.mock.calls[2][0];
+    expect(sheet.subtitle).toContain('只看 张老师');
+    expect(sheet.sections.flatMap(section => section.rows).map(row => row[1])).toEqual(['甲', '乙']);
+    expect(pngMock.mock.calls[2][1]).toBe('3S-未完成-2026-12-按老师-张老师.png');
+
+    await user.click(screen.getByRole('button', { name: /只看 张老师/ }));
+    await user.click(screen.getByRole('button', { name: '科组' }));
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    sheet = pngMock.mock.calls[3][0];
+    expect(sheet.sections.map(section => section.heading)).toEqual(['数学组']);
   });
 });

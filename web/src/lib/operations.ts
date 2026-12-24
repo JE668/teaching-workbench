@@ -804,6 +804,8 @@ export interface OpsTeachingUnfinishedItem {
   model: string;
   label: string;
   group: string;
+  /** 校区；阶段评估/个辅方案由服务端按同一学生其他模块补齐，补不到是「未标注校区」 */
+  campus?: string;
   teacher: string;
   student: string;
   subject: string;

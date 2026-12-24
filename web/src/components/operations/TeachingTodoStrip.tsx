@@ -28,11 +28,13 @@ function topTeachers(items: OpsTeachingUnfinishedItem[]): Array<{ teacher: strin
 }
 
 export default function TeachingTodoStrip({
-  board, onPick, today: todayProp,
+  board, onPick, onPickTeacher, today: todayProp,
 }: {
   board: OpsTeachingServiceBoard;
   /** 点卡片时把模块和日期口径交给未完成看板 */
   onPick: (model: string, scope: DateScope) => void;
+  /** 点老师名字：只看这位老师在这个模块、这个日期口径下欠的 */
+  onPickTeacher?: (model: string, scope: DateScope, teacher: string) => void;
   /** 仅测试用固定时钟 */
   today?: string;
 }) {
@@ -82,16 +84,20 @@ export default function TeachingTodoStrip({
             const Icon = card.icon;
             const empty = card.total === 0;
             return (
-              <button
+              <div
                 key={card.code}
-                type="button"
-                aria-label={'看' + card.label + '的未完成明细'}
-                disabled={empty}
-                onClick={() => onPick(card.code, card.scope)}
-                className={empty
-                  ? 'rounded-xl border border-dashed border-slate-200 px-3 py-2.5 text-left opacity-60 dark:border-slate-700'
-                  : 'rounded-xl border border-slate-200 px-3 py-2.5 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-700 dark:hover:border-brand-700 dark:hover:bg-brand-900/20'}
+                data-testid={'todo-' + card.code}
+                className={'rounded-xl border px-3 py-2.5 ' + (empty
+                  ? 'border-dashed border-slate-200 opacity-60 dark:border-slate-700'
+                  : 'border-slate-200 dark:border-slate-700')}
               >
+                <button
+                  type="button"
+                  aria-label={'看' + card.label + '的未完成明细'}
+                  disabled={empty}
+                  onClick={() => onPick(card.code, card.scope)}
+                  className={'w-full text-left ' + (empty ? '' : 'rounded-lg transition-colors hover:text-brand-700 dark:hover:text-brand-300')}
+                >
                 <span className="flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
                   <Icon className="h-3.5 w-3.5 text-brand-600 dark:text-brand-300" />
                   {card.label}
@@ -107,12 +113,22 @@ export default function TeachingTodoStrip({
                       ? '上周 ' + card.lastWeek + ' 条 · ' + card.teacherCount + ' 位老师'
                       : '无课程日期 · 按整月待完成'}
                 </span>
+                </button>
                 {card.teachers.length > 0 && (
-                  <span className="mt-1 block truncate text-[10px] text-slate-400 dark:text-slate-500">
-                    {card.teachers.map(row => row.teacher + ' ' + row.missing).join(' · ')}
-                  </span>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {card.teachers.map(row => (
+                      <button
+                        key={row.teacher}
+                        type="button"
+                        aria-label={'只看' + card.label + '里 ' + row.teacher + ' 的未完成'}
+                        title={'只看 ' + row.teacher + ' 在这个模块欠的 ' + row.missing + ' 条'}
+                        onClick={() => onPickTeacher?.(card.code, card.scope, row.teacher)}
+                        className="rounded-full border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-brand-700 dark:hover:bg-brand-900/30 dark:hover:text-brand-300"
+                      >{row.teacher} {row.missing}</button>
+                    ))}
+                  </div>
                 )}
-              </button>
+              </div>
             );
           })}
         </div>

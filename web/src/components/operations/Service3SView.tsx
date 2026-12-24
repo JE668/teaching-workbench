@@ -37,6 +37,15 @@ const MODEL_LABEL: Record<string, string> = {
 
 const DEPT_LABEL: Record<string, string> = { all: '全科组', math: '数学组', science: '理综组', arts: '文科组' };
 
+// 待办卡在上面、明细在下面：点完直接把视图送到未完成清单。
+// jsdom 没有实现 scrollIntoView，测试环境下静默跳过，不影响断言。
+function scrollToUnfinished() {
+  window.requestAnimationFrame(() => {
+    const el = document.getElementById('teaching-unfinished');
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+}
+
 function cellText(value: unknown): string | number {
   if (typeof value === 'number') return value;
   if (typeof value === 'string') return value;
@@ -66,6 +75,8 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
   const [modelFilter, setModelFilter] = useState(initialModel ?? 'all');
   const [groupFilter, setGroupFilter] = useState('all');
   const [dateScope, setDateScope] = useState<DateScope>(initialScope ?? 'all');
+  /** 待办卡里点某位老师：只留他欠的那几条，清空则回到全量 */
+  const [teacherFilter, setTeacherFilter] = useState('all');
 
   const load = useCallback(async (target: string | null): Promise<MetricBoard | null> => {
     setLoading(true);
@@ -89,6 +100,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
     setModelFilter('all');
     setGroupFilter('all');
     setDateScope('all');
+    setTeacherFilter('all');
     const loaded = await load(next);
     if (!loaded) return;
     // 切到没同步过的月份：页面原来只显示灰色「这个月没数」，得先去提取页跑一次。
@@ -270,10 +282,15 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
             setModelFilter(model);
             setGroupFilter('all');
             setDateScope(scope);
-            // 卡片在上面、明细在下面：点完直接把人送到明细，不用再滚
-            window.requestAnimationFrame(() => {
-              document.getElementById('teaching-unfinished')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            });
+            setTeacherFilter('all');
+            scrollToUnfinished();
+          }}
+          onPickTeacher={(model, scope, teacher) => {
+            setModelFilter(model);
+            setGroupFilter('all');
+            setDateScope(scope);
+            setTeacherFilter(teacher);
+            scrollToUnfinished();
           }}
         />
       )}
@@ -302,6 +319,8 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
             onGroupFilter={setGroupFilter}
             dateScope={dateScope}
             onDateScopeChange={setDateScope}
+            teacherFilter={teacherFilter}
+            onTeacherFilter={setTeacherFilter}
           />
         </div>
       )}

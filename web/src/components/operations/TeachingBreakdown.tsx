@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { downloadCsv } from '../../lib/exportCsv';
+import { buildPendingSheet, GROUPING_LABEL, type PendingGrouping } from '../../lib/pendingSheet';
+import { downloadPendingSheetPng, pendingSheetFilename } from '../../lib/exportImage';
 import type { OpsTeachingGroup, OpsTeachingServiceBoard } from '../../lib/operations';
 
 const RATE_TONE = (rate: number | null) => rate === null
@@ -165,6 +167,7 @@ export function TeachingGroupMatrix({
 /** 未完成看板：左边先找谁欠得最多，右边看具体是哪个学生哪节课。 */
 export function TeachingUnfinishedBoard({
   board, modelFilter, groupFilter, onModelFilter, onGroupFilter, today: todayProp, dateScope: dateScopeProp, onDateScopeChange,
+  teacherFilter: teacherFilterProp, onTeacherFilter,
 }: {
   board: OpsTeachingServiceBoard;
   modelFilter: string;
@@ -176,16 +179,26 @@ export function TeachingUnfinishedBoard({
   /** 受控的追欠日期口径：待办入口点「上周」时由上层设定 */
   dateScope?: DateScope;
   onDateScopeChange?: (scope: DateScope) => void;
+  /** 受控的老师口径：待办卡点某位老师时由上层设定 */
+  teacherFilter?: string;
+  onTeacherFilter?: (teacher: string) => void;
 }) {
   const [stateFilter, setStateFilter] = useState('all');
   const [innerScope, setInnerScope] = useState<DateScope>('all');
   const dateScope = dateScopeProp ?? innerScope;
   const setDateScope = onDateScopeChange ?? setInnerScope;
-  const [teacherFilter, setTeacherFilter] = useState('all');
+  const [innerTeacher, setInnerTeacher] = useState('all');
+  const teacherFilter = teacherFilterProp ?? innerTeacher;
+  const setTeacherFilter = onTeacherFilter ?? setInnerTeacher;
+  /** 导出图片时按什么单位分块：校区 / 科组 / 老师 */
+  const [grouping, setGrouping] = useState<PendingGrouping>('campus');
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);
   useEffect(() => { setStateFilter('all'); setDateScope('all'); }, [board.month]);
-  useEffect(() => { setTeacherFilter('all'); }, [board.month, modelFilter, groupFilter, stateFilter, dateScope]);
+  useEffect(() => {
+    // 受控时老师口径归上层管（待办卡下钻），这里只重置自己的那套筛选。
+    if (!onTeacherFilter) setInnerTeacher('all');
+  }, [board.month, modelFilter, groupFilter, stateFilter, dateScope, onTeacherFilter]);
   const states = useMemo(() => {
     const map = new Map<string, number>();
     for (const item of board.unfinished.items) {
@@ -257,6 +270,20 @@ export function TeachingUnfinishedBoard({
       { label: '已完成', value: item => item.done },
       { label: '缺口', value: item => item.missing },
     ], items);
+  };
+
+  // 图片版给群里发催办用：只画当前筛选下欠得最多的前若干行，按选定的单位分块。
+  const exportPng = () => {
+    const extra = [scopeLabel[dateScope], teacherFilter !== 'all' ? teacherFilter : ''].filter(Boolean).join('-');
+    const sheet = buildPendingSheet({
+      items,
+      grouping,
+      month: board.month,
+      scopeText: scopeLabel[dateScope] || undefined,
+      filterText: teacherFilter !== 'all' ? '只看 ' + teacherFilter : undefined,
+      generatedAt: new Date().toLocaleString('zh-CN', { hour12: false }),
+    });
+    downloadPendingSheetPng(sheet, pendingSheetFilename(board.month, grouping, extra));
   };
 
   return (
@@ -396,8 +423,27 @@ export function TeachingUnfinishedBoard({
                     >只看 {teacherFilter} · 清除</button>
                   )}
                 </div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <p className="text-[10px] text-slate-400 dark:text-slate-500">当前 {items.length} 条 · 缺口 {filteredMissing}</p>
+                  <div className="flex items-center gap-1" role="group" aria-label="导出图片按什么单位分块">
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按</span>
+                    {(['campus', 'group', 'teacher'] as PendingGrouping[]).map(unit => (
+                      <button
+                        key={unit}
+                        type="button"
+                        aria-pressed={grouping === unit}
+                        title={'导出图片时按' + GROUPING_LABEL[unit] + '分块，每块列出欠得最多的学生'}
+                        onClick={() => setGrouping(unit)}
+                        className={'rounded-full border px-2 py-0.5 text-[10px] font-medium ' + (grouping === unit ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+                      >{GROUPING_LABEL[unit]}</button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={exportPng}
+                    title={'把当前筛选导出成一张 PNG，按' + GROUPING_LABEL[grouping] + '分块，可直接发群里催办'}
+                    className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                  >导出图片</button>
                   <button
                     type="button"
                     onClick={exportCsv}
@@ -412,6 +458,7 @@ export function TeachingUnfinishedBoard({
                       <th className="py-1.5 pr-3 font-medium">模块</th>
                       <th className="py-1.5 pr-3 font-medium">学生</th>
                       <th className="py-1.5 pr-3 font-medium">科组</th>
+                      <th className="py-1.5 pr-3 font-medium">校区</th>
                       <th className="py-1.5 pr-3 font-medium">科目</th>
                       <th className="py-1.5 pr-3 font-medium">老师</th>
                       <th className="py-1.5 pr-3 font-medium">日期</th>
@@ -433,6 +480,7 @@ export function TeachingUnfinishedBoard({
                             <td className="py-1.5 pr-3 whitespace-nowrap text-slate-500 dark:text-slate-400">{item.label}</td>
                             <td className="max-w-[12rem] break-words py-1.5 pr-3 align-top text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{item.student}</td>
                             <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.group}</td>
+                            <td className="max-w-[10rem] break-words py-1.5 pr-3 align-top text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{item.campus || '未标注校区'}</td>
                             <td className="py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.subject}</td>
                             <td className="max-w-[10rem] break-words py-1.5 pr-3 align-top text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">{item.teacher}</td>
                             <td className="whitespace-nowrap py-1.5 pr-3 align-top tabular-nums text-slate-500 dark:text-slate-400">{item.date}</td>
@@ -453,7 +501,7 @@ export function TeachingUnfinishedBoard({
                           </tr>
                           {open && (
                             <tr className="bg-slate-50/70 dark:bg-slate-800/30">
-                              <td colSpan={9} className="px-3 py-2.5">
+                              <td colSpan={10} className="px-3 py-2.5">
                                 {rawFields.length > 0 ? (
                                   <>
                                     <p className="mb-1.5 text-[10px] text-slate-400 dark:text-slate-500">教学平台原始字段 · {item.label} · {item.student}（只读）</p>

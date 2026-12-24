@@ -42,6 +42,8 @@ export interface TeachingUnfinishedItem {
   model: TeachingModelKey;
   label: string;
   group: string;
+  /** 校区：明细自带 campusName 优先；阶段评估/个辅方案没有校区，用同一学生其他模块的校区补，补不到记「未标注校区」。 */
+  campus: string;
   teacher: string;
   student: string;
   subject: string;
@@ -102,6 +104,19 @@ function groupOf(row: Record<string, unknown>): string {
   }
   return '未分组';
 }
+
+/** 明细行自带的校区名（只有课堂反馈、课前备课这类带课次的接口才有）。 */
+export function campusDirect(row: Record<string, unknown>): string {
+  return text(row.campusName) || text(row['校区']) || text(row.campus) || text(row.branchName);
+}
+
+/** 跨模块补校区用的学生键：优先平台学生编号，退到姓名。 */
+export function studentKeyOf(row: Record<string, unknown>): string {
+  return text(row.studentExtId) || text(row['学生编号']) || text(row.studentName) || text(row['学生姓名']);
+}
+
+/** 补不到校区时的占位，前端按同一个字符串分组。 */
+export const CAMPUS_UNKNOWN = '未标注校区';
 
 function monthOfRow(row: Record<string, unknown>): string | null {
   for (const key of ['courseDate', '上课日期', 'statDate']) {
@@ -210,11 +225,26 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
   const items: TeachingUnfinishedItem[] = [];
   let rowCount = 0;
 
+  // 先收全月明细再统计：阶段评估、个辅方案本身不带校区，只能靠同一学生其他模块（课堂反馈/课前备课）的
+  // campusName 补出来。先扫一遍建学生→校区索引，避免漏掉「后面那个模块才带校区」的情况。
+  const monthRows: Array<{ model: TeachingModelKey; row: Record<string, unknown> }> = [];
   for (const model of TEACHING_MODELS) {
     const batch = batchFor(model.key, month, ownerId);
     if (!batch) continue;
     const rows = rowsOf(batch.id, month);
     rowCount += rows.length;
+    for (const row of rows) monthRows.push({ model: model.key, row });
+  }
+  const campusByStudent = new Map<string, string>();
+  for (const entry of monthRows) {
+    const campus = campusDirect(entry.row);
+    const key = studentKeyOf(entry.row);
+    if (campus && key && !campusByStudent.has(key)) campusByStudent.set(key, campus);
+  }
+
+  for (const model of TEACHING_MODELS) {
+    const rows = monthRows.filter(entry => entry.model === model.key).map(entry => entry.row);
+    if (rows.length === 0) continue;
     for (const row of rows) {
       const group = groupOf(row);
       const entry = groupMap.get(group) ?? { rows: 0, metrics: new Map<TeachingModelKey, RowMetric>() };
@@ -233,6 +263,7 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
           model: model.key,
           label: model.label,
           group,
+          campus: campusDirect(row) || campusByStudent.get(studentKeyOf(row)) || CAMPUS_UNKNOWN,
           teacher: text(row.teacherName) || text(row['教师姓名']) || '—',
           student: text(row.studentName) || text(row['学生姓名']) || '—',
           raw: row,
