@@ -90,7 +90,7 @@ test('经营窗口提醒：四个节点给出真实待办量、截止日和缺�
   assert.equal(weekly.value, 1);
   assert.equal(weekly.unit, '个未排科次');
   assert.match(weekly.eyebrow, /周日 24:00 截止 · 还剩 1 天/);
-  assert.match(weekly.summary, /上周单科周均分母 2 个科次：A 本周与下周都未排 1 个（1 人）；B 本周新排未在上周分母 0 个；C 连续两周低周均 待补数据/);
+  assert.match(weekly.summary, /上周单科周均分母 2 个科次：A 本周与下周都未排 1 个（1 人）；B 本周新排未在上周分母 0 个；C 连续两周低周均 待补数据；D 周均达标（良性对照）待补数据/);
   assert.match(weekly.detail, /计划小时.*不是财务确认课消/);
   assert.equal(weekly.tone, 'urgent');
   assert.equal(weekly.view, 'weekly');

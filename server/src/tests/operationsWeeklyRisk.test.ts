@@ -288,6 +288,44 @@ test('A 上周科次本周下周均未排：按学生×科目，不误伤仅排�
 });
 
 
+test('A 的最近排课周取自预排课程明细；科组按科目归并；D 与 C 同批交集科次但平均达标', () => {
+  clearFixtures();
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-11-30', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-07', 'S1', '数学', 0.5, 1);
+  seedPlan(reportId, '2026-11-30', 'S2', '英语', 3, 2);
+  seedPlan(reportId, '2026-12-07', 'S2', '英语', 4, 2);
+  // 让 A/B 所需的本周 + 下周快照成立（S9 不参与比较）。
+  seedPlan(reportId, '2026-12-14', 'S9', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S9', '数学', 1, 1);
+
+  const board = getWeeklyRisk('2026-12-19');
+  const a = board.subjectPlan.unplanned.rows.find(row => row.studentId === 'S1')!;
+  assert.equal(a.subject, '数学');
+  assert.equal(a.group, '数学组', '科目名归并到科组，供按科组筛选');
+  // 本周（12-14）与下周（12-21）都没有 S1 数学的排课，最近一次有排课的是 12-07 那一周。
+  assert.equal(a.lastPlanWeekStart, '2026-12-07');
+  assert.equal(a.lastPlanWeekEnd, '2026-12-13');
+  assert.equal(a.lastPlanHours, 0.5);
+  assert.equal(a.lastPlanCourseNum, 1);
+
+  const c = board.subjectPlan.lowAverage;
+  assert.deepEqual(c.rows.map(row => [row.studentId, row.subject, row.group]), [['S1', '数学', '数学组']]);
+  assert.equal(c.zeroBothWeeks, 0);
+  const d = board.subjectPlan.healthy;
+  assert.equal(d?.status, 'ready');
+  assert.deepEqual(d?.rows.map(row => [row.studentId, row.subject, row.group, row.twoWeekAvg]), [['S2', '英语', '文科组', 3.5]]);
+  assert.equal(d?.threshold, 2);
+});
+
 test('同一学生上周排数学和英语、本周只排数学：未排名单只显示英语科次', () => {
   clearFixtures();
   seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
@@ -317,7 +355,7 @@ test('C 连续两周单科明细都在且两周计划小时严格低于 2h；双
     { studentId: 'S4', studentName: '丁', subject: '物理' },
   ]);
   const reportId = newReport();
-  // 连续两周：S1 1h + 1.5h → 1.25 入选；S2 2h + 0h → 刚好到阈值不入选；S3 两周未排 → 0/0 入选。
+  // 连续两周：S1 1h + 1.5h → 1.25 入选；S2 2h + 0h → 刚好到阈值不入选；S3 两周都是 0 → 归 A，不进 C。
   seedPlan(reportId, '2026-11-30', 'S1', '数学', 1, 1);
   seedPlan(reportId, '2026-11-30', 'S2', '英语', 2, 1);
   seedPlan(reportId, '2026-12-07', 'S1', '数学', 1.5, 1);
@@ -334,12 +372,12 @@ test('C 连续两周单科明细都在且两周计划小时严格低于 2h；双
   assert.equal(c.previousWeek?.weekStart, '2026-11-30');
   assert.equal(c.lastWeek?.weekStart, '2026-12-07');
   assert.deepEqual(c.rows.map(row => [row.studentId, row.beforeWeekHours, row.lastWeekHours, row.twoWeekAvg]), [
-    ['S3', 0, 0, 0],
     ['S1', 1, 1.5, 1.25],
   ]);
+  assert.equal(c.zeroBothWeeks, 1, '两周都是 0 的 S3 化学只计数，不重复出现在 C');
+  assert.ok(board.subjectPlan.unplanned.rows.some(row => row.studentId === 'S3' && row.subject === '化学'), '两周都是 0 的科次在 A 名单里能找到，不在 C 重复');
   assert.deepEqual(c.snapshots.map(row => row.weekStart), ['2026-11-30', '2026-12-07']);
   assert.equal(c.rows.find(row => row.studentId === 'S1')?.remainingHours, 5);
-  assert.equal(c.rows.find(row => row.studentId === 'S3')?.remainingHours, null);
 
   renewalDb.prepare('DELETE FROM renewal_weekly_avg_week WHERE week_id = 2026121').run();
   const missing = getWeeklyRisk('2026-12-19');
@@ -440,8 +478,9 @@ test('C 两周逐节考勤完整时按已扣费实际小时判定：能拆开多
   assert.equal(c.multiSubjectUnknown, 0, '有逐节实际小时后不再因多科合计排课行漏判');
   assert.deepEqual(c.attendanceSnapshots, [{ weekStart: '2026-11-30', snapshotDate: '2026-12-21' }, { weekStart: '2026-12-07', snapshotDate: '2026-12-21' }]);
   assert.deepEqual(c.snapshots, []);
+  // 两周都是 0h 的 S4 化学不再进 C（已在 A 名单里），只计数，避免同一科次重复出现。
+  assert.equal(c.zeroBothWeeks, 1);
   assert.deepEqual(c.rows.map(row => [row.studentId, row.subject, row.beforeWeekHours, row.lastWeekHours, row.twoWeekAvg, row.hoursSource]), [
-    ['S4', '化学', 0, 0, 0, 'actual_charged'],
     ['S1', '数学', 0.5, 1, 0.75, 'actual_charged'],
     ['S2', '英语', 0.5, 1.25, 0.88, 'actual_charged'],
   ]);

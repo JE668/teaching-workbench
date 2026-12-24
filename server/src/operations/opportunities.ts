@@ -70,6 +70,8 @@ export function getOpportunityWindows(userId: number, now = new Date()): Opportu
   const unlisted = subjectPlan?.unlisted;
   const lowAverage = subjectPlan?.lowAverage;
   const lowAverageText = lowAverage?.status === 'ready' ? lowAverage.rows.length + ' 个' : '待补数据';
+  const healthy = subjectPlan?.healthy;
+  const healthyText = healthy?.status === 'ready' ? healthy.rows.length + ' 个' : '待补数据';
   hints.push({
     key: 'weeklyPlan',
     title: '单科周均调控',
@@ -77,9 +79,9 @@ export function getOpportunityWindows(userId: number, now = new Date()): Opportu
     value: unplanned ? unplanned.pairCount : null,
     unit: '个未排科次',
     summary: unplanned && unlisted && lowAverage
-      ? '上周单科周均分母 ' + unplanned.denominatorPairs + ' 个科次：A 本周与下周都未排 ' + unplanned.pairCount + ' 个（' + unplanned.studentCount + ' 人）；B 本周新排未在上周分母 ' + unlisted.pairCount + ' 个；C 连续两周低周均 ' + lowAverageText + '。'
+      ? '上周单科周均分母 ' + unplanned.denominatorPairs + ' 个科次：A 本周与下周都未排 ' + unplanned.pairCount + ' 个（' + unplanned.studentCount + ' 人）；B 本周新排未在上周分母 ' + unlisted.pairCount + ' 个；C 连续两周低周均 ' + lowAverageText + '；D 周均达标（良性对照）' + healthyText + '。'
       : '本周名单还没算出来：' + (weekly.reason ?? '排课或周均快照未同步'),
-    detail: '科次 = 学生 ID + 科目。A/B 对照本周、下周排课快照（计划小时或课次数 > 0）；C 要求两周排课计划小时均严格小于 2，平均 = 两周计划小时之和 ÷ 2，不是财务确认课消。先处理 A，再核实 B 的统计归属和 C 的低频原因。',
+    detail: '科次 = 学生 ID + 科目。A/B 对照本周、下周排课快照（计划小时或课次数 > 0）；C 要求两周排课计划小时均严格小于 2（两周都是 0 的已归 A，不重复列），平均 = 两周计划小时之和 ÷ 2，不是财务确认课消；D 是同一批交集科次里平均 ≥ 2 的良性对照。先处理 A，再核实 B 的统计归属和 C 的低频原因，D 用来看是整个科组偏低还是个别科次。',
     tone: !unplanned ? 'muted' : unplanned.pairCount === 0 && unlisted?.pairCount === 0 && lowAverage?.status === 'ready' && lowAverage.rows.length === 0 ? 'calm' : weekDays <= 1 ? 'urgent' : weekDays <= 3 ? 'soon' : 'normal',
     view: 'weekly',
     to: null,

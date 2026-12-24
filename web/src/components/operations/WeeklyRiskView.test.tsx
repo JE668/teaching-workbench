@@ -26,24 +26,31 @@ const BOARD: WeeklyRiskBoard = {
     unplanned: {
       pairCount: 3, studentCount: 3, denominatorPairs: 5, denominatorStudents: 4,
       rows: [
-        { key: 'S1\u0001数学', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '数学', teachers: ['张老师'], remainingHours: 6.5, studentRemainingHours: 20, studentRemainingSource: 'register', unallocatedHours: 2, pendingContractHours: 1.5, hasUnallocatedContract: true },
-        { key: 'S2\u0001英语', studentId: 'STU002', studentName: '李四', grade: '初三', manager: '郑淼林', managerNo: 'X49763', statusFlag: '结课', productTypes: ['1对1'], subject: '英语', teachers: ['王老师'], remainingHours: 0, studentRemainingHours: 8, studentRemainingSource: 'subject-sum', unallocatedHours: null, pendingContractHours: null, hasUnallocatedContract: false },
-        { key: 'S3\u0001物理', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '物理', teachers: [], remainingHours: null, studentRemainingHours: null, studentRemainingSource: 'none', unallocatedHours: null, pendingContractHours: null, hasUnallocatedContract: false },
+        { key: 'S1\u0001数学', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '数学', group: '数学组', teachers: ['张老师'], remainingHours: 6.5, studentRemainingHours: 20, studentRemainingSource: 'register', unallocatedHours: 2, pendingContractHours: 1.5, hasUnallocatedContract: true },
+        { key: 'S2\u0001英语', studentId: 'STU002', studentName: '李四', grade: '初三', manager: '郑淼林', managerNo: 'X49763', statusFlag: '结课', productTypes: ['1对1'], subject: '英语', group: '文科组', teachers: ['王老师'], remainingHours: 0, studentRemainingHours: 8, studentRemainingSource: 'subject-sum', unallocatedHours: null, pendingContractHours: null, hasUnallocatedContract: false },
+        { key: 'S3\u0001物理', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '物理', group: '理综组', teachers: [], remainingHours: null, studentRemainingHours: null, studentRemainingSource: 'none', unallocatedHours: null, pendingContractHours: null, hasUnallocatedContract: false },
       ],
     },
     unlisted: {
       pairCount: 3, scheduledPairs: 5,
       rows: [
-        { key: 'S3\u0001数学', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', subject: '数学', teachers: ['张老师'], productTypes: ['1对1'], courseNum: 1, planHours: 2, reason: 'student' },
-        { key: 'S1\u0001物理', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', subject: '物理', teachers: ['李老师'], productTypes: ['1对1', '1对多'], courseNum: 2, planHours: 3.5, reason: 'subject' },
-        { key: 'S2\u0001数学', studentId: 'STU002', studentName: '李四', grade: '初三', manager: '郑淼林', subject: '数学', teachers: [], productTypes: ['1对1'], courseNum: 1, planHours: 2, reason: 'subject' },
+        { key: 'S3\u0001数学', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', subject: '数学', group: '数学组', teachers: ['张老师'], productTypes: ['1对1'], courseNum: 1, planHours: 2, reason: 'student' },
+        { key: 'S1\u0001物理', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', subject: '物理', group: '理综组', teachers: ['李老师'], productTypes: ['1对1', '1对多'], courseNum: 2, planHours: 3.5, reason: 'subject' },
+        { key: 'S2\u0001数学', studentId: 'STU002', studentName: '李四', grade: '初三', manager: '郑淼林', subject: '数学', group: '数学组', teachers: [], productTypes: ['1对1'], courseNum: 1, planHours: 2, reason: 'subject' },
+      ],
+    },
+    healthy: {
+      status: 'ready', reason: null, threshold: 2, previousWeek: null, lastWeek: null,
+      rows: [
+        { key: 'S2\u0001英语', studentId: 'STU002', studentName: '李四', grade: '初三', manager: '郑淼林', managerNo: 'X49763', statusFlag: '在读', productTypes: ['1对1'], subject: '英语', group: '文科组', teachers: ['王老师'], beforeWeekHours: 3, lastWeekHours: 4, twoWeekAvg: 3.5, remainingHours: 8 },
+        { key: 'S3\u0001数学', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '数学', group: '数学组', teachers: ['张老师'], beforeWeekHours: 2, lastWeekHours: 2, twoWeekAvg: 2, remainingHours: 12 },
       ],
     },
     lowAverage: {
-      status: 'ready', reason: null, threshold: 2, previousWeek: null, lastWeek: null, snapshots: [],
+      status: 'ready', reason: null, threshold: 2, previousWeek: null, lastWeek: null, snapshots: [], zeroBothWeeks: 1,
       rows: [
-        { key: 'S3\u0001化学', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '化学', teachers: ['赵老师'], beforeWeekHours: 0, lastWeekHours: 0.5, twoWeekAvg: 0.25, remainingHours: 0 },
-        { key: 'S1\u0001数学', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '数学', teachers: ['张老师'], beforeWeekHours: 1.5, lastWeekHours: 1, twoWeekAvg: 1.25, remainingHours: 6.5 },
+        { key: 'S3\u0001化学', studentId: 'STU003', studentName: '王五', grade: '初一', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '化学', group: '理综组', teachers: ['赵老师'], beforeWeekHours: 0, lastWeekHours: 0.5, twoWeekAvg: 0.25, remainingHours: 0 },
+        { key: 'S1\u0001数学', studentId: 'STU001', studentName: '张三', grade: '初二', manager: '林家琪', managerNo: 'X95089', statusFlag: '在读', productTypes: ['1对1'], subject: '数学', group: '数学组', teachers: ['张老师'], beforeWeekHours: 1.5, lastWeekHours: 1, twoWeekAvg: 1.25, remainingHours: 6.5 },
       ],
     },
   },
@@ -168,7 +175,7 @@ describe('WeeklyRiskView 单科周均调控', () => {
     unmount();
     vi.mocked(fetchWeeklyRisk).mockResolvedValue({ ...BOARD, subjectPlan: { ...BOARD.subjectPlan, lowAverage: { ...BOARD.subjectPlan.lowAverage, status: 'waiting', reason: '还缺上上周（2026-11-30 ~ 2026-12-06）的单科周平均明细。', rows: [] } } });
     render(<WeeklyRiskView />);
-    expect(await screen.findByText('待补数据')).toBeTruthy();
+    expect((await screen.findAllByText('待补数据')).length).toBeGreaterThan(0);
     await user.click(screen.getByRole('tab', { name: 'C · 连续两周低周均（待补）' }));
     expect(screen.getByText('C 名单暂未就绪')).toBeTruthy();
     expect(screen.getByText(/还缺上上周（2026-11-30 ~ 2026-12-06）/)).toBeTruthy();
@@ -299,5 +306,63 @@ describe('WeeklyRiskView 单科周均调控', () => {
     await user.click(screen.getByRole('tab', { name: 'C · 连续两周低周均（2）' }));
     expect(screen.getByText(/有 2 个科次至少一周只出现在多科合计排课行里/)).toBeTruthy();
     expect(screen.getByText(/无法归属单科小时，暂不判定是否低于 2h/)).toBeTruthy();
+  });
+
+  it('D 名单展示良性对照与两周平均，可按科组筛选、按年级排序并单独导出', async () => {
+    const user = userEvent.setup();
+    render(<WeeklyRiskView />);
+    expect(await screen.findByRole('tab', { name: 'D · 周均达标（良性）（2）' })).toBeTruthy();
+    expect(screen.getByText('D · 周均达标（良性）')).toBeTruthy();
+    await user.click(screen.getByRole('tab', { name: 'D · 周均达标（良性）（2）' }));
+    expect(screen.getByText(/但两周单科排课计划小时平均已不低于 2h/)).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'D · 两周周均达标科次名单' });
+    const row = within(table).getByText('李四').closest('tr')!;
+    expect(within(row).getByText('文科组')).toBeTruthy();
+    expect(within(row).getByText('3.5h')).toBeTruthy();
+    expect(within(row).getByText(/两周平均 3.5h ≥ 2h，作为良性对照/)).toBeTruthy();
+    expect(screen.getByText(/筛出 2 \/ 共 2 个科次/)).toBeTruthy();
+    await user.selectOptions(screen.getByRole('combobox', { name: '按科组筛选' }), '数学组');
+    expect(screen.getByText(/筛出 1 \/ 共 2 个科次/)).toBeTruthy();
+    expect(within(table).queryByText('李四')).toBeNull();
+    await user.selectOptions(screen.getByRole('combobox', { name: '按科组筛选' }), '全部');
+    await user.selectOptions(screen.getByRole('combobox', { name: '排序方式' }), 'grade');
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(within(rows[0]).getByText('王五')).toBeTruthy();
+    expect(within(rows[1]).getByText('李四')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '导出当前名单（2 个科次）' }));
+    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-D周均达标-2026-11-30-至-2026-12-13', WEEKLY_LOW_AVG_COLUMNS, [BOARD.subjectPlan.healthy!.rows[1], BOARD.subjectPlan.healthy!.rows[0]]);
+  });
+
+  it('A 的上次已结算为空时回退到预排课程明细的最近排课周，并标明不是结算日', async () => {
+    const user = userEvent.setup();
+    const fallbackRow = { ...BOARD.subjectPlan.unplanned.rows[2], lastPlanWeekStart: '2026-12-07', lastPlanWeekEnd: '2026-12-13', lastPlanHours: 1.5, lastPlanCourseNum: 1 };
+    vi.mocked(fetchWeeklyRisk).mockResolvedValue({
+      ...BOARD,
+      subjectPlan: { ...BOARD.subjectPlan, unplanned: { ...BOARD.subjectPlan.unplanned, rows: [BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1], fallbackRow] } },
+    });
+    render(<WeeklyRiskView />);
+    const table = await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
+    const row = within(table).getByText('王五').closest('tr')!;
+    const cell = within(row).getByText('预排 2026-12-07~2026-12-13');
+    expect(cell.getAttribute('title')).toContain('不是结算日');
+    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '上次已结算日期')!.value(fallbackRow)).toBe('—');
+    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '最近排课周')!.value(fallbackRow)).toBe('2026-12-07 ~ 2026-12-13');
+    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '最近排课周计划小时')!.value(fallbackRow)).toBe(1.5);
+    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '科组')!.value(fallbackRow)).toBe('理综组');
+    await user.click(screen.getByRole('button', { name: '导出当前名单（3 个科次）' }));
+    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, [BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1], fallbackRow]);
+  });
+
+  it('C 面板说明两周 0h 已归 A、不再重复列出，科组结构条可点选', async () => {
+    const user = userEvent.setup();
+    render(<WeeklyRiskView />);
+    await user.click(await screen.findByRole('tab', { name: 'C · 连续两周低周均（2）' }));
+    expect(screen.getByText(/另有 1 个科次两周都是 0h，已经在 A 名单（两周都未排）里，C 不再重复列出/)).toBeTruthy();
+    const table = screen.getByRole('table', { name: 'C · 连续两周低周均科次名单' });
+    expect(within(table).getAllByText('科组').length).toBeGreaterThan(0);
+    expect(screen.getByText('当前名单的结构：科组与年级')).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '筛选 数学组' }));
+    expect(screen.getByText(/筛出 1 \/ 共 2 个科次/)).toBeTruthy();
+    expect(within(table).queryByText('王五')).toBeNull();
   });
 });
