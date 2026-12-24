@@ -224,21 +224,23 @@ describe('WindowView', () => {
     expect(screen.getByText('当前筛选条件下没有科次，换个阈值或清空筛选。')).toBeInTheDocument();
   });
 
-  it('空数据时显示空状态', () => {
-    render(<WindowView rows={[]} />);
+  it('空数据时只提示没有读到 BI 科目余额快照，不再提及 Excel 在册科次', () => {
+    render(<WindowView rows={[]} source={{ kind: 'none', snapshotDate: null, fetchedAt: null }} />);
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
-    expect(screen.getByText(/也没有读到 BI 科目余额快照/)).toBeInTheDocument();
+    expect(screen.getByText(/这个批次没有读到 BI 科目余额快照/)).toBeInTheDocument();
+    expect(screen.queryByText(/Excel|在册科次明细/)).toBeNull();
+    expect(screen.queryByTestId('window-source')).toBeNull();
   });
 
-  it('BI 余额快照显示快照日，Excel 来源单独标识，不把两者混为一谈', () => {
+  it('BI 余额快照显示快照日；没有可用快照时不显示来源徽标', () => {
     const bi = render(<WindowView rows={makeRows()} source={{ kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' }} />);
     expect(screen.getByTestId('window-source')).toHaveTextContent('BI 余额快照 · 2026-12-18');
     expect(screen.getByText(/来自 BI 在册学生与科目余额快照/)).toBeInTheDocument();
     bi.unmount();
 
-    render(<WindowView rows={makeRows()} source={{ kind: 'excel', snapshotDate: null, fetchedAt: null }} />);
+    render(<WindowView rows={[]} source={{ kind: 'none', snapshotDate: null, fetchedAt: null }} />);
     expect(screen.queryByTestId('window-source')).toBeNull();
-    expect(screen.getByText('本批次在册科次明细')).toBeInTheDocument();
+    expect(screen.queryByText('本批次在册科次明细')).toBeNull();
   });
 
   it('按学管汇总课时，点名字把明细筛到该学管', async () => {

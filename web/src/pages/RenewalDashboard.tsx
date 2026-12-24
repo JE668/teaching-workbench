@@ -56,7 +56,7 @@ function responseWindowSource(response: unknown): RenewalWindowSource | undefine
   const raw = (response as { source?: unknown } | null)?.source;
   if (!raw || typeof raw !== 'object') return undefined;
   const source = raw as { kind?: unknown; snapshotDate?: unknown; fetchedAt?: unknown };
-  if (source.kind !== 'excel' && source.kind !== 'bi' && source.kind !== 'none') return undefined;
+  if (source.kind !== 'bi' && source.kind !== 'none') return undefined;
   return {
     kind: source.kind,
     snapshotDate: typeof source.snapshotDate === 'string' ? source.snapshotDate : null,

@@ -10,7 +10,7 @@ import { type RenewalWindowRow, type RenewalWindowSource } from '../../lib/renew
 import { localDaysAgoKey } from '../../lib/localDate';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
- *  口径：数据来自本批次「在册科次明细」，按剩余课时升序；
+ *  口径：数据只来自本批次最新 BI「科目余额快照 + 在册学生画像」，按剩余课时升序；Excel 在册科次已退役。
  *  阈值 chips 按单科剩余课时过滤；KPI 里的人数口径 = 该生全部科目合计（在读学生）。
  *  阈值之外还有科目 / 学生状态 / 关键字三档筛选，四者同时生效。
  */
@@ -138,7 +138,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
           <EmptyState
             icon={<Hourglass className="h-7 w-7" />}
             title="本批次没有在册科次数据"
-            description="这个批次没有已导入的 Excel「在册科次明细」，也没有读到 BI 科目余额快照。先到数据接入同步「排课与余额快照」，确认 BI 已返回在读 / 停课 / 待开课科次，再回来查看。"
+            description="这个批次没有读到 BI 科目余额快照。先到数据接入同步「排课与余额快照」，确认 BI 已返回在读 / 停课 / 待开课科次，再回来查看。"
           />
         </CardBody>
       </Card>
@@ -431,10 +431,6 @@ export default function WindowView({ rows, freshness, source }: Props) {
               title="来自 BI「在册学生明细」与科目状态实时快照，按学生 ID 对齐；余额为快照日的实时值"
             >
               BI 余额快照 · {source.snapshotDate ?? '日期未知'}
-            </span>
-          ) : source?.kind === 'excel' ? (
-            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-              本批次在册科次明细
             </span>
           ) : undefined}
         />

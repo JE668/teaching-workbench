@@ -480,6 +480,27 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     expect(await screen.findByTestId('window-source')).toHaveTextContent('BI 余额快照 · 2026-12-18');
   });
 
+  it('已退役的 Excel 窗口来源不再作为可信来源展示，只认 BI 来源徽标', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.includes('/renewal/analytics/window')) {
+        return Promise.resolve({
+          rows: [{
+            studentName: '张三', studentId: 'S001', grade: '初一', school: '一中', subject: '数学',
+            studentStatus: '在读', subjectStatus: '在读', manager: '王学管', managerNo: 'X001',
+            remainingHours: 4, stopDate: null, firstEnrollDate: null,
+          }],
+          source: { kind: 'excel', snapshotDate: null, fetchedAt: null },
+        });
+      }
+      return base(path);
+    });
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=window' });
+    expect(await screen.findByText('剩余课时明细')).toBeInTheDocument();
+    expect(screen.queryByTestId('window-source')).toBeNull();
+    expect(screen.queryByText('本批次在册科次明细')).toBeNull();
+  });
+
   it('预存明细按需加载：只拉预存接口，不预取续费窗口或 BI 大板', async () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
     expect(await screen.findByText('券面值总额')).toBeInTheDocument();

@@ -20,18 +20,18 @@ function seedReport(userId: number, month: string): number {
   return Number(result.lastInsertRowid);
 }
 
-describe('续费窗口首次报读', () => {
+describe('续费窗口：只读最新 BI 余额快照', () => {
   test('按学生 ID 对齐续生率明细，取不到的为 null', async () => {
     const token = await createUser('window-enroll');
     const userId = userIdOf(token);
     const reportId = seedReport(userId, '2026-12');
 
-    const insertWindow = renewalDb.prepare(
-      'INSERT INTO renewal_remaining_hours (report_id, student_name, student_id, grade, school, subject, student_status, subject_status, remaining_hours, manager, manager_no) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    const insertBalance = renewalDb.prepare(
+      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_name, student_id, grade, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     );
-    insertWindow.run(reportId, '张三', 'S001', '初一', '一中', '数学', '在读', '在读', 12, '王学管', 'X001');
-    insertWindow.run(reportId, '张三', 'S001', '初一', '一中', '英语', '在读', '在读', 4, '王学管', 'X001');
-    insertWindow.run(reportId, '李四', 'S002', '初二', '二中', '数学', '在读', '在读', 8, '李学管', 'X002');
+    insertBalance.run(reportId, '2026-12-18', '张三', 'S001', '初一', '数学', '在读', 12);
+    insertBalance.run(reportId, '2026-12-18', '张三', 'S001', '初一', '英语', '在读', 4);
+    insertBalance.run(reportId, '2026-12-18', '李四', 'S002', '初二', '数学', '在读', 8);
 
     const insertStudent = renewalDb.prepare(
       'INSERT INTO renewal_student_detail (report_id, student_id, student_name, first_enroll_date, enroll_days) VALUES (?, ?, ?, ?, ?)',
@@ -46,8 +46,8 @@ describe('续费窗口首次报读', () => {
     assert.equal(rows.find(r => r.studentId === 'S002')?.firstEnrollDate, null);
   });
 
-  test('Excel 在册科次为空时回落到最新 BI 余额快照，按学生 ID 补学校与在读状态', async () => {
-    const token = await createUser('window-bi-fallback');
+  test('读取最新 BI 余额快照，按学生 ID 补学校与在读状态', async () => {
+    const token = await createUser('window-bi-latest');
     const reportId = seedReport(userIdOf(token), '2026-12');
     const balance = renewalDb.prepare(
       'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, manager_no, subject, subject_status, remaining_hours, change_date, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -81,22 +81,37 @@ describe('续费窗口首次报读', () => {
     assert.equal(s2.firstEnrollDate, null);
   });
 
-  test('显式 Excel 在册科次优先，不把 BI 余额快照重复混进来', async () => {
-    const token = await createUser('window-excel-priority');
+  test('旧 Excel 里仍有行也以 BI 为准，不读取、不合并已退役口径', async () => {
+    const token = await createUser('window-excel-retired');
+    const reportId = seedReport(userIdOf(token), '2026-12');
+    const legacy = renewalDb.prepare(
+      'INSERT INTO renewal_remaining_hours (report_id, student_name, student_id, subject, student_status, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    );
+    legacy.run(reportId, '张三', 'S001', '数学', '在读', '在读', 12);
+    legacy.run(reportId, '旧档案', 'S999', '英语', '在读', '在读', 99);
+    renewalDb.prepare(
+      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, subject, subject_status, remaining_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(reportId, '2026-12-18', 'S001', '张三', '数学', '在读', 4, '2026-12-18T10:54:48Z');
+    const result = getWindowResult(reportId);
+    assert.deepEqual(result.source, { kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48Z' });
+    assert.equal(result.rows.length, 1);
+    assert.equal(result.rows[0].studentId, 'S001');
+    assert.equal(result.rows[0].remainingHours, 4);
+  });
+
+  test('只有退役的 Excel 归档行、没有 BI 快照时返回 none，不再回退旧表', async () => {
+    const token = await createUser('window-legacy-only');
     const reportId = seedReport(userIdOf(token), '2026-12');
     renewalDb.prepare(
       'INSERT INTO renewal_remaining_hours (report_id, student_name, student_id, subject, student_status, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?)',
     ).run(reportId, '张三', 'S001', '数学', '在读', '在读', 12);
-    renewalDb.prepare(
-      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(reportId, '2026-12-18', 'S001', '张三', '数学', '在读', 4);
     const result = getWindowResult(reportId);
-    assert.deepEqual(result.source, { kind: 'excel', snapshotDate: null, fetchedAt: null });
-    assert.equal(result.rows.length, 1);
-    assert.equal(result.rows[0].remainingHours, 12);
+    assert.deepEqual(result.rows, []);
+    assert.deepEqual(result.source, { kind: 'none', snapshotDate: null, fetchedAt: null });
+    assert.equal(getWindowList(reportId).length, 0);
   });
 
-  test('Excel 与 BI 快照都没有时明确返回 none，空态可区分于读取失败', async () => {
+  test('BI 快照没有数据时明确返回 none，空态可区分于读取失败', async () => {
     const token = await createUser('window-empty');
     const reportId = seedReport(userIdOf(token), '2026-12');
     const result = getWindowResult(reportId);
