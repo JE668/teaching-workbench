@@ -19,7 +19,7 @@ import { downloadCsv } from '../lib/exportCsv';
 import { cn } from '../lib/utils';
 import AIBudgetAlert from '../components/renewal/AIBudgetAlert';
 import { fetchBossSyncStatus } from '../lib/renewalBi';
-import type { DepositOverview, ReportSummary, RenewalWindowRow } from '../lib/renewal';
+import type { DepositOverview, ReportSummary, RenewalWindowRow, RenewalWindowSource } from '../lib/renewal';
 
 /** 续费看板只保留六个决策入口；旧教师、对账、计划等 Excel 页面已退出此页。 */
 type View = DashboardViewKey;
@@ -49,6 +49,19 @@ function responseRows(response: unknown): RenewalWindowRow[] {
   const rows = (response as { rows?: unknown } | null)?.rows;
   if (!Array.isArray(rows)) throw new Error('接口响应缺少 rows 数组');
   return rows as RenewalWindowRow[];
+}
+
+/** 旧接口 / 旧夹具可能不回 source；没有可信的 kind 时不展示来源徽标。 */
+function responseWindowSource(response: unknown): RenewalWindowSource | undefined {
+  const raw = (response as { source?: unknown } | null)?.source;
+  if (!raw || typeof raw !== 'object') return undefined;
+  const source = raw as { kind?: unknown; snapshotDate?: unknown; fetchedAt?: unknown };
+  if (source.kind !== 'excel' && source.kind !== 'bi' && source.kind !== 'none') return undefined;
+  return {
+    kind: source.kind,
+    snapshotDate: typeof source.snapshotDate === 'string' ? source.snapshotDate : null,
+    fetchedAt: typeof source.fetchedAt === 'string' ? source.fetchedAt : null,
+  };
 }
 
 function SectionFailure({ label, message, onRetry }: { label: string; message: string; onRetry: () => void }) {
@@ -88,6 +101,7 @@ export default function RenewalDashboard() {
 
   const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
   const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
+  const [windowSource, setWindowSource] = useState<RenewalWindowSource | undefined>(undefined);
   const [loadedSections, setLoadedSections] = useState<Set<DataSection>>(new Set());
   const [pendingSections, setPendingSections] = useState<Set<DataSection>>(new Set());
   const [errors, setErrors] = useState<Partial<Record<DataSection, string>>>({});
@@ -109,6 +123,7 @@ export default function RenewalDashboard() {
     loadedVersionRef.current = {};
     setDepositOverview(null);
     setWindowRows([]);
+    setWindowSource(undefined);
     setLoadedSections(new Set());
     setPendingSections(new Set());
     setErrors({});
@@ -180,6 +195,7 @@ export default function RenewalDashboard() {
         const response = await api.get(`/renewal/analytics/window?reportId=${id}`);
         if (!isCurrent()) return;
         setWindowRows(responseRows(response));
+        setWindowSource(responseWindowSource(response));
       }
       setLoadedSections(previous => new Set(previous).add(section));
       loadedVersionRef.current[section] = version;
@@ -347,7 +363,7 @@ export default function RenewalDashboard() {
         : <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">等待报表数据…</div>;
     }
     if (view === 'deposit') return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : renderDataEmpty();
-    if (view === 'window') return <WindowView rows={windowRows} freshness={dataFreshness} />;
+    if (view === 'window') return <WindowView rows={windowRows} freshness={dataFreshness} source={windowSource} />;
     return null;
   };
 

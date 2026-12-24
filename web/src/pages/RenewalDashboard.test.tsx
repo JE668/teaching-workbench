@@ -461,6 +461,25 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     expect(screen.queryByText('这个月没有续费窗口数据')).not.toBeInTheDocument();
   });
 
+  it('续费窗口接口返回 BI 来源时，把快照日透传给视图', async () => {
+    const base = get.getMockImplementation()!;
+    get.mockImplementation((path: string) => {
+      if (path.includes('/renewal/analytics/window')) {
+        return Promise.resolve({
+          rows: [{
+            studentName: '张三', studentId: 'S001', grade: '初一', school: '一中', subject: '数学',
+            studentStatus: '在读', subjectStatus: '在读', manager: '王学管', managerNo: 'X001',
+            remainingHours: 4, stopDate: null, firstEnrollDate: '2025-03-01',
+          }],
+          source: { kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' },
+        });
+      }
+      return base(path);
+    });
+    renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=window' });
+    expect(await screen.findByTestId('window-source')).toHaveTextContent('BI 余额快照 · 2026-12-18');
+  });
+
   it('预存明细按需加载：只拉预存接口，不预取续费窗口或 BI 大板', async () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
     expect(await screen.findByText('券面值总额')).toBeInTheDocument();

@@ -523,6 +523,15 @@ export interface RenewalWindowRow {
   firstEnrollDate?: string | null;
 }
 
+/** 续费窗口的数据来源：显式 Excel 在册科次，或 BI 实时余额快照。 */
+export interface RenewalWindowSource {
+  kind: 'excel' | 'bi' | 'none';
+  /** BI 余额快照日 YYYY-MM-DD；Excel / 空数据为 null */
+  snapshotDate: string | null;
+  /** BI 快照落库时间；Excel / 空数据为 null */
+  fetchedAt: string | null;
+}
+
 /** 续科率表格（学生×科目）染色结论 */
 export type SubjectColor = 'purple' | 'green' | 'none';
 

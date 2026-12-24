@@ -1814,15 +1814,15 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
   };
 
   // ---- 待续费窗口（在册科次：在读学生按学生维度汇总剩余课时） ----
-  const rhRows = renewalDb.prepare(`
-    SELECT student_name, student_status, remaining_hours FROM renewal_remaining_hours WHERE report_id = ?
-  `).all(reportId) as any[];
+  // 与「续费窗口」明细共用读取口径：有 Excel 在册科次明细优先用它，否则读取 BI 余额快照。
+  // 不能在这里单查 Excel 表，否则 BI 已同步 620 个科次，全景仍会显示 0 人。
+  const windowRows = getWindowList(reportId);
   const perStudent = new Map<string, { total: number; active: boolean }>();
-  for (const r of rhRows) {
-    const key = String(r.student_name);
+  for (const r of windowRows) {
+    const key = r.studentId || r.studentName;
     const e = perStudent.get(key) ?? { total: 0, active: false };
-    e.total += Number(r.remaining_hours) || 0;
-    if (r.student_status === '在读') e.active = true;
+    e.total += r.remainingHours;
+    if (r.studentStatus === '在读') e.active = true;
     perStudent.set(key, e);
   }
   const BUCKET_LABELS = ['≤5h', '6-10h', '11-20h', '21-40h', '40h+'];
@@ -1840,7 +1840,7 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
   }
   const window = {
     activeStudents,
-    subjectRows: rhRows.length,
+    subjectRows: windowRows.length,
     buckets: BUCKET_LABELS.map((label, i) => ({ label, count: bucketCounts[i] })),
   };
 
@@ -1943,29 +1943,138 @@ export interface WindowRowDto {
   firstEnrollDate: string | null;
 }
 
-export function getWindowList(reportId: number): WindowRowDto[] {
+export type WindowDataSource = 'excel' | 'bi' | 'none';
+
+/** 续费窗口实际用了哪份数据：Excel 科次明细，还是 BI 的余额快照。 */
+export interface WindowSourceMeta {
+  kind: WindowDataSource;
+  /** BI 余额快照日 YYYY-MM-DD；Excel / 空数据为 null */
+  snapshotDate: string | null;
+  /** BI 同步落库时间 ISO；Excel / 空数据为 null */
+  fetchedAt: string | null;
+}
+
+export interface WindowListResult {
+  rows: WindowRowDto[];
+  source: WindowSourceMeta;
+}
+
+function firstEnrollByStudent(reportId: number): Map<string, string> {
   const rows = renewalDb.prepare(`
+    SELECT student_id, MIN(first_enroll_date) AS first_enroll_date
+    FROM renewal_student_detail
+    WHERE report_id = ? AND TRIM(COALESCE(student_id, '')) <> '' AND first_enroll_date IS NOT NULL
+    GROUP BY student_id
+  `).all(reportId) as Array<{ student_id: string; first_enroll_date: string }>;
+  return new Map(rows.map(row => [row.student_id.trim(), row.first_enroll_date]));
+}
+
+/**
+ * 续费窗口明细 + 实际数据来源（学生×科目，剩余课时升序）。
+ *
+ * 读取优先级：
+ * 1. 显式导入的 Excel「在册科次明细」(renewal_remaining_hours)；
+ * 2. 该批次最近一次 BI「排课与余额快照」写入的 renewal_plan_balance（学生×科目），
+ *    左连接 renewal_student_register 取学生状态与在读学校。
+ *
+ * BI 这两张明细由同步中心 plan_snapshot 写入（在册学生、科目状态实时快照），
+ * 与 Excel 在册科次是两条落库链路；不能因为 Excel 表为空就判定没有在册数据。
+ * 余额快照不含「停课日期」，BI 行 stopDate 明确返回 null，不拿科目变更日期冒充。
+ */
+export function getWindowResult(reportId: number): WindowListResult {
+  const firstEnrolls = firstEnrollByStudent(reportId);
+  const excelRows = renewalDb.prepare(`
     SELECT r.student_name, r.student_id, r.grade, r.school, r.subject, r.student_status, r.subject_status,
-           r.remaining_hours, r.stop_date, r.manager, r.manager_no,
-           (SELECT MIN(sd.first_enroll_date) FROM renewal_student_detail sd
-             WHERE sd.report_id = r.report_id AND sd.student_id = r.student_id) AS first_enroll_date
+           r.remaining_hours, r.stop_date, r.manager, r.manager_no
     FROM renewal_remaining_hours r WHERE r.report_id = ?
     ORDER BY r.remaining_hours ASC, r.student_name ASC, r.subject ASC
   `).all(reportId) as any[];
-  return rows.map(r => ({
-    studentName: String(r.student_name),
-    studentId: r.student_id ?? null,
-    grade: r.grade ?? null,
-    school: r.school ?? null,
-    subject: r.subject ?? null,
-    studentStatus: r.student_status ?? null,
-    subjectStatus: r.subject_status ?? null,
-    manager: r.manager ?? null,
-    managerNo: r.manager_no ?? null,
-    remainingHours: Number(r.remaining_hours) || 0,
-    stopDate: r.stop_date ?? null,
-    firstEnrollDate: r.first_enroll_date ?? null,
-  }));
+  if (excelRows.length > 0) {
+    return {
+      rows: excelRows.map(r => ({
+        studentName: String(r.student_name),
+        studentId: r.student_id ?? null,
+        grade: r.grade ?? null,
+        school: r.school ?? null,
+        subject: r.subject ?? null,
+        studentStatus: r.student_status ?? null,
+        subjectStatus: r.subject_status ?? null,
+        manager: r.manager ?? null,
+        managerNo: r.manager_no ?? null,
+        remainingHours: Number(r.remaining_hours) || 0,
+        stopDate: r.stop_date ?? null,
+        firstEnrollDate: r.student_id ? firstEnrolls.get(String(r.student_id).trim()) ?? null : null,
+      })),
+      source: { kind: 'excel', snapshotDate: null, fetchedAt: null },
+    };
+  }
+
+  const balanceHead = renewalDb.prepare(`
+    SELECT snapshot_dt, MAX(fetched_at) AS fetched_at
+    FROM renewal_plan_balance
+    WHERE report_id = ? AND snapshot_dt IS NOT NULL AND TRIM(snapshot_dt) <> ''
+    GROUP BY snapshot_dt
+    ORDER BY snapshot_dt DESC
+    LIMIT 1
+  `).get(reportId) as { snapshot_dt: string; fetched_at: string | null } | undefined;
+  if (!balanceHead) {
+    return { rows: [], source: { kind: 'none', snapshotDate: null, fetchedAt: null } };
+  }
+
+  const registerRows = renewalDb.prepare(`
+    SELECT student_id, student_name, manager, manager_no, school, student_status
+    FROM renewal_student_register
+    WHERE report_id = ?
+      AND snapshot_dt = (SELECT MAX(snapshot_dt) FROM renewal_student_register WHERE report_id = ?)
+    ORDER BY id ASC
+  `).all(reportId, reportId) as Array<{
+    student_id: string | null; student_name: string | null; manager: string | null;
+    manager_no: string | null; school: string | null; student_status: string | null;
+  }>;
+  const registers = new Map<string, typeof registerRows[number]>();
+  for (const register of registerRows) {
+    const key = (register.student_id ?? '').trim();
+    if (key && !registers.has(key)) registers.set(key, register);
+  }
+
+  const balanceRows = renewalDb.prepare(`
+    SELECT student_id, student_name, grade, manager, manager_no, subject, subject_status,
+           remaining_hours
+    FROM renewal_plan_balance
+    WHERE report_id = ? AND snapshot_dt = ?
+    ORDER BY remaining_hours ASC, student_name ASC, subject ASC
+  `).all(reportId, balanceHead.snapshot_dt) as Array<{
+    student_id: string | null; student_name: string | null; grade: string | null;
+    manager: string | null; manager_no: string | null; subject: string | null;
+    subject_status: string | null; remaining_hours: number | null;
+  }>;
+
+  return {
+    rows: balanceRows.map(r => {
+      const studentKey = (r.student_id ?? '').trim();
+      const register = registers.get(studentKey);
+      return {
+        studentName: String(r.student_name ?? register?.student_name ?? ''),
+        studentId: r.student_id ?? null,
+        grade: r.grade ?? null,
+        school: register?.school ?? null,
+        subject: r.subject ?? null,
+        studentStatus: register?.student_status ?? null,
+        subjectStatus: r.subject_status ?? null,
+        manager: r.manager ?? register?.manager ?? null,
+        managerNo: r.manager_no ?? register?.manager_no ?? null,
+        remainingHours: Number(r.remaining_hours) || 0,
+        stopDate: null,
+        firstEnrollDate: studentKey ? firstEnrolls.get(studentKey) ?? null : null,
+      };
+    }),
+    source: { kind: 'bi', snapshotDate: balanceHead.snapshot_dt, fetchedAt: balanceHead.fetched_at ?? null },
+  };
+}
+
+/** 续费窗口明细：优先 Excel 在册科次，其次 BI 科目余额快照。 */
+export function getWindowList(reportId: number): WindowRowDto[] {
+  return getWindowResult(reportId).rows;
 }
 
 /** 续科率表格的一行：学生×科目 + 染色结论 */

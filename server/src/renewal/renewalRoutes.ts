@@ -32,7 +32,7 @@ import {
   getInsights,
   getPerfDetail,
   getPanoramaOverview,
-  getWindowList,
+  getWindowResult,
   getSubjectRenewal,
   getRenewalRecon,
   setReconGapNote,
@@ -576,7 +576,7 @@ router.get('/analytics/panorama', asyncHandler(async (req: AuthenticatedRequest,
 router.get('/analytics/window', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
-  res.json({ rows: getWindowList(reportId) });
+  res.json(getWindowResult(reportId));
 }));
 
 /** 续科率表格（学生×科目）+ 紫绿染色：紫=该科已续，绿=该科未续但整生已续 */

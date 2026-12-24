@@ -6,7 +6,7 @@ import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
-import { type RenewalWindowRow } from '../../lib/renewal';
+import { type RenewalWindowRow, type RenewalWindowSource } from '../../lib/renewal';
 import { localDaysAgoKey } from '../../lib/localDate';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
@@ -48,6 +48,8 @@ interface Props {
   rows: RenewalWindowRow[];
   /** 数据新鲜度，由看板按报表 uploadedAt 计算传入 */
   freshness?: KpiFreshness;
+  /** 实际命中的明细来源；旧调用 / 夹具不传时不展示来源徽标 */
+  source?: RenewalWindowSource;
 }
 
 /** 首次报读日期比较：空日期永远垫底；newestFirst 控制新→旧还是旧→新 */
@@ -64,7 +66,7 @@ function enrollOrder(a: string | null | undefined, b: string | null | undefined,
   return (a < b ? -1 : a > b ? 1 : 0) * (newestFirst ? -1 : 1);
 }
 
-export default function WindowView({ rows, freshness }: Props) {
+export default function WindowView({ rows, freshness, source }: Props) {
   const [threshold, setThreshold] = useState<Threshold>('all');
   const [subjectFilter, setSubjectFilter] = useState(ALL);
   const [statusFilter, setStatusFilter] = useState(ALL);
@@ -136,7 +138,7 @@ export default function WindowView({ rows, freshness }: Props) {
           <EmptyState
             icon={<Hourglass className="h-7 w-7" />}
             title="本批次没有在册科次数据"
-            description="这个统计月的批次里没有「在册科次明细」，或明细里没有有效科次。换月后确认新批次已导入，再回来看。"
+            description="这个批次没有已导入的 Excel「在册科次明细」，也没有读到 BI 科目余额快照。先到数据接入同步「排课与余额快照」，确认 BI 已返回在读 / 停课 / 待开课科次，再回来查看。"
           />
         </CardBody>
       </Card>
@@ -418,8 +420,23 @@ export default function WindowView({ rows, freshness }: Props) {
       <Card>
         <CardHeader
           title="剩余课时明细"
-          description="按剩余课时升序；阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」"
+          description={source?.kind === 'bi'
+            ? '来自 BI 在册学生与科目余额快照；按剩余课时升序，阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'
+            : '按剩余课时升序；阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'}
           icon={<Hourglass className="h-5 w-5" />}
+          action={source?.kind === 'bi' ? (
+            <span
+              data-testid="window-source"
+              className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 ring-1 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30"
+              title="来自 BI「在册学生明细」与科目状态实时快照，按学生 ID 对齐；余额为快照日的实时值"
+            >
+              BI 余额快照 · {source.snapshotDate ?? '日期未知'}
+            </span>
+          ) : source?.kind === 'excel' ? (
+            <span className="inline-flex items-center rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              本批次在册科次明细
+            </span>
+          ) : undefined}
         />
         <CardBody className="p-4">
           <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="剩余课时阈值筛选">

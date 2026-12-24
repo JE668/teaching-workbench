@@ -227,6 +227,18 @@ describe('WindowView', () => {
   it('空数据时显示空状态', () => {
     render(<WindowView rows={[]} />);
     expect(screen.getByText('本批次没有在册科次数据')).toBeInTheDocument();
+    expect(screen.getByText(/也没有读到 BI 科目余额快照/)).toBeInTheDocument();
+  });
+
+  it('BI 余额快照显示快照日，Excel 来源单独标识，不把两者混为一谈', () => {
+    const bi = render(<WindowView rows={makeRows()} source={{ kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' }} />);
+    expect(screen.getByTestId('window-source')).toHaveTextContent('BI 余额快照 · 2026-12-18');
+    expect(screen.getByText(/来自 BI 在册学生与科目余额快照/)).toBeInTheDocument();
+    bi.unmount();
+
+    render(<WindowView rows={makeRows()} source={{ kind: 'excel', snapshotDate: null, fetchedAt: null }} />);
+    expect(screen.queryByTestId('window-source')).toBeNull();
+    expect(screen.getByText('本批次在册科次明细')).toBeInTheDocument();
   });
 
   it('按学管汇总课时，点名字把明细筛到该学管', async () => {
