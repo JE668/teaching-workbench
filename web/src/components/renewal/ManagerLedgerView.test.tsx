@@ -154,7 +154,8 @@ describe('学管综合管理台账', () => {
     const [filename, columns, rows] = downloadCsvMock.mock.calls[0] as [string, unknown[], ManagerLedgerRow[]];
     expect(filename).toBe('学管台账-2026-12-18.csv');
     expect(columns).toHaveLength(18);
-    expect(columns.slice(13).map(column => column.label)).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
+    const flowColumns = (columns as { label: string }[]).slice(13).map(column => column.label);
+    expect(flowColumns).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
     expect(rows).toHaveLength(1);
     expect(rows[0].manager).toBe('郑淼林');
   });

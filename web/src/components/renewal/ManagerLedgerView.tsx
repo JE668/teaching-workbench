@@ -180,7 +180,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <KpiCard label="在册学生" value={String(totals.students)} unit="人" tone="brand" freshness={freshness} hint={meta?.snapshotDate ? '余额快照 ' + meta.snapshotDate : undefined} icon={<Users className="h-4 w-4" aria-hidden />} />
         <KpiCard label="剩余课时" value={hours(totals.hours)} tone="sky" freshness={freshness} hint="所有学管合计" icon={<Wallet className="h-4 w-4" aria-hidden />} />
         <KpiCard label="续生率" value={pct(totals.renewRate)} tone="violet" freshness={freshness} hint={totals.renewed + ' / ' + totals.renewStudents + ' 人已续'} progress={totals.renewRate ?? undefined} progressTone="brand" icon={<Target className="h-4 w-4" aria-hidden />} />
