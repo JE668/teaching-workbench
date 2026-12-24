@@ -22,6 +22,7 @@ import { useToast } from '../ui/Toast';
 import ConnectionPanel from '../teachingData/ConnectionPanel';
 import BiSyncButton from './BiSyncButton';
 import SyncCenterPanel from './SyncCenterPanel';
+import CoverageMapPanel from './CoverageMapPanel';
 
 interface Props {
   /** 同步完成后通知外面的报表列表刷新 */
@@ -378,7 +379,9 @@ export default function DataHubPanel({ onChanged }: Props) {
           </div>
         )}
 
-<div>
+{status && <CoverageMapPanel refreshKey={status.generatedAt} />}
+
+        <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-medium text-slate-900 dark:text-white">
               本地数据库现状

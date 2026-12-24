@@ -77,6 +77,19 @@ test('履约地图需要登录并拒绝非法月份或观察日；新账号显�
   assert.deepEqual(r.body, { map: null, months: [] });
 });
 
+test('数据覆盖地图需要登录，返回按周期分组的只读摘要，不因空库报错', async () => {
+  assert.equal((await req('GET', '/api/operations/coverage-map')).status, 401);
+  const token = await createUser('coverage-map-route');
+  const r = await req('GET', '/api/operations/coverage-map', { token });
+  assert.equal(r.status, 200);
+  const body = r.body as any;
+  assert.match(body.asOf, /^\d{4}-\d{2}-\d{2}$/);
+  assert.deepEqual(body.sections.map((s: any) => [s.cadence, s.periods.length, s.items.length]), [['month', 12, 12], ['week', 8, 3], ['day', 14, 4]]);
+  assert.equal(body.summary.calendarDatasets, 19); assert.equal(body.summary.snapshotDatasets, 4);
+  assert.equal(body.summary.cellsCovered + body.summary.cellsMissing, 224);
+  assert.equal(body.snapshots.length, 4);
+});
+
 test('同步中心拒绝非法范围且不会建出半个任务', async () => {
   const token = await createUser('sync-center-bad-range');
   const badMode = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'whatever' } });

@@ -28,6 +28,7 @@ import { getOperatingIncome, listOperatingIncomeMonths } from './income.js';
 import { getCapacityForecast, parseForecastMonth } from './capacityForecast.js';
 import { getPersonalAttendance } from './personalAttendance.js';
 import { getFulfillmentMap, getFulfillmentMonths } from './fulfillmentMap.js';
+import { getDataCoverageMap } from './coverageMap.js';
 import { getOpsDailyIncome } from './opsDailyIncome.js';
 import { getOpsCashflow } from './opsCashflow.js';
 import { getWeeklyRisk } from './weeklyRisk.js';
@@ -644,6 +645,16 @@ router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
       return;
     }
     res.status(502).json({ error: '3S 同步失败：' + message });
+  }
+});
+
+/** 数据覆盖地图：按月/周/日展开本地记录，只有读库，不自动重置或补数。 */
+router.get('/coverage-map', (req: AuthenticatedRequest, res) => {
+  try {
+    res.json(getDataCoverageMap(req.userId ?? 0));
+  } catch (err) {
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '数据覆盖地图读取失败');
+    res.status(500).json({ error: '数据覆盖地图读取失败，请稍后重试' });
   }
 });
 

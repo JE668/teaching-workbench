@@ -5,6 +5,7 @@ import DataHubPanel from './DataHubPanel';
 import { renderWithProviders } from '../../test/test-utils';
 import { fetchDataHubStatus, fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun } from '../../lib/operations';
 import type { DataHubStatus } from '../../lib/operations';
+import { fetchDataCoverageMap } from '../../lib/dataCoverage';
 
 vi.mock('../../lib/operations', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/operations')>();
@@ -17,6 +18,13 @@ vi.mock('../../lib/operations', async (importOriginal) => {
     saveTeachingToken: vi.fn(),
   };
 });
+
+vi.mock('../../lib/dataCoverage', () => ({
+  fetchDataCoverageMap: vi.fn(async () => ({
+    asOf: '2026-12-24', sections: [], snapshots: [],
+    summary: { calendarDatasets: 0, snapshotDatasets: 0, cellsCovered: 0, cellsMissing: 0, datasetsWithGaps: 0 }, notes: [],
+  })),
+}));
 
 vi.mock('./BiSyncButton', () => ({
   default: () => <div>BI-BOSS-登录入口</div>,
@@ -158,6 +166,15 @@ describe('DataHubPanel', () => {
     expect(within(panel).getByText('统一同步中心')).toBeInTheDocument();
     expect(within(panel).getByRole('button', { name: /续科率 \/ 续生率/ })).toHaveAttribute('aria-pressed', 'true');
     expect(within(panel).getByRole('button', { name: /开始增量同步（2 项）/ })).toBeEnabled();
+  });
+
+  it('数据覆盖地图挂在本地库前面，随数据接入页自动读取，只读不启动同步', async () => {
+    renderWithProviders(<DataHubPanel />);
+    expect(await screen.findByRole('heading', { name: '数据覆盖地图' })).toBeInTheDocument();
+    expect(await screen.findByTestId('coverage-asof')).toHaveTextContent('2026-12-24');
+    expect(fetchDataCoverageMap).toHaveBeenCalledTimes(1);
+    expect(startCenterRun).not.toHaveBeenCalled();
+    expect(screen.getByTestId('coverage-map-panel').compareDocumentPosition(screen.getByTestId('data-inventory-section-renewal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('教学平台没登录时给出登录入口', async () => {
