@@ -128,7 +128,7 @@ export function TeachingGroupMatrix({
                               : onPickBlock ? 'hover:bg-slate-50 dark:hover:bg-slate-800/60' : '')}
                           >
                             <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(block.rate)}>
-                              {block.rate === null ? '—' : block.rate.toFixed(1) + '%'}
+                              {block.rate === null ? '—' : block.rate.toFixed(2) + '%'}
                             </p>
                             <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                               <div className={'h-full rounded-full ' + RATE_BAR(block.rate)} style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }} />
@@ -145,7 +145,7 @@ export function TeachingGroupMatrix({
                     })}
                     <td className="py-3 pl-3 text-right">
                       <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(group.rate)}>
-                        {group.rate === null ? '—' : group.rate.toFixed(1) + '%'}
+                        {group.rate === null ? '—' : group.rate.toFixed(2) + '%'}
                       </p>
                       <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
                         {group.done.toLocaleString('zh-CN')} / {group.must.toLocaleString('zh-CN')}

@@ -68,7 +68,7 @@ describe('3S 科组拆分与未完成清单', () => {
     const feedback = math.blocks.find(block => block.code === 'feedback')!;
     assert.deepEqual([feedback.must, feedback.done, feedback.rate], [4, 2, 50]);
     const prepare = math.blocks.find(block => block.code === 'prepare')!;
-    assert.deepEqual([prepare.must, prepare.done, prepare.rate], [3, 1, 33.3]);
+    assert.deepEqual([prepare.must, prepare.done, prepare.rate], [3, 1, 33.33], '完成率保留两位，和公司 3S 系统一致');
     assert.equal(math.rows, 3, '旧批次的 999 不能算进来；反馈 2 行 + 备课 1 行');
   });
 

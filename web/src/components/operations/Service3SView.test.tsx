@@ -199,8 +199,8 @@ describe('Service3SView', () => {
     renderWithProviders(<Service3SView />);
     expect(await screen.findByText('科组完成率 · 四块横向对比')).toBeInTheDocument();
     expect(screen.getAllByText('数学组').length).toBeGreaterThan(0);
-    expect(screen.getByText('68.2%')).toBeInTheDocument();
-    expect(screen.getByText('63.3%')).toBeInTheDocument();
+    expect(screen.getByText('68.20%')).toBeInTheDocument();
+    expect(screen.getByText('63.30%')).toBeInTheDocument();
     expect(screen.getByText('335 / 491')).toBeInTheDocument();
   });
 

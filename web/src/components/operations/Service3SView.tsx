@@ -317,7 +317,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange }: {
                     <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:text-right">
                       缺口 {Math.round(row.gap ?? 0).toLocaleString('zh-CN')}
                       <span className="text-slate-400 dark:text-slate-500"> · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}</span>
-                      <span className="ml-1 text-slate-400 dark:text-slate-500">{row.rate === null ? '' : row.rate.toFixed(1) + '%'}</span>
+                      <span className="ml-1 text-slate-400 dark:text-slate-500">{row.rate === null ? '' : row.rate.toFixed(2) + '%'}</span>
                     </p>
                   </li>
                 );

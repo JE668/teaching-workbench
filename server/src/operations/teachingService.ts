@@ -187,7 +187,8 @@ function metricOf(row: Record<string, unknown>, model: (typeof TEACHING_MODELS)[
 }
 
 function rateOf(done: number, must: number): number | null {
-  return must > 0 ? Math.round((done / must) * 1000) / 10 : null;
+  // 两位小数：公司 3S 系统导出的完成率就保留两位，页面直接对齐，不再自己二次取舍。
+  return must > 0 ? Math.round((done / must) * 10000) / 100 : null;
 }
 
 /** 生成一页所需的科组拆分 + 未完成清单。没有明细时 groups 为空，页面据此提示重新提取。 */
