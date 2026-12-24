@@ -54,10 +54,35 @@ export interface ActionListStats {
   multiItems: number;
 }
 
+/** 单个学管今天的配额完成情况：谁手上还压着多少条没进今日名单 */
+export interface ActionFocusOwner {
+  owner: string;
+  /** 这位学管今天总共要跟的条数 */
+  total: number;
+  /** 已经排进今日名单的条数（不超过配额） */
+  picked: number;
+  /** 还在本周池里、今天不打也不丢 */
+  pending: number;
+}
+
+/**
+ * 今日聚焦：清单一天能跟的就那么多，剩下的排队而不是堆在页面上。
+ * 规则：按已有紧急度排序挑，一个学生今天只推一条（其余行动在他的 alsoOther 里），每个学管不超过 quotaPerOwner 条。
+ */
+export interface ActionFocusPlan {
+  quotaPerOwner: number;
+  items: ActionListItem[];
+  /** 今天没进名单、留在本周池的条数 */
+  deferred: number;
+  byOwner: ActionFocusOwner[];
+}
+
 export interface ActionListPayload {
   date: string;
   items: ActionListItem[];
   stats: ActionListStats;
+  /** 今日聚焦；老接口/老夹具没有这个字段时页面退回全量名单 */
+  focus?: ActionFocusPlan;
 }
 
 function validDate(value: unknown): string | null {
@@ -87,11 +112,46 @@ function fmtHours(value: number): string {
 
 const KIND_ORDER: Record<ActionKind, number> = { hours: 0, noPlan: 1, churn: 2, unrenewed: 3, classToday: 4 };
 
+/** 每个学管每天建议跟进的条数：一天真能打通电话、说清楚情况的上限 */
+export const DEFAULT_FOCUS_QUOTA = 5;
+const MAX_FOCUS_QUOTA = 20;
+
+/** 今日聚焦：把一份长名单收成「今天先打这几个」，其余进本周池 */
+export function buildFocusPlan(items: ActionListItem[], quotaInput?: number): ActionFocusPlan {
+  const raw = Number.isFinite(quotaInput) ? Math.round(quotaInput as number) : DEFAULT_FOCUS_QUOTA;
+  const quotaPerOwner = Math.max(1, Math.min(MAX_FOCUS_QUOTA, raw));
+  const totals = new Map<string, number>();
+  for (const item of items) totals.set(item.owner, (totals.get(item.owner) ?? 0) + 1);
+
+  const picked = new Map<string, number>();
+  const seenStudent = new Set<string>();
+  const focusItems: ActionListItem[] = [];
+  // items 已按 紧急度 → 行动类型 → 剩余课时 排好，直接顺着挑就是优先级
+  for (const item of items) {
+    const used = picked.get(item.owner) ?? 0;
+    if (used >= quotaPerOwner) continue;
+    // 同一个学生今天只推一条：打一次电话就能把几件事一起说清
+    if (seenStudent.has(item.studentKey)) continue;
+    seenStudent.add(item.studentKey);
+    picked.set(item.owner, used + 1);
+    focusItems.push(item);
+  }
+
+  const byOwner: ActionFocusOwner[] = [...totals.entries()]
+    .map(([owner, total]) => {
+      const count = picked.get(owner) ?? 0;
+      return { owner, total, picked: count, pending: total - count };
+    })
+    .sort((a, b) => b.pending - a.pending || a.owner.localeCompare(b.owner, 'zh-CN'));
+
+  return { quotaPerOwner, items: focusItems, deferred: items.length - focusItems.length, byOwner };
+}
+
 /**
  * 今日行动清单（服务端统一口径）。
  * date 只决定排课看板的自然周锚点；不传 or 非法时按北京时间今天。
  */
-export function getActionList(reportId: number, dateInput?: string): ActionListPayload {
+export function getActionList(reportId: number, dateInput?: string, options: { focusQuota?: number } = {}): ActionListPayload {
   const date = validDate(dateInput) ?? isoToday();
   const board = getPlanBoard(reportId, date);
   const rateStudents = getRateStudents(reportId);
@@ -298,5 +358,5 @@ export function getActionList(reportId: number, dateInput?: string): ActionListP
     multiStudents: new Set(multi.map((item) => item.studentKey)).size,
     multiItems: multi.length,
   };
-  return { date, items, stats };
+  return { date, items, stats, focus: buildFocusPlan(items, options.focusQuota) };
 }

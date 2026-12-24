@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getActionList } from '../renewal/actionList.js';
+import { buildFocusPlan, getActionList, type ActionListItem } from '../renewal/actionList.js';
 import { getPlanDaySnapshot, writePlanDay } from '../renewal/biPlan.js';
 
 initRenewalDb();
@@ -241,3 +241,46 @@ test('今日行动：BI 日快照按学生合并多科今日课程，零行快�
   assert.equal(emptyDay.rows.length, 0);
   assert.equal(getActionList(reportId, '2026-12-17').stats.classToday, 0);
 });
+
+function focusItem(key: string, studentKey: string, owner: string, rank: number): ActionListItem {
+  return {
+    key, kind: 'unrenewed', studentKey, studentName: studentKey, studentId: studentKey.replace('id:', ''),
+    owner, grade: null, subject: null, remainingHours: null, planHours: null, afterHours: null,
+    studentStatus: null, alsoOther: false, rank, riskReason: '', advice: '',
+  };
+}
+
+test('今日聚焦：每人配额内按紧急度挑，一个学生只推一条，其余留在本周池', () => {
+  const items = [
+    focusItem('hours:id:A', 'id:A', '郑淼林', 0),
+    focusItem('noPlan:id:A', 'id:A', '郑淼林', 1),
+    focusItem('unrenewed:id:B', 'id:B', '郑淼林', 2),
+    focusItem('churn:id:C', 'id:C', '林碧桃', 0),
+  ];
+  const plan = buildFocusPlan(items, 1);
+  assert.equal(plan.quotaPerOwner, 1);
+  assert.deepEqual(plan.items.map((item) => item.key), ['hours:id:A', 'churn:id:C']);
+  assert.equal(plan.deferred, 2);
+  assert.deepEqual(
+    plan.byOwner.map((row) => [row.owner, row.total, row.picked, row.pending]),
+    [['郑淼林', 3, 1, 2], ['林碧桃', 1, 1, 0]],
+  );
+
+  // 配额越界收敛到 1~20，别让页面传 0 或 999 把名单清零或铺满
+  assert.equal(buildFocusPlan(items, 0).quotaPerOwner, 1);
+  assert.equal(buildFocusPlan(items, 999).quotaPerOwner, 20);
+  assert.equal(buildFocusPlan(items).quotaPerOwner, 5);
+  assert.equal(buildFocusPlan(items, 5).items.length, 3, '张三的两条行动只推一条，配额再多也不重复推同一学生');
+});
+
+test('今日行动接口默认带今日聚焦，配额可由参数调整', () => {
+  const reportId = seed();
+  const payload = getActionList(reportId, '2026-12-18');
+  assert.ok(payload.focus);
+  assert.equal(payload.focus!.quotaPerOwner, 5);
+  assert.equal(payload.focus!.items.length + payload.focus!.deferred, payload.items.length);
+  const tight = getActionList(reportId, '2026-12-18', { focusQuota: 1 });
+  assert.equal(tight.focus!.quotaPerOwner, 1);
+  assert.ok(tight.focus!.items.length <= tight.items.length);
+});
+

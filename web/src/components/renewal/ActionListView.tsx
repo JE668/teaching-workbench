@@ -21,6 +21,7 @@ import {
   ACTION_KIND_LABEL,
   ACTION_RANK_LABEL,
   fetchActionList,
+  type ActionFocusPlan,
   type ActionKind,
   type ActionListItem,
   type ActionListStats,
@@ -128,6 +129,10 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const [contacted, setContacted] = useState<Record<string, string>>(readContacted);
   const [hideContacted, setHideContacted] = useState(false);
   const [includeClassToday, setIncludeClassToday] = useState(false);
+  // 今日聚焦：一天能跟的就那么多，默认只看今天该打的这几条，其余留在本周池
+  const [focus, setFocus] = useState<ActionFocusPlan | null>(null);
+  const [focusMode, setFocusMode] = useState(true);
+  const [quota, setQuota] = useState(5);
   // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
   const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
   const [ledger, setLedger] = useState<ActionLedgerPayload | null>(null);
@@ -152,10 +157,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
     let cancelled = false;
     setListState('loading');
     setItems([]);
-    fetchActionList(reportId, today)
+    fetchActionList(reportId, today, quota)
       .then(payload => {
         if (cancelled) return;
         setItems(payload.items);
+        setFocus(payload.focus ?? null);
         setListState('ready');
       })
       .catch(() => {
@@ -166,7 +172,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [reportId, today, reloadToken]);
+  }, [reportId, today, reloadToken, quota]);
 
   // 打开页面先把今天服务端记录的「已催」并进本地状态：换台电脑、换个人接手都能看到同样的进度。
   useEffect(() => {
@@ -260,30 +266,36 @@ export default function ActionListView({ freshness, reportId }: Props) {
   };
 
   // 今天上课只是排课提醒，默认不混进需要催办的名单；老师一键可把只上课的学生加回同一张表。
-  const baseItems = useMemo(
+  const allItems = useMemo(
     () => includeClassToday ? items : items.filter(item => item.kind !== 'classToday'),
     [items, includeClassToday],
   );
+  // 名单只放今天该打的；统计卡仍按全量算，免得「续生未续 92 人」被聚焦悄悄改小
+  const baseItems = useMemo(() => {
+    if (!focusMode || !focus) return allItems;
+    return includeClassToday ? focus.items : focus.items.filter(item => item.kind !== 'classToday');
+  }, [allItems, focus, focusMode, includeClassToday]);
   const kindsByStudent = useMemo(() => {
     const map = new Map<string, ActionKind[]>();
-    for (const item of baseItems) {
+    for (const item of allItems) {
       const kinds = map.get(item.studentKey) ?? [];
       if (!kinds.includes(item.kind)) kinds.push(item.kind);
       map.set(item.studentKey, kinds);
     }
     return map;
-  }, [baseItems]);
+  }, [allItems]);
   const stats = useMemo(() => {
-    const base = computeStats(baseItems);
+    const base = computeStats(allItems);
     const multiStudents = Array.from(kindsByStudent.values()).filter(kinds => kinds.length > 1);
     return {
       ...base,
-      // 今日上课虽默认收起，仍要报出可展开的条数；其余统计都只看当前展示的待跟进事项。
+      // 今日上课虽默认收起，仍要报出可展开的条数；其余统计都按全量算，聚焦只影响下面的名单。
       classToday: items.filter(item => item.kind === 'classToday').length,
       multiStudents: multiStudents.length,
-      multiItems: baseItems.filter(item => (kindsByStudent.get(item.studentKey)?.length ?? 0) > 1).length,
+      multiItems: allItems.filter(item => (kindsByStudent.get(item.studentKey)?.length ?? 0) > 1).length,
     };
-  }, [items, baseItems, kindsByStudent]);
+  }, [items, allItems, kindsByStudent]);
+  const baseStudents = useMemo(() => new Set(baseItems.map(item => item.studentKey)).size, [baseItems]);
   const contactedCount = useMemo(() => baseItems.filter(item => contacted[item.key] === today).length, [baseItems, contacted, today]);
   const ledgerSummary = ledger?.summary ?? null;
 
@@ -715,10 +727,76 @@ export default function ActionListView({ freshness, reportId }: Props) {
       <Card>
         <CardHeader
           title="今日行动"
-          description="按紧急程度排序：本周排完归零、有余额未排课优先，其次今天上课、即将结课与续费跟进；同一学生跨类型时合并看"
+          description="按紧急程度排序：本周排完归零、有余额未排课优先；默认只看今天该打的几条，其余留在本周池，随时可切全量"
           icon={<PhoneCall className="h-5 w-5" />}
         />
         <CardBody className="p-4">
+          {focus && (
+            <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2.5 dark:border-brand-800 dark:bg-brand-900/20" data-testid="focus-strip">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
+                    {focusMode ? '今天先打这 ' + focus.items.length + ' 个' : '全部 ' + allItems.length + ' 条 · 已按紧急度排好'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
+                    {focusMode
+                      ? '按紧急度挑，一个学生只推一条，每位学管每天 ' + focus.quotaPerOwner + ' 条；其余 ' + focus.deferred + ' 条留在本周池，不是丢掉了。'
+                      : '全量名单不设配额；一天跟不完时切回今日聚焦，别把本周池当成今天的活。'}
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">每人每天</span>
+                  {[3, 5, 8].map(count => (
+                    <button
+                      key={count}
+                      type="button"
+                      aria-pressed={quota === count}
+                      title={'每位学管今天只排 ' + count + ' 条'}
+                      onClick={() => setQuota(count)}
+                      className={cn(
+                        'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
+                        quota === count
+                          ? 'bg-brand-600 text-white'
+                          : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
+                      )}
+                    >{count} 条</button>
+                  ))}
+                  <button
+                    type="button"
+                    aria-pressed={!focusMode}
+                    onClick={() => setFocusMode(value => !value)}
+                    className={cn(
+                      'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
+                      !focusMode
+                        ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                        : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
+                    )}
+                  >{focusMode ? '看全部 ' + allItems.length + ' 条' : '回到今日聚焦'}</button>
+                </div>
+              </div>
+              {focusMode && focus.byOwner.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="今日配额完成情况">
+                  {focus.byOwner.map(row => (
+                    <button
+                      key={row.owner}
+                      type="button"
+                      aria-pressed={ownerFilter === row.owner}
+                      title={'只看 ' + row.owner + '：今天排了 ' + row.picked + ' 条，本周池还有 ' + row.pending + ' 条'}
+                      onClick={() => setOwnerFilter(ownerFilter === row.owner ? ALL : row.owner)}
+                      className={cn(
+                        'rounded-full px-2 py-0.5 text-[10px] ring-1 transition-colors',
+                        ownerFilter === row.owner
+                          ? 'bg-brand-100 text-brand-700 ring-brand-300 dark:bg-brand-900/40 dark:text-brand-300 dark:ring-brand-700'
+                          : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
+                      )}
+                    >
+                      {row.owner} {row.picked}/{row.total}{row.pending > 0 ? ' · 池 ' + row.pending : ''}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
             {([
               { key: 'all', label: '全部 ' + baseItems.length },
@@ -823,7 +901,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
               </button>
             )}
             <span className="text-xs text-slate-500 dark:text-slate-400" role="status">
-              {filtering ? '筛出 ' + visible.length + ' / 共 ' + baseItems.length + ' 条' : '共 ' + baseItems.length + ' 条 · ' + stats.students + ' 名学生'}
+              {filtering ? '筛出 ' + visible.length + ' / 共 ' + baseItems.length + ' 条' : '共 ' + baseItems.length + ' 条 · ' + baseStudents + ' 名学生'}
             </span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
               <button

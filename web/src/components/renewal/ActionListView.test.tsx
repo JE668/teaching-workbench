@@ -99,7 +99,7 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     renderView(9);
     expect(screen.getByRole('status')).toHaveTextContent('正在生成今日行动');
     expect(await screen.findByText('共 4 条 · 3 名学生')).toBeInTheDocument();
-    expect(fetchActionListMock).toHaveBeenCalledWith(9, todayKey());
+    expect(fetchActionListMock).toHaveBeenCalledWith(9, todayKey(), 5);
     expect(detailRows()).toHaveLength(5);
     expect(detailRows()[1]).toHaveTextContent('紧急');
     expect(detailRows()[1]).toHaveTextContent('本周排完就归零');
@@ -287,5 +287,42 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await user.click(screen.getAllByRole('button', { name: '查看 张三 的续费档案' })[0]);
     expect(dossierMock).toHaveBeenCalledWith(9, 'S1', undefined);
     expect(await screen.findByText('正在汇总各模块档案…')).toBeInTheDocument();
+  });
+
+  it('今日聚焦按每人配额收敛名单：可切全量、可点学管看池子、可改配额', async () => {
+    const user = userEvent.setup();
+    const focus = {
+      quotaPerOwner: 5,
+      items: [ITEMS[0]],
+      deferred: 3,
+      byOwner: [
+        { owner: '郑淼林', total: 3, picked: 1, pending: 2 },
+        { owner: '林碧桃', total: 1, picked: 0, pending: 1 },
+      ],
+    };
+    fetchActionListMock.mockResolvedValue({ ...serverList(), focus });
+    renderView(7);
+    const strip = await screen.findByTestId('focus-strip');
+    expect(within(strip).getByText('今天先打这 1 个')).toBeInTheDocument();
+    expect(within(strip).getByText(/其余 3 条留在本周池/)).toBeInTheDocument();
+    expect(screen.getByText('共 1 条 · 1 名学生')).toBeInTheDocument();
+
+    // 点学管配额：只看这位学管今天排到的那一条
+    await user.click(within(strip).getByRole('button', { name: /郑淼林 1\/3/ }));
+    expect(screen.getByText('筛出 1 / 共 1 条')).toBeInTheDocument();
+
+    // 切全量：回到 4 条完整名单，配额条仍在
+    await user.click(within(strip).getByRole('button', { name: '看全部 4 条' }));
+    // 学管筛选仍生效：郑淼林在全量里是 3 条
+    expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
+    expect(within(strip).getByText('全部 4 条 · 已按紧急度排好')).toBeInTheDocument();
+
+    // 切回聚焦
+    await user.click(within(strip).getByRole('button', { name: '回到今日聚焦' }));
+    expect(screen.getByText('筛出 1 / 共 1 条')).toBeInTheDocument();
+
+    // 改配额：重新取数，配额写进请求
+    await user.click(within(strip).getByRole('button', { name: '3 条' }));
+    expect(fetchActionListMock).toHaveBeenLastCalledWith(7, todayKey(), 3);
   });
 });

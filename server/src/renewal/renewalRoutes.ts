@@ -562,7 +562,10 @@ router.get('/analytics/action-list', asyncHandler(async (req: AuthenticatedReque
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   const date = typeof req.query.date === 'string' ? req.query.date : undefined;
-  res.json(getActionList(reportId, date));
+  // 今日聚焦的每人配额：页面可调（3/5/8 条），非法值交给服务端回落默认
+  const quotaRaw = typeof req.query.focusQuota === 'string' ? Number(req.query.focusQuota) : undefined;
+  const focusQuota = Number.isFinite(quotaRaw) ? quotaRaw : undefined;
+  res.json(getActionList(reportId, date, { focusQuota }));
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */

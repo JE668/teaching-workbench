@@ -56,16 +56,35 @@ export interface ActionListStats {
   multiItems: number;
 }
 
+/** 学管今天配额完成情况：total 手上总数、picked 进今日名单、pending 留在本周池 */
+export interface ActionFocusOwner {
+  owner: string;
+  total: number;
+  picked: number;
+  pending: number;
+}
+
+/** 今日聚焦：每人每天 quotaPerOwner 条，一个学生只推一条，其余进本周池 */
+export interface ActionFocusPlan {
+  quotaPerOwner: number;
+  items: ActionListItem[];
+  deferred: number;
+  byOwner: ActionFocusOwner[];
+}
+
 export interface ActionListPayload {
   date: string;
   items: ActionListItem[];
   stats: ActionListStats;
+  /** 服务端算好的今日聚焦；旧接口没有时页面退回全量名单 */
+  focus?: ActionFocusPlan;
 }
 
 /** 服务端统一算好的今日行动清单；失败时展示加载失败，不再用旧窗口数据编造名单 */
-export async function fetchActionList(reportId: number, date?: string): Promise<ActionListPayload> {
+export async function fetchActionList(reportId: number, date?: string, focusQuota?: number): Promise<ActionListPayload> {
   const query = new URLSearchParams({ reportId: String(reportId) });
   if (date) query.set('date', date);
+  if (focusQuota) query.set('focusQuota', String(focusQuota));
   const res = await api.get<ActionListPayload>('/renewal/analytics/action-list?' + query.toString());
-  return { date: res.date, items: res.items ?? [], stats: res.stats };
+  return { date: res.date, items: res.items ?? [], stats: res.stats, focus: res.focus };
 }
