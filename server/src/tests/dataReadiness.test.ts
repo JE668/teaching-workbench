@@ -27,3 +27,20 @@ test('看板就绪按当前账号与月份核对，区分部分就绪、缺失�
   assert.equal(s.required.find(x => x.key === 'cashflowOrgViewMon')!.status, 'ok');
   assert.equal(getDataReadiness(month, 999).boards.find(x => x.id === 'subject_rate')!.state, 'missing');
 });
+
+test('经营看板教学课次读取当前账号与月份的最新 BI 逐节考勤，不再依赖已退役的 Excel 课次表', () => {
+  const uid = 91024; const month = '2031-02';
+  const rid = Number(renewalDb.prepare("INSERT INTO renewal_report (file_name, stat_month, uploaded_by, status) VALUES ('attendance.xlsx', ?, ?, 'committed')").run(month, uid).lastInsertRowid);
+  // 历史 Excel 课次即使存在也不作为自动同步依赖；旧表行数不能替代考勤快照。
+  renewalDb.prepare("INSERT INTO renewal_lesson_session (report_id, lesson_date, student_id, student_name, subject, actual_hours, status) VALUES (?, '2031-02-01', 'OLD', '旧表学生', '数学', 2, '已结算')").run(rid);
+  const insertAttendance = renewalDb.prepare("INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_id, course_date, duration_hours, student_id, student_name, subject, charged) VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?, '数学', ?)");
+  // 旧快照三行不应混入；最新快照按 snapshot_dt 选，不按全月行数求和。
+  for (const id of ['OLD-1', 'OLD-2', 'OLD-3']) insertAttendance.run(uid, month, '2031-02-18', '2031-02-18T10:00:00.000Z', id, '2031-02-10', id, '旧快照', 1);
+  insertAttendance.run(uid, month, '2031-02-21', '2031-02-21T08:00:00.000Z', 'NEW-1', '2031-02-20', 'S1', '甲', 1);
+  insertAttendance.run(uid, month, '2031-02-21', '2031-02-21T08:00:00.000Z', 'NEW-2', '2031-02-20', 'S2', '乙', 0);
+  const asset = getDataReadiness(month, uid).boards.find(x => x.id === 'operations')!.required.find(x => x.key === 'lesson_session')!;
+  assert.deepEqual(asset, { key: 'lesson_session', label: '教学课次（逐节考勤）', source: 'BI', status: 'ok', rows: 2, message: null, snapshotDate: '2031-02-21', chargedRows: 1 });
+  // 另一账号、另一月份均不能借用这份快照。
+  assert.equal(getDataReadiness(month, 91025).boards.find(x => x.id === 'operations')!.required.find(x => x.key === 'lesson_session')!.status, 'missing');
+  assert.equal(getDataReadiness('2031-03', uid).boards.find(x => x.id === 'operations')!.required.find(x => x.key === 'lesson_session')!.rows, 0);
+});

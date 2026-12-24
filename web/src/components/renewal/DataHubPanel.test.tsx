@@ -184,4 +184,19 @@ describe('DataHubPanel', () => {
     await user.click(screen.getByRole('button', { name: '登录教学平台' }));
     expect(await screen.findByText('连接晓教育平台')).toBeInTheDocument();
   });
+
+  it('看板就绪用最新逐节考勤快照显示教学课次行数和快照日期', async () => {
+    fetchStatus.mockResolvedValue(status({
+      readiness: {
+        month: '2026-12', generatedAt: '2026-12-24T02:00:00.000Z', metrics: [],
+        boards: [{
+          id: 'operations', label: '经营看板 · 课时 / 排课 / 经营总览', state: 'ready', missing: [],
+          required: [{ key: 'lesson_session', label: '教学课次（逐节考勤）', source: 'BI', status: 'ok', rows: 1312, message: null, snapshotDate: '2026-12-23', chargedRows: 959 }],
+        }],
+      },
+    }));
+    renderWithProviders(<DataHubPanel />);
+    const asset = await screen.findByTitle('逐节考勤快照 2026-12-23；已扣费 959 行');
+    expect(asset).toHaveTextContent('✓ 教学课次（逐节考勤） · 1,312 行 · 快照 2026-12-23');
+  });
 });

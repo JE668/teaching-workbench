@@ -345,8 +345,9 @@ export default function DataHubPanel({ onChanged }: Props) {
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
                       {item.required.map(asset => (
-                        <span key={asset.key} className={asset.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'} title={asset.message ?? undefined}>
+                        <span key={asset.key} className={asset.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'} title={[asset.message, asset.snapshotDate ? `逐节考勤快照 ${asset.snapshotDate}` : null, asset.chargedRows !== undefined ? `已扣费 ${asset.chargedRows.toLocaleString('zh-CN')} 行` : null].filter(Boolean).join('；') || undefined}>
                           {asset.status === 'ok' ? '✓' : asset.status === 'failed' ? '✕' : '○'} {asset.label} · {asset.rows.toLocaleString('zh-CN')} 行
+                          {asset.snapshotDate && <span className="text-slate-400">{' · 快照 '}{asset.snapshotDate}</span>}
                         </span>
                       ))}
                     </div>

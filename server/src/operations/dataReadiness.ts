@@ -9,7 +9,13 @@ export interface MetricDataStatus {
 }
 
 export type ReadinessState = 'ready' | 'partial' | 'missing' | 'failed';
-export interface ReadinessAsset { key: string; label: string; source: string; status: 'ok' | 'missing' | 'failed'; rows: number; message: string | null; }
+export interface ReadinessAsset {
+  key: string; label: string; source: string; status: 'ok' | 'missing' | 'failed'; rows: number; message: string | null;
+  /** 快照型数据（如逐节考勤）的实际取数日期；批次表与汇总指标不返回。 */
+  snapshotDate?: string | null;
+  /** 逐节考勤当前快照中已确认考勤并已扣费的课次行数。 */
+  chargedRows?: number;
+}
 export interface BoardReadiness { id: string; label: string; state: ReadinessState; required: ReadinessAsset[]; missing: string[]; }
 export interface DataReadiness { month: string; metrics: MetricDataStatus[]; boards: BoardReadiness[]; generatedAt: string; }
 
@@ -22,7 +28,6 @@ const DETAIL_SOURCES: Record<string, { table: string; label: string; source: str
   student_detail: { table: 'renewal_student_detail', label: '续生率学生明细', source: 'BI' },
   live_perf: { table: 'renewal_live_perf', label: 'BOSS 合同业绩', source: 'BOSS' },
   deposit_coupon: { table: 'renewal_deposit_coupon', label: 'BOSS 预存券', source: 'BOSS' },
-  lesson_session: { table: 'renewal_lesson_session', label: '教学课次', source: 'BI' },
   month_consume: { table: 'renewal_month_consume', label: '月度课时消耗', source: 'BI' },
 };
 
@@ -58,13 +63,38 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
       message: failed ? m.message : m.syncStatus === 'never' ? '从未同步' : m.syncStatus === 'empty' ? '该月无数据' : status === 'missing' ? '所选月份暂无事实数据' : m.missing.length > 0 ? '有列未取到：' + m.missing.slice(0, 4).join('、') : null };
   };
   const tableAsset = (key: string): ReadinessAsset => {
+    if (key === 'lesson_session') {
+      // Excel 退役后旧 renewal_lesson_session 不再由任何自动同步写入，不能把它当 BI 依赖。
+      // 逐节原始事实改用当前账号、所选月的个性化考勤：快照按 snapshot_dt 取最新，
+      // 同一快照内按 fetched_at 取最后一批，行数是学生 × 课程的考勤/计划行。
+      const empty = (message: string): ReadinessAsset => ({ key, label: '教学课次（逐节考勤）', source: 'BI', status: 'missing', rows: 0, message, snapshotDate: null, chargedRows: 0 });
+      try {
+        const head = renewalDb.prepare(`
+          SELECT snapshot_dt, fetched_at FROM renewal_personal_attendance
+          WHERE owner_id = ? AND stat_month = ?
+          ORDER BY snapshot_dt DESC, fetched_at DESC LIMIT 1
+        `).get(userId, month) as { snapshot_dt: string; fetched_at: string } | undefined;
+        if (!head) return empty('所选月份没有逐节考勤快照；请在同步中心同步该月「个性化逐节考勤」');
+        const counts = renewalDb.prepare(`
+          SELECT COUNT(*) AS rows, COALESCE(SUM(CASE WHEN charged = 1 THEN 1 ELSE 0 END), 0) AS charged_rows
+          FROM renewal_personal_attendance
+          WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ? AND fetched_at = ?
+        `).get(userId, month, head.snapshot_dt, head.fetched_at) as { rows: number; charged_rows: number } | undefined;
+        const rows = Number(counts?.rows ?? 0) || 0;
+        if (rows === 0) return empty('所选月份的最新逐节考勤快照为空');
+        return { key, label: '教学课次（逐节考勤）', source: 'BI', status: 'ok', rows, message: null, snapshotDate: head.snapshot_dt, chargedRows: Number(counts?.charged_rows ?? 0) || 0 };
+      } catch {
+        return empty('逐节考勤快照暂不可读；请先初始化或同步该月个性化逐节考勤');
+      }
+    }
     if (key === 'teacher_income') {
       const rows = numberValue("SELECT COUNT(*) FROM renewal_teacher_income WHERE period_kind = 'month' AND stat_month = ?", [month]);
       return { key, label: '教师营业收入（实时）', source: 'BI', status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选月份没有教师收入月汇总；自动同步会同时抓月汇总和逐日明细' };
     }
     const def = DETAIL_SOURCES[key];
+    if (!def && key !== 'report') return { key, label: key, source: '未知', status: 'missing', rows: 0, message: '未定义的就绪数据源' };
     const rows = key === 'report' ? numberValue('SELECT COUNT(*) FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?', [userId, month]) : detailRows(key, month, userId);
-    return { key, label: key === 'report' ? '续费统计批次' : def.label, source: key === 'report' ? '批次' : def.source, status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选账号与月份没有数据' };
+    return { key, label: key === 'report' ? '续费统计批次' : def!.label, source: key === 'report' ? '批次' : def!.source, status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选账号与月份没有数据' };
   };
   const board = (id: string, label: string, keys: string[]): BoardReadiness => {
     const required = keys.map(key => key.startsWith('metric:') ? metricAsset(key.slice(7)) : tableAsset(key));

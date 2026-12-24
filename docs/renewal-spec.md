@@ -589,3 +589,10 @@ Boss 实时快照的 `total_amount` 是**已扣退费净额**（新签 + 续费 
 - **接口与全景一致**：`GET /api/renewal/analytics/window?reportId=` 返回 `{ rows, source: { kind, snapshotDate, fetchedAt } }`；`getWindowList` 保留为只返回行的兼容包装，学员全景的窗口聚合也改用同一套数据来源，避免两个页面结论不同。
 - **页面**：续费窗口在 BI 来源时展示「BI 余额快照 · YYYY-MM-DD」徽标并注明来自在册学生与科目余额快照；Excel 来源标「本批次在册科次明细」。无数据空态明确提示两侧都可能为空，引导到数据接入检查「排课与余额快照」，不再只提示换月重新导入 Excel。旧接口响应不含 `source` 时视图照常渲染，不伪造来源。
 - **验证**：`renewalWindow.test.ts` 覆盖 Excel 优先不重复混入、BI 余额快照回退及最新快照选择、按学生 ID 补学校/状态/学管、首次报读对齐、停课日期不强填、两侧均空返回 none；`WindowView.test.tsx` 与 `RenewalDashboard.test.tsx` 覆盖来源透传与徽标、Excel/BI 区分、空态说明。以本地真实库 2026-12 批次 210 只读实测：窗口返回 620 条在读/停课/待开课科目余额，来源为 BI 2026-12-18 快照，≤5h 93 科次、≤10h 158 科次。
+
+## 46. 看板数据就绪：教学课次改读 BI 逐节考勤快照（2026-12-24 起）
+
+- **问题与根因**：数据接入页的经营看板反复显示「教学课次 · 0 行」，即使 BI 自动同步和月度消耗均正常。就绪检查把 `lesson_session` 指向退役的 Excel `renewal_lesson_session` 表，并误标为 BI 依赖；Excel 停用后自动同步不再写该表，这一项必然为空。实际逐节数据已经由「个性化逐节考勤」同步到 `renewal_personal_attendance`。
+- **就绪读取口径**：`getDataReadiness(month, userId)` 仅读当前账号、所选月的最新逐节考勤快照：先按 `snapshot_dt DESC, fetched_at DESC` 取快照头，再只统计该快照的行数，不累加历史快照，不跨账号/月份借用。行数单位为学生 × 课程（含计划、待确认、已确认、已扣费）；另返回已扣费行数 `chargedRows` 和快照日 `snapshotDate`。旧 Excel 表不再参与这条判断；API 保留 `key='lesson_session'` 兼容，显示名改为「教学课次（逐节考勤）」、来源 BI。
+- **缺数与页面**：所选月无快照、最新快照为空或表暂不可读时明确为 missing，并给出同步该月「个性化逐节考勤」的提示。就绪卡直接展示实际行数与「快照 YYYY-MM-DD」，悬停可看已扣费行数；未返回快照字段的旧接口照常渲染。
+- **验证**：`server/src/tests/dataReadiness.test.ts` 覆盖旧 Excel 有行也不采用、最新快照按日期选取、只统计所选快照、已扣费计数、跨账号与跨月份不借用；`web/src/components/renewal/DataHubPanel.test.tsx` 覆盖行数、快照日与提示。以本地真实库当前账号 2026-12 只读实测：经营看板 `state=ready`，教学课次（逐节考勤）1,312 行、BI 快照 2026-12-23、其中已扣费 959 行。
