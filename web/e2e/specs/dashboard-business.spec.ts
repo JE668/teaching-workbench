@@ -352,7 +352,7 @@ test.describe('看板业务表达浏览器验收', () => {
     await page.goto('/renewal');
 
     await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveText(['今日行动', '续生率', '续科率', '续费合同业绩', '预存', '续费窗口']);
+    await expect(page.getByRole('tab')).toHaveText(['今日行动', '续生率', '续科率', '续费合同业绩', '学管台账', '预存', '续费窗口']);
     await expect(page.getByText('12 / 40 名学生已预存', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('已支付券面额 7.50 万 · 15 张已支付 · 建券 22 张', { exact: true })).toBeVisible();
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
