@@ -462,6 +462,16 @@ export interface ManagerLedgerRow {
   picked: number;
   /** 未续学生（姓名·年级，最多 30 个） */
   notRenewedStudents: string[];
+  /** 停课学生数与他们的剩余课时 */
+  pausedStudents: number;
+  pausedHours: number;
+  /** 停课学生（姓名·年级 剩余课时，最多 30 个） */
+  pausedStudentList: string[];
+  /** 本月课消小时与有课消的学生数 */
+  consumeHours: number;
+  consumeStudents: number;
+  /** 课时周转 = 本月课消 ÷ 剩余课时（%）；剩余为 0 或没有课消数据时 null */
+  turnoverRate: number | null;
 }
 
 export interface ManagerLedgerTotals {
@@ -476,6 +486,11 @@ export interface ManagerLedgerTotals {
   perf: number | null;
   todos: number;
   picked: number;
+  pausedStudents: number;
+  pausedHours: number;
+  consumeHours: number;
+  consumeStudents: number;
+  turnoverRate: number | null;
 }
 
 export interface ManagerLedgerMeta {
@@ -483,6 +498,8 @@ export interface ManagerLedgerMeta {
   couponCount: number;
   couponAmount: number;
   perfSource: 'actual_perf' | 'manager_perf' | 'none';
+  /** 本月课消取自哪个统计月份；没有课消数据时 null */
+  consumeMonth: string | null;
   notes: string[];
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Download, RefreshCw, Users, Wallet, Target, Phone } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Download, Flame, Gauge, PauseCircle, RefreshCw, Users, Wallet, Target, Phone } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -17,15 +17,18 @@ import type { ManagerLedger, ManagerLedgerRow } from '../../lib/renewal';
  * 学管不做续科率；未支付券按学生当前学管归；没有业绩表的批次留空而不是填 0。
  */
 
-type SortKey = 'hours' | 'students' | 'rate' | 'deposit' | 'perf' | 'todos';
+type SortKey = 'hours' | 'paused' | 'consume' | 'turnover' | 'students' | 'rate' | 'deposit' | 'perf' | 'todos';
 
-const SORTS: { key: SortKey; label: string; numeric: boolean }[] = [
-  { key: 'hours', label: '剩余课时', numeric: true },
-  { key: 'students', label: '在册学生', numeric: true },
-  { key: 'rate', label: '续生率', numeric: true },
-  { key: 'deposit', label: '未支付待收', numeric: true },
-  { key: 'perf', label: '续费业绩', numeric: true },
-  { key: 'todos', label: '今日待办', numeric: true },
+const SORTS: { key: SortKey; label: string; numeric: boolean; title: string }[] = [
+  { key: 'hours', label: '剩余课时', numeric: true, title: '最新余额快照里这位学管名下学生的剩余课时合计' },
+  { key: 'paused', label: '停课课时', numeric: true, title: '状态为「停课」的学生还压着多少课时：这些人课消为 0，最该先打' },
+  { key: 'consume', label: '本月课消', numeric: true, title: '本月课消小时，取自课时与消耗（按月）' },
+  { key: 'turnover', label: '周转率', numeric: true, title: '本月课消 ÷ 剩余课时：越低说明课时压得越死' },
+  { key: 'students', label: '在册学生', numeric: true, title: '最新余额快照里的在册学生数' },
+  { key: 'rate', label: '续生率', numeric: true, title: '续生率学生明细里已续 ÷ 覆盖学生' },
+  { key: 'deposit', label: '未支付待收', numeric: true, title: '未支付定金券金额，按学生当前学管归' },
+  { key: 'perf', label: '续费业绩', numeric: true, title: '个人业绩统计里的续费合同金额' },
+  { key: 'todos', label: '今日待办', numeric: true, title: '今日行动里属于这位学管的条数' },
 ];
 
 function yuan(value: number): string {
@@ -50,6 +53,9 @@ function rateTone(rate: number | null): string {
 function sortValue(row: ManagerLedgerRow, key: SortKey): number {
   switch (key) {
     case 'hours': return row.hours;
+    case 'paused': return row.pausedHours;
+    case 'consume': return row.consumeHours;
+    case 'turnover': return row.turnoverRate ?? -1;
     case 'students': return row.students;
     case 'rate': return row.renewRate ?? -1;
     case 'deposit': return row.depositUnpaid;
@@ -57,6 +63,14 @@ function sortValue(row: ManagerLedgerRow, key: SortKey): number {
     case 'todos': return row.todos;
     default: return 0;
   }
+}
+
+/** 周转率越低越危险：低于 5% 说明这个月基本没在消耗课时 */
+function turnoverTone(rate: number | null): string {
+  if (rate == null) return 'text-slate-400 dark:text-slate-500';
+  if (rate < 5) return 'text-red-600 dark:text-red-400';
+  if (rate < 10) return 'text-amber-600 dark:text-amber-400';
+  return 'text-emerald-600 dark:text-emerald-400';
 }
 
 interface Props {
@@ -72,6 +86,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
   const [asc, setAsc] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [onlyUnrenewed, setOnlyUnrenewed] = useState(false);
+  const [onlyPaused, setOnlyPaused] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -92,6 +107,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
   const rows = useMemo(() => {
     const list = (data?.rows ?? []).filter(row => {
       if (onlyUnrenewed && row.notRenewed <= 0) return false;
+      if (onlyPaused && row.pausedStudents <= 0) return false;
       if (!keyword.trim()) return true;
       const text = keyword.trim();
       return row.manager.includes(text) || (row.managerNo ?? '').includes(text);
@@ -101,9 +117,9 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
       return asc ? diff : -diff;
     });
     return sorted;
-  }, [data, keyword, onlyUnrenewed, sortKey, asc]);
+  }, [data, keyword, onlyUnrenewed, onlyPaused, sortKey, asc]);
 
-  const filtering = keyword.trim().length > 0 || onlyUnrenewed;
+  const filtering = keyword.trim().length > 0 || onlyUnrenewed || onlyPaused;
 
   const totals = data?.totals;
   const meta = data?.meta;
@@ -122,6 +138,11 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
     { label: '续费业绩', value: row => row.perf ?? '' },
     { label: '今日待办', value: row => row.todos },
     { label: '今日已排', value: row => row.picked },
+    { label: '停课学生', value: row => row.pausedStudents },
+    { label: '停课课时', value: row => row.pausedHours },
+    { label: '本月课消', value: row => row.consumeHours },
+    { label: '课消学生', value: row => row.consumeStudents },
+    { label: '周转率(%)', value: row => row.turnoverRate ?? '' },
   ];
 
   function exportCsv() {
@@ -159,13 +180,16 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-4">
         <KpiCard label="在册学生" value={String(totals.students)} unit="人" tone="brand" freshness={freshness} hint={meta?.snapshotDate ? '余额快照 ' + meta.snapshotDate : undefined} icon={<Users className="h-4 w-4" aria-hidden />} />
         <KpiCard label="剩余课时" value={hours(totals.hours)} tone="sky" freshness={freshness} hint="所有学管合计" icon={<Wallet className="h-4 w-4" aria-hidden />} />
         <KpiCard label="续生率" value={pct(totals.renewRate)} tone="violet" freshness={freshness} hint={totals.renewed + ' / ' + totals.renewStudents + ' 人已续'} progress={totals.renewRate ?? undefined} progressTone="brand" icon={<Target className="h-4 w-4" aria-hidden />} />
         <KpiCard label="未支付待收" value={yuan(totals.depositUnpaid)} tone="amber" freshness={freshness} hint={meta ? meta.couponCount + ' 张券 · 每张按学生学管归' : undefined} icon={<Wallet className="h-4 w-4" aria-hidden />} />
         <KpiCard label="续费业绩" value={totals.perf == null ? '—' : yuan(totals.perf)} tone="emerald" freshness={freshness} hint={meta?.perfSource === 'none' ? '这个批次没有业绩表' : '个人业绩统计续费金额'} icon={<Target className="h-4 w-4" aria-hidden />} />
         <KpiCard label="今日待办" value={String(totals.todos)} unit="条" tone="slate" freshness={freshness} hint={'今天已排 ' + totals.picked + ' 条'} icon={<Phone className="h-4 w-4" aria-hidden />} />
+        <KpiCard label="停课课时" value={hours(totals.pausedHours)} tone="red" freshness={freshness} hint={totals.pausedStudents + ' 人停课 · 占剩余 ' + (totals.hours > 0 ? ((totals.pausedHours / totals.hours) * 100).toFixed(1) : '0.0') + '%'} icon={<PauseCircle className="h-4 w-4" aria-hidden />} />
+        <KpiCard label="本月课消" value={hours(totals.consumeHours)} tone="emerald" freshness={freshness} hint={meta?.consumeMonth ? meta.consumeMonth + ' · ' + totals.consumeStudents + ' 人有课消' : '这个批次没有课消数据'} icon={<Flame className="h-4 w-4" aria-hidden />} />
+        <KpiCard label="课时周转" value={totals.turnoverRate == null ? '—' : totals.turnoverRate.toFixed(1) + '%'} tone="sky" freshness={freshness} hint="本月课消 ÷ 剩余课时；低于 5% 说明课时压住了" icon={<Gauge className="h-4 w-4" aria-hidden />} />
       </div>
 
       <CaliberStrip
@@ -174,6 +198,8 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
           { label: '续生率', value: '续生率学生明细', note: '学管台账只做续生率，不做续科率' },
           { label: '未支付待收', value: '学生当前学管', note: '一张券挂多个学生时金额平分' },
           { label: '续费业绩', value: meta?.perfSource === 'none' ? '无业绩表' : '个人业绩统计', note: '按「姓名(工号)」拆姓名汇总' },
+          { label: '停课课时', value: '状态=停课的学生余额', note: '仍计在剩余课时里，不重复扣减' },
+          { label: '课时周转', value: '本月课消 ÷ 剩余课时', note: meta?.consumeMonth ? '课消月份 ' + meta.consumeMonth : '该批次没有课消数据' },
         ]}
         note={meta?.notes.join('；')}
       />
@@ -181,7 +207,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
       <Card>
         <CardHeader
           title="学管台账"
-          description="一位学管一行：在册、课时、续生率、待收、业绩、今日待办；点学管看未续学生名单"
+          description="一位学管一行：课时怎么分的（在册/停课/本月课消）、续生率、待收、业绩、今日待办；点学管看未续与停课名单"
           action={
             <div className="flex flex-wrap items-center gap-2">
               <input
@@ -203,6 +229,19 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
                 )}
               >
                 只看有未续
+              </button>
+              <button
+                type="button"
+                onClick={() => setOnlyPaused(value => !value)}
+                aria-pressed={onlyPaused}
+                className={cn(
+                  'h-8 rounded-lg border px-2.5 text-xs',
+                  onlyPaused
+                    ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900/60 dark:bg-red-900/20 dark:text-red-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900',
+                )}
+              >
+                只看有停课
               </button>
               <button
                 type="button"
@@ -233,11 +272,11 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
           {filtering && (
             <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-5 py-2 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
               <span>筛出 {rows.length} / 共 {data.rows.length} 位学管</span>
-              <button type="button" onClick={() => { setKeyword(''); setOnlyUnrenewed(false); }} className="text-brand-600 hover:underline dark:text-brand-400">清空筛选</button>
+              <button type="button" onClick={() => { setKeyword(''); setOnlyUnrenewed(false); setOnlyPaused(false); }} className="text-brand-600 hover:underline dark:text-brand-400">清空筛选</button>
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[980px] text-sm">
+            <table className="w-full min-w-[1240px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
                   <th className="px-5 py-2 font-medium">学管</th>
@@ -273,7 +312,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={7} className="px-5 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                    <td colSpan={10} className="px-5 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
                       当前筛选下没有学管；清空筛选看全部
                     </td>
                   </tr>
@@ -283,6 +322,12 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
                 <tr className="border-t border-slate-200 bg-slate-50/70 text-slate-700 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200">
                   <td className="px-5 py-2 text-xs font-medium">合计</td>
                   <td className="px-3 py-2 text-right tabular-nums">{hours(totals.hours)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-red-600 dark:text-red-400">
+                    {totals.pausedHours > 0 ? hours(totals.pausedHours) : '—'}
+                    {totals.pausedStudents > 0 && <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{totals.pausedStudents} 人</span>}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{hours(totals.consumeHours)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{totals.turnoverRate == null ? '—' : totals.turnoverRate.toFixed(1) + '%'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totals.students}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{pct(totals.renewRate)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{yuan(totals.depositUnpaid)}</td>
@@ -295,6 +340,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
         </CardBody>
         <BoardFoot>
           合计行按券自己的口径：80 张券就是 80 张，不因为一张券跨两位学管被算成 113；行内张数因此可能大于合计。
+          停课课时只算状态为「停课」的学生余额，仍计在剩余课时里，不重复扣减；周转率 = 本月课消 ÷ 剩余课时，没有课消数据的批次留空。
         </BoardFoot>
       </Card>
     </div>
@@ -313,6 +359,18 @@ function LedgerRows({ row, open, onToggle }: { row: ManagerLedgerRow; open: bool
           {row.managerNo && <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.managerNo}</span>}
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(row.hours)}</td>
+        <td className="px-3 py-2.5 text-right tabular-nums">
+          {row.pausedStudents > 0 ? (
+            <>
+              <span className="text-red-600 dark:text-red-400">{hours(row.pausedHours)}</span>
+              <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.pausedStudents} 人</span>
+            </>
+          ) : <span className="text-slate-400 dark:text-slate-500">—</span>}
+        </td>
+        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.consumeHours > 0 ? hours(row.consumeHours) : <span className="text-slate-400 dark:text-slate-500">—</span>}</td>
+        <td className="px-3 py-2.5 text-right tabular-nums">
+          <span className={turnoverTone(row.turnoverRate)}>{row.turnoverRate == null ? '—' : row.turnoverRate.toFixed(1) + '%'}</span>
+        </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           <span className={rateTone(row.renewRate)}>{pct(row.renewRate)}</span>
@@ -330,19 +388,37 @@ function LedgerRows({ row, open, onToggle }: { row: ManagerLedgerRow; open: bool
       </tr>
       {open && (
         <tr className="border-b border-slate-50 bg-slate-50/50 dark:border-slate-800/60 dark:bg-slate-900/40">
-          <td colSpan={7} className="px-5 py-3">
-            {row.notRenewedStudents.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有未续学生。</p>
-            ) : (
-              <>
-                <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">未续学生 {row.notRenewed} 人{row.notRenewed > row.notRenewedStudents.length ? '（只列前 ' + row.notRenewedStudents.length + ' 个，完整名单导出 CSV 后看续生率页）' : ''}</p>
-                <div className="flex flex-wrap gap-1.5">
-                  {row.notRenewedStudents.map(name => (
-                    <Badge key={name} variant="warning">{name}</Badge>
-                  ))}
-                </div>
-              </>
-            )}
+          <td colSpan={10} className="px-5 py-3">
+            <div className="grid gap-3 lg:grid-cols-2">
+              <div>
+                {row.notRenewedStudents.length === 0 ? (
+                  <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有未续学生。</p>
+                ) : (
+                  <>
+                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">未续学生 {row.notRenewed} 人{row.notRenewed > row.notRenewedStudents.length ? '（只列前 ' + row.notRenewedStudents.length + ' 个，完整名单导出 CSV 后看续生率页）' : ''}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {row.notRenewedStudents.map(name => (
+                        <Badge key={name} variant="warning">{name}</Badge>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+              <div>
+                {row.pausedStudentList.length === 0 ? (
+                  <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有停课学生。</p>
+                ) : (
+                  <>
+                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">停课学生 {row.pausedStudents} 人 · 压着 {hours(row.pausedHours)}{row.pausedStudents > row.pausedStudentList.length ? '（只列前 ' + row.pausedStudentList.length + ' 个）' : ''}</p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {row.pausedStudentList.map(name => (
+                        <Badge key={name} variant="destructive">{name}</Badge>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
           </td>
         </tr>
       )}

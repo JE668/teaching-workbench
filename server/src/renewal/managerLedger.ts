@@ -37,6 +37,16 @@ export interface ManagerLedgerRow {
   picked: number;
   /** 未续学生（最多 30 个，姓名+年级），点开就能照着打电话 */
   notRenewedStudents: string[];
+  /** 停课学生数与他们的剩余课时：课时最多的那批人往往最该先打电话 */
+  pausedStudents: number;
+  pausedHours: number;
+  /** 停课学生（姓名·年级·剩余课时，最多 30 个） */
+  pausedStudentList: string[];
+  /** 本月课消小时与有课消的学生数 */
+  consumeHours: number;
+  consumeStudents: number;
+  /** 课时周转：本月课消 ÷ 剩余课时；剩余为 0 时 null */
+  turnoverRate: number | null;
 }
 
 export interface ManagerLedgerTotals {
@@ -51,6 +61,11 @@ export interface ManagerLedgerTotals {
   perf: number | null;
   todos: number;
   picked: number;
+  pausedStudents: number;
+  pausedHours: number;
+  consumeHours: number;
+  consumeStudents: number;
+  turnoverRate: number | null;
 }
 
 export interface ManagerLedgerMeta {
@@ -60,6 +75,8 @@ export interface ManagerLedgerMeta {
   couponCount: number;
   couponAmount: number;
   perfSource: 'actual_perf' | 'manager_perf' | 'none';
+  /** 本月课消取自哪个统计月份；没有课消数据时 null */
+  consumeMonth: string | null;
   /** 口径说明，页面直接展示，避免同一张表被读成两种意思 */
   notes: string[];
 }
@@ -94,7 +111,7 @@ function personName(value: unknown): string {
   return value.replace(/[（(].*$/, '').trim();
 }
 
-type Draft = ManagerLedgerRow & { notRenewedList: string[] };
+type Draft = ManagerLedgerRow & { notRenewedList: string[]; pausedList: string[] };
 
 export function getManagerLedger(reportId: number): ManagerLedger {
   const rows = new Map<string, Draft>();
@@ -118,6 +135,13 @@ export function getManagerLedger(reportId: number): ManagerLedger {
         picked: 0,
         notRenewedStudents: [],
         notRenewedList: [],
+        pausedList: [],
+        pausedStudents: 0,
+        pausedHours: 0,
+        pausedStudentList: [],
+        consumeHours: 0,
+        consumeStudents: 0,
+        turnoverRate: null,
       };
       rows.set(key, row);
     } else if (!row.managerNo && managerNo && managerNo.trim()) {
@@ -137,14 +161,26 @@ export function getManagerLedger(reportId: number): ManagerLedger {
 
   if (snapshotDate) {
     const register = renewalDb
-      .prepare('SELECT student_id, manager, manager_no, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?')
-      .all(reportId, snapshotDate) as Array<{ student_id: string; manager: string | null; manager_no: string | null; rest_quantity: number | null }>;
+      .prepare('SELECT student_id, student_name, grade, manager, manager_no, student_status, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?')
+      .all(reportId, snapshotDate) as Array<{ student_id: string; student_name: string | null; grade: string | null; manager: string | null; manager_no: string | null; student_status: string | null; rest_quantity: number | null }>;
     for (const row of register) {
       const manager = managerOf(row.manager);
       const draft = ensure(manager, row.manager_no);
+      const rest = Number(row.rest_quantity ?? 0);
       draft.students += 1;
-      draft.hours += Number(row.rest_quantity ?? 0);
+      draft.hours += rest;
       if (row.student_id) registerByStudent.set(row.student_id, manager);
+      // 停课学生单独记账：这些人课时最多、课消为 0，是每周例会第一个要看的口子
+      if ((row.student_status ?? '').trim() === '停课') {
+        draft.pausedStudents += 1;
+        draft.pausedHours += rest;
+        const name = (row.student_name ?? '').trim();
+        if (name) {
+          const grade = (row.grade ?? '').trim();
+          const hoursText = rest > 0 ? ' ' + rest.toFixed(1) + 'h' : '';
+          draft.pausedList.push((grade ? name + '·' + grade : name) + hoursText);
+        }
+      }
     }
   } else {
     notes.push('这个批次没有在册学生快照，在册学生与剩余课时退回科目余额表去重统计');
@@ -246,7 +282,25 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     notes.push('这个批次没有个人业绩统计，续费业绩列留空而不是填 0');
   }
 
-  // ⑤ 今日待办：沿用今日行动的聚焦结果，页面上的数和行动页一致
+  // ⑤ 本月课消：课时周转的分母，只看本月这一批；没有课消数据时留空并说明
+  const consume = renewalDb
+    .prepare("SELECT manager, manager_no, COUNT(DISTINCT student_id) AS students, SUM(consume_hours) AS hours FROM renewal_month_consume WHERE report_id = ? AND stat_month = (SELECT MAX(stat_month) FROM renewal_month_consume WHERE report_id = ?) GROUP BY manager, manager_no")
+    .all(reportId, reportId) as Array<{ manager: string | null; manager_no: string | null; students: number; hours: number | null }>;
+  const consumeMonthRow = renewalDb
+    .prepare('SELECT MAX(stat_month) AS m FROM renewal_month_consume WHERE report_id = ?')
+    .get(reportId) as { m: string | null } | undefined;
+  const consumeMonth = consumeMonthRow?.m ?? null;
+  if (consume.length) {
+    for (const row of consume) {
+      const draft = ensure(managerOf(row.manager), row.manager_no);
+      draft.consumeHours += Number(row.hours ?? 0);
+      draft.consumeStudents += Number(row.students ?? 0);
+    }
+  } else {
+    notes.push('这个批次没有本月课消数据，课时周转列留空而不是填 0');
+  }
+
+  // ⑥ 今日待办：沿用今日行动的聚焦结果，页面上的数和行动页一致
   const actionList = getActionList(reportId);
   const byOwner = actionList.focus?.byOwner;
   if (byOwner && byOwner.length) {
@@ -274,6 +328,11 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     perf: null,
     todos: 0,
     picked: 0,
+    pausedStudents: 0,
+    pausedHours: 0,
+    consumeHours: 0,
+    consumeStudents: 0,
+    turnoverRate: null,
   };
   for (const row of list) {
     // 合计用未四舍五入的值累加，再统一取整：否则逐行取整会让合计和券总额差几分钱
@@ -286,16 +345,27 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     totals.depositCoupons += row.depositCoupons;
     totals.todos += row.todos;
     totals.picked += row.picked;
+    totals.pausedStudents += row.pausedStudents;
+    totals.pausedHours += row.pausedHours;
+    totals.consumeHours += row.consumeHours;
+    totals.consumeStudents += row.consumeStudents;
     if (row.perf !== null) totals.perf = (totals.perf ?? 0) + row.perf;
     row.hours = round(row.hours, 1);
     row.depositUnpaid = round(row.depositUnpaid, 2);
     row.renewRate = row.renewStudents > 0 ? round((row.renewed / row.renewStudents) * 100, 2) : null;
+    // 周转率 = 本月课消 ÷ 剩余课时：剩余为 0 或没有课消数据时留空，不拿 0 冒充「周转极慢」
+    row.turnoverRate = row.hours > 0 && consume.length ? round((row.consumeHours / row.hours) * 100, 1) : null;
     row.notRenewedStudents = row.notRenewedList.slice(0, NOT_RENEWED_LIMIT);
+    row.pausedStudentList = row.pausedList.slice(0, NOT_RENEWED_LIMIT);
     delete (row as Partial<Draft>).notRenewedList;
+    delete (row as Partial<Draft>).pausedList;
   }
   totals.hours = round(totals.hours, 1);
+  totals.pausedHours = round(totals.pausedHours, 1);
+  totals.consumeHours = round(totals.consumeHours, 1);
   totals.depositUnpaid = round(totals.depositUnpaid, 2);
   totals.renewRate = totals.renewStudents > 0 ? round((totals.renewed / totals.renewStudents) * 100, 2) : null;
+  totals.turnoverRate = totals.hours > 0 && consume.length ? round((totals.consumeHours / totals.hours) * 100, 1) : null;
 
   if (!snapshotDate && !balanceSnapshot?.d) {
     notes.push('这个批次既没有在册学生快照也没有科目余额快照，在册学生与剩余课时为空');
@@ -309,6 +379,7 @@ export function getManagerLedger(reportId: number): ManagerLedger {
       couponCount,
       couponAmount: round(couponAmount, 2),
       perfSource,
+      consumeMonth,
       notes,
     },
   };

@@ -23,6 +23,12 @@ function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): Manage
     todos: 0,
     picked: 0,
     notRenewedStudents: [],
+    pausedStudents: 0,
+    pausedHours: 0,
+    pausedStudentList: [],
+    consumeHours: 0,
+    consumeStudents: 0,
+    turnoverRate: null,
     ...overrides,
   };
 }
@@ -44,6 +50,12 @@ const LEDGER: ManagerLedger = {
       todos: 4,
       picked: 2,
       notRenewedStudents: ['张三·初二'],
+      pausedStudents: 2,
+      pausedHours: 26.5,
+      pausedStudentList: ['王五·初三 20.0h', '赵六·高一 6.5h'],
+      consumeHours: 42,
+      consumeStudents: 2,
+      turnoverRate: 46.2,
     }),
     row({
       manager: '林碧桃',
@@ -67,8 +79,13 @@ const LEDGER: ManagerLedger = {
     perf: 1200,
     todos: 4,
     picked: 2,
+    pausedStudents: 2,
+    pausedHours: 26.5,
+    consumeHours: 42,
+    consumeStudents: 2,
+    turnoverRate: 46.2,
   },
-  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', notes: [] },
+  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', consumeMonth: '2026-12', notes: [] },
 };
 
 function renderView(ledger: ManagerLedger = LEDGER) {
@@ -97,10 +114,10 @@ describe('学管综合管理台账', () => {
 
     // 表头与行单元格必须一一对齐：曾经多出一列「在册学生」把后面所有数字顶错位
     const header = within(screen.getAllByRole('row')[0]).getAllByRole('columnheader').map(cell => cell.textContent?.replace(/[↓↑]/g, ''));
-    expect(header).toEqual(['学管', '剩余课时', '在册学生', '续生率', '未支付待收', '续费业绩', '今日待办']);
+    expect(header).toEqual(['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '今日待办']);
 
     const rows = screen.getAllByRole('row');
-    expect(within(rows[1]).getAllByRole('cell')).toHaveLength(7);
+    expect(within(rows[1]).getAllByRole('cell')).toHaveLength(10);
     expect(within(rows[1]).getByText('郑淼林')).toBeInTheDocument();
     expect(within(rows[2]).getByText('林碧桃')).toBeInTheDocument();
     expect(within(rows[2]).getAllByText('—').length).toBeGreaterThan(0);
@@ -136,9 +153,36 @@ describe('学管综合管理台账', () => {
     expect(downloadCsvMock).toHaveBeenCalledTimes(1);
     const [filename, columns, rows] = downloadCsvMock.mock.calls[0] as [string, unknown[], ManagerLedgerRow[]];
     expect(filename).toBe('学管台账-2026-12-18.csv');
-    expect(columns).toHaveLength(13);
+    expect(columns).toHaveLength(18);
+    expect(columns.slice(13).map(column => column.label)).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
     expect(rows).toHaveLength(1);
     expect(rows[0].manager).toBe('郑淼林');
+  });
+
+  it('停课课时与周转率按学管呈现，能只看有停课，也能展开看停课名单', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('郑淼林');
+
+    // 停课 26.5h 同时出现在 KPI 卡、学管行与合计行
+    expect(screen.getAllByText('26.5h')).toHaveLength(3);
+    expect(screen.getAllByText('42.0h').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText('46.2%').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('2 人停课 · 占剩余 26.8%')).toBeInTheDocument();
+    expect(screen.getByText('2026-12 · 2 人有课消')).toBeInTheDocument();
+    // 「2 人」在学管行与合计行各一次
+    expect(screen.getAllByText('2 人')).toHaveLength(2);
+
+    await user.click(screen.getByRole('button', { name: '只看有停课' }));
+    expect(screen.getByText('筛出 1 / 共 2 位学管')).toBeInTheDocument();
+    expect(screen.queryByText('林碧桃')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '清空筛选' }));
+    expect(screen.getByText('林碧桃')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    expect(screen.getByText(/停课学生 2 人 · 压着 26.5h/)).toBeInTheDocument();
+    expect(screen.getByText('王五·初三 20.0h')).toBeInTheDocument();
+    expect(screen.getByText('赵六·高一 6.5h')).toBeInTheDocument();
   });
 
   it('没有业绩表时总额显示破折号并说明口径', async () => {

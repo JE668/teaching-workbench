@@ -124,4 +124,62 @@ describe('学管综合管理台账', () => {
     assert.equal(empty.totals.perf, null);
     assert.equal(empty.meta.notes.some(note => note.includes('业绩')), true);
   });
+
+  test('停课课时与本月课消分开算，周转率只在有课消数据时给出', async () => {
+    const token = await createUser('ledger-flow');
+    const reportId = seedReport(userIdOf(token), '2026-12');
+    const register = renewalDb.prepare(
+      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    register.run(reportId, '2026-12-18', 'S001', '张三', '初二', '小榄中学', '在读', '郑淼林', 'X1', 10);
+    register.run(reportId, '2026-12-18', 'S002', '李四', '初二', '小榄中学', '停课', '郑淼林', 'X1', 8);
+    register.run(reportId, '2026-12-18', 'S003', '王五', '初一', '小榄中学', '停课', '郑淼林', 'X1', 4.5);
+    register.run(reportId, '2026-12-18', 'S004', '赵六', '初三', '古镇中学', '在读', '林碧桃', 'X2', 6);
+
+    const consume = renewalDb.prepare(
+      'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, student_name, manager, manager_no, subject, consume_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    // 上月 100h 不能混进本月：只取 MAX(stat_month) 那一档
+    consume.run(reportId, '2026-11', 'S001', '张三', '郑淼林', 'X1', '数学', 100);
+    consume.run(reportId, '2026-12', 'S001', '张三', '郑淼林', 'X1', '数学', 3);
+    // 同一学生同月两个科目：学生数只算一次，小时相加
+    consume.run(reportId, '2026-12', 'S001', '张三', '郑淼林', 'X1', '英语', 1);
+    consume.run(reportId, '2026-12', 'S004', '赵六', '林碧桃', 'X2', '语文', 0.5);
+
+    const ledger = getManagerLedger(reportId);
+    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
+    const lin = ledger.rows.find(row => row.manager === '林碧桃');
+    assert.ok(zheng && lin);
+
+    // 停课课时是剩余课时的子集：仍算在 22.5h 里，不重复扣减
+    assert.equal(zheng.hours, 22.5);
+    assert.equal(zheng.pausedStudents, 2);
+    assert.equal(zheng.pausedHours, 12.5);
+    assert.deepEqual([...zheng.pausedStudentList].sort(), ['李四·初二 8.0h', '王五·初一 4.5h']);
+    assert.equal(zheng.consumeHours, 4);
+    assert.equal(zheng.consumeStudents, 1);
+    assert.equal(zheng.turnoverRate, 17.8);
+
+    assert.equal(lin.pausedStudents, 0);
+    assert.equal(lin.consumeHours, 0.5);
+    assert.equal(lin.consumeStudents, 1);
+    assert.equal(lin.turnoverRate, 8.3);
+
+    assert.equal(ledger.totals.pausedStudents, 2);
+    assert.equal(ledger.totals.pausedHours, 12.5);
+    assert.equal(ledger.totals.consumeHours, 4.5);
+    assert.equal(ledger.totals.consumeStudents, 2);
+    assert.equal(ledger.totals.turnoverRate, 15.8);
+    assert.equal(ledger.meta.consumeMonth, '2026-12');
+
+    // 没有课消数据的批次：周转率留空，并在 notes 里说清楚，不拿 0 冒充「周转极慢」
+    const noConsume = seedReport(userIdOf(token), '2026-10');
+    renewalDb.prepare(
+      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).run(noConsume, '2026-10-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
+    const bare = getManagerLedger(noConsume);
+    assert.equal(bare.rows[0].turnoverRate, null);
+    assert.equal(bare.meta.consumeMonth, null);
+    assert.equal(bare.meta.notes.some(note => note.includes('课消')), true);
+  });
 });
