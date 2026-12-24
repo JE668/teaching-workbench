@@ -834,7 +834,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_teaching_row_batch ON teaching_fetch_row(batch_id);
 
-  -- BI 教师营业收入（实时）：月汇总与逐日分开保存，不把单日行塞进月行。
+  -- BI 教师营收（实时）：月汇总与逐日分开保存，不把单日行塞进月行。
   CREATE TABLE IF NOT EXISTS renewal_teacher_income (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     period_kind TEXT NOT NULL,

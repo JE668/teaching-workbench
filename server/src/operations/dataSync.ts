@@ -175,7 +175,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     const session = readSession();
     if (!session) return { status: 'skipped', rows: 0, message: 'BI 还没登录，登录后会自动补' };
     const list = monthsEndingAt(month, Math.min(Math.max(months, 1), 24));
-    // 指标步骤里各来源互不阻断：一张报表失败不代表教师收入、专用快照或教学平台都要丢。
+    // 指标步骤里各来源互不阻断：一张报表失败不代表教师营收、专用快照或教学平台都要丢。
     const failures: string[] = [];
     let liveRows = 0;
     let liveNote = '';
@@ -213,14 +213,14 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     let teacherRows = 0;
     let teacherNote = '';
     try {
-      // 教师实时收入只补本次所选月：另取月汇总和逐日明细两张查询，不把历史 24 个月重复扫描。
+      // 教师实时营收只补本次所选月：另取月汇总和逐日明细两张查询，不把历史 24 个月重复扫描。
       const teacher = await syncTeacherIncome(month, session);
       teacherRows = teacher.monthRows + teacher.dayRows;
-      teacherNote = ' · 教师收入 ' + teacher.monthRows + ' 位 / ' + teacher.dayRows + ' 条日记录';
+      teacherNote = ' · 教师营收 ' + teacher.monthRows + ' 位 / ' + teacher.dayRows + ' 条日记录';
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
-      log.warn({ err: reason, month }, '教师营业收入同步失败，保留原有快照');
-      failures.push('教师营业收入同步失败（' + reason + '），原有教师收入快照保留');
+      log.warn({ err: reason, month }, '教师营收同步失败，保留原有快照');
+      failures.push('教师营收同步失败（' + reason + '），原有教师营收快照保留');
     }
     try {
       // 目标达成取所选年及上一年；逐日授课合计只取所选月。两张源表独立于上方通用指标。
@@ -233,7 +233,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       failures.push('经营实时快照同步失败（' + reason + '），原有目标与逐日课消快照保留');
     }
     try {
-      // 财务类营业收入日表单独取数；它是财务确认口径，不与银行现金流或教师个人收入混算。
+      // 财务类营业收入日表单独取数；它是财务确认口径，不与银行现金流或教师个人薪资混算。
       const finance = await syncOpsDailyIncome(month, session);
       financeRows = finance.rows;
       financeNote = ' · 财务日收入 ' + finance.rows + ' 天';

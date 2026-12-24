@@ -21,7 +21,7 @@ const SOURCE_LABEL: Record<OpsTeacherIncomeRow['groupSource'], string> = {
 };
 type Mode = 'month' | 'day';
 
-/** 教师营业收入。由父级传入财务所选月份并用 key 重置：月汇总和单日明细来自同一张 BI 实时报表。 */
+/** 教师营收。由父级传入财务所选月份并用 key 重置：月汇总和单日明细来自同一张 BI 实时报表。 */
 export default function TeacherIncomeBoard({ month }: { month: string }) {
   const [mode, setMode] = useState<Mode>('month');
   const [date, setDate] = useState<string | null>(null);
@@ -54,7 +54,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
         setOverview(next);
         setKnownDates(next.dates);
       })
-      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : '教师营业收入读取失败'); })
+      .catch(err => { if (!cancelled) setError(err instanceof Error ? err.message : '教师营收读取失败'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
     // knownDates 只用于保留月视图的日期列表，不参与请求。
@@ -69,11 +69,11 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
   }
 
   return (
-    <section aria-label="教师营业收入" className="space-y-4">
+    <section aria-label="教师营收" className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">教师营业收入 · 老师与科组</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">BI「教师营业收入(实时)」：按老师所上课程的实际学生扣费统计，可下钻到单个科组、单日和单个老师。</p>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">教师营收 · 老师与科组</h2>
+          <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">BI 实时教师报表：按老师所上课程的学生扣费归属为机构营收，不是教师个人薪资；可下钻到单个科组、单日和单个老师。</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {mode === 'month' && overview && (
@@ -82,14 +82,14 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
               <button type="button" aria-pressed={classifyBy === 'department'} onClick={() => chooseClassify('department')} className={'rounded-md px-3 py-1.5 text-xs ' + (classifyBy === 'department' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300')}>按业务部门</button>
             </div>
           )}
-          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="教师收入时间粒度">
+          <div className="inline-flex rounded-lg border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="教师营收时间粒度">
             <button type="button" aria-pressed={mode === 'month'} onClick={chooseMonth}
               className={'rounded-md px-3 py-1.5 text-xs ' + (mode === 'month' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300')}>月汇总</button>
             <button type="button" aria-pressed={mode === 'day'} onClick={() => chooseDay()}
               className={'rounded-md px-3 py-1.5 text-xs ' + (mode === 'day' ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900' : 'text-slate-600 dark:text-slate-300')}>按日</button>
           </div>
           {mode === 'day' && knownDates.length > 0 && (
-            <select aria-label="选择教师收入日期" value={date ?? ''} onChange={event => { setGroup('全部'); setDate(event.target.value); }}
+            <select aria-label="选择教师营收日期" value={date ?? ''} onChange={event => { setGroup('全部'); setDate(event.target.value); }}
               className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
               {knownDates.map(day => <option key={day} value={day}>{day}</option>)}
             </select>
@@ -98,7 +98,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
       </div>
 
       {loading && (
-        <div role="status" className="rounded-2xl border border-slate-200 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">正在读取教师营业收入…</div>
+        <div role="status" className="rounded-2xl border border-slate-200 px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">正在读取教师营收…</div>
       )}
       {!loading && error && (
         <div role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
@@ -106,28 +106,28 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
         </div>
       )}
       {!loading && !error && mode === 'day' && !date && (
-        <div className="rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">这个月还没有逐日的教师营业收入记录。</div>
+        <div className="rounded-xl border border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-400">这个月还没有逐日的教师营收记录。</div>
       )}
       {!loading && !error && overview && (
         <>
           <div className="grid gap-3 sm:grid-cols-3">
-            <KpiCard label={overview.date ? overview.date + ' 教师营业收入' : overview.month + ' 教师营业收入'} value={wan(overview.total)} tone="sky"
+            <KpiCard label={overview.date ? overview.date + ' 教师营收' : overview.month + ' 教师营收'} value={wan(overview.total)} tone="sky"
               hint="参与统计的老师所上课程学生实际扣费；与财务小计分开。" />
-            <KpiCard label="计薪口径内的授课老师" value={overview.teacherCount + ' 位'} tone="violet"
-              hint={overview.date ? '单日有收入记录的老师，含 0 收入老师' : '本月教师报表返回的全部老师，含本月无收入记录'} />
+            <KpiCard label="报表内的授课老师" value={overview.teacherCount + ' 位'} tone="violet"
+              hint={overview.date ? '单日有营收记录的老师，含 0 营收老师' : '本月教师报表返回的全部老师，含本月暂无营收记录'} />
             <KpiCard label="报表最近入库" value={overview.fetchedAt ? overview.fetchedAt.slice(0, 10) : '—'} tone="emerald"
               hint={overview.date ? '已同步的本月可查日期 ' + overview.dates.length + ' 天' : 'BI 实时报表按本次同步的快照展示'} />
           </div>
           <p role="note" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-800/50 dark:text-slate-300">
-            {overview.scopeNote} {!overview.date && overview.dates.length === 0 ? '本月暂时没有逐日收入记录。' : ''}
+            {overview.scopeNote} {!overview.date && overview.dates.length === 0 ? '本月暂时没有逐日营收记录。' : ''}
           </p>
           {mode === 'month' && (
             <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
               <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">业务部门与课程类型拆分</h3>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班 + 精英班。老师属性优先，未设置时按 BI 业务线自动归类，不改原始收入。</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班 + 精英班。老师属性优先，未设置时按 BI 业务线自动归类，不改原始营收数据。</p>
               <div className="mt-2 overflow-x-auto">
                 <table data-testid="teacher-business-table" className="w-full min-w-[540px] text-left text-xs">
-                  <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">业务部门</th><th className="px-2 py-2 text-right font-medium">个性化营收</th><th className="px-2 py-2 text-right font-medium">班课营收</th><th className="px-2 py-2 text-right font-medium">其他</th><th className="px-2 py-2 text-right font-medium">营业收入</th><th className="px-2 py-2 text-right font-medium">老师数</th></tr></thead>
+                  <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">业务部门</th><th className="px-2 py-2 text-right font-medium">个性化营收</th><th className="px-2 py-2 text-right font-medium">班课营收</th><th className="px-2 py-2 text-right font-medium">其他</th><th className="px-2 py-2 text-right font-medium">营收合计</th><th className="px-2 py-2 text-right font-medium">老师数</th></tr></thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {departments.map(item => <tr key={item.name}><td className="px-2 py-2.5 font-medium">{item.name}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.personalized)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.classRevenue)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.total - item.personalized - item.classRevenue)}</td><td className="px-2 py-2.5 text-right font-semibold tabular-nums">{yuan(item.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{item.count} 位</td></tr>)}
                   </tbody>
@@ -183,12 +183,12 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
             </Card>
             <Card>
               <CardBody>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">老师收入排行</h3>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">按营业收入从高到低；点上方科组卡片可筛选。{group !== '全部' ? ' 当前只看 ' + group + '。' : ''}</p>
+                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">老师营收排行</h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">按营收从高到低；点上方科组卡片可筛选。{group !== '全部' ? ' 当前只看 ' + group + '。' : ''}</p>
                 <div className="mt-3 overflow-auto max-h-[560px] rounded-lg border border-slate-100 dark:border-slate-800">
                   <TeacherTable rows={overview.rows.filter(row => group === '全部' || (classifyBy === 'group' ? row.group === group : businessDeptOf(row) === group))} onEdit={setAttrTeacher} />
                 </div>
-                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">本页合计与财务营业收入分别来自教师实时报表、财务月度报表，范围不同，不应当作对账差额。</p>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">本页教师营收合计与财务营业收入分别来自教师实时报表、财务月度报表，范围不同，不应当作对账差额。</p>
               </CardBody>
             </Card>
           </div>
@@ -201,11 +201,11 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
 
 function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (row: OpsTeacherIncomeRow) => void }) {
   return (
-    <table aria-label="教师营业收入明细" className="w-full min-w-[760px] text-left text-xs">
+    <table aria-label="教师营收明细" className="w-full min-w-[760px] text-left text-xs">
       <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"><tr>
         <th className="px-2 py-2 font-medium">老师</th><th className="px-2 py-2 font-medium">科组 / 依据</th><th className="px-2 py-2 font-medium">业务部门 / 属性</th>
         <th className="px-2 py-2 text-right font-medium">1对1</th><th className="px-2 py-2 text-right font-medium">1对多</th><th className="px-2 py-2 text-right font-medium">小班</th>
-        <th className="px-2 py-2 text-right font-medium">精英班</th><th className="px-2 py-2 text-right font-medium">营业收入</th>
+        <th className="px-2 py-2 text-right font-medium">精英班</th><th className="px-2 py-2 text-right font-medium">营收合计</th>
       </tr></thead>
       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
         {rows.map(row => (
@@ -222,7 +222,7 @@ function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (
             <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{yuan(row.total)}</td>
           </tr>
         ))}
-        {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">这个科组在当前时间范围没有授课收入记录。</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">这个科组在当前时间范围没有授课营收记录。</td></tr>}
       </tbody>
     </table>
   );

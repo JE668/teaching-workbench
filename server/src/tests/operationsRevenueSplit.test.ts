@@ -52,7 +52,7 @@ test('财务实际营收按校区、个性化/班课拆分，业务线外差额�
   assert.deepEqual(income.actualAdjustments, [{ key: 'business_adjustment', label: '业务线外调整（如划归收入）', value: -20 }]);
 });
 
-test('教师收入拆分个性化与班课，人工属性覆盖归科组并保留来源，可恢复自动', async () => {
+test('教师营收拆分个性化与班课，人工属性覆盖归科组并保留来源，可恢复自动', async () => {
   const initial = getTeacherIncomeOverview(MONTH)!.rows.find(row => row.teacherId === TEACHER)!;
   assert.equal(initial.businessDepartment, '个性化教学部'); assert.equal(initial.businessDepartmentSource, 'line');
   assert.equal(initial.personalizedRevenue, 130); assert.equal(initial.classRevenue, 45); assert.equal(initial.otherRevenue, 0);

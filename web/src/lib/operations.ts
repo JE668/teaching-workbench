@@ -71,7 +71,7 @@ export async function fetchOperatingIncome(month?: string | null): Promise<OpsOp
   };
 }
 
-/** 教师营业收入：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */
+/** 教师营收：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */
 export interface OpsTeacherIncomeRow {
   teacherId: string; teacherNo: string; teacherName: string;
   group: string;

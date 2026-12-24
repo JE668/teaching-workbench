@@ -89,7 +89,7 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
     }
     if (key === 'teacher_income') {
       const rows = numberValue("SELECT COUNT(*) FROM renewal_teacher_income WHERE period_kind = 'month' AND stat_month = ?", [month]);
-      return { key, label: '教师营业收入（实时）', source: 'BI', status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选月份没有教师收入月汇总；自动同步会同时抓月汇总和逐日明细' };
+      return { key, label: '教师营收（实时）', source: 'BI', status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选月份没有教师营收月汇总；自动同步会同时抓月汇总和逐日明细' };
     }
     const def = DETAIL_SOURCES[key];
     if (!def && key !== 'report') return { key, label: key, source: '未知', status: 'missing', rows: 0, message: '未定义的就绪数据源' };
@@ -109,7 +109,7 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
     board('deposit', '续费分析 · 预存券', ['report', 'deposit_coupon']),
     board('operations', '经营看板 · 课时 / 排课 / 经营总览', ['report', 'live_perf', 'subject_detail', 'lesson_session', 'month_consume']),
     board('operating_income', '经营看板 · 营业收入（财务）', ['metric:rptXhIncomeCampusMon']),
-    board('teacher_income', '经营看板 · 教师 / 科组营业收入', ['teacher_income']),
+    board('teacher_income', '经营看板 · 教师 / 科组营收', ['teacher_income']),
     board('service3s', '教学服务 3S · 全部指标', metrics.map(m => 'metric:' + m.code)),
   ];
   return { month, metrics, boards, generatedAt: new Date().toISOString() };

@@ -101,7 +101,6 @@ router.get('/income', (req: AuthenticatedRequest, res) => {
   }
 });
 
-/** 教师营业收入：同一张实时报表的月汇总/单日明细；与财务小计分开呈现。 */
 router.get('/capacity-forecast', (req: AuthenticatedRequest, res) => {
   const month = parseForecastMonth(req.query.month);
   if (month === undefined) { res.status(400).json({ error: 'month 格式应为 YYYY-MM' }); return; }
@@ -117,6 +116,7 @@ router.get('/personal-attendance', (req: AuthenticatedRequest, res) => {
   res.json({ attendance: getPersonalAttendance(req.userId!, month, { asOf }) });
 });
 
+/** 教师营收：同一张实时报表的月汇总/单日明细；与财务小计分开呈现。 */
 router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
   const rawMonth = typeof req.query.month === 'string' ? req.query.month.trim() : '';
   const date = typeof req.query.date === 'string' ? req.query.date.trim() : '';
@@ -128,18 +128,18 @@ router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
   }
   try {
     const month = rawMonth || listTeacherIncomeMonths()[0];
-    if (!month) { res.status(404).json({ error: '尚未同步教师营业收入，请先同步 BI 经营指标' }); return; }
+    if (!month) { res.status(404).json({ error: '尚未同步教师营收，请先同步 BI 经营指标' }); return; }
     if (date && date.slice(0, 7) !== month) { res.status(400).json({ error: '所选日期不属于这个月份' }); return; }
     const overview = getTeacherIncomeOverview(month, date || null);
-    if (!overview) { res.status(404).json({ error: date ? date + ' 没有教师营业收入数据' : month + ' 没有教师营业收入数据' }); return; }
+    if (!overview) { res.status(404).json({ error: date ? date + ' 没有教师营收数据' : month + ' 没有教师营收数据' }); return; }
     res.json({ overview });
   } catch (err) {
-    log.error({ err: err instanceof Error ? err.message : String(err) }, '教师营业收入读取失败');
-    res.status(500).json({ error: '教师营业收入读取失败，请稍后重试' });
+    log.error({ err: err instanceof Error ? err.message : String(err) }, '教师营收读取失败');
+    res.status(500).json({ error: '教师营收读取失败，请稍后重试' });
   }
 });
 
-/** 老师业务属性：人工指定部门 / 科组，不改 BI 原始收入。 */
+/** 老师业务属性：人工指定部门 / 科组，不改 BI 原始营收数据。 */
 router.get('/teacher-income/attributes', (_req: AuthenticatedRequest, res) => {
   try {
     res.json({ assignments: [...listTeacherAttrAssignments().values()] });

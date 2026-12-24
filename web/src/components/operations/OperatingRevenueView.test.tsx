@@ -21,17 +21,17 @@ const INCOME = {
 
 const TEACHER = {
   month: '2026-12', months: ['2026-12'], date: null, dates: ['2026-12-17'], total: 825110.56, teacherCount: 68,
-  rows: [], byGroup: [], scopeNote: '教师收入测试口径', fetchedAt: '2026-12-18T09:00:00.000Z',
+  rows: [], byGroup: [], scopeNote: '教师营收测试口径', fetchedAt: '2026-12-18T09:00:00.000Z',
 };
 const routeGet = (income: unknown) => (url: string) => Promise.resolve(url.startsWith('/operations/income') ? { income } : { overview: TEACHER });
 
 describe('OperatingRevenueView', () => {
   beforeEach(() => { get.mockReset(); get.mockImplementation(routeGet(INCOME)); });
-  it('教师收入跟随财务所选月份，独立展示教师与科组收入', async () => {
+  it('教师营收跟随财务所选月份，独立展示教师与科组营收', async () => {
     render(<OperatingRevenueView initialMonth="2026-12" />);
-    expect(await screen.findByRole('heading', { name: '教师营业收入 · 老师与科组' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '教师营收 · 老师与科组' })).toBeTruthy();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/teacher-income?month=2026-12'));
-    expect(screen.getAllByRole('note').some(note => note.textContent?.includes('教师收入测试口径'))).toBe(true);
+    expect(screen.getAllByRole('note').some(note => note.textContent?.includes('教师营收测试口径'))).toBe(true);
   });
 
   it('展示 BI 营业收入和同比，分产品明细保留到分、缺失组成不填 0', async () => {

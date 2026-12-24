@@ -1,7 +1,7 @@
 import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 
-/** BI「教师营业收入(实时)」；按日/月查询，与财务学习中心小计是两个口径。 */
+/** BI「教师营收(实时)」；按日/月查询，与财务学习中心小计是两个口径。 */
 export const TEACHER_INCOME_REPORT = 'rptXhIncomeTeacherDay';
 const ORDER = [{ key: 'teacher_id', asc: true }, { key: 'period_name', asc: false }, { key: 'org_order', asc: true }];
 
@@ -35,7 +35,7 @@ export interface TeacherIncomeRow {
   smallClassQuality: number;
   eliteClass: number;
   total: number;
-  /** 教师收入按产品拆：个性化 = 1对1 + 1对多，班课 = 小班/精品课堂，差额保留在其他。 */
+  /** 教师营收按产品拆：个性化 = 1对1 + 1对多，班课 = 小班/精品课堂，差额保留在其他。 */
   personalizedRevenue: number;
   classRevenue: number;
   otherRevenue: number;
@@ -83,7 +83,7 @@ function periodDay(v: unknown): string {
   return m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0');
 }
 
-/** 老师业务属性是本系统的展示归类，不改 BI 原始教师收入。 */
+/** 老师业务属性是本系统的展示归类，不改 BI 原始教师营收。 */
 export function ensureTeacherAttrTable(): void {
   renewalDb.exec('CREATE TABLE IF NOT EXISTS teacher_attr_assignment (teacher_id TEXT PRIMARY KEY, department TEXT, subject_group TEXT, updated_at TEXT NOT NULL)');
 }
@@ -114,7 +114,7 @@ export function saveTeacherAttrAssignment(teacherId: string, input: { department
 }
 
 /**
- * 同步一张月份的教师营业收入：同时取月汇总与逐日明细，月/日两个口径各自保存。
+ * 同步一张月份的教师营收：同时取月汇总与逐日明细，月/日两个口径各自保存。
  * 只在 BI 取数成功后替换该月数据；上游报错保留原有快照，避免网络失败把看板清空。
  */
 export async function syncTeacherIncome(month: string, session: BiSession): Promise<{ monthRows: number; dayRows: number; fetchedAt: string }> {
@@ -246,6 +246,6 @@ export function getTeacherIncomeOverview(requestedMonth?: string | null, request
       smallClass: sum(r => r.smallClassExam + r.smallClassQuality), other: sum(r => r.eliteClass) });
   }
   return { month, months, date, dates, total, teacherCount: rows.length, rows, byGroup,
-    scopeNote: '教师营业收入按老师所上课程的学生扣费统计；这份实时报表覆盖当前授权组织下的学习中心与产品部教师，统计范围不等于财务小计。科组优先取教师归属明细，缺档的按产品部门名称归类，未硬猜。',
+    scopeNote: '教师营收按老师所上课程的学生扣费统计，属于机构营收的教师归属，不是教师个人薪资；这份实时报表覆盖当前授权组织下的学习中心与产品部教师，统计范围不等于财务小计。科组优先取教师归属明细，缺档的按产品部门名称归类，未硬猜。',
     fetchedAt: stored.reduce<string | null>((m, r) => m === null || r.fetched_at > m ? r.fetched_at : m, null) };
 }

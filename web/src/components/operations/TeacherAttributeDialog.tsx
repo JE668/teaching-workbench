@@ -5,7 +5,7 @@ import { clearTeacherAttribute, saveTeacherAttribute, type OpsTeacherIncomeRow }
 const DEPARTMENTS = ['个性化教学部', '班课教学部', '其他'] as const;
 const GROUPS = ['数学组', '英语组', '语文组', '物理组', '化学组', '理综组', '文综组', '文科组', '归属待确认', '未归类'];
 
-/** 只维护本系统的展示属性，不写回 BI 的教师岗位、听课或教师收入原表。 */
+/** 只维护本系统的展示属性，不写回 BI 的教师岗位、听课或教师营收原表。 */
 export default function TeacherAttributeDialog({ teacher, onClose, onSaved }: { teacher: OpsTeacherIncomeRow; onClose: () => void; onSaved: () => void }) {
   const [department, setDepartment] = useState<string>(teacher.businessDepartmentSource === 'manual' ? teacher.businessDepartment ?? '' : '');
   const [subjectGroup, setSubjectGroup] = useState<string>(teacher.groupSource === 'manual' ? teacher.group : '');

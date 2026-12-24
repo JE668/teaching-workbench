@@ -54,10 +54,11 @@ after(async () => {
   renewalDb.prepare('DELETE FROM renewal_report WHERE id = ?').run(REPORT);
 });
 
-test('教师收入科组分档：明细唯一归属优先，部门名称兜底，冲突/缺档透明保留', () => {
+test('教师营收科组分档：明细唯一归属优先，部门名称兜底，冲突/缺档透明保留', () => {
   assert.ok(listTeacherIncomeMonths().includes(MONTH));
   const overview = getTeacherIncomeOverview(MONTH)!;
   assert.equal(overview.total, 350); assert.equal(overview.teacherCount, 4);
+  assert.match(overview.scopeNote, /不是教师个人薪资/);
   assert.deepEqual(overview.rows.map(r => [r.teacherName, r.total, r.group, r.groupSource]), [
     ['英语李老师', 200, '文科组', 'department'], ['数学张老师', 100, '数学组', 'subject_detail'],
     ['待归类王老师', 50, '未归类', 'unclassified'], ['冲突赵老师', 0, '归属待确认', 'ambiguous'],
@@ -70,7 +71,7 @@ test('教师收入科组分档：明细唯一归属优先，部门名称兜底�
   assert.equal(getTeacherIncomeOverview('2099-11'), null);
 });
 
-test('教师收入按日与按月互不混算：同日汇总，月合计等于逐日合计', () => {
+test('教师营收按日与按月互不混算：同日汇总，月合计等于逐日合计', () => {
   const monthly = getTeacherIncomeOverview(MONTH)!;
   assert.deepEqual(monthly.dates, [MONTH + '-02', MONTH + '-01']);
   const day = getTeacherIncomeOverview(MONTH, MONTH + '-01')!;
@@ -81,7 +82,7 @@ test('教师收入按日与按月互不混算：同日汇总，月合计等于�
   assert.equal(day.total + dayTwo.total, monthly.total);
 });
 
-test('教师收入 HTTP：月、日、日期跨月 400、缺数据 404', async () => {
+test('教师营收 HTTP：月、日、日期跨月 400、缺数据 404', async () => {
   let res = await fetch(baseUrl + '/api/operations/teacher-income?month=' + MONTH);
   assert.equal(res.status, 200);
   let body = await res.json() as { overview: TeacherIncomeOverview };

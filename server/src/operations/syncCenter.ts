@@ -42,7 +42,7 @@ export const SYNC_CATEGORIES: SyncCategoryDef[] = [
   { key: 'monthly_metrics', label: '3S 通用经营指标', source: 'BI', cadence: '月度', description: '通用月度指标报表；两张课消/收入报表归月矩阵，周报归周均，跨类别不重复抓取' },
   { key: 'monthly_matrix', label: '月度事实矩阵与课消历史', source: 'BI', cadence: '月度', description: '月度事实、状态快照、停课事件与历史课消' },
   { key: 'teaching_3s', label: '教学平台 3S', source: '教学平台', cadence: '月度', description: '教学平台各模型指标与原始批次' },
-  { key: 'teacher_income', label: '教师收入', source: 'BI', cadence: '月度', description: '教师月收入与逐日明细' },
+  { key: 'teacher_income', label: '教师营收', source: 'BI', cadence: '月度', description: '教师月营收与逐日明细' },
   { key: 'ops_live', label: '经营实时目标与逐日课消', source: 'BI', cadence: '月度', description: '目标达成（含上年同比）与逐日课消' },
   { key: 'finance_daily', label: '财务日营业收入', source: 'BI', cadence: '月度', description: '所选月财务日营业收入快照' },
   { key: 'ops_teaching', label: '分科教学月报', source: 'BI', cadence: '月度', description: '所选年与上一年的分科教学月报' },

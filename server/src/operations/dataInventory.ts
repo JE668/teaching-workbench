@@ -34,7 +34,7 @@ export const INVENTORY_DOMAINS: InventoryDomainDef[] = [
   { key: 'weekly', label: '周均与学管', hint: '单科周平均、单位学员周平均及学管维度明细' },
   { key: 'metrics', label: '经营指标', hint: 'BI 月度指标事实、原始行与指标同步记录' },
   { key: 'teaching', label: '教学平台', hint: '3S 服务指标与教学平台原始抓取明细' },
-  { key: 'finance', label: '财务与目标', hint: '现金流、财务日收入、课时消耗、教师收入与目标' },
+  { key: 'finance', label: '财务与目标', hint: '现金流、财务日收入、课时消耗、教师营收与目标' },
   { key: 'archive', label: '原始归档', hint: 'BI 原始行归档：排查口径与重放数据用的审计底稿' },
   { key: 'manual', label: '人工维护', hint: '人工录入的目标、核销、跟进与规则，不随同步覆盖' },
 ];
@@ -292,7 +292,7 @@ function seeds(): ItemSeed[] {
     firstSql: 'SELECT MIN(months) FROM renewal_metric_sync', lastSql: 'SELECT MAX(months) FROM renewal_metric_sync',
     latestSql: 'SELECT MAX(fetched_at) FROM renewal_metric_sync',
   });
-  if (table('renewal_teacher_income')) out.push(directItem({ key: 'teacher_income', label: '教师营业收入', source: 'BI', domain: 'finance', table: 'renewal_teacher_income', note: '教师维度的月汇总与逐日收入', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
+  if (table('renewal_teacher_income')) out.push(directItem({ key: 'teacher_income', label: '教师营收', source: 'BI', domain: 'finance', table: 'renewal_teacher_income', note: '教师维度的月汇总与逐日营收', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
   if (table('renewal_ops_target')) out.push(directItem({ key: 'ops_target', label: '经营目标', source: 'BI', domain: 'finance', table: 'renewal_ops_target', note: '月度课消目标与达成率', cadence: 'month', dateCol: 'stat_month', latestCol: 'fetched_at', unit: '月' }));
   if (table('renewal_ops_daily_consume')) out.push(directItem({ key: 'ops_daily_consume', label: '逐日课消', source: 'BI', domain: 'finance', table: 'renewal_ops_daily_consume', note: '按天记录课消小时与金额', cadence: 'day', dateCol: 'stat_date', latestCol: 'fetched_at', unit: '日' }));
   if (table('renewal_ops_daily_income')) out.push(directItem({ key: 'ops_daily_income', label: '财务日营业收入', source: 'BI', domain: 'finance', table: 'renewal_ops_daily_income', note: '财务确认口径的日收入；不与银行现金流混算', cadence: 'day', dateCol: 'stat_date', latestCol: 'fetched_at', unit: '日' }));
