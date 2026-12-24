@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlarmClock, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, ShieldAlert, UserX, Users } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlarmClock, ArrowRight, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, ShieldAlert, UserX, Users } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -524,6 +525,22 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   return (
     <div className="space-y-6">
+      <Card>
+        <CardBody className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          <p className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+            <ClipboardCheck className="h-4 w-4 flex-shrink-0 text-brand-600 dark:text-brand-300" />
+            这一页只有续费动作。上周的课堂反馈、阶段测试、个辅方案、课前备课还欠多少，去教学服务待办看。
+          </p>
+          <Link
+            to="/operations?view=service3s&scope=lastweek"
+            className="inline-flex items-center gap-1 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300"
+          >
+            看教学服务待办
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </CardBody>
+      </Card>
+
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="今日待跟进"

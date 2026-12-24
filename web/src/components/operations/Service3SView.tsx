@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import MetricTiles from './MetricTiles';
 import { DrillModal, type Drill } from './DrillModal';
-import { TeachingGroupMatrix, TeachingUnfinishedBoard } from './TeachingBreakdown';
+import { TeachingGroupMatrix, TeachingUnfinishedBoard, type DateScope } from './TeachingBreakdown';
+import TeachingTodoStrip from './TeachingTodoStrip';
 import { fetchTeachingService, syncTeachingService, type OpsTeachingServiceBoard } from '../../lib/operations';
 import {
   fetchMetricBoard,
@@ -43,10 +44,13 @@ function cellText(value: unknown): string | number {
   return JSON.stringify(value);
 }
 
-export default function Service3SView({ initialMonth = null, onMonthChange }: {
+export default function Service3SView({ initialMonth = null, onMonthChange, initialModel = null, initialScope = null }: {
   /** 经营总览带来的锚定月份；没有时沿用指标接口的默认最新月。 */
   initialMonth?: string | null;
   onMonthChange?: (month: string) => void;
+  /** 深链带过来的模块与追欠口径：从今日行动/待办卡点进来就直接看那一块 */
+  initialModel?: string | null;
+  initialScope?: DateScope | null;
 }) {
   const [board, setBoard] = useState<MetricBoard | null>(null);
   const [batches, setBatches] = useState<TeachingBatch[]>([]);
@@ -59,8 +63,9 @@ export default function Service3SView({ initialMonth = null, onMonthChange }: {
   const [syncing, setSyncing] = useState(false);
   const [detail, setDetail] = useState<OpsTeachingServiceBoard | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [modelFilter, setModelFilter] = useState('all');
+  const [modelFilter, setModelFilter] = useState(initialModel ?? 'all');
   const [groupFilter, setGroupFilter] = useState('all');
+  const [dateScope, setDateScope] = useState<DateScope>(initialScope ?? 'all');
 
   const load = useCallback(async (target: string | null): Promise<MetricBoard | null> => {
     setLoading(true);
@@ -83,6 +88,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange }: {
     setMonth(next);
     setModelFilter('all');
     setGroupFilter('all');
+    setDateScope('all');
     const loaded = await load(next);
     if (!loaded) return;
     // 切到没同步过的月份：页面原来只显示灰色「这个月没数」，得先去提取页跑一次。
@@ -258,6 +264,21 @@ export default function Service3SView({ initialMonth = null, onMonthChange }: {
       )}
 
       {detail && detail.hasRows && (
+        <TeachingTodoStrip
+          board={detail}
+          onPick={(model, scope) => {
+            setModelFilter(model);
+            setGroupFilter('all');
+            setDateScope(scope);
+            // 卡片在上面、明细在下面：点完直接把人送到明细，不用再滚
+            window.requestAnimationFrame(() => {
+              document.getElementById('teaching-unfinished')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            });
+          }}
+        />
+      )}
+
+      {detail && detail.hasRows && (
         <TeachingGroupMatrix
           groups={detail.groups}
           activeGroup={groupFilter}
@@ -272,13 +293,17 @@ export default function Service3SView({ initialMonth = null, onMonthChange }: {
       )}
 
       {detail && detail.hasRows && (
-        <TeachingUnfinishedBoard
-          board={detail}
-          modelFilter={modelFilter}
-          groupFilter={groupFilter}
-          onModelFilter={setModelFilter}
-          onGroupFilter={setGroupFilter}
-        />
+        <div id="teaching-unfinished">
+          <TeachingUnfinishedBoard
+            board={detail}
+            modelFilter={modelFilter}
+            groupFilter={groupFilter}
+            onModelFilter={setModelFilter}
+            onGroupFilter={setGroupFilter}
+            dateScope={dateScope}
+            onDateScopeChange={setDateScope}
+          />
+        </div>
       )}
 
       {detail && !detail.hasRows && (

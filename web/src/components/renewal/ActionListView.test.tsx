@@ -1,4 +1,5 @@
 import { render, screen, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
@@ -74,7 +75,8 @@ function ledgerPayload(records: { actionKey: string; studentName: string; status
   };
 }
 function renderView(reportId: number | null) {
-  return render(<ActionListView reportId={reportId} freshness="live" />);
+  // 页面里有一条去教学服务待办的 Link，没有 Router 会直接抛错
+  return render(<MemoryRouter><ActionListView reportId={reportId} freshness="live" /></MemoryRouter>);
 }
 function detailRows() {
   return within(screen.getByTestId('action-table')).getAllByRole('row');

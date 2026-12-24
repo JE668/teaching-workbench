@@ -14,10 +14,10 @@ const RATE_BAR = (rate: number | null) => rate === null ? 'bg-slate-300 dark:bg-
 
 const PAGE_SIZE = 20;
 
-type DateScope = 'all' | 'today' | 'week' | 'lastweek' | 'overdue';
+export type DateScope = 'all' | 'today' | 'week' | 'lastweek' | 'overdue';
 
 /** 明细的日期是课程发生日；识别不了就留空，不能归到「今天」或「逾期」。 */
-function isoDateOf(raw: string): string | null {
+export function isoDateOf(raw: string): string | null {
   const hit = /^(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/.exec(raw.trim());
   if (!hit) return null;
   const month = Number(hit[2]); const day = Number(hit[3]);
@@ -27,7 +27,7 @@ function isoDateOf(raw: string): string | null {
   return Number.isNaN(check.getTime()) || check.toISOString().slice(0, 10) !== iso ? null : iso;
 }
 
-function localToday(): string {
+export function localToday(): string {
   const now = new Date();
   return now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 }
@@ -42,7 +42,7 @@ function weekBounds(today: string): { start: string; end: string } {
 }
 
 /** 上周一到上周日（相对传入的“今天”）。 */
-function previousWeekBounds(today: string): { start: string; end: string } {
+export function previousWeekBounds(today: string): { start: string; end: string } {
   const shift = new Date(today + 'T12:00:00Z');
   shift.setUTCDate(shift.getUTCDate() - 7);
   return weekBounds(shift.toISOString().slice(0, 10));
@@ -164,7 +164,7 @@ export function TeachingGroupMatrix({
 
 /** 未完成看板：左边先找谁欠得最多，右边看具体是哪个学生哪节课。 */
 export function TeachingUnfinishedBoard({
-  board, modelFilter, groupFilter, onModelFilter, onGroupFilter, today: todayProp,
+  board, modelFilter, groupFilter, onModelFilter, onGroupFilter, today: todayProp, dateScope: dateScopeProp, onDateScopeChange,
 }: {
   board: OpsTeachingServiceBoard;
   modelFilter: string;
@@ -173,9 +173,14 @@ export function TeachingUnfinishedBoard({
   onGroupFilter: (group: string) => void;
   /** 仅用于固定「今天」的测试时钟；页面默认取浏览器本地自然日。 */
   today?: string;
+  /** 受控的追欠日期口径：待办入口点「上周」时由上层设定 */
+  dateScope?: DateScope;
+  onDateScopeChange?: (scope: DateScope) => void;
 }) {
   const [stateFilter, setStateFilter] = useState('all');
-  const [dateScope, setDateScope] = useState<DateScope>('all');
+  const [innerScope, setInnerScope] = useState<DateScope>('all');
+  const dateScope = dateScopeProp ?? innerScope;
+  const setDateScope = onDateScopeChange ?? setInnerScope;
   const [teacherFilter, setTeacherFilter] = useState('all');
   const [page, setPage] = useState(1);
   const [expanded, setExpanded] = useState<string | null>(null);

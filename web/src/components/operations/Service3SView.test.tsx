@@ -345,4 +345,15 @@ describe('Service3SView', () => {
     expect(await screen.findByText('课堂反馈 · 明细')).toBeInTheDocument();
     expect(fetchRows).toHaveBeenCalledWith(3, 500);
   });
+
+  it('顶部待办卡点一下就下钻到那一块未完成，模块口径一起带过去', async () => {
+    fetchBoard.mockResolvedValue(board());
+    fetchDetail.mockResolvedValue(DETAIL);
+    renderWithProviders(<Service3SView />);
+    await screen.findByText('我的教学服务待办 · 今天先看这几件');
+    await userEvent.click(screen.getByRole('button', { name: '看阶段测试的未完成明细' }));
+    expect(screen.getByText('赵六')).toBeInTheDocument();
+    expect(screen.queryByText('张三')).toBeNull();
+    expect(screen.getByRole('button', { name: '阶段评估 1' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

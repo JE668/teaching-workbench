@@ -66,6 +66,11 @@ const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] =
   { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排、B 本周新排未在上周分母、C 连续两周低周均（默认计划小时 < 2h，考勤完整时按已扣费实际小时），按学管分工赶在周日前核实处理' },
   { key: 'fulfillment', label: '履约地图', hint: '按学生×科目×自然周看逐节考勤快照：应上的每一节到了哪一步（待上、待考勤、待学管确认、待扣费、已扣费）；只覆盖已排课次，不等同财务月结' },
 ];
+/** 深链只认这几个追欠口径，别让拼错的 scope 把看板筛成空 */
+function scopeFromQuery(raw: string | null): 'today' | 'week' | 'lastweek' | 'overdue' | null {
+  return raw === 'today' || raw === 'week' || raw === 'lastweek' || raw === 'overdue' ? raw : null;
+}
+
 const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly', fulfillment: 'fulfillment' };
 
 /** 看板锚定月份只接受 YYYY-MM；非法值不写回地址，也不拖累默认月份。 */
@@ -342,7 +347,14 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      {view === 'service3s' && <Service3SView initialMonth={focusMonth} onMonthChange={rememberMonth} />}
+      {view === 'service3s' && (
+        <Service3SView
+          initialMonth={focusMonth}
+          onMonthChange={rememberMonth}
+          initialModel={searchParams.get('model')}
+          initialScope={scopeFromQuery(searchParams.get('scope'))}
+        />
+      )}
       {view === 'reconciliation' && <ReconciliationCenterView reportId={reportId} initialMonth={focusMonth} onMonthChange={rememberMonth} />}
       {view === 'management' && (
         <section className="space-y-4" aria-label="学管与排课">
