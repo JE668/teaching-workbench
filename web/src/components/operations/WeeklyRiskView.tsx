@@ -3,6 +3,9 @@ import { Card, CardBody } from '../ui/Card';
 import { BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import BarList from '../renewal/BarList';
+import { ImageDown } from 'lucide-react';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
+import { buildWeeklySheet, weeklySheetFilename } from '../../lib/weeklySheet';
 import {
   fetchWeeklyRisk, type WeeklyRiskBoard, type WeeklyArchiveOption, type WeeklyUnplannedRow, type WeeklyUnlistedRow, type WeeklyLowAverageRow,
 } from '../../lib/weeklyRisk';
@@ -205,6 +208,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const [onlyUnallocated, setOnlyUnallocated] = useState(false);
   /** 非空 = 正在回看历史周（值为那一期本周的周一）；默认跟随当前周。 */
   const [archiveAnchor, setArchiveAnchor] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -325,6 +329,35 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
     else if (active === 'B') downloadCsv('单科周均调控-B新排科次-' + board.thisWeek.start + '-至-' + board.thisWeek.end, WEEKLY_UNLISTED_COLUMNS, visible as WeeklyUnlistedRow[]);
     else if (active === 'C') downloadCsv('单科周均调控-C连续低周均-' + (board.beforeWeek?.weekStart ?? '') + '-至-' + (week?.weekEnd ?? ''), lowActual ? WEEKLY_LOW_ACTUAL_COLUMNS : WEEKLY_LOW_AVG_COLUMNS, visible as WeeklyLowAverageRow[]);
     else downloadCsv('单科周均调控-D周均达标-' + (board.beforeWeek?.weekStart ?? '') + '-至-' + (week?.weekEnd ?? ''), healthyActual ? WEEKLY_LOW_ACTUAL_COLUMNS : WEEKLY_LOW_AVG_COLUMNS, visible as WeeklyLowAverageRow[]);
+  };
+  /** 图片版：按科组分块，方便发到群里问「这个组是不是整体漏排」。沿用当前筛选与排序。 */
+  const exportPng = () => {
+    if (visible.length === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const weekStart = active === 'A' ? board.thisWeek.start : active === 'B' ? board.thisWeek.start : (board.beforeWeek?.weekStart ?? '');
+      const weekEnd = active === 'A' ? board.nextWeek.end : active === 'B' ? board.thisWeek.end : (week?.weekEnd ?? '');
+      const scope = [
+        manager !== '全部' ? '学管 ' + manager : '',
+        statusFilter !== '全部' ? statusFilter : '',
+        gradeFilter !== '全部' ? gradeFilter : '',
+        groupFilter !== '全部' ? groupFilter : '',
+        query.trim() ? '搜「' + query.trim() + '」' : '',
+        onlyUnallocated ? '只看有未分配课时合同' : '',
+        reasonFilter !== 'all' ? (reasonFilter === 'student' ? '上周无该生' : '新增科目') : '',
+      ].filter(Boolean).join(' · ');
+      const sheet = buildWeeklySheet({
+        tab: active,
+        board,
+        rows: visible,
+        hoursActual: active === 'D' ? healthyActual : lowActual,
+        filterText: scope,
+        generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+      });
+      downloadPendingSheetPng(sheet, weeklySheetFilename(active, weekStart, weekEnd, scope ? '筛选后' : undefined));
+    } finally {
+      setExporting(false);
+    }
   };
   /** 本周名单按科组 / 年级分布，给「这个组整体偏不偏低」一个总览，不用逐行数。 */
   const groupBreakdown = (() => {
@@ -473,9 +506,14 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                   <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{active === 'A' ? '需要核实的未排科次' : active === 'B' ? '需要核对的新排科次' : active === 'C' ? '需要核实的低周均科次' : '周均达标的良性科次'}</h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">筛出 {visible.length} / 共 {activeRowsDb.length} 个科次{manager !== '全部' ? ' · 当前学管 ' + (managerCount.get(manager) ?? 0) + ' 个科次' : ''}</p>
                 </div>
-                <button type="button" onClick={exportRows} disabled={visible.length === 0} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
-                  {filtering ? '导出筛选结果（' + visible.length + ' 个科次）' : '导出当前名单（' + visible.length + ' 个科次）'}
-                </button>
+                <div className="flex items-center gap-2">
+                  <button type="button" onClick={exportPng} disabled={visible.length === 0 || exporting} aria-label="导出名单图片" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                    <ImageDown className="h-3.5 w-3.5" />导出图片
+                  </button>
+                  <button type="button" onClick={exportRows} disabled={visible.length === 0} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                    {filtering ? '导出筛选结果（' + visible.length + ' 个科次）' : '导出当前名单（' + visible.length + ' 个科次）'}
+                  </button>
+                </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索学生、学生 ID、学管、科目或老师" aria-label="搜索调控名单" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />

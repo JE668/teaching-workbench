@@ -4,10 +4,15 @@ import userEvent from '@testing-library/user-event';
 import WeeklyRiskView, { WEEKLY_LOW_ACTUAL_COLUMNS, WEEKLY_LOW_AVG_COLUMNS, WEEKLY_UNLISTED_COLUMNS, WEEKLY_UNPLANNED_COLUMNS } from './WeeklyRiskView';
 import { downloadCsv } from '../../lib/exportCsv';
 import { fetchWeeklyRisk, type WeeklyRiskBoard } from '../../lib/weeklyRisk';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
 
 vi.mock('../../lib/exportCsv', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/exportCsv')>();
   return { ...actual, downloadCsv: vi.fn() };
+});
+vi.mock('../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: vi.fn() };
 });
 vi.mock('../../lib/weeklyRisk', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/weeklyRisk')>();
@@ -351,6 +356,24 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '科组')!.value(fallbackRow)).toBe('理综组');
     await user.click(screen.getByRole('button', { name: '导出当前名单（3 个科次）' }));
     expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, [BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1], fallbackRow]);
+  });
+
+  it('导出图片：按科组分块画当前 tab 的名单，筛选范围带进文件名', async () => {
+    const user = userEvent.setup();
+    render(<WeeklyRiskView />);
+    await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
+    await user.selectOptions(screen.getByRole('combobox', { name: '按科组筛选' }), '数学组');
+    await user.click(screen.getByRole('button', { name: '导出名单图片' }));
+    const calls = vi.mocked(downloadPendingSheetPng).mock.calls;
+    const [sheet, filename] = calls[calls.length - 1];
+    expect(filename).toBe('单科周均调控-A-2026-12-14至2026-12-27-筛选后.png');
+    expect(sheet.title).toBe('单科周均调控 · A 两周都未排');
+    expect(sheet.subtitle).toContain('数学组');
+    expect(sheet.sections).toHaveLength(1);
+    expect(sheet.sections[0].heading).toBe('数学组');
+    expect(sheet.sections[0].rows[0][0]).toBe('张三');
+    expect(sheet.sections[0].rows[0][sheet.sections[0].rows[0].length - 1]).toBe('未分配 2.0h / 待开课 1.5h');
+    expect(sheet.sections[0].emphasisColumn).toBe(8);
   });
 
   it('C 面板说明两周 0h 已归 A、不再重复列出，科组结构条可点选', async () => {
