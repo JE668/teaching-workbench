@@ -9,6 +9,7 @@ import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from 
 import { getActionList } from './actionList.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getPausedStudents } from './pausedStudents.js';
+import { getSubjectTurnover } from './subjectTurnover.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -582,6 +583,13 @@ router.get('/analytics/paused-students', asyncHandler(async (req: AuthenticatedR
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json(getPausedStudents(reportId));
+}));
+
+/** 科目周转：本月课消 ÷ 该科剩余课时，看课时压在哪个科目里 */
+router.get('/analytics/subject-turnover', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json(getSubjectTurnover(reportId));
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */

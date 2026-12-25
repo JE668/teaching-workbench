@@ -6,6 +6,7 @@ import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { BoardFoot, CaliberStrip } from './CaliberStrip';
+import SubjectTurnoverCard from './SubjectTurnoverCard';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import { cn } from '../../lib/utils';
 import type { ManagerLedger, ManagerLedgerRow } from '../../lib/renewal';
@@ -346,6 +347,8 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
           停课课时只算状态为「停课」的学生余额，仍计在剩余课时里，不重复扣减；周转率 = 本月课消 ÷ 剩余课时，没有课消数据的批次留空。
         </BoardFoot>
       </Card>
+
+      <SubjectTurnoverCard reportId={reportId} />
     </div>
   );
 }

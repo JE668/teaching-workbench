@@ -897,3 +897,28 @@ export interface RenewalRefundMonthDetail {
   };
 }
 
+
+/** 科目周转：本月课消 ÷ 该科剩余课时 */
+export interface SubjectTurnoverRow {
+  subject: string;
+  group: string;
+  students: number;
+  remainingHours: number;
+  pausedHours: number;
+  consumeHours: number;
+  consumeStudents: number;
+  turnoverRate: number | null;
+}
+
+export interface SubjectTurnover {
+  rows: SubjectTurnoverRow[];
+  totals: {
+    students: number;
+    remainingHours: number;
+    pausedHours: number;
+    consumeHours: number;
+    consumeStudents: number;
+    turnoverRate: number | null;
+  };
+  meta: { snapshotDate: string | null; consumeMonth: string | null; note: string };
+}
