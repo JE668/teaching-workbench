@@ -8,6 +8,7 @@ import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
 import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from './teacherCommission.js';
 import { getActionList } from './actionList.js';
 import { getManagerLedger } from './managerLedger.js';
+import { getPausedStudents } from './pausedStudents.js';
 import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
@@ -574,6 +575,13 @@ router.get('/analytics/manager-ledger', asyncHandler(async (req: AuthenticatedRe
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
   res.json(getManagerLedger(reportId));
+}));
+
+/** 停课复课清单：一个停课科目一行，带停课起点、停课天数与最近课消 */
+router.get('/analytics/paused-students', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const reportId = resolveReportId(req.query.reportId, req.userId!);
+  if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
+  res.json(getPausedStudents(reportId));
 }));
 
 /** 续费全景（计划vs实际 + 续结比 + 待续费窗口 + 课耗） */

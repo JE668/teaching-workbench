@@ -9,6 +9,7 @@ import DepositView from '../components/renewal/DepositView';
 import WindowView from '../components/renewal/WindowView';
 import ActionListView from '../components/renewal/ActionListView';
 import ManagerLedgerView from '../components/renewal/ManagerLedgerView';
+import PausedStudentsView from '../components/renewal/PausedStudentsView';
 import BiBoard from '../components/renewal/bi/BiBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import SourceStrip from '../components/renewal/SourceStrip';
@@ -34,6 +35,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'subject', label: '续科率' },
   { key: 'manager', label: '续费合同业绩' },
   { key: 'ledger', label: '学管台账' },
+  { key: 'paused', label: '停课复课' },
   { key: 'deposit', label: '预存' },
   { key: 'window', label: '续费窗口' },
 ];
@@ -41,7 +43,7 @@ const VIEWS: { key: View; label: string }[] = [
 const viewLabel = (key: View): string => VIEWS.find(item => item.key === key)?.label ?? key;
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
-const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger';
+const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
 
 function messageOf(error: unknown, label: string): string {
   return error instanceof Error && error.message ? error.message : `${label}加载失败`;
@@ -100,6 +102,8 @@ export default function RenewalDashboard() {
   });
   const viewRef = useRef<View>(view);
   viewRef.current = view;
+  /** 从学管台账点过来时带上学管名，停课页按这位学管先筛好。 */
+  const [pausedManager, setPausedManager] = useState<string | null>(() => searchParams.get('manager'));
 
   const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
   const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
@@ -228,10 +232,12 @@ export default function RenewalDashboard() {
     replaceReportParam(id);
   };
 
-  const selectView = (next: View) => {
+  const selectView = (next: View, manager?: string | null) => {
     setView(next);
     const params = new URLSearchParams(searchParamsRef.current);
     params.set('view', next);
+    if (next === 'paused' && manager) params.set('manager', manager);
+    else params.delete('manager');
     setSearchParams(params, { replace: true });
   };
 
@@ -358,7 +364,17 @@ export default function RenewalDashboard() {
     if (reportId === null) return null;
     if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />;
     if (view === 'action') return <ActionListView freshness={dataFreshness} reportId={reportId} />;
-    if (view === 'ledger') return <ManagerLedgerView freshness={dataFreshness} reportId={reportId} />;
+    if (view === 'ledger') return (
+      <ManagerLedgerView
+        freshness={dataFreshness}
+        reportId={reportId}
+        onOpenPaused={manager => {
+          setPausedManager(manager);
+          selectView('paused', manager);
+        }}
+      />
+    );
+    if (view === 'paused') return <PausedStudentsView freshness={dataFreshness} reportId={reportId} initialManager={pausedManager} />;
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;
       return currentPending

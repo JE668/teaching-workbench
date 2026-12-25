@@ -257,7 +257,7 @@ describe('续费看板 · BI 大板骨架', () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
-    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '学管台账', '预存', '续费窗口']);
+    expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '学管台账', '停课复课', '预存', '续费窗口']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
     expect(screen.getAllByText('预存覆盖率').length).toBeGreaterThan(0);

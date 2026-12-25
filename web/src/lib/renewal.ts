@@ -509,6 +509,52 @@ export interface ManagerLedger {
   meta: ManagerLedgerMeta;
 }
 
+/** 停课复课清单：一个停课科目一行 */
+export interface PausedUnitRow {
+  key: string;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
+  subject: string;
+  group: string;
+  productType: string | null;
+  remainingHours: number;
+  studentRemainingHours: number;
+  studentStatus: string | null;
+  pausedSource: 'subject' | 'student';
+  stopStartDate: string | null;
+  pausedDays: number | null;
+  lastChargedDate: string | null;
+  idleDays: number | null;
+  lastPlanWeekStart: string | null;
+  lastPlanHours: number | null;
+  tier: 'high' | 'watch' | 'unknown';
+  conflict: boolean;
+}
+
+export interface PausedStudents {
+  rows: PausedUnitRow[];
+  totals: {
+    units: number;
+    students: number;
+    hours: number;
+    withStopDate: number;
+    over30Days: number;
+    over30Hours: number;
+  };
+  meta: {
+    snapshotDate: string | null;
+    balanceSnapshot: string | null;
+    stopEvents: number;
+    lastChargedRows: number;
+    registerPausedStudents: number;
+    registerPausedHours: number;
+    note: string;
+  };
+}
+
 export interface DepositOverview {
   totalCoupons: number;
   totalAmount: number;

@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/utils';
 
-export type DashboardViewKey = 'action' | 'funnel' | 'subject' | 'manager' | 'ledger' | 'deposit' | 'window';
+export type DashboardViewKey = 'action' | 'funnel' | 'subject' | 'manager' | 'ledger' | 'paused' | 'deposit' | 'window';
 export interface ViewNavItem { key: DashboardViewKey; label: string }
 /** 决策视图直接读 BI / BOSS 同步数据；教师统计、对账、计划等旧 Excel 视图已退役。 */
-export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'ledger', 'deposit', 'window'];
+export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'ledger', 'paused', 'deposit', 'window'];
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   action: '每日行动清单：未续生、续费窗口与预存券跟进共用服务端闭环台账',
   manager: '来自 BOSS 的续费合同业绩与学管目标完成率；不等同于财务确认营收或实际到账',
   ledger: '一位学管一行：在册、课时、续生率、未支付待收、业绩、今日待办；只做续生率不做续科率',
+  paused: '停课科目清单：停多久、还压着多少课时、近两周还排不排课，来自 BI 余额快照',
   funnel: '去重学生口径的续费率与未续名单，来自 BI',
   subject: '续科率染色 · 紫=该科已续，绿=整生已续，均来自 BI',
   deposit: '定金券的支付、核销、券龄与回款机会，来自 BOSS',

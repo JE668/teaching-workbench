@@ -75,10 +75,12 @@ function turnoverTone(rate: number | null): string {
 
 interface Props {
   reportId: number;
+  /** 展开行里「看复课清单」：把当前学管带过去，停课页按学管直接筛好。 */
+  onOpenPaused?: (manager: string) => void;
   freshness?: KpiFreshness;
 }
 
-export default function ManagerLedgerView({ reportId, freshness }: Props) {
+export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }: Props) {
   const [data, setData] = useState<ManagerLedger | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -306,6 +308,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
                       key={row.manager}
                       row={row}
                       open={open}
+                      onOpenPaused={onOpenPaused}
                       onToggle={() => setExpanded(current => current === row.manager ? null : row.manager)}
                     />
                   );
@@ -347,7 +350,7 @@ export default function ManagerLedgerView({ reportId, freshness }: Props) {
   );
 }
 
-function LedgerRows({ row, open, onToggle }: { row: ManagerLedgerRow; open: boolean; onToggle: () => void }) {
+function LedgerRows({ row, open, onToggle, onOpenPaused }: { row: ManagerLedgerRow; open: boolean; onToggle: () => void; onOpenPaused?: (manager: string) => void }) {
   return (
     <>
       <tr className={cn('border-b border-slate-50 align-top dark:border-slate-800/60', open && 'bg-slate-50/70 dark:bg-slate-900/50')}>
@@ -409,7 +412,10 @@ function LedgerRows({ row, open, onToggle }: { row: ManagerLedgerRow; open: bool
                   <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有停课学生。</p>
                 ) : (
                   <>
-                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">停课学生 {row.pausedStudents} 人 · 压着 {hours(row.pausedHours)}{row.pausedStudents > row.pausedStudentList.length ? '（只列前 ' + row.pausedStudentList.length + ' 个）' : ''}</p>
+                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+                      停课学生 {row.pausedStudents} 人 · 压着 {hours(row.pausedHours)}{row.pausedStudents > row.pausedStudentList.length ? '（只列前 ' + row.pausedStudentList.length + ' 个）' : ''}
+                      {onOpenPaused && <button type="button" onClick={() => onOpenPaused(row.manager)} className="ml-2 font-medium text-brand-600 hover:underline dark:text-brand-300">看复课清单 →</button>}
+                    </p>
                     <div className="flex flex-wrap gap-1.5">
                       {row.pausedStudentList.map(name => (
                         <Badge key={name} variant="destructive">{name}</Badge>

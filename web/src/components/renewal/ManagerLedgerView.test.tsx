@@ -186,6 +186,17 @@ describe('学管综合管理台账', () => {
     expect(screen.getByText('赵六·高一 6.5h')).toBeInTheDocument();
   });
 
+  it('展开停课名单能直接跳到这位学管的复课清单', async () => {
+    const user = userEvent.setup();
+    const onOpenPaused = vi.fn();
+    getMock.mockResolvedValue(LEDGER);
+    render(<ManagerLedgerView reportId={9} freshness="recent" onOpenPaused={onOpenPaused} />);
+    await screen.findByText('郑淼林');
+    await user.click(screen.getByRole('button', { name: '展开 郑淼林 的未续学生' }));
+    await user.click(screen.getByRole('button', { name: '看复课清单 →' }));
+    expect(onOpenPaused).toHaveBeenCalledWith('郑淼林');
+  });
+
   it('没有业绩表时总额显示破折号并说明口径', async () => {
     renderView({
       ...LEDGER,
