@@ -47,6 +47,10 @@ export interface ManagerLedgerRow {
   consumeStudents: number;
   /** 课时周转：本月课消 ÷ 剩余课时；剩余为 0 时 null */
   turnoverRate: number | null;
+  /** 本月退费（个人业绩统计里该学管名下退费合同金额，取绝对值）；没有业绩表时为 null */
+  refund: number | null;
+  /** 退费合同数 */
+  refundContracts: number;
 }
 
 export interface ManagerLedgerTotals {
@@ -66,6 +70,8 @@ export interface ManagerLedgerTotals {
   consumeHours: number;
   consumeStudents: number;
   turnoverRate: number | null;
+  refund: number | null;
+  refundContracts: number;
 }
 
 export interface ManagerLedgerMeta {
@@ -77,6 +83,8 @@ export interface ManagerLedgerMeta {
   perfSource: 'actual_perf' | 'manager_perf' | 'none';
   /** 本月课消取自哪个统计月份；没有课消数据时 null */
   consumeMonth: string | null;
+  /** 本月退费取自哪个统计月份；没有业绩表时 null */
+  refundMonth: string | null;
   /** 口径说明，页面直接展示，避免同一张表被读成两种意思 */
   notes: string[];
 }
@@ -142,6 +150,8 @@ export function getManagerLedger(reportId: number): ManagerLedger {
         consumeHours: 0,
         consumeStudents: 0,
         turnoverRate: null,
+        refund: null,
+        refundContracts: 0,
       };
       rows.set(key, row);
     } else if (!row.managerNo && managerNo && managerNo.trim()) {
@@ -282,6 +292,34 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     notes.push('这个批次没有个人业绩统计，续费业绩列留空而不是填 0');
   }
 
+  // ④b 本月退费：退费也挂在业绩人员名下（个人业绩统计里一行一张退费合同），
+  //     取绝对值按人汇总；没有业绩表时留空，和续费业绩同一套口径
+  let refundMonth: string | null = null;
+  if (perfSource === 'actual_perf') {
+    const refundRows = renewalDb
+      .prepare(
+        'SELECT COALESCE(stat_month, \'\') AS month, person, SUM(ABS(COALESCE(refund_amount, 0))) AS refund, COUNT(*) AS contracts'
+        + ' FROM renewal_live_perf WHERE report_id = ? AND ABS(COALESCE(refund_amount, 0)) > 0'
+        + ' GROUP BY stat_month, person',
+      )
+      .all(reportId) as Array<{ month: string; person: string | null; refund: number | null; contracts: number }>;
+    if (refundRows.length) {
+      // 只看最新一个统计月份，跟「本月课消」一样按最新批次走，不把历史退费累进来
+      refundMonth = refundRows.reduce((max, row) => (row.month > max ? row.month : max), '');
+      for (const row of refundRows) {
+        if (row.month !== refundMonth) continue;
+        const name = personName(row.person);
+        if (!name) continue;
+        const draft = ensure(name);
+        draft.refund = (draft.refund ?? 0) + Number(row.refund ?? 0);
+        draft.refundContracts += Number(row.contracts ?? 0);
+      }
+      notes.push('本月退费按个人业绩统计里的退费合同金额（取绝对值）归到业绩人员名下，和续费业绩同一批数据；' + (refundMonth || '未知月份') + ' 之外的历史退费不计');
+    } else {
+      notes.push('这个批次没有退费合同，本月退费列留空而不是填 0');
+    }
+  }
+
   // ⑤ 本月课消：课时周转的分母，只看本月这一批；没有课消数据时留空并说明
   const consume = renewalDb
     .prepare("SELECT manager, manager_no, COUNT(DISTINCT student_id) AS students, SUM(consume_hours) AS hours FROM renewal_month_consume WHERE report_id = ? AND stat_month = (SELECT MAX(stat_month) FROM renewal_month_consume WHERE report_id = ?) GROUP BY manager, manager_no")
@@ -333,6 +371,8 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     consumeHours: 0,
     consumeStudents: 0,
     turnoverRate: null,
+    refund: null,
+    refundContracts: 0,
   };
   for (const row of list) {
     // 合计用未四舍五入的值累加，再统一取整：否则逐行取整会让合计和券总额差几分钱
@@ -350,6 +390,13 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     totals.consumeHours += row.consumeHours;
     totals.consumeStudents += row.consumeStudents;
     if (row.perf !== null) totals.perf = (totals.perf ?? 0) + row.perf;
+    // 退费数据在的时候，没退过的学管就是 0（不是「缺数据」）；整批没有业绩表时才是 null
+    if (refundMonth !== null) row.refund = row.refund ?? 0;
+    if (row.refund !== null) {
+      totals.refund = (totals.refund ?? 0) + row.refund;
+      totals.refundContracts += row.refundContracts;
+      row.refund = round(row.refund, 2);
+    }
     row.hours = round(row.hours, 1);
     row.depositUnpaid = round(row.depositUnpaid, 2);
     row.renewRate = row.renewStudents > 0 ? round((row.renewed / row.renewStudents) * 100, 2) : null;
@@ -364,6 +411,7 @@ export function getManagerLedger(reportId: number): ManagerLedger {
   totals.pausedHours = round(totals.pausedHours, 1);
   totals.consumeHours = round(totals.consumeHours, 1);
   totals.depositUnpaid = round(totals.depositUnpaid, 2);
+  if (totals.refund !== null) totals.refund = round(totals.refund, 2);
   totals.renewRate = totals.renewStudents > 0 ? round((totals.renewed / totals.renewStudents) * 100, 2) : null;
   totals.turnoverRate = totals.hours > 0 && consume.length ? round((totals.consumeHours / totals.hours) * 100, 1) : null;
 
@@ -380,6 +428,7 @@ export function getManagerLedger(reportId: number): ManagerLedger {
       couponAmount: round(couponAmount, 2),
       perfSource,
       consumeMonth,
+      refundMonth,
       notes,
     },
   };

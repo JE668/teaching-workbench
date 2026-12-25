@@ -6,8 +6,8 @@ import type { PendingSheet, PendingSheetSection } from './pendingSheet';
  * 排版数据在这里算好，画图交给 exportImage.ts；分开是因为 jsdom 没有 canvas，纯数据部分才能进单测。
  */
 
-export const LEDGER_HEADERS = ['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '今日待办'];
-export const LEDGER_NUMERIC = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+export const LEDGER_HEADERS = ['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '本月退费', '今日待办'];
+export const LEDGER_NUMERIC = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 /** 周转率是这张表最该被看见的数：低了说明课时压住了 */
 export const LEDGER_EMPHASIS = 4;
 
@@ -41,8 +41,16 @@ export function ledgerRowCells(row: ManagerLedgerRow): string[] {
     pct(row.renewRate),
     money(row.depositUnpaid),
     money(row.perf),
+    refundCell(row),
     String(row.todos),
   ];
+}
+
+/** 退费单独一格：有退费的批次里「没退过」写 0，整批没有业绩表才写「—」 */
+function refundCell(row: { refund: number | null; refundContracts: number }): string {
+  if (row.refund === null) return '—';
+  if (row.refund === 0) return '0';
+  return money(row.refund) + (row.refundContracts > 1 ? '（' + row.refundContracts + ' 单）' : '');
 }
 
 export function buildLedgerSheet(input: {
@@ -81,6 +89,7 @@ export function buildLedgerSheet(input: {
           pct(totals.renewRate),
           money(totals.depositUnpaid),
           money(totals.perf),
+          refundCell(totals),
           String(totals.todos),
         ],
       ],
@@ -124,6 +133,7 @@ export function buildLedgerSheet(input: {
     footer:
       '生成于 ' + (input.generatedAt ?? '') +
       ' · 停课课时只算状态为「停课」的学生余额，仍计在剩余课时里；周转率 = 本月课消 ÷ 剩余课时，没有课消数据的批次留空。' +
+      ' 本月退费 = 个人业绩统计里该学管名下退费合同金额（取绝对值，括号内为合同数），没退过写 0、整批没有业绩表写「—」。' +
       ' 科目周转只加科目余额行，比台账的在册剩余少一截（没落到科目的课时不在表内），停课课时按科目状态算、比整生停课多。',
   };
 }

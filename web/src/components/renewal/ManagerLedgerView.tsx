@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Download, Flame, Gauge, ImageDown, PauseCircle, RefreshCw, Users, Wallet, Target, Phone } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Download, Flame, Gauge, ImageDown, PauseCircle, RefreshCw, Users, Wallet, Target, Phone, Undo2 } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -20,7 +20,7 @@ import type { ManagerLedger, ManagerLedgerRow, SubjectTurnover } from '../../lib
  * 学管不做续科率；未支付券按学生当前学管归；没有业绩表的批次留空而不是填 0。
  */
 
-type SortKey = 'hours' | 'paused' | 'consume' | 'turnover' | 'students' | 'rate' | 'deposit' | 'perf' | 'todos';
+type SortKey = 'hours' | 'paused' | 'consume' | 'turnover' | 'students' | 'rate' | 'deposit' | 'perf' | 'refund' | 'todos';
 
 const SORTS: { key: SortKey; label: string; numeric: boolean; title: string }[] = [
   { key: 'hours', label: '剩余课时', numeric: true, title: '最新余额快照里这位学管名下学生的剩余课时合计' },
@@ -31,6 +31,7 @@ const SORTS: { key: SortKey; label: string; numeric: boolean; title: string }[] 
   { key: 'rate', label: '续生率', numeric: true, title: '续生率学生明细里已续 ÷ 覆盖学生' },
   { key: 'deposit', label: '未支付待收', numeric: true, title: '未支付定金券金额，按学生当前学管归' },
   { key: 'perf', label: '续费业绩', numeric: true, title: '个人业绩统计里的续费合同金额' },
+  { key: 'refund', label: '本月退费', numeric: true, title: '个人业绩统计里这位学管名下的退费合同金额（取绝对值）：业绩涨了但退费也涨，说明续进来的又走了' },
   { key: 'todos', label: '今日待办', numeric: true, title: '今日行动里属于这位学管的条数' },
 ];
 
@@ -44,6 +45,13 @@ function hours(value: number): string {
 
 function pct(value: number | null): string {
   return value == null ? '—' : value.toFixed(2) + '%';
+}
+
+/** 表格里的退费：没退过写 0（方便一眼看出谁真的没退），整批没有业绩表才写破折号 */
+function refundText(row: { refund: number | null; refundContracts: number }): string {
+  if (row.refund === null) return '—';
+  if (row.refund === 0) return '0';
+  return yuan(row.refund) + (row.refundContracts > 0 ? '（' + row.refundContracts + ' 单）' : '');
 }
 
 function rateTone(rate: number | null): string {
@@ -63,6 +71,7 @@ function sortValue(row: ManagerLedgerRow, key: SortKey): number {
     case 'rate': return row.renewRate ?? -1;
     case 'deposit': return row.depositUnpaid;
     case 'perf': return row.perf ?? -1;
+    case 'refund': return row.refund ?? -1;
     case 'todos': return row.todos;
     default: return 0;
   }
@@ -142,6 +151,8 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
     { label: '未支付待收', value: row => row.depositUnpaid },
     { label: '未支付券张数', value: row => row.depositCoupons },
     { label: '续费业绩', value: row => row.perf ?? '' },
+    { label: '本月退费', value: row => row.refund ?? '' },
+    { label: '本月退费合同数', value: row => row.refundContracts },
     { label: '今日待办', value: row => row.todos },
     { label: '今日已排', value: row => row.picked },
     { label: '停课学生', value: row => row.pausedStudents },
@@ -214,12 +225,13 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard label="在册学生" value={String(totals.students)} unit="人" tone="brand" freshness={freshness} hint={meta?.snapshotDate ? '余额快照 ' + meta.snapshotDate : undefined} icon={<Users className="h-4 w-4" aria-hidden />} />
         <KpiCard label="剩余课时" value={hours(totals.hours)} tone="sky" freshness={freshness} hint="所有学管合计" icon={<Wallet className="h-4 w-4" aria-hidden />} />
         <KpiCard label="续生率" value={pct(totals.renewRate)} tone="violet" freshness={freshness} hint={totals.renewed + ' / ' + totals.renewStudents + ' 人已续'} progress={totals.renewRate ?? undefined} progressTone="brand" icon={<Target className="h-4 w-4" aria-hidden />} />
         <KpiCard label="未支付待收" value={yuan(totals.depositUnpaid)} tone="amber" freshness={freshness} hint={meta ? meta.couponCount + ' 张券 · 每张按学生学管归' : undefined} icon={<Wallet className="h-4 w-4" aria-hidden />} />
         <KpiCard label="续费业绩" value={totals.perf == null ? '—' : yuan(totals.perf)} tone="emerald" freshness={freshness} hint={meta?.perfSource === 'none' ? '这个批次没有业绩表' : '个人业绩统计续费金额'} icon={<Target className="h-4 w-4" aria-hidden />} />
+        <KpiCard label="本月退费" value={totals.refund == null ? '—' : yuan(totals.refund)} tone="red" freshness={freshness} hint={meta?.refundMonth ? meta.refundMonth + ' · ' + totals.refundContracts + ' 单退费合同' : '这个批次没有业绩表'} icon={<Undo2 className="h-4 w-4" aria-hidden />} />
         <KpiCard label="今日待办" value={String(totals.todos)} unit="条" tone="slate" freshness={freshness} hint={'今天已排 ' + totals.picked + ' 条'} icon={<Phone className="h-4 w-4" aria-hidden />} />
         <KpiCard label="停课课时" value={hours(totals.pausedHours)} tone="red" freshness={freshness} hint={totals.pausedStudents + ' 人停课 · 占剩余 ' + (totals.hours > 0 ? ((totals.pausedHours / totals.hours) * 100).toFixed(1) : '0.0') + '%'} icon={<PauseCircle className="h-4 w-4" aria-hidden />} />
         <KpiCard label="本月课消" value={hours(totals.consumeHours)} tone="emerald" freshness={freshness} hint={meta?.consumeMonth ? meta.consumeMonth + ' · ' + totals.consumeStudents + ' 人有课消' : '这个批次没有课消数据'} icon={<Flame className="h-4 w-4" aria-hidden />} />
@@ -232,6 +244,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
           { label: '续生率', value: '续生率学生明细', note: '学管台账只做续生率，不做续科率' },
           { label: '未支付待收', value: '学生当前学管', note: '一张券挂多个学生时金额平分' },
           { label: '续费业绩', value: meta?.perfSource === 'none' ? '无业绩表' : '个人业绩统计', note: '按「姓名(工号)」拆姓名汇总' },
+          { label: '本月退费', value: meta?.perfSource === 'none' ? '无业绩表' : '个人业绩统计 · 退费合同', note: meta?.refundMonth ? '月份 ' + meta.refundMonth + '，金额取绝对值' : '整批没有退费合同' },
           { label: '停课课时', value: '状态=停课的学生余额', note: '仍计在剩余课时里，不重复扣减' },
           { label: '课时周转', value: '本月课消 ÷ 剩余课时', note: meta?.consumeMonth ? '课消月份 ' + meta.consumeMonth : '该批次没有课消数据' },
         ]}
@@ -320,7 +333,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
             </div>
           )}
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[1240px] text-sm">
+            <table className="w-full min-w-[1360px] text-sm">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
                   <th className="px-5 py-2 font-medium">学管</th>
@@ -357,7 +370,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={10} className="px-5 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                    <td colSpan={11} className="px-5 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
                       当前筛选下没有学管；清空筛选看全部
                     </td>
                   </tr>
@@ -377,6 +390,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
                   <td className="px-3 py-2 text-right tabular-nums">{pct(totals.renewRate)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{yuan(totals.depositUnpaid)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totals.perf == null ? '—' : yuan(totals.perf)}</td>
+                  <td className={cn('px-3 py-2 text-right tabular-nums', totals.refund != null && totals.refund > 0 && 'text-red-600 dark:text-red-400')}>{refundText(totals)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totals.todos}</td>
                 </tr>
               </tfoot>
@@ -386,6 +400,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
         <BoardFoot>
           合计行按券自己的口径：80 张券就是 80 张，不因为一张券跨两位学管被算成 113；行内张数因此可能大于合计。
           停课课时只算状态为「停课」的学生余额，仍计在剩余课时里，不重复扣减；周转率 = 本月课消 ÷ 剩余课时，没有课消数据的批次留空。
+          本月退费取自个人业绩统计的退费合同金额（取绝对值），没退过写 0、整批没有业绩表才留空；业绩涨、退费也涨的学管，这一列会亮。
         </BoardFoot>
       </Card>
 
@@ -429,13 +444,16 @@ function LedgerRows({ row, open, onToggle, onOpenPaused }: { row: ManagerLedgerR
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.perf == null ? <span className="text-slate-400 dark:text-slate-500">—</span> : yuan(row.perf)}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
+          <span className={row.refund != null && row.refund > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}>{refundText(row)}</span>
+        </td>
+        <td className="px-3 py-2.5 text-right tabular-nums">
           <span className="text-slate-600 dark:text-slate-300">{row.todos}</span>
           <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">排 {row.picked}</span>
         </td>
       </tr>
       {open && (
         <tr className="border-b border-slate-50 bg-slate-50/50 dark:border-slate-800/60 dark:bg-slate-900/40">
-          <td colSpan={10} className="px-5 py-3">
+          <td colSpan={11} className="px-5 py-3">
             <div className="grid gap-3 lg:grid-cols-2">
               <div>
                 {row.notRenewedStudents.length === 0 ? (

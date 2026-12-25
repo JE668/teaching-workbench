@@ -35,6 +35,8 @@ function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): Manage
     consumeHours: 0,
     consumeStudents: 0,
     turnoverRate: null,
+    refund: null,
+    refundContracts: 0,
     ...overrides,
   };
 }
@@ -62,6 +64,8 @@ const LEDGER: ManagerLedger = {
       consumeHours: 42,
       consumeStudents: 2,
       turnoverRate: 46.2,
+      refund: 6200,
+      refundContracts: 14,
     }),
     row({
       manager: '林碧桃',
@@ -71,6 +75,7 @@ const LEDGER: ManagerLedger = {
       renewStudents: 1,
       renewed: 1,
       renewRate: 100,
+      refund: 0,
     }),
   ],
   totals: {
@@ -90,8 +95,10 @@ const LEDGER: ManagerLedger = {
     consumeHours: 42,
     consumeStudents: 2,
     turnoverRate: 46.2,
+    refund: 6200,
+    refundContracts: 14,
   },
-  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', consumeMonth: '2026-12', notes: [] },
+  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', consumeMonth: '2026-12', refundMonth: '2026-12', notes: [] },
 };
 
 const TURNOVER: SubjectTurnover = {
@@ -130,10 +137,10 @@ describe('学管综合管理台账', () => {
 
     // 表头与行单元格必须一一对齐：曾经多出一列「在册学生」把后面所有数字顶错位
     const header = within(screen.getAllByRole('row')[0]).getAllByRole('columnheader').map(cell => cell.textContent?.replace(/[↓↑]/g, ''));
-    expect(header).toEqual(['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '今日待办']);
+    expect(header).toEqual(['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '本月退费', '今日待办']);
 
     const rows = screen.getAllByRole('row');
-    expect(within(rows[1]).getAllByRole('cell')).toHaveLength(10);
+    expect(within(rows[1]).getAllByRole('cell')).toHaveLength(11);
     expect(within(rows[1]).getByText('郑淼林')).toBeInTheDocument();
     expect(within(rows[2]).getByText('林碧桃')).toBeInTheDocument();
     expect(within(rows[2]).getAllByText('—').length).toBeGreaterThan(0);
@@ -169,8 +176,8 @@ describe('学管综合管理台账', () => {
     expect(downloadCsvMock).toHaveBeenCalledTimes(1);
     const [filename, columns, rows] = downloadCsvMock.mock.calls[0] as [string, unknown[], ManagerLedgerRow[]];
     expect(filename).toBe('学管台账-2026-12-18.csv');
-    expect(columns).toHaveLength(18);
-    const flowColumns = (columns as { label: string }[]).slice(13).map(column => column.label);
+    expect(columns).toHaveLength(20);
+    const flowColumns = (columns as { label: string }[]).slice(15).map(column => column.label);
     expect(flowColumns).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
     expect(rows).toHaveLength(1);
     expect(rows[0].manager).toBe('郑淼林');
@@ -213,16 +220,36 @@ describe('学管综合管理台账', () => {
     expect(onOpenPaused).toHaveBeenCalledWith('郑淼林');
   });
 
-  it('没有业绩表时总额显示破折号并说明口径', async () => {
+  it('本月退费：有退费的学管标红带单数，没退过的写 0，能按退费排序', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('郑淼林');
+
+    // KPI 卡只有金额；学管行与合计行带单数，说明不是简单求和而是带合同数
+    expect(screen.getAllByText('¥6,200').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('¥6,200（14 单）')).toHaveLength(2);
+    const rows = screen.getAllByRole('row');
+    expect(within(rows[1]).getByText('¥6,200（14 单）')).toHaveClass('text-red-600');
+    expect(within(rows[2]).getAllByText('0').length).toBeGreaterThan(0);
+    expect(screen.getByText('2026-12 · 14 单退费合同')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: '按本月退费排序' }));
+    expect(within(screen.getAllByRole('row')[1]).getByText('郑淼林')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '按本月退费排序' }));
+    expect(within(screen.getAllByRole('row')[1]).getByText('林碧桃')).toBeInTheDocument();
+  });
+
+  it('没有业绩表时总额显示破折号并说明口径，本月退费也留空而不是填 0', async () => {
     renderView({
       ...LEDGER,
-      totals: { ...LEDGER.totals, perf: null },
-      meta: { ...LEDGER.meta, perfSource: 'none', notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'] },
+      totals: { ...LEDGER.totals, perf: null, refund: null, refundContracts: 0 },
+      meta: { ...LEDGER.meta, perfSource: 'none', refundMonth: null, notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'] },
     });
     await screen.findByText('郑淼林');
-    expect(screen.getByText('这个批次没有业绩表')).toBeInTheDocument();
-    expect(screen.getByText('无业绩表')).toBeInTheDocument();
+    expect(screen.getAllByText('这个批次没有业绩表').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('无业绩表').length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/留空而不是填 0/)).toBeInTheDocument();
+    expect(screen.getByText('整批没有退费合同')).toBeInTheDocument();
   });
 
   it('导出图片：台账 + 合计 + 科目周转画进同一张，筛选范围进文件名', async () => {

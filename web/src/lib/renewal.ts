@@ -472,6 +472,9 @@ export interface ManagerLedgerRow {
   consumeStudents: number;
   /** 课时周转 = 本月课消 ÷ 剩余课时（%）；剩余为 0 或没有课消数据时 null */
   turnoverRate: number | null;
+  /** 本月退费（个人业绩统计里的退费合同金额，取绝对值）；没有业绩表时 null */
+  refund: number | null;
+  refundContracts: number;
 }
 
 export interface ManagerLedgerTotals {
@@ -491,6 +494,8 @@ export interface ManagerLedgerTotals {
   consumeHours: number;
   consumeStudents: number;
   turnoverRate: number | null;
+  refund: number | null;
+  refundContracts: number;
 }
 
 export interface ManagerLedgerMeta {
@@ -500,6 +505,8 @@ export interface ManagerLedgerMeta {
   perfSource: 'actual_perf' | 'manager_perf' | 'none';
   /** 本月课消取自哪个统计月份；没有课消数据时 null */
   consumeMonth: string | null;
+  /** 本月退费取自哪个统计月份；没有业绩表时 null */
+  refundMonth: string | null;
   notes: string[];
 }
 

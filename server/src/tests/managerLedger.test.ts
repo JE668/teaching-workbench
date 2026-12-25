@@ -125,6 +125,49 @@ describe('学管综合管理台账', () => {
     assert.equal(empty.meta.notes.some(note => note.includes('业绩')), true);
   });
 
+  test('本月退费只取最新统计月份、金额取绝对值、按业绩人员归到学管', async () => {
+    const token = await createUser('ledger-refund');
+    const reportId = seedReport(userIdOf(token), '2026-12');
+    const perf = renewalDb.prepare(
+      'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
+    );
+    perf.run(reportId, '郑淼林(X49763)', 1200);
+    perf.run(reportId, '林碧桃(X138492)', 500);
+
+    const live = renewalDb.prepare(
+      'INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, refund_amount) VALUES (?, ?, ?, ?, ?)',
+    );
+    // 同一学管两张退费合同：金额相加、合同数相加；退费金额是负数也要按绝对值算
+    live.run(reportId, userIdOf(token), '2026-12', '郑淼林(X49763)', -6000);
+    live.run(reportId, userIdOf(token), '2026-12', '郑淼林(X49763)', 200);
+    // 11 月的历史退费不计进本月
+    live.run(reportId, userIdOf(token), '2026-11', '郑淼林(X49763)', 9000);
+    // 没写业绩人员的退费行不进任何学管，避免造出一个空名学管
+    live.run(reportId, userIdOf(token), '2026-12', '', 4820);
+
+    const ledger = getManagerLedger(reportId);
+    assert.equal(ledger.meta.refundMonth, '2026-12');
+    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
+    assert.ok(zheng);
+    assert.equal(zheng.refund, 6200);
+    assert.equal(zheng.refundContracts, 2);
+    // 有业绩表但这个月没退过费：写 0，不是 null
+    const lin = ledger.rows.find(row => row.manager === '林碧桃');
+    assert.ok(lin);
+    assert.equal(lin.refund, 0);
+    assert.equal(lin.refundContracts, 0);
+    assert.equal(ledger.totals.refund, 6200);
+    assert.equal(ledger.totals.refundContracts, 2);
+    assert.equal(ledger.rows.some(row => row.manager === ''), false);
+    assert.equal(ledger.meta.notes.some(note => note.includes('退费') && note.includes('2026-12')), true);
+
+    // 整批没有业绩表：退费跟着业绩一起留空，说明只写一条，不重复两条空说明
+    const bare = getManagerLedger(seedReport(userIdOf(token), '2026-11'));
+    assert.equal(bare.meta.refundMonth, null);
+    assert.equal(bare.totals.refund, null);
+    assert.equal(bare.meta.notes.some(note => note.includes('没有个人业绩统计')), true);
+  });
+
   test('停课课时与本月课消分开算，周转率只在有课消数据时给出', async () => {
     const token = await createUser('ledger-flow');
     const reportId = seedReport(userIdOf(token), '2026-12');
