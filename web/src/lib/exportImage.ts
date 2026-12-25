@@ -9,6 +9,11 @@ import { GROUPING_LABEL, type PendingGrouping, type PendingSheet, type PendingSh
  */
 const FONT = '"PingFang SC", "Microsoft YaHei", "Hiragino Sans GB", system-ui, sans-serif';
 const WIDTH = 1240;
+/** 最后一列（风险与建议）文字长，先给它留出固定宽度，剩下的列再按比例分，否则整张表被压扁、学生名只剩一个字 */
+const MIN_TAIL_WIDTH = 340;
+/** 最后一列最多折几行：一行 30px 放不下「风险 → 建议」这种整句 */
+const WRAP_MAX_LINES = 3;
+const LINE_HEIGHT = 17;
 const PAD = 36;
 /** 未完成清单默认：应完成 / 已完成 / 缺口 右对齐，缺口用琥珀色加粗 */
 const DEFAULT_NUMERIC = [5, 6, 7];
@@ -35,8 +40,19 @@ function columnWidths(ctx: CanvasRenderingContext2D, headers: string[], rows: st
   const total = padded.reduce((sum, width) => sum + width, 0);
   const available = WIDTH - PAD * 2;
   if (total <= available) return padded;
-  const factor = available / total;
-  return padded.map(width => Math.floor(width * factor));
+  // 从末尾往前给长文字列（风险与建议、学管师）留出最小宽度，剩下的列再按比例分，
+  // 否则一列长文本把整张表按比例压扁，学生名都只剩一个字
+  const fixed = new Map<number, number>();
+  let reserved = 0;
+  const last = padded.length - 1;
+  if ((widths[last] ?? 0) > MIN_TAIL_WIDTH) {
+    fixed.set(last, MIN_TAIL_WIDTH);
+    reserved += MIN_TAIL_WIDTH;
+  }
+  const remaining = available - reserved;
+  const flexible = padded.reduce((sum, width, index) => (fixed.has(index) ? sum : sum + width), 0);
+  const factor = flexible > 0 ? remaining / flexible : 0;
+  return padded.map((width, index) => fixed.get(index) ?? Math.max(0, Math.floor(width * factor)));
 }
 
 function headersOf(sheet: PendingSheet, section: PendingSheetSection): string[] {
@@ -77,10 +93,36 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
   const footerHeight = 18;
   measure.font = '12.5px ' + FONT;
   const footerLines = wrapText(measure, sheet.footer, WIDTH - PAD * 2);
+  // 先排版再定画布高度：最后一列（风险与建议）折两行，行高跟着长，否则这句最关键的话只剩「重…」
+  const layouts = sheet.sections.map(section => {
+    const headers = headersOf(sheet, section);
+    const widths = columnWidths(measure, headers, section.rows);
+    const last = headers.length - 1;
+    const lastWidth = Math.max(40, (widths[last] ?? 0) - 16);
+    const emphasis = emphasisOf(sheet, section);
+    // 表头也折行：「科目 / 产品」这种长表头被截成「科目 / 产」会让人猜列义
+    measure.font = '600 13px ' + FONT;
+    const headerLines = headers.map((header, index) => {
+      const lines = wrapText(measure, header, Math.max(28, (widths[index] ?? 0) - 18));
+      return lines.length <= 2 ? lines : [lines[0], lines[1]];
+    });
+    const headerRows = headerLines.reduce((max, lines) => Math.max(max, lines.length), 1);
+    const sectionHeaderHeight = Math.max(headerHeight, headerRows * 16 + 12);
+    const cellLines = section.rows.map(row => {
+      measure.font = last === emphasis ? '600 13.5px ' + FONT : '13.5px ' + FONT;
+      const lines = wrapText(measure, row[last] ?? '', lastWidth);
+      if (lines.length <= WRAP_MAX_LINES) return lines;
+      // 超出行数：保留前两行，第三行起压成一行加省略号，行高仍按三行算
+      return [...lines.slice(0, WRAP_MAX_LINES - 1), clip(measure, lines.slice(WRAP_MAX_LINES - 1).join(''), lastWidth)];
+    });
+    const rowHeights = cellLines.map(lines => Math.max(rowHeight, lines.length * LINE_HEIGHT + 13));
+    return { widths, emphasis, headerLines, sectionHeaderHeight, cellLines, rowHeights };
+  });
   let height = PAD * 2 + 34 + 22 + 8;
-  for (const section of sheet.sections) {
-    height += 26 + headerHeight + section.rows.length * rowHeight + (section.overflow > 0 ? 20 : 0) + 22;
-  }
+  sheet.sections.forEach((section, index) => {
+    const rows = layouts[index].rowHeights.reduce((sum, value) => sum + value, 0);
+    height += 26 + layouts[index].sectionHeaderHeight + rows + (section.overflow > 0 ? 20 : 0) + 22;
+  });
   height += footerLines.length * footerHeight + 8;
   canvas.width = WIDTH * scale;
   canvas.height = Math.ceil(height) * scale;
@@ -101,11 +143,10 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
   ctx.fillText(clip(ctx, sheet.subtitle, WIDTH - PAD * 2), PAD, y);
   y += 30;
 
-  for (const section of sheet.sections) {
+  sheet.sections.forEach((section, sectionIndex) => {
     const headers = headersOf(sheet, section);
     const numeric = numericOf(sheet, section);
-    const emphasis = emphasisOf(sheet, section);
-    const widths = columnWidths(ctx, headers, section.rows);
+    const { widths, emphasis, headerLines, sectionHeaderHeight, cellLines, rowHeights } = layouts[sectionIndex];
 
     ctx.fillStyle = '#0f172a';
     ctx.font = '600 17px ' + FONT;
@@ -119,32 +160,34 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
 
     let x = PAD;
     ctx.fillStyle = '#f1f5f9';
-    ctx.fillRect(PAD, y, WIDTH - PAD * 2, headerHeight);
+    ctx.fillRect(PAD, y, WIDTH - PAD * 2, sectionHeaderHeight);
     ctx.fillStyle = '#475569';
     ctx.font = '600 13px ' + FONT;
     headers.forEach((header, index) => {
       const width = widths[index];
+      const lines = headerLines[index];
       if (numeric.has(index)) {
         ctx.textAlign = 'right';
-        ctx.fillText(header, x + width - 12, y + 9);
+        lines.forEach((line, lineIndex) => ctx.fillText(line, x + width - 12, y + 8 + lineIndex * 16));
         ctx.textAlign = 'left';
       } else {
-        ctx.fillText(header, x + (index === 0 ? 12 : 8), y + 9);
+        lines.forEach((line, lineIndex) => ctx.fillText(line, x + (index === 0 ? 12 : 8), y + 8 + lineIndex * 16));
       }
       x += width;
     });
-    y += headerHeight;
+    y += sectionHeaderHeight;
 
     section.rows.forEach((row, rowIndex) => {
+      const lineHeight = rowHeights[rowIndex];
       if (rowIndex % 2 === 1) {
         ctx.fillStyle = '#f8fafc';
-        ctx.fillRect(PAD, y, WIDTH - PAD * 2, rowHeight);
+        ctx.fillRect(PAD, y, WIDTH - PAD * 2, lineHeight);
       }
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.moveTo(PAD, y + rowHeight + 0.5);
-      ctx.lineTo(WIDTH - PAD, y + rowHeight + 0.5);
+      ctx.moveTo(PAD, y + lineHeight + 0.5);
+      ctx.lineTo(WIDTH - PAD, y + lineHeight + 0.5);
       ctx.stroke();
       x = PAD;
       row.forEach((cell, index) => {
@@ -155,12 +198,17 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
           ctx.textAlign = 'right';
           ctx.fillText(cell, x + width - 12, y + 8);
           ctx.textAlign = 'left';
+        } else if (index === row.length - 1) {
+          // 最后一列按折行画，行高已经按行数算过
+          cellLines[rowIndex].forEach((line, lineIndex) => {
+            ctx.fillText(line, x + 8, y + 8 + lineIndex * LINE_HEIGHT);
+          });
         } else {
           ctx.fillText(clip(ctx, cell, width - (index === 0 ? 18 : 16)), x + (index === 0 ? 12 : 8), y + 8);
         }
         x += width;
       });
-      y += rowHeight;
+      y += lineHeight;
     });
     if (section.overflow > 0) {
       ctx.fillStyle = '#94a3b8';
@@ -169,7 +217,7 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
       y += 20;
     }
     y += 22;
-  }
+  });
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '12.5px ' + FONT;
