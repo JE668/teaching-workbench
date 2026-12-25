@@ -895,7 +895,13 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
       </Card>
 
       <div className="mt-5">
-        <DailyRenewalCard students={students} month={data.month ?? null} onDrill={onDrill} />
+        <DailyRenewalCard
+          students={students}
+          month={data.month ?? null}
+          managerFilter={manager}
+          onClearManagerFilter={() => { setManager('all'); setPage(0); }}
+          onDrill={onDrill}
+        />
       </div>
     </div>
   );

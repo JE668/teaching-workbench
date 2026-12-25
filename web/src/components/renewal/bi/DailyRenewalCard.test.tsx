@@ -86,4 +86,39 @@ describe('DailyRenewalCard', () => {
     expect(screen.getByText(/没有统计月份/)).toBeTruthy();
     expect(screen.queryByTestId('daily-renewal-matrix')).toBeNull();
   });
+
+  it('跟随学管筛选：基数、KPI、矩阵与下钻名单都只看这一位，合计行不再叫「全员」', async () => {
+    const onDrill = vi.fn();
+    const onClear = vi.fn();
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" onClearManagerFilter={onClear} onDrill={onDrill} />);
+    const table = screen.getByTestId('daily-renewal-matrix');
+    // 表头 + 郑淼林一行 + 合计行
+    expect(within(table).getAllByRole('row')).toHaveLength(3);
+    expect(within(table).queryByText('林碧桃')).toBeNull();
+    expect(screen.getByTestId('daily-renewal-scope').textContent).toContain('当前名册基数 5 人');
+    expect(screen.getByText('4 / 5')).toBeTruthy();
+    // 11-30 的庚是郑淼林的，仍进整月；合计行不叫「全员」，也不会和学管行的按钮同名
+    expect(screen.getByRole('button', { name: '合计 2026-12-01 续费 1 人' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '合计 2026-12-03 续费 1 人' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '合计 2026-12-01 续费 1 人' }));
+    expect(onDrill).toHaveBeenLastCalledWith(expect.objectContaining({
+      kind: 'students',
+      rows: [expect.objectContaining({ studentName: '甲' })],
+    }));
+    await user.click(screen.getByRole('button', { name: '郑淼林 整月已续 4 人' }));
+    expect(onDrill.mock.calls[onDrill.mock.calls.length - 1][0].rows).toHaveLength(4);
+    await user.click(screen.getByRole('button', { name: '看全部学管' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('筛选的学管在名册里没有学生时不画空表，给说明和返回全部入口', async () => {
+    const onClear = vi.fn();
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="查无此人" onClearManagerFilter={onClear} />);
+    expect(screen.getByText(/在当前续生名册里没有学生/)).toBeTruthy();
+    expect(screen.queryByTestId('daily-renewal-matrix')).toBeNull();
+    await user.click(screen.getByRole('button', { name: '看全部学管' }));
+    expect(onClear).toHaveBeenCalledTimes(1);
+  });
 });

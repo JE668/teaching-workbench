@@ -7,6 +7,7 @@ import { pct2 } from '../../../lib/percent';
 import {
   buildDailyRenewal,
   dateWeekday,
+  managerKeyOf,
   studentsRenewedBy,
   studentsRenewedOn,
   studentsRenewedOnDate,
@@ -22,13 +23,22 @@ import type { DrillPayload } from './DrillDrawer';
  * 分母固定为整月名册基数（与续生率总览同源），所以累计只增不减；
  * 没有续费时间或续费时间不在本月的已续学生不进任何一天，只在整月合计里。
  */
-export default function DailyRenewalCard({ students, month, onDrill, today }: {
+export default function DailyRenewalCard({ students, month, onDrill, today, managerFilter, onClearManagerFilter }: {
   students: RateStudentRow[];
   month: string | null;
   onDrill?: (payload: DrillPayload) => void;
   today?: Date;
+  /** 跟随续生率页上方的学管下拉；'all' 或空表示全员口径。 */
+  managerFilter?: string;
+  onClearManagerFilter?: () => void;
 }) {
-  const matrix = useMemo(() => buildDailyRenewal(students, month, today), [students, month, today]);
+  const activeManager = managerFilter && managerFilter !== 'all' ? managerFilter : null;
+  // 先按学管收窄名册，后面的基数、逐日人数、下钻名单都从这一份算，避免某个入口漏过滤。
+  const scoped = useMemo(
+    () => (activeManager ? students.filter((student) => managerKeyOf(student) === activeManager) : students),
+    [students, activeManager],
+  );
+  const matrix = useMemo(() => buildDailyRenewal(scoped, month, today), [scoped, month, today]);
   const [hideEmpty, setHideEmpty] = useState(false);
   const { rows, total, dates, noDate, outOfMonth } = matrix;
   const visibleIndexes = dates
@@ -37,6 +47,8 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
   const lastDay = total.days[total.days.length - 1] ?? null;
   const datedCount = lastDay ? lastDay.cumulative : 0;
   const monthRate = total.base > 0 ? (total.renewed / total.base) * 100 : null;
+  // 合计行的口径名：全员时叫「全员」，筛选学管后叫「合计」，避免和学管行同名按钮冲突。
+  const totalScope = activeManager ? '合计' : '全员';
 
   function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
     onDrill?.({ kind: 'students', title, subtitle, rows: rowsToShow });
@@ -47,16 +59,16 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
     openAll(
       row.manager + ' · ' + day.date + ' 续费学生',
       '当日续费 ' + day.daily + ' 人 · 截至当日累计 ' + day.cumulative + '/' + row.base + '（' + pct2(day.rate) + '）',
-      studentsRenewedOn(students, row.manager, day.date),
+      studentsRenewedOn(scoped, row.manager, day.date),
     );
   }
 
   function openTotalDay(day: DailyRenewalDay) {
     if (!onDrill || day.daily <= 0) return;
     openAll(
-      '全员 · ' + day.date + ' 续费学生',
-      '当日续费 ' + day.daily + ' 人 · 截至当日全员累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）',
-      studentsRenewedOnDate(students, day.date),
+      (activeManager ?? '全员') + ' · ' + day.date + ' 续费学生',
+      '当日续费 ' + day.daily + ' 人 · 截至当日' + (activeManager ? '' : '全员') + '累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）',
+      studentsRenewedOnDate(scoped, day.date),
     );
   }
 
@@ -66,15 +78,30 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
         className="px-5 pb-1 pt-4"
         icon={<CalendarDays className="h-5 w-5 text-violet-500" />}
         title="当月逐日续生 · 学管 × 日"
-        description="每一格上面是当天续了多少人，下面是截至当天的累计续生率；分母固定为整月名册基数，和上面的续生率同源。点格子看当天续费的学生。"
+        description="每一格上面是当天续了多少人，下面是截至当天的累计续生率；分母固定为整月名册基数，和上面的续生率同源。点格子看当天续费的学生。表格跟随上方「学管」下拉筛选。"
       />
       <CardBody className="px-5 pb-5">
         {!month ? (
           <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">这个批次没有统计月份，无法按天归日；续生率总览不受影响。</p>
         ) : dates.length === 0 ? (
           <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">统计月 {month} 还没到，暂无逐日续生可看。</p>
+        ) : scoped.length === 0 ? (
+          <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">
+            <p>学管「{activeManager}」在当前续生名册里没有学生；换一位学管，或返回全部看全员。</p>
+            {onClearManagerFilter && (
+              <button type="button" onClick={onClearManagerFilter} className="mt-3 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">看全部学管</button>
+            )}
+          </div>
         ) : (
           <>
+            {activeManager && (
+              <div data-testid="daily-renewal-scope" className="mb-3 flex flex-wrap items-center gap-2 rounded-lg border border-violet-100 bg-violet-50/60 px-3 py-2 text-xs text-violet-700 dark:border-violet-500/30 dark:bg-violet-500/10 dark:text-violet-200">
+                <span>只看学管：<strong>{activeManager}</strong> · 当前名册基数 {total.base} 人</span>
+                {onClearManagerFilter && (
+                  <button type="button" onClick={onClearManagerFilter} className="ml-auto rounded-md border border-violet-200 bg-white px-2 py-0.5 text-[11px] font-medium text-violet-700 hover:bg-violet-100 dark:border-violet-500/40 dark:bg-slate-900 dark:text-violet-300">看全部学管</button>
+                )}
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               <BiStat label="当月已续" value={total.renewed + ' / ' + total.base} tone="violet" hint={'整月续生率 ' + pct2(monthRate)} />
               <BiStat
@@ -133,7 +160,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
                             onClick={() => onDrill && openAll(
                               row.manager + ' · 当月已续学生',
                               '整月已续 ' + row.renewed + '/' + row.base + '（' + pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null) + '）',
-                              studentsRenewedBy(students, row.manager),
+                              studentsRenewedBy(scoped, row.manager),
                             )}
                             aria-label={'查看 ' + row.manager + ' 当月已续学生'}
                             className="text-left font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"
@@ -174,7 +201,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
                             onClick={() => onDrill && openAll(
                               row.manager + ' · 当月已续学生',
                               '整月已续 ' + row.renewed + '/' + row.base + '（' + pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null) + '）',
-                              studentsRenewedBy(students, row.manager),
+                              studentsRenewedBy(scoped, row.manager),
                             )}
                             aria-label={row.manager + ' 整月已续 ' + row.renewed + ' 人'}
                             className="font-semibold text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"
@@ -195,7 +222,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
                       {visibleIndexes.map(({ date, index }) => {
                         const day = total.days[index];
                         if (!day) return <td key={date} className="px-1 py-1.5" />;
-                        const tip = '全员 · ' + date + '：当日续费 ' + day.daily + ' 人，截至当日累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）';
+                        const tip = totalScope + ' · ' + date + '：当日续费 ' + day.daily + ' 人，截至当日累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）';
                         return (
                           <td key={date} className="p-0 text-center">
                             {day.daily > 0 ? (
@@ -203,7 +230,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
                                 type="button"
                                 onClick={() => openTotalDay(day)}
                                 title={tip}
-                                aria-label={'全员 ' + date + ' 续费 ' + day.daily + ' 人'}
+                                aria-label={totalScope + ' ' + date + ' 续费 ' + day.daily + ' 人'}
                                 className="block w-full px-1 py-1.5 text-center leading-tight hover:bg-violet-50 dark:hover:bg-violet-500/10"
                               >
                                 <span className="block text-[11px] font-semibold tabular-nums">{day.daily}</span>
@@ -230,7 +257,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today }: {
 
             <div className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               <p>
-                累计续生率 = 截至当日的累计续费人数 ÷ 该学管整月名册基数（合计行除以全中心基数），不是「当天续费 ÷ 当天新人数」，所以只会逐日上升。
+                累计续生率 = 截至当日的累计续费人数 ÷ 该学管整月名册基数（合计行除以{activeManager ? '当前筛选学管' : '全中心'}基数），不是「当天续费 ÷ 当天新人数」，所以只会逐日上升。
               </p>
               {(noDate.length > 0 || outOfMonth.length > 0) && (
                 <p className="flex flex-wrap items-center gap-2">

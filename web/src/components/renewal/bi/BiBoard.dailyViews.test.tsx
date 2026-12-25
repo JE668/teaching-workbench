@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import BiBoard from './BiBoard';
 
@@ -27,10 +28,10 @@ const STUDENTS = [
   { studentId: 'S2', studentName: '乙', managerName: '李学管', grade: '初二', courseProduct: '1对1', enrollDays: 30, classLast1: 1, classLast2: 1, renewed: false, renewTime: null, sourceRow: 2 },
 ];
 
-function mockBi() {
+function mockBi(students: unknown[] = STUDENTS) {
   get.mockImplementation((path: string) => {
     if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW });
-    if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
+    if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: students });
     if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: [] } });
     return Promise.resolve({});
   });
@@ -45,6 +46,28 @@ describe('续费看板 · 逐日视图挂载', () => {
     expect(await screen.findByTestId('daily-renewal-card')).toBeTruthy();
     expect(screen.getByText('当月逐日续生 · 学管 × 日')).toBeTruthy();
     expect(await screen.findByRole('button', { name: '李学管 2026-12-01 续费 1 人' })).toBeTruthy();
+  });
+
+  it('续生率页上方的学管下拉联动逐日矩阵：选学管只剩这位，点「看全部学管」复位', async () => {
+    const twoManagers = [
+      STUDENTS[0],
+      { ...STUDENTS[0], studentId: 'S3', studentName: '丙', managerName: '王学管', renewTime: '2026-12-02 10:00:00', sourceRow: 3 },
+    ];
+    mockBi(twoManagers);
+    const user = userEvent.setup();
+    render(<BiBoard reportId={9} view="funnel" />);
+    expect(await screen.findByRole('button', { name: '王学管 2026-12-02 续费 1 人' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '李学管 2026-12-01 续费 1 人' })).toBeTruthy();
+    await user.selectOptions(screen.getByLabelText('学管'), '王学管');
+    expect(await screen.findByTestId('daily-renewal-scope')).toBeTruthy();
+    expect(screen.getByTestId('daily-renewal-scope').textContent).toContain('王学管');
+    expect(screen.getByText('1 / 1')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '李学管 2026-12-01 续费 1 人' })).toBeNull();
+    expect(screen.getByRole('button', { name: '合计 2026-12-02 续费 1 人' })).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '看全部学管' }));
+    expect(screen.queryByTestId('daily-renewal-scope')).toBeNull();
+    expect(screen.getByRole('button', { name: '李学管 2026-12-01 续费 1 人' })).toBeTruthy();
+    expect((screen.getByLabelText('学管') as HTMLSelectElement).value).toBe('all');
   });
 
   it('现金流页带出当月逐日财务营业收入卡', async () => {
