@@ -38,10 +38,12 @@ function bRow(over: Partial<WeeklyUnlistedRow>): WeeklyUnlistedRow {
 
 describe('weeklySheet', () => {
   it('每个 tab 的列数与实际小时/计划小时切换都对得上', () => {
-    expect(weeklySheetHeaders('A', false)).toHaveLength(11);
-    expect(weeklySheetHeaders('A', false).at(-1)).toBe('未分配课时合同');
-    expect(weeklySheetHeaders('B', false)).toHaveLength(12);
-    expect(weeklySheetHeaders('B', false).at(-1)).toBe('产品类型');
+    const aHeaders = weeklySheetHeaders('A', false);
+    const bHeaders = weeklySheetHeaders('B', false);
+    expect(aHeaders).toHaveLength(11);
+    expect(aHeaders[aHeaders.length - 1]).toBe('未分配课时合同');
+    expect(bHeaders).toHaveLength(12);
+    expect(bHeaders[bHeaders.length - 1]).toBe('产品类型');
     expect(weeklySheetHeaders('C', false)[8]).toBe('上上周计划');
     expect(weeklySheetHeaders('C', true)[8]).toBe('上上周实际');
     expect(weeklySheetHeaders('D', false)).toHaveLength(12);
