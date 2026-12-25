@@ -5,6 +5,12 @@ import WindowView from './WindowView';
 import type { RenewalWindowRow } from '../../lib/renewal';
 import { localDaysAgoKey } from '../../lib/localDate';
 
+const { downloadPendingSheetPngMock } = vi.hoisted(() => ({ downloadPendingSheetPngMock: vi.fn() }));
+vi.mock('../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: (...args: unknown[]) => downloadPendingSheetPngMock(...args) };
+});
+
 function makeRow(overrides: Partial<RenewalWindowRow> = {}): RenewalWindowRow {
   return {
     studentName: '学生A',
@@ -173,6 +179,28 @@ describe('WindowView', () => {
     expect(text).toContain('学生A');
     expect(text).not.toContain('学生E');
     expect(screen.getByRole('button', { name: /已复制/ })).toBeInTheDocument();
+  });
+
+  it('导出图片：按剩余课时分档画当前筛选结果，筛选范围进文件名', async () => {
+    downloadPendingSheetPngMock.mockReset();
+    const user = userEvent.setup();
+    render(<WindowView rows={makeRows()} />);
+    await user.click(screen.getByRole('button', { name: '≤10 课时' }));
+    await user.click(screen.getByRole('button', { name: '导出窗口图片' }));
+    const calls = downloadPendingSheetPngMock.mock.calls;
+    const [sheet, filename] = calls[calls.length - 1] as [{
+      title: string; subtitle: string; footer: string; sections: Array<{ heading: string; rows: string[][]; subheading: string }>;
+    }, string];
+    expect(filename).toBe('续费窗口-筛选后.png');
+    expect(sheet.title).toContain('续费窗口');
+    // 学生A 两科（1h / 2h）+ 学生B 一科（8h）：科次 3、学生 2
+    expect(sheet.subtitle).toContain('3 个科次 / 2 名学生');
+    expect(sheet.subtitle).toContain('≤10 课时');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['≤ 5 课时 · 本周就会结课', '5 ~ 10 课时']);
+    // 学生A 两科 1h / 2h 都在最紧一档，档内升序
+    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['学生A', '学生A']);
+    expect(sheet.sections[1].rows[0][0]).toBe('学生B');
+    expect(sheet.footer).toMatch(/生成于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
 
   it('阈值 chips 按单科剩余课时过滤', async () => {

@@ -21,6 +21,11 @@ vi.mock('../../lib/studentDossier', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/studentDossier')>();
   return { ...actual, fetchStudentDossier: (...args: unknown[]) => dossierMock(...args) };
 });
+const { downloadPendingSheetPngMock } = vi.hoisted(() => ({ downloadPendingSheetPngMock: vi.fn() }));
+vi.mock('../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: (...args: unknown[]) => downloadPendingSheetPngMock(...args) };
+});
 vi.mock('../../lib/renewalActionLog', () => ({
   fetchActionLog: (...args: unknown[]) => fetchActionLogMock(...args),
   saveActionLog: (...args: unknown[]) => saveActionLogMock(...args),
@@ -85,6 +90,7 @@ function detailRows() {
 describe('ActionListView 今日行动：服务端事实名单与催办', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    downloadPendingSheetPngMock.mockReset();
     fetchActionLogMock.mockReset().mockResolvedValue([]);
     saveActionLogMock.mockReset().mockResolvedValue(null);
     fetchActionListMock.mockReset().mockResolvedValue(serverList());
@@ -289,6 +295,31 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await user.click(screen.getAllByRole('button', { name: '查看 张三 的续费档案' })[0]);
     expect(dossierMock).toHaveBeenCalledWith(9, 'S1', undefined);
     expect(await screen.findByText('正在汇总各模块档案…')).toBeInTheDocument();
+  });
+
+  it('导出图片：按学管分块画当前筛选结果，聚焦说明与筛选范围进副标题', async () => {
+    const user = userEvent.setup();
+    const focus = {
+      quotaPerOwner: 5,
+      items: ITEMS,
+      deferred: 2,
+      byOwner: [{ owner: '郑淼林', total: 3, picked: 3, pending: 0 }],
+    };
+    fetchActionListMock.mockResolvedValue({ ...serverList(), focus });
+    renderView(7);
+    await screen.findByTestId('focus-strip');
+    await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
+    await user.click(screen.getByRole('button', { name: '导出行动图片' }));
+    const [sheet, filename] = downloadPendingSheetPngMock.mock.calls[downloadPendingSheetPngMock.mock.calls.length - 1] as [{
+      title: string; subtitle: string; sections: Array<{ heading: string; rows: string[][] }>; footer: string;
+    }, string];
+    expect(filename).toBe('今日行动-' + todayKey() + '-筛选后.png');
+    expect(sheet.title).toBe('今日行动 · ' + todayKey());
+    expect(sheet.subtitle).toContain('今日聚焦：每位学管 5 条，其余 2 条留在本周池');
+    expect(sheet.subtitle).toContain('学管 郑淼林');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.sections[0].rows[0][1]).toBe('张三');
+    expect(sheet.footer).toMatch(/生成于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
 
   it('今日聚焦按每人配额收敛名单：可切全量、可点学管看池子、可改配额', async () => {

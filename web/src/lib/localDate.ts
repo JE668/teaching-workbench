@@ -15,6 +15,13 @@ export function localDaysAgoKey(days: number, now: Date = new Date()): string {
   return localDateKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days, 12));
 }
 
+/** 本地自然日的「YYYY-MM-DD HH:mm」：图片页脚写「生成于」时用，不能用 toISOString（东八区会少 8 小时） */
+export function localStamp(date: Date = new Date()): string {
+  const hh = String(date.getHours()).padStart(2, '0');
+  const mm = String(date.getMinutes()).padStart(2, '0');
+  return `${localDateKey(date)} ${hh}:${mm}`;
+}
+
 /** 本地今天零点的毫秒时间戳 */
 export function startOfLocalDay(now: Date = new Date()): number {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();

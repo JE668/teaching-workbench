@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
-import { AlarmClock, Check, Copy, Download, Hourglass, Users, Wallet } from 'lucide-react';
+import { AlarmClock, Check, Copy, Download, Hourglass, ImageDown, Users, Wallet } from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
+import { buildWindowSheet, windowSheetFilename } from '../../lib/windowSheet';
 import { type RenewalWindowRow, type RenewalWindowSource } from '../../lib/renewal';
-import { localDaysAgoKey } from '../../lib/localDate';
+import { localDaysAgoKey, localStamp } from '../../lib/localDate';
 
 /** 续费窗口 — 学生×科目 剩余课时明细。
  *  口径：数据只来自本批次最新 BI「科目余额快照 + 在册学生画像」，按剩余课时升序；Excel 在册科次已退役。
@@ -274,6 +276,25 @@ export default function WindowView({ rows, freshness, source }: Props) {
     }
     if (visible.length === 0) return;
     downloadCsv('续费窗口-筛选结果-' + visible.length + '条.csv', exportColumns, visible);
+  }
+
+  /** 图片版：按单科剩余课时分档，最紧的一档排最上面，适合发群里催续费。 */
+  function exportPng() {
+    if (visible.length === 0) return;
+    const scope = [
+      threshold !== 'all' ? activeMatch.label : '',
+      subjectFilter !== ALL ? subjectFilter : '',
+      statusFilter !== ALL ? statusFilter : '',
+      managerFilter !== ALL ? '学管 ' + managerFilter : '',
+      enrollFilter !== 'all' ? '近 ' + enrollFilter + ' 天新签' : '',
+      keyword.trim() ? '搜「' + keyword.trim() + '」' : '',
+    ].filter(Boolean).join(' · ');
+    const sheet = buildWindowSheet({
+      rows: visible,
+      filterText: scope,
+      generatedAt: localStamp(),
+    });
+    downloadPendingSheetPng(sheet, windowSheetFilename(null, scope ? '筛选后' : undefined));
   }
 
   async function copyVisible() {
@@ -561,6 +582,17 @@ export default function WindowView({ rows, freshness, source }: Props) {
               >
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 导出 {groupBy === 'student' ? groupedStudents.length + ' 人' : visible.length + ' 行'}
+              </button>
+              <button
+                type="button"
+                onClick={exportPng}
+                disabled={visible.length === 0}
+                aria-label="导出窗口图片"
+                title="按剩余课时分档画成一张图，直接发群"
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <ImageDown className="h-3.5 w-3.5" aria-hidden />
+                导出图片
               </button>
               <button
                 type="button"

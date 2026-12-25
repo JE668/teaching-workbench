@@ -6,6 +6,7 @@ import BarList from '../renewal/BarList';
 import { ImageDown } from 'lucide-react';
 import { downloadPendingSheetPng } from '../../lib/exportImage';
 import { buildWeeklySheet, weeklySheetFilename } from '../../lib/weeklySheet';
+import { localStamp } from '../../lib/localDate';
 import {
   fetchWeeklyRisk, type WeeklyRiskBoard, type WeeklyArchiveOption, type WeeklyUnplannedRow, type WeeklyUnlistedRow, type WeeklyLowAverageRow,
 } from '../../lib/weeklyRisk';
@@ -352,7 +353,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
         rows: visible,
         hoursActual: active === 'D' ? healthyActual : lowActual,
         filterText: scope,
-        generatedAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+        generatedAt: localStamp(),
       });
       downloadPendingSheetPng(sheet, weeklySheetFilename(active, weekStart, weekEnd, scope ? '筛选后' : undefined));
     } finally {

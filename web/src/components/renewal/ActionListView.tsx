@@ -8,6 +8,10 @@ import KpiCard, { type KpiFreshness } from './KpiCard';
 import StudentDossierDrawer from './StudentDossierDrawer';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
+import { localStamp } from '../../lib/localDate';
+import { ImageDown } from 'lucide-react';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
+import { actionSheetFilename, buildActionSheet } from '../../lib/actionSheet';
 import { fetchActionLog, saveActionLog } from '../../lib/renewalActionLog';
 import {
   ACTION_LEDGER_CHANNEL_LABEL,
@@ -134,6 +138,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const [focus, setFocus] = useState<ActionFocusPlan | null>(null);
   const [focusMode, setFocusMode] = useState(true);
   const [quota, setQuota] = useState(5);
+  const [exporting, setExporting] = useState(false);
   // server = 已从服务端拉到今天的记录；local = 只在本机（没批次号或请求失败）；pending = 正在拉
   const [logState, setLogState] = useState<'pending' | 'server' | 'local'>(reportId ? 'pending' : 'local');
   const [ledger, setLedger] = useState<ActionLedgerPayload | null>(null);
@@ -437,6 +442,33 @@ export default function ActionListView({ freshness, reportId }: Props) {
       return (item.subject || '科目未填') + ' · 剩余 ' + fmtHours(item.remainingHours) + 'h · ' + item.riskReason;
     }
     return (item.subject || '产品未填') + ' · 续生率未续';
+  };
+
+  /** 图片版：一位学管一块，直接发群；沿用当前筛选，块内顺序与页面一致。 */
+  const exportPng = () => {
+    if (visible.length === 0 || exporting) return;
+    setExporting(true);
+    try {
+      const scope = [
+        ownerFilter !== ALL ? '学管 ' + ownerFilter : '',
+        kindFilter === 'multi' ? '多类行动' : kindFilter !== 'all' ? ACTION_KIND_LABEL[kindFilter] : '',
+        keyword.trim() ? '搜「' + keyword.trim() + '」' : '',
+        hideContacted ? '只看未催' : '',
+      ].filter(Boolean).join(' · ');
+      const focusText = focusMode && focus
+        ? '今日聚焦：每位学管 ' + focus.quotaPerOwner + ' 条，其余 ' + focus.deferred + ' 条留在本周池'
+        : '全量名单 · 共 ' + allItems.length + ' 条';
+      const sheet = buildActionSheet({
+        date: today,
+        items: visible,
+        filterText: scope,
+        focusText,
+        generatedAt: localStamp(),
+      });
+      downloadPendingSheetPng(sheet, actionSheetFilename(today, scope ? '筛选后' : undefined));
+    } finally {
+      setExporting(false);
+    }
   };
 
   const copyList = async () => {
@@ -930,6 +962,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
               >
                 {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
                 {copied ? '已复制' : '复制名单'}
+              </button>
+              <button
+                type="button"
+                onClick={exportPng}
+                disabled={visible.length === 0 || exporting}
+                aria-label="导出行动图片"
+                title="按学管分块画成一张图，直接发到学管群"
+                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <ImageDown className="h-3.5 w-3.5" aria-hidden />
+                导出图片
               </button>
               <button
                 type="button"
