@@ -1,12 +1,18 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ManagerLedgerView from './ManagerLedgerView';
-import type { ManagerLedger, ManagerLedgerRow } from '../../lib/renewal';
+import type { ManagerLedger, ManagerLedgerRow, SubjectTurnover } from '../../lib/renewal';
+import type { PendingSheet } from '../../lib/pendingSheet';
 
-const { getMock, downloadCsvMock } = vi.hoisted(() => ({ getMock: vi.fn(), downloadCsvMock: vi.fn() }));
+const { getMock, downloadCsvMock, downloadSheetMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
+  downloadCsvMock: vi.fn(),
+  downloadSheetMock: vi.fn(),
+}));
 vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
 vi.mock('../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+vi.mock('../../lib/exportImage', () => ({ downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args) }));
 
 function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): ManagerLedgerRow {
   return {
@@ -88,14 +94,24 @@ const LEDGER: ManagerLedger = {
   meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', consumeMonth: '2026-12', notes: [] },
 };
 
+const TURNOVER: SubjectTurnover = {
+  rows: [
+    { subject: '数学', group: '数学组', students: 3, remainingHours: 100, pausedHours: 12.5, consumeHours: 30, consumeStudents: 2, turnoverRate: 30 },
+  ],
+  totals: { students: 3, remainingHours: 100, pausedHours: 12.5, consumeHours: 30, consumeStudents: 2, turnoverRate: 30 },
+  meta: { snapshotDate: '2026-12-18', consumeMonth: '2026-12', note: '' },
+};
+
+/** 台账与科目周转是两个接口：按 URL 分流，否则科目周转卡会拿到台账对象 */
 function renderView(ledger: ManagerLedger = LEDGER) {
-  getMock.mockResolvedValue(ledger);
+  getMock.mockImplementation((url: string) => Promise.resolve(url.includes('subject-turnover') ? TURNOVER : ledger));
   return render(<ManagerLedgerView reportId={9} freshness="recent" />);
 }
 
 beforeEach(() => {
   getMock.mockReset();
   downloadCsvMock.mockReset();
+  downloadSheetMock.mockReset();
 });
 
 describe('学管综合管理台账', () => {
@@ -207,5 +223,28 @@ describe('学管综合管理台账', () => {
     expect(screen.getByText('这个批次没有业绩表')).toBeInTheDocument();
     expect(screen.getByText('无业绩表')).toBeInTheDocument();
     expect(screen.getByText(/留空而不是填 0/)).toBeInTheDocument();
+  });
+
+  it('导出图片：台账 + 合计 + 科目周转画进同一张，筛选范围进文件名', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('郑淼林');
+
+    await user.click(screen.getByRole('button', { name: '只看有未续' }));
+    await user.click(screen.getByRole('button', { name: '导出台账图片' }));
+
+    await waitFor(() => expect(downloadSheetMock).toHaveBeenCalledTimes(1));
+    const [sheet, filename] = downloadSheetMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('学管台账-2026-12-18-只看有未续.png');
+    expect(sheet.title).toBe('学管综合管理台账');
+    expect(sheet.subtitle).toContain('只看有未续');
+    expect(sheet.sections.map(section => section.heading)).toEqual([
+      '学管台账',
+      '合计',
+      '科目周转：课时压在哪个科目里',
+    ]);
+    // 只看有未续：林碧桃没有未续学生，被筛掉，图片与页面同口径
+    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['郑淼林']);
+    expect(sheet.sections[2].rows[0][0]).toBe('数学');
   });
 });

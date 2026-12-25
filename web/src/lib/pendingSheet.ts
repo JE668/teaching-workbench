@@ -29,6 +29,12 @@ export interface PendingSheetSection {
   rows: string[][];
   /** 超出 rowLimit 未画进图的条数 */
   overflow: number;
+  /** 这一块自己的表头：台账与科目周转列数不同，不能共用一套 */
+  headers?: string[];
+  /** 这一块里右对齐的数字列 */
+  numericColumns?: number[];
+  /** 这一块里要用琥珀色加粗强调的那一列 */
+  emphasisColumn?: number;
 }
 
 export interface PendingSheet {
@@ -37,6 +43,10 @@ export interface PendingSheet {
   headers: string[];
   sections: PendingSheetSection[];
   footer: string;
+  /** 默认右对齐的数字列（未完成清单：应完成/已完成/缺口） */
+  numericColumns?: number[];
+  /** 默认强调列（未完成清单：缺口） */
+  emphasisColumn?: number;
 }
 
 export const PENDING_HEADERS = ['模块', '学生', '科目', '日期', '状态', '应完成', '已完成', '缺口'];

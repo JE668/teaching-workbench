@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ChevronDown, ChevronRight, Download, Flame, Gauge, PauseCircle, RefreshCw, Users, Wallet, Target, Phone } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Download, Flame, Gauge, ImageDown, PauseCircle, RefreshCw, Users, Wallet, Target, Phone } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
@@ -8,8 +8,10 @@ import KpiCard, { type KpiFreshness } from './KpiCard';
 import { BoardFoot, CaliberStrip } from './CaliberStrip';
 import SubjectTurnoverCard from './SubjectTurnoverCard';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
+import { buildLedgerSheet, ledgerSheetFilename } from '../../lib/ledgerSheet';
+import { downloadPendingSheetPng } from '../../lib/exportImage';
 import { cn } from '../../lib/utils';
-import type { ManagerLedger, ManagerLedgerRow } from '../../lib/renewal';
+import type { ManagerLedger, ManagerLedgerRow, SubjectTurnover } from '../../lib/renewal';
 
 /**
  * 学管综合管理台账：一位学管一行，把开会要用的数放一起。
@@ -91,6 +93,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
   const [onlyUnrenewed, setOnlyUnrenewed] = useState(false);
   const [onlyPaused, setOnlyPaused] = useState(false);
   const [expanded, setExpanded] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -151,6 +154,34 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
   function exportCsv() {
     if (!data) return;
     downloadCsv('学管台账-' + (meta?.snapshotDate ?? '最新') + '.csv', columns, rows);
+  }
+
+  /**
+   * 导出一张例会图：台账 + 合计 + 科目周转。科目周转是独立接口，点导出时现取，
+   * 取不到就只画台账，不因为一个次要块失败而整张图出不来。
+   */
+  async function exportPng() {
+    if (!data) return;
+    setExporting(true);
+    try {
+      const turnover = await api
+        .get<SubjectTurnover>('/renewal/analytics/subject-turnover?reportId=' + reportId)
+        .catch(() => null);
+      const filterText = [
+        keyword.trim() ? '搜「' + keyword.trim() + '」' : '',
+        onlyUnrenewed ? '只看有未续' : '',
+        onlyPaused ? '只看有停课' : '',
+      ].filter(Boolean).join(' · ');
+      const sheet = buildLedgerSheet({
+        ledger: { ...data, rows },
+        turnover,
+        filterText: filterText || undefined,
+        generatedAt: new Date().toLocaleString('zh-CN'),
+      });
+      downloadPendingSheetPng(sheet, ledgerSheetFilename(meta?.snapshotDate ?? null, filterText || undefined));
+    } finally {
+      setExporting(false);
+    }
   }
 
   if (loading && !data) {
@@ -245,6 +276,16 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
                 )}
               >
                 只看有停课
+              </button>
+              <button
+                type="button"
+                onClick={() => void exportPng()}
+                disabled={exporting}
+                aria-label="导出台账图片"
+                className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"
+              >
+                <ImageDown className={cn('h-3.5 w-3.5', exporting && 'animate-pulse')} aria-hidden />
+                导出图片
               </button>
               <button
                 type="button"
