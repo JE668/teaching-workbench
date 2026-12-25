@@ -1,0 +1,264 @@
+import { useMemo, useState } from 'react';
+import { CalendarDays } from 'lucide-react';
+import { Card, CardBody, CardHeader } from '../../ui/Card';
+import { BiStat } from './BiCharts';
+import { cn } from '../../../lib/utils';
+import { pct2 } from '../../../lib/percent';
+import {
+  buildDailyRenewal,
+  dateWeekday,
+  studentsRenewedBy,
+  studentsRenewedOn,
+  studentsRenewedOnDate,
+  type DailyRenewalDay,
+  type DailyRenewalManagerRow,
+} from '../../../lib/dailyRenewal';
+import type { RateStudentRow } from '../../../lib/renewal';
+import type { DrillPayload } from './DrillDrawer';
+
+/**
+ * 续生率 · 当月逐日 × 学管 矩阵。
+ * 每一格上半是当日续费人数，下半是截至当日的累计续生率；点有续费的格子看当天是谁。
+ * 分母固定为整月名册基数（与续生率总览同源），所以累计只增不减；
+ * 没有续费时间或续费时间不在本月的已续学生不进任何一天，只在整月合计里。
+ */
+export default function DailyRenewalCard({ students, month, onDrill, today }: {
+  students: RateStudentRow[];
+  month: string | null;
+  onDrill?: (payload: DrillPayload) => void;
+  today?: Date;
+}) {
+  const matrix = useMemo(() => buildDailyRenewal(students, month, today), [students, month, today]);
+  const [hideEmpty, setHideEmpty] = useState(false);
+  const { rows, total, dates, noDate, outOfMonth } = matrix;
+  const visibleIndexes = dates
+    .map((date, index) => ({ date, index }))
+    .filter(({ index }) => !hideEmpty || (total.days[index]?.daily ?? 0) > 0);
+  const lastDay = total.days[total.days.length - 1] ?? null;
+  const datedCount = lastDay ? lastDay.cumulative : 0;
+  const monthRate = total.base > 0 ? (total.renewed / total.base) * 100 : null;
+
+  function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
+    onDrill?.({ kind: 'students', title, subtitle, rows: rowsToShow });
+  }
+
+  function openCell(row: DailyRenewalManagerRow, day: DailyRenewalDay) {
+    if (!onDrill || day.daily <= 0) return;
+    openAll(
+      row.manager + ' · ' + day.date + ' 续费学生',
+      '当日续费 ' + day.daily + ' 人 · 截至当日累计 ' + day.cumulative + '/' + row.base + '（' + pct2(day.rate) + '）',
+      studentsRenewedOn(students, row.manager, day.date),
+    );
+  }
+
+  function openTotalDay(day: DailyRenewalDay) {
+    if (!onDrill || day.daily <= 0) return;
+    openAll(
+      '全员 · ' + day.date + ' 续费学生',
+      '当日续费 ' + day.daily + ' 人 · 截至当日全员累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）',
+      studentsRenewedOnDate(students, day.date),
+    );
+  }
+
+  return (
+    <Card data-testid="daily-renewal-card">
+      <CardHeader
+        className="px-5 pb-1 pt-4"
+        icon={<CalendarDays className="h-5 w-5 text-violet-500" />}
+        title="当月逐日续生 · 学管 × 日"
+        description="每一格上面是当天续了多少人，下面是截至当天的累计续生率；分母固定为整月名册基数，和上面的续生率同源。点格子看当天续费的学生。"
+      />
+      <CardBody className="px-5 pb-5">
+        {!month ? (
+          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">这个批次没有统计月份，无法按天归日；续生率总览不受影响。</p>
+        ) : dates.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">统计月 {month} 还没到，暂无逐日续生可看。</p>
+        ) : (
+          <>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <BiStat label="当月已续" value={total.renewed + ' / ' + total.base} tone="violet" hint={'整月续生率 ' + pct2(monthRate)} />
+              <BiStat
+                label="已落到具体日期"
+                value={String(datedCount)}
+                tone="emerald"
+                hint={lastDay ? '截至 ' + lastDay.date + ' 累计续生率 ' + pct2(lastDay.rate) : '暂无续费日期'}
+              />
+              <BiStat label="已续但没有续费时间" value={String(noDate.length)} tone="amber" hint="不硬归到任何一天，只计入整月已续" />
+              <BiStat label="续费时间不在本月" value={String(outOfMonth.length)} tone="sky" hint={'不属于 ' + month + ' 的逐日矩阵'} />
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 dark:text-slate-500">
+                <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-500" />当日续费人数（点格子看是谁）</span>
+                <span>格底：截至当日累计续生率</span>
+              </div>
+              <button
+                type="button"
+                aria-pressed={hideEmpty}
+                onClick={() => setHideEmpty((prev) => !prev)}
+                className={cn(
+                  'rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                  hideEmpty
+                    ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300'
+                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800',
+                )}
+              >
+                {hideEmpty ? '显示全部日期' : '隐藏无续费的日期'}
+              </button>
+            </div>
+
+            {visibleIndexes.length === 0 ? (
+              <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">这段时间没有任何一天产生续费；点「显示全部日期」看整月。</p>
+            ) : (
+              <div className="mt-2 overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+                <table className="w-full border-collapse text-left text-xs" data-testid="daily-renewal-matrix">
+                  <thead>
+                    <tr className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
+                      <th className="sticky left-0 z-10 min-w-[104px] bg-slate-50 px-2.5 py-2 font-medium dark:bg-slate-900">学管</th>
+                      {visibleIndexes.map(({ date, index }) => (
+                        <th key={date} className="min-w-[44px] px-1 py-1.5 text-center font-medium">
+                          <span className="block text-[11px] leading-tight text-slate-600 dark:text-slate-300">{total.days[index].day}</span>
+                          <span className="block text-[9px] leading-tight text-slate-400 dark:text-slate-500">{dateWeekday(date)}</span>
+                        </th>
+                      ))}
+                      <th className="min-w-[76px] border-l border-slate-100 px-2.5 py-2 text-right font-medium dark:border-slate-800">整月</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.manager} className="border-t border-slate-100 dark:border-slate-800">
+                        <th scope="row" className="sticky left-0 z-10 bg-white px-2.5 py-1.5 font-normal dark:bg-slate-900">
+                          <button
+                            type="button"
+                            onClick={() => onDrill && openAll(
+                              row.manager + ' · 当月已续学生',
+                              '整月已续 ' + row.renewed + '/' + row.base + '（' + pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null) + '）',
+                              studentsRenewedBy(students, row.manager),
+                            )}
+                            aria-label={'查看 ' + row.manager + ' 当月已续学生'}
+                            className="text-left font-medium text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"
+                          >
+                            {row.manager}
+                          </button>
+                          <span className="block text-[10px] text-slate-400 dark:text-slate-500">基数 {row.base} 人</span>
+                        </th>
+                        {visibleIndexes.map(({ date, index }) => {
+                          const day = row.days[index];
+                          if (!day) return <td key={date} className="px-1 py-1.5" />;
+                          const tip = row.manager + ' · ' + date + '：当日续费 ' + day.daily + ' 人，截至当日累计 ' + day.cumulative + '/' + row.base + '（' + pct2(day.rate) + '）';
+                          return (
+                            <td key={date} className="p-0 text-center">
+                              {day.daily > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => openCell(row, day)}
+                                  title={tip}
+                                  aria-label={row.manager + ' ' + date + ' 续费 ' + day.daily + ' 人'}
+                                  className="block w-full bg-violet-50 px-1 py-1.5 text-center leading-tight transition-colors hover:bg-violet-100 dark:bg-violet-500/10 dark:hover:bg-violet-500/20"
+                                >
+                                  <span className="block text-[11px] font-semibold tabular-nums text-violet-700 dark:text-violet-300">{day.daily}</span>
+                                  <span className="block text-[9px] tabular-nums text-violet-500/80 dark:text-violet-300/70">{pct2(day.rate)}</span>
+                                </button>
+                              ) : (
+                                <div title={tip} className="px-1 py-1.5 leading-tight">
+                                  <span className="block text-[11px] text-slate-300 dark:text-slate-600">·</span>
+                                  <span className="block text-[9px] tabular-nums text-slate-300 dark:text-slate-600">{pct2(day.rate)}</span>
+                                </div>
+                              )}
+                            </td>
+                          );
+                        })}
+                        <td className="border-l border-slate-100 px-2.5 py-1.5 text-right tabular-nums dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => onDrill && openAll(
+                              row.manager + ' · 当月已续学生',
+                              '整月已续 ' + row.renewed + '/' + row.base + '（' + pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null) + '）',
+                              studentsRenewedBy(students, row.manager),
+                            )}
+                            aria-label={row.manager + ' 整月已续 ' + row.renewed + ' 人'}
+                            className="font-semibold text-slate-700 underline-offset-2 hover:underline dark:text-slate-200"
+                          >
+                            {row.renewed}/{row.base}
+                          </button>
+                          <span className="block text-[10px] text-slate-400 dark:text-slate-500">{pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null)}</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t border-slate-200 bg-slate-50/70 text-slate-700 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-200">
+                      <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-2.5 py-1.5 text-left font-semibold dark:bg-slate-900">
+                        合计
+                        <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">基数 {total.base} 人</span>
+                      </th>
+                      {visibleIndexes.map(({ date, index }) => {
+                        const day = total.days[index];
+                        if (!day) return <td key={date} className="px-1 py-1.5" />;
+                        const tip = '全员 · ' + date + '：当日续费 ' + day.daily + ' 人，截至当日累计 ' + day.cumulative + '/' + total.base + '（' + pct2(day.rate) + '）';
+                        return (
+                          <td key={date} className="p-0 text-center">
+                            {day.daily > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => openTotalDay(day)}
+                                title={tip}
+                                aria-label={'全员 ' + date + ' 续费 ' + day.daily + ' 人'}
+                                className="block w-full px-1 py-1.5 text-center leading-tight hover:bg-violet-50 dark:hover:bg-violet-500/10"
+                              >
+                                <span className="block text-[11px] font-semibold tabular-nums">{day.daily}</span>
+                                <span className="block text-[9px] tabular-nums text-slate-400 dark:text-slate-500">{pct2(day.rate)}</span>
+                              </button>
+                            ) : (
+                              <div title={tip} className="px-1 py-1.5 leading-tight">
+                                <span className="block text-[11px] text-slate-300 dark:text-slate-600">·</span>
+                                <span className="block text-[9px] tabular-nums text-slate-300 dark:text-slate-600">{pct2(day.rate)}</span>
+                              </div>
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="border-l border-slate-100 px-2.5 py-1.5 text-right tabular-nums font-semibold dark:border-slate-800">
+                        {total.renewed}/{total.base}
+                        <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">{pct2(monthRate)}</span>
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            )}
+
+            <div className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+              <p>
+                累计续生率 = 截至当日的累计续费人数 ÷ 该学管整月名册基数（合计行除以全中心基数），不是「当天续费 ÷ 当天新人数」，所以只会逐日上升。
+              </p>
+              {(noDate.length > 0 || outOfMonth.length > 0) && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <span>已续但没有续费日期的不硬塞进某一天，只计入「整月」列：</span>
+                  {noDate.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openAll('已续但没有续费时间的学生', '共 ' + noDate.length + ' 人 · 计入整月已续，不落到具体某天', noDate)}
+                      className="rounded-full bg-amber-50 px-2 py-0.5 font-medium text-amber-700 underline-offset-2 hover:underline dark:bg-amber-500/10 dark:text-amber-300"
+                    >
+                      没有续费时间 {noDate.length} 人
+                    </button>
+                  )}
+                  {outOfMonth.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => openAll('续费时间不在本月的学生', '共 ' + outOfMonth.length + ' 人 · 续费时间不在 ' + month, outOfMonth)}
+                      className="rounded-full bg-sky-50 px-2 py-0.5 font-medium text-sky-700 underline-offset-2 hover:underline dark:bg-sky-500/10 dark:text-sky-300"
+                    >
+                      不在本月 {outOfMonth.length} 人
+                    </button>
+                  )}
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </CardBody>
+    </Card>
+  );
+}

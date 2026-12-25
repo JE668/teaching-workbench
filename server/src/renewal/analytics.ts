@@ -5,6 +5,7 @@ import { normalizeStatus, countByStatus } from '../shared/statusDictionary.js';
 import { perfContractKey } from './perfContract.js';
 import { DEPARTMENT_NAMES, departmentOf, loadManualDepartments, type DepartmentContext } from './personDepartment.js';
 import { getPrepaidRule, PREPAID_TRANSFER_PRODUCT, type PrepaidRuleDto } from './prepaidRule.js';
+import { getOpsDailyIncome, type OpsDailyIncomePoint } from '../operations/opsDailyIncome.js';
 
 /**
  * 续费看板指标聚合。
@@ -508,6 +509,7 @@ function toRateStudent(r: any): RateStudentDto {
     classLast1: Number(r.class_last1) || 0,
     classLast2: Number(r.class_last2) || 0,
     renewed: Number(r.renewed) === 1,
+    renewTime: r.renew_time === null || r.renew_time === undefined ? null : (String(r.renew_time).trim() || null),
     sourceRow: Number(r.source_row) || 0,
   };
 }
@@ -560,6 +562,8 @@ export interface RateStudentDto {
   classLast1: number;
   classLast2: number;
   renewed: boolean;
+  /** 续费时间（北京时间，源表文本 YYYY-MM-DD HH:MM:SS）；未续费或未填为 null。逐日续生矩阵按它归日 */
+  renewTime: string | null;
   sourceRow: number;
 }
 
@@ -569,7 +573,7 @@ export function getRateStudents(reportId: number): RateStudentDto[] {
       SELECT student_id, student_name, COALESCE(manager, '未分配') AS manager_name, grade,
              course_product, enroll_days,
              COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
-             COALESCE(renewed, 0) AS renewed, source_row
+             COALESCE(renewed, 0) AS renewed, renew_time, source_row
       FROM renewal_student_detail WHERE report_id = ?
       ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
     `).all(reportId) as any[];
@@ -579,7 +583,7 @@ export function getRateStudents(reportId: number): RateStudentDto[] {
   const rows = renewalDb.prepare(`
     SELECT student_id, student_name, manager_name, grade, course_product, enroll_days,
            COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
-           COALESCE(renewed, 0) AS renewed, source_row
+           COALESCE(renewed, 0) AS renewed, NULL AS renew_time, source_row
     FROM student_funnel WHERE report_id = ?
     ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
   `).all(reportId) as any[];
@@ -2920,6 +2924,10 @@ export interface BiRenewTeacherRow {
 }
 
 export interface BiOverview {
+  /** 这批学生明细的统计月（YYYY-MM）；没有月份的批次为 null */
+  month: string | null;
+  /** 当月逐日财务营业收入（BI 财务类 / 营业收入日表）；非学管现金流，仅作逐日经营业绩参考 */
+  dailyIncome: { month: string | null; rows: OpsDailyIncomePoint[]; fetchedAt: string | null };
   funnel: {
     base: number;
     renewed: number;
@@ -3409,6 +3417,11 @@ export function getBiOverview(
   const students = getRateStudents(reportId);
   const subject = getSubjectRenewal(reportId);
   const deposit = getDepositOverview(reportId);
+  const reportMonth = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
+  // 当月逐日财务营业收入：只读本地快照；源表只到月级的学管现金流不拿来编逐日数。
+  const dailyIncome = reportMonth
+    ? getOpsDailyIncome(reportMonth)
+    : { month: null, rows: [] as OpsDailyIncomePoint[], fetchedAt: null };
   // Excel / 手工粘贴业绩已退役：学管名册、带生量只从 BI 续生明细派生，目标从手工目标表读取。
   // 业绩金额 / 合同只从 BOSS 实时快照读取；未同步时保持空态，绝不混入旧 Excel 批次。
   const managerPerf = managersFromStudents(reportId, userId, students);
@@ -3791,6 +3804,8 @@ export function getBiOverview(
       offRoster,
     },
     heatmap: biHeatmap(students, subject.rows),
+    month: reportMonth,
+    dailyIncome,
   };
 }
 

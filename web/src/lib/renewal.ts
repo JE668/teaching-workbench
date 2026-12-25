@@ -210,6 +210,8 @@ export interface RateStudentRow {
   classLast1: number;
   classLast2: number;
   renewed: boolean;
+  /** 续费时间（源表文本，北京时间）；没填或旧批次没有该列为 null */
+  renewTime?: string | null;
   sourceRow: number;
 }
 

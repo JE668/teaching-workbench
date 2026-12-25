@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RefundTrendCard, type RefundMonthScope } from './RefundTrendCard';
+import DailyRenewalCard from './DailyRenewalCard';
+import DailyIncomeCard from './DailyIncomeCard';
+import type { OpsDailyIncomeLive } from '../../../lib/operations';
 import ChurnRadarPanel from './ChurnRadarPanel';
 import { TeacherCommissionCard } from './TeacherCommissionCard';
 import { Link } from 'react-router-dom';
@@ -32,6 +35,10 @@ export type BiViewKey = 'funnel' | 'subject' | 'manager';
 interface BiBucket { key: string; base: number; renewed: number; rate: number | null }
 
 export interface BiOverview {
+  /** 这批学生明细的统计月（YYYY-MM），逐日续生与财务日表都按月对齐；旧批次没有该字段 */
+  month?: string | null;
+  /** 当月逐日财务营业收入（BI 财务日表，全中心口径；不是学管个人现金流） */
+  dailyIncome?: OpsDailyIncomeLive;
   funnel: {
     base: number; renewed: number; rate: number | null; classLast1: number; classLast2: number;
     byManager: BiBucket[];
@@ -886,6 +893,10 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
           )}
         </CardBody>
       </Card>
+
+      <div className="mt-5">
+        <DailyRenewalCard students={students} month={data.month ?? null} onDrill={onDrill} />
+      </div>
     </div>
   );
 }
@@ -1977,6 +1988,10 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
             </div>
           </CardBody>
         </Card>
+      </div>
+
+      <div className="mt-5">
+        <DailyIncomeCard daily={data.dailyIncome} month={data.month ?? null} />
       </div>
 
       <div className="mt-5">
