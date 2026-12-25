@@ -3,10 +3,16 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import PausedStudentsView, { PAUSED_COLUMNS } from './PausedStudentsView';
 import type { PausedStudents, PausedUnitRow } from '../../lib/renewal';
+import type { PendingSheet } from '../../lib/pendingSheet';
 
-const { getMock, downloadCsvMock } = vi.hoisted(() => ({ getMock: vi.fn(), downloadCsvMock: vi.fn() }));
+const { getMock, downloadCsvMock, downloadSheetMock } = vi.hoisted(() => ({
+  getMock: vi.fn(),
+  downloadCsvMock: vi.fn(),
+  downloadSheetMock: vi.fn(),
+}));
 vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
 vi.mock('../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+vi.mock('../../lib/exportImage', () => ({ downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args) }));
 
 function unit(overrides: Partial<PausedUnitRow> & { key: string; studentName: string }): PausedUnitRow {
   return {
@@ -96,6 +102,7 @@ function renderView(initialManager?: string) {
 beforeEach(() => {
   getMock.mockReset();
   downloadCsvMock.mockReset();
+  downloadSheetMock.mockReset();
   getMock.mockResolvedValue(DATA);
 });
 
@@ -165,5 +172,22 @@ describe('停课复课清单', () => {
     expect((screen.getByLabelText('按学管筛选') as HTMLSelectElement).value).toBe('郑淼林');
     expect(screen.getByText('筛出 1 / 共 3 个停课科次')).toBeInTheDocument();
     expect(screen.queryByText('陈致文')).not.toBeInTheDocument();
+  });
+
+  it('导出图片：按学管分块，筛选范围写进文件名', async () => {
+    const user = userEvent.setup();
+    renderView();
+    await screen.findByText('陈致文');
+
+    await user.click(screen.getByRole('button', { name: '只看需核对（1）' }));
+    await user.click(screen.getByRole('button', { name: '导出复课清单图片' }));
+
+    const [sheet, filename] = downloadSheetMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('停课复课清单-2026-12-18-只看需核对.png');
+    expect(sheet.title).toBe('停课复课清单');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    // 只看需核对：只有近两周还有课的李梓霖留在图里，与页面同口径
+    expect(sheet.sections[0].rows[0][0]).toBe('李梓霖');
+    expect(sheet.sections[0].rows[0][8]).toBe('近两周有课');
   });
 });
