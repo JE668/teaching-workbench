@@ -461,6 +461,8 @@ export default function ActionListView({ freshness, reportId }: Props) {
       const sheet = buildActionSheet({
         date: today,
         items: visible,
+        // 聚焦模式下第一块是总表：8 位学管谁还没排满，一页就能看完，不用翻 8 块明细
+        focus: focusMode && focus ? focus : undefined,
         filterText: scope,
         focusText,
         generatedAt: localStamp(),

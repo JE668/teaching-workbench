@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { actionRowCells, actionSheetFilename, buildActionSheet } from './actionSheet';
-import type { ActionListItem } from './renewalActionList';
+import { actionRowCells, actionSheetFilename, buildActionSheet, focusOverviewSection } from './actionSheet';
+import type { ActionFocusPlan, ActionListItem } from './renewalActionList';
 
 function item(over: Partial<ActionListItem>): ActionListItem {
   return {
@@ -38,6 +38,63 @@ describe('actionSheet', () => {
     expect(sheet.sections).toHaveLength(5);
     expect(sheet.sections.every(section => section.rows.length === 8 && section.overflow === 2)).toBe(true);
     expect(sheet.footer).toContain('另有 20 条没画进来');
+  });
+
+  it('今日聚焦总表：每位学管一行带完成度，没排满的在上，合计行按当前范围收人', () => {
+    const plan: ActionFocusPlan = {
+      quotaPerOwner: 5,
+      deferred: 9,
+      items: [],
+      byOwner: [
+        { owner: '郑淼林', total: 12, picked: 5, pending: 7 },
+        { owner: '林碧桃', total: 4, picked: 4, pending: 0 },
+        { owner: '何欣渝', total: 9, picked: 3, pending: 6 },
+      ],
+    };
+    const section = focusOverviewSection(plan);
+    expect(section.heading).toBe('今日聚焦总表 · 谁还没排满、几天能排完');
+    // 郑淼林与何欣渝都没排满，池里余量多的在前；排满的林碧桃垫底
+    expect(section.rows.map(row => row[0])).toEqual(['郑淼林', '何欣渝', '林碧桃', '合计']);
+    // 排完还需 = 池里余量 ÷ 配额：7 条按每天 5 条要 1.4 天
+    expect(section.rows[0]).toEqual(['郑淼林', '12', '5', '5', '1.4 天', '7']);
+    // 池子被排空的人：今日配额就写他手上实际有的条数，排完还需写「—」而不是 0 天
+    expect(section.rows[2]).toEqual(['林碧桃', '4', '4', '4', '—', '0']);
+    // 合计的天数按全组配额 14 条除池里 13 条，不是把 1.4+1.2 相加
+    expect(section.rows[3]).toEqual(['合计', '25', '14', '12', '0.9 天', '13']);
+    expect(section.subheading).toBe('3 位学管 · 配额 5 条/人 · 已推 12 条 · 2 位还没排满 · 池里还有 13 条');
+    expect(section.headers).toEqual(['学管', '手上待办', '今日配额', '今日已推', '排完还需', '池里余量']);
+    expect(section.emphasisColumn).toBe(4);
+
+    // 全部排满时不说「还没排满」
+    const full = focusOverviewSection({ ...plan, byOwner: [{ owner: '郑淼林', total: 5, picked: 5, pending: 0 }] });
+    expect(full.subheading).toContain('全部排满');
+  });
+
+  it('总表放在明细块前面；按学管筛选后总表只留这位学管', () => {
+    const focus: ActionFocusPlan = {
+      quotaPerOwner: 5,
+      deferred: 3,
+      items: [],
+      byOwner: [
+        { owner: '郑淼林', total: 8, picked: 5, pending: 3 },
+        { owner: '林碧桃', total: 6, picked: 5, pending: 1 },
+      ],
+    };
+    const rows = [
+      item({ key: 'a1', studentKey: 'S1', owner: '郑淼林' }),
+      item({ key: 'b1', studentKey: 'S2', owner: '林碧桃' }),
+    ];
+    const sheet = buildActionSheet({ date: '2026-12-25', items: rows, focus });
+    // 明细块同紧急、同条数时按姓名排：林碧桃（lin）在郑淼林（zheng）前
+    expect(sheet.sections.map(section => section.heading)).toEqual([
+      '今日聚焦总表 · 谁还没排满、几天能排完', '林碧桃', '郑淼林',
+    ]);
+    expect(sheet.sections[0].rows).toHaveLength(3);
+    expect(sheet.footer).toContain('第一块是总表：先看谁还没排满');
+
+    const filtered = buildActionSheet({ date: '2026-12-25', items: [rows[0]], focus, filterText: '学管 郑淼林' });
+    expect(filtered.sections[0].rows.map(row => row[0])).toEqual(['郑淼林', '合计']);
+    expect(filtered.sections.map(section => section.heading)).toEqual(['今日聚焦总表 · 谁还没排满、几天能排完', '郑淼林']);
   });
 
   it('文件名带日期，筛选后加后缀；学管为空归「未分配学管」', () => {

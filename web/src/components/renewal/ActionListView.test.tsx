@@ -317,8 +317,11 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(sheet.title).toBe('今日行动 · ' + todayKey());
     expect(sheet.subtitle).toContain('今日聚焦：每位学管 5 条，其余 2 条留在本周池');
     expect(sheet.subtitle).toContain('学管 郑淼林');
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
-    expect(sheet.sections[0].rows[0][1]).toBe('张三');
+    // 聚焦模式下第一块是总表（一页看完谁没排满），第二块才是这位学管的明细
+    expect(sheet.sections.map(section => section.heading)).toEqual(['今日聚焦总表 · 谁还没排满、几天能排完', '郑淼林']);
+    // 池子排空的人今日配额就写实际条数，「排完还需」写「—」（不是 0 天，也不是 60%）
+    expect(sheet.sections[0].rows).toEqual([['郑淼林', '3', '3', '3', '—', '0'], ['合计', '3', '3', '3', '—', '0']]);
+    expect(sheet.sections[1].rows[0][1]).toBe('张三');
     expect(sheet.footer).toMatch(/生成于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
 
