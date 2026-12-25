@@ -1,8 +1,22 @@
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DailyRenewalCard from './DailyRenewalCard';
 import type { RateStudentRow } from '../../../lib/renewal';
+
+const { downloadCsvMock } = vi.hoisted(() => ({ downloadCsvMock: vi.fn() }));
+vi.mock('../../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+
+type ExportedRow = {
+  manager: string; date: string; weekday: string; base: number; daily: number; cumulative: number;
+  rate: number | null; monthRenewed: number; monthRate: number | null;
+};
+function lastExport(): { filename: string; headers: string[]; rows: ExportedRow[] } {
+  const call = downloadCsvMock.mock.calls[downloadCsvMock.mock.calls.length - 1];
+  const columns = call[1] as { label: string; value: (row: ExportedRow) => string | number }[];
+  const rows = call[2] as ExportedRow[];
+  return { filename: call[0] as string, headers: columns.map(column => column.label), rows };
+}
 
 function student(partial: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
   return {
@@ -32,6 +46,8 @@ const STUDENTS: RateStudentRow[] = [
 const TODAY = new Date(2026, 11, 5, 12, 0, 0);
 
 describe('DailyRenewalCard', () => {
+  beforeEach(() => { downloadCsvMock.mockReset(); });
+
   it('画出当月每天 × 学管，整月列含没日期的已续，点格子下钻当日续费学生', async () => {
     const onDrill = vi.fn();
     const user = userEvent.setup();
@@ -118,7 +134,52 @@ describe('DailyRenewalCard', () => {
     render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="查无此人" onClearManagerFilter={onClear} />);
     expect(screen.getByText(/在当前续生名册里没有学生/)).toBeTruthy();
     expect(screen.queryByTestId('daily-renewal-matrix')).toBeNull();
+    // 没有矩阵可看时导出按钮不存在，不会导出空文件
+    expect(screen.queryByRole('button', { name: /导出当前口径/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: '看全部学管' }));
     expect(onClear).toHaveBeenCalledTimes(1);
+  });
+
+  it('导出当前口径：默认全员整月，每位学管每天一行，文件名带月份', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /导出当前口径 CSV/ }));
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+    const { filename, headers, rows } = lastExport();
+    expect(filename).toBe('当月逐日续生-2026-12');
+    expect(headers).toEqual([
+      '学管', '日期', '星期', '名册基数', '当日续费人数', '截至当日累计续费人数',
+      '截至当日累计续生率(%)', '整月已续', '整月续生率(%)',
+    ]);
+    // 2 位学管 × 5 天；合计行不进 CSV（否则各行相加会翻倍）
+    expect(rows).toHaveLength(10);
+    expect(rows.some(row => row.manager === '合计' || row.manager === '全员')).toBe(false);
+    expect(rows[0]).toEqual({
+      manager: '郑淼林', date: '2026-12-01', weekday: '周二', base: 5, daily: 1, cumulative: 1, rate: 20, monthRenewed: 4, monthRate: 80,
+    });
+    // 比例列给的是 0-100 的数值（不是「20.00%」文本），Excel 里能直接算
+    const columns = downloadCsvMock.mock.calls[0][1] as { label: string; value: (row: ExportedRow) => unknown }[];
+    expect(columns[6].value(rows[0])).toBe(20);
+    expect(columns[8].value(rows[0])).toBe(80);
+    // 整月已续含没日期的己与跨月的庚（4 人），但 12-05 的日累计只有 2 人
+    const zhengLast = rows.filter(row => row.manager === '郑淼林')[4];
+    expect(zhengLast).toMatchObject({ date: '2026-12-05', daily: 0, cumulative: 2, rate: 40, monthRenewed: 4 });
+  });
+
+  it('导出跟随筛选与隐藏日期：选了学管只导这位，开了隐藏只导有续费的那几天', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
+    await user.click(screen.getByRole('button', { name: /导出当前口径 CSV/ }));
+    const { filename, rows } = lastExport();
+    expect(filename).toBe('当月逐日续生-2026-12-郑淼林');
+    expect(rows.map(row => row.date)).toEqual(['2026-12-01', '2026-12-03']);
+    expect(rows.every(row => row.manager === '郑淼林')).toBe(true);
+    // 12-03 累计仍是 2 人（含被隐藏的 12-01 的 1 人），不会从 0 重数；整月 4 人含没日期和跨月的
+    expect(rows[1]).toMatchObject({ daily: 1, cumulative: 2, rate: 40, monthRenewed: 4, monthRate: 80 });
+    // 关掉隐藏再导出，回到整月 5 天
+    await user.click(screen.getByRole('button', { name: '显示全部日期' }));
+    await user.click(screen.getByRole('button', { name: /导出当前口径 CSV/ }));
+    expect(lastExport().rows).toHaveLength(5);
   });
 });

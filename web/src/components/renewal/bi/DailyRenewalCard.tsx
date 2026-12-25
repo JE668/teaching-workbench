@@ -1,21 +1,42 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays } from 'lucide-react';
+import { CalendarDays, Download } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import { BiStat } from './BiCharts';
 import { cn } from '../../../lib/utils';
 import { pct2 } from '../../../lib/percent';
+import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
 import {
   buildDailyRenewal,
+  buildDailyRenewalExport,
   dateWeekday,
   managerKeyOf,
   studentsRenewedBy,
   studentsRenewedOn,
   studentsRenewedOnDate,
   type DailyRenewalDay,
+  type DailyRenewalExportRow,
   type DailyRenewalManagerRow,
 } from '../../../lib/dailyRenewal';
 import type { RateStudentRow } from '../../../lib/renewal';
 import type { DrillPayload } from './DrillDrawer';
+
+/** 「导出当前口径 CSV」的列。比例的列名带 (%)，值是 0-100 的数值（两位小数），Excel 里可直接计算。 */
+const EXPORT_COLUMNS: CsvColumn<DailyRenewalExportRow>[] = [
+  { label: '学管', value: (row) => row.manager },
+  { label: '日期', value: (row) => row.date },
+  { label: '星期', value: (row) => row.weekday },
+  { label: '名册基数', value: (row) => row.base },
+  { label: '当日续费人数', value: (row) => row.daily },
+  { label: '截至当日累计续费人数', value: (row) => row.cumulative },
+  { label: '截至当日累计续生率(%)', value: (row) => row.rate ?? '' },
+  { label: '整月已续', value: (row) => row.monthRenewed },
+  { label: '整月续生率(%)', value: (row) => row.monthRate ?? '' },
+];
+
+/** 导出文件名里的学管名/月份去掉路径分隔符等非法字符，避免浏览器改名或出错。 */
+function safeFilePart(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, '_').trim();
+}
 
 /**
  * 续生率 · 当月逐日 × 学管 矩阵。
@@ -49,6 +70,16 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
   const monthRate = total.base > 0 ? (total.renewed / total.base) * 100 : null;
   // 合计行的口径名：全员时叫「全员」，筛选学管后叫「合计」，避免和学管行同名按钮冲突。
   const totalScope = activeManager ? '合计' : '全员';
+
+  // 导出就是「当前口径」：学管筛选已作用在 scoped/matrix 上，隐藏无续费的日期也照屏幕上的日期导出。
+  function exportCurrentView() {
+    if (!month || visibleIndexes.length === 0) return;
+    const rows = buildDailyRenewalExport(matrix, visibleIndexes.map(({ date }) => date));
+    if (rows.length === 0) return;
+    const parts = ['当月逐日续生', safeFilePart(month)];
+    if (activeManager) parts.push(safeFilePart(activeManager));
+    downloadCsv(parts.join('-'), EXPORT_COLUMNS, rows);
+  }
 
   function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
     onDrill?.({ kind: 'students', title, subtitle, rows: rowsToShow });
@@ -119,19 +150,30 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                 <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-500" />当日续费人数（点格子看是谁）</span>
                 <span>格底：截至当日累计续生率</span>
               </div>
-              <button
-                type="button"
-                aria-pressed={hideEmpty}
-                onClick={() => setHideEmpty((prev) => !prev)}
-                className={cn(
-                  'rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
-                  hideEmpty
-                    ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300'
-                    : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800',
-                )}
-              >
-                {hideEmpty ? '显示全部日期' : '隐藏无续费的日期'}
-              </button>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={exportCurrentView}
+                  disabled={visibleIndexes.length === 0}
+                  title={'按当前筛选导出：学管 = ' + (activeManager ?? '全部') + '，日期 = ' + (hideEmpty ? '屏幕上只保留有续费的日期' : '屏幕上显示的全部日期') + '；每位学管每天一行，不含合计行。比例列是 0-100 的数值。'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />导出当前口径 CSV
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={hideEmpty}
+                  onClick={() => setHideEmpty((prev) => !prev)}
+                  className={cn(
+                    'rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors',
+                    hideEmpty
+                      ? 'border-violet-300 bg-violet-50 text-violet-700 dark:border-violet-500/40 dark:bg-violet-500/10 dark:text-violet-300'
+                      : 'border-slate-200 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800',
+                  )}
+                >
+                  {hideEmpty ? '显示全部日期' : '隐藏无续费的日期'}
+                </button>
+              </div>
             </div>
 
             {visibleIndexes.length === 0 ? (

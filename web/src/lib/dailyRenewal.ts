@@ -162,6 +162,63 @@ export function buildDailyRenewal(
   return { month: month ?? null, dates, rows, total, noDate, outOfMonth };
 }
 
+/** 导出用的一行：某学管某一天的当日续费与截至当日累计；整月列值每行重复带上，方便筛选/透视。 */
+export interface DailyRenewalExportRow {
+  manager: string;
+  date: string;
+  weekday: string;
+  /** 名册基数（整月，= 整月续生率的分母） */
+  base: number;
+  /** 当日续费人数 */
+  daily: number;
+  /** 截至当日累计续费人数 */
+  cumulative: number;
+  /** 截至当日累计续生率（0-100，两位小数）；没有基数时为 null */
+  rate: number | null;
+  /** 整月已续人数（含没有续费时间、续费时间不在本月的） */
+  monthRenewed: number;
+  /** 整月续生率（0-100，两位小数）；没有基数时为 null */
+  monthRate: number | null;
+}
+
+function round2(value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * 把逐日续生矩阵摊平成「学管 × 日期」一行一条，供 CSV 导出。
+ * - 只摊平传入的 visibleDates（通常就是屏幕上显示的日期，开了「隐藏无续费的日期」就只导有续费的那几天）；
+ *   不传则导出整月全部日期。
+ * - 累计续生率始终来自完整日期序列，不会因为隐藏了某些日期把累计算错。
+ * - 不追加合计行：合计会把各行相加翻倍，且筛选到单个学管时「合计」与那行完全重复。
+ */
+export function buildDailyRenewalExport(
+  matrix: DailyRenewalMatrix,
+  visibleDates?: string[],
+): DailyRenewalExportRow[] {
+  const keep = visibleDates ? new Set(visibleDates) : null;
+  const out: DailyRenewalExportRow[] = [];
+  for (const row of matrix.rows) {
+    const monthRate = round2(row.base > 0 ? (row.renewed / row.base) * 100 : null);
+    for (const day of row.days) {
+      if (keep && !keep.has(day.date)) continue;
+      out.push({
+        manager: row.manager,
+        date: day.date,
+        weekday: dateWeekday(day.date),
+        base: row.base,
+        daily: day.daily,
+        cumulative: day.cumulative,
+        rate: round2(day.rate),
+        monthRenewed: row.renewed,
+        monthRate,
+      });
+    }
+  }
+  return out;
+}
+
 /** 某学管某一天续费的学生（用于点格子下钻） */
 export function studentsRenewedOn(students: RateStudentRow[], manager: string, date: string): RateStudentRow[] {
   return students

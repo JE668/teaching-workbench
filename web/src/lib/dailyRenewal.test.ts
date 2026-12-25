@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDailyRenewal,
+  buildDailyRenewalExport,
   dateWeekday,
   monthDates,
   renewDateOf,
@@ -91,5 +92,46 @@ describe('dailyRenewal 逐日续生口径', () => {
   it('星期按本地日期算，不被 UTC 挪一天', () => {
     expect(dateWeekday('2026-12-01')).toBe('周二');
     expect(dateWeekday('2026-12-06')).toBe('周日');
+  });
+
+  it('导出摊平：每位学管每天一行，整月列每行重复带上，比例是 0-100 的两位小数', () => {
+    const matrix = buildDailyRenewal(STUDENTS, '2026-12', TODAY);
+    const rows = buildDailyRenewalExport(matrix);
+    // 3 位学管 × 5 天；不追加合计行，合计会与学管行重复相加
+    expect(rows).toHaveLength(15);
+    expect(rows.some(row => row.manager === '合计' || row.manager === '全员')).toBe(false);
+    expect(rows[0]).toEqual({
+      manager: '郑淼林', date: '2026-12-01', weekday: '周二', base: 5, daily: 1, cumulative: 1, rate: 20, monthRenewed: 4, monthRate: 80,
+    });
+    // 整月已续含没日期的己与跨月的庚；它们不进任何一天的累计
+    const zhengLast = rows.filter(row => row.manager === '郑淼林')[4];
+    expect(zhengLast.date).toBe('2026-12-05');
+    expect(zhengLast.daily).toBe(0);
+    expect(zhengLast.cumulative).toBe(2);
+    expect(zhengLast.monthRenewed).toBe(4);
+    // 未分配 1 人没续费：有基数所以比例是真实的 0（不是空），和「没有基数」区分开
+    const unassigned = rows.find(row => row.manager === '未分配');
+    expect(unassigned).toMatchObject({ base: 1, monthRenewed: 0, rate: 0, monthRate: 0 });
+  });
+
+  it('导出只看传入的日期：打开「隐藏无续费的日期」后只导那几天，累计仍按完整日期序列算', () => {
+    const matrix = buildDailyRenewal(STUDENTS, '2026-12', TODAY);
+    const rows = buildDailyRenewalExport(matrix, ['2026-12-01', '2026-12-03']);
+    expect(rows).toHaveLength(6);
+    expect(rows.every(row => row.date === '2026-12-01' || row.date === '2026-12-03')).toBe(true);
+    const zheng03 = rows.find(row => row.manager === '郑淼林' && row.date === '2026-12-03');
+    // 12-03 当天 1 人，累计仍是 2 人（12-01 的 1 人 + 当天 1 人），不是只有导出的两天里重新从 0 数
+    expect(zheng03).toMatchObject({ daily: 1, cumulative: 2, rate: 40, monthRenewed: 4, monthRate: 80 });
+    expect(buildDailyRenewalExport(matrix, [])).toEqual([]);
+  });
+
+  it('导出比例四舍五入到两位小数', () => {
+    const small = buildDailyRenewal([
+      student({ studentName: 'A', renewed: true, renewTime: '2026-12-01 09:00:00', sourceRow: 1 }),
+      student({ studentName: 'B', renewed: true, renewTime: '2026-12-02 09:00:00', sourceRow: 2 }),
+      student({ studentName: 'C', sourceRow: 3 }),
+    ], '2026-12', TODAY);
+    const rows = buildDailyRenewalExport(small, ['2026-12-01']);
+    expect(rows[0]).toMatchObject({ base: 3, cumulative: 1, rate: 33.33, monthRenewed: 2, monthRate: 66.67 });
   });
 });
