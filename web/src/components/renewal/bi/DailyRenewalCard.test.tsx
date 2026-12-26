@@ -3,9 +3,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DailyRenewalCard from './DailyRenewalCard';
 import type { RateStudentRow } from '../../../lib/renewal';
+import type { PendingSheet } from '../../../lib/pendingSheet';
 
-const { downloadCsvMock } = vi.hoisted(() => ({ downloadCsvMock: vi.fn() }));
+const { downloadCsvMock, downloadPngMock } = vi.hoisted(() => ({ downloadCsvMock: vi.fn(), downloadPngMock: vi.fn() }));
 vi.mock('../../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+vi.mock('../../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: (...args: unknown[]) => downloadPngMock(...args) };
+});
 
 type ExportedRow = {
   manager: string; date: string; weekday: string; base: number; daily: number; cumulative: number;
@@ -54,7 +59,7 @@ const STUDENTS: RateStudentRow[] = [
 const TODAY = new Date(2026, 11, 5, 12, 0, 0);
 
 describe('DailyRenewalCard', () => {
-  beforeEach(() => { downloadCsvMock.mockReset(); });
+  beforeEach(() => { downloadCsvMock.mockReset(); downloadPngMock.mockReset(); });
 
   it('画出当月每天 × 学管，整月列含没日期的已续，点格子下钻当日续费学生', async () => {
     const onDrill = vi.fn();
@@ -229,11 +234,49 @@ describe('DailyRenewalCard', () => {
     ]));
   });
 
-  it('当前名册一个已续的都没有时，导出已续名单按钮置灰', () => {
+  it('导出已续名单图片：按学管分块、整月口径不受隐藏日期影响，文件名带学管', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
+    await user.click(screen.getByRole('button', { name: /导出已续名单图片/ }));
+    expect(downloadPngMock).toHaveBeenCalledTimes(1);
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('当月已续名单-2026-12-郑淼林.png');
+    expect(sheet.title).toBe('当月已续名单 · 2026-12 · 郑淼林');
+    expect(sheet.subtitle).toContain('4 人 / 1 位学管');
+    expect(sheet.subtitle).toContain('只看学管：郑淼林');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    const cells = sheet.sections[0].rows;
+    // 整月已续：12-01 甲、12-03 乙在前；没日期的己、跨月的庚垫底并写明原因；未续费的丙不进名单
+    expect(cells.slice(0, 2).map(cell => cell[0])).toEqual(['甲', '乙']);
+    expect(cells.map(cell => cell[0])).not.toContain('丙');
+    expect(cells.find(cell => cell[0] === '己')?.[6]).toBe('没有续费时间');
+    expect(cells.find(cell => cell[0] === '庚')?.[6]).toBe('不在本月');
+    // 没有数字列，备注列加粗强调
+    expect(sheet.numericColumns).toEqual([]);
+    expect(sheet.emphasisColumn).toBe(6);
+    expect(sheet.sections[0].headers).toEqual(['学生', '学生ID', '年级', '续费状态', '续费时间', '归属日', '备注']);
+  });
+
+  it('全员图片：按矩阵学管顺序分块，两位学管都在，文件名只带月份', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /导出已续名单图片/ }));
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('当月已续名单-2026-12.png');
+    expect(sheet.subtitle).toContain('5 人 / 2 位学管');
+    expect(sheet.subtitle).toContain('全员 · 整月已续');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections[0].subheading).toContain('4 人');
+    expect(sheet.sections[0].subheading).toContain('有备注 2');
+    expect(sheet.sections[1].rows.map(cell => cell[0])).toEqual(['丁']);
+  });
+
+  it('当前名册一个已续的都没有时，导出已续名单的 CSV 与图片按钮都置灰', () => {
     render(<DailyRenewalCard students={[student({ studentName: '丙', sourceRow: 3 })]} month="2026-12" today={TODAY} />);
-    const button = screen.getByRole('button', { name: /导出已续名单 CSV/ }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
-    // 口径 CSV 仍可导出（每天都是 0），别把两个按钮一起禁掉
+    expect((screen.getByRole('button', { name: /导出已续名单 CSV/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: /导出已续名单图片/ }) as HTMLButtonElement).disabled).toBe(true);
+    // 口径 CSV 仍可导出（每天都是 0），别把导出按钮一起禁掉
     expect((screen.getByRole('button', { name: /导出当前口径 CSV/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 });

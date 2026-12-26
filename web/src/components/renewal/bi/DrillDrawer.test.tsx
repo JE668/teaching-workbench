@@ -1,6 +1,17 @@
-import { render, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { cleanup, render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DrillDrawer, { type DrillPayload, type ManagerDrillRow } from './DrillDrawer';
+import type { RateStudentRow } from '../../../lib/renewal';
+import type { PendingSheet } from '../../../lib/pendingSheet';
+import type { StudentRosterRow } from '../../../lib/dailyRenewal';
+
+const { downloadCsvMock, downloadPngMock } = vi.hoisted(() => ({ downloadCsvMock: vi.fn(), downloadPngMock: vi.fn() }));
+vi.mock('../../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
+vi.mock('../../../lib/exportImage', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../lib/exportImage')>();
+  return { ...actual, downloadPendingSheetPng: (...args: unknown[]) => downloadPngMock(...args) };
+});
 
 function manager(overrides: Partial<ManagerDrillRow> & { manager: string }): ManagerDrillRow {
   return {
@@ -93,5 +104,129 @@ describe('DrillDrawer · 退费趋势按月下钻', () => {
     const dialog = screen.getByRole('dialog');
     expect(dialog).toHaveTextContent('合同 2 份');
     expect(dialog).toHaveTextContent('含退费 300 元');
+  });
+});
+
+function rateStudent(overrides: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
+  return {
+    studentId: overrides.studentName,
+    managerName: '郑淼林',
+    grade: '初二',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 1,
+    classLast2: 1,
+    renewed: false,
+    renewTime: null,
+    sourceRow: 1,
+    ...overrides,
+  };
+}
+
+describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
+  const STUDENTS: RateStudentRow[] = [
+    rateStudent({ studentName: '甲', studentId: 'S001', managerName: '郑淼林', grade: '初二', renewed: true, renewTime: '2026-12-01 09:00:00', sourceRow: 1 }),
+    rateStudent({ studentName: '乙', studentId: 'S002', managerName: '林碧桃', grade: '初三', renewed: false, sourceRow: 2 }),
+    rateStudent({ studentName: '丙', studentId: 'S003', managerName: '郑淼林', renewed: true, renewTime: '2026-11-20 09:00:00', sourceRow: 3 }),
+  ];
+
+  beforeEach(() => { downloadCsvMock.mockReset(); downloadPngMock.mockReset(); });
+
+  function renderStudents(extra: { month?: string | null; subtitle?: string; rows?: RateStudentRow[] } = {}) {
+    const payload: DrillPayload = {
+      kind: 'students', title: '郑淼林 · 续费名单', subtitle: '学管下钻', rows: STUDENTS, month: '2026-12', ...extra,
+    };
+    return render(<DrillDrawer payload={payload} onClose={() => {}} />);
+  }
+
+  function lastCsv(): { filename: string; headers: string[]; rows: Record<string, string | number | null | undefined>[] } {
+    const call = downloadCsvMock.mock.calls[downloadCsvMock.mock.calls.length - 1];
+    const columns = call[1] as { label: string; value: (row: StudentRosterRow) => string | number | null | undefined }[];
+    const exported = call[2] as StudentRosterRow[];
+    return {
+      filename: call[0] as string,
+      headers: columns.map(column => column.label),
+      rows: exported.map(row => Object.fromEntries(columns.map(column => [column.label, column.value(row)]))),
+    };
+  }
+
+  it('导出 CSV：当前这批学生一人一行，含未续费；续费状态与备注写清原因', async () => {
+    const user = userEvent.setup();
+    renderStudents();
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+    const { filename, headers, rows } = lastCsv();
+    expect(filename).toBe('学生名单-郑淼林 · 续费名单');
+    expect(headers).toEqual(['学管', '学生姓名', '学生ID', '年级', '续费状态', '续费时间', '续费日期', '星期', '备注']);
+    expect(rows).toHaveLength(3);
+    const byName = (name: string) => rows.find(row => row['学生姓名'] === name);
+    expect(byName('甲')).toEqual({
+      '学管': '郑淼林', '学生姓名': '甲', '学生ID': 'S001', '年级': '初二', '续费状态': '已续费',
+      '续费时间': '2026-12-01 09:00:00', '续费日期': '2026-12-01', '星期': '周二', '备注': '',
+    });
+    // 未续费的也带上，状态与备注都写「未续费」
+    expect(byName('乙')).toMatchObject({ '学管': '林碧桃', '续费状态': '未续费', '续费日期': '', '备注': '未续费' });
+    // 带月份上下文时，跨月续费的放进「不在本月」，不冒充 12 月某天
+    expect(byName('丙')).toMatchObject({ '续费状态': '已续费', '续费时间': '2026-11-20 09:00:00', '续费日期': '', '星期': '', '备注': '不在本月' });
+    // 学管按名册人数降序：郑淼林（2 人）在 林碧桃（1 人）前面
+    expect(rows.map(row => row['学生姓名']).slice(0, 2)).toEqual(['甲', '丙']);
+  });
+
+  it('没有月份上下文时（别的下钻入口不带 month）只解析续费日期，不判本月：跨月日期照填', async () => {
+    const user = userEvent.setup();
+    renderStudents({ month: undefined });
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const bing = lastCsv().rows.find(row => row['学生姓名'] === '丙');
+    expect(bing).toMatchObject({ '续费日期': '2026-11-20', '星期': '周五', '备注': '' });
+    // 按钮仍在别的类型下钻里不出现
+    cleanup();
+    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'perf', title: '退费明细', rows: [] }} />);
+    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
+    expect(screen.queryByRole('button', { name: '导出图片' })).toBeNull();
+  });
+
+  it('导出跟着搜索框走：搜到的才导，文件名不变，备注说明搜了什么', async () => {
+    const user = userEvent.setup();
+    renderStudents();
+    await user.type(screen.getByPlaceholderText('搜学生 / 学生ID'), '丙');
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    expect(lastCsv().rows.map(row => row['学生姓名'])).toEqual(['丙']);
+    await user.clear(screen.getByPlaceholderText('搜学生 / 学生ID'));
+    await user.type(screen.getByPlaceholderText('搜学生 / 学生ID'), '乙');
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('学生名单-郑淼林 · 续费名单.png');
+    expect(sheet.subtitle).toContain('学管下钻 · 搜「乙」');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['林碧桃']);
+    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['乙']);
+  });
+
+  it('导出图片：按学管分块，未续费的也画进去并单独计数；有备注的不混进未续费', async () => {
+    const user = userEvent.setup();
+    renderStudents();
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    expect(downloadPngMock).toHaveBeenCalledTimes(1);
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('学生名单-郑淼林 · 续费名单.png');
+    expect(sheet.title).toBe('郑淼林 · 续费名单');
+    expect(sheet.subtitle).toContain('3 人 / 2 位学管');
+    expect(sheet.subtitle).toContain('学管下钻');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections[0].subheading).toBe('2 人 · 有备注 1');
+    expect(sheet.sections[1].subheading).toBe('1 人 · 未续费 1');
+    const zheng = sheet.sections[0].rows;
+    expect(zheng.map(cells => cells[0])).toEqual(['甲', '丙']);
+    expect(zheng[1]).toEqual(['丙', 'S003', '初二', '已续费', '2026-11-20 09:00:00', '—', '不在本月']);
+    expect(sheet.sections[1].rows[0]).toEqual(['乙', 'S002', '初三', '未续费', '—', '—', '未续费']);
+    expect(sheet.numericColumns).toEqual([]);
+    expect(sheet.emphasisColumn).toBe(6);
+  });
+
+  it('搜索无结果时两个导出按钮置灰，不给空文件', async () => {
+    const user = userEvent.setup();
+    renderStudents();
+    await user.type(screen.getByPlaceholderText('搜学生 / 学生ID'), '查无此人');
+    expect((screen.getByRole('button', { name: '导出 CSV' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '导出图片' }) as HTMLButtonElement).disabled).toBe(true);
   });
 });

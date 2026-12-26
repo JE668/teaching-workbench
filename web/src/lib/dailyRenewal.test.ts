@@ -3,6 +3,7 @@ import {
   buildDailyRenewal,
   buildDailyRenewalExport,
   buildDailyRenewalRoster,
+  buildStudentRoster,
   dateWeekday,
   monthDates,
   renewDateOf,
@@ -168,5 +169,38 @@ describe('dailyRenewal 逐日续生口径', () => {
     expect(rows.find(row => row.studentName === 'B')).toMatchObject({ studentId: '', grade: '', date: '2026-12-02', weekday: '周三', note: '' });
     expect(rows.find(row => row.studentName === 'A')).toMatchObject({ studentId: 'S001' });
     expect(rows.find(row => row.studentName === 'E')).toMatchObject({ renewTime: '2026-12-01 10:00', date: '2026-12-01' });
+  });
+});
+
+describe('dailyRenewal 学生名单（下钻抽屉共用）', () => {
+  it('onlyRenewed=false 时未续费的也进名单：备注「未续费」、不归属日期、排在已续之后', () => {
+    const rows = buildStudentRoster(STUDENTS, '2026-12', { onlyRenewed: false, strictMonth: true });
+    expect(rows).toHaveLength(8);
+    expect(rows.filter(row => row.renewed)).toHaveLength(5);
+    const bing = rows.find(row => row.studentName === '丙')!;
+    expect(bing).toMatchObject({ manager: '郑淼林', renewed: false, date: '', weekday: '', note: '未续费' });
+    // 郑淼林：12-01 甲、12-03 乙在前；没有归属日期的（己 无时间、庚 不在本月、丙 未续费）垫底
+    const mine = rows.filter(row => row.manager === '郑淼林');
+    expect(mine.slice(0, 2).map(row => row.studentName)).toEqual(['甲', '乙']);
+    expect(mine.slice(2).every(row => row.date === '')).toBe(true);
+    expect(rows.find(row => row.studentName === '庚')).toMatchObject({ renewed: true, note: '不在本月', date: '' });
+    expect(rows.find(row => row.studentName === '辛')).toMatchObject({ manager: '未分配', renewed: false, note: '未续费' });
+  });
+
+  it('strictMonth=false（抽屉没有月份上下文）：只解析续费日期，不判本月，跨月日期也照填', () => {
+    const rows = buildStudentRoster(STUDENTS, '2026-12', { onlyRenewed: true, strictMonth: false });
+    expect(rows).toHaveLength(5);
+    const geng = rows.find(row => row.studentName === '庚')!;
+    expect(geng).toMatchObject({ date: '2026-11-30', weekday: '周一', note: '' });
+    expect(rows.find(row => row.studentName === '己')).toMatchObject({ date: '', note: '没有续费时间' });
+    // 没传 month 也不受影响
+    expect(buildStudentRoster(STUDENTS, null, { onlyRenewed: true, strictMonth: false }).find(row => row.studentName === '甲'))
+      .toMatchObject({ date: '2026-12-01', note: '' });
+  });
+
+  it('buildDailyRenewalRoster 仍是原形状（不含 renewed 字段）', () => {
+    const rows = buildDailyRenewalRoster(STUDENTS, '2026-12');
+    expect(rows[0]).not.toHaveProperty('renewed');
+    expect(rows).toHaveLength(5);
   });
 });

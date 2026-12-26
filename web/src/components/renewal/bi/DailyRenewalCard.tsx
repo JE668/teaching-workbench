@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { CalendarDays, Download } from 'lucide-react';
+import { CalendarDays, Download, ImageDown } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import { BiStat } from './BiCharts';
 import { cn } from '../../../lib/utils';
@@ -9,6 +9,7 @@ import {
   buildDailyRenewal,
   buildDailyRenewalExport,
   buildDailyRenewalRoster,
+  buildStudentRoster,
   dateWeekday,
   managerKeyOf,
   studentsRenewedBy,
@@ -21,6 +22,9 @@ import {
 } from '../../../lib/dailyRenewal';
 import type { RateStudentRow } from '../../../lib/renewal';
 import type { DrillPayload } from './DrillDrawer';
+import { buildRosterSheet, rosterSheetFilename } from '../../../lib/rosterSheet';
+import { downloadPendingSheetPng } from '../../../lib/exportImage';
+import { localStamp } from '../../../lib/localDate';
 
 /** 「导出当前口径 CSV」的列。比例的列名带 (%)，值是 0-100 的数值（两位小数），Excel 里可直接计算。 */
 const EXPORT_COLUMNS: CsvColumn<DailyRenewalExportRow>[] = [
@@ -105,8 +109,28 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
     downloadCsv(parts.join('-'), ROSTER_COLUMNS, roster);
   }
 
+  // 图片版：按学管分块，整张图最多 120 人；口径与 CSV 一致（整月已续、只跟学管筛选走）
+  function exportRosterPng() {
+    if (!month || total.renewed === 0) return;
+    const roster = buildStudentRoster(scoped, month, {
+      onlyRenewed: true,
+      managerOrder: rows.map((row) => row.manager),
+      strictMonth: true,
+    });
+    if (roster.length === 0) return;
+    const sheet = buildRosterSheet({
+      rows: roster,
+      title: '当月已续名单 · ' + month + (activeManager ? ' · ' + activeManager : ''),
+      filterText: activeManager
+        ? '只看学管：' + activeManager + '（整月已续，不受隐藏日期影响）'
+        : '全员 · 整月已续（不受隐藏日期影响）',
+      generatedAt: localStamp(),
+    });
+    downloadPendingSheetPng(sheet, rosterSheetFilename(month, activeManager));
+  }
+
   function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
-    onDrill?.({ kind: 'students', title, subtitle, rows: rowsToShow });
+    onDrill?.({ kind: 'students', title, subtitle, rows: rowsToShow, month });
   }
 
   function openCell(row: DailyRenewalManagerRow, day: DailyRenewalDay) {
@@ -192,6 +216,15 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <Download className="h-3.5 w-3.5" />导出已续名单 CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={exportRosterPng}
+                  disabled={total.renewed === 0}
+                  title={'把当前学管名下的整月已续学生名单导出成图片（按学管分块，发群里用）：学管 = ' + (activeManager ?? '全部') + '；没有续费时间、续费时间不在本月的单独列在块尾并注明原因；整张图最多 120 人，完整名单用「导出已续名单 CSV」。'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <ImageDown className="h-3.5 w-3.5" />导出已续名单图片
                 </button>
                 <button
                   type="button"

@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Download, ImageDown, X } from 'lucide-react';
 import { cn } from '../../../lib/utils';
 import { count, money, subjectColorMeta, type RateStudentRow, type SubjectRenewalRow } from '../../../lib/renewal';
 import { pct2 } from '../../../lib/percent';
 import { yuanSmall } from '../../../lib/money';
+import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
+import { buildStudentRoster, type StudentRosterRow } from '../../../lib/dailyRenewal';
+import { buildRosterSheet } from '../../../lib/rosterSheet';
+import { downloadPendingSheetPng } from '../../../lib/exportImage';
+import { localStamp } from '../../../lib/localDate';
 
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
 export interface ManagerDrillRow {
@@ -50,13 +55,31 @@ export interface DrillSummaryItem {
 }
 
 export type DrillPayload =
-  | { kind: 'students'; title: string; subtitle?: string; rows: RateStudentRow[] }
+  | { kind: 'students'; title: string; subtitle?: string; rows: RateStudentRow[]; /** 这批学生所属统计月（YYYY-MM）；没传时导出只解析续费日期、不判断是否在本月 */ month?: string | null }
   | { kind: 'subjects'; title: string; subtitle?: string; rows: SubjectRenewalRow[] }
   | { kind: 'managers'; title: string; subtitle?: string; rows: ManagerDrillRow[] }
   | { kind: 'product'; title: string; subtitle?: string; product: string; rows: ProductDrillRow[] }
   | { kind: 'perf'; title: string; subtitle?: string; rows: PerfDealRow[]; summary?: DrillSummaryItem[] };
 
 const PAGE = 100;
+
+/** 文件名里不能出现的字符统一替换成下划线 */
+function safeFilePart(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, '_').trim();
+}
+
+/** 学生下钻的 CSV 列：续费状态与抽屉里的状态徽标一致，备注里写明没有时间/不在本月/未续费的原因 */
+const STUDENT_ROSTER_COLUMNS: CsvColumn<StudentRosterRow>[] = [
+  { label: '学管', value: (row) => row.manager },
+  { label: '学生姓名', value: (row) => row.studentName },
+  { label: '学生ID', value: (row) => row.studentId },
+  { label: '年级', value: (row) => row.grade },
+  { label: '续费状态', value: (row) => (row.renewed ? '已续费' : '未续费') },
+  { label: '续费时间', value: (row) => row.renewTime },
+  { label: '续费日期', value: (row) => row.date },
+  { label: '星期', value: (row) => row.weekday },
+  { label: '备注', value: (row) => row.note },
+];
 
 function pct(value: number | null | undefined) {
   return pct2(value);
@@ -127,6 +150,32 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
 
   if (!payload) return null;
 
+  // 学生下钻的导出只针对当前搜索过滤后的这批学生；其余类型的下钻保持只读浏览。
+  function exportStudentsCsv() {
+    if (!payload || payload.kind !== 'students' || studentRows.length === 0) return;
+    const roster = buildStudentRoster(studentRows, payload.month ?? null, {
+      onlyRenewed: false,
+      strictMonth: payload.month != null && payload.month !== '',
+    });
+    downloadCsv('学生名单-' + safeFilePart(payload.title), STUDENT_ROSTER_COLUMNS, roster);
+  }
+
+  function exportStudentsPng() {
+    if (!payload || payload.kind !== 'students' || studentRows.length === 0) return;
+    const month = payload.month ?? null;
+    const roster = buildStudentRoster(studentRows, month, {
+      onlyRenewed: false,
+      strictMonth: month != null && month !== '',
+    });
+    const sheet = buildRosterSheet({
+      rows: roster,
+      title: payload.title,
+      filterText: [payload.subtitle, kw ? '搜「' + kw + '」' : ''].filter(Boolean).join(' · '),
+      generatedAt: localStamp(),
+    });
+    downloadPendingSheetPng(sheet, '学生名单-' + safeFilePart(payload.title) + '.png');
+  }
+
   const total = kind === 'students' ? studentRows.length
     : kind === 'subjects' ? subjectRows.length
       : kind === 'managers' ? managerRows.length
@@ -178,10 +227,24 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
           </button>
         </header>
 
-        <div className="border-b border-slate-100 px-5 py-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-5 py-3 dark:border-slate-800">
           <input value={keyword} onChange={(event) => setKeyword(event.target.value)}
             placeholder={placeholder}
-            className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+          {kind === 'students' && (
+            <>
+              <button type="button" onClick={exportStudentsCsv} disabled={studentRows.length === 0}
+                title="当前搜索过滤后的学生，含学管 / 续费状态 / 续费时间"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                <Download className="h-3.5 w-3.5" />导出 CSV
+              </button>
+              <button type="button" onClick={exportStudentsPng} disabled={studentRows.length === 0}
+                title="按学管分块的图片版，整张图最多 120 人；完整名单用 CSV"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                <ImageDown className="h-3.5 w-3.5" />导出图片
+              </button>
+            </>
+          )}
         </div>
 
         <div className="flex-1 overflow-auto px-5 py-3">

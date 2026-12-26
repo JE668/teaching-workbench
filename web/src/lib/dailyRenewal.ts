@@ -221,6 +221,8 @@ export function buildDailyRenewalExport(
 
 /** 已续名单里每一行的日期归属说明：正常落到本月某天时为空串。 */
 export type DailyRenewalRosterNote = '' | '没有续费时间' | '续费时间无法识别' | '不在本月';
+/** 下钻抽屉里的学生名单可能含未续费的，多一个「未续费」。 */
+export type StudentRosterNote = DailyRenewalRosterNote | '未续费';
 
 /** 已续学生名单的一行（供学管留档）。 */
 export interface DailyRenewalRosterRow {
@@ -237,20 +239,30 @@ export interface DailyRenewalRosterRow {
   note: DailyRenewalRosterNote;
 }
 
+/** 下钻抽屉导出的学生名单一行：在已续名单的基础上多带一个续费状态。 */
+export interface StudentRosterRow extends Omit<DailyRenewalRosterRow, 'note'> {
+  renewed: boolean;
+  note: StudentRosterNote;
+}
+
 /**
- * 当前名册里「已续」的学生名单，供学管留档导出。
- * - 只包含 renewed=true 的学生（整月口径，含没有续费时间、续费时间不在本月的）；
+ * 学生名单的排序与备注规则（已续名单与下钻抽屉共用）：
+ * - onlyRenewed（默认 true）：只保留 renewed=true 的学生；下钻抽屉传 false 时未续费的也带上，备注「未续费」；
  * - 学管顺序优先用 managerOrder（传矩阵行的顺序）；不传时按名册人数降序、「未分配」垫底，与矩阵一致；
  * - 同一学管内本月有日期的按日期升序在前、同一天按姓名，没有归属日期的垫底；
- * - 「不在本月」的续费时间原文保留在 renewTime 里，date 为空，不冒充本月某天。
+ * - 「不在本月」的续费时间原文保留在 renewTime 里，date 为空，不冒充本月某天；
+ * - strictMonth（默认 true）：统计月未知或续费时间不在该月时一律不归属到某天并备注「不在本月」；
+ *   下钻抽屉没有月份上下文时传 false——只解析续费日期，不判断是否在本月。
  */
-export function buildDailyRenewalRoster(
+export function buildStudentRoster(
   students: RateStudentRow[],
   month: string | null | undefined,
-  managerOrder?: string[],
-): DailyRenewalRosterRow[] {
+  options: { onlyRenewed?: boolean; managerOrder?: string[]; strictMonth?: boolean } = {},
+): StudentRosterRow[] {
+  const onlyRenewed = options.onlyRenewed ?? true;
+  const strictMonth = options.strictMonth ?? true;
   const prefix = month ? month + '-' : '';
-  let order = managerOrder;
+  let order = options.managerOrder;
   if (!order) {
     const base = new Map<string, number>();
     students.forEach((student) => {
@@ -268,15 +280,16 @@ export function buildDailyRenewalRoster(
   const rank = new Map<string, number>();
   order.forEach((manager, index) => { if (!rank.has(manager)) rank.set(manager, index); });
   const managerRank = (manager: string): number => rank.get(manager) ?? order.length;
-  const out: DailyRenewalRosterRow[] = [];
+  const out: StudentRosterRow[] = [];
   for (const student of students) {
-    if (!student.renewed) continue;
+    if (onlyRenewed && !student.renewed) continue;
     const raw = (student.renewTime ?? '').trim();
     const parsed = renewDateOf(student);
     let date = '';
-    let note: DailyRenewalRosterNote = '';
-    if (!parsed) note = raw ? '续费时间无法识别' : '没有续费时间';
-    else if (!month || !parsed.startsWith(prefix)) note = '不在本月';
+    let note: StudentRosterNote = '';
+    if (!student.renewed) note = '未续费';
+    else if (!parsed) note = raw ? '续费时间无法识别' : '没有续费时间';
+    else if (strictMonth && (!month || !parsed.startsWith(prefix))) note = '不在本月';
     else date = parsed;
     out.push({
       manager: managerKeyOf(student),
@@ -286,6 +299,7 @@ export function buildDailyRenewalRoster(
       renewTime: raw,
       date,
       weekday: date ? dateWeekday(date) : '',
+      renewed: student.renewed,
       note,
     });
   }
@@ -300,6 +314,29 @@ export function buildDailyRenewalRoster(
   });
   return out;
 }
+
+/**
+ * 当前名册里「已续」的学生名单，供学管留档导出（整月口径，含没有续费时间、续费时间不在本月的）。
+ * 实现见 buildStudentRoster：只保留已续，严格按统计月归属日期。
+ */
+export function buildDailyRenewalRoster(
+  students: RateStudentRow[],
+  month: string | null | undefined,
+  managerOrder?: string[],
+): DailyRenewalRosterRow[] {
+  return buildStudentRoster(students, month, { onlyRenewed: true, managerOrder, strictMonth: true })
+    .map((row): DailyRenewalRosterRow => ({
+      manager: row.manager,
+      studentName: row.studentName,
+      studentId: row.studentId,
+      grade: row.grade,
+      renewTime: row.renewTime,
+      date: row.date,
+      weekday: row.weekday,
+      note: row.note === '未续费' ? '' : row.note,
+    }));
+}
+/** 某学管某一天续费的学生（用于点格子下钻） */
 /** 某学管某一天续费的学生（用于点格子下钻） */
 export function studentsRenewedOn(students: RateStudentRow[], manager: string, date: string): RateStudentRow[] {
   return students
