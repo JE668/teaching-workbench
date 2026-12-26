@@ -22,7 +22,7 @@ import {
 } from '../../../lib/dailyRenewal';
 import type { RateStudentRow } from '../../../lib/renewal';
 import type { DrillPayload } from './DrillDrawer';
-import { buildRosterSheet, rosterSheetFilename } from '../../../lib/rosterSheet';
+import { buildRosterSheet, rosterSheetFilename, buildUnrenewedSheet, unrenewedSheetFilename } from '../../../lib/rosterSheet';
 import { downloadPendingSheetPng } from '../../../lib/exportImage';
 import { localStamp } from '../../../lib/localDate';
 
@@ -88,6 +88,8 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
   const monthRate = total.base > 0 ? (total.renewed / total.base) * 100 : null;
   // 合计行的口径名：全员时叫「全员」，筛选学管后叫「合计」，避免和学管行同名按钮冲突。
   const totalScope = activeManager ? '合计' : '全员';
+  // 催办名单 = 当前学管范围内续生为否的学生；为 0 时催办图片按钮置灰
+  const unrenewedCount = useMemo(() => scoped.filter((student) => !student.renewed).length, [scoped]);
 
   // 导出就是「当前口径」：学管筛选已作用在 scoped/matrix 上，隐藏无续费的日期也照屏幕上的日期导出。
   function exportCurrentView() {
@@ -127,6 +129,42 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
       generatedAt: localStamp(),
     });
     downloadPendingSheetPng(sheet, rosterSheetFilename(month, activeManager));
+  }
+
+  // 图片版（按日期分块）：同一天的学生放一块，按日期播报/催办用；没有日期或不在本月的统一进「未归日」。
+  function exportRosterPngByDate() {
+    if (!month || total.renewed === 0) return;
+    const roster = buildStudentRoster(scoped, month, {
+      onlyRenewed: true,
+      managerOrder: rows.map((row) => row.manager),
+      strictMonth: true,
+    });
+    if (roster.length === 0) return;
+    const sheet = buildRosterSheet({
+      rows: roster,
+      groupBy: 'date',
+      title: '当月已续名单（按日期） · ' + month + (activeManager ? ' · ' + activeManager : ''),
+      filterText: activeManager
+        ? '只看学管：' + activeManager + '（整月已续，不受隐藏日期影响）'
+        : '全员 · 整月已续（不受隐藏日期影响）',
+      generatedAt: localStamp(),
+    });
+    downloadPendingSheetPng(sheet, rosterSheetFilename(month, activeManager, 'date'));
+  }
+
+  // 未续费催办清单：当前名册里续生为否的学生，按学管分块，块内上 1 月课消少的排前。
+  function exportUnrenewedPng() {
+    if (!month) return;
+    const unrenewed = scoped.filter((student) => !student.renewed);
+    if (unrenewed.length === 0) return;
+    const sheet = buildUnrenewedSheet({
+      rows: unrenewed,
+      managerOrder: rows.map((row) => row.manager),
+      title: '未续费催办清单 · ' + month + (activeManager ? ' · ' + activeManager : ''),
+      filterText: activeManager ? '只看学管：' + activeManager : '全员 · 续生为否的学生',
+      generatedAt: localStamp(),
+    });
+    downloadPendingSheetPng(sheet, unrenewedSheetFilename(month, activeManager));
   }
 
   function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
@@ -225,6 +263,24 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <ImageDown className="h-3.5 w-3.5" />导出已续名单图片
+                </button>
+                <button
+                  type="button"
+                  onClick={exportRosterPngByDate}
+                  disabled={total.renewed === 0}
+                  title={'把整月已续名单按归属日分块导出成图片（同一天的学生放一块，适合按天播报）：学管 = ' + (activeManager ?? '全部') + '；没有续费时间、无法识别或不在本月的统一进「未归日」块并注明原因；整张图最多 120 人。'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <ImageDown className="h-3.5 w-3.5" />按日期导出图片
+                </button>
+                <button
+                  type="button"
+                  onClick={exportUnrenewedPng}
+                  disabled={!month || unrenewedCount === 0}
+                  title={'把当前学管范围内还没续费的学生导出成催办图片（按学管分块，块内上 1 月课消少的排前）：学管 = ' + (activeManager ?? '全部') + '，共 ' + unrenewedCount + ' 人；整张图最多 120 人。'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <ImageDown className="h-3.5 w-3.5" />未续费催办图片
                 </button>
                 <button
                   type="button"

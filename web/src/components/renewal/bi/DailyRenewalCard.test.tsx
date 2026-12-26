@@ -279,4 +279,67 @@ describe('DailyRenewalCard', () => {
     // 口径 CSV 仍可导出（每天都是 0），别把导出按钮一起禁掉
     expect((screen.getByRole('button', { name: /导出当前口径 CSV/ }) as HTMLButtonElement).disabled).toBe(false);
   });
+
+  it('按日期导出图片：跟随学管筛选、不受隐藏日期影响，按归属日升序成块，没日期的进「未归日」', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
+    await user.click(screen.getByRole('button', { name: /按日期导出图片/ }));
+    expect(downloadPngMock).toHaveBeenCalledTimes(1);
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('当月已续名单-按日期-2026-12-郑淼林.png');
+    expect(sheet.title).toBe('当月已续名单（按日期） · 2026-12 · 郑淼林');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['2026-12-01 周二', '2026-12-03 周四', '未归日']);
+    expect(sheet.sections[0].rows.map(cell => cell[0])).toEqual(['甲']);
+    expect(sheet.sections[1].rows.map(cell => cell[0])).toEqual(['乙']);
+    // 没续费时间的己、跨月的庚都在「未归日」里并写明原因
+    const undatedNames = sheet.sections[2].rows.map(cell => cell[0]);
+    expect(undatedNames).toHaveLength(2);
+    expect(undatedNames).toEqual(expect.arrayContaining(['己', '庚']));
+    expect(sheet.sections[2].subheading).toContain('2 人');
+    expect(sheet.sections[2].subheading).toContain('没有续费时间 1');
+    expect(sheet.sections[2].subheading).toContain('不在本月 1');
+    expect(sheet.sections[2].rows.find(cell => cell[0] === '庚')?.[6]).toBe('不在本月');
+    expect(sheet.footer).toContain('有归属日的按日期升序成块');
+  });
+
+  it('按日期导出图片在全员口径下文件名只带月份；没有已续学生时置灰', () => {
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    const button = screen.getByRole('button', { name: /按日期导出图片/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect((downloadPngMock.mock.calls[0] as [PendingSheet, string])[1]).toBe('当月已续名单-按日期-2026-12.png');
+  });
+
+  it('未续费催办图片：当前名册里续生为否的学生按学管分块，跟随学管筛选与文件名', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: /未续费催办图片/ }));
+    expect(downloadPngMock).toHaveBeenCalledTimes(1);
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('未续费催办清单-2026-12-郑淼林.png');
+    expect(sheet.title).toBe('未续费催办清单 · 2026-12 · 郑淼林');
+    expect(sheet.subtitle).toContain('1 人 / 1 位学管');
+    expect(sheet.subtitle).toContain('只看学管：郑淼林');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.sections[0].rows.map(cell => cell[0])).toEqual(['丙']);
+    expect(sheet.sections[0].headers).toEqual(['学生', '学生ID', '年级', '课消产品', '上1月课消', '在读天数']);
+    expect(sheet.numericColumns).toEqual([4, 5]);
+    expect(sheet.emphasisColumn).toBe(4);
+  });
+
+  it('未续费催办图片全员口径包含多位学管，文件名只带月份；全员已续时按钮置灰', async () => {
+    const user = userEvent.setup();
+    const view = render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /未续费催办图片/ }));
+    const [sheet, filename] = downloadPngMock.mock.calls[0] as [PendingSheet, string];
+    expect(filename).toBe('未续费催办清单-2026-12.png');
+    expect(sheet.subtitle).toContain('2 人 / 2 位学管');
+    expect(sheet.title).toBe('未续费催办清单 · 2026-12');
+    expect(sheet.sections.flatMap(section => section.rows.map(cell => cell[0]))).toEqual(['丙', '戊']);
+    view.unmount();
+    const allRenewed = STUDENTS.map(student => ({ ...student, renewed: true }));
+    render(<DailyRenewalCard students={allRenewed} month="2026-12" today={TODAY} />);
+    expect((screen.getByRole('button', { name: /未续费催办图片/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
 });
