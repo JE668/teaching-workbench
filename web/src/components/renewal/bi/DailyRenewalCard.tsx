@@ -8,6 +8,7 @@ import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
 import {
   buildDailyRenewal,
   buildDailyRenewalExport,
+  buildDailyRenewalRoster,
   dateWeekday,
   managerKeyOf,
   studentsRenewedBy,
@@ -16,6 +17,7 @@ import {
   type DailyRenewalDay,
   type DailyRenewalExportRow,
   type DailyRenewalManagerRow,
+  type DailyRenewalRosterRow,
 } from '../../../lib/dailyRenewal';
 import type { RateStudentRow } from '../../../lib/renewal';
 import type { DrillPayload } from './DrillDrawer';
@@ -31,6 +33,18 @@ const EXPORT_COLUMNS: CsvColumn<DailyRenewalExportRow>[] = [
   { label: '截至当日累计续生率(%)', value: (row) => row.rate ?? '' },
   { label: '整月已续', value: (row) => row.monthRenewed },
   { label: '整月续生率(%)', value: (row) => row.monthRate ?? '' },
+];
+
+/** 「导出已续名单 CSV」的列：一名已续学生一行，给学管留档用。 */
+const ROSTER_COLUMNS: CsvColumn<DailyRenewalRosterRow>[] = [
+  { label: '学管', value: (row) => row.manager },
+  { label: '学生姓名', value: (row) => row.studentName },
+  { label: '学生ID', value: (row) => row.studentId },
+  { label: '年级', value: (row) => row.grade },
+  { label: '续费时间', value: (row) => row.renewTime },
+  { label: '续费日期', value: (row) => row.date },
+  { label: '星期', value: (row) => row.weekday },
+  { label: '备注', value: (row) => row.note },
 ];
 
 /** 导出文件名里的学管名/月份去掉路径分隔符等非法字符，避免浏览器改名或出错。 */
@@ -79,6 +93,16 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
     const parts = ['当月逐日续生', safeFilePart(month)];
     if (activeManager) parts.push(safeFilePart(activeManager));
     downloadCsv(parts.join('-'), EXPORT_COLUMNS, rows);
+  }
+
+  // 名单是整月口径：只跟学管筛选走，不受「隐藏无续费的日期」影响；没日期/不在本月的也带上，备注里写明原因。
+  function exportRoster() {
+    if (!month) return;
+    const roster = buildDailyRenewalRoster(scoped, month, rows.map((row) => row.manager));
+    if (roster.length === 0) return;
+    const parts = ['当月已续名单', safeFilePart(month)];
+    if (activeManager) parts.push(safeFilePart(activeManager));
+    downloadCsv(parts.join('-'), ROSTER_COLUMNS, roster);
   }
 
   function openAll(title: string, subtitle: string, rowsToShow: RateStudentRow[]) {
@@ -159,6 +183,15 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                 >
                   <Download className="h-3.5 w-3.5" />导出当前口径 CSV
+                </button>
+                <button
+                  type="button"
+                  onClick={exportRoster}
+                  disabled={total.renewed === 0}
+                  title={'导出当前学管名下的整月已续学生名单（学管 = ' + (activeManager ?? '全部') + '）：一名学生一行，含没有续费时间、续费时间不在本月的（备注里标明）；不受「隐藏无续费的日期」影响。'}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  <Download className="h-3.5 w-3.5" />导出已续名单 CSV
                 </button>
                 <button
                   type="button"

@@ -219,6 +219,87 @@ export function buildDailyRenewalExport(
   return out;
 }
 
+/** 已续名单里每一行的日期归属说明：正常落到本月某天时为空串。 */
+export type DailyRenewalRosterNote = '' | '没有续费时间' | '续费时间无法识别' | '不在本月';
+
+/** 已续学生名单的一行（供学管留档）。 */
+export interface DailyRenewalRosterRow {
+  manager: string;
+  studentName: string;
+  studentId: string;
+  grade: string;
+  /** 源表续费时间原文（trim 后）；没有填时为空串 */
+  renewTime: string;
+  /** 归属到本月的续费日期 YYYY-MM-DD；没有时间、无法识别或不在本月时为空串 */
+  date: string;
+  /** 归属日期的星期；没有归属日期时为空串 */
+  weekday: string;
+  note: DailyRenewalRosterNote;
+}
+
+/**
+ * 当前名册里「已续」的学生名单，供学管留档导出。
+ * - 只包含 renewed=true 的学生（整月口径，含没有续费时间、续费时间不在本月的）；
+ * - 学管顺序优先用 managerOrder（传矩阵行的顺序）；不传时按名册人数降序、「未分配」垫底，与矩阵一致；
+ * - 同一学管内本月有日期的按日期升序在前、同一天按姓名，没有归属日期的垫底；
+ * - 「不在本月」的续费时间原文保留在 renewTime 里，date 为空，不冒充本月某天。
+ */
+export function buildDailyRenewalRoster(
+  students: RateStudentRow[],
+  month: string | null | undefined,
+  managerOrder?: string[],
+): DailyRenewalRosterRow[] {
+  const prefix = month ? month + '-' : '';
+  let order = managerOrder;
+  if (!order) {
+    const base = new Map<string, number>();
+    students.forEach((student) => {
+      const manager = managerKeyOf(student);
+      base.set(manager, (base.get(manager) ?? 0) + 1);
+    });
+    order = [...base.entries()]
+      .sort((a, b) => {
+        if (a[0] === UNASSIGNED_MANAGER) return b[0] === UNASSIGNED_MANAGER ? 0 : 1;
+        if (b[0] === UNASSIGNED_MANAGER) return -1;
+        return b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN');
+      })
+      .map(([manager]) => manager);
+  }
+  const rank = new Map<string, number>();
+  order.forEach((manager, index) => { if (!rank.has(manager)) rank.set(manager, index); });
+  const managerRank = (manager: string): number => rank.get(manager) ?? order.length;
+  const out: DailyRenewalRosterRow[] = [];
+  for (const student of students) {
+    if (!student.renewed) continue;
+    const raw = (student.renewTime ?? '').trim();
+    const parsed = renewDateOf(student);
+    let date = '';
+    let note: DailyRenewalRosterNote = '';
+    if (!parsed) note = raw ? '续费时间无法识别' : '没有续费时间';
+    else if (!month || !parsed.startsWith(prefix)) note = '不在本月';
+    else date = parsed;
+    out.push({
+      manager: managerKeyOf(student),
+      studentName: (student.studentName ?? '').trim(),
+      studentId: (student.studentId ?? '').trim(),
+      grade: (student.grade ?? '').trim(),
+      renewTime: raw,
+      date,
+      weekday: date ? dateWeekday(date) : '',
+      note,
+    });
+  }
+  out.sort((a, b) => {
+    const byManager = managerRank(a.manager) - managerRank(b.manager);
+    if (byManager !== 0) return byManager;
+    if (a.manager !== b.manager) return a.manager.localeCompare(b.manager, 'zh-CN');
+    const da = a.date || '9999';
+    const db = b.date || '9999';
+    if (da !== db) return da < db ? -1 : 1;
+    return a.studentName.localeCompare(b.studentName, 'zh-CN');
+  });
+  return out;
+}
 /** 某学管某一天续费的学生（用于点格子下钻） */
 export function studentsRenewedOn(students: RateStudentRow[], manager: string, date: string): RateStudentRow[] {
   return students

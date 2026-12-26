@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildDailyRenewal,
   buildDailyRenewalExport,
+  buildDailyRenewalRoster,
   dateWeekday,
   monthDates,
   renewDateOf,
@@ -133,5 +134,39 @@ describe('dailyRenewal 逐日续生口径', () => {
     ], '2026-12', TODAY);
     const rows = buildDailyRenewalExport(small, ['2026-12-01']);
     expect(rows[0]).toMatchObject({ base: 3, cumulative: 1, rate: 33.33, monthRenewed: 2, monthRate: 66.67 });
+  });
+
+  it('已续名单：只含已续学生，学管内按本月日期升序；没时间/不在本月的进备注，不冒充某天', () => {
+    const rows = buildDailyRenewalRoster(STUDENTS, '2026-12');
+    // 已续 5 人：甲、乙、丁、己、庚；没续费的丙、戊、辛不在名单里
+    expect(rows).toHaveLength(5);
+    expect(rows.map(row => row.studentName).sort()).toEqual(['丁', '乙', '己', '庚', '甲'].sort());
+    expect(rows[0]).toEqual({
+      manager: '郑淼林', studentName: '甲', studentId: '甲', grade: '初二',
+      renewTime: '2026-12-01 09:00:00', date: '2026-12-01', weekday: '周二', note: '',
+    });
+    // 郑淼林在前（名册 5 人 > 林碧桃 2 人）：甲 12-01、乙 12-03，没归属日期的己/庚垫底
+    expect(rows.slice(0, 2).map(row => row.studentName)).toEqual(['甲', '乙']);
+    expect(rows[4]).toMatchObject({ manager: '林碧桃', studentName: '丁', date: '2026-12-01', weekday: '周二', note: '' });
+    expect(rows.find(row => row.studentName === '己')).toMatchObject({ renewTime: '', date: '', weekday: '', note: '没有续费时间' });
+    expect(rows.find(row => row.studentName === '庚')).toMatchObject({ renewTime: '2026-11-30 23:00:00', date: '', weekday: '', note: '不在本月' });
+    // 没有统计月份时，解析得出的日期都归到「不在本月」
+    expect(buildDailyRenewalRoster(STUDENTS, null).every(row => row.date === '' && row.note !== '')).toBe(true);
+  });
+
+  it('已续名单：按传入的学管顺序排；无法识别的续费时间与空 ID/年级有兜底', () => {
+    const rows = buildDailyRenewalRoster([
+      student({ studentName: 'B', studentId: null, grade: null, managerName: '甲学管', renewed: true, renewTime: '2026-12-02 09:00:00' }),
+      student({ studentName: 'A', studentId: 'S001', managerName: '甲学管', renewed: true, renewTime: '2026-12-01 08:00:00' }),
+      student({ studentName: 'C', managerName: '乙学管', renewed: true, renewTime: '待确认' }),
+      student({ studentName: 'D', managerName: '乙学管', renewTime: null }),
+      student({ studentName: 'E', managerName: '丙学管', renewed: true, renewTime: ' 2026-12-01 10:00 ' }),
+    ], '2026-12', ['丙学管', '甲学管']);
+    // 丙学管（指定第 1）→ 甲学管（A 12-01、B 12-02）→ 不在顺序里的乙学管垫底
+    expect(rows.map(row => row.studentName)).toEqual(['E', 'A', 'B', 'C']);
+    expect(rows.find(row => row.studentName === 'C')).toMatchObject({ renewTime: '待确认', date: '', weekday: '', note: '续费时间无法识别' });
+    expect(rows.find(row => row.studentName === 'B')).toMatchObject({ studentId: '', grade: '', date: '2026-12-02', weekday: '周三', note: '' });
+    expect(rows.find(row => row.studentName === 'A')).toMatchObject({ studentId: 'S001' });
+    expect(rows.find(row => row.studentName === 'E')).toMatchObject({ renewTime: '2026-12-01 10:00', date: '2026-12-01' });
   });
 });

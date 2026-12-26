@@ -18,6 +18,14 @@ function lastExport(): { filename: string; headers: string[]; rows: ExportedRow[
   return { filename: call[0] as string, headers: columns.map(column => column.label), rows };
 }
 
+type RosterRow = { manager: string; studentName: string; studentId: string; grade: string; renewTime: string; date: string; weekday: string; note: string };
+function lastRoster(): { filename: string; headers: string[]; rows: RosterRow[] } {
+  const call = downloadCsvMock.mock.calls[downloadCsvMock.mock.calls.length - 1];
+  const columns = call[1] as { label: string; value: (row: RosterRow) => string | number }[];
+  const rows = call[2] as RosterRow[];
+  return { filename: call[0] as string, headers: columns.map(column => column.label), rows };
+}
+
 function student(partial: Partial<RateStudentRow> & { studentName: string }): RateStudentRow {
   return {
     studentId: partial.studentName,
@@ -136,6 +144,7 @@ describe('DailyRenewalCard', () => {
     expect(screen.queryByTestId('daily-renewal-matrix')).toBeNull();
     // 没有矩阵可看时导出按钮不存在，不会导出空文件
     expect(screen.queryByRole('button', { name: /导出当前口径/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /导出已续名单/ })).toBeNull();
     await user.click(screen.getByRole('button', { name: '看全部学管' }));
     expect(onClear).toHaveBeenCalledTimes(1);
   });
@@ -181,5 +190,50 @@ describe('DailyRenewalCard', () => {
     await user.click(screen.getByRole('button', { name: '显示全部日期' }));
     await user.click(screen.getByRole('button', { name: /导出当前口径 CSV/ }));
     expect(lastExport().rows).toHaveLength(5);
+  });
+
+  it('导出已续名单：整月已续学生一人一行，含没日期/不在本月的，备注写明原因', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    await user.click(screen.getByRole('button', { name: /导出已续名单 CSV/ }));
+    expect(downloadCsvMock).toHaveBeenCalledTimes(1);
+    const { filename, headers, rows } = lastRoster();
+    expect(filename).toBe('当月已续名单-2026-12');
+    expect(headers).toEqual(['学管', '学生姓名', '学生ID', '年级', '续费时间', '续费日期', '星期', '备注']);
+    // 已续 5 人（郑淼林 4 + 林碧桃 1）；没续费的丙、戊不在名单里
+    expect(rows).toHaveLength(5);
+    expect(rows.map(row => row.studentName)).not.toContain('丙');
+    expect(rows[0]).toEqual({
+      manager: '郑淼林', studentName: '甲', studentId: '甲', grade: '初二',
+      renewTime: '2026-12-01 09:00:00', date: '2026-12-01', weekday: '周二', note: '',
+    });
+    expect(rows.find(row => row.studentName === '己')).toMatchObject({ renewTime: '', date: '', weekday: '', note: '没有续费时间' });
+    // 跨月续费的原文保留，但不冒充本月某一天
+    expect(rows.find(row => row.studentName === '庚')).toMatchObject({ renewTime: '2026-11-30 23:00:00', date: '', weekday: '', note: '不在本月' });
+    expect(rows[4]).toMatchObject({ manager: '林碧桃', studentName: '丁', date: '2026-12-01', weekday: '周二', note: '' });
+  });
+
+  it('导出已续名单跟随学管筛选，不受隐藏无续费日期影响', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
+    await user.click(screen.getByRole('button', { name: /导出已续名单 CSV/ }));
+    const { filename, rows } = lastRoster();
+    expect(filename).toBe('当月已续名单-2026-12-郑淼林');
+    expect(rows).toHaveLength(4);
+    expect(rows.every(row => row.manager === '郑淼林')).toBe(true);
+    // 矩阵隐藏了没人续费的日期，但名单仍是整月已续，没日期的己和跨月的庚都在、备注标明
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ studentName: '己', note: '没有续费时间' }),
+      expect.objectContaining({ studentName: '庚', note: '不在本月' }),
+    ]));
+  });
+
+  it('当前名册一个已续的都没有时，导出已续名单按钮置灰', () => {
+    render(<DailyRenewalCard students={[student({ studentName: '丙', sourceRow: 3 })]} month="2026-12" today={TODAY} />);
+    const button = screen.getByRole('button', { name: /导出已续名单 CSV/ }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    // 口径 CSV 仍可导出（每天都是 0），别把两个按钮一起禁掉
+    expect((screen.getByRole('button', { name: /导出当前口径 CSV/ }) as HTMLButtonElement).disabled).toBe(false);
   });
 });
