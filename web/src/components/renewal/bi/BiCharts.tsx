@@ -474,7 +474,7 @@ function niceCeil(value: number): number {
 }
 
 /** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
-export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, onPointClick, overlay }: {
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, onPointClick, overlay, ariaLabel = '退费月度趋势', legendTotal = 'sum' }: {
   labels: string[];
   series: TrendLineSeries[];
   height?: number;
@@ -486,6 +486,10 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   onPointClick?: (index: number, seriesKey?: string) => void;
   /** 副轴折线：右轴单独标刻度，虚线绘制；空值月份不画点、断开连线 */
   overlay?: TrendLineOverlay;
+  /** 图的无障碍名称；默认沿用退费趋势，其它累计类折线可覆盖 */
+  ariaLabel?: string;
+  /** 图例里的数字：sum = 各点求和（金额趋势），last = 最后一个点（累计曲线，求和没有意义），none = 不显示 */
+  legendTotal?: 'sum' | 'last' | 'none';
 }) {
   const width = 640;
   const left = 46;
@@ -520,7 +524,7 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   }
   return (
     <div>
-      <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label="退费月度趋势">
+      <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label={ariaLabel}>
         {[0, 0.5, 1].map((ratio) => {
           const y = top + plotHeight - ratio * plotHeight;
           return (
@@ -581,7 +585,11 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
             <>
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
               <span>{item.key}</span>
-              <span className="tabular-nums text-slate-400 dark:text-slate-500">{format(item.values.reduce((sum, value) => sum + value, 0))}{unit}</span>
+              {legendTotal !== 'none' && (
+                <span className="tabular-nums text-slate-400 dark:text-slate-500">
+                  {format(legendTotal === 'last' ? (item.values[item.values.length - 1] ?? 0) : item.values.reduce((sum, value) => sum + value, 0))}{unit}
+                </span>
+              )}
             </>
           );
           return onSeriesClick ? (

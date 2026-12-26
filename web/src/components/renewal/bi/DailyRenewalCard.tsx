@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { CalendarDays, Download, ImageDown } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
-import { BiStat } from './BiCharts';
+import { BiStat, TrendLines } from './BiCharts';
 import { cn } from '../../../lib/utils';
 import { pct2 } from '../../../lib/percent';
 import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
@@ -195,7 +195,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
         className="px-5 pb-1 pt-4"
         icon={<CalendarDays className="h-5 w-5 text-violet-500" />}
         title="当月逐日续生 · 学管 × 日"
-        description="每一格上面是当天续了多少人，下面是截至当天的累计续生率；分母固定为整月名册基数，和上面的续生率同源。点格子看当天续费的学生。表格跟随上方「学管」下拉筛选。"
+        description="每一格上面是当天续了多少人，下面是截至当天的累计续生率；分母固定为整月名册基数，和上面的续生率同源。点格子看当天续费的学生。表格与下方累计趋势图跟随上方「学管」下拉筛选。"
       />
       <CardBody className="px-5 pb-5">
         {!month ? (
@@ -419,6 +419,34 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
               </div>
             )}
 
+            {visibleIndexes.length > 0 && (
+              <div data-testid="daily-renewal-trend" className="mt-4 rounded-xl border border-slate-100 px-3 pb-2 pt-3 dark:border-slate-800">
+                <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">累计续生趋势 · {month} · {totalScope}</h3>
+                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                    实线：截至当日累计续费人数（左轴）· 虚线：截至当日累计续生率（右轴）{hideEmpty ? ' · 只画屏幕上保留的日期' : ''}
+                  </span>
+                </div>
+                <TrendLines
+                  ariaLabel="累计续生趋势"
+                  legendTotal="last"
+                  height={168}
+                  unit=" 人"
+                  labels={visibleIndexes.map(({ date }) => date.slice(8))}
+                  series={[{
+                    key: '累计续费人数',
+                    color: '#8b5cf6',
+                    values: visibleIndexes.map(({ index }) => total.days[index]?.cumulative ?? 0),
+                  }]}
+                  overlay={{
+                    key: '累计续生率',
+                    color: '#f59e0b',
+                    formatValue: (value) => value.toFixed(1) + '%',
+                    values: visibleIndexes.map(({ index }) => total.days[index]?.rate ?? null),
+                  }}
+                />
+              </div>
+            )}
             <div className="mt-3 space-y-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               <p>
                 累计续生率 = 截至当日的累计续费人数 ÷ 该学管整月名册基数（合计行除以{activeManager ? '当前筛选学管' : '全中心'}基数），不是「当天续费 ÷ 当天新人数」，所以只会逐日上升。

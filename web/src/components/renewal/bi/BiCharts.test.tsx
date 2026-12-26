@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { CompareBars, Donut, Gauge, Heatmap, StackedColumns } from './BiCharts';
+import { CompareBars, Donut, Gauge, Heatmap, StackedColumns, TrendLines } from './BiCharts';
 
 describe('BI 图表基元', () => {
   it('环形图在图例里给出绝对值与占比，中心显示主指标', () => {
@@ -111,4 +111,29 @@ describe('热力图', () => {
     fireEvent.keyDown(cell, { key: 'Enter' });
     expect(onPick).toHaveBeenCalledWith('初三', '0-24 小时');
   });
+
+  it('折线图默认沿用退费趋势的无障碍名与求和图例；可改成累计曲线的「最后一个点」与自定义名称', () => {
+    const base = { labels: ['01', '02'], series: [{ key: '人数', color: '#8b5cf6', values: [1, 2] }] };
+    const view = render(<TrendLines {...base} />);
+    expect(screen.getByRole('img', { name: '退费月度趋势' })).toBeInTheDocument();
+    expect(screen.getByText('3')).toBeInTheDocument();
+    view.unmount();
+    render(<TrendLines {...base} ariaLabel="累计续生趋势" legendTotal="last" unit=" 人" overlay={{ key: '比率', color: '#f59e0b', values: [20, null], formatValue: value => value.toFixed(1) + '%' }} />);
+    expect(screen.getByRole('img', { name: '累计续生趋势' })).toBeInTheDocument();
+    expect(screen.getByText('2 人')).toBeInTheDocument();
+    // 副轴空值不画点，只在非空那天画出带标题的圆点
+    const overlay = screen.getByTestId('rate-overlay');
+    expect(overlay.querySelectorAll('circle')).toHaveLength(1);
+    expect(overlay.querySelector('title')?.textContent).toBe('比率 · 01 · 20.0%');
+  });
+
+  it('折线图 legendTotal=none 时图例不显示数字', () => {
+    const view = render(<TrendLines labels={['01']} series={[{ key: '人数', color: '#8b5cf6', values: [7] }]} legendTotal="none" />);
+    // 图例是 svg 后面那个 div；左轴刻度里的 7 不是图例数字
+    const legend = view.container.querySelector('svg')?.nextElementSibling;
+    expect(legend?.textContent).toBe('人数');
+    expect(screen.getByText('人数')).toBeInTheDocument();
+    expect(view.container.querySelectorAll('circle')).toHaveLength(1);
+  });
 });
+

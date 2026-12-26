@@ -342,4 +342,47 @@ describe('DailyRenewalCard', () => {
     render(<DailyRenewalCard students={allRenewed} month="2026-12" today={TODAY} />);
     expect((screen.getByRole('button', { name: /未续费催办图片/ }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('累计趋势图跟随学管筛选：实线是截至当日累计续费人数，虚线是对应累计续生率', () => {
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    const svg = screen.getByRole('img', { name: '累计续生趋势' });
+    const titles = Array.from(svg.querySelectorAll('circle')).map(circle => circle.querySelector('title')?.textContent);
+    // 郑淼林 5 天：12-01 续 1 人、12-03 续 1 人，累计 1,1,2,2,2，对应 20%/40%
+    expect(titles).toEqual([
+      '累计续费人数 · 01 · 1 人', '累计续费人数 · 02 · 1 人', '累计续费人数 · 03 · 2 人', '累计续费人数 · 04 · 2 人', '累计续费人数 · 05 · 2 人',
+      '累计续生率 · 01 · 20.0%', '累计续生率 · 02 · 20.0%', '累计续生率 · 03 · 40.0%', '累计续生率 · 04 · 40.0%', '累计续生率 · 05 · 40.0%',
+    ]);
+    expect(svg.parentElement?.textContent).toContain('累计续费人数');
+    expect(svg.parentElement?.textContent).toContain('累计续生率');
+    // 图例是最后一个点（当天累计）而不是各点求和
+    expect(svg.parentElement?.textContent).toContain('2 人');
+    expect(screen.getByTestId('rate-overlay')).toBeTruthy();
+  });
+
+  it('累计趋势图随隐藏无续费日期变稀，但累计人数与比例不重算', async () => {
+    const user = userEvent.setup();
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} managerFilter="郑淼林" />);
+    await user.click(screen.getByRole('button', { name: '隐藏无续费的日期' }));
+    const svg = screen.getByRole('img', { name: '累计续生趋势' });
+    const titles = Array.from(svg.querySelectorAll('circle')).map(circle => circle.querySelector('title')?.textContent);
+    expect(titles).toEqual([
+      '累计续费人数 · 01 · 1 人', '累计续费人数 · 03 · 2 人',
+      '累计续生率 · 01 · 20.0%', '累计续生率 · 03 · 40.0%',
+    ]);
+    expect(screen.getByTestId('daily-renewal-trend').textContent).toContain('只画屏幕上保留的日期');
+  });
+
+  it('全员累计趋势：每人学管筛选都看全员累计，12-01 到 12-05 依次为 2,2,3,3,3 人', () => {
+    render(<DailyRenewalCard students={STUDENTS} month="2026-12" today={TODAY} />);
+    const svg = screen.getByRole('img', { name: '累计续生趋势' });
+    const titles = Array.from(svg.querySelectorAll('circle')).map(circle => circle.querySelector('title')?.textContent);
+    expect(titles.slice(0, 5)).toEqual([
+      '累计续费人数 · 01 · 2 人', '累计续费人数 · 02 · 2 人', '累计续费人数 · 03 · 3 人', '累计续费人数 · 04 · 3 人', '累计续费人数 · 05 · 3 人',
+    ]);
+    // 全员基数是 7 人；没有续费时间、不在本月的已续不算进任何一天
+    expect(titles.slice(5)).toEqual([
+      '累计续生率 · 01 · 28.6%', '累计续生率 · 02 · 28.6%', '累计续生率 · 03 · 42.9%', '累计续生率 · 04 · 42.9%', '累计续生率 · 05 · 42.9%',
+    ]);
+  });
 });
+
