@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import DrillDrawer, { type DrillPayload, type ManagerDrillRow } from './DrillDrawer';
@@ -178,11 +178,6 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     await user.click(screen.getByRole('button', { name: '导出 CSV' }));
     const bing = lastCsv().rows.find(row => row['学生姓名'] === '丙');
     expect(bing).toMatchObject({ '续费日期': '2026-11-20', '星期': '周五', '备注': '' });
-    // 按钮仍在别的类型下钻里不出现
-    cleanup();
-    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'perf', title: '退费明细', rows: [] }} />);
-    expect(screen.queryByRole('button', { name: '导出 CSV' })).toBeNull();
-    expect(screen.queryByRole('button', { name: '导出图片' })).toBeNull();
   });
 
   it('导出跟着搜索框走：搜到的才导，文件名不变，备注说明搜了什么', async () => {
@@ -226,6 +221,128 @@ describe('DrillDrawer · 学生下钻导出当前这批学生', () => {
     const user = userEvent.setup();
     renderStudents();
     await user.type(screen.getByPlaceholderText('搜学生 / 学生ID'), '查无此人');
+    expect((screen.getByRole('button', { name: '导出 CSV' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole('button', { name: '导出图片' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('DrillDrawer · 学管 / 科目 / 产品 / 合同下钻也能导出', () => {
+  beforeEach(() => { downloadCsvMock.mockReset(); downloadPngMock.mockReset(); });
+
+  function lastCsv<T>(): { filename: string; headers: string[]; rows: Record<string, string | number | null | undefined>[] } {
+    const call = downloadCsvMock.mock.calls[downloadCsvMock.mock.calls.length - 1];
+    const columns = call[1] as { label: string; value: (row: T) => string | number | null | undefined }[];
+    const exported = call[2] as T[];
+    return {
+      filename: call[0] as string,
+      headers: columns.map(column => column.label),
+      rows: exported.map(row => Object.fromEntries(columns.map(column => [column.label, column.value(row)]))),
+    };
+  }
+
+  function lastPng(): { sheet: PendingSheet; filename: string } {
+    const call = downloadPngMock.mock.calls[downloadPngMock.mock.calls.length - 1] as [PendingSheet, string];
+    return { sheet: call[0], filename: call[1] };
+  }
+
+  it('学管下钻：CSV 数字保留原始值，图片按学管明细一块画并带合计', async () => {
+    const user = userEvent.setup();
+    renderManagers([
+      manager({ manager: '李学管', cashflow: 80000, gross: 100000, refund: 20000, refundRate: 20, contracts: 2, renewed: 3, tutored: 5, rate: 60, perStudent: 16000 }),
+      manager({ manager: '王学管', cashflow: 40000, gross: 40000, refund: 0, refundRate: null, contracts: 1, renewed: 1, tutored: 2, rate: 50, perStudent: 20000 }),
+    ]);
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const csv = lastCsv<ManagerDrillRow>();
+    expect(csv.filename).toBe('下钻明细-学管业绩下钻');
+    expect(csv.headers).toEqual(['学管', '学管业绩(元)', '现金流入(元)', '退费(元)', '退费率(%)', '合同数', '续生人数', '带生人数', '续生率(%)', '带生单产(元)']);
+    expect(csv.rows[0]).toMatchObject({ '学管': '李学管', '学管业绩(元)': 80000, '现金流入(元)': 100000, '退费率(%)': 20, '带生单产(元)': 16000 });
+    // 缺实时退费快照时 CSV 留空，不写 0
+    expect(csv.rows[1]['退费率(%)']).toBeNull();
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    const { sheet, filename } = lastPng();
+    expect(filename).toBe('下钻明细-学管业绩下钻.png');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['学管明细']);
+    expect(sheet.sections[0].rows[0]).toEqual(['李学管', '8.00 万', '2.00 万', '20.00%', '2', '3 / 5', '60.00%', '1.60 万']);
+    expect(sheet.sections[0].rows[1][3]).toBe('—');
+    expect(sheet.footer).toContain('合计：学管业绩 12.00 万 · 现金流入 14.00 万 · 退费 2.00 万 · 续生率 57.14%');
+  });
+
+  it('科目下钻：CSV 带续科状态，图片按学管分块、搜索后只导命中的科次', async () => {
+    const user = userEvent.setup();
+    const subject = (overrides: Record<string, unknown>) => ({
+      studentId: 'S001', studentName: '甲', teacher: '王老师', teacherNo: null, manager: '郑淼林', grade: '初二',
+      subjectGroup: '理科', subject: '数学', remainingHours: 12.5, remainingSegment: '12-24', lastMonthSubjectStatus: '在读',
+      courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: null, renewHours: null,
+      color: 'purple', nameColor: 'purple', matchedStudent: true, sourceRow: 1, ...overrides,
+    }) as unknown as import('../../../lib/renewal').SubjectRenewalRow;
+    const rows = [
+      subject({}),
+      subject({ studentId: 'S002', studentName: '乙', subject: '英语', teacher: '李老师', color: 'green', nameColor: 'green', remainingHours: null, sourceRow: 2 }),
+      subject({ studentId: 'S003', studentName: '丙', subject: '物理', teacher: '赵教练', manager: null, color: 'none', nameColor: 'none', sourceRow: 3 }),
+    ];
+    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'subjects', title: '科目续科下钻', subtitle: '初二 · 数学', rows }} />);
+    await user.type(screen.getByPlaceholderText('搜学生 / 科目 / 老师 / 科组'), '老师');
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const csv = lastCsv<unknown>();
+    expect(csv.filename).toBe('下钻明细-科目续科下钻');
+    expect(csv.headers).toEqual(['学管', '学生姓名', '学生ID', '年级', '科目', '科组', '老师', '剩余小时', '续科状态']);
+    expect(csv.rows.map(row => row['续科状态'])).toEqual(['该科已续', '本科未续·整生已续']);
+    expect(csv.rows[0]['剩余小时']).toBe(12.5);
+    expect(csv.rows[1]['剩余小时']).toBeNull();
+    // 筛掉 物理/赵老师 后，仅剩郑淼林这一块；图片页脚记录搜索词
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    const { sheet, filename } = lastPng();
+    expect(filename).toBe('下钻明细-科目续科下钻.png');
+    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.sections[0].rows).toEqual([
+      ['甲', 'S001', '初二', '数学', '王老师', '12.5', '该科已续'],
+      ['乙', 'S002', '初二', '英语', '李老师', '—', '本科未续·整生已续'],
+    ]);
+    expect(sheet.footer).toContain('搜「老师」');
+  });
+
+  it('产品下钻：CSV 每行带产品名与占比，图片压成四列', async () => {
+    const user = userEvent.setup();
+    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'product', title: '一对一 · 现金流下钻', product: '一对一', rows: [
+      { manager: '李学管', amount: 60000, total: 100000 },
+      { manager: '王学管', amount: 20000, total: 0 },
+    ] }} />);
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const csv = lastCsv<unknown>();
+    expect(csv.filename).toBe('下钻明细-一对一 · 现金流下钻');
+    expect(csv.headers).toEqual(['学管', '产品', '产品现金流(元)', '个人总现金流(元)', '占其总量(%)']);
+    expect(csv.rows[0]).toEqual({ '学管': '李学管', '产品': '一对一', '产品现金流(元)': 60000, '个人总现金流(元)': 100000, '占其总量(%)': 60 });
+    expect(csv.rows[1]['占其总量(%)']).toBeNull();
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    const { sheet } = lastPng();
+    expect(sheet.sections[0].heading).toBe('一对一 · 学管拆分');
+    expect(sheet.sections[0].rows[0]).toEqual(['李学管', '6.00 万', '60.00%', '10.00 万']);
+    expect(sheet.sections[0].rows[1][2]).toBe('—');
+  });
+
+  it('合同下钻：CSV 含新签/续费/退费/合计，图片带签单人与调用方汇总', async () => {
+    const user = userEvent.setup();
+    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'perf', title: '2026-12 · 退费合同', subtitle: '按退费金额降序', rows: [
+      { person: '张学管', personNo: 'X1', student: '甲', grade: '初三', contractType: '续费合同', productType: '1 对 1', newAmount: 0, renewAmount: 1000, refundAmount: 300, totalAmount: 700, signStaff: '李学管' },
+      { person: '张学管', student: '乙', grade: '初一', contractType: '续费合同', productType: '小班', newAmount: 0, renewAmount: 500, refundAmount: 0, totalAmount: 500, signStaff: '张学管' },
+    ], summary: [{ label: '退费合同', value: '1 份' }, { label: '退费合计', value: '300 元' }] }} />);
+    await user.click(screen.getByRole('button', { name: '导出 CSV' }));
+    const csv = lastCsv<unknown>();
+    expect(csv.filename).toBe('下钻明细-2026-12 · 退费合同');
+    expect(csv.headers).toEqual(['学管', '工号', '签单人', '学生', '年级', '合同类型', '产品类型', '新签金额(元)', '续费金额(元)', '退费(元)', '合计(元)']);
+    expect(csv.rows[0]).toMatchObject({ '学管': '张学管', '签单人': '李学管', '续费金额(元)': 1000, '退费(元)': 300, '合计(元)': 700 });
+    expect(csv.rows[1]['工号']).toBe('');
+    await user.click(screen.getByRole('button', { name: '导出图片' }));
+    const { sheet } = lastPng();
+    expect(sheet.sections[0].rows[0]).toEqual(['甲', '张学管 / 签 李学管', '初三', '1 对 1 · 续费合同', '1,000 元', '300 元', '700 元']);
+    // 签单人与学管同人时不重复写
+    expect(sheet.sections[0].rows[1][1]).toBe('张学管');
+    expect(sheet.sections[0].rows[1][5]).toBe('—');
+    expect(sheet.footer).toContain('退费合同 1 份 · 退费合计 300 元。');
+  });
+
+  it('非学生下钻行数为 0 时（如这个月没有退费合同）两个按钮都在但置灰', () => {
+    render(<DrillDrawer onClose={() => {}} payload={{ kind: 'perf', title: '2026-09 · 退费合同', rows: [], summary: [] }} />);
     expect((screen.getByRole('button', { name: '导出 CSV' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: '导出图片' }) as HTMLButtonElement).disabled).toBe(true);
   });

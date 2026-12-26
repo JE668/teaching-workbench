@@ -10,6 +10,11 @@ import { buildStudentRoster, type StudentRosterRow } from '../../../lib/dailyRen
 import { buildRosterSheet } from '../../../lib/rosterSheet';
 import { downloadPendingSheetPng } from '../../../lib/exportImage';
 import { localStamp } from '../../../lib/localDate';
+import type { PendingSheet } from '../../../lib/pendingSheet';
+import {
+  MANAGER_DRILL_CSV_COLUMNS, SUBJECT_DRILL_CSV_COLUMNS, PERF_DRILL_CSV_COLUMNS,
+  productDrillCsvColumns, buildManagerDrillSheet, buildSubjectDrillSheet, buildProductDrillSheet, buildPerfDrillSheet,
+} from '../../../lib/drillExport';
 
 /** 现金流学管行（后端 /analytics/bi 的 cashflow.byManager 结构） */
 export interface ManagerDrillRow {
@@ -150,7 +155,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
 
   if (!payload) return null;
 
-  // 学生下钻的导出只针对当前搜索过滤后的这批学生；其余类型的下钻保持只读浏览。
+  // 导出都只针对抽屉里当前搜索过滤后的这批行，所见即所得。
   function exportStudentsCsv() {
     if (!payload || payload.kind !== 'students' || studentRows.length === 0) return;
     const roster = buildStudentRoster(studentRows, payload.month ?? null, {
@@ -174,6 +179,33 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
       generatedAt: localStamp(),
     });
     downloadPendingSheetPng(sheet, '学生名单-' + safeFilePart(payload.title) + '.png');
+  }
+
+  /** 学管 / 科目 / 产品 / 合同四类下钻的 CSV：数字保持原始值，方便再算 */
+  function exportFilteredCsv() {
+    if (!payload) return;
+    const name = '下钻明细-' + safeFilePart(payload.title);
+    if (payload.kind === 'managers') downloadCsv(name, MANAGER_DRILL_CSV_COLUMNS, managerRows);
+    else if (payload.kind === 'subjects') downloadCsv(name, SUBJECT_DRILL_CSV_COLUMNS, subjectRows);
+    else if (payload.kind === 'product') downloadCsv(name, productDrillCsvColumns(payload.product), productRows);
+    else if (payload.kind === 'perf') downloadCsv(name, PERF_DRILL_CSV_COLUMNS, perfRows);
+  }
+
+  /** 其余四类下钻的图片摘要：按类型排版，整张图最多 120 行，超出部分页脚注明用 CSV */
+  function exportFilteredPng() {
+    if (!payload) return;
+    const shared = {
+      title: payload.title,
+      filterText: [payload.subtitle, kw ? '搜「' + kw + '」' : ''].filter(Boolean).join(' · '),
+      generatedAt: localStamp(),
+    };
+    let sheet: PendingSheet | undefined;
+    if (payload.kind === 'managers') sheet = buildManagerDrillSheet({ rows: managerRows, ...shared });
+    else if (payload.kind === 'subjects') sheet = buildSubjectDrillSheet({ rows: subjectRows, ...shared });
+    else if (payload.kind === 'product') sheet = buildProductDrillSheet({ rows: productRows, product: payload.product, ...shared });
+    else if (payload.kind === 'perf') sheet = buildPerfDrillSheet({ rows: perfRows, summary: payload.summary, ...shared });
+    if (!sheet) return;
+    downloadPendingSheetPng(sheet, '下钻明细-' + safeFilePart(payload.title) + '.png');
   }
 
   const total = kind === 'students' ? studentRows.length
@@ -240,6 +272,20 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               </button>
               <button type="button" onClick={exportStudentsPng} disabled={studentRows.length === 0}
                 title="按学管分块的图片版，整张图最多 120 人；完整名单用 CSV"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                <ImageDown className="h-3.5 w-3.5" />导出图片
+              </button>
+            </>
+          )}
+          {kind !== 'students' && (
+            <>
+              <button type="button" onClick={exportFilteredCsv} disabled={total === 0}
+                title="当前搜索过滤后的明细，数字保留原始值"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                <Download className="h-3.5 w-3.5" />导出 CSV
+              </button>
+              <button type="button" onClick={exportFilteredPng} disabled={total === 0}
+                title="当前筛选的图片摘要版，整张图最多 120 行；完整明细用 CSV"
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                 <ImageDown className="h-3.5 w-3.5" />导出图片
               </button>
