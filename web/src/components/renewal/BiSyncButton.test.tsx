@@ -1,18 +1,16 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const statusMock = vi.fn();
 const syncMock = vi.fn();
 const saveMock = vi.fn();
-const ssoLoginMock = vi.fn();
-const ssoStartQrMock = vi.fn();
-const ssoPollQrMock = vi.fn();
+const ssoDualLoginMock = vi.fn();
+const ssoDualSendCodeMock = vi.fn();
+const ssoDualVerifyCodeMock = vi.fn();
 const fetchCredMock = vi.fn();
 const bossStatusMock = vi.fn();
 const bossSyncMock = vi.fn();
-const sendCodeMock = vi.fn();
-const verifyCodeMock = vi.fn();
 
 vi.mock('../../lib/renewalBi', async () => {
   const actual = await vi.importActual<typeof import('../../lib/renewalBi')>('../../lib/renewalBi');
@@ -21,14 +19,12 @@ vi.mock('../../lib/renewalBi', async () => {
     fetchBiSyncStatus: (...args: unknown[]) => statusMock(...args),
     triggerBiSync: (...args: unknown[]) => syncMock(...args),
     saveBiSessionCookie: (...args: unknown[]) => saveMock(...args),
-    ssoLogin: (...args: unknown[]) => ssoLoginMock(...args),
-    ssoStartQr: (...args: unknown[]) => ssoStartQrMock(...args),
-    ssoPollQr: (...args: unknown[]) => ssoPollQrMock(...args),
+    ssoDualLogin: (...args: unknown[]) => ssoDualLoginMock(...args),
+    ssoDualSendCode: (...args: unknown[]) => ssoDualSendCodeMock(...args),
+    ssoDualVerifyCode: (...args: unknown[]) => ssoDualVerifyCodeMock(...args),
     fetchSsoCredential: (...args: unknown[]) => fetchCredMock(...args),
     fetchBossSyncStatus: (...args: unknown[]) => bossStatusMock(...args),
     triggerBossSync: (...args: unknown[]) => bossSyncMock(...args),
-    ssoSendCode: (...args: unknown[]) => sendCodeMock(...args),
-    ssoVerifyCode: (...args: unknown[]) => verifyCodeMock(...args),
   };
 });
 
@@ -49,27 +45,48 @@ const baseSummary = {
   running: false,
 };
 
+const biLanePending = { system: 'bi_boss', label: 'BI / BOSS', status: 'pending', twoStepId: 'ts-bi', methods: ['sms', 'wx'], phoneMask: '138****8000' };
+const teachLanePending = { system: 'teaching', label: '教学平台', status: 'pending', twoStepId: 'ts-teach', methods: ['sms', 'wx'], phoneMask: '138****8000' };
+const dualPending = (ticketId = 'ticket-1') => ({
+  ok: false,
+  needTwoStep: true,
+  ticketId,
+  account: 'X49763',
+  message: '两边都通过后一起完成登录',
+  lanes: [biLanePending, teachLanePending],
+});
+const allDone = (ticketId = 'ticket-1', extra: Record<string, unknown> = {}) => ({
+  ok: true,
+  ticketId,
+  account: 'X49763',
+  lanes: [
+    { system: 'bi_boss', label: 'BI / BOSS', status: 'done' },
+    { system: 'teaching', label: '教学平台', status: 'done' },
+  ],
+  bi: { authorized: true },
+  boss: { authorized: true },
+  teaching: { authorized: true },
+  ...extra,
+});
+
 beforeEach(() => {
   statusMock.mockReset();
   syncMock.mockReset();
   saveMock.mockReset();
-  ssoLoginMock.mockReset();
-  ssoStartQrMock.mockReset();
-  ssoPollQrMock.mockReset();
+  ssoDualLoginMock.mockReset();
+  ssoDualSendCodeMock.mockReset();
+  ssoDualVerifyCodeMock.mockReset();
   fetchCredMock.mockReset();
   bossStatusMock.mockReset();
   bossSyncMock.mockReset();
-  sendCodeMock.mockReset();
-  verifyCodeMock.mockReset();
-  // 二次验证方式存在 localStorage 里：每条用例从「没选过」开始，避免互相污染
+  // 二次验证渠道偏好存在 localStorage 里：每条用例从「没选过」开始，避免互相污染
   window.localStorage.clear();
-  sendCodeMock.mockResolvedValue({ ok: true, message: '验证码已发到企业微信' });
+  ssoDualSendCodeMock.mockResolvedValue({ ok: true, message: '验证码已发送', retryAfter: 60 });
   statusMock.mockResolvedValue(baseSummary);
   fetchCredMock.mockResolvedValue(null);
-  ssoStartQrMock.mockResolvedValue({ ok: true, image: 'data:image/png;base64,AAA', message: '请用企业微信扫码' });
-  ssoPollQrMock.mockResolvedValue({ state: 'pending', message: '等待扫码' });
   bossStatusMock.mockResolvedValue({ ...baseSummary, perfRows: 149, totalAmount: 3401000 });
   bossSyncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', perfRows: 149, totalAmount: 3401000, durationMs: 500 });
+  syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
 });
 
 describe('BiSyncButton', () => {
@@ -108,7 +125,15 @@ describe('BiSyncButton', () => {
   });
 });
 
-describe('BiSyncButton 账号直登', () => {
+
+describe('BiSyncButton 账号直登 · 双二次验证', () => {
+  async function openAndLogin() {
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
+    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
+    await userEvent.type(screen.getByLabelText('密码'), 'pw');
+    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+  }
+
   it('打开授权面板先给账号密码，而不是让人去 DevTools 复制 Cookie', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     render(<BiSyncButton />);
@@ -118,47 +143,150 @@ describe('BiSyncButton 账号直登', () => {
     expect(screen.queryByLabelText('BI Cookie')).not.toBeInTheDocument();
   });
 
-  it('账号登录成功后三侧会话都拿到，并触发同步', async () => {
-    statusMock.mockResolvedValue(baseSummary);
-    ssoLoginMock.mockResolvedValue({
-      ok: true,
-      account: 'X49763',
-      bi: { authorized: true },
-      boss: { authorized: true },
-      teaching: { authorized: true },
-      summary: baseSummary,
+  it('一次账号密码登录后出现两张验证码卡：BI / BOSS 默认企微、教学平台默认短信，同时自动发码', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    render(<BiSyncButton />);
+    await openAndLogin();
+
+    const biCard = await screen.findByTestId('dual-lane-bi_boss');
+    const teachCard = screen.getByTestId('dual-lane-teaching');
+    await waitFor(() => expect(ssoDualLoginMock).toHaveBeenCalledWith('X49763', 'pw', true));
+    // 两条通道各发各的，默认错开成企业微信 + 短信
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledWith('ticket-1', 'bi_boss', 'wx'));
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledWith('ticket-1', 'teaching', 'sms'));
+    expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(2);
+
+    expect(screen.getByLabelText('BI / BOSS 验证码')).toBeInTheDocument();
+    expect(screen.getByLabelText('教学平台 验证码')).toBeInTheDocument();
+    expect(within(biCard).getByText(/验证码发到你的企业微信/)).toBeInTheDocument();
+    expect(within(teachCard).getByText(/验证码发到账号绑定的手机（138\*\*\*\*8000）/)).toBeInTheDocument();
+    // 还没填验证码时各自的验证按钮不能点
+    expect(screen.getByRole('button', { name: '验证 BI / BOSS' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '验证 教学平台' })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText('BI / BOSS 验证码'), '111111');
+    expect(screen.getByRole('button', { name: '验证 BI / BOSS' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: '验证 教学平台' })).toBeDisabled();
+  });
+
+  it('两边都通过才完成登录：第一张卡通过只提示还差另一张，第二张通过后才同步三侧', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    ssoDualVerifyCodeMock.mockImplementation((_ticket: string, system: string) => {
+      if (system === 'bi_boss') {
+        return Promise.resolve({
+          ok: false,
+          needTwoStep: true,
+          ticketId: 'ticket-1',
+          lanes: [
+            { system: 'bi_boss', label: 'BI / BOSS', status: 'done' },
+            teachLanePending,
+          ],
+          message: '两边都通过后一起完成登录',
+        });
+      }
+      return Promise.resolve(allDone());
     });
-    syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     const onSynced = vi.fn();
     const onAllSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} onAllSynced={onAllSynced} />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    await waitFor(() => expect(ssoLoginMock).toHaveBeenCalledWith('X49763', 'pw', true));
+    await openAndLogin();
+    const biCard = await screen.findByTestId('dual-lane-bi_boss');
+
+    await userEvent.type(screen.getByLabelText('BI / BOSS 验证码'), '111111');
+    await userEvent.click(screen.getByRole('button', { name: '验证 BI / BOSS' }));
+    await waitFor(() => expect(ssoDualVerifyCodeMock).toHaveBeenCalledWith('ticket-1', 'bi_boss', '111111', 'wx'));
+    expect(await screen.findByText(/BI \/ BOSS 二次验证通过，还差 教学平台/)).toBeInTheDocument();
+    expect(within(biCard).getByText('已通过')).toBeInTheDocument();
+    expect(syncMock).not.toHaveBeenCalled();
+    expect(onAllSynced).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getByLabelText('教学平台 验证码'), '222222');
+    await userEvent.click(screen.getByRole('button', { name: '验证 教学平台' }));
+    await waitFor(() => expect(ssoDualVerifyCodeMock).toHaveBeenCalledWith('ticket-1', 'teaching', '222222', 'sms'));
     await waitFor(() => expect(syncMock).toHaveBeenCalled());
     await waitFor(() => expect(onAllSynced).toHaveBeenCalledWith({ bi: true, boss: true, teaching: true }));
+    await waitFor(() => expect(onSynced).toHaveBeenCalledWith(3));
   });
 
-  it('教学平台没换出授权时直接说清原因，不再当三侧都成功去同步', async () => {
-    statusMock.mockResolvedValue(baseSummary);
-    ssoLoginMock.mockResolvedValue({
-      ok: true,
+  it('某张卡验证码填错只标那一张并允许重试，不会提前同步或把另一边标成已通过', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    ssoDualVerifyCodeMock.mockImplementation((_ticket: string, _system: string, code: string) => {
+      if (code !== '111111') {
+        return Promise.resolve({
+          ok: false,
+          needTwoStep: true,
+          ticketId: 'ticket-1',
+          lanes: [biLanePending, teachLanePending],
+          message: '验证码错误或已过期',
+        });
+      }
+      return Promise.resolve({
+        ok: false,
+        needTwoStep: true,
+        ticketId: 'ticket-1',
+        lanes: [{ system: 'bi_boss', label: 'BI / BOSS', status: 'done' }, teachLanePending],
+        message: '两边都通过后一起完成登录',
+      });
+    });
+    render(<BiSyncButton />);
+    await openAndLogin();
+    await screen.findByTestId('dual-lane-bi_boss');
+    const input = screen.getByLabelText('BI / BOSS 验证码');
+    await userEvent.type(input, '000000');
+    await userEvent.click(screen.getByRole('button', { name: '验证 BI / BOSS' }));
+    expect((await screen.findAllByText('验证码错误或已过期')).length).toBeGreaterThan(0);
+    expect(within(screen.getByTestId('dual-lane-bi_boss')).queryByText('已通过')).not.toBeInTheDocument();
+    expect(screen.queryByText('已通过')).not.toBeInTheDocument();
+    expect(syncMock).not.toHaveBeenCalled();
+
+    await userEvent.clear(input);
+    await userEvent.type(input, '111111');
+    await userEvent.click(screen.getByRole('button', { name: '验证 BI / BOSS' }));
+    expect(await screen.findByText(/还差 教学平台/)).toBeInTheDocument();
+    expect(within(screen.getByTestId('dual-lane-bi_boss')).getByText('已通过')).toBeInTheDocument();
+    expect(syncMock).not.toHaveBeenCalled();
+  });
+
+  it('教学平台通道失败时只说它没换出来，不当三侧都成功去同步', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue({
+      ok: false,
+      needTwoStep: true,
+      ticketId: 'ticket-9',
       account: 'X49763',
+      message: '两边都通过后一起完成登录',
+      lanes: [
+        biLanePending,
+        { system: 'teaching', label: '教学平台', status: 'failed', message: '教学平台登录被拒绝' },
+      ],
+    });
+    ssoDualVerifyCodeMock.mockResolvedValue({
+      ok: true,
+      ticketId: 'ticket-9',
+      account: 'X49763',
+      lanes: [
+        { system: 'bi_boss', label: 'BI / BOSS', status: 'done' },
+        { system: 'teaching', label: '教学平台', status: 'failed', message: '教学平台登录被拒绝' },
+      ],
       bi: { authorized: true },
       boss: { authorized: true },
-      teaching: { authorized: false, message: 'SSO 没有下发教学平台授权码' },
-      summary: baseSummary,
+      teaching: { authorized: false, message: '教学平台登录被拒绝' },
     });
     const onAllSynced = vi.fn();
     render(<BiSyncButton onAllSynced={onAllSynced} />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    await openAndLogin();
+    await screen.findByTestId('dual-lane-bi_boss');
+    expect(screen.getByTestId('dual-lane-teaching')).toHaveTextContent('教学平台登录被拒绝');
+    expect(screen.queryByLabelText('教学平台 验证码')).not.toBeInTheDocument();
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledWith('ticket-9', 'bi_boss', 'wx'));
+    expect(ssoDualSendCodeMock).not.toHaveBeenCalledWith('ticket-9', 'teaching', expect.anything());
+
+    await userEvent.type(screen.getByLabelText('BI / BOSS 验证码'), '111111');
+    await userEvent.click(screen.getByRole('button', { name: '验证 BI / BOSS' }));
     expect(await screen.findByText(/但 教学平台 没换出来/)).toBeInTheDocument();
-    expect(screen.getByText(/SSO 没有下发教学平台授权码/)).toBeInTheDocument();
+    expect(screen.getAllByText(/教学平台登录被拒绝/).length).toBeGreaterThan(0);
     expect(syncMock).not.toHaveBeenCalled();
     expect(onAllSynced).not.toHaveBeenCalled();
   });
@@ -173,142 +301,103 @@ describe('BiSyncButton 账号直登', () => {
     expect(screen.getByLabelText('密码')).toBeInTheDocument();
   });
 
-  it('需要二次验证时切到验证码输入，而不是报登录失败', async () => {
-    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    ssoLoginMock.mockResolvedValue({
-      ok: false,
-      needTwoStep: true,
-      twoStepId: 'ts-1',
-      methods: ['sms'],
-      phoneMask: '138****8000',
-      message: '需要短信验证',
-    });
-    render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    expect(await screen.findByLabelText('验证码')).toBeInTheDocument();
-  });
-
-  it('二次验证默认发企业微信验证码，扫码改成一次切换', async () => {
-    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-2', methods: ['sms', 'wx'], phoneMask: '138****8000' });
-    render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    // 默认直接把码发到企业微信，不用先掏手机扫码
-    expect(await screen.findByLabelText('验证码')).toBeInTheDocument();
-    expect(sendCodeMock).toHaveBeenCalledWith('ts-2', 'wx');
-    expect(ssoStartQrMock).not.toHaveBeenCalled();
-    expect(screen.getByText(/验证码发到你的企业微信/)).toBeInTheDocument();
-    // 想扫码时点一下页签就出码
-    await userEvent.click(screen.getByRole('button', { name: '企微扫码' }));
-    expect(await screen.findByAltText('企业微信扫码登录二维码')).toBeInTheDocument();
-    expect(ssoStartQrMock).toHaveBeenCalledWith('ts-2');
-    // 选择要记住：换页签后再登录仍然按扫码走
-    expect(window.localStorage.getItem('renewal.sso.mfa')).toBe('qr');
-  });
-
-  it('短信这条路只在平台只开短信时自动用，否则要自己切', async () => {
-    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-9', methods: ['sms', 'wx'], phoneMask: '138****8000' });
-    render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    await screen.findByLabelText('验证码');
-    await userEvent.click(screen.getByRole('button', { name: '短信' }));
-    // 同一个 twoStep 已经发过码，切页签不重复触发发送
-    expect(sendCodeMock).toHaveBeenCalledTimes(1);
-    expect(screen.getByText(/验证码发到账号绑定的手机（138\*\*\*\*8000）/)).toBeInTheDocument();
-    // 复用同一条已发的码，但提示要跟着当前通道改口，别再写「已发到企业微信」
-    expect(screen.getByText('验证码已发到手机')).toBeInTheDocument();
-    expect(screen.queryByText('验证码已发到企业微信')).not.toBeInTheDocument();
-  });
-
-  it('扫码确认后自动换会话并同步，不用再点一次登录', async () => {
-    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    window.localStorage.setItem('renewal.sso.mfa', 'qr');
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-3', methods: ['wx'] });
-    syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
-    ssoPollQrMock.mockResolvedValue({
-      state: 'confirmed',
-      message: '扫码成功',
-      result: { ok: true, account: 'X49763', bi: { authorized: true }, boss: { authorized: true }, teaching: { authorized: true }, summary: baseSummary },
-    });
-    const onSynced = vi.fn();
-    render(<BiSyncButton onSynced={onSynced} />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    await waitFor(() => expect(syncMock).toHaveBeenCalled(), { timeout: 6000 });
-    await waitFor(() => expect(onSynced).toHaveBeenCalledWith(3));
-  });
-
-  it('二维码过期时给刷新按钮，而不是让人重输密码', async () => {
-    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    window.localStorage.setItem('renewal.sso.mfa', 'qr');
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-4', methods: ['wx'] });
-    ssoStartQrMock.mockResolvedValue({ ok: false, message: '二维码已过期' });
-    render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    expect(await screen.findByText('二维码已过期')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '刷新二维码' })).toBeInTheDocument();
-  });
-
-  it('存过密码时面板预填账号，且不输密码也能直接登录出码', async () => {
+  it('存过密码时面板预填账号，不输密码也能登录并把两张验证码卡都发出来', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     fetchCredMock.mockResolvedValue({ account: 'X49763', hasPassword: true, updatedAt: '2026-12-07 10:00:00' });
-    window.localStorage.setItem('renewal.sso.mfa', 'qr');
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-5', methods: ['wx'] });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
     render(<BiSyncButton />);
     await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     await waitFor(() => expect(screen.getByLabelText('账号')).toHaveValue('X49763'));
     expect(screen.getByText(/已保存 X49763 的密码/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    await waitFor(() => expect(ssoLoginMock).toHaveBeenCalledWith('X49763', '', true));
-    expect(await screen.findByAltText('企业微信扫码登录二维码')).toBeInTheDocument();
+    await waitFor(() => expect(ssoDualLoginMock).toHaveBeenCalledWith('X49763', '', true));
+    expect(await screen.findByTestId('dual-lane-bi_boss')).toBeInTheDocument();
+    expect(screen.getByTestId('dual-lane-teaching')).toBeInTheDocument();
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(2));
   });
 
   it('被要求过滑块时明确指到 Cookie 退路', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    ssoLoginMock.mockResolvedValue({ ok: false, message: '用户不存在或密码不正确', shouldPassCaptcha: true });
+    ssoDualLoginMock.mockResolvedValue({ ok: false, message: '用户不存在或密码不正确', shouldPassCaptcha: true });
     render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    await openAndLogin();
     expect(await screen.findByText(/要求滑块验证/)).toBeInTheDocument();
+    expect(screen.queryByTestId('dual-lane-bi_boss')).not.toBeInTheDocument();
   });
 
-  it('BI/Boss 发码返回 429 retryAfter 时按服务端秒数倒计时禁用，结束后恢复可发', async () => {
+  it('发码返回 429 retryAfter 时只有那一张卡按服务端秒数倒计时，结束后恢复可发', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
-    ssoLoginMock.mockResolvedValue({ ok: false, needTwoStep: true, twoStepId: 'ts-cd', methods: ['wx'], phoneMask: '138****8000' });
-    sendCodeMock.mockResolvedValue({ ok: false, message: '验证码发送过于频繁，请 2 秒后再试', retryAfter: 2 });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    ssoDualSendCodeMock.mockImplementation((_ticket: string, system: string) => (system === 'bi_boss'
+      ? Promise.resolve({ ok: false, message: '验证码发送过于频繁，请 2 秒后再试', retryAfter: 2 })
+      : Promise.resolve({ ok: true, message: '验证码已发送', retryAfter: 60 })));
     render(<BiSyncButton />);
-    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
-    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
-    await userEvent.type(screen.getByLabelText('密码'), 'pw');
-    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
-    const blocked = await screen.findByRole('button', { name: '2 秒后重发' });
+    await openAndLogin();
+    await screen.findByTestId('dual-lane-bi_boss');
+    const biCard = screen.getByTestId('dual-lane-bi_boss');
+    const blocked = await within(biCard).findByRole('button', { name: '2 秒后重发' });
     expect(blocked).toBeDisabled();
-    expect(await screen.findByText('验证码发送过于频繁，请 2 秒后再试')).toBeInTheDocument();
-    await userEvent.click(blocked);
-    expect(sendCodeMock).toHaveBeenCalledTimes(1);
-    expect(await screen.findByRole('button', { name: '1 秒后重发' }, { timeout: 1500 })).toBeDisabled();
-    const enabled = await screen.findByRole('button', { name: '发送验证码' }, { timeout: 1500 });
+    expect((await screen.findAllByText('验证码发送过于频繁，请 2 秒后再试')).length).toBeGreaterThan(0);
+    // 教学平台那张卡不受影响，仍在正常等待自己的 60 秒重发
+    expect(within(screen.getByTestId('dual-lane-teaching')).getByRole('button', { name: /秒后重发/ })).toBeDisabled();
+    expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(2);
+
+    expect(await within(biCard).findByRole('button', { name: '1 秒后重发' }, { timeout: 1500 })).toBeDisabled();
+    const enabled = await within(biCard).findByRole('button', { name: '发送验证码' }, { timeout: 1500 });
     expect(enabled).toBeEnabled();
-    sendCodeMock.mockResolvedValue({ ok: true, message: '验证码已发送', retryAfter: 2 });
+    ssoDualSendCodeMock.mockImplementation(() => Promise.resolve({ ok: true, message: '验证码已发送', retryAfter: 2 }));
     await userEvent.click(enabled);
-    expect(sendCodeMock).toHaveBeenCalledTimes(2);
-    expect(await screen.findByRole('button', { name: '2 秒后重发' })).toBeDisabled();
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(3));
+    expect(ssoDualSendCodeMock).toHaveBeenLastCalledWith('ticket-1', 'bi_boss', 'wx');
+    expect(await within(biCard).findByRole('button', { name: '2 秒后重发' })).toBeDisabled();
+  });
+
+  it('发码遇到 api 层抛出的 429 异常时也按 retryAfter 倒计时', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    ssoDualSendCodeMock.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('验证码发送过于频繁，请 3 秒后再试'), { status: 429, retryAfter: 3 })));
+    render(<BiSyncButton />);
+    await openAndLogin();
+    const biCard = await screen.findByTestId('dual-lane-bi_boss');
+    expect(await within(biCard).findByRole('button', { name: '3 秒后重发' })).toBeDisabled();
+    expect((await screen.findAllByText('验证码发送过于频繁，请 3 秒后再试')).length).toBeGreaterThan(0);
+  });
+
+  it('已发码后切另一条通道只改提示不重复发码，验证按切换后的方式提交', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    ssoDualVerifyCodeMock.mockResolvedValue({
+      ok: false,
+      needTwoStep: true,
+      ticketId: 'ticket-1',
+      lanes: [{ system: 'bi_boss', label: 'BI / BOSS', status: 'done' }, teachLanePending],
+      message: '两边都通过后一起完成登录',
+    });
+    render(<BiSyncButton />);
+    await openAndLogin();
+    const biCard = await screen.findByTestId('dual-lane-bi_boss');
+    await waitFor(() => expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(2));
+    await within(biCard).findByRole('button', { name: /秒后重发/ });
+
+    await userEvent.click(within(biCard).getByRole('button', { name: '短信' }));
+    expect(await screen.findByText('验证码已发到手机')).toBeInTheDocument();
+    expect(ssoDualSendCodeMock).toHaveBeenCalledTimes(2);
+    expect(window.localStorage.getItem('renewal.sso.mfa')).toBe('sms');
+
+    await userEvent.type(screen.getByLabelText('BI / BOSS 验证码'), '111111');
+    await userEvent.click(screen.getByRole('button', { name: '验证 BI / BOSS' }));
+    await waitFor(() => expect(ssoDualVerifyCodeMock).toHaveBeenCalledWith('ticket-1', 'bi_boss', '111111', 'sms'));
+  });
+
+  it('返回重输账号会收起两张验证码卡，回到账号密码表单', async () => {
+    statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
+    ssoDualLoginMock.mockResolvedValue(dualPending());
+    render(<BiSyncButton />);
+    await openAndLogin();
+    await screen.findByTestId('dual-lane-bi_boss');
+    await userEvent.click(screen.getByRole('button', { name: '返回重输账号' }));
+    expect(screen.queryByTestId('dual-lane-bi_boss')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('账号')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '登录并同步' })).toBeInTheDocument();
   });
 });

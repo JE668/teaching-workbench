@@ -7,6 +7,7 @@ import express from 'express';
 import { initRenewalDb } from '../renewal/db.js';
 import renewalRoutes from '../renewal/renewalRoutes.js';
 import type { AuthenticatedRequest } from '../types/index.js';
+import { readTeachingSession } from '../operations/teachingSync.js';
 
 /**
  * /api/renewal/sso/credential 与 /sso/login 的「用存好的密码」这条路。
@@ -143,4 +144,87 @@ test('开启滑块时清掉旧密码：存着的密码已经没用了，别让�
   assert.equal(res.body.shouldPassCaptcha, true);
   const after = await api('GET', '/api/renewal/sso/credential');
   assert.equal(after.body.credential && after.body.credential.hasPassword ? 'kept' : 'cleared', 'cleared', '滑块挡住时旧密码已失效，应清掉');
+});
+
+test('双二次验证 /sso/dual/*：一次登录起两条 lane，两边各过各的码，都通过才返回三侧会话', async (t) => {
+  const TEACHING_TOKEN = 'dual-route-token-' + '654321';
+  const jsonRes = (payload: unknown, cookies: string[] = []): Response => {
+    const headers = new Headers({ 'content-type': 'application/json' });
+    for (const c of cookies) headers.append('set-cookie', c);
+    return new Response(JSON.stringify(payload), { status: 200, headers });
+  };
+  const redirectRes = (location: string, cookies: string[] = []): Response => {
+    const headers = new Headers({ location });
+    for (const c of cookies) headers.append('set-cookie', c);
+    return new Response(null, { status: 302, headers });
+  };
+  let biVerified = false;
+  let teachVerified = false;
+  let signins = 0;
+  (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
+    const url = String(input);
+    if (url.startsWith(baseUrl)) return realFetch(input, init);
+    if (url.includes('/v2/user/signin')) { signins += 1; return jsonRes({ success: true }, ['sessionac-prd=half; Path=/']); }
+    if (url.includes('/v2/user/data')) return jsonRes({ data: { name: '张三', phone: '138' + '00138000' } });
+    if (url.includes('/v2/user/info')) return jsonRes({ data: { name: '张三' } });
+    if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) { teachVerified = true; return jsonRes({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' }); }
+    if (url.endsWith('/v2/oauth2/2step/wxMs')) return jsonRes({ success: true, msg: '验证码已发到企业微信' });
+    if (url.endsWith('/v2/oauth2/2step/sms')) return jsonRes({ success: true, msg: '验证码已发送' });
+    if (url.endsWith('/v2/oauth2/2step')) { biVerified = true; return jsonRes({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' }); }
+    if (url.endsWith('/oauth2/bi')) {
+      return biVerified
+        ? redirectRes('https://bi.xiaojiaoyu100.com/?code=BI1')
+        : redirectRes('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    }
+    if (url.includes('/api/v2.0/login')) return jsonRes({}, ['token=t1; Path=/']);
+    if (url.endsWith('/oauth2/boss')) return redirectRes('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    if (url.includes('/oauth2Callback')) return jsonRes({}, ['SPRING-SESSION-ID=s1; Path=/']);
+    if (url.includes('loginCallBackNew.do')) return jsonRes({}, ['SPRING-SESSION-ID=s1; Path=/']);
+    if (url.endsWith('/oauth2/teaching')) {
+      return teachVerified
+        ? redirectRes('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1')
+        : redirectRes('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+    }
+    if (url.includes('/tea_api/v1/oauth2/callback')) return jsonRes({ data: { 'access-token': TEACHING_TOKEN } });
+    return jsonRes({});
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  await api('DELETE', '/api/renewal/sso/credential');
+  const login = await api('POST', '/api/renewal/sso/dual/login', { account: 'X49763', password: 'pw-a', remember: false });
+  assert.equal(login.status, 200);
+  assert.equal(login.body.needTwoStep, true);
+  assert.equal(signins, 2, '两条登录通道各自 signin 一次');
+  assert.equal(login.body.lanes.length, 2);
+  const ticketId = String(login.body.ticketId);
+  const biLane = login.body.lanes.find((l: any) => l.system === 'bi_boss');
+  const teachLane = login.body.lanes.find((l: any) => l.system === 'teaching');
+  assert.equal(biLane.status, 'pending');
+  assert.equal(teachLane.status, 'pending');
+  assert.notEqual(biLane.twoStepId, teachLane.twoStepId, '两套二次验证各自一个会话');
+
+  // 缺参数 400；别人的票发不了码
+  assert.equal((await api('POST', '/api/renewal/sso/dual/send', { ticketId })).status, 400);
+  assert.equal((await api('POST', '/api/renewal/sso/dual/verify', { ticketId, system: 'teaching' })).status, 400);
+  const stolen = await api('POST', '/api/renewal/sso/dual/send', { ticketId, system: 'bi_boss', method: 'wx' }, USER_B);
+  assert.equal(stolen.body.ok, false, '别的账号拿不到这张票');
+
+  assert.equal((await api('POST', '/api/renewal/sso/dual/send', { ticketId, system: 'bi_boss', method: 'sms' })).body.ok, true);
+  assert.equal((await api('POST', '/api/renewal/sso/dual/send', { ticketId, system: 'teaching', method: 'wx' })).body.ok, true);
+
+  const first = await api('POST', '/api/renewal/sso/dual/verify', { ticketId, system: 'bi_boss', code: '111111', method: 'sms' });
+  assert.equal(first.body.ok, false);
+  assert.equal(first.body.needTwoStep, true);
+  assert.equal(first.body.lanes.find((l: any) => l.system === 'bi_boss').status, 'done');
+  assert.equal(first.body.lanes.find((l: any) => l.system === 'teaching').status, 'pending');
+  assert.equal(first.body.bi, undefined, '还有一张没通过，不能提前返回会话');
+  assert.equal(readTeachingSession(USER_A), null, '教学平台还没过码，不能先写会话');
+
+  const second = await api('POST', '/api/renewal/sso/dual/verify', { ticketId, system: 'teaching', code: '222222', method: 'wx' });
+  assert.equal(second.body.ok, true);
+  assert.equal(second.body.bi.authorized, true);
+  assert.equal(second.body.boss.authorized, true);
+  assert.equal(second.body.teaching.authorized, true);
+  assert.equal(second.body.summary.hasSession, true);
+  assert.equal(readTeachingSession(USER_A)?.token, TEACHING_TOKEN);
+  assert.equal(readTeachingSession(USER_B), null, '会话只写给当前账号');
 });

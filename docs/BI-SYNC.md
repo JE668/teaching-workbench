@@ -29,31 +29,30 @@ Excel 上传仍然保留：它是「业绩与现金流」的入口，也是任�
 ### 账号登录（推荐）
 
 1. 填晓教育的工号/手机号 + 密码（与「教学数据提取」同一套账号）；勾了「记住账号密码」就只在第一次填；
-2. 服务端复刻登录页的三步网络调用：密码用登录页里那把 2048 位 RSA 公钥按 PKCS#1 v1.5 加密 →
-   `POST /v2/user/signin` → 拿 SSO cookie → `/oauth2/bi` 换 BI token、`/oauth2/boss` 换 Boss 的
-   `SPRING-SESSION-ID`；
-3. 成功后自动各同步一次；密码只用于这一次换会话，日志里从不出现明文（见下方「记住密码」）。
+2. 服务端**分别起两条互不相通的登录通道**（两个独立 Cookie 罐、两个待验证会话）：
+   - **BI / BOSS 通道**：密码用登录页里那把 2048 位 RSA 公钥按 PKCS#1 v1.5 加密 → `POST /v2/user/signin`（next 空）→
+     跟 `/index/user/info` + `/v2/user/info` → `/oauth2/bi` 换 BI token、`/oauth2/boss` 换 Boss 的 `SPRING-SESSION-ID`；
+   - **教学平台通道**：同样 `signin`，但 `next: '/oauth2/teaching'` → `GET /oauth2/teaching` 拿 code →
+     `GET https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=` 拿 `access-token`，写进当前账号的教学平台会话；
+3. 两边各发各的二次验证（见下）；**两边都通过后**才返回完整结果，自动各同步一次；密码只用于这一次换会话，日志里从不出现明文（见下方「记住密码」）。
+
+**双二次验证**：实测 BI / BOSS 与教学平台各要过一次自己的二次验证，同一个 SSO 会话只过一次码并不能让两边都通过。
+所以账号密码通过后，面板会出两张卡：**BI / BOSS** 与 **教学平台**，各自选通道、各自收码、各自填码：
+
+- 每张卡可选 **企业微信验证码**（`POST /v2/oauth2/2step/wxMs` 发码 → `POST /v2/oauth2/2step/wxMsOAuth` 校验）或
+  **短信**（`POST /v2/oauth2/2step/sms {phone}` 发码 → `POST /v2/oauth2/2step {code}` 校验）；
+- 默认第一张按上次的偏好（没选过就企业微信），第二张尽量走另一条路（有手机号就短信），所以常常是一张企微、一张短信；
+- 两张卡各有各的 60 秒发送冷却，互不影响；切通道不会重复发已发过的码，只改提示；
+- **一张卡通过只解锁它自己的系统**：BI / BOSS 通过后先拿到 BI token 与 Boss 会话，教学平台仍是待验证；
+  反过来教学平台通过也只会拿到它的 `access-token`；两张卡都通过才返回完成并开始同步；
+- 验证码输错只标那一张卡，可以重试，另一张的结果不受影响；双二次验证面板不支持扫码，只用短信 / 企业微信验证码。
 
 **会话要「立住」才算登录成功**：登录页跳转落点是 `/index/user/info`，浏览器就是在那一步把 SSO 会话补全的，
 所以服务端在 `signin` 之后会跟一遍 `GET /index/user/info` + `GET /v2/user/info`（200 才算会话有效），
 再去兑换授权码。另外 Cookie 罐按「名字 + Path」存、按请求路径带——SSO 会在不同 Path 上下发同名会话 cookie，
 只留最后一份会带错。任一环节的结果都写进面板的「过程」一行（`/v2/user/info 401` 就是会话没立住）。
 
-实测对照：用一条真实浏览器会话 Cookie 走同一条兑换链，`/oauth2/bi` 与 `/oauth2/boss` 都能拿到 code
-（BI `token`、Boss `SPRING-SESSION-ID` 均写库），说明兑换层没问题，出问题只会在「登录后会话是否被认」这一段。
-
-SSO 对新设备/新 IP 会要求一次身份验证（二次验证）。识别的办法是看授权端点有没有被打回：
-`/oauth2/bi` 302 到 `/index/user/info/authenticate` 就说明当前是「半登录态」，面板给出三种过验证的方式，默认**企业微信验证码**：
-
-- **企业微信验证码（默认）**：`POST /v2/oauth2/2step/wxMs` 不带头发码，用户在企业微信里收到 6 位数字，填回来 `POST /v2/oauth2/2step/wxMsOAuth`。
-  服务端两条端点分别走 `ssoSendCode(id,'wx')` / `ssoVerifyCode(id,code,'wx')`，不会掉到短信那条上。
-- **企业微信扫码**：服务端 `GET /v2/oauth2/2step/wx` 取一张码，前端本地用 `qrcode` 画出来（扫码内容不发给第三方渲染），
-  然后每 2 秒 `POST /v2/oauth2/2step/wxMs` 轮询；扫码确认后 SSO 回 `redirect_uri`、会话补全。
-- **手机短信**：`POST /v2/oauth2/2step/sms {phone}` 发码，`POST /v2/oauth2/2step {code}` 校验。
-
-三种方式都只换到同一个 SSO 会话，成功后自动重跑 `/oauth2/bi` 与 `/oauth2/boss` 两条兑换链，面板自己关掉。
-页签选过的通道记在 localStorage `renewal.sso.mfa`，下次打开还是那条；平台只开了一条路时按它走，两条都开才看用户上次的选择。
-三条路共用同一个 `twoStepId`，所以切页签不会重复发码，只把提示改成当前通道的措辞。
+旧的单二次验证 `/sso/login`、`/sso/2step/*` 与扫码 `/sso/qr/*` 端点仍在（兼容旧客户端），双二次验证面板不再走这条路。
 端点与请求体都是从登录页前端包（`72f65500` chunk）核出来的：
 
 | 用途 | 调用 |
@@ -78,8 +77,8 @@ SSO 若要求过滑块（`should_pass_captcha`），账号直登这条路当时�
 密钥取 `SSO_VAULT_KEY`（64 位 hex 或 base64 的 32 字节），没配就在 `DATA_DIR/sso-vault.key` 生成一份 0600 的文件；
 换机器或删了密钥就解不开，重新输一次即可。前端任何接口都只拿得到 `{account, hasPassword}`，密码本身不回传。
 
-**存密码不等于免验证**：SSO 每次登录都要过一次二次验证（企业微信验证码 / 扫码 / 短信），会话也会因为长时间不操作被强制退出；
-存密码省掉的只是打字——会话过期后点「登录并同步」直接用存好的密码发 signin，验证码随即发到公司微信里。
+**存密码不等于免验证**：每次登录 BI / BOSS 与教学平台都要各过一次二次验证（企业微信验证码 / 短信），会话也会因为长时间不操作被强制退出；
+存密码省掉的只是打字——会话过期后点「登录并同步」直接用存好的密码发 signin，两张卡的验证码随即发出（默认一张企微、一张短信）。
 密码错到被滑块挡住时，服务端会把这个用户存的那份密码清掉（已经没用了，留着只会一直撞）。
 
 ### 粘贴 Cookie（退路）
@@ -179,9 +178,12 @@ BI 的 `consume_stage_name` 是六档（0-12、12-24 分开），0-24 这档在�
 | GET | `/api/renewal/boss/status` | 业绩同步状态与最近同步时刻 |
 | POST | `/api/renewal/boss/session` | 存 Boss Cookie，存完立即探活（返回记录数） |
 | DELETE | `/api/renewal/boss/session` | 清除业绩授权 |
-| POST | `/api/renewal/sso/login` | 账号密码登录，一次换出 BI + Boss 会话 |
-| POST | `/api/renewal/sso/2step/send` | 发二次验证码（sms / wx） |
-| POST | `/api/renewal/sso/2step/verify` | 校验验证码，通过后继续换会话 |
+| POST | `/api/renewal/sso/dual/login` | 账号密码登录，起 BI / BOSS 与教学平台两条独立二次验证（返回 `ticketId` + 两条 `lanes`） |
+| POST | `/api/renewal/sso/dual/send` | 给某一条通道发码（`ticketId`、`system` = `bi_boss` / `teaching`、`method` = `sms` / `wx`） |
+| POST | `/api/renewal/sso/dual/verify` | 校验某一条通道的验证码；一张通过只标那张卡，两边都通过才返回三侧会话 |
+| POST | `/api/renewal/sso/login` | （旧）账号密码登录 + 单次二次验证，一次换出 BI + Boss + 教学平台会话 |
+| POST | `/api/renewal/sso/2step/send` | （旧）发二次验证码（sms / wx） |
+| POST | `/api/renewal/sso/2step/verify` | （旧）校验验证码，通过后继续换会话 |
 | POST | `/api/renewal/sso/qr/start` | 取企业微信二维码内容（body `{twoStepId}`） |
 | POST | `/api/renewal/sso/qr/poll` | 轮询扫码结果，确认时顺带换出两边会话 |
 | GET | `/api/renewal/sso/credential` | 读已保存的账号（只回 account / hasPassword） |
@@ -199,6 +201,8 @@ BI 的 `consume_stage_name` 是六档（0-12、12-24 分开），0-24 这档在�
 - 账号登录报「用户不存在或密码不正确」→ 密码本身错，不是链路错：SSO 已正常收下加密后的口令。
 - 账号登录报「SSO 没有下发 BI 授权码（/index/user/info/authenticate）」→ 这是半登录态被误判成失败，
   旧版本才有；现在会转成二次验证，照面板提示填验证码即可。
+- 账号密码通过后看到两张验证码卡（BI / BOSS 与教学平台）→ 正常：两个系统是两套独立的二次验证，
+  各自收码、各自填码，一张通过只标它「已通过」，两张都通过后才会自动换会话并同步。
 - 账号登录报「服务端这次要求滑块验证」→ 该次登录被风控要求过滑块，走 Cookie 退路。
 - 登录后报「两个系统的会话都没换出来」→ 面板现在会把现场一起打出来：
   `BI HTTP 302 → 目标地址`、`Boss HTTP …`、`SSO Cookie 名单`。常见三种：
