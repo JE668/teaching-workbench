@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
 import { cn } from '../lib/utils';
@@ -6,6 +7,7 @@ import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, type OperationsOverview } from '../lib/operations';
 import { scrollToHash } from '../lib/scroll';
 import MonthlyView from '../components/operations/MonthlyView';
+import { formatUploadedAt } from '../components/renewal/DashboardHeader';
 import PlanPanel from '../components/operations/PlanPanel';
 import ConsumptionView from '../components/operations/ConsumptionView';
 import CapacityForecastPanel from '../components/operations/CapacityForecastPanel';
@@ -17,6 +19,8 @@ import ManagerLedgerView from '../components/operations/ManagerLedgerView';
 import BalanceGapView from '../components/operations/BalanceGapView';
 import FulfillmentMapView from '../components/operations/FulfillmentMapView';
 import ReconciliationCenterView from '../components/operations/ReconciliationCenterView';
+import { Button } from '../components/ui/Button';
+import DashboardTabs, { dashboardTabId } from '../components/ui/DashboardTabs';
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -94,13 +98,13 @@ export default function OperationsDashboard() {
   // 视图写进 URL：分享 / 刷新能回到同一个 tab
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
-  const [view, setViewState] = useState<OpsView>(() => parseOpsLocation(searchParams).view);
-  const [managementView, setManagementViewState] = useState<ManagementView>(() => parseOpsLocation(searchParams).managementView);
+  // 页签与锚定月份都以 URL 为唯一来源：侧栏同页链接、浏览器前进后退都会让页面跟着变。
+  const { view, managementView } = parseOpsLocation(searchParams);
   /** 跨页签共享的锚定月份；只由用户切月或已加载数据实际月份回写，不从批次名猜。 */
-  const [focusMonth, setFocusMonth] = useState<string | null>(() => isStatMonth(searchParams.get('month')) ? searchParams.get('month') : null);
+  const monthParam = searchParams.get('month');
+  const focusMonth = isStatMonth(monthParam) ? monthParam : null;
   const rememberMonth = useCallback((month: string) => {
     if (!isStatMonth(month)) return;
-    setFocusMonth(previous => previous === month ? previous : month);
     setSearchParams(previousParams => {
       if (previousParams.get('month') === month) return previousParams;
       const params = new URLSearchParams(previousParams);
@@ -110,8 +114,6 @@ export default function OperationsDashboard() {
   }, [setSearchParams]);
   const navigateView = (next: OpsView, monthOverride: string | null = null) => {
     const month = isStatMonth(monthOverride) ? monthOverride : focusMonth;
-    if (isStatMonth(monthOverride)) setFocusMonth(previous => previous === monthOverride ? previous : monthOverride);
-    setViewState(next);
     if (next === 'consumption' && month) {
       // 进入批次驱动的课时与库存页时，优先把批次切到锚定月份对应的那一份，避免月份条与数据批次各说各话。
       const hit = reports.find(report => report.statMonth === month);
@@ -124,10 +126,7 @@ export default function OperationsDashboard() {
     if (month) params.set('month', month);
     setSearchParams(params, { replace: true });
   };
-  const setView = (next: OpsView) => navigateView(next);
   const openManagementView = (next: ManagementView, monthOverride: string | null = focusMonth) => {
-    setManagementViewState(next);
-    setViewState('management');
     const params = new URLSearchParams(searchParams);
     params.set('view', 'management');
     params.set('sub', next);
@@ -138,7 +137,6 @@ export default function OperationsDashboard() {
   const openFromOverview = (target: 'weekly' | 'service3s' | 'revenue' | 'consumption', month?: string) => {
     const anchor = isStatMonth(month) ? month : null;
     if (target === 'weekly') {
-      if (anchor) setFocusMonth(previous => previous === anchor ? previous : anchor);
       openManagementView('weekly', anchor);
       return;
     }
@@ -164,8 +162,9 @@ export default function OperationsDashboard() {
   focusMonthRef.current = focusMonth;
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  /** 自动同步集中在数据同步中心；返回本页时子视图重新挂载，自带刷新入口读取最新快照。 */
-  const weeklyVersion = 0;
+  /** 整页刷新：清掉 overview 内存缓存并让当前子视图重新挂载，各自重新取数。 */
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
 
   /** prefer：同步回来的批次 ID；不带就按「当月 → 手选 → 最新」挑 */
   const loadReports = useCallback(async (prefer: number | null = null) => {
@@ -238,11 +237,35 @@ export default function OperationsDashboard() {
 
   const thisMonth = currentStatMonth();
   const currentReport = reports.find(report => report.reportId === reportId) ?? null;
+  const biSyncedLabel = formatUploadedAt(currentReport?.biSyncedAt);
   const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
   const current = VIEWS.find(item => item.key === view)!;
   /** 教学 3S 与学管排课组各自选数据源，不跟业绩批次下拉走。 */
   const batchFree = view === 'service3s' || view === 'management';
   const activeManagement = MANAGEMENT_VIEWS.find(item => item.key === managementView)!;
+
+  // 换 tab（主 tab 或学管子 tab）都回到页顶；原来只有 pathname 变化才滚顶。
+  const previousTabRef = useRef(`${view}:${managementView}`);
+  useEffect(() => {
+    const tabKey = `${view}:${managementView}`;
+    if (previousTabRef.current === tabKey) return;
+    previousTabRef.current = tabKey;
+    if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0 });
+  }, [view, managementView]);
+
+  const refreshAll = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    cacheRef.current.clear();
+    try {
+      // 带上当前批次，刷新不把用户手选的批次跳回锚定月份
+      await loadReports(reportId);
+      if (needsOverview && reportId !== null) await load(reportId);
+    } finally {
+      setRefreshing(false);
+      setRefreshVersion(version => version + 1);
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -251,13 +274,13 @@ export default function OperationsDashboard() {
           <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {current.hint}
-            <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费看板 →</Link>
+            <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费分析 →</Link>
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
         {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
         {!batchFree && (
-        <div className="flex flex-wrap items-center gap-2">
-          {!batchFree && <select
+          <select
             value={reportId ?? ''}
             onChange={event => setReportId(Number(event.target.value))}
             className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
@@ -270,10 +293,19 @@ export default function OperationsDashboard() {
                 {report.statMonth === thisMonth ? ' · 当月' : ''}
               </option>
             ))}
-          </select>}
-          {/* 同步回来的批次可能还是同一个 id：先把它从缓存里摘掉，否则页面继续显示同步前的数 */}
-        </div>
+          </select>
         )}
+        {/* 整页刷新：清缓存、重取批次列表与当前视图，换 tab 时也能看到最新快照 */}
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={refreshing}
+          onClick={() => void refreshAll()}
+          title="重新取报表列表与当前视图的数据"
+          aria-label="刷新整页数据"
+          icon={<RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
+        />
+        </div>
       </div>
 
       {!batchFree && reports.length > 0 && !monthReport && (
@@ -287,30 +319,23 @@ export default function OperationsDashboard() {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-1 border-b border-slate-200 dark:border-slate-800" role="tablist" aria-label="经营看板视图">
-        {VIEWS.map(item => (
-          <button
-            key={item.key}
-            role="tab"
-            aria-selected={view === item.key}
-            onClick={() => setView(item.key)}
-            className={cn(
-              '-mb-px border-b-2 px-4 py-2.5 text-sm font-medium transition-colors',
-              view === item.key
-                ? 'border-brand-500 text-brand-600 dark:text-brand-400'
-                : 'border-transparent text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200',
-            )}
-          >
-            {item.label}
-          </button>
-        ))}
-        {currentReport && !batchFree && (
+      <DashboardTabs
+        items={VIEWS.map(item => ({ key: item.key, label: item.label }))}
+        value={view}
+        onChange={next => navigateView(next)}
+        ariaLabel="经营看板视图"
+        idPrefix="operations-view"
+        panelId="operations-view-panel"
+        className="border-b border-slate-200 dark:border-slate-800"
+        trailing={currentReport && !batchFree ? (
           <span className="ml-auto pb-2 text-xs text-slate-400 dark:text-slate-500">
             数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
+            {biSyncedLabel ? ` · BI 同步 ${biSyncedLabel}` : ''}
           </span>
-        )}
-      </div>
+        ) : undefined}
+      />
 
+      <div key={refreshVersion} id="operations-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-view', view)} className="space-y-6">
       <div data-testid="ops-period-context" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
         <span className="font-semibold text-slate-700 dark:text-slate-200">期间上下文</span>
         {focusMonth ? (
@@ -358,33 +383,25 @@ export default function OperationsDashboard() {
       {view === 'reconciliation' && <ReconciliationCenterView reportId={reportId} initialMonth={focusMonth} onMonthChange={rememberMonth} />}
       {view === 'management' && (
         <section className="space-y-4" aria-label="学管与排课">
-          <div className="flex flex-wrap items-center gap-2" role="tablist" aria-label="学管与排课视图">
-            {MANAGEMENT_VIEWS.map(item => (
-              <button
-                key={item.key}
-                type="button"
-                role="tab"
-                aria-selected={managementView === item.key}
-                onClick={() => openManagementView(item.key)}
-                className={cn(
-                  'rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
-                  managementView === item.key
-                    ? 'bg-slate-800 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900'
-                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
-                )}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
+          <DashboardTabs
+            items={MANAGEMENT_VIEWS.map(item => ({ key: item.key, label: item.label }))}
+            value={managementView}
+            onChange={next => openManagementView(next)}
+            ariaLabel="学管与排课视图"
+            idPrefix="operations-management-view"
+            panelId="operations-management-panel"
+            variant="pill"
+          />
           <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
           <p data-testid="management-scope-note" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200">
             口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。履约地图只统计逐节考勤快照中已经安排的课：缺时长不补零，截至基准日未完结不自动判流失，也不等同财务月结。四张表人数不同源于基线、时点与来源不同，不能直接相减；按学管核实后再决定是否排课、停课或催办。
           </p>
-          {managementView === 'ledger' && <ManagerLedgerView refreshKey={weeklyVersion} />}
-          {managementView === 'balance-gap' && <BalanceGapView refreshKey={weeklyVersion} />}
-          {managementView === 'weekly' && <WeeklyRiskView refreshKey={weeklyVersion} />}
-          {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={weeklyVersion} />}
+          <div id="operations-management-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-management-view', managementView)}>
+            {managementView === 'ledger' && <ManagerLedgerView refreshKey={refreshVersion} />}
+            {managementView === 'balance-gap' && <BalanceGapView refreshKey={refreshVersion} />}
+            {managementView === 'weekly' && <WeeklyRiskView refreshKey={refreshVersion} />}
+            {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={refreshVersion} />}
+          </div>
         </section>
       )}
 
@@ -417,6 +434,7 @@ export default function OperationsDashboard() {
         </div>
       )}
       {view === 'revenue' && <OperatingRevenueView initialMonth={focusMonth ?? currentReport?.statMonth ?? null} onMonthChange={rememberMonth} />}
+      </div>
     </div>
   );
 }

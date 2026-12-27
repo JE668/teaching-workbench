@@ -12,6 +12,7 @@ import ManagerLedgerView from '../components/renewal/ManagerLedgerView';
 import PausedStudentsView from '../components/renewal/PausedStudentsView';
 import BiBoard from '../components/renewal/bi/BiBoard';
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
+import { dashboardTabId } from '../components/ui/DashboardTabs';
 import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import { useAutoRefresh } from '../hooks/useRefresh';
@@ -44,6 +45,13 @@ const viewLabel = (key: View): string => VIEWS.find(item => item.key === key)?.l
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
 const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
+
+/** 视图以 URL 为准：侧栏链接、浏览器前进后退、分享链接都会让 tab 跟着变。 */
+function viewFromQuery(raw: string | null): View {
+  // 旧链接兼容：流失预警已由今日行动承接，产能预测拆回续费合同业绩与经营看板。
+  const legacy = raw === 'followup' ? 'action' : raw === 'capacity' ? 'manager' : raw;
+  return VIEWS.find(item => item.key === legacy)?.key ?? 'funnel';
+}
 
 function messageOf(error: unknown, label: string): string {
   return error instanceof Error && error.message ? error.message : `${label}加载失败`;
@@ -93,17 +101,10 @@ export default function RenewalDashboard() {
   const [refreshing, setRefreshing] = useState(false);
   /** BI 大板与懒加载视图都靠这个计数重新取数（同步完成 / 点刷新都会自增）。 */
   const [dataVersion, setDataVersion] = useState(0);
-  // 视图写进 URL：刷新或分享能回到同一个 tab。
-  const [view, setView] = useState<View>(() => {
-    const raw = searchParams.get('view');
-    // 旧链接兼容：流失预警已由今日行动承接，产能预测拆回续费合同业绩与经营看板。
-    const legacy = raw === 'followup' ? 'action' : raw === 'capacity' ? 'manager' : raw;
-    return VIEWS.find(item => item.key === legacy)?.key ?? 'funnel';
-  });
-  const viewRef = useRef<View>(view);
-  viewRef.current = view;
+  // 视图写在 URL 里并直接由它派生：刷新、分享、侧栏同页链接和浏览器后退都能回到同一个 tab。
+  const view = viewFromQuery(searchParams.get('view'));
   /** 从学管台账点过来时带上学管名，停课页按这位学管先筛好。 */
-  const [pausedManager, setPausedManager] = useState<string | null>(() => searchParams.get('manager'));
+  const pausedManager = view === 'paused' ? searchParams.get('manager') : null;
 
   const [depositOverview, setDepositOverview] = useState<DepositOverview | null>(null);
   const [windowRows, setWindowRows] = useState<RenewalWindowRow[]>([]);
@@ -233,7 +234,6 @@ export default function RenewalDashboard() {
   };
 
   const selectView = (next: View, manager?: string | null) => {
-    setView(next);
     const params = new URLSearchParams(searchParamsRef.current);
     params.set('view', next);
     if (next === 'paused' && manager) params.set('manager', manager);
@@ -250,6 +250,14 @@ export default function RenewalDashboard() {
       setRefreshing(false);
     }
   };
+
+  // 换 tab 时回到页顶：原来只有路由 pathname 变化才滚顶，同页切 tab 会停在旧滚动位置。
+  const previousViewRef = useRef<View>(view);
+  useEffect(() => {
+    if (previousViewRef.current === view) return;
+    previousViewRef.current = view;
+    if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0 });
+  }, [view]);
 
   const currentReport = reports.find(report => report.reportId === reportId);
   const toast = useToastManager();
@@ -369,7 +377,6 @@ export default function RenewalDashboard() {
         freshness={dataFreshness}
         reportId={reportId}
         onOpenPaused={manager => {
-          setPausedManager(manager);
           selectView('paused', manager);
         }}
       />
@@ -435,7 +442,9 @@ export default function RenewalDashboard() {
               </div>
             )}
             {currentLoaded && currentPending && <p className="text-xs text-slate-400 dark:text-slate-500" role="status">正在刷新，当前显示上次成功数据…</p>}
-            {renderCurrentView()}
+            <div id="renewal-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('renewal-view', view)}>
+              {renderCurrentView()}
+            </div>
           </>
         )}
       </div>

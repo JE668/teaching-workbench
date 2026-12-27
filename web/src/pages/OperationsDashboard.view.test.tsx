@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
+import { Link, useNavigate } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
 import OperationsDashboard from './OperationsDashboard';
 import { renderWithProviders } from '../test/test-utils';
@@ -105,5 +106,62 @@ describe('经营看板 · 视图与取数', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true'));
     const overviewCalls = get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview'));
     expect(overviewCalls).toHaveLength(1);
+  });
+});
+
+function HistoryProbe() {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <button type="button" onClick={() => navigate('/operations?view=revenue')}>去收入</button>
+      <button type="button" onClick={() => navigate(-1)}>浏览器后退</button>
+    </div>
+  );
+}
+
+describe('经营看板 · URL 驱动页签、换页回顶与整页刷新', () => {
+  it('已在子视图时点侧栏「经营看板」（同 path 清空 query），页签跟着回到经营总览', async () => {
+    renderWithProviders(<><OperationsDashboard /><Link to="/operations">侧栏·经营看板</Link></>, { route: '/operations?view=revenue' });
+    expect(await screen.findByRole('tab', { name: '收入与回款' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('link', { name: '侧栏·经营看板' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: '收入与回款' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('浏览器后退回到上一页签时，选中项跟着 URL 走，而不是停在旧 state', async () => {
+    renderWithProviders(<><OperationsDashboard /><HistoryProbe /></>);
+    expect(await screen.findByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '去收入' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '收入与回款' })).toHaveAttribute('aria-selected', 'true'));
+    await userEvent.click(screen.getByRole('button', { name: '浏览器后退' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: '收入与回款' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('换页签后回到页顶，不再停在上一屏的滚动位置', async () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 800 });
+    try {
+      renderWithProviders(<OperationsDashboard />, { route: '/operations?view=revenue' });
+      await screen.findByRole('tab', { name: '收入与回款' });
+      await userEvent.click(screen.getByRole('tab', { name: '经营总览' }));
+      await waitFor(() => expect(screen.getByRole('tab', { name: '经营总览' })).toHaveAttribute('aria-selected', 'true'));
+      expect(scrollSpy).toHaveBeenCalledWith({ top: 0, left: 0 });
+    } finally {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+      scrollSpy.mockRestore();
+    }
+  });
+
+  it('点「刷新整页数据」重新拉批次列表和当前视图的 overview', async () => {
+    renderWithProviders(<OperationsDashboard />, { route: '/operations?view=consumption' });
+    await screen.findByText(/累计课时/);
+    const overviewCalls = () => get.mock.calls.filter(call => String(call[0]).startsWith('/operations/overview'));
+    const reportCalls = () => get.mock.calls.filter(call => String(call[0]).startsWith('/renewal/reports')).length;
+    expect(overviewCalls()).toHaveLength(1);
+    const reportCallsBefore = reportCalls();
+    await userEvent.click(screen.getByRole('button', { name: '刷新整页数据' }));
+    await waitFor(() => expect(overviewCalls()).toHaveLength(2));
+    expect(reportCalls()).toBeGreaterThan(reportCallsBefore);
   });
 });

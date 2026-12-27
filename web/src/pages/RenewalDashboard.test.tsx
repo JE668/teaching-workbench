@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import RenewalDashboard from './RenewalDashboard';
+import { Link, useNavigate } from 'react-router-dom';
 import { renderWithProviders } from '../test/test-utils';
 import { api } from '../api/client';
 
@@ -556,5 +557,50 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     await waitFor(() => expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=9'))).toBe(true));
     expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=1'))).toBe(false);
     expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true');
+  });
+});
+
+function RenewalHistoryProbe() {
+  const navigate = useNavigate();
+  return (
+    <div>
+      <button type="button" onClick={() => navigate('/renewal?view=deposit')}>去预存</button>
+      <button type="button" onClick={() => navigate(-1)}>返回上一视图</button>
+    </div>
+  );
+}
+
+describe('续费看板 · 页签由 URL 驱动', () => {
+  it('已在续费窗口时点侧栏「续费分析」（同 pathname 清空 query），回到默认的续生率页签', async () => {
+    renderWithProviders(<><RenewalDashboard /><Link to="/renewal">侧栏·续费分析</Link></>, { route: '/renewal?view=window' });
+    expect(await screen.findByRole('tab', { name: '续费窗口' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('link', { name: '侧栏·续费分析' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: '续费窗口' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('浏览器后退回到续生率时，页签跟着 URL 走，不停留在上一视图', async () => {
+    renderWithProviders(<><RenewalDashboard /><RenewalHistoryProbe /></>, { route: '/renewal' });
+    expect(await screen.findByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'true');
+    await userEvent.click(screen.getByRole('button', { name: '去预存' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'true'));
+    await userEvent.click(screen.getByRole('button', { name: '返回上一视图' }));
+    await waitFor(() => expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'true'));
+    expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('换页签后回到页顶', async () => {
+    const scrollSpy = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+    Object.defineProperty(window, 'scrollY', { configurable: true, value: 900 });
+    try {
+      renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=window' });
+      await screen.findByRole('tab', { name: '续费窗口' });
+      await userEvent.click(screen.getByRole('tab', { name: '预存' }));
+      await waitFor(() => expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'true'));
+      expect(scrollSpy).toHaveBeenCalledWith({ top: 0, left: 0 });
+    } finally {
+      Object.defineProperty(window, 'scrollY', { configurable: true, value: 0 });
+      scrollSpy.mockRestore();
+    }
   });
 });

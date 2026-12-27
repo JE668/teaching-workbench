@@ -148,7 +148,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                     ))}
                   </tbody>
                 </table>
-                <p className="mt-2 text-xs text-slate-400">当前 {visible.length} / 共 {rows.length} 科次。沉默与低效已进入续费看板「今日行动」，可分配负责人、登记渠道/备注/下次跟进；下一周期重新排课或实际扣费恢复后自动闭环。</p>
+                <p className="mt-2 text-xs text-slate-400">当前 {visible.length} / 共 {rows.length} 科次。沉默与低效已进入续费分析「今日行动」，可分配负责人、登记渠道/备注/下次跟进；下一周期重新排课或实际扣费恢复后自动闭环。</p>
               </div>
             )}
           </>
