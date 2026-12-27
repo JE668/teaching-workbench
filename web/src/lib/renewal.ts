@@ -509,6 +509,8 @@ export interface ManagerLedgerMeta {
   consumeMonth: string | null;
   /** 本月退费取自哪个统计月份；没有业绩表时 null */
   refundMonth: string | null;
+  /** 当前按哪个部门过滤（服务端按业绩人员部门归属筛选；全部 = 不过滤） */
+  department?: string;
   notes: string[];
 }
 
@@ -641,6 +643,13 @@ export interface RenewalWindowRow {
   manager: string | null;
   managerNo: string | null;
   remainingHours: number;
+  /** 学生总课时：在册快照的全科余额（含未分配合同）；老接口缺省 null */
+  studentRemainingHours?: number | null;
+  studentRemainingSource?: 'register' | 'subject-sum' | 'none';
+  /** 学生总课时 − 最新科目余额快照各科合计；仅总课时有值时给出 */
+  unallocatedHours?: number | null;
+  pendingContractHours?: number | null;
+  hasUnallocatedContract?: boolean;
   stopDate: string | null;
   /** 首次报读个性化日期（同月续生率明细按学生 ID 对齐）；老接口/夹具可能缺省 */
   firstEnrollDate?: string | null;

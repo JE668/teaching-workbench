@@ -108,7 +108,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
     setLoading(true);
     setError(null);
     try {
-      const response = await api.get<ManagerLedger>('/renewal/analytics/manager-ledger?reportId=' + reportId);
+      const response = await api.get<ManagerLedger>('/renewal/analytics/manager-ledger?reportId=' + reportId + '&department=' + encodeURIComponent('学习管理部'));
       setData(response);
     } catch (cause) {
       setError(cause instanceof Error && cause.message ? cause.message : '学管台账加载失败');
@@ -254,7 +254,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
       <Card>
         <CardHeader
           title="学管台账"
-          description="一位学管一行：课时怎么分的（在册/停课/本月课消）、续生率、待收、业绩、今日待办；点学管看未续与停课名单"
+          description="仅学习管理部（按业绩人员部门归属）· 一位学管一行：课时怎么分的（在册/停课/本月课消）、续生率、待收、业绩、今日待办；点学管看未续与停课名单"
           action={
             <div className="flex flex-wrap items-center gap-2">
               <input

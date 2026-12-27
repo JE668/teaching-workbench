@@ -37,6 +37,7 @@ import {
   getPanoramaOverview,
   getWindowResult,
   getSubjectRenewalWithCampus,
+  getRenewedWithoutSubjectRecord,
   getRenewalRecon,
   setReconGapNote,
   type ReconGapStatus,
@@ -577,7 +578,10 @@ router.get('/analytics/action-list', asyncHandler(async (req: AuthenticatedReque
 router.get('/analytics/manager-ledger', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
-  res.json(getManagerLedger(reportId));
+  const rawDepartment = typeof req.query.department === 'string' ? req.query.department.trim() : '';
+  // 学管台账默认只看学习管理部；显式传「全部」才放开。人员归属仍走业绩人员部门归属（含人工设定）。
+  const department = rawDepartment || '学习管理部';
+  res.json(getManagerLedger(reportId, { userId: req.userId!, department }));
 }));
 
 /** 停课复课清单：一个停课科目一行，带停课起点、停课天数与最近课消 */
@@ -612,7 +616,10 @@ router.get('/analytics/window', asyncHandler(async (req: AuthenticatedRequest, r
 router.get('/analytics/subject-renewal', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const reportId = resolveReportId(req.query.reportId, req.userId!);
   if (!reportId) return res.status(404).json({ error: '还没有上传任何续费统计表' });
-  res.json({ overview: getSubjectRenewalWithCampus(reportId, req.userId!) });
+  res.json({
+    overview: getSubjectRenewalWithCampus(reportId, req.userId!),
+    missingRenewed: getRenewedWithoutSubjectRecord(reportId, req.userId!),
+  });
 }));
 
 /** 业绩对账三档：strict 业绩合计 / explained 预存转化 / pending 待确认 */

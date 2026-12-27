@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getBiOverview, getDepositOverview, getSubjectRenewal, withSubjectCampus } from '../renewal/analytics.js';
+import { getBiOverview, getDepositOverview, getRenewedWithoutSubjectRecord, getSubjectRenewal, withSubjectCampus } from '../renewal/analytics.js';
 
 /**
  * BI 大板一次拼四段（预存 → 续生 → 续科 → 现金流）。
@@ -480,3 +480,67 @@ test('年级 × 剩余课时按五档分桶，80 小时以上单独一档', () =
   assert.equal(baseOf('60-80 小时'), 1);
   assert.equal(baseOf('80 小时以上'), 1, '90h 自己一档，不并进 60-80');
 });
+
+test('续生已续但续科率表没有记录：按学生×科目列出，老师取当前账号当月考勤，无余额学生也保留', () => {
+  const id = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET stat_month = '2026-11' WHERE id = ?").run(id);
+  addStudent(id, 'MR1', 1);
+  addStudent(id, 'MR2', 1);
+  addStudent(id, 'MR3', 0);
+  addStudent(id, 'MR4', 1);
+  // S1 数学已在续科率表；S2 英语已录；S2 数学 / 物理 缺记录；S3 没有续生，不是候选
+  addSubject(id, 'MR1', '数学', 1, 1);
+  addSubject(id, 'MR2', '英语', 1, 2);
+  addSubject(id, 'MR3', '数学', 0, 3);
+  const balance = renewalDb.prepare(
+    'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_name, student_id, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
+  balance.run(id, '2026-11-20', '学生S1', 'MR1', '初二', '李学管', '数学', '在读', 9);
+  balance.run(id, '2026-11-20', '学生S2', 'MR2', '初二', '李学管', '数学', '在读', 12);
+  balance.run(id, '2026-11-20', '学生S2', 'MR2', '初二', '李学管', '英语', '在读', 8);
+  balance.run(id, '2026-11-20', '学生S2', 'MR2', '初二', '李学管', '物理', '待开课', 5);
+  // 旧快照的余额不应再列（S2 化学 只在旧快照）——只看最新快照
+  balance.run(id, '2026-11-10', '学生S2', 'MR2', '初二', '李学管', '化学', '在读', 99);
+  const attendance = renewalDb.prepare(
+    "INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, teacher_name, teacher_no, campus) VALUES (?, ?, ?, '2026-11-20T00:00:00.000Z', ?, 1, ?, ?, ?, ?, ?)",
+  );
+  // owner 1 当月：S2 数学 王老师 / 东城
+  attendance.run(1, '2026-11', '2026-11-20', '2026-11-18', 'MR2', '数学', '王老师', 'T2', '东城');
+  // owner 2 的考勤更新、老师不同，不能串进 owner 1 的清单
+  attendance.run(2, '2026-11', '2026-11-30', '2026-11-29', 'MR2', '数学', '外区老师', 'T9', '昌平');
+  // owner 1 但上个月的考勤不参与本月匹配
+  attendance.run(1, '2026-10', '2026-10-31', '2026-10-30', 'MR2', '数学', '上月老师', 'T8', '东城');
+
+  const missing = getRenewedWithoutSubjectRecord(id, 1);
+  assert.deepEqual(missing.map((row) => [row.studentId, row.subject, row.teacher, row.remainingHours]), [
+    ['MR2', '数学', '王老师', 12],
+    ['MR2', '物理', '', 5],
+    ['MR4', '', '', null],
+  ], '只列续生已续且未录的科目；S1 已录、S3 未续不出；无余额的 S4 也保留一行');
+  const math = missing.find((row) => row.studentId === 'MR2' && row.subject === '数学')!;
+  assert.equal(math.teacherNo, 'T2');
+  assert.equal(math.campus, '东城');
+  assert.equal(math.subjectStatus, '在读');
+  const physics = missing.find((row) => row.subject === '物理')!;
+  assert.equal(physics.subjectStatus, '待开课');
+  assert.equal(physics.campus, '东城', '同生无该科考勤时沿用该生当月的校区，老师仍留空');
+  const other = getRenewedWithoutSubjectRecord(id, 2);
+  assert.equal(other.find((row) => row.studentId === 'MR2' && row.subject === '数学')?.teacher, '外区老师');
+  assert.equal(other.find((row) => row.studentId === 'MR2' && row.subject === '物理')?.campus, '昌平');
+  assert.ok(other.every((row) => row.studentId !== 'MR1'), '一盘 S2 的考勤不会改写其他账号的补录判断');
+});
+
+test('科组续科率与页面整体、老师榜同一个分母：未知科次也算科次', () => {
+  const id = freshReport();
+  addStudent(id, 'G1', 0);
+  addStudent(id, 'G2', 0);
+  addSubject(id, 'G1', '数学', 1, 1);
+  addSubject(id, 'G2', '数学', null, 2);
+  const bi = getBiOverview(id, 1);
+  const math = bi.subject.byGroup.find((group) => group.group === '数学组')!;
+  assert.equal(math.rows, 2);
+  assert.equal(math.unknown, 1);
+  assert.equal(math.rate, 50, '1 紫 ÷ 2 科次（含 1 未知）= 50%，不再只除已知的 1 科次');
+  assert.equal(math.rate, (bi.subject.purple / bi.subject.courses) * 100);
+});
+

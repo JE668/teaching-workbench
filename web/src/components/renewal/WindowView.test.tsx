@@ -353,4 +353,28 @@ describe('WindowView', () => {
     // 导出始终是全量，不是当前页
     expect(screen.getByRole('button', { name: /导出 60 行/ })).toBeInTheDocument();
   });
+
+  it('剩余课时明细同时显示学生总课时与未分配合同，按学生合并时不重复相加', async () => {
+    const user = userEvent.setup();
+    const rows = [
+      makeRow({ studentName: '学生A', studentId: 'S900', subject: '数学', remainingHours: 12, studentRemainingHours: 30, studentRemainingSource: 'register', unallocatedHours: 10, pendingContractHours: 8, hasUnallocatedContract: true }),
+      makeRow({ studentName: '学生A', studentId: 'S900', subject: '英语', remainingHours: 8, studentRemainingHours: 30, studentRemainingSource: 'register', unallocatedHours: 10, pendingContractHours: 8, hasUnallocatedContract: true }),
+      makeRow({ studentName: '学生B', studentId: 'S901', subject: '语文', remainingHours: 4, studentRemainingHours: 4, studentRemainingSource: 'subject-sum', unallocatedHours: null, pendingContractHours: 0, hasUnallocatedContract: false }),
+    ];
+    render(<WindowView rows={rows} />);
+
+    const table = within(screen.getByTestId('window-detail-table'));
+    expect(table.getByRole('columnheader', { name: '学生总课时' })).toBeInTheDocument();
+    expect(table.getByRole('columnheader', { name: '其中未分配' })).toBeInTheDocument();
+    // 默认按单科剩余课时升序：学生B 4h 在前，学生A 两科（8h / 12h）在后
+    expect(table.getAllByTestId('window-student-total').map(el => el.textContent)).toEqual(['4h', '30h', '30h']);
+    expect(table.getAllByTestId('window-unallocated').map(el => el.textContent)).toEqual(['—', '10h', '10h']);
+    expect(table.getAllByTestId('window-unallocated')[1]).toHaveAttribute('title', '其中待开课合同 8h');
+
+    await user.click(screen.getByRole('button', { name: '按学生' }));
+    expect(table.getByRole('columnheader', { name: '剩余课时合计' })).toBeInTheDocument();
+    expect(table.getAllByTestId('window-student-total').map(el => el.textContent)).toEqual(['4h', '30h']);
+    // 两个科次共享同一个学生总课时，未分配不能 10 + 10
+    expect(table.getAllByTestId('window-unallocated').map(el => el.textContent)).toEqual(['—', '10h']);
+  });
 });
