@@ -71,7 +71,10 @@ test.describe('志愿填报模拟', () => {
   test('指标分配 API：juniorSchool 筛选生效（camelCase 参数守护）', async ({ page }) => {
     await loginViaApi(page);
     const junior = encodeURIComponent('中山市三乡南峰学校');
-    const res = await page.request.get('/api/volunteer/indicators?year=2026&juniorSchool=' + junior);
+    const token = await getToken(page);
+    const res = await page.request.get('/api/volunteer/indicators?year=2026&juniorSchool=' + junior, {
+      headers: { Authorization: 'Bearer ' + token },
+    });
     expect(res.ok()).toBeTruthy();
     const rows = await res.json();
     expect(Array.isArray(rows)).toBe(true);

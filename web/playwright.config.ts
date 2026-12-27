@@ -86,6 +86,8 @@ export default defineConfig({
         SENSENOVA_REASONING_EFFORT: 'none',
         DEFAULT_ADMIN_USER: 'admin',
         DEFAULT_ADMIN_PASS: 'e2e-admin-pass',
+        // 公开注册生产默认关闭；E2E 里大量用例通过 /api/auth/register 创建干净账号
+        ALLOW_REGISTRATION: '1',
         CORS_ORIGINS: '',
       },
     },
