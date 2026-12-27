@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { log } from '../utils/logger.js';
 import { DEFAULT_ORG_ID, saveSessionFromCookieArray, type BiCookie } from './biClient.js';
 import { saveBossSessionFromCookieArray } from './bossClient.js';
+import { saveTeachingSessionFromToken } from '../operations/teachingSync.js';
 
 /**
  * 晓教育 SSO 账号登录 → 同时换出 BI 与 Boss 的会话。
@@ -23,6 +24,7 @@ const BROWSER_HEADERS: Record<string, string> = {
 };
 const BI_BASE = 'https://bi.xiaojiaoyu100.com';
 const BOSS_BASE = 'https://xhboss.xiaojiaoyu100.com';
+const TEACHING_BASE = 'https://teaching.xiaojiaoyu100.com';
 
 /** 登录页里写死的 RSA 公钥（2048 位，JSEncrypt 语义 = PKCS#1 v1.5） */
 const SSO_PUBLIC_KEY = `-----BEGIN PUBLIC KEY-----
@@ -125,6 +127,7 @@ export interface SsoLoginOk {
   account: string;
   bi: { authorized: boolean; message?: string };
   boss: { authorized: boolean; message?: string };
+  teaching: { authorized: boolean; message?: string };
 }
 
 export interface SsoLoginNeedTwoStep {
@@ -276,6 +279,7 @@ interface ExchangeTrace {
   at: string;
   bi: string;
   boss: string;
+  teaching: string;
   cookieNames: string[];
   /** 逐步记录：预热页、signin、会话确认页各自的状态与下发的 cookie，出问题时按行看 */
   steps: string[];
@@ -367,6 +371,44 @@ async function exchangeBoss(jar: CookieJar, ownerId: number): Promise<ExchangeRe
     }
   }
   return { authorized: false, message: 'Boss 未返回会话', raw: last };
+}
+
+/**
+ * SSO 会话 → 教学平台的 access-token。
+ * 和 BI/Boss 一样走授权码，只是回调地址在 teaching.xiaojiaoyu100.com，
+ * 返回的是 JSON { data: { 'access-token': '…' } }，存进当前账号自己的会话文件。
+ */
+async function exchangeTeaching(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
+  const auth = await fetch(LOGIN_BASE + '/oauth2/teaching', {
+    redirect: 'manual',
+    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fteaching', Cookie: jar.header('/oauth2/teaching') },
+  });
+  const location = auth.headers.get('location') ?? '';
+  const set = jar.absorb(auth, '/oauth2/teaching');
+  note('/oauth2/teaching → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  const code = (() => {
+    try { return new URL(location).searchParams.get('code'); } catch { return null; }
+  })();
+  if (!code) {
+    if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
+    return { authorized: false, message: 'SSO 没有下发教学平台授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
+  }
+  const callbackPath = '/tea_api/v1/oauth2/callback';
+  const res = await fetch(TEACHING_BASE + callbackPath + '?code=' + encodeURIComponent(code), {
+    headers: { ...BROWSER_HEADERS, Accept: 'application/json, text/plain, */*', Cookie: jar.header(callbackPath) },
+  });
+  jar.absorb(res, callbackPath);
+  let token = '';
+  try {
+    const body = (await res.json()) as { data?: Record<string, unknown> | null };
+    const value = body?.data?.['access-token'];
+    if (typeof value === 'string') token = value.trim();
+  } catch {
+    // 回调没返回 JSON 时按未授权处理，诊断里带 HTTP 状态给面板排查
+  }
+  if (!token) return { authorized: false, message: '教学平台未返回 access-token', raw: 'callback HTTP ' + res.status };
+  saveTeachingSessionFromToken(token, ownerId);
+  return { authorized: true };
 }
 
 /** 把一次未完成的登录挂成待二次验证，并把手机号带出去给界面提示。 */
@@ -487,19 +529,21 @@ async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
 }
 
 async function finish(jar: CookieJar, account: string, session: SessionProbe | undefined, ownerId: number): Promise<SsoLoginResult> {
-  // 顺序而不是并发：两个授权共用同一个 SSO 会话，会话里只有一份 redirect_uri，
-  // 先把 BI 换完，再让 Boss 的授权请求覆盖它。
+  // 顺序而不是并发：三个授权共用同一个 SSO 会话，会话里只有一份 redirect_uri，
+  // 先把 BI 换完，再让 Boss、教学平台的授权请求逐个覆盖它。
   const bi = await exchangeBi(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
   const boss = await exchangeBoss(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
+  const teaching = await exchangeTeaching(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
   const trace: ExchangeTrace = {
     at: new Date().toISOString(),
     bi: bi.raw ?? (bi.authorized ? 'ok' : 'unknown'),
     boss: boss.raw ?? (boss.authorized ? 'ok' : 'unknown'),
+    teaching: teaching.raw ?? (teaching.authorized ? 'ok' : 'unknown'),
     cookieNames: jar.list().map((c) => c.name),
     steps: [...stepLog],
   };
   lastTraces.set(ownerId, trace);
-  if (bi.needMfa || boss.needMfa) {
+  if (bi.needMfa || boss.needMfa || teaching.needMfa) {
     log.warn(trace, 'SSO 登录停在身份验证页');
     return openTwoStep(jar, account, '账号密码正确，但这次登录 SSO 要求再做一次身份验证', { ownerId });
   }
@@ -509,12 +553,13 @@ async function finish(jar: CookieJar, account: string, session: SessionProbe | u
   const prefix = unauth && session
     ? 'SSO 没有认可这次登录（' + session.detail + '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
     : '';
-  log.info({ account, bi: bi.authorized, boss: boss.authorized, trace }, 'SSO 账号登录完成');
+  log.info({ account, bi: bi.authorized, boss: boss.authorized, teaching: teaching.authorized, trace }, 'SSO 账号登录完成');
   return {
     ok: true,
     account,
     bi: { authorized: bi.authorized, message: bi.authorized ? undefined : prefix + (bi.message ?? 'BI 未授权') },
     boss: { authorized: boss.authorized, message: boss.authorized ? undefined : prefix + (boss.message ?? 'Boss 未授权') },
+    teaching: { authorized: teaching.authorized, message: teaching.authorized ? undefined : prefix + (teaching.message ?? '教学平台未授权') },
   };
 }
 

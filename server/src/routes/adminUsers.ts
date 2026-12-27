@@ -11,16 +11,21 @@
  */
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import fs from 'node:fs';
 import { db } from '../config/database.js';
+import { renewalDb } from '../renewal/db.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { validateBody } from '../utils/validation.js';
 import { mapUser } from '../utils/mappers.js';
 import { errMsg } from '../utils/error.js';
+import { userSessionDir } from '../utils/userSessionPaths.js';
+import { CATALOG_SYSTEM_USER } from '../seed/builtinCatalog.js';
 import {
   adminCreateUserSchema,
   adminSetRoleSchema,
   adminResetPasswordSchema,
   adminSetDisabledSchema,
+  adminDeleteUserSchema,
 } from '../utils/schemas.js';
 
 const router = Router();
@@ -67,6 +72,27 @@ function parseUserId(raw: string | string[]): number | null {
  */
 function nextRevocationTime(): number {
   return Math.floor(Date.now() / 1000) + 1;
+}
+
+function quoteIdent(name: string): string {
+  return '"' + name.replace(/"/g, '""') + '"';
+}
+
+// 账号相关的数据可能散落在主库与续费库的多张表里，有些表没有挂到 users 的外键
+// （早期表 / owner_id / uploaded_by 列），只删 users 会留下孤儿数据。
+// 表名与列名来自 sqlite_master，统一用双引号转义后再拼 SQL。
+const USER_DATA_COLUMNS = ['user_id', 'owner_id', 'uploaded_by'];
+function deleteOwnedRows(database: typeof db | typeof renewalDb, userId: number): void {
+  const tables = database
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+    .all() as Array<{ name: string }>;
+  for (const { name } of tables) {
+    const columns = database.prepare('PRAGMA table_info(' + quoteIdent(name) + ')').all() as Array<{ name: string }>;
+    for (const column of columns) {
+      if (!USER_DATA_COLUMNS.includes(column.name)) continue;
+      database.prepare('DELETE FROM ' + quoteIdent(name) + ' WHERE ' + quoteIdent(column.name) + ' = ?').run(userId);
+    }
+  }
 }
 
 // GET /api/admin/users —— 全部账号（含角色、停用状态、创建时间），按 id 升序。
@@ -191,6 +217,51 @@ router.patch('/users/:id/disabled', validateBody(adminSetDisabledSchema), (req: 
     res.json({ user: updated ? mapAdminUser(updated) : mapAdminUser(target) });
   } catch (error: unknown) {
     res.status(500).json({ error: '修改账号状态失败', message: errMsg(error) });
+  }
+});
+
+// DELETE /api/admin/users/:id —— 彻底删除账号。
+// 必须带当前管理员自己的密码：删除不可恢复，避免误点/令牌被盗用一个请求就清空整账号。
+// 账号停用可以保留数据；删除则清空该账号在两个库里的业务/同步数据与会话文件。
+router.delete('/users/:id', validateBody(adminDeleteUserSchema), async (req: AuthenticatedRequest, res) => {
+  try {
+    const id = parseUserId(req.params.id);
+    if (id === null) return res.status(400).json({ error: '无效的用户 ID' });
+    const target = findUser(id);
+    if (!target) return res.status(404).json({ error: '用户不存在' });
+    if (target.id === req.userId) {
+      return res.status(400).json({ error: '不能删除当前登录的账号' });
+    }
+    if (target.username === CATALOG_SYSTEM_USER) {
+      return res.status(400).json({ error: '系统内置账号不能删除' });
+    }
+    if (target.role === 'admin' && Number(target.disabled) === 0 && countActiveAdmins() <= 1) {
+      return res.status(400).json({ error: '至少需要保留一名可用的管理员' });
+    }
+
+    const admin = db.prepare('SELECT password FROM users WHERE id = ?').get(req.userId) as { password: string } | undefined;
+    if (!admin) return res.status(401).json({ error: '当前管理员账号不存在' });
+    const passwordOk = await bcrypt.compare(String(req.body.password), admin.password);
+    if (!passwordOk) return res.status(400).json({ error: '当前管理员密码不正确' });
+
+    // 主库：先清掉没有外键级联的表，再删 users 触发其余 ON DELETE CASCADE。
+    db.transaction((uid: number) => {
+      deleteOwnedRows(db, uid);
+      db.prepare('DELETE FROM users WHERE id = ?').run(uid);
+    })(id);
+    // 续费库与主库是独立的 SQLite 文件，users 的外键鞭长莫及，按 owner 列显式清。
+    renewalDb.transaction((uid: number) => {
+      deleteOwnedRows(renewalDb, uid);
+    })(id);
+
+    try {
+      fs.rmSync(userSessionDir(id), { recursive: true, force: true });
+    } catch {
+      /* 会话目录删不掉不影响账号已经删除；下次清理临时数据时兜底。 */
+    }
+    res.json({ success: true });
+  } catch (error: unknown) {
+    res.status(500).json({ error: '删除账号失败', message: errMsg(error) });
   }
 });
 

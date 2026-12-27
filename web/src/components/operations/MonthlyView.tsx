@@ -605,11 +605,9 @@ export default function MonthlyView({
         {(tokenSaved === false || (board.service?.blocks ?? []).some(block => block.status === 'auth_expired')) && (
           <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
             <p>
-              还没连上教学平台。去
-              <Link to="/operations" className="mx-1 font-medium underline">经营看板</Link>
-              页用账号登录一次，登录态会存到工作台，这里不用再单独贴 token；
-              <Link to="/teaching-data" className="mx-1 font-medium underline">去登录</Link>
-              后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
+              还没连上教学平台。到
+              <Link to="/renewal/upload" className="mx-1 font-medium underline">数据同步中心</Link>
+              用晓教育账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴 token；登录后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
@@ -696,7 +694,7 @@ export default function MonthlyView({
               <button
                 key={item}
                 onClick={() => void pickMonth(item)}
-                className="group flex flex-1 flex-col items-center gap-1"
+                className="group flex min-w-0 flex-1 flex-col items-center"
                 title={item + '：' + hours.toFixed(2) + ' h' + (item === board.month && partialMonth ? '（月未过完，截至 ' + board.dataThrough + '）' : '')}
               >
                 <div className="flex h-24 w-full items-end">
@@ -705,11 +703,15 @@ export default function MonthlyView({
                     style={{ height: Math.max(4, (hours / maxHours) * 100) + '%' }}
                   />
                 </div>
-                <span className={'text-[11px] tabular-nums ' + (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')}>
-                  {item.endsWith('-01') ? item.slice(2) : Number(item.slice(5)) + ' 月'}
+                {/* 月份文字不许换行、上下两行各留固定高度：各柱子的起点只由 h-24 决定。 */}
+                <span className={'mt-1 flex h-4 items-center gap-1 whitespace-nowrap text-[11px] tabular-nums ' + (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')}>
+                  {Number(item.slice(5)) + ' 月'}
+                  {active && partialMonth && (
+                    <span className="rounded bg-amber-50 px-1 text-[9px] font-medium leading-4 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">进行中</span>
+                  )}
                 </span>
-                <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
-                  {hours.toFixed(0)} h{active && partialMonth ? ' · 进行中' : ''}
+                <span className="flex h-4 items-center whitespace-nowrap text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                  {hours.toFixed(0)} h
                 </span>
               </button>
             );

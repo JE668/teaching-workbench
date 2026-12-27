@@ -2,7 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { getBiOverview, getDepositOverview } from '../renewal/analytics.js';
+import { getBiOverview, getDepositOverview, getSubjectRenewal, withSubjectCampus } from '../renewal/analytics.js';
 
 /**
  * BI 大板一次拼四段（预存 → 续生 → 续科 → 现金流）。
@@ -186,7 +186,7 @@ test('续科紫 / 绿直接取染色的科次计数，不重算规则', () => {
   assert.equal(bi.subject.greenStudents, 0, '整生记紫：已紫的学生不再计绿');
 });
 
-test('老师个人续科率：绿不计分子、未知不进分母、样本不足的排后面', () => {
+test('老师个人续科率：绿不计分子、未知计入分母、样本不足的排后面', () => {
   const id = freshReport();
   addStudent(id, 'S1', 1);
   // 张老师：5 科次，4 紫 1 未续 → 80%
@@ -197,14 +197,17 @@ test('老师个人续科率：绿不计分子、未知不进分母、样本不�
   addSubjectBy(id, '张老师', 'T1', 'S1', '语文', 0, 6);
   // 李老师：只有 1 科次但 100%，不能压在张老师上面
   addSubjectBy(id, '李老师', 'T2', 'S1', '历史', 1, 7);
-  // 王老师：1 绿（本科没续、整生续）1 未知 → 分母只有绿那一条，0%
+  // 王老师：1 绿（本科没续、整生续）1 未知 → 分母是 2 条，0%
   addSubjectBy(id, '王老师', 'T3', 'S1', '数学', 0, 8);
   addStudent(id, 'S2', 0);
   addSubjectBy(id, '王老师', 'T3', 'S2', '数学', null, 9);
+  // 赵老师：1 紫 + 1 未知 → 续科率 = 1 / 2 = 50%，未知不再从分母里剔掉
+  addSubjectBy(id, '赵老师', 'T4', 'S1', '物理', 1, 10);
+  addSubjectBy(id, '赵老师', 'T4', 'S2', '物理', null, 11);
 
   const bi = getBiOverview(id, 1);
   const rows = bi.subject.byTeacher;
-  assert.equal(rows.length, 3, '一个老师一行');
+  assert.equal(rows.length, 4, '一个老师一行');
   assert.equal(rows[0].teacher, '张老师', '样本 ≥ 5 且率高的排第一，1 科次 100% 排后面');
   const zhang = rows.find((row) => row.teacher === '张老师');
   assert.ok(zhang);
@@ -217,15 +220,74 @@ test('老师个人续科率：绿不计分子、未知不进分母、样本不�
   assert.equal(wang.green, 1, '绿色单列，不能算成老师续科成功');
   assert.equal(wang.purple, 0);
   assert.equal(wang.unknown, 1);
-  assert.equal(wang.rate, 0, '未知不进分母：0 / 1');
+  assert.equal(wang.rate, 0, '未知计入分母：0 / 2');
+  const zhao = rows.find((row) => row.teacher === '赵老师');
+  assert.ok(zhao);
+  assert.equal(zhao.rate, 50, '1 紫 + 1 未知：1 / 2 = 50%');
   // 老师榜和科目榜不能互相加总核对：合并后一个科次只有一种颜色（任一产品行续了就算紫），
   // 老师榜按产品行各自判定（同一科次 1对1 续了、1对多 没续，就一个老师紫一个老师绿）。
-  // 还成立的关系只有科次：一位老师带一个科次计 1，合带的两位老师各计 1，
-  // 于是 sum(courses) = 总科次 + 合带科次 = 7 + 1。抹平这条差额等于把合带的老师删掉一个。
+  // 还成立的关系只有科次：一位老师带一个科次计 1，合带的两位老师各计 1。
+  // 赵老师的物理与张老师、王老师与张老师各合带一条，所以 sum(courses) = 总科次 + 2。
+  // 抹平这条差额等于把合带的老师删掉一个。
   const sum = (key: 'courses' | 'purple' | 'green' | 'none' | 'unknown') => rows.reduce((acc, row) => acc + row[key], 0);
-  assert.equal(sum('courses'), bi.subject.courses + 1, '合带科次两位老师各计一次');
+  assert.equal(sum('courses'), bi.subject.courses + 2, '合带科次两位老师各计一次');
   assert.equal(sum('unknown'), bi.subject.unknown);
   assert.equal(sum('none') + sum('unknown') + sum('green') + sum('purple'), sum('courses'), '老师行每一条都得落进某一档');
+});
+
+test('续科率校区汇总按当前账号当前月的逐节考勤匹配，最新快照优先且缺失归未识别校区', () => {
+  const id = freshReport();
+  renewalDb.prepare("UPDATE renewal_report SET stat_month = '2026-11' WHERE id = ?").run(id);
+  addStudent(id, 'S1', 1);
+  addStudent(id, 'S2', 0);
+  addStudent(id, 'S3', 0);
+  addSubject(id, 'S1', '数学', 1, 1);
+  addSubject(id, 'S1', '英语', 0, 2);
+  addSubject(id, 'S2', '数学', null, 3);
+  addSubject(id, 'S2', '物理', 0, 4);
+  addSubject(id, 'S3', '化学', 0, 5);
+
+  const addAttendance = (ownerId: number, month: string, snapshot: string, courseDate: string, studentId: string, subject: string, campus: string) => {
+    renewalDb.prepare(`
+      INSERT INTO renewal_personal_attendance
+        (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, campus)
+      VALUES (?, ?, ?, '2026-11-30T00:00:00.000Z', ?, 1, ?, ?, ?)
+    `).run(ownerId, month, snapshot, courseDate, studentId, subject, campus);
+  };
+  // 同一科次两条快照：旧快照西城、新快照东城，取新快照
+  addAttendance(1, '2026-11', '2026-11-01', '2026-11-02', 'S1', '数学', '西城');
+  addAttendance(1, '2026-11', '2026-11-30', '2026-11-20', 'S1', '数学', '东城');
+  addAttendance(1, '2026-11', '2026-11-30', '2026-11-21', 'S2', '数学', '西城');
+  // 其他账号、其他月份的同名学生不能串进当前账号的校区
+  addAttendance(2, '2026-11', '2026-11-30', '2026-11-22', 'S2', '物理', '昌平');
+  addAttendance(1, '2026-10', '2026-10-31', '2026-10-20', 'S3', '化学', '海淀');
+
+  const bi = getBiOverview(id, 1);
+  const byCampus = bi.subject.byCampus;
+  const full = withSubjectCampus(getSubjectRenewal(id), 1, '2026-11');
+  const east = byCampus.find((row) => row.campus === '东城');
+  const west = byCampus.find((row) => row.campus === '西城');
+  const unknown = byCampus.find((row) => row.campus === '未识别校区');
+  assert.ok(east && west && unknown, '两个校区 + 未识别校区');
+  assert.equal(east.rows, 2, 'S1 英语无同名科次，落到学生级东城归宿');
+  assert.equal(east.purple, 1);
+  assert.equal(east.green, 1);
+  assert.equal(east.rate, 50);
+  assert.equal(west.rows, 2);
+  assert.equal(west.unknown, 1);
+  assert.equal(west.none, 1);
+  assert.equal(west.rate, 0);
+  assert.equal(unknown.rows, 1, 'S3 当月无考勤，归未识别校区');
+  assert.equal(byCampus.reduce((sum, row) => sum + row.rows, 0), full.rows.length);
+  assert.match(bi.subject.campusNote, /4 \/ 5/);
+  assert.equal(full.rows.find((row) => row.studentId === 'S1' && row.subject === '数学')?.campus, '东城');
+  assert.equal(full.rows.find((row) => row.studentId === 'S3')?.campus, null);
+  assert.ok(byCampus.every((row) => row.campus !== '昌平'), '当前账号看不到其他账号的考勤校区');
+
+  const other = withSubjectCampus(getSubjectRenewal(id), 2, '2026-11');
+  assert.ok(other.byCampus.some((row) => row.campus === '昌平'), 'owner 2 看到自己的考勤校区');
+  assert.equal(other.rows.find((row) => row.studentId === 'S2' && row.subject === '物理')?.campus, '昌平', '同名学生按当前账号的考勤匹配');
+  assert.ok(other.byCampus.every((row) => row.campus !== '东城' && row.campus !== '西城'), 'owner 2 看不到 owner 1 的校区');
 });
 
 test('预存学生与非预存学生的续科率分开算', () => {

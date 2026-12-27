@@ -23,7 +23,7 @@ const STUDENTS = [
   student('S6', '陈六', true, 6),
 ];
 
-/** 科次明细只需要学生 ID 与老师：续生率榜的分母从这里取人 */
+/** 科次明细：老师续科率榜从这里取老师与科次 */
 function course(studentId: string, teacher: string, teacherNo: string, sourceRow: number) {
   return {
     studentId, studentName: '学生' + studentId, teacher, teacherNo, manager: '李学管', grade: '初二',
@@ -35,7 +35,8 @@ function course(studentId: string, teacher: string, teacherNo: string, sourceRow
 
 const OVERVIEW = {
   funnel: {
-    base: 6, renewed: 3, rate: 50, classLast1: 6, classLast2: 6, byManager: [], byGrade: [],
+    base: 6, renewed: 3, rate: 50, classLast1: 6, classLast2: 6,
+    byManager: [{ key: '李学管', base: 6, renewed: 3, rate: 50 }], byGrade: [],
     byTeacher: [
       { teacher: '张老师', teacherNo: 'T1', students: 6, renewed: 3, pending: 3, courses: 8, rate: 50, remainingHours: 80 },
       { teacher: '李老师', teacherNo: 'T2', students: 2, renewed: 2, pending: 0, courses: 2, rate: 100, remainingHours: 20 },
@@ -85,32 +86,33 @@ function mockAll() {
   });
 }
 
-describe('续费看板 · 老师续生率榜', () => {
-  it('按续生率排序，分母是名下学生而不是科次，样本薄的标出来', async () => {
+describe('续费看板 · 续生率榜只剩学管口径', () => {
+  it('老师续生率榜已移除，学管续生榜照常显示人数口径的续生率', async () => {
     mockAll();
     render(<BiBoard reportId={7} view="funnel" />);
 
-    expect(await screen.findByText('老师续生率榜')).toBeInTheDocument();
-    const zhang = screen.getByText('张老师').closest('[role="button"]') as HTMLElement;
-    // 张老师带 8 个科次，但只有 6 个学生：分母数人
-    expect(within(zhang).getByText(/^3\/6/)).toBeInTheDocument();
-    expect(within(zhang).getByText('50.00%')).toBeInTheDocument();
-    const li = screen.getByText('李老师').closest('[role="button"]') as HTMLElement;
-    expect(within(li).getByText(/^2\/2/)).toBeInTheDocument();
-    expect(within(li).getByText('样本薄')).toBeInTheDocument();
-    // 张老师样本 6 人 ≥ 5，排在 100% 的李老师前面
-    expect(zhang.compareDocumentPosition(li) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByText('学管续生榜')).toBeInTheDocument();
+    expect(screen.queryByText('老师续生率榜')).toBeNull();
+    // 学管姓名也会出现在明细和筛选里，这里只要榜单里的那一行
+    const manager = screen.getAllByText('李学管')
+      .map((element) => element.closest('[role="button"]'))
+      .find((element): element is HTMLElement => element !== null)!;
+    // 学管榜仍是学生人数口径：3 / 6 人，不是科次
+    expect(within(manager).getByText(/^3\/6/)).toBeInTheDocument();
+    expect(within(manager).getByText('50.00%')).toBeInTheDocument();
   });
 
-  it('点一行给的是这位老师的带生名单，不是全部学生', async () => {
+  it('点学管一行给的是这位学管的续费名单', async () => {
     mockAll();
     render(<BiBoard reportId={7} view="funnel" />);
-    const li = (await screen.findByText('李老师')).closest('[role="button"]') as HTMLElement;
-    await userEvent.click(li);
+    await screen.findByText('学管续生榜');
+    const manager = screen.getAllByText('李学管')
+      .map((element) => element.closest('[role="button"]'))
+      .find((element): element is HTMLElement => element !== null)!;
+    await userEvent.click(manager);
 
-    const dialog = await screen.findByRole('dialog', { name: '李老师 · 带生名单' });
+    const dialog = await screen.findByRole('dialog', { name: '李学管 · 续费名单' });
     expect(within(dialog).getByText('陈一')).toBeInTheDocument();
-    expect(within(dialog).getByText('陈三')).toBeInTheDocument();
-    expect(within(dialog).queryByText('陈四')).toBeNull();
+    expect(within(dialog).getByText('陈四')).toBeInTheDocument();
   });
 });

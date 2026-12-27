@@ -83,7 +83,7 @@ nameColor = 该生任一科次「本月是否续科=是」 ? purple
 
 ## 八、数据接入中心（2026-12-13）
 
-- 页面：`/renewal/upload` 顶部的「数据接入中心」。BI / BOSS 共用一个账号登录框（一次换两个会话），教学平台单独登录；登录成功后自动启动后台同步。
+- 页面：`/renewal/upload` 顶部的「数据接入中心」。BI / BOSS / 教学平台共用同一个晓教育账号登录框（一次换三个会话），成功后自动启动对应后台同步；单独粘贴 BI 或 BOSS Cookie 仍然只更新该侧。
 - 入口：`POST /api/operations/data/sync`，body `{ month: 'YYYY-MM', months: 3, steps?: ['bi','boss','teaching','monthly','plan'], reason? }`，返回 202 + job；已有任务在跑时返回同一个 job（`started: false`），不排队。
 - 进度与库况：`GET /api/operations/data/status?month=YYYY-MM`，返回 `{ job, inventory, sources }`。`inventory` 逐表统计行数、覆盖月份、最近写入；`sources` 复用 `renewalSources` 的三源登录/新鲜度状态。
 - 任务步骤顺序：BI 续科/续生 → BOSS 个人业绩 → 教学平台 3S → 月度矩阵与流失（含课时回填）→ 排课与结课预警。单步失败只标该步，不阻塞后续步骤。

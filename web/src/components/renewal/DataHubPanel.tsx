@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle, CheckCircle2, Circle, Database, Loader2, MinusCircle, RefreshCw, XCircle,
 } from 'lucide-react';
-import { api } from '../../api/client';
 import {
   fetchDataHubStatus,
-  saveTeachingToken,
   startSyncCenterRun,
   type DataHubStatus,
   type DataInventoryItem,
@@ -19,7 +17,6 @@ import { Button } from '../ui/Button';
 import { Card, CardBody, CardHeader } from '../ui/Card';
 import { Input } from '../ui/Field';
 import { useToast } from '../ui/Toast';
-import ConnectionPanel from '../teachingData/ConnectionPanel';
 import BiSyncButton from './BiSyncButton';
 import SyncCenterPanel from './SyncCenterPanel';
 import CoverageMapPanel from './CoverageMapPanel';
@@ -93,8 +90,8 @@ function finishedCount(job: DataSyncJob): number {
 /**
  * 数据接入中心：一处登录三家，一处看本地库有什么。
  *
- * 登录态本来就有三套（BI/BOSS 的 SSO、教学平台的 access-token），这里不重新发明，
- * 只把三套入口摆在一页，登录完统一跑后台同步任务，再把每张表落了多少行显示出来。
+ * BI、BOSS、教学平台现在共用同一套晓教育账号登录：一次 SSO 同时换出三个会话。
+ * 登录完统一跑后台同步任务，再把每张表落了多少行显示出来。
  */
 export default function DataHubPanel({ onChanged }: Props) {
   const { success, error: toastError } = useToast();
@@ -103,7 +100,7 @@ export default function DataHubPanel({ onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(currentMonth);
   const [domain, setDomain] = useState<'all' | InventoryDomain>('all');
-  const [teachingOpen, setTeachingOpen] = useState(false);
+  const [loginSignal, setLoginSignal] = useState(0);
   const notifiedJob = useRef<string | null>(null);
 
   const load = useCallback(async () => {
@@ -148,36 +145,16 @@ export default function DataHubPanel({ onChanged }: Props) {
     }
   }, [load, onChanged, success, toastError]);
 
-  const handleTeachingToken = useCallback(async (token: string) => {
-    try {
-      await saveTeachingToken(token);
-      setTeachingOpen(false);
-      // 只启动教学平台 3S：不借机刷新 BI 的月度矩阵或排课快照。
-      await startAutoRun(['teaching_3s'], '教学平台');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : '保存教学平台登录态失败';
-      setError(message);
-      toastError(message);
-    }
-  }, [startAutoRun, toastError]);
-
-  // BI/BOSS 登录后，续科与业绩已由授权控件直接同步；这里只补 BI 其余下游板块。
-  const afterBiLogin = useCallback((sources?: { bi: boolean; boss: boolean }) => {
-    if (!sources?.bi) return;
-    const categories = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg'];
-    void startAutoRun(categories, 'BI / BOSS');
+  // 一次晓教育账号登录换出三个会话：续科/业绩已由授权控件直接同步，
+  // 这里只补 BI 其余下游板块与教学平台 3S，没授权的那一侧不碰。
+  const afterBiLogin = useCallback((sources?: { bi: boolean; boss: boolean; teaching?: boolean }) => {
+    const categories: string[] = [];
+    if (sources?.bi) categories.push('monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg');
+    if (sources?.teaching) categories.push('teaching_3s');
+    if (categories.length === 0) return;
+    const label = [sources?.bi ? 'BI' : null, sources?.teaching ? '教学平台' : null].filter(Boolean).join(' / ');
+    void startAutoRun(categories, label);
   }, [startAutoRun]);
-
-  const disconnectTeaching = useCallback(async () => {
-    try {
-      await api.delete('/operations/teaching/session');
-      success('已断开教学平台');
-      setTeachingOpen(false);
-      await load();
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : '断开失败');
-    }
-  }, [load, success, toastError]);
 
   const job = status?.job ?? null;
   const teaching = status?.sources?.sources.find(source => source.key === 'teaching');
@@ -201,7 +178,7 @@ export default function DataHubPanel({ onChanged }: Props) {
     <Card className="overflow-hidden">
       <CardHeader
         title="数据接入中心"
-        description="BI、BOSS、教学平台在这里各登录一次；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
+        description="BI、BOSS、教学平台共用一次晓教育账号登录；登录后自动把数据同步进本地库，下面就是库里现在有什么。"
         icon={<Database className="h-5 w-5 text-brand-600" />}
         action={(
           <div className="flex flex-wrap items-center gap-2">
@@ -263,9 +240,9 @@ export default function DataHubPanel({ onChanged }: Props) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    onClick={() => setTeachingOpen(open => !open)}
+                    onClick={() => setLoginSignal(n => n + 1)}
                   >
-                    {teachingOpen ? '收起登录' : teachingConnected ? '重新登录教学平台' : '登录教学平台'}
+                    {teachingConnected ? '重新登录教学平台' : '登录教学平台'}
                   </Button>
                 ) : null}
               </div>
@@ -279,25 +256,16 @@ export default function DataHubPanel({ onChanged }: Props) {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-200 px-3 py-2.5 dark:border-slate-700/60">
           <div>
-            <p className="text-sm font-medium text-slate-900 dark:text-white">BI / BOSS 账号登录</p>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">一次登录同时换 BI 与 BOSS 会话；也可以在授权面板里分别粘 Cookie。</p>
+            <p className="text-sm font-medium text-slate-900 dark:text-white">晓教育账号登录（BI / BOSS / 教学平台）</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">一次登录同时换 BI、BOSS 与教学平台的会话，登录完自动各同步一次；BI / BOSS 也可以在授权面板里分别粘 Cookie。</p>
           </div>
           <BiSyncButton
             inline
             onSynced={() => void load()}
             onAllSynced={afterBiLogin}
+            openSignal={loginSignal}
           />
         </div>
-
-        {teachingOpen && (
-          <ConnectionPanel
-            connected={teachingConnected}
-            shared={teachingConnected}
-            allowRelogin={teachingConnected}
-            onToken={token => void handleTeachingToken(token)}
-            onDisconnect={() => void disconnectTeaching()}
-          />
-        )}
 
         {job && (
           <div className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">

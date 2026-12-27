@@ -370,6 +370,31 @@ test('单科周均日期：上次预排取周表/日表里最晚的具体排课�
   assert.deepEqual(b.balanceStatuses, ['停课']);
 });
 
+test('上次已结算日期取逐节考勤最新快照的已扣费记录，没有旧课次表也能显示', () => {
+  clearFixtures();
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S2', studentName: '乙', subject: '英语' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-12-14', 'S3', '物理', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S3', '物理', 1, 1);
+  // 不存在 renewal_lesson_session 已结算行，只有逐节考勤的已扣费记录。
+  const attendance = renewalDb.prepare('INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, duration_hours, student_id, subject, charged, paid_at) VALUES (1, ?, ?, ?, ?, ?, ?, ?, 1, ?)');
+  attendance.run('2026-12', '2026-12-18', '2026-12-18T10:00:00.000Z', '2026-12-10', 1, 'S1', '数学', '2026-12-10 10:00:00');
+  attendance.run('2026-12', '2026-12-18', '2026-12-18T10:00:00.000Z', '2026-12-11', 1, 'S3', '物理', '2026-12-11 10:00:00');
+
+  const board = getWeeklyRisk('2026-12-19');
+  assert.equal(board.status, 'ready');
+  const a = board.subjectPlan.unplanned.rows.find(row => row.studentId === 'S1' && row.subject === '数学')!;
+  assert.equal(a.lastSettledDate, '2026-12-10');
+  const b = board.subjectPlan.unlisted.rows.find(row => row.studentId === 'S3' && row.subject === '物理')!;
+  assert.equal(b.lastSettledDate, '2026-12-11');
+});
 test('排课窗口入库保留窗口内的具体排课日，越界或空日期不冒充上次预排', () => {
   clearFixtures();
   const reportId = newReport();

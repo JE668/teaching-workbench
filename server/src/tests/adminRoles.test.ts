@@ -1,9 +1,13 @@
 import './setup.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { startServer, stopServer, req } from './helpers.js';
 import { db, initDatabase } from '../config/database.js';
+import { renewalDb } from '../renewal/db.js';
+import { userSessionDir } from '../utils/userSessionPaths.js';
 import { env } from '../config/env.js';
 
 // 注意：这里全部通过真实 HTTP 接口 / 真实 SQLite 验证管理员角色与账号管理。
@@ -376,4 +380,117 @@ test('管理员重置密码：bcrypt 哈希、旧令牌立即失效、旧密码�
     body: { newPassword: '123' },
   });
   assert.equal(short.status, 400);
+});
+
+test('删除账号需要当前管理员密码，且不能删自己或系统内置账号', async () => {
+  const created = await req('POST', '/api/admin/users', {
+    token: adminToken,
+    body: { username: 'delete-guard', password: 'DeleteGuard123!' },
+  });
+  assert.equal(created.status, 201);
+  const targetId = created.body.user.id as number;
+  const targetLogin = await login('delete-guard', 'DeleteGuard123!');
+  assert.equal(targetLogin.status, 200);
+  const targetToken = targetLogin.body.token as string;
+
+  const anonymous = await req('DELETE', '/api/admin/users/' + targetId, { body: { password: ADMIN_PASS } });
+  assert.equal(anonymous.status, 401);
+  const forbidden = await req('DELETE', '/api/admin/users/' + targetId, {
+    token: targetToken,
+    body: { password: 'DeleteGuard123!' },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const missing = await req('DELETE', '/api/admin/users/' + targetId, { token: adminToken, body: {} });
+  assert.equal(missing.status, 400);
+  const wrong = await req('DELETE', '/api/admin/users/' + targetId, {
+    token: adminToken,
+    body: { password: 'definitely-wrong-password' },
+  });
+  assert.equal(wrong.status, 400);
+  assert.match(wrong.body.error, /当前管理员密码不正确/);
+  assert.ok(db.prepare('SELECT id FROM users WHERE id = ?').get(targetId), '密码不对不能删账号');
+
+  const self = await req('DELETE', '/api/admin/users/' + adminId, {
+    token: adminToken,
+    body: { password: ADMIN_PASS },
+  });
+  assert.equal(self.status, 400);
+  assert.match(self.body.error, /不能删除当前登录的账号/);
+  assert.ok(db.prepare('SELECT id FROM users WHERE id = ?').get(adminId), '当前登录账号必须保留');
+
+  // 内置课程目录挂在 __catalog__ 名下（不是真人账号），不能被管理员误删。
+  let system = db.prepare("SELECT id FROM users WHERE username = '__catalog__'").get() as { id: number } | undefined;
+  if (!system) {
+    const inserted = db.prepare("INSERT INTO users (username, password, role) VALUES ('__catalog__', 'x', 'user')").run();
+    system = { id: Number(inserted.lastInsertRowid) };
+  }
+  const systemDelete = await req('DELETE', '/api/admin/users/' + system.id, {
+    token: adminToken,
+    body: { password: ADMIN_PASS },
+  });
+  assert.equal(systemDelete.status, 400);
+  assert.match(systemDelete.body.error, /系统内置账号不能删除/);
+  assert.ok(db.prepare('SELECT id FROM users WHERE id = ?').get(system.id), '系统账号必须保留');
+});
+
+test('删除账号会清掉主库与续费库的归属数据及会话文件，不影响其他账号', async () => {
+  async function createAccount(username: string, password: string) {
+    const created = await req('POST', '/api/admin/users', { token: adminToken, body: { username, password } });
+    assert.equal(created.status, 201);
+    const logged = await login(username, password);
+    assert.equal(logged.status, 200);
+    return { id: created.body.user.id as number, token: logged.body.token as string };
+  }
+  const target = await createAccount('delete-target', 'DeleteTarget123!');
+  const control = await createAccount('delete-control', 'DeleteControl123!');
+
+  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(target.id, '待删学生', '初一', '数学');
+  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(control.id, '保留学生', '初一', '数学');
+  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(target.id, 'theme', 'dark');
+  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(control.id, 'theme', 'light');
+
+  const report = renewalDb.prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)').run('delete-me.xlsx', target.id, '2026-12');
+  const reportId = Number(report.lastInsertRowid);
+  renewalDb.prepare('INSERT INTO renewal_subject_detail (report_id, student_id, student_name) VALUES (?, ?, ?)').run(reportId, 's-del-1', '待删明细');
+  renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(target.id, reportId, 'rpt-del', '2026-12', 'm', 'total', '', 1);
+  renewalDb.prepare('INSERT INTO renewal_metric_sync (owner_id, report_code) VALUES (?, ?)').run(target.id, 'rpt-del');
+  renewalDb.prepare('INSERT INTO renewal_ops_target (owner_id, stat_month, target_value) VALUES (?, ?, ?)').run(target.id, '2026-12', 10);
+  renewalDb.prepare('INSERT INTO sso_credential (user_id, account, password_enc) VALUES (?, ?, ?)').run(target.id, 'delete-target', 'enc');
+
+  const controlReport = renewalDb.prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)').run('keep-me.xlsx', control.id, '2026-12');
+  const controlReportId = Number(controlReport.lastInsertRowid);
+  renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(control.id, controlReportId, 'rpt-keep', '2026-12', 'm', 'total', '', 1);
+
+  const sessionDir = userSessionDir(target.id);
+  fs.mkdirSync(sessionDir, { recursive: true });
+  fs.writeFileSync(path.join(sessionDir, 'bi-session.json'), '{}');
+
+  const res = await req('DELETE', '/api/admin/users/' + target.id, {
+    token: adminToken,
+    body: { password: ADMIN_PASS },
+  });
+  assert.equal(res.status, 200, JSON.stringify(res.body));
+  assert.equal(res.body.success, true);
+
+  assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(target.id), undefined);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?').get(reportId)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_sync WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_ops_target WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM sso_credential WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal(fs.existsSync(sessionDir), false, '账号会话目录也要删掉');
+
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(control.id)! as { n: number }).n, 1);
+  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(control.id)! as { n: number }).n, 1);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(control.id)! as { n: number }).n, 1);
+  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(control.id)! as { n: number }).n, 1);
+
+  const oldTokenAfter = await req('GET', '/api/auth/me', { token: target.token });
+  assert.equal(oldTokenAfter.status, 401);
+  assert.equal((await login('delete-target', 'DeleteTarget123!')).status, 401);
+  assert.equal((await req('GET', '/api/auth/me', { token: control.token })).status, 200);
 });

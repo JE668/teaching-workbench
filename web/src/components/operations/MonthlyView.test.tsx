@@ -111,7 +111,8 @@ describe('MonthlyView', () => {
 
   it('当月没过完时，最后一根柱子标「进行中」，不当成整月', async () => {
     renderWithProviders(<MonthlyView reportId={4} />);
-    expect(await screen.findByText(/634 h · 进行中/)).toBeInTheDocument();
+    expect(await screen.findByText('634 h')).toBeInTheDocument();
+    expect(screen.getByText('进行中')).toBeInTheDocument();
   });
 
   it('换月份重新取数', async () => {

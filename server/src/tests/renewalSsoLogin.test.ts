@@ -15,6 +15,7 @@ import { initRenewalDb } from '../renewal/db.js';
 import { getBiSyncSummary } from '../renewal/biSync.js';
 import { getBossSyncSummary } from '../renewal/bossSync.js';
 import { getSsoTrace } from '../renewal/ssoLogin.js';
+import { readTeachingSession } from '../operations/teachingSync.js';
 
 /**
  * SSO 账号直登的纯网络层测试：把 fetch 全替掉，不连真 SSO / BI / Boss。
@@ -109,6 +110,54 @@ test('登录成功后一路换出 BI token 与 Boss 会话，两侧 hasSession �
   assert.equal(result.boss.authorized, true);
   assert.equal(getBiSyncSummary(1).hasSession, true);
   assert.equal(getBossSyncSummary(1).hasSession, true);
+});
+
+test('同一套账号登录也换出教学平台 access-token，并只写进当前账号的会话', async (t) => {
+  const TEACHING_TOKEN = 'teach-' + 'token-' + '123456';
+  t.after(() => { globalThis.fetch = realFetch; });
+  let callback = '';
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
+    if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
+    if (url.endsWith('/oauth2/teaching')) return redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1');
+    if (url.includes('/tea_api/v1/oauth2/callback')) {
+      callback = url;
+      return json({ data: { 'access-token': TEACHING_TOKEN } });
+    }
+    return json({});
+  });
+  const result = await ssoAccountLogin('X49763', 'pw', 7);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.teaching.authorized, true);
+  assert.match(callback, /[?&]code=TE1/);
+  assert.equal(readTeachingSession(7)?.token, TEACHING_TOKEN);
+  assert.equal(readTeachingSession(8), null, '不能把会话写给其他账号');
+  assert.equal(getSsoTrace(7)?.teaching, 'ok');
+});
+
+test('教学平台没换出授权时给出原因，但不能影响已经拿到的 BI / Boss 会话', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  stubFetch((url) => {
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
+    if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
+    if (url.endsWith('/oauth2/teaching')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fteaching');
+    return json({});
+  });
+  const result = await ssoAccountLogin('X49763', 'pw', 6);
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  assert.equal(result.bi.authorized, true);
+  assert.equal(result.boss.authorized, true);
+  assert.equal(result.teaching.authorized, false);
+  assert.match(result.teaching.message ?? '', /授权码/);
+  assert.equal(readTeachingSession(6), null);
 });
 
 test('只有 BI 换成功时仍算登录成功，把 Boss 的失败原因带出来', async (t) => {

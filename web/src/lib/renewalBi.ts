@@ -199,6 +199,7 @@ export interface SsoLoginResponse {
   account?: string;
   bi?: { authorized: boolean; message?: string };
   boss?: { authorized: boolean; message?: string };
+  teaching?: { authorized: boolean; message?: string };
   summary?: BiSyncSummary;
   bossSummary?: BossSyncSummary;
   /** 服务端最后一次兑换的现场（302 目标、状态码、罐里有哪些 cookie），失败时直接展示 */
@@ -209,6 +210,7 @@ export interface SsoDiagnostics {
   at: string;
   bi: string;
   boss: string;
+  teaching?: string;
   cookieNames: string[];
   /** 逐步现场：预热页、signin、会话确认页、/v2/user/info 各自的响应 */
   steps?: string[];

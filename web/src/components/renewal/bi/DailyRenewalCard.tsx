@@ -429,6 +429,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                 </div>
                 <TrendLines
                   ariaLabel="累计续生趋势"
+                  hoverLabel={(_, index) => visibleIndexes[index]?.date ?? ''}
                   legendTotal="last"
                   height={168}
                   unit=" 人"

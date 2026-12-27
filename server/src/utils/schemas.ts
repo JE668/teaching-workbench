@@ -172,3 +172,9 @@ export const adminSetDisabledSchema = z
     disabled: z.boolean({ error: 'disabled 必须是布尔值' }),
   })
   .catchall(z.unknown());
+
+export const adminDeleteUserSchema = z
+  .object({
+    password: z.string().min(1, '请输入当前管理员密码'),
+  })
+  .catchall(z.unknown());

@@ -6,7 +6,7 @@ import type { OpsDailyIncomeLive } from '../../../lib/operations';
 import ChurnRadarPanel from './ChurnRadarPanel';
 import { TeacherCommissionCard } from './TeacherCommissionCard';
 import { Link } from 'react-router-dom';
-import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, TrendingUp, Users } from 'lucide-react';
+import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, MapPin, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import Modal from '../../ui/Modal';
 import KpiCard from '../KpiCard';
@@ -71,8 +71,11 @@ export interface BiOverview {
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
     /** 科组（数学组 / 文科组 / 理综组）：续科率先按三个科组看，再看细分科目 */
     byGroup: { group: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
-    /** 老师个人续科率：科次口径，未知不进分母 */
+    /** 老师个人续科率：紫科次 ÷ 科次数（基数含未知） */
     byTeacher?: BiTeacherRow[];
+    /** 校区汇总：校区来自该账号该报表月的逐节考勤；未匹配归「未识别校区」 */
+    byCampus?: { campus: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
+    campusNote?: string;
   };
   cashflow: {
     /** 当前筛选的归属部门；「全部」= 不筛 */
@@ -155,8 +158,6 @@ const PAGE_SIZE = 20;
 /** 部门筛选顺序；与后端 personDepartment.DEPARTMENT_NAMES 保持一致 */
 const DEPARTMENTS = ['学习管理部', '个性化教学部', '学习规划部', '精品课堂部', '其他'];
 /** 老师续生率榜默认露几行；样本 < 5 人的老师排榜尾并标「样本薄」 */
-const TEACHER_PREVIEW = 12;
-const THIN_TEACHER_BASE = 5;
 const PURPLE = '#8b5cf6';
 const GREEN = '#16a34a';
 const GRAY = '#cbd5e1';
@@ -453,7 +454,6 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   /** 续生榜是否只显示学管名册内的人；默认开，避免非学管部人员混进榜 */
   const [onlyManagers, setOnlyManagers] = useState(true);
   const [page, setPage] = useState(0);
-  const [teacherAll, setTeacherAll] = useState(false);
 
   const managers = useMemo(() => {
     const names = new Set<string>();
@@ -489,28 +489,6 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   const renewedWithHours = useMemo(() => students.filter(student => student.renewed && (studentHours.get(student.studentId ?? '') ?? 0) > 0)
     .sort((a, b) => (studentHours.get(b.studentId ?? '') ?? 0) - (studentHours.get(a.studentId ?? '') ?? 0)), [students, studentHours]);
   const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
-
-  /** 老师名下的学生 ID：续生率的学生明细里没有老师列，师生关系只能从续科率的科次明细里取 */
-  const teacherStudents = useMemo(() => {
-    const map = new Map<string, Set<string>>();
-    subjectRows.forEach((row) => {
-      const id = row.studentId ?? '';
-      if (!id) return;
-      const names = ((row.teacher ?? '').trim() || '未标注教师')
-        .split(' / ')
-        .map((name) => name.trim())
-        .filter((name) => name !== '');
-      names.forEach((name) => {
-        const set = map.get(name) ?? new Set<string>();
-        set.add(id);
-        map.set(name, set);
-      });
-    });
-    return map;
-  }, [subjectRows]);
-
-  const teacherRows = data.funnel.byTeacher ?? [];
-  const shownTeachers = teacherAll ? teacherRows : teacherRows.slice(0, TEACHER_PREVIEW);
 
   const filtered = useMemo(() => {
     const kw = keyword.trim();
@@ -583,16 +561,6 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
   function drillManager(name: string) {
     onDrill({ kind: 'students', title: name + ' · 续费名单', subtitle: '学管下钻', rows: students.filter((student) => (student.managerName || '未分配') === name) });
-  }
-
-  function drillTeacherRenew(name: string) {
-    const ids = teacherStudents.get(name) ?? new Set<string>();
-    onDrill({
-      kind: 'students',
-      title: name + ' · 带生名单',
-      subtitle: '老师续生率下钻',
-      rows: students.filter((student) => ids.has(student.studentId ?? '')),
-    });
   }
 
   return (
@@ -715,64 +683,6 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
           </CardBody>
         </Card>
       </div>
-
-      <Card>
-        <PanelTitle
-          title="老师续生率榜"
-          description="按续生率从高到低 · 分母 = 该老师名下有科次的学生（去重）· 点一行看这批学生是谁"
-          icon={<GraduationCap className="h-5 w-5 text-violet-500" />}
-        />
-        <CardBody className="px-5 pb-4 pt-2">
-          {teacherRows.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">
-              这个月没有老师维度的科次明细，算不出老师续生率
-            </p>
-          ) : (
-            <>
-              <div className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-                {shownTeachers.map((row) => {
-                  const rank = teacherRows.indexOf(row) + 1;
-                  const thin = row.students < THIN_TEACHER_BASE;
-                  return (
-                    <div key={row.teacher} role="button" tabIndex={0}
-                      onClick={() => drillTeacherRenew(row.teacher)}
-                      onKeyDown={(event) => { if (event.key === 'Enter' || event.key === ' ') drillTeacherRenew(row.teacher); }}
-                      className="cursor-pointer rounded-lg px-1 py-0.5 transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                    >
-                      <div className="flex items-baseline justify-between gap-2 text-xs">
-                        <span className="flex min-w-0 items-baseline gap-1.5">
-                          <span className={cn('w-4 shrink-0 text-[10px] tabular-nums', rank <= 3 ? 'font-semibold text-violet-600 dark:text-violet-300' : 'text-slate-400')}>{rank}</span>
-                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">{row.teacher}</span>
-                          {row.teacherNo && <span className="shrink-0 text-[10px] text-slate-400">{row.teacherNo}</span>}
-                          {thin && <span className="shrink-0 rounded bg-amber-50 px-1 text-[10px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">样本薄</span>}
-                        </span>
-                        <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
-                          {row.renewed}/{row.students} · <span className="font-semibold text-slate-700 dark:text-slate-200">{pctOrDash(row.rate)}</span>
-                        </span>
-                      </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                        <div className="chart-bar-x h-full rounded-full" style={{ width: (row.rate ?? 0) + '%', backgroundColor: thin ? GRAY : PURPLE }} />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-              {teacherRows.length > TEACHER_PREVIEW && (
-                <button type="button" onClick={() => setTeacherAll(value => !value)}
-                  className="mt-3 text-[11px] font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300">
-                  {teacherAll ? '收起' : '展开全部 ' + teacherRows.length + ' 位老师'}
-                </button>
-              )}
-              <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:bg-slate-900/50 dark:text-slate-300">
-                分母是「这位老师名下有科次的学生」，分子是其中「本月是否续费 = 是」的人。
-                一个学生同时跟几位老师上课，会分别进这几位老师的分母，所以各行人数加起来会大于学生基数。
-                这里数人不数科次：同一位老师带同一个学生三科，只算一个人（续科率那边才是按科次数）。
-                样本不足 {THIN_TEACHER_BASE} 人的老师排在榜尾、标「样本薄」，不参与上面的率排序结论。
-              </p>
-            </>
-          )}
-        </CardBody>
-      </Card>
 
       <Card>
         <PanelTitle
@@ -932,9 +842,20 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
   }, [rows]);
   const groupOrder = useMemo(() => (subject.byGroup ?? []).map(item => item.group), [subject.byGroup]);
   const subjectGroupLabel = (row: SubjectRenewalRow) => (row.subjectGroup ?? '').trim() || '未标注科组';
+  const campusLabel = (row: SubjectRenewalRow) => (row.campus ?? '').trim() || '未识别校区';
   const subjectGradeColumns = useMemo(() => [...new Set(rows.map(row => row.grade ?? '未知年级'))].sort((a, b) => gradeRank(a) - gradeRank(b)), [rows]);
   const groupHoursHeat = useMemo(() => buildCrossMatrix(rows.map(row => ({ row: subjectGroupLabel(row), col: hoursBucket(row.remainingHours || 0), hit: row.color === 'purple' })), groupOrder, HOUR_COLUMNS), [rows, groupOrder]);
   const groupGradeHeat = useMemo(() => buildCrossMatrix(rows.map(row => ({ row: subjectGroupLabel(row), col: row.grade ?? '未知年级', hit: row.color === 'purple' })), groupOrder, subjectGradeColumns), [rows, groupOrder, subjectGradeColumns]);
+  const campusOrder = useMemo(() => {
+    const order = (subject.byCampus ?? []).map(item => item.campus);
+    const seen = new Set(order);
+    rows.forEach(row => { const label = campusLabel(row); if (!seen.has(label)) { seen.add(label); order.push(label); } });
+    return order;
+  }, [subject.byCampus, rows]);
+  const campusGroupHeat = useMemo(() => buildCrossMatrix(
+    rows.map(row => ({ row: campusLabel(row), col: subjectGroupLabel(row), hit: row.color === 'purple' })),
+    campusOrder, groupOrder,
+  ), [rows, campusOrder, groupOrder]);
   function drillGroupHeat(kind: 'hours' | 'grade', row: string, col: string) {
     const title = row + ' × ' + col;
     const selected = rows.filter(rowItem => {
@@ -943,6 +864,9 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       return hoursBucket(rowItem.remainingHours || 0) === col;
     });
     onDrill({ kind: 'subjects', title, subtitle: '续科率科次明细', rows: selected });
+  }
+  function drillCampusHeat(campus: string, col: string) {
+    onDrill({ kind: 'subjects', title: campus + ' × ' + col, subtitle: '校区续科率明细', rows: rows.filter(row => campusLabel(row) === campus && subjectGroupLabel(row) === col) });
   }
 
 
@@ -1001,15 +925,14 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
 
   /** 老师榜：默认按续科率降序，样本 < 5 科次的排后面且不强调，避免 1 科次 100% 霸榜 */
   const teacherRows = subject.byTeacher ?? [];
-  const teacherBase = (item: BiTeacherRow) => item.courses - item.unknown;
-  const centerRate = subject.courses - subject.unknown > 0
-    ? (subject.purple / (subject.courses - subject.unknown)) * 100
-    : null;
+  /** 老师续科率的分母统一为名下科次总数，含未知：紫色数 ÷ 科次数，与整体续科率同口径 */
+  const teacherBase = (item: BiTeacherRow) => item.courses;
+  const centerRate = rate;
   const strongTeachers = teacherRows.filter((item) => teacherBase(item) >= 5 && (item.rate ?? -1) >= (centerRate ?? 0)).length;
   const thinTeachers = teacherRows.filter((item) => teacherBase(item) < 5).length;
   const sortedTeachers = useMemo(() => {
     const list = [...(subject.byTeacher ?? [])];
-    const score = (item: BiTeacherRow) => (item.courses - item.unknown >= 5 ? 1 : 0);
+    const score = (item: BiTeacherRow) => (item.courses >= 5 ? 1 : 0);
     if (teacherSort === 'courses') list.sort((a, b) => b.courses - a.courses || (b.rate ?? -1) - (a.rate ?? -1));
     else if (teacherSort === 'leak') list.sort((a, b) => b.green - a.green || b.courses - a.courses);
     else list.sort((a, b) => score(b) - score(a) || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses);
@@ -1251,15 +1174,29 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card data-testid="group-hours-matrix"><PanelTitle title="科组 × 剩余课时" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupHoursHeat.rows} cols={groupHoursHeat.cols} cells={groupHoursHeat.cells} rowTotals={groupHoursHeat.rowTotals} unit="科次" caption="同科多产品行按原有科次口径展示；余额为空的科次归入 0-24 小时。" onPick={(row, col) => drillGroupHeat('hours', row, col)} /></CardBody></Card>
-        <Card data-testid="group-grade-matrix"><PanelTitle title="科组 × 年级" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
+        <Card data-testid="group-grade-matrix"><PanelTitle title="科组 × 年级" description="按年级拆科组 · 行尾是科组合计 · 点一格看科次" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupGradeHeat.rows} cols={groupGradeHeat.cols} cells={groupGradeHeat.cells} rowTotals={groupGradeHeat.rowTotals} unit="科次" caption="按原始明细的科组与年级直接汇总，不摇动中心续科率。" onPick={(row, col) => drillGroupHeat('grade', row, col)} /></CardBody></Card>
       </div>
+
+      <Card data-testid="campus-group-matrix">
+        <PanelTitle title="校区汇总" description="把科次按校区汇总，再拆到科组 · 行尾是该校区合计 · 点一格看科次" icon={<MapPin className="h-5 w-5 text-slate-400" />} />
+        <CardBody className="px-5 pb-4 pt-2">
+          {campusGroupHeat.rows.length === 0 ? (
+            <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{subject.campusNote || '还没有可汇总的校区数据'}</p>
+          ) : (
+            <>
+              <Heatmap rows={campusGroupHeat.rows} cols={campusGroupHeat.cols} cells={campusGroupHeat.cells} rowTotals={campusGroupHeat.rowTotals} unit="科次" caption={subject.campusNote} onPick={drillCampusHeat} />
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">紫科次 ÷ 科次总数（含未知科次）；校区来自该账号该报表月已同步的逐节考勤，未匹配的科次归「未识别校区」。</p>
+            </>
+          )}
+        </CardBody>
+      </Card>
 
       <SectionHead index="04" title="老师个人续科率" hint="每个老师名下的科次续没续 · 点一行看他的科次" />
       <Card>
         <PanelTitle
           title="老师续科率榜"
-          description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷（科次 − 未知）· 合带的科次每位老师各计 1 · 点一行看科次'}
+          description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷ 科次总数（含未知）· 合带的科次每位老师各计 1 · 点一行看科次'}
           icon={<Users className="h-5 w-5 text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
@@ -1332,7 +1269,7 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             紫色是这名老师自己那一科续了；绿色是「科没续、但学生整体续了」，说明该科被漏掉，所以绿不计进分子。
-            「未知」不进分母——学生表里查不到这条科次时不能当成没续。
+            「未知」仍计入科次基数（与页面整体续科率同口径），但不算进紫、绿或未续；读数时请对照科次数一起看。
           </p>
         </CardBody>
       </Card>

@@ -690,6 +690,8 @@ export interface SubjectRenewalRow {
   manager: string | null;
   grade: string | null;
   subjectGroup: string | null;
+  /** 校区：来自该账号当月已同步的逐节考勤；匹配不到时为空（显示成「未识别校区」） */
+  campus?: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -727,6 +729,8 @@ export interface SubjectRenewalOverview {
     matchedStudents: number;
   };
   bySubject: { subject: string; rows: number; purple: number; green: number; none: number }[];
+  byCampus?: { campus: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
+  campusNote?: string;
 }
 
 /** 对账三档（与 server ReconTier 一致） */

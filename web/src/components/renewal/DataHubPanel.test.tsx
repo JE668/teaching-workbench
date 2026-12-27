@@ -15,7 +15,6 @@ vi.mock('../../lib/operations', async (importOriginal) => {
     fetchSyncCenterStatus: vi.fn(),
     startSyncCenterRun: vi.fn(),
     retrySyncCenterRun: vi.fn(),
-    saveTeachingToken: vi.fn(),
   };
 });
 
@@ -27,7 +26,7 @@ vi.mock('../../lib/dataCoverage', () => ({
 }));
 
 vi.mock('./BiSyncButton', () => ({
-  default: () => <div>BI-BOSS-登录入口</div>,
+  default: ({ openSignal }: { openSignal?: number }) => <div>BI-BOSS-登录入口{openSignal ? <span>统一授权面板已打开</span> : null}</div>,
 }));
 
 const fetchStatus = fetchDataHubStatus as Mock;
@@ -77,7 +76,7 @@ describe('DataHubPanel', () => {
     expect(screen.getByText('续科率科次明细')).toBeInTheDocument();
     expect(screen.getByText('个人业绩明细')).toBeInTheDocument();
     expect(screen.getByText(/共 1,234 行/)).toBeInTheDocument();
-    expect(screen.getByText('BI / BOSS 账号登录')).toBeInTheDocument();
+    expect(screen.getByText('晓教育账号登录（BI / BOSS / 教学平台）')).toBeInTheDocument();
     expect(screen.getAllByText('BI-BOSS-登录入口')).toHaveLength(1);
   });
 
@@ -131,7 +130,7 @@ describe('DataHubPanel', () => {
     expect(screen.getByText('0 行 · 从未同步')).toBeInTheDocument();
   });
 
-  it('教学平台已连接时点重新登录直接出现表单，无需先断开', async () => {
+  it('教学平台已连接时点重新登录直接打开统一授权面板，不再出现教学平台专用密码表单', async () => {
     const connected = status();
     const base = connected.sources!;
     connected.sources = { ...base, sources: base.sources.map(source => source.key === 'teaching' ? { ...source, state: 'ok', hasSession: true, rows: 12, detail: '3S 已同步' } : source) };
@@ -140,9 +139,9 @@ describe('DataHubPanel', () => {
     renderWithProviders(<DataHubPanel />);
     await screen.findByText('教学平台 3S');
     await user.click(screen.getByRole('button', { name: '重新登录教学平台' }));
-    expect(await screen.findByLabelText(/教学平台账号/)).toBeInTheDocument();
-    expect(screen.getByLabelText(/教学平台密码/)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '断开连接' })).toBeInTheDocument();
+    expect(await screen.findByText('统一授权面板已打开')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/教学平台账号/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '断开连接' })).not.toBeInTheDocument();
   });
 
   it('数据接入页挂载统一同步中心，可按数据类别查看和发起同步', async () => {
@@ -177,12 +176,13 @@ describe('DataHubPanel', () => {
     expect(screen.getByTestId('coverage-map-panel').compareDocumentPosition(screen.getByTestId('data-inventory-section-renewal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
-  it('教学平台没登录时给出登录入口', async () => {
+  it('教学平台没登录时点登录入口，打开的是同一套晓教育账号登录面板', async () => {
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);
     await screen.findByText('教学平台 3S');
     await user.click(screen.getByRole('button', { name: '登录教学平台' }));
-    expect(await screen.findByText('连接晓教育平台')).toBeInTheDocument();
+    expect(await screen.findByText('统一授权面板已打开')).toBeInTheDocument();
+    expect(screen.queryByText('连接晓教育平台')).not.toBeInTheDocument();
   });
 
   it('看板就绪用最新逐节考勤快照显示教学课次行数和快照日期', async () => {

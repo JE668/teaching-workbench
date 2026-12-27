@@ -176,9 +176,33 @@ export function StackedColumns({
   const totals = items.map(item => item.segments.reduce((sum, seg) => sum + seg.value, 0));
   const max = Math.max(1, ...totals);
   const tickStep = Math.ceil(max / maxTicks / 5) * 5;
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
+  const hoveredIndex = hoverIndex !== null && hoverIndex < items.length ? hoverIndex : null;
+  const hovered = hoveredIndex === null ? null : items[hoveredIndex];
 
   return (
-    <div className="flex items-end gap-2">
+    <div className="relative">
+      {hovered && (
+        <div
+          data-testid="stacked-hover"
+          role="status"
+          className="pointer-events-none absolute left-1/2 top-0 z-20 w-max max-w-[min(20rem,92%)] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] leading-5 text-slate-600 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300"
+        >
+          <div className="font-semibold text-slate-800 dark:text-slate-100">
+            {hovered.label} · 合计 {formatValue ? formatValue(totals[hoveredIndex!]) : totals[hoveredIndex!]} {unit}
+          </div>
+          {hovered.segments.map(seg => (
+            <div key={seg.label} className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
+              <span>{seg.label}</span>
+              <span className="ml-auto pl-4 tabular-nums">
+                {formatValue ? formatValue(seg.value) : seg.value} {unit}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex items-end gap-2">
       <div className="flex flex-col justify-between text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
         style={{ height }}>
         {[0, 1, 2].map(i => (
@@ -198,6 +222,10 @@ export function StackedColumns({
           return (
             <div
               key={item.label}
+              onMouseEnter={() => setHoverIndex(index)}
+              onMouseLeave={() => setHoverIndex(current => (current === index ? null : current))}
+              onFocus={() => setHoverIndex(index)}
+              onBlur={() => setHoverIndex(current => (current === index ? null : current))}
               onClick={onPick ? () => onPick(item.label) : undefined}
               role={onPick ? 'button' : undefined}
               tabIndex={onPick ? 0 : undefined}
@@ -225,6 +253,7 @@ export function StackedColumns({
         })}
       </div>
     </div>
+    </div>
   );
 }
 
@@ -233,7 +262,7 @@ export function ColumnAxis({ labels }: { labels: string[] }) {
   return (
     <div className="mt-2 flex gap-2 pl-7">
       {labels.map((label) => (
-        <span key={label} className="flex-1 truncate text-center text-[10px] text-slate-400 dark:text-slate-500">{label}</span>
+        <span key={label} className="min-w-0 flex-1 whitespace-normal break-words text-center text-[11px] leading-4 text-slate-500 dark:text-slate-400">{label}</span>
       ))}
     </div>
   );
@@ -473,8 +502,8 @@ function niceCeil(value: number): number {
   return step * exp;
 }
 
-/** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；点有 title 可看具体数值 */
-export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, onPointClick, overlay, ariaLabel = '退费月度趋势', legendTotal = 'sum' }: {
+/** 多序列折线：月度趋势（退费金额等），全部 SVG，不引图表库；悬停任一月份看当月全部数值，点圆点可下钻 */
+export function TrendLines({ labels, series, height = 176, formatValue, unit = '', onSeriesClick, onPointClick, overlay, ariaLabel = '退费月度趋势', legendTotal = 'sum', hoverLabel }: {
   labels: string[];
   series: TrendLineSeries[];
   height?: number;
@@ -490,6 +519,8 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   ariaLabel?: string;
   /** 图例里的数字：sum = 各点求和（金额趋势），last = 最后一个点（累计曲线，求和没有意义），none = 不显示 */
   legendTotal?: 'sum' | 'last' | 'none';
+  /** 悬停明细的标题：默认用横轴标签，每日趋势可补全年月日 */
+  hoverLabel?: (label: string, index: number) => string;
 }) {
   const width = 640;
   const left = 46;
@@ -504,6 +535,7 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
   const format = formatValue ?? ((value: number) => value.toLocaleString('zh-CN'));
   const formatOverlay = overlay?.formatValue ?? ((value: number) => value + '%');
   const overlayTicks = overlay ? [0, 0.5, 1] : [];
+  const [hoverIndex, setHoverIndex] = useState<number | null>(null);
   const overlayMax = overlay
     ? niceCeil(Math.max(0, ...overlay.values.slice(0, labels.length).map((value) => (value != null && Number.isFinite(value) ? Math.max(0, value) : 0))))
     : 1;
@@ -522,9 +554,41 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
     });
     if (current.length > 0) overlaySegments.push(current);
   }
+  const hoveredLabel = hoverIndex === null ? null : labels[hoverIndex];
+  const hoverPct = hoverIndex === null ? 50 : Math.min(84, Math.max(16, (xOf(hoverIndex) / width) * 100));
+  const bandWidth = labels.length <= 1 ? plotWidth : plotWidth / (labels.length - 1);
   return (
     <div>
-      <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label={ariaLabel}>
+      <div className="relative">
+        {hoverIndex !== null && hoveredLabel !== null && (
+          <div data-testid="trend-hover"
+            role="status"
+            className="pointer-events-none absolute z-10 min-w-36 -translate-x-1/2 rounded-lg border border-slate-200 bg-white/95 px-2.5 py-1.5 text-[11px] leading-relaxed shadow-lg dark:border-slate-700 dark:bg-slate-900/95"
+            style={{ left: hoverPct + '%', top: 2 }}>
+            <div className="mb-0.5 whitespace-nowrap font-semibold text-slate-700 dark:text-slate-200">
+              {hoverLabel ? hoverLabel(hoveredLabel, hoverIndex) : hoveredLabel}
+            </div>
+            {series.map((item) => (
+              <div key={item.key} className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                <span className="text-slate-500 dark:text-slate-400">{item.key}</span>
+                <span className="ml-auto pl-2 tabular-nums font-medium text-slate-700 dark:text-slate-200">
+                  {format(item.values[hoverIndex] ?? 0)}{unit}
+                </span>
+              </div>
+            ))}
+            {overlay && overlay.values[hoverIndex] != null && Number.isFinite(overlay.values[hoverIndex] as number) && (
+              <div className="flex items-center gap-1.5 whitespace-nowrap">
+                <span className="inline-block h-0 w-4 shrink-0 border-t-2 border-dashed" style={{ borderColor: overlay.color }} />
+                <span className="text-slate-500 dark:text-slate-400">{overlay.key}</span>
+                <span className="ml-auto pl-2 tabular-nums font-medium text-slate-700 dark:text-slate-200">
+                  {formatOverlay(overlay.values[hoverIndex] as number)}
+                </span>
+              </div>
+            )}
+          </div>
+        )}
+        <svg viewBox={'0 0 ' + width + ' ' + height} width="100%" height={height} role="img" aria-label={ariaLabel} onMouseLeave={() => setHoverIndex(null)}>
         {[0, 0.5, 1].map((ratio) => {
           const y = top + plotHeight - ratio * plotHeight;
           return (
@@ -545,6 +609,16 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
         {labels.map((label, index) => (
           <text key={label} x={xOf(index)} y={height - 8} textAnchor="middle" className="fill-slate-400 dark:fill-slate-500" style={{ fontSize: 10 }}>{label}</text>
         ))}
+        {/* 透明命中带覆盖整个绘图区，鼠标移到月份附近（不用精准对着小圆点）就显示当月明细 */}
+        {labels.map((label, index) => {
+          const x = labels.length <= 1 ? left : xOf(index) - bandWidth / 2;
+          const w = labels.length <= 1 ? plotWidth : Math.min(bandWidth, left + plotWidth - x);
+          return (
+            <rect key={'hover-' + label} data-testid="trend-hover-band" data-index={index}
+              x={Math.max(left, x)} y={top} width={Math.max(0, w)} height={plotHeight}
+              fill="transparent" onMouseEnter={() => setHoverIndex(index)} />
+          );
+        })}
         {series.map((item) => {
           const points = item.values.map((value, index) => [xOf(index), yOf(value)] as const);
           const path = points.map(([x, y], index) => (index === 0 ? 'M ' : 'L ') + x + ' ' + y).join(' ');
@@ -579,7 +653,8 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
           </g>
         )}
       </svg>
-      <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      </div>
+      <div data-testid="trend-legend" className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {series.map((item) => {
           const label = (
             <>

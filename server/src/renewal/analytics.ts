@@ -2064,6 +2064,8 @@ export interface SubjectRenewalDto {
   grade: string | null;
   /** 科组（数学组 / 文科组 / 理综组）：续科率按它拆三块，科目再往下细分 */
   subjectGroup: string | null;
+  /** 校区：来自该账号当月已同步的逐节考勤；匹配不到时为 null（展示成「未识别校区」） */
+  campus?: string | null;
   subject: string | null;
   remainingHours: number | null;
   remainingSegment: string | null;
@@ -2112,6 +2114,23 @@ export interface SubjectRenewalOverview {
   byTeacher: BiTeacherRow[];
   /** 科组维度：数学组 / 文科组 / 理综组的续科率（unknown 单列，不当「否」） */
   byGroup: SubjectGroupStat[];
+}
+
+/** 校区汇总：率 = 紫科次 ÷ 科次数（含未知科次）；校区来自该账号的逐节考勤 */
+export interface SubjectCampusStat {
+  campus: string;
+  rows: number;
+  purple: number;
+  green: number;
+  none: number;
+  unknown: number;
+  students: number;
+  rate: number | null;
+}
+
+export interface SubjectRenewalWithCampus extends SubjectRenewalOverview {
+  byCampus: SubjectCampusStat[];
+  campusNote: string;
 }
 
 /** 科组口径：rate = purple / (rows - unknown)，未知科次不进分母 */
@@ -2333,6 +2352,79 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     byTeacher: biTeacherStats(rawRows),
     byGroup: groupStat,
   };
+}
+
+function campusKeyPart(value: unknown): string {
+  return String(value ?? '').replace(/\s+/g, '');
+}
+
+/**
+ * 给续科率科次挂上校区，并汇总成「校区 × 科组」的上车点。
+ * 校区只认该账号在该报表月已同步的逐节考勤：先按学生 + 科目精确匹配，
+ * 找不到再退到这名学生在该月最近出现的校区；仍找不到归「未识别校区」，
+ * 绝不拿其他账号的校区来补。率沿用页面口径：紫科次 ÷ 科次数（含未知）。
+ */
+export function withSubjectCampus(overview: SubjectRenewalOverview, ownerId: number, month: string | null): SubjectRenewalWithCampus {
+  interface AttendanceCampus { student_id: string | null; subject: string | null; campus: string | null; }
+  const monthFilter = month ? ' AND stat_month = ?' : '';
+  const params: Array<string | number> = month ? [ownerId, month] : [ownerId];
+  const attendance = renewalDb.prepare(`
+    SELECT student_id, subject, campus FROM renewal_personal_attendance
+    WHERE owner_id = ?${monthFilter} AND TRIM(COALESCE(campus, '')) <> ''
+    ORDER BY snapshot_dt DESC, course_date DESC, id DESC
+  `).all(...params) as AttendanceCampus[];
+  const exact = new Map<string, string>();
+  const latestByStudent = new Map<string, string>();
+  for (const item of attendance) {
+    const student = campusKeyPart(item.student_id);
+    const campus = (item.campus ?? '').trim();
+    if (!student || !campus) continue;
+    if (!latestByStudent.has(student)) latestByStudent.set(student, campus);
+    const key = student + '\u0001' + campusKeyPart(item.subject);
+    if (!exact.has(key)) exact.set(key, campus);
+  }
+
+  const rows = overview.rows.map((row) => {
+    const student = campusKeyPart(row.studentId);
+    const campus = exact.get(student + '\u0001' + campusKeyPart(row.subject)) ?? latestByStudent.get(student) ?? null;
+    return { ...row, campus };
+  });
+
+  const buckets = new Map<string, SubjectCampusStat>();
+  const studentsByCampus = new Map<string, Set<string>>();
+  for (const row of rows) {
+    const campus = (row.campus ?? '').trim() || '未识别校区';
+    const stat = buckets.get(campus) ?? { campus, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
+    stat.rows += 1;
+    if (row.subjectRenewed === null) stat.unknown += 1;
+    else if (row.color === 'purple') stat.purple += 1;
+    else if (row.color === 'green') stat.green += 1;
+    else stat.none += 1;
+    buckets.set(campus, stat);
+    const studentSet = studentsByCampus.get(campus) ?? new Set<string>();
+    studentSet.add(row.studentId);
+    studentsByCampus.set(campus, studentSet);
+  }
+  const byCampus = [...buckets.values()]
+    .map((stat) => {
+      const students = studentsByCampus.get(stat.campus)?.size ?? 0;
+      return { ...stat, students, rate: stat.rows > 0 ? (stat.purple / stat.rows) * 100 : null };
+    })
+    .sort((a, b) => b.rows - a.rows || a.campus.localeCompare(b.campus, 'zh-Hans-CN'));
+
+  const matched = rows.filter((row) => !!row.campus).length;
+  let campusNote = '';
+  if (rows.length === 0) campusNote = '还没有续科率科次，暂无校区汇总。';
+  else if (attendance.length === 0) campusNote = '该报表月还没有同步带校区的逐节考勤，暂时都归入「未识别校区」；同步考勤后会自动匹配。';
+  else if (matched < rows.length) campusNote = matched + ' / ' + rows.length + ' 个科次已匹配校区，其余归「未识别校区」。校区来自该账号该报表月的逐节考勤。';
+  else campusNote = rows.length + ' 个科次均已匹配校区。校区来自该账号该报表月的逐节考勤。';
+  return { ...overview, rows, byCampus, campusNote };
+}
+
+/** 续科率接口单独取数时也带上该账号的校区汇总 */
+export function getSubjectRenewalWithCampus(reportId: number, ownerId: number): SubjectRenewalWithCampus {
+  const month = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
+  return withSubjectCampus(getSubjectRenewal(reportId), ownerId, month);
 }
 
 
@@ -2983,8 +3075,11 @@ export interface BiOverview {
     byGrade: { grade: string; courses: number; purple: number; green: number; none: number }[];
     /** 科组（数学组 / 文科组 / 理综组）续科率：三大块分开看，别让小学科拉平均 */
     byGroup: SubjectGroupStat[];
-    /** 老师个人续科率：科次口径，未知不进分母；一个老师多科组时合并成一行 */
+    /** 老师个人续科率：紫科次 ÷ 科次数（基数含未知）；一个老师多科组时合并成一行 */
     byTeacher: BiTeacherRow[];
+    /** 校区汇总：校区来自该账号该报表月的逐节考勤，未匹配归「未识别校区」 */
+    byCampus: SubjectCampusStat[];
+    campusNote: string;
   };
   cashflow: {
     /** 当前筛选的归属部门；「全部」表示不筛 */
@@ -3415,9 +3510,9 @@ export function getBiOverview(
   opts: { department?: string } = {},
 ): BiOverview {
   const students = getRateStudents(reportId);
-  const subject = getSubjectRenewal(reportId);
   const deposit = getDepositOverview(reportId);
   const reportMonth = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
+  const subject = withSubjectCampus(getSubjectRenewal(reportId), userId, reportMonth);
   // 当月逐日财务营业收入：只读本地快照；源表只到月级的学管现金流不拿来编逐日数。
   const dailyIncome = reportMonth
     ? getOpsDailyIncome(reportMonth, userId)
@@ -3775,6 +3870,8 @@ export function getBiOverview(
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
       byGroup: subject.byGroup,
       byTeacher: subject.byTeacher,
+      byCampus: subject.byCampus,
+      campusNote: subject.campusNote,
     },
     cashflow: {
       department: selectedDept === '' ? '全部' : selectedDept,
@@ -4016,11 +4113,11 @@ export interface BiTeacherRow {
   /** 绿：该科没续、但这个学生整体续费了 —— 算该老师的「漏科」 */
   green: number;
   none: number;
-  /** 「未知」不进分母，避免把没回填的老师算成 0%。注意 none 已排除未知，与科目汇总里 none 含未知不同 */
+  /** 「未知」单列但不从基数里剔除：率 = purple / courses，与页面整体续科率同口径 */
   unknown: number;
   students: number;
   renewedStudents: number;
-  /** 科次续科率 = purple / (courses - unknown) */
+  /** 科次续科率 = purple / courses（含未知科次） */
   rate: number | null;
   /** 学生续科率 = 名下至少一科续的学生 / 名下学生 */
   studentRate: number | null;
@@ -4068,7 +4165,6 @@ function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>
   }
   return [...agg.values()]
     .map((item) => {
-      const base = item.courses - item.unknown;
       const students = item.studentSet.size;
       return {
         teacher: item.teacher,
@@ -4080,7 +4176,7 @@ function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>
         unknown: item.unknown,
         students,
         renewedStudents: item.renewedSet.size,
-        rate: base > 0 ? (item.purple / base) * 100 : null,
+        rate: item.courses > 0 ? (item.purple / item.courses) * 100 : null,
         studentRate: students > 0 ? (item.renewedSet.size / students) * 100 : null,
         remainingHours: round2(item.hours),
         renewHours: round2(item.renewHours),
@@ -4088,8 +4184,8 @@ function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>
     })
     // 样本 < 5 科次的排后面：1 科次 100% 不该压在 16 科次 75% 上面
     .sort((a, b) => {
-      const thinA = a.courses - a.unknown < 5 ? 1 : 0;
-      const thinB = b.courses - b.unknown < 5 ? 1 : 0;
+      const thinA = a.courses < 5 ? 1 : 0;
+      const thinB = b.courses < 5 ? 1 : 0;
       return thinA - thinB || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses
         || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
     });
