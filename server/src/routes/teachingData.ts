@@ -31,22 +31,24 @@ const proxy = createServiceProxy({
  * 用户刚在数据提取页登录完，切到看板又被要一次 token。
  * 现在登录/二次验证成功即落盘，看板直接复用。
  */
-function rememberTeachingToken(body: unknown): void {
+function rememberTeachingToken(body: unknown, userId: number): void {
   const token = (body as { token?: unknown } | null)?.token;
   if (typeof token !== 'string' || token.trim().length < 8) return;
   try {
-    saveTeachingSessionFromToken(token);
+    saveTeachingSessionFromToken(token, userId);
   } catch (error) {
     log.warn({ err: error instanceof Error ? error.message : String(error) }, '登录成功但没能记住教学平台 token');
   }
 }
 
 /** 只在上游成功时记住 token；失败响应里的 token 字段不可信 */
-const rememberOnSuccess = {
-  onJson: (info: { status: number; body: unknown }) => {
-    if (info.status === 200) rememberTeachingToken(info.body);
-  },
-};
+function rememberOnSuccessFor(userId: number) {
+  return {
+    onJson: (info: { status: number; body: unknown }) => {
+      if (info.status === 200) rememberTeachingToken(info.body, userId);
+    },
+  };
+}
 
 /** 健康检查 - 不需要认证 */
 router.get('/health', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
@@ -59,18 +61,18 @@ router.get('/config', asyncHandler(async (req: AuthenticatedRequest, res: Respon
 }));
 
 /** 登录 - 不需要认证 */
-router.post('/login', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/login', rememberOnSuccess);
+router.post('/login', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxy(req, res, next, '/login', rememberOnSuccessFor(req.userId!));
 }));
 
 /** 二次验证发送 - 不需要认证 */
-router.post('/2step/send', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.post('/2step/send', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/2step/send');
 }));
 
 /** 二次验证验证 - 不需要认证 */
-router.post('/2step/verify', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/2step/verify', rememberOnSuccess);
+router.post('/2step/verify', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+  await proxy(req, res, next, '/2step/verify', rememberOnSuccessFor(req.userId!));
 }));
 
 /**
@@ -96,15 +98,15 @@ async function loadFullRows(fetchId: string, authorization?: string): Promise<Ar
 
 /** 抓取数据 - 需要认证。抓完顺手把全量行与月指标落库（教学服务 3S 读它） */
 router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  const ownerId = req.userId ?? 0;
+  const ownerId = req.userId!;
   const params = (req.body ?? {}) as Record<string, unknown>;
   // 只填了筛选条件、没贴 token：用工作台里保存的那份（数据提取页登录或 3S 贴过都算）。
   // 上游仍然会验一次 token，过期就回 401，这里不做任何"假装已登录"的兜底。
   if (typeof params.token !== 'string' || params.token.trim().length < 8) {
-    const saved = readTeachingSession();
+    const saved = readTeachingSession(ownerId);
     if (saved) req.body = { ...params, token: saved.token };
   } else {
-    rememberTeachingToken({ token: params.token });
+    rememberTeachingToken({ token: params.token }, ownerId);
   }
   await proxy(req, res, next, '/fetch', {
     onJson: async info => {
@@ -137,7 +139,7 @@ router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequ
 
 /** 最近的提取入库记录（3S 页脚与教学数据页都能用） */
 router.get('/batches', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  res.json({ batches: listTeachingBatches(req.userId ?? 0) });
+  res.json({ batches: listTeachingBatches(req.userId!) });
 }));
 
 /**
@@ -153,7 +155,7 @@ router.get('/batches/:id/rows', authMiddleware, asyncHandler(async (req: Authent
     return;
   }
   const limit = Number(req.query.limit ?? 500);
-  const result = listTeachingRows(req.userId ?? 0, batchId, Number.isFinite(limit) ? limit : 500);
+  const result = listTeachingRows(req.userId!, batchId, Number.isFinite(limit) ? limit : 500);
   if (!result) {
     res.status(404).json({ error: '没有这批数据，或者它不是你这个账号提取的' });
     return;

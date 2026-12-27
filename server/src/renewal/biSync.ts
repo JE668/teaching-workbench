@@ -62,8 +62,9 @@ const ROW_SWING_LIMIT = 0.35;
 /** 同一进程内串行执行，避免「登录钩子 + 手动刷新」同时写同一个月份。 */
 const inFlight = new Map<string, Promise<BiSyncResult>>();
 
-export function isBiSyncRunning(): boolean {
-  return inFlight.size > 0;
+export function isBiSyncRunning(userId?: number): boolean {
+  if (userId === undefined) return inFlight.size > 0;
+  return [...inFlight.keys()].some((key) => key.startsWith(userId + ':'));
 }
 
 /**
@@ -206,7 +207,7 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
   const pending = (async (): Promise<BiSyncResult> => {
     const startedAt = Date.now();
     const statMonth = sumMonthToStatMonth(sumMonth);
-    const session = readSession();
+    const session = readSession(userId);
     if (!session) {
       const message = '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里';
       recordSync(userId, null, statMonth, 'auth_expired', message, null, Date.now() - startedAt);
@@ -292,7 +293,7 @@ export function getBiSyncSummary(userId: number): BiSyncSummary {
     SELECT * FROM renewal_bi_sync WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1
   `).get(userId) as any;
 
-  const session = readSession();
+  const session = readSession(userId);
   let ageMinutes: number | null = null;
   if (lastOk?.fetched_at) {
     const at = new Date(String(lastOk.fetched_at).replace(' ', 'T') + '+08:00').getTime();
@@ -311,7 +312,7 @@ export function getBiSyncSummary(userId: number): BiSyncSummary {
     ageMinutes,
     hasSession: !!session,
     sessionSavedAt: session?.savedAt ?? null,
-    running: isBiSyncRunning(),
+    running: isBiSyncRunning(userId),
   };
 }
 
@@ -319,7 +320,7 @@ export function getBiSyncSummary(userId: number): BiSyncSummary {
 const LOGIN_SYNC_MIN_INTERVAL_MS = 30 * 60 * 1000;
 
 export function shouldSyncOnLogin(userId: number): boolean {
-  if (!readSession()) return false;
+  if (!readSession(userId)) return false;
   const lastOk = renewalDb.prepare(`
     SELECT fetched_at FROM renewal_bi_sync WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1
   `).get(userId) as { fetched_at?: string } | undefined;
@@ -343,6 +344,5 @@ export function triggerSyncOnLogin(userId: number): void {
 
 /** 仅供测试/迁移：把 Playwright 导出的 cookie 数组灌进会话文件。 */
 export function importCookieArray(userId: number, list: Array<{ name?: string; value?: string }>): void {
-  void userId;
-  saveSessionFromCookieArray(list);
+  saveSessionFromCookieArray(list, undefined, userId);
 }

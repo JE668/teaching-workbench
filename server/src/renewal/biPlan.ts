@@ -185,7 +185,7 @@ export function isoFromDt(dt: string): string {
 
 export async function runPlanSync(
   reportId: number,
-  options: { anchor?: string; sumMonth?: number; dt?: string } = {},
+  options: { anchor?: string; sumMonth?: number; dt?: string; userId?: number } = {},
 ): Promise<PlanSyncResult> {
   const anchor = options.anchor ?? isoToday();
   const sumMonth = options.sumMonth ?? currentSumMonth();
@@ -194,7 +194,8 @@ export async function runPlanSync(
   const snapshotIso = isoFromDt(dt);
   const consumeMonth = sumMonthToStatMonth(sumMonth) ?? '';
   const wins = planWindows(anchor);
-  const session = readSession();
+  // 会话属于发起同步的账号；未传时按旧的单账号路径取 1 号（管理员的旧会话）。
+  const session = readSession(options.userId ?? 1);
   if (!session) {
     return {
       status: 'auth_expired', reportId, anchor,

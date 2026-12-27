@@ -68,7 +68,7 @@ function detailCounts(reportId: number): { subject: number; student: number } {
 }
 
 test('没有会话时同步返回 auth_expired，并留一条记录', async () => {
-  clearSession();
+  clearSession(101);
   const result = await runBiSync(101, { sumMonth: 202612 });
   assert.equal(result.status, 'auth_expired');
   assert.equal(result.reportId, null);
@@ -79,7 +79,7 @@ test('没有会话时同步返回 auth_expired，并留一条记录', async () =
 });
 
 test('正常同步写入明细、状态与快照统计，重复同步不产生重复行', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 102);
   try {
     stubReports([subjectRow('STU1', '是'), subjectRow('STU1', '否')], [studentRow('STU1', '是'), studentRow('STU2', '是'), studentRow('STU3', '否')]);
     const first = await runBiSync(102, { sumMonth: 202612 });
@@ -118,7 +118,7 @@ test('正常同步写入明细、状态与快照统计，重复同步不产生�
 });
 
 test('行数波动超过 35% 拒绝覆盖，库里保留上一版好数据', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 103);
   try {
     stubReports([subjectRow('STU1', '是'), subjectRow('STU2', '否'), subjectRow('STU3', '否'), subjectRow('STU4', '否')], [studentRow('STU1', '是')]);
     const ok = await runBiSync(103, { sumMonth: 202612 });
@@ -137,7 +137,7 @@ test('行数波动超过 35% 拒绝覆盖，库里保留上一版好数据', asy
 });
 
 test('BI 返回 0 行时判失败，不把上一版数据清空', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 104);
   try {
     stubReports([subjectRow('STU1', '是')], [studentRow('STU1', '是')]);
     const ok = await runBiSync(104, { sumMonth: 202612 });
@@ -155,7 +155,7 @@ test('BI 返回 0 行时判失败，不把上一版数据清空', async () => {
 });
 
 test('BI 会话过期映射成本地授权过期，而不是普通失败', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 105);
   try {
     stubReports([], [], 401);
     const result = await runBiSync(105, { sumMonth: 202612 });
@@ -169,7 +169,7 @@ test('BI 会话过期映射成本地授权过期，而不是普通失败', async
 });
 
 test('该月已有 Excel 批次时合并进那一条，业绩与上传时刻不被覆盖', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 106);
   const excel = renewalDb.prepare(
     "INSERT INTO renewal_report (file_name, file_hash, stat_month, center_name, uploaded_by, row_count, status, note, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, 'committed', ?, ?)",
   ).run('小榄龙山 2026-11', 'excel-hash-11', '2026-11', '小榄龙山学习中心', 106, 99, 'Excel 上传', '2026-11-05 09:00:00');
@@ -191,7 +191,7 @@ test('该月已有 Excel 批次时合并进那一条，业绩与上传时刻不�
 });
 
 test('登录节流：同步过就跳过，超过 30 分钟或没有会话时按需触发', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 107);
   try {
     stubReports([subjectRow('STU1', '是')], [studentRow('STU1', '是')]);
     await runBiSync(107, { sumMonth: 202612 });
@@ -200,18 +200,19 @@ test('登录节流：同步过就跳过，超过 30 分钟或没有会话时按�
     renewalDb.prepare("UPDATE renewal_bi_sync SET fetched_at = '2026-01-01 00:00:00' WHERE uploaded_by = 107").run();
     assert.equal(shouldSyncOnLogin(107), true);
 
-    clearSession();
+    clearSession(107);
     assert.equal(shouldSyncOnLogin(107), false, '没有会话时登录钩子什么都不做');
     triggerSyncOnLogin(107);
     assert.equal(isBiSyncRunning(), false);
   } finally {
     restoreFetch();
-    clearSession();
+    clearSession(107);
   }
 });
 
 test('并发同步按账号与月份隔离：同键合并、不同键各取各的数据', async () => {
-  saveSessionFromCookieHeader(COOKIE);
+  saveSessionFromCookieHeader(COOKIE, undefined, 109);
+  saveSessionFromCookieHeader(COOKIE, undefined, 110);
   let release!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   let calls = 0;
@@ -235,14 +236,15 @@ test('并发同步按账号与月份隔离：同键合并、不同键各取各�
     assert.equal(isBiSyncRunning(), false);
   } finally {
     restoreFetch();
-    clearSession();
+    clearSession(109);
+    clearSession(110);
   }
 });
 
 test('importCookieArray 把 Playwright 导出的 cookie 数组灌进会话', () => {
-  clearSession();
+  clearSession(108);
   importCookieArray(108, [{ name: 'a', value: '1' }, { value: 'no-name' } as any]);
   const summary = getBiSyncSummary(108);
   assert.equal(summary.hasSession, true);
-  clearSession();
+  clearSession(108);
 });

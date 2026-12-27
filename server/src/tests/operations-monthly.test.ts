@@ -10,13 +10,13 @@ initRenewalDb();
 
 before(() => {
   const info = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, stat_month, status) VALUES ('test.xlsx', '2026-12', 'committed')",
+    "INSERT INTO renewal_report (file_name, stat_month, status, uploaded_by) VALUES ('test.xlsx', '2026-12', 'committed', 1)",
   ).run();
   reportId = Number(info.lastInsertRowid);
 
   const fact = renewalDb.prepare(
-    'INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, unit, value, dim_type, dim_value)' +
-    ' VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, unit, value, dim_type, dim_value)' +
+    ' VALUES (1, ?, ?, ?, ?, ?, ?, ?)',
   );
   const total = (code: string, key: string, value: number, unit = 'pct') => fact.run(code, '2026-12', key, unit, value, 'total', '');
   const group = (code: string, key: string, value: number, dim: string, unit = 'pct') => fact.run(code, '2026-12', key, unit, value, 'subjectGroup', dim);
@@ -56,8 +56,8 @@ before(() => {
 
   // 快照：11 月两条在读到停课，12 月一条复活 → 停课 1 / 激活 1
   const snap = renewalDb.prepare(
-    'INSERT INTO renewal_subject_status_month (stat_month, student_id, subject, product_type, student_name, subject_status, remaining_hours, change_date)' +
-    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO renewal_subject_status_month (owner_id, stat_month, student_id, subject, product_type, student_name, subject_status, remaining_hours, change_date)' +
+    ' VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   snap.run('2026-11', 'S1', '数学', '1对1', '甲', '在读', 20, null);
   snap.run('2026-11', 'S2', '数学', '1对1', '乙', '在读', 8, null);
@@ -71,8 +71,8 @@ before(() => {
   snap.run('2026-12', 'S5', '心理', '1对1', '戊', '停课', 1, '20261209');
 
   const perf = renewalDb.prepare(
-    'INSERT INTO renewal_live_perf (report_id, stat_month, organization, product_type, contract_type, total_amount)' +
-    ' VALUES (?, ?, ?, ?, ?, ?)',
+    'INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, organization, product_type, contract_type, total_amount)' +
+    ' VALUES (?, 1, ?, ?, ?, ?, ?)',
   );
   perf.run(reportId, '2026-12', '小榄中心', '一对一', '续费合同', 300000);
   perf.run(reportId, '2026-12', '小榄中心', '小班', '续费合同', 100000);
@@ -345,8 +345,8 @@ describe('激停比明细（BI 事件优先于快照差值）', () => {
 describe('事件明细同步过但 0 行', () => {
   before(() => {
     renewalDb.prepare(
-      "INSERT OR REPLACE INTO renewal_metric_sync (report_code, title, status, rows, months, fetched_at)" +
-      " VALUES ('subjectGroupActiveStopDetailMon', '科组科次激停比（月）明细', 'ok', 0, '2026-12', ?)",
+      "INSERT OR REPLACE INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, fetched_at)" +
+      " VALUES (1, 'subjectGroupActiveStopDetailMon', '科组科次激停比（月）明细', 'ok', 0, '2026-12', ?)",
     ).run(new Date().toISOString());
   });
 

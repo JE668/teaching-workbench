@@ -8,7 +8,10 @@ import App from './App';
  * 各页面本身已被单独测过，这里把它们换成占位实现，只关心路由与守卫。
  */
 
-const pauth = vi.hoisted(() => ({ isAuthenticated: false, user: null as null | { id: number; username: string } }));
+const pauth = vi.hoisted(() => ({
+  isAuthenticated: false,
+  user: null as null | { id: number; username: string; role?: 'admin' | 'user' },
+}));
 
 vi.mock('./context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -40,6 +43,7 @@ vi.mock('./components/Layout', () => ({
 vi.mock('./pages/Login', () => ({ default: () => <div>登录页占位</div> }));
 vi.mock('./pages/Dashboard', () => ({ default: () => <div>首页占位</div> }));
 vi.mock('./pages/Students', () => ({ default: () => <div>学生列表占位</div> }));
+vi.mock('./pages/AdminUsers', () => ({ default: () => <div>账号管理占位</div> }));
 
 describe('App 壳层路由', () => {
   beforeEach(() => {
@@ -66,6 +70,25 @@ describe('App 壳层路由', () => {
     window.history.pushState({}, '', '/not-a-real-page');
     render(<App />);
     await waitFor(() => expect(screen.getByText('首页占位')).toBeInTheDocument());
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('管理员访问 /admin/users 会进入账号管理页', async () => {
+    pauth.isAuthenticated = true;
+    pauth.user = { id: 1, username: 'admin', role: 'admin' };
+    window.history.pushState({}, '', '/admin/users');
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('账号管理占位')).toBeInTheDocument());
+    expect(window.location.pathname).toBe('/admin/users');
+  });
+
+  it('普通用户访问 /admin/users 会被重定向回首页', async () => {
+    pauth.isAuthenticated = true;
+    pauth.user = { id: 2, username: 'teacher', role: 'user' };
+    window.history.pushState({}, '', '/admin/users');
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('首页占位')).toBeInTheDocument());
+    expect(screen.queryByText('账号管理占位')).not.toBeInTheDocument();
     expect(window.location.pathname).toBe('/');
   });
 });

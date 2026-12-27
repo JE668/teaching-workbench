@@ -65,11 +65,11 @@ export function mapCashflowRows(rawRows: Array<Record<string, unknown>>): OpsCas
 }
 
 /** 读取已落库的月度现金流快照；无数据时返回空数组，不拿其他报表兜底。 */
-export function getOpsCashflow(): OpsCashflowLive {
+export function getOpsCashflow(ownerId = 1): OpsCashflowLive {
   const rows = renewalDb.prepare(`
     SELECT stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at
-    FROM renewal_ops_cashflow_month ORDER BY stat_month
-  `).all() as Array<Record<string, unknown>>;
+    FROM renewal_ops_cashflow_month WHERE owner_id = ? ORDER BY stat_month
+  `).all(ownerId) as Array<Record<string, unknown>>;
   return {
     rows: rows.map(row => ({
       month: String(row.stat_month),
@@ -89,19 +89,20 @@ export function getOpsCashflow(): OpsCashflowLive {
 export async function syncOpsCashflow(
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
+  ownerId = 1,
 ): Promise<{ rows: number; fetchedAt: string }> {
   const raw = await fetcher(session, OPS_CASHFLOW_REPORT, { org_id: [session.orgId] }, []);
   const rows = mapCashflowRows(raw);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_cashflow_month').run();
+    renewalDb.prepare('DELETE FROM renewal_ops_cashflow_month WHERE owner_id = ?').run(ownerId);
     const insert = renewalDb.prepare(`
       INSERT INTO renewal_ops_cashflow_month
-      (stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at)
-      VALUES (?, ?, ?, ?, ?, ?)
+      (owner_id, stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     for (const row of rows) {
-      insert.run(row.month, row.newAmount, row.renewalAmount, row.totalAmount, row.targetAmount, fetchedAt);
+      insert.run(ownerId, row.month, row.newAmount, row.renewalAmount, row.totalAmount, row.targetAmount, fetchedAt);
     }
   });
   save();

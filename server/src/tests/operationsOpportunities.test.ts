@@ -34,18 +34,18 @@ before(async () => {
 
   // 上周（12-07~12-13）分母两名学生、两个科次；本周/下周只给测试甲排了数学 → A 只含测试乙英语 1 个科次。
   renewalDb.prepare(
-    'INSERT INTO renewal_weekly_avg_week (week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)',
-  ).run(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', 2, 2, '2026-12-14T01:00:00Z');
+    'INSERT INTO renewal_weekly_avg_week (owner_id, week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).run(USER, 2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', 2, 2, '2026-12-14T01:00:00Z');
   const avgRow = renewalDb.prepare(
-    "INSERT INTO renewal_weekly_avg_row (week_id, source, row_index, student_id, student_name, manager_name, payload) VALUES (2026122, 'student', ?, ?, ?, ?, '{}')",
+    "INSERT INTO renewal_weekly_avg_row (owner_id, week_id, source, row_index, student_id, student_name, manager_name, payload) VALUES (?, 2026122, 'student', ?, ?, ?, ?, '{}')",
   );
-  avgRow.run(1, 'S-WINDOW-1', '测试甲', '测试学管');
-  avgRow.run(2, 'S-WINDOW-2', '测试乙', '测试学管');
+  avgRow.run(USER, 1, 'S-WINDOW-1', '测试甲', '测试学管');
+  avgRow.run(USER, 2, 'S-WINDOW-2', '测试乙', '测试学管');
   const subjectAvgRow = renewalDb.prepare(
-    "INSERT INTO renewal_weekly_avg_row (week_id, source, row_index, student_id, student_name, subject_name, manager_name, payload) VALUES (2026122, 'subject', ?, ?, ?, ?, '测试学管', '{}')",
+    "INSERT INTO renewal_weekly_avg_row (owner_id, week_id, source, row_index, student_id, student_name, subject_name, manager_name, payload) VALUES (?, 2026122, 'subject', ?, ?, ?, ?, '测试学管', '{}')",
   );
-  subjectAvgRow.run(3, 'S-WINDOW-1', '测试甲', '数学');
-  subjectAvgRow.run(4, 'S-WINDOW-2', '测试乙', '英语');
+  subjectAvgRow.run(USER, 3, 'S-WINDOW-1', '测试甲', '数学');
+  subjectAvgRow.run(USER, 4, 'S-WINDOW-2', '测试乙', '英语');
   const planCourse = renewalDb.prepare(
     'INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, student_name, subject, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   );
@@ -54,17 +54,17 @@ before(async () => {
 
   // 3S 只造一块有分子分母：must 4 / uploaded 3 → 待补 1 项次；其余三块留待同步。
   const fact = renewalDb.prepare(
-    "INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, value, rows) VALUES ('teaching.feedback', ?, ?, ?, 4)",
+    "INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, value, rows) VALUES (?, 'teaching.feedback', ?, ?, ?, 4)",
   );
-  fact.run(MONTH, 'uploadNum', 3);
-  fact.run(MONTH, 'mustUploadNum', 4);
-  fact.run(MONTH, 'uploadRate', 75);
+  fact.run(USER, MONTH, 'uploadNum', 3);
+  fact.run(USER, MONTH, 'mustUploadNum', 4);
+  fact.run(USER, MONTH, 'uploadRate', 75);
 
   const stopEvent = renewalDb.prepare(
-    'INSERT INTO renewal_active_stop_event (stat_month, student_id, subject, status, biz_date) VALUES (?, ?, ?, ?, ?)',
+    'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, status, biz_date) VALUES (?, ?, ?, ?, ?, ?)',
   );
-  stopEvent.run(MONTH, 'S-WINDOW-1', '数学', '本月新增停课', '2026-12-05');
-  stopEvent.run(MONTH, 'S-WINDOW-2', '英语', '停课激活', '2026-12-06');
+  stopEvent.run(USER, MONTH, 'S-WINDOW-1', '数学', '本月新增停课', '2026-12-05');
+  stopEvent.run(USER, MONTH, 'S-WINDOW-2', '英语', '停课激活', '2026-12-06');
 
   server = createServer(app);
   server.listen(0, '127.0.0.1');

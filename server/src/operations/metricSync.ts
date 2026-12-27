@@ -182,19 +182,19 @@ export function factsOf(columns: BiStructColumn[], rows: Array<Record<string, un
 }
 
 /** 覆盖写一个 (报表, 月份) 的全部事实。教学平台落库也用它，口径与 BI 一致。 */
-export function writeFacts(reportId: number | null, code: string, statMonth: string, facts: MetricFactDraft[]): void {
-  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?');
+export function writeFacts(reportId: number | null, code: string, statMonth: string, facts: MetricFactDraft[], ownerId = 1): void {
+  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_metric_fact
-      (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, 'total', '', ?, ${SQL_NOW})
-    ON CONFLICT(report_code, stat_month, metric_key, dim_type, dim_value)
+      (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'total', '', ?, ${SQL_NOW})
+    ON CONFLICT(owner_id, report_code, stat_month, metric_key, dim_type, dim_value)
     DO UPDATE SET report_id = excluded.report_id, metric_label = excluded.metric_label,
       unit = excluded.unit, value = excluded.value, rows = excluded.rows, fetched_at = ${SQL_NOW}
   `);
-  remove.run(code, statMonth);
+  remove.run(ownerId, code, statMonth);
   for (const fact of facts) {
-    insert.run(reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, fact.rows);
+    insert.run(ownerId, reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, fact.rows);
   }
 }
 
@@ -212,16 +212,17 @@ export function writeRaw(
   code: string,
   statMonth: string,
   rows: Array<Record<string, unknown>>,
+  ownerId = 1,
 ): { rows: number; truncated: boolean } {
   const truncated = rows.length > RAW_ROW_LIMIT;
   const kept = truncated ? rows.slice(0, RAW_ROW_LIMIT) : rows;
   renewalDb.prepare(`
-    INSERT INTO renewal_metric_raw (report_id, report_code, stat_month, rows, truncated, payload, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ${SQL_NOW})
-    ON CONFLICT(report_code, stat_month) DO UPDATE SET
+    INSERT INTO renewal_metric_raw (owner_id, report_id, report_code, stat_month, rows, truncated, payload, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
+    ON CONFLICT(owner_id, report_code, stat_month) DO UPDATE SET
       report_id = excluded.report_id, rows = excluded.rows, truncated = excluded.truncated,
       payload = excluded.payload, fetched_at = ${SQL_NOW}
-  `).run(reportId, code, statMonth, rows.length, truncated ? 1 : 0, JSON.stringify(kept));
+  `).run(ownerId, reportId, code, statMonth, rows.length, truncated ? 1 : 0, JSON.stringify(kept));
   return { rows: kept.length, truncated };
 }
 
@@ -231,21 +232,22 @@ export function writeFactsByDimension(
   code: string,
   statMonth: string,
   groups: Array<{ dimType: 'total' | 'subjectGroup'; dimValue: string; facts: MetricFactDraft[] }>,
+  ownerId = 1,
 ): void {
-  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?');
+  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_metric_fact
-      (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
-    ON CONFLICT(report_code, stat_month, metric_key, dim_type, dim_value)
+      (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
+    ON CONFLICT(owner_id, report_code, stat_month, metric_key, dim_type, dim_value)
     DO UPDATE SET report_id = excluded.report_id, metric_label = excluded.metric_label,
       unit = excluded.unit, value = excluded.value, rows = excluded.rows, fetched_at = ${SQL_NOW}
   `);
   renewalDb.transaction(() => {
-    remove.run(code, statMonth);
+    remove.run(ownerId, code, statMonth);
     for (const group of groups) {
       for (const fact of group.facts) {
-        insert.run(reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, group.dimType, group.dimValue, fact.rows);
+        insert.run(ownerId, reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, group.dimType, group.dimValue, fact.rows);
       }
     }
   })();
@@ -324,26 +326,26 @@ export async function fetchWeeklyGroupSnapshot(
 }
 
 /** 替换一张周报某一自然周的全部科组归档；payload 保留 BI 返回字段，不改列名。 */
-export function writeWeeklyGroupArchive(reportId: number | null, snapshot: WeeklyGroupSnapshot, fetchedAt = new Date().toISOString()): number {
+export function writeWeeklyGroupArchive(reportId: number | null, snapshot: WeeklyGroupSnapshot, fetchedAt = new Date().toISOString(), ownerId = 1): number {
   const first = snapshot.centralRows[0] ?? snapshot.entries[0]?.rows[0] ?? {};
   const weekName = typeof first.week_name === 'string' && first.week_name.trim() ? first.week_name.trim() : snapshot.target.weekStart + ' ~ ' + snapshot.target.weekEnd;
-  const remove = renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE report_code = ? AND week_id = ?');
+  const remove = renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE owner_id = ? AND report_code = ? AND week_id = ?');
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_weekly_group_metric
-      (report_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (owner_id, report_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   renewalDb.transaction(() => {
-    remove.run(snapshot.code, snapshot.target.weekId);
+    remove.run(ownerId, snapshot.code, snapshot.target.weekId);
     for (const entry of snapshot.entries) {
-      insert.run(reportId, snapshot.code, snapshot.target.weekId, weekName, snapshot.target.weekStart, snapshot.target.weekEnd, entry.subjectGroupId, entry.subjectGroupName, entry.rows.length, JSON.stringify(entry.rows), fetchedAt);
+      insert.run(ownerId, reportId, snapshot.code, snapshot.target.weekId, weekName, snapshot.target.weekStart, snapshot.target.weekEnd, entry.subjectGroupId, entry.subjectGroupName, entry.rows.length, JSON.stringify(entry.rows), fetchedAt);
     }
   })();
   return snapshot.entries.length;
 }
 
 /** 最新周：在一个事务内替换该报表/月份的事实、中心原始行与逐组归档，失败一起回滚。 */
-function persistLatestWeeklyGroup(reportId: number | null, statMonth: string, snapshot: WeeklyGroupSnapshot): { facts: number; rawRows: number; archiveRows: number } {
+function persistLatestWeeklyGroup(reportId: number | null, statMonth: string, snapshot: WeeklyGroupSnapshot, ownerId = 1): { facts: number; rawRows: number; archiveRows: number } {
   const groups = snapshot.entries.map(entry => ({
     dimType: entry.subjectGroupId === BI_ORG_ALL ? 'total' as const : 'subjectGroup' as const,
     dimValue: entry.subjectGroupId === BI_ORG_ALL ? '' : entry.subjectGroupName,
@@ -354,9 +356,9 @@ function persistLatestWeeklyGroup(reportId: number | null, statMonth: string, sn
   let rawRows = 0;
   let archiveRows = 0;
   renewalDb.transaction(() => {
-    writeFactsByDimension(reportId, snapshot.code, statMonth, groups);
-    rawRows = writeRaw(reportId, snapshot.code, statMonth, snapshot.centralRows).rows;
-    archiveRows = writeWeeklyGroupArchive(reportId, snapshot, fetchedAt);
+    writeFactsByDimension(reportId, snapshot.code, statMonth, groups, ownerId);
+    rawRows = writeRaw(reportId, snapshot.code, statMonth, snapshot.centralRows, ownerId).rows;
+    archiveRows = writeWeeklyGroupArchive(reportId, snapshot, fetchedAt, ownerId);
   })();
   return { facts, rawRows, archiveRows };
 }
@@ -370,8 +372,9 @@ export interface WeeklyArchiveSyncResult {
 /** 指定周的科组汇总归档（供同步中心历史回填）。默认不碰最新月份的指标事实。 */
 export async function syncWeeklyGroupArchive(
   reader: MetricReader,
-  options: { weekStart: string; factMonth?: string | null; reportId?: number | null; reportCodes?: string[] },
+  options: { weekStart: string; factMonth?: string | null; reportId?: number | null; reportCodes?: string[]; ownerId?: number },
 ): Promise<WeeklyArchiveSyncResult> {
+  const ownerId = options.ownerId ?? 1;
   const target = settledWeekOf(options.weekStart);
   const codes = (options.reportCodes ?? [...WEEKLY_GROUP_CODES]).filter(code => WEEKLY_GROUP_CODES.includes(code as typeof WEEKLY_GROUP_CODES[number]));
   if (codes.length === 0) throw new BiQueryError('没有可归档的科组周报');
@@ -390,15 +393,15 @@ export async function syncWeeklyGroupArchive(
   renewalDb.transaction(() => {
     for (let index = 0; index < snapshots.length; index += 1) {
       const snapshot = snapshots[index];
-      archiveRows += writeWeeklyGroupArchive(options.reportId ?? null, snapshot, fetchedAt);
+      archiveRows += writeWeeklyGroupArchive(options.reportId ?? null, snapshot, fetchedAt, ownerId);
       if (options.factMonth) {
         const groups = snapshot.entries.map(entry => ({
           dimType: entry.subjectGroupId === BI_ORG_ALL ? 'total' as const : 'subjectGroup' as const,
           dimValue: entry.subjectGroupId === BI_ORG_ALL ? '' : entry.subjectGroupName,
           facts: factsOf(snapshot.columns, entry.rows),
         }));
-        writeFactsByDimension(options.reportId ?? null, snapshot.code, options.factMonth, groups);
-        writeRaw(options.reportId ?? null, snapshot.code, options.factMonth, snapshot.centralRows);
+        writeFactsByDimension(options.reportId ?? null, snapshot.code, options.factMonth, groups, ownerId);
+        writeRaw(options.reportId ?? null, snapshot.code, options.factMonth, snapshot.centralRows, ownerId);
       }
       reports[index].archiveRows = snapshot.entries.length;
     }
@@ -420,14 +423,14 @@ export interface MetricRawResult {
  * 用途：页面上「这个数怎么算出来的」要能点开看原始行；也方便直接查数复核，
  * 不用再登 BI。
  */
-export function readRaw(code: string, month?: string | null): MetricRawResult | null {
+export function readRaw(code: string, month?: string | null, ownerId = 1): MetricRawResult | null {
   const row = renewalDb.prepare(`
     SELECT stat_month, rows, truncated, payload, fetched_at
     FROM renewal_metric_raw
-    WHERE report_code = ? AND (? IS NULL OR stat_month = ?)
+    WHERE owner_id = ? AND report_code = ? AND (? IS NULL OR stat_month = ?)
     ORDER BY stat_month DESC
     LIMIT 1
-  `).get(code, month ?? null, month ?? null) as {
+  `).get(ownerId, code, month ?? null, month ?? null) as {
     stat_month: string; rows: number; truncated: number; payload: string; fetched_at: string;
   } | undefined;
   if (!row) return null;
@@ -447,18 +450,18 @@ export function readRaw(code: string, month?: string | null): MetricRawResult | 
   };
 }
 
-function recordSync(result: MetricSyncResult): void {
+function recordSync(result: MetricSyncResult, ownerId = 1): void {
   renewalDb.prepare(`
-    INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW}, ?)
-    ON CONFLICT(report_code) DO UPDATE SET
+    INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms, owner_id)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW}, ?, ?)
+    ON CONFLICT(owner_id, report_code) DO UPDATE SET
       title = excluded.title, status = excluded.status, rows = excluded.rows, months = excluded.months,
       columns_used = excluded.columns_used, missing = excluded.missing, message = excluded.message,
       fetched_at = ${SQL_NOW}, duration_ms = excluded.duration_ms
   `).run(
     result.code, result.title, result.status, result.rows,
     JSON.stringify(result.months), JSON.stringify(result.columnsUsed), JSON.stringify(result.missing),
-    result.message, result.durationMs,
+    result.message, result.durationMs, ownerId,
   );
 }
 
@@ -469,10 +472,11 @@ function recordSync(result: MetricSyncResult): void {
  */
 function syncCashflowSnapshot(
   def: MetricReportDef,
-  options: { months: string[]; reportId?: number | null },
+  options: { months: string[]; reportId?: number | null; ownerId?: number },
   started: number,
 ): MetricSyncResult {
-  const snapshot = getOpsCashflow();
+  const ownerId = options.ownerId ?? 1;
+  const snapshot = getOpsCashflow(ownerId);
   const months = options.months.length > 0 ? options.months : [new Date().toISOString().slice(0, 7)];
   const byMonth = new Map(snapshot.rows.map(row => [row.month, row]));
   const columnsUsed: Record<string, string> = {
@@ -491,8 +495,8 @@ function syncCashflowSnapshot(
       { key: 'target_amount', label: '现金流月度目标', unit: 'money', value: row.targetAmount, rows: 1 },
     ] : [];
     const raw = row ? [{ month: row.month, new_amount: row.newAmount, renewal_amount: row.renewalAmount, total_amount: row.totalAmount, target_amount: row.targetAmount }] : [];
-    writeFacts(options.reportId ?? null, def.code, statMonth, facts);
-    rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw).rows;
+    writeFacts(options.reportId ?? null, def.code, statMonth, facts, ownerId);
+    rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw, ownerId).rows;
     factCount += facts.length;
     if (row) rowCount += 1;
     done.push(statMonth);
@@ -506,7 +510,7 @@ function syncCashflowSnapshot(
     fetchedAt: rowCount > 0 ? snapshot.fetchedAt : null,
     durationMs: Date.now() - started,
   };
-  recordSync(result);
+  recordSync(result, ownerId);
   return result;
 }
 
@@ -514,8 +518,9 @@ function syncCashflowSnapshot(
 export async function syncMetricReport(
   code: string,
   reader: MetricReader,
-  options: { months: string[]; reportId?: number | null; today?: string },
+  options: { months: string[]; reportId?: number | null; today?: string; ownerId?: number },
 ): Promise<MetricSyncResult> {
+  const ownerId = options.ownerId ?? 1;
   const started = Date.now();
   const def = metricReportOf(code);
   // 周报按北京时间选最近已结算周；用 UTC 日期会在北京时间周一凌晨错一周。
@@ -566,7 +571,7 @@ export async function syncMetricReport(
       for (const entry of snapshot.entries) {
         for (const fact of factsOf(columns, entry.rows)) columnsUsed[fact.key] = fact.label;
       }
-      const saved = persistLatestWeeklyGroup(options.reportId ?? null, statMonth, snapshot);
+      const saved = persistLatestWeeklyGroup(options.reportId ?? null, statMonth, snapshot, ownerId);
       rowCount += snapshot.totalRows;
       factCount += saved.facts;
       rawRows += saved.rawRows;
@@ -588,10 +593,10 @@ export async function syncMetricReport(
       rowCount += rows.length;
       const facts = factsOf(columns, rows);
       for (const fact of facts) columnsUsed[fact.key] = fact.label;
-      writeFacts(options.reportId ?? null, code, statMonth, facts);
+      writeFacts(options.reportId ?? null, code, statMonth, facts, ownerId);
       factCount += facts.length;
       // 同一批行再存一份原始 JSON：事实是结论，原始行是以后重算的凭据
-      rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows).rows;
+      rawRows += writeRaw(options.reportId ?? null, code, statMonth, rows, ownerId).rows;
       done.push(statMonth);
     }
   } catch (error) {
@@ -602,7 +607,7 @@ export async function syncMetricReport(
       columnsUsed, missing: columns.map(column => column.label).slice(0, 40),
       message, fetchedAt: null, durationMs: Date.now() - started,
     };
-    recordSync(result);
+    recordSync(result, ownerId);
     log.warn({ err: message, code, months: done.length }, '3S 指标同步失败');
     return result;
   }
@@ -629,7 +634,7 @@ export async function syncMetricReport(
     fetchedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
   };
-  recordSync(result);
+  recordSync(result, ownerId);
   return result;
 }
 
@@ -637,7 +642,7 @@ export async function syncMetricReport(
 export async function syncMetricReports(
   codes: string[],
   reader: MetricReader,
-  options: { months: string[]; reportId?: number | null; today?: string },
+  options: { months: string[]; reportId?: number | null; today?: string; ownerId?: number },
 ): Promise<MetricSyncResult[]> {
   const results: MetricSyncResult[] = [];
   const list = codes.length > 0 ? codes : ALL_METRIC_REPORTS.filter(def => def.source === 'bi').map(def => def.code);

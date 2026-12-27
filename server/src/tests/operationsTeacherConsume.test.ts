@@ -51,7 +51,7 @@ test('教师课消只保留个性化：班课/其他整行排除，按姓名+工
 test('月度明细同月多份报告只取最新一份，并跳过没有教师姓名的月份', async () => {
   const ids: number[] = [];
   const addReport = (month: string, fileName: string) => {
-    const info = renewalDb.prepare("INSERT INTO renewal_report (file_name, stat_month, status) VALUES (?, ?, 'committed')").run(fileName, month);
+    const info = renewalDb.prepare("INSERT INTO renewal_report (file_name, stat_month, status, uploaded_by) VALUES (?, ?, 'committed', 1)").run(fileName, month);
     const id = Number(info.lastInsertRowid); ids.push(id); return id;
   };
   const oldId = addReport('2026-11', 'old-consume');

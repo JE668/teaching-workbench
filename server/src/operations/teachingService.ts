@@ -127,10 +127,10 @@ function monthOfRow(row: Record<string, unknown>): string | null {
   return null;
 }
 
-function latestMonth(): string | null {
+function latestMonth(ownerId: number): string | null {
   const row = renewalDb.prepare(
-    "SELECT MAX(stat_month) AS month FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'",
-  ).get() as { month: string | null } | undefined;
+    "SELECT MAX(stat_month) AS month FROM renewal_metric_fact WHERE owner_id = ? AND report_code LIKE 'teaching.%'",
+  ).get(ownerId) as { month: string | null } | undefined;
   return row?.month ?? null;
 }
 
@@ -208,7 +208,7 @@ function rateOf(done: number, must: number): number | null {
 
 /** 生成一页所需的科组拆分 + 未完成清单。没有明细时 groups 为空，页面据此提示重新提取。 */
 export function getTeachingServiceBoard(monthInput: string | null, ownerId: number): TeachingServiceBoard {
-  const month = monthInput && /^\d{4}-\d{2}$/.test(monthInput) ? monthInput : latestMonth();
+  const month = monthInput && /^\d{4}-\d{2}$/.test(monthInput) ? monthInput : latestMonth(ownerId);
   if (!month) {
     return {
       month: null,

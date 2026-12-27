@@ -255,25 +255,26 @@ router.get('/bi/status', asyncHandler(async (req: AuthenticatedRequest, res) => 
  * 也可以是 Playwright 导出的 [{name,value}] 数组。
  */
 router.post('/bi/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
   const body = (req.body ?? {}) as { cookie?: unknown; cookies?: unknown; orgId?: unknown };
   const orgId = typeof body.orgId === 'string' && body.orgId.trim() ? body.orgId.trim() : undefined;
   try {
     if (typeof body.cookie === 'string' && body.cookie.trim()) {
-      saveSessionFromCookieHeader(body.cookie, orgId);
+      saveSessionFromCookieHeader(body.cookie, orgId, userId);
     } else if (Array.isArray(body.cookies)) {
-      saveSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId);
+      saveSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId, userId);
     } else {
       return res.status(400).json({ error: '请提供 cookie 字符串或 cookies 数组' });
     }
   } catch (error) {
     return res.status(400).json({ error: (error as Error).message });
   }
-  const probe = await probeBiSessionSafe();
+  const probe = await probeBiSessionSafe(userId);
   res.json({ ok: true, probe, summary: getBiSyncSummary(req.userId!) });
 }));
 
 router.delete('/bi/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
-  clearSession();
+  clearSession(req.userId!);
   res.json({ ok: true, summary: getBiSyncSummary(req.userId!) });
 }));
 
@@ -329,7 +330,7 @@ router.post('/history/sync', biSyncLimiter, asyncHandler(async (req: Authenticat
 router.get('/history/status', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const count = Math.min(MAX_HISTORY_MONTHS, Math.max(1, Math.floor(Number(req.query.count)) || 12));
   res.json({
-    job: getHistoryJob(),
+    job: getHistoryJob(req.userId!),
     months: historyMatrix(req.userId!, count),
     earliest: EARLIEST_STAT_MONTH,
     bossEarliest: BOSS_EARLIEST_STAT_MONTH,
@@ -337,20 +338,21 @@ router.get('/history/status', asyncHandler(async (req: AuthenticatedRequest, res
 }));
 
 router.post('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
   const body = (req.body ?? {}) as { cookie?: unknown; cookies?: unknown; orgId?: unknown };
   const orgId = typeof body.orgId === 'string' && body.orgId.trim() ? body.orgId.trim() : undefined;
   try {
     if (typeof body.cookie === 'string' && body.cookie.trim()) {
-      saveBossSessionFromCookieHeader(body.cookie, orgId);
+      saveBossSessionFromCookieHeader(body.cookie, orgId, userId);
     } else if (Array.isArray(body.cookies)) {
-      saveBossSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId);
+      saveBossSessionFromCookieArray(body.cookies as Array<{ name?: string; value?: string }>, orgId, userId);
     } else {
       return res.status(400).json({ error: '请提供 cookie 字符串或 cookies 数组' });
     }
   } catch (error) {
     return res.status(400).json({ error: (error as Error).message });
   }
-  const probe = await probeBossSessionSafe();
+  const probe = await probeBossSessionSafe(userId);
   res.json({ ok: true, probe, summary: getBossSyncSummary(req.userId!) });
 }));
 
@@ -377,19 +379,19 @@ router.post('/sso/login', asyncHandler(async (req: AuthenticatedRequest, res) =>
     }
   }
   if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
-  const result = await ssoAccountLogin(account, password);
+  const result = await ssoAccountLogin(account, password, userId);
   const remember = req.body?.remember !== false;
   const captchaBlocked = !result.ok && !result.needTwoStep;
   if (remember && !captchaBlocked) saveCredential(userId, account, password);
   if (!result.ok && !result.needTwoStep && req.body?.remember !== false) clearCredential(userId);
-  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
+  res.json({ ...result, diagnostics: getSsoTrace(userId), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
 }));
 
 /** 取企业微信二维码（默认的二次验证方式：手机扫一下，不用等短信）。 */
 router.post('/sso/qr/start', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
   if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
-  res.json(await ssoStartQr(twoStepId));
+  res.json(await ssoStartQr(twoStepId, req.userId!));
 }));
 
 /** 轮询扫码结果；确认后一次性把 BI / Boss 会话都换出来。 */
@@ -397,10 +399,10 @@ router.post('/sso/qr/poll', asyncHandler(async (req: AuthenticatedRequest, res) 
   const userId = req.userId!;
   const twoStepId = typeof req.body?.twoStepId === 'string' ? req.body.twoStepId : '';
   if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
-  const poll = await ssoPollQr(twoStepId);
+  const poll = await ssoPollQr(twoStepId, userId);
   res.json({
     ...poll,
-    diagnostics: poll.state === 'confirmed' ? getSsoTrace() : undefined,
+    diagnostics: poll.state === 'confirmed' ? getSsoTrace(userId) : undefined,
     summary: poll.state === 'confirmed' ? getBiSyncSummary(userId) : undefined,
     bossSummary: poll.state === 'confirmed' ? getBossSyncSummary(userId) : undefined,
   });
@@ -427,7 +429,7 @@ router.delete('/sso/credential', asyncHandler(async (req: AuthenticatedRequest, 
 router.post('/sso/adopt', asyncHandler(async (req: AuthenticatedRequest, res) => {
   const cookie = typeof req.body?.cookie === 'string' ? req.body.cookie.trim() : '';
   if (!cookie) return res.status(400).json({ error: '请粘贴 SSO Cookie' });
-  const result = await ssoAdoptSsoCookie(cookie);
+  const result = await ssoAdoptSsoCookie(cookie, req.userId!);
   res.json({ ...result, summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
 }));
 
@@ -436,7 +438,7 @@ router.post('/sso/2step/send', asyncHandler(async (req: AuthenticatedRequest, re
   const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
   const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
   if (!twoStepId) return res.status(400).json({ error: '缺少二次验证会话' });
-  const result = await ssoSendCode(twoStepId, method, phone);
+  const result = await ssoSendCode(twoStepId, method, phone, req.userId!);
   if (!result.ok && result.retryAfter) {
     const message = result.message || `验证码发送过于频繁，请 ${result.retryAfter} 秒后再试`;
     res.setHeader('Retry-After', String(result.retryAfter));
@@ -451,17 +453,17 @@ router.post('/sso/2step/verify', asyncHandler(async (req: AuthenticatedRequest, 
   const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
   const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
   if (!twoStepId || !code) return res.status(400).json({ error: '请填写验证码' });
-  const result = await ssoVerifyCode(twoStepId, code, method, phone);
-  res.json({ ...result, diagnostics: getSsoTrace(), summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
+  const result = await ssoVerifyCode(twoStepId, code, method, phone, req.userId!);
+  res.json({ ...result, diagnostics: getSsoTrace(req.userId!), summary: getBiSyncSummary(req.userId!), bossSummary: getBossSyncSummary(req.userId!) });
 }));
 
 /** 最后一次兑换的现场：出问题时直接看这里，不用翻日志。 */
-router.get('/sso/trace', asyncHandler(async (_req: AuthenticatedRequest, res) => {
-  res.json({ trace: getSsoTrace() });
+router.get('/sso/trace', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  res.json({ trace: getSsoTrace(req.userId!) });
 }));
 
 router.delete('/boss/session', asyncHandler(async (req: AuthenticatedRequest, res) => {
-  clearBossSession();
+  clearBossSession(req.userId!);
   res.json({ ok: true, summary: getBossSyncSummary(req.userId!) });
 }));
 
@@ -856,8 +858,8 @@ function resolveReportId(raw: unknown, userId: number): number | null {
 }
 
 /** 存完 cookie 立刻探一次（Boss 侧），返回该月可见的业绩条数。 */
-async function probeBossSessionSafe(): Promise<{ ok: boolean; records?: number; message?: string }> {
-  const session = readBossSession();
+async function probeBossSessionSafe(userId: number): Promise<{ ok: boolean; records?: number; message?: string }> {
+  const session = readBossSession(userId);
   if (!session) return { ok: false, message: '还没有保存 Boss 会话' };
   try {
     const probe = await probeBossSession(session, currentStatMonth());
@@ -868,8 +870,8 @@ async function probeBossSessionSafe(): Promise<{ ok: boolean; records?: number; 
 }
 
 /** 存完 cookie 立刻探一次，让用户知道「这串 cookie 到底还能不能用」。 */
-async function probeBiSessionSafe(): Promise<{ ok: boolean; total?: number; message?: string }> {
-  const session = readSession();
+async function probeBiSessionSafe(userId: number): Promise<{ ok: boolean; total?: number; message?: string }> {
+  const session = readSession(userId);
   if (!session) return { ok: false, message: '还没有保存 BI 会话' };
   try {
     const probe = await probeSession(session, currentSumMonth());

@@ -6,7 +6,7 @@ import { after, before, test } from 'node:test';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
-import { initDatabase } from '../config/database.js';
+import { initDatabase, db } from '../config/database.js';
 import { initRenewalDb } from '../renewal/db.js';
 import teachingDataRoutes from '../routes/teachingData.js';
 import { clearTeachingSession, readTeachingSession } from '../operations/teachingSync.js';
@@ -25,13 +25,19 @@ app.use('/api/teaching-data', teachingDataRoutes);
 
 let server: Server;
 let baseUrl = '';
+let userToken = '';
+const TEST_USER_ID = 77;
 const realFetch = globalThis.fetch;
 let seenFetchToken: string | null = null;
 
 before(async () => {
   await initDatabase();
   initRenewalDb();
-  clearTeachingSession();
+  // 会话按账号隔离后，登录/提取都要带工作台自己的登录令牌，且账号必须真实存在。
+  db.prepare("INSERT OR IGNORE INTO users (id, username, password, role) VALUES (?, ?, 'x', 'user')").run(TEST_USER_ID, 'teaching-token-test');
+  const secret = process.env.JWT_SECRET || env.JWT_SECRET;
+  userToken = jwt.sign({ userId: TEST_USER_ID }, secret, { algorithm: 'HS256' });
+  clearTeachingSession(TEST_USER_ID);
   globalThis.fetch = (async (input: string | URL, init?: RequestInit) => {
     const url = String(input);
     if (url.includes('/login')) {
@@ -58,27 +64,35 @@ before(async () => {
 
 after(async () => {
   globalThis.fetch = realFetch;
-  clearTeachingSession();
+  clearTeachingSession(TEST_USER_ID);
   server.close();
   await once(server, 'close');
 });
 
-test('数据提取页登录成功后，token 写进工作台共享会话（3S 不用再要一次）', async () => {
-  clearTeachingSession();
+test('数据提取页登录成功后，token 写进当前账号的共享会话（3S 不用再要一次）', async () => {
+  clearTeachingSession(TEST_USER_ID);
   // 全局 fetch 已被换成上游桩，请求自己的测试服务器要显式用真 fetch（否则连桩都会被打中）
+  const response = await realFetch(baseUrl + '/api/teaching-data/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + userToken },
+    body: JSON.stringify({ account: 'teacher', password: 'secret' }),
+  });
+  assert.equal(response.status, 200);
+  const session = readTeachingSession(TEST_USER_ID);
+  assert.equal(session?.token, 'login-token-abcdef', '登录成功却没记住 token');
+});
+
+test('未登录不能调用教学平台登录代理', async () => {
   const response = await realFetch(baseUrl + '/api/teaching-data/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ account: 'teacher', password: 'secret' }),
   });
-  assert.equal(response.status, 200);
-  const session = readTeachingSession();
-  assert.equal(session?.token, 'login-token-abcdef', '登录成功却没记住 token');
+  assert.equal(response.status, 401);
 });
 
 test('提取请求没带 token 时用共享会话补，带了就顺手更新', async () => {
-  const secret = process.env.JWT_SECRET || env.JWT_SECRET;
-  const token = jwt.sign({ userId: 77 }, secret, { algorithm: 'HS256' });
+  const token = userToken;
   const response = await realFetch(baseUrl + '/api/teaching-data/fetch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -92,5 +106,5 @@ test('提取请求没带 token 时用共享会话补，带了就顺手更新', a
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify({ token: 'manual-token-123456', modelType: 'feedback' }),
   });
-  assert.equal(readTeachingSession()?.token, 'manual-token-123456', '手动贴的 token 没更新共享会话');
+  assert.equal(readTeachingSession(TEST_USER_ID)?.token, 'manual-token-123456', '手动贴的 token 没更新当前账号的共享会话');
 });

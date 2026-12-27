@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env.js';
 import { log } from '../utils/logger.js';
+import { userSessionFile } from '../utils/userSessionPaths.js';
 import { BiAuthError, BiQueryError, type BiCookie } from './biClient.js';
 
 /**
@@ -25,7 +26,13 @@ export const BOSS_BASE = 'https://xhboss.xiaojiaoyu100.com/eduboss';
 /** 本账号所属校区：小榄龙山学习中心。换校区改这里或改会话文件里的 orgId。 */
 export const DEFAULT_ORG_ID = 'ORG0000000706';
 
-export const BOSS_SESSION_FILE = path.join(env.DATA_DIR, 'boss-session.json');
+/** 旧版本单账号时代的全局会话文件；只用于迁移给管理员，运行时不再读写它。 */
+export const LEGACY_BOSS_SESSION_FILE = path.join(env.DATA_DIR, 'boss-session.json');
+
+/** 每个账号自己的 Boss 会话文件：DATA_DIR/sessions/<userId>/boss-session.json。 */
+function bossSessionFile(userId: number): string {
+  return userSessionFile(userId, 'boss-session.json');
+}
 
 export interface BossSession {
   cookies: BiCookie[];
@@ -64,10 +71,11 @@ export interface BossPerfSnapshot {
   rawRows?: Array<Record<string, unknown>>;
 }
 
-function readSessionFile(): BossSession | null {
+function readSessionFile(userId: number): BossSession | null {
   try {
-    if (!fs.existsSync(BOSS_SESSION_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(BOSS_SESSION_FILE, 'utf8')) as Partial<BossSession>;
+    const file = bossSessionFile(userId);
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<BossSession>;
     if (!Array.isArray(raw.cookies) || raw.cookies.length === 0) return null;
     return {
       cookies: raw.cookies.filter((c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string'),
@@ -80,18 +88,19 @@ function readSessionFile(): BossSession | null {
   }
 }
 
-function writeSessionFile(session: BossSession): void {
-  fs.mkdirSync(path.dirname(BOSS_SESSION_FILE), { recursive: true });
-  fs.writeFileSync(BOSS_SESSION_FILE, JSON.stringify(session, null, 2), { mode: 0o600 });
+function writeSessionFile(session: BossSession, userId: number): void {
+  const file = bossSessionFile(userId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(session, null, 2), { mode: 0o600 });
   try {
-    fs.chmodSync(BOSS_SESSION_FILE, 0o600);
+    fs.chmodSync(file, 0o600);
   } catch {
     // 部分文件系统不支持 chmod，忽略即可
   }
 }
 
-export function readBossSession(): BossSession | null {
-  return readSessionFile();
+export function readBossSession(userId = 1): BossSession | null {
+  return readSessionFile(userId);
 }
 
 function parseCookiePairs(input: string): BiCookie[] {
@@ -111,18 +120,19 @@ function parseCookiePairs(input: string): BiCookie[] {
 }
 
 /** 保存用户从 DevTools 复制的 Cookie 请求头原文。 */
-export function saveBossSessionFromCookieHeader(cookieHeader: string, orgId = DEFAULT_ORG_ID): BossSession {
+export function saveBossSessionFromCookieHeader(cookieHeader: string, orgId = DEFAULT_ORG_ID, userId = 1): BossSession {
   const cookies = parseCookiePairs(cookieHeader);
   if (cookies.length === 0) throw new BiAuthError('没有解析到任何 cookie，请复制完整的 Cookie 请求头');
   const session: BossSession = { cookies, savedAt: new Date().toISOString(), orgId };
-  writeSessionFile(session);
-  log.info({ cookies: cookies.length, orgId }, '已保存 Boss 会话');
+  writeSessionFile(session, userId);
+  log.info({ cookies: cookies.length, orgId, userId }, '已保存 Boss 会话');
   return session;
 }
 
 export function saveBossSessionFromCookieArray(
   list: Array<{ name?: string; value?: string }>,
   orgId = DEFAULT_ORG_ID,
+  userId = 1,
 ): BossSession {
   const cookies = list
     .filter((c): c is { name: string; value: string } => typeof c?.name === 'string' && typeof c?.value === 'string')
@@ -130,13 +140,14 @@ export function saveBossSessionFromCookieArray(
     .filter((c) => c.name.length > 0 && c.value.length > 0);
   if (cookies.length === 0) throw new BiAuthError('cookie 数组为空');
   const session: BossSession = { cookies, savedAt: new Date().toISOString(), orgId };
-  writeSessionFile(session);
+  writeSessionFile(session, userId);
   return session;
 }
 
-export function clearBossSession(): void {
+export function clearBossSession(userId = 1): void {
   try {
-    if (fs.existsSync(BOSS_SESSION_FILE)) fs.unlinkSync(BOSS_SESSION_FILE);
+    const file = bossSessionFile(userId);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
   } catch (error) {
     log.warn({ err: (error as Error).message }, '删除 Boss 会话文件失败');
   }

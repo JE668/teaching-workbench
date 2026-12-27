@@ -66,7 +66,7 @@ function seedSubjectWeek(weekId: number, name: string, start: string, end: strin
 }
 
 function newReport(): number {
-  return Number(renewalDb.prepare("INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('weekly.xlsx', 1, '2026-12', '中心A', 0, 0, 'committed', 521)").run().lastInsertRowid);
+  return Number(renewalDb.prepare("INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('weekly.xlsx', 1, '2026-12', '中心A', 0, 0, 'committed', 1)").run().lastInsertRowid);
 }
 
 function addDays(iso: string, days: number): string {

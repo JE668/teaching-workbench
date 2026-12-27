@@ -107,10 +107,10 @@ test('非覆盖任务没有备份，也不能走回滚入口', async () => {
 
 test('周度覆盖按周备份科组归档：回滚恢复旧科组、撤销新科组，不碰另一周', async () => {
   const code = 'rptXhPersonSubjectGroupStudentAvgWeek';
-  const seedArchive = (weekId: number, start: string, end: string, groupId: string, groupName: string, avg: number) => {
+  const seedArchive = (weekId: number, start: string, end: string, groupId: string, groupName: string, avg: number, ownerId = 7) => {
     renewalDb.prepare(`INSERT INTO renewal_weekly_group_metric
-      (report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload)
-      VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(code, weekId, start + ' ~ ' + end, start, end, groupId, groupName, JSON.stringify([{ subject_avg_count: avg }]));
+      (owner_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(ownerId, code, weekId, start + ' ~ ' + end, start, end, groupId, groupName, JSON.stringify([{ subject_avg_count: avg }]));
   };
   const targetWeek = settledWeekOf('2026-11-30').weekId;
   const otherWeek = settledWeekOf('2026-11-23').weekId;
@@ -119,7 +119,7 @@ test('周度覆盖按周备份科组归档：回滚恢复旧科组、撤销新�
   seedArchive(otherWeek, '2026-11-23', '2026-11-29', 'DAT0000000436', '数学组', 1.5);
   const replace: SyncTaskExecutor = async task => {
     assert.equal(task.period, '2026-11-30');
-    renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE report_code = ? AND week_id = ?').run(code, targetWeek);
+    renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE owner_id = 7 AND report_code = ? AND week_id = ?').run(code, targetWeek);
     seedArchive(targetWeek, '2026-11-30', '2026-12-06', 'DAT0000000438', '文科组', 2.1);
     return { status: 'succeeded', rows: 1, message: '周度已重拉' };
   };
@@ -136,4 +136,30 @@ test('周度覆盖按周备份科组归档：回滚恢复旧科组、撤销新�
   const restored = detail();
   assert.deepEqual(restored.map(row => [row.week_id, row.subject_group_name]), [[otherWeek, '数学组'], [targetWeek, '数学组'], [targetWeek, '理综组']]);
   assert.equal(JSON.parse(restored[2].payload)[0].subject_avg_count, 1.9);
+});
+
+test('周度覆盖备份与回滚只作用于当前账号的归档，不计入其他账号同周数据', async () => {
+  const code = 'rptXhPersonSubjectGroupStudentAvgWeek';
+  const targetWeek = settledWeekOf('2026-11-30').weekId;
+  const seed = (ownerId: number, groupName: string, avg: number) => renewalDb.prepare(`INSERT INTO renewal_weekly_group_metric
+    (owner_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`).run(ownerId, code, targetWeek, '2026-11-30 ~ 2026-12-06', '2026-11-30', '2026-12-06', 'DAT0000000436', groupName, JSON.stringify([{ subject_avg_count: avg }]));
+  seed(7, '我的旧组', 1.7);
+  seed(8, '他人组', 9.9);
+  const replace: SyncTaskExecutor = async () => {
+    renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE owner_id = 7 AND report_code = ? AND week_id = ?').run(code, targetWeek);
+    seed(7, '我的新组', 2.1);
+    return { status: 'succeeded', rows: 1 };
+  };
+  const started = startSyncRun(7, { mode: 'overwrite', confirmOverwrite: true, categories: ['weekly_avg'], weekStarts: ['2026-11-30'] }, { execute: replace, now });
+  await waitForActiveSync();
+  const names = (ownerId: number) => (renewalDb.prepare('SELECT subject_group_name FROM renewal_weekly_group_metric WHERE owner_id = ? AND week_id = ?').all(ownerId, targetWeek) as Array<{ subject_group_name: string }>).map(row => row.subject_group_name);
+  const run = getSyncRun(started.id, 7)!;
+  assert.equal(run.status, 'succeeded');
+  assert.equal(run.backupRows, 1, '周度备份只应包含当前账号自己的一行归档');
+  assert.deepEqual(names(7), ['我的新组']);
+  assert.deepEqual(names(8), ['他人组']);
+  rollbackSyncRun(7, started.id);
+  assert.deepEqual(names(7), ['我的旧组']);
+  assert.deepEqual(names(8), ['他人组'], '回滚不能删除或改写其他账号同周的归档');
 });

@@ -73,29 +73,20 @@ interface SyncRow {
   fetched_at: string | null;
 }
 
-/**
- * 事实的归属过滤：挂在批次上的按批次上传者算，没挂批次的（教学平台提取、未选批次的同步）当成本实例的数。
- * 数据目录本身按部署隔离，多用户共库时仍按 renewal_report.uploaded_by 划开。
- */
-function ownedReportFilter(userId: number | null): string {
-  return userId === null
-    ? '1 = 1'
-    : '(report_id IS NULL OR report_id IN (SELECT id FROM renewal_report WHERE uploaded_by = ' + Math.floor(userId) + '))';
-}
-
-/** 指标事实覆盖的月份（倒序）。没有但同步过的报表不算月份。 */
+/** 指标事实覆盖的月份（倒序）。所有事实行都带 owner_id，不再靠 report_id 反推归属。 */
 export function metricMonths(userId: number | null = null): string[] {
+  const ownerId = userId ?? 1;
   const rows = renewalDb.prepare(
-    "SELECT DISTINCT stat_month AS month FROM renewal_metric_fact WHERE " + ownedReportFilter(userId) +
+    "SELECT DISTINCT stat_month AS month FROM renewal_metric_fact WHERE owner_id = ?" +
     " AND stat_month IS NOT NULL AND stat_month <> '' ORDER BY stat_month DESC",
-  ).all() as Array<{ month: string }>;
+  ).all(ownerId) as Array<{ month: string }>;
   return rows.map(row => row.month);
 }
 
-function syncMap(): Map<string, SyncRow> {
+function syncMap(ownerId: number): Map<string, SyncRow> {
   const rows = renewalDb.prepare(
-    'SELECT report_code, status, rows, message, missing, fetched_at FROM renewal_metric_sync',
-  ).all() as SyncRow[];
+    'SELECT report_code, status, rows, message, missing, fetched_at FROM renewal_metric_sync WHERE owner_id = ?',
+  ).all(ownerId) as SyncRow[];
   return new Map(rows.map(row => [row.report_code, row]));
 }
 
@@ -108,14 +99,15 @@ function primaryOrderOf(primary: string[] | undefined, label: string): number {
 }
 
 export function getMetricBoard(userId: number | null = null, requested: string | null = null): MetricBoard {
-  const months = metricMonths(userId);
+  const ownerId = userId ?? 1;
+  const months = metricMonths(ownerId);
   const month = requested && months.includes(requested) ? requested : months[0] ?? null;
-  const sync = syncMap();
+  const sync = syncMap(ownerId);
 
   const facts = month === null ? [] : renewalDb.prepare(
     'SELECT report_code, metric_key, metric_label, unit, value, rows FROM renewal_metric_fact' +
-    ' WHERE stat_month = ? AND ' + ownedReportFilter(userId) + ' ORDER BY id',
-  ).all(month) as FactRow[];
+    ' WHERE owner_id = ? AND stat_month = ? ORDER BY id',
+  ).all(ownerId, month) as FactRow[];
 
   const byReport = new Map<string, FactRow[]>();
   for (const fact of facts) {

@@ -85,16 +85,35 @@ function periodDay(v: unknown): string {
 
 /** 老师业务属性是本系统的展示归类，不改 BI 原始教师营收。 */
 export function ensureTeacherAttrTable(): void {
-  renewalDb.exec('CREATE TABLE IF NOT EXISTS teacher_attr_assignment (teacher_id TEXT PRIMARY KEY, department TEXT, subject_group TEXT, updated_at TEXT NOT NULL)');
+  const ddl = 'CREATE TABLE IF NOT EXISTS teacher_attr_assignment (owner_id INTEGER NOT NULL DEFAULT 1, teacher_id TEXT NOT NULL, department TEXT, subject_group TEXT, updated_at TEXT NOT NULL, PRIMARY KEY (owner_id, teacher_id))';
+  renewalDb.exec(ddl);
+  const columns = renewalDb.prepare('PRAGMA table_info(teacher_attr_assignment)').all() as Array<{ name: string }>;
+  if (columns.some(c => c.name === 'owner_id')) return;
+  // 旧版单账号表：teacher_id 单独做主键，需重建为 (owner_id, teacher_id)；历史数据归管理员。
+  const hadFk = Number((renewalDb.prepare('PRAGMA foreign_keys').get() as { foreign_keys: number } | undefined)?.foreign_keys ?? 0) === 1;
+  if (hadFk) renewalDb.exec('PRAGMA foreign_keys = OFF');
+  try {
+    renewalDb.exec('BEGIN');
+    renewalDb.exec('ALTER TABLE teacher_attr_assignment RENAME TO _legacy_teacher_attr_assignment');
+    renewalDb.exec(ddl);
+    renewalDb.exec('INSERT INTO teacher_attr_assignment (owner_id, teacher_id, department, subject_group, updated_at) SELECT 1, teacher_id, department, subject_group, updated_at FROM _legacy_teacher_attr_assignment');
+    renewalDb.exec('DROP TABLE _legacy_teacher_attr_assignment');
+    renewalDb.exec('COMMIT');
+  } catch (error) {
+    renewalDb.exec('ROLLBACK');
+    throw error;
+  } finally {
+    if (hadFk) renewalDb.exec('PRAGMA foreign_keys = ON');
+  }
 }
 
-export function listTeacherAttrAssignments(): Map<string, TeacherAttrAssignment> {
+export function listTeacherAttrAssignments(ownerId = 1): Map<string, TeacherAttrAssignment> {
   ensureTeacherAttrTable();
-  const rows = renewalDb.prepare('SELECT teacher_id, department, subject_group, updated_at FROM teacher_attr_assignment').all() as Array<{ teacher_id: string; department: string | null; subject_group: string | null; updated_at: string }>;
+  const rows = renewalDb.prepare('SELECT teacher_id, department, subject_group, updated_at FROM teacher_attr_assignment WHERE owner_id = ?').all(ownerId) as Array<{ teacher_id: string; department: string | null; subject_group: string | null; updated_at: string }>;
   return new Map(rows.map(row => [row.teacher_id, { teacherId: row.teacher_id, department: (row.department as BusinessDepartment | null) || null, subjectGroup: row.subject_group || null, updatedAt: String(row.updated_at) }]));
 }
 
-export function saveTeacherAttrAssignment(teacherId: string, input: { department?: string | null; subjectGroup?: string | null }): TeacherAttrAssignment {
+export function saveTeacherAttrAssignment(teacherId: string, input: { department?: string | null; subjectGroup?: string | null }, ownerId = 1): TeacherAttrAssignment {
   const id = text(teacherId);
   if (!id) throw new Error('缺少教师编号');
   const department = text(input.department);
@@ -103,13 +122,13 @@ export function saveTeacherAttrAssignment(teacherId: string, input: { department
   if (department.length > 30 || subjectGroup.length > 30) throw new Error('部门或科组名称不能超过 30 字');
   ensureTeacherAttrTable();
   if (!department && !subjectGroup) {
-    renewalDb.prepare('DELETE FROM teacher_attr_assignment WHERE teacher_id = ?').run(id);
+    renewalDb.prepare('DELETE FROM teacher_attr_assignment WHERE owner_id = ? AND teacher_id = ?').run(ownerId, id);
     return { teacherId: id, department: null, subjectGroup: null, updatedAt: new Date().toISOString() };
   }
   const updatedAt = new Date().toISOString();
-  renewalDb.prepare(`INSERT INTO teacher_attr_assignment (teacher_id, department, subject_group, updated_at) VALUES (?, ?, ?, ?)
-    ON CONFLICT(teacher_id) DO UPDATE SET department = excluded.department, subject_group = excluded.subject_group, updated_at = excluded.updated_at`)
-    .run(id, department || null, subjectGroup || null, updatedAt);
+  renewalDb.prepare(`INSERT INTO teacher_attr_assignment (owner_id, teacher_id, department, subject_group, updated_at) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(owner_id, teacher_id) DO UPDATE SET department = excluded.department, subject_group = excluded.subject_group, updated_at = excluded.updated_at`)
+    .run(ownerId, id, department || null, subjectGroup || null, updatedAt);
   return { teacherId: id, department: (department as BusinessDepartment) || null, subjectGroup: subjectGroup || null, updatedAt };
 }
 
@@ -117,7 +136,7 @@ export function saveTeacherAttrAssignment(teacherId: string, input: { department
  * 同步一张月份的教师营收：同时取月汇总与逐日明细，月/日两个口径各自保存。
  * 只在 BI 取数成功后替换该月数据；上游报错保留原有快照，避免网络失败把看板清空。
  */
-export async function syncTeacherIncome(month: string, session: BiSession): Promise<{ monthRows: number; dayRows: number; fetchedAt: string }> {
+export async function syncTeacherIncome(month: string, session: BiSession, ownerId = session.ownerId ?? 1): Promise<{ monthRows: number; dayRows: number; fetchedAt: string }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月份格式应为 YYYY-MM');
   const compact = month.replace('-', '');
   const filter = { dt: [compact + '01$$' + compact + '31'], org_id: [session.orgId], branch_tag_id: ['ALL_ID'], grade_id: ['ALL_ID'] };
@@ -126,9 +145,9 @@ export async function syncTeacherIncome(month: string, session: BiSession): Prom
   const dayRows = await fetchReportRows(session, TEACHER_INCOME_REPORT, { ...filter, date_type: ['D'] }, ORDER);
   const fetchedAt = new Date().toISOString();
   const insert = renewalDb.prepare(`INSERT OR REPLACE INTO renewal_teacher_income
-    (period_kind, period_key, stat_month, teacher_id, teacher_no, teacher_name, work_type, line_name,
+    (owner_id, period_kind, period_key, stat_month, teacher_id, teacher_no, teacher_name, work_type, line_name,
      station_name, department_name, campus_name, one_on_one, otm_exam, otm_quality, small_exam, small_quality, elite, total, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const decorate = (raw: Record<string, unknown>) => ({
     teacherId: text(raw.teacher_id) || text(raw.employee_no),
     teacherNo: text(raw.employee_no), teacherName: text(raw.staff_name),
@@ -141,18 +160,18 @@ export async function syncTeacherIncome(month: string, session: BiSession): Prom
   });
   let mCount = 0; let dCount = 0;
   const tx = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_teacher_income WHERE stat_month = ?').run(month);
+    renewalDb.prepare('DELETE FROM renewal_teacher_income WHERE owner_id = ? AND stat_month = ?').run(ownerId, month);
     for (const raw of monthRows) {
       const r = decorate(raw);
       if (!r.teacherId) continue;
       if (periodMonth(raw.period_name) && periodMonth(raw.period_name) !== month) continue;
-      insert.run('month', month, month, r.teacherId, r.teacherNo, r.teacherName, r.workType, r.lineName, r.stationName, r.department, r.campus, r.oneOnOne, r.otmExam, r.otmQuality, r.smallExam, r.smallQuality, r.elite, r.total, fetchedAt);
+      insert.run(ownerId, 'month', month, month, r.teacherId, r.teacherNo, r.teacherName, r.workType, r.lineName, r.stationName, r.department, r.campus, r.oneOnOne, r.otmExam, r.otmQuality, r.smallExam, r.smallQuality, r.elite, r.total, fetchedAt);
       mCount++;
     }
     for (const raw of dayRows) {
       const r = decorate(raw); const day = periodDay(raw.period_name);
       if (!r.teacherId || !day || day.slice(0, 7) !== month) continue;
-      insert.run('day', day, month, r.teacherId, r.teacherNo, r.teacherName, r.workType, r.lineName, r.stationName, r.department, r.campus, r.oneOnOne, r.otmExam, r.otmQuality, r.smallExam, r.smallQuality, r.elite, r.total, fetchedAt);
+      insert.run(ownerId, 'day', day, month, r.teacherId, r.teacherNo, r.teacherName, r.workType, r.lineName, r.stationName, r.department, r.campus, r.oneOnOne, r.otmExam, r.otmQuality, r.smallExam, r.smallQuality, r.elite, r.total, fetchedAt);
       dCount++;
     }
   });
@@ -161,14 +180,14 @@ export async function syncTeacherIncome(month: string, session: BiSession): Prom
 }
 
 /** 已有批次的所有教师归属；多个组并存不强行选一个，交页面标待确认。 */
-function subjectGroups(): { byName: Map<string, Set<string>>; byNo: Map<string, Set<string>> } {
+function subjectGroups(ownerId: number): { byName: Map<string, Set<string>>; byNo: Map<string, Set<string>> } {
   const byName = new Map<string, Set<string>>(); const byNo = new Map<string, Set<string>>();
   const add = (map: Map<string, Set<string>>, key: string, group: string) => {
     if (!key || !group) return;
     if (!map.has(key)) map.set(key, new Set());
     map.get(key)!.add(group);
   };
-  const rows = renewalDb.prepare('SELECT DISTINCT teacher, teacher_no, subject_group FROM renewal_subject_detail').all() as Array<{ teacher: string | null; teacher_no: string | null; subject_group: string | null }>;
+  const rows = renewalDb.prepare('SELECT DISTINCT d.teacher, d.teacher_no, d.subject_group FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id WHERE r.uploaded_by = ?').all(ownerId) as Array<{ teacher: string | null; teacher_no: string | null; subject_group: string | null }>;
   for (const item of rows) {
     const group = text(item.subject_group);
     add(byName, text(item.teacher), group); add(byNo, text(item.teacher_no), group);
@@ -200,26 +219,26 @@ function businessDepartmentOf(lineName: string, manualDepartment?: BusinessDepar
   return { businessDepartment: '其他', businessDepartmentSource: 'missing' };
 }
 
-export function listTeacherIncomeMonths(): string[] {
-  return (renewalDb.prepare('SELECT DISTINCT stat_month AS month FROM renewal_teacher_income ORDER BY stat_month DESC').all() as Array<{ month: string }>).map(r => r.month);
+export function listTeacherIncomeMonths(ownerId = 1): string[] {
+  return (renewalDb.prepare('SELECT DISTINCT stat_month AS month FROM renewal_teacher_income WHERE owner_id = ? ORDER BY stat_month DESC').all(ownerId) as Array<{ month: string }>).map(r => r.month);
 }
 
-export function getTeacherIncomeOverview(requestedMonth?: string | null, requestedDate?: string | null): TeacherIncomeOverview | null {
-  const months = listTeacherIncomeMonths();
+export function getTeacherIncomeOverview(requestedMonth?: string | null, requestedDate?: string | null, ownerId = 1): TeacherIncomeOverview | null {
+  const months = listTeacherIncomeMonths(ownerId);
   const month = requestedMonth?.trim() || months[0];
   if (!month || !months.includes(month)) return null;
-  const dates = (renewalDb.prepare("SELECT DISTINCT period_key AS day FROM renewal_teacher_income WHERE stat_month = ? AND period_kind = 'day' AND total != 0 ORDER BY day DESC").all(month) as Array<{ day: string }>).map(r => r.day);
+  const dates = (renewalDb.prepare("SELECT DISTINCT period_key AS day FROM renewal_teacher_income WHERE owner_id = ? AND stat_month = ? AND period_kind = 'day' AND total != 0 ORDER BY day DESC").all(ownerId, month) as Array<{ day: string }>).map(r => r.day);
   const date = requestedDate?.trim() || null;
   if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) return null;
   if (date && date.slice(0, 7) !== month) return null;
   const stored = renewalDb.prepare(`SELECT teacher_id, teacher_no, teacher_name, work_type, line_name, station_name, department_name, campus_name,
       SUM(one_on_one) AS one_on_one, SUM(otm_exam) AS otm_exam, SUM(otm_quality) AS otm_quality, SUM(small_exam) AS small_exam, SUM(small_quality) AS small_quality,
       SUM(elite) AS elite, SUM(total) AS total, MAX(fetched_at) AS fetched_at
-    FROM renewal_teacher_income WHERE stat_month = ? AND period_kind = ? AND (? IS NULL OR period_key = ?)
-    GROUP BY teacher_id`).all(month, date ? 'day' : 'month', date, date) as Array<StoredRow & { fetched_at: string }>;
+    FROM renewal_teacher_income WHERE owner_id = ? AND stat_month = ? AND period_kind = ? AND (? IS NULL OR period_key = ?)
+    GROUP BY teacher_id`).all(ownerId, month, date ? 'day' : 'month', date, date) as Array<StoredRow & { fetched_at: string }>;
   if (stored.length === 0) return null;
-  const map = subjectGroups();
-  const assignments = listTeacherAttrAssignments();
+  const map = subjectGroups(ownerId);
+  const assignments = listTeacherAttrAssignments(ownerId);
   const rows: TeacherIncomeRow[] = stored.map(row => {
     const manual = assignments.get(text(row.teacher_id));
     const { group, groupSource } = groupOf(row, map, manual?.subjectGroup);

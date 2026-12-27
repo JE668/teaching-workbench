@@ -81,13 +81,13 @@ export function mapDailyIncomeRows(rawRows: Array<Record<string, unknown>>, mont
 }
 
 /** 读取某月财务日表快照；不传月份时使用库里最新有数据的月份。 */
-export function getOpsDailyIncome(month?: string | null): OpsDailyIncomeLive {
-  const targetMonth = month ?? (renewalDb.prepare('SELECT stat_month FROM renewal_ops_daily_income ORDER BY stat_date DESC LIMIT 1').get() as { stat_month: string } | undefined)?.stat_month ?? null;
+export function getOpsDailyIncome(month?: string | null, ownerId = 1): OpsDailyIncomeLive {
+  const targetMonth = month ?? (renewalDb.prepare('SELECT stat_month FROM renewal_ops_daily_income WHERE owner_id = ? ORDER BY stat_date DESC LIMIT 1').get(ownerId) as { stat_month: string } | undefined)?.stat_month ?? null;
   if (!targetMonth) return { month: null, rows: [], fetchedAt: null };
   const rows = renewalDb.prepare(`
     SELECT stat_date, cash_received, cash_reversal, actual_income, discount_received, discount_reversal, promotion_income, total_income, fetched_at
-    FROM renewal_ops_daily_income WHERE stat_month = ? ORDER BY stat_date
-  `).all(targetMonth) as Array<Record<string, unknown>>;
+    FROM renewal_ops_daily_income WHERE owner_id = ? AND stat_month = ? ORDER BY stat_date
+  `).all(ownerId, targetMonth) as Array<Record<string, unknown>>;
   return {
     month: targetMonth,
     rows: rows.map(row => ({
@@ -112,6 +112,7 @@ export async function syncOpsDailyIncome(
   month: string,
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
+  ownerId = 1,
 ): Promise<{ rows: number; fetchedAt: string }> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月份格式应为 YYYY-MM');
   const compact = month.replace('-', '');
@@ -124,14 +125,14 @@ export async function syncOpsDailyIncome(
   const rows = mapDailyIncomeRows(raw, month);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_daily_income WHERE stat_month = ?').run(month);
+    renewalDb.prepare('DELETE FROM renewal_ops_daily_income WHERE owner_id = ? AND stat_month = ?').run(ownerId, month);
     const insert = renewalDb.prepare(`
       INSERT INTO renewal_ops_daily_income
-      (stat_date, stat_month, cash_received, cash_reversal, actual_income, discount_received, discount_reversal, promotion_income, total_income, fetched_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      (owner_id, stat_date, stat_month, cash_received, cash_reversal, actual_income, discount_received, discount_reversal, promotion_income, total_income, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const row of rows) {
-      insert.run(row.date, month, row.cashReceived, row.cashReversal, row.actualIncome, row.discountReceived, row.discountReversal, row.promotionIncome, row.totalIncome, fetchedAt);
+      insert.run(ownerId, row.date, month, row.cashReceived, row.cashReversal, row.actualIncome, row.discountReceived, row.discountReversal, row.promotionIncome, row.totalIncome, fetchedAt);
     }
   });
   save();

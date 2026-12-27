@@ -179,12 +179,18 @@ export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMon
   });
 }
 
-let job: HistoryJob = {
-  running: false, startedAt: null, finishedAt: null,
-  total: 0, done: 0, intervalMs: 0, months: [], message: '', aborted: false,
-};
+/** 每个账号各自一份回填进度；A 的回填不能阻塞 B，更不能把 A 的进度/错误回给 B。 */
+const historyJobs = new Map<number, HistoryJob>();
 
-export function getHistoryJob(): HistoryJob {
+function idleHistoryJob(): HistoryJob {
+  return {
+    running: false, startedAt: null, finishedAt: null,
+    total: 0, done: 0, intervalMs: 0, months: [], message: '', aborted: false,
+  };
+}
+
+export function getHistoryJob(userId: number): HistoryJob {
+  const job = historyJobs.get(userId) ?? idleHistoryJob();
   return { ...job, months: job.months.map(item => ({ ...item })) };
 }
 
@@ -230,7 +236,8 @@ export interface StartHistoryResult {
  * 网关先超时，用户看到 502 会以为没跑。
  */
 export function startHistorySync(userId: number, options: StartHistoryOptions = {}): StartHistoryResult {
-  if (job.running) return { started: false, message: '回填已经在跑，等这一批结束', job: getHistoryJob() };
+  const existing = historyJobs.get(userId);
+  if (existing?.running) return { started: false, message: '回填已经在跑，等这一批结束', job: getHistoryJob(userId) };
   const months = options.months && options.months.length > 0
     ? options.months.slice(0, MAX_MONTHS)
     : options.all === true
@@ -241,11 +248,11 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
   const wait = options.wait ?? sleep;
   const force = options.force === true;
 
-  job = {
+  const current: HistoryJob = {
     running: true, startedAt: stamp(), finishedAt: null,
     total: months.length, done: 0, intervalMs, months: [], message: '开始回填 ' + months.length + ' 个月', aborted: false,
   };
-  const current = job;
+  historyJobs.set(userId, current);
   // BI 和 Boss 是两套会话，一个过期不该拖住另一个：Boss 过期只停 Boss，
   // BI 明细继续往前补（BI 是主数据源，它过期才整批停）。
   let bossBlocked = false;
@@ -313,5 +320,5 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
     log.info({ userId, months: current.months.length, aborted: current.aborted }, 'BI/Boss 历史回填结束');
   })();
 
-  return { started: true, message: '开始回填 ' + months.length + ' 个月', job: getHistoryJob() };
+  return { started: true, message: '开始回填 ' + months.length + ' 个月', job: getHistoryJob(userId) };
 }

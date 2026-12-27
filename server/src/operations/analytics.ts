@@ -480,8 +480,9 @@ export function getRevenue(reportId: number): OpsRevenue {
 
 export function getOperationsOverview(reportId: number): OperationsOverview {
   const report = renewalDb.prepare(
-    'SELECT center_name AS centerName, stat_month AS statMonth FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { centerName: string | null; statMonth: string | null } | undefined;
+    'SELECT center_name AS centerName, stat_month AS statMonth, uploaded_by AS ownerId FROM renewal_report WHERE id = ?',
+  ).get(reportId) as { centerName: string | null; statMonth: string | null; ownerId: number } | undefined;
+  const ownerId = report?.ownerId ?? 1;
   return {
     meta: {
       centerName: report?.centerName ?? null,
@@ -489,7 +490,7 @@ export function getOperationsOverview(reportId: number): OperationsOverview {
     },
     consumption: getConsumption(reportId),
     revenue: getRevenue(reportId),
-    live: { ...getOpsLive(), teaching: getOpsTeach(), schedule: getOpsCapacity(), teacherConsume: getOpsTeacherConsume() },
+    live: { ...getOpsLive(ownerId), teaching: getOpsTeach(ownerId), schedule: getOpsCapacity(ownerId), teacherConsume: getOpsTeacherConsume(ownerId) },
   };
 }
 

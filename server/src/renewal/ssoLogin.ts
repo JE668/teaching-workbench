@@ -153,11 +153,21 @@ interface PendingLogin {
   account: string;
   /** SSO 绑定手机号：短信验证码要发给它（页面上也是这么填的） */
   phone?: string;
+  /** 发起这次登录的工作台账号：换出来的 BI / Boss 会话只能写到这个账号名下 */
+  ownerId: number;
   createdAt: number;
 }
 
 const pending = new Map<string, PendingLogin>();
 const PENDING_TTL_MS = 10 * 60 * 1000;
+
+/** 二次验证会话只属于发起它的账号；路由传入 userId 时校验，避免拿别人的 twoStepId 完成登录。 */
+function ownPending(twoStepId: string, userId?: number): PendingLogin | undefined {
+  const item = pending.get(twoStepId);
+  if (!item) return undefined;
+  if (userId !== undefined && item.ownerId !== userId) return undefined;
+  return item;
+}
 /** 发码冷却按「登录系统 + 规范化账号」隔离：BI/Boss 共用 bi_boss 桶，教学平台另有自己的桶 */
 const SEND_COOLDOWN_MS = 60 * 1000;
 const sendCooldowns = new Map<string, number>();
@@ -271,7 +281,8 @@ interface ExchangeTrace {
   steps: string[];
 }
 
-let lastTrace: ExchangeTrace | null = null;
+/** 最近一次兑换的现场按账号分开，避免一个账号看到另一个账号的登录诊断。 */
+const lastTraces = new Map<number, ExchangeTrace>();
 
 /** 一次登录的步骤记录，finish() 时整段落进 lastTrace。 */
 let stepLog: string[] = [];
@@ -280,8 +291,8 @@ function note(step: string): void {
   stepLog.push(step);
 }
 
-export function getSsoTrace(): ExchangeTrace | null {
-  return lastTrace;
+export function getSsoTrace(userId = 1): ExchangeTrace | null {
+  return lastTraces.get(userId) ?? null;
 }
 
 interface ExchangeResult {
@@ -294,7 +305,7 @@ interface ExchangeResult {
 }
 
 /** SSO 会话 → BI token（授权码换会话）。 */
-async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
+async function exchangeBi(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
   const auth = await fetch(LOGIN_BASE + '/oauth2/bi', {
     redirect: 'manual',
     headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fbi', Cookie: jar.header('/oauth2/bi') },
@@ -313,7 +324,7 @@ async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
   jar.absorb(res, '/api/v2.0/login');
   if (!jar.has('token')) return { authorized: false, message: 'BI 未返回 token', raw: 'login HTTP ' + res.status };
   const cookies = jar.list().filter((c) => c.name !== 'SPRING-SESSION-ID' && c.name !== 'acw_tc');
-  saveSessionFromCookieArray(cookies, DEFAULT_ORG_ID);
+  saveSessionFromCookieArray(cookies, DEFAULT_ORG_ID, ownerId);
   return { authorized: true };
 }
 
@@ -325,7 +336,7 @@ async function exchangeBi(jar: CookieJar): Promise<ExchangeResult> {
  */
 const BOSS_CALLBACKS = ['/oauth2Callback?code=', '/eduboss/UserController/loginCallBackNew.do?code='];
 
-async function exchangeBoss(jar: CookieJar): Promise<ExchangeResult> {
+async function exchangeBoss(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
   const auth = await fetch(LOGIN_BASE + '/oauth2/boss', {
     redirect: 'manual',
     headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fboss', Cookie: jar.header('/oauth2/boss') },
@@ -351,7 +362,7 @@ async function exchangeBoss(jar: CookieJar): Promise<ExchangeResult> {
     last = 'HTTP ' + res.status + (res.headers.get('location') ? ' → ' + res.headers.get('location') : '');
     if (jar.has('SPRING-SESSION-ID')) {
       const cookies = jar.list().filter((c) => c.name !== 'token');
-      saveBossSessionFromCookieArray(cookies);
+      saveBossSessionFromCookieArray(cookies, undefined, ownerId);
       return { authorized: true };
     }
   }
@@ -363,11 +374,11 @@ async function openTwoStep(
   jar: CookieJar,
   account: string,
   message: string,
-  opts: { id?: string; methods?: string[]; phoneMask?: string } = {},
+  opts: { id?: string; methods?: string[]; phoneMask?: string; ownerId?: number } = {},
 ): Promise<SsoLoginNeedTwoStep> {
   const profile = await ssoProfile(jar);
   const twoStepId = opts.id ?? crypto.randomUUID();
-  pending.set(twoStepId, { jar, account, phone: profile.phone, createdAt: Date.now() });
+  pending.set(twoStepId, { jar, account, phone: profile.phone, ownerId: opts.ownerId ?? 1, createdAt: Date.now() });
   log.info({ account, masked: maskPhone(profile.phone) }, 'SSO 登录需要二次验证');
   return {
     ok: false,
@@ -475,21 +486,22 @@ async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
   return { ok, detail };
 }
 
-async function finish(jar: CookieJar, account: string, session?: SessionProbe): Promise<SsoLoginResult> {
+async function finish(jar: CookieJar, account: string, session: SessionProbe | undefined, ownerId: number): Promise<SsoLoginResult> {
   // 顺序而不是并发：两个授权共用同一个 SSO 会话，会话里只有一份 redirect_uri，
   // 先把 BI 换完，再让 Boss 的授权请求覆盖它。
-  const bi = await exchangeBi(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
-  const boss = await exchangeBoss(jar).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
-  lastTrace = {
+  const bi = await exchangeBi(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
+  const boss = await exchangeBoss(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
+  const trace: ExchangeTrace = {
     at: new Date().toISOString(),
     bi: bi.raw ?? (bi.authorized ? 'ok' : 'unknown'),
     boss: boss.raw ?? (boss.authorized ? 'ok' : 'unknown'),
     cookieNames: jar.list().map((c) => c.name),
     steps: [...stepLog],
   };
+  lastTraces.set(ownerId, trace);
   if (bi.needMfa || boss.needMfa) {
-    log.warn(lastTrace, 'SSO 登录停在身份验证页');
-    return openTwoStep(jar, account, '账号密码正确，但这次登录 SSO 要求再做一次身份验证');
+    log.warn(trace, 'SSO 登录停在身份验证页');
+    return openTwoStep(jar, account, '账号密码正确，但这次登录 SSO 要求再做一次身份验证', { ownerId });
   }
   // 会话没被 /v2/user/info 认下来时，两侧一定都拿不到授权码，把根因顶到话术最前面，
   // 否则界面只会看到「BI 没有下发授权码 / Boss 没有下发授权码」这种末端症状。
@@ -497,7 +509,7 @@ async function finish(jar: CookieJar, account: string, session?: SessionProbe): 
   const prefix = unauth && session
     ? 'SSO 没有认可这次登录（' + session.detail + '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
     : '';
-  log.info({ account, bi: bi.authorized, boss: boss.authorized, trace: lastTrace }, 'SSO 账号登录完成');
+  log.info({ account, bi: bi.authorized, boss: boss.authorized, trace }, 'SSO 账号登录完成');
   return {
     ok: true,
     account,
@@ -507,7 +519,7 @@ async function finish(jar: CookieJar, account: string, session?: SessionProbe): 
 }
 
 /** 账号 + 密码登录。成功即把 BI 与 Boss 会话一起写进本机。 */
-export async function ssoAccountLogin(account: string, password: string): Promise<SsoLoginResult> {
+export async function ssoAccountLogin(account: string, password: string, ownerId = 1): Promise<SsoLoginResult> {
   sweepPending();
   stepLog = [];
   const jar = new CookieJar();
@@ -524,7 +536,7 @@ export async function ssoAccountLogin(account: string, password: string): Promis
   if (body.success === true) {
     note('Cookie 罐：' + (jar.list().map((c) => c.name + '(' + c.value.length + ')').join(',') || '空'));
     const session = await ssoSessionProbe(jar);
-    return finish(jar, account, session);
+    return finish(jar, account, session, ownerId);
   }
 
   const two = readTwoStep(body);
@@ -534,6 +546,7 @@ export async function ssoAccountLogin(account: string, password: string): Promis
       id: two.id,
       methods: two.methods,
       phoneMask: two.phoneMask,
+      ownerId,
     });
   }
 
@@ -553,8 +566,8 @@ export interface SsoSendCodeResult {
   retryAfter?: number;
 }
 
-export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string): Promise<SsoSendCodeResult> {
-  const item = pending.get(twoStepId);
+export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string, userId?: number): Promise<SsoSendCodeResult> {
+  const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   const target = item.phone ?? phone;
   if (method === 'sms' && !target) return { ok: false, message: '没取到 SSO 绑定的手机号，请改用企业微信验证码' };
@@ -595,8 +608,8 @@ export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts
  * 短信：POST /v2/oauth2/2step {code}；企业微信：POST /v2/oauth2/2step/wxMsOAuth {code}。
  * 成功后 SSO 回 {success, redirect_uri}，浏览器就是跳 redirect_uri 才真正登录的，这里照做一次。
  */
-export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sms' | 'wx' | string, phone?: string): Promise<SsoLoginResult> {
-  const item = pending.get(twoStepId);
+export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sms' | 'wx' | string, phone?: string, userId?: number): Promise<SsoLoginResult> {
+  const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   void phone;
   const path = method === 'wx' ? '/v2/oauth2/2step/wxMsOAuth' : '/v2/oauth2/2step';
@@ -617,14 +630,14 @@ export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sm
   }
   pending.delete(twoStepId);
   const session = await ssoSessionProbe(item.jar);
-  return finish(item.jar, item.account, session);
+  return finish(item.jar, item.account, session, item.ownerId);
 }
 
 /**
  * 退路：如果人只想贴一次 Cookie，那就贴 SSO 的（login.xiaojiaoyu100.com），
  * 由这里换出 BI 与 Boss 两个会话——比贴两遍更省事，也顺带验证两条兑换链。
  */
-export async function ssoAdoptSsoCookie(cookie: string): Promise<SsoLoginResult> {
+export async function ssoAdoptSsoCookie(cookie: string, ownerId = 1): Promise<SsoLoginResult> {
   const jar = new CookieJar();
   jar.seed(cookie);
   if (!jar.has('session_ac_ex_prd') && !jar.has('sessionac-prd')) {
@@ -633,7 +646,7 @@ export async function ssoAdoptSsoCookie(cookie: string): Promise<SsoLoginResult>
   stepLog = [];
   note('手工 Cookie：' + jar.list().map((c) => c.name).join(','));
   const session = await ssoSessionProbe(jar);
-  return finish(jar, 'cookie', session);
+  return finish(jar, 'cookie', session, ownerId);
 }
 /** 二维码里要编码的内容：优先取长得像链接的字符串，其次取最长的那个串。 */
 function deepFindQrPayload(node: unknown, depth = 0): string | undefined {
@@ -674,8 +687,8 @@ export interface SsoQrStart {
  * SSO 的「身份验证」页在选企业微信时会先 GET /v2/oauth2/2step/wx 拿一张二维码，
  * 然后轮询 /v2/oauth2/2step/wxMs 等扫码结果——这里只搬第一步，轮询在 ssoPollQr。
  */
-export async function ssoStartQr(twoStepId: string): Promise<SsoQrStart> {
-  const item = pending.get(twoStepId);
+export async function ssoStartQr(twoStepId: string, userId?: number): Promise<SsoQrStart> {
+  const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   let res: Response;
   try {
@@ -732,8 +745,8 @@ function readQrState(json: Record<string, unknown> | null, status: number, text:
  * 轮询扫码结果。确认后接着换 BI / Boss 会话，返回完整登录结果。
  * 前端每 2 秒调一次；state=expired 时提示刷新二维码，state=confirmed 时关掉面板。
  */
-export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
-  const item = pending.get(twoStepId);
+export async function ssoPollQr(twoStepId: string, userId?: number): Promise<SsoQrPoll> {
+  const item = ownPending(twoStepId, userId);
   if (!item) return { state: 'expired', message: '二次验证已过期，请重新登录' };
   if (Date.now() - item.createdAt > PENDING_TTL_MS) {
     pending.delete(twoStepId);
@@ -755,7 +768,7 @@ export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
     }
     pending.delete(twoStepId);
     const session = await ssoSessionProbe(item.jar);
-    const result = await finish(item.jar, item.account, session);
+    const result = await finish(item.jar, item.account, session, item.ownerId);
     return { state: 'confirmed', message: '扫码成功', result };
   }
   if (state === 'scanned') return { state, message: '已扫码，请在手机上确认登录' };
@@ -766,4 +779,3 @@ export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
   if (state === 'failed') return { state, message: '扫码状态读取失败，请重试' };
   return { state, message: '等待扫码' };
 }
-

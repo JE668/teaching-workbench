@@ -286,7 +286,7 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
   }
 
   // 4) 停课：在读 + 余额 > 0 + 无活跃排课 + 距上次已结算 > 7 天。
-  const lastSettled = readLastSettledDates();
+  const lastSettled = readLastSettledDates(ownerId);
   const attendanceSettled = readAttendanceSettledDates(ownerId, asOf);
   for (const [key, date] of attendanceSettled) if (!lastSettled.has(key) || date > lastSettled.get(key)!) lastSettled.set(key, date);
   const stop: SubjectStopWarning[] = [];

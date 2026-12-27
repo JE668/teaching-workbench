@@ -28,6 +28,7 @@ import {
   ChevronDown,
   ClipboardList,
   HardDriveDownload,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { cn } from '../lib/utils';
@@ -58,6 +59,7 @@ const navItems = [
   { to: '/renewal', label: '续费分析', icon: TrendingUpIcon, end: true },
   { to: '/operations', label: '经营看板', icon: PieChartIcon, end: true },
   { to: '/settings', label: '设置', icon: SettingsIcon },
+  { to: '/admin/users', label: '账号管理', icon: ShieldCheck },
 ];
 
 // 导航分组（显式引用，避免 slice 下标漂移）
@@ -120,6 +122,13 @@ function Layout() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const { sidebarCollapsed, toggleSidebarCollapsed, setPaletteOpen } = useUIStore();
+  const isAdmin = user?.role === 'admin';
+  // 仅管理员能看到「账号管理」。普通用户的导航分组保持原样，不能靠直接输入 URL 进页（App 的 AdminRoute 也会拦）。
+  const visibleNavGroups = isAdmin
+    ? navGroups.map((group) =>
+        group.label === '系统设置' ? { ...group, items: [...group.items, byPath('/admin/users')] } : group
+      )
+    : navGroups;
 
   // 路由变化时关闭移动端抽屉，并回到页面顶部。
   // 不重置的话，从长看板点进详情页会停在半截，看起来像内容没加载出来。
@@ -179,7 +188,7 @@ function Layout() {
 
       {/* 导航菜单 */}
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" role="navigation" aria-label="主导航">
-        {navGroups.map((group, groupIndex) => (
+        {visibleNavGroups.map((group, groupIndex) => (
           <div key={group.label} className="animate-slide-up" style={{ animationDelay: `${groupIndex * 50}ms` }}>
             {!sidebarCollapsed && (
               <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
@@ -250,7 +259,7 @@ function Layout() {
           {!sidebarCollapsed && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{user?.username || '用户'}</p>
-              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">教师账号</p>
+              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">{isAdmin ? '管理员' : '教师账号'}</p>
             </div>
           )}
           <button
@@ -369,7 +378,7 @@ function Layout() {
                 <ChevronDown className="h-4 w-4 text-slate-400 dark:text-slate-500" />
               </button>
             }>
-              <DropdownMenuLabel>{user?.username || '用户'} · 教师账号</DropdownMenuLabel>
+              <DropdownMenuLabel>{user?.username || '用户'} · {isAdmin ? '管理员' : '教师账号'}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem icon={<SettingsIcon className="h-4 w-4" />} onClick={() => { setDrawerOpen(false); navigate('/settings'); }}>
                 系统设置

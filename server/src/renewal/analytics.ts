@@ -3420,7 +3420,7 @@ export function getBiOverview(
   const reportMonth = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
   // 当月逐日财务营业收入：只读本地快照；源表只到月级的学管现金流不拿来编逐日数。
   const dailyIncome = reportMonth
-    ? getOpsDailyIncome(reportMonth)
+    ? getOpsDailyIncome(reportMonth, userId)
     : { month: null, rows: [] as OpsDailyIncomePoint[], fetchedAt: null };
   // Excel / 手工粘贴业绩已退役：学管名册、带生量只从 BI 续生明细派生，目标从手工目标表读取。
   // 业绩金额 / 合同只从 BOSS 实时快照读取；未同步时保持空态，绝不混入旧 Excel 批次。

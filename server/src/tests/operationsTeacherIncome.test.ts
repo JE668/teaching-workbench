@@ -21,9 +21,9 @@ let baseUrl = '';
 interface Fixture { id: string; no: string; name: string; dept: string; kind: 'month' | 'day'; day?: string; total: number; one?: number }
 function add(f: Fixture) {
   renewalDb.prepare(`INSERT OR REPLACE INTO renewal_teacher_income
-    (period_kind, period_key, stat_month, teacher_id, teacher_no, teacher_name, line_name, department_name, campus_name,
+    (owner_id, period_kind, period_key, stat_month, teacher_id, teacher_no, teacher_name, line_name, department_name, campus_name,
      one_on_one, otm_exam, otm_quality, small_exam, small_quality, elite, total, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    VALUES (9876, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(f.kind, f.kind === 'month' ? MONTH : f.day, MONTH, f.id, f.no, f.name, '测试岗位', f.dept, '测试学习中心', f.one ?? 0, 0, 0, 0, 0, Math.max(0, f.total - (f.one ?? 0)), f.total, '2099-12-18T00:00:00.000Z');
 }
 before(async () => {
@@ -55,8 +55,8 @@ after(async () => {
 });
 
 test('教师营收科组分档：明细唯一归属优先，部门名称兜底，冲突/缺档透明保留', () => {
-  assert.ok(listTeacherIncomeMonths().includes(MONTH));
-  const overview = getTeacherIncomeOverview(MONTH)!;
+  assert.ok(listTeacherIncomeMonths(9876).includes(MONTH));
+  const overview = getTeacherIncomeOverview(MONTH, undefined, 9876)!;
   assert.equal(overview.total, 350); assert.equal(overview.teacherCount, 4);
   assert.match(overview.scopeNote, /不是教师个人薪资/);
   assert.deepEqual(overview.rows.map(r => [r.teacherName, r.total, r.group, r.groupSource]), [
@@ -68,16 +68,16 @@ test('教师营收科组分档：明细唯一归属优先，部门名称兜底�
   ]);
   assert.equal(overview.byGroup.reduce((s, g) => s + g.total, 0), overview.total);
   assert.deepEqual(overview.rows.reduce((sums, r) => [sums[0] + r.oneOnOne, sums[1] + r.eliteClass, sums[2] + r.total], [0, 0, 0]), [170, 180, 350]);
-  assert.equal(getTeacherIncomeOverview('2099-11'), null);
+  assert.equal(getTeacherIncomeOverview('2099-11', undefined, 9876), null);
 });
 
 test('教师营收按日与按月互不混算：同日汇总，月合计等于逐日合计', () => {
-  const monthly = getTeacherIncomeOverview(MONTH)!;
+  const monthly = getTeacherIncomeOverview(MONTH, undefined, 9876)!;
   assert.deepEqual(monthly.dates, [MONTH + '-02', MONTH + '-01']);
-  const day = getTeacherIncomeOverview(MONTH, MONTH + '-01')!;
+  const day = getTeacherIncomeOverview(MONTH, MONTH + '-01', 9876)!;
   assert.equal(day.date, MONTH + '-01'); assert.equal(day.total, 270);
   assert.deepEqual(day.rows.map(r => [r.teacherName, r.total]), [['英语李老师', 200], ['数学张老师', 70]]);
-  const dayTwo = getTeacherIncomeOverview(MONTH, MONTH + '-02')!;
+  const dayTwo = getTeacherIncomeOverview(MONTH, MONTH + '-02', 9876)!;
   assert.equal(dayTwo.total, 80); assert.equal(dayTwo.rows.reduce((s, r) => s + r.total, 0), 80);
   assert.equal(day.total + dayTwo.total, monthly.total);
 });

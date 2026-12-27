@@ -248,7 +248,11 @@ cp .env.production.example .env
 # - CORS_ORIGINS: 可留空（同源访问无需 CORS）；仅分域部署时才填
 # - FRONTEND_PORT: 默认 80，不想占用 80 就改成如 10880
 # - DEFAULT_ADMIN_PASS: 修改默认密码
+# - ALLOW_REGISTRATION: 公开注册默认关闭；需要开放时设为 1
 ```
+
+公开注册默认关闭：不设置 `ALLOW_REGISTRATION` 时，`POST /api/auth/register` 返回 403，账号由管理员登录后在「系统设置 → 账号管理」中创建。需要开放时显式设为 `1`（也接受 `true` / `yes` / `on`）。
+升级后首次启动会执行一次角色回填：把 `DEFAULT_ADMIN_USER` 对应账号和自动创建的默认管理员设为 `admin`，其余存量账号为普通用户（之后不再自动提权，避免把管理员主动降级的操作改回去）。管理员可在「账号管理」中调整角色、重置密码或停用账号（不删除，保留历史数据归属）。升级前已登录的浏览器本地缓存的用户信息没有角色字段，需退出后重新登录一次才会显示「账号管理」入口。
 
 **飞牛 NAS 用户**：飞牛的 Docker Compose 界面支持直接粘贴 `docker-compose.yml`。有两种方式放密钥：
 

@@ -3,9 +3,13 @@ import type { ObservationV2Item } from '@shared/observationV2.js';
 export type { ObservationV2Item };
 
 // 用户类型
+export type UserRole = 'admin' | 'user';
+
 export interface User {
   id: number;
   username: string;
+  /** 账号角色；旧版本地缓存可能没有该字段，按普通用户处理 */
+  role?: UserRole;
   createdAt: string;
 }
 

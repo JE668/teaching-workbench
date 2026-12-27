@@ -3,6 +3,7 @@ import path from 'path';
 import { env } from '../config/env.js';
 import { archiveSourceRows, scopeOfSelect } from '../operations/sourceArchive.js';
 import { log } from '../utils/logger.js';
+import { userSessionFile } from '../utils/userSessionPaths.js';
 
 /**
  * 晓教育 BI（bi.xiaojiaoyu100.com）只读客户端。
@@ -24,7 +25,13 @@ export const BI_BASE = 'https://bi.xiaojiaoyu100.com/api/v2.0';
 /** 本账号所属组织：小榄龙山学习中心。换校区时改这里或走 session 文件里的 orgId。 */
 export const DEFAULT_ORG_ID = 'ORG0000000706';
 
-export const BI_SESSION_FILE = path.join(env.DATA_DIR, 'bi-session.json');
+/** 旧版本单账号时代的全局会话文件；只用于迁移给管理员，运行时不再读写它。 */
+export const LEGACY_BI_SESSION_FILE = path.join(env.DATA_DIR, 'bi-session.json');
+
+/** 每个账号自己的 BI 会话文件：DATA_DIR/sessions/<userId>/bi-session.json。 */
+function biSessionFile(userId: number): string {
+  return userSessionFile(userId, 'bi-session.json');
+}
 
 export interface BiCookie {
   name: string;
@@ -35,6 +42,8 @@ export interface BiSession {
   cookies: BiCookie[];
   savedAt: string;
   orgId: string;
+  /** 该会话所属账号；readSession 会带上，归档时据此归属，不跨账号混写。 */
+  ownerId?: number;
 }
 
 /** BI 会话失效（cookie 过期 / 被踢）。与「网络错误」区分开，前端要给重新授权入口。 */
@@ -53,15 +62,17 @@ export class BiQueryError extends Error {
   }
 }
 
-export function readSession(): BiSession | null {
+export function readSession(userId = 1): BiSession | null {
   try {
-    if (!fs.existsSync(BI_SESSION_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(BI_SESSION_FILE, 'utf8')) as Partial<BiSession>;
+    const file = biSessionFile(userId);
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<BiSession>;
     if (!Array.isArray(raw.cookies) || raw.cookies.length === 0) return null;
     return {
       cookies: raw.cookies.filter((c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string'),
       savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '',
       orgId: typeof raw.orgId === 'string' && raw.orgId ? raw.orgId : DEFAULT_ORG_ID,
+      ownerId: userId,
     };
   } catch (error) {
     log.warn({ err: (error as Error).message }, '读取 BI 会话文件失败，按未授权处理');
@@ -69,11 +80,12 @@ export function readSession(): BiSession | null {
   }
 }
 
-function writeSessionFile(session: BiSession): void {
-  fs.mkdirSync(path.dirname(BI_SESSION_FILE), { recursive: true });
-  fs.writeFileSync(BI_SESSION_FILE, JSON.stringify(session, null, 2), { mode: 0o600 });
+function writeSessionFile(session: BiSession, userId: number): void {
+  const file = biSessionFile(userId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(session, null, 2), { mode: 0o600 });
   try {
-    fs.chmodSync(BI_SESSION_FILE, 0o600);
+    fs.chmodSync(file, 0o600);
   } catch {
     // 部分文件系统不支持 chmod，忽略即可
   }
@@ -83,7 +95,7 @@ function writeSessionFile(session: BiSession): void {
  * 保存会话。入参是用户从浏览器 DevTools 复制的 Cookie 请求头原文
  * （形如 "a=b; c=d; XSRF-TOKEN=..."）。
  */
-export function saveSessionFromCookieHeader(cookieHeader: string, orgId = DEFAULT_ORG_ID): BiSession {
+export function saveSessionFromCookieHeader(cookieHeader: string, orgId = DEFAULT_ORG_ID, userId = 1): BiSession {
   const cookies: BiCookie[] = cookieHeader
     .split(/[;\n]/)
     .map((part) => part.trim())
@@ -98,31 +110,32 @@ export function saveSessionFromCookieHeader(cookieHeader: string, orgId = DEFAUL
     })
     .filter((c): c is BiCookie => c !== null);
   if (cookies.length === 0) throw new BiAuthError('没有解析到任何 cookie，请复制完整的 Cookie 请求头');
-  const session: BiSession = { cookies, savedAt: new Date().toISOString(), orgId };
-  writeSessionFile(session);
-  log.info({ cookies: cookies.length, orgId }, '已保存 BI 会话');
+  const session: BiSession = { cookies, savedAt: new Date().toISOString(), orgId, ownerId: userId };
+  writeSessionFile(session, userId);
+  log.info({ cookies: cookies.length, orgId, userId }, '已保存 BI 会话');
   return session;
 }
 
 /** 删掉本地保存的 BI 会话（用户主动解绑，或 cookie 确认失效时）。 */
-export function clearSession(): void {
+export function clearSession(userId = 1): void {
   try {
-    if (fs.existsSync(BI_SESSION_FILE)) fs.unlinkSync(BI_SESSION_FILE);
+    const file = biSessionFile(userId);
+    if (fs.existsSync(file)) fs.unlinkSync(file);
   } catch (error) {
     log.warn({ err: (error as Error).message }, '删除 BI 会话文件失败');
   }
 }
 
 /** 兼容 Playwright 导出的 [{name,value,domain,...}] 数组。 */
-export function saveSessionFromCookieArray(list: Array<{ name?: string; value?: string }>, orgId = DEFAULT_ORG_ID): BiSession {
+export function saveSessionFromCookieArray(list: Array<{ name?: string; value?: string }>, orgId = DEFAULT_ORG_ID, userId = 1): BiSession {
   // name / value 为空串的项拼进请求头会得到「=; 」这种畸形 Cookie，直接丢掉
   const cookies = list
     .filter((c): c is { name: string; value: string } => typeof c?.name === 'string' && typeof c?.value === 'string')
     .map((c) => ({ name: c.name.trim(), value: c.value.trim() }))
     .filter((c) => c.name.length > 0 && c.value.length > 0);
   if (cookies.length === 0) throw new BiAuthError('cookie 数组为空');
-  const session: BiSession = { cookies, savedAt: new Date().toISOString(), orgId };
-  writeSessionFile(session);
+  const session: BiSession = { cookies, savedAt: new Date().toISOString(), orgId, ownerId: userId };
+  writeSessionFile(session, userId);
   return session;
 }
 
@@ -290,7 +303,7 @@ async function fetchAll(
     if (batch.length < DETAIL_PAGE_SIZE) break;
   }
   // 全量行原样归档：这是所有 BI 报表（含旧快照/目标/周报）的共同出口。
-  archiveSourceRows('bi', reportId, scopeOfSelect(select as Record<string, unknown>), collected);
+  archiveSourceRows('bi', reportId, scopeOfSelect(select as Record<string, unknown>), collected, {}, session.ownerId ?? 1);
   return collected;
 }
 

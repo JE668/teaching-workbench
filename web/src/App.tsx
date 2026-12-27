@@ -59,6 +59,7 @@ const TeachingReview = lazy(() => import('./pages/TeachingReview'));
 const TeachingData = lazy(() => import('./pages/TeachingData'));
 const KnowledgeBase = lazy(() => import('./pages/KnowledgeBase'));
 const VolunteerInfo = lazy(() => import('./pages/VolunteerInfo'));
+const AdminUsers = lazy(() => import('./pages/AdminUsers'));
 
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated } = useAuth();
@@ -67,6 +68,13 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
     const from = location.pathname + location.search + location.hash;
     return <Navigate to="/login" replace state={{ from }} />;
   }
+  return <>{children}</>;
+}
+
+/** 管理员路由：已登录但不是管理员时回首页；真正的权限校验在服务端接口。 */
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== 'admin') return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -142,6 +150,7 @@ function AppRoutes() {
           <Route path="renewal" element={<RenewalDashboard />} />
           <Route path="renewal/upload" element={<DataSync />} />
           <Route path="operations" element={<OperationsDashboard />} />
+          <Route path="admin/users" element={<AdminRoute><AdminUsers /></AdminRoute>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

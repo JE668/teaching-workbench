@@ -63,8 +63,8 @@ describe('三源状态', () => {
     assert.equal(renewalSources(userId, '2026-12').sources[0].rows, 364);
 
     renewalDb.prepare(
-      "INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, value, rows) VALUES ('teaching.feedback', '2026-12', 'uploadRate', 66.6, 521)",
-    ).run();
+      "INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, value, rows) VALUES (?, 'teaching.feedback', '2026-12', 'uploadRate', 66.6, 521)",
+    ).run(userId);
     const complete = renewalSources(userId, '2026-12');
     assert.equal(complete.sources[2].state, 'ok');
     assert.equal(complete.sources[2].rows, 521);

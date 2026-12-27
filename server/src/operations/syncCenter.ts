@@ -451,16 +451,16 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
       const codes = monthlyMetricCodes();
       if (codes.length === 0) return [];
       // 周报归 weekly_avg，两张复用报表归 monthly_matrix；这里只备份本类别实际替换的月度事实。
-      return [{ table: 'renewal_metric_fact', where: 'stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [month, ...codes] }];
+      return [{ table: 'renewal_metric_fact', where: 'owner_id = ? AND stat_month = ? AND report_code IN (' + codes.map(() => '?').join(',') + ')', params: [userId, month, ...codes] }];
     }
     case 'monthly_matrix': {
       const codes = ALL_METRIC_REPORTS.filter(item => item.source === 'bi').map(item => item.code);
       const codeFilter = codes.length > 0 ? ' AND report_code IN (' + codes.map(() => '?').join(',') + ')' : '';
       return [
-        { table: 'renewal_metric_fact', where: 'stat_month = ?' + codeFilter, params: [month, ...codes] },
-        { table: 'renewal_active_stop_event', where: 'stat_month = ?', params: [month] },
-        { table: 'renewal_subject_status_month', where: 'stat_month = ?', params: [month] },
-        { table: 'renewal_month_consume', where: 'stat_month = ?', params: [month] },
+        { table: 'renewal_metric_fact', where: 'owner_id = ? AND stat_month = ?' + codeFilter, params: [userId, month, ...codes] },
+        { table: 'renewal_active_stop_event', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] },
+        { table: 'renewal_subject_status_month', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] },
+        { table: 'renewal_month_consume', where: 'report_id IN (SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?)', params: [userId, month] },
       ];
     }
     case 'teaching_3s': {
@@ -469,28 +469,28 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
       return [
         { table: 'teaching_fetch_row', where: 'batch_id IN (SELECT id FROM teaching_fetch_batch WHERE owner_id = ? AND start_date = ? AND end_date = ?)', params: [userId, start, end] },
         { table: 'teaching_fetch_batch', where: 'owner_id = ? AND start_date = ? AND end_date = ?', params: [userId, start, end] },
-        { table: 'renewal_metric_fact', where: "stat_month = ? AND report_code LIKE 'teaching.%'", params: [month] },
+        { table: 'renewal_metric_fact', where: "owner_id = ? AND stat_month = ? AND report_code LIKE 'teaching.%'", params: [userId, month] },
       ];
     }
     case 'teacher_income':
-      return [{ table: 'renewal_teacher_income', where: 'stat_month = ?', params: [month] }];
+      return [{ table: 'renewal_teacher_income', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] }];
     case 'ops_live':
       return [
-        { table: 'renewal_ops_target', where: 'stat_month BETWEEN ? AND ?', params: [(year - 1) + '-01', year + '-12'] },
-        { table: 'renewal_ops_daily_consume', where: 'stat_month = ?', params: [month] },
+        { table: 'renewal_ops_target', where: 'owner_id = ? AND stat_month BETWEEN ? AND ?', params: [userId, (year - 1) + '-01', year + '-12'] },
+        { table: 'renewal_ops_daily_consume', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] },
       ];
     case 'finance_daily':
-      return [{ table: 'renewal_ops_daily_income', where: 'stat_month = ?', params: [month] }];
+      return [{ table: 'renewal_ops_daily_income', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] }];
     case 'ops_teaching':
-      return [{ table: 'renewal_ops_teach_month', where: 'stat_month BETWEEN ? AND ?', params: [(year - 1) + '-01', year + '-12'] }];
+      return [{ table: 'renewal_ops_teach_month', where: 'owner_id = ? AND stat_month BETWEEN ? AND ?', params: [userId, (year - 1) + '-01', year + '-12'] }];
     case 'personal_attendance':
       return [{ table: 'renewal_personal_attendance', where: 'owner_id = ? AND stat_month = ?', params: [userId, month] }];
     case 'ops_cashflow':
-      return [{ table: 'renewal_ops_cashflow_month', where: '1 = 1', params: [] }];
+      return [{ table: 'renewal_ops_cashflow_month', where: 'owner_id = ?', params: [userId] }];
     case 'ops_capacity':
       return [
-        { table: 'renewal_ops_capacity_day', where: '1 = 1', params: [] },
-        { table: 'renewal_ops_capacity_snapshot', where: '1 = 1', params: [] },
+        { table: 'renewal_ops_capacity_day', where: 'owner_id = ?', params: [userId] },
+        { table: 'renewal_ops_capacity_snapshot', where: 'owner_id = ?', params: [userId] },
       ];
     case 'plan_snapshot': {
       const reportId = planReportForUser(userId);
@@ -501,9 +501,9 @@ function backupScopesFor(task: SyncTaskRecord, userId: number): BackupScope[] {
     case 'weekly_avg': {
       const target = settledWeekOf(task.period);
       return [
-        { table: 'renewal_weekly_avg_row', where: 'week_id = ?', params: [target.weekId] },
-        { table: 'renewal_weekly_avg_week', where: 'week_id = ?', params: [target.weekId] },
-        { table: 'renewal_weekly_group_metric', where: 'week_id = ? AND report_code IN (?, ?)', params: [target.weekId, ...WEEKLY_GROUP_CODES] },
+        { table: 'renewal_weekly_avg_row', where: 'owner_id = ? AND week_id = ?', params: [userId, target.weekId] },
+        { table: 'renewal_weekly_avg_week', where: 'owner_id = ? AND week_id = ?', params: [userId, target.weekId] },
+        { table: 'renewal_weekly_group_metric', where: 'owner_id = ? AND week_id = ? AND report_code IN (?, ?)', params: [userId, target.weekId, ...WEEKLY_GROUP_CODES] },
       ];
     }
     default:
@@ -722,7 +722,7 @@ function readerFor(session: BiSession): MetricReader {
 
 export async function executeSyncTask(task: SyncTaskRecord, context: { userId: number; runId: number; mode?: SyncRunMode }): Promise<SyncTaskOutcome> {
   const { category, period } = task;
-  const session = readSession();
+  const session = readSession(context.userId);
   if (category === 'renewal_rates') {
     const result = await runBiSync(context.userId, { sumMonth: Number(period.replace('-', '')) });
     if (result.status === 'succeeded') return { status: 'succeeded', rows: result.subjectRows + result.studentRows, message: result.message, checkpoint: { reportId: result.reportId, subjectRows: result.subjectRows, studentRows: result.studentRows, fetchedAt: result.fetchedAt } };
@@ -750,7 +750,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
   const needsBi = ['monthly_metrics', 'monthly_matrix', 'teacher_income', 'ops_live', 'finance_daily', 'ops_teaching', 'ops_cashflow', 'ops_capacity', 'plan_snapshot', 'weekly_avg', 'personal_attendance'];
   if (needsBi.includes(category) && !session) return { status: 'skipped', message: '还没有保存 BI 会话，请先登录 BI' };
   if (category === 'monthly_metrics') {
-    const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), { months: [period] });
+    const results = await syncMetricReports(monthlyMetricCodes(), readerFor(session!), { months: [period], ownerId: context.userId });
     const ok = results.filter(item => item.status === 'succeeded');
     const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
     const rows = ok.reduce((sum, item) => sum + item.rows, 0);
@@ -759,7 +759,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
     return { status: 'succeeded', rows, message: ok.length + ' 张指标报表同步完成，共 ' + rows + ' 行', checkpoint: { ok: ok.map(item => item.code) } };
   }
   if (category === 'monthly_matrix') {
-    const facts = await syncMonthlyFacts(session!, [period], { withSnapshots: true });
+    const facts = await syncMonthlyFacts(session!, [period], { withSnapshots: true, ownerId: context.userId });
     const consume = await syncConsumeHistory(session!, [period], context.userId, { force: context.mode === 'overwrite' });
     const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
     const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
@@ -768,7 +768,7 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
     return { status: 'succeeded', rows, message: facts.reports.length + ' 张月报与课消历史同步完成，共 ' + rows + ' 行' + (facts.snapshotRows ? '，快照 ' + facts.snapshotRows + ' 行' : ''), checkpoint: { reports: facts.reports.length, consumeRows, snapshotRows: facts.snapshotRows } };
   }
   if (category === 'teacher_income') {
-    const result = await syncTeacherIncome(period, session!);
+    const result = await syncTeacherIncome(period, session!, context.userId);
     return { status: 'succeeded', rows: result.monthRows + result.dayRows, message: '教师 ' + result.monthRows + ' 位，逐日 ' + result.dayRows + ' 条', checkpoint: { monthRows: result.monthRows, dayRows: result.dayRows } };
   }
   if (category === 'personal_attendance') {
@@ -777,23 +777,23 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
     return { status: 'succeeded', rows: result.rows, message: result.message, checkpoint: { attendedRows: result.attendedRows, chargedRows: result.chargedRows, chargedHours: result.chargedHours, snapshotDate: result.snapshotDate, skippedRows: result.skippedRows } };
   }
   if (category === 'ops_live') {
-    const result = await syncOpsLive(period, session!);
+    const result = await syncOpsLive(period, session!, undefined, context.userId);
     return { status: 'succeeded', rows: result.targetRows + result.dayRows, message: '目标 ' + result.targetRows + ' 行，逐日课消 ' + result.dayRows + ' 行', checkpoint: { targetRows: result.targetRows, dayRows: result.dayRows } };
   }
   if (category === 'finance_daily') {
-    const result = await syncOpsDailyIncome(period, session!);
+    const result = await syncOpsDailyIncome(period, session!, undefined, context.userId);
     return { status: 'succeeded', rows: result.rows, message: period + ' 财务日营业收入 ' + result.rows + ' 行', checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt } };
   }
   if (category === 'ops_teaching') {
-    const result = await syncOpsTeaching(period, session!);
+    const result = await syncOpsTeaching(period, session!, undefined, context.userId);
     return { status: 'succeeded', rows: result.rows, message: '分科教学月报 ' + result.months + ' 个月，共 ' + result.rows + ' 行', checkpoint: { rows: result.rows, months: result.months } };
   }
   if (category === 'ops_cashflow') {
-    const result = await syncOpsCashflow(session!);
+    const result = await syncOpsCashflow(session!, undefined, context.userId);
     return { status: 'succeeded', rows: result.rows, message: '完整月现金流快照 ' + result.rows + ' 行', checkpoint: { rows: result.rows, fetchedAt: result.fetchedAt } };
   }
   if (category === 'ops_capacity') {
-    const result = await syncOpsCapacity(session!);
+    const result = await syncOpsCapacity(session!, undefined, undefined, context.userId);
     return { status: 'succeeded', rows: result.rows, message: '排课产能快照 ' + result.rows + ' 行（' + result.rangeFrom + ' ~ ' + result.rangeTo + '）', checkpoint: { rows: result.rows, rangeFrom: result.rangeFrom, rangeTo: result.rangeTo } };
   }
   if (category === 'plan_snapshot') {
@@ -801,19 +801,19 @@ export async function executeSyncTask(task: SyncTaskRecord, context: { userId: n
     const statMonth = beijingMonth();
     const row = (renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1').get(context.userId, statMonth) ?? renewalDb.prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? ORDER BY stat_month DESC, id DESC LIMIT 1').get(context.userId)) as { id: number } | undefined;
     if (!row) return { status: 'skipped', message: '还没有续费批次，请先同步续科率 / 续生率' };
-    const result = await runPlanSync(row.id, { sumMonth: Number(statMonth.replace('-', '')) });
+    const result = await runPlanSync(row.id, { sumMonth: Number(statMonth.replace('-', '')), userId: context.userId });
     if (result.status === 'auth_expired') return { status: 'skipped', message: result.message };
     const rows = result.windows.reduce((sum, item) => sum + item.rows, 0) + result.balanceRows + result.registerRows + result.consumeRows + result.dayRows;
     if (result.status === 'succeeded') return { status: 'succeeded', rows, message: result.message, checkpoint: { reportId: row.id, snapshot: result.snapshot, balanceRows: result.balanceRows, registerRows: result.registerRows, consumeRows: result.consumeRows } };
     return { status: 'failed', rows, message: result.message };
   }
   if (category === 'weekly_avg') {
-    const result = await syncWeeklyRiskWeek(session!, period);
+    const result = await syncWeeklyRiskWeek(session!, period, { ownerId: context.userId });
     if (result.status === 'succeeded') {
       // 只有最近已结算周更新经营总览事实；历史回填仅归档各科组原始汇总，不动当前月份。
       const latest = previousSettledWeek(beijingDate());
       const factMonth = settledWeekOf(period).weekId === latest.weekId ? beijingMonth() : null;
-      const archive = await syncWeeklyGroupArchive(readerFor(session!), { weekStart: period, factMonth });
+      const archive = await syncWeeklyGroupArchive(readerFor(session!), { weekStart: period, factMonth, ownerId: context.userId });
       const groups = archive.reports.reduce((sum, item) => sum + item.groups, 0);
       return {
         status: 'succeeded',

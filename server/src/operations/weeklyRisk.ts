@@ -327,7 +327,7 @@ function pickWeekMeta(rows: RawRow[], expectStart: string, expectEnd: string): {
   return { weekName: names[0] || start + ' ~ ' + end, weekStart: start, weekEnd: end };
 }
 
-async function syncOneWeek(session: BiSession, target: { weekId: number; weekStart: string; weekEnd: string }, fetcher: Fetcher): Promise<SyncOneResult> {
+async function syncOneWeek(session: BiSession, target: { weekId: number; weekStart: string; weekEnd: string }, fetcher: Fetcher, ownerId: number): Promise<SyncOneResult> {
   const orgId = session.orgId;
   const baseSelect = (kind: WeeklyAvgSource) => ({
     // BI 的周字段是范围控件：单周也必须写成 start$$end，传裸周号会报找不到 week_id_f。
@@ -371,20 +371,20 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
     const consumeHours = num(summaryRow?.consume_hours);
     const fetchedAt = new Date().toISOString();
     const insert = renewalDb.prepare(`INSERT INTO renewal_weekly_avg_row
-      (week_id, source, row_index, student_id, student_name, grade_name, subject_name, teacher_name, last_teacher_name, manager_name, manager_no, product_type_name, status_flag, payload)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+      (owner_id, week_id, source, row_index, student_id, student_name, grade_name, subject_name, teacher_name, last_teacher_name, manager_name, manager_no, product_type_name, status_flag, payload)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const save = renewalDb.transaction(() => {
       renewalDb.prepare(`INSERT INTO renewal_weekly_avg_week
-        (week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at, subject_avg_count, total_subject_count, consume_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        ON CONFLICT(week_id) DO UPDATE SET week_name=excluded.week_name, week_start=excluded.week_start, week_end=excluded.week_end,
+        (owner_id, week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at, subject_avg_count, total_subject_count, consume_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(owner_id, week_id) DO UPDATE SET week_name=excluded.week_name, week_start=excluded.week_start, week_end=excluded.week_end,
         student_rows=excluded.student_rows, subject_rows=excluded.subject_rows, fetched_at=excluded.fetched_at,
         subject_avg_count=excluded.subject_avg_count, total_subject_count=excluded.total_subject_count, consume_hours=excluded.consume_hours`)
-        .run(target.weekId, meta.weekName, meta.weekStart, meta.weekEnd, studentRows.length, subjectRows.length, fetchedAt, subjectAvgCount, totalSubjectCount, consumeHours);
-      renewalDb.prepare('DELETE FROM renewal_weekly_avg_row WHERE week_id = ?').run(target.weekId);
+        .run(ownerId, target.weekId, meta.weekName, meta.weekStart, meta.weekEnd, studentRows.length, subjectRows.length, fetchedAt, subjectAvgCount, totalSubjectCount, consumeHours);
+      renewalDb.prepare('DELETE FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ?').run(ownerId, target.weekId);
       for (const [source, rows] of [['student', studentRows], ['subject', subjectRows]] as const) {
         rows.forEach((row, index) => {
           const payload = JSON.stringify(row);
-          insert.run(target.weekId, source, index, str(row.student_id), str(row.student_name), str(row.grade_name),
+          insert.run(ownerId, target.weekId, source, index, str(row.student_id), str(row.student_name), str(row.grade_name),
             str(row.subject_name), str(row.teacher_name), str(row.last_teacher_name), str(row.study_manager_name),
             str(row.study_manager_no), str(row.product_type_name), str(row.status_flag), payload);
         });
@@ -402,13 +402,14 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
 }
 
 /** 同步最近两个已结算周：连续两周周均偏低名单需要两周快照。最近一周失败不写；上上周失败不影响最近一周。 */
-export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; fetcher?: Fetcher } = {}): Promise<WeeklyRiskSyncResult> {
+export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; fetcher?: Fetcher; ownerId?: number } = {}): Promise<WeeklyRiskSyncResult> {
   const fetcher = options.fetcher ?? fetchReportRows;
+  const ownerId = options.ownerId ?? session.ownerId ?? 1;
   const target = previousSettledWeek(isoToday(options.now ?? new Date()));
-  const latest = await syncOneWeek(session, target, fetcher);
+  const latest = await syncOneWeek(session, target, fetcher, ownerId);
   if (latest.status !== 'succeeded') return { ...latest, priorWeek: null };
   const priorTarget = previousSettledWeek(target.weekStart);
-  const prior = await syncOneWeek(session, priorTarget, fetcher);
+  const prior = await syncOneWeek(session, priorTarget, fetcher, ownerId);
   const priorWeek = { ...prior, weekStart: priorTarget.weekStart, weekEnd: priorTarget.weekEnd };
   const prefix = '周均分母 ' + (latest.weekName ?? latest.weekStart) + '：单位 ' + latest.studentRows + ' 行 / 单科 ' + latest.subjectRows + ' 行';
   const message = prior.status === 'succeeded'
@@ -421,14 +422,15 @@ export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; 
 export async function syncWeeklyRiskWeek(
   session: BiSession,
   weekStart: string,
-  options: { now?: Date; fetcher?: Fetcher } = {},
+  options: { now?: Date; fetcher?: Fetcher; ownerId?: number } = {},
 ): Promise<WeeklyRiskSyncResult> {
+  const ownerId = options.ownerId ?? session.ownerId ?? 1;
   const target = settledWeekOf(weekStart);
   const currentWeekStart = weekStartOf(isoToday(options.now ?? new Date()));
   if (target.weekEnd >= currentWeekStart) {
     return { status: 'failed', weekId: target.weekId, weekName: null, weekStart: target.weekStart, weekEnd: target.weekEnd, studentRows: 0, subjectRows: 0, fetchedAt: null, message: '该周还没结算完（' + target.weekEnd + '），不能按已结算周同步' };
   }
-  const result = await syncOneWeek(session, target, options.fetcher ?? fetchReportRows);
+  const result = await syncOneWeek(session, target, options.fetcher ?? fetchReportRows, ownerId);
   return { ...result, priorWeek: null };
 }
 
@@ -443,8 +445,8 @@ interface StoredAvgRow {
   product_type_name: string | null; status_flag: string | null;
 }
 
-function readWeekByEnd(weekEnd: string): StoredWeekRow | null {
-  return (renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week WHERE week_end = ? ORDER BY fetched_at DESC LIMIT 1').get(weekEnd) as StoredWeekRow | undefined) ?? null;
+function readWeekByEnd(weekEnd: string, ownerId: number): StoredWeekRow | null {
+  return (renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ? ORDER BY fetched_at DESC LIMIT 1').get(ownerId, weekEnd) as StoredWeekRow | undefined) ?? null;
 }
 
 function weekDto(row: StoredWeekRow): WeeklyRiskWeek {
@@ -611,8 +613,8 @@ function readLastPlanByPair(reportId: number, beforeStart: string): Map<string, 
   return out;
 }
 
-function latestPlanForWeek(weekStart: string): { reportId: number; fetchedAt: string } | null {
-  return (renewalDb.prepare('SELECT report_id AS reportId, MAX(fetched_at) AS fetchedAt FROM renewal_plan_course WHERE week_start = ? GROUP BY report_id ORDER BY fetchedAt DESC, report_id DESC LIMIT 1').get(weekStart) as { reportId: number; fetchedAt: string } | undefined) ?? null;
+function latestPlanForWeek(weekStart: string, ownerId: number): { reportId: number; fetchedAt: string } | null {
+  return (renewalDb.prepare('SELECT p.report_id AS reportId, MAX(p.fetched_at) AS fetchedAt FROM renewal_plan_course p JOIN renewal_report r ON r.id = p.report_id WHERE p.week_start = ? AND r.uploaded_by = ? GROUP BY p.report_id ORDER BY fetchedAt DESC, p.report_id DESC LIMIT 1').get(weekStart, ownerId) as { reportId: number; fetchedAt: string } | undefined) ?? null;
 }
 
 interface AttendanceWeekAggregate { hoursByPair: Map<string, number>; snapshotDate: string; }
@@ -627,7 +629,7 @@ function monthLastDay(month: string): string {
  * 只有该周覆盖到的每个自然月都有晚于覆盖末日的快照、该周存在已扣费行、且已扣费行都有时长时才返回；
  * 否则返回 null，由调用方回退到排课计划口径，不用不完整快照把科次误判成 0。
  */
-function attendanceWeekHours(weekStart: string, weekEnd: string): AttendanceWeekAggregate | null {
+function attendanceWeekHours(weekStart: string, weekEnd: string, ownerId: number): AttendanceWeekAggregate | null {
   const months: string[] = [];
   for (let cursor = weekStart; cursor <= weekEnd;) {
     const month = cursor.slice(0, 7);
@@ -635,7 +637,7 @@ function attendanceWeekHours(weekStart: string, weekEnd: string): AttendanceWeek
     cursor = addDays(monthLastDay(month), 1);
   }
   const placeholders = months.map(() => '?').join(',');
-  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE stat_month IN (' + placeholders + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(...months) as Array<{ owner_id: number; fetched_at: string }>;
+  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month IN (' + placeholders + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(ownerId, ...months) as Array<{ owner_id: number; fetched_at: string }>;
   for (const owner of owners) {
     const snapshots: Array<{ month: string; snapshotDate: string }> = [];
     let complete = true;
@@ -679,8 +681,8 @@ function emptySubjectPlan(anchor: string): WeeklySubjectPlanBoard {
 }
 
 /** 已同步且本期（周均周次的后一周）已经结束的周次，用于缺周时回看上一期名单。 */
-function readArchiveWeeks(currentThisStart: string): WeeklyArchiveOption[] {
-  const rows = renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week ORDER BY week_start DESC LIMIT 12').all() as StoredWeekRow[];
+function readArchiveWeeks(currentThisStart: string, ownerId: number): WeeklyArchiveOption[] {
+  const rows = renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? ORDER BY week_start DESC LIMIT 12').all(ownerId) as StoredWeekRow[];
   return rows
     .map(row => ({ ...weekDto(row), viewAnchor: addDays(row.week_start, 7) }))
     .filter(item => item.viewAnchor < currentThisStart)
@@ -688,26 +690,26 @@ function readArchiveWeeks(currentThisStart: string): WeeklyArchiveOption[] {
 }
 
 /** 读当前周的单科周均调控板；周报/排课未就绪返回 waiting，不拿旧周名单充当本周清单。 */
-export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
+export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard {
   const thisStart = weekStartOf(anchor);
   const thisEnd = addDays(thisStart, 6);
   const nextStart = addDays(thisStart, 7);
   const nextEnd = addDays(thisStart, 13);
   const thisWeek = { start: thisStart, end: thisEnd };
   const nextWeek = { start: nextStart, end: nextEnd };
-  const archiveWeeks = readArchiveWeeks(thisStart);
+  const archiveWeeks = readArchiveWeeks(thisStart, ownerId);
   const empty: WeeklyRiskBoard = {
     status: 'waiting', reason: null, anchor, week: null, beforeWeek: null, thisWeek, nextWeek,
     denominatorStudents: 0, plannedStudents: 0, scheduledStudents: 0, riskStudents: [], byManager: [], planSnapshotAt: null,
     subjectPlan: emptySubjectPlan(anchor), note: WEEKLY_RISK_NOTE, archiveWeeks,
   };
   const prevEnd = addDays(thisStart, -1);
-  const weekRow = readWeekByEnd(prevEnd);
+  const weekRow = readWeekByEnd(prevEnd, ownerId);
   if (!weekRow) return { ...empty, reason: '还没有上周（截至 ' + prevEnd + '）的单科周平均明细。BI 周一 0 点更新后，刷新数据再看。' };
   const boardWeek = weekDto(weekRow);
-  const beforeRow = readWeekByEnd(addDays(thisStart, -8));
+  const beforeRow = readWeekByEnd(addDays(thisStart, -8), ownerId);
   const beforeWeek = beforeRow ? weekDto(beforeRow) : null;
-  const allRows = renewalDb.prepare('SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE week_id = ? ORDER BY CASE source WHEN \'student\' THEN 0 ELSE 1 END, row_index').all(weekRow.week_id) as StoredAvgRow[];
+  const allRows = renewalDb.prepare('SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? ORDER BY CASE source WHEN \'student\' THEN 0 ELSE 1 END, row_index').all(ownerId, weekRow.week_id) as StoredAvgRow[];
   const studentMap = new Map<string, WeeklyRiskStudent>();
   for (const row of allRows) {
     const id = str(row.student_id);
@@ -731,11 +733,11 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
       if (teacher && !['汇总', '未知', '-'].includes(teacher) && !item.teachers.includes(teacher)) item.teachers.push(teacher);
     }
   }
-  const snapshot = renewalDb.prepare(`SELECT report_id, MAX(fetched_at) AS fetched_at, COUNT(DISTINCT week_start) AS weeks
-    FROM renewal_plan_course WHERE week_start IN (?, ?) GROUP BY report_id HAVING weeks = 2
-    ORDER BY fetched_at DESC, report_id DESC LIMIT 1`).get(thisStart, nextStart) as { report_id: number; fetched_at: string } | undefined;
+  const snapshot = renewalDb.prepare(`SELECT p.report_id, MAX(p.fetched_at) AS fetched_at, COUNT(DISTINCT p.week_start) AS weeks
+    FROM renewal_plan_course p JOIN renewal_report r ON r.id = p.report_id AND r.uploaded_by = ? WHERE p.week_start IN (?, ?) GROUP BY p.report_id HAVING weeks = 2
+    ORDER BY fetched_at DESC, p.report_id DESC LIMIT 1`).get(ownerId, thisStart, nextStart) as { report_id: number; fetched_at: string } | undefined;
   if (!snapshot) {
-    const onlyLast = renewalDb.prepare(`SELECT week_id FROM renewal_weekly_avg_week WHERE week_end = ?`).get(addDays(thisStart, -8));
+    const onlyLast = renewalDb.prepare(`SELECT week_id FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ?`).get(ownerId, addDays(thisStart, -8));
     const reason = '本周（' + thisStart + ' ~ ' + thisEnd + '）与下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照未齐，无法判断两周均未排。';
     const lowAverage: WeeklySubjectPlanBoard['lowAverage'] = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], zeroBothWeeks: 0, multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
     const healthy: WeeklySubjectPlanBoard['healthy'] = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', previousWeek: beforeWeek, lastWeek: boardWeek };
@@ -748,7 +750,7 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   const nextPairs = foldPlan(nextRows);
   const lastDetails = foldDetails(allRows.filter(row => row.source === 'subject'));
   const balances = readBalances(snapshot.report_id);
-  const lastSettled = readLastSettledDates();
+  const lastSettled = readLastSettledDates(ownerId);
   const registers = readRegisterTotals(snapshot.report_id);
 
   // 兼容旧的学管分工（学生级口径），新版页面用 subjectPlan 三张表。
@@ -804,12 +806,12 @@ export function getWeeklyRisk(anchor = isoToday()): WeeklyRiskBoard {
   // C: 连续两周（上上周、上周）都在单科明细且两周都 < 2h。两周逐节考勤快照完整覆盖时按已扣费实际小时，否则回退排课计划小时。
   const beforeStart = addDays(thisStart, -14);
   const lastStart = addDays(thisStart, -7);
-  const beforeDetails = beforeRow ? foldDetails(renewalDb.prepare("SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE week_id = ? AND source = 'subject' ORDER BY row_index").all(beforeRow.week_id) as StoredAvgRow[]) : new Map<string, DetailPair>();
-  const beforeActual = attendanceWeekHours(beforeStart, addDays(beforeStart, 6));
-  const lastActual = attendanceWeekHours(lastStart, addDays(lastStart, 6));
+  const beforeDetails = beforeRow ? foldDetails(renewalDb.prepare("SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? AND source = 'subject' ORDER BY row_index").all(ownerId, beforeRow.week_id) as StoredAvgRow[]) : new Map<string, DetailPair>();
+  const beforeActual = attendanceWeekHours(beforeStart, addDays(beforeStart, 6), ownerId);
+  const lastActual = attendanceWeekHours(lastStart, addDays(lastStart, 6), ownerId);
   const useActual = beforeActual !== null && lastActual !== null;
-  const beforePlan = latestPlanForWeek(beforeStart);
-  const lastPlan = latestPlanForWeek(lastStart);
+  const beforePlan = latestPlanForWeek(beforeStart, ownerId);
+  const lastPlan = latestPlanForWeek(lastStart, ownerId);
   let lowAverage: WeeklySubjectPlanBoard['lowAverage'];
   let healthy: WeeklySubjectPlanBoard['healthy'];
   if (!beforeWeek || !beforeRow || beforeDetails.size === 0) {

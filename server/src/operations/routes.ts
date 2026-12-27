@@ -82,19 +82,19 @@ router.get('/income', (req: AuthenticatedRequest, res) => {
     return;
   }
   try {
-    const months = listOperatingIncomeMonths();
+    const months = listOperatingIncomeMonths(req.userId!);
     const month = raw || months[0];
     if (!month) {
       res.status(404).json({ error: '尚未同步营业收入（财务月度），请先同步 BI 经营指标' });
       return;
     }
-    const income = getOperatingIncome(month);
+    const income = getOperatingIncome(month, req.userId!);
     if (!income) {
       res.status(404).json({ error: month + ' 没有财务营业收入数据' });
       return;
     }
     // 日收入是财务口径，月现金流是另一张 BI 报表；独立读取，均不拿营业收入替代。
-    res.json({ income, daily: getOpsDailyIncome(month), cashflow: getOpsCashflow() });
+    res.json({ income, daily: getOpsDailyIncome(month, req.userId!), cashflow: getOpsCashflow(req.userId!) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '营业收入读取失败');
     res.status(500).json({ error: '营业收入读取失败，请稍后重试' });
@@ -127,10 +127,10 @@ router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
     res.status(400).json({ error: '日期格式应为 YYYY-MM-DD' }); return;
   }
   try {
-    const month = rawMonth || listTeacherIncomeMonths()[0];
+    const month = rawMonth || listTeacherIncomeMonths(req.userId!)[0];
     if (!month) { res.status(404).json({ error: '尚未同步教师营收，请先同步 BI 经营指标' }); return; }
     if (date && date.slice(0, 7) !== month) { res.status(400).json({ error: '所选日期不属于这个月份' }); return; }
-    const overview = getTeacherIncomeOverview(month, date || null);
+    const overview = getTeacherIncomeOverview(month, date || null, req.userId!);
     if (!overview) { res.status(404).json({ error: date ? date + ' 没有教师营收数据' : month + ' 没有教师营收数据' }); return; }
     res.json({ overview });
   } catch (err) {
@@ -140,9 +140,9 @@ router.get('/teacher-income', (req: AuthenticatedRequest, res) => {
 });
 
 /** 老师业务属性：人工指定部门 / 科组，不改 BI 原始营收数据。 */
-router.get('/teacher-income/attributes', (_req: AuthenticatedRequest, res) => {
+router.get('/teacher-income/attributes', (req: AuthenticatedRequest, res) => {
   try {
-    res.json({ assignments: [...listTeacherAttrAssignments().values()] });
+    res.json({ assignments: [...listTeacherAttrAssignments(req.userId!).values()] });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '读取老师属性失败');
     res.status(500).json({ error: '读取老师属性失败，请稍后重试' });
@@ -156,7 +156,7 @@ router.put('/teacher-income/attributes/:teacherId', (req: AuthenticatedRequest, 
     const body = (req.body ?? {}) as { department?: unknown; subjectGroup?: unknown };
     if (body.department !== undefined && typeof body.department !== 'string') { res.status(400).json({ error: '部门格式不正确' }); return; }
     if (body.subjectGroup !== undefined && typeof body.subjectGroup !== 'string') { res.status(400).json({ error: '科组格式不正确' }); return; }
-    const assignment = saveTeacherAttrAssignment(teacherId, { department: body.department, subjectGroup: body.subjectGroup });
+    const assignment = saveTeacherAttrAssignment(teacherId, { department: body.department, subjectGroup: body.subjectGroup }, req.userId!);
     res.json({ assignment });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -170,7 +170,7 @@ router.delete('/teacher-income/attributes/:teacherId', (req: AuthenticatedReques
   try {
     const teacherId = String(req.params.teacherId ?? '').trim();
     if (!teacherId) { res.status(400).json({ error: '缺少教师编号' }); return; }
-    saveTeacherAttrAssignment(teacherId, {});
+    saveTeacherAttrAssignment(teacherId, {}, req.userId!);
     res.json({ assignment: null, teacherId });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '清除老师属性失败');
@@ -181,7 +181,7 @@ router.delete('/teacher-income/attributes/:teacherId', (req: AuthenticatedReques
 /** 经营窗口提醒：只读本地库，汇总周均无排课、12h 续科、3S 待补、月底停复课四个节点。 */
 router.get('/opportunity-windows', (req: AuthenticatedRequest, res) => {
   try {
-    res.json({ board: getOpportunityWindows(req.userId ?? 1) });
+    res.json({ board: getOpportunityWindows(req.userId!) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '经营窗口提醒读取失败');
     res.status(500).json({ error: '经营窗口提醒读取失败，请稍后重试' });
@@ -223,7 +223,7 @@ router.get('/balance-plan', (req: AuthenticatedRequest, res) => {
 router.get('/weekly-risk', (req: AuthenticatedRequest, res) => {
   try {
     const anchor = typeof req.query.anchor === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.anchor) ? req.query.anchor : undefined;
-    res.json({ risk: getWeeklyRisk(anchor) });
+    res.json({ risk: getWeeklyRisk(anchor, req.userId!) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '周均无排课名单读取失败');
     res.status(500).json({ error: '周均无排课名单读取失败，请稍后重试' });
@@ -404,7 +404,7 @@ router.get('/teaching-service', (req: AuthenticatedRequest, res) => {
   try {
     const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
     const month = /^\d{4}-\d{2}$/.test(raw) ? raw : null;
-    res.json({ board: getTeachingServiceBoard(month, req.userId ?? 1) });
+    res.json({ board: getTeachingServiceBoard(month, req.userId!) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '3S 科组明细读取失败');
     res.status(500).json({ error: '3S 科组明细读取失败，请稍后重试' });
@@ -427,7 +427,7 @@ router.get('/metrics/raw', (req: AuthenticatedRequest, res) => {
     const month = typeof req.query.month === 'string' && /^\d{4}-\d{2}$/.test(req.query.month.trim())
       ? req.query.month.trim()
       : null;
-    const raw = readRaw(code, month);
+    const raw = readRaw(code, month, req.userId!);
     if (!raw) {
       res.status(404).json({
         error: '这张报表还没有落过原始行：先在 3S 页点一次「同步」，或者它这次的月份不在抓取范围内',
@@ -458,7 +458,7 @@ function biReader(session: BiSession): MetricReader {
  * BI 会话过期整体返 409，前端给重新授权入口（与排课同步一致）。
  */
 router.post('/metrics/sync', async (req: AuthenticatedRequest, res) => {
-  const session = readSession();
+  const session = readSession(req.userId!);
   if (!session) {
     res.status(409).json({ error: 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次', code: 'auth_expired' });
     return;
@@ -477,7 +477,7 @@ router.post('/metrics/sync', async (req: AuthenticatedRequest, res) => {
   // 批次只用来记归属；账号下一份批次都没有时也允许同步（事实按「本实例」归属）
   const reportId = resolveReportId(body.reportId, req.userId!);
   try {
-    const results = await syncMetricReports(codes, biReader(session), { months, reportId });
+    const results = await syncMetricReports(codes, biReader(session), { months, reportId, ownerId: req.userId! });
     const allAuth = results.length > 0 && results.every(item => item.status === 'auth_expired');
     res.status(allAuth ? 409 : 200).json({
       months,
@@ -503,7 +503,7 @@ router.get('/monthly', (req: AuthenticatedRequest, res) => {
   try {
     const raw = typeof req.query.month === 'string' ? req.query.month.trim() : '';
     const month = /^\d{4}-\d{2}$/.test(raw) ? raw : null;
-    res.json({ board: getMonthlyBoard(month, req.userId ?? 1) });
+    res.json({ board: getMonthlyBoard(month, req.userId!) });
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '月度矩阵读取失败');
     res.status(500).json({ error: '月度矩阵读取失败，请稍后重试' });
@@ -520,7 +520,7 @@ router.get('/monthly/detail', (req: AuthenticatedRequest, res) => {
     return;
   }
   try {
-    const detail = getMetricDetail(month, row, column as MatrixColumn, req.userId ?? 1);
+    const detail = getMetricDetail(month, row, column as MatrixColumn, req.userId!);
     if (!detail) { res.status(404).json({ error: '这个指标没有可下钻的明细或来源' }); return; }
     res.json({ detail });
   } catch (err) {
@@ -544,7 +544,7 @@ router.get('/monthly/churn', (req: AuthenticatedRequest, res) => {
       return;
     }
     const group = (rawGroup || '校区') as MatrixColumn;
-    res.json(getChurnDetail(month, key as ChurnDetailScope, group));
+    res.json(getChurnDetail(month, key as ChurnDetailScope, group, req.userId!));
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '流失明细读取失败');
     res.status(500).json({ error: '流失明细读取失败，请稍后重试' });
@@ -558,7 +558,7 @@ router.get('/monthly/churn', (req: AuthenticatedRequest, res) => {
  * 默认 3 个月，前端「拉今年」才传 12。单张报表失败不影响其它报表。
  */
 router.post('/monthly/sync', async (req: AuthenticatedRequest, res) => {
-  const session = readSession();
+  const session = readSession(req.userId!);
   if (!session) {
     res.status(409).json({ error: 'BI 会话已过期：在 BI 页面重新登录后，把 Cookie 重新保存一次', code: 'auth_expired' });
     return;
@@ -575,15 +575,15 @@ router.post('/monthly/sync', async (req: AuthenticatedRequest, res) => {
     return;
   }
   try {
-    const result = await syncMonthlyFacts(session, months, { withSnapshots: body.withSnapshots !== false });
+    const result = await syncMonthlyFacts(session, months, { withSnapshots: body.withSnapshots !== false, ownerId: req.userId! });
     // 课时消耗按月回填：单独 try，缺这个月不影响指标矩阵那部分已经拉到的数
     let consume: Awaited<ReturnType<typeof syncConsumeHistory>> = [];
     try {
-      consume = await syncConsumeHistory(session, months, req.userId ?? 1);
+      consume = await syncConsumeHistory(session, months, req.userId!);
     } catch (err) {
       log.warn({ err: err instanceof Error ? err.message : String(err) }, '课时消耗回填失败');
     }
-    res.json({ ...result, consume, board: getMonthlyBoard(months[months.length - 1]) });
+    res.json({ ...result, consume, board: getMonthlyBoard(months[months.length - 1], req.userId!) });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.error({ err: message }, '月度矩阵同步失败');
@@ -601,8 +601,8 @@ router.post('/monthly/sync', async (req: AuthenticatedRequest, res) => {
  * 为什么不复用 /api/teaching-data 那套登录：它要账号密码 + 短信验证码，
  * 而 access-token 在已登录的浏览器里现成就有，粘贴一次即可，过期重贴。
  */
-router.get('/teaching/session', (_req, res) => {
-  const session = readTeachingSession();
+router.get('/teaching/session', (req: AuthenticatedRequest, res) => {
+  const session = readTeachingSession(req.userId!);
   res.json({ saved: !!session, savedAt: session?.savedAt ?? null });
 });
 
@@ -611,15 +611,15 @@ router.post('/teaching/session', (req: AuthenticatedRequest, res) => {
     ? String((req.body as { token: string }).token)
     : '';
   try {
-    const session = saveTeachingSessionFromToken(token);
+    const session = saveTeachingSessionFromToken(token, req.userId!);
     res.json({ saved: true, savedAt: session.savedAt });
   } catch (err) {
     res.status(400).json({ error: err instanceof Error ? err.message : '没法保存 access-token' });
   }
 });
 
-router.delete('/teaching/session', (_req, res) => {
-  clearTeachingSession();
+router.delete('/teaching/session', (req: AuthenticatedRequest, res) => {
+  clearTeachingSession(req.userId!);
   res.json({ saved: false, savedAt: null });
 });
 
@@ -636,8 +636,8 @@ router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
     : new Date().toISOString().slice(0, 7);
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   try {
-    const result = await runTeachingSync(month, token, req.userId ?? 0);
-    res.json({ ...result, board: getMonthlyBoard(month) });
+    const result = await runTeachingSync(month, token, req.userId!);
+    res.json({ ...result, board: getMonthlyBoard(month, req.userId!) });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     log.error({ err: message, month }, '教学平台 3S 同步失败');
@@ -652,7 +652,7 @@ router.post('/teaching/sync', async (req: AuthenticatedRequest, res) => {
 /** 数据覆盖地图：按月/周/日展开本地记录，只有读库，不自动重置或补数。 */
 router.get('/coverage-map', (req: AuthenticatedRequest, res) => {
   try {
-    res.json(getDataCoverageMap(req.userId ?? 0));
+    res.json(getDataCoverageMap(req.userId!));
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '数据覆盖地图读取失败');
     res.status(500).json({ error: '数据覆盖地图读取失败，请稍后重试' });
@@ -667,7 +667,7 @@ router.get('/reconciliation-center', (req: AuthenticatedRequest, res) => {
     return;
   }
   try {
-    res.json(getReconciliationCenter(req.userId ?? 0, month || null));
+    res.json(getReconciliationCenter(req.userId!, month || null));
   } catch (err) {
     log.error({ err: err instanceof Error ? err.message : String(err) }, '口径对账读取失败');
     res.status(500).json({ error: '口径对账读取失败，请稍后重试' });
@@ -740,8 +740,8 @@ router.get('/data/status', (req: AuthenticatedRequest, res) => {
     log.warn({ err: err instanceof Error ? err.message : String(err) }, '数据接入：同步中心状态读取失败');
   }
   res.json({
-    job: getDataSyncJob(),
-    inventory: getDataInventory(),
+    job: getDataSyncJob(req.userId!),
+    inventory: getDataInventory(Date.now(), req.userId!),
     readiness: getDataReadiness(month && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) ? month : new Date().toISOString().slice(0, 7), req.userId!),
     sources,
     syncCenter,
@@ -771,7 +771,7 @@ router.get('/sync-center/runs/:id', (req: AuthenticatedRequest, res) => {
 
 /** 新建一次增量 / 历史回填 / 实时快照刷新，立即返回 run，前端轮询 status。 */
 router.post('/sync-center/runs', (req: AuthenticatedRequest, res) => {
-  const legacy = getDataSyncJob();
+  const legacy = getDataSyncJob(req.userId!);
   if (legacy && legacy.status === 'running') {
     res.status(409).json({ error: '旧版全量同步正在运行，等它结束后再启动新的同步任务' });
     return;
@@ -791,7 +791,7 @@ router.post('/sync-center/runs', (req: AuthenticatedRequest, res) => {
 router.post('/sync-center/runs/:id/retry', (req: AuthenticatedRequest, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) { res.status(400).json({ error: '任务 ID 不合法' }); return; }
-  const legacy = getDataSyncJob();
+  const legacy = getDataSyncJob(req.userId!);
   if (legacy && legacy.status === 'running') {
     res.status(409).json({ error: '旧版全量同步正在运行，等它结束后再重试' });
     return;

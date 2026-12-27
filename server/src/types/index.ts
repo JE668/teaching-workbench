@@ -6,17 +6,22 @@ export type { ObservationV2Item };
 /** 课程类型：1对1 或 小组课 */
 export type CourseType = 'one_on_one' | 'group';
 
+/** 账号角色：admin 可进入账号管理，user 为普通账号 */
+export type UserRole = 'admin' | 'user';
+
 // 用户类型
 export interface User {
   id: number;
   username: string;
   password: string;
+  role: UserRole;
   createdAt: string;
 }
 
 export interface UserPublic {
   id: number;
   username: string;
+  role: UserRole;
   createdAt: string;
 }
 
@@ -209,4 +214,6 @@ export interface ObservationCreate {
 // 扩展 Express Request
 export interface AuthenticatedRequest extends Request {
   userId?: number;
+  /** 每次请求都从 users 表读取，角色变更立即生效（不依赖 JWT 里的旧值） */
+  userRole?: UserRole;
 }

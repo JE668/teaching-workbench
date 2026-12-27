@@ -47,7 +47,7 @@ test('经营大板带出统计月和当月逐日财务营业收入；没有月�
   // 另一个月的日表不能串进来。
   insertIncome.run('2026-11-30', '2026-11', 9999, 9999, 9999);
 
-  const board = getBiOverview(reportId);
+  const board = getBiOverview(reportId, 1);
   assert.equal(board.month, '2026-12');
   assert.equal(board.dailyIncome.month, '2026-12');
   assert.deepEqual(board.dailyIncome.rows.map((row) => row.date), ['2026-12-01', '2026-12-02']);
@@ -56,7 +56,7 @@ test('经营大板带出统计月和当月逐日财务营业收入；没有月�
   assert.ok(board.funnel.base >= 1);
 
   const noMonth = freshReport(null);
-  const emptyBoard = getBiOverview(noMonth);
+  const emptyBoard = getBiOverview(noMonth, 1);
   assert.equal(emptyBoard.month, null);
   assert.equal(emptyBoard.dailyIncome.month, null);
   assert.deepEqual(emptyBoard.dailyIncome.rows, []);

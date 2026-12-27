@@ -106,7 +106,7 @@ function hasPlanRows(reportId: number, weekStart: string): boolean {
 }
 
 /** 与周均 C 名单相同的快照门槛：覆盖到的每个自然月都有晚于周末的快照、该周存在已扣费行、且行都有合法时长。 */
-function attendanceWeekFacts(weekStart: string, weekEnd: string): AttendanceFacts | null {
+function attendanceWeekFacts(ownerId: number, weekStart: string, weekEnd: string): AttendanceFacts | null {
   const months: string[] = [];
   for (let cursor = weekStart; cursor <= weekEnd;) {
     const month = cursor.slice(0, 7);
@@ -114,7 +114,7 @@ function attendanceWeekFacts(weekStart: string, weekEnd: string): AttendanceFact
     cursor = addDays(monthLastDay(month), 1);
   }
   const marks = months.map(() => '?').join(',');
-  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE stat_month IN (' + marks + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(...months) as Array<{ owner_id: number; fetched_at: string }>;
+  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month IN (' + marks + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(ownerId, ...months) as Array<{ owner_id: number; fetched_at: string }>;
   for (const owner of owners) {
     const snapshots: Array<{ month: string; snapshotDate: string }> = [];
     let covered = true;
@@ -164,8 +164,8 @@ function scheduledPairs(reportId: number, weekStart: string): Set<string> {
   return pairs;
 }
 
-function lastChargedDates(): Map<string, string> {
-  const rows = renewalDb.prepare('SELECT student_id, subject, MAX(course_date) AS last_date FROM renewal_personal_attendance WHERE charged = 1 GROUP BY student_id, subject').all() as Array<{ student_id: string | null; subject: string | null; last_date: string | null }>;
+function lastChargedDates(ownerId: number): Map<string, string> {
+  const rows = renewalDb.prepare('SELECT student_id, subject, MAX(course_date) AS last_date FROM renewal_personal_attendance WHERE owner_id = ? AND charged = 1 GROUP BY student_id, subject').all(ownerId) as Array<{ student_id: string | null; subject: string | null; last_date: string | null }>;
   const dates = new Map<string, string>();
   for (const row of rows) {
     const studentId = clean(row.student_id);
@@ -184,6 +184,8 @@ function emptyStats(): ChurnRadarStats {
 
 export function evaluateChurnRadar(reportId: number, dateInput?: string): ChurnEvaluation {
   const date = validDate(dateInput) ?? isoToday();
+  const report = renewalDb.prepare('SELECT uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as { uploaded_by: number | null } | undefined;
+  const ownerId = report?.uploaded_by ?? 1;
   const windows = planWindows(date);
   const previous = { start: addDays(windows[0].start, -7), end: addDays(windows[0].start, -1) };
   const last = windows[0];
@@ -222,8 +224,8 @@ export function evaluateChurnRadar(reportId: number, dateInput?: string): ChurnE
     activePairKeys.add(pair.pairKey);
   }
 
-  const previousFacts = attendanceWeekFacts(previous.start, previous.end);
-  const lastFacts = attendanceWeekFacts(last.start, last.end);
+  const previousFacts = attendanceWeekFacts(ownerId, previous.start, previous.end);
+  const lastFacts = attendanceWeekFacts(ownerId, last.start, last.end);
   const attendanceSnapshots: Array<{ weekStart: string; snapshotDate: string }> = [];
   if (previousFacts) attendanceSnapshots.push({ weekStart: previous.start, snapshotDate: previousFacts.snapshotDate });
   if (lastFacts) attendanceSnapshots.push({ weekStart: last.start, snapshotDate: lastFacts.snapshotDate });
@@ -231,7 +233,7 @@ export function evaluateChurnRadar(reportId: number, dateInput?: string): ChurnE
   const nextPlanReady = hasPlanRows(reportId, next.start);
   const thisScheduled = previousPlanReady ? scheduledPairs(reportId, current.start) : new Set<string>();
   const nextScheduled = nextPlanReady ? scheduledPairs(reportId, next.start) : new Set<string>();
-  const chargedDates = lastChargedDates();
+  const chargedDates = lastChargedDates(ownerId);
   const rows: ChurnRadarRow[] = [];
 
   for (const pair of pairs.values()) {

@@ -147,8 +147,8 @@ export function renewalSources(userId: number, monthInput?: string): RenewalSour
 
   // teaching 按月落在 renewal_metric_fact（四块 fact 各自带 fetched_at），sync 表只留最后一次，不能拿来判月份
   const teaching = renewalDb.prepare(
-    "SELECT COUNT(DISTINCT report_code) AS blocks, MAX(fetched_at) AS synced_at, SUM(rows) AS rows FROM renewal_metric_fact WHERE stat_month = ? AND report_code LIKE 'teaching.%'",
-  ).get(month) as any;
+    "SELECT COUNT(DISTINCT report_code) AS blocks, MAX(fetched_at) AS synced_at, SUM(rows) AS rows FROM renewal_metric_fact WHERE owner_id = ? AND stat_month = ? AND report_code LIKE 'teaching.%'",
+  ).get(userId, month) as any;
   const teachingBlocks = Number(teaching?.blocks ?? 0);
   const teachingRows = Number(teaching?.rows ?? 0);
   const teachingState: SourceState = {
@@ -162,7 +162,7 @@ export function renewalSources(userId: number, monthInput?: string): RenewalSour
     detail: teachingBlocks > 0
       ? teachingBlocks + ' 块（课堂反馈 / 个辅方案 / 课前备课 / 阶段评估）'
       : '这个月还没同步，去经营看板点「从教学平台同步」',
-    hasSession: !!readTeachingSession(),
+    hasSession: !!readTeachingSession(userId),
   };
 
   const sources = [biState, bossState, teachingState];

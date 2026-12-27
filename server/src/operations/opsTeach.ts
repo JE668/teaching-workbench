@@ -83,11 +83,11 @@ export function mapTeachRows(rawRows: Array<Record<string, unknown>>, fromMonth:
 }
 
 /** 读取最近一次落库的分科教学月报快照。没有同步过时返回空数组，页面据此给空态。 */
-export function getOpsTeach(): OpsTeachLive {
+export function getOpsTeach(ownerId = 1): OpsTeachLive {
   const rows = renewalDb.prepare(`
     SELECT stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at
-    FROM renewal_ops_teach_month ORDER BY stat_month, is_summary DESC, subject_name
-  `).all() as Array<{
+    FROM renewal_ops_teach_month WHERE owner_id = ? ORDER BY stat_month, is_summary DESC, subject_name
+  `).all(ownerId) as Array<{
     stat_month: string; subject_id: string; subject_name: string; is_summary: number;
     actual_hours: number; plan_hours: number; fetched_at: string | null;
   }>;
@@ -122,6 +122,7 @@ export async function syncOpsTeaching(
   month: string,
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
+  ownerId = 1,
 ): Promise<{ rows: number; months: number; fetchedAt: string }> {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error('月份格式应为 YYYY-MM');
@@ -132,12 +133,12 @@ export async function syncOpsTeaching(
   const rows = mapTeachRows(rawRows, fromMonth, toMonth);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_teach_month WHERE stat_month BETWEEN ? AND ?').run(fromMonth, toMonth);
+    renewalDb.prepare('DELETE FROM renewal_ops_teach_month WHERE owner_id = ? AND stat_month BETWEEN ? AND ?').run(ownerId, fromMonth, toMonth);
     const insert = renewalDb.prepare(`
-      INSERT INTO renewal_ops_teach_month (stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO renewal_ops_teach_month (owner_id, stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    for (const row of rows) insert.run(row.month, row.subjectId, row.subjectName, row.summary ? 1 : 0, row.actualHours, row.planHours, fetchedAt);
+    for (const row of rows) insert.run(ownerId, row.month, row.subjectId, row.subjectName, row.summary ? 1 : 0, row.actualHours, row.planHours, fetchedAt);
   });
   save();
   return { rows: rows.length, months: new Set(rows.map(row => row.month)).size, fetchedAt };

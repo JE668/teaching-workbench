@@ -113,9 +113,18 @@ export const teacherCreateSchema = z
   .catchall(z.unknown());
 
 // ============ 认证 ============
+// 用户名会作为图片归档目录名使用：长度 2-32，只允许中文/字母/数字/下划线/连字符/点。
+// 公开注册与管理员创建账号共用同一个字段校验，避免两处规则漂移。
+const usernameField = z
+  .string()
+  .trim()
+  .min(2, '用户名长度需在 2-32 位之间')
+  .max(32, '用户名长度需在 2-32 位之间')
+  .regex(/^[\w\u4e00-\u9fa5.-]+$/, '用户名只能包含中文、字母、数字、下划线、连字符和点');
+
 export const registerSchema = z
   .object({
-    username: z.string().trim().min(2, '用户名长度需在 2-32 位之间').max(32, '用户名长度需在 2-32 位之间'),
+    username: usernameField,
     password: z.string().min(6, '密码长度至少6位'),
   })
   .catchall(z.unknown());
@@ -131,5 +140,35 @@ export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, '请填写当前密码与新密码'),
     newPassword: z.string().min(6, '新密码长度至少 6 位'),
+  })
+  .catchall(z.unknown());
+
+// ============ 管理员 · 账号管理 ============
+
+const adminRoleField = z.enum(['admin', 'user'], { error: '角色只能是 admin 或 user' });
+
+export const adminCreateUserSchema = z
+  .object({
+    username: usernameField,
+    password: z.string().min(6, '密码长度至少6位'),
+    role: adminRoleField.optional(),
+  })
+  .catchall(z.unknown());
+
+export const adminSetRoleSchema = z
+  .object({
+    role: adminRoleField,
+  })
+  .catchall(z.unknown());
+
+export const adminResetPasswordSchema = z
+  .object({
+    newPassword: z.string().min(6, '新密码长度至少 6 位'),
+  })
+  .catchall(z.unknown());
+
+export const adminSetDisabledSchema = z
+  .object({
+    disabled: z.boolean({ error: 'disabled 必须是布尔值' }),
   })
   .catchall(z.unknown());
