@@ -10,6 +10,7 @@ import { renewalDb } from '../renewal/db.js';
 import { fetchReportRows, type BiSession } from '../renewal/biClient.js';
 import { isoToday, weekStartOf, addDays } from '../renewal/biPlan.js';
 import { readLastSettledDates } from './settlementDates.js';
+import { readAttendanceSettledDates } from './personalAttendance.js';
 import { groupOfSubject } from './monthlyFacts.js';
 
 export const WEEKLY_STUDENT_SUMMARY = 'rptXhPersonSubjectGroupStudentAvgWeek';
@@ -795,7 +796,11 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   const nextPairs = foldPlan(nextRows);
   const lastDetails = foldDetails(allRows.filter(row => row.source === 'subject'));
   const balances = readBalances(snapshot.report_id);
+  // 「上次已结算」以逐节考勤最新快照的已扣费记录为准，并兼容旧的已结算课次表；取两者中较晚的日期。
   const lastSettled = readLastSettledDates(ownerId);
+  for (const [key, date] of readAttendanceSettledDates(ownerId, anchor)) {
+    if (!lastSettled.has(key) || date > lastSettled.get(key)!) lastSettled.set(key, date);
+  }
   const lastPlanDates = readLastPlanDates(snapshot.report_id, ownerId);
   const registers = readRegisterTotals(snapshot.report_id);
 

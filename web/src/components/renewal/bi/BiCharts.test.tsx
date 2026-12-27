@@ -33,6 +33,31 @@ describe('BI 图表基元', () => {
     expect(screen.getByTitle('数学 · 25 人次')).toBeInTheDocument();
   });
 
+  it('堆叠柱悬停时显示柱名、合计和各分段，移出后收起', () => {
+    const view = render(
+      <StackedColumns
+        items={[
+          { label: '12月', segments: [{ label: '个性化课时', value: 634, color: '#0ea5e9' }, { label: '其他', value: 66, color: '#8b5cf6' }] },
+          { label: '11月', segments: [{ label: '个性化课时', value: 300, color: '#0ea5e9' }] },
+        ]}
+        unit="小时"
+      />,
+    );
+    expect(screen.queryByTestId('stacked-hover')).toBeNull();
+    const bars = view.container.querySelectorAll('[title="12月 · 700 小时"]');
+    fireEvent.mouseEnter(bars[0]);
+    const tip = screen.getByTestId('stacked-hover');
+    expect(tip.textContent).toContain('12月 · 合计 700 小时');
+    expect(tip.textContent).toContain('个性化课时');
+    expect(tip.textContent).toContain('634 小时');
+    expect(tip.textContent).toContain('其他');
+    expect(tip.textContent).toContain('66 小时');
+    fireEvent.mouseEnter(view.container.querySelector('[title="11月 · 300 小时"]')!);
+    expect(screen.getByTestId('stacked-hover').textContent).toContain('11月 · 合计 300 小时');
+    fireEvent.mouseLeave(view.container.querySelector('[title="11月 · 300 小时"]')!);
+    expect(screen.queryByTestId('stacked-hover')).toBeNull();
+  });
+
   it('可点的柱子支持键盘 Enter / 空格打开明细', () => {
     const onPick = vi.fn();
     render(
@@ -129,11 +154,37 @@ describe('热力图', () => {
 
   it('折线图 legendTotal=none 时图例不显示数字', () => {
     const view = render(<TrendLines labels={['01']} series={[{ key: '人数', color: '#8b5cf6', values: [7] }]} legendTotal="none" />);
-    // 图例是 svg 后面那个 div；左轴刻度里的 7 不是图例数字
-    const legend = view.container.querySelector('svg')?.nextElementSibling;
+    // 图例是图表下方的 div；左轴刻度里的 7 不是图例数字
+    const legend = view.getByTestId('trend-legend');
     expect(legend?.textContent).toBe('人数');
     expect(screen.getByText('人数')).toBeInTheDocument();
     expect(view.container.querySelectorAll('circle')).toHaveLength(1);
   });
-});
 
+  it('折线图悬停月份显示所有系列和副轴的当月数值，移出后收起', () => {
+    const view = render(
+      <TrendLines
+        labels={['01', '02']}
+        series={[{ key: '累计续费人数', color: '#8b5cf6', values: [1, 2] }]}
+        overlay={{ key: '累计续生率', color: '#f59e0b', values: [20, null], formatValue: (value) => value.toFixed(1) + '%' }}
+        unit=" 人"
+        hoverLabel={(label) => '2026-11-' + label}
+      />,
+    );
+    expect(screen.queryByTestId('trend-hover')).toBeNull();
+    const bands = view.container.querySelectorAll('[data-testid="trend-hover-band"]');
+    expect(bands).toHaveLength(2);
+    fireEvent.mouseEnter(bands[0]);
+    const tip = screen.getByTestId('trend-hover');
+    expect(tip.textContent).toContain('2026-11-01');
+    expect(tip.textContent).toContain('累计续费人数');
+    expect(tip.textContent).toContain('1 人');
+    expect(tip.textContent).toContain('累计续生率');
+    expect(tip.textContent).toContain('20.0%');
+    fireEvent.mouseEnter(bands[1]);
+    expect(screen.getByTestId('trend-hover').textContent).toContain('2026-11-02');
+    expect(screen.getByTestId('trend-hover').textContent).not.toContain('累计续生率');
+    fireEvent.mouseLeave(screen.getByRole('img', { name: '退费月度趋势' }));
+    expect(screen.queryByTestId('trend-hover')).toBeNull();
+  });
+});

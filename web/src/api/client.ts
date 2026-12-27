@@ -676,8 +676,11 @@ class ApiClient {
     return this.request<T>(path, { method: 'PATCH', body: JSON.stringify(body) });
   }
 
-  delete<T = any>(path: string): Promise<T> {
-    return this.request<T>(path, { method: 'DELETE' });
+  delete<T = any>(path: string, body?: unknown): Promise<T> {
+    return this.request<T>(path, {
+      method: 'DELETE',
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
   }
 
   /** 草稿历史相关 API */

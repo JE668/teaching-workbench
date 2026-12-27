@@ -9,7 +9,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 
 vi.mock('../api/client', () => ({
-  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn() },
+  api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
 }));
 
 type Role = 'admin' | 'user';
@@ -173,5 +173,42 @@ describe('AdminUsers 账号管理页', () => {
     await waitFor(() => expect(within(teacherRow()).getByText('已停用')).toBeInTheDocument());
     expect(within(teacherRow()).getByRole('button', { name: '启用' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('删除账号要输入当前管理员密码确认，成功后移除该行', async () => {
+    vi.mocked(api.delete).mockResolvedValue({ success: true });
+    renderWithProviders(<AdminUsers />);
+    await screen.findByText('teacher');
+
+    const adminRow = screen.getByText('admin').closest('tr') as HTMLElement;
+    expect(within(adminRow).getByRole('button', { name: '删除' })).toBeDisabled();
+
+    fireEvent.click(within(teacherRow()).getByRole('button', { name: '删除' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/将彻底删除 teacher/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('请输入当前管理员密码');
+    expect(api.delete).not.toHaveBeenCalled();
+
+    fireEvent.change(within(dialog).getByLabelText(/^当前管理员密码/), { target: { value: 'admin-pass-123' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith('/admin/users/2', { password: 'admin-pass-123' }));
+    await waitFor(() => expect(screen.queryByText('teacher')).not.toBeInTheDocument());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('删除账号被服务端拒绝时显示原因，账号仍留在列表里', async () => {
+    vi.mocked(api.delete).mockRejectedValue(new Error('当前管理员密码不正确'));
+    renderWithProviders(<AdminUsers />);
+    await screen.findByText('teacher');
+
+    fireEvent.click(within(teacherRow()).getByRole('button', { name: '删除' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText(/^当前管理员密码/), { target: { value: 'wrong-pass' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: '确认删除' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('当前管理员密码不正确');
+    expect(screen.getByText('teacher')).toBeInTheDocument();
   });
 });

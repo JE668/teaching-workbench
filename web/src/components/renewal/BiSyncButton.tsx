@@ -44,7 +44,9 @@ interface Props {
   /** 嵌在数据接入页里用：不显示同步按钮，授权面板在文档流里展开，不做浮层 */
   inline?: boolean;
   /** 登录或手动同步完成后告知实际登录成功的来源；只补该来源的下游板块，不触发另一平台。 */
-  onAllSynced?: (sources?: { bi: boolean; boss: boolean }) => void;
+  onAllSynced?: (sources?: { bi: boolean; boss: boolean; teaching?: boolean }) => void;
+  /** 外部入口（如教学平台卡片）要打开同一套授权面板时，把这个数 +1。 */
+  openSignal?: number;
 }
 
 const POLL_MS = 2500;
@@ -72,11 +74,15 @@ function persistMfaMode(mode: MfaMode): void {
   try { localStorage.setItem(MFA_KEY, mode); } catch { /* 同上，存不下就算了 */ }
 }
 
-export default function BiSyncButton({ onSynced, className, inline = false, onAllSynced }: Props) {
+export default function BiSyncButton({ onSynced, className, inline = false, onAllSynced, openSignal }: Props) {
   const [summary, setSummary] = useState<BiSyncSummary | null>(null);
   const [boss, setBoss] = useState<BossSyncSummary | null>(null);
   const [busy, setBusy] = useState<'bi' | 'boss' | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
+  // 教学平台卡片也走同一套账号登录：外部把 openSignal +1 就打开这个授权面板
+  useEffect(() => {
+    if (openSignal && openSignal > 0) setPanelOpen(true);
+  }, [openSignal]);
   const [cookie, setCookie] = useState('');
   const [bossCookie, setBossCookie] = useState('');
   const [saving, setSaving] = useState<'bi' | 'boss' | 'sso' | null>(null);
@@ -293,25 +299,28 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
     setQrMsg('');
     const biOk = result.bi?.authorized === true;
     const bossOk = result.boss?.authorized === true;
-    if (!biOk || !bossOk) {
+    const teachingOk = result.teaching?.authorized === true;
+    const missing = [!biOk ? 'BI' : null, !bossOk ? 'Boss' : null, !teachingOk ? '教学平台' : null].filter(Boolean);
+    if (missing.length > 0) {
       const d = result.diagnostics;
-      const detail = [result.bi?.message, result.boss?.message].filter(Boolean).join(' / ');
+      const okNames = [biOk ? 'BI' : null, bossOk ? 'Boss' : null, teachingOk ? '教学平台' : null].filter(Boolean).join(' + ');
+      const detail = [result.bi?.message, result.boss?.message, result.teaching?.message].filter(Boolean).join(' / ');
       setError(
-        (biOk ? 'BI 会话已拿到，但 Boss 没换出来：' : bossOk ? 'Boss 会话已拿到，但 BI 没换出来：' : '登录成功，但两个系统的会话都没换出来：') + detail +
-        (d ? '｜BI ' + d.bi + '｜Boss ' + d.boss + '｜SSO Cookie ' + (d.cookieNames.join(',') || '空') : '') +
+        (okNames ? okNames + ' 会话已拿到，但 ' + missing.join('、') + ' 没换出来：' : '登录成功，但三个系统的会话都没换出来：') + detail +
+        (d ? '｜BI ' + d.bi + '｜Boss ' + d.boss + '｜教学 ' + (d.teaching ?? '') + '｜SSO Cookie ' + (d.cookieNames.join(',') || '空') : '') +
         (d?.steps?.length ? '｜过程：' + d.steps.join('｜') : ''),
       );
       return;
     }
-    setHint('账号登录成功：' + [biOk ? 'BI 续科/续生' : null, bossOk ? 'Boss 业绩' : null].filter(Boolean).join(' + ') + '，正在同步…');
+    setHint('账号登录成功：' + [biOk ? 'BI 续科/续生' : null, bossOk ? 'Boss 业绩' : null, teachingOk ? '教学平台' : null].filter(Boolean).join(' + ') + '，正在同步…');
     await loadStatus();
     try {
       if (biOk) await runSync();
       if (bossOk) await runBossSync();
     } finally {
       setBusy(null);
-      // BOSS 刚由 runBossSync 拉完；BI 续科/续生刚拉完后，再补 BI 其它经营板块。
-      onAllSynced?.({ bi: biOk, boss: bossOk });
+      // BOSS 刚由 runBossSync 拉完；BI 续科/续生刚拉完后，再补 BI 其它经营板块与教学平台。
+      onAllSynced?.({ bi: biOk, boss: bossOk, teaching: teachingOk });
     }
   }, [loadStatus, onAllSynced, runBossSync, runSync]);
 
@@ -560,7 +569,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
             <div className="mt-3">
               <p className="font-medium text-slate-800 dark:text-slate-100">用晓教育账号登录</p>
               <p className="mt-1 leading-relaxed text-slate-500 dark:text-slate-400">
-                和「教学数据提取」同一套登录：一次登录同时拿到 BI（续科率 / 续生率）与 Boss（个人业绩）两侧的授权，登录完自动各同步一次。
+                和「教学数据提取」同一套登录：一次登录同时拿到 BI（续科率 / 续生率）、Boss（个人业绩）与教学平台（3S 数据）三侧授权，登录完自动各同步一次。
               </p>
               <input
                 value={account}

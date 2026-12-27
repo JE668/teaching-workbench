@@ -28,9 +28,12 @@ import {
 
 initRenewalDb();
 
-function owner(text: string): number {
-  // 每个用例一个 owner，天然隔离，不靠清表
-  return 9000 + text.length + Math.floor(Math.random() * 1000);
+// 每个用例一个 owner，天然隔离，不靠清表；必须顺序递增，不能用标签长度 + 随机数，
+// 否则偶发撞号会让后面的用例沿用前面的同步记录（CI 曾出现 auth_expired 变成 skipped）。
+let nextOwner = 9000 + Math.floor(Math.random() * 100000);
+
+function owner(_text: string): number {
+  return nextOwner++;
 }
 
 function recordBi(userId: number, statMonth: string, status = 'succeeded'): void {

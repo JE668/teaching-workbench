@@ -118,24 +118,59 @@ describe('BiSyncButton 账号直登', () => {
     expect(screen.queryByLabelText('BI Cookie')).not.toBeInTheDocument();
   });
 
-  it('账号登录成功后两侧会话都拿到，并触发同步', async () => {
+  it('账号登录成功后三侧会话都拿到，并触发同步', async () => {
     statusMock.mockResolvedValue(baseSummary);
     ssoLoginMock.mockResolvedValue({
       ok: true,
       account: 'X49763',
       bi: { authorized: true },
       boss: { authorized: true },
+      teaching: { authorized: true },
       summary: baseSummary,
     });
     syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
     const onSynced = vi.fn();
-    render(<BiSyncButton onSynced={onSynced} />);
+    const onAllSynced = vi.fn();
+    render(<BiSyncButton onSynced={onSynced} onAllSynced={onAllSynced} />);
     await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
     await userEvent.type(screen.getByLabelText('账号'), 'X49763');
     await userEvent.type(screen.getByLabelText('密码'), 'pw');
     await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
     await waitFor(() => expect(ssoLoginMock).toHaveBeenCalledWith('X49763', 'pw', true));
     await waitFor(() => expect(syncMock).toHaveBeenCalled());
+    await waitFor(() => expect(onAllSynced).toHaveBeenCalledWith({ bi: true, boss: true, teaching: true }));
+  });
+
+  it('教学平台没换出授权时直接说清原因，不再当三侧都成功去同步', async () => {
+    statusMock.mockResolvedValue(baseSummary);
+    ssoLoginMock.mockResolvedValue({
+      ok: true,
+      account: 'X49763',
+      bi: { authorized: true },
+      boss: { authorized: true },
+      teaching: { authorized: false, message: 'SSO 没有下发教学平台授权码' },
+      summary: baseSummary,
+    });
+    const onAllSynced = vi.fn();
+    render(<BiSyncButton onAllSynced={onAllSynced} />);
+    await userEvent.click(await screen.findByRole('button', { name: '同步状态与授权' }));
+    await userEvent.type(screen.getByLabelText('账号'), 'X49763');
+    await userEvent.type(screen.getByLabelText('密码'), 'pw');
+    await userEvent.click(screen.getByRole('button', { name: '登录并同步' }));
+    expect(await screen.findByText(/但 教学平台 没换出来/)).toBeInTheDocument();
+    expect(screen.getByText(/SSO 没有下发教学平台授权码/)).toBeInTheDocument();
+    expect(syncMock).not.toHaveBeenCalled();
+    expect(onAllSynced).not.toHaveBeenCalled();
+  });
+
+  it('教学平台卡片可以借 openSignal 打开同一个授权面板', async () => {
+    statusMock.mockResolvedValue(baseSummary);
+    const { rerender } = render(<BiSyncButton inline openSignal={0} />);
+    await waitFor(() => expect(statusMock).toHaveBeenCalled());
+    expect(screen.queryByLabelText('账号')).not.toBeInTheDocument();
+    rerender(<BiSyncButton inline openSignal={1} />);
+    expect(await screen.findByLabelText('账号')).toBeInTheDocument();
+    expect(screen.getByLabelText('密码')).toBeInTheDocument();
   });
 
   it('需要二次验证时切到验证码输入，而不是报登录失败', async () => {
@@ -203,7 +238,7 @@ describe('BiSyncButton 账号直登', () => {
     ssoPollQrMock.mockResolvedValue({
       state: 'confirmed',
       message: '扫码成功',
-      result: { ok: true, account: 'X49763', bi: { authorized: true }, boss: { authorized: true }, summary: baseSummary },
+      result: { ok: true, account: 'X49763', bi: { authorized: true }, boss: { authorized: true }, teaching: { authorized: true }, summary: baseSummary },
     });
     const onSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} />);

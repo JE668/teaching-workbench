@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, RefreshCw, ShieldCheck, UserPlus, Users as UsersIcon } from 'lucide-react';
+import { KeyRound, RefreshCw, ShieldCheck, Trash2, UserPlus, Users as UsersIcon } from 'lucide-react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -36,8 +36,8 @@ function formatCreatedAt(value: string): string {
 /**
  * 管理员 · 账号管理。
  *
- * 公开注册默认关闭，账号由这里创建。账号只停用不删除：
- * 历史数据仍归属于原账号，避免删除账号时外键级联把教师数据一并清掉。
+ * 公开注册默认关闭，账号由这里创建。日常用停用保留数据；确需彻底删除时
+ * 必须再次输入当前管理员自己的密码，删除会清空该账号的业务、同步数据与登录态。
  * 页面能否进入由 App 的 AdminRoute 控制，接口权限由服务端 requireAdmin 兜底。
  */
 export default function AdminUsers() {
@@ -192,6 +192,39 @@ export default function AdminUsers() {
     }
   }
 
+  // —— 删除账号（需当前管理员密码）——
+  const [deleteTarget, setDeleteTarget] = useState<AdminUser | null>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState('');
+  const [deleting, setDeleting] = useState(false);
+
+  function openDelete(target: AdminUser) {
+    setDeleteTarget(target);
+    setDeletePassword('');
+    setDeleteError('');
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return;
+    if (!deletePassword) {
+      setDeleteError('请输入当前管理员密码');
+      return;
+    }
+    setDeleting(true);
+    setDeleteError('');
+    try {
+      await api.delete(`/admin/users/${deleteTarget.id}`, { password: deletePassword });
+      setUsers((previous) => previous.filter((item) => item.id !== deleteTarget.id));
+      showSuccess(`已删除账号 ${deleteTarget.username}`);
+      setDeleteTarget(null);
+      setDeletePassword('');
+    } catch (error: unknown) {
+      setDeleteError(errorMessage(error));
+    } finally {
+      setDeleting(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -201,7 +234,7 @@ export default function AdminUsers() {
             账号管理
           </h1>
           <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
-            创建账号、调整角色、重置密码或停用账号。公开注册默认关闭。
+            创建账号、调整角色、重置密码、停用或删除账号。公开注册默认关闭。
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -217,7 +250,7 @@ export default function AdminUsers() {
 
       <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>账号只停用不删除：停用后立即无法登录并吊销已有登录会话，历史数据仍保留归属，可随时重新启用。</p>
+        <p>停用会保留历史数据，可随时重新启用。删除账号不可恢复：会同时清空该账号的全部业务与同步数据，需输入当前管理员密码确认。</p>
       </div>
 
       <Card>
@@ -298,6 +331,17 @@ export default function AdminUsers() {
                             onClick={() => setToggleTarget(item)}
                           >
                             {item.disabled ? '启用' : '停用'}
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30"
+                            disabled={isSelf || item.username === '__catalog__'}
+                            title={isSelf ? '不能删除当前登录的账号' : item.username === '__catalog__' ? '系统内置账号不能删除' : undefined}
+                            onClick={() => openDelete(item)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            删除
                           </Button>
                         </div>
                       </TableCell>
@@ -416,6 +460,47 @@ export default function AdminUsers() {
         onConfirm={() => void handleToggleDisabled()}
         onCancel={() => { if (!toggling) setToggleTarget(null); }}
       />
+
+      <Modal
+        open={deleteTarget !== null}
+        onClose={() => { if (!deleting) setDeleteTarget(null); }}
+        title="删除账号"
+        description={deleteTarget ? `将彻底删除 ${deleteTarget.username} 及其全部数据，此操作不可恢复。` : undefined}
+        footer={(
+          <>
+            <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
+              取消
+            </Button>
+            <Button variant="danger" loading={deleting} onClick={() => void handleDelete()}>
+              确认删除
+            </Button>
+          </>
+        )}
+      >
+        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleDelete(); }}>
+          <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+            删除后，该账号的同步批次、看板数据、同步登录态与个人设置都会被清空，且不可恢复。其他账号的数据不受影响。
+          </div>
+          {deleteError && (
+            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300" role="alert">
+              {deleteError}
+            </div>
+          )}
+          <Input
+            label="当前管理员密码"
+            required
+            type="password"
+            value={deletePassword}
+            onChange={(event) => setDeletePassword(event.target.value)}
+            placeholder="请输入你自己的登录密码以确认"
+            autoComplete="current-password"
+            autoFocus
+          />
+          <p className="text-xs text-slate-400 dark:text-slate-500">
+            账号日常不用时建议先「停用」保留数据；只有确认不再需要该账号的数据时才删除。
+          </p>
+        </form>
+      </Modal>
     </div>
   );
 }

@@ -180,8 +180,8 @@
   }
 
   ::selection {
-    background: var(--color-brand-200);
-    color: var(--color-brand-900);
+    background: #bfdbfe;
+    color: #1e3a8a;
   }
 
   /* 焦点环 - 无障碍 */
