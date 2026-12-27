@@ -570,7 +570,7 @@ export default function MonthlyView({
         />
       </div>
       <p className="-mt-1 text-[11px] leading-5 text-slate-400 dark:text-slate-500">
-        现金流是 BOSS 全部门「总业绩」，续费看板上的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
+        现金流是 BOSS 全部门「总业绩」，续费分析里的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
       </p>
 
       <section className="glass-surface rounded-2xl border p-5">

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { cn } from '../../lib/utils';
+import DashboardTabs from '../ui/DashboardTabs';
 
 export type DashboardViewKey = 'action' | 'funnel' | 'subject' | 'manager' | 'ledger' | 'paused' | 'deposit' | 'window';
 export interface ViewNavItem { key: DashboardViewKey; label: string }
@@ -55,9 +55,14 @@ export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedA
         {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
       <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800">
-        <nav role="tablist" aria-label="看板视图" className="flex flex-wrap items-center gap-1">
-          {MAIN_VIEWS.map(key => <button key={key} role="tab" aria-selected={view === key} onClick={() => onViewChange(key)} className={cn('relative -mb-px rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors', view === key ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200')}><span>{labelOf(key)}</span>{view === key && <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />}</button>)}
-        </nav>
+        <DashboardTabs
+          items={MAIN_VIEWS.map(key => ({ key, label: labelOf(key) }))}
+          value={view}
+          onChange={onViewChange}
+          ariaLabel="看板视图"
+          idPrefix="renewal-view"
+          panelId="renewal-view-panel"
+        />
       </div>
     </div>
   );

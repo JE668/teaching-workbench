@@ -45,7 +45,7 @@ describe('ChurnRadarPanel 科次流失雷达', () => {
     expect(within(table).getByText('甲同学').closest('tr')).toHaveTextContent(/数学.*12h.*高余额.*0h.*0h.*未排.*未排.*2026-11-30/);
     expect(within(table).getByText('乙同学').closest('tr')).toHaveTextContent(/低效预警.*英语.*3h.*0h.*1h.*已排.*未同步/);
     expect(within(table).queryByText('丙同学')).not.toBeInTheDocument();
-    expect(within(card).getByText(/当前 2 \/ 共 3 科次。沉默与低效已进入续费看板「今日行动」/)).toBeInTheDocument();
+    expect(within(card).getByText(/当前 2 \/ 共 3 科次。沉默与低效已进入续费分析「今日行动」/)).toBeInTheDocument();
     await user.click(within(card).getByRole('button', { name: '去今日行动处理确认风险 →' }));
     expect(onOpenAction).toHaveBeenCalledTimes(1);
     await user.click(within(card).getByRole('button', { name: '待核实 1' }));
