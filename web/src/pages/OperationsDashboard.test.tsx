@@ -217,10 +217,11 @@ describe('OperationsDashboard', () => {
   });
 
   it('第四个 tab 是教学服务 3S，不依赖批次，切换时只拉指标', async () => {
-    renderWithProviders(<OperationsDashboard />);
+    renderWithProviders(<><OperationsDashboard /><LocationProbe /></>);
     await screen.findByRole('tab', { name: '经营总览' });
     // 等月度矩阵加载完、把锚定月份写回 URL 后再切页签（focusMonth 现在直接由 URL 派生）
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/monthly'));
+    await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-12'));
     await userEvent.click(screen.getByRole('tab', { name: '教学服务 3S' }));
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/metrics?month=2026-12'));
     expect(screen.getByRole('tab', { name: '教学服务 3S' })).toHaveAttribute('aria-selected', 'true');
