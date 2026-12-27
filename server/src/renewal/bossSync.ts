@@ -43,8 +43,9 @@ export interface BossSyncResult {
 const ROW_SWING_LIMIT = 0.35;
 const inFlight = new Map<string, Promise<BossSyncResult>>();
 
-export function isBossSyncRunning(): boolean {
-  return inFlight.size > 0;
+export function isBossSyncRunning(userId?: number): boolean {
+  if (userId === undefined) return inFlight.size > 0;
+  return [...inFlight.keys()].some((key) => key.startsWith(userId + ':'));
 }
 
 function localStamp(iso: string | null): string {
@@ -176,7 +177,7 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
   if (existing) return existing;
   const pending = (async (): Promise<BossSyncResult> => {
     const startedAt = Date.now();
-    const session = readBossSession();
+    const session = readBossSession(userId);
     if (!session) {
       const message = '还没有保存 Boss 会话，请先在 Boss 校长登录后把 Cookie 粘进设置里';
       recordSync(userId, null, statMonth, 'auth_expired', message, 0, 0, 0, 0, Date.now() - startedAt);
@@ -189,8 +190,8 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
       const perf = await fetchBossMonth(session, statMonth);
       const deposit = await fetchBossDepositCoupons(session, statMonth);
       // 行数波动拦截、金额过滤之前先完整留档：拿到什么就存什么，规则拒绝覆盖也不影响离线原始数据。
-      archiveSourceRows('boss', 'performance', statMonth, perf.rawRows ?? (perf.rows as unknown as Array<Record<string, unknown>>), { records: perf.records, fetchedAt: perf.fetchedAt });
-      archiveSourceRows('boss', 'deposit_coupon', statMonth, deposit.rawRows ?? (deposit.rows as unknown as Array<Record<string, unknown>>), { total: deposit.total, beginDate: deposit.beginDate, endDate: deposit.endDate, fetchedAt: deposit.fetchedAt });
+      archiveSourceRows('boss', 'performance', statMonth, perf.rawRows ?? (perf.rows as unknown as Array<Record<string, unknown>>), { records: perf.records, fetchedAt: perf.fetchedAt }, userId);
+      archiveSourceRows('boss', 'deposit_coupon', statMonth, deposit.rawRows ?? (deposit.rows as unknown as Array<Record<string, unknown>>), { total: deposit.total, beginDate: deposit.beginDate, endDate: deposit.endDate, fetchedAt: deposit.fetchedAt }, userId);
       if (perf.rows.length === 0 && deposit.rows.length === 0) {
         // 0 行不是失败：2015-01 这种更早的月份 Boss 里本来就没签约。
         // 记成 failed 会在月份表里显示红「失败」，用户以为要重授权，实际是没业务。
@@ -274,7 +275,7 @@ export function getBossSyncSummary(userId: number): BossSyncSummary {
            deposit_rows, deposit_amount, duration_ms
     FROM renewal_boss_sync WHERE uploaded_by = ? ORDER BY id DESC LIMIT 1
   `).get(userId) as any;
-  const session = readBossSession();
+  const session = readBossSession(userId);
   const ageMinutes = last?.fetched_at && last.status === 'succeeded'
     ? Math.max(0, Math.round((Date.now() - parseLocalStamp(last.fetched_at)) / 60000))
     : null;
@@ -292,7 +293,7 @@ export function getBossSyncSummary(userId: number): BossSyncSummary {
     ageMinutes,
     hasSession: !!session,
     sessionSavedAt: session?.savedAt ?? null,
-    running: inFlight !== null,
+    running: isBossSyncRunning(userId),
   };
 }
 
@@ -312,7 +313,7 @@ export function currentStatMonth(now = new Date()): string {
 
 /** 登录后自动同步：有会话 + 距上次成功 ≥ 30 分钟才跑。 */
 export function shouldSyncBossOnLogin(userId: number): boolean {
-  if (!readBossSession()) return false;
+  if (!readBossSession(userId)) return false;
   const last = renewalDb.prepare(`
     SELECT fetched_at FROM renewal_boss_sync
     WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1

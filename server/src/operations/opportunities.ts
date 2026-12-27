@@ -59,7 +59,7 @@ export function getOpportunityWindows(userId: number, now = new Date()): Opportu
   const today = isoToday(now);
   const month = today.slice(0, 7);
   const board = getMonthlyBoard(month, userId);
-  const weekly = getWeeklyRisk(today);
+  const weekly = getWeeklyRisk(today, userId);
   const hints: OpportunityHint[] = [];
 
   // 1) 单科周均调控：先处理 A（两周均未排），B/C 作为核实线索，不把计划指标说成确认课消。

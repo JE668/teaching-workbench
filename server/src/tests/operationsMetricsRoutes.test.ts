@@ -66,7 +66,7 @@ test('BI 没授权时 /metrics/sync 回 409 并说清要做什么', async () => 
 });
 
 test('同步把 BI 月报落成事实，/metrics 按 3S 分组读回来', async () => {
-  saveSessionFromCookieHeader('BI_SESSION=demo');
+  saveSessionFromCookieHeader('BI_SESSION=demo', undefined, METRIC_USER);
   globalThis.fetch = (async (input: string | URL | Request) => {
     const url = String(input);
     if (url.includes('/struct')) {

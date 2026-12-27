@@ -10,6 +10,7 @@ export function mapUser(row: any): UserPublic {
   return {
     id: row.id,
     username: row.username,
+    role: row.role === 'admin' ? 'admin' : 'user',
     createdAt: row.created_at,
   };
 }

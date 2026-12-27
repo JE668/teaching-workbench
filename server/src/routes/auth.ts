@@ -21,12 +21,15 @@ interface UserRow {
   username: string;
   password: string;
   preferences: string | null;
+  role: string;
+  disabled: number;
+  token_valid_after?: number;
   created_at: string;
 }
 
 const router = Router();
 
-// 登录/注册限流：15 分钟内同一 IP 最多 20 次【失败】尝试，防止暴力破解。
+// 登录限流：15 分钟内同一 IP 最多 20 次【失败】尝试，防止暴力破解。
 // 只统计失败：正常用户反复登录（如网络抖动重试）不会被误锁。
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -35,8 +38,31 @@ const authLimiter = rateLimit({
   countOnlyFailures: true,
 });
 
+// 注册限流：与登录分开，避免注册请求把登录的失败额度耗光。
+// 注册默认关闭；仅在管理员显式开放 ALLOW_REGISTRATION 后才会走到这里。
+// 阈值刻意放宽到 50（一个学校出口 IP 下可能有多位老师注册），
+// 正常注册都计数，用于挡住批量刷账号。
+const registerLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 50,
+  message: '注册请求过于频繁，请 15 分钟后再试',
+});
+
 // 注册
-router.post('/register', authLimiter, validateBody(registerSchema), async (req, res) => {
+// 公开注册默认关闭：开关未打开直接 403。放在限流/字段校验之前 ——
+// 关闭状态下无论请求体是什么都返回同一句明确提示，也不消耗限流额度。
+// 管理员在「账号管理」中创建账号走 /api/admin/users，不受这个开关影响。
+router.post(
+  '/register',
+  (req, res, next) => {
+    if (!env.ALLOW_REGISTRATION) {
+      return res.status(403).json({ error: '公开注册已关闭，请联系管理员创建账号' });
+    }
+    next();
+  },
+  registerLimiter,
+  validateBody(registerSchema),
+  async (req, res) => {
   try {
     const { username, password } = req.body;
 
@@ -73,7 +99,9 @@ router.post('/register', authLimiter, validateBody(registerSchema), async (req, 
     const result = db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run(username, hashedPassword);
 
     const userId = result.lastInsertRowid;
-    const user = mapUser(db.prepare('SELECT id, username, created_at FROM users WHERE id = ?').get(userId));
+    const user = mapUser(
+      db.prepare('SELECT id, username, role, created_at FROM users WHERE id = ?').get(userId)
+    );
 
     const token = jwt.sign({ userId }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN } as jwt.SignOptions);
 
@@ -106,9 +134,27 @@ router.post('/login', authLimiter, validateBody(loginSchema), async (req, res) =
       return res.status(401).json({ error: '用户名或密码错误' });
     }
 
+    // 停用后密码正确也不放行；用 403 与密码错误（401）区分。
+    // 检查放在密码校验之后，避免向不知道密码的人泄露账号状态。
+    if (Number(user.disabled) !== 0) {
+      return res.status(403).json({ error: '账号已被停用，请联系管理员' });
+    }
+
     const publicUser = mapUser(user);
 
-    const token = jwt.sign({ userId: user.id }, env.JWT_SECRET, { expiresIn: env.JWT_EXPIRES_IN } as jwt.SignOptions);
+    // 管理员重置密码 / 停用账号时会把 token_valid_after 写到「当前秒 + 1」，
+    // 确保同秒内签发的旧令牌也立即失效。若刚重置就马上用新密码登录，普通 iat（当前秒）
+    // 会小于 token_valid_after 被误判过期；这里把新令牌的 iat 抬到有效起点，
+    // 新令牌 iat === token_valid_after，authMiddleware 的 iat < validAfter 判定放行。
+    const issuedAt = Math.max(
+      Math.floor(Date.now() / 1000),
+      Number(user.token_valid_after || 0)
+    );
+    const token = jwt.sign(
+      { userId: user.id, iat: issuedAt },
+      env.JWT_SECRET,
+      { expiresIn: env.JWT_EXPIRES_IN } as jwt.SignOptions
+    );
 
     // 图片走 <img src>，无法带 Authorization 头，因此额外下发签名 cookie
     setMediaCookie(req, res, Number(user.id));
@@ -200,7 +246,9 @@ router.post('/logout', (req, res) => {
 router.get('/me', authMiddleware, (req: AuthenticatedRequest, res) => {
   try {
     const userId = req.userId!
-    const user = mapUser(db.prepare('SELECT id, username, created_at FROM users WHERE id = ?').get(userId));
+    const row = db.prepare('SELECT id, username, role, created_at FROM users WHERE id = ?').get(userId);
+    if (!row) return res.status(401).json({ error: '账号不存在，请重新登录', reason: 'invalid' });
+    const user = mapUser(row);
     res.json({ user });
   } catch (error: unknown) {
     res.status(500).json({ error: '获取用户信息失败', message: errMsg(error) });

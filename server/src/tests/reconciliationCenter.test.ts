@@ -9,13 +9,13 @@ const NOW = new Date('2031-05-20T09:00:00+08:00');
 const report = (month: string, name: string): number =>
   Number(renewalDb.prepare("INSERT INTO renewal_report (file_name, stat_month, uploaded_by, status) VALUES (?, ?, ?, 'committed')").run(name, month, OWNER).lastInsertRowid);
 const cashflow = (month: string, values: [number, number, number, number], fetchedAt = '2031-03-20T00:00:00.000Z') =>
-  renewalDb.prepare('INSERT INTO renewal_ops_cashflow_month (stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at) VALUES (?, ?, ?, ?, ?, ?)').run(month, ...values, fetchedAt);
+  renewalDb.prepare('INSERT INTO renewal_ops_cashflow_month (owner_id, stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(OWNER, month, ...values, fetchedAt);
 const fact = (reportId: number | null, code: string, month: string, key: string, value: number, dimType = 'total', dimValue = '', fetchedAt = '2031-03-20T01:00:00.000Z', reportCode = code) =>
-  renewalDb.prepare('INSERT INTO renewal_metric_fact (report_id, report_code, stat_month, metric_key, value, dim_type, dim_value, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(reportId, reportCode, month, key, value, dimType, dimValue, fetchedAt);
+  renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, value, dim_type, dim_value, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(OWNER, reportId, reportCode, month, key, value, dimType, dimValue, fetchedAt);
 const consume = (reportId: number, month: string, studentId: string, subject: string, hours: number, fetchedAt: string, snapshot = '20310320') =>
   renewalDb.prepare('INSERT INTO renewal_month_consume (report_id, stat_month, snapshot_dt, student_id, subject, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(reportId, month, snapshot, studentId, subject, hours, fetchedAt);
 const teach = (month: string, subjectId: string, summary: boolean, actual: number, plan: number, fetchedAt = '2031-03-20T01:00:00.000Z') =>
-  renewalDb.prepare('INSERT INTO renewal_ops_teach_month (stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(month, subjectId, summary ? '汇总' : subjectId, summary ? 1 : 0, actual, plan, fetchedAt);
+  renewalDb.prepare('INSERT INTO renewal_ops_teach_month (owner_id, stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(OWNER, month, subjectId, summary ? '汇总' : subjectId, summary ? 1 : 0, actual, plan, fetchedAt);
 const plan = (reportId: number, start: string, end: string, hours: number, fetchedAt: string) =>
   renewalDb.prepare('INSERT INTO renewal_plan_course (report_id, week_start, week_end, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?)').run(reportId, start, end, hours, fetchedAt);
 const attendance = (owner: number, month: string, snapshot: string, charged: number, hours: number | null, fetchedAt = '2031-03-20T02:00:00.000Z') =>

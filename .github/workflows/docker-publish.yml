@@ -63,6 +63,13 @@ jobs:
         timeout-minutes: 5
         run: npm run build
 
+      # build 的 tsconfig.build.json 与 typecheck:strict 都排除 src/tests，
+      # 这里补跑包含测试代码的完整 tsc，避免测试里的类型错误漏出 CI。
+      - name: Type check (including tests)
+        working-directory: server
+        timeout-minutes: 5
+        run: npm run typecheck
+
       # 死代码门禁：生产代码不许留未使用的变量/函数/类型。
       # 单开一步而不是并进 build，是为了让失败原因在 CI 界面上一目了然
       # （build 挂了可能是一万个原因，这一步挂了就是"有死代码"）。

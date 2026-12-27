@@ -150,6 +150,9 @@ export const env = {
   AI_STREAM_IDLE_TIMEOUT_MS: parseInt(process.env.AI_STREAM_IDLE_TIMEOUT_MS || '60000', 10),
   DEFAULT_ADMIN_USER: process.env.DEFAULT_ADMIN_USER || 'admin',
   DEFAULT_ADMIN_PASS,
+  // 是否允许公开注册：默认关闭（false）。需要开放时显式设置 ALLOW_REGISTRATION=1
+  // （也接受 true / yes / on）。管理员在「账号管理」里建账号不受此开关影响。
+  ALLOW_REGISTRATION: ['1', 'true', 'yes', 'on'].includes((process.env.ALLOW_REGISTRATION || '').trim().toLowerCase()),
   // 默认留空：标准部署下前端 nginx 把 /api 反代到后端，浏览器看到的是同源请求，
   // 不需要任何 CORS 头。默认填 localhost 会让人误以为"这些都放行"，实际只会让
   // 分域部署时忘了配置而白查半天。需要跨域时显式写逗号分隔的来源白名单。

@@ -92,6 +92,7 @@ function isConflicted(chargedDate: string | null, planWeekStart: string | null, 
 }
 
 export function getPausedStudents(reportId: number): PausedStudentsPayload {
+  const ownerId = (renewalDb.prepare('SELECT uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as { uploaded_by: number | null } | undefined)?.uploaded_by ?? 1;
   const registerSnapshot = latestSnapshot('renewal_student_register', reportId);
   const balanceSnapshot = latestSnapshot('renewal_plan_balance', reportId);
 
@@ -115,8 +116,8 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
 
   // 停课事件：只认停课类状态，按 学生+科目 取最早一条作为停课起点
   const events = renewalDb.prepare(
-    `SELECT student_id, subject, biz_date FROM renewal_active_stop_event WHERE status IN (${STOP_EVENT_STATUSES.map(() => '?').join(',')})`,
-  ).all(...STOP_EVENT_STATUSES) as Record<string, unknown>[];
+    `SELECT student_id, subject, biz_date FROM renewal_active_stop_event WHERE owner_id = ? AND status IN (${STOP_EVENT_STATUSES.map(() => '?').join(',')})`,
+  ).all(ownerId, ...STOP_EVENT_STATUSES) as Record<string, unknown>[];
   const stopStart = new Map<string, string>();
   // 学生级最早停课日期：整生停课那一行没有科目可对，只能按学生取最早的一条
   const stopStartByStudent = new Map<string, string>();
@@ -133,7 +134,7 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   }
 
   // 最近一次真正扣课时：charged=1 的最大课程日期
-  const charged = renewalDb.prepare('SELECT student_id, MAX(course_date) AS dt FROM renewal_personal_attendance WHERE charged = 1 GROUP BY student_id').all() as Record<string, unknown>[];
+  const charged = renewalDb.prepare('SELECT student_id, MAX(course_date) AS dt FROM renewal_personal_attendance WHERE owner_id = ? AND charged = 1 GROUP BY student_id').all(ownerId) as Record<string, unknown>[];
   const lastCharged = new Map<string, string>();
   for (const row of charged) {
     const id = str(row.student_id);

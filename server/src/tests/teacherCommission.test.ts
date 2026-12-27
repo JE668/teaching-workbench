@@ -6,8 +6,8 @@ import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from 
 
 initRenewalDb();
 const USER = 707;
-function newReport(): number {
-  const r = renewalDb.prepare("INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at) VALUES ('t', NULL, 1, '2026-12', '测试中心', ?, 0, 0, 'committed', '', '2026-12-10 08:00:00')").run(USER);
+function newReport(owner = USER): number {
+  const r = renewalDb.prepare("INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at) VALUES ('t', NULL, 1, '2026-12', '测试中心', ?, 0, 0, 'committed', '', '2026-12-10 08:00:00')").run(owner);
   return Number(r.lastInsertRowid);
 }
 function perf(reportId: number, student: string, grade: string, renew: number, opts: { bonus?: string; type?: string } = {}): void {
@@ -76,4 +76,19 @@ test('比例保存按当前老师校验，归一化后更新金额与提成，�
   assert.throws(() => saveCommissionSplit(reportId, USER, row.studentKey, [...weights, { teacherKey: 'other', weight: 10 }]), /无效老师/);
   clearCommissionSplit(reportId, row.studentKey);
   assert.equal(getTeacherCommission(reportId).rows[0].splitSource, 'default');
+});
+
+test('教师续费提成只采用当前账号批次的授课快照，不串用其他账号更新月的课消', () => {
+  const reportId = newReport();
+  perf(reportId, '学生甲', '初三', 1000);
+  consume(reportId, '2026-12', 'id-a', '学生甲', '初三', '老师A', 'T1', '数学', 10);
+  const before = getTeacherCommission(reportId, 'sep');
+  assert.deepEqual(before.rows[0].allocations.map(a => a.teacherName), ['老师A']);
+  // 其他账号在同一个月份有更新的快照、不同的老师与课时，不能影响当前账号的分成依据。
+  const otherReport = newReport(USER + 1);
+  consume(otherReport, '2026-12', 'id-a', '学生甲', '初三', '其他老师', 'T9', '数学', 99, { fetchedAt: '2026-12-20T00:00:00Z' });
+  consume(otherReport, '2026-11', 'id-a', '学生甲', '初三', '其他老师', 'T9', '数学', 88, { fetchedAt: '2026-12-20T00:00:00Z' });
+  const after = getTeacherCommission(reportId, 'sep');
+  assert.deepEqual(after.rows[0].allocations, before.rows[0].allocations);
+  assert.equal(after.teachers.some(t => t.teacherName === '其他老师'), false);
 });

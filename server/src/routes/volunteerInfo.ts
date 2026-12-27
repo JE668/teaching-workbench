@@ -26,22 +26,22 @@ router.get('/health', asyncHandler(async (req: AuthenticatedRequest, res: Respon
 }));
 
 /** 学校列表 - 不需要认证（前端下拉框用） */
-router.get('/schools', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/schools', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/schools');
 }));
 
 /** 招生计划 - 不需要认证 */
-router.get('/plans', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/plans', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/plans');
 }));
 
 /** 分数线 - 不需要认证 */
-router.get('/scores', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/scores', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/scores');
 }));
 
 /** 指标分配 - 不需要认证 */
-router.get('/indicators', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+router.get('/indicators', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
   await proxy(req, res, next, '/indicators');
 }));
 

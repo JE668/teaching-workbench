@@ -344,8 +344,52 @@ function seeds(): ItemSeed[] {
   return out;
 }
 
-export function getDataInventory(now = Date.now()): DataInventory {
-  const items = seeds().map(seed => buildItem(seed, now));
+// 数据资产目录按账号隔离：所有清单 SQL 在运行时把表名替换成“归属当前账号”的子查询。
+// 直接带归属列的表按列过滤；父子表（report_id / batch_id）通过父表归属过滤；后台 Robin 读取的是同一份数据库。
+const DIRECT_OWNER_COLUMN: Record<string, string> = {
+  renewal_report: 'uploaded_by', renewal_live_perf: 'uploaded_by', renewal_bi_sync: 'uploaded_by', renewal_boss_sync: 'uploaded_by',
+  renewal_metric_fact: 'owner_id', renewal_subject_status_month: 'owner_id', renewal_active_stop_event: 'owner_id',
+  renewal_metric_sync: 'owner_id', renewal_metric_raw: 'owner_id', renewal_weekly_group_metric: 'owner_id',
+  renewal_source_archive_batch: 'owner_id', renewal_weekly_avg_week: 'owner_id', renewal_weekly_avg_row: 'owner_id',
+  renewal_teacher_income: 'owner_id', renewal_ops_target: 'owner_id', renewal_ops_daily_consume: 'owner_id',
+  renewal_ops_daily_income: 'owner_id', renewal_ops_cashflow_month: 'owner_id', renewal_ops_teach_month: 'owner_id',
+  renewal_ops_capacity_snapshot: 'owner_id', renewal_ops_capacity_day: 'owner_id', renewal_personal_attendance: 'owner_id',
+  teaching_fetch_batch: 'owner_id', renewal_person_department: 'user_id', renewal_prepaid_rule: 'user_id',
+  renewal_action_followup: 'user_id', renewal_manager_target: 'user_id',
+};
+const REPORT_OWNED_TABLES = new Set([
+  'renewal_subject_detail', 'renewal_student_detail', 'renewal_deposit_coupon', 'renewal_plan_allocation',
+  'renewal_actual_perf', 'renewal_close_event', 'renewal_remaining_hours', 'renewal_consumption_monthly',
+  'renewal_lesson_session', 'renewal_plan_course', 'renewal_plan_day', 'renewal_plan_day_sync',
+  'renewal_plan_balance', 'renewal_student_register', 'renewal_month_consume', 'renewal_import_error',
+  'renewal_recon_note', 'renewal_risk_followup', 'renewal_action_log',
+]);
+function ownerScopedSql(sql: string, ownerId: number): string {
+  return sql.replace(/\b(renewal_[a-z_]+|teaching_fetch_[a-z_]+)\b/g, (table) => {
+    const column = DIRECT_OWNER_COLUMN[table];
+    if (column) return '(SELECT * FROM ' + table + ' WHERE ' + column + ' = ' + ownerId + ')';
+    if (REPORT_OWNED_TABLES.has(table)) {
+      return '(SELECT d.* FROM ' + table + ' d JOIN renewal_report rep ON rep.id = d.report_id WHERE rep.uploaded_by = ' + ownerId + ')';
+    }
+    if (table === 'renewal_source_archive_row') {
+      return '(SELECT r.* FROM renewal_source_archive_row r JOIN renewal_source_archive_batch b ON b.id = r.batch_id WHERE b.owner_id = ' + ownerId + ')';
+    }
+    if (table === 'teaching_fetch_row') {
+      return '(SELECT r.* FROM teaching_fetch_row r JOIN teaching_fetch_batch b ON b.id = r.batch_id WHERE b.owner_id = ' + ownerId + ')';
+    }
+    throw new Error('dataInventory: 表 ' + table + ' 未配置账号归属');
+  });
+}
+function scopeSeed(seed: ItemSeed, ownerId: number): ItemSeed {
+  const scope = { ...seed };
+  for (const field of ['rowsSql', 'monthsSql', 'firstSql', 'lastSql', 'latestSql'] as const) {
+    if (scope[field]) scope[field] = ownerScopedSql(scope[field]!, ownerId);
+  }
+  return scope;
+}
+
+export function getDataInventory(now = Date.now(), ownerId = 1): DataInventory {
+  const items = seeds().map(seed => buildItem(scopeSeed(seed, ownerId), now));
   const domains = INVENTORY_DOMAINS.map(def => {
     const own = items.filter(item => item.domain === def.key);
     const latest = own.map(item => item.latest)

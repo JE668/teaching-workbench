@@ -80,9 +80,9 @@ function departmentGroups(ownerId: number, reportId: number | null): Map<string,
   return out;
 }
 interface SaturationRow { campus_name?: unknown; subject_name?: unknown; subject_group_name?: unknown; grade_name?: unknown; product_type_name?: unknown; ooo_consume_hours?: unknown; otm_consume_hours?: unknown; consume_hours?: unknown; between_date?: unknown }
-function campusHours(month: string): Map<string, { hours: number; asOf: string | null }> {
+function campusHours(month: string, ownerId: number): Map<string, { hours: number; asOf: string | null }> {
   const out = new Map<string, { hours: number; asOf: string | null }>();
-  const raw = renewalDb.prepare("SELECT payload FROM renewal_metric_raw WHERE report_code = 'subjectGroupSaturationMon' AND stat_month = ? ORDER BY fetched_at DESC, id DESC LIMIT 1").get(month) as { payload: string } | undefined;
+  const raw = renewalDb.prepare("SELECT payload FROM renewal_metric_raw WHERE owner_id = ? AND report_code = 'subjectGroupSaturationMon' AND stat_month = ? ORDER BY fetched_at DESC, id DESC LIMIT 1").get(ownerId, month) as { payload: string } | undefined;
   if (!raw) return out;
   try {
     const parsed: unknown = JSON.parse(raw.payload); const rows = (Array.isArray(parsed) ? parsed : [parsed]) as SaturationRow[];
@@ -131,9 +131,9 @@ export function getCapacityForecast(ownerId: number, requestedMonth?: string | n
     return { key, label: key, amount, refundAmount: round2(cur?.refund ?? 0), netAmount: round2(amount - (cur?.refund ?? 0)), sharePct: pct(amount, achievement), lastYearAmount: base, yoyPct: growth(amount, base), classification: topKind };
   }).sort((a,b) => b.amount - a.amount);
 
-  const curInc = getOperatingIncome(month); const prevInc = getOperatingIncome(prevMonth);
-  const prevCampusHours = campusHours(prevMonth);
-  const curCampusHours = campusHours(month);
+  const curInc = getOperatingIncome(month, ownerId); const prevInc = getOperatingIncome(prevMonth, ownerId);
+  const prevCampusHours = campusHours(prevMonth, ownerId);
+  const curCampusHours = campusHours(month, ownerId);
   const prevCampusRev = new Map((prevInc?.byCampus ?? []).map(p => [p.label, incomePartAmount(p)]));
   const campusNames = [...new Set([...(curInc?.byCampus ?? []).map(p => p.label), ...curCampusHours.keys()])];
   const byCampus: CampusLine[] = campusNames.map(label => {
@@ -143,7 +143,7 @@ export function getCapacityForecast(ownerId: number, requestedMonth?: string | n
     return { key: label, label, amount, sharePct: pct(amount, curInc?.actualTotal ?? curInc?.total ?? 0), lastYearAmount: base, yoyPct: growth(amount, base), hours, lastYearHours, hoursYoyPct: growth(hours, lastYearHours), hoursAsOf: curH?.asOf ?? null, lastYearHoursAsOf: prevH?.asOf ?? null };
   }).sort((a,b) => b.amount - a.amount);
 
-  const curTeacher = getTeacherIncomeOverview(month); const prevTeacher = getTeacherIncomeOverview(prevMonth);
+  const curTeacher = getTeacherIncomeOverview(month, undefined, ownerId); const prevTeacher = getTeacherIncomeOverview(prevMonth, undefined, ownerId);
   const curHoursRows = readPersonalizedConsume(ownerId).filter(r => r.month === month);
   const prevHoursRows = readPersonalizedConsume(ownerId).filter(r => r.month === prevMonth);
   const aggregateHours = (rows: typeof curHoursRows) => { const map = new Map<string, number>(); for (const row of rows) { const group = teacherConsumeGroupOf(row.subject); map.set(group, round2((map.get(group) ?? 0) + row.hours)); } return map; };
@@ -158,7 +158,7 @@ export function getCapacityForecast(ownerId: number, requestedMonth?: string | n
     return { key: label, label, amount: round2(amount), sharePct: pct(amount, curTeacher?.total ?? 0), lastYearAmount: base, yoyPct: growth(amount, base), hours, lastYearHours, hoursYoyPct: growth(hours, lastYearHours) };
   }).sort((a,b) => b.amount - a.amount);
 
-  const targetHoursRow = renewalDb.prepare('SELECT target_value FROM renewal_ops_target WHERE stat_month = ? LIMIT 1').get(month) as { target_value: number | null } | undefined;
+  const targetHoursRow = renewalDb.prepare('SELECT target_value FROM renewal_ops_target WHERE owner_id = ? AND stat_month = ? LIMIT 1').get(ownerId, month) as { target_value: number | null } | undefined;
   const targetHoursRaw = targetHoursRow?.target_value; const targetHours = targetHoursRaw !== null && targetHoursRaw !== undefined && Number.isFinite(Number(targetHoursRaw)) ? round2(Number(targetHoursRaw)) : null;
   const actualHours = round2(curHoursRows.reduce((s, r) => s + r.hours, 0));
   const fetchedDates = curHoursRows.map(r => beijingDate(r.fetchedAt)).filter((d): d is string => !!d).sort();

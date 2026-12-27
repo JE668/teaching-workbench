@@ -5,6 +5,7 @@ import { log } from '../utils/logger.js';
 import { renewalDb } from '../renewal/db.js';
 import { writeFacts, type MetricFactDraft } from './metricSync.js';
 import { recordTeachingBatch } from '../services/teachingData/persist.js';
+import { userSessionFile } from '../utils/userSessionPaths.js';
 
 /**
  * 教学平台（teaching.xiaojiaoyu100.com）四张服务报表只读客户端。
@@ -29,7 +30,13 @@ export const TEACHING_BASE = 'https://teaching.xiaojiaoyu100.com';
 export const DEFAULT_TEACHING_ORG = 'ORG0000000706';
 export const DEFAULT_TEACHING_BRANCH = { id: 'ff808081482d0c3801482d2a301a0003', name: '中山分公司', campus: '小榄龙山学习中心' };
 
-export const TEACHING_SESSION_FILE = path.join(env.DATA_DIR, 'teaching-access-token.json');
+/** 旧版本单账号时代的全局 token 文件；只用于迁移给管理员，运行时不再读写它。 */
+export const LEGACY_TEACHING_SESSION_FILE = path.join(env.DATA_DIR, 'teaching-access-token.json');
+
+/** 每个账号自己的教学平台 token：DATA_DIR/sessions/<userId>/teaching-access-token.json。 */
+function teachingSessionFile(userId: number): string {
+  return userSessionFile(userId, 'teaching-access-token.json');
+}
 
 export class TeachingAuthError extends Error {}
 export class TeachingQueryError extends Error {}
@@ -60,10 +67,11 @@ export const TEACHING_MODELS: ModelDef[] = [
   { model: 'prepare', label: '课前备课', path: '/tea_api/management/statistics/v2/1v1/prepare-leasons/details', columnType: 'course_num', rateKey: 'uploadRate', rateLabel: '完成率' },
 ];
 
-function readSessionFile(): TeachingSession | null {
+function readSessionFile(userId: number): TeachingSession | null {
   try {
-    if (!fs.existsSync(TEACHING_SESSION_FILE)) return null;
-    const raw = JSON.parse(fs.readFileSync(TEACHING_SESSION_FILE, 'utf8')) as Partial<TeachingSession>;
+    const file = teachingSessionFile(userId);
+    if (!fs.existsSync(file)) return null;
+    const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<TeachingSession>;
     const token = typeof raw.token === 'string' ? raw.token.trim() : '';
     if (token.length < 8) return null;
     return { token, savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '' };
@@ -73,28 +81,29 @@ function readSessionFile(): TeachingSession | null {
   }
 }
 
-/** 会话文件优先，其次环境变量 TEACHING_ACCESS_TOKEN（容器里可以不动文件）。 */
-export function readTeachingSession(): TeachingSession | null {
-  const file = readSessionFile();
+/** 会话文件优先，其次环境变量 TEACHING_ACCESS_TOKEN（容器里可以不动文件，只给旧单账号的 1 号管理员兜底）。 */
+export function readTeachingSession(userId = 1): TeachingSession | null {
+  const file = readSessionFile(userId);
   if (file) return file;
   const fromEnv = (process.env.TEACHING_ACCESS_TOKEN ?? '').trim();
-  if (fromEnv.length >= 8) return { token: fromEnv, savedAt: '' };
+  if (userId === 1 && fromEnv.length >= 8) return { token: fromEnv, savedAt: '' };
   return null;
 }
 
-export function saveTeachingSessionFromToken(token: string): TeachingSession {
+export function saveTeachingSessionFromToken(token: string, userId = 1): TeachingSession {
   const clean = token.trim().replace(/^["']|["']$/g, '').replace(/^access-token[:=]\s*/i, '');
   if (clean.length < 8) throw new TeachingAuthError('没有拿到 access-token，请在 teaching 页面登录后从请求头里复制 access-token 的值');
   const session: TeachingSession = { token: clean, savedAt: new Date().toISOString() };
-  fs.mkdirSync(path.dirname(TEACHING_SESSION_FILE), { recursive: true });
-  fs.writeFileSync(TEACHING_SESSION_FILE, JSON.stringify(session, null, 2), { mode: 0o600 });
-  try { fs.chmodSync(TEACHING_SESSION_FILE, 0o600); } catch { /* 有的文件系统不支持 chmod */ }
-  log.info({ chars: clean.length }, '已保存教学平台 access-token');
+  const file = teachingSessionFile(userId);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(session, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch { /* 有的文件系统不支持 chmod */ }
+  log.info({ chars: clean.length, userId }, '已保存教学平台 access-token');
   return session;
 }
 
-export function clearTeachingSession(): void {
-  try { if (fs.existsSync(TEACHING_SESSION_FILE)) fs.unlinkSync(TEACHING_SESSION_FILE); } catch (error) {
+export function clearTeachingSession(userId = 1): void {
+  try { const file = teachingSessionFile(userId); if (fs.existsSync(file)) fs.unlinkSync(file); } catch (error) {
     log.warn({ err: (error as Error).message }, '删除教学平台会话文件失败');
   }
 }
@@ -283,13 +292,13 @@ export function teachingMonthFacts(handle: ModelDef, rows: Json[]): TeachingMont
   };
 }
 
-function writeSyncRow(handle: ModelDef, month: string, status: string, rows: number, message: string): void {
+function writeSyncRow(handle: ModelDef, month: string, status: string, rows: number, message: string, ownerId = 1): void {
   renewalDb.prepare(`
-    INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
-    VALUES (?, ?, ?, ?, ?, '', '', ?, datetime('now','+8 hours'), 0)
-    ON CONFLICT(report_code) DO UPDATE SET title = excluded.title, status = excluded.status,
+    INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
+    VALUES (?, ?, ?, ?, ?, ?, '', '', ?, datetime('now','+8 hours'), 0)
+    ON CONFLICT(owner_id, report_code) DO UPDATE SET title = excluded.title, status = excluded.status,
       rows = excluded.rows, months = excluded.months, message = excluded.message, fetched_at = excluded.fetched_at
-  `).run('teaching.' + handle.model, handle.label + '（教学平台）', status, rows, month, message);
+  `).run(ownerId, 'teaching.' + handle.model, handle.label + '（教学平台）', status, rows, month, message);
 }
 
 export interface TeachingSyncModelResult extends TeachingMonthFacts {
@@ -307,8 +316,8 @@ export interface TeachingSyncResult {
  * 抓一个月四块 3S 并落库。单块失败不影响其它块，失败原因写进 message 给页面显示。
  * 同步完写 renewal_metric_sync，页脚能看出「为什么不显示数字」。
  */
-export async function runTeachingSync(month: string, tokenInput?: string, ownerId = 0): Promise<TeachingSyncResult> {
-  const token = (tokenInput ?? '').trim() || readTeachingSession()?.token || '';
+export async function runTeachingSync(month: string, tokenInput?: string, ownerId = 1): Promise<TeachingSyncResult> {
+  const token = (tokenInput ?? '').trim() || readTeachingSession(ownerId)?.token || '';
   if (!token) throw new TeachingAuthError('还没有教学平台 access-token：在 teaching 页面登录后，把请求头里的 access-token 贴进来');
   const results: TeachingSyncModelResult[] = [];
   for (const handle of TEACHING_MODELS) {
@@ -324,7 +333,7 @@ export async function runTeachingSync(month: string, tokenInput?: string, ownerI
       if (facts.uploaded !== null) drafts.push({ key: 'uploadNum', label: evaluate ? '按时完成科次' : '已完成', unit: 'count', value: facts.uploaded, rows: facts.rows });
       if (facts.rate !== null) drafts.push({ key: facts.rateKey, label: facts.rateLabel, unit: 'pct', value: Math.round(facts.rate * 10000) / 100, rows: facts.rows });
       if (rows.length === 0) {
-        writeSyncRow(handle, month, 'empty', 0, '这个月教学平台没有数据');
+        writeSyncRow(handle, month, 'empty', 0, '这个月教学平台没有数据', ownerId);
         results.push({ ...facts, status: 'empty', message: '这个月教学平台没有数据' });
         continue;
       }
@@ -335,13 +344,13 @@ export async function runTeachingSync(month: string, tokenInput?: string, ownerI
         modelType: handle.model, dept: '', startDate: range.startDate, endDate: range.endDate,
         schoolYear: '', term: '', examType: '', rows, warnings: [],
       }, new Date().toISOString().slice(0, 10), { skipFacts: true });
-      writeFacts(null, 'teaching.' + handle.model, month, drafts);
-      writeSyncRow(handle, month, 'succeeded', rows.length, (handle.model === 'evaluate_analysis' ? '按时完成 ' : '已完成 ') + (facts.uploaded ?? 0) + ' / ' + (handle.model === 'evaluate_analysis' ? '应考核 ' : '应完成 ') + (facts.must ?? 0));
+      writeFacts(null, 'teaching.' + handle.model, month, drafts, ownerId);
+      writeSyncRow(handle, month, 'succeeded', rows.length, (handle.model === 'evaluate_analysis' ? '按时完成 ' : '已完成 ') + (facts.uploaded ?? 0) + ' / ' + (handle.model === 'evaluate_analysis' ? '应考核 ' : '应完成 ') + (facts.must ?? 0), ownerId);
       results.push({ ...facts, status: 'succeeded', message: '' });
     } catch (error) {
       const auth = error instanceof TeachingAuthError;
       const message = error instanceof Error ? error.message : String(error);
-      writeSyncRow(handle, month, auth ? 'auth_expired' : 'failed', 0, message);
+      writeSyncRow(handle, month, auth ? 'auth_expired' : 'failed', 0, message, ownerId);
       results.push({
         model: handle.model, label: handle.label, rows: 0, students: 0, must: null, uploaded: null, rate: null,
         rateKey: handle.rateKey, rateLabel: handle.rateLabel,
@@ -350,7 +359,7 @@ export async function runTeachingSync(month: string, tokenInput?: string, ownerI
       if (auth) break;
     }
   }
-  if (results.some(item => item.status === 'succeeded') && tokenInput) saveTeachingSessionFromToken(tokenInput);
+  if (results.some(item => item.status === 'succeeded') && tokenInput) saveTeachingSessionFromToken(tokenInput, ownerId);
   log.info({ month, ok: results.filter(item => item.status === 'succeeded').length }, '教学平台 3S 同步完成');
   return { month, models: results, syncedAt: new Date().toISOString() };
 }
@@ -369,13 +378,13 @@ export interface TeachingServiceBlock {
 }
 
 /** 页面上「3S 有没有数」的现状：读库里的率，不读 sync 表（率有数才算有数）。 */
-export function teachingServiceBlocks(month: string): TeachingServiceBlock[] {
+export function teachingServiceBlocks(month: string, ownerId = 1): TeachingServiceBlock[] {
   const facts = renewalDb.prepare(
-    'SELECT report_code, metric_key, value FROM renewal_metric_fact WHERE stat_month = ? AND report_code LIKE \'teaching.%\'',
-  ).all(month) as Array<{ report_code: string; metric_key: string; value: number }>;
+    'SELECT report_code, metric_key, value FROM renewal_metric_fact WHERE owner_id = ? AND stat_month = ? AND report_code LIKE \'teaching.%\'',
+  ).all(ownerId, month) as Array<{ report_code: string; metric_key: string; value: number }>;
   const sync = renewalDb.prepare(
-    'SELECT report_code, status, message FROM renewal_metric_sync WHERE report_code LIKE \'teaching.%\'',
-  ).all() as Array<{ report_code: string; status: string; message: string | null }>;
+    'SELECT report_code, status, message FROM renewal_metric_sync WHERE owner_id = ? AND report_code LIKE \'teaching.%\'',
+  ).all(ownerId) as Array<{ report_code: string; status: string; message: string | null }>;
   return TEACHING_MODELS.map((handle): TeachingServiceBlock => {
     const code = 'teaching.' + handle.model;
     const pick = (key: string): number | null => {

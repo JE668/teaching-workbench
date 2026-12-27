@@ -45,9 +45,9 @@ test('流失雷达：连续两周0h且本周下周未排为沉默；低效、正
   seedPlan(reportId, NEXT_START, 'S9', '数学', 2);
   for (const [week, date] of [[PREV_START, '2026-12-08'], [LAST_START, '2026-12-15']] as const) {
     void week;
-    seedAttendance(1, SNAPSHOT, date, 'S2', '数学', 0.5);
-    seedAttendance(1, SNAPSHOT, date, 'S3', '数学', 2.5);
-    seedAttendance(1, SNAPSHOT, date, 'S9', '数学', 2);
+    seedAttendance(ME, SNAPSHOT, date, 'S2', '数学', 0.5);
+    seedAttendance(ME, SNAPSHOT, date, 'S3', '数学', 2.5);
+    seedAttendance(ME, SNAPSHOT, date, 'S9', '数学', 2);
   }
   const radar = getChurnRadar(reportId, DATE);
   assert.equal(radar.status, 'ready');
@@ -79,9 +79,9 @@ test('缺周快照不判沉默；多科合并考勤不拆成单科0h，待核实
   seedBalance(reportId, 'S4', '丁', '英语', 8);
   seedPlan(reportId, THIS_START, 'S9', '数学', 2);
   seedPlan(reportId, NEXT_START, 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-16', 'S4', '英语,语文', 3);
+  seedAttendance(ME, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-16', 'S4', '英语,语文', 3);
   const full = getChurnRadar(reportId, DATE);
   const pending = full.rows.find(row => row.studentId === 'S4')!;
   assert.equal(pending.riskLevel, 'pending');
@@ -105,8 +105,8 @@ test('闭环只凭正证据：重新排课、实际课消恢复与余额不在�
   seedBalance(reportId, 'S1', '甲', '数学', 12);
   seedPlan(reportId, THIS_START, 'S9', '数学', 2);
   seedPlan(reportId, NEXT_START, 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
   const silentKey = getActionList(reportId, '2026-12-23').items.find(item => item.kind === 'churn')!.key;
   assert.match(silentKey, /^churn:silent:/);
   saveActionLedger(reportId, ME, { reportId, date: '2026-12-23', actionKey: silentKey, status: 'contacted', nextFollowDate: '2026-12-24' });
@@ -120,9 +120,9 @@ test('闭环只凭正证据：重新排课、实际课消恢复与余额不在�
   saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: lowKey, status: 'contacted' });
 
   const NEW_SNAPSHOT = '2026-12-29';
-  seedAttendance(1, NEW_SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
-  seedAttendance(1, NEW_SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
-  seedAttendance(1, NEW_SNAPSHOT, '2026-12-16', 'S1', '数学', 2.5);
+  seedAttendance(ME, NEW_SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
+  seedAttendance(ME, NEW_SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
+  seedAttendance(ME, NEW_SNAPSHOT, '2026-12-16', 'S1', '数学', 2.5);
   const afterConsume = getActionLedger(reportId, ME, '2026-12-25');
   const lowRecord = afterConsume.records.find(record => record.actionKey === lowKey)!;
   assert.equal(lowRecord.status, 'closed');
@@ -132,8 +132,8 @@ test('闭环只凭正证据：重新排课、实际课消恢复与余额不在�
   seedBalance(report2, 'S5', '戊', '数学', 12);
   seedPlan(report2, THIS_START, 'S9', '数学', 2);
   seedPlan(report2, NEXT_START, 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
-  seedAttendance(1, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-08', 'S9', '数学', 2);
+  seedAttendance(ME, SNAPSHOT, '2026-12-15', 'S9', '数学', 2);
   const key2 = getActionList(report2, '2026-12-23').items.find(item => item.kind === 'churn')!.key;
   assert.match(key2, /^churn:silent:/, 'report2 的最早 churn key 应是 S5 沉默');
   saveActionLedger(report2, ME, { reportId: report2, date: '2026-12-23', actionKey: key2, status: 'pending' });
@@ -152,4 +152,20 @@ test('没有余额快照显式等待，不产风险行也不接行动', () => {
   assert.equal(radar.rows.length, 0);
   assert.match(radar.reason ?? '', /余额快照/);
   assert.equal(getActionList(reportId, DATE).stats.churn, 0);
+});
+
+test('流失雷达只读当前账号的逐节考勤，不把其他账号的记录当作自己已覆盖', () => {
+  const reportId = seedReport();
+  seedBalance(reportId, 'S1', '甲', '数学', 6);
+  seedPlan(reportId, THIS_START, 'S9', '数学', 2);
+  seedPlan(reportId, NEXT_START, 'S9', '数学', 2);
+  // 另一个账号有完整的两周考勤，但当前账号从未同步过逐节考勤。
+  seedAttendance(ME + 1, SNAPSHOT, '2026-12-08', 'S1', '数学', 2);
+  seedAttendance(ME + 1, SNAPSHOT, '2026-12-15', 'S1', '数学', 2);
+  const radar = getChurnRadar(reportId, DATE);
+  const row = radar.rows.find(item => item.studentId === 'S1')!;
+  assert.equal(radar.attendanceSnapshots.length, 0, '不能把其他账号的考勤快照当成当前账号已有覆盖');
+  assert.equal(row.riskLevel, 'pending');
+  assert.equal(row.lastChargedDate, null, '最近扣费日期不能来自其他账号的考勤记录');
+  assert.match(row.pendingReasons.join(' '), /缺上上周|缺上周/);
 });

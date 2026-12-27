@@ -13,7 +13,7 @@ import { ensureTeacherAttrTable, getTeacherIncomeOverview, saveTeacherAttrAssign
 const MONTH = '2098-12';
 const TEACHER = 'qa-attr-teacher-1';
 const app = express(); app.use(express.json());
-app.use((req, _res, next) => { (req as AuthenticatedRequest).userId = 7001; next(); });
+app.use((req, _res, next) => { (req as AuthenticatedRequest).userId = 1; next(); });
 app.use('/api/operations', operationsRoutes);
 const server = createServer(app);
 let baseUrl = '';

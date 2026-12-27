@@ -6,13 +6,14 @@ import path from 'path';
 import fs from 'fs';
 import { env } from './config/env.js';
 import { db, initDatabase } from './config/database.js';
-import { authMiddleware } from './middleware/auth.js';
+import { authMiddleware, requireAdmin } from './middleware/auth.js';
 import { requireMediaAuth } from './middleware/mediaAuth.js';
 import { errorHandler, notFound, sanitizeErrorMessages } from './middleware/error.js';
 import { securityHeaders } from './middleware/securityHeaders.js';
 import { log } from './utils/logger.js';
 import { observeHttpRequest, renderPrometheus } from './utils/metrics.js';
 import authRoutes from './routes/auth.js';
+import adminUsersRoutes from './routes/adminUsers.js';
 import teachingDataRoutes from './routes/teachingData.js';
 import studentRoutes from './routes/students.js';
 import followupRoutes from './routes/followups.js';
@@ -268,6 +269,7 @@ export async function createApp() {
 
   // ========== 路由 ==========
   app.use('/api/auth', authRoutes);
+  app.use('/api/admin', authMiddleware, requireAdmin, adminUsersRoutes);
   app.use('/api/teaching-data', teachingDataRoutes);
   app.use('/api/volunteer', volunteerInfoRoutes);
   app.use('/api/students', authMiddleware, studentRoutes);

@@ -121,19 +121,19 @@ export function mapDailyRows(rawRows: Array<Record<string, unknown>>, month: str
 }
 
 /** 从库中读取最近一次同步的经营实时快照；没有同步过时返回空数组，页面据此说明未接入。 */
-export function getOpsLive(): OpsLive {
+export function getOpsLive(ownerId = 1): OpsLive {
   const targetRows = renewalDb.prepare(`
     SELECT stat_month, consume_hours, target_value, finish_percent, one_on_many_hours, fetched_at
-    FROM renewal_ops_target ORDER BY stat_month
-  `).all() as Array<{ stat_month: string; consume_hours: number; target_value: number; finish_percent: number | null; one_on_many_hours: number; fetched_at: string | null }>;
+    FROM renewal_ops_target WHERE owner_id = ? ORDER BY stat_month
+  `).all(ownerId) as Array<{ stat_month: string; consume_hours: number; target_value: number; finish_percent: number | null; one_on_many_hours: number; fetched_at: string | null }>;
   const dailyMonthRow = renewalDb.prepare(`
-    SELECT stat_month FROM renewal_ops_daily_consume ORDER BY stat_date DESC LIMIT 1
-  `).get() as { stat_month: string } | undefined;
+    SELECT stat_month FROM renewal_ops_daily_consume WHERE owner_id = ? ORDER BY stat_date DESC LIMIT 1
+  `).get(ownerId) as { stat_month: string } | undefined;
   const dailyMonth = dailyMonthRow?.stat_month ?? null;
   const dailyRows = dailyMonth ? renewalDb.prepare(`
     SELECT stat_date, consume_hours, consume_amount, student_count, staff_count, fetched_at
-    FROM renewal_ops_daily_consume WHERE stat_month = ? ORDER BY stat_date
-  `).all(dailyMonth) as Array<{ stat_date: string; consume_hours: number; consume_amount: number; student_count: number; staff_count: number; fetched_at: string | null }> : [];
+    FROM renewal_ops_daily_consume WHERE owner_id = ? AND stat_month = ? ORDER BY stat_date
+  `).all(ownerId, dailyMonth) as Array<{ stat_date: string; consume_hours: number; consume_amount: number; student_count: number; staff_count: number; fetched_at: string | null }> : [];
   return {
     targets: targetRows.map(row => ({ month: row.stat_month, actualHours: round2(numberValue(row.consume_hours)), targetHours: round2(numberValue(row.target_value)), finishPercent: row.finish_percent, oneOnManyHours: round2(numberValue(row.one_on_many_hours)) })),
     daily: dailyRows.map(row => ({ date: row.stat_date, hours: round2(numberValue(row.consume_hours)), amount: round2(numberValue(row.consume_amount)), students: numberValue(row.student_count), teachers: numberValue(row.staff_count) })),
@@ -151,6 +151,7 @@ export async function syncOpsLive(
   month: string,
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
+  ownerId = 1,
 ): Promise<{ targetRows: number; dayRows: number; fetchedAt: string }> {
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error('月份格式应为 YYYY-MM');
@@ -174,12 +175,12 @@ export async function syncOpsLive(
   const daily = mapDailyRows(dailyRaw, month);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_target WHERE stat_month BETWEEN ? AND ?').run(fromMonth, toMonth);
-    const insertTarget = renewalDb.prepare(`INSERT INTO renewal_ops_target (stat_month, consume_hours, target_value, finish_percent, one_on_many_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?)`);
-    for (const row of targets) insertTarget.run(row.month, row.actualHours, row.targetHours, row.finishPercent, row.oneOnManyHours, fetchedAt);
-    renewalDb.prepare('DELETE FROM renewal_ops_daily_consume WHERE stat_month = ?').run(month);
-    const insertDay = renewalDb.prepare(`INSERT INTO renewal_ops_daily_consume (stat_date, stat_month, consume_hours, consume_amount, student_count, staff_count, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
-    for (const row of daily) insertDay.run(row.date, month, row.hours, row.amount, row.students, row.teachers, fetchedAt);
+    renewalDb.prepare('DELETE FROM renewal_ops_target WHERE owner_id = ? AND stat_month BETWEEN ? AND ?').run(ownerId, fromMonth, toMonth);
+    const insertTarget = renewalDb.prepare(`INSERT INTO renewal_ops_target (owner_id, stat_month, consume_hours, target_value, finish_percent, one_on_many_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of targets) insertTarget.run(ownerId, row.month, row.actualHours, row.targetHours, row.finishPercent, row.oneOnManyHours, fetchedAt);
+    renewalDb.prepare('DELETE FROM renewal_ops_daily_consume WHERE owner_id = ? AND stat_month = ?').run(ownerId, month);
+    const insertDay = renewalDb.prepare(`INSERT INTO renewal_ops_daily_consume (owner_id, stat_date, stat_month, consume_hours, consume_amount, student_count, staff_count, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+    for (const row of daily) insertDay.run(ownerId, row.date, month, row.hours, row.amount, row.students, row.teachers, fetchedAt);
   });
   save();
   return { targetRows: targets.length, dayRows: daily.length, fetchedAt };

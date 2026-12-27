@@ -12,7 +12,7 @@ import { getOperatingIncome, INCOME_REPORT, listOperatingIncomeMonths, type Oper
 const MONTHS = ['2025-12', '2026-12', '2027-01'];
 const app = express();
 app.use(express.json());
-app.use((req, _res, next) => { (req as AuthenticatedRequest).userId = 9201; next(); });
+app.use((req, _res, next) => { (req as AuthenticatedRequest).userId = 1; next(); });
 app.use('/api/operations', operationsRoutes);
 let server: Server;
 let baseUrl = '';

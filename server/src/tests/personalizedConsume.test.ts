@@ -40,11 +40,12 @@ test('个性化课消只取每月最新完整快照，排除班课等其他产�
     assert.ok(mine.every(row => row.teacher !== '旧老师'));
     assert.equal(readPersonalizedConsume(990003).length, 0, '无个性化课消的账号返回空，不落回旧表');
 
-    const series = consumptionSeries();
-    assert.deepEqual(series.months, ['2026-08', '2026-10', '2026-11'], '八月其他账号的快照属于同月最新；九月草稿不纳入');
-    assert.deepEqual(series.hours, [70, 4, 13]);
-    assert.deepEqual(series.subjects, [1, 1, 3]);
-    assert.deepEqual(series.students, [1, 1, 3], '无教师姓名的一对一仍计消费，学生不按教师姓名归并');
+    const series = consumptionSeries(owner);
+    assert.deepEqual(series.months, ['2026-10', '2026-11'], '只统计当前账号的已入库快照；其他账号与草稿不纳入');
+    assert.deepEqual(series.hours, [4, 13]);
+    assert.deepEqual(series.subjects, [1, 3]);
+    assert.deepEqual(series.students, [1, 3], '无教师姓名的一对一仍计消费，学生不按教师姓名归并');
+    assert.deepEqual(consumptionSeries(990002).months, ['2026-08'], '八月其他账号的快照只属于对方');
   } finally {
     for (const id of ids) {
       renewalDb.prepare('DELETE FROM renewal_month_consume WHERE report_id = ?').run(id);

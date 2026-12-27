@@ -169,12 +169,13 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
   };
 }
 
-export function getOpsTeacherConsume(): OpsTeacherConsumeLive {
+export function getOpsTeacherConsume(ownerId = 1): OpsTeacherConsumeLive {
   const sources = renewalDb.prepare(`
-    SELECT stat_month AS month, report_id, MAX(fetched_at) AS fetched_at, MAX(id) AS last_id
-    FROM renewal_month_consume GROUP BY stat_month, report_id
-    ORDER BY stat_month DESC, fetched_at DESC, last_id DESC
-  `).all() as Array<{ month: string; report_id: number; fetched_at: string | null; last_id: number }>;
+    SELECT c.stat_month AS month, c.report_id AS report_id, MAX(c.fetched_at) AS fetched_at, MAX(c.id) AS last_id
+    FROM renewal_month_consume c JOIN renewal_report r ON r.id = c.report_id AND r.uploaded_by = ?
+    GROUP BY c.stat_month, c.report_id
+    ORDER BY month DESC, fetched_at DESC, last_id DESC
+  `).all(ownerId) as Array<{ month: string; report_id: number; fetched_at: string | null; last_id: number }>;
   const chosen = new Map<string, number>();
   for (const source of sources) if (!chosen.has(source.month)) chosen.set(source.month, source.report_id);
   const rowsStmt = renewalDb.prepare(`

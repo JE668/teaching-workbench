@@ -110,10 +110,10 @@ export interface MonthlyBoard {
   stale: string[];
 }
 
-function numberAt(reportCode: string, month: string, key: string, dimType: 'total' | 'subjectGroup', dimValue: string): number | null {
+function numberAt(reportCode: string, month: string, key: string, dimType: 'total' | 'subjectGroup', dimValue: string, ownerId = 1): number | null {
   const row = renewalDb.prepare(
-    'SELECT value FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ? AND metric_key = ? AND dim_type = ? AND dim_value = ?',
-  ).get(reportCode, month, key, dimType, dimValue === '校区' ? '' : dimValue) as { value: number } | undefined;
+    'SELECT value FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ? AND metric_key = ? AND dim_type = ? AND dim_value = ?',
+  ).get(ownerId, reportCode, month, key, dimType, dimValue === '校区' ? '' : dimValue) as { value: number } | undefined;
   return row ? Number(row.value) : null;
 }
 
@@ -122,15 +122,15 @@ function dimOf(column: MatrixColumn): { dimType: 'total' | 'subjectGroup'; dimVa
 }
 
 /** 快照兜底：相邻两月科目状态相减，按科目映射到科组。BI 激停比明细缺失时才走这里。 */
-function statusMoves(month: string, prevMonth: string | null): { stop: number; active: number } {
+function statusMoves(month: string, prevMonth: string | null, ownerId = 1): { stop: number; active: number } {
   if (!prevMonth) return { stop: 0, active: 0 };
   const rows = renewalDb.prepare(
     'SELECT cur.subject AS subject, cur.subject_status AS cur, prev.subject_status AS prev' +
     ' FROM renewal_subject_status_month cur' +
     ' LEFT JOIN renewal_subject_status_month prev' +
-    '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
-    ' WHERE cur.stat_month = ?',
-  ).all(prevMonth, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
+    '   ON prev.owner_id = cur.owner_id AND prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+    ' WHERE cur.owner_id = ? AND cur.stat_month = ?',
+  ).all(prevMonth, ownerId, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
   let stop = 0;
   let active = 0;
   for (const row of rows) {
@@ -149,20 +149,20 @@ interface StopEventRow {
 }
 
 /** 某月的停课事件明细（BI 激停比）。有事件就用它，没有才退回两月快照差值。 */
-function stopEventsOf(month: string): StopEventRow[] {
+function stopEventsOf(month: string, ownerId = 1): StopEventRow[] {
   return renewalDb.prepare(
-    'SELECT subject, subject_group, status FROM renewal_active_stop_event WHERE stat_month = ?',
-  ).all(month) as StopEventRow[];
+    'SELECT subject, subject_group, status FROM renewal_active_stop_event WHERE owner_id = ? AND stat_month = ?',
+  ).all(ownerId, month) as StopEventRow[];
 }
 
 /**
  * 这个月的事件明细同步过没有（哪怕 0 行也算同步过）。
  * 0 行是「这个月真的没人停课」，和「没同步」必须分开：前者可信地报 0，后者才退回快照。
  */
-function stopEventsSynced(month: string): boolean {
+function stopEventsSynced(month: string, ownerId = 1): boolean {
   const row = renewalDb.prepare(
-    "SELECT status, months FROM renewal_metric_sync WHERE report_code = 'subjectGroupActiveStopDetailMon'",
-  ).get() as { status: string; months: string | null } | undefined;
+    "SELECT status, months FROM renewal_metric_sync WHERE report_code = 'subjectGroupActiveStopDetailMon' AND owner_id = ?",
+  ).get(ownerId) as { status: string; months: string | null } | undefined;
   if (!row || row.status !== 'ok') return false;
   return (row.months ?? '').split(',').map(text => text.trim()).includes(month);
 }
@@ -194,7 +194,7 @@ function num(value: number | null, digits = 1): string {
 }
 
 /** 教学服务 3S：四块里这个月拿到几块（课堂反馈 / 个辅方案 / 阶段评估 / 课前备课）。 */
-function serviceDone(month: string): { done: number; total: number; missing: string[] } {
+function serviceDone(month: string, ownerId = 1): { done: number; total: number; missing: string[] } {
   const labels: Record<string, string> = {
     'teaching.feedback': '课堂反馈',
     'teaching.tutorplan': '个辅方案',
@@ -204,7 +204,7 @@ function serviceDone(month: string): { done: number; total: number; missing: str
   const missing: string[] = [];
   let done = 0;
   for (const code of TEACHING_CODES) {
-    const hit = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?').get(code, month) as { n: number };
+    const hit = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?').get(ownerId, code, month) as { n: number };
     if (Number(hit.n) > 0) done += 1;
     else missing.push(labels[code] ?? code);
   }
@@ -224,19 +224,19 @@ function matrixCell(
 }
 
 /** 3S 上次同步时间：四块里最新的一条 sync 记录，页面用来显示「几号抓的」。 */
-function teachingSyncedAt(): string | null {
+function teachingSyncedAt(ownerId = 1): string | null {
   const hit = renewalDb.prepare(
-    "SELECT MAX(fetched_at) AS t FROM renewal_metric_sync WHERE report_code LIKE 'teaching.%'",
-  ).get() as { t: string | null };
+    "SELECT MAX(fetched_at) AS t FROM renewal_metric_sync WHERE owner_id = ? AND report_code LIKE 'teaching.%'",
+  ).get(ownerId) as { t: string | null };
   return hit.t ? String(hit.t).slice(0, 16) : null;
 }
 
 /** 现金流：BOSS 个人业绩统计按产品 / 合同类型 / 部门（校区）拆。 */
-function structureOf(month: string, field: 'product_type' | 'contract_type' | 'organization'): StructureSlice[] {
+function structureOf(month: string, field: 'product_type' | 'contract_type' | 'organization', ownerId = 1): StructureSlice[] {
   const rows = renewalDb.prepare(
     'SELECT COALESCE(NULLIF(TRIM(' + field + "), ''), '未填') AS label, SUM(COALESCE(total_amount, 0)) AS amount" +
-    ' FROM renewal_live_perf WHERE stat_month = ? GROUP BY label ORDER BY amount DESC',
-  ).all(month) as Array<{ label: string; amount: number }>;
+    ' FROM renewal_live_perf WHERE uploaded_by = ? AND stat_month = ? GROUP BY label ORDER BY amount DESC',
+  ).all(ownerId, month) as Array<{ label: string; amount: number }>;
   const total = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
   return rows.map(row => ({
     label: row.label,
@@ -254,8 +254,8 @@ function structureOf(month: string, field: 'product_type' | 'contract_type' | 'o
  */
 function cashByDepartment(month: string, userId: number): StructureSlice[] {
   const latest = renewalDb.prepare(
-    'SELECT MAX(report_id) AS id FROM renewal_subject_detail',
-  ).get() as { id: number | null } | undefined;
+    'SELECT MAX(d.report_id) AS id FROM renewal_subject_detail d JOIN renewal_report r ON r.id = d.report_id WHERE r.uploaded_by = ?',
+  ).get(userId) as { id: number | null } | undefined;
   const reportId = latest?.id ?? null;
 
   const managers = new Set<string>();
@@ -272,8 +272,8 @@ function cashByDepartment(month: string, userId: number): StructureSlice[] {
   const rows = renewalDb.prepare(
     "SELECT TRIM(COALESCE(person, '')) AS person, COALESCE(contract_type, '') AS contract_type, " +
     "COALESCE(organization, '') AS organization, COALESCE(total_amount, 0) AS amount " +
-    'FROM renewal_live_perf WHERE stat_month = ?',
-  ).all(month) as Array<{ person: string; contract_type: string; organization: string; amount: number }>;
+    'FROM renewal_live_perf WHERE uploaded_by = ? AND stat_month = ?',
+  ).all(userId, month) as Array<{ person: string; contract_type: string; organization: string; amount: number }>;
 
   const organizations = new Map<string, string>();
   for (const row of rows) {
@@ -302,8 +302,8 @@ function cashByDepartment(month: string, userId: number): StructureSlice[] {
     .sort((a, b) => b.value - a.value);
 }
 
-function revenueByProduct(month: string): { total: number; byProduct: StructureSlice[] } {
-  const read = (key: string) => numberAt('rptXhIncomeCampusMon', month, key, 'total', '') ?? 0;
+function revenueByProduct(month: string, ownerId = 1): { total: number; byProduct: StructureSlice[] } {
+  const read = (key: string) => numberAt('rptXhIncomeCampusMon', month, key, 'total', '', ownerId) ?? 0;
   const one = read('one_on_one_income_total');
   const otm = read('otm_class_income_total');
   const small = read('small_class_income_total');
@@ -326,9 +326,9 @@ function revenueByProduct(month: string): { total: number; byProduct: StructureS
   };
 }
 
-export function consumptionSeries(): { months: string[]; hours: number[]; subjects: number[]; students: number[] } {
+export function consumptionSeries(ownerId = 1): { months: string[]; hours: number[]; subjects: number[]; students: number[] } {
   const buckets = new Map<string, { hours: number; subjects: number; students: Set<string> }>();
-  for (const row of readPersonalizedConsume()) {
+  for (const row of readPersonalizedConsume(ownerId)) {
     const bucket = buckets.get(row.month) ?? { hours: 0, subjects: 0, students: new Set<string>() };
     bucket.hours += row.hours; bucket.subjects += 1;
     if (row.studentId) bucket.students.add(row.studentId);
@@ -338,37 +338,37 @@ export function consumptionSeries(): { months: string[]; hours: number[]; subjec
   return { months: rows.map(([month]) => month), hours: rows.map(([, row]) => Math.round(row.hours * 10) / 10), subjects: rows.map(([, row]) => row.subjects), students: rows.map(([, row]) => row.students.size) };
 }
 
-function availableMonths(): string[] {
+function availableMonths(ownerId = 1): string[] {
   const rows = renewalDb.prepare(
-    'SELECT DISTINCT stat_month AS month FROM renewal_metric_fact WHERE stat_month IS NOT NULL AND stat_month <> \'\' ORDER BY stat_month DESC',
-  ).all() as Array<{ month: string }>;
+    'SELECT DISTINCT stat_month AS month FROM renewal_metric_fact WHERE owner_id = ? AND stat_month IS NOT NULL AND stat_month <> \'\' ORDER BY stat_month DESC',
+  ).all(ownerId) as Array<{ month: string }>;
   return rows.map(row => row.month);
 }
 
 export function getMonthlyBoard(requested: string | null = null, userId = 1): MonthlyBoard {
-  const months = availableMonths();
+  const months = availableMonths(userId);
   const month = requested && months.includes(requested) ? requested : months[0] ?? recentMonths(1)[0];
   const [yearText, monthText] = month.split('-');
   const prevMonth = Number(monthText) === 1
     ? String(Number(yearText) - 1) + '-12'
     : yearText + '-' + String(Number(monthText) - 1).padStart(2, '0');
-  const hasSnapshots = (renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_status_month WHERE stat_month IN (?, ?)').get(month, prevMonth) as { n: number }).n > 0;
+  const hasSnapshots = (renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_status_month WHERE owner_id = ? AND stat_month IN (?, ?)').get(userId, month, prevMonth) as { n: number }).n > 0;
   // 停课 / 停课激活优先取 BI 激停比明细的「状态」列；缺失时才退回两月快照相减。
-  const events = stopEventsOf(month);
-  const hasEventSource = events.length > 0 || stopEventsSynced(month);
+  const events = stopEventsOf(month, userId);
+  const hasEventSource = events.length > 0 || stopEventsSynced(month, userId);
   const moves = hasEventSource
     ? { stop: events.filter(event => isStopStatus(event.status)).length, active: events.filter(event => isActiveStatus(event.status)).length }
     : hasSnapshots
-      ? statusMoves(month, prevMonth)
+      ? statusMoves(month, prevMonth, userId)
       : { stop: 0, active: 0 };
 
-  const readOf = (code: string, key: string) => (dimType: 'total' | 'subjectGroup', dimValue: string) => numberAt(code, month, key, dimType, dimValue);
+  const readOf = (code: string, key: string) => (dimType: 'total' | 'subjectGroup', dimValue: string) => numberAt(code, month, key, dimType, dimValue, userId);
 
   const byColumn = {} as MonthlyBoard['churn']['byColumn'];
   for (const column of MATRIX_COLUMNS) {
     const dim = dimOf(column);
-    const subjects = numberAt('rptXhPersonConsumeSubjectMon', month, 'total_subject_count', dim.dimType, dim.dimValue) ?? 0;
-    const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', dim.dimType, dim.dimValue) ?? 0;
+    const subjects = numberAt('rptXhPersonConsumeSubjectMon', month, 'total_subject_count', dim.dimType, dim.dimValue, userId) ?? 0;
+    const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', dim.dimType, dim.dimValue, userId) ?? 0;
     const stop = moves.stop;
     const reactivated = moves.active;
     const rate = subjects === 0 ? null : Math.round(((finish + stop - reactivated) / subjects) * 1000) / 10;
@@ -405,9 +405,9 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       'SELECT cur.subject AS subject, cur.subject_status AS cur, prev.subject_status AS prev' +
       ' FROM renewal_subject_status_month cur' +
       ' LEFT JOIN renewal_subject_status_month prev' +
-      '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
-      ' WHERE cur.stat_month = ?',
-    ).all(prevMonth, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
+      '   ON prev.owner_id = cur.owner_id AND prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+      ' WHERE cur.owner_id = ? AND cur.stat_month = ?',
+    ).all(prevMonth, userId, month) as Array<{ subject: string; cur: string | null; prev: string | null }>;
     const tally = new Map<SubjectGroup, { stop: number; active: number }>();
     for (const row of grouped) {
       const now = (row.cur ?? '').trim();
@@ -434,7 +434,7 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
     }
   }
 
-  const service = { ...serviceDone(month), syncedAt: teachingSyncedAt(), blocks: teachingServiceBlocks(month) };
+  const service = { ...serviceDone(month, userId), syncedAt: teachingSyncedAt(userId), blocks: teachingServiceBlocks(month, userId) };
   // 逐科组完成率必须来自教学平台原始明细；月汇总事实只用于「校区」格，避免把汇总值冒充成科组值。
   const serviceGroups = getTeachingServiceBoard(month, userId);
   const rows: MatrixRow[] = [
@@ -462,8 +462,8 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       key: 'renewFinish', label: '当月续结比', hint: '续科科次 ÷（续科 + 结课）；BI 原表口径',
       cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
         const renewDim = dimOf(column);
-        const renew = numberAt('subjectGroupRenewFinishMon', month, 'renew_count', renewDim.dimType, renewDim.dimValue);
-        const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', renewDim.dimType, renewDim.dimValue);
+        const renew = numberAt('subjectGroupRenewFinishMon', month, 'renew_count', renewDim.dimType, renewDim.dimValue, userId);
+        const finish = numberAt('subjectGroupRenewFinishMon', month, 'finish_count', renewDim.dimType, renewDim.dimValue, userId);
         const detail = renew === null || finish === null
           ? '续科 ÷（续科 + 结课）'
           : '续科 ' + renew + ' ÷（续科 ' + renew + ' + 结课 ' + finish + '）';
@@ -476,9 +476,9 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       // 6÷28=21%、6÷(6+2)=75%，都不是 67%）。所以照抄原值并在页面上标「BI 原表」，不假装是本地算出来的。
       cells: Object.fromEntries(MATRIX_COLUMNS.map(column => {
         const stopDim = dimOf(column);
-        const stop = numberAt('subjectGroupActiveStopMon', month, 'new_stop_subject_count', stopDim.dimType, stopDim.dimValue);
-        const back = numberAt('subjectGroupActiveStopMon', month, 'active_subject_count', stopDim.dimType, stopDim.dimValue);
-        const stock = numberAt('subjectGroupActiveStopMon', month, 'total_active_subject_count', stopDim.dimType, stopDim.dimValue);
+        const stop = numberAt('subjectGroupActiveStopMon', month, 'new_stop_subject_count', stopDim.dimType, stopDim.dimValue, userId);
+        const back = numberAt('subjectGroupActiveStopMon', month, 'active_subject_count', stopDim.dimType, stopDim.dimValue, userId);
+        const stock = numberAt('subjectGroupActiveStopMon', month, 'total_active_subject_count', stopDim.dimType, stopDim.dimValue, userId);
         const detail = stop === null
           ? 'BI 原表比率'
           : 'BI 原表：本月新增停课 ' + stop + ' 科次、停课激活 ' + (back ?? '—') + '、在册 ' + (stock ?? '—');
@@ -536,11 +536,11 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
     }),
   ];
 
-  const cashByProduct = structureOf(month, 'product_type');
-  const cashByContract = structureOf(month, 'contract_type');
-  const cashByOrg = structureOf(month, 'organization');
+  const cashByProduct = structureOf(month, 'product_type', userId);
+  const cashByContract = structureOf(month, 'contract_type', userId);
+  const cashByOrg = structureOf(month, 'organization', userId);
   const cashByDept = cashByDepartment(month, userId);
-  const revenue = revenueByProduct(month);
+  const revenue = revenueByProduct(month, userId);
   const stale: string[] = [];
   if (!hasEventSource && !hasSnapshots) stale.push('停课 / 停课激活明细（BI 激停比）');
   if (service.done < service.total) stale.push('教学服务 3S：' + service.missing.join('、'));
@@ -548,8 +548,8 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
   // 数据截止日：这个月最后一次落库的日期。12 月这种月未过完的时候，
   // 页面上要能看出「最后一根柱子是进行中的数」，不能当成整月。
   const through = renewalDb.prepare(
-    'SELECT MAX(fetched_at) AS t FROM renewal_metric_fact WHERE stat_month = ?',
-  ).get(month) as { t: string | null };
+    'SELECT MAX(fetched_at) AS t FROM renewal_metric_fact WHERE owner_id = ? AND stat_month = ?',
+  ).get(userId, month) as { t: string | null };
 
   return {
     month,
@@ -575,7 +575,7 @@ export function getMonthlyBoard(requested: string | null = null, userId = 1): Mo
       byOrg: cashByOrg,
       byDepartment: cashByDept,
     },
-    consumption: consumptionSeries(),
+    consumption: consumptionSeries(userId),
     stale,
   };
 }
@@ -589,6 +589,7 @@ export function getChurnDetail(
   month: string,
   key: ChurnDetailScope = 'finish',
   column: MatrixColumn = '校区',
+  userId = 1,
 ): ChurnDetail {
   const [yearText, monthText] = month.split('-');
   const prevMonth = Number(monthText) === 1
@@ -600,10 +601,11 @@ export function getChurnDetail(
   const keepGroup = (group: SubjectGroup | null) => column === '校区' || group === column;
   if (wants('finish')) {
     const finishRows = renewalDb.prepare(
-      "SELECT student_name AS student, subject, month, teacher FROM renewal_close_event" +
-      " WHERE REPLACE(REPLACE(TRIM(month), '年', '-'), '月', '') = ? AND status LIKE '%结课%'" +
-      ' ORDER BY student_name LIMIT 500',
-    ).all(month) as Array<{ student: string; subject: string | null; month: string; teacher: string | null }>;
+      "SELECT e.student_name AS student, e.subject, e.month, e.teacher FROM renewal_close_event e" +
+      ' JOIN renewal_report r ON r.id = e.report_id AND r.uploaded_by = ?' +
+      " WHERE REPLACE(REPLACE(TRIM(e.month), '年', '-'), '月', '') = ? AND e.status LIKE '%结课%'" +
+      ' ORDER BY e.student_name LIMIT 500',
+    ).all(userId, month) as Array<{ student: string; subject: string | null; month: string; teacher: string | null }>;
     for (const row of finishRows) {
       const group = groupOfSubject(row.subject);
       if (!keepGroup(group)) continue;
@@ -622,9 +624,9 @@ export function getChurnDetail(
     // 事件明细优先：一个月有事件行，就以它为准（没有激活行 = 真的 0，不再去快照里凑）。
     const events = renewalDb.prepare(
       'SELECT student_name AS student, subject, subject_group, biz_date AS date, status, manager, teacher' +
-      ' FROM renewal_active_stop_event WHERE stat_month = ? ORDER BY biz_date, student_name LIMIT 500',
-    ).all(month) as Array<{ student: string | null; subject: string | null; subject_group: string | null; date: string | null; status: string; manager: string | null; teacher: string | null }>;
-    if (events.length > 0 || stopEventsSynced(month)) {
+      ' FROM renewal_active_stop_event WHERE owner_id = ? AND stat_month = ? ORDER BY biz_date, student_name LIMIT 500',
+    ).all(userId, month) as Array<{ student: string | null; subject: string | null; subject_group: string | null; date: string | null; status: string; manager: string | null; teacher: string | null }>;
+    if (events.length > 0 || stopEventsSynced(month, userId)) {
       for (const row of events) {
         const group = subjectGroupOf(row.subject_group) ?? groupOfSubject(row.subject);
         if (!keepGroup(group)) continue;
@@ -642,9 +644,9 @@ export function getChurnDetail(
         ' cur.change_date AS date, cur.remaining_hours AS hours' +
         ' FROM renewal_subject_status_month cur' +
         ' LEFT JOIN renewal_subject_status_month prev' +
-        '   ON prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
-        ' WHERE cur.stat_month = ? ORDER BY cur.student_name LIMIT 500',
-      ).all(prevMonth, month) as Array<{ student: string; subject: string; curStatus: string | null; prevStatus: string | null; date: string | null; hours: number | null }>;
+        '   ON prev.owner_id = cur.owner_id AND prev.stat_month = ? AND prev.student_id = cur.student_id AND prev.subject = cur.subject AND prev.product_type = cur.product_type' +
+        ' WHERE cur.owner_id = ? AND cur.stat_month = ? ORDER BY cur.student_name LIMIT 500',
+      ).all(prevMonth, userId, month) as Array<{ student: string; subject: string; curStatus: string | null; prevStatus: string | null; date: string | null; hours: number | null }>;
       for (const row of moves) {
         const group = groupOfSubject(row.subject);
         if (!keepGroup(group)) continue;

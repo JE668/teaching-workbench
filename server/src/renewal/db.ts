@@ -646,6 +646,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   -- rows 记这一列是几行汇总出来的，率类取平均、量类取合计，页面上能看到口径。
   CREATE TABLE IF NOT EXISTS renewal_metric_fact (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
     report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
     report_code TEXT NOT NULL,
     stat_month TEXT NOT NULL,
@@ -657,9 +658,9 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     dim_value TEXT NOT NULL DEFAULT '',
     rows INTEGER NOT NULL DEFAULT 0,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    UNIQUE(report_code, stat_month, metric_key, dim_type, dim_value)
+    UNIQUE(owner_id, report_code, stat_month, metric_key, dim_type, dim_value)
   );
-  CREATE INDEX IF NOT EXISTS idx_metric_fact_month ON renewal_metric_fact(stat_month, report_code);
+  CREATE INDEX IF NOT EXISTS idx_metric_fact_month ON renewal_metric_fact(owner_id, stat_month, report_code);
   CREATE INDEX IF NOT EXISTS idx_metric_fact_report ON renewal_metric_fact(report_id, stat_month);
 
   -- 科目状态月快照：一行 = 某月某学生某科目在某快照日的状态与剩余小时。
@@ -667,6 +668,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   -- 所以相邻两月快照的差值可以反推「新增停课」（在读→停课）与「停课激活」（停课→在读）。
   -- 现在停课/激活以 renewal_active_stop_event（BI 激停比明细的状态列）为准，这张表只作兜底。
   CREATE TABLE IF NOT EXISTS renewal_subject_status_month (
+    owner_id INTEGER NOT NULL DEFAULT 1,
     stat_month TEXT NOT NULL,
     student_id TEXT NOT NULL,
     subject TEXT NOT NULL,
@@ -678,15 +680,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     remaining_hours REAL,
     change_date TEXT,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    PRIMARY KEY (stat_month, student_id, subject, product_type)
+    PRIMARY KEY (owner_id, stat_month, student_id, subject, product_type)
   );
-  CREATE INDEX IF NOT EXISTS idx_status_month_group ON renewal_subject_status_month(stat_month, subject);
+  CREATE INDEX IF NOT EXISTS idx_status_month_group ON renewal_subject_status_month(owner_id, stat_month, subject);
 
   -- 停课事件明细（BI「科组科次激停比（月）」的查看/导出）：一行 = 某学生某科目的一次状态事件，
   -- 状态只有「新增停课」「停课激活」两种，是流失率分子里两个数的权威来源。
   -- 有了它就不必再用相邻两月快照相减 —— 那份快照是分公司级（campus 空）、只能认出在读↔停课。
   -- 快照仍然留着当兜底：BI 明细取不到时，看板退回快照差值并在格子上标明来源。
   CREATE TABLE IF NOT EXISTS renewal_active_stop_event (
+    owner_id INTEGER NOT NULL DEFAULT 1,
     stat_month TEXT NOT NULL,
     student_id TEXT NOT NULL,
     subject TEXT NOT NULL DEFAULT '',
@@ -700,14 +703,15 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     manager TEXT,
     teacher TEXT,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    PRIMARY KEY (stat_month, student_id, subject, product_type, status, biz_date)
+    PRIMARY KEY (owner_id, stat_month, student_id, subject, product_type, status, biz_date)
   );
-  CREATE INDEX IF NOT EXISTS idx_active_stop_month ON renewal_active_stop_event(stat_month, subject_group);
+  CREATE INDEX IF NOT EXISTS idx_active_stop_month ON renewal_active_stop_event(owner_id, stat_month, subject_group);
 
   -- 每张报表最近一次同步的结果：拿到几行、用了哪些列、缺哪些列。
   -- 「指标没出来」时先看这里，而不是去猜 BI 那张表有没有这个字段。
   CREATE TABLE IF NOT EXISTS renewal_metric_sync (
-    report_code TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    report_code TEXT NOT NULL,
     title TEXT,
     status TEXT NOT NULL DEFAULT 'pending',
     rows INTEGER NOT NULL DEFAULT 0,
@@ -716,7 +720,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     missing TEXT,
     message TEXT,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    duration_ms INTEGER NOT NULL DEFAULT 0
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (owner_id, report_code)
   );
 
   -- BI 原始行：每张报表每月原样存一份 JSON（BI 返回什么字段就存什么字段）。
@@ -725,6 +730,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   -- 而 BI 的 Cookie 三天就过期。raw 只进不猜：不改字段名、不补空列、不裁行（超过上限才标 truncated）。
   CREATE TABLE IF NOT EXISTS renewal_metric_raw (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
     report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
     report_code TEXT NOT NULL,
     stat_month TEXT NOT NULL,
@@ -732,15 +738,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     truncated INTEGER NOT NULL DEFAULT 0,
     payload TEXT NOT NULL,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    UNIQUE(report_code, stat_month)
+    UNIQUE(owner_id, report_code, stat_month)
   );
-  CREATE INDEX IF NOT EXISTS idx_metric_raw_month ON renewal_metric_raw(stat_month, report_code);
+  CREATE INDEX IF NOT EXISTS idx_metric_raw_month ON renewal_metric_raw(owner_id, stat_month, report_code);
 
   -- 科组周报原始汇总：一行 = 一张周报 × 自然周 × BI 科组（ALL_ID 为全中心）。
   -- 经营总览的数学组/文科组/理综组直接读逐组结果；不能拿全中心行拆科组或平均。
   -- 历史回填只写本表，不覆盖最新月份的指标事实；覆盖任务的备份按周分区。
   CREATE TABLE IF NOT EXISTS renewal_weekly_group_metric (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
     report_id INTEGER REFERENCES renewal_report(id) ON DELETE CASCADE,
     report_code TEXT NOT NULL,
     week_id INTEGER NOT NULL,
@@ -752,15 +759,16 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     rows INTEGER NOT NULL DEFAULT 0,
     payload TEXT NOT NULL,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    UNIQUE(report_code, week_id, subject_group_id)
+    UNIQUE(owner_id, report_code, week_id, subject_group_id)
   );
-  CREATE INDEX IF NOT EXISTS idx_weekly_group_metric_week ON renewal_weekly_group_metric(week_id, report_code);
+  CREATE INDEX IF NOT EXISTS idx_weekly_group_metric_week ON renewal_weekly_group_metric(owner_id, week_id, report_code);
 
   -- 跨数据源只追加原始快照：BI/BOSS 每次实际取回的行完整留档（字段不裁剪），
   -- 用于离线重算与追溯。相同数据重复抓取按 content_hash 去重，不堆重复批次。
   -- 教学平台继续使用 teaching_fetch_batch/teaching_fetch_row（同样保存全量原始行）。
   CREATE TABLE IF NOT EXISTS renewal_source_archive_batch (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
     source TEXT NOT NULL,
     dataset TEXT NOT NULL,
     scope TEXT NOT NULL,
@@ -769,7 +777,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     meta_json TEXT,
     fetched_at TEXT NOT NULL
   );
-  CREATE INDEX IF NOT EXISTS idx_source_archive_key ON renewal_source_archive_batch(source, dataset, scope, id DESC);
+  CREATE INDEX IF NOT EXISTS idx_source_archive_key ON renewal_source_archive_batch(owner_id, source, dataset, scope, id DESC);
   CREATE TABLE IF NOT EXISTS renewal_source_archive_row (
     batch_id INTEGER NOT NULL REFERENCES renewal_source_archive_batch(id) ON DELETE CASCADE,
     row_index INTEGER NOT NULL,
@@ -780,16 +788,19 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   -- 周均分母快照：BI「单科周平均 / 单位周平均」的周汇总 + 周明细，按周留存。
   -- 单位=学生分母（学生级明细），单科=学生×科目分母（含任课老师）；用于和下一周排课按学生 ID 比对。
   CREATE TABLE IF NOT EXISTS renewal_weekly_avg_week (
-    week_id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    week_id INTEGER NOT NULL,
     week_name TEXT NOT NULL,
     week_start TEXT NOT NULL,
     week_end TEXT NOT NULL,
     student_rows INTEGER NOT NULL DEFAULT 0,
     subject_rows INTEGER NOT NULL DEFAULT 0,
-    fetched_at TEXT NOT NULL
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY(owner_id, week_id)
   );
   CREATE TABLE IF NOT EXISTS renewal_weekly_avg_row (
-    week_id INTEGER NOT NULL REFERENCES renewal_weekly_avg_week(week_id) ON DELETE CASCADE,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    week_id INTEGER NOT NULL,
     source TEXT NOT NULL CHECK(source IN ('student', 'subject')),
     row_index INTEGER NOT NULL,
     student_id TEXT NOT NULL,
@@ -803,9 +814,10 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     product_type_name TEXT,
     status_flag TEXT,
     payload TEXT NOT NULL,
-    PRIMARY KEY(week_id, source, row_index)
+    PRIMARY KEY(owner_id, week_id, source, row_index),
+    FOREIGN KEY (owner_id, week_id) REFERENCES renewal_weekly_avg_week(owner_id, week_id) ON DELETE CASCADE
   );
-  CREATE INDEX IF NOT EXISTS idx_weekly_avg_student ON renewal_weekly_avg_row(week_id, student_id);
+  CREATE INDEX IF NOT EXISTS idx_weekly_avg_student ON renewal_weekly_avg_row(owner_id, week_id, student_id);
 
   -- 教学数据提取落库：以前只放在微服务内存里（30 分钟 TTL，重启即失），
   -- 提取完就再也看不到「上周那次的完成率是多少」。现在每批都留一份：
@@ -837,6 +849,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   -- BI 教师营收（实时）：月汇总与逐日分开保存，不把单日行塞进月行。
   CREATE TABLE IF NOT EXISTS renewal_teacher_income (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
     period_kind TEXT NOT NULL,
     period_key TEXT NOT NULL,
     stat_month TEXT NOT NULL,
@@ -856,33 +869,38 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     elite REAL NOT NULL DEFAULT 0,
     total REAL NOT NULL DEFAULT 0,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    UNIQUE(period_kind, period_key, teacher_id)
+    UNIQUE(owner_id, period_kind, period_key, teacher_id)
   );
-  CREATE INDEX IF NOT EXISTS idx_teacher_income_month ON renewal_teacher_income(stat_month, period_kind, period_key);
+  CREATE INDEX IF NOT EXISTS idx_teacher_income_month ON renewal_teacher_income(owner_id, stat_month, period_kind, period_key);
 
   -- BI 经营实时快照：消费目标达成（仅 1对1 计入目标；1对多另存 one_on_many_hours，不计达成率）。只存全中心，不混入老师/科组明细。
   CREATE TABLE IF NOT EXISTS renewal_ops_target (
-    stat_month TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stat_month TEXT NOT NULL,
     consume_hours REAL NOT NULL DEFAULT 0,
     target_value REAL NOT NULL DEFAULT 0,
     finish_percent REAL,
-    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, stat_month)
   );
   -- BI 学习中心课消（日级、授课老师合计）。每日只留 ALL_ID 产品 / TEACHER / ALL_ID 用工类型的那条汇总，避免与明细重复相加。
   CREATE TABLE IF NOT EXISTS renewal_ops_daily_consume (
-    stat_date TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stat_date TEXT NOT NULL,
     stat_month TEXT NOT NULL,
     consume_hours REAL NOT NULL DEFAULT 0,
     consume_amount REAL NOT NULL DEFAULT 0,
     student_count INTEGER NOT NULL DEFAULT 0,
     staff_count INTEGER NOT NULL DEFAULT 0,
-    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, stat_date)
   );
-  CREATE INDEX IF NOT EXISTS idx_ops_daily_consume_month ON renewal_ops_daily_consume(stat_month, stat_date);
+  CREATE INDEX IF NOT EXISTS idx_ops_daily_consume_month ON renewal_ops_daily_consume(owner_id, stat_month, stat_date);
 
   -- BI 财务类/营业收入日表快照：财务确认口径，保留实收/优惠资金与历史冲销原值；不等同于银行到账现金流。
   CREATE TABLE IF NOT EXISTS renewal_ops_daily_income (
-    stat_date TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stat_date TEXT NOT NULL,
     stat_month TEXT NOT NULL,
     cash_received REAL NOT NULL DEFAULT 0,
     cash_reversal REAL NOT NULL DEFAULT 0,
@@ -891,22 +909,26 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     discount_reversal REAL NOT NULL DEFAULT 0,
     promotion_income REAL NOT NULL DEFAULT 0,
     total_income REAL NOT NULL DEFAULT 0,
-    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, stat_date)
   );
-  CREATE INDEX IF NOT EXISTS idx_ops_daily_income_month ON renewal_ops_daily_income(stat_month, stat_date);
+  CREATE INDEX IF NOT EXISTS idx_ops_daily_income_month ON renewal_ops_daily_income(owner_id, stat_month, stat_date);
 
   -- BI 现金流/组织现金流月报：只有月级新签/续费资金与目标，不是银行流水，也不与财务营业收入混算。
   CREATE TABLE IF NOT EXISTS renewal_ops_cashflow_month (
-    stat_month TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stat_month TEXT NOT NULL,
     new_amount REAL NOT NULL DEFAULT 0,
     renewal_amount REAL NOT NULL DEFAULT 0,
     total_amount REAL NOT NULL DEFAULT 0,
     target_amount REAL NOT NULL DEFAULT 0,
-    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, stat_month)
   );
 
   -- BI 经营总览「个性化教学月报」月度分科快照：一行是一个月的一个科目；ALL_ID 是汇总行，不能和分科行相加。
   CREATE TABLE IF NOT EXISTS renewal_ops_teach_month (
+    owner_id INTEGER NOT NULL DEFAULT 1,
     stat_month TEXT NOT NULL,
     subject_id TEXT NOT NULL,
     subject_name TEXT NOT NULL,
@@ -914,12 +936,12 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     actual_hours REAL NOT NULL DEFAULT 0,
     plan_hours REAL NOT NULL DEFAULT 0,
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
-    PRIMARY KEY (stat_month, subject_id)
+    PRIMARY KEY (owner_id, stat_month, subject_id)
   );
 
   -- BI 排课产能监控（未来 30 天快照）：只有一张最新表头 + 逐日已排小时/教师数；排课计划不是实际课消。
   CREATE TABLE IF NOT EXISTS renewal_ops_capacity_snapshot (
-    id INTEGER PRIMARY KEY CHECK (id = 1),
+    owner_id INTEGER PRIMARY KEY,
     range_from TEXT NOT NULL,
     range_to TEXT NOT NULL,
     total_hours REAL NOT NULL DEFAULT 0,
@@ -928,11 +950,13 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
   );
   CREATE TABLE IF NOT EXISTS renewal_ops_capacity_day (
-    stat_date TEXT PRIMARY KEY,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stat_date TEXT NOT NULL,
     scheduled_hours REAL NOT NULL DEFAULT 0,
     scheduled_teachers INTEGER NOT NULL DEFAULT 0,
     avg_teacher_hours REAL NOT NULL DEFAULT 0,
-    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW})
+    fetched_at TEXT NOT NULL DEFAULT (${SQL_NOW}),
+    PRIMARY KEY (owner_id, stat_date)
   );
 
   -- SSO 账号密码（AES-256-GCM 加密；每个用户一份，用于会话过期后一键重新出二维码）
@@ -954,7 +978,59 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     log.info({ pk: stopPk.join(',') }, '停课事件表主键缺 product_type，重建');
   }
 
-  database.exec(sql);
+  // 账号隔离迁移（2026-12）：这些同步派生的全局表以前所有账号共用一份，看板之间会串数据。
+  // 现在每张表按 owner_id 分区：缺列的旧表先改名腾位，由下面的建表 SQL 生成带 owner_id 的新表，
+  // 再把旧行按管理员（id=1）回填后删掉旧表。旧库里的同步归属只可能是管理员一人的。
+  const ownedTables: string[] = [
+    'renewal_metric_fact', 'renewal_subject_status_month', 'renewal_active_stop_event',
+    'renewal_metric_sync', 'renewal_metric_raw', 'renewal_weekly_group_metric',
+    'renewal_source_archive_batch', 'renewal_weekly_avg_week', 'renewal_weekly_avg_row',
+    'renewal_teacher_income', 'renewal_ops_target', 'renewal_ops_daily_consume',
+    'renewal_ops_daily_income', 'renewal_ops_cashflow_month', 'renewal_ops_teach_month',
+    'renewal_ops_capacity_snapshot', 'renewal_ops_capacity_day',
+  ];
+  const legacyOwned: Array<{ table: string; legacy: string; columns: string[] }> = [];
+  const fkWasOn = Number(database.pragma('foreign_keys', { simple: true })) === 1;
+  try {
+    if (fkWasOn) database.pragma('foreign_keys = OFF');
+    database.pragma('legacy_alter_table = ON');
+    // 重命名旧表、建新表、搬数据必须是一个原子操作；中途失败回滚旧表，避免留下半升级的库。
+    database.exec('BEGIN IMMEDIATE');
+    try {
+    for (const table of ownedTables) {
+      const columns = (database.prepare('PRAGMA table_info(' + table + ')').all() as Array<{ name: string }>).map((c) => c.name);
+      if (columns.length === 0 || columns.includes('owner_id')) continue;
+      const legacy = '_legacy_owned_' + table;
+      database.exec('ALTER TABLE ' + table + ' RENAME TO ' + legacy);
+      // 旧表上的索引改名后仍占着名字，先删掉，新的 CREATE INDEX IF NOT EXISTS 才会生效。
+      const oldIndexes = database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL").all(legacy) as Array<{ name: string }>;
+      for (const idx of oldIndexes) database.exec('DROP INDEX IF EXISTS "' + idx.name.replace(/"/g, '""') + '"');
+      legacyOwned.push({ table, legacy, columns });
+    }
+    database.exec(sql);
+    for (const item of legacyOwned) {
+      // 只搬新表里仍然存在的列：例如排课产能快照以前是单例行 id=1，现在改用 owner_id 做主键，
+      // 旧 id 列不再保留（新行由 owner_id 默认值 1 归到管理员）。
+      const nextColumns = new Set(
+        (database.prepare('PRAGMA table_info(' + item.table + ')').all() as Array<{ name: string }>).map((c) => c.name),
+      );
+      const cols = item.columns
+        .filter((c) => nextColumns.has(c) && c !== 'owner_id')
+        .map((c) => '"' + c.replace(/"/g, '""') + '"')
+        .join(', ');
+      database.exec('INSERT INTO "' + item.table + '" (' + cols + ') SELECT ' + cols + ' FROM "' + item.legacy + '"');
+      database.exec('DROP TABLE "' + item.legacy + '"');
+    }
+    database.exec('COMMIT');
+    } catch (error) {
+      database.exec('ROLLBACK');
+      throw error;
+    }
+    if (legacyOwned.length > 0) log.info({ tables: legacyOwned.map((x) => x.table) }, '全局同步表已补 owner_id，历史数据归管理员');
+  } finally {
+    database.pragma('legacy_alter_table = OFF');
+    if (fkWasOn) database.pragma('foreign_keys = ON');
+  }
 
   // 老库通过补列升级；所有新增列都允许已有行保留空值/默认值。
   const ensureColumn = (table: string, column: string, definition: string): void => {

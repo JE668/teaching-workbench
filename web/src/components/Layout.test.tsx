@@ -9,7 +9,12 @@ const toggleTheme = vi.fn();
 const toggleSidebarCollapsed = vi.fn();
 const setPaletteOpen = vi.fn();
 
-const state = vi.hoisted(() => ({ collapsed: false, theme: 'light' as const, username: 'admin' }));
+const state = vi.hoisted(() => ({
+  collapsed: false,
+  theme: 'light' as const,
+  username: 'admin',
+  role: 'user' as 'admin' | 'user',
+}));
 
 vi.mock('react-router-dom', async (importOriginal) => {
   const actual = await importOriginal<typeof import('react-router-dom')>();
@@ -20,7 +25,7 @@ vi.mock('react-router-dom', async (importOriginal) => {
 });
 
 vi.mock('../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 1, username: state.username }, logout }),
+  useAuth: () => ({ user: { id: 1, username: state.username, role: state.role }, logout }),
 }));
 
 vi.mock('../hooks/useTheme', () => ({
@@ -54,6 +59,7 @@ describe('Layout 壳层', () => {
     state.collapsed = false;
     state.theme = 'light';
     state.username = 'admin';
+    state.role = 'user';
   });
 
   it('渲染主导航分组与出口内容', () => {
@@ -64,6 +70,18 @@ describe('Layout 壳层', () => {
     });
     expect(screen.getByText('续费分析')).toBeInTheDocument();
     expect(screen.getByTestId('offline-banner')).toBeInTheDocument();
+  });
+
+  it('管理员在系统设置里能看到账号管理入口', () => {
+    state.role = 'admin';
+    renderAt('/');
+    expect(screen.getByRole('link', { name: '账号管理' })).toBeInTheDocument();
+    expect(screen.getByText('管理员')).toBeInTheDocument();
+  });
+
+  it('普通用户看不到账号管理入口', () => {
+    renderAt('/');
+    expect(screen.queryByRole('link', { name: '账号管理' })).not.toBeInTheDocument();
   });
 
   it('当前路由的导航项处于激活态（续费分析高亮）', () => {

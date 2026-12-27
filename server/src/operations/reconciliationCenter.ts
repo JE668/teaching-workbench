@@ -73,10 +73,10 @@ function summaryFor(status: ReconciliationStatus, metrics: ReconciliationMetric[
 }
 
 /** 最近入库的同月月报事实；排除科组拆分，只取可对账的 total 维度。 */
-function latestFacts(reportCode: string, month: string): { values: Map<string, number>; asOf: string | null } {
+function latestFacts(reportCode: string, month: string, ownerId = 1): { values: Map<string, number>; asOf: string | null } {
   const rows = all(`SELECT metric_key, value, fetched_at FROM renewal_metric_fact
-    WHERE report_code = ? AND stat_month = ? AND dim_type = 'total' AND dim_value = ''
-    ORDER BY fetched_at DESC, id DESC`, reportCode, month);
+    WHERE owner_id = ? AND report_code = ? AND stat_month = ? AND dim_type = 'total' AND dim_value = ''
+    ORDER BY fetched_at DESC, id DESC`, ownerId, reportCode, month);
   const values = new Map<string, number>();
   let asOf: string | null = null;
   for (const row of rows) {
@@ -92,9 +92,10 @@ interface ConsumeHead {
   reportId: number; rows: number; students: number | null; pairs: number | null; hours: number | null;
   snapshotDt: string | null; fetchedAt: string | null;
 }
-function latestConsumeHead(month: string): ConsumeHead | null {
-  const head = get(`SELECT report_id, MAX(fetched_at) AS fetched_at FROM renewal_month_consume
-    WHERE stat_month = ? GROUP BY report_id ORDER BY MAX(fetched_at) DESC, report_id DESC LIMIT 1`, month);
+function latestConsumeHead(month: string, ownerId = 1): ConsumeHead | null {
+  const head = get(`SELECT c.report_id AS report_id, MAX(c.fetched_at) AS fetched_at FROM renewal_month_consume c
+    JOIN renewal_report r ON r.id = c.report_id AND r.uploaded_by = ?
+    WHERE c.stat_month = ? GROUP BY c.report_id ORDER BY MAX(c.fetched_at) DESC, c.report_id DESC LIMIT 1`, ownerId, month);
   const reportId = num(head?.report_id); if (reportId === null) return null;
   const stats = get(`SELECT COUNT(*) AS rows,
     COUNT(DISTINCT CASE WHEN TRIM(COALESCE(student_id, '')) <> '' THEN student_id END) AS students,
@@ -112,7 +113,7 @@ function latestConsumeHead(month: string): ConsumeHead | null {
 }
 
 interface TeachHead { detailRows: number; summaryRows: number; detailActual: number | null; summaryActual: number | null; detailPlan: number | null; summaryPlan: number | null; fetchedAt: string | null }
-function teachHead(month: string): TeachHead {
+function teachHead(month: string, ownerId = 1): TeachHead {
   const head = get(`SELECT
     SUM(CASE WHEN is_summary = 0 THEN 1 ELSE 0 END) AS detail_rows,
     SUM(CASE WHEN is_summary = 1 THEN 1 ELSE 0 END) AS summary_rows,
@@ -120,7 +121,7 @@ function teachHead(month: string): TeachHead {
     SUM(CASE WHEN is_summary = 1 THEN actual_hours END) AS summary_actual,
     SUM(CASE WHEN is_summary = 0 THEN plan_hours END) AS detail_plan,
     SUM(CASE WHEN is_summary = 1 THEN plan_hours END) AS summary_plan,
-    MAX(fetched_at) AS fetched_at FROM renewal_ops_teach_month WHERE stat_month = ?`, month);
+    MAX(fetched_at) AS fetched_at FROM renewal_ops_teach_month WHERE owner_id = ? AND stat_month = ?`, ownerId, month);
   const detailRows = num(head?.detail_rows) ?? 0; const summaryRows = num(head?.summary_rows) ?? 0;
   return {
     detailRows, summaryRows,
@@ -132,9 +133,9 @@ function teachHead(month: string): TeachHead {
   };
 }
 
-function cashflowCheck(month: string): ReconciliationCheck {
-  const row = get(`SELECT new_amount, renewal_amount, total_amount, target_amount, fetched_at FROM renewal_ops_cashflow_month WHERE stat_month = ?`, month);
-  const facts = latestFacts('cashflowOrgViewMon', month);
+function cashflowCheck(month: string, ownerId = 1): ReconciliationCheck {
+  const row = get(`SELECT new_amount, renewal_amount, total_amount, target_amount, fetched_at FROM renewal_ops_cashflow_month WHERE owner_id = ? AND stat_month = ?`, ownerId, month);
+  const facts = latestFacts('cashflowOrgViewMon', month, ownerId);
   const metrics = [
     compareMetric('new_amount', '新签合同额', '元', num(row?.new_amount), facts.values.get('new_amount') ?? null),
     compareMetric('renewal_amount', '续费合同额', '元', num(row?.renewal_amount), facts.values.get('renewal_amount') ?? null),
@@ -153,8 +154,8 @@ function cashflowCheck(month: string): ReconciliationCheck {
   };
 }
 
-function consumeCountsCheck(month: string, consume: ConsumeHead | null): ReconciliationCheck {
-  const facts = latestFacts('rptXhPersonConsumeSubjectMon', month);
+function consumeCountsCheck(month: string, consume: ConsumeHead | null, ownerId = 1): ReconciliationCheck {
+  const facts = latestFacts('rptXhPersonConsumeSubjectMon', month, ownerId);
   const metrics = [
     compareMetric('students', '去重学生数', '人', consume?.students ?? null, facts.values.get('total_student_count') ?? null),
     compareMetric('pairs', '去重学生×科目数', '科次', consume?.pairs ?? null, facts.values.get('total_subject_count') ?? null),
@@ -189,10 +190,10 @@ function teachingCheck(month: string, teach: TeachHead): ReconciliationCheck {
 }
 
 interface SelectedPlanWeek { weekStart: string; weekEnd: string; reportId: number; hours: number; fetchedAt: string | null }
-function planFullWeeks(month: string): { hours: number | null; weeks: SelectedPlanWeek[]; asOf: string | null } {
+function planFullWeeks(month: string, ownerId = 1): { hours: number | null; weeks: SelectedPlanWeek[]; asOf: string | null } {
   const from = month + '-01'; const to = monthEnd(month);
   const groups = all(`SELECT report_id, week_start, week_end, SUM(plan_hours) AS hours, MAX(fetched_at) AS fetched_at
-    FROM renewal_plan_course WHERE week_start >= ? AND week_end <= ? GROUP BY report_id, week_start, week_end`, from, to);
+    FROM renewal_plan_course WHERE week_start >= ? AND week_end <= ? AND report_id IN (SELECT id FROM renewal_report WHERE uploaded_by = ?) GROUP BY report_id, week_start, week_end`, from, to, ownerId);
   const chosen = new Map<string, SelectedPlanWeek>();
   for (const row of groups) {
     const weekStart = text(row.week_start); const weekEnd = text(row.week_end); const reportId = num(row.report_id); const hours = num(row.hours);
@@ -214,20 +215,20 @@ function attendanceMonth(ownerId: number, month: string): { hours: number | null
   return { hours: rowCount > 0 ? num(stats?.hours) : null, rows: rowCount, asOf: snapshotDt, fetchedAt: text(stats?.fetched_at) };
 }
 
-export function listReconciliationMonths(ownerId = 0): string[] {
-  const rows = all(`SELECT stat_month FROM renewal_ops_cashflow_month
-    UNION SELECT stat_month FROM renewal_ops_teach_month
-    UNION SELECT stat_month FROM renewal_month_consume
-    UNION SELECT stat_month FROM renewal_personal_attendance WHERE owner_id = ?`, ownerId);
+export function listReconciliationMonths(ownerId = 1): string[] {
+  const rows = all(`SELECT stat_month FROM renewal_ops_cashflow_month WHERE owner_id = ?
+    UNION SELECT stat_month FROM renewal_ops_teach_month WHERE owner_id = ?
+    UNION SELECT stat_month FROM renewal_month_consume c JOIN renewal_report r ON r.id = c.report_id WHERE r.uploaded_by = ?
+    UNION SELECT stat_month FROM renewal_personal_attendance WHERE owner_id = ?`, ownerId, ownerId, ownerId, ownerId);
   return [...new Set(rows.map(row => text(row.stat_month)).filter((value): value is string => isMonth(value)))].sort().reverse();
 }
 
 export function getReconciliationCenter(ownerId: number, month?: string | null, now = new Date()): ReconciliationCenter {
   const selected = isMonth(month) ? month : new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit' }).format(now);
   const months = listReconciliationMonths(ownerId); if (!months.includes(selected)) months.push(selected); months.sort().reverse();
-  const consume = latestConsumeHead(selected); const teach = teachHead(selected);
-  const plan = planFullWeeks(selected); const attendance = attendanceMonth(ownerId, selected);
-  const checks = [cashflowCheck(selected), consumeCountsCheck(selected, consume), teachingCheck(selected, teach)];
+  const consume = latestConsumeHead(selected, ownerId); const teach = teachHead(selected, ownerId);
+  const plan = planFullWeeks(selected, ownerId); const attendance = attendanceMonth(ownerId, selected);
+  const checks = [cashflowCheck(selected, ownerId), consumeCountsCheck(selected, consume, ownerId), teachingCheck(selected, teach)];
   const left = consume?.hours ?? null; const right = teach.summaryActual ?? null;
   const delta = left !== null && right !== null ? round2(left - right) : null;
   const comparisonStatus: ReconciliationStatus = delta === null ? 'incomplete' : Math.abs(delta) <= 0.01 ? 'matched' : 'different';
@@ -256,7 +257,7 @@ export function getReconciliationCenter(ownerId: number, month?: string | null, 
       '自动核对只比较可还原的等式：同一来源的两条落库路径、明细去重计数对月报汇总、月报分科对汇总。状态只描述这几项，不代表业务事实都正确。',
       '课时四项观察的是不同颗粒与截止时点：月报、整周计划、账号逐节扣费不能直接相加或互相抵消。差额不会被写回任何来源数据。',
       '月报课消对教学实际课时的差额单列待核实；未确认共同范围与截止时点前，不把差额解释成退费、漏课或记账错误。',
-      '同月可能有多账号导入的相同快照，明细示例只选最新入库批次；自动核对覆盖全库/共享表，逐节考勤只按当前账号，均在来源中标出。',
+      '所有核对只使用当前账号归属的数据；同月可能有多份快照时，明细示例只选当前账号最新入库批次。',
     ],
   };
 }

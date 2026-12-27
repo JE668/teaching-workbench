@@ -42,11 +42,11 @@ test('新增一条个人业绩后行数与覆盖月份跟着变', () => {
   assert.ok(before);
   const report = renewalDb.prepare(`
     INSERT INTO renewal_report (file_name, stat_month, center_name, uploaded_by, row_count, status, uploaded_at)
-    VALUES ('数据体检测试.xlsx', '2026-09', '测试校区', 901, 1, 'committed', '2026-09-30 10:00:00')
+    VALUES ('数据体检测试.xlsx', '2026-09', '测试校区', 1, 1, 'committed', '2026-09-30 10:00:00')
   `).run();
   renewalDb.prepare(`
     INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, total_amount, fetched_at)
-    VALUES (?, 901, '2026-09', '测试业绩', 1234.5, '2026-09-30 10:00:00')
+    VALUES (?, 1, '2026-09', '测试业绩', 1234.5, '2026-09-30 10:00:00')
   `).run(Number(report.lastInsertRowid));
   const after = getDataInventory().items.find(item => item.key === 'live_perf');
   assert.ok(after);

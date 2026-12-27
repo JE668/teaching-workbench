@@ -236,9 +236,18 @@ export async function initDatabase() {
       username TEXT UNIQUE NOT NULL,
       password TEXT NOT NULL,
       preferences TEXT NOT NULL DEFAULT '{}',
+      -- 账号角色：admin 可管理账号，user 为普通账号（默认）
+      role TEXT NOT NULL DEFAULT 'user',
+      -- 1 = 已停用：保留数据但禁止登录/访问，可由管理员重新启用
+      disabled INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours'))
     )
   `);
+
+  // 存量库的 users 表还没有角色/停用列：必须在下面创建默认管理员之前补齐，
+  // 否则 INSERT 里的 role 会报 no such column。
+  ensureColumn('users', 'role', "TEXT NOT NULL DEFAULT 'user'");
+  ensureColumn('users', 'disabled', 'INTEGER NOT NULL DEFAULT 0');
 
   // 学生表
   db.exec(`
@@ -285,7 +294,7 @@ export async function initDatabase() {
   const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get(env.DEFAULT_ADMIN_USER);
   if (!adminExists) {
     const hashedPassword = bcrypt.hashSync(env.DEFAULT_ADMIN_PASS, 10);
-    db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run(env.DEFAULT_ADMIN_USER, hashedPassword);
+    db.prepare("INSERT INTO users (username, password, role) VALUES (?, ?, 'admin')").run(env.DEFAULT_ADMIN_USER, hashedPassword);
     log.warn({ user: env.DEFAULT_ADMIN_USER }, '默认管理员已创建（弱口令，请尽快在 .env 中修改 DEFAULT_ADMIN_PASS）');
   }
 
@@ -532,6 +541,27 @@ export async function initDatabase() {
   // 改密码时间戳（秒）：JWT 无状态、改密后旧 token（默认 7 天）仍有效，
   // 被盗 token 无法止损。authMiddleware 用它把「签发早于改密」的令牌判过期。
   ensureColumn('users', 'token_valid_after', 'INTEGER NOT NULL DEFAULT 0');
+  // 管理员角色回填（一次性）：老库升级时把现有 DEFAULT_ADMIN_USER 提升为 admin。
+  // 用 schema_migrations 留痕只跑一次 —— 否则管理员在界面上把自己降级后，
+  // 下次重启又会被这里悄悄提回管理员。flag 无论是否找到该账号都写入，
+  // 避免换过 DEFAULT_ADMIN_USER 的部署在后续重启时把新配置的账号突然提权。
+  // 老库/新库首启时 schema_migrations 还不一定存在（migrateTimestampsUtcToLocal 才创建），
+  // 先确保留痕表存在再查回填标记，否则新库启动会报 no such table。
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
+  const ROLE_BACKFILL_KEY = ['users','role','admin','backfill','v1'].join('_');
+  if (!db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(ROLE_BACKFILL_KEY)) {
+    const legacyAdmin = db
+      .prepare('SELECT id FROM users WHERE username = ?')
+      .get(env.DEFAULT_ADMIN_USER) as { id: number } | undefined;
+    if (legacyAdmin) {
+      db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(legacyAdmin.id);
+    } else {
+      log.warn({ user: env.DEFAULT_ADMIN_USER }, '默认管理员账号不存在，跳过管理员角色回填');
+    }
+    db.prepare(
+      "INSERT OR IGNORE INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))"
+    ).run(ROLE_BACKFILL_KEY);
+  }
   ensureColumn('followups', 'session_count', 'INTEGER NOT NULL DEFAULT 1');
   ensureColumn('followups', 'course_type', "TEXT NOT NULL DEFAULT 'one_on_one'");
   // 流程打卡类型（常规类 / 非常规类）；存量记录归到「课堂总结」

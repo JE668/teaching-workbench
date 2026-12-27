@@ -2,7 +2,7 @@ import { Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
 import { db } from '../config/database.js';
-import { AuthenticatedRequest } from '../types/index.js';
+import { AuthenticatedRequest, UserRole } from '../types/index.js';
 
 export function authMiddleware(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
@@ -18,24 +18,33 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
     // （纵深防御——当前 HS256 单一密钥下不可直接利用，但把面收掉是零成本的）。
     const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: ['HS256'] }) as { userId: number; iat?: number };
 
+    // 每次请求都回查账号：确认账号仍存在、未被停用，并读取最新角色。
+    // 角色不写进 JWT —— 管理员调整角色/停用后立即生效，旧令牌不能沿用管理员身份。
+    const row = db
+      .prepare('SELECT role, disabled, token_valid_after AS tva FROM users WHERE id = ?')
+      .get(decoded.userId) as { role: string; disabled: number; tva: number } | undefined;
+    if (!row) {
+      return res.status(401).json({ error: '账号不存在，请重新登录', reason: 'invalid' });
+    }
+    if (Number(row.disabled) !== 0) {
+      return res.status(401).json({ error: '账号已被停用，请联系管理员', reason: 'disabled' });
+    }
+
     // 改密码吊销：JWT 本身无状态，改密后旧令牌（默认 7 天）依然有效。
     // 用户表存「token_valid_after」（改密时刻的秒级 Unix 时间），
     // 签发时间早于它的令牌一律判过期 —— 改密即全端下线，被盗 token 可止损。
     // 该列是增量补的，历史库默认 0（不拦任何令牌，行为与旧行为一致）。
-    if (typeof decoded.iat === 'number') {
-      const row = db.prepare('SELECT token_valid_after AS tva FROM users WHERE id = ?').get(decoded.userId) as
-        | { tva: number }
-        | undefined;
-      const validAfter = Number(row?.tva || 0);
-      if (validAfter > 0 && decoded.iat < validAfter) {
-        return res.status(401).json({
-          error: '密码已修改，请重新登录',
-          reason: 'invalid',
-        });
-      }
+    const validAfter = Number(row.tva || 0);
+    if (typeof decoded.iat === 'number' && validAfter > 0 && decoded.iat < validAfter) {
+      return res.status(401).json({
+        error: '密码已修改，请重新登录',
+        reason: 'invalid',
+      });
     }
 
     req.userId = decoded.userId;
+    const role: UserRole = row.role === 'admin' ? 'admin' : 'user';
+    req.userRole = role;
     next();
   } catch (error) {
     // 区分两种失败，给出可操作的提示：
@@ -49,4 +58,12 @@ export function authMiddleware(req: AuthenticatedRequest, res: Response, next: N
       reason: expired ? 'expired' : 'invalid',
     });
   }
+}
+
+/** 管理员接口守卫：必须放在 authMiddleware 之后，未认证会先由 authMiddleware 返回 401。 */
+export function requireAdmin(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+  if (req.userRole !== 'admin') {
+    return res.status(403).json({ error: '需要管理员权限' });
+  }
+  next();
 }

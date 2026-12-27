@@ -29,9 +29,9 @@ function addBatch(model: string, rows: Array<Record<string, unknown>>): number {
 
 before(async () => {
   initRenewalDb();
-  const fact = renewalDb.prepare('INSERT INTO renewal_metric_fact (report_code, stat_month, metric_key, unit, value, dim_type, dim_value) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  fact.run('rptXhPersonSubjectGroupStudentAvgWeek', month, 'student_avg_count', 'ratio', 2.37, 'total', '');
-  fact.run('rptXhPersonSubjectGroupSubjectAvgWeek', month, 'subject_avg_count', 'ratio', 1.69, 'total', '');
+  const fact = renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, unit, value, dim_type, dim_value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  fact.run(OWNER, 'rptXhPersonSubjectGroupStudentAvgWeek', month, 'student_avg_count', 'ratio', 2.37, 'total', '');
+  fact.run(OWNER, 'rptXhPersonSubjectGroupSubjectAvgWeek', month, 'subject_avg_count', 'ratio', 1.69, 'total', '');
   for (const [code, key, group, value] of [
     ['rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', '数学组', 1.70],
     ['rptXhPersonSubjectGroupStudentAvgWeek', 'student_avg_count', '文科组', 1.91],
@@ -39,15 +39,15 @@ before(async () => {
     ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '数学组', 1.70],
     ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '文科组', 1.79],
     ['rptXhPersonSubjectGroupSubjectAvgWeek', 'subject_avg_count', '理综组', 1.74],
-  ] as const) fact.run(code, month, key, 'ratio', value, 'subjectGroup', group);
-  fact.run('teaching.feedback', month, 'uploadRate', 'pct', 66.7, 'total', '');
-  fact.run('teaching.feedback', month, 'uploadNum', 'count', 2, 'total', '');
-  fact.run('teaching.feedback', month, 'mustUploadNum', 'count', 3, 'total', '');
-  fact.run('teaching.feedback', month, 'rows', 'count', 3, 'total', '');
-  fact.run('teaching.tutorplan', month, 'tutorRate', 'pct', 50, 'total', '');
-  fact.run('teaching.tutorplan', month, 'uploadNum', 'count', 1, 'total', '');
-  fact.run('teaching.tutorplan', month, 'mustUploadNum', 'count', 2, 'total', '');
-  fact.run('teaching.tutorplan', month, 'rows', 'count', 1, 'total', '');
+  ] as const) fact.run(OWNER, code, month, key, 'ratio', value, 'subjectGroup', group);
+  fact.run(OWNER, 'teaching.feedback', month, 'uploadRate', 'pct', 66.7, 'total', '');
+  fact.run(OWNER, 'teaching.feedback', month, 'uploadNum', 'count', 2, 'total', '');
+  fact.run(OWNER, 'teaching.feedback', month, 'mustUploadNum', 'count', 3, 'total', '');
+  fact.run(OWNER, 'teaching.feedback', month, 'rows', 'count', 3, 'total', '');
+  fact.run(OWNER, 'teaching.tutorplan', month, 'tutorRate', 'pct', 50, 'total', '');
+  fact.run(OWNER, 'teaching.tutorplan', month, 'uploadNum', 'count', 1, 'total', '');
+  fact.run(OWNER, 'teaching.tutorplan', month, 'mustUploadNum', 'count', 2, 'total', '');
+  fact.run(OWNER, 'teaching.tutorplan', month, 'rows', 'count', 1, 'total', '');
   addBatch('feedback', [
     { courseDate: '2026-12-03', teacherName: '张老师', studentName: '甲', subjectName: '数学', uploadNum: 1, stateName: '已上传' },
     { courseDate: '2026-12-04', teacherName: '张老师', studentName: '乙', subjectName: '数学', uploadNum: 0, stateName: '未上传' },

@@ -53,7 +53,7 @@ export function getMetricDetail(
   }
 
   if (rowKey === 'churn') {
-    const detail = getChurnDetail(month, 'all', column);
+    const detail = getChurnDetail(month, 'all', column, userId);
     return {
       available: true,
       title: month + ' · ' + column + ' · 流失事件明细',
@@ -71,16 +71,16 @@ export function getMetricDetail(
   const dimValue = column === '校区' ? '' : column;
   const facts = renewalDb.prepare(
     'SELECT metric_key, unit, value, dim_type, dim_value FROM renewal_metric_fact' +
-    ' WHERE stat_month = ? AND report_code = ? AND (dim_type = ? OR (dim_type = ? AND dim_value = ?))' +
+    ' WHERE owner_id = ? AND stat_month = ? AND report_code = ? AND (dim_type = ? OR (dim_type = ? AND dim_value = ?))' +
     ' ORDER BY CASE dim_type WHEN \'total\' THEN 0 ELSE 1 END, metric_key',
-  ).all(month, spec.code, dimType, dimType, dimValue) as Array<{ metric_key: string; unit: string; value: number; dim_type: string; dim_value: string | null }>;
-  const raw = renewalDb.prepare('SELECT rows, truncated, fetched_at FROM renewal_metric_raw WHERE report_code = ? AND stat_month = ?')
-    .get(spec.code, month) as { rows: number; truncated: number; fetched_at: string } | undefined;
+  ).all(userId, month, spec.code, dimType, dimType, dimValue) as Array<{ metric_key: string; unit: string; value: number; dim_type: string; dim_value: string | null }>;
+  const raw = renewalDb.prepare('SELECT rows, truncated, fetched_at FROM renewal_metric_raw WHERE owner_id = ? AND report_code = ? AND stat_month = ?')
+    .get(userId, spec.code, month) as { rows: number; truncated: number; fetched_at: string } | undefined;
   if (facts.length === 0) {
     return empty(title, '这一格当前没有已落库的来源指标。数据可能尚未同步，或 BI 周报不提供该维度；确认不是实际值 0。', '经营指标来源-' + rowKey + '-' + column + '-' + month + '.csv');
   }
   const archive = spec.code.endsWith('AvgWeek')
-    ? renewalDb.prepare('SELECT COUNT(*) AS entries, COALESCE(SUM(rows), 0) AS total FROM renewal_weekly_group_metric WHERE report_code = ? AND week_id = (SELECT MAX(week_id) FROM renewal_weekly_group_metric WHERE report_code = ?)').get(spec.code, spec.code) as { entries: number; total: number }
+    ? renewalDb.prepare('SELECT COUNT(*) AS entries, COALESCE(SUM(rows), 0) AS total FROM renewal_weekly_group_metric WHERE owner_id = ? AND report_code = ? AND week_id = (SELECT MAX(week_id) FROM renewal_weekly_group_metric WHERE owner_id = ? AND report_code = ?)').get(userId, spec.code, userId, spec.code) as { entries: number; total: number }
     : null;
   const rows = facts.map(row => [
     row.dim_type === 'total' ? '全中心（校区）' : column,

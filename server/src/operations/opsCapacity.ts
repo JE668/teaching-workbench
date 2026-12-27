@@ -75,12 +75,12 @@ export function mapCapacityRows(rawRows: Array<Record<string, unknown>>, from: s
   return { rows, ...(totals ?? { totalHours: 0, totalTeachers: 0, avgTeacherHours: 0 }) };
 }
 
-export function getOpsCapacity(): OpsCapacityLive {
-  const head = renewalDb.prepare('SELECT range_from, range_to, total_hours, total_teachers, avg_teacher_hours, fetched_at FROM renewal_ops_capacity_snapshot WHERE id = 1').get() as {
+export function getOpsCapacity(ownerId = 1): OpsCapacityLive {
+  const head = renewalDb.prepare('SELECT range_from, range_to, total_hours, total_teachers, avg_teacher_hours, fetched_at FROM renewal_ops_capacity_snapshot WHERE owner_id = ?').get(ownerId) as {
     range_from: string; range_to: string; total_hours: number; total_teachers: number; avg_teacher_hours: number; fetched_at: string | null;
   } | undefined;
   if (!head) return { rangeFrom: null, rangeTo: null, rows: [], totalHours: 0, totalTeachers: 0, avgTeacherHours: 0, fetchedAt: null };
-  const rows = (renewalDb.prepare('SELECT stat_date, scheduled_hours, scheduled_teachers, avg_teacher_hours FROM renewal_ops_capacity_day ORDER BY stat_date').all() as Array<{ stat_date: string; scheduled_hours: number; scheduled_teachers: number; avg_teacher_hours: number }>)
+  const rows = (renewalDb.prepare('SELECT stat_date, scheduled_hours, scheduled_teachers, avg_teacher_hours FROM renewal_ops_capacity_day WHERE owner_id = ? ORDER BY stat_date').all(ownerId) as Array<{ stat_date: string; scheduled_hours: number; scheduled_teachers: number; avg_teacher_hours: number }>)
     .map(row => ({ date: row.stat_date, scheduledHours: round2(numberValue(row.scheduled_hours)), scheduledTeachers: numberValue(row.scheduled_teachers), avgTeacherHours: round2(numberValue(row.avg_teacher_hours)) }));
   return {
     rangeFrom: head.range_from, rangeTo: head.range_to, rows,
@@ -94,6 +94,7 @@ export async function syncOpsCapacity(
   session: BiSession,
   fetcher: Fetcher = fetchReportRows,
   now = new Date(),
+  ownerId = 1,
 ): Promise<{ rows: number; rangeFrom: string; rangeTo: string; totalHours: number; fetchedAt: string }> {
   const bjToday = new Date(now.getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const rangeTo = addDaysIso(bjToday, 30);
@@ -105,12 +106,12 @@ export async function syncOpsCapacity(
   const mapped = mapCapacityRows(rawRows, bjToday, rangeTo);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_capacity_day').run();
-    renewalDb.prepare('DELETE FROM renewal_ops_capacity_snapshot').run();
-    renewalDb.prepare('INSERT INTO renewal_ops_capacity_snapshot (id, range_from, range_to, total_hours, total_teachers, avg_teacher_hours, fetched_at) VALUES (1, ?, ?, ?, ?, ?, ?)')
-      .run(bjToday, rangeTo, mapped.totalHours, mapped.totalTeachers, mapped.avgTeacherHours, fetchedAt);
-    const insert = renewalDb.prepare('INSERT INTO renewal_ops_capacity_day (stat_date, scheduled_hours, scheduled_teachers, avg_teacher_hours, fetched_at) VALUES (?, ?, ?, ?, ?)');
-    for (const row of mapped.rows) insert.run(row.date, row.scheduledHours, row.scheduledTeachers, row.avgTeacherHours, fetchedAt);
+    renewalDb.prepare('DELETE FROM renewal_ops_capacity_day WHERE owner_id = ?').run(ownerId);
+    renewalDb.prepare('DELETE FROM renewal_ops_capacity_snapshot WHERE owner_id = ?').run(ownerId);
+    renewalDb.prepare('INSERT INTO renewal_ops_capacity_snapshot (owner_id, range_from, range_to, total_hours, total_teachers, avg_teacher_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(ownerId, bjToday, rangeTo, mapped.totalHours, mapped.totalTeachers, mapped.avgTeacherHours, fetchedAt);
+    const insert = renewalDb.prepare('INSERT INTO renewal_ops_capacity_day (owner_id, stat_date, scheduled_hours, scheduled_teachers, avg_teacher_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?)');
+    for (const row of mapped.rows) insert.run(ownerId, row.date, row.scheduledHours, row.scheduledTeachers, row.avgTeacherHours, fetchedAt);
   });
   save();
   return { rows: mapped.rows.length, rangeFrom: bjToday, rangeTo, totalHours: mapped.totalHours, fetchedAt };

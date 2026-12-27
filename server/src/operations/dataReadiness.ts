@@ -41,16 +41,16 @@ function detailRows(key: string, month: string, userId: number): number {
 export function getDataReadiness(month: string, userId: number): DataReadiness {
   const metrics: MetricDataStatus[] = ALL_METRIC_REPORTS.map(def => {
     let sync: Record<string, unknown> | undefined;
-    try { sync = renewalDb.prepare('SELECT * FROM renewal_metric_sync WHERE report_code = ?').get(def.code) as Record<string, unknown> | undefined; } catch { sync = undefined; }
+    try { sync = renewalDb.prepare('SELECT * FROM renewal_metric_sync WHERE owner_id = ? AND report_code = ?').get(userId, def.code) as Record<string, unknown> | undefined; } catch { sync = undefined; }
     const syncStatus = (sync?.status as MetricDataStatus['syncStatus'] | undefined) ?? 'never';
     const missing = (() => { try { const v = JSON.parse(String(sync?.missing ?? '[]')); return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })();
     return {
       code: def.code, title: def.title, source: def.source,
       syncStatus,
       lastSyncRows: Number(sync?.rows ?? 0) || 0,
-      factRows: numberValue('SELECT COUNT(*) FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?', [def.code, month]),
-      metricCount: numberValue('SELECT COUNT(DISTINCT metric_key) FROM renewal_metric_fact WHERE report_code = ? AND stat_month = ?', [def.code, month]),
-      coveredMonths: (() => { try { const r = renewalDb.prepare('SELECT DISTINCT stat_month FROM renewal_metric_fact WHERE report_code = ? ORDER BY stat_month DESC').all(def.code) as Array<{ stat_month: string }>; return r.map(x => x.stat_month).slice(0, 6); } catch { return []; } })(),
+      factRows: numberValue('SELECT COUNT(*) FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?', [userId, def.code, month]),
+      metricCount: numberValue('SELECT COUNT(DISTINCT metric_key) FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?', [userId, def.code, month]),
+      coveredMonths: (() => { try { const r = renewalDb.prepare('SELECT DISTINCT stat_month FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? ORDER BY stat_month DESC').all(userId, def.code) as Array<{ stat_month: string }>; return r.map(x => x.stat_month).slice(0, 6); } catch { return []; } })(),
       missing, message: sync?.message ? String(sync.message) : null, fetchedAt: sync?.fetched_at ? String(sync.fetched_at) : null,
     };
   });
@@ -88,7 +88,7 @@ export function getDataReadiness(month: string, userId: number): DataReadiness {
       }
     }
     if (key === 'teacher_income') {
-      const rows = numberValue("SELECT COUNT(*) FROM renewal_teacher_income WHERE period_kind = 'month' AND stat_month = ?", [month]);
+      const rows = numberValue("SELECT COUNT(*) FROM renewal_teacher_income WHERE owner_id = ? AND period_kind = 'month' AND stat_month = ?", [userId, month]);
       return { key, label: '教师营收（实时）', source: 'BI', status: rows > 0 ? 'ok' : 'missing', rows, message: rows > 0 ? null : '所选月份没有教师营收月汇总；自动同步会同时抓月汇总和逐日明细' };
     }
     const def = DETAIL_SOURCES[key];

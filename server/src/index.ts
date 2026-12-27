@@ -19,6 +19,7 @@ import {
   gcStagedImages,
   cleanupOrphanImages,
 } from './services/imageLifecycle.js';
+import { migrateLegacySessionFiles } from './utils/userSessionPaths.js';
 import { log } from './utils/logger.js';
 import { errMsg } from './utils/error.js';
 
@@ -135,6 +136,20 @@ async function startServer() {
     }
   }, 24 * 60 * 60 * 1000);
   gcTimer.unref?.();
+
+  // ========== 旧版全局会话迁给管理员（一次性、幂等） ==========
+  // 旧版 BI/Boss/教学平台会话存在 DATA_DIR 单文件里，所有账号共用。升级后按账号分目录，
+  // 历史文件属于原来的唯一管理员：只迁给默认管理员；若该账号已有会话则不覆盖。
+  try {
+    const adminRow = (db.prepare('SELECT id FROM users WHERE username = ? LIMIT 1').get(env.DEFAULT_ADMIN_USER)
+      ?? db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get()) as { id: number } | undefined;
+    if (adminRow) {
+      const moved = migrateLegacySessionFiles(adminRow.id);
+      if (moved.length > 0) log.info({ adminId: adminRow.id, files: moved }, '已把旧版全局同步会话迁给管理员账号');
+    }
+  } catch (err: unknown) {
+    log.warn({ err: errMsg(err) }, '旧版全局会话迁移失败（不影响启动）');
+  }
 
   const server = http.createServer(app);
 

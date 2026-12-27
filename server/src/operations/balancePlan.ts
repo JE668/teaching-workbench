@@ -174,7 +174,7 @@ function coverageOf(reportId: number, week: { weekStart: string; weekEnd: string
 
 const NOTE = '口径：余额取学管台账同一批次（学生×科已聚合），只核对剩余小时大于 0 的科次；排课取同一批次本周、下周活跃行（计划小时或课次大于 0）。同一排课行的学科字段可能是「物理,数学」等多科合并值，本看板拆成科目标签判断是否已排；该行计划小时只按排课行合计到学生，不拆分到单科。停课与待开课单独归类；缺任一周排课快照时不作缺口判断。上次已结算日期取已结算且实际课消小时大于 0 的最近授课日，无记录显示「—」，不拿排课计划或余额变动日代替。';
 
-function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, weeks: ReturnType<typeof balanceGapWeeks>): BalanceGapBoard {
+function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, weeks: ReturnType<typeof balanceGapWeeks>, ownerId: number): BalanceGapBoard {
   const coverageThis = coverageOf(reportId, weeks.thisWeek);
   const coverageNext = coverageOf(reportId, weeks.nextWeek);
   const missingWeeks = [coverageThis, coverageNext].filter(item => !item.ready).map(item => item.weekStart);
@@ -210,7 +210,7 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
     }
   }
 
-  const lastSettled = readLastSettledDates();
+  const lastSettled = readLastSettledDates(ownerId);
   const totals = emptyTotals();
   const managerMap = new Map<string, BalanceGapManager>();
   const students: BalanceGapStudent[] = [];
@@ -296,5 +296,5 @@ export function getBalanceGapBoard(userId: number, requestedReportId?: number | 
   const ledger = getManagerLedger(userId, requestedReportId);
   if (!ledger) return null;
   const day = today ?? localIsoDate(new Date());
-  return assembleBoard(ledger, ledger.reportId, day, balanceGapWeeks(day));
+  return assembleBoard(ledger, ledger.reportId, day, balanceGapWeeks(day), userId);
 }

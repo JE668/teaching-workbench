@@ -95,11 +95,12 @@ interface ConsumeRow {
 interface TeacherAcc { key: string; name: string; no: string; subjects: Set<string>; current: number; cumulative: number }
 
 /** 每个月只认一份最新快照，避免多个 report 批次重复累计。 */
-function canonicalConsumption(months: string[]): Map<string, ConsumeRow[]> {
+function canonicalConsumption(months: string[], ownerId: number): Map<string, ConsumeRow[]> {
   const sources = renewalDb.prepare(
-    "SELECT stat_month AS month, report_id, MAX(fetched_at) AS fetched_at, MAX(id) AS last_id " +
-    "FROM renewal_month_consume GROUP BY stat_month, report_id ORDER BY stat_month DESC, fetched_at DESC, last_id DESC",
-  ).all() as Array<{ month: string; report_id: number }>;
+    "SELECT c.stat_month AS month, c.report_id, MAX(c.fetched_at) AS fetched_at, MAX(c.id) AS last_id " +
+    "FROM renewal_month_consume c JOIN renewal_report r ON r.id = c.report_id " +
+    "WHERE r.uploaded_by = ? GROUP BY c.stat_month, c.report_id ORDER BY month DESC, fetched_at DESC, last_id DESC",
+  ).all(ownerId) as Array<{ month: string; report_id: number }>;
   const chosen = new Map<string, number>();
   for (const source of sources) if (!chosen.has(source.month)) chosen.set(source.month, source.report_id);
   const byId = renewalDb.prepare(
@@ -176,10 +177,10 @@ function storedWeights(reportId: number): Map<string, Map<string, number>> {
 
 export function getTeacherCommission(reportId: number, sinceInput: unknown = 'sep'): TeacherCommissionBoard {
   const since: CommissionSince = sinceInput === 'mar' ? 'mar' : 'sep';
-  const report = renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string } | undefined;
+  const report = renewalDb.prepare('SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string; uploaded_by: number | null } | undefined;
   if (!report) throw new Error('续费批次不存在');
   const month = report.stat_month; const sinceMonth = sinceMonthOf(month, since);
-  const byMonth = canonicalConsumption(monthsBetween(sinceMonth, month));
+  const byMonth = canonicalConsumption(monthsBetween(sinceMonth, month), report.uploaded_by ?? 1);
   const index = indexStudents(byMonth); const performance = readPerformance(reportId, month); const overrides = storedWeights(reportId);
   const rows: CommissionStudentRow[] = [];
   for (const perf of performance) {

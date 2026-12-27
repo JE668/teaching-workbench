@@ -137,14 +137,14 @@ test('看板按 3S 分组组装，没同步过的报表给 pending 而不是一�
   const owner = 7333;
   const reportId = ownedReport(owner);
   renewalDb.prepare(`
-    INSERT INTO renewal_metric_fact (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
-    VALUES (?, 'subjectGroupSaturationMon', '2026-10', 'saturation', '饱和度', 'pct', 72.5, 'total', '', 3, '2026-10-31 10:00:00')
-  `).run(reportId);
+    INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
+    VALUES (?, ?, 'subjectGroupSaturationMon', '2026-10', 'saturation', '饱和度', 'pct', 72.5, 'total', '', 3, '2026-10-31 10:00:00')
+  `).run(owner, reportId);
   renewalDb.prepare(`
-    INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
-    VALUES ('subjectGroupSaturationMon', '饱和度（科组·月）', 'succeeded', 3, '["2026-10"]', '{"saturation":"饱和度"}', '[]', '拿到 3 行', '2026-10-31 10:00:00', 800)
-    ON CONFLICT(report_code) DO UPDATE SET status = excluded.status, rows = excluded.rows, fetched_at = excluded.fetched_at
-  `).run();
+    INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)
+    VALUES (?, 'subjectGroupSaturationMon', '饱和度（科组·月）', 'succeeded', 3, '["2026-10"]', '{"saturation":"饱和度"}', '[]', '拿到 3 行', '2026-10-31 10:00:00', 800)
+    ON CONFLICT(owner_id, report_code) DO UPDATE SET status = excluded.status, rows = excluded.rows, fetched_at = excluded.fetched_at
+  `).run(owner);
 
   const board = getMetricBoard(owner, '2026-10');
   assert.deepEqual(board.months, ['2026-10']);

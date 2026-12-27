@@ -43,10 +43,11 @@ describe('停课复课清单', () => {
     balance.run(reportId, '2026-12-18', 'S2', '李四', '初三', '郑淼林', 'X1', '英语', '停课', '一对多', 5);
 
     const event = renewalDb.prepare(
-      'INSERT INTO renewal_active_stop_event (stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
     );
-    event.run('2026-08', 'S1', '数学', '一对一', '停课激活', '2026-08-17');
-    event.run('2026-12', 'S2', '数学', '一对一', '新增停课', '2026-12-10');
+    const ownerId = userIdOf(token);
+    event.run(ownerId, '2026-08', 'S1', '数学', '一对一', '停课激活', '2026-08-17');
+    event.run(ownerId, '2026-12', 'S2', '数学', '一对一', '新增停课', '2026-12-10');
 
     renewalDb.prepare(
       'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
@@ -116,8 +117,8 @@ describe('停课复课清单', () => {
       'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '数学', '停课', 30);
     renewalDb.prepare(
-      'INSERT INTO renewal_active_stop_event (stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run('2026-08', 'P1', '数学', '一对一', '停课激活', '2026-08-17');
+      'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).run(userIdOf(token), '2026-08', 'P1', '数学', '一对一', '停课激活', '2026-08-17');
     // 余额快照是 12-18，但考勤里已经有 12-20 的课：相对日期要按 12-20 算
     renewalDb.prepare(
       'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',

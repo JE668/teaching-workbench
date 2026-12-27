@@ -10,10 +10,10 @@ test('看板就绪按当前账号与月份核对，区分部分就绪、缺失�
   const rid = Number(renewalDb.prepare("INSERT INTO renewal_report (file_name, stat_month, uploaded_by, status) VALUES ('r.xlsx', ?, ?, 'committed')").run(month, uid).lastInsertRowid);
   renewalDb.prepare("INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject) VALUES (?, 'S1', '甲', '数学')").run(rid);
   renewalDb.prepare("INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, total_amount) VALUES (?, ?, ?, '张老师', 1000)").run(rid, uid, month);
-  renewalDb.prepare("INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, missing, message, fetched_at) VALUES ('rptXhIncomeCampusMon', '营业收入', 'failed', 0, '[]', '[]', '上游超时', '2031-01-02 10:00:00')").run();
-  renewalDb.prepare("INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, missing, message, fetched_at) VALUES ('cashflowOrgViewMon', '现金流', 'succeeded', 99, '[]', '[]', 'ok', '2031-01-02 10:00:00')").run();
-  for (const [rid2, m, key] of [[null, month, 'a'], [null, month, 'b'], [null, '2030-12', 'c']] as const) renewalDb.prepare("INSERT INTO renewal_metric_fact (report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows) VALUES (?, 'cashflowOrgViewMon', ?, ?, ?, 'money', 10, 'all', 'ALL', 1)").run(rid2, m, key, key);
-  renewalDb.prepare("INSERT OR REPLACE INTO renewal_teacher_income (period_kind, period_key, stat_month, teacher_id, teacher_name, total) VALUES ('month', ?, ?, 'T-READY', '测试老师', 100)").run(month, month);
+  renewalDb.prepare("INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, missing, message, fetched_at) VALUES (?, 'rptXhIncomeCampusMon', '营业收入', 'failed', 0, '[]', '[]', '上游超时', '2031-01-02 10:00:00')").run(uid);
+  renewalDb.prepare("INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, missing, message, fetched_at) VALUES (?, 'cashflowOrgViewMon', '现金流', 'succeeded', 99, '[]', '[]', 'ok', '2031-01-02 10:00:00')").run(uid);
+  for (const [rid2, m, key] of [[null, month, 'a'], [null, month, 'b'], [null, '2030-12', 'c']] as const) renewalDb.prepare("INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows) VALUES (?, ?, 'cashflowOrgViewMon', ?, ?, ?, 'money', 10, 'all', 'ALL', 1)").run(uid, rid2, m, key, key);
+  renewalDb.prepare("INSERT OR REPLACE INTO renewal_teacher_income (owner_id, period_kind, period_key, stat_month, teacher_id, teacher_name, total) VALUES (?, 'month', ?, ?, 'T-READY', '测试老师', 100)").run(uid, month, month);
   const result = getDataReadiness(month, uid);
   const m = result.metrics.find(x => x.code === 'cashflowOrgViewMon')!;
   assert.equal(m.factRows, 2); assert.equal(m.metricCount, 2); assert.equal(m.lastSyncRows, 99); assert.deepEqual(m.coveredMonths, [month, '2030-12']);

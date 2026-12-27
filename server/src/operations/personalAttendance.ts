@@ -155,7 +155,7 @@ export function getPersonalAttendance(ownerId: number, requestedMonth?: string |
   };
   const windowFrom = addIsoDays(asOf, -6) < start ? start : addIsoDays(asOf, -6); const observedDays = daysBetween(windowFrom, asOf) + 1; const remainingDays = daysBetween(asOf, end);
   const windowDays = days.filter(day => day.date >= windowFrom && day.date <= asOf); const windowChargedHours = sum(windowDays, 'chargedHours');
-  const targetRow = renewalDb.prepare('SELECT target_value FROM renewal_ops_target WHERE stat_month = ? LIMIT 1').get(month) as { target_value: number | null } | undefined;
+  const targetRow = renewalDb.prepare('SELECT target_value FROM renewal_ops_target WHERE owner_id = ? AND stat_month = ? LIMIT 1').get(ownerId, month) as { target_value: number | null } | undefined;
   const targetHours = targetRow && targetRow.target_value !== null && targetRow.target_value !== undefined && Number.isFinite(Number(targetRow.target_value)) ? round2(Number(targetRow.target_value)) : null;
   const cumulativeChargedHours = sum(eligible, 'chargedHours'); const dailyAverageHours = observedDays >= 5 ? round2(windowChargedHours / observedDays) : null;
   const status: AttendanceForecast['status'] = observedDays < 5 ? 'insufficient_window' : missingDurationRows > 0 ? 'incomplete_duration' : 'ok';
