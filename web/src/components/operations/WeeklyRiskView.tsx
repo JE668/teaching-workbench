@@ -13,10 +13,11 @@ import {
 
 type TabKey = 'A' | 'B' | 'C' | 'D';
 type AnyRow = WeeklyUnplannedRow | WeeklyUnlistedRow | WeeklyLowAverageRow;
-type SortKey = 'default' | 'grade' | 'group' | 'hours' | 'avg' | 'lastplan';
+type SortKey = 'status' | 'default' | 'grade' | 'group' | 'hours' | 'avg' | 'lastplan';
 
 const GRADE_ORDER = ['初一', '初二', '初三', '高一', '高二', '高三'];
 const GROUP_UNKNOWN = '未归类科组';
+const STATUS_ORDER = ['在读', '停课', '结课'];
 
 function stamp(value: string | null): string {
   if (!value) return '—';
@@ -49,17 +50,34 @@ function statusesOf(row: AnyRow): string[] {
 function settledOf(row: AnyRow): string {
   return ('lastSettledDate' in row ? row.lastSettledDate : null) ?? '—';
 }
-/**
- * 上次已结算：优先用已结算且有实际课消的授课日；A 名单里两周都没排课时这一列原本全是「—」，
- * 改从预排课程明细取该科次最近一次有排课的周，并明确标成「预排」而不是结算日。
- */
-function settledCell(row: AnyRow): { text: string; fromPlan: boolean } {
-  const settled = settledOf(row);
-  if (settled !== '—') return { text: settled, fromPlan: false };
-  if ('lastPlanWeekStart' in row && row.lastPlanWeekStart) {
-    return { text: '预排 ' + row.lastPlanWeekStart + '~' + (row.lastPlanWeekEnd ?? ''), fromPlan: true };
-  }
-  return { text: '—', fromPlan: false };
+/** 科目状态排序：在读 → 停课 → 结课 → 其他状态 → 未知（没有状态）。 */
+function statusTextRank(status: string): number {
+  const index = STATUS_ORDER.indexOf(status);
+  if (index !== -1) return index;
+  return status === '未知' ? STATUS_ORDER.length + 1 : STATUS_ORDER.length;
+}
+function statusRank(row: AnyRow): number {
+  const statuses = statusesOf(row);
+  if (statuses.length === 0) return STATUS_ORDER.length + 1;
+  return Math.min(...statuses.map(statusTextRank));
+}
+/** 已同步排课快照里该科次最晚的排课日；旧数据只有周范围时返回 null。 */
+function lastPlanDateOf(row: AnyRow): string | null {
+  const date = 'lastPlanDate' in row ? row.lastPlanDate : null;
+  return date || null;
+}
+/** 旧排课快照没有具体排课日时，只能用该科次最近一次有排课的周范围兜底（不是具体日）。 */
+function lastPlanWeekOf(row: AnyRow): string | null {
+  const start = 'lastPlanWeekStart' in row ? row.lastPlanWeekStart : null;
+  const end = 'lastPlanWeekEnd' in row ? row.lastPlanWeekEnd : null;
+  return start ? start + '~' + (end ?? '') : null;
+}
+/** CSV 与页面同口径：优先具体排课日，没有时保留旧快照的周范围并标「周」。 */
+function lastPlanDateOrWeekOf(row: AnyRow): string {
+  const date = lastPlanDateOf(row);
+  if (date) return date;
+  const week = lastPlanWeekOf(row);
+  return week ? '周 ' + week : '';
 }
 function rowText(row: AnyRow): string {
   return [row.studentName, row.studentId, row.grade, row.manager, row.subject, ...row.teachers, ...row.productTypes].filter(Boolean).join(' ').toLowerCase();
@@ -75,6 +93,7 @@ function compareRows(key: SortKey) {
   const byBase = (a: AnyRow, b: AnyRow) => managerOf(a).localeCompare(managerOf(b), 'zh-CN')
     || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN');
   return (a: AnyRow, b: AnyRow) => {
+    if (key === 'status') return statusRank(a) - statusRank(b) || byBase(a, b);
     if (key === 'grade') return gradeRank(a.grade) - gradeRank(b.grade) || (a.grade || '').localeCompare(b.grade || '', 'zh-CN') || byBase(a, b);
     if (key === 'group') return groupOf(a).localeCompare(groupOf(b), 'zh-CN') || byBase(a, b);
     if (key === 'hours') {
@@ -115,6 +134,7 @@ export const WEEKLY_UNPLANNED_COLUMNS: CsvColumn<WeeklyUnplannedRow>[] = [
   { label: '科组', value: row => groupOf(row) },
   { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
   { label: '上次已结算日期', value: row => settledOf(row) },
+  { label: '上次预排日期', value: row => lastPlanDateOrWeekOf(row) },
   { label: '最近排课周', value: row => row.lastPlanWeekStart ? row.lastPlanWeekStart + ' ~ ' + (row.lastPlanWeekEnd ?? '') : '' },
   { label: '最近排课周计划小时', value: row => row.lastPlanHours ?? '' },
   { label: '最近排课周科次数', value: row => row.lastPlanCourseNum ?? '' },
@@ -135,6 +155,9 @@ export const WEEKLY_UNLISTED_COLUMNS: CsvColumn<WeeklyUnlistedRow>[] = [
   { label: '学管师', value: row => row.manager },
   { label: '科目', value: row => row.subject },
   { label: '科组', value: row => groupOf(row) },
+  { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
+  { label: '上次已结算日期', value: row => settledOf(row) },
+  { label: '上次预排日期', value: row => lastPlanDateOrWeekOf(row) },
   { label: '与上周差异', value: row => row.reason === 'student' ? '上周无该生' : '新增科目' },
   { label: '单科排课行计划小时', value: row => row.planHours },
   { label: '多科合计行计划小时（未摊到单科）', value: row => row.multiSubjectPlanHours },
@@ -154,6 +177,7 @@ export const WEEKLY_LOW_AVG_COLUMNS: CsvColumn<WeeklyLowAverageRow>[] = [
   { label: '科组', value: row => groupOf(row) },
   { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
   { label: '上次已结算日期', value: row => settledOf(row) },
+  { label: '上次预排日期', value: row => lastPlanDateOrWeekOf(row) },
   { label: '任课老师', value: row => row.teachers.join('、') },
   { label: '产品类型', value: row => row.productTypes.join('、') },
   { label: '上上周计划小时', value: row => row.beforeWeekHours },
@@ -174,6 +198,7 @@ export const WEEKLY_LOW_ACTUAL_COLUMNS: CsvColumn<WeeklyLowAverageRow>[] = [
   { label: '科组', value: row => groupOf(row) },
   { label: '科目当前状态', value: row => statusesOf(row).join('/') || '未知' },
   { label: '上次已结算日期', value: row => settledOf(row) },
+  { label: '上次预排日期', value: row => lastPlanDateOrWeekOf(row) },
   { label: '任课老师', value: row => row.teachers.join('、') },
   { label: '产品类型', value: row => row.productTypes.join('、') },
   { label: '上上周已扣费实际小时', value: row => row.beforeWeekHours },
@@ -204,7 +229,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const [statusFilter, setStatusFilter] = useState('全部');
   const [gradeFilter, setGradeFilter] = useState('全部');
   const [groupFilter, setGroupFilter] = useState('全部');
-  const [sortKey, setSortKey] = useState<SortKey>('default');
+  const [sortKey, setSortKey] = useState<SortKey>('status');
   const [reasonFilter, setReasonFilter] = useState<'all' | 'student' | 'subject'>('all');
   const [onlyUnallocated, setOnlyUnallocated] = useState(false);
   /** 非空 = 正在回看历史周（值为那一期本周的周一）；默认跟随当前周。 */
@@ -248,7 +273,9 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
   const healthyWaiting = !healthy || healthy.status === 'waiting';
   const healthyRows = healthy?.rows ?? [];
   const allRows = [...sp.unplanned.rows, ...sp.unlisted.rows, ...sp.lowAverage.rows, ...healthyRows] as AnyRow[];
-  const statusOptions = [...new Set(allRows.flatMap(statusesOf))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
+  const statusSet = new Set(allRows.flatMap(statusesOf));
+  if (allRows.some(row => statusesOf(row).length === 0)) statusSet.add('未知');
+  const statusOptions = [...statusSet].sort((a, b) => statusTextRank(a) - statusTextRank(b) || a.localeCompare(b, 'zh-CN'));
   const gradeOptions = [...new Set(allRows.map(row => row.grade || '未填写'))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   const groupOptions = [...new Set(allRows.map(groupOf))].sort((a, b) => a.localeCompare(b, 'zh-CN'));
   const clearFilters = () => { setManager('全部'); setQuery(''); setStatusFilter('全部'); setGradeFilter('全部'); setGroupFilter('全部'); setReasonFilter('all'); setOnlyUnallocated(false); };
@@ -306,7 +333,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
       : active === 'C' ? sp.lowAverage.rows : healthyRows;
   const q = query.trim().toLowerCase();
   const visible: AnyRow[] = baseRows.filter(row => (manager === '全部' || managerOf(row) === manager)
-    && (statusFilter === '全部' || statusesOf(row).includes(statusFilter))
+    && (statusFilter === '全部' || (statusFilter === '未知' ? statusesOf(row).length === 0 : statusesOf(row).includes(statusFilter)))
     && (gradeFilter === '全部' || (row.grade || '未填写') === gradeFilter)
     && (groupFilter === '全部' || groupOf(row) === groupFilter)
     && (!q || rowText(row).includes(q))).sort(compareRows(sortKey));
@@ -316,6 +343,10 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
     || groupFilter !== '全部' || reasonFilter !== 'all' || onlyUnallocated;
   const unallocatedCount = sp.unplanned.rows.filter(row => row.hasUnallocatedContract).length;
   const unlistedReasonCount = (reason: 'student' | 'subject') => sp.unlisted.rows.filter(row => row.reason === reason).length;
+  const statusLabelsOf = (row: AnyRow): string[] => { const statuses = statusesOf(row); return statuses.length > 0 ? statuses : ['未知']; };
+  const tabStatusOptions = [...new Set(baseRows.flatMap(statusLabelsOf))].sort((a, b) => statusTextRank(a) - statusTextRank(b) || a.localeCompare(b, 'zh-CN'));
+  const statusCount = new Map<string, number>();
+  for (const row of baseRows) for (const label of statusLabelsOf(row)) statusCount.set(label, (statusCount.get(label) ?? 0) + 1);
   const tabLabel = active === 'A' ? 'A · 两周都未排' : active === 'B' ? 'B · 本周新排未在上周分母' : active === 'C' ? 'C · 连续两周低周均' : 'D · 周均达标（良性）';
   const tableName = active === 'A' ? 'A · 本周与下周均未排科次名单' : active === 'B' ? 'B · 本周已排但不在上周周均名单的科次' : active === 'C' ? 'C · 连续两周低周均科次名单' : 'D · 两周周均达标科次名单';
   const lowSource = sp.lowAverage.hoursSource ?? 'plan';
@@ -522,6 +553,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 <select aria-label="按年级筛选" value={gradeFilter} onChange={event => setGradeFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部年级</option>{gradeOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 <select aria-label="按科组筛选" value={groupFilter} onChange={event => setGroupFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部科组</option>{groupOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 <select aria-label="排序方式" value={sortKey} onChange={event => setSortKey(event.target.value as SortKey)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <option value="status">排序：科目状态（在读 → 停课 → 结课）</option>
                   <option value="default">排序：学管 → 学生</option>
                   <option value="grade">排序：年级从低到高</option>
                   <option value="group">排序：科组</option>
@@ -538,28 +570,39 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 {filtering && <button type="button" onClick={clearFilters} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">清空筛选</button>}
               </div>
 
+              {tabStatusOptions.length > 0 && (
+                <div role="group" aria-label="按科目状态快捷筛选" className="flex flex-wrap items-center gap-2">
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">状态筛选：</span>
+                  <button type="button" aria-pressed={statusFilter === '全部'} onClick={() => setStatusFilter('全部')} className={chip(statusFilter === '全部')}>全部状态 <span className="ml-1 tabular-nums opacity-70">{baseRows.length}</span></button>
+                  {tabStatusOptions.map(status => (
+                    <button key={status} type="button" aria-pressed={statusFilter === status} onClick={() => setStatusFilter(statusFilter === status ? '全部' : status)} className={chip(statusFilter === status)}>{status} <span className="ml-1 tabular-nums opacity-70">{statusCount.get(status) ?? 0}</span></button>
+                  ))}
+                </div>
+              )}
+
               <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
                 <table className="w-full min-w-[1360px] text-left text-xs" aria-label={tableName}>
                   <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
                     <tr>
                       {active === 'A' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日；没有结算记录时取预排课程明细里最近一次有排课的周">上次已结算</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'B' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>与上周差异</th><th className={TH}>本周计划</th><th className={TH}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>与上周差异</th><th className={TH}>本周计划</th><th className={TH}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'C' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>任课老师</th><th className={TH}>{lowActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{lowActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>{lowActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{lowActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'D' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH}>任课老师</th><th className={TH}>{healthyActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{healthyActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>对照说明</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>{healthyActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{healthyActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>对照说明</th>
                       </>}
                     </tr>
                   </thead>
                   <tbody>
                     {visible.map(row => {
-                      const settled = settledCell(row);
-                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[10px] text-slate-400">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settled.fromPlan ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300" title="没有已结算记录，这里取预排课程明细里最近一次有排课的周，不是结算日">{settled.text}</span> : settled.text}</td></>;
+                      const planDate = lastPlanDateOf(row);
+                      const planWeek = lastPlanWeekOf(row);
+                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[10px] text-slate-400">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"} title={planDate ? '已同步排课快照里该科次最晚的排课日' : planWeek ? '旧排课快照没有具体排课日，这里回退显示该科次最近一次有排课的周' : undefined}>{planDate ?? (planWeek ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">周 {planWeek}</span> : '—')}</td></>;
                       if (active === 'A') {
                         const a = row as WeeklyUnplannedRow;
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
@@ -629,8 +672,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
           <li>• C 的逐节考勤回退：两周只要缺晚于覆盖日的月快照、无已扣费行或已扣费行缺时长，就整张 C 名单回退到两周单科排课计划小时，并在名单上方明确标注「排课计划小时（估算）」。此模式下任一周只命中多科合计行无法归属单科小时，单列「多科合计未判定」，不推断为低周均；排课计划小时不是财务确认的实际课消。</li>
           <li>• D：与 C 是同一批「两周都在单科明细」的交集科次，但两周平均 ≥ {lowThreshold}h，属于良性对照名单，用来判断 C 到底是个别科次问题还是整个科组偏低；C 严格 &lt; {lowThreshold}h，两边不重复。</li>
           <li>• C 只列「两周有量但都低」的科次：两周都是 0h 的科次已在 A 名单里，C 单独提示数量、不重复列出。</li>
-          <li>• 科目当前状态取最新余额快照（同一科多产品时全部列出）；未匹配余额时回退上周周报状态。上次已结算日期只取已结算且有实际课消的最近授课日，未同步返回「—」，不用排课计划或余额变动日代替。A 名单里这一列为空时，改从预排课程明细取该科次最近一次有排课的周，标成「预排」并写明不是结算日。</li>
-          <li>• A/B/C/D 都按「学生 ID + 科目」一条，科组由科目名归并（数学→数学组；语文/英语/政治/历史/地理→文科组；物理/化学/生物/科学→理综组；其余为「未归类科组」）。支持按学管、科组、年级、科目状态筛选，以及按年级/科组/剩余课时/两周平均/最近排课周排序；导出跟随当前筛选与排序。</li>
+          <li>• 科目当前状态取最新余额快照（同一科多产品时全部列出）；未匹配余额时回退上周周报状态。上次已结算日期只取已结算且有实际课消的最近授课日，未同步返回「—」，不用排课计划或余额变动日代替。上次预排日期取已同步排课快照里该科次最晚的排课日（小时或课次数大于 0）；旧快照没有具体排课日时回退显示该科次最近一次有排课的周范围（标「周」），那不是具体日期，也不代表已结算。</li>
+          <li>• A/B/C/D 都按「学生 ID + 科目」一条，科组由科目名归并（数学→数学组；语文/英语/政治/历史/地理→文科组；物理/化学/生物/科学→理综组；其余为「未归类科组」）。支持按学管、科组、年级、科目状态筛选（另有状态快捷筛选），以及按科目状态/年级/科组/剩余课时/两周平均/最近排课周排序；默认按科目状态排序：在读 → 停课 → 结课 → 其他 → 未知，同状态再按学管 → 学生 → 科目。导出跟随当前筛选与排序。</li>
           <li>• 本页只提供提醒和动作建议，不自动调课、不修改课时与业绩数据；名单每周一 0 点后更新。</li>
         </ul>
       </CardBody></Card>

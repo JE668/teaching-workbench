@@ -33,18 +33,23 @@ function groupOf(row: { group?: string }): string {
 
 type AnyRow = WeeklyUnplannedRow | WeeklyUnlistedRow | WeeklyLowAverageRow;
 
-/** B 名单（本周新排）本来就不带科目状态和结算日：这里统一给「—」，别让它看起来像缺数据 */
 function statusOf(row: AnyRow): string {
+  const statuses = 'balanceStatuses' in row && row.balanceStatuses ? row.balanceStatuses : [];
+  if (statuses.length > 0) return statuses.join('/');
   return ('statusFlag' in row ? row.statusFlag : null) ?? '—';
 }
 
-/** 与页面同口径：有结算日就用结算日；没有时 A 回退预排课程明细里最近排课的周，并标「预排」 */
 function settledOf(row: AnyRow): string {
-  const settled = 'lastSettledDate' in row ? row.lastSettledDate : null;
-  if (settled) return settled;
-  const planWeek = 'lastPlanWeekStart' in row ? row.lastPlanWeekStart : null;
-  if (planWeek) return '预排 ' + planWeek;
-  return '—';
+  return ('lastSettledDate' in row ? row.lastSettledDate : null) ?? '—';
+}
+
+/** 与页面同口径：优先具体排课日；旧快照没有排课日时回退周范围，并标明不是具体日。 */
+function lastPlanOf(row: AnyRow): string {
+  const date = 'lastPlanDate' in row ? row.lastPlanDate : null;
+  if (date) return date;
+  const start = 'lastPlanWeekStart' in row ? row.lastPlanWeekStart : null;
+  const end = 'lastPlanWeekEnd' in row ? row.lastPlanWeekEnd : null;
+  return start ? '周 ' + start + '~' + (end ?? '') : '—';
 }
 
 function unallocatedOf(row: WeeklyUnplannedRow): string {
@@ -70,14 +75,14 @@ function teachersOf(row: { teachers: string[] }): string {
 }
 
 export function weeklySheetHeaders(tab: WeeklyTabKey, hoursActual: boolean): string[] {
-  const common = ['学生', '年级', '学管师', '科目', '科组', '科目状态', '上次已结算'];
+  const common = ['学生', '年级', '学管师', '科目', '科组', '科目状态', '上次已结算', '上次预排'];
   if (tab === 'A') return [...common, '任课老师', '该科剩余', '学生总剩余', '未分配课时合同'];
   if (tab === 'B') return [...common, '与上周差异', '本周计划', '科次数', '任课老师', '产品类型'];
   return [...common, '任课老师', hoursActual ? '上上周实际' : '上上周计划', hoursActual ? '上周实际' : '上周计划', '两周平均', '该科剩余'];
 }
 
 export function weeklySheetRowCells(tab: WeeklyTabKey, row: WeeklyUnplannedRow | WeeklyUnlistedRow | WeeklyLowAverageRow): string[] {
-  const head = [row.studentName, row.grade || '—', row.manager || '—', row.subject, groupOf(row), statusOf(row), settledOf(row)];
+  const head = [row.studentName, row.grade || '—', row.manager || '—', row.subject, groupOf(row), statusOf(row), settledOf(row), lastPlanOf(row)];
   if (tab === 'A') {
     const a = row as WeeklyUnplannedRow;
     return [...head, teachersOf(a), hours(a.remainingHours), hours(a.studentRemainingHours), unallocatedOf(a)];
@@ -133,8 +138,8 @@ export function buildWeeklySheet(input: {
       rows: list.slice(0, take).map(row => weeklySheetRowCells(input.tab, row)),
       overflow: Math.max(0, list.length - take),
       headers,
-      numericColumns: input.tab === 'A' ? [8, 9] : input.tab === 'B' ? [8, 9] : [8, 9, 10, 11],
-      emphasisColumn: input.tab === 'B' ? 8 : input.tab === 'A' ? 8 : 10,
+      numericColumns: input.tab === 'A' ? [9, 10] : input.tab === 'B' ? [9, 10] : [9, 10, 11, 12],
+      emphasisColumn: input.tab === 'B' ? 9 : input.tab === 'A' ? 9 : 11,
     });
   }
 
@@ -158,8 +163,8 @@ export function buildWeeklySheet(input: {
       input.filterText,
     ].filter(Boolean).join(' · '),
     headers,
-    numericColumns: input.tab === 'A' ? [8, 9] : input.tab === 'B' ? [8, 9] : [8, 9, 10, 11],
-    emphasisColumn: input.tab === 'B' ? 8 : input.tab === 'A' ? 8 : 10,
+    numericColumns: input.tab === 'A' ? [9, 10] : input.tab === 'B' ? [9, 10] : [9, 10, 11, 12],
+    emphasisColumn: input.tab === 'B' ? 9 : input.tab === 'A' ? 9 : 11,
     sections,
     footer:
       (dropped > 0 ? '另有 ' + dropped + ' 个科次没画进来（按科组分块，整张图最多 ' + totalLimit + ' 行），完整清单用「导出 CSV」。' : '') +

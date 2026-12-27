@@ -345,6 +345,7 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE,
     week_start TEXT NOT NULL,
     week_end TEXT NOT NULL,
+    plan_date TEXT,
     student_id TEXT,
     student_name TEXT,
     grade TEXT,
@@ -1052,6 +1053,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_boss_sync', 'deposit_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
+  // BI 排课数据总览每行带具体上课日 dt；周窗口快照里保留下来，页面才能给出「上次预排」到日。
+  ensureColumn('renewal_plan_course', 'plan_date', 'TEXT');
   // 单科周平均（周）：中心周汇总值，用来展示连续两周趋势；明细只有科次行，不重复存汇总指标。
   ensureColumn('renewal_weekly_avg_week', 'subject_avg_count', 'REAL');
   ensureColumn('renewal_weekly_avg_week', 'total_subject_count', 'INTEGER');
