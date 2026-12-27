@@ -229,6 +229,49 @@ export async function ssoVerifyCode(twoStepId: string, code: string, method: str
 }
 
 
+/**
+ * 双二次验证：一次账号密码登录，BI / BOSS 与教学平台是两套彼此独立的验证。
+ * 服务端返回 lanes（各自 twoStepId）；两边都通过后才给 ok:true 的三侧会话。
+ */
+export type SsoDualSystem = 'bi_boss' | 'teaching';
+
+export interface SsoDualLaneView {
+  system: SsoDualSystem;
+  label: string;
+  status: 'pending' | 'done' | 'failed';
+  twoStepId?: string;
+  methods?: string[];
+  phoneMask?: string;
+  message?: string;
+}
+
+export interface SsoDualResponse extends SsoLoginResponse {
+  ticketId?: string;
+  lanes?: SsoDualLaneView[];
+}
+
+export async function ssoDualLogin(account: string, password: string, remember = true): Promise<SsoDualResponse> {
+  return api.post<SsoDualResponse>('/renewal/sso/dual/login', { account, password, remember });
+}
+
+export async function ssoDualSendCode(
+  ticketId: string,
+  system: SsoDualSystem,
+  method: 'wx' | 'sms',
+): Promise<{ ok: boolean; message: string; retryAfter?: number }> {
+  return api.post('/renewal/sso/dual/send', { ticketId, system, method });
+}
+
+export async function ssoDualVerifyCode(
+  ticketId: string,
+  system: SsoDualSystem,
+  code: string,
+  method: 'wx' | 'sms',
+): Promise<SsoDualResponse> {
+  return api.post<SsoDualResponse>('/renewal/sso/dual/verify', { ticketId, system, code, method });
+}
+
+
 
 /**
  * 二次验证默认走企业微信二维码：服务端取二维码内容，前端本地画成图，

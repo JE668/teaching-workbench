@@ -10,7 +10,7 @@ import { getActionList } from './actionList.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getPausedStudents } from './pausedStudents.js';
 import { getSubjectTurnover } from './subjectTurnover.js';
-import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
+import { getSsoTrace, ssoAccountLogin, ssoAdoptSsoCookie, ssoDualLogin, ssoDualSendCode, ssoDualVerifyCode, ssoPollQr, ssoSendCode, ssoStartQr, ssoVerifyCode } from './ssoLogin.js';
 import { clearCredential, readCredential, revealPassword, saveCredential } from './ssoCredential.js';
 import {
   latestReportId,
@@ -385,6 +385,62 @@ router.post('/sso/login', asyncHandler(async (req: AuthenticatedRequest, res) =>
   const captchaBlocked = !result.ok && !result.needTwoStep;
   if (remember && !captchaBlocked) saveCredential(userId, account, password);
   if (!result.ok && !result.needTwoStep && req.body?.remember !== false) clearCredential(userId);
+  res.json({ ...result, diagnostics: getSsoTrace(userId), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
+}));
+
+/**
+ * 双二次验证登录：一次账号密码 → BI / BOSS 与教学平台各一条独立验证。
+ * 两条都过了才返回三侧会话；否则回 { needTwoStep, ticketId, lanes } 让界面画两张验证码卡。
+ */
+router.post('/sso/dual/login', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  let account = typeof req.body?.account === 'string' ? req.body.account.trim() : '';
+  let password = typeof req.body?.password === 'string' ? req.body.password : '';
+  const useSaved = req.body?.useSaved !== false;
+  if ((!account || !password) && useSaved) {
+    const saved = readCredential(userId);
+    const secret = saved ? revealPassword(userId) : null;
+    if (saved && secret) {
+      account = account || saved.account;
+      password = password || secret;
+    }
+  }
+  if (!account || !password) return res.status(400).json({ error: '请填写账号和密码' });
+  const result = await ssoDualLogin(account, password, userId);
+  const remember = req.body?.remember !== false;
+  const blocked = !result.ok && result.needTwoStep !== true;
+  if (remember && !blocked) saveCredential(userId, account, password);
+  if (blocked && remember) clearCredential(userId);
+  res.json({ ...result, diagnostics: getSsoTrace(userId), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
+}));
+
+/** 给其中一条验证 lane 发码：两条 lane 各自 60 秒冷却，可以一条短信、一条企业微信。 */
+router.post('/sso/dual/send', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const ticketId = typeof req.body?.ticketId === 'string' ? req.body.ticketId : '';
+  const rawSystem = req.body?.system;
+  const system = rawSystem === 'teaching' ? 'teaching' : rawSystem === 'bi_boss' ? 'bi_boss' : null;
+  const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
+  const phone = typeof req.body?.phone === 'string' ? req.body.phone : undefined;
+  if (!ticketId || !system) return res.status(400).json({ error: '缺少二次验证会话' });
+  const result = await ssoDualSendCode(ticketId, system, method, phone, req.userId!);
+  if (!result.ok && result.retryAfter) {
+    const message = result.message || `验证码发送过于频繁，请 ${result.retryAfter} 秒后再试`;
+    res.setHeader('Retry-After', String(result.retryAfter));
+    return res.status(429).json({ ...result, error: message, message, retryAfter: result.retryAfter });
+  }
+  res.json(result);
+}));
+
+/** 校验其中一条验证 lane 的验证码；两边都通过才返回 ok:true 和完整的三侧会话。 */
+router.post('/sso/dual/verify', asyncHandler(async (req: AuthenticatedRequest, res) => {
+  const userId = req.userId!;
+  const ticketId = typeof req.body?.ticketId === 'string' ? req.body.ticketId : '';
+  const rawSystem = req.body?.system;
+  const system = rawSystem === 'teaching' ? 'teaching' : rawSystem === 'bi_boss' ? 'bi_boss' : null;
+  const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const method = typeof req.body?.method === 'string' ? req.body.method : 'sms';
+  if (!ticketId || !system || !code) return res.status(400).json({ error: '请填写验证码' });
+  const result = await ssoDualVerifyCode(ticketId, system, code, method, userId);
   res.json({ ...result, diagnostics: getSsoTrace(userId), summary: getBiSyncSummary(userId), bossSummary: getBossSyncSummary(userId) });
 }));
 

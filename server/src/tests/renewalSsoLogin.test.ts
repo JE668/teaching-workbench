@@ -8,6 +8,9 @@ import {
   ssoSendCode,
   ssoStartQr,
   ssoVerifyCode,
+  ssoDualLogin,
+  ssoDualSendCode,
+  ssoDualVerifyCode,
   resetSsoSendCooldownForTests,
   setSsoSendCooldownNowForTests,
 } from '../renewal/ssoLogin.js';
@@ -523,4 +526,147 @@ test('BI/Boss 发码上游失败时释放占位，可立即重发', async (t) =>
   const retry = await ssoSendCode(id, 'wx');
   assert.equal(retry.ok, true);
   assert.equal(count, 2);
+});
+
+
+// ── 双二次验证：一次账号密码，分别起 BI / BOSS 与教学平台两条独立的二次验证通道 ──
+
+test('双二次验证：一次账号密码起两条独立验证，两边都通过才一起登录三个系统', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const TEACHING_TOKEN = 'teach-' + 'dual-' + '123456';
+  const calls: { url: string; body: string }[] = [];
+  let biVerified = false;
+  let teachVerified = false;
+  stubFetch((url, init) => {
+    calls.push({ url, body: String(init?.body ?? '') });
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13800138000' } });
+    if (url.endsWith('/oauth2/bi')) return biVerified
+      ? redirect('https://bi.xiaojiaoyu100.com/?code=BI1')
+      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return biVerified
+      ? redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1')
+      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/teaching')) return teachVerified
+      ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1')
+      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+    if (url.includes('/tea_api/v1/oauth2/callback')) return json({ data: { 'access-token': TEACHING_TOKEN } });
+    if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
+    if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
+    if (url.includes('/v2/oauth2/2step/sms')) return json({ success: true, msg: '验证码已发送' });
+    if (url.includes('/v2/oauth2/2step/wxMsOAuth')) { teachVerified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' }); }
+    if (url.includes('/v2/oauth2/2step/wxMs')) return json({ success: true, msg: '验证码已发送' });
+    if (url.endsWith('/v2/oauth2/2step')) { biVerified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' }); }
+    return json({});
+  });
+
+  const OWNER = 21;
+  const login = await ssoDualLogin('X49763', 'pw', OWNER);
+  assert.equal(login.ok, false);
+  assert.equal(login.needTwoStep, true);
+  const ticketId = login.ticketId;
+  assert.ok(ticketId);
+  const lanes = login.lanes ?? [];
+  assert.equal(lanes.length, 2);
+  const biLane = lanes.find((l) => l.system === 'bi_boss');
+  const teachLane = lanes.find((l) => l.system === 'teaching');
+  assert.ok(biLane && teachLane);
+  assert.equal(biLane.status, 'pending');
+  assert.equal(teachLane.status, 'pending');
+  assert.ok(biLane.twoStepId && teachLane.twoStepId);
+  assert.notEqual(biLane.twoStepId, teachLane.twoStepId, '两条通道要各有一个待验证会话');
+  assert.ok(biLane.phoneMask);
+  // 教学通道的 signin 带 next=/oauth2/teaching，BI / BOSS 通道不带 next
+  const signins = calls.filter((c) => c.url.includes('/v2/user/signin')).map((c) => JSON.parse(c.body) as { next?: string });
+  assert.equal(signins.length, 2);
+  assert.deepEqual(signins.map((s) => s.next ?? '').sort(), ['', '/oauth2/teaching']);
+  assert.equal(getBiSyncSummary(OWNER).hasSession, false, '还没过二次验证，不能提前拿到 BI 会话');
+  assert.equal(readTeachingSession(OWNER), null);
+
+  // 双二次验证期间旧的单码入口不能绕过两套验证。
+  const legacy = await ssoVerifyCode(biLane.twoStepId, '111111', 'sms', undefined, OWNER);
+  assert.equal(legacy.ok, false);
+  assert.match(legacy.message, /两套二次验证/);
+  const qr = await ssoStartQr(biLane.twoStepId, OWNER);
+  assert.equal(qr.ok, false);
+
+  // 别人的账号不能拿这张票继续。
+  const foreign = await ssoDualSendCode(ticketId, 'bi_boss', 'sms', undefined, OWNER + 1);
+  assert.equal(foreign.ok, false);
+  assert.match(foreign.message, /过期/);
+
+  // 两边各发各的：BI / BOSS 走短信，教学平台走企业微信，互不占 60 秒冷却。
+  const sendBi = await ssoDualSendCode(ticketId, 'bi_boss', 'sms', undefined, OWNER);
+  assert.equal(sendBi.ok, true);
+  const sendTeach = await ssoDualSendCode(ticketId, 'teaching', 'wx', undefined, OWNER);
+  assert.equal(sendTeach.ok, true, '一边发过码不应拦住另一边的发送');
+  assert.ok(calls.some((c) => c.url.includes('/v2/oauth2/2step/sms')) && calls.some((c) => c.url.includes('/v2/oauth2/2step/wxMs')));
+
+  const afterBi = await ssoDualVerifyCode(ticketId, 'bi_boss', '111111', 'sms', OWNER);
+  assert.equal(afterBi.ok, false);
+  assert.equal(afterBi.needTwoStep, true);
+  assert.equal(afterBi.lanes?.find((l) => l.system === 'bi_boss')?.status, 'done');
+  assert.equal(afterBi.lanes?.find((l) => l.system === 'teaching')?.status, 'pending');
+  assert.equal(getBiSyncSummary(OWNER).hasSession, true);
+  assert.equal(getBossSyncSummary(OWNER).hasSession, true);
+  assert.equal(readTeachingSession(OWNER), null, '教学平台还没验证，不能提前写它的会话');
+
+  const afterTeach = await ssoDualVerifyCode(ticketId, 'teaching', '222222', 'wx', OWNER);
+  assert.equal(afterTeach.ok, true);
+  assert.equal(afterTeach.bi?.authorized, true);
+  assert.equal(afterTeach.boss?.authorized, true);
+  assert.equal(afterTeach.teaching?.authorized, true);
+  assert.ok(afterTeach.lanes?.every((l) => l.status === 'done'));
+  assert.equal(readTeachingSession(OWNER)?.token, TEACHING_TOKEN);
+  assert.equal(readTeachingSession(OWNER + 1), null, '不能把会话写给其他账号');
+
+  const smsVerify = calls.find((c) => c.url.endsWith('/v2/oauth2/2step'));
+  assert.deepEqual(JSON.parse(smsVerify!.body), { code: '111111' });
+  const wxVerify = calls.find((c) => c.url.endsWith('/v2/oauth2/2step/wxMsOAuth'));
+  assert.deepEqual(JSON.parse(wxVerify!.body), { code: '222222' });
+});
+
+test('双二次验证：一张卡验证码填错只标那一张，仍可重试，另一张通过也不会提前登录', async (t) => {
+  t.after(() => { globalThis.fetch = realFetch; });
+  const calls: string[] = [];
+  let teachVerified = false;
+  stubFetch((url, init) => {
+    calls.push(url);
+    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
+    if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13800138000' } });
+    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/teaching')) return teachVerified
+      ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE2')
+      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+    if (url.includes('/tea_api/v1/oauth2/callback')) return json({ data: { 'access-token': 'teach-' + 'retry-' + '1' } });
+    if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) {
+      const code = JSON.parse(String(init?.body ?? '{}')).code;
+      if (code !== '654321') return json({ success: false, msg: '验证码错误或已过期' });
+      teachVerified = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' });
+    }
+    return json({});
+  });
+
+  const OWNER = 22;
+  const login = await ssoDualLogin('X49763', 'pw', OWNER);
+  assert.equal(login.ok, false);
+  const ticketId = login.ticketId!;
+  assert.ok(ticketId);
+
+  const wrong = await ssoDualVerifyCode(ticketId, 'teaching', '000000', 'wx', OWNER);
+  assert.equal(wrong.ok, false);
+  assert.equal(wrong.needTwoStep, true);
+  assert.match(wrong.message ?? '', /验证码错误/);
+  assert.equal(wrong.lanes?.find((l) => l.system === 'teaching')?.status, 'pending');
+  assert.equal(readTeachingSession(OWNER), null);
+
+  const right = await ssoDualVerifyCode(ticketId, 'teaching', '654321', 'wx', OWNER);
+  assert.equal(right.ok, false, '教学平台通过后 BI / BOSS 还没过，仍不能算完成登录');
+  assert.equal(right.needTwoStep, true);
+  assert.equal(right.lanes?.find((l) => l.system === 'teaching')?.status, 'done');
+  assert.equal(right.lanes?.find((l) => l.system === 'bi_boss')?.status, 'pending');
+  assert.equal(readTeachingSession(OWNER)?.token, 'teach-' + 'retry-' + '1');
+  assert.equal(getBiSyncSummary(OWNER).hasSession, false);
 });

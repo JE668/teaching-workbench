@@ -159,10 +159,37 @@ interface PendingLogin {
   /** 发起这次登录的工作台账号：换出来的 BI / Boss 会话只能写到这个账号名下 */
   ownerId: number;
   createdAt: number;
+  /** 双二次验证时，这条待验证会话只负责一个系统组：BI / BOSS 或教学平台 */
+  scope?: SsoDualSystem;
 }
 
 const pending = new Map<string, PendingLogin>();
 const PENDING_TTL_MS = 10 * 60 * 1000;
+
+/** 一次账号登录要过两套互不相通的二次验证：BI / BOSS 一套，教学平台一套。 */
+export type SsoDualSystem = 'bi_boss' | 'teaching';
+
+interface DualLaneState {
+  system: SsoDualSystem;
+  status: 'pending' | 'done' | 'failed';
+  twoStepId?: string;
+  methods?: string[];
+  phoneMask?: string;
+  message?: string;
+  bi?: { authorized: boolean; message?: string };
+  boss?: { authorized: boolean; message?: string };
+  teaching?: { authorized: boolean; message?: string };
+}
+
+interface DualTicket {
+  id: string;
+  ownerId: number;
+  account: string;
+  createdAt: number;
+  lanes: DualLaneState[];
+}
+
+const dualTickets = new Map<string, DualTicket>();
 
 /** 二次验证会话只属于发起它的账号；路由传入 userId 时校验，避免拿别人的 twoStepId 完成登录。 */
 function ownPending(twoStepId: string, userId?: number): PendingLogin | undefined {
@@ -186,9 +213,11 @@ export function setSsoSendCooldownNowForTests(clock: (() => number) | null): voi
   sendCooldownNow = clock ?? (() => Date.now());
 }
 
-function sendCooldownKey(account: string, twoStepId: string): string {
+function sendCooldownKey(account: string, twoStepId: string, scope?: SsoDualSystem): string {
   const normalized = String(account ?? '').normalize('NFKC').trim().toLowerCase();
-  return normalized ? 'bi_boss:' + normalized : 'bi_boss:session:' + twoStepId;
+  // BI/Boss 共用一个桶，教学平台另一个桶：同一账号两条腿可以立刻各发一条验证码
+  const lane = scope === 'teaching' ? 'teaching' : 'bi_boss';
+  return normalized ? lane + ':' + normalized : lane + ':session:' + twoStepId;
 }
 
 function releaseSendCooldown(key: string, expiresAt: number): void {
@@ -198,6 +227,11 @@ function releaseSendCooldown(key: string, expiresAt: number): void {
 function sweepPending(): void {
   const now = Date.now();
   for (const [key, item] of pending) if (now - item.createdAt > PENDING_TTL_MS) pending.delete(key);
+  for (const [id, ticket] of dualTickets) {
+    if (now - ticket.createdAt <= PENDING_TTL_MS) continue;
+    dualTickets.delete(id);
+    for (const lane of ticket.lanes) if (lane.twoStepId) pending.delete(lane.twoStepId);
+  }
 }
 
 function pickString(source: Record<string, unknown>, keys: string[]): string | undefined {
@@ -416,11 +450,11 @@ async function openTwoStep(
   jar: CookieJar,
   account: string,
   message: string,
-  opts: { id?: string; methods?: string[]; phoneMask?: string; ownerId?: number } = {},
+  opts: { id?: string; methods?: string[]; phoneMask?: string; ownerId?: number; scope?: SsoDualSystem } = {},
 ): Promise<SsoLoginNeedTwoStep> {
   const profile = await ssoProfile(jar);
   const twoStepId = opts.id ?? crypto.randomUUID();
-  pending.set(twoStepId, { jar, account, phone: profile.phone, ownerId: opts.ownerId ?? 1, createdAt: Date.now() });
+  pending.set(twoStepId, { jar, account, phone: profile.phone, ownerId: opts.ownerId ?? 1, createdAt: Date.now(), scope: opts.scope });
   log.info({ account, masked: maskPhone(profile.phone) }, 'SSO 登录需要二次验证');
   return {
     ok: false,
@@ -614,13 +648,17 @@ export interface SsoSendCodeResult {
 export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string, userId?: number): Promise<SsoSendCodeResult> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
+  return sendPendingCode(twoStepId, item, method, phone);
+}
+
+async function sendPendingCode(twoStepId: string, item: PendingLogin, method: string, phone?: string): Promise<SsoSendCodeResult> {
   const target = item.phone ?? phone;
   if (method === 'sms' && !target) return { ok: false, message: '没取到 SSO 绑定的手机号，请改用企业微信验证码' };
   const path = method === 'wx' ? '/v2/oauth2/2step/wxMs' : method === 'tts' ? '/v2/oauth2/2step/tts' : '/v2/oauth2/2step/sms';
   const body: Record<string, unknown> = method === 'sms' ? { phone: target } : {};
   const now = sendCooldownNow();
   for (const [key, expiresAt] of sendCooldowns) if (expiresAt <= now) sendCooldowns.delete(key);
-  const key = sendCooldownKey(item.account, twoStepId);
+  const key = sendCooldownKey(item.account, twoStepId, item.scope);
   const existing = sendCooldowns.get(key);
   if (existing && existing > now) {
     const retryAfter = Math.max(1, Math.ceil((existing - now) / 1000));
@@ -656,6 +694,7 @@ export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts
 export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sms' | 'wx' | string, phone?: string, userId?: number): Promise<SsoLoginResult> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
+  if (item.scope) return { ok: false, message: '这次登录要分别完成两套二次验证，请回登录面板继续' };
   void phone;
   const path = method === 'wx' ? '/v2/oauth2/2step/wxMsOAuth' : '/v2/oauth2/2step';
   const res = await postSso(path, item.jar, { code });
@@ -735,6 +774,7 @@ export interface SsoQrStart {
 export async function ssoStartQr(twoStepId: string, userId?: number): Promise<SsoQrStart> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
+  if (item.scope) return { ok: false, message: '双二次验证不支持扫码，请使用短信或企业微信验证码' };
   let res: Response;
   try {
     res = await fetch(LOGIN_BASE + '/v2/oauth2/2step/wx', {
@@ -793,6 +833,7 @@ function readQrState(json: Record<string, unknown> | null, status: number, text:
 export async function ssoPollQr(twoStepId: string, userId?: number): Promise<SsoQrPoll> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { state: 'expired', message: '二次验证已过期，请重新登录' };
+  if (item.scope) return { state: 'failed', message: '双二次验证不支持扫码，请使用短信或企业微信验证码' };
   if (Date.now() - item.createdAt > PENDING_TTL_MS) {
     pending.delete(twoStepId);
     return { state: 'expired', message: '二维码已过期，请刷新' };
@@ -823,4 +864,319 @@ export async function ssoPollQr(twoStepId: string, userId?: number): Promise<Sso
   }
   if (state === 'failed') return { state, message: '扫码状态读取失败，请重试' };
   return { state, message: '等待扫码' };
+}
+
+/* ====================================================================== *
+ * 双二次验证登录：一次账号密码 → 两条隔离的验证 lane
+ * BI / BOSS 是一条 SSO 会话，教学平台是另一条；两条各自触发、各自验证，
+ * 都通过后才把三个系统的会话一起交回前端。
+ * ====================================================================== */
+
+export interface SsoDualLaneView {
+  system: SsoDualSystem;
+  label: string;
+  status: 'pending' | 'done' | 'failed';
+  twoStepId?: string;
+  methods?: string[];
+  phoneMask?: string;
+  message?: string;
+}
+
+export interface SsoDualLoginView {
+  ok: boolean;
+  needTwoStep?: boolean;
+  ticketId?: string;
+  account?: string;
+  lanes?: SsoDualLaneView[];
+  bi?: { authorized: boolean; message?: string };
+  boss?: { authorized: boolean; message?: string };
+  teaching?: { authorized: boolean; message?: string };
+  message?: string;
+  shouldPassCaptcha?: boolean;
+}
+
+const DUAL_LABELS: Record<SsoDualSystem, string> = { bi_boss: 'BI / BOSS', teaching: '教学平台' };
+
+function ownDualTicket(ticketId: string, userId?: number): DualTicket | undefined {
+  const ticket = dualTickets.get(ticketId);
+  if (!ticket) return undefined;
+  if (userId !== undefined && ticket.ownerId !== userId) return undefined;
+  return ticket;
+}
+
+function toDualLaneView(lane: DualLaneState): SsoDualLaneView {
+  const view: SsoDualLaneView = { system: lane.system, label: DUAL_LABELS[lane.system], status: lane.status };
+  if (lane.twoStepId) view.twoStepId = lane.twoStepId;
+  if (lane.methods) view.methods = lane.methods;
+  if (lane.phoneMask) view.phoneMask = lane.phoneMask;
+  if (lane.message) view.message = lane.message;
+  return view;
+}
+
+function dualChallengeLane(system: SsoDualSystem, challenge: SsoLoginNeedTwoStep): DualLaneState {
+  return {
+    system,
+    status: 'pending',
+    twoStepId: challenge.twoStepId,
+    methods: challenge.methods,
+    phoneMask: challenge.phoneMask,
+    message: challenge.message,
+  };
+}
+
+function exchangeFailure(err: unknown): ExchangeResult {
+  return { authorized: false, message: (err as Error).message };
+}
+
+function dualAuthorized(part: ExchangeResult, fallback: string): { authorized: boolean; message?: string } {
+  return { authorized: part.authorized, message: part.authorized ? undefined : part.message ?? fallback };
+}
+
+function dualTicketView(ticket: DualTicket): SsoDualLoginView {
+  const lanes = ticket.lanes.map(toDualLaneView);
+  if (ticket.lanes.some((lane) => lane.status === 'pending')) {
+    return {
+      ok: false,
+      needTwoStep: true,
+      ticketId: ticket.id,
+      account: ticket.account,
+      lanes,
+      message: '两边都通过后一起完成登录',
+    };
+  }
+  const biBoss = ticket.lanes.find((lane) => lane.system === 'bi_boss');
+  const teaching = ticket.lanes.find((lane) => lane.system === 'teaching');
+  return {
+    ok: true,
+    ticketId: ticket.id,
+    account: ticket.account,
+    lanes,
+    bi: biBoss?.bi ?? { authorized: false, message: biBoss?.message ?? 'BI 未授权' },
+    boss: biBoss?.boss ?? { authorized: false, message: biBoss?.message ?? 'Boss 未授权' },
+    teaching: teaching?.teaching ?? { authorized: false, message: teaching?.message ?? '教学平台未授权' },
+  };
+}
+
+function recordDualTrace(ownerId: number, ticket: DualTicket, prefixSteps: string[]): void {
+  const biBoss = ticket.lanes.find((lane) => lane.system === 'bi_boss');
+  const teaching = ticket.lanes.find((lane) => lane.system === 'teaching');
+  const describe = (part: { authorized: boolean; message?: string } | undefined): string =>
+    part ? (part.authorized ? 'ok' : part.message ?? 'unknown') : 'unknown';
+  lastTraces.set(ownerId, {
+    at: new Date().toISOString(),
+    bi: describe(biBoss?.bi),
+    boss: describe(biBoss?.boss),
+    teaching: describe(teaching?.teaching),
+    cookieNames: [],
+    steps: [...prefixSteps, ...stepLog],
+  });
+}
+
+interface DualLaneStart {
+  lane?: DualLaneState;
+  failure?: string;
+  captcha?: boolean;
+}
+
+/** BI / BOSS 通道：signin(next='') → 会话确认 → BI、Boss 依次换会话；需要二次验证就停在一条待验证 lane 上。 */
+async function beginDualBiBossLane(account: string, password: string, ownerId: number): Promise<DualLaneStart> {
+  const jar = new CookieJar();
+  await ssoWarmup(jar);
+  await ssoPrimeAuthorize(jar, '/oauth2/bi');
+  const signin = await postSso('/v2/user/signin', jar, {
+    username: account,
+    password: encryptPassword(password),
+    remember_me: false,
+    next: '',
+  });
+  const body = signin.json ?? {};
+  note('POST /v2/user/signin（BI / BOSS 通道）→ ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+  if (body.success === true) {
+    await ssoSessionProbe(jar);
+    const bi = await exchangeBi(jar, ownerId).catch(exchangeFailure);
+    if (bi.needMfa) {
+      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', { ownerId, scope: 'bi_boss' });
+      return { lane: dualChallengeLane('bi_boss', challenge) };
+    }
+    const boss = await exchangeBoss(jar, ownerId).catch(exchangeFailure);
+    if (boss.needMfa) {
+      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', { ownerId, scope: 'bi_boss' });
+      return { lane: dualChallengeLane('bi_boss', challenge) };
+    }
+    return {
+      lane: {
+        system: 'bi_boss',
+        status: 'done',
+        bi: dualAuthorized(bi, 'BI 未授权'),
+        boss: dualAuthorized(boss, 'Boss 未授权'),
+      },
+    };
+  }
+  const two = readTwoStep(body);
+  if (two) {
+    // 双通道各自 pending：two_step_id 由本机生成，避免两条 lane 撞同一个本地 key
+    const challenge = await openTwoStep(jar, account, typeof body.msg === 'string' && body.msg ? body.msg : 'BI / BOSS 需要二次验证', {
+      methods: two.methods,
+      phoneMask: two.phoneMask,
+      ownerId,
+      scope: 'bi_boss',
+    });
+    return { lane: dualChallengeLane('bi_boss', challenge) };
+  }
+  return {
+    failure: typeof body.msg === 'string' && body.msg ? body.msg : '登录失败（HTTP ' + signin.status + '）',
+    captcha: body.should_pass_captcha === true,
+  };
+}
+
+/** 教学通道：signin(next='/oauth2/teaching') → exchangeTeaching；单独一条 Cookie 罐，不受 BI/BOSS 是否已验证影响。 */
+async function beginDualTeachingLane(account: string, password: string, ownerId: number): Promise<DualLaneState> {
+  try {
+    const jar = new CookieJar();
+    await ssoWarmup(jar);
+    const signin = await postSso('/v2/user/signin', jar, {
+      username: account,
+      password: encryptPassword(password),
+      remember_me: false,
+      next: '/oauth2/teaching',
+    });
+    const body = signin.json ?? {};
+    note('POST /v2/user/signin（教学平台通道，next=/oauth2/teaching）→ ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+    if (body.success === true) {
+      const teaching = await exchangeTeaching(jar, ownerId).catch(exchangeFailure);
+      if (teaching.needMfa) {
+        const challenge = await openTwoStep(jar, account, '账号密码正确；教学平台还需要做一次二次验证', { ownerId, scope: 'teaching' });
+        return dualChallengeLane('teaching', challenge);
+      }
+      const part = dualAuthorized(teaching, '教学平台未授权');
+      return { system: 'teaching', status: 'done', teaching: part, message: part.message };
+    }
+    const two = readTwoStep(body);
+    if (two) {
+      const challenge = await openTwoStep(jar, account, typeof body.msg === 'string' && body.msg ? body.msg : '教学平台需要二次验证', {
+        methods: two.methods,
+        phoneMask: two.phoneMask,
+        ownerId,
+        scope: 'teaching',
+      });
+      return dualChallengeLane('teaching', challenge);
+    }
+    const message = typeof body.msg === 'string' && body.msg ? body.msg : '教学平台登录失败（HTTP ' + signin.status + '）';
+    return { system: 'teaching', status: 'failed', message, teaching: { authorized: false, message } };
+  } catch (err) {
+    const message = '教学平台登录请求失败：' + (err as Error).message;
+    return { system: 'teaching', status: 'failed', message, teaching: { authorized: false, message } };
+  }
+}
+
+/**
+ * 一次账号密码登录，起两条互相独立的二次验证。
+ * 返回 pending lane（各自 twoStepId）；两边都过了之后才返回和三侧授权合并的完整结果。
+ */
+export async function ssoDualLogin(account: string, password: string, ownerId = 1): Promise<SsoDualLoginView> {
+  sweepPending();
+  stepLog = [];
+  const laneA = await beginDualBiBossLane(account, password, ownerId);
+  if (!laneA.lane) {
+    return { ok: false, message: laneA.failure ?? '登录失败', shouldPassCaptcha: laneA.captcha };
+  }
+  const notesA = [...stepLog];
+  stepLog = [];
+  const laneB = await beginDualTeachingLane(account, password, ownerId);
+  const ticket: DualTicket = {
+    id: crypto.randomUUID(),
+    ownerId,
+    account,
+    createdAt: Date.now(),
+    lanes: [laneA.lane, laneB],
+  };
+  dualTickets.set(ticket.id, ticket);
+  recordDualTrace(ownerId, ticket, [...notesA, '— 教学平台通道 —']);
+  stepLog = [];
+  return dualTicketView(ticket);
+}
+
+/** 给某一条 lane 发验证码：两条 lane 各自 60 秒冷却，互不影响（可以一条短信、一条企业微信）。 */
+export async function ssoDualSendCode(
+  ticketId: string,
+  system: SsoDualSystem,
+  method: string,
+  phone?: string,
+  userId?: number,
+): Promise<SsoSendCodeResult> {
+  sweepPending();
+  const ticket = ownDualTicket(ticketId, userId);
+  if (!ticket) return { ok: false, message: '二次验证已过期，请重新登录' };
+  const lane = ticket.lanes.find((item) => item.system === system);
+  if (!lane) return { ok: false, message: '没有找到这个系统的二次验证' };
+  if (lane.status !== 'pending' || !lane.twoStepId) {
+    return { ok: false, message: lane.status === 'done' ? '这个系统已经验证过了' : '这个系统不需要二次验证' };
+  }
+  const item = ownPending(lane.twoStepId, userId);
+  if (!item || item.scope !== system) return { ok: false, message: '二次验证已过期，请重新登录' };
+  return sendPendingCode(lane.twoStepId, item, method, phone);
+}
+
+/** 校验某一条 lane 的验证码；这一条通过后换它自己的会话，两边都通过才 ok:true。 */
+export async function ssoDualVerifyCode(
+  ticketId: string,
+  system: SsoDualSystem,
+  code: string,
+  method: string,
+  userId?: number,
+): Promise<SsoDualLoginView> {
+  sweepPending();
+  const ticket = ownDualTicket(ticketId, userId);
+  if (!ticket) return { ok: false, message: '二次验证已过期，请重新登录' };
+  const lane = ticket.lanes.find((item) => item.system === system);
+  if (!lane) return { ok: false, message: '没有找到这个系统的二次验证' };
+  if (lane.status !== 'pending' || !lane.twoStepId) {
+    return { ...dualTicketView(ticket), message: lane.status === 'done' ? '这个系统已经验证过了' : '这个系统不需要二次验证' };
+  }
+  const item = ownPending(lane.twoStepId, userId);
+  if (!item || item.scope !== system) return { ok: false, message: '二次验证已过期，请重新登录' };
+
+  const path = method === 'wx' ? '/v2/oauth2/2step/wxMsOAuth' : '/v2/oauth2/2step';
+  let res: Awaited<ReturnType<typeof postSso>>;
+  try {
+    res = await postSso(path, item.jar, { code });
+  } catch (err) {
+    return { ...dualTicketView(ticket), message: '验证码校验请求失败：' + (err as Error).message };
+  }
+  const body = res.json ?? {};
+  if (body.success !== true) {
+    const message = (body.msg as string) || '验证码校验失败（HTTP ' + res.status + '）';
+    return { ok: false, needTwoStep: true, ticketId: ticket.id, lanes: ticket.lanes.map(toDualLaneView), message };
+  }
+  const redirectUri = pickString(body, ['redirect_uri', 'redirectUrl', 'next']);
+  if (redirectUri) {
+    try {
+      const redirectUrl = new URL(redirectUri);
+      const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(redirectUrl.pathname) } });
+      item.jar.absorb(followed, redirectUrl.pathname);
+    } catch (err) {
+      log.warn({ err: (err as Error).message }, 'SSO 二次验证后的跳转失败，直接继续兑换会话');
+    }
+  }
+  pending.delete(lane.twoStepId);
+  stepLog = [];
+  note('第 ' + (system === 'teaching' ? '二' : '一') + ' 套二次验证通过（' + DUAL_LABELS[system] + '）');
+  await ssoSessionProbe(item.jar);
+
+  if (system === 'teaching') {
+    const teaching = await exchangeTeaching(item.jar, item.ownerId).catch(exchangeFailure);
+    const part = dualAuthorized(teaching, '教学平台未授权');
+    lane.teaching = part;
+    lane.message = part.message;
+  } else {
+    const bi = await exchangeBi(item.jar, item.ownerId).catch(exchangeFailure);
+    const boss = await exchangeBoss(item.jar, item.ownerId).catch(exchangeFailure);
+    lane.bi = dualAuthorized(bi, 'BI 未授权');
+    lane.boss = dualAuthorized(boss, 'Boss 未授权');
+    lane.message = lane.bi.message ?? lane.boss.message;
+  }
+  lane.status = 'done';
+  lane.twoStepId = undefined;
+  recordDualTrace(ticket.ownerId, ticket, []);
+  return dualTicketView(ticket);
 }
