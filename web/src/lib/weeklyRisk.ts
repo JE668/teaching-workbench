@@ -17,7 +17,7 @@ export interface WeeklyUnplannedRow {
   remainingHours: number | null; studentRemainingHours: number | null;
   studentRemainingSource: 'register' | 'subject-sum' | 'none';
   unallocatedHours: number | null; pendingContractHours: number | null; hasUnallocatedContract: boolean;
-  balanceStatuses?: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
+  balanceStatuses?: string[]; lastSettledDate?: string | null; lastPlanDate?: string | null; lastBalanceChangeDate?: string | null;
   /** 预排课程明细里最近一次有排课的周（结算日期缺失时的替代参考，不是结算日） */
   lastPlanWeekStart?: string | null; lastPlanWeekEnd?: string | null;
   lastPlanHours?: number | null; lastPlanCourseNum?: number | null; lastPlanMultiHours?: number | null;
@@ -27,13 +27,15 @@ export interface WeeklyUnlistedRow {
   teachers: string[]; productTypes: string[]; courseNum: number; planHours: number;
   hasMultiSubjectPlan?: boolean; multiSubjectPlanHours?: number; multiSubjectCourseNum?: number;
   reason: 'student' | 'subject';
+  statusFlag?: string | null; balanceStatuses?: string[];
+  lastSettledDate?: string | null; lastPlanDate?: string | null;
 }
 export type WeeklyLowHoursSource = 'actual_charged' | 'plan';
 export interface WeeklyLowAverageRow {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; managerNo: string | null;
   statusFlag: string | null; productTypes: string[]; subject: string; group?: string; teachers: string[];
   beforeWeekHours: number; lastWeekHours: number; twoWeekAvg: number; hoursSource?: WeeklyLowHoursSource; remainingHours: number | null;
-  balanceStatuses?: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
+  balanceStatuses?: string[]; lastSettledDate?: string | null; lastPlanDate?: string | null; lastBalanceChangeDate?: string | null;
 }
 /** A = 上周单科明细中本周、下周都没排课的科次；B = 本周新排、不在上周明细的科次；C = 两周逐节考勤已扣费小时完整时按实际小时，否则回退排课计划小时，均严格 < 2h。 */
 export interface WeeklySubjectPlanBoard {

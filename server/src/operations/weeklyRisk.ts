@@ -83,6 +83,8 @@ export interface WeeklyUnplannedRow {
   balanceStatuses: string[];
   /** 上次已结算且有实际课消的日期，未同步课次时为 null。 */
   lastSettledDate: string | null;
+  /** 已同步排课快照里该科次最晚的排课日（具体到日）；排课快照不带日（旧数据）时为 null。 */
+  lastPlanDate: string | null;
   /** 预排课程明细里最近一次有排课的周起始日：结算日期缺失时的替代参考，不是结算日。 */
   lastPlanWeekStart: string | null;
   lastPlanWeekEnd: string | null;
@@ -115,6 +117,11 @@ export interface WeeklyUnlistedRow {
   multiSubjectCourseNum: number;
   /** student = 上周单科明细里没有这个学生；subject = 学生在上周明细，但新增了这个科目 */
   reason: 'student' | 'subject';
+  /** 当前科目状态（余额快照优先，排课快照的 student_status 兜底）。 */
+  statusFlag: string | null;
+  balanceStatuses: string[];
+  lastSettledDate: string | null;
+  lastPlanDate: string | null;
 }
 
 export type WeeklyLowHoursSource = 'actual_charged' | 'plan';
@@ -140,6 +147,7 @@ export interface WeeklyTwoWeekRow {
   remainingHours: number | null;
   balanceStatuses: string[];
   lastSettledDate: string | null;
+  lastPlanDate: string | null;
   lastBalanceChangeDate: string | null;
 }
 
@@ -489,18 +497,19 @@ function foldDetails(rows: StoredAvgRow[]): Map<string, DetailPair> {
 interface PlanLite {
   studentId: string; studentName: string; grade: string | null; manager: string | null; teacher: string | null;
   subject: string; subjects: string[]; productTypes: string[]; courseNum: number; planHours: number;
+  statusFlag: string | null;
 }
 
 function activePlanRows(reportId: number, weekStart: string): PlanLite[] {
-  const rows = renewalDb.prepare(`SELECT student_id, student_name, grade, manager, teacher, subject, product_type, course_num, plan_hours
+  const rows = renewalDb.prepare(`SELECT student_id, student_name, grade, manager, teacher, subject, product_type, student_status, course_num, plan_hours
     FROM renewal_plan_course WHERE report_id = ? AND week_start = ?`).all(reportId, weekStart) as Array<{
     student_id: string | null; student_name: string | null; grade: string | null; manager: string | null; teacher: string | null;
-    subject: string | null; product_type: string | null; course_num: number | null; plan_hours: number | null;
+    subject: string | null; product_type: string | null; student_status: string | null; course_num: number | null; plan_hours: number | null;
   }>;
   return rows.map(row => ({
     studentId: str(row.student_id), studentName: str(row.student_name), grade: row.grade ?? null, manager: row.manager ?? null,
     teacher: row.teacher ?? null, subject: displaySubject(row.subject), subjects: splitSubjectList(row.subject), productTypes: str(row.product_type) && str(row.product_type) !== '汇总' ? [str(row.product_type)] : [],
-    courseNum: Number(row.course_num ?? 0), planHours: Number(row.plan_hours ?? 0),
+    courseNum: Number(row.course_num ?? 0), planHours: Number(row.plan_hours ?? 0), statusFlag: str(row.student_status) || null,
   })).filter(row => row.studentId && (row.planHours > 0 || row.courseNum > 0));
 }
 
@@ -508,6 +517,7 @@ interface PlanPair {
   key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; subject: string;
   teachers: string[]; productTypes: string[]; courseNum: number; planHours: number;
   hasMultiSubjectPlan: boolean; multiSubjectPlanHours: number; multiSubjectCourseNum: number;
+  statusFlag: string | null;
 }
 
 function foldPlan(rows: PlanLite[]): Map<string, PlanPair> {
@@ -518,9 +528,11 @@ function foldPlan(rows: PlanLite[]): Map<string, PlanPair> {
       const key = pairKey(row.studentId, subject);
       let item = map.get(key);
       if (!item) {
-        item = { key, studentId: row.studentId, studentName: row.studentName || '（未命名学生）', grade: row.grade, manager: row.manager, subject, teachers: [], productTypes: [], courseNum: 0, planHours: 0, hasMultiSubjectPlan: false, multiSubjectPlanHours: 0, multiSubjectCourseNum: 0 };
+        item = { key, studentId: row.studentId, studentName: row.studentName || '（未命名学生）', grade: row.grade, manager: row.manager, subject, teachers: [], productTypes: [], courseNum: 0, planHours: 0, hasMultiSubjectPlan: false, multiSubjectPlanHours: 0, multiSubjectCourseNum: 0, statusFlag: row.statusFlag };
         map.set(key, item);
       }
+      if (!item.statusFlag && row.statusFlag) item.statusFlag = row.statusFlag;
+      if (item.statusFlag === '结课' && row.statusFlag === '在读') item.statusFlag = '在读';
       if (row.teacher && !['汇总', '未知', '-'].includes(row.teacher) && !item.teachers.includes(row.teacher)) item.teachers.push(row.teacher);
       for (const product of row.productTypes) if (!item.productTypes.includes(product)) item.productTypes.push(product);
       // 多科合计行让每个所列科目都算「已排」，但小时/课次只记在 multi 字段，不伪造成某一科的单科课时。
@@ -610,6 +622,39 @@ function readLastPlanByPair(reportId: number, beforeStart: string): Map<string, 
       out.set(pair.key, { weekStart: week.week_start, weekEnd: week.week_end, planHours: pair.planHours, courseNum: pair.courseNum, multiHours: pair.multiSubjectPlanHours });
     }
   }
+  return out;
+}
+
+/**
+ * 已同步排课里每个「学生 + 科目」最晚的排课日（具体到日）：周窗口快照（BI 的 dt 落在 plan_date）为主，
+ * 按日快照（plan_day）补旧数据。只认 plan_hours>0 或 course_num>0 的行；多科合计行列出哪几科就算哪几科有排。
+ * 与 lastPlanWeekStart 的区别是这里有具体日期；旧数据的 plan_date 是 NULL 时由页面回退到周范围。
+ */
+function readLastPlanDates(reportId: number, ownerId: number): Map<string, string> {
+  const out = new Map<string, string>();
+  const add = (row: { plan_date: string | null; student_id: string | null; subject: string | null }) => {
+    const studentId = str(row.student_id);
+    const date = str(row.plan_date);
+    if (!studentId || !date) return;
+    for (const subject of splitSubjectList(row.subject)) {
+      const key = pairKey(studentId, subject);
+      const prev = out.get(key);
+      if (!prev || date > prev) out.set(key, date);
+    }
+  };
+  const courseRows = renewalDb.prepare(`SELECT plan_date, student_id, subject FROM renewal_plan_course
+    WHERE report_id = ? AND plan_date IS NOT NULL AND plan_date <> ''
+      AND (COALESCE(plan_hours, 0) > 0 OR COALESCE(course_num, 0) > 0)`).all(reportId) as Array<{
+    plan_date: string | null; student_id: string | null; subject: string | null;
+  }>;
+  for (const row of courseRows) add(row);
+  const dayRows = renewalDb.prepare(`SELECT d.plan_date, d.student_id, d.subject FROM renewal_plan_day d
+    JOIN renewal_report r ON r.id = d.report_id AND r.uploaded_by = ?
+    WHERE d.plan_date IS NOT NULL AND d.plan_date <> ''
+      AND (COALESCE(d.plan_hours, 0) > 0 OR COALESCE(d.course_num, 0) > 0)`).all(ownerId) as Array<{
+    plan_date: string | null; student_id: string | null; subject: string | null;
+  }>;
+  for (const row of dayRows) add(row);
   return out;
 }
 
@@ -751,6 +796,7 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   const lastDetails = foldDetails(allRows.filter(row => row.source === 'subject'));
   const balances = readBalances(snapshot.report_id);
   const lastSettled = readLastSettledDates(ownerId);
+  const lastPlanDates = readLastPlanDates(snapshot.report_id, ownerId);
   const registers = readRegisterTotals(snapshot.report_id);
 
   // 兼容旧的学管分工（学生级口径），新版页面用 subjectPlan 三张表。
@@ -781,6 +827,7 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
       managerNo: detail.managerNo, statusFlag: detail.statusFlag, productTypes: detail.productTypes, subject: detail.subject,
       group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN, teachers: detail.teachers, ...bi,
       lastSettledDate: lastSettled.get(detail.key) ?? null,
+      lastPlanDate: lastPlanDates.get(detail.key) ?? null,
       lastPlanWeekStart: lastPlan?.weekStart ?? null, lastPlanWeekEnd: lastPlan?.weekEnd ?? null,
       lastPlanHours: lastPlan ? round2(lastPlan.planHours) : null, lastPlanCourseNum: lastPlan ? round2(lastPlan.courseNum) : null,
       lastPlanMultiHours: lastPlan && lastPlan.multiHours > 0 ? round2(lastPlan.multiHours) : null,
@@ -793,12 +840,15 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   const unlistedRows: WeeklyUnlistedRow[] = [];
   for (const pair of currentPairs.values()) {
     if (lastDetails.has(pair.key)) continue;
+    const bi = balanceInfo(pair.studentId, pair.subject, balances, registers);
     unlistedRows.push({
       key: pair.key, studentId: pair.studentId, studentName: pair.studentName, grade: pair.grade, manager: pair.manager, subject: pair.subject,
       group: groupOfSubject(pair.subject) ?? SUBJECT_GROUP_UNKNOWN,
       teachers: pair.teachers, productTypes: pair.productTypes, courseNum: pair.courseNum, planHours: pair.planHours,
       hasMultiSubjectPlan: pair.hasMultiSubjectPlan, multiSubjectPlanHours: pair.multiSubjectPlanHours, multiSubjectCourseNum: pair.multiSubjectCourseNum,
       reason: detailStudents.has(pair.studentId) ? 'subject' : 'student',
+      statusFlag: pair.statusFlag, balanceStatuses: bi.balanceStatuses,
+      lastSettledDate: lastSettled.get(pair.key) ?? null, lastPlanDate: lastPlanDates.get(pair.key) ?? null,
     });
   }
   unlistedRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
@@ -852,7 +902,8 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
         subject: detail.subject, group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN,
         teachers: detail.teachers.length > 0 ? detail.teachers : prevDetail.teachers,
         beforeWeekHours: round2(h1), lastWeekHours: round2(h2), twoWeekAvg: round2((h1 + h2) / 2), hoursSource: useActual ? 'actual_charged' : 'plan', remainingHours: bi.remainingHours,
-        balanceStatuses: bi.balanceStatuses, lastSettledDate: lastSettled.get(detail.key) ?? null, lastBalanceChangeDate: bi.lastBalanceChangeDate,
+        balanceStatuses: bi.balanceStatuses, lastSettledDate: lastSettled.get(detail.key) ?? null,
+        lastPlanDate: lastPlanDates.get(detail.key) ?? null, lastBalanceChangeDate: bi.lastBalanceChangeDate,
       };
       // 两周都是 0 的科次已经在 A 名单（两周都没排）里，C 再列一次只是重复噪音；单独计数供页面说明。
       if (h1 === 0 && h2 === 0) { zeroBothWeeks += 1; continue; }

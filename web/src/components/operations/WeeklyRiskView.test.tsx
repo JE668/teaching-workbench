@@ -131,7 +131,7 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(screen.getByRole('button', { name: '导出筛选结果（0 个科次）' }).hasAttribute('disabled')).toBe(true);
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     await user.click(screen.getByRole('button', { name: '导出当前名单（3 个科次）' }));
-    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, BOARD.subjectPlan.unplanned.rows);
+    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, [BOARD.subjectPlan.unplanned.rows[2], BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1]]);
     expect(WEEKLY_UNPLANNED_COLUMNS.map(column => column.label)).toContain('未分配小时');
     expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '学生总余额来源')!.value(BOARD.subjectPlan.unplanned.rows[1])).toBe('科目余额合计');
   });
@@ -338,7 +338,7 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-D周均达标-2026-11-30-至-2026-12-13', WEEKLY_LOW_AVG_COLUMNS, [BOARD.subjectPlan.healthy!.rows[1], BOARD.subjectPlan.healthy!.rows[0]]);
   });
 
-  it('A 的上次已结算为空时回退到预排课程明细的最近排课周，并标明不是结算日', async () => {
+  it('A 的上次已结算为空时不回退预排周；旧快照的最近排课周单独显示在「上次预排」并标明不是具体日期', async () => {
     const user = userEvent.setup();
     const fallbackRow = { ...BOARD.subjectPlan.unplanned.rows[2], lastPlanWeekStart: '2026-12-07', lastPlanWeekEnd: '2026-12-13', lastPlanHours: 1.5, lastPlanCourseNum: 1 };
     vi.mocked(fetchWeeklyRisk).mockResolvedValue({
@@ -348,14 +348,64 @@ describe('WeeklyRiskView 单科周均调控', () => {
     render(<WeeklyRiskView />);
     const table = await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
     const row = within(table).getByText('王五').closest('tr')!;
-    const cell = within(row).getByText('预排 2026-12-07~2026-12-13');
-    expect(cell.getAttribute('title')).toContain('不是结算日');
+    const cells = within(row).getAllByRole('cell');
+    expect(cells[6].textContent).toBe('—');
+    expect(within(cells[7]).getByText('周 2026-12-07~2026-12-13')).toBeTruthy();
+    expect(cells[7].getAttribute('title')).toContain('旧排课快照没有具体排课日');
     expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '上次已结算日期')!.value(fallbackRow)).toBe('—');
+    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '上次预排日期')!.value(fallbackRow)).toBe('周 2026-12-07~2026-12-13');
     expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '最近排课周')!.value(fallbackRow)).toBe('2026-12-07 ~ 2026-12-13');
     expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '最近排课周计划小时')!.value(fallbackRow)).toBe(1.5);
-    expect(WEEKLY_UNPLANNED_COLUMNS.find(column => column.label === '科组')!.value(fallbackRow)).toBe('理综组');
     await user.click(screen.getByRole('button', { name: '导出当前名单（3 个科次）' }));
-    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, [BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1], fallbackRow]);
+    expect(downloadCsv).toHaveBeenLastCalledWith('单科周均调控-A两周未排-2026-12-14-至-2026-12-27', WEEKLY_UNPLANNED_COLUMNS, [fallbackRow, BOARD.subjectPlan.unplanned.rows[0], BOARD.subjectPlan.unplanned.rows[1]]);
+  });
+
+  it('默认按在读→停课→结课排序，可按状态快捷筛选；有具体排课日时显示日期', async () => {
+    const user = userEvent.setup();
+    const rows = BOARD.subjectPlan.unplanned.rows.map((row, index) => {
+      if (index === 0) return { ...row, lastPlanDate: '2026-12-18' };
+      if (index === 2) return { ...row, statusFlag: '停课', lastPlanDate: '2026-12-19' };
+      return row;
+    });
+    vi.mocked(fetchWeeklyRisk).mockResolvedValue({
+      ...BOARD,
+      subjectPlan: { ...BOARD.subjectPlan, unplanned: { ...BOARD.subjectPlan.unplanned, rows } },
+    });
+    render(<WeeklyRiskView />);
+    const table = await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
+    let names = within(table).getAllByRole('row').slice(1).map(tr => within(tr).getAllByRole('cell')[0].textContent ?? '');
+    expect(names.map(name => name.includes('张三') ? '张三' : name.includes('王五') ? '王五' : '李四')).toEqual(['张三', '王五', '李四']);
+    const row = within(table).getByText('张三').closest('tr')!;
+    const cells = within(row).getAllByRole('cell');
+    expect(cells[7].textContent).toBe('2026-12-18');
+    await user.click(screen.getByRole('button', { name: /^停课\s*1$/ }));
+    expect(screen.getByText(/筛出 1 \/ 共 3 个科次/)).toBeTruthy();
+    expect(within(table).getByText('王五')).toBeTruthy();
+    expect(within(table).queryByText('张三')).toBeNull();
+    await user.click(screen.getByRole('button', { name: /^全部状态\s*3$/ }));
+    expect(screen.getByText(/筛出 3 \/ 共 3 个科次/)).toBeTruthy();
+  });
+
+  it('B 的科目状态取余额快照并参与默认排序', async () => {
+    const user = userEvent.setup();
+    const rows = BOARD.subjectPlan.unlisted.rows.map((row, index) => ({
+      ...row,
+      statusFlag: '在读',
+      balanceStatuses: index === 0 ? ['结课'] : index === 1 ? ['停课'] : [],
+    }));
+    vi.mocked(fetchWeeklyRisk).mockResolvedValue({
+      ...BOARD,
+      subjectPlan: { ...BOARD.subjectPlan, unlisted: { ...BOARD.subjectPlan.unlisted, rows } },
+    });
+    render(<WeeklyRiskView />);
+    await user.click(await screen.findByRole('tab', { name: 'B · 本周新排未在上周分母（3）' }));
+    const table = screen.getByRole('table', { name: 'B · 本周已排但不在上周周均名单的科次' });
+    const names = within(table).getAllByRole('row').slice(1).map(tr => within(tr).getAllByRole('cell')[0].textContent ?? '');
+    expect(names.map(name => name.includes('张三') ? '张三' : name.includes('王五') ? '王五' : '李四')).toEqual(['李四', '张三', '王五']);
+    const wangwu = within(table).getByText('王五').closest('tr')!;
+    expect(within(wangwu).getByText('结课')).toBeTruthy();
+    const lisi = within(table).getByText('李四').closest('tr')!;
+    expect(within(lisi).getByText('在读')).toBeTruthy();
   });
 
   it('导出图片：按科组分块画当前 tab 的名单，筛选范围带进文件名', async () => {
@@ -373,7 +423,7 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(sheet.sections[0].heading).toBe('数学组');
     expect(sheet.sections[0].rows[0][0]).toBe('张三');
     expect(sheet.sections[0].rows[0][sheet.sections[0].rows[0].length - 1]).toBe('未分配 2.0h / 待开课 1.5h');
-    expect(sheet.sections[0].emphasisColumn).toBe(8);
+    expect(sheet.sections[0].emphasisColumn).toBe(9);
   });
 
   it('C 面板说明两周 0h 已归 A、不再重复列出，科组结构条可点选', async () => {

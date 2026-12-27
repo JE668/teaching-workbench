@@ -65,20 +65,22 @@ export function planWindows(anchorIso = isoToday()): PlanWindow[] {
 
 // ------------------------------------------------------------------ 入库
 
-function writeWindow(reportId: number, win: PlanWindow, rows: BiPlanRow[]): number {
+export function writeWindow(reportId: number, win: PlanWindow, rows: BiPlanRow[]): number {
   const fetchedAt = new Date().toISOString();
   renewalDb.prepare('DELETE FROM renewal_plan_course WHERE report_id = ? AND week_start = ?')
     .run(reportId, win.start);
   const ins = renewalDb.prepare(`
     INSERT INTO renewal_plan_course
-      (report_id, week_start, week_end, student_id, student_name, grade, manager, teacher,
+      (report_id, week_start, week_end, plan_date, student_id, student_name, grade, manager, teacher,
        subject, product_type, student_status, charge_status, period_name, course_num, plan_hours,
        fetched_at, source_row)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   rows.forEach(r => {
+    // BI 的 dt 是具体排课日；周窗口查询偶有越界/空值，只保留落在这个窗口内的，避免把别周日期当「上次预排」。
+    const planDate = r.planDate && r.planDate >= win.start && r.planDate <= win.end ? r.planDate : null;
     ins.run(
-      reportId, win.start, win.end, r.studentId, r.studentName, r.grade, r.manager, r.teacher,
+      reportId, win.start, win.end, planDate, r.studentId, r.studentName, r.grade, r.manager, r.teacher,
       r.subject, r.productType, r.studentStatus, r.chargeStatus, r.periodName, r.courseNum,
       r.planHours, fetchedAt, r.sourceRow,
     );

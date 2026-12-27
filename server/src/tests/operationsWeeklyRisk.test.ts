@@ -3,6 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import type { BiSession } from '../renewal/biClient.js';
+import { writeWindow } from '../renewal/biPlan.js';
+import type { BiPlanRow } from '../renewal/biClient.js';
 import { getWeeklyRisk, previousSettledWeek, syncWeeklyRisk, WEEKLY_STUDENT_DETAIL, WEEKLY_STUDENT_SUMMARY, WEEKLY_SUBJECT_DETAIL, WEEKLY_SUBJECT_SUMMARY } from '../operations/weeklyRisk.js';
 
 initRenewalDb();
@@ -324,6 +326,71 @@ test('A 的最近排课周取自预排课程明细；科组按科目归并；D �
   assert.equal(d?.status, 'ready');
   assert.deepEqual(d?.rows.map(row => [row.studentId, row.subject, row.group, row.twoWeekAvg]), [['S2', '英语', '文科组', 3.5]]);
   assert.equal(d?.threshold, 2);
+});
+
+test('单科周均日期：上次预排取周表/日表里最晚的具体排课日，B 也有上次已结算与余额状态', () => {
+  clearFixtures();
+  seedSubjectWeek(2026121, '2026-12 第1周', '2026-11-30', '2026-12-06', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+  ]);
+  seedSubjectWeek(2026122, '2026-12 第2周', '2026-12-07', '2026-12-13', [
+    { studentId: 'S1', studentName: '甲', subject: '数学' },
+    { studentId: 'S3', studentName: '丙', subject: '化学' },
+  ]);
+  const reportId = newReport();
+  seedPlan(reportId, '2026-11-30', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-07', 'S1', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-14', 'S1', '数学', 2, 1);
+  seedPlan(reportId, '2026-12-14', 'S2', '英语', 2, 1);
+  seedPlan(reportId, '2026-12-14', 'S9', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S1', '数学', 2, 1);
+  seedPlan(reportId, '2026-12-21', 'S2', '英语', 1, 1);
+  seedPlan(reportId, '2026-12-21', 'S9', '数学', 1, 1);
+  seedPlan(reportId, '2026-12-07', 'S3', '化学', 1, 1);
+  // A 的 S3 化学：周表排课日 12-08，日表 12-10 更晚 → 取 12-10。
+  renewalDb.prepare("UPDATE renewal_plan_course SET plan_date = '2026-12-08' WHERE report_id = ? AND student_id = 'S3' AND subject = '化学'").run(reportId);
+  renewalDb.prepare("INSERT INTO renewal_plan_day (report_id, plan_date, student_id, student_name, subject, plan_hours, course_num) VALUES (?, '2026-12-10', 'S3', '丙', '化学', 1, 1)").run(reportId);
+  // B 的 S2 英语：本周排课行有具体排课日，计划学年状态与余额快照状态同时返回。
+  renewalDb.prepare("UPDATE renewal_plan_course SET plan_date = '2026-12-17', student_status = '在读' WHERE report_id = ? AND student_id = 'S2' AND subject = '英语' AND week_start = '2026-12-14'").run(reportId);
+  renewalDb.prepare('INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?)').run(reportId, '2026-12-18', 'S2', '英语', '停课', 3);
+  const lesson = renewalDb.prepare("INSERT INTO renewal_lesson_session (report_id, lesson_date, student_id, subject, actual_hours, status) VALUES (?, ?, ?, ?, ?, '已结算')");
+  lesson.run(reportId, '2026-12-04', 'S3', '化学', 1);
+  lesson.run(reportId, '2026-12-05', 'S3', '化学', 1);
+  lesson.run(reportId, '2026-12-06', 'S2', '英语', 1);
+
+  const board = getWeeklyRisk('2026-12-19');
+  const a = board.subjectPlan.unplanned.rows.find(row => row.studentId === 'S3')!;
+  assert.equal(a.subject, '化学');
+  assert.equal(a.lastPlanDate, '2026-12-10');
+  assert.equal(a.lastSettledDate, '2026-12-05');
+  const b = board.subjectPlan.unlisted.rows.find(row => row.studentId === 'S2' && row.subject === '英语')!;
+  assert.equal(b.lastPlanDate, '2026-12-17');
+  assert.equal(b.lastSettledDate, '2026-12-06');
+  assert.equal(b.statusFlag, '在读');
+  assert.deepEqual(b.balanceStatuses, ['停课']);
+});
+
+test('排课窗口入库保留窗口内的具体排课日，越界或空日期不冒充上次预排', () => {
+  clearFixtures();
+  const reportId = newReport();
+  const base: BiPlanRow = {
+    planDate: null, studentId: 'S1', studentName: '甲', grade: '初二', manager: '学管A', teacher: '张老师',
+    subject: '数学', productType: '1对1', studentStatus: '在读', chargeStatus: null, periodName: null,
+    courseNum: 1, planHours: 2, sourceRow: 1,
+  };
+  writeWindow(reportId, { key: 'this', start: '2026-12-14', end: '2026-12-20' }, [
+    { ...base, planDate: '2026-12-16', studentId: 'S1' },
+    { ...base, planDate: '2026-12-21', studentId: 'S2' },
+    { ...base, planDate: null, studentId: 'S3' },
+    { ...base, planDate: '2026-12-13', studentId: 'S4' },
+  ]);
+  const rows = renewalDb.prepare('SELECT student_id, plan_date FROM renewal_plan_course WHERE report_id = ? ORDER BY id').all(reportId) as Array<{ student_id: string; plan_date: string | null }>;
+  assert.deepEqual(rows, [
+    { student_id: 'S1', plan_date: '2026-12-16' },
+    { student_id: 'S2', plan_date: null },
+    { student_id: 'S3', plan_date: null },
+    { student_id: 'S4', plan_date: null },
+  ]);
 });
 
 test('同一学生上周排数学和英语、本周只排数学：未排名单只显示英语科次', () => {
