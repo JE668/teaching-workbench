@@ -2523,7 +2523,6 @@ export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number
   const pairKey = (student: unknown, subject: unknown) => campusKeyPart(student) + '\u0001' + campusKeyPart(subject);
 
   interface TeacherInfo { teacher: string; teacherNo: string | null; campus: string | null }
-  const teacherByPair = new Map<string, TeacherInfo>();
   const teacherFromAttendance = new Map<string, TeacherInfo>();
   const campusByStudent = new Map<string, string>();
   if (month) {
