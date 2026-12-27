@@ -399,6 +399,8 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<><OperationsDashboard /><LocationProbe /></>);
     const revenueCard = await screen.findByRole('button', { name: '查看 营业收入 · 2026-12 明细' });
     expect(revenueCard).toBeInTheDocument();
+    // 等总览把锚定月份写回 URL 再切页签，否则口径对账会拿到还没锚定的月份
+    await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-12'));
     await userEvent.click(screen.getByRole('tab', { name: '口径对账' }));
     expect(screen.getByRole('tab', { name: '口径对账' })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent('1 项自动核对：1 项对得上 · 0 项有差异 · 0 项缺数据');
