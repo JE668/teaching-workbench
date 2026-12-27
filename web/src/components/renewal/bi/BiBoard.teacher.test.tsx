@@ -116,3 +116,46 @@ describe('续费看板 · 续生率榜只剩学管口径', () => {
     expect(within(dialog).getByText('陈四')).toBeInTheDocument();
   });
 });
+
+describe('续费看板 · 续生已续但续科未录', () => {
+  const MISSING = [
+    { studentId: 'S9', studentName: '待补录甲', grade: '初三', manager: '李学管', subject: '物理', teacher: '王老师', teacherNo: 'T9', remainingHours: 12, subjectStatus: '在读', campus: '东城' },
+    { studentId: 'S10', studentName: '待补录乙', grade: '初二', manager: '', subject: '', teacher: '', teacherNo: null, remainingHours: null, subjectStatus: null, campus: null },
+  ];
+
+  it('续科率页列出续生已续但续科率表还没有的学生、科目、老师与剩余课时', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW, compare: null });
+      if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
+      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: MISSING });
+      return Promise.resolve({});
+    });
+    render(<BiBoard reportId={7} view="subject" />);
+
+    const card = await screen.findByTestId('renewed-unrecorded-subjects');
+    expect(within(card).getByText('续生已续 · 续科未录')).toBeInTheDocument();
+    expect(within(card).getByText(/共 2 条/)).toBeInTheDocument();
+    expect(within(card).getByText('待补录甲')).toBeInTheDocument();
+    expect(within(card).getByText('物理')).toBeInTheDocument();
+    expect(within(card).getByText('王老师')).toBeInTheDocument();
+    expect(within(card).getByText('12 h')).toBeInTheDocument();
+    expect(within(card).getByText('初三')).toBeInTheDocument();
+    expect(within(card).getByText('待补录乙')).toBeInTheDocument();
+    expect(within(card).getByText('未匹配到科目余额')).toBeInTheDocument();
+    const empty = within(card).getByText('待补录乙').closest('tr')!;
+    expect(within(empty).getAllByText('—').length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('没有待补录时给出对齐空态，不显示空表', async () => {
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW, compare: null });
+      if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
+      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: [] });
+      return Promise.resolve({});
+    });
+    render(<BiBoard reportId={7} view="subject" />);
+    const card = await screen.findByTestId('renewed-unrecorded-subjects');
+    expect(within(card).getByText('没有待补录的续生已续学生，续科率表与续生率表已对齐。')).toBeInTheDocument();
+    expect(within(card).queryByRole('table')).toBeNull();
+  });
+});

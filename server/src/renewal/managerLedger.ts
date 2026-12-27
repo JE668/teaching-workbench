@@ -1,5 +1,7 @@
 import { renewalDb } from './db.js';
 import { getActionList } from './actionList.js';
+import { getBiDepartmentContext } from './analytics.js';
+import { departmentOf } from './personDepartment.js';
 
 /**
  * 学管综合管理台账：一位学管一行，把开会要用的数放一起。
@@ -87,6 +89,8 @@ export interface ManagerLedgerMeta {
   refundMonth: string | null;
   /** 口径说明，页面直接展示，避免同一张表被读成两种意思 */
   notes: string[];
+  /** 当前台账按哪个部门筛选；「全部」/未传表示不筛 */
+  department?: string;
 }
 
 export interface ManagerLedger {
@@ -121,7 +125,7 @@ function personName(value: unknown): string {
 
 type Draft = ManagerLedgerRow & { notRenewedList: string[]; pausedList: string[] };
 
-export function getManagerLedger(reportId: number): ManagerLedger {
+export function getManagerLedger(reportId: number, opts?: { userId?: number; department?: string }): ManagerLedger {
   const rows = new Map<string, Draft>();
   const ensure = (manager: string, managerNo: string | null = null): Draft => {
     const key = manager || UNASSIGNED;
@@ -353,7 +357,19 @@ export function getManagerLedger(reportId: number): ManagerLedger {
     }
   }
 
-  const list = [...rows.values()].sort((a, b) => b.hours - a.hours || a.manager.localeCompare(b.manager, 'zh-Hans-CN'));
+  let list = [...rows.values()].sort((a, b) => b.hours - a.hours || a.manager.localeCompare(b.manager, 'zh-Hans-CN'));
+  /**
+   * 业绩人员部门归属同样管学管台账：这里原本把业绩表里的非学管（退费/新签/班主任…）也 ensure 进 rows，
+   * 于是人工把他们设成别的部门后，学管台账仍然一排非学管。归属按业绩人员部门归属同一份上下文判断；
+   * 不传 department/userId 时保持老调用方的全量口径（单测 / 导出脚本）。
+   */
+  const requestedDepartment = (opts?.department ?? '').trim();
+  const departmentFilter = requestedDepartment && requestedDepartment !== '全部' && opts?.userId ? requestedDepartment : '';
+  if (departmentFilter && opts?.userId) {
+    const ctx = getBiDepartmentContext(reportId, opts.userId);
+    list = list.filter(row => row.manager !== UNASSIGNED && departmentOf(row.manager, ctx).department === departmentFilter);
+    notes.push('按「业绩人员部门归属」筛选：' + departmentFilter + '；其余部门人员不进入本台账，合计随之只统计当前部门。');
+  }
   const totals: ManagerLedgerTotals = {
     students: 0,
     hours: 0,
@@ -430,6 +446,7 @@ export function getManagerLedger(reportId: number): ManagerLedger {
       consumeMonth,
       refundMonth,
       notes,
+      department: departmentFilter || '全部',
     },
   };
 }

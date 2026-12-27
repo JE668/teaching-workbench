@@ -178,6 +178,8 @@ export default function WindowView({ rows, freshness, source }: Props) {
     { label: '在读学校', value: (row: RenewalWindowRow) => row.school },
     { label: '科目', value: (row: RenewalWindowRow) => row.subject },
     { label: '剩余课时', value: (row: RenewalWindowRow) => row.remainingHours },
+    { label: '学生总课时', value: (row: RenewalWindowRow) => row.studentRemainingHours ?? '' },
+    { label: '其中未分配', value: (row: RenewalWindowRow) => row.unallocatedHours ?? '' },
     { label: '学生状态', value: (row: RenewalWindowRow) => row.studentStatus },
     { label: '科目状态', value: (row: RenewalWindowRow) => row.subjectStatus },
     { label: '停课日期', value: (row: RenewalWindowRow) => row.stopDate },
@@ -193,6 +195,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
       school: string | null; manager: string | null; managerNo: string | null;
       studentStatus: string | null; subjects: string[]; remainingHours: number; stopDate: string | null;
       firstEnrollDate: string | null; isNew: boolean;
+      studentTotal: number | null; unallocated: number | null; pendingContract: number | null;
     }>();
     for (const row of visible) {
       const key = row.studentId || row.studentName;
@@ -210,6 +213,10 @@ export default function WindowView({ rows, freshness, source }: Props) {
           remainingHours: row.remainingHours, stopDate: row.stopDate,
           firstEnrollDate: row.firstEnrollDate ?? null,
           isNew: enrolledWithinDays(row.firstEnrollDate, 30),
+          // 学生总课时 / 未分配是「这个学生」的口径，同组每行相同，只取第一行不累加。
+          studentTotal: row.studentRemainingHours ?? null,
+          unallocated: row.unallocatedHours ?? null,
+          pendingContract: row.pendingContractHours ?? null,
         });
       }
     }
@@ -260,6 +267,8 @@ export default function WindowView({ rows, freshness, source }: Props) {
     { label: '科目数', value: (row: (typeof groupedStudents)[number]) => row.subjects.length },
     { label: '科目', value: (row: (typeof groupedStudents)[number]) => row.subjects.join('、') },
     { label: '剩余课时合计', value: (row: (typeof groupedStudents)[number]) => row.remainingHours },
+    { label: '学生总课时', value: (row: (typeof groupedStudents)[number]) => row.studentTotal ?? '' },
+    { label: '其中未分配', value: (row: (typeof groupedStudents)[number]) => row.unallocated ?? '' },
     { label: '学生状态', value: (row: (typeof groupedStudents)[number]) => row.studentStatus },
     { label: '最近停课日期', value: (row: (typeof groupedStudents)[number]) => row.stopDate },
     { label: '学管师', value: (row: (typeof groupedStudents)[number]) => row.manager },
@@ -617,7 +626,9 @@ export default function WindowView({ rows, freshness, source }: Props) {
                   <th className="px-4 py-3 font-medium">学管师</th>
                   <th className="px-4 py-3 font-medium">在读学校</th>
                   <th className="px-4 py-3 font-medium">科目</th>
-                  <th className="px-4 py-3 text-right font-medium" aria-sort={sortState('hours')}>剩余课时</th>
+                  <th className="px-4 py-3 text-right font-medium" aria-sort={sortState('hours')}>{groupBy === 'student' ? '剩余课时合计' : '剩余课时'}</th>
+                  <th className="px-4 py-3 text-right font-medium" title="最新在册快照的全科余额，包含未分配合同">学生总课时</th>
+                  <th className="px-4 py-3 text-right font-medium" title="学生总课时 − 各科余额合计；有值即含未分配合同">其中未分配</th>
                   <th className="px-4 py-3 font-medium">学生状态</th>
                   <th className="px-4 py-3 font-medium">{groupBy === 'student' ? '科目数' : '科目状态'}</th>
                   <th className="px-4 py-3 font-medium">停/结课日期</th>
@@ -652,6 +663,15 @@ export default function WindowView({ rows, freshness, source }: Props) {
                     )}>
                       {fmtHours(row.remainingHours)}h
                     </td>
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300" data-testid="window-student-total">
+                      {row.studentTotal === null ? '—' : fmtHours(row.studentTotal) + 'h'}
+                    </td>
+                    <td className={cn(
+                      'px-4 py-2.5 text-right tabular-nums',
+                      (row.unallocated ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500',
+                    )} title={row.pendingContract ? '其中待开课合同 ' + fmtHours(row.pendingContract) + 'h' : undefined} data-testid="window-unallocated">
+                      {row.unallocated === null ? '—' : fmtHours(row.unallocated) + 'h'}
+                    </td>
                     <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
                     <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.subjects.length} 科</td>
                     <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
@@ -677,6 +697,15 @@ export default function WindowView({ rows, freshness, source }: Props) {
                       )}>
                         {fmtHours(row.remainingHours)}h
                       </td>
+                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300" data-testid="window-student-total">
+                        {row.studentRemainingHours === null || row.studentRemainingHours === undefined ? '—' : fmtHours(row.studentRemainingHours) + 'h'}
+                      </td>
+                      <td className={cn(
+                        'px-4 py-2.5 text-right tabular-nums',
+                        (row.unallocatedHours ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500',
+                      )} title={row.pendingContractHours ? '其中待开课合同 ' + fmtHours(row.pendingContractHours) + 'h' : undefined} data-testid="window-unallocated">
+                        {row.unallocatedHours === null || row.unallocatedHours === undefined ? '—' : fmtHours(row.unallocatedHours) + 'h'}
+                      </td>
                       <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
                       <td className="px-4 py-2.5">{statusBadge(row.subjectStatus)}</td>
                       <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
@@ -685,7 +714,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
                 })}
                 {(groupBy === 'student' ? groupedStudents.length : visible.length) === 0 && (
                   <tr>
-                    <td colSpan={10} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={12} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
                       当前筛选条件下没有科次，换个阈值或清空筛选。
                     </td>
                   </tr>
@@ -693,6 +722,9 @@ export default function WindowView({ rows, freshness, source }: Props) {
               </tbody>
             </table>
           </div>
+          <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+            学生总课时 = 最新在册快照的全科余额（含未分配合同）；其中未分配 = 学生总课时 − 当前各科余额合计。单科「剩余课时」只是这一科的余额，分配课时时请对照这两列。
+          </p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
             <p role="status">
               {groupBy === 'student'

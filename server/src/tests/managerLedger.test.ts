@@ -225,4 +225,47 @@ describe('学管综合管理台账', () => {
     assert.equal(bare.meta.consumeMonth, null);
     assert.equal(bare.meta.notes.some(note => note.includes('课消')), true);
   });
+
+  test('学管台账按「业绩人员部门归属」过滤，非学管不进入学习管理部，合计一起重算', async () => {
+    const token = await createUser('ledger-department');
+    const userId = userIdOf(token);
+    const reportId = seedReport(userId, '2026-12');
+    const register = renewalDb.prepare(
+      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    register.run(reportId, '2026-12-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
+    register.run(reportId, '2026-12-18', 'S002', '李四', '小榄中学', '在读', '外区顾问', 'X9', 20);
+    const perf = renewalDb.prepare(
+      'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
+    );
+    perf.run(reportId, '郑淼林(X1)', 1200);
+    perf.run(reportId, '外区顾问(X9)', 5000);
+    // 业绩人员在「设置归属」里的部门：郑淼林=学习管理部，外区顾问=学习规划部
+    const manual = renewalDb.prepare(
+      'INSERT INTO renewal_person_department (user_id, person, department) VALUES (?, ?, ?)',
+    );
+    manual.run(userId, '郑淼林', '学习管理部');
+    manual.run(userId, '外区顾问', '学习规划部');
+
+    const ledger = getManagerLedger(reportId, { userId, department: '学习管理部' });
+    assert.deepEqual(ledger.rows.map(row => row.manager), ['郑淼林'], '学管看板只留学习管理部人员');
+    assert.equal(ledger.rows.some(row => row.manager === '外区顾问'), false);
+    assert.equal(ledger.totals.hours, 10, '合计只统计当前部门');
+    assert.equal(ledger.totals.perf, 1200);
+    assert.equal(ledger.meta.department, '学习管理部');
+    assert.ok(ledger.meta.notes.some(note => note.includes('学习管理部')));
+
+    const all = getManagerLedger(reportId, { userId, department: '全部' });
+    assert.equal(all.rows.length, 2);
+    assert.equal(all.totals.hours, 30);
+    assert.equal(all.totals.perf, 6200);
+    assert.equal(getManagerLedger(reportId).rows.length, 2, '不传部门的旧调用仍返回全量，避免破坏历史报表');
+
+    // 改了归属，下一次读取跟着变：把外区顾问设回学习管理部，他就可以进学管台账
+    renewalDb.prepare('UPDATE renewal_person_department SET department = ? WHERE user_id = ? AND person = ?')
+      .run('学习管理部', userId, '外区顾问');
+    const changed = getManagerLedger(reportId, { userId, department: '学习管理部' });
+    assert.equal(changed.rows.length, 2);
+    assert.equal(changed.totals.perf, 6200);
+  });
 });

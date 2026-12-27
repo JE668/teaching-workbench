@@ -126,7 +126,7 @@ describe('学管综合管理台账', () => {
     const user = userEvent.setup();
     renderView();
     expect(await screen.findByText('郑淼林')).toBeInTheDocument();
-    expect(getMock).toHaveBeenCalledWith('/renewal/analytics/manager-ledger?reportId=9');
+    expect(getMock).toHaveBeenCalledWith('/renewal/analytics/manager-ledger?reportId=9&department=' + encodeURIComponent('学习管理部'));
 
     // 99.0h / ¥1,200 同时出现在 KPI 卡、学管行与合计行，属于同一口径的重复呈现
     expect(screen.getAllByText('99.0h')).toHaveLength(2);

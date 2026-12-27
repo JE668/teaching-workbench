@@ -119,4 +119,42 @@ describe('续费窗口：只读最新 BI 余额快照', () => {
     assert.deepEqual(result.source, { kind: 'none', snapshotDate: null, fetchedAt: null });
     assert.equal(getWindowList(reportId).length, 0);
   });
+
+  test('学生总课时取在册快照余额（含未分配合同），没有在册余额时退回各科合计', async () => {
+    const token = await createUser('window-total-hours');
+    const reportId = seedReport(userIdOf(token), '2026-12');
+    const balance = renewalDb.prepare(
+      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    );
+    balance.run(reportId, '2026-12-18', 'S001', '张三', '初一', '数学', '在读', 12);
+    balance.run(reportId, '2026-12-18', 'S001', '张三', '初一', '英语', '待开课', 8);
+    balance.run(reportId, '2026-12-18', 'S002', '李四', '初二', '数学', '在读', 4);
+    // 旧快照的余额不计入学生合计
+    balance.run(reportId, '2026-12-10', 'S001', '张三', '初一', '数学', '在读', 999);
+    const register = renewalDb.prepare(
+      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, rest_quantity) VALUES (?, ?, ?, ?, ?)',
+    );
+    register.run(reportId, '2026-12-10', 'S001', '张三', 999);
+    register.run(reportId, '2026-12-18', 'S001', '张三', 30);
+    // S002 的在册记录有，但 rest_quantity 为空 —— 不能当成 0
+    register.run(reportId, '2026-12-18', 'S002', '李四', null);
+
+    const rows = getWindowResult(reportId).rows;
+    const s1 = rows.filter(row => row.studentId === 'S001');
+    assert.equal(s1.length, 2);
+    for (const row of s1) {
+      assert.equal(row.remainingHours, row.subject === '数学' ? 12 : 8, '单科剩余课时仍只是这一科');
+      assert.equal(row.studentRemainingHours, 30, '学生总课时来自最新在册快照，含未分配合同');
+      assert.equal(row.studentRemainingSource, 'register');
+      assert.equal(row.unallocatedHours, 10, '30 − (12 + 8) = 10 小时未分配');
+      assert.equal(row.pendingContractHours, 8, '待开课合同单独标出');
+      assert.equal(row.hasUnallocatedContract, true);
+    }
+    const s2 = rows.find(row => row.studentId === 'S002')!;
+    assert.equal(s2.studentRemainingHours, 4, 'rest_quantity 为空时退回当前各科余额合计');
+    assert.equal(s2.studentRemainingSource, 'subject-sum');
+    assert.equal(s2.unallocatedHours, null, '没有在册总课时就不能算未分配');
+    assert.equal(s2.pendingContractHours, 0);
+    assert.equal(s2.hasUnallocatedContract, false);
+  });
 });

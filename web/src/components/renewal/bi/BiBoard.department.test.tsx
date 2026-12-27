@@ -178,4 +178,40 @@ describe('续费看板 · 归属部门', () => {
     expect(body.reportId).toBe(9);
     expect(body.rows).toContainEqual({ person: '朱丽燕', department: '学习管理部' });
   });
+
+
+  it('学管交叉热力图默认只看学管名册，非学管不能借 byManager 混进学管看板', async () => {
+    const data = overviewFor('学习管理部') as unknown as BiOverview;
+    data.funnel.managerRoster = ['郑淼林'];
+    data.funnel.byManager = [
+      { key: '郑淼林', base: 1, renewed: 1, rate: 100 },
+      { key: '外区顾问', base: 1, renewed: 1, rate: 100 },
+    ];
+    const students = [
+      { studentId: 'S1', studentName: '甲', managerName: '郑淼林', grade: '初一', courseProduct: '1对1', enrollDays: 10, classLast1: 1, classLast2: 1, renewed: true, sourceRow: 1 },
+      { studentId: 'S2', studentName: '乙', managerName: '外区顾问', grade: '初一', courseProduct: '1对1', enrollDays: 10, classLast1: 1, classLast2: 1, renewed: true, sourceRow: 2 },
+    ] as RateStudentRow[];
+    const subjectRows = [
+      { studentId: 'S1', remainingHours: 10 },
+      { studentId: 'S2', remainingHours: 10 },
+    ] as unknown as import('../../../lib/renewal').SubjectRenewalRow[];
+    get.mockImplementation((path: string) => {
+      if (path.includes('/analytics/bi')) return Promise.resolve({ overview: data });
+      if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: students });
+      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: subjectRows } });
+      return Promise.resolve({});
+    });
+    render(<BiBoard reportId={9} view="funnel" />);
+    const grade = await screen.findByTestId('manager-grade-matrix');
+    const hours = screen.getByTestId('manager-hours-matrix');
+    expect(grade.textContent).toContain('郑淼林');
+    expect(grade.textContent).not.toContain('外区顾问');
+    expect(hours.textContent).not.toContain('外区顾问');
+
+    fireEvent.click(screen.getByRole('button', { name: '显示全部人员' }));
+    await waitFor(() => expect(grade.textContent).toContain('外区顾问'));
+    expect(hours.textContent).toContain('外区顾问');
+    fireEvent.click(screen.getByRole('button', { name: '只看学管' }));
+    await waitFor(() => expect(grade.textContent).not.toContain('外区顾问'));
+  });
 });

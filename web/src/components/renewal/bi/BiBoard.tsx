@@ -32,6 +32,20 @@ import DrillDrawer, { type DrillPayload, type ManagerDrillRow, type PerfDealRow 
 
 export type BiViewKey = 'funnel' | 'subject' | 'manager';
 
+/** 续生已续但续科率明细还没有的「学生×科目」；匹配不到科目的行 subject 为空 */
+export interface MissingSubjectRenewalRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  subject: string;
+  teacher: string;
+  teacherNo: string | null;
+  remainingHours: number | null;
+  subjectStatus: string | null;
+  campus: string | null;
+}
+
 interface BiBucket { key: string; base: number; renewed: number; rate: number | null }
 
 export interface BiOverview {
@@ -474,17 +488,24 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
   const foldedGrades = data.heatmap.student.foldedRows ?? [];
   const gradeColumns = useMemo(() => [...new Set(students.map(student => student.grade ?? '未知年级'))].sort((a, b) => gradeRank(a) - gradeRank(b)), [students]);
-  const managerColumns = useMemo(() => (funnel.byManager ?? []).map(row => row.key), [funnel.byManager]);
+  const managerRoster = useMemo(() => new Set(funnel.managerRoster ?? []), [funnel.managerRoster]);
+  /** 学管名册过滤后的人与列：续生榜默认隐藏非学管，交叉热力图也必须是同一批人，否则人事归属设了还串台。 */
+  const scopedManagerStudents = useMemo(() => (onlyManagers && managerRoster.size > 0
+    ? students.filter(student => managerRoster.has(student.managerName || '未分配'))
+    : students), [students, onlyManagers, managerRoster]);
+  const managerColumns = useMemo(() => (onlyManagers && managerRoster.size > 0
+    ? (funnel.byManager ?? []).filter(row => managerRoster.has(row.key))
+    : (funnel.byManager ?? [])).map(row => row.key), [funnel.byManager, onlyManagers, managerRoster]);
   /** 学管 × 剩余课时：只统计能按学生 ID 关联到科次余额的学生；未续/已续与学管续生榜同分母。 */
-  const managerHoursHeat = useMemo(() => buildCrossMatrix(students.flatMap(student => {
+  const managerHoursHeat = useMemo(() => buildCrossMatrix(scopedManagerStudents.flatMap(student => {
     const id = student.studentId ?? '';
     if (!studentHours.has(id)) return [];
     return [{ row: student.managerName || '未分配', col: hoursBucket(studentHours.get(id) ?? 0), hit: student.renewed }];
-  }), managerColumns, HOUR_COLUMNS), [students, studentHours, managerColumns]);
+  }), managerColumns, HOUR_COLUMNS), [scopedManagerStudents, studentHours, managerColumns]);
   /** 学管 × 年级：看每个学管究竟在哪个年级漏续，不把低年级和毕业年级混成一个人均值。 */
-  const managerGradeHeat = useMemo(() => buildCrossMatrix(students.map(student => ({
+  const managerGradeHeat = useMemo(() => buildCrossMatrix(scopedManagerStudents.map(student => ({
     row: student.managerName || '未分配', col: student.grade ?? '未知年级', hit: student.renewed,
-  })), managerColumns, gradeColumns), [students, managerColumns, gradeColumns]);
+  })), managerColumns, gradeColumns), [scopedManagerStudents, managerColumns, gradeColumns]);
   /** 已续生但名下还有正余额课时：名单交给学管排课/确认分配，零余额不凑数。 */
   const renewedWithHours = useMemo(() => students.filter(student => student.renewed && (studentHours.get(student.studentId ?? '') ?? 0) > 0)
     .sort((a, b) => (studentHours.get(b.studentId ?? '') ?? 0) - (studentHours.get(a.studentId ?? '') ?? 0)), [students, studentHours]);
@@ -520,7 +541,6 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   const pending = funnel.base - funnel.renewed;
   const lowHours = heatColumnMany(data.heatmap.student, ['0-24 小时']);
   const highHours = heatColumnMany(data.heatmap.student, ['60-80 小时', '80 小时以上']);
-  const managerRoster = new Set(funnel.managerRoster ?? []);
   const allManagerRows = [...funnel.byManager].sort((a, b) => (b.rate ?? -1) - (a.rate ?? -1) || b.base - a.base);
   const managerRows = onlyManagers && managerRoster.size > 0
     ? allManagerRows.filter(row => managerRoster.has(row.key))
@@ -818,10 +838,11 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 }
 
 /** 续科率：紫 / 绿不是两个率，是两种「已续」的证据强度。 */
-function SubjectPanel({ data, rows, students, loading, onDrill }: {
+function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }: {
   data: BiOverview;
   rows: SubjectRenewalRow[];
   students: RateStudentRow[];
+  missingRenewed: MissingSubjectRenewalRow[];
   loading: boolean;
   onDrill: (payload: DrillPayload) => void;
 }) {
@@ -1000,6 +1021,54 @@ function SubjectPanel({ data, rows, students, loading, onDrill }: {
           </span>
         </div>
       ) : null}
+
+      <Card data-testid="renewed-unrecorded-subjects">
+        <PanelTitle
+          title="续生已续 · 续科未录"
+          description={'续生率表已续、但续科率明细还没有「学生 × 科目」记录 · 共 ' + missingRenewed.length + ' 条 · 科目 / 老师 / 剩余课时取自最新科目余额与教学记录，补录后这些科次才会进续科率'}
+          icon={<Info className="h-5 w-5 text-amber-500" />}
+        />
+        <CardBody className="px-5 pb-4 pt-2">
+          {missingRenewed.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">没有待补录的续生已续学生，续科率表与续生率表已对齐。</p>
+          ) : (
+            <>
+              <p className="mb-3 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
+                这些学生在续生率表里已续，但续科率明细里还没有对应科次。按剩余课时从高到低排，可优先处理要分配课时的科目；老师优先取该账号该报表月的逐节考勤，其次取本月课消、排课。
+              </p>
+              <div className="max-h-80 overflow-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900">
+                    <tr>
+                      <th className="py-2 pr-3 font-medium">学生</th>
+                      <th className="py-2 pr-3 font-medium">科目</th>
+                      <th className="py-2 pr-3 font-medium">授课老师</th>
+                      <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
+                      <th className="py-2 pr-3 font-medium">学管</th>
+                      <th className="py-2 font-medium">科目状态</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {missingRenewed.map((row, index) => (
+                      <tr key={row.studentId + '|' + row.subject + '|' + index} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
+                        <td className="py-2 pr-3">
+                          <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName || row.studentId}</span>
+                          {row.grade ? <span className="ml-1.5 text-[11px] text-slate-400">{row.grade}</span> : null}
+                        </td>
+                        <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.subject || <span className="text-amber-600 dark:text-amber-400">未匹配到科目余额</span>}</td>
+                        <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.teacher || '—'}</td>
+                        <td className="py-2 pr-3 text-right font-medium tabular-nums text-slate-700 dark:text-slate-200">{row.remainingHours === null ? '—' : count(row.remainingHours) + ' h'}</td>
+                        <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.manager || '—'}</td>
+                        <td className="py-2 text-slate-500 dark:text-slate-400">{row.subjectStatus || '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </CardBody>
+      </Card>
 
       <SectionHead index="01" title="科组" hint="数学组 / 文科组 / 理综组三块，先看哪个科组在拖，再看细分科目" />
       <div className="grid gap-3 md:grid-cols-3">
@@ -2034,6 +2103,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }
   const [compare, setCompare] = useState<BiCompare | null>(null);
   const [students, setStudents] = useState<RateStudentRow[]>([]);
   const [subjectRows, setSubjectRows] = useState<SubjectRenewalRow[]>([]);
+  const [missingRenewed, setMissingRenewed] = useState<MissingSubjectRenewalRow[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [drill, setDrill] = useState<DrillPayload | null>(null);
@@ -2057,6 +2127,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }
       setCompare((biResponse as { compare?: BiCompare | null }).compare ?? null);
       setStudents((studentResponse as { rows?: RateStudentRow[] }).rows ?? []);
       setSubjectRows((subjectResponse as { overview?: { rows?: SubjectRenewalRow[] } }).overview?.rows ?? []);
+      setMissingRenewed((subjectResponse as { missingRenewed?: MissingSubjectRenewalRow[] }).missingRenewed ?? []);
     }).catch((err: unknown) => {
       if (cancelled) return;
       setError(err instanceof Error ? err.message : 'BI 数据加载失败');
@@ -2188,7 +2259,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }
       )}
       {view === 'subject' && (
         <>
-          <SubjectPanel data={data} rows={subjectRows} students={students}
+          <SubjectPanel data={data} rows={subjectRows} students={students} missingRenewed={missingRenewed}
             loading={loading} onDrill={setDrill} />
           <ChurnRadarPanel reportId={reportId} onOpenAction={onOpenAction} />
         </>

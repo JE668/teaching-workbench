@@ -1945,6 +1945,14 @@ export interface WindowRowDto {
   stopDate: string | null;
   /** 首次报读个性化日期（取自同月续生率明细，按学生 ID 对齐）；没有续生率批次时为 null */
   firstEnrollDate: string | null;
+  /** 学生总剩余课时：最新在册快照 rest_quantity 优先，缺失时退回最新科目余额合计 */
+  studentRemainingHours: number | null;
+  studentRemainingSource: 'register' | 'subject-sum' | 'none';
+  /** 未分配到科目的剩余课时 = 在册总余额 - 有科目的余额合计（无法核对时为 null） */
+  unallocatedHours: number | null;
+  /** 「待开课」科目的余额合计：含未分到具体科目的合同 */
+  pendingContractHours: number | null;
+  hasUnallocatedContract: boolean;
 }
 
 export type WindowDataSource = 'bi' | 'none';
@@ -1999,7 +2007,7 @@ export function getWindowResult(reportId: number): WindowListResult {
 
   const firstEnrolls = firstEnrollByStudent(reportId);
   const registerRows = renewalDb.prepare(`
-    SELECT student_id, student_name, manager, manager_no, school, student_status
+    SELECT student_id, student_name, manager, manager_no, school, student_status, rest_quantity
     FROM renewal_student_register
     WHERE report_id = ?
       AND snapshot_dt = (SELECT MAX(snapshot_dt) FROM renewal_student_register WHERE report_id = ?)
@@ -2007,11 +2015,19 @@ export function getWindowResult(reportId: number): WindowListResult {
   `).all(reportId, reportId) as Array<{
     student_id: string | null; student_name: string | null; manager: string | null;
     manager_no: string | null; school: string | null; student_status: string | null;
+    rest_quantity: number | null;
   }>;
   const registers = new Map<string, typeof registerRows[number]>();
   for (const register of registerRows) {
     const key = (register.student_id ?? '').trim();
     if (key && !registers.has(key)) registers.set(key, register);
+  }
+  /** 在册学生总剩余 = 含「未分配合同」的余额；单科行只是其中一科，不能当学生总课时 */
+  const registerHoursByStudent = new Map<string, number>();
+  for (const [key, register] of registers) {
+    if (register.rest_quantity !== null && register.rest_quantity !== undefined && Number.isFinite(Number(register.rest_quantity))) {
+      registerHoursByStudent.set(key, round2(Number(register.rest_quantity)));
+    }
   }
 
   const balanceRows = renewalDb.prepare(`
@@ -2026,10 +2042,30 @@ export function getWindowResult(reportId: number): WindowListResult {
     subject_status: string | null; remaining_hours: number | null;
   }>;
 
+  /** 同一学生最新快照内各科余额之和 + 待开课合同（未分配合同不在科目明细里） */
+  const balanceTotals = new Map<string, { total: number; pending: number }>();
+  for (const r of balanceRows) {
+    const key = (r.student_id ?? '').trim();
+    if (!key) continue;
+    const item = balanceTotals.get(key) ?? { total: 0, pending: 0 };
+    const hours = Number(r.remaining_hours) || 0;
+    item.total = round2(item.total + hours);
+    if (r.subject_status === '待开课') item.pending = round2(item.pending + hours);
+    balanceTotals.set(key, item);
+  }
+
   return {
     rows: balanceRows.map(r => {
       const studentKey = (r.student_id ?? '').trim();
       const register = registers.get(studentKey);
+      const registerHours = registerHoursByStudent.get(studentKey) ?? null;
+      const totals = balanceTotals.get(studentKey);
+      const totalSubjectHours = totals?.total ?? 0;
+      const studentRemainingHours = registerHours ?? (totals ? totalSubjectHours : null);
+      const studentRemainingSource: 'register' | 'subject-sum' | 'none' = registerHours !== null ? 'register' : totals ? 'subject-sum' : 'none';
+      const unallocatedHours = registerHours !== null ? round2(Math.max(0, registerHours - totalSubjectHours)) : null;
+      const pendingContractHours = totals ? round2(totals.pending) : null;
+      const hasUnallocatedContract = (unallocatedHours ?? 0) > 0.01 || (pendingContractHours ?? 0) > 0.01;
       return {
         studentName: String(r.student_name ?? register?.student_name ?? ''),
         studentId: r.student_id ?? null,
@@ -2043,6 +2079,11 @@ export function getWindowResult(reportId: number): WindowListResult {
         remainingHours: Number(r.remaining_hours) || 0,
         stopDate: null,
         firstEnrollDate: studentKey ? firstEnrolls.get(studentKey) ?? null : null,
+        studentRemainingHours,
+        studentRemainingSource,
+        unallocatedHours,
+        pendingContractHours,
+        hasUnallocatedContract,
       };
     }),
     source: { kind: 'bi', snapshotDate: balanceHead.snapshot_dt, fetchedAt: balanceHead.fetched_at ?? null },
@@ -2133,7 +2174,7 @@ export interface SubjectRenewalWithCampus extends SubjectRenewalOverview {
   campusNote: string;
 }
 
-/** 科组口径：rate = purple / (rows - unknown)，未知科次不进分母 */
+/** 科组口径：rate = purple / rows（含未知科次，与页面整体续科率、老师榜、校区矩阵同一分母） */
 export interface SubjectGroupStat {
   group: string;
   rows: number;
@@ -2313,8 +2354,9 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   const groupOrder = ['数学组', '文科组', '理综组'];
   const groupStat: SubjectGroupStat[] = [...byGroup.values()]
     .map((item) => {
-      const base = item.rows - item.unknown;
-      return { ...item, students: groupStudents.get(item.group)?.size ?? 0, rate: base > 0 ? (item.purple / base) * 100 : null };
+      // 与页面整体续科率、老师榜、科组交叉矩阵保持同一口径：紫科次 ÷ 科次数（未知也算科次）。
+      // 以前这里把未知从分母里剔掉，同步后一旦出现未知科次，科组卡片就会比同屏其它位置偏高。
+      return { ...item, students: groupStudents.get(item.group)?.size ?? 0, rate: item.rows > 0 ? (item.purple / item.rows) * 100 : null };
     })
     .sort((a, b) => {
       const ai = groupOrder.indexOf(a.group);
@@ -2425,6 +2467,176 @@ export function withSubjectCampus(overview: SubjectRenewalOverview, ownerId: num
 export function getSubjectRenewalWithCampus(reportId: number, ownerId: number): SubjectRenewalWithCampus {
   const month = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
   return withSubjectCampus(getSubjectRenewal(reportId), ownerId, month);
+}
+
+/** 续生率里已续、但续科率明细还没有的「学生 × 科目」：方便按科目和剩余课时补录 / 分配课时 */
+export interface MissingSubjectRenewalRow {
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  /** 空串 = 该生已续但最新科目余额里还没有科目行，不能用别的口径瞎猜 */
+  subject: string;
+  teacher: string;
+  teacherNo: string | null;
+  remainingHours: number | null;
+  subjectStatus: string | null;
+  campus: string | null;
+}
+
+/**
+ * 续生率表 renewed=1 的学生，逐「学生 × 科目」对照续科率明细（renewal_subject_detail）。
+ * 科目来自该 Report 最新赛季的科目余额快照 renewal_plan_balance：
+ *  - 已续学生的新余额科目，只要还没出现在续科率明细里，就列为待补录；
+ *  - 已续但完全没有科目余额行的学生也保留一行（subject 为空），不悄悄漏掉；
+ *  - 老师依次取该账号该报表月逐节考勤 → 最新月度消耗 → 排课 → 空；
+ *  - 全部只读这个报表 / 这个账号的考勤，不跨账号补数。
+ */
+export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number): MissingSubjectRenewalRow[] {
+  const report = renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined;
+  const month = report?.stat_month ?? null;
+  const renewedRows = renewalDb.prepare(`
+    SELECT student_id, student_name, grade, manager
+    FROM renewal_student_detail
+    WHERE report_id = ? AND COALESCE(renewed, 0) = 1
+    ORDER BY id ASC
+  `).all(reportId) as Array<{ student_id: string | null; student_name: string | null; grade: string | null; manager: string | null }>;
+  const renewed = new Map<string, { studentId: string; studentName: string; grade: string | null; manager: string | null }>();
+  for (const item of renewedRows) {
+    const id = String(item.student_id ?? '').trim();
+    const key = campusKeyPart(id);
+    if (!key || renewed.has(key)) continue;
+    renewed.set(key, {
+      studentId: id,
+      studentName: String(item.student_name ?? '').trim(),
+      grade: item.grade ?? null,
+      manager: item.manager ?? null,
+    });
+  }
+  if (renewed.size === 0) return [];
+
+  const recordedKeys = new Set<string>();
+  for (const r of renewalDb.prepare('SELECT student_id, subject FROM renewal_subject_detail WHERE report_id = ?').all(reportId) as Array<{ student_id: string | null; subject: string | null }>) {
+    recordedKeys.add(campusKeyPart(r.student_id) + '\u0001' + campusKeyPart(r.subject));
+  }
+
+  const pairKey = (student: unknown, subject: unknown) => campusKeyPart(student) + '\u0001' + campusKeyPart(subject);
+
+  interface TeacherInfo { teacher: string; teacherNo: string | null; campus: string | null }
+  const teacherByPair = new Map<string, TeacherInfo>();
+  const teacherFromAttendance = new Map<string, TeacherInfo>();
+  const campusByStudent = new Map<string, string>();
+  if (month) {
+    const attendance = renewalDb.prepare(`
+      SELECT student_id, subject, teacher_name, teacher_no, campus
+      FROM renewal_personal_attendance
+      WHERE owner_id = ? AND stat_month = ?
+      ORDER BY snapshot_dt DESC, course_date DESC, id DESC
+    `).all(ownerId, month) as Array<{ student_id: string | null; subject: string | null; teacher_name: string | null; teacher_no: string | null; campus: string | null }>;
+    for (const item of attendance) {
+      const pair = pairKey(item.student_id, item.subject);
+      const teacher = String(item.teacher_name ?? '').trim();
+      const campus = String(item.campus ?? '').trim() || null;
+      if (teacher && !teacherFromAttendance.has(pair)) teacherFromAttendance.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus });
+      const studentKey = campusKeyPart(item.student_id);
+      if (campus && studentKey && !campusByStudent.has(studentKey)) campusByStudent.set(studentKey, campus);
+    }
+  }
+  const consumeHead = renewalDb.prepare('SELECT MAX(stat_month) AS stat_month FROM renewal_month_consume WHERE report_id = ?').get(reportId) as { stat_month: string | null } | undefined;
+  const teacherFromConsume = new Map<string, TeacherInfo>();
+  if (consumeHead?.stat_month) {
+    const consume = renewalDb.prepare(`
+      SELECT student_id, subject, teacher, teacher_no
+      FROM renewal_month_consume
+      WHERE report_id = ? AND stat_month = ?
+      ORDER BY snapshot_dt DESC, id DESC
+    `).all(reportId, consumeHead.stat_month) as Array<{ student_id: string | null; subject: string | null; teacher: string | null; teacher_no: string | null }>;
+    for (const item of consume) {
+      const pair = pairKey(item.student_id, item.subject);
+      const teacher = String(item.teacher ?? '').trim();
+      if (teacher && !teacherFromConsume.has(pair)) teacherFromConsume.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus: null });
+    }
+  }
+  const teacherFromPlan = new Map<string, TeacherInfo>();
+  const plan = renewalDb.prepare(`
+    SELECT student_id, subject, teacher
+    FROM renewal_plan_course
+    WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''
+    ORDER BY week_start DESC, id DESC
+  `).all(reportId) as Array<{ student_id: string | null; subject: string | null; teacher: string | null }>;
+  for (const item of plan) {
+    const pair = pairKey(item.student_id, item.subject);
+    const teacher = String(item.teacher ?? '').trim();
+    if (teacher && !teacherFromPlan.has(pair)) teacherFromPlan.set(pair, { teacher, teacherNo: null, campus: null });
+  }
+  const teacherFor = (student: unknown, subject: unknown): TeacherInfo => {
+    const pair = pairKey(student, subject);
+    return teacherFromAttendance.get(pair) ?? teacherFromConsume.get(pair) ?? teacherFromPlan.get(pair) ?? { teacher: '', teacherNo: null, campus: null };
+  };
+
+  const balanceHead = renewalDb.prepare(`
+    SELECT MAX(snapshot_dt) AS snapshot_dt FROM renewal_plan_balance
+    WHERE report_id = ? AND snapshot_dt IS NOT NULL AND TRIM(snapshot_dt) <> ''
+  `).get(reportId) as { snapshot_dt: string | null } | undefined;
+  const out: MissingSubjectRenewalRow[] = [];
+  const seen = new Set<string>();
+  const hasBalance = new Set<string>();
+  if (balanceHead?.snapshot_dt) {
+    const balances = renewalDb.prepare(`
+      SELECT student_id, student_name, grade, manager, subject, subject_status, remaining_hours
+      FROM renewal_plan_balance
+      WHERE report_id = ? AND snapshot_dt = ?
+      ORDER BY remaining_hours DESC, student_name ASC, subject ASC
+    `).all(reportId, balanceHead.snapshot_dt) as Array<{
+      student_id: string | null; student_name: string | null; grade: string | null; manager: string | null;
+      subject: string | null; subject_status: string | null; remaining_hours: number | null;
+    }>;
+    for (const b of balances) {
+      const studentKey = campusKeyPart(b.student_id);
+      const stu = renewed.get(studentKey);
+      if (!stu) continue;
+      hasBalance.add(studentKey);
+      const subject = String(b.subject ?? '').trim();
+      const key = pairKey(b.student_id, subject);
+      if (recordedKeys.has(key) || seen.has(key)) continue;
+      seen.add(key);
+      const info = teacherFor(b.student_id, subject);
+      out.push({
+        studentId: stu.studentId,
+        studentName: stu.studentName || String(b.student_name ?? '').trim(),
+        grade: stu.grade ?? b.grade ?? null,
+        manager: stu.manager ?? b.manager ?? null,
+        subject: subject || '未标注科目',
+        teacher: info.teacher,
+        teacherNo: info.teacherNo,
+        remainingHours: b.remaining_hours === null || b.remaining_hours === undefined ? null : round2(Number(b.remaining_hours) || 0),
+        subjectStatus: b.subject_status ?? null,
+        campus: info.campus ?? campusByStudent.get(studentKey) ?? null,
+      });
+    }
+  }
+  // 续生已续但最新余额快照完全没有这个学生：也要列出来，不能因为没科目行就当作已补录
+  for (const [studentKey, stu] of renewed) {
+    if (hasBalance.has(studentKey)) continue;
+    out.push({
+      studentId: stu.studentId,
+      studentName: stu.studentName,
+      grade: stu.grade,
+      manager: stu.manager,
+      subject: '',
+      teacher: '',
+      teacherNo: null,
+      remainingHours: null,
+      subjectStatus: null,
+      campus: campusByStudent.get(studentKey) ?? null,
+    });
+  }
+  out.sort((a, b) => {
+    const ah = a.remainingHours ?? -1;
+    const bh = b.remainingHours ?? -1;
+    return bh - ah || a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') || a.subject.localeCompare(b.subject, 'zh-Hans-CN');
+  });
+  return out;
 }
 
 
