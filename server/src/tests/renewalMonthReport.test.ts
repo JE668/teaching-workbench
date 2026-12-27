@@ -13,8 +13,12 @@ import { mergeMonthReports, resolveMonthReport } from '../renewal/monthReport.js
 
 initRenewalDb();
 
-function newOwner(tag: string): number {
-  return 7000 + tag.length + Math.floor(Math.random() * 1000);
+// 账号用同一个起点顺序递增：原来按标签长度 + 随机数取，偶尔两个用例撞到同一个 owner，
+// 后面的 COUNT(*) 就会把前面用例留下的报告也算进来（CI 曾因此偶发失败）。
+let nextOwner = 7000 + Math.floor(Math.random() * 100000);
+
+function newOwner(_tag: string): number {
+  return nextOwner++;
 }
 
 function addReport(userId: number, statMonth: string, fileHash: string | null, fileName = 'seed'): number {
