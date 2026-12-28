@@ -961,10 +961,6 @@ export async function fetchTeachingSession(): Promise<{ saved: boolean; savedAt:
   return api.get<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session');
 }
 
-export async function saveTeachingToken(token: string): Promise<{ saved: boolean; savedAt: string | null }> {
-  return api.post<{ saved: boolean; savedAt: string | null }>('/operations/teaching/session', { token });
-}
-
 export type DataSyncStepKey = 'bi' | 'boss' | 'metrics' | 'teaching' | 'monthly' | 'plan';
 export type DataSyncStepStatus = 'pending' | 'running' | 'succeeded' | 'skipped' | 'failed';
 

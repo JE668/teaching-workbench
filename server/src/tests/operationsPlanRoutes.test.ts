@@ -13,6 +13,7 @@ import {
   saveSessionFromCookieHeader,
 } from '../renewal/biClient.js';
 import { planWindows } from '../renewal/biPlan.js';
+import { getDataSyncJob, startDataSync } from '../operations/dataSync.js';
 import type { AuthenticatedRequest } from '../types/index.js';
 
 /**
@@ -29,7 +30,8 @@ const PLAN_USER = 641;
 const app = express();
 app.use(express.json());
 app.use((req, _res, next) => {
-  (req as AuthenticatedRequest).userId = PLAN_USER;
+  const raw = req.headers['x-test-user-id'];
+  (req as AuthenticatedRequest).userId = typeof raw === 'string' && raw.trim() ? Number(raw) : PLAN_USER;
   next();
 });
 app.use('/api/operations', operationsRoutes);
@@ -39,11 +41,11 @@ let baseUrl = '';
 const realFetch = globalThis.fetch;
 let mode: 'ok' | 'auth';
 
-function planReport(name: string): number {
+function planReport(name: string, owner = PLAN_USER): number {
   const inserted = renewalDb.prepare(`
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')
-  `).run(name, PLAN_USER);
+  `).run(name, owner);
   return Number(inserted.lastInsertRowid);
 }
 
@@ -68,7 +70,7 @@ function planRows(dt: string): unknown[] {
 
 before(async () => {
   initRenewalDb();
-  saveSessionFromCookieHeader('sessionac-prd=stub; session_ac_ex_prd=stub');
+  saveSessionFromCookieHeader('sessionac-prd=stub; session_ac_ex_prd=stub', undefined, PLAN_USER);
   server = createServer(app);
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
@@ -295,4 +297,46 @@ test('GET /sources：批次不存在时回 404，给的是「还没有上传」�
   assert.equal(res.status, 404);
   const body = await res.json() as any;
   assert.match(body.error, /续费统计表/);
+});
+
+test('POST /plan/sync 只用当前账号的 BI 会话：没登录的账号不能借 1 号管理员的会话', async () => {
+  const otherUser = PLAN_USER + 1;
+  // 1 号账号（旧代码的默认回落）有可用会话。
+  saveSessionFromCookieHeader('sessionac-prd=admin-only; session_ac_ex_prd=admin-only', undefined, 1);
+  const reportId = planReport('排课接口-不能借管理员会话.xlsx', otherUser);
+  let biCalled = false;
+  const stub = globalThis.fetch;
+  (globalThis as any).fetch = async (input: any, init?: RequestInit) => {
+    if (!String(input).startsWith(baseUrl)) biCalled = true;
+    return stub(input, init);
+  };
+  try {
+    const res = await fetch(baseUrl + '/api/operations/plan/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-user-id': String(otherUser) },
+      body: JSON.stringify({ reportId }),
+    });
+    const body = await res.json() as any;
+    assert.equal(res.status, 409, JSON.stringify(body));
+    assert.equal(body.code, 'auth_expired');
+    assert.equal(biCalled, false, '自己没登录 BI 时不能拿管理员的会话去取数');
+  } finally {
+    (globalThis as any).fetch = stub;
+  }
+});
+
+test('数据接入的排课步骤也按发起同步的账号取 BI 会话，不回落 1 号账号', async () => {
+  const otherUser = PLAN_USER + 2;
+  saveSessionFromCookieHeader('sessionac-prd=admin-only; session_ac_ex_prd=admin-only', undefined, 1);
+  planReport('排课接口-数据接入账号隔离.xlsx', otherUser);
+  startDataSync(otherUser, { month: '2026-12', months: 1, steps: ['plan'] });
+  let job = getDataSyncJob(otherUser);
+  for (let i = 0; i < 100 && job?.status === 'running'; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    job = getDataSyncJob(otherUser);
+  }
+  assert.equal(job?.status, 'done');
+  const planStep = job!.steps.find((step) => step.key === 'plan')!;
+  assert.equal(planStep.status, 'failed');
+  assert.match(planStep.message, /还没有保存 BI 会话/);
 });
