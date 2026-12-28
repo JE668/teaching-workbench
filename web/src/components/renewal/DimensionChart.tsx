@@ -60,7 +60,7 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
     <section className="glass-surface glass-hover rounded-2xl border p-5" aria-labelledby="dimension-chart-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="dimension-chart-title" className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+          <h3 id="dimension-chart-title" className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
             <BarChart3 className="h-4 w-4 text-brand-600" aria-hidden="true" />
             {title}
           </h3>
@@ -84,14 +84,14 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
               {ticks.map(tick => (
                 <span
                   key={tick}
-                  className="absolute -translate-x-1/2 text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
+                  className="absolute -translate-x-1/2 text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
                   style={{ left: (tick / axisMax) * 100 + '%' }}
                 >
                   {tick}
                 </span>
               ))}
             </div>
-            <div className="hidden text-right text-[10px] uppercase tracking-wide text-slate-400 sm:block dark:text-slate-500">预存率</div>
+            <div className="hidden text-right text-[11px] uppercase tracking-wide text-slate-500 sm:block dark:text-slate-500">预存率</div>
           </div>
           {data.map(item => {
             const ratio = item.enrolled && item.prepaid !== null && item.enrolled > 0

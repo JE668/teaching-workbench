@@ -6,7 +6,7 @@ import { downloadPendingSheetPng, pendingSheetFilename } from '../../lib/exportI
 import type { OpsTeachingGroup, OpsTeachingServiceBoard } from '../../lib/operations';
 
 const RATE_TONE = (rate: number | null) => rate === null
-  ? 'text-slate-400 dark:text-slate-500'
+  ? 'text-slate-500 dark:text-slate-400'
   : rate >= 80 ? 'text-emerald-600 dark:text-emerald-400'
     : rate >= 50 ? 'text-amber-600 dark:text-amber-400'
       : 'text-red-600 dark:text-red-400';
@@ -78,17 +78,17 @@ export function TeachingGroupMatrix({
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">科组完成率 · 四块横向对比</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">科组完成率 · 四块横向对比</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
               同一块看三个科组谁拖后腿；点科组名看整个科组，点任意格子直接看「这个科组 × 这个模块」的未完成，再点取消。
             </p>
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">数字 = 已完成 / 应完成</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">数字 = 已完成 / 应完成</p>
         </div>
         <div className="mt-4 overflow-x-auto">
           <table className="min-w-full text-xs">
             <thead>
-              <tr className="text-left text-[11px] text-slate-400 dark:text-slate-500">
+              <tr className="text-left text-[11px] text-slate-500 dark:text-slate-400">
                 <th className="pb-2 pr-4 font-medium">科组</th>
                 {groups[0]?.blocks.map(block => (
                   <th key={block.code} className="px-3 pb-2 font-medium">{block.label}</th>
@@ -111,7 +111,7 @@ export function TeachingGroupMatrix({
                       >
                         {group.label}
                       </button>
-                      <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{group.rows} 行明细</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{group.rows} 行明细</p>
                     </td>
                     {group.blocks.map(block => {
                       const cellActive = activeGroup === group.label && activeModel === block.code;
@@ -135,10 +135,10 @@ export function TeachingGroupMatrix({
                             <div className="mt-1 h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                               <div className={'h-full rounded-full ' + RATE_BAR(block.rate)} style={{ width: Math.max(0, Math.min(100, block.rate ?? 0)) + '%' }} />
                             </div>
-                            <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                            <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                               {block.done.toLocaleString('zh-CN')} / {block.must.toLocaleString('zh-CN')}
                             </p>
-                            <p className={'mt-0.5 text-[10px] tabular-nums ' + (missing > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}>
+                            <p className={'mt-0.5 text-[11px] tabular-nums ' + (missing > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400')}>
                               {missing > 0 ? '待补 ' + missing.toLocaleString('zh-CN') : '已齐'}
                             </p>
                           </button>
@@ -149,7 +149,7 @@ export function TeachingGroupMatrix({
                       <p className={'text-sm font-semibold tabular-nums ' + RATE_TONE(group.rate)}>
                         {group.rate === null ? '—' : group.rate.toFixed(2) + '%'}
                       </p>
-                      <p className="mt-1 text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                      <p className="mt-1 text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                         {group.done.toLocaleString('zh-CN')} / {group.must.toLocaleString('zh-CN')}
                       </p>
                     </td>
@@ -291,14 +291,14 @@ export function TeachingUnfinishedBoard({
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">未完成看板 · 谁还欠着</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">未完成看板 · 谁还欠着</h3>
             <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
               一条明细的「应完成 − 已完成」大于 0 就算一条；先按老师收口，再点开具体学生。
             </p>
           </div>
           <div className="text-right">
             <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">{board.unfinished.total.toLocaleString('zh-CN')}</p>
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">条未完成 · 缺口 {totalMissing.toLocaleString('zh-CN')}</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">条未完成 · 缺口 {totalMissing.toLocaleString('zh-CN')}</p>
           </div>
         </div>
 
@@ -359,7 +359,7 @@ export function TeachingUnfinishedBoard({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center gap-2" role="group" aria-label="按课程日期追欠">
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">追欠日期 · 今天 {today}</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">追欠日期 · 今天 {today}</span>
           {([['all', '全部日期'], ['today', '今天'], ['week', '本周'], ['lastweek', '上周'], ['overdue', '已逾期']] as Array<[DateScope, string]>).map(([scope, label]) => (
             <button
               key={scope}
@@ -370,7 +370,7 @@ export function TeachingUnfinishedBoard({
               className={'rounded-full border px-2.5 py-1 text-[11px] font-medium ' + (dateScope === scope ? 'border-amber-500 bg-amber-500 text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
             >{label} {dateCounts[scope]}</button>
           ))}
-          <span className="text-[10px] text-slate-400 dark:text-slate-500">上周 {lastWeek.start} ~ {lastWeek.end} · 无课程日期的记录（如阶段评估）只计入全部日期</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">上周 {lastWeek.start} ~ {lastWeek.end} · 无课程日期的记录（如阶段评估）只计入全部日期</span>
         </div>
 
         {items.length === 0 ? (
@@ -382,7 +382,7 @@ export function TeachingUnfinishedBoard({
             <div>
               <div className="flex items-baseline justify-between gap-2">
                 <p className="text-xs font-medium text-slate-600 dark:text-slate-300">按老师</p>
-                <p className="text-[10px] text-slate-400 dark:text-slate-500">{teachers.length} 位 · 点名字筛明细</p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">{teachers.length} 位 · 点名字筛明细</p>
               </div>
               <ul className="mt-2 max-h-[32rem] space-y-2 overflow-y-auto pr-1">
                 {teachers.map((teacher, index) => {
@@ -403,7 +403,7 @@ export function TeachingUnfinishedBoard({
                         <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
                           <span className="block h-full rounded-full bg-brand-500" style={{ width: (teacher.missing / maxMissing) * 100 + '%' }} />
                         </span>
-                        <span className="mt-0.5 block text-[10px] text-slate-400 dark:text-slate-500">{teacher.count} 条</span>
+                        <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">{teacher.count} 条</span>
                       </button>
                     </li>
                   );
@@ -419,14 +419,14 @@ export function TeachingUnfinishedBoard({
                       type="button"
                       onClick={() => setTeacherFilter('all')}
                       title="清除老师筛选，查看当前日期与模块下的全部明细"
-                      className="rounded-full border border-brand-300 bg-brand-50 px-2 py-0.5 text-[10px] text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                      className="rounded-full border border-brand-300 bg-brand-50 px-2 py-0.5 text-[11px] text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
                     >只看 {teacherFilter} · 清除</button>
                   )}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
-                  <p className="text-[10px] text-slate-400 dark:text-slate-500">当前 {items.length} 条 · 缺口 {filteredMissing}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">当前 {items.length} 条 · 缺口 {filteredMissing}</p>
                   <div className="flex items-center gap-1" role="group" aria-label="导出图片按什么单位分块">
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">按</span>
                     {(['campus', 'group', 'teacher'] as PendingGrouping[]).map(unit => (
                       <button
                         key={unit}
@@ -434,7 +434,7 @@ export function TeachingUnfinishedBoard({
                         aria-pressed={grouping === unit}
                         title={'导出图片时按' + GROUPING_LABEL[unit] + '分块，每块列出欠得最多的学生'}
                         onClick={() => setGrouping(unit)}
-                        className={'rounded-full border px-2 py-0.5 text-[10px] font-medium ' + (grouping === unit ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
+                        className={'rounded-full border px-2 py-0.5 text-[11px] font-medium ' + (grouping === unit ? 'border-brand-300 bg-brand-50 text-brand-700 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
                       >{GROUPING_LABEL[unit]}</button>
                     ))}
                   </div>
@@ -453,7 +453,7 @@ export function TeachingUnfinishedBoard({
               </div>
               <div className="mt-2 overflow-x-auto">
                 <table className="w-full table-auto text-left text-xs">
-                  <thead className="text-[11px] text-slate-400 dark:text-slate-500">
+                  <thead className="text-[11px] text-slate-500 dark:text-slate-400">
                     <tr>
                       <th className="py-1.5 pr-3 font-medium">模块</th>
                       <th className="py-1.5 pr-3 font-medium">学生</th>
@@ -487,7 +487,7 @@ export function TeachingUnfinishedBoard({
                             <td className="whitespace-nowrap py-1.5 pr-3 align-top text-slate-500 dark:text-slate-400">{item.state}</td>
                             <td className="whitespace-nowrap py-1.5 pr-3 text-right align-top font-medium tabular-nums text-amber-600 dark:text-amber-400">
                               {item.missing}
-                              <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">已 {item.done} / 应 {item.must}</span>
+                              <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">已 {item.done} / 应 {item.must}</span>
                             </td>
                             <td className="whitespace-nowrap py-1.5 text-right align-top">
                               <button
@@ -495,7 +495,7 @@ export function TeachingUnfinishedBoard({
                                 onClick={() => setExpanded(open ? null : rowKey)}
                                 aria-expanded={open}
                                 aria-label={(open ? '收起 ' : '查看 ') + item.student + ' ' + item.label + ' 明细'}
-                                className="rounded-md border border-slate-200 px-2 py-0.5 text-[10px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                className="rounded-md border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                               >{open ? '收起' : '明细'}</button>
                             </td>
                           </tr>
@@ -504,18 +504,18 @@ export function TeachingUnfinishedBoard({
                               <td colSpan={10} className="px-3 py-2.5">
                                 {rawFields.length > 0 ? (
                                   <>
-                                    <p className="mb-1.5 text-[10px] text-slate-400 dark:text-slate-500">教学平台原始字段 · {item.label} · {item.student}（只读）</p>
+                                    <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">教学平台原始字段 · {item.label} · {item.student}（只读）</p>
                                     <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-[11px] sm:grid-cols-3 xl:grid-cols-4">
                                       {rawFields.map(([key, value]) => (
                                         <div key={key} className="flex min-w-0 gap-1.5">
-                                          <dt className="shrink-0 text-slate-400 dark:text-slate-500">{DETAIL_LABELS[key] ?? key}</dt>
+                                          <dt className="shrink-0 text-slate-500 dark:text-slate-400">{DETAIL_LABELS[key] ?? key}</dt>
                                           <dd className="break-words text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{String(value)}</dd>
                                         </div>
                                       ))}
                                     </dl>
                                   </>
                                 ) : (
-                                  <p className="text-[11px] text-slate-400 dark:text-slate-500">这条记录来自旧快照，没有原始字段明细；重新同步后即可查看。编号、截止日期等也可在「导出 CSV」里找到。</p>
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400">这条记录来自旧快照，没有原始字段明细；重新同步后即可查看。编号、截止日期等也可在「导出 CSV」里找到。</p>
                                 )}
                               </td>
                             </tr>
@@ -544,16 +544,16 @@ export function TeachingUnfinishedBoard({
                   >下一页</button>
                 </div>
               </div>
-              <p className="mt-2 text-[10px] text-slate-400 dark:text-slate-500">「导出 CSV」包含当前模块、科组、状态、日期、老师筛选下的全部 {items.length} 条，不只是本页。</p>
+              <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">「导出 CSV」包含当前模块、科组、状态、日期、老师筛选下的全部 {items.length} 条，不只是本页。</p>
               {board.unfinished.truncated && (
-                <p className="mt-1 text-[10px] text-amber-600 dark:text-amber-400">
+                <p className="mt-1 text-[11px] text-amber-600 dark:text-amber-400">
                   这份结果被提前截断，页面与导出都不完整；请重新同步后再试。
                 </p>
               )}
             </div>
           </div>
         )}
-        <p className="mt-3 text-[11px] leading-4 text-slate-400 dark:text-slate-500">{board.note}</p>
+        <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{board.note}</p>
       </CardBody>
     </Card>
   );

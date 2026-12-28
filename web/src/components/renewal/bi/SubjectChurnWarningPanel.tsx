@@ -36,7 +36,7 @@ function Kpi({ label, value, hint, tone = 'default' }: { label: string; value: s
     <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
       <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
       <p className={cn('mt-1 text-xl font-semibold leading-none tabular-nums', tone === 'danger' ? 'text-rose-600 dark:text-rose-300' : tone === 'warning' ? 'text-amber-600 dark:text-amber-300' : 'text-slate-900 dark:text-white')}>{value}</p>
-      {hint ? <p className="mt-1.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</p> : null}
+      {hint ? <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p> : null}
     </div>
   );
 }
@@ -107,7 +107,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
   if (loading) {
     return (
       <section className="glass-surface rounded-2xl border p-4" aria-label="科次级停课与结课预警">
-        <p role="status" className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">正在加载停课 / 结课预警…</p>
+        <p role="status" className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">正在加载停课 / 结课预警…</p>
       </section>
     );
   }
@@ -127,7 +127,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
   if (!data) {
     return (
       <section className="glass-surface rounded-2xl border p-4" aria-label="科次级停课与结课预警">
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">停课 / 结课预警</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">停课 / 结课预警</h3>
         <p role="status" className="mt-3 rounded-xl border border-slate-100 bg-slate-50/60 px-3 py-6 text-center text-xs leading-relaxed text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
           当前批次没有可用的余额快照，或该批次不存在 / 不属于当前账号，无法生成科次预警。
         </p>
@@ -159,13 +159,13 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
     <section className="glass-surface glass-hover rounded-2xl border p-4" aria-label="科次级停课与结课预警">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">停课 / 结课预警</h3>
-          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">停课 / 结课预警</h3>
+          <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
             按学生 × 科目科次 · 截至 {data.asOf} · 批次 #{data.reportId} · 停课口径：距上次已结算且实际课消 &gt; 0 超过 {data.stopDays ?? 7} 天且当前无活跃排课
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">余额快照 {coverage.balanceSnapshotAt ?? '—'}</span>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">余额快照 {coverage.balanceSnapshotAt ?? '—'}</span>
           <button
             type="button"
             onClick={handleExport}
@@ -215,7 +215,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
             结课计划提示 <span className="ml-0.5 tabular-nums">{finishRows.length}</span>
           </button>
         </div>
-        <span className="text-[11px] text-slate-400 dark:text-slate-500">
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">
           {tab === 'stop' ? '近 ' + data.stopDays + ' 天以上未结算且当前无活跃排课的科次' : '本周 ' + data.thisWeek.weekStart + ' ~ ' + data.thisWeek.weekEnd + ' / 下周 ' + data.nextWeek.weekStart + ' ~ ' + data.nextWeek.weekEnd}
         </span>
       </div>
@@ -246,7 +246,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
           className={INPUT_CLASS}
         />
         <button type="button" onClick={resetFilters} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200">重置筛选</button>
-        <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
+        <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">
           当前显示 {visibleRows.length} / {tab === 'stop' ? stopRows.length : finishRows.length} 条
         </span>
       </div>
@@ -259,7 +259,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
             </p>
           ) : (
             <table className="w-full text-left text-xs" aria-label="停课预警明细">
-              <thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900">
+              <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                 <tr>
                   <th className={TH_CLASS}>学生</th>
                   <th className={TH_CLASS}>科目 / 产品</th>
@@ -277,7 +277,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
                     <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-100">{row.studentName}</td>
                     <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
                       <span>{row.subject}</span>
-                      {row.productTypes.length > 0 ? <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">（{row.productTypes.join(' / ')}）</span> : null}
+                      {row.productTypes.length > 0 ? <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">（{row.productTypes.join(' / ')}）</span> : null}
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{managerLabel(row.manager)}</td>
@@ -298,7 +298,7 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
               </p>
             ) : (
               <table className="w-full text-left text-xs" aria-label="结课计划提示明细">
-                <thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900">
+                <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                   <tr>
                     <th className={TH_CLASS}>学生</th>
                     <th className={TH_CLASS}>科目</th>

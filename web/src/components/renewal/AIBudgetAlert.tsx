@@ -112,11 +112,11 @@ export default function AIBudgetAlert() {
             <Icon className={cn('h-5 w-5', color)} />
           </div>
           <div className="flex-1 min-w-0">
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{message}</p>
 
             {/* 进度条 */}
-            <p className="text-[11px] text-slate-400 dark:text-slate-500">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
@@ -177,7 +177,7 @@ export default function AIBudgetAlert() {
                     /* 存储不可用时仅内存隐藏，刷新后恢复，可接受 */
                   }
                 }}
-                className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
+                className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="暂时隐藏"
               />
             </div>

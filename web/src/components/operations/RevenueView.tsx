@@ -22,7 +22,7 @@ function Head({ title, description, right }: { title: string; description?: stri
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-6">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
         {description ? <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p> : null}
       </div>
       {right}
@@ -71,12 +71,12 @@ function AmountBars({ rows, color, maxItems = 8, onPick }: {
               <span className="flex min-w-0 items-baseline gap-1">
                 <span className="truncate text-slate-600 dark:text-slate-300">{row.label}</span>
                 {row.tag && (
-                  <span className="shrink-0 rounded bg-slate-100 px-1 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{row.tag}</span>
+                  <span className="shrink-0 rounded bg-slate-100 px-1 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{row.tag}</span>
                 )}
               </span>
               <span className={'shrink-0 tabular-nums font-medium ' + (row.amount < 0 ? 'text-red-600' : 'text-slate-700 dark:text-slate-200')}>
                 {tiny(row.amount)}
-                <span className="ml-1 text-[10px] font-normal text-slate-400">{row.contracts} 份</span>
+                <span className="ml-1 text-[11px] font-normal text-slate-500">{row.contracts} 份</span>
               </span>
             </div>
             <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
@@ -100,7 +100,7 @@ function AmountBars({ rows, color, maxItems = 8, onPick }: {
           </li>
         );
       })}
-      {shown.length === 0 && <li className="py-4 text-center text-sm text-slate-400">暂无数据</li>}
+      {shown.length === 0 && <li className="py-4 text-center text-sm text-slate-500">暂无数据</li>}
     </ul>
   );
 }
@@ -213,7 +213,7 @@ export default function RevenueView({
         <Head
           title="合同业绩构成"
           description="新签 + 续费 = 合同业绩（未扣退费；合同确认口径，不是收款；退费单列，不冲减；本学年累计只加这一列）"
-          right={<p className="text-[11px] text-slate-400 dark:text-slate-500">现金流看板数的是到账，这里数的是合同额，两者本来就会差</p>}
+          right={<p className="text-[11px] text-slate-500 dark:text-slate-400">现金流看板数的是到账，这里数的是合同额，两者本来就会差</p>}
         />
         <CardBody>
           <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
@@ -232,7 +232,7 @@ export default function RevenueView({
             description="同一个月有多份批次时只取最新一份；柱高 = 该期合同业绩（未扣退费）"
             right={
               <div className="flex items-center gap-2">
-                <span className="text-xs text-slate-400 dark:text-slate-500">最近 {eras.length} 期</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">最近 {eras.length} 期</span>
                 <ExportButton label="导出 CSV" onClick={() => downloadCsv('经营看板-合同业绩走势',
                   [
                     { label: '统计月', value: row => row.month },
@@ -254,13 +254,13 @@ export default function RevenueView({
                 <li key={point.reportId} className="flex items-baseline justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 dark:bg-slate-800/60">
                   <span className="truncate">
                     {point.month}
-                    <span className="ml-1 text-slate-400 dark:text-slate-500">#{point.reportId}</span>
+                    <span className="ml-1 text-slate-500 dark:text-slate-400">#{point.reportId}</span>
                   </span>
                   <span className="shrink-0 tabular-nums">{wan(point.revenue)} · {point.contracts} 份</span>
                 </li>
               ))}
             </ul>
-            {trend?.note ? <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">{trend.note}</p> : null}
+            {trend?.note ? <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">{trend.note}</p> : null}
           </CardBody>
         </Card>
       )}
@@ -272,7 +272,7 @@ export default function RevenueView({
             <Donut data={productData} centerValue={wan(data.total)} centerLabel="合同业绩"
               formatValue={(value) => wan(value)} />
             {data.byProduct.some(item => item.amount < 0) && (
-              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
+              <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-500">
                 {data.byProduct.filter(item => item.amount < 0).map(item => (
                   <li key={item.label} className="flex justify-between">
                     <span>{item.label}（含退费）</span>
@@ -321,10 +321,10 @@ export default function RevenueView({
                   row?.isManager ? '点击前的汇总口径：合同确认金额' : '非学管签单（代签 / 教务代录）', { person: label });
               }} />
             {loadingKey && (
-              <p className="mt-2 text-[11px] text-slate-400">正在取 {loadingKey.replace(/^(mgr|psn):/, '')} 的合同明细…</p>
+              <p className="mt-2 text-[11px] text-slate-500">正在取 {loadingKey.replace(/^(mgr|psn):/, '')} 的合同明细…</p>
             )}
             {signerHidden > 0 && (
-              <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+              <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
                 另有 {signerHidden} 位签单人没进榜（金额为 0 或排在 {SIGNER_MAX} 名之后），导出的 CSV 是全部 {data.byPerson.length} 位
               </p>
             )}
@@ -355,14 +355,14 @@ export default function RevenueView({
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm text-slate-700 dark:text-slate-200">{row.student}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{row.grade} · {row.product} · {row.manager}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{row.grade} · {row.product} · {row.manager}</p>
                     </div>
                     <span className="shrink-0 text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">{wan(row.amount)}</span>
                   </button>
                 </li>
               ))}
               {topContracts.length === 0 && (
-                <li className="px-5 py-6 text-center text-sm text-slate-400">这份批次没有业绩明细</li>
+                <li className="px-5 py-6 text-center text-sm text-slate-500">这份批次没有业绩明细</li>
               )}
             </ul>
           </CardBody>
@@ -370,7 +370,7 @@ export default function RevenueView({
       </div>
 
       {/* 口径是解释，不是主内容：默认折起来，省掉三行灰字把页面拖长 */}
-      <details className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+      <details className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
         <summary className="cursor-pointer select-none font-medium text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200">
           口径说明（合同怎么数、和续费看板差在哪）
         </summary>

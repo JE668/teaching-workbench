@@ -388,7 +388,7 @@ export default function Settings() {
       <div className="space-y-6 animate-fade-up">
         <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
         <Card className="p-5">
-          <p className="text-sm text-slate-400 dark:text-slate-500">加载中…</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">加载中…</p>
         </Card>
       </div>
     );
@@ -398,7 +398,7 @@ export default function Settings() {
     <div className="space-y-6 animate-fade-up">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
-        <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           这里的修改保存在数据库中，立即生效，无需重启容器；留空则沿用 .env 的配置。设置跟随账号：每个账号独立保存，互不影响
         </p>
       </div>
@@ -420,7 +420,7 @@ export default function Settings() {
               options={AI_PROVIDERS}
               disabled={switching}
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {form.provider === 'gemini-proxy'
                 ? '你自建的 Gemini 转发代理（OpenAI 兼容）；Key 与模型独立保存，切回来配置不丢'
                 : 'SenseNova 官方平台'}
@@ -473,7 +473,7 @@ export default function Settings() {
               </button>
             )}
 
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {modelsFailed
                 ? '⚠ 没能获取到模型列表，已切换为手动输入'
                 : modelSource === 'api'
@@ -504,7 +504,7 @@ export default function Settings() {
                 label: EFFORT_LABELS[v] || v,
               }))}
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {selectedModel
                 ? '档位来自「' + selectedModel.name + '」官方文档；none 为关闭思考（最快）'
                 : '等级越高，模型"想"得越久，文案更细致但更慢'}
@@ -530,7 +530,7 @@ export default function Settings() {
               onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
               placeholder={form.provider === 'gemini-proxy' ? 'https://your-gemini-proxy.example.com/v1' : 'https://token.sensenova.cn/v1'}
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {overridden.includes(form.provider === 'gemini-proxy' ? 'ai.geminiProxy.baseUrl' : 'ai.baseUrl')
                 ? '已自定义，优先级高于 .env —— 改 .env 不会再变这里'
                 : '沿用 .env 中的配置，改 .env 会自动生效'}
@@ -544,7 +544,7 @@ export default function Settings() {
               onChange={(e) => setForm({ ...form, timeoutMs: e.target.value })}
               placeholder="60000"
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">5 秒 ~ 5 分钟。网络慢可适当调大</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">5 秒 ~ 5 分钟。网络慢可适当调大</p>
           </div>
 
           <div>
@@ -574,7 +574,7 @@ export default function Settings() {
               ) : (
                 <Badge tone="warning">未配置，无法生成回访</Badge>
               )}
-              <span className="text-slate-400 dark:text-slate-500">出于安全考虑，密钥不会回显完整内容</span>
+              <span className="text-slate-500 dark:text-slate-400">出于安全考虑，密钥不会回显完整内容</span>
             </div>
           </div>
 
@@ -612,7 +612,7 @@ export default function Settings() {
                   全部恢复为 .env
                 </button>
               </div>
-              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                 自定义项的优先级高于 .env —— 自定义了就改不动 .env。想跟着 .env 走就点上面的 ✕ 清掉
               </p>
             </div>
@@ -761,7 +761,7 @@ export default function Settings() {
             修改密码
           </Button>
 
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             需要先验证当前密码 —— 避免登录凭证泄露后被直接改密夺号
           </p>
         </div>

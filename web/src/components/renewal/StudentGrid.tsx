@@ -27,7 +27,7 @@ function textColorForHex(hex: string): string {
  */
 export default function StudentGrid({ students }: { students: StudentCell[] }) {
   if (!students || students.length === 0) {
-    return <span className="text-xs text-slate-400 dark:text-slate-500">—</span>;
+    return <span className="text-xs text-slate-500 dark:text-slate-400">—</span>;
   }
 
   return (

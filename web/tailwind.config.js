@@ -55,7 +55,7 @@ export default {
         // 会盖过 theme 变量——图例小方块（8~12px）会被磨成近圆形。
         sm: '0.125rem',
         xl: '0.75rem',
-        '2xl': '1rem',
+        '2xl': 'var(--dashboard-radius, 1rem)',
         '3xl': '1.25rem',
       },
       keyframes: {

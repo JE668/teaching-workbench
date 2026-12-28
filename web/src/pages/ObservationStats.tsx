@@ -93,12 +93,12 @@ export default function ObservationStats() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Link to="/observations" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师统计</h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">按被听课老师看听课次数与评价等级分布</p>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">按被听课老师看听课次数与评价等级分布</p>
         </div>
       </div>
 
@@ -119,7 +119,7 @@ export default function ObservationStats() {
             </div>
             <div>
               <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{rows.length}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500">被听课老师</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">被听课老师</p>
             </div>
           </div>
         </Card>
@@ -130,7 +130,7 @@ export default function ObservationStats() {
             </div>
             <div>
               <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">{totalObs}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500">听评课次数</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">听评课次数</p>
             </div>
           </div>
         </Card>
@@ -143,7 +143,7 @@ export default function ObservationStats() {
               <p className="text-2xl font-bold text-slate-800 dark:text-slate-100">
                 {latest ? formatDate(latest) : '—'}
               </p>
-              <p className="text-xs text-slate-400 dark:text-slate-500">最近一次听课</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">最近一次听课</p>
             </div>
           </div>
         </Card>
@@ -183,7 +183,7 @@ export default function ObservationStats() {
                   <span className="text-3xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
                     {Math.round(cov.coverage * 100)}%
                   </span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
                     近 {covDays} 天内 {cov.observedCount}/{cov.totalTeachers} 位老师被听过
                   </span>
                 </p>
@@ -225,7 +225,7 @@ export default function ObservationStats() {
                     >
                       <div className="min-w-0">
                         <p className="truncate text-sm font-semibold text-slate-700 dark:text-slate-200">{t.teacherName}</p>
-                        <p className="truncate text-xs text-slate-400 dark:text-slate-500">
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
                           {t.subject
                             ? t.subject + ' · '
                             : ''
@@ -279,11 +279,11 @@ export default function ObservationStats() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">老师</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">科目</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">听课次数</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">等级分布</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">最近听课</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">老师</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">科目</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">听课次数</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">等级分布</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">最近听课</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">

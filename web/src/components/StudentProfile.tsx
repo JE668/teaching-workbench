@@ -134,7 +134,7 @@ export function StudentProfilePanel({
   if (loading) {
     return (
       <Card>
-        <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500 flex items-center justify-center gap-2">
+        <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400 flex items-center justify-center gap-2">
           <Loader2 className="h-4 w-4 animate-spin" />
           加载学生画像…
         </div>
@@ -154,7 +154,7 @@ export function StudentProfilePanel({
         <div className="p-5 space-y-4">
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-4 text-sm text-slate-600 dark:text-slate-300 space-y-2">
             <p>暂无该学生的画像数据。</p>
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               点击下方按钮，系统将聚合该学生近 6 个月的所有教学数据（回访、月报、听评课、知识点掌握、错因分析），
               由 AI 生成包含学习风格、强弱项、动机驱动、节奏偏好、沟通风格、专注时长、作业配合度、家长参与度等维度的结构化画像。
             </p>
@@ -224,7 +224,7 @@ export function StudentProfilePanel({
           <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
             画像可信度: {Math.round(profile.confidence * 100)}%
           </span>
-          <span className="text-xs text-slate-400 dark:text-slate-500">生成于 {new Date(profile.generatedAt).toLocaleString()}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">生成于 {new Date(profile.generatedAt).toLocaleString()}</span>
         </div>
 
         {/* 教师备注 */}
@@ -366,7 +366,7 @@ export function StudentProfilePanel({
         </div>
 
         {/* 更新时间 */}
-        <p className="text-xs text-slate-400 dark:text-slate-500 text-right">
+        <p className="text-xs text-slate-500 dark:text-slate-400 text-right">
           画像更新于 {new Date(profile.generatedAt).toLocaleString()}
           {profile.confirmedByTeacher && ' · 已由教师确认'}
         </p>
@@ -438,7 +438,7 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider">{title}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">{title}</p>
             <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{value}</p>
           </div>
         </div>
@@ -456,7 +456,7 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
             <Input
               value={currentValue}
               onChange={(e) => setFormData({ ...formData, [field]: e.target.value.split('、').filter(Boolean) })}
@@ -478,7 +478,7 @@ function ProfileDimensionCard({
             {icon}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
             <Select
               value={currentValue}
               onChange={(e) => setFormData({ ...formData, [field]: e.target.value })}
@@ -500,7 +500,7 @@ function ProfileDimensionCard({
           {icon}
         </div>
         <div className="flex-1 min-w-0">
-          <p className="text-xs text-slate-400 dark:text-slate-500 uppercase tracking-wider mb-2">{title}</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
           <Input
             type={type}
             value={currentValue}
@@ -568,7 +568,7 @@ function ProfileListCard({
               </span>
             ))
           ) : (
-            <span className="text-sm text-slate-400 dark:text-slate-500">暂无</span>
+            <span className="text-sm text-slate-500 dark:text-slate-400">暂无</span>
           )}
         </div>
       </div>

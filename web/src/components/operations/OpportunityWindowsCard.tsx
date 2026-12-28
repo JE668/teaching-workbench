@@ -59,7 +59,7 @@ export default function OpportunityWindowsCard({
     <section data-testid="opportunity-windows" className="glass-surface rounded-2xl border p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-50">经营窗口提醒</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">经营窗口提醒</h2>
           <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
             用本地数据提示本周、本月还来得及处理的节点；只做提醒，不自动修改业务数据。
           </p>
@@ -80,16 +80,16 @@ export default function OpportunityWindowsCard({
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
-                  <p className={'inline-block rounded-full px-2 py-0.5 text-[10px] font-medium ' + tone.badge}>
+                  <p className={'inline-block rounded-full px-2 py-0.5 text-[11px] font-medium ' + tone.badge}>
                     {hint.eyebrow}
                   </p>
-                  <h3 className="mt-1.5 text-sm font-semibold text-slate-900 dark:text-slate-50">{hint.title}</h3>
+                  <h3 className="mt-1.5 text-base font-semibold text-slate-900 dark:text-slate-50">{hint.title}</h3>
                 </div>
                 <p className="shrink-0 text-right">
                   <span className={'block text-2xl font-bold leading-none tabular-nums ' + tone.value}>
                     {hint.value === null ? '待同步' : hint.value}
                   </span>
-                  <span className="mt-1 block text-[10px] text-slate-500 dark:text-slate-400">
+                  <span className="mt-1 block text-[11px] text-slate-500 dark:text-slate-400">
                     {hint.value === null ? '数据未齐' : hint.unit}
                   </span>
                 </p>

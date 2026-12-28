@@ -50,7 +50,7 @@ export function Panel({
         <CardBody className="space-y-4 p-4">
           {intro}
           {empty ? (
-            <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+            <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
               <CheckCircle2 className="mb-2 h-6 w-6 text-slate-300 dark:text-slate-500" />
               还没有内容
             </div>
@@ -95,7 +95,7 @@ export function ItemTable({
       {/* 批量操作栏（仅当有出勤/作业等列时显示） */}
       {items.length > 1 && cols.some((c) => ['attendance', 'notes_done', 'mistakes_done', 'homework_done'].includes(c.key)) && (
         <div className="flex items-center justify-between mb-2 px-1">
-          <span className="text-xs text-slate-400 dark:text-slate-500">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
             {items.length} 条课程
           </span>
           <div className="flex items-center gap-1.5">

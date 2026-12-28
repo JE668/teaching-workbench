@@ -309,7 +309,7 @@ export default function RiskViewEnhanced({ rows, reportId }: Props) {
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
             <label className="relative block md:col-span-2 xl:col-span-1">
               <span className="sr-only">搜索学生、学管、课程或跟进内容</span>
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}

@@ -199,7 +199,7 @@ export default function ParentView() {
           <section className="rounded-3xl bg-white dark:bg-slate-900 px-6 py-12 text-center shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
             <FileText className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-500" />
             <h2 className="mt-4 text-lg font-semibold text-slate-700 dark:text-slate-200">老师暂未填写学习反馈</h2>
-            <p className="mt-2 text-sm text-slate-400 dark:text-slate-500">内容整理后会展示在这里，您也可以先在下方给老师留言。</p>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">内容整理后会展示在这里，您也可以先在下方给老师留言。</p>
           </section>
         )}
 
@@ -211,7 +211,7 @@ export default function ParentView() {
               </span>
               <div>
                 <h2 className="text-lg font-semibold">关键进展</h2>
-                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">这一阶段值得肯定的成长</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">这一阶段值得肯定的成长</p>
               </div>
             </div>
             {progress.length > 0 ? (
@@ -224,7 +224,7 @@ export default function ParentView() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-400 dark:text-slate-500">暂无关键进展记录</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">暂无关键进展记录</p>
             )}
           </section>
         )}
@@ -237,7 +237,7 @@ export default function ParentView() {
               </span>
               <div>
                 <h2 className="text-lg font-semibold">重点关注</h2>
-                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">接下来一起留意的方向</p>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">接下来一起留意的方向</p>
               </div>
             </div>
             {focusAreas.length > 0 ? (
@@ -250,7 +250,7 @@ export default function ParentView() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-400 dark:text-slate-500">暂无重点关注事项</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">暂无重点关注事项</p>
             )}
           </section>
         )}
@@ -282,7 +282,7 @@ export default function ParentView() {
             </span>
             <div>
               <h2 className="text-lg font-semibold">给老师留言</h2>
-              <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">您的想法会帮助老师更好地陪伴孩子</p>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">您的想法会帮助老师更好地陪伴孩子</p>
             </div>
           </div>
 
@@ -306,7 +306,7 @@ export default function ParentView() {
                 className="w-full resize-y rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-sm leading-6 text-slate-700 dark:text-slate-200 outline-none transition placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400 focus:bg-white dark:focus:bg-slate-900 focus:ring-2 focus:ring-brand-100 dark:focus:ring-brand-800/50"
               />
               <div className="mt-2 flex items-center justify-between gap-3">
-                <span className="text-xs text-slate-400 dark:text-slate-500">{feedbackLength}/1000</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">{feedbackLength}/1000</span>
                 <button
                   type="submit"
                   disabled={feedbackInvalid || feedbackSending}
@@ -325,7 +325,7 @@ export default function ParentView() {
           )}
         </section>
 
-        <p className="pt-2 text-center text-xs leading-5 text-slate-400 dark:text-slate-500">
+        <p className="pt-2 text-center text-xs leading-5 text-slate-500 dark:text-slate-400">
           此页面由老师生成，仅用于本次学习沟通，请勿转发给无关人员。
         </p>
       </div>

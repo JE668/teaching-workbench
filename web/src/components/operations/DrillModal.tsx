@@ -37,8 +37,8 @@ function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => vo
       <div className="flex max-h-[86vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{drill.title}</h3>
-            <p className="mt-0.5 break-words text-[11px] leading-4 text-slate-400 dark:text-slate-500 [overflow-wrap:anywhere]">
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{drill.title}</h3>
+            <p className="mt-0.5 break-words text-[11px] leading-4 text-slate-500 dark:text-slate-400 [overflow-wrap:anywhere]">
               {drill.rows.length > 0 ? '共 ' + drill.rows.length + ' 行，导出包含全部 ' + drill.rows.length + ' 行' : '共 0 行'}{drill.note ? ' · ' + drill.note : ''}
             </p>
           </div>
@@ -80,7 +80,7 @@ function DrillModalContent({ drill, onClose }: { drill: Drill; onClose: () => vo
                 </tr>
               ))}
               {drill.rows.length === 0 && (
-                <tr><td colSpan={drill.headers.length} className="px-3 py-8 text-center text-slate-400">{drill.emptyText ?? '这个月没有对应的明细'}</td></tr>
+                <tr><td colSpan={drill.headers.length} className="px-3 py-8 text-center text-slate-500">{drill.emptyText ?? '这个月没有对应的明细'}</td></tr>
               )}
             </tbody>
           </table>

@@ -166,7 +166,7 @@ export default function TeachingData() {
 
       {!result && !busy && config && (
         <div className="flex items-start gap-3 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-4 text-xs leading-5 text-slate-500 dark:text-slate-400">
-          <CloudDownload className="mt-0.5 h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+          <CloudDownload className="mt-0.5 h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" />
           <p>单页提取上限 {config.pageSize} 条，单个科组最多扫描 {config.maxPages} 页，失败页自动重试 {config.retryTimes} 次。结果仅短期保留，请及时下载 Excel。</p>
         </div>
       )}

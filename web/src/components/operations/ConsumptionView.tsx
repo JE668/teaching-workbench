@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExportButton } from '../ui/ExportButton';
 import type React from 'react';
 import { Card, CardBody } from '../ui/Card';
 import KpiCard from '../renewal/KpiCard';
@@ -28,7 +29,7 @@ function Head({ title, description, right }: { title: string; description?: stri
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-6">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
         {description ? <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{description}</p> : null}
       </div>
       {right}
@@ -83,7 +84,7 @@ const MONTH_COLUMNS: CsvColumn<OpsMonthly>[] = [
 function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; rank: number }) {
   return (
     <li className="flex items-center gap-3 py-2.5">
-      <span className="w-5 text-xs tabular-nums text-slate-400">{rank}</span>
+      <span className="w-5 text-xs tabular-nums text-slate-500">{rank}</span>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm text-slate-700 dark:text-slate-200">{row.teacher}</span>
@@ -92,7 +93,7 @@ function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; r
         <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
           <div className="h-full rounded-full" style={{ width: (row.share ?? 0) * 4 + '%', backgroundColor: SKY }} />
         </div>
-        <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
           {row.sessions} 条 · 占 {pct(row.share, 1)} · 带 {row.students} 人 · 生均 {hours(row.hoursPerStudent)}
           {row.unsettledHours > 0 ? ' · 未结算 ' + hours(row.unsettledHours) : ''}
         </p>
@@ -101,17 +102,6 @@ function TeacherRow({ row, rank }: { row: OpsConsumption['byTeacher'][number]; r
   );
 }
 
-function ExportButton({ onClick, label }: { onClick: () => void; label: string }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-    >
-      {label}
-    </button>
-  );
-}
 
 const TARGET_COLUMNS: CsvColumn<OpsTargetMonth>[] = [
   { label: '月份', value: row => row.month },
@@ -188,7 +178,7 @@ function TargetCard({ targets, preferredMonth, baseName, fetchedAt }: {
             源表当月的全产品课消为 {hours(totalHours)}：其中 1对多 {hours(oneOnManyHours)} 在源表未设目标，不计入达成率；目标达成只比较 1对1 的实际与目标。
           </p>
         )}
-        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           {prior ? '去年同月 1对1 实际 ' + hours(prior.actualHours) + '，1对1 目标 ' + hours(prior.targetHours) + (yoy === null ? '；去年实际为 0，不算同比' : '；实际同比 ' + (yoy >= 0 ? '+' : '') + yoy.toFixed(1) + '%') : '库里暂无去年同月快照，补齐基期后再展示同比'}。
         </p>
       </CardBody>
@@ -233,7 +223,7 @@ export default function ConsumptionView({
   const baseName = (meta?.centerName ?? '经营看板') + (meta?.statMonth ? '-' + meta.statMonth : '');
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <KpiCard label="本学年累计课时" value={hours(total.actualHours)}
           hint={(data.schoolYearStart ? data.schoolYearStart + ' 起 · ' : '') + schoolMonths.length + ' 个月（' + schoolSpan + '）· '
@@ -265,7 +255,7 @@ export default function ConsumptionView({
             {total.mom !== null && total.momReliable ? (
               <span className="ml-auto">最近完整月环比 {total.mom >= 0 ? '+' : ''}{total.mom.toFixed(1)}%（{hours(total.lastMonthActual)}）</span>
             ) : (
-              <span className="ml-auto text-slate-400 dark:text-slate-500">
+              <span className="ml-auto text-slate-500 dark:text-slate-400">
                 {total.momReliable === false && total.prevMonthSessions !== null
                   ? '上月只有 ' + total.prevMonthSessions + ' 条明细，样本太小，环比不作数'
                   : '缺上一个完整月，暂无环比'}
@@ -356,11 +346,11 @@ export default function ConsumptionView({
               <TeacherRow key={row.teacher} row={row} rank={half + index + 1} />
             ))}
             {topTeachers.length === 0 && (
-              <li className="px-5 py-6 text-center text-sm text-slate-400">这份批次没有课时消耗明细</li>
+              <li className="px-5 py-6 text-center text-sm text-slate-500">这份批次没有课时消耗明细</li>
             )}
           </ul>
           {byTeacher.length > topTeachers.length && (
-            <p className="px-5 pt-2 text-[11px] text-slate-400 dark:text-slate-500">共 {byTeacher.length} 位老师，此处显示前 {topTeachers.length} 位</p>
+            <p className="px-5 pt-2 text-[11px] text-slate-500 dark:text-slate-400">共 {byTeacher.length} 位老师，此处显示前 {topTeachers.length} 位</p>
           )}
         </CardBody>
       </Card>

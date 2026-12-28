@@ -63,7 +63,7 @@ export default function ExtractionResult({ result, downloading, onDownload }: Ex
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-slate-900">
                   {result.data.slice(0, 10).map((row, rowIndex) => (
                     <tr key={rowIndex} className="hover:bg-slate-50/80">
-                      <td className="px-4 py-3 text-slate-400 dark:text-slate-500">{rowIndex + 1}</td>
+                      <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{rowIndex + 1}</td>
                       {PREVIEW_COLUMNS.map((column) => (
                         <td key={column} className="max-w-[240px] whitespace-nowrap px-4 py-3 text-slate-700 dark:text-slate-200" title={displayValue(row[column])}>
                           <span className="block truncate">{displayValue(row[column])}</span>

@@ -210,7 +210,7 @@ export default function StudentProfile() {
             </div>
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">{student.name}</h1>
-              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-400 dark:text-slate-500">
+              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                 <span>{student.grade}</span>
                 <span className="text-slate-300 dark:text-slate-500">·</span>
                 <span>{student.subject}</span>
@@ -253,7 +253,7 @@ export default function StudentProfile() {
             </div>
             <div>
               <p className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">{s.value}</p>
-              <p className="text-xs text-slate-400 dark:text-slate-500">{s.label}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">{s.label}</p>
             </div>
           </Card>
         ))}
@@ -275,13 +275,13 @@ export default function StudentProfile() {
           />
           <div className="p-5 space-y-5">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600 dark:text-slate-300">
-              <span className="text-slate-400 dark:text-slate-500">首次回访</span>
+              <span className="text-slate-500 dark:text-slate-400">首次回访</span>
               <Badge tone={masteryTone(firstPoint.mastery)}>{masteryLabel(firstPoint.mastery)}</Badge>
-              <span className="text-slate-400 dark:text-slate-500 text-xs">{formatDate(firstPoint.date)}</span>
+              <span className="text-slate-500 dark:text-slate-400 text-xs">{formatDate(firstPoint.date)}</span>
               <TrendingUp className="h-4 w-4 text-slate-300 dark:text-slate-500" />
-              <span className="text-slate-400 dark:text-slate-500">最近一次</span>
+              <span className="text-slate-500 dark:text-slate-400">最近一次</span>
               <Badge tone={masteryTone(lastPoint.mastery)}>{masteryLabel(lastPoint.mastery)}</Badge>
-              <span className="text-slate-400 dark:text-slate-500 text-xs">{formatDate(lastPoint.date)}</span>
+              <span className="text-slate-500 dark:text-slate-400 text-xs">{formatDate(lastPoint.date)}</span>
             </div>
 
             <div className="flex items-end gap-1.5 sm:gap-2" aria-label="掌握程度走势">
@@ -295,7 +295,7 @@ export default function StudentProfile() {
                       data-testid="progression-bar"
                       className={cn('w-full rounded-lg', MASTERY_BAR[p.mastery] || 'bg-slate-300 dark:bg-slate-600')}
                     />
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
                       {p.date.split(' ')[0].split('-').slice(1).join('-')}
                     </p>
                   </div>
@@ -303,7 +303,7 @@ export default function StudentProfile() {
               })}
             </div>
 
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-400 dark:text-slate-500">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
               {MASTERY_LEVELS.map((m) => (
                 <span key={m.value} className="flex items-center gap-1.5">
                   <span className={'h-2 w-2 rounded-sm ' + (MASTERY_BAR[m.value] || 'bg-slate-300 dark:bg-slate-600')} />
@@ -396,7 +396,7 @@ export default function StudentProfile() {
                               <Badge tone="violet">{f.sessionCount} 次课</Badge>
                             )}
                           </div>
-                          <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+                          <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                             <span>{formatDate(f.createdAt)}</span>
                             <span className="text-slate-300 dark:text-slate-500">·</span>
                             <span>{f.wordCount} 字</span>
@@ -411,7 +411,7 @@ export default function StudentProfile() {
 
                         {/* 课堂表现 */}
                         <p className="mt-3 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
-                          <span className="font-medium text-slate-400 dark:text-slate-500">课堂表现：</span>
+                          <span className="font-medium text-slate-500 dark:text-slate-400">课堂表现：</span>
                           {f.performance}
                         </p>
 
@@ -456,7 +456,7 @@ export default function StudentProfile() {
                                   ? toast.success('已复制回访内容')
                                   : toast.error('复制失败，请手动选择文本');
                               }}
-                              className="flex items-center gap-1 text-xs font-medium text-slate-400 dark:text-slate-500 transition-colors hover:text-slate-600 dark:hover:text-slate-300"
+                              className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-300"
                             >
                               <Copy className="h-3.5 w-3.5" />
                               复制
@@ -525,11 +525,11 @@ export default function StudentProfile() {
                         : 'border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-900/50'
                     )}
                   >
-                    <opt.icon className={cn('mb-2 h-5 w-5', on ? 'text-brand-600' : 'text-slate-400 dark:text-slate-500')} />
+                    <opt.icon className={cn('mb-2 h-5 w-5', on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')} />
                     <p className={cn('text-sm font-semibold', on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}>
                       {opt.title}
                     </p>
-                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">{opt.desc}</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{opt.desc}</p>
                   </button>
                 );
               })}
@@ -538,9 +538,9 @@ export default function StudentProfile() {
 
           <div>
             <p className="mb-2 flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
-              <CalendarRange className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+              <CalendarRange className="h-4 w-4 text-slate-500 dark:text-slate-400" />
               日期范围
-              <span className="font-normal text-slate-400 dark:text-slate-500">（可选，留空则导出全部）</span>
+              <span className="font-normal text-slate-500 dark:text-slate-400">（可选，留空则导出全部）</span>
             </p>
             <div className="grid grid-cols-2 gap-3">
               <Input

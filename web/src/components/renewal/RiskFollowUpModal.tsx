@@ -81,10 +81,10 @@ export default function RiskFollowUpModal({ open, student, reportId, record, onC
     >
       <div className="space-y-4">
         <div className="grid grid-cols-2 gap-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 p-4 text-sm">
-          <div><span className="text-slate-400 dark:text-slate-500">学管：</span><span className="text-slate-700 dark:text-slate-200">{student?.managerName || '未分配'}</span></div>
-          <div><span className="text-slate-400 dark:text-slate-500">年级：</span><span className="text-slate-700 dark:text-slate-200">{student?.grade || '—'}</span></div>
-          <div><span className="text-slate-400 dark:text-slate-500">上月课消：</span><span className="text-slate-700 dark:text-slate-200">{student?.classLast1 ?? '—'}</span></div>
-          <div><span className="text-slate-400 dark:text-slate-500">上两月课消：</span><span className="text-slate-700 dark:text-slate-200">{student?.classLast2 ?? '—'}</span></div>
+          <div><span className="text-slate-500 dark:text-slate-400">学管：</span><span className="text-slate-700 dark:text-slate-200">{student?.managerName || '未分配'}</span></div>
+          <div><span className="text-slate-500 dark:text-slate-400">年级：</span><span className="text-slate-700 dark:text-slate-200">{student?.grade || '—'}</span></div>
+          <div><span className="text-slate-500 dark:text-slate-400">上月课消：</span><span className="text-slate-700 dark:text-slate-200">{student?.classLast1 ?? '—'}</span></div>
+          <div><span className="text-slate-500 dark:text-slate-400">上两月课消：</span><span className="text-slate-700 dark:text-slate-200">{student?.classLast2 ?? '—'}</span></div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <Input label="跟进负责人" required value={owner} onChange={(event) => setOwner(event.target.value)} maxLength={80} placeholder="填写负责人姓名" />

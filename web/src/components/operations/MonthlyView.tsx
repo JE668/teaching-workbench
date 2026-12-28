@@ -84,13 +84,13 @@ function StructureCard({
         )}
         <p className="text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-50">{wan2(total)}</p>
       </div>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
       <ul className="mt-3 space-y-2">
         {slices.length === 0 && (
-          <li className="text-xs text-slate-400 dark:text-slate-500">这个月还没有数据</li>
+          <li className="text-xs text-slate-500 dark:text-slate-400">这个月还没有数据</li>
         )}
         {negativeNote && slices.some(slice => slice.value < 0) && (
-          <li className="text-[10px] leading-relaxed text-slate-400 dark:text-slate-500">{negativeNote}</li>
+          <li className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{negativeNote}</li>
         )}
         {slices.map(slice => (
           <li key={slice.label}>
@@ -387,7 +387,7 @@ export default function MonthlyView({
                 <tr key={row.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
                   <td className="py-2 pr-3">
                     <p className="text-slate-700 dark:text-slate-200">{row.label}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-slate-500">{row.hint}</p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">{row.hint}</p>
                   </td>
                   {board.columns.map(column => {
                     const cell = row.cells[column];
@@ -403,7 +403,7 @@ export default function MonthlyView({
                             —
                           </button>
                         ) : cell.stale ? (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-400 dark:bg-slate-800 dark:text-slate-500">待同步</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-500">待同步</span>
                         ) : (
                           <>
                             <button
@@ -417,7 +417,7 @@ export default function MonthlyView({
                               {formatCell(cell)}
                             </button>
                             {row.key === 'activeStop' && (
-                              <span className="ml-1 text-[10px] text-amber-600 dark:text-amber-400">BI 原表</span>
+                              <span className="ml-1 text-[11px] text-amber-600 dark:text-amber-400">BI 原表</span>
                             )}
                           </>
                         )}
@@ -461,7 +461,7 @@ export default function MonthlyView({
                 : board.churn.byColumn[churnGroup].reactivated}
             </button>
           ))}
-          <span className="text-slate-400 dark:text-slate-500">分母：{churnGroup}辅导科次 {board.churn.byColumn[churnGroup].subjects}</span>
+          <span className="text-slate-500 dark:text-slate-400">分母：{churnGroup}辅导科次 {board.churn.byColumn[churnGroup].subjects}</span>
         </div>
       </section>
 
@@ -521,7 +521,7 @@ export default function MonthlyView({
                 ))}
               </div>
             )}
-            <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">
+            <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
               明细按来源粒度展示：3S 和流失事件可看到逐条记录；BI 只回汇总的指标，展示已落库的事实与字段，并标明本地没有逐条原始记录。
             </p>
           </div>
@@ -569,15 +569,15 @@ export default function MonthlyView({
           actionLabel="去续费合同业绩"
         />
       </div>
-      <p className="-mt-1 text-[11px] leading-5 text-slate-400 dark:text-slate-500">
+      <p className="-mt-1 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
         现金流是 BOSS 全部门「总业绩」，续费分析里的学管现金流只算学管名册，两者差额是非学管签单，不是数据打架。
       </p>
 
       <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">教学服务 3S · {board.month}</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+            <h3 className="text-base font-medium text-slate-700 dark:text-slate-200">教学服务 3S · {board.month}</h3>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
               教学平台（teaching）四张表，按上课日期归月；阶段评估按学期发布，同一学期各月看到的是同一批数。
               {board.service?.syncedAt ? '上次同步 ' + board.service.syncedAt : '还没从教学平台同步过'}
             </p>
@@ -651,7 +651,7 @@ export default function MonthlyView({
                     : block.rateLabel + ' ' + (block.uploaded ?? 0) + ' / ' + block.must + ' · ' + block.rows + ' 行'}
                 </p>
                 {failed && (
-                  <p className="mt-1 text-[10px] leading-4 text-amber-600 dark:text-amber-400">
+                  <p className="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
                     {block.status === 'auth_expired' ? '登录态失效：去「数据接入」页重新登录教学平台后再同步' : (block.message ?? '同步失败')}
                   </p>
                 )}
@@ -659,15 +659,15 @@ export default function MonthlyView({
             );
           })}
         </div>
-        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应考核科次，率的分子是按时完成科次（考核率），不是覆盖率。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
         </p>
       </section>
       <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
-            <h3 className="text-sm font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数</p>
+            <h3 className="text-base font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数</p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -710,7 +710,7 @@ export default function MonthlyView({
                     <span className="rounded bg-amber-50 px-1 text-[9px] font-medium leading-4 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">进行中</span>
                   )}
                 </span>
-                <span className="flex h-4 items-center whitespace-nowrap text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                <span className="flex h-4 items-center whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                   {hours.toFixed(0)} h
                 </span>
               </button>
@@ -721,7 +721,7 @@ export default function MonthlyView({
 
       {drill && <DrillModal drill={drill} onClose={() => setDrill(null)} />}
       {reportId === null && (
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">没有批次也能看月度矩阵；排课与断档仍按批次算。</p>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">没有批次也能看月度矩阵；排课与断档仍按批次算。</p>
       )}
     </div>
   );

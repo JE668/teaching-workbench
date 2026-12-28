@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import { InlineEmpty } from '../ui/InlineEmpty';
 import { Badge, type BadgeProps } from '../ui/Badge';
 import { cn } from '../../lib/utils';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
@@ -51,7 +52,7 @@ function cellTone(state: FulfillmentCellState): string {
   if (state === 'pending_today' || state === 'scheduled') return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-900/70 dark:bg-sky-950/30 dark:text-sky-300';
   if (state === 'in_progress') return 'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-900/70 dark:bg-violet-950/30 dark:text-violet-300';
   if (state === 'fulfilled') return 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/70 dark:bg-emerald-950/30 dark:text-emerald-300';
-  return 'border-transparent text-slate-400 dark:text-slate-500';
+  return 'border-transparent text-slate-500 dark:text-slate-400';
 }
 function matchesFocus(row: FulfillmentRow, filter: StateFilter): boolean {
   if (filter === 'all') return true;
@@ -147,7 +148,7 @@ export default function FulfillmentMapView({ refreshKey = 0 }: { refreshKey?: nu
     <div className="space-y-5" data-testid="fulfillment-map">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">排课—考勤—扣费履约地图</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-white">排课—考勤—扣费履约地图</h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">每行是一名学生的一门科目，每列是自然周。只跟踪已排的每一节课：上了吗、确认了吗、扣费了吗，不把没排课直接当流失。</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -166,7 +167,7 @@ export default function FulfillmentMapView({ refreshKey = 0 }: { refreshKey?: nu
 
       {error && <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900/70 dark:bg-rose-950/30 dark:text-rose-300"><span>{error}</span><button type="button" onClick={() => setReloadVersion(n => n + 1)} className="rounded-lg border border-rose-300 px-3 py-1 text-xs font-medium dark:border-rose-800">重新读取履约地图</button></div>}
       {loading && !map && <div role="status" className="rounded-xl border border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900">正在汇总逐节课的履约进度…</div>}
-      {!loading && !error && data && !map && <div className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-10 text-center dark:border-slate-700 dark:bg-slate-900"><p className="text-sm font-medium text-slate-700 dark:text-slate-200">还没有逐节考勤快照</p><p className="mt-1 text-xs text-slate-500 dark:text-slate-400">请先在「课时与产能」同步本账号的个性化逐节考勤；这里只读取最新快照，不拿周排课汇总反推逐节状态。</p></div>}
+      {!loading && !error && data && !map && <InlineEmpty title="还没有逐节考勤快照" hint="请先在「课时与产能」同步本账号的个性化逐节考勤；这里只读取最新快照，不拿周排课汇总反推逐节状态。" />}
 
       {map && stats && <>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
@@ -229,10 +230,10 @@ export default function FulfillmentMapView({ refreshKey = 0 }: { refreshKey?: nu
                       <tr key={row.key} data-testid={'fulfillment-row-' + row.key} className={cn('align-top transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/30', open && 'bg-slate-50/70 dark:bg-slate-800/30')}>
                         <td className="px-3 py-3">
                           <div className="font-medium text-slate-900 dark:text-slate-100">{row.studentName}</div>
-                          <div className="mt-0.5 text-xs text-slate-400">{row.studentId || '缺学生ID'} · {row.grade || '未填年级'}</div>
-                          {row.monthClosing && <span title="只表示截至基准日已安排课程均已扣清且此后无排课，不是合同结课" className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">本月收尾</span>}
+                          <div className="mt-0.5 text-xs text-slate-500">{row.studentId || '缺学生ID'} · {row.grade || '未填年级'}</div>
+                          {row.monthClosing && <span title="只表示截至基准日已安排课程均已扣清且此后无排课，不是合同结课" className="mt-1 inline-flex rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">本月收尾</span>}
                         </td>
-                        <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-300"><div>{row.manager || '未分配学管'}</div><div className="mt-0.5 text-slate-400">{row.productTypes.join(' / ') || '产品未填'}</div></td>
+                        <td className="px-3 py-3 text-xs text-slate-600 dark:text-slate-300"><div>{row.manager || '未分配学管'}</div><div className="mt-0.5 text-slate-500">{row.productTypes.join(' / ') || '产品未填'}</div></td>
                         <td className="whitespace-nowrap px-3 py-3 font-medium text-slate-800 dark:text-slate-200">{row.subject}</td>
                         <td className="whitespace-nowrap px-3 py-3"><Badge variant={ROW_STATE_TONE[row.status]} size="sm">{ROW_STATE_LABEL[row.status]}</Badge></td>
                         {row.cells.map(cell => <td key={cell.weekStart} className="px-1.5 py-2"><div title={cell.weekStart + ' 至 ' + cell.weekEnd + '：' + cellSummary(cell)} className={cn('rounded-lg border px-2 py-1.5 text-[11px] leading-4', cellTone(cell.status))}>{cellSummary(cell)}</div></td>)}

@@ -434,7 +434,7 @@ export default function ObservationV2Edit() {
       <div className="flex flex-wrap items-center gap-3">
         <Link
           to="/observations-v2"
-          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
         >
           <ArrowLeft className="h-5 w-5" />
         </Link>
@@ -442,7 +442,7 @@ export default function ObservationV2Edit() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             {isNew ? '新建听评课（新版表）' : '听评课详情（新版表）'}
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             按评分表逐板块打分 · AI 生成得分依据与评语 · 导出 A4 横向听评课表
           </p>
         </div>
@@ -460,7 +460,7 @@ export default function ObservationV2Edit() {
 
       {loading ? (
         <Card>
-          <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
+          <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>
         </Card>
       ) : (
         <>
@@ -616,7 +616,7 @@ export default function ObservationV2Edit() {
                       >
                         {g.label}
                       </span>
-                      <span className="mt-0.5 block text-[11px] text-slate-400 dark:text-slate-500">
+                      <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
                         {GRADE_HINTS[g.value]}
                       </span>
                     </button>
@@ -642,7 +642,7 @@ export default function ObservationV2Edit() {
                       <div className="flex items-start gap-3">
                         <div className="w-28 shrink-0 pt-2">
                           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{block.label}</p>
-                          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">满分 {block.full}</p>
+                          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">满分 {block.full}</p>
                         </div>
                         <div className="w-16 shrink-0 pt-1">
                           <input
@@ -681,9 +681,9 @@ export default function ObservationV2Edit() {
               </div>
               <div className="flex items-center justify-between border-t border-slate-100 bg-slate-50/60 px-5 py-3 dark:border-slate-800 dark:bg-slate-900/40">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs text-slate-400 dark:text-slate-500">总分</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">总分</span>
                   <span className={`text-lg font-bold tabular-nums ${tone.text}`}>{total}</span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">/ {OBSERVATION_V2_FULL_TOTAL}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">/ {OBSERVATION_V2_FULL_TOTAL}</span>
                   <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ring-1 ${tone.ring} ${tone.text}`}>
                     {tone.label}
                   </span>
@@ -799,7 +799,7 @@ export default function ObservationV2Edit() {
                     className="w-full resize-y rounded-xl bg-slate-50 p-3 font-mono text-xs leading-relaxed text-slate-700 ring-1 ring-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:bg-slate-900/50 dark:text-slate-200 dark:ring-slate-800 dark:focus:ring-brand-800/60"
                   />
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="text-xs text-slate-400 dark:text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       改完点「保存正文」；之后若再改分数或得分依据，正文会自动按结构化内容重建。
                     </p>
                     <div className="flex items-center gap-2">
@@ -827,7 +827,7 @@ export default function ObservationV2Edit() {
                 <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">正文已手工改写（共 {reportDraft.length} 字），保存后按这份文字入库。</p>
               ) : null}
               {reportAt ? (
-                <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">报告生成于 {relativeTime(reportAt)}</p>
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">报告生成于 {relativeTime(reportAt)}</p>
               ) : null}
             </div>
           </Card>

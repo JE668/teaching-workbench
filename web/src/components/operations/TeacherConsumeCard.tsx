@@ -42,9 +42,9 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
     return (
       <Card>
         <CardBody>
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">教师课消课时（月度明细）</h3>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">教师课消课时（月度明细）</h3>
           <p className="mt-0.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{teacherConsume.note}</p>
-          <p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">暂无教师课消明细快照；完成「月度数据」同步后显示。</p>
+          <p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">暂无教师课消明细快照；完成「月度数据」同步后显示。</p>
         </CardBody>
       </Card>
     );
@@ -63,7 +63,7 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">教师课消课时（月度明细）</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">教师课消课时（月度明细）</h3>
             <p className="mt-0.5 max-w-4xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               {teacherConsume.note}{snapshotStamp(active.fetchedAt)}
             </p>
@@ -94,14 +94,14 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
         <div className="mt-5 grid gap-5 lg:grid-cols-[minmax(0,280px)_minmax(0,1fr)]">
           <div>
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">科目归组课时</p>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">按所授科目归并，用于看课时结构，不是教师组织架构。</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">按所授科目归并，用于看课时结构，不是教师组织架构。</p>
             <div className="mt-2">
               <BarList rows={groupRows} compact />
             </div>
           </div>
           <div className="min-w-0">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">教师课消明细（{active.rows.length} 位）</p>
-            <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">按学生课消课时降序；1对多单列学生课时，不当作教师授课时长。</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">按学生课消课时降序；1对多单列学生课时，不当作教师授课时长。</p>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
               <table aria-label="教师课消明细" className="w-full min-w-[720px] text-left text-xs">
                 <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
@@ -120,7 +120,7 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
                     <tr key={row.teacher + '|' + row.teacherNo} className="border-t border-slate-100 align-top tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
                       <td className="px-3 py-1.5">
                         <div className="font-medium text-slate-700 dark:text-slate-200">{row.teacher}</div>
-                        <div className="text-[11px] text-slate-400 dark:text-slate-500">{row.teacherNo || '工号未提供'}</div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">{row.teacherNo || '工号未提供'}</div>
                       </td>
                       <td className="px-3 py-1.5">{row.groups.join('、')}</td>
                       <td className="px-3 py-1.5 text-right font-medium text-slate-700 dark:text-slate-200">{hours(row.hours)}</td>

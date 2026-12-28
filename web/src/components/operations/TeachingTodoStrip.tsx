@@ -69,14 +69,14 @@ export default function TeachingTodoStrip({
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">我的教学服务待办 · 今天先看这几件</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">我的教学服务待办 · 今天先看这几件</h3>
             <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
               {headline > 0
                 ? '上周还欠 ' + headline + ' 条（课程日期落在 ' + lastWeek.start + ' ~ ' + lastWeek.end + '），点一张卡直接看是谁、哪个学生、哪节课。'
                 : '上周没有课程日期落在 ' + lastWeek.start + ' ~ ' + lastWeek.end + ' 的未完成项；下面按整月口径列出还在欠的。'}
             </p>
           </div>
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">共 {board.unfinished.total.toLocaleString('zh-CN')} 条未完成</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">共 {board.unfinished.total.toLocaleString('zh-CN')} 条未完成</p>
         </div>
 
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4" data-testid="teaching-todo-strip">
@@ -104,7 +104,7 @@ export default function TeachingTodoStrip({
                 </span>
                 <span className="mt-1.5 block text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-50">
                   {card.total.toLocaleString('zh-CN')}
-                  <span className="ml-1 text-[11px] font-normal text-slate-400 dark:text-slate-500">条未完成</span>
+                  <span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">条未完成</span>
                 </span>
                 <span className="mt-0.5 block text-[11px] leading-5 text-slate-500 dark:text-slate-400">
                   {empty
@@ -123,7 +123,7 @@ export default function TeachingTodoStrip({
                         aria-label={'只看' + card.label + '里 ' + row.teacher + ' 的未完成'}
                         title={'只看 ' + row.teacher + ' 在这个模块欠的 ' + row.missing + ' 条'}
                         onClick={() => onPickTeacher?.(card.code, card.scope, row.teacher)}
-                        className="rounded-full border border-slate-200 px-1.5 py-0.5 text-[10px] text-slate-500 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-brand-700 dark:hover:bg-brand-900/30 dark:hover:text-brand-300"
+                        className="rounded-full border border-slate-200 px-1.5 py-0.5 text-[11px] text-slate-500 hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-brand-700 dark:hover:bg-brand-900/30 dark:hover:text-brand-300"
                       >{row.teacher} {row.missing}</button>
                     ))}
                   </div>
@@ -134,7 +134,7 @@ export default function TeachingTodoStrip({
         </div>
 
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
             课时和续费动作不在这一页：去「续费 · 今日行动」，那边已按每位学管每日配额收敛，其余进本周池。
           </p>
           <Link

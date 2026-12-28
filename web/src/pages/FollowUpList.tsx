@@ -224,7 +224,7 @@ export default function FollowUpList() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">回访历史</h1>
-          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">共 {pagination.total} 条回访记录</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {pagination.total} 条回访记录</p>
         </div>
         <Link to="/followups">
           <Button variant="gradient" icon={<Plus className="h-4 w-4" />}>
@@ -304,11 +304,11 @@ export default function FollowUpList() {
                     ))}
                     {f.courseType === 'group' && <Badge tone="info">小组课</Badge>}
                     {f.sessionCount > 1 && <Badge tone="violet">{f.sessionCount} 次课</Badge>}
-                    <span className="text-xs text-slate-400 dark:text-slate-500">{f.grade}</span>
+                    <span className="text-xs text-slate-500 dark:text-slate-400">{f.grade}</span>
                   </div>
                   <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{f.topic}</p>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">{f.content}</p>
-                  <div className="mt-2 flex items-center gap-3 text-[11px] text-slate-400 dark:text-slate-500">
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{f.content}</p>
+                  <div className="mt-2 flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       {relativeTime(f.createdAt)}
@@ -335,7 +335,7 @@ export default function FollowUpList() {
                   <button
                     onClick={() => handleCopy(f)}
                     title="复制内容"
-                    className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                    className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-600"
                   >
                     <Copy className="h-4 w-4" />
                   </button>
@@ -343,7 +343,7 @@ export default function FollowUpList() {
                     <Link
                       to={'/students/' + f.studentId}
                       title="查看学生档案"
-                      className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                      className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-600"
                     >
                       <FolderOpen className="h-4 w-4" />
                     </Link>
@@ -351,21 +351,21 @@ export default function FollowUpList() {
                   <button
                     onClick={() => setDetail(f)}
                     title="查看详情"
-                    className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+                    className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
                   >
                     <Eye className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => openEdit(f)}
                     title="编辑"
-                    className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+                    className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
                   >
                     <Pencil className="h-4 w-4" />
                   </button>
                   <button
                     onClick={() => setDeleteTarget(f)}
                     title="删除"
-                    className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
+                    className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>
@@ -378,7 +378,7 @@ export default function FollowUpList() {
         {/* 分页控件 */}
         {!loading && pagination.totalPages > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-700 px-5 py-3.5">
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               第 <span className="font-medium text-slate-600 dark:text-slate-300">{pagination.page}</span> / {pagination.totalPages} 页
               · 共 {pagination.total} 条
             </p>
@@ -446,7 +446,7 @@ export default function FollowUpList() {
                 { label: '涵盖课次', value: detail.sessionCount > 1 ? detail.sessionCount + ' 次课' : '本次课' },
               ].map((x) => (
                 <div key={x.label} className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3.5 py-2.5 ring-1 ring-slate-100 dark:ring-slate-800">
-                  <p className="text-[11px] text-slate-400 dark:text-slate-500">{x.label}</p>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">{x.label}</p>
                   <p className="mt-0.5 text-sm font-medium text-slate-700 dark:text-slate-200">{x.value}</p>
                 </div>
               ))}
@@ -461,24 +461,24 @@ export default function FollowUpList() {
 
             <div className="flex flex-wrap items-center gap-3">
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">课程主题</p>
+                <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">课程主题</p>
                 <p className="text-sm font-medium text-slate-700 dark:text-slate-200">{detail.topic}</p>
               </div>
               <div>
-                <p className="mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">掌握程度</p>
+                <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">掌握程度</p>
                 <Badge tone={masteryTone(detail.mastery)}>{masteryLabel(detail.mastery)}</Badge>
               </div>
             </div>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">课堂表现</p>
+              <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">课堂表现</p>
               <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-sm leading-relaxed text-slate-600 dark:text-slate-300 ring-1 ring-slate-100 dark:ring-slate-800">
                 {detail.performance}
               </p>
             </div>
 
             <div>
-              <p className="mb-1.5 text-xs font-semibold text-slate-400 dark:text-slate-500">
+              <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
                 回访内容 <span className="ml-1 font-normal text-slate-300 dark:text-slate-500">{detail.wordCount} 字</span>
               </p>
               <div className="whitespace-pre-wrap rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3.5 text-sm leading-[1.9] text-slate-700 dark:text-slate-200 ring-1 ring-slate-100 dark:ring-slate-800">
@@ -488,7 +488,7 @@ export default function FollowUpList() {
 
             {detail.images?.length > 0 && (
               <div>
-                <p className="mb-2 text-xs font-semibold text-slate-400 dark:text-slate-500">课堂图片</p>
+                <p className="mb-2 text-xs font-semibold text-slate-500 dark:text-slate-400">课堂图片</p>
                 <div className="grid grid-cols-4 gap-2.5">
                   {detail.images.map((img, i) => (
                     <img
@@ -503,7 +503,7 @@ export default function FollowUpList() {
             )}
 
             <div className="flex items-center justify-between border-t border-slate-100 dark:border-slate-700 pt-4">
-              <p className="text-xs text-slate-400 dark:text-slate-500">创建于 {detail.createdAt}</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">创建于 {detail.createdAt}</p>
               {detail.studentId && (
                 <Link to={'/students/' + detail.studentId} onClick={() => setDetail(null)}>
                   <Button variant="outline" size="sm" icon={<User className="h-3.5 w-3.5" />}>
@@ -657,7 +657,7 @@ export default function FollowUpList() {
                 </span>
               }
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               建议保持三段结构：【课堂内容】【学生收获】【课后任务】，总字数 150–500
             </p>
           </div>

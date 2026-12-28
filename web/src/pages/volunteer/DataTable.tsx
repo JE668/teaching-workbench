@@ -158,7 +158,7 @@ export function DataTable<T>({
             ))}
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+                <td colSpan={columns.length} className="px-3 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                   {emptyText}
                 </td>
               </tr>

@@ -116,7 +116,7 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
         <div className="grid gap-5 xl:grid-cols-2">
           {income.byCampus && income.byCampus.length > 0 && (
             <Card><CardBody>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">实际营收按校区拆分</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">实际营收按校区拆分</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">来自 BI 财务营业收入校区明细；只看财务确认的实际营收，不用教师扣费或合同业绩替代校区归属。</p>
               <div className="mt-3 overflow-x-auto"><table data-testid="revenue-campus-table" className="w-full min-w-[420px] text-left text-xs">
                 <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">校区</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
@@ -126,7 +126,7 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
           )}
           {income.byBusiness && income.byBusiness.length > 0 && (
             <Card><CardBody>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">实际营收按个性化 / 班课拆分</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">实际营收按个性化 / 班课拆分</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班；其他单列。与右侧调整项相加并对齐财务实际营收总额。</p>
               <div className="mt-3 overflow-x-auto"><table data-testid="revenue-business-table" className="w-full min-w-[420px] text-left text-xs">
                 <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">业务类型</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
@@ -144,7 +144,7 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
       <div className="grid gap-5 xl:grid-cols-2">
         <Card>
           <CardBody>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">营业收入产品构成</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">营业收入产品构成</h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">四项产品小计占营业收入的比例；划归收入、调整项在右侧对账中单列</p>
             <div className="mt-3">
               <Donut data={products} centerValue={wan(income.total)} centerLabel="财务营业收入" formatValue={value => wan(value)} />
@@ -154,7 +154,7 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
 
         <Card>
           <CardBody>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">收入口径对账</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">收入口径对账</h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">先看实际 + 优惠是否等于营业收入，再看产品 + 调整是否等于总账</p>
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex items-baseline justify-between gap-3">
@@ -189,7 +189,7 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
 
       <Card>
         <CardBody>
-          <h3 className="mb-3 text-sm font-semibold text-slate-800 dark:text-slate-100">财务营业收入明细 · {income.month}</h3>
+          <h3 className="mb-3 text-base font-semibold text-slate-800 dark:text-slate-100">财务营业收入明细 · {income.month}</h3>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
@@ -215,8 +215,8 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
                   <tr key={row.key} className="bg-slate-50/60 dark:bg-slate-800/30">
                     <td className="px-2 py-2.5 text-slate-600 dark:text-slate-300">{row.label}</td>
                     <td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.value)}</td>
-                    <td className="px-2 py-2.5 text-right text-slate-400">—</td>
-                    <td className="px-2 py-2.5 text-right text-slate-400">—</td>
+                    <td className="px-2 py-2.5 text-right text-slate-500">—</td>
+                    <td className="px-2 py-2.5 text-right text-slate-500">—</td>
                     <td className="px-2 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400">{income.total === 0 ? '—' : pct(row.value / income.total * 100)}</td>
                   </tr>
                 ))}

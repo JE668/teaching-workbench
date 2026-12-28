@@ -18,10 +18,10 @@ function Block({ testId, title, meta, children }: { testId: string; title: strin
   return (
     <section data-testid={testId} className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
         <span className={'rounded-full px-2 py-0.5 text-[11px] font-medium ' + BLOCK_TONE[meta.status]}>{BLOCK_STATUS_LABEL[meta.status]}</span>
       </div>
-      <p className="mt-1 text-[11px] text-slate-400">来源：{meta.source}{meta.cutoff ? ' · 数据截至 ' + meta.cutoff : ''}{meta.reason ? ' · ' + meta.reason : ''}</p>
+      <p className="mt-1 text-[11px] text-slate-500">来源：{meta.source}{meta.cutoff ? ' · 数据截至 ' + meta.cutoff : ''}{meta.reason ? ' · ' + meta.reason : ''}</p>
       {children && <div className="mt-2">{children}</div>}
     </section>
   );
@@ -56,7 +56,7 @@ export default function StudentDossierDrawer({ reportId, studentId, studentName,
   return (
     <Modal open={open} onClose={onClose} title={title} description={studentId ? '学生 ID：' + studentId : undefined} size="xl">
       <div data-testid="student-dossier" className="space-y-3 text-sm">
-        {loading && <p role="status" className="py-8 text-center text-slate-400">正在汇总各模块档案…</p>}
+        {loading && <p role="status" className="py-8 text-center text-slate-500">正在汇总各模块档案…</p>}
         {error && !loading && <div role="alert" className="rounded-lg border border-red-200 p-3 text-red-600"><p>档案暂未取到：{error}</p><button type="button" onClick={() => setReload(v => v + 1)} className="mt-2 rounded-lg border border-slate-300 px-3 py-1 text-xs text-slate-600">重新读取档案</button></div>}
         {data && !loading && (
           <>

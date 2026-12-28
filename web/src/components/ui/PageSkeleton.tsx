@@ -104,7 +104,7 @@ export function PageSkeleton({ className }: PageSkeletonProps) {
                   <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400 h-4 w-40" />
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-xs text-slate-400 dark:text-slate-500 h-3" />
+                  <p className="text-xs text-slate-500 dark:text-slate-400 h-3" />
                   <p className="mt-0.5 text-[10px] text-slate-300 dark:text-slate-500 h-3" />
                 </div>
               </a>

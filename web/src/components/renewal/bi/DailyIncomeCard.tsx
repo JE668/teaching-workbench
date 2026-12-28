@@ -44,7 +44,7 @@ export default function DailyIncomeCard({ daily, month }: { daily?: OpsDailyInco
           description="财务口径的全中心逐日营业收入；学管个人业绩统计（BOSS）目前只到月级、没有日期列，逐学管逐日业绩暂无来源，下面只看全中心日表。"
         />
         <CardBody className="px-5 pb-5">
-          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             {monthLabel ? monthLabel + ' ' : ''}还没有逐日财务营业收入快照；缺失的日期不补 0，上方学管月度业绩不受影响。
           </p>
         </CardBody>
@@ -94,7 +94,7 @@ export default function DailyIncomeCard({ daily, month }: { daily?: OpsDailyInco
           <BiStat label="日均营业收入" value={yuanExact(round2(totalIncome / sorted.length))} tone="amber" hint={'有数据的 ' + sorted.length + ' 天平均；缺失日期不补 0'} />
         </div>
         <div className="mt-5">
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">柱高：每日营业收入（实际营收 + 优惠营收）；缺失的日期不画柱子、不补 0。</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">柱高：每日营业收入（实际营收 + 优惠营收）；缺失的日期不画柱子、不补 0。</p>
           <div className="mt-2">
             <StackedColumns
               items={items}
@@ -123,7 +123,7 @@ export default function DailyIncomeCard({ daily, month }: { daily?: OpsDailyInco
               {sorted.map((row, index) => (
                 <tr key={row.date} className="border-t border-slate-100 tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
                   <td className="px-3 py-1.5">{row.date}</td>
-                  <td className="px-3 py-1.5 text-slate-400 dark:text-slate-500">{dateWeekday(row.date)}</td>
+                  <td className="px-3 py-1.5 text-slate-500 dark:text-slate-400">{dateWeekday(row.date)}</td>
                   <td className="px-3 py-1.5 text-right">{yuanExact(row.cashReceived)}</td>
                   <td className="px-3 py-1.5 text-right">{yuanExact(row.cashReversal)}</td>
                   <td className="px-3 py-1.5 text-right">{yuanExact(row.actualIncome)}</td>
@@ -146,7 +146,7 @@ export default function DailyIncomeCard({ daily, month }: { daily?: OpsDailyInco
             </tfoot>
           </table>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           口径说明：财务确认口径的营业收入小计（实际营收 + 优惠营收），不是银行到账流水、也不是学管个人业绩；源表只返回了 {sorted.length} 天，缺失日期不补 0。
           {daily?.fetchedAt ? '快照于 ' + daily.fetchedAt.slice(0, 16).replace('T', ' ') + '。' : ''}
         </p>

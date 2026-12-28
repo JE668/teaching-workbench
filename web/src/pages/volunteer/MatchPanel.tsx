@@ -187,7 +187,7 @@ export function MatchPanel() {
             <Button onClick={run} disabled={matching} icon={matching ? undefined : <Search className="h-4 w-4" />}>
               {matching ? '匹配中...' : '开始匹配'}
             </Button>
-            <span className="text-xs text-slate-400 dark:text-slate-500">冲 / 稳 / 保按分差自动分档，结果全量列出，不再截断前 10 行</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">冲 / 稳 / 保按分差自动分档，结果全量列出，不再截断前 10 行</span>
           </div>
         </CardBody>
       </Card>

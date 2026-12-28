@@ -65,6 +65,11 @@
 
     --radius-full: 9999px;
 
+    /* 看板卡片令牌：圆角 / 内边距 / 卡片间距，经营看板与续费分析共用 */
+    --dashboard-radius: 1rem;
+    --dashboard-padding: 1.25rem;
+    --dashboard-gap: 1rem;
+
     /* 阴影 */
     --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.08), 0 1px 2px -1px rgb(0 0 0 / 0.08);
     --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
@@ -1809,4 +1814,9 @@
       background: rgba(9, 14, 26, 0.95);
     }
   }
+}
+
+@layer base {
+  /* 表格里的数字统一等宽字宽，金额、课时和比率纵向对齐不跳列。 */
+  table { font-variant-numeric: tabular-nums; }
 }

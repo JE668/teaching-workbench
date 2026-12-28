@@ -45,7 +45,7 @@ export default function SourcesPanel({ reportId }: { reportId: number | null }) 
       <CardBody className="p-0">
         <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-5">
           <div>
-            <h3 id="biz-sources" className="scroll-mt-4 text-sm font-semibold text-slate-800 dark:text-slate-100">
+            <h3 id="biz-sources" className="scroll-mt-4 text-base font-semibold text-slate-800 dark:text-slate-100">
               数据来源体检
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -69,7 +69,7 @@ export default function SourcesPanel({ reportId }: { reportId: number | null }) 
           </button>
         </div>
 
-        {error && <p className="px-6 pb-4 text-[11px] text-slate-400 dark:text-slate-500">{error}</p>}
+        {error && <p className="px-6 pb-4 text-[11px] text-slate-500 dark:text-slate-400">{error}</p>}
 
         {data && open && (
           <div className="overflow-x-auto px-6 pb-5 pt-1">
@@ -84,7 +84,7 @@ export default function SourcesPanel({ reportId }: { reportId: number | null }) 
               </thead>
               <tbody>
                 {data.tables.map(table => (
-                  <tr key={table.table} className={cn('border-t border-slate-100 dark:border-slate-800', table.rows === 0 && 'text-slate-400 dark:text-slate-500')}>
+                  <tr key={table.table} className={cn('border-t border-slate-100 dark:border-slate-800', table.rows === 0 && 'text-slate-500 dark:text-slate-400')}>
                     <td className="py-2 text-slate-700 dark:text-slate-200" title={table.table}>{table.label}</td>
                     <td className="py-2 text-right tabular-nums">{table.rows.toLocaleString('zh-CN')}</td>
                     <td className="py-2 pl-6 text-slate-500 dark:text-slate-400">
@@ -94,7 +94,7 @@ export default function SourcesPanel({ reportId }: { reportId: number | null }) 
                           ? table.months[0] + ' ~ ' + table.months[table.months.length - 1] + '（' + table.months.length + ' 个月）'
                           : table.months.join('、')}
                     </td>
-                    <td className="py-2 pl-6 text-[11px] text-slate-400 dark:text-slate-500">{table.note}</td>
+                    <td className="py-2 pl-6 text-[11px] text-slate-500 dark:text-slate-400">{table.note}</td>
                   </tr>
                 ))}
               </tbody>
@@ -104,13 +104,13 @@ export default function SourcesPanel({ reportId }: { reportId: number | null }) 
                 <span
                   key={option.month}
                   title={'这个月的数出自：' + option.sources.map(source => OPS_BASIS_LABEL[source]).join(' / ')}
-                  className="rounded-full border border-slate-200 px-2 py-0.5 text-[10px] text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                  className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-700 dark:text-slate-300"
                 >
                   {option.month} · {option.sessions} 节 · {OPS_BASIS_LABEL[option.basis]}
                 </span>
               ))}
             </div>
-            <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
               同一个月可能有两份数：BI 已辅导是「已经上了多少」（按月实时），Excel 课次流水是「结算了多少」（导出日为止）。
               课时优先用 BI，排课计划与执行率只有 Excel 有 —— 这不是对不上，是两个东西。
             </p>

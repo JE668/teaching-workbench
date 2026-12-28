@@ -135,7 +135,7 @@ export default function Login() {
             <h2 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
               {isRegister ? '创建账号' : '欢迎回来'}
             </h2>
-            <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
               {isRegister ? '注册后即可开始管理学生与回访' : '登录以继续您的教学工作'}
             </p>
           </div>
@@ -217,7 +217,7 @@ export default function Login() {
           {/* 仅在开发环境提示默认账号，避免生产环境泄露默认凭据 */}
           {!isRegister && import.meta.env.DEV && (
             <div className="mt-6 rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3 text-center ring-1 ring-slate-100 dark:ring-slate-800">
-              <p className="text-xs text-slate-400 dark:text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 开发环境默认账号
                 <span className="ml-1.5 font-mono font-medium text-slate-600 dark:text-slate-300">admin / 123456</span>
               </p>

@@ -90,7 +90,7 @@ function pct(value: number | null | undefined) {
   return pct2(value);
 }
 
-const HEAD = 'sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-400 dark:bg-slate-900 dark:text-slate-500';
+const HEAD = 'sticky top-0 bg-white text-[11px] uppercase tracking-wide text-slate-500 dark:bg-slate-900 dark:text-slate-500';
 
 /**
  * 下钻抽屉：图表只负责指出异常，点进来这里才知道是谁。
@@ -247,14 +247,14 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
       >
         <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400 dark:text-slate-500">明细下钻</p>
-            <h2 className="mt-1 truncate text-lg font-semibold text-slate-800 dark:text-slate-100">{payload.title}</h2>
+            <p className="text-[11px] font-medium uppercase tracking-wider text-slate-500 dark:text-slate-400">明细下钻</p>
+            <h2 className="mt-1 truncate text-base font-semibold text-slate-800 dark:text-slate-100">{payload.title}</h2>
             <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
               {payload.subtitle ? payload.subtitle + ' · ' : ''}共 {count(total)} 条
             </p>
           </div>
           <button type="button" onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200">
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200">
             <X className="h-4 w-4" />
           </button>
         </header>
@@ -308,20 +308,20 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               </thead>
               <tbody>
                 {visibleStudents.length === 0 && (
-                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">这一格没有数据</td></tr>
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-500">这一格没有数据</td></tr>
                 )}
                 {visibleStudents.map((row) => (
                   <tr key={(row.studentId ?? '') + row.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
                     <td className="py-2 pr-3">
                       <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
-                      <span className="ml-1.5 text-[10px] text-slate-400">{row.studentId}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500">{row.studentId}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.managerName}</td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
                     <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.classLast1)}</td>
                     <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(row.enrollDays)}</td>
                     <td className="py-2">
-                      <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]',
+                      <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]',
                         row.renewed ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
                           : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400')}>
                         {row.renewed ? '已续费' : '未续费'}
@@ -347,17 +347,17 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               </thead>
               <tbody>
                 {visibleSubjects.length === 0 && (
-                  <tr><td colSpan={6} className="py-10 text-center text-slate-400">这一格没有数据</td></tr>
+                  <tr><td colSpan={6} className="py-10 text-center text-slate-500">这一格没有数据</td></tr>
                 )}
                 {visibleSubjects.map((row) => (
                   <tr key={(row.studentId ?? '') + row.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
                     <td className="py-2 pr-3">
                       <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
-                      <span className="ml-1.5 text-[10px] text-slate-400">{row.studentId}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500">{row.studentId}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                       {row.subject ?? '—'}
-                      <span className="ml-1 text-[10px] text-slate-400">{row.subjectGroup}</span>
+                      <span className="ml-1 text-[11px] text-slate-500">{row.subjectGroup}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
@@ -365,7 +365,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                     <td className="py-2">
                       <span className="inline-flex items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: subjectColorMeta(row.color).hex }} />
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
                       </span>
                     </td>
                   </tr>
@@ -396,7 +396,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 </thead>
                 <tbody>
                   {visibleManagers.length === 0 && (
-                    <tr><td colSpan={8} className="py-10 text-center text-slate-400">没有匹配的学管</td></tr>
+                    <tr><td colSpan={8} className="py-10 text-center text-slate-500">没有匹配的学管</td></tr>
                   )}
                   {visibleManagers.map((row) => (
                     <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
@@ -427,7 +427,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               </thead>
               <tbody>
                 {visibleProducts.length === 0 && (
-                  <tr><td colSpan={4} className="py-10 text-center text-slate-400">该产品本月没有现金流</td></tr>
+                  <tr><td colSpan={4} className="py-10 text-center text-slate-500">该产品本月没有现金流</td></tr>
                 )}
                 {visibleProducts.map((row) => (
                   <tr key={row.manager} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
@@ -477,7 +477,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 </thead>
                 <tbody>
                   {visiblePerf.length === 0 && (
-                    <tr><td colSpan={7} className="py-10 text-center text-slate-400">
+                    <tr><td colSpan={7} className="py-10 text-center text-slate-500">
                       {payload.rows.length === 0 && payload.summary ? '这个月没有退费合同' : '没有匹配的合同'}
                     </td></tr>
                   )}
@@ -487,16 +487,16 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                         {row.person}
                         {row.signStaff && row.signStaff !== row.person && (
-                          <span className="ml-1 text-[10px] text-slate-400">签 {row.signStaff}</span>
+                          <span className="ml-1 text-[11px] text-slate-500">签 {row.signStaff}</span>
                         )}
                       </td>
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                         {row.productType}
-                        {row.contractType && <span className="ml-1 text-[10px] text-slate-400">{row.contractType}</span>}
+                        {row.contractType && <span className="ml-1 text-[11px] text-slate-500">{row.contractType}</span>}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{yuanSmall(row.renewAmount)}</td>
-                      <td className={cn('py-2 pr-3 text-right tabular-nums', row.refundAmount !== 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-400')}>
+                      <td className={cn('py-2 pr-3 text-right tabular-nums', row.refundAmount !== 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500')}>
                         {row.refundAmount !== 0 ? yuanSmall(row.refundAmount) : '—'}
                       </td>
                       <td className={cn('py-2 text-right font-medium tabular-nums', row.totalAmount < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-700 dark:text-slate-200')}>
@@ -510,7 +510,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
           )}
 
           {total > PAGE && (
-            <p className="py-3 text-center text-[11px] text-slate-400 dark:text-slate-500">
+            <p className="py-3 text-center text-[11px] text-slate-500 dark:text-slate-400">
               只显示前 {PAGE} 条，共 {count(total)} 条，用搜索缩小范围。
             </p>
           )}

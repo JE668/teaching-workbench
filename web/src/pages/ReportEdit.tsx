@@ -777,20 +777,20 @@ export default function ReportEdit() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3">
-          <Link to="/reports" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 dark:text-slate-500 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200" aria-label="返回列表">
+          <Link to="/reports" className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200" aria-label="返回列表">
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">{report.student_name}</h1>
-              <span className="text-sm text-slate-400 dark:text-slate-500">{formatYearMonth(report.year_month)}</span>
+              <span className="text-sm text-slate-500 dark:text-slate-400">{formatYearMonth(report.year_month)}</span>
               {(report.grade || report.subject) && (
-                <span className="text-xs text-slate-400 dark:text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
                   {[report.grade, report.subject].filter(Boolean).join(' · ')}
                 </span>
               )}
             </div>
-            <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               共 {items.length} 条 · 最后更新 {(report.updated_at || '').slice(0, 16)}
             </p>
           </div>
@@ -916,7 +916,7 @@ export default function ReportEdit() {
         </div>
       )}
 
-      {savingText && <div className="text-xs text-slate-400 dark:text-slate-500">正在保存…</div>}
+      {savingText && <div className="text-xs text-slate-500 dark:text-slate-400">正在保存…</div>}
 
       <Panel
         title="月度总结"
@@ -1083,7 +1083,7 @@ export default function ReportEdit() {
                 <Sparkles className="h-3.5 w-3.5" /> 按轨道推荐 · 下月该上什么
               </div>
               {nextCourses.length === 0 ? (
-                <p className="text-xs text-slate-400 dark:text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   课程目录里没有匹配本报告（年级/学科/学期）的课，先确认目录或报告的年级学科学期。
                 </p>
               ) : (
@@ -1094,10 +1094,10 @@ export default function ReportEdit() {
                         {s.track || '未分轨'}
                       </span>
                       {s.finished ? (
-                        <span className="text-slate-400 dark:text-slate-500">本轨道已上完（{s.totalCount}门）</span>
+                        <span className="text-slate-500 dark:text-slate-400">本轨道已上完（{s.totalCount}门）</span>
                       ) : s.course ? (
                         <>
-                          <span className="text-slate-400 dark:text-slate-500">
+                          <span className="text-slate-500 dark:text-slate-400">
                             {s.takenCount}/{s.totalCount}
                           </span>
                           <span className="flex-1 min-w-0 truncate text-slate-700 dark:text-slate-200">
@@ -1220,7 +1220,7 @@ export default function ReportEdit() {
                                 <div className="flex-1 min-w-0">
                                   <div className="flex justify-between mb-0.5">
                                     <span className="truncate text-slate-600 dark:text-slate-300">{point.name}</span>
-                                    <span className="text-slate-400 dark:text-slate-500 font-mono">{Math.round(point.mastery)}%</span>
+                                    <span className="text-slate-500 dark:text-slate-400 font-mono">{Math.round(point.mastery)}%</span>
                                   </div>
                                   <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                                     <div
@@ -1235,7 +1235,7 @@ export default function ReportEdit() {
                               </div>
                             ))}
                             {knowledgeRadar[cat].length === 0 && (
-                              <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-2">暂无知识点</p>
+                              <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">暂无知识点</p>
                             )}
                           </div>
                         </div>
@@ -1262,7 +1262,7 @@ export default function ReportEdit() {
                 {activeKnowledgeTab === 'weak' && (
                   <div className="space-y-2">
                     {weakPoints.length === 0 ? (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                         <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无薄弱点，太棒了！</p>
                       </div>
@@ -1317,7 +1317,7 @@ export default function ReportEdit() {
                 {activeKnowledgeTab === 'remedial' && (
                   <div className="space-y-2">
                     {remedialExercises.length === 0 ? (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                         <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无补缺推荐</p>
                       </div>
@@ -1352,7 +1352,7 @@ export default function ReportEdit() {
                                 </span>
                               </div>
                               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{re.content}</p>
-                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-400 dark:text-slate-500">
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
                                 <span className="flex items-center gap-1">
                                   关联：{re.track}
                                 </span>
@@ -1372,7 +1372,7 @@ export default function ReportEdit() {
                 )}
               </>
             ) : (
-              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                 <p>暂无知识图谱数据</p>
               </div>
@@ -1525,11 +1525,11 @@ export default function ReportEdit() {
                         {examAnalysis.analyses.map((a, idx) => (
                           <div key={idx} className="rounded-lg p-2 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900">
                             <div className="flex items-start gap-2">
-                              <span className="shrink-0 text-xs font-mono text-slate-400 dark:text-slate-500 w-6">Q{a.question_index + 1}</span>
+                              <span className="shrink-0 text-xs font-mono text-slate-500 dark:text-slate-400 w-6">Q{a.question_index + 1}</span>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mb-1">
                                   <span className="px-1.5 py-0.5 rounded text-[10px] bg-violet-50 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">{a.question_type}</span>
-                                  <span className="text-[10px] text-slate-400 dark:text-slate-500">置信度 {Math.round(a.confidence * 100)}%</span>
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400">置信度 {Math.round(a.confidence * 100)}%</span>
                                 </div>
                                 <div className="flex flex-wrap gap-1 mb-1">
                                   {a.mistake_tags.map((tag, ti) => {
@@ -1654,7 +1654,7 @@ export default function ReportEdit() {
                         })}
                     </div>
                     {Object.keys(examAnalysis.summary.tag_distribution || {}).length === 0 && (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                         <CheckCircle2 className="mb-2 h-8 w-8 text-emerald-400" />
                         <p>暂无明显错因，建议保持现有复习节奏</p>
                       </div>
@@ -1767,7 +1767,7 @@ export default function ReportEdit() {
                         </div>
                       </>
                     ) : (
-                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                      <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                         <Target className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                         <p>暂无历史阶测数据，无法生成趋势对比</p>
                         <p className="text-xs mt-1">积累 2 次以上阶测后可查看趋势分析</p>
@@ -1777,7 +1777,7 @@ export default function ReportEdit() {
                 )}
               </>
             ) : (
-              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+              <div className="flex flex-col items-center py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                 <AlertCircle className="mb-2 h-8 w-8 text-slate-300 dark:text-slate-500" />
                 <p>暂无阶测错因分析数据</p>
                 <p className="text-xs mt-1">添加阶测明细后，系统将自动分析错因分布</p>
@@ -1885,7 +1885,7 @@ export default function ReportEdit() {
         size="md"
         footer={
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400 dark:text-slate-500">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
             </span>
             <div className="flex gap-2">
@@ -1916,7 +1916,7 @@ export default function ReportEdit() {
               />
               <span className="flex-1">
                 <span className="block text-sm text-slate-700 dark:text-slate-200">本月总结</span>
-                <span className="block text-xs text-slate-400 dark:text-slate-500">
+                <span className="block text-xs text-slate-500 dark:text-slate-400">
                   {report?.summary_intro?.trim() ? '把这份总结的公共描述套用过去' : '本报告总结为空，无可套用'}
                 </span>
               </span>
@@ -1931,12 +1931,12 @@ export default function ReportEdit() {
               />
               <span className="flex-1">
                 <span className="block text-sm text-slate-700 dark:text-slate-200">本月规划</span>
-                <span className="block text-xs text-slate-400 dark:text-slate-500">
+                <span className="block text-xs text-slate-500 dark:text-slate-400">
                   {report?.plan_intro?.trim() ? '把这份规划的公共描述套用过去' : '本报告规划为空，无可套用'}
                 </span>
               </span>
             </label>
-            <p className="text-xs text-slate-400 dark:text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
               课程明细不套用 —— 每个学生的出勤和完成度各自不同，套用后可再逐个微调。
             </p>
           </div>
@@ -1945,9 +1945,9 @@ export default function ReportEdit() {
           <div>
             <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">同班同学</p>
             {loadingClassmates ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">查询中…</p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">查询中…</p>
             ) : classmates.length === 0 ? (
-              <p className="text-xs text-slate-400 dark:text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 没有同班同学。只有同年级·学科·学期·月份的报告才会出现在这里。
               </p>
             ) : (
@@ -1955,7 +1955,7 @@ export default function ReportEdit() {
                 {classmates.map((c) => (
                   <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs">
                     <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
-                    <span className="text-slate-400 dark:text-slate-500">
+                    <span className="text-slate-500 dark:text-slate-400">
                       {c.hasSummary ? '有总结' : '无总结'} · {c.hasPlan ? '有规划' : '无规划'}
                     </span>
                   </li>

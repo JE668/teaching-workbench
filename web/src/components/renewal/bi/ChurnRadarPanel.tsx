@@ -61,7 +61,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
   }, [rows, tab, owner, keyword]);
 
   if (state === 'loading' && !data) {
-    return <Card><CardBody><p role="status" className="py-7 text-center text-sm text-slate-400">正在计算科次流失风险…</p></CardBody></Card>;
+    return <Card><CardBody><p role="status" className="py-7 text-center text-sm text-slate-500">正在计算科次流失风险…</p></CardBody></Card>;
   }
   if (state === 'error' && !data) {
     return <Card data-testid="churn-radar"><CardBody>
@@ -97,8 +97,8 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
               {kpis.map(item => (
                 <div key={item.label} className="rounded-xl border border-slate-200/70 bg-white px-3 py-3 dark:border-slate-700/60 dark:bg-slate-900">
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.label}</p>
-                  <p className={cn('mt-1 text-2xl font-semibold tabular-nums', item.tone)}>{item.value}<span className="ml-1 text-xs font-normal text-slate-400">{item.unit}</span></p>
-                  <p className="mt-1 text-[11px] leading-4 text-slate-400 dark:text-slate-500">{item.hint}</p>
+                  <p className={cn('mt-1 text-2xl font-semibold tabular-nums', item.tone)}>{item.value}<span className="ml-1 text-xs font-normal text-slate-500">{item.unit}</span></p>
+                  <p className="mt-1 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{item.hint}</p>
                 </div>
               ))}
             </div>
@@ -120,7 +120,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
               {state === 'error' && <button type="button" onClick={() => setReload(v => v + 1)} className="inline-flex items-center gap-1 text-xs text-amber-700"><RefreshCw className="h-3 w-3" />刷新失败，重试</button>}
             </div>
             {visible.length === 0 ? (
-              <p role="status" className="py-7 text-center text-sm text-slate-400">当前筛选下没有科次</p>
+              <p role="status" className="py-7 text-center text-sm text-slate-500">当前筛选下没有科次</p>
             ) : (
               <div className="overflow-x-auto">
                 <table data-testid="churn-radar-table" className="w-full text-left text-sm">
@@ -131,10 +131,10 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                     {visible.map((row: ChurnRadarRow) => (
                       <tr key={row.key || row.pairKey} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-900/40">
                         <td className="whitespace-nowrap py-2.5 pr-3"><Badge variant={LEVEL_VARIANT[row.riskLevel]} size="sm">{LEVEL_LABEL[row.riskLevel]}</Badge></td>
-                        <td className="whitespace-nowrap py-2.5 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</span><span className="block text-[11px] text-slate-400">{row.grade || '年级未填'}</span><button type="button" onClick={() => setDossierStudent({ id: row.studentId, name: row.studentName })} aria-label={'查看 ' + row.studentName + ' 的续费档案'} className="mt-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">查看档案</button></td>
+                        <td className="whitespace-nowrap py-2.5 pr-3"><span className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</span><span className="block text-[11px] text-slate-500">{row.grade || '年级未填'}</span><button type="button" onClick={() => setDossierStudent({ id: row.studentId, name: row.studentName })} aria-label={'查看 ' + row.studentName + ' 的续费档案'} className="mt-1 text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">查看档案</button></td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-slate-600 dark:text-slate-300">{row.owner}</td>
                         <td className="whitespace-nowrap py-2.5 pr-3 text-slate-700 dark:text-slate-200">{row.subject}</td>
-                        <td className={cn('whitespace-nowrap py-2.5 pr-3 text-right font-semibold tabular-nums', row.remainingHours >= data.thresholds.highBalanceHours ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200')}>{hours(row.remainingHours)}{row.riskLevel !== 'pending' && row.remainingHours >= data.thresholds.highBalanceHours && <span className="ml-1 text-[10px] font-medium text-amber-600">高余额</span>}</td>
+                        <td className={cn('whitespace-nowrap py-2.5 pr-3 text-right font-semibold tabular-nums', row.remainingHours >= data.thresholds.highBalanceHours ? 'text-amber-600 dark:text-amber-400' : 'text-slate-700 dark:text-slate-200')}>{hours(row.remainingHours)}{row.riskLevel !== 'pending' && row.remainingHours >= data.thresholds.highBalanceHours && <span className="ml-1 text-[11px] font-medium text-amber-600">高余额</span>}</td>
                         <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums">{hours(row.previousWeekHours)}</td>
                         <td className="whitespace-nowrap py-2.5 pr-3 tabular-nums">{hours(row.lastWeekHours)}</td>
                         <td className={cn('whitespace-nowrap py-2.5 pr-3 text-xs', row.scheduledThisWeek === true ? 'text-emerald-600' : row.scheduledThisWeek === null ? 'text-sky-600' : 'text-red-600 dark:text-red-400')}>{scheduleText(row.scheduledThisWeek)}</td>
@@ -148,7 +148,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                     ))}
                   </tbody>
                 </table>
-                <p className="mt-2 text-xs text-slate-400">当前 {visible.length} / 共 {rows.length} 科次。沉默与低效已进入续费分析「今日行动」，可分配负责人、登记渠道/备注/下次跟进；下一周期重新排课或实际扣费恢复后自动闭环。</p>
+                <p className="mt-2 text-xs text-slate-500">当前 {visible.length} / 共 {rows.length} 科次。沉默与低效已进入续费分析「今日行动」，可分配负责人、登记渠道/备注/下次跟进；下一周期重新排课或实际扣费恢复后自动闭环。</p>
               </div>
             )}
           </>

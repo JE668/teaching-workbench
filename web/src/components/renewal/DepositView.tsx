@@ -54,7 +54,7 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
       </td>
       <td className="px-4 py-2.5">{payBadge(row.payStatus)}</td>
       <td className="px-4 py-2.5">{useBadge(row.useStatus)}</td>
-      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.studentName || <span className="text-slate-400 dark:text-slate-500">未关联</span>}</td>
+      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.studentName || <span className="text-slate-500 dark:text-slate-400">未关联</span>}</td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
         {row.intendedGrade ? (
@@ -432,7 +432,7 @@ export default function DepositView({ overview, freshness }: Props) {
         />
         <CardBody className="p-4">
           {unpaidMatrix.rows.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">没有未支付的定金券，待收为零</p>
+            <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">没有未支付的定金券，待收为零</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs" data-testid="unpaid-age-matrix">
@@ -487,7 +487,7 @@ export default function DepositView({ overview, freshness }: Props) {
                     {unpaidTotal.buckets.map((value, index) => (
                       <td key={index} className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">{value > 0 ? value : '—'}</td>
                     ))}
-                    <td className="py-2 text-right text-slate-400 dark:text-slate-500">—</td>
+                    <td className="py-2 text-right text-slate-500 dark:text-slate-400">—</td>
                   </tr>
                 </tfoot>
               </table>
@@ -505,7 +505,7 @@ export default function DepositView({ overview, freshness }: Props) {
         />
         <CardBody className="p-0">
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-            <span className="inline-flex items-center gap-1 text-xs text-slate-400 dark:text-slate-500">
+            <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
               <Filter className="h-3.5 w-3.5" aria-hidden />筛选
             </span>
             <select
@@ -549,9 +549,9 @@ export default function DepositView({ overview, freshness }: Props) {
               value={keyword}
               onChange={event => setKeyword(event.target.value)}
               placeholder="学生姓名 / 学生ID / 合同号"
-              className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
-            <span className="text-xs tabular-nums text-slate-400 dark:text-slate-500" role="status">
+            <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400" role="status">
               {filtering ? '筛出 ' + filteredRows.length + ' / 共 ' + overview.rows.length + ' 张' : '共 ' + overview.rows.length + ' 张'}
               {pageCount > 1 ? ' · 第 ' + pageIndex + ' / ' + pageCount + ' 页' : ''}
             </span>
@@ -614,7 +614,7 @@ export default function DepositView({ overview, freshness }: Props) {
                 ))}
                 {filteredRows.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={11} className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                       当前筛选条件下没有券，换一个状态或清空筛选。
                     </td>
                   </tr>
@@ -622,7 +622,7 @@ export default function DepositView({ overview, freshness }: Props) {
               </tbody>
             </table>
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-400 dark:text-slate-500">
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-1.5 text-xs text-slate-500 dark:text-slate-400">
             <label className="flex items-center gap-1">
               每页
               <select

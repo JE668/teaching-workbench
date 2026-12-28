@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Card } from '../ui/Card';
 import { fetchCapacityForecast, type CapacityForecast, type ForecastLine } from '../../lib/operations';
 import PersonalAttendanceCard from './PersonalAttendanceCard';
+import { InlineEmpty } from '../ui/InlineEmpty';
 
 const money = (value: number | null) => value === null ? '—' : '¥' + value.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pctText = (value: number | null) => value === null ? '—' : value.toFixed(1) + '%';
@@ -19,7 +20,7 @@ function Bar({ value, tone }: { value: number | null; tone: 'sky' | 'amber' }) {
   return <div className='mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800'><div className={tone === 'sky' ? 'h-full rounded-full bg-sky-500' : 'h-full rounded-full bg-amber-500'} style={{ width: width + '%' }} /></div>;
 }
 function ComparisonCell({ value, yoy }: { value: number | null; yoy: number | null }) {
-  const tone = yoy === null ? 'text-slate-400' : yoy > 0 ? 'text-emerald-600 dark:text-emerald-400' : yoy < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500';
+  const tone = yoy === null ? 'text-slate-500' : yoy > 0 ? 'text-emerald-600 dark:text-emerald-400' : yoy < 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500';
   return <><td className={TD}>{money(value)}</td><td className={TD + ' ' + tone}>{signedPct(yoy)}</td></>;
 }
 function baseLine(row: ForecastLine): ForecastLine { return row; }
@@ -38,9 +39,9 @@ export default function CapacityForecastPanel({ month }: { month: string }) {
   }, [month]);
   useEffect(() => { void load(); }, [load, reload]);
 
-  if (loading && !data) return <Card className='p-5'><div className='py-6 text-center text-xs text-slate-400'>产能预测加载中…</div></Card>;
+  if (loading && !data) return <Card className='p-5'><div className='py-6 text-center text-xs text-slate-500'>产能预测加载中…</div></Card>;
   if (error) return <Card className='p-5'><div role='alert' className='flex flex-wrap items-center justify-between gap-2 text-sm text-rose-600 dark:text-rose-300'><span>{error}</span><button type='button' onClick={() => setReload(n => n + 1)} className='rounded-lg border border-slate-200 px-3 py-1 text-xs hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800'>重试</button></div></Card>;
-  if (!data) return <Card className='p-5'><p className='py-4 text-center text-sm text-slate-400'>当前账号还没有可用于预测的月度数据</p></Card>;
+  if (!data) return <Card className='p-5'><InlineEmpty title='当前账号还没有可用于预测的月度数据' hint='先在「课时与产能」同步月度概览与逐节考勤，回到这里会按最新月份重算。' /></Card>;
   const task = data.taskAchievement; const h = data.hoursForecast;
   return (
     <div className='space-y-4' data-testid='capacity-forecast-panel'>

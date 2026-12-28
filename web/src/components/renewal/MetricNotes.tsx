@@ -140,10 +140,10 @@ export default function MetricNotes({ tab, rows }: { tab: string; rows?: Teacher
   return (
     <section className="rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 dark:border-slate-700/60 dark:bg-slate-900/50" aria-labelledby="metric-notes-title">
       <button type="button" onClick={() => setOpen(value => !value)} aria-expanded={open} className="flex w-full items-center gap-2 text-left">
-        <Info className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" aria-hidden />
+        <Info className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
         <span id="metric-notes-title" className="text-sm font-semibold text-slate-700 dark:text-slate-200">{title}说明</span>
-        <span className="truncate text-xs text-slate-400 dark:text-slate-500">· {TAB_LABELS[tab] || tab}</span>
-        <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-400 transition-transform', open && 'rotate-180')} aria-hidden />
+        <span className="truncate text-xs text-slate-500 dark:text-slate-400">· {TAB_LABELS[tab] || tab}</span>
+        <ChevronDown className={cn('ml-auto h-4 w-4 shrink-0 text-slate-500 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {open && (
         <div className="mt-3 space-y-3">
@@ -154,7 +154,7 @@ export default function MetricNotes({ tab, rows }: { tab: string; rows?: Teacher
                 <dt className="text-xs font-medium text-slate-500 dark:text-slate-400">{row.label}</dt>
                 <dd className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
                   <span className="font-medium text-slate-800 dark:text-slate-100">{row.formula}</span>
-                  <span className="text-slate-400 dark:text-slate-500"> · {row.source}</span>
+                  <span className="text-slate-500 dark:text-slate-400"> · {row.source}</span>
                 </dd>
               </div>
             ))}

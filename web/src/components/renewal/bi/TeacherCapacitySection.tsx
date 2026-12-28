@@ -17,8 +17,8 @@ export default function TeacherCapacitySection({ teacher }: { teacher: TeacherCa
   return (
     <section data-testid="teacher-capacity-section">
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">教师续科与产能</h3>
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">教师续科与产能</h3>
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
           {'带生 ' + teacher.summary.students + ' 人次 · 科次 ' + teacher.summary.courses + '（按老师计次）· 整体续科率 ' + pct(teacher.summary.rate)}
         </p>
         <label className="ml-auto flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -30,10 +30,10 @@ export default function TeacherCapacitySection({ teacher }: { teacher: TeacherCa
           人（避免 1 人 100% 霸榜）
         </label>
       </div>
-      {teacherRows.length === 0 ? <p className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">没有达到门槛的教师</p> : (
+      {teacherRows.length === 0 ? <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">没有达到门槛的教师</p> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="text-[11px] text-slate-400 dark:text-slate-500">
+            <thead className="text-[11px] text-slate-500 dark:text-slate-400">
               <tr className="border-b border-slate-100 dark:border-slate-800">
                 <th className="py-2 pr-3 font-medium">教师</th>
                 <th className="py-2 pr-3 text-right font-medium">带生</th>
@@ -49,7 +49,7 @@ export default function TeacherCapacitySection({ teacher }: { teacher: TeacherCa
                 <tr key={row.teacherNo ?? row.teacher} className="border-b border-slate-50 last:border-0 dark:border-slate-800/60">
                   <td className="py-1.5 pr-3">
                     <span className="font-medium text-slate-800 dark:text-slate-100">{row.teacher}</span>
-                    {row.teacherNo && <span className="ml-1 font-mono text-[10px] text-slate-400">{row.teacherNo}</span>}
+                    {row.teacherNo && <span className="ml-1 font-mono text-[11px] text-slate-500">{row.teacherNo}</span>}
                   </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students}</td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.courses}</td>

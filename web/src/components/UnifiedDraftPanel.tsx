@@ -515,7 +515,7 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                       />
                       {choice.label}
                     </span>
-                    <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">{choice.hint}</span>
+                    <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{choice.hint}</span>
                     <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-slate-700 dark:text-slate-200">
                       {formatValue(conflict[choice.value])}
                     </pre>

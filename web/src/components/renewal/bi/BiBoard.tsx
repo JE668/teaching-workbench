@@ -9,6 +9,7 @@ import { Link } from 'react-router-dom';
 import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, GraduationCap, Info, MapPin, TrendingUp, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import Modal from '../../ui/Modal';
+import { InlineEmpty } from '../../ui/InlineEmpty';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
@@ -272,14 +273,14 @@ function FilterSelect({ label, value, onChange, options, hint }: {
   hint?: string;
 }) {
   return (
-    <label className="flex items-center gap-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+    <label className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
       {label}
       <select value={value} aria-label={label} onChange={(event) => onChange(event.target.value)}
         className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
         <option value="all">全部</option>
         {options.map((option) => <option key={option} value={option}>{option}</option>)}
       </select>
-      {hint && <span className="text-[10px] text-slate-300 dark:text-slate-600">{hint}</span>}
+      {hint && <span className="text-[11px] text-slate-300 dark:text-slate-600">{hint}</span>}
     </label>
   );
 }
@@ -339,14 +340,14 @@ function PipelineStrip({ data }: { data: BiOverview }) {
             <div className="flex items-center gap-2">
               <span className={cn('h-1.5 w-1.5 rounded-full', stage.dot)} />
               <span className="text-[11px] font-medium tracking-wide text-slate-500 dark:text-slate-400">{stage.label}</span>
-              <span className="ml-auto text-[10px] font-semibold tracking-[0.2em] text-slate-300 dark:text-slate-600">{stage.tag}</span>
+              <span className="ml-auto text-[11px] font-semibold tracking-[0.2em] text-slate-300 dark:text-slate-600">{stage.tag}</span>
             </div>
             <p className="mt-2.5 text-[28px] font-semibold leading-none tabular-nums text-slate-900 dark:text-white">{stage.value}</p>
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">{stage.unit}</p>
             <div className="mt-3 h-1 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
               <div className={cn('h-full rounded-full', stage.bar)} style={{ width: Math.min(100, stage.width) + '%' }} />
             </div>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">{stage.sub}</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{stage.sub}</p>
           </div>
         ))}
       </div>
@@ -388,7 +389,7 @@ function relativeDelta(current: number | null, previous: number | null): { text:
   return { text: (diff > 0 ? '+' : '−') + Math.abs(diff).toFixed(2) + '%', tone: diff > 0 ? 'up' : 'down' };
 }
 
-const DELTA_TONE = { up: 'text-emerald-600 dark:text-emerald-400', down: 'text-red-600 dark:text-red-400', flat: 'text-slate-400 dark:text-slate-500' } as const;
+const DELTA_TONE = { up: 'text-emerald-600 dark:text-emerald-400', down: 'text-red-600 dark:text-red-400', flat: 'text-slate-500 dark:text-slate-400' } as const;
 
 /**
  * 环比条：每块 BI 视图只比本视图自己的两三个数，比的是「上一批同口径」。
@@ -425,12 +426,12 @@ function CompareStrip({ compare, data, view }: { compare: BiCompare; data: BiOve
       </span>
       {chips.map((chip) => (
         <span key={chip.label} className="inline-flex items-baseline gap-1.5">
-          <span className="text-slate-400 dark:text-slate-500">{chip.label}</span>
+          <span className="text-slate-500 dark:text-slate-400">{chip.label}</span>
           <span className={cn('font-semibold tabular-nums', DELTA_TONE[chip.delta.tone])}>{chip.delta.text}</span>
-          <span className="tabular-nums text-slate-400 dark:text-slate-500">{chip.previous} → {chip.current}</span>
+          <span className="tabular-nums text-slate-500 dark:text-slate-400">{chip.previous} → {chip.current}</span>
         </span>
       ))}
-      <span className="ml-auto text-slate-400 dark:text-slate-500">
+      <span className="ml-auto text-slate-500 dark:text-slate-400">
         对比批次 #{compare.reportId}{compare.centerName ? ' · ' + compare.centerName : ''} · 同口径重算
       </span>
     </div>
@@ -443,7 +444,7 @@ function SectionHead({ index, title, hint }: { index: string; title: string; hin
     <div className="flex items-center gap-3 pt-1">
       <span className="text-[11px] font-semibold tabular-nums text-brand-500">{index}</span>
       <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">{title}</span>
-      {hint && <span className="hidden text-[11px] text-slate-400 sm:inline dark:text-slate-500">{hint}</span>}
+      {hint && <span className="hidden text-[11px] text-slate-500 sm:inline dark:text-slate-500">{hint}</span>}
       <span className="h-px flex-1 bg-gradient-to-r from-slate-200 to-transparent dark:from-slate-800" />
     </div>
   );
@@ -648,10 +649,10 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
       <SectionHead index="02" title="结构拆解" hint="年级与课时厚度，先看差异，再落到名单" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <PanelTitle title="年级分布" description="每根柱 = 该年级学生数，柱内拆已续 / 未续 · 点柱看名单" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+          <PanelTitle title="年级分布" description="每根柱 = 该年级学生数，柱内拆已续 / 未续 · 点柱看名单" icon={<CalendarClock className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2">
             {gradeItems.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有年级数据</p>
+              <InlineEmpty title="还没有年级数据" />
             ) : (
               <>
                 <StackedColumns items={gradeItems} topLabels={gradeBuckets.map(grade => count(grade.base))} onPick={drillGrade} />
@@ -669,7 +670,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
           <PanelTitle title="学管续生榜" description="按续生率降序 · 默认只显示学管名册 · 点一行看名单" />
           <CardBody className="space-y-3 px-5 pb-4 pt-2">
             {(managerRoster.size > 0 || hiddenManagerRows > 0) && (
-              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+              <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                 <span>名册内 {managerRoster.size} 人</span>
                 <button type="button" onClick={() => setOnlyManagers(v => !v)}
                   className="rounded-md border border-slate-200 px-1.5 py-0.5 font-medium text-slate-500 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800">
@@ -678,11 +679,11 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
               </div>
             )}
             {onlyManagers && hiddenManagerRows > 0 && (
-              <p className="text-[11px] text-slate-400 dark:text-slate-500">
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 已隐藏 {hiddenManagerRows} 位非学管名册人员
               </p>
             )}
-            {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">还没有学管数据</p>}
+            {managerRows.length === 0 && <InlineEmpty title="还没有学管数据" className="py-4" />}
             {managerRows.map((row) => (
               <div key={row.key} role="button" tabIndex={0}
                 onClick={() => drillManager(row.key)}
@@ -708,7 +709,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
         <PanelTitle
           title="年级 × 剩余课时"
           description="格内是续生率 + 学生数，行尾是该年级整体 · 点一格看这批学生"
-          icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
+          icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
@@ -730,15 +731,15 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
       <SectionHead index="03" title="学管交叉分析" hint="课时厚度 × 年级 · 点任意格看学生名单" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card data-testid="manager-hours-matrix"><PanelTitle title="学管 × 剩余课时" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<Users className="h-5 w-5 text-slate-400" />} />
+        <Card data-testid="manager-hours-matrix"><PanelTitle title="学管 × 剩余课时" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<Users className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={managerHoursHeat.rows} cols={managerHoursHeat.cols} cells={managerHoursHeat.cells} rowTotals={managerHoursHeat.rowTotals} unit="人" caption="按学生 ID 汇总该生全部科次余额；分母只算能关联到余额的学生。" onPick={(row, col) => drillManagerHeat('hours', row, col)} /></CardBody></Card>
-        <Card data-testid="manager-grade-matrix"><PanelTitle title="学管 × 年级" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
+        <Card data-testid="manager-grade-matrix"><PanelTitle title="学管 × 年级" description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生" icon={<GraduationCap className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={managerGradeHeat.rows} cols={managerGradeHeat.cols} cells={managerGradeHeat.cells} rowTotals={managerGradeHeat.rowTotals} unit="人" caption="分母是学管名下该年级学生数，和学管续生榜同源。" onPick={(row, col) => drillManagerHeat('grade', row, col)} /></CardBody></Card>
       </div>
       <Card data-testid="renewed-unallocated-list"><PanelTitle title="已续生 · 仍有余额课时名单" description={'共 ' + renewedWithHours.length + ' 人 · 按余额课时从高到低 · 点学生看明细，交给学管确认排课或分配'} />
         <CardBody className="px-5 pb-4 pt-2">
-          {renewedWithHours.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">已续生学生暂时没有正余额课时</p> : (
-            <div className="max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900"><tr><th className="py-2 pr-3 font-medium">学生</th><th className="py-2 pr-3 font-medium">学管</th><th className="py-2 pr-3 font-medium">年级</th><th className="py-2 text-right font-medium">剩余课时合计</th></tr></thead><tbody>
+          {renewedWithHours.length === 0 ? <p className="py-6 text-center text-xs text-slate-500">已续生学生暂时没有正余额课时</p> : (
+            <div className="max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900"><tr><th className="py-2 pr-3 font-medium">学生</th><th className="py-2 pr-3 font-medium">学管</th><th className="py-2 pr-3 font-medium">年级</th><th className="py-2 text-right font-medium">剩余课时合计</th></tr></thead><tbody>
               {renewedWithHours.map(student => <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800"><td className="py-2 pr-3"><button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => drillManager(student.managerName || '未分配')}>{student.studentName}</button></td><td className="py-2 pr-3 text-slate-500">{student.managerName || '未分配'}</td><td className="py-2 pr-3 text-slate-500">{student.grade ?? '—'}</td><td className="py-2 text-right font-medium tabular-nums">{count(studentHours.get(student.studentId ?? '') ?? 0)} h</td></tr>)}
             </tbody></table></div>
           )}
@@ -768,12 +769,12 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
             </div>
           </div>
           {loading ? (
-            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">加载名单…</p>
+            <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">加载名单…</p>
           ) : (
             <>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                  <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     <tr className="border-b border-slate-100 dark:border-slate-800">
                       <th className="py-2 pr-3 font-medium">学生</th>
                       <th className="py-2 pr-3 font-medium">学管</th>
@@ -788,14 +789,14 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
                       <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 even:bg-slate-50/40 dark:border-slate-800/60 dark:even:bg-slate-800/20">
                         <td className="py-2 pr-3">
                           <span className="font-medium text-slate-700 dark:text-slate-200">{student.studentName}</span>
-                          <span className="ml-1.5 text-[10px] text-slate-400">{student.studentId}</span>
+                          <span className="ml-1.5 text-[11px] text-slate-500">{student.studentId}</span>
                         </td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{student.managerName}</td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{student.grade ?? '—'}</td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(student.enrollDays)}</td>
                         <td className="py-2 pr-3 tabular-nums text-slate-500 dark:text-slate-400">{count(student.classLast1)}</td>
                         <td className="py-2">
-                          <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px]',
+                          <span className={cn('inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px]',
                             student.renewed ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300'
                               : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400')}>
                             <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: student.renewed ? PURPLE : GRAY }} />
@@ -805,12 +806,12 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
                       </tr>
                     ))}
                     {visible.length === 0 && (
-                      <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">没有符合条件的学生</td></tr>
+                      <tr><td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">没有符合条件的学生</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
-              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                 <span>筛出 {filtered.length} 人 · 第 {current + 1} / {pageCount} 页</span>
                 <div className="flex gap-2">
                   <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}
@@ -1015,7 +1016,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
           data-testid="subject-backfill-hint"
           className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
         >
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" />
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
           <span>
             本月续科明细还没回填：0 / {count(subject.courses)} 科次为「是」，紫色暂时为空，不代表没续。等公司系统里操作完、重新导出这张表再上传，紫标会自动出现。
           </span>
@@ -1030,7 +1031,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
         />
         <CardBody className="px-5 pb-4 pt-2">
           {missingRenewed.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400 dark:text-slate-500">没有待补录的续生已续学生，续科率表与续生率表已对齐。</p>
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">没有待补录的续生已续学生，续科率表与续生率表已对齐。</p>
           ) : (
             <>
               <p className="mb-3 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
@@ -1038,7 +1039,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
               </p>
               <div className="max-h-80 overflow-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="sticky top-0 bg-white text-[11px] text-slate-400 dark:bg-slate-900">
+                  <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                     <tr>
                       <th className="py-2 pr-3 font-medium">学生</th>
                       <th className="py-2 pr-3 font-medium">科目</th>
@@ -1053,7 +1054,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                       <tr key={row.studentId + '|' + row.subject + '|' + index} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
                         <td className="py-2 pr-3">
                           <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName || row.studentId}</span>
-                          {row.grade ? <span className="ml-1.5 text-[11px] text-slate-400">{row.grade}</span> : null}
+                          {row.grade ? <span className="ml-1.5 text-[11px] text-slate-500">{row.grade}</span> : null}
                         </td>
                         <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.subject || <span className="text-amber-600 dark:text-amber-400">未匹配到科目余额</span>}</td>
                         <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.teacher || '—'}</td>
@@ -1079,11 +1080,11 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
               <CardBody className="px-4 pb-4 pt-3">
                 <div className="flex items-baseline justify-between">
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{item.group}</span>
-                  <span className="text-[11px] text-slate-400 dark:text-slate-500">{item.students} 人 / {count(item.rows)} 科次</span>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">{item.students} 人 / {count(item.rows)} 科次</span>
                 </div>
                 <div className="mt-2 flex items-end gap-2">
                   <span className="text-2xl font-semibold tabular-nums" style={{ color: tone }}>{pctOrDash(item.rate)}</span>
-                  <span className="pb-1 text-[11px] text-slate-400 dark:text-slate-500">
+                  <span className="pb-1 text-[11px] text-slate-500 dark:text-slate-400">
                     紫 {count(item.purple)} · 绿 {count(item.green)} · 未续 {count(item.none)}
                     {item.unknown > 0 ? ' · 未知 ' + item.unknown : ''}
                   </span>
@@ -1111,7 +1112,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
         })}
       </div>
       {(subject.byGroup ?? []).every((item) => (item.group === '未标注科组' || item.rows === 0)) && (
-        <p className="text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="text-[11px] text-slate-500 dark:text-slate-400">
           科组字段还是空的：这批数据的「科组」列没取到，重新同步 BI 明细后就有三块。
         </p>
       )}
@@ -1119,10 +1120,10 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
       <SectionHead index="02" title="结构拆解" hint="科目、年级、预存三个切面" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+          <PanelTitle title="按科目" description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次" icon={<CalendarClock className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2">
             {bySubject.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有科目数据</p>
+              <InlineEmpty title="还没有科目数据" hint="同步续费批次后，这里会按科目汇总续科率与剩余课时。" />
             ) : (
               <>
                 <StackedColumns
@@ -1166,7 +1167,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
           <PanelTitle title="年级分布" description="按科次看哪个年级在续，柱内拆紫 / 绿 / 未续 · 点柱看科次" />
           <CardBody className="px-5 pb-4 pt-2">
             {subjectGradeItems.length === 0 ? (
-              <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">还没有年级数据</p>
+              <InlineEmpty title="还没有年级数据" />
             ) : (
               <>
                 <StackedColumns
@@ -1219,7 +1220,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
         <PanelTitle
           title="年级 × 剩余课时"
           description="格内是该年级这个课时段的续科率 + 科次数，行尾是该年级整体 · 点一格看科次"
-          icon={<CalendarClock className="h-5 w-5 text-slate-400" />}
+          icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
@@ -1241,17 +1242,17 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
 
       <SectionHead index="03" title="科组交叉分析" hint="科组 × 课时厚度 / 年级 · 点格看科次 · 行尾为科组合计" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card data-testid="group-hours-matrix"><PanelTitle title="科组 × 剩余课时" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<CalendarClock className="h-5 w-5 text-slate-400" />} />
+        <Card data-testid="group-hours-matrix"><PanelTitle title="科组 × 剩余课时" description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次" icon={<CalendarClock className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupHoursHeat.rows} cols={groupHoursHeat.cols} cells={groupHoursHeat.cells} rowTotals={groupHoursHeat.rowTotals} unit="科次" caption="同科多产品行按原有科次口径展示；余额为空的科次归入 0-24 小时。" onPick={(row, col) => drillGroupHeat('hours', row, col)} /></CardBody></Card>
-        <Card data-testid="group-grade-matrix"><PanelTitle title="科组 × 年级" description="按年级拆科组 · 行尾是科组合计 · 点一格看科次" icon={<GraduationCap className="h-5 w-5 text-slate-400" />} />
+        <Card data-testid="group-grade-matrix"><PanelTitle title="科组 × 年级" description="按年级拆科组 · 行尾是科组合计 · 点一格看科次" icon={<GraduationCap className="h-5 w-5 text-slate-500" />} />
           <CardBody className="px-5 pb-4 pt-2"><Heatmap rows={groupGradeHeat.rows} cols={groupGradeHeat.cols} cells={groupGradeHeat.cells} rowTotals={groupGradeHeat.rowTotals} unit="科次" caption="按原始明细的科组与年级直接汇总，不摇动中心续科率。" onPick={(row, col) => drillGroupHeat('grade', row, col)} /></CardBody></Card>
       </div>
 
       <Card data-testid="campus-group-matrix">
-        <PanelTitle title="校区汇总" description="把科次按校区汇总，再拆到科组 · 行尾是该校区合计 · 点一格看科次" icon={<MapPin className="h-5 w-5 text-slate-400" />} />
+        <PanelTitle title="校区汇总" description="把科次按校区汇总，再拆到科组 · 行尾是该校区合计 · 点一格看科次" icon={<MapPin className="h-5 w-5 text-slate-500" />} />
         <CardBody className="px-5 pb-4 pt-2">
           {campusGroupHeat.rows.length === 0 ? (
-            <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">{subject.campusNote || '还没有可汇总的校区数据'}</p>
+            <InlineEmpty title={subject.campusNote || '还没有可汇总的校区数据'} hint="校区来自该账号该报表月的逐节考勤，同步后自动匹配。" />
           ) : (
             <>
               <Heatmap rows={campusGroupHeat.rows} cols={campusGroupHeat.cols} cells={campusGroupHeat.cells} rowTotals={campusGroupHeat.rowTotals} unit="科次" caption={subject.campusNote} onPick={drillCampusHeat} />
@@ -1266,7 +1267,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
         <PanelTitle
           title="老师续科率榜"
           description={'共 ' + teacherRows.length + ' 名老师 · 科次续科率 = 紫科次 ÷ 科次总数（含未知）· 合带的科次每位老师各计 1 · 点一行看科次'}
-          icon={<Users className="h-5 w-5 text-slate-400" />}
+          icon={<Users className="h-5 w-5 text-slate-500" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 grid gap-2 sm:grid-cols-3">
@@ -1283,11 +1284,11 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                 {label}
               </button>
             ))}
-            <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">虚线框 = 样本不足，仅参考</span>
+            <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">虚线框 = 样本不足，仅参考</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+              <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 <tr className="border-b border-slate-100 dark:border-slate-800">
                   <th className="py-2 pr-3 font-medium">老师</th>
                   <th className="py-2 pr-3 text-right font-medium">科次</th>
@@ -1309,19 +1310,19 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                       className="cursor-pointer border-b border-slate-50 last:border-0 even:bg-slate-50/40 hover:bg-brand-50/50 dark:border-slate-800/60 dark:even:bg-slate-800/20 dark:hover:bg-brand-900/20">
                       <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
                         {item.teacher}
-                        {item.teacherNo && <span className="ml-1 text-[10px] font-normal text-slate-400">{item.teacherNo}</span>}
-                        {thin && <span className="ml-1 rounded border border-dashed border-slate-300 px-1 text-[10px] font-normal text-slate-400 dark:border-slate-600">样本少</span>}
+                        {item.teacherNo && <span className="ml-1 text-[11px] font-normal text-slate-500">{item.teacherNo}</span>}
+                        {thin && <span className="ml-1 rounded border border-dashed border-slate-300 px-1 text-[11px] font-normal text-slate-500 dark:border-slate-600">样本少</span>}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.courses}</td>
                       <td className="py-2 pr-3 text-right tabular-nums font-medium" style={{ color: PURPLE }}>{item.purple}</td>
                       <td className="py-2 pr-3 text-right tabular-nums" style={{ color: item.green > 0 ? GREEN : undefined }}>{item.green}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-slate-400">{item.none}{item.unknown > 0 ? ' / 未知 ' + item.unknown : ''}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-500">{item.none}{item.unknown > 0 ? ' / 未知 ' + item.unknown : ''}</td>
                       <td className="py-2 pr-3">
                         <div className="flex items-center gap-2">
                           <div className={'h-1.5 w-24 overflow-hidden rounded-full ' + (thin ? 'border border-dashed border-slate-300 dark:border-slate-600' : 'bg-slate-100 dark:bg-slate-800')}>
                             {!thin && <div className="h-full rounded-full" style={{ width: wide + '%', backgroundColor: PURPLE }} />}
                           </div>
-                          <span className={'tabular-nums ' + (thin ? 'text-slate-400 dark:text-slate-500' : 'font-medium text-slate-700 dark:text-slate-200')}>{pctOrDash(item.rate)}</span>
+                          <span className={'tabular-nums ' + (thin ? 'text-slate-500 dark:text-slate-400' : 'font-medium text-slate-700 dark:text-slate-200')}>{pctOrDash(item.rate)}</span>
                         </div>
                       </td>
                       <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">
@@ -1331,7 +1332,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                   );
                 })}
                 {sortedTeachers.length === 0 && (
-                  <tr><td colSpan={7} className="py-8 text-center text-slate-400 dark:text-slate-500">这批数据没有老师字段</td></tr>
+                  <tr><td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">这批数据没有老师字段</td></tr>
                 )}
               </tbody>
             </table>
@@ -1364,7 +1365,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
             <input value={keyword} onChange={(event) => { setKeyword(event.target.value); setPage(0); }}
               placeholder="搜学生 / 学生ID"
               className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
-            <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">筛出 {filtered.length} 科次</span>
+            <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">筛出 {filtered.length} 科次</span>
           </div>
           <p className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
             <span className="inline-flex items-center gap-1.5">
@@ -1375,15 +1376,15 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: SUBJECT_COLOR_META.green.hex }} />
               名字绿 = 本科没续、整生续了
             </span>
-            <span className="text-slate-400 dark:text-slate-500">行尾圆点是「本科次」自己的结论，和名字颜色可以不同</span>
+            <span className="text-slate-500 dark:text-slate-400">行尾圆点是「本科次」自己的结论，和名字颜色可以不同</span>
           </p>
           {loading ? (
-            <p className="py-10 text-center text-sm text-slate-400 dark:text-slate-500">加载明细…</p>
+            <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">加载明细…</p>
           ) : (
             <>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                  <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     <tr className="border-b border-slate-100 dark:border-slate-800">
                       <th className="py-2 pr-3 font-medium">学生</th>
                       <th className="py-2 pr-3 font-medium">科组 / 科目</th>
@@ -1413,7 +1414,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                         </td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                           {row.subject ?? '—'}
-                          <span className="ml-1 text-[10px] text-slate-400">{row.subjectGroup}</span>
+                          <span className="ml-1 text-[11px] text-slate-500">{row.subjectGroup}</span>
                         </td>
                         <td className="whitespace-nowrap py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
                         <td className="whitespace-nowrap py-2 pr-3 text-slate-500 dark:text-slate-400">{row.manager ?? '—'}</td>
@@ -1421,19 +1422,19 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                         <td className="py-2">
                           <span className="inline-flex items-center gap-1.5">
                             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: subjectColorMeta(row.color).hex }} />
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">{subjectColorMeta(row.color).label}</span>
                           </span>
                         </td>
                       </tr>
                       );
                     })}
                     {visible.length === 0 && (
-                      <tr><td colSpan={6} className="py-8 text-center text-slate-400 dark:text-slate-500">没有符合条件的科次</td></tr>
+                      <tr><td colSpan={6} className="py-8 text-center text-slate-500 dark:text-slate-400">没有符合条件的科次</td></tr>
                     )}
                   </tbody>
                 </table>
               </div>
-              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                 <span>筛出 {filtered.length} 科次 · 第 {current + 1} / {pageCount} 页</span>
                 <div className="flex gap-2">
                   <button type="button" disabled={current === 0} onClick={() => setPage(current - 1)}
@@ -1788,7 +1789,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
         </button>
       </div>
       {(cashflow.departments ?? []).some((item) => item.inferred) && (
-        <p className="-mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="-mt-2 text-[11px] text-slate-500 dark:text-slate-400">
           带 * 的部门是按人事主岗位推断的（学管师→学习管理部，授课老师→个性化教学部，学规师→学习规划部，其余签单人→学习规划部；班主任/班课负责人请点「设置归属」手动设到精品课堂部）。
         </p>
       )}
@@ -1881,7 +1882,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
               <BiStat label="已支付" value={money2(deposit.paidAmount)} hint={deposit.paidCount + ' 张 · 支付率 ' + pctOrDash(deposit.coupons > 0 ? deposit.paidCount / deposit.coupons * 100 : null)} tone="emerald" />
               <BiStat label="已使用（核销）" value={money2(deposit.usedAmount)} hint={deposit.usedCount + ' 张 · 使用率 ' + pctOrDash(deposit.paidCount > 0 ? deposit.usedCount / deposit.paidCount * 100 : null)} tone="amber" />
             </div>
-            <p className="pt-2 text-[11px] text-slate-400 dark:text-slate-500">券面额与后续合同业绩不直接等值；「已使用」仅表示券已核销，不等同于已转合同或已收款。</p>
+            <p className="pt-2 text-[11px] text-slate-500 dark:text-slate-400">券面额与后续合同业绩不直接等值；「已使用」仅表示券已核销，不等同于已转合同或已收款。</p>
           </CardBody>
         </Card>
       </div>
@@ -1922,7 +1923,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
           <CardBody className="px-5 pb-4 pt-2">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="text-[11px] uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <tr className="border-b border-slate-100 dark:border-slate-800">
                     <th className="py-2 pr-3 font-medium">{managerScope ? '学管' : '人员'}</th>
                     <th className="py-2 pr-3 font-medium" title="学管业绩 = 新签 + 续费 − 退费">学管业绩</th>
@@ -1940,7 +1941,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
                     return (
                       <tr key={row.manager}
                         className="border-b border-slate-50 transition-colors last:border-0 hover:bg-slate-50 dark:border-slate-800/60 dark:hover:bg-slate-800/40">
-                        <td className={cn('py-2 pr-3 font-medium', quiet ? 'text-slate-400 dark:text-slate-500' : 'text-slate-700 dark:text-slate-200')}>
+                        <td className={cn('py-2 pr-3 font-medium', quiet ? 'text-slate-500 dark:text-slate-400' : 'text-slate-700 dark:text-slate-200')}>
                           {quiet ? (
                             <span title="这批学生没有分配学管，收款不计在任何学管名下">{row.manager}</span>
                           ) : (
@@ -1978,7 +1979,7 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
                     );
                   })}
                   {managerRows.length === 0 && (
-                    <tr><td colSpan={8} className="py-8 text-center text-slate-400 dark:text-slate-500">{managerScope ? '还没有学管业绩数据' : department === '' ? '还没有业绩数据' : '这个部门还没有业绩数据'}</td></tr>
+                    <tr><td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">{managerScope ? '还没有学管业绩数据' : department === '' ? '还没有业绩数据' : '这个部门还没有业绩数据'}</td></tr>
                   )}
                 </tbody>
                 {managerRows.length > 0 && (
@@ -2041,11 +2042,11 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
                 onChange={(event) => setTargetDraft((prev) => ({ ...prev, [row.manager]: event.target.value }))}
                 placeholder="0"
                 className="w-32 rounded-lg border border-slate-200 px-2 py-1 text-right tabular-nums dark:border-slate-700 dark:bg-slate-900" />
-              <span className="text-slate-400 dark:text-slate-500">万</span>
-              <span className="ml-auto tabular-nums text-slate-400 dark:text-slate-500">已收 {money2(row.cashflow)}</span>
+              <span className="text-slate-500 dark:text-slate-400">万</span>
+              <span className="ml-auto tabular-nums text-slate-500 dark:text-slate-400">已收 {money2(row.cashflow)}</span>
             </label>
           ))}
-          {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-400">没有学管明细，先同步 BI 续生率</p>}
+          {managerRows.length === 0 && <p className="py-6 text-center text-xs text-slate-500">没有学管明细，先同步 BI 续生率</p>}
           {targetError !== null && <p className="pt-1 text-xs text-red-600 dark:text-red-400">{targetError}</p>}
         </div>
       </Modal>
@@ -2068,20 +2069,20 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
           {(cashflow.personDepartments ?? []).map((row) => (
             <label key={row.person} className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
               <span className="w-24 shrink-0 truncate">{row.person}</span>
-              <span className="w-20 shrink-0 text-right tabular-nums text-slate-400 dark:text-slate-500">{money2(row.cashflow)}</span>
+              <span className="w-20 shrink-0 text-right tabular-nums text-slate-500 dark:text-slate-400">{money2(row.cashflow)}</span>
               <select value={deptDraft[row.person] ?? ''}
                 onChange={(event) => setDeptDraft((prev) => ({ ...prev, [row.person]: event.target.value }))}
                 className="rounded-lg border border-slate-200 px-2 py-1 text-xs dark:border-slate-700 dark:bg-slate-900">
                 <option value="">按岗位推断</option>
                 {DEPARTMENTS.map((name) => <option key={name} value={name}>{name}</option>)}
               </select>
-              <span className="ml-auto text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">
                 {row.source === 'manual' ? '人工' : row.source === 'organization' ? '组织名' : '推断'}
               </span>
             </label>
           ))}
           {(cashflow.personDepartments ?? []).length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-400">还没有业绩人员，先同步 BOSS 业绩</p>
+            <InlineEmpty title="还没有业绩人员，先同步 BOSS 业绩" className="py-4" />
           )}
           {deptError !== null && <p className="pt-1 text-xs text-red-600 dark:text-red-400">{deptError}</p>}
         </div>
@@ -2157,7 +2158,7 @@ export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }
   }
 
   if (!data) {
-    return <p className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在汇总续生 / 续科 / 现金流…</p>;
+    return <p className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">正在汇总续生 / 续科 / 现金流…</p>;
   }
 
   const head = VIEW_TITLE[view];
@@ -2238,12 +2239,12 @@ export default function BiBoard({ reportId, view, refreshKey = 0, onOpenAction }
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.3em] text-brand-500">Renewal BI</p>
-          <h2 className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">{head.title}</h2>
-          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{head.hint}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.3em] text-brand-500">Renewal BI</p>
+          <h2 className="mt-1 text-base font-semibold text-slate-800 dark:text-slate-100">{head.title}</h2>
+          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{head.hint}</p>
         </div>
         <div className="flex items-center gap-3">
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">点任意图表 / 榜单 / 表格行可下钻到学生与科次明细</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">点任意图表 / 榜单 / 表格行可下钻到学生与科次明细</p>
           <button type="button" onClick={exportCurrent}
             className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
             导出本页明细
