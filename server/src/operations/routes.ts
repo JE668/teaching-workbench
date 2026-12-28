@@ -366,7 +366,7 @@ router.post('/plan/sync', async (req: AuthenticatedRequest, res) => {
   }
   try {
     const anchor = typeof (req.body ?? {}).anchor === 'string' ? (req.body as { anchor: string }).anchor : undefined;
-    const result = await runPlanSync(reportId, { anchor });
+    const result = await runPlanSync(reportId, { anchor, userId: req.userId! });
     if (result.status === 'succeeded') {
       res.json({ ...result, hasSnapshot: true });
       return;

@@ -216,19 +216,6 @@ export interface SsoDiagnostics {
   steps?: string[];
 }
 
-export async function ssoLogin(account: string, password: string, remember = true): Promise<SsoLoginResponse> {
-  return api.post<SsoLoginResponse>('/renewal/sso/login', { account, password, remember });
-}
-
-export async function ssoSendCode(twoStepId: string, method: string, phone?: string): Promise<{ ok: boolean; message: string; retryAfter?: number }> {
-  return api.post('/renewal/sso/2step/send', { twoStepId, method, phone });
-}
-
-export async function ssoVerifyCode(twoStepId: string, code: string, method: string, phone?: string): Promise<SsoLoginResponse> {
-  return api.post<SsoLoginResponse>('/renewal/sso/2step/verify', { twoStepId, code, method, phone });
-}
-
-
 /**
  * 双二次验证：一次账号密码登录，BI / BOSS 与教学平台是两套彼此独立的验证。
  * 服务端返回 lanes（各自 twoStepId）；两边都通过后才给 ok:true 的三侧会话。
@@ -272,37 +259,6 @@ export async function ssoDualVerifyCode(
 }
 
 
-
-/**
- * 二次验证默认走企业微信二维码：服务端取二维码内容，前端本地画成图，
- * 人拿手机扫一下就行；短信/语音验证码留作备选（外出、手机没装企业微信时）。
- */
-export interface SsoQrStart {
-  ok: boolean;
-  /** 二维码要编码的内容 */
-  payload?: string;
-  /** SSO 直接给图时用它 */
-  image?: string;
-  message: string;
-}
-
-export type SsoQrState = 'pending' | 'scanned' | 'confirmed' | 'expired' | 'failed';
-
-export interface SsoQrPoll {
-  state: SsoQrState;
-  message: string;
-  result?: SsoLoginResponse;
-  summary?: BiSyncSummary;
-  bossSummary?: BossSyncSummary;
-}
-
-export async function ssoStartQr(twoStepId: string): Promise<SsoQrStart> {
-  return api.post<SsoQrStart>('/renewal/sso/qr/start', { twoStepId });
-}
-
-export async function ssoPollQr(twoStepId: string): Promise<SsoQrPoll> {
-  return api.post<SsoQrPoll>('/renewal/sso/qr/poll', { twoStepId });
-}
 
 export interface SsoCredential {
   account: string;

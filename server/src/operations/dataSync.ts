@@ -316,7 +316,7 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
   }
   const reportId = latestReportId(userId);
   if (!reportId) return { status: 'skipped', rows: 0, message: '还没有续费批次，先同步 BI 或上传 Excel' };
-  const result = await runPlanSync(reportId, { sumMonth: Number(month.replace('-', '')) });
+  const result = await runPlanSync(reportId, { sumMonth: Number(month.replace('-', '')), userId });
   if (result.status === 'succeeded') {
     const rows = result.windows.reduce((sum, item) => sum + item.rows, 0);
     return { status: 'succeeded', rows, message: result.message };
