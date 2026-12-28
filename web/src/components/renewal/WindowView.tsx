@@ -3,6 +3,7 @@ import { AlarmClock, Check, Copy, Download, Hourglass, ImageDown, Users, Wallet 
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
+import ExportButton from '../../components/ui/ExportButton';
 import KpiCard, { type KpiFreshness } from './KpiCard';
 import { cn } from '../../lib/utils';
 import { downloadCsv } from '../../lib/exportCsv';
@@ -582,37 +583,34 @@ export default function WindowView({ rows, freshness, source }: Props) {
               </button>
             )}
             <div className="ml-auto flex items-center gap-1.5">
-              <button
-                type="button"
+              <ExportButton
                 onClick={exportVisible}
                 disabled={visible.length === 0}
                 title="导出当前筛选结果（不是整份视图）"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="h-9"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden />
-                导出 {groupBy === 'student' ? groupedStudents.length + ' 人' : visible.length + ' 行'}
-              </button>
-              <button
-                type="button"
+                {groupBy === 'student' ? '导出 ' + groupedStudents.length + ' 人' : '导出 ' + visible.length + ' 行'}
+              </ExportButton>
+              <ExportButton
                 onClick={exportPng}
                 disabled={visible.length === 0}
                 aria-label="导出窗口图片"
                 title="按剩余课时分档画成一张图，直接发群"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="h-9"
               >
                 <ImageDown className="h-3.5 w-3.5" aria-hidden />
                 导出图片
-              </button>
-              <button
-                type="button"
+              </ExportButton>
+              <ExportButton
                 onClick={() => void copyVisible()}
                 disabled={visible.length === 0}
                 title="复制成表格，可直接粘进企业微信/Excel"
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                className="h-9"
               >
                 {copied ? <Check className="h-3.5 w-3.5" aria-hidden /> : <Copy className="h-3.5 w-3.5" aria-hidden />}
                 {copied ? '已复制' : '复制清单'}
-              </button>
+              </ExportButton>
             </div>
           </div>
 

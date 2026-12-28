@@ -89,7 +89,7 @@ export function ScoresPanel() {
       sortValue: (r) => (typeof r.min_score === 'number' ? r.min_score : -1),
       render: (r) => {
         const v = typeof r.min_score === 'number' ? r.min_score : null;
-        if (v === null) return <span className="text-slate-400">-</span>;
+        if (v === null) return <span className="text-slate-500">-</span>;
         return (
           <div className="flex items-center justify-end gap-2">
             <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">

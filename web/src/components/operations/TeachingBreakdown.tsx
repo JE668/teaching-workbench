@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import ExportButton from '../ui/ExportButton';
 import { downloadCsv } from '../../lib/exportCsv';
 import { buildPendingSheet, GROUPING_LABEL, type PendingGrouping } from '../../lib/pendingSheet';
 import { downloadPendingSheetPng, pendingSheetFilename } from '../../lib/exportImage';
@@ -438,17 +439,12 @@ export function TeachingUnfinishedBoard({
                       >{GROUPING_LABEL[unit]}</button>
                     ))}
                   </div>
-                  <button
-                    type="button"
+                  <ExportButton
                     onClick={exportPng}
                     title={'把当前筛选导出成一张 PNG，按' + GROUPING_LABEL[grouping] + '分块，可直接发群里催办'}
-                    className="rounded-lg border border-brand-300 bg-brand-50 px-2.5 py-1 text-[11px] font-medium text-brand-700 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
-                  >导出图片</button>
-                  <button
-                    type="button"
-                    onClick={exportCsv}
-                    className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                  >导出 CSV</button>
+                    className="border-brand-300 bg-brand-50 text-brand-700 hover:border-brand-300 hover:bg-brand-100 dark:border-brand-700 dark:bg-brand-900/30 dark:text-brand-300"
+                  >导出图片</ExportButton>
+                  <ExportButton onClick={exportCsv}>导出 CSV</ExportButton>
                 </div>
               </div>
               <div className="mt-2 overflow-x-auto">

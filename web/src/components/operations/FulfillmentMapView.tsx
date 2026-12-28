@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import ExportButton from '../ui/ExportButton';
 import { InlineEmpty } from '../ui/InlineEmpty';
 import { Badge, type BadgeProps } from '../ui/Badge';
 import { cn } from '../../lib/utils';
@@ -200,7 +201,7 @@ export default function FulfillmentMapView({ refreshKey = 0 }: { refreshKey?: nu
                 <select aria-label="按科目筛选" value={subject} onChange={event => setSubject(event.target.value)} className={selectStyle}><option value="all">全部科目</option>{subjects.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 <select aria-label="按履约状态筛选" value={focus} onChange={event => setFocus(event.target.value as StateFilter)} className={selectStyle}>{STATE_OPTIONS.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select>
                 {filtering && <button type="button" onClick={clearFilters} className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">清空筛选</button>}
-                <button type="button" onClick={exportNow} disabled={exportRows.length === 0} title="导出当前筛选下的逐节课明细" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-40 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white">导出逐节明细 CSV</button>
+                <ExportButton onClick={exportNow} disabled={exportRows.length === 0} title="导出当前筛选下的逐节课明细" className="border-slate-900 bg-slate-900 px-3 py-2 text-sm text-white hover:border-slate-700 hover:bg-slate-700 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white">导出逐节明细 CSV</ExportButton>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
                 <span>筛出 {visible.length} / 共 {rows.length} 个科次{filtering ? '（已筛选）' : ''} · 点击行尾「节数」查看逐节证据</span>

@@ -365,7 +365,7 @@ export default function OperationsDashboard() {
           {reportId !== null ? (
             <PlanPanel reportId={reportId} />
           ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-400 dark:border-slate-700 dark:text-slate-500">
+            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-500">
               排课与断档要按批次算：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 同步最新一批 BI 数据
             </div>
           )}

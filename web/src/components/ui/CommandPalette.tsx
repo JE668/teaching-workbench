@@ -127,7 +127,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
               autoComplete="off"
               spellCheck={false}
             />
-            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
+            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
               <Keyboard className="h-3 w-3 inline-block align-middle mr-0.5" />
               K
             </kbd>
@@ -145,7 +145,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
           {filteredItems.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
               <p>没有匹配的命令</p>
-              <p className="mt-1 text-xs">尝试调整关键词或按 <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-100 dark:bg-slate-800 rounded">Esc</kbd> 关闭</p>
+              <p className="mt-1 text-xs">尝试调整关键词或按 <kbd className="px-1.5 py-0.5 text-[11px] bg-slate-100 dark:bg-slate-800 rounded">Esc</kbd> 关闭</p>
             </div>
           ) : (
             <>
@@ -194,7 +194,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
                             )}
                           </div>
                           {item.shortcut && (
-                            <kbd className="flex-shrink-0 px-2 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
+                            <kbd className="flex-shrink-0 px-2 py-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
                               {formatShortcut(item.shortcut)}
                             </kbd>
                           )}

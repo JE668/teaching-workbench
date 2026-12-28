@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import ExportButton from '../ui/ExportButton';
 import { BiStat } from '../renewal/bi/BiCharts';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import BarList from '../renewal/BarList';
@@ -539,12 +540,12 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">筛出 {visible.length} / 共 {activeRowsDb.length} 个科次{manager !== '全部' ? ' · 当前学管 ' + (managerCount.get(manager) ?? 0) + ' 个科次' : ''}</p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={exportPng} disabled={visible.length === 0 || exporting} aria-label="导出名单图片" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                  <ExportButton onClick={exportPng} disabled={visible.length === 0 || exporting} aria-label="导出名单图片">
                     <ImageDown className="h-3.5 w-3.5" />导出图片
-                  </button>
-                  <button type="button" onClick={exportRows} disabled={visible.length === 0} className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
+                  </ExportButton>
+                  <ExportButton onClick={exportRows} disabled={visible.length === 0}>
                     {filtering ? '导出筛选结果（' + visible.length + ' 个科次）' : '导出当前名单（' + visible.length + ' 个科次）'}
-                  </button>
+                  </ExportButton>
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -585,16 +586,16 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                   <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                     <tr>
                       {active === 'A' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH + ' text-right'} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH + ' text-right'}>该科剩余</th><th className={TH + ' text-right'}>学生总剩余</th><th className={TH + ' text-right'}>未分配课时合同</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'B' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>与上周差异</th><th className={TH}>本周计划</th><th className={TH}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH + ' text-right'} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>与上周差异</th><th className={TH + ' text-right'}>本周计划</th><th className={TH + ' text-right'}>科次数</th><th className={TH}>任课老师</th><th className={TH}>产品类型</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'C' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>{lowActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{lowActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>建议动作</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH + ' text-right'} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH + ' text-right'}>{lowActual ? '上上周实际' : '上上周计划'}</th><th className={TH + ' text-right'}>{lowActual ? '上周实际' : '上周计划'}</th><th className={TH + ' text-right'}>两周平均</th><th className={TH + ' text-right'}>该科剩余</th><th className={TH}>建议动作</th>
                       </>}
                       {active === 'D' && <>
-                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>{healthyActual ? '上上周实际' : '上上周计划'}</th><th className={TH}>{healthyActual ? '上周实际' : '上周计划'}</th><th className={TH}>两周平均</th><th className={TH}>该科剩余</th><th className={TH}>对照说明</th>
+                        <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH + ' text-right'} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH + ' text-right'}>{healthyActual ? '上上周实际' : '上上周计划'}</th><th className={TH + ' text-right'}>{healthyActual ? '上周实际' : '上周计划'}</th><th className={TH + ' text-right'}>两周平均</th><th className={TH + ' text-right'}>该科剩余</th><th className={TH}>对照说明</th>
                       </>}
                     </tr>
                   </thead>
@@ -602,16 +603,16 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                     {visible.map(row => {
                       const planDate = lastPlanDateOf(row);
                       const planWeek = lastPlanWeekOf(row);
-                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[11px] text-slate-500">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"} title={planDate ? '已同步排课快照里该科次最晚的排课日' : planWeek ? '旧排课快照没有具体排课日，这里回退显示该科次最近一次有排课的周' : undefined}>{planDate ?? (planWeek ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">周 {planWeek}</span> : '—')}</td></>;
+                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[11px] text-slate-500">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-right text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"} title={planDate ? '已同步排课快照里该科次最晚的排课日' : planWeek ? '旧排课快照没有具体排课日，这里回退显示该科次最近一次有排课的周' : undefined}>{planDate ?? (planWeek ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">周 {planWeek}</span> : '—')}</td></>;
                       if (active === 'A') {
                         const a = row as WeeklyUnplannedRow;
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                           {common}
                           <td className={TD}>{a.teachers.length > 0 ? a.teachers.join('、') : '—'}</td>
-                          <td className={TD + ' whitespace-nowrap tabular-nums ' + remainingTone(a.remainingHours)}>{hours(a.remainingHours)}</td>
-                          <td className={TD + ' whitespace-nowrap tabular-nums'}><span className={remainingTone(a.studentRemainingHours)}>{hours(a.studentRemainingHours)}</span>{a.studentRemainingSource !== 'none' && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{a.studentRemainingSource === 'register' ? '在册余额' : '科目合计'}</span>}</td>
-                          <td className={TD}>
-                            {a.hasUnallocatedContract ? <div className="flex flex-col items-start gap-1">
+                          <td className={TD + ' whitespace-nowrap tabular-nums text-right ' + remainingTone(a.remainingHours)}>{hours(a.remainingHours)}</td>
+                          <td className={TD + ' whitespace-nowrap tabular-nums text-right'}><span className={remainingTone(a.studentRemainingHours)}>{hours(a.studentRemainingHours)}</span>{a.studentRemainingSource !== 'none' && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{a.studentRemainingSource === 'register' ? '在册余额' : '科目合计'}</span>}</td>
+                          <td className={TD + ' text-right'}>
+                            {a.hasUnallocatedContract ? <div className="flex flex-col items-end gap-1">
                               {(a.unallocatedHours ?? 0) > 0.01 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">未分配 {hours(a.unallocatedHours)}</span>}
                               {(a.pendingContractHours ?? 0) > 0.01 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">待开课 {hours(a.pendingContractHours)}</span>}
                               {(a.unallocatedHours ?? 0) <= 0.01 && (a.pendingContractHours ?? 0) <= 0.01 && <span className="text-[11px] text-amber-700 dark:text-amber-300">有未分配合同</span>}
@@ -625,8 +626,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                           {common}
                           <td className={TD}><span className={b.reason === 'student' ? 'rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'}>{b.reason === 'student' ? '上周无该生' : '新增科目'}</span></td>
-                          <td className={TD + ' whitespace-nowrap tabular-nums font-medium'} title={b.hasMultiSubjectPlan ? '多科合计行（如「数学,物理」）的小时是整行数，不能摊到单科' : undefined}>{b.hasMultiSubjectPlan ? <>{b.planHours > 0 && <>{hours(b.planHours)} + </>}多科合计 {hours(b.multiSubjectPlanHours ?? 0)}</> : hours(b.planHours)}</td>
-                          <td className={TD + ' whitespace-nowrap tabular-nums'}>{b.hasMultiSubjectPlan ? <>{b.courseNum > 0 && <>{b.courseNum} + </>}{b.multiSubjectCourseNum ?? 0} 次（含多科合计）</> : b.courseNum + ' 次'}</td>
+                          <td className={TD + ' whitespace-nowrap tabular-nums text-right font-medium'} title={b.hasMultiSubjectPlan ? '多科合计行（如「数学,物理」）的小时是整行数，不能摊到单科' : undefined}>{b.hasMultiSubjectPlan ? <>{b.planHours > 0 && <>{hours(b.planHours)} + </>}多科合计 {hours(b.multiSubjectPlanHours ?? 0)}</> : hours(b.planHours)}</td>
+                          <td className={TD + ' whitespace-nowrap tabular-nums text-right'}>{b.hasMultiSubjectPlan ? <>{b.courseNum > 0 && <>{b.courseNum} + </>}{b.multiSubjectCourseNum ?? 0} 次（含多科合计）</> : b.courseNum + ' 次'}</td>
                           <td className={TD}>{b.teachers.length > 0 ? b.teachers.join('、') : '—'}</td>
                           <td className={TD}>{b.productTypes.length > 0 ? b.productTypes.join('、') : '—'}</td>
                           <td className={TD + ' min-w-[170px] leading-relaxed text-slate-600 dark:text-slate-300'}>核对是否首次排课或新增科目，确认统计归属</td>
@@ -637,10 +638,10 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                       return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                         {common}
                         <td className={TD}>{c.teachers.length > 0 ? c.teachers.join('、') : '—'}</td>
-                        <td className={TD + ' whitespace-nowrap tabular-nums'}>{hours(c.beforeWeekHours)}</td>
-                        <td className={TD + ' whitespace-nowrap tabular-nums'}>{hours(c.lastWeekHours)}</td>
-                        <td className={TD + ' whitespace-nowrap tabular-nums ' + avgTone}>{hours(c.twoWeekAvg)}</td>
-                        <td className={TD + ' whitespace-nowrap tabular-nums ' + remainingTone(c.remainingHours)}>{hours(c.remainingHours)}</td>
+                        <td className={TD + ' whitespace-nowrap tabular-nums text-right'}>{hours(c.beforeWeekHours)}</td>
+                        <td className={TD + ' whitespace-nowrap tabular-nums text-right'}>{hours(c.lastWeekHours)}</td>
+                        <td className={TD + ' whitespace-nowrap tabular-nums text-right ' + avgTone}>{hours(c.twoWeekAvg)}</td>
+                        <td className={TD + ' whitespace-nowrap tabular-nums text-right ' + remainingTone(c.remainingHours)}>{hours(c.remainingHours)}</td>
                         <td className={TD + ' min-w-[180px] leading-relaxed text-slate-600 dark:text-slate-300'}>{active === 'D' ? '两周平均 ' + hours(c.twoWeekAvg) + ' ≥ ' + lowThreshold + 'h，作为良性对照；可对照 C 看同科组是否整体偏低' : '连续两周低于 ' + lowThreshold + 'h，核实低频原因并确认后续排课频次'}</td>
                       </tr>;
                     })}

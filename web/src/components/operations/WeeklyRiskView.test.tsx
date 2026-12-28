@@ -438,4 +438,17 @@ describe('WeeklyRiskView 单科周均调控', () => {
     expect(screen.getByText(/筛出 1 \/ 共 2 个科次/)).toBeTruthy();
     expect(within(table).queryByText('王五')).toBeNull();
   });
+
+  it('数字列的表头和单元格右对齐，和文字列区分开', async () => {
+    render(<WeeklyRiskView />);
+    const tableA = await screen.findByRole('table', { name: 'A · 本周与下周均未排科次名单' });
+    for (const name of ['该科剩余', '学生总剩余', '未分配课时合同', '上次已结算']) {
+      expect(within(tableA).getByRole('columnheader', { name }).className, name).toContain('text-right');
+    }
+    const row = within(tableA).getByText('张三').closest('tr')!;
+    expect(within(row).getByText('6.5h').closest('td')!.className).toContain('text-right');
+    expect(within(row).getByText('20h').closest('td')!.className).toContain('text-right');
+    expect(within(row).getByText('未分配 2h').closest('td')!.className).toContain('text-right');
+    expect(within(tableA).getByRole('columnheader', { name: '学管师' }).className).not.toContain('text-right');
+  });
 });

@@ -68,7 +68,7 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                             <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">{state.formatTime(item.createdAt)}</span>
                             <span
                               className={cn(
-                                'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
+                                'rounded-full px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset',
                                 item.source === 'ai'
                                   ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
                                   : item.source === 'manual'
@@ -96,7 +96,7 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
+                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
                         <span>点击恢复此版本</span>
                         <RotateCcw className="h-3 w-3" />
                       </div>

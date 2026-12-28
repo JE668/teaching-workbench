@@ -965,7 +965,7 @@ function WeekEditor({
                         <select
                           aria-label={'移动' + layer.label + '作业' + (hIndex + 1)}
                           title="移动到其他分层"
-                          className="mt-1 w-12 shrink-0 rounded border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-1 py-0.5 text-[10px] text-slate-500 dark:text-slate-400"
+                          className="mt-1 w-12 shrink-0 rounded border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-1 py-0.5 text-[11px] text-slate-500 dark:text-slate-400"
                           value={layer.key}
                           onChange={(event) => moveHomework(layer.key, hIndex, event.target.value as keyof LayeredHomework)}
                         >
