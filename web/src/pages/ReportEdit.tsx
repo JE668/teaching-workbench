@@ -983,7 +983,7 @@ export default function ReportEdit() {
                     {aiError.detail && (
                       <details className="mt-2">
                         <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                        <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                        <pre className="mt-1 text-[11px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                           {JSON.stringify(aiError.detail, null, 2)}
                         </pre>
                       </details>
@@ -1065,7 +1065,7 @@ export default function ReportEdit() {
                   {aiError.detail && (
                     <details className="mt-2">
                       <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                      <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                      <pre className="mt-1 text-[11px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                         {JSON.stringify(aiError.detail, null, 2)}
                       </pre>
                     </details>
@@ -1286,7 +1286,7 @@ export default function ReportEdit() {
                               <div className="flex items-center justify-between">
                                 <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{wp.point_name}</span>
                                 <span
-                                  className="px-2 py-0.5 text-[10px] font-medium rounded-full ring-1 ring-inset"
+                                  className="px-2 py-0.5 text-[11px] font-medium rounded-full ring-1 ring-inset"
                                   style={{
                                     backgroundColor: KNOWLEDGE_CATEGORY_COLORS[wp.point_category] + '20',
                                     color: KNOWLEDGE_CATEGORY_COLORS[wp.point_category],
@@ -1341,7 +1341,7 @@ export default function ReportEdit() {
                               <div className="flex items-center justify-between">
                                 <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{re.content}</span>
                                 <span
-                                  className="px-2 py-0.5 text-[10px] font-medium rounded-full ring-1 ring-inset"
+                                  className="px-2 py-0.5 text-[11px] font-medium rounded-full ring-1 ring-inset"
                                   style={{
                                     backgroundColor: KNOWLEDGE_CATEGORY_COLORS.skill + '20',
                                     color: KNOWLEDGE_CATEGORY_COLORS.skill,
@@ -1352,7 +1352,7 @@ export default function ReportEdit() {
                                 </span>
                               </div>
                               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-2">{re.content}</p>
-                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-slate-500 dark:text-slate-400">
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                                 <span className="flex items-center gap-1">
                                   关联：{re.track}
                                 </span>
@@ -1528,8 +1528,8 @@ export default function ReportEdit() {
                               <span className="shrink-0 text-xs font-mono text-slate-500 dark:text-slate-400 w-6">Q{a.question_index + 1}</span>
                               <div className="flex-1 min-w-0">
                                 <div className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 mb-1">
-                                  <span className="px-1.5 py-0.5 rounded text-[10px] bg-violet-50 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">{a.question_type}</span>
-                                  <span className="text-[10px] text-slate-500 dark:text-slate-400">置信度 {Math.round(a.confidence * 100)}%</span>
+                                  <span className="px-1.5 py-0.5 rounded text-[11px] bg-violet-50 dark:bg-violet-900/40 text-violet-700 dark:text-violet-300">{a.question_type}</span>
+                                  <span className="text-[11px] text-slate-500 dark:text-slate-400">置信度 {Math.round(a.confidence * 100)}%</span>
                                 </div>
                                 <div className="flex flex-wrap gap-1 mb-1">
                                   {a.mistake_tags.map((tag, ti) => {
@@ -1540,7 +1540,7 @@ export default function ReportEdit() {
                                     return (
                                       <span
                                         key={ti}
-                                        className="px-1.5 py-0.5 rounded text-[10px] font-medium ring-1 ring-inset"
+                                        className="px-1.5 py-0.5 rounded text-[11px] font-medium ring-1 ring-inset"
                                         style={{
                                           backgroundColor: color.replace('bg-', '').replace('-500', '-100'),
                                           color: color.replace('bg-', '').replace('-500', '-700'),
@@ -1557,7 +1557,7 @@ export default function ReportEdit() {
                                   {a.review_actions.map((action, ai) => (
                                     <span
                                       key={ai}
-                                      className="px-1.5 py-0.5 rounded text-[10px] bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200"
+                                      className="px-1.5 py-0.5 rounded text-[11px] bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-1 ring-emerald-200"
                                     >
                                       {action}
                                     </span>
@@ -1738,7 +1738,7 @@ export default function ReportEdit() {
                                           {primary}
                                         </span>
                                         {isRising && (
-                                          <span className="px-1.5 py-0.5 rounded text-[10px] bg-red-50 dark:bg-red-900/30 text-red-600 ring-1 ring-red-200">
+                                          <span className="px-1.5 py-0.5 rounded text-[11px] bg-red-50 dark:bg-red-900/30 text-red-600 ring-1 ring-red-200">
                                             上升趋势 ⚠
                                           </span>
                                         )}

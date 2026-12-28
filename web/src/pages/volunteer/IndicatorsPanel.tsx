@@ -101,7 +101,7 @@ export function IndicatorsPanel() {
       sortValue: (r) => diffOf(r) ?? -999,
       render: (r) => {
         const d = diffOf(r);
-        if (d === null) return <span className="text-slate-400">-</span>;
+        if (d === null) return <span className="text-slate-500">-</span>;
         return <span className={d >= 0 ? 'font-semibold text-emerald-600 dark:text-emerald-400' : 'font-semibold text-rose-600 dark:text-rose-400'}>{signed(d)}</span>;
       },
     },

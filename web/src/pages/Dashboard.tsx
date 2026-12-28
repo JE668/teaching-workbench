@@ -375,7 +375,7 @@ export default function Dashboard() {
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-xs text-slate-500 dark:text-slate-400">{relativeTime(f.createdAt)}</p>
-                      <p className="mt-0.5 text-[10px] text-slate-300 dark:text-slate-500">{f.wordCount} 字</p>
+                      <p className="mt-0.5 text-[11px] text-slate-300 dark:text-slate-500">{f.wordCount} 字</p>
                     </div>
                   </Link>
                 ))}

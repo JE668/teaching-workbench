@@ -268,9 +268,9 @@ export default function AdminUsers() {
               </Button>
             </div>
           ) : loading && users.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400" role="status">正在加载账号…</div>
+            <div className="p-8 text-center text-sm text-slate-500" role="status">正在加载账号…</div>
           ) : users.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400">暂无账号，点击右上角「新建账号」开始。</div>
+            <div className="p-8 text-center text-sm text-slate-500">暂无账号，点击右上角「新建账号」开始。</div>
           ) : (
             <Table className="min-w-[760px]">
               <TableHeader>
@@ -294,7 +294,7 @@ export default function AdminUsers() {
                             <span className="ml-2 text-xs font-normal text-brand-600 dark:text-brand-300">当前账号</span>
                           )}
                         </div>
-                        <div className="mt-0.5 text-xs text-slate-400">ID {item.id}</div>
+                        <div className="mt-0.5 text-xs text-slate-500">ID {item.id}</div>
                       </TableCell>
                       <TableCell>
                         <Select

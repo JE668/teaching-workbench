@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, CalendarClock, Download, ImageDown, PauseCircle, RefreshCw, UserRound } from 'lucide-react';
 import { api } from '../../api/client';
 import { Badge } from '../../components/ui/Badge';
+import ExportButton from '../ui/ExportButton';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
 import KpiCard, { type KpiFreshness } from './KpiCard';
@@ -264,8 +265,8 @@ export default function PausedStudentsView({ reportId, freshness, initialManager
                 只看需核对（{conflictCount}）
               </button>
               {filtering && <button type="button" onClick={clearFilters} className="h-8 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300">清空筛选</button>}
-              <button type="button" onClick={exportPng} disabled={exporting} aria-label="导出复课清单图片" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-900"><ImageDown className={cn('h-3.5 w-3.5', exporting && 'animate-pulse')} aria-hidden />导出图片</button>
-              <button type="button" onClick={exportCsv} className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"><Download className="h-3.5 w-3.5" aria-hidden />导出 CSV</button>
+              <ExportButton onClick={exportPng} disabled={exporting} aria-label="导出复课清单图片" className="h-8"><ImageDown className={cn('h-3.5 w-3.5', exporting && 'animate-pulse')} aria-hidden />导出图片</ExportButton>
+              <ExportButton onClick={exportCsv} className="h-8"><Download className="h-3.5 w-3.5" aria-hidden />导出 CSV</ExportButton>
               <button type="button" onClick={() => void load()} aria-label="重新读取复课清单" className="inline-flex h-8 items-center gap-1 rounded-lg border border-slate-200 px-2.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"><RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} aria-hidden />刷新</button>
             </div>
           }

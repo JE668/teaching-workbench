@@ -344,7 +344,7 @@ export function CoursePicker({
                     )}
                   >
                     {c.content.length > 20 ? c.content.slice(0, 20) + '…' : c.content}
-                    {isAdded && <span className="ml-1 text-[10px]">✓</span>}
+                    {isAdded && <span className="ml-1 text-[11px]">✓</span>}
                   </button>
                 );
               })}

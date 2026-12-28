@@ -74,8 +74,8 @@ export default function ObservationTeacherManager({ open, onClose, onChanged }: 
           <p>姓名写错可直接改名，已关联的听评课记录和历史统计会一起显示新名字。已有听评课记录的档案不能直接删除，避免历史记录丢失老师归属；没有记录的错误档案可以删除。</p>
         </div>
         {error && <p role='alert' className='mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-700 dark:bg-red-900/20 dark:text-red-300'>{error}</p>}
-        {loading ? <p className='py-8 text-center text-sm text-slate-400'>正在加载老师…</p> : teachers.length === 0 ? (
-          <p className='py-8 text-center text-sm text-slate-400'>还没有老师档案</p>
+        {loading ? <p className='py-8 text-center text-sm text-slate-500'>正在加载老师…</p> : teachers.length === 0 ? (
+          <p className='py-8 text-center text-sm text-slate-500'>还没有老师档案</p>
         ) : (
           <ul className='mt-3 max-h-[52vh] divide-y divide-slate-100 overflow-y-auto dark:divide-slate-800'>
             {teachers.map(teacher => {
@@ -86,7 +86,7 @@ export default function ObservationTeacherManager({ open, onClose, onChanged }: 
                   {editing ? (
                     <input autoFocus aria-label={'新姓名 ' + teacher.teacherName} value={draft} maxLength={30} onChange={event => setDraft(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') void saveName(teacher); if (event.key === 'Escape') { setEditingId(null); setError(''); } }} className='min-w-0 flex-1 rounded-lg border border-brand-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-brand-200 dark:border-brand-600 dark:bg-slate-900 dark:text-slate-100' />
                   ) : (
-                    <div className='min-w-0 flex-1'><p className='text-sm font-medium text-slate-800 dark:text-slate-100'>{teacher.teacherName}</p><p className='text-[11px] text-slate-400'>{teacher.subject || '未填科目'} · {teacher.obsCount} 条听评课</p></div>
+                    <div className='min-w-0 flex-1'><p className='text-sm font-medium text-slate-800 dark:text-slate-100'>{teacher.teacherName}</p><p className='text-[11px] text-slate-500'>{teacher.subject || '未填科目'} · {teacher.obsCount} 条听评课</p></div>
                   )}
                   {editing ? (
                     <><Button size='sm' loading={saving} onClick={() => void saveName(teacher)}>保存</Button><Button size='sm' variant='ghost' disabled={saving} onClick={() => { setEditingId(null); setError(''); }}>取消</Button></>

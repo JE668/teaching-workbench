@@ -1580,7 +1580,7 @@ export default function FollowUp() {
                       {generationError.detail && (
                         <details className="mt-2">
                           <summary className="text-xs text-red-500 cursor-pointer underline">查看完整错误详情</summary>
-                          <pre className="mt-1 text-[10px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
+                          <pre className="mt-1 text-[11px] text-red-400 bg-red-100 dark:bg-red-900/40 p-2 rounded overflow-auto max-h-24 whitespace-pre-wrap">
                             {JSON.stringify(generationError.detail, null, 2)}
                           </pre>
                         </details>
@@ -1808,13 +1808,13 @@ export default function FollowUp() {
                   {modules.slice(0, 4).map((m) => (
                     <span
                       key={m}
-                      className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700"
+                      className="rounded px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700"
                     >
                       {FOLLOWUP_MODULE_LABELS[m] || m}
                     </span>
                   ))}
                   {modules.length > 4 && (
-                    <span className="rounded px-1.5 py-0.5 text-[10px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700">
+                    <span className="rounded px-1.5 py-0.5 text-[11px] bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-1 ring-slate-200 dark:ring-slate-700">
                       +{modules.length - 4}
                     </span>
                   )}

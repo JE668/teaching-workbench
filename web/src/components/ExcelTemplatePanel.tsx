@@ -493,9 +493,9 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                                     + (mappedPath ? 'bg-emerald-50 dark:bg-emerald-900/30' : '')
                                   }
                                 >
-                                  <span className="mb-0.5 block text-[10px] font-semibold text-slate-500 dark:text-slate-400">{address}</span>
+                                  <span className="mb-0.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{address}</span>
                                   <span className="block truncate text-slate-800 dark:text-slate-100">{text || '—'}</span>
-                                  {mappedPath ? <span className="mt-0.5 block truncate text-[10px] text-emerald-700 dark:text-emerald-300">{mappedPath}</span> : null}
+                                  {mappedPath ? <span className="mt-0.5 block truncate text-[11px] text-emerald-700 dark:text-emerald-300">{mappedPath}</span> : null}
                                 </button>
                               </td>
                             );

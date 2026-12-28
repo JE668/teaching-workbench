@@ -235,14 +235,14 @@ function SuccessRateTrend({ points }: { points: TrendPoint[] }) {
         <p className="text-xs font-medium text-slate-600 dark:text-slate-300">近 6 个月 AI 调用成功率趋势</p>
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{comparison}</p>
       </div>
-      <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">柱高统一按 0–100%；“—”表示该月没有可计算的成功率。</p>
+      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">柱高统一按 0–100%；“—”表示该月没有可计算的成功率。</p>
       {points.length === 0 ? (
         <p className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">暂无月度 AI 调用趋势</p>
       ) : (
         <div className="mt-3 grid grid-cols-6 gap-2" role="img" aria-label="近 6 个月 AI 调用成功率趋势图">
           {points.map((point) => (
             <div key={point.month} className="min-w-0 text-center" title={point.month + '：' + formatPercent(point.aiSuccessRate)}>
-              <p className="h-4 text-[10px] text-slate-500 dark:text-slate-400">{formatPercent(point.aiSuccessRate)}</p>
+              <p className="h-4 text-[11px] text-slate-500 dark:text-slate-400">{formatPercent(point.aiSuccessRate)}</p>
               <div className="mx-auto flex h-16 w-full max-w-8 items-end rounded bg-white dark:bg-slate-900">
                 {point.aiSuccessRate == null ? null : (
                   <div
@@ -251,7 +251,7 @@ function SuccessRateTrend({ points }: { points: TrendPoint[] }) {
                   />
                 )}
               </div>
-              <p className="mt-1 truncate text-[10px] text-slate-500 dark:text-slate-400">{point.month.slice(5)} 月</p>
+              <p className="mt-1 truncate text-[11px] text-slate-500 dark:text-slate-400">{point.month.slice(5)} 月</p>
             </div>
           ))}
         </div>
@@ -617,10 +617,10 @@ export default function TeachingReview() {
                             <Badge tone={status.tone}>{status.label}</Badge>
                           </div>
                           <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
-                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{e.calls} 次</p><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">调用总量</p></div>
-                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{formatPercent(e.successRate)}</p><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">生成成功率</p></div>
-                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{e.retryCount} 次</p><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">含重试 · {formatPercent(e.retryRate)}</p></div>
-                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{formatLatency(e.avgLatencyMs)}</p><p className="mt-0.5 text-[10px] text-slate-500 dark:text-slate-400">平均响应耗时</p></div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{e.calls} 次</p><p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">调用总量</p></div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{formatPercent(e.successRate)}</p><p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">生成成功率</p></div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{e.retryCount} 次</p><p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">含重试 · {formatPercent(e.retryRate)}</p></div>
+                            <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{formatLatency(e.avgLatencyMs)}</p><p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">平均响应耗时</p></div>
                           </div>
                         </section>
                       );
@@ -671,7 +671,7 @@ export default function TeachingReview() {
                         <div className="mt-1.5">
                           <ShareBar percent={Math.round(g.avgMastery * 100)} tone="#6366f1" label={(CATEGORY_LABELS[g.category] || '其他知识类别') + '平均掌握度 ' + Math.round(g.avgMastery * 100) + '%'} />
                         </div>
-                        <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">记录 {g.total} 个知识点 · 稳固 {g.solid} 个 · 薄弱 {g.weak} 个</p>
+                        <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">记录 {g.total} 个知识点 · 稳固 {g.solid} 个 · 薄弱 {g.weak} 个</p>
                       </div>
                     ))}
                   </div>
@@ -708,10 +708,10 @@ export default function TeachingReview() {
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{summary.followupQuality.total}<span className="ml-1 text-xs font-normal text-slate-500 dark:text-slate-400">篇</span></p><p className="text-[11px] text-slate-500 dark:text-slate-400">回访总数</p></div>
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{summary.followupQuality.avgWordCount ?? '—'}{summary.followupQuality.avgWordCount == null ? null : <span className="ml-1 text-xs font-normal text-slate-500 dark:text-slate-400">字</span>}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">平均字数</p></div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.structuredRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">五板块完整</p><p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{summary.followupQuality.structured}/{summary.followupQuality.total} 篇</p></div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.imageRecordRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">含图片路径</p><p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{summary.followupQuality.withImages}/{summary.followupQuality.total} 篇</p></div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.historicalReferenceRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">有内容引用</p><p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">{summary.followupQuality.referenced}/{summary.followupQuality.total} 篇</p></div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.parentReadRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">家长链接已读</p><p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">已读 {summary.followupQuality.parentRead} · 已分享 {summary.followupQuality.parentShared}</p></div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.structuredRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">五板块完整</p><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{summary.followupQuality.structured}/{summary.followupQuality.total} 篇</p></div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.imageRecordRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">含图片路径</p><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{summary.followupQuality.withImages}/{summary.followupQuality.total} 篇</p></div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.historicalReferenceRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">有内容引用</p><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{summary.followupQuality.referenced}/{summary.followupQuality.total} 篇</p></div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3"><p className="text-lg font-bold text-slate-800 dark:text-slate-100">{formatPercent(summary.followupQuality.parentReadRate)}</p><p className="text-[11px] text-slate-500 dark:text-slate-400">家长链接已读</p><p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">已读 {summary.followupQuality.parentRead} · 已分享 {summary.followupQuality.parentShared}</p></div>
                 </div>
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">图片率不代表图片仍可访问或识别成功；家长阅读率按当前分享链接的 read_at 计算。</p>
               </CardBody>
@@ -733,7 +733,7 @@ export default function TeachingReview() {
                 <div className="mt-4 grid grid-cols-3 gap-2 text-center text-xs">
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="font-semibold text-slate-700 dark:text-slate-200">{formatPercent(summary.quality.aiRetryRate)}</p><p className="text-slate-500 dark:text-slate-400">含重试调用占比</p></div>
                   <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="font-semibold text-slate-700 dark:text-slate-200">{summary.quality.retryAttempts} 次</p><p className="text-slate-500 dark:text-slate-400">累计重试次数</p></div>
-                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="font-semibold text-slate-700 dark:text-slate-200">{summary.quality.totalTokens.toLocaleString('zh-CN')}<span className="ml-1 text-[10px] font-normal text-slate-500 dark:text-slate-400">tokens</span></p><p className="text-slate-500 dark:text-slate-400">模型 Token 总量</p></div>
+                  <div className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2"><p className="font-semibold text-slate-700 dark:text-slate-200">{summary.quality.totalTokens.toLocaleString('zh-CN')}<span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">tokens</span></p><p className="text-slate-500 dark:text-slate-400">模型 Token 总量</p></div>
                 </div>
                 <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">含重试调用 = 调用状态标记为重试，或记录的重试次数大于 0；不是教师主动重新生成率。累计重试次数为各调用已记录重试次数之和；Token 总量为已记录模型用量之和。</p>
                 <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">字数达标：{summary.quality.wordTarget.inRange}/{summary.quality.wordTarget.measured} 次（{formatPercent(summary.quality.wordTarget.rate)}），分母仅包含有字数目标的成功调用。</p>

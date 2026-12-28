@@ -136,7 +136,7 @@ export default function Observations() {
             回复闭环
             {replyOpen > 0 ? (
               <span
-                className="ml-0.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-semibold text-white"
+                className="ml-0.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-amber-500 px-1 text-[11px] font-semibold text-white"
                 title="待反馈 + 已反馈未回"
               >
                 {replyOpen}
