@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { cn } from '../../lib/utils';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 import { DrillModal, type Drill } from './DrillModal';
 import ConsumeBlock from './ConsumeBlock';
 import {
@@ -43,6 +44,9 @@ function h(value: number | null | undefined): string {
   return value.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' h';
 }
 
+type GapSortKey = 'student' | 'subject' | 'manager' | 'remaining' | 'hours' | 'bucket';
+type FinishSortKey = 'student' | 'subject' | 'manager' | 'remaining' | 'hours' | 'after';
+
 function md(value: string | null | undefined): string {
   return value ? value.slice(5) : '—';
 }
@@ -68,7 +72,12 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
   const [error, setError] = useState<string | null>(null);
   const [drill, setDrill] = useState<Drill | null>(null);
   const [gapFilter, setGapFilter] = useState<OpsPlanStudentBucket | 'all'>('all');
+  const [gapKeyword, setGapKeyword] = useState('');
+  const [gapSort, setGapSort] = useState<SortState<GapSortKey> | null>(null);
   const [gapExpanded, setGapExpanded] = useState(false);
+  const [finishFilter, setFinishFilter] = useState<'all' | 'runout' | 'soon'>('all');
+  const [finishKeyword, setFinishKeyword] = useState('');
+  const [finishSort, setFinishSort] = useState<SortState<FinishSortKey> | null>(null);
   const [finishExpanded, setFinishExpanded] = useState(false);
 
   const load = useCallback(async (id: number) => {
@@ -106,11 +115,39 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
   }, [reportId, load]);
 
   const gapRows = useMemo<OpsPlanGapRow[]>(
-    () => (plan ? (gapFilter === 'all' ? plan.gap : plan.gap.filter(row => row.bucket === gapFilter)) : []),
-    [plan, gapFilter],
+    () => {
+      if (!plan) return [];
+      const keyword = gapKeyword.trim().toLowerCase();
+      const filtered = plan.gap.filter(row => (gapFilter === 'all' || row.bucket === gapFilter)
+        && (!keyword || [row.studentName, row.studentId, row.manager ?? '', row.subjects.join('/')]
+          .some(value => value.toLowerCase().includes(keyword))));
+      return sortTableRows(filtered, gapSort, {
+        student: row => row.studentName,
+        subject: row => row.subjects.join('/'),
+        manager: row => row.manager ?? '',
+        remaining: row => row.remainingHours,
+        hours: row => row.hours,
+        bucket: row => GAP_BUCKETS.findIndex(bucket => bucket.key === row.bucket),
+      });
+    },
+    [plan, gapFilter, gapKeyword, gapSort],
   );
 
-  const finishRows = useMemo<OpsPlanFinishRow[]>(() => plan?.finish ?? [], [plan]);
+  const finishRows = useMemo<OpsPlanFinishRow[]>(() => {
+    if (!plan) return [];
+    const keyword = finishKeyword.trim().toLowerCase();
+    const filtered = plan.finish.filter(row => (finishFilter === 'all' || row.bucket === finishFilter)
+      && (!keyword || [row.studentName, row.studentId, row.manager ?? '', row.subjects.join('/')]
+        .some(value => value.toLowerCase().includes(keyword))));
+    return sortTableRows(filtered, finishSort, {
+      student: row => row.studentName,
+      subject: row => row.subjects.join('/'),
+      manager: row => row.manager ?? '',
+      remaining: row => row.remainingHours,
+      hours: row => row.hours,
+      after: row => row.afterHours,
+    });
+  }, [plan, finishFilter, finishKeyword, finishSort]);
 
   const openGap = useCallback(() => {
     if (!plan) return;
@@ -297,20 +334,25 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                       className={cn('rounded-full border px-2.5 py-1 text-[11px] font-medium', gapFilter === bucket.key ? 'border-transparent text-white' : 'border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300')}
                       style={gapFilter === bucket.key ? { backgroundColor: bucket.color } : undefined}
                     >
-                      {bucket.label} {plan.counts[bucket.key]}
-                    </button>
+                    {bucket.label} {plan.counts[bucket.key]}
+                  </button>
                   ))}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input type="search" value={gapKeyword} onChange={event => setGapKeyword(event.target.value)} placeholder="搜学生 / 学管 / 科目" aria-label="筛选断档学生" className="min-w-[200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {gapRows.length} / {plan.gap.length} 人 · 点表头排序</span>
+                  {gapKeyword && <button type="button" onClick={() => setGapKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
                 </div>
                 <div className={cn('mt-2', gapExpanded ? '' : 'max-h-56 overflow-auto')}>
                   <table className="w-full text-left text-xs">
                     <thead className="text-[11px] text-slate-500 dark:text-slate-400">
                       <tr>
-                        <th className="py-1.5 font-medium">学生</th>
-                        <th className="py-1.5 font-medium">科目</th>
-                        <th className="py-1.5 pl-6 font-medium">学管</th>
-                        <th className="py-1.5 text-right font-medium">剩余课时</th>
-                        <th className="py-1.5 text-right font-medium">上周课时</th>
-                        <th className="py-1.5 pl-6 font-medium">判断</th>
+                        <SortHeader label="学生" sortKey="student" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5" />
+                        <SortHeader label="科目" sortKey="subject" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5" />
+                        <SortHeader label="学管" sortKey="manager" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5 pl-6" />
+                        <SortHeader label="剩余课时" sortKey="remaining" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'desc'))} align="right" className="py-1.5" />
+                        <SortHeader label="上周课时" sortKey="hours" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'desc'))} align="right" className="py-1.5" />
+                        <SortHeader label="判断" sortKey="bucket" sort={gapSort} onSort={key => setGapSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5 pl-6" />
                       </tr>
                     </thead>
                     <tbody>
@@ -341,7 +383,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         );
                       })}
                       {gapRows.length === 0 && (
-                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">上周排课的学生本周都排上了</td></tr>
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">{plan.gap.length === 0 ? '上周排课的学生本周都排上了' : '没有符合筛选条件的学生'}</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -373,16 +415,24 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                     明细 / CSV
                   </button>
                 </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <input type="search" value={finishKeyword} onChange={event => setFinishKeyword(event.target.value)} placeholder="搜学生 / 学管 / 科目" aria-label="筛选结课预警学生" className="min-w-[200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                  <select aria-label="按结课预警筛选" value={finishFilter} onChange={event => setFinishFilter(event.target.value as 'all' | 'runout' | 'soon')} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                    <option value="all">全部预警</option>
+                    {FINISH_BUCKETS.map(bucket => <option key={bucket.key} value={bucket.key}>{bucket.label}</option>)}
+                  </select>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {finishRows.length} / {plan.finish.length} 人 · 点表头排序</span>
+                </div>
                 <div className={cn('mt-2', finishExpanded ? '' : 'max-h-56 overflow-auto')}>
                   <table className="w-full text-left text-xs">
                     <thead className="text-[11px] text-slate-500 dark:text-slate-400">
                       <tr>
-                        <th className="py-1.5 font-medium">学生</th>
-                        <th className="py-1.5 font-medium">科目</th>
-                        <th className="py-1.5 pl-6 font-medium">学管</th>
-                        <th className="py-1.5 text-right font-medium">剩余课时</th>
-                        <th className="py-1.5 text-right font-medium">本周排课</th>
-                        <th className="py-1.5 text-right font-medium">本周后剩余</th>
+                        <SortHeader label="学生" sortKey="student" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5" />
+                        <SortHeader label="科目" sortKey="subject" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5" />
+                        <SortHeader label="学管" sortKey="manager" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className="py-1.5 pl-6" />
+                        <SortHeader label="剩余课时" sortKey="remaining" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'desc'))} align="right" className="py-1.5" />
+                        <SortHeader label="本周排课" sortKey="hours" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'desc'))} align="right" className="py-1.5" />
+                        <SortHeader label="本周后剩余" sortKey="after" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'desc'))} align="right" className="py-1.5" />
                       </tr>
                     </thead>
                     <tbody>
@@ -411,7 +461,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         );
                       })}
                       {finishRows.length === 0 && (
-                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">本周没有课时紧张的学生</td></tr>
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">{plan.finish.length === 0 ? '本周没有课时紧张的学生' : '没有符合筛选条件的学生'}</td></tr>
                       )}
                     </tbody>
                   </table>

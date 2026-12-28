@@ -10,6 +10,7 @@ import { Activity, BadgeDollarSign, CalendarClock, CheckCircle2, CircleSlash, Gr
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import Modal from '../../ui/Modal';
 import { InlineEmpty } from '../../ui/InlineEmpty';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../../ui/TableSort';
 import KpiCard from '../KpiCard';
 import { api } from '../../../api/client';
 import { downloadCsv } from '../../../lib/exportCsv';
@@ -469,6 +470,12 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
   /** 续生榜是否只显示学管名册内的人；默认开，避免非学管部人员混进榜 */
   const [onlyManagers, setOnlyManagers] = useState(true);
   const [page, setPage] = useState(0);
+  /** 续费名单的列排序；null 保持接口给的原始顺序 */
+  const [studentSort, setStudentSort] = useState<SortState<'student' | 'manager' | 'grade' | 'days' | 'last' | 'state'> | null>(null);
+  /** 已续生余额名单：学管筛选 / 关键词 / 列排序 */
+  const [balanceKeyword, setBalanceKeyword] = useState('');
+  const [balanceManager, setBalanceManager] = useState('all');
+  const [balanceSort, setBalanceSort] = useState<SortState<'student' | 'manager' | 'grade' | 'hours'>>({ key: 'hours', dir: 'desc' });
 
   const managers = useMemo(() => {
     const names = new Set<string>();
@@ -524,9 +531,36 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
     });
   }, [students, filter, keyword, manager]);
 
+  const sortedStudents = useMemo(() => sortTableRows(filtered, studentSort, {
+    student: (student) => student.studentName,
+    manager: (student) => student.managerName || '未分配',
+    grade: (student) => gradeRank(student.grade ?? '未知年级'),
+    days: (student) => student.enrollDays,
+    last: (student) => student.classLast1,
+    state: (student) => (student.renewed ? 1 : 0),
+  }), [filtered, studentSort]);
+
+  const balanceManagers = useMemo(() => [...new Set(renewedWithHours.map(student => student.managerName || '未分配'))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN')), [renewedWithHours]);
+  /** 已续生·仍有余额：按学管 / 关键词筛，再按列排序；默认仍是余额从高到低。 */
+  const balanceRows = useMemo(() => {
+    const kw = balanceKeyword.trim();
+    const list = renewedWithHours.filter((student) => {
+      if (kw && !student.studentName.includes(kw) && !(student.studentId ?? '').includes(kw)) return false;
+      if (balanceManager !== 'all' && (student.managerName || '未分配') !== balanceManager) return false;
+      return true;
+    });
+    return sortTableRows(list, balanceSort, {
+      student: (student) => student.studentName,
+      manager: (student) => student.managerName || '未分配',
+      grade: (student) => gradeRank(student.grade ?? '未知年级'),
+      hours: (student) => studentHours.get(student.studentId ?? '') ?? 0,
+    });
+  }, [renewedWithHours, balanceKeyword, balanceManager, balanceSort, studentHours]);
+
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
-  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
+  const visible = sortedStudents.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
 
   const gradeBuckets = [...funnel.byGrade]
     .filter((grade) => grade.base > 0 && grade.key !== '其他年级')
@@ -739,15 +773,26 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
       <Card data-testid="renewed-unallocated-list"><PanelTitle title="已续生 · 仍有余额课时名单" description={'共 ' + renewedWithHours.length + ' 人 · 按余额课时从高到低 · 点学生看明细，交给学管确认排课或分配'} />
         <CardBody className="px-5 pb-4 pt-2">
           {renewedWithHours.length === 0 ? <p className="py-6 text-center text-xs text-slate-500">已续生学生暂时没有正余额课时</p> : (
-            <div className="max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900"><tr><th className="py-2 pr-3 font-medium">学生</th><th className="py-2 pr-3 font-medium">学管</th><th className="py-2 pr-3 font-medium">年级</th><th className="py-2 text-right font-medium">剩余课时合计</th></tr></thead><tbody>
-              {renewedWithHours.map(student => <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800"><td className="py-2 pr-3"><button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => drillManager(student.managerName || '未分配')}>{student.studentName}</button></td><td className="py-2 pr-3 text-slate-500">{student.managerName || '未分配'}</td><td className="py-2 pr-3 text-slate-500">{student.grade ?? '—'}</td><td className="py-2 text-right font-medium tabular-nums">{count(studentHours.get(student.studentId ?? '') ?? 0)} h</td></tr>)}
+            <>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <FilterSelect label="学管" value={balanceManager} options={balanceManagers} onChange={setBalanceManager} />
+                <input value={balanceKeyword} onChange={(event) => setBalanceKeyword(event.target.value)}
+                  placeholder="搜学生 / 学生ID" aria-label="筛选已续生余额名单"
+                  className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">筛出 {balanceRows.length} 人 · 点表头排序</span>
+              </div>
+              {balanceRows.length === 0 ? <p className="py-6 text-center text-xs text-slate-500">没有符合条件的学生</p> : (
+            <div className="max-h-80 overflow-auto"><table className="w-full text-left text-xs"><thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900"><tr><SortHeader label="学生" sortKey="student" sort={balanceSort} onSort={(key) => setBalanceSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" /><SortHeader label="学管" sortKey="manager" sort={balanceSort} onSort={(key) => setBalanceSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" /><SortHeader label="年级" sortKey="grade" sort={balanceSort} onSort={(key) => setBalanceSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" /><SortHeader label="剩余课时合计" sortKey="hours" sort={balanceSort} align="right" onSort={(key) => setBalanceSort(prev => nextSort(prev, key, 'desc'))} className="py-2 text-right" /></tr></thead><tbody>
+              {balanceRows.map(student => <tr key={(student.studentId ?? '') + student.sourceRow} className="border-b border-slate-50 last:border-0 dark:border-slate-800"><td className="py-2 pr-3"><button type="button" className="font-medium text-brand-700 hover:underline dark:text-brand-300" onClick={() => drillManager(student.managerName || '未分配')}>{student.studentName}</button></td><td className="py-2 pr-3 text-slate-500">{student.managerName || '未分配'}</td><td className="py-2 pr-3 text-slate-500">{student.grade ?? '—'}</td><td className="py-2 text-right font-medium tabular-nums">{count(studentHours.get(student.studentId ?? '') ?? 0)} h</td></tr>)}
             </tbody></table></div>
+              )}
+            </>
           )}
         </CardBody></Card>
 
       <SectionHead index="04" title="动作清单" hint="率只是结果，名单才是动作" />
       <Card data-testid="renewal-rate-list">
-        <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作'} />
+        <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作 · 点表头排序'} />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {FILTERS.map(item => (
@@ -776,12 +821,12 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
                 <table className="w-full text-left text-xs">
                   <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     <tr className="border-b border-slate-100 dark:border-slate-800">
-                      <th className="py-2 pr-3 font-medium">学生</th>
-                      <th className="py-2 pr-3 font-medium">学管</th>
-                      <th className="py-2 pr-3 font-medium">年级</th>
-                      <th className="py-2 pr-3 text-right font-medium">在读天数</th>
-                      <th className="py-2 pr-3 text-right font-medium">上 1 月课消</th>
-                      <th className="py-2 text-right font-medium">状态</th>
+                      <SortHeader label="学生" sortKey="student" sort={studentSort} onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="学管" sortKey="manager" sort={studentSort} onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="年级" sortKey="grade" sort={studentSort} onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="在读天数" sortKey="days" sort={studentSort} align="right" onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3 text-right" />
+                      <SortHeader label="上 1 月课消" sortKey="last" sort={studentSort} align="right" onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3 text-right" />
+                      <SortHeader label="状态" sortKey="state" sort={studentSort} align="right" onSort={(key) => setStudentSort(prev => nextSort(prev, key, 'desc'))} className="py-2 text-right" />
                     </tr>
                   </thead>
                   <tbody>
@@ -854,6 +899,12 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
   const [keyword, setKeyword] = useState('');
   const [page, setPage] = useState(0);
   const [teacherSort, setTeacherSort] = useState<'rate' | 'courses' | 'leak'>('rate');
+  /** 续生已续 · 续科未录：按学生 / 科目 / 老师筛；默认仍是剩余课时从高到低 */
+  const [missingKeyword, setMissingKeyword] = useState('');
+  const [missingSubject, setMissingSubject] = useState('all');
+  const [missingSort, setMissingSort] = useState<SortState<'student' | 'subject' | 'teacher' | 'hours' | 'manager' | 'status'>>({ key: 'hours', dir: 'desc' });
+  /** 科次明细的列排序；null 保持接口原始顺序 */
+  const [detailSort, setDetailSort] = useState<SortState<'student' | 'subject' | 'teacher' | 'manager' | 'hours' | 'state'> | null>(null);
 
   const depositIds = useMemo(() => new Set(deposit.matchedIds ?? []), [deposit.matchedIds]);
 
@@ -914,9 +965,38 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
     });
   }, [rows, group, teacher, keyword]);
 
+  const sortedDetail = useMemo(() => sortTableRows(filtered, detailSort, {
+    student: (row) => row.studentName,
+    subject: (row) => row.subject ?? '',
+    teacher: (row) => row.teacher ?? '',
+    manager: (row) => row.manager ?? '',
+    hours: (row) => row.remainingHours ?? 0,
+    state: (row) => (row.color === 'purple' ? 2 : row.color === 'green' ? 1 : 0),
+  }), [filtered, detailSort]);
+
+  const missingSubjects = useMemo(() => [...new Set(missingRenewed.map(row => row.subject).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'zh-CN')), [missingRenewed]);
+  const missingRows = useMemo(() => {
+    const kw = missingKeyword.trim();
+    const list = missingRenewed.filter((row) => {
+      if (missingSubject !== 'all' && row.subject !== missingSubject) return false;
+      if (kw && !row.studentName.includes(kw) && !(row.studentId ?? '').includes(kw)
+        && !(row.subject ?? '').includes(kw) && !(row.teacher ?? '').includes(kw)) return false;
+      return true;
+    });
+    return sortTableRows(list, missingSort, {
+      student: (row) => row.studentName || row.studentId,
+      subject: (row) => row.subject || '',
+      teacher: (row) => row.teacher || '',
+      hours: (row) => row.remainingHours ?? 0,
+      manager: (row) => row.manager || '',
+      status: (row) => row.subjectStatus || '',
+    });
+  }, [missingRenewed, missingKeyword, missingSubject, missingSort]);
+
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const current = Math.min(page, pageCount - 1);
-  const visible = filtered.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
+  const visible = sortedDetail.slice(current * PAGE_SIZE, current * PAGE_SIZE + PAGE_SIZE);
 
   const bySubject: StackItem[] = subject.bySubject
     .filter((item) => item.courses > 0 && item.subject !== '其他' && item.subject !== '未知')
@@ -1037,20 +1117,28 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
               <p className="mb-3 rounded-lg border border-amber-100 bg-amber-50/70 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
                 这些学生在续生率表里已续，但续科率明细里还没有对应科次。按剩余课时从高到低排，可优先处理要分配课时的科目；老师优先取该账号该报表月的逐节考勤，其次取本月课消、排课。
               </p>
+              <div className="mb-3 flex flex-wrap items-center gap-2">
+                <FilterSelect label="科目" value={missingSubject} options={missingSubjects} onChange={setMissingSubject} />
+                <input value={missingKeyword} onChange={(event) => setMissingKeyword(event.target.value)}
+                  placeholder="搜学生 / 科目 / 老师" aria-label="筛选续科未录名单"
+                  className="w-48 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">筛出 {missingRows.length} / {missingRenewed.length} 条 · 点表头排序</span>
+              </div>
+              {missingRows.length === 0 ? <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">没有符合条件的学生</p> : (
               <div className="max-h-80 overflow-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                     <tr>
-                      <th className="py-2 pr-3 font-medium">学生</th>
-                      <th className="py-2 pr-3 font-medium">科目</th>
-                      <th className="py-2 pr-3 font-medium">授课老师</th>
-                      <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
-                      <th className="py-2 pr-3 font-medium">学管</th>
-                      <th className="py-2 font-medium">科目状态</th>
+                      <SortHeader label="学生" sortKey="student" sort={missingSort} onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="科目" sortKey="subject" sort={missingSort} onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="授课老师" sortKey="teacher" sort={missingSort} onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="剩余课时" sortKey="hours" sort={missingSort} align="right" onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3 text-right" />
+                      <SortHeader label="学管" sortKey="manager" sort={missingSort} onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="科目状态" sortKey="status" sort={missingSort} onSort={(key) => setMissingSort(prev => nextSort(prev, key, 'asc'))} className="py-2" />
                     </tr>
                   </thead>
                   <tbody>
-                    {missingRenewed.map((row, index) => (
+                    {missingRows.map((row, index) => (
                       <tr key={row.studentId + '|' + row.subject + '|' + index} className="border-b border-slate-100 last:border-0 dark:border-slate-800">
                         <td className="py-2 pr-3">
                           <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName || row.studentId}</span>
@@ -1066,6 +1154,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                   </tbody>
                 </table>
               </div>
+              )}
             </>
           )}
         </CardBody>
@@ -1346,7 +1435,7 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
 
       <SectionHead index="05" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
-        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 个科次 · 学生 × 科目粒度（同科的 1对1 / 1对多 已合并）· 可按科组 / 老师筛'} />
+        <PanelTitle title="科次明细" description={'共 ' + rows.length + ' 个科次 · 学生 × 科目粒度（同科的 1对1 / 1对多 已合并）· 可按科组 / 老师筛，点表头排序'} />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <FilterSelect label="科组" value={group} options={groups}
@@ -1386,12 +1475,12 @@ function SubjectPanel({ data, rows, students, missingRenewed, loading, onDrill }
                 <table className="w-full text-left text-xs">
                   <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     <tr className="border-b border-slate-100 dark:border-slate-800">
-                      <th className="py-2 pr-3 font-medium">学生</th>
-                      <th className="py-2 pr-3 font-medium">科组 / 科目</th>
-                      <th className="py-2 pr-3 font-medium">老师</th>
-                      <th className="py-2 pr-3 font-medium">学管</th>
-                      <th className="py-2 pr-3 text-right font-medium">剩余课时</th>
-                      <th className="py-2 pl-2 font-medium">本科次</th>
+                      <SortHeader label="学生" sortKey="student" sort={detailSort} onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="科组 / 科目" sortKey="subject" sort={detailSort} onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="老师" sortKey="teacher" sort={detailSort} onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="学管" sortKey="manager" sort={detailSort} onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                      <SortHeader label="剩余课时" sortKey="hours" sort={detailSort} align="right" onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3 text-right" />
+                      <SortHeader label="本科次" sortKey="state" sort={detailSort} onSort={(key) => setDetailSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pl-2" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1603,6 +1692,23 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
   const managerScope = department === '学习管理部';
   const scopeName = department === '' ? '全部' : department;
   const personalizedShare = cashflow.total > 0 ? ((cashflow.personalized ?? 0) / cashflow.total) * 100 : null;
+  /** 业绩人员明细：按姓名筛 + 点表头排序（仅影响表格，不动合计与导出） */
+  const [managerKeyword, setManagerKeyword] = useState('');
+  const [managerSort, setManagerSort] = useState<SortState<'manager' | 'cashflow' | 'personalized' | 'contracts' | 'refundRate' | 'renewed' | 'rate' | 'perStudent'> | null>(null);
+  const tableRows = useMemo(() => {
+    const kw = managerKeyword.trim();
+    const list = kw ? managerRows.filter((row) => row.manager.includes(kw)) : managerRows;
+    return sortTableRows(list, managerSort, {
+      manager: (row) => row.manager,
+      cashflow: (row) => row.cashflow,
+      personalized: (row) => row.personalized,
+      contracts: (row) => row.contracts,
+      refundRate: (row) => row.refundRate,
+      renewed: (row) => (row.base > 0 ? row.renewed / row.base : null),
+      rate: (row) => row.rate,
+      perStudent: (row) => row.perStudent,
+    });
+  }, [managerRows, managerKeyword, managerSort]);
 
 
 
@@ -1921,22 +2027,28 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
                           ? '跨部门全部业绩人员（含未分配）；合同数按「人 + 学生 + 年级」去重'
                           : '这些人员不在学管名册里，续生率留空；合同数按「人 + 学生 + 年级」去重'} />
           <CardBody className="px-5 pb-4 pt-2">
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <input value={managerKeyword} onChange={(event) => setManagerKeyword(event.target.value)}
+                placeholder={managerScope ? '搜学管' : '搜人员'} aria-label="筛选业绩人员明细"
+                className="w-40 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">筛出 {tableRows.length} / {managerRows.length} 人 · 点表头排序</span>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="text-[11px] uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   <tr className="border-b border-slate-100 dark:border-slate-800">
-                    <th className="py-2 pr-3 font-medium">{managerScope ? '学管' : '人员'}</th>
-                    <th className="py-2 pr-3 font-medium" title="学管业绩 = 新签 + 续费 − 退费">学管业绩</th>
-                    <th className="py-2 pr-3 font-medium">个性化</th>
-                    <th className="py-2 pr-3 font-medium">合同</th>
-                    <th className="py-2 pr-3 font-medium" title="退费 ÷ 现金流入（新签 + 续费，不扣退费）">退费率</th>
-                    <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里「本月是否续费 = 是」的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
-                    <th className="py-2 pr-3 font-medium">续生率</th>
-                    <th className="py-2 font-medium">带生单产</th>
+                    <SortHeader label={managerScope ? '学管' : '人员'} sortKey="manager" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'asc'))} className="py-2 pr-3" />
+                    <SortHeader label="学管业绩" title="学管业绩 = 新签 + 续费 − 退费 · 点表头排序" sortKey="cashflow" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="个性化" sortKey="personalized" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="合同" sortKey="contracts" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="退费率" title="退费 ÷ 现金流入（新签 + 续费，不扣退费）· 点表头排序" sortKey="refundRate" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="续生 / 带生" title="分子 = 续生率明细里「本月是否续费 = 是」的学生数；分母 = 该学管名下学生数 · 点表头按续生比分排序" sortKey="renewed" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="续生率" sortKey="rate" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2 pr-3" />
+                    <SortHeader label="带生单产" sortKey="perStudent" sort={managerSort} onSort={(key) => setManagerSort(prev => nextSort(prev, key, 'desc'))} className="py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  {managerRows.map((row) => {
+                  {tableRows.map((row) => {
                     const quiet = row.cashflow === 0 && row.contracts === 0;
                     return (
                       <tr key={row.manager}
@@ -1981,8 +2093,11 @@ function CashflowPanel({ data, summary, reportId, refreshKey, department, onDepa
                   {managerRows.length === 0 && (
                     <tr><td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">{managerScope ? '还没有学管业绩数据' : department === '' ? '还没有业绩数据' : '这个部门还没有业绩数据'}</td></tr>
                   )}
+                  {managerRows.length > 0 && tableRows.length === 0 && (
+                    <tr><td colSpan={8} className="py-8 text-center text-slate-500 dark:text-slate-400">没有符合条件的人员</td></tr>
+                  )}
                 </tbody>
-                {managerRows.length > 0 && (
+                {tableRows.length > 0 && (
                   <tfoot>
                     {/* 合计行：分子分母都学生口径，跟顶部漏斗带同一个数；对不上的话这一行会自己暴露 */}
                     <tr className="border-t border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200">

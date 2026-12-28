@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { cn } from '../../../lib/utils';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../../ui/TableSort';
 import { downloadCsv } from '../../../lib/exportCsv';
 import {
   collectManagers,
@@ -26,6 +27,8 @@ export interface SubjectChurnWarningPanelProps {
 
 type Tab = 'stop' | 'finish';
 type WeekFilter = 'all' | FinishWeek;
+type StopSortKey = 'student' | 'subject' | 'grade' | 'manager' | 'status' | 'remaining' | 'lastSettled' | 'days';
+type FinishSortKey = 'student' | 'subject' | 'grade' | 'manager' | 'week' | 'plan' | 'courseNum' | 'teacher' | 'product' | 'status';
 
 const SELECT_CLASS = 'rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300';
 const INPUT_CLASS = 'w-44 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
@@ -65,6 +68,8 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
   const [stopStatus, setStopStatus] = useState('all');
   const [finishWeek, setFinishWeek] = useState<WeekFilter>('all');
   const [keyword, setKeyword] = useState('');
+  const [stopSort, setStopSort] = useState<SortState<StopSortKey> | null>(null);
+  const [finishSort, setFinishSort] = useState<SortState<FinishSortKey> | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -103,6 +108,29 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
     () => filterFinishWarnings(finishRows, { manager, week: finishWeek, keyword }),
     [finishRows, manager, finishWeek, keyword],
   );
+
+  const sortedStop = useMemo(() => sortTableRows(filteredStop, stopSort, {
+    student: row => row.studentName,
+    subject: row => row.subject,
+    grade: row => row.grade,
+    manager: row => managerLabel(row.manager),
+    status: row => row.status,
+    remaining: row => row.remainingHours,
+    lastSettled: row => row.lastSettledDate,
+    days: row => row.daysSinceSettled,
+  }), [filteredStop, stopSort]);
+  const sortedFinish = useMemo(() => sortTableRows(filteredFinish, finishSort, {
+    student: row => row.studentName,
+    subject: row => row.subject,
+    grade: row => row.grade,
+    manager: row => managerLabel(row.manager),
+    week: row => row.finishWeek,
+    plan: row => row.planHours,
+    courseNum: row => row.courseNum,
+    teacher: row => row.teacher,
+    product: row => row.productType,
+    status: row => row.status,
+  }), [filteredFinish, finishSort]);
 
   if (loading) {
     return (
@@ -261,18 +289,18 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
             <table className="w-full text-left text-xs" aria-label="停课预警明细">
               <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                 <tr>
-                  <th className={TH_CLASS}>学生</th>
-                  <th className={TH_CLASS}>科目 / 产品</th>
-                  <th className={TH_CLASS}>年级</th>
-                  <th className={TH_CLASS}>学管</th>
-                  <th className={TH_CLASS}>状态</th>
-                  <th className={cn(TH_CLASS, 'text-right')}>剩余课时</th>
-                  <th className={TH_CLASS}>上次已结算</th>
-                  <th className={cn(TH_CLASS, 'pr-0 text-right')}>超期天数</th>
+                  <SortHeader label="学生" sortKey="student" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="科目 / 产品" sortKey="subject" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="年级" sortKey="grade" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="学管" sortKey="manager" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="状态" sortKey="status" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="剩余课时" sortKey="remaining" sort={stopSort} align="right" onSort={key => setStopSort(prev => nextSort(prev, key, 'desc'))} className={cn(TH_CLASS, 'text-right')} />
+                  <SortHeader label="上次已结算" sortKey="lastSettled" sort={stopSort} onSort={key => setStopSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                  <SortHeader label="超期天数" sortKey="days" sort={stopSort} align="right" onSort={key => setStopSort(prev => nextSort(prev, key, 'desc'))} className={cn(TH_CLASS, 'pr-0 text-right')} />
                 </tr>
               </thead>
               <tbody>
-                {filteredStop.map((row) => (
+                {sortedStop.map((row) => (
                   <tr key={row.key} className="border-b border-slate-50 last:border-0 dark:border-slate-800">
                     <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-100">{row.studentName}</td>
                     <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
@@ -300,20 +328,20 @@ export function SubjectChurnWarningPanel({ reportId, refreshKey = 0 }: SubjectCh
               <table className="w-full text-left text-xs" aria-label="结课计划提示明细">
                 <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
                   <tr>
-                    <th className={TH_CLASS}>学生</th>
-                    <th className={TH_CLASS}>科目</th>
-                    <th className={TH_CLASS}>年级</th>
-                    <th className={TH_CLASS}>学管</th>
-                    <th className={TH_CLASS}>周次</th>
-                    <th className={cn(TH_CLASS, 'text-right')}>计划课时</th>
-                    <th className={cn(TH_CLASS, 'text-right')}>课次</th>
-                    <th className={TH_CLASS}>教师</th>
-                    <th className={TH_CLASS}>产品</th>
-                    <th className={cn(TH_CLASS, 'pr-0')}>状态</th>
+                    <SortHeader label="学生" sortKey="student" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="科目" sortKey="subject" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="年级" sortKey="grade" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="学管" sortKey="manager" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="周次" sortKey="week" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="计划课时" sortKey="plan" sort={finishSort} align="right" onSort={key => setFinishSort(prev => nextSort(prev, key, 'desc'))} className={cn(TH_CLASS, 'text-right')} />
+                    <SortHeader label="课次" sortKey="courseNum" sort={finishSort} align="right" onSort={key => setFinishSort(prev => nextSort(prev, key, 'desc'))} className={cn(TH_CLASS, 'text-right')} />
+                    <SortHeader label="教师" sortKey="teacher" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="产品" sortKey="product" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={TH_CLASS} />
+                    <SortHeader label="状态" sortKey="status" sort={finishSort} onSort={key => setFinishSort(prev => nextSort(prev, key, 'asc'))} className={cn(TH_CLASS, 'pr-0')} />
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredFinish.map((row) => (
+                  {sortedFinish.map((row) => (
                     <tr key={row.key} className="border-b border-slate-50 last:border-0 dark:border-slate-800">
                       <td className="py-2 pr-3 font-medium text-slate-800 dark:text-slate-100">{row.studentName}</td>
                       <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">{row.subject}</td>
