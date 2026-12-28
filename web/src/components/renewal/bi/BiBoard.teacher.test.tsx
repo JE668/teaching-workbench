@@ -135,14 +135,16 @@ describe('续费看板 · 续生已续但续科未录', () => {
     const card = await screen.findByTestId('renewed-unrecorded-subjects');
     expect(within(card).getByText('续生已续 · 续科未录')).toBeInTheDocument();
     expect(within(card).getByText(/共 2 条/)).toBeInTheDocument();
-    expect(within(card).getByText('待补录甲')).toBeInTheDocument();
-    expect(within(card).getByText('物理')).toBeInTheDocument();
-    expect(within(card).getByText('王老师')).toBeInTheDocument();
-    expect(within(card).getByText('12 h')).toBeInTheDocument();
-    expect(within(card).getByText('初三')).toBeInTheDocument();
-    expect(within(card).getByText('待补录乙')).toBeInTheDocument();
-    expect(within(card).getByText('未匹配到科目余额')).toBeInTheDocument();
-    const empty = within(card).getByText('待补录乙').closest('tr')!;
+    // 表格里才找字段：科目筛选下拉也有「物理」这个 option
+    const table = within(card).getByRole('table');
+    expect(within(table).getByText('待补录甲')).toBeInTheDocument();
+    expect(within(table).getByText('物理')).toBeInTheDocument();
+    expect(within(table).getByText('王老师')).toBeInTheDocument();
+    expect(within(table).getByText('12 h')).toBeInTheDocument();
+    expect(within(table).getByText('初三')).toBeInTheDocument();
+    expect(within(table).getByText('待补录乙')).toBeInTheDocument();
+    expect(within(table).getByText('未匹配到科目余额')).toBeInTheDocument();
+    const empty = within(table).getByText('待补录乙').closest('tr')!;
     expect(within(empty).getAllByText('—').length).toBeGreaterThanOrEqual(2);
   });
 

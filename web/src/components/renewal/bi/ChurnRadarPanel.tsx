@@ -4,10 +4,13 @@ import { Badge } from '../../ui/Badge';
 import { Card, CardBody, CardHeader } from '../../ui/Card';
 import { EmptyState } from '../../ui/EmptyState';
 import { cn } from '../../../lib/utils';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../../ui/TableSort';
 import { fetchChurnRadar, type ChurnRadarPayload, type ChurnRadarRow, type ChurnRiskLevel } from '../../../lib/churnRadar';
 import StudentDossierDrawer from '../StudentDossierDrawer';
 
 type RadarTab = 'all_confirmed' | ChurnRiskLevel;
+type RadarSortKey = 'level' | 'student' | 'owner' | 'subject' | 'remaining' | 'previous' | 'last' | 'thisWeek' | 'nextWeek' | 'lastCharged' | 'reason';
+const RADAR_LEVEL_ORDER: Record<ChurnRiskLevel, number> = { silent: 0, low_efficiency: 1, pending: 2 };
 const LEVEL_LABEL: Record<ChurnRiskLevel, string> = { silent: '沉默风险', low_efficiency: '低效预警', pending: '待核实' };
 const LEVEL_VARIANT: Record<ChurnRiskLevel, 'danger' | 'warning' | 'info'> = { silent: 'danger', low_efficiency: 'warning', pending: 'info' };
 const TAB_LABEL: Record<RadarTab, string> = { all_confirmed: '确认风险', silent: '沉默风险', low_efficiency: '低效预警', pending: '待核实' };
@@ -27,6 +30,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
   const [tab, setTab] = useState<RadarTab>('all_confirmed');
   const [owner, setOwner] = useState('__all__');
   const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<SortState<RadarSortKey> | null>(null);
   const [reload, setReload] = useState(0);
   const [dossierStudent, setDossierStudent] = useState<{ id: string; name: string } | null>(null);
 
@@ -49,7 +53,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
 
   const rows = data?.rows ?? [];
   const ownerOptions = useMemo(() => Array.from(new Set(rows.map(row => row.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')), [rows]);
-  const visible = useMemo(() => {
+  const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     return rows.filter(row => {
       if (tab === 'all_confirmed' && row.riskLevel === 'pending') return false;
@@ -59,6 +63,19 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
       return true;
     });
   }, [rows, tab, owner, keyword]);
+  const visible = useMemo(() => sortTableRows(filtered, sort, {
+    level: row => RADAR_LEVEL_ORDER[row.riskLevel],
+    student: row => row.studentName,
+    owner: row => row.owner,
+    subject: row => row.subject,
+    remaining: row => row.remainingHours,
+    previous: row => row.previousWeekHours,
+    last: row => row.lastWeekHours,
+    thisWeek: row => row.scheduledThisWeek === null ? null : row.scheduledThisWeek ? 1 : 0,
+    nextWeek: row => row.scheduledNextWeek === null ? null : row.scheduledNextWeek ? 1 : 0,
+    lastCharged: row => row.lastChargedDate,
+    reason: row => row.riskReason,
+  }), [filtered, sort]);
 
   if (state === 'loading' && !data) {
     return <Card><CardBody><p role="status" className="py-7 text-center text-sm text-slate-500">正在计算科次流失风险…</p></CardBody></Card>;
@@ -125,7 +142,17 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
               <div className="overflow-x-auto">
                 <table data-testid="churn-radar-table" className="w-full text-left text-sm">
                   <thead className="text-xs text-slate-500 dark:text-slate-400"><tr className="border-b border-slate-100 dark:border-slate-800">
-                    {['风险层级', '学生', '学管', '科目', '剩余课时', '上上周', '上周', '本周排课', '下周排课', '最后扣费', '风险原因与建议'].map(title => <th key={title} className="whitespace-nowrap py-2 pr-3 font-medium last:pr-0">{title}</th>)}
+                    <SortHeader label="风险层级" sortKey="level" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
+                    <SortHeader label="学生" sortKey="student" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
+                    <SortHeader label="学管" sortKey="owner" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
+                    <SortHeader label="科目" sortKey="subject" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
+                    <SortHeader label="剩余课时" sortKey="remaining" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'desc'))} className="whitespace-nowrap py-2 pr-3 text-right" />
+                    <SortHeader label="上上周" sortKey="previous" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'desc'))} className="whitespace-nowrap py-2 pr-3 text-right" />
+                    <SortHeader label="上周" sortKey="last" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'desc'))} className="whitespace-nowrap py-2 pr-3 text-right" />
+                    <SortHeader label="本周排课" sortKey="thisWeek" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'desc'))} className="whitespace-nowrap py-2 pr-3 text-right" />
+                    <SortHeader label="下周排课" sortKey="nextWeek" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'desc'))} className="whitespace-nowrap py-2 pr-3 text-right" />
+                    <SortHeader label="最后扣费" sortKey="lastCharged" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
+                    <SortHeader label="风险原因与建议" sortKey="reason" sort={sort} onSort={k => setSort(prev => nextSort(prev, k, 'asc'))} className="whitespace-nowrap py-2 pr-3" />
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {visible.map((row: ChurnRadarRow) => (

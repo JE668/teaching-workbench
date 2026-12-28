@@ -4,6 +4,7 @@ import KpiCard from '../renewal/KpiCard';
 import { fetchTeacherIncome, type OpsTeacherIncomeOverview, type OpsTeacherIncomeRow } from '../../lib/operations';
 import { wan2 as wan } from '../../lib/money';
 import TeacherAttributeDialog from './TeacherAttributeDialog';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 
 function businessDeptOf(row: OpsTeacherIncomeRow): '个性化教学部' | '班课教学部' | '其他' {
   if (row.businessDepartment) return row.businessDepartment;
@@ -33,6 +34,8 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
   const [group, setGroup] = useState('全部');
   const [classifyBy, setClassifyBy] = useState<'group' | 'department'>('group');
   const [attrTeacher, setAttrTeacher] = useState<OpsTeacherIncomeRow | null>(null);
+  const [groupSort, setGroupSort] = useState<SortState<GroupSortKey> | null>(null);
+  const sortedGroups = useMemo(() => sortTableRows(overview?.byGroup ?? [], groupSort, { group: row => row.group, oneOnOne: row => row.oneOnOne, oneToMany: row => row.oneToMany, smallClass: row => row.smallClass, total: row => row.total }), [overview, groupSort]);
   const departments = useMemo(() => {
     const map = new Map<string, { count: number; total: number; personalized: number; classRevenue: number }>();
     for (const row of overview?.rows ?? []) {
@@ -164,10 +167,10 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
                 <div className="mt-3 overflow-x-auto">
                   <table data-testid="teacher-group-table" className="w-full min-w-[420px] text-left text-xs">
                     <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr>
-                      <th className="px-2 py-2 font-medium">科组</th><th className="px-2 py-2 text-right font-medium">1对1</th><th className="px-2 py-2 text-right font-medium">1对多</th><th className="px-2 py-2 text-right font-medium">小班</th><th className="px-2 py-2 text-right font-medium">合计</th>
+                      <SortHeader label="科组" sortKey="group" sort={groupSort} onSort={key => setGroupSort(prev => nextSort(prev, key, 'asc'))} className="px-2 py-2" /><SortHeader label="1对1" sortKey="oneOnOne" sort={groupSort} align="right" onSort={key => setGroupSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" /><SortHeader label="1对多" sortKey="oneToMany" sort={groupSort} align="right" onSort={key => setGroupSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" /><SortHeader label="小班" sortKey="smallClass" sort={groupSort} align="right" onSort={key => setGroupSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" /><SortHeader label="合计" sortKey="total" sort={groupSort} align="right" onSort={key => setGroupSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
                     </tr></thead>
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {overview.byGroup.map(item => (
+                      {sortedGroups.map(item => (
                         <tr key={item.group}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{item.group}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.oneOnOne)}</td>
                           <td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.oneToMany)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(item.smallClass)}</td><td className="px-2 py-2.5 text-right font-semibold tabular-nums">{yuan(item.total)}</td></tr>
                       ))}
@@ -185,9 +188,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
               <CardBody>
                 <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">老师营收排行</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">按营收从高到低；点上方科组卡片可筛选。{group !== '全部' ? ' 当前只看 ' + group + '。' : ''}</p>
-                <div className="mt-3 overflow-auto max-h-[560px] rounded-lg border border-slate-100 dark:border-slate-800">
-                  <TeacherTable rows={overview.rows.filter(row => group === '全部' || (classifyBy === 'group' ? row.group === group : businessDeptOf(row) === group))} onEdit={setAttrTeacher} />
-                </div>
+                <TeacherTable rows={overview.rows.filter(row => group === '全部' || (classifyBy === 'group' ? row.group === group : businessDeptOf(row) === group))} onEdit={setAttrTeacher} />
                 <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">本页教师营收合计与财务营业收入分别来自教师实时报表、财务月度报表，范围不同，不应当作对账差额。</p>
               </CardBody>
             </Card>
@@ -199,31 +200,68 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
   );
 }
 
+type GroupSortKey = 'group' | 'oneOnOne' | 'oneToMany' | 'smallClass' | 'total';
+type TeacherSortKey = 'teacher' | 'group' | 'dept' | 'oneOnOne' | 'oneToMany' | 'smallClass' | 'elite' | 'total';
+
 function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (row: OpsTeacherIncomeRow) => void }) {
+  const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<SortState<TeacherSortKey> | null>(null);
+  const visible = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    const filtered = kw
+      ? rows.filter(row => [row.teacherName, row.teacherNo, row.group, row.department, row.campus, businessDeptOf(row)]
+        .some(value => String(value ?? '').toLowerCase().includes(kw)))
+      : rows;
+    return sortTableRows(filtered, sort, {
+      teacher: row => row.teacherName,
+      group: row => row.group,
+      dept: row => businessDeptOf(row),
+      oneOnOne: row => row.oneOnOne,
+      oneToMany: row => row.oneToManyExam + row.oneToManyQuality,
+      smallClass: row => row.smallClassExam + row.smallClassQuality,
+      elite: row => row.eliteClass,
+      total: row => row.total,
+    });
+  }, [rows, keyword, sort]);
+
   return (
-    <table aria-label="教师营收明细" className="w-full min-w-[760px] text-left text-xs">
-      <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"><tr>
-        <th className="px-2 py-2 font-medium">老师</th><th className="px-2 py-2 font-medium">科组 / 依据</th><th className="px-2 py-2 font-medium">业务部门 / 属性</th>
-        <th className="px-2 py-2 text-right font-medium">1对1</th><th className="px-2 py-2 text-right font-medium">1对多</th><th className="px-2 py-2 text-right font-medium">小班</th>
-        <th className="px-2 py-2 text-right font-medium">精英班</th><th className="px-2 py-2 text-right font-medium">营收合计</th>
-      </tr></thead>
-      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-        {rows.map(row => (
-          <tr key={row.teacherId}>
-            <td className="px-2 py-2.5"><div className="font-medium text-slate-700 dark:text-slate-200">{row.teacherName}</div><div className="text-[11px] text-slate-500">{row.teacherNo || '无工号'}{row.lineName ? ' · ' + row.lineName : ''}</div></td>
-            <td className="px-2 py-2.5"><div className="font-medium text-slate-600 dark:text-slate-300">{row.group}</div><div className="text-[11px] text-slate-500" title={SOURCE_LABEL[row.groupSource]}>{SOURCE_LABEL[row.groupSource]}</div></td>
-            <td className="max-w-[220px] whitespace-normal break-words px-2 py-2.5 text-slate-500 dark:text-slate-400">
-              <div>{businessDeptOf(row)} · {row.businessDepartmentSource === 'manual' ? '人工设置' : row.businessDepartmentSource === 'line' ? 'BI 业务线' : '未填写'}</div>
-              <div className="text-[11px] text-slate-500">{row.department || row.campus || '—'}{row.workType ? ' · ' + row.workType : ''}</div>
-              <button type="button" onClick={() => onEdit(row)} aria-label={'设置老师属性 ' + row.teacherName} className="mt-1 text-[11px] font-medium text-sky-600 underline dark:text-sky-400">设置属性</button>
-            </td>
-            <td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneOnOne)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneToManyExam + row.oneToManyQuality)}</td>
-            <td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.smallClassExam + row.smallClassQuality)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.eliteClass)}</td>
-            <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{yuan(row.total)}</td>
-          </tr>
-        ))}
-        {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-500">这个科组在当前时间范围没有授课营收记录。</td></tr>}
-      </tbody>
-    </table>
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input type="search" value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="搜老师 / 工号 / 科组 / 部门" aria-label="筛选教师营收明细" className="min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {visible.length} / {rows.length} 位老师 · 点表头排序</span>
+        {keyword && <button type="button" onClick={() => setKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+      </div>
+      <div className="mt-2 overflow-auto max-h-[560px] rounded-lg border border-slate-100 dark:border-slate-800">
+        <table aria-label="教师营收明细" className="w-full min-w-[760px] text-left text-xs">
+          <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400"><tr>
+            <SortHeader label="老师" sortKey="teacher" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-2 py-2" />
+            <SortHeader label="科组 / 依据" sortKey="group" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-2 py-2" />
+            <SortHeader label="业务部门 / 属性" sortKey="dept" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-2 py-2" />
+            <SortHeader label="1对1" sortKey="oneOnOne" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
+            <SortHeader label="1对多" sortKey="oneToMany" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
+            <SortHeader label="小班" sortKey="smallClass" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
+            <SortHeader label="精英班" sortKey="elite" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
+            <SortHeader label="营收合计" sortKey="total" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-2 py-2 text-right" />
+          </tr></thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {visible.map(row => (
+              <tr key={row.teacherId}>
+                <td className="px-2 py-2.5"><div className="font-medium text-slate-700 dark:text-slate-200">{row.teacherName}</div><div className="text-[11px] text-slate-500">{row.teacherNo || '无工号'}{row.lineName ? ' · ' + row.lineName : ''}</div></td>
+                <td className="px-2 py-2.5"><div className="font-medium text-slate-600 dark:text-slate-300">{row.group}</div><div className="text-[11px] text-slate-500" title={SOURCE_LABEL[row.groupSource]}>{SOURCE_LABEL[row.groupSource]}</div></td>
+                <td className="max-w-[220px] whitespace-normal break-words px-2 py-2.5 text-slate-500 dark:text-slate-400">
+                  <div>{businessDeptOf(row)} · {row.businessDepartmentSource === 'manual' ? '人工设置' : row.businessDepartmentSource === 'line' ? 'BI 业务线' : '未填写'}</div>
+                  <div className="text-[11px] text-slate-500">{row.department || row.campus || '—'}{row.workType ? ' · ' + row.workType : ''}</div>
+                  <button type="button" onClick={() => onEdit(row)} aria-label={'设置老师属性 ' + row.teacherName} className="mt-1 text-[11px] font-medium text-sky-600 underline dark:text-sky-400">设置属性</button>
+                </td>
+                <td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneOnOne)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneToManyExam + row.oneToManyQuality)}</td>
+                <td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.smallClassExam + row.smallClassQuality)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.eliteClass)}</td>
+                <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{yuan(row.total)}</td>
+              </tr>
+            ))}
+            {visible.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-500">{rows.length === 0 ? '这个科组在当前时间范围没有授课营收记录。' : '没有符合筛选条件的老师'}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }

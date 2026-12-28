@@ -8,6 +8,9 @@ import { pct } from '../../lib/renewal';
 import TeacherIncomeBoard from './TeacherIncomeBoard';
 import DailyFinanceCard from './DailyFinanceCard';
 import MonthlyCashflowCard from './MonthlyCashflowCard';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
+
+type RevenueSortKey = 'name' | 'actual' | 'promotion' | 'total' | 'share';
 
 const COLORS = ['#0ea5e9', '#8b5cf6', '#16a34a', '#f59e0b', '#94a3b8'];
 const signedPct = (value: number | null) => value === null ? '—' : (value > 0 ? '+' : '') + value.toFixed(2) + '%';
@@ -27,6 +30,12 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
+  const [campusKeyword, setCampusKeyword] = useState('');
+  const [campusSort, setCampusSort] = useState<SortState<RevenueSortKey> | null>(null);
+  const [businessKeyword, setBusinessKeyword] = useState('');
+  const [businessSort, setBusinessSort] = useState<SortState<RevenueSortKey> | null>(null);
+  const [productKeyword, setProductKeyword] = useState('');
+  const [productSort, setProductSort] = useState<SortState<RevenueSortKey> | null>(null);
 
   // 只在入口月份真正变化时跟随；不能因本次请求返回了别的月份就把用户刚选的月份改回去。
   useEffect(() => {
@@ -66,6 +75,17 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
     );
   }
   if (!income) return null;
+
+  const revenueGetters: Record<RevenueSortKey, (row: { label: string; actual: number | null; promotion: number | null; total: number; share: number | null }) => string | number | null> = {
+    name: row => row.label, actual: row => row.actual, promotion: row => row.promotion, total: row => row.total, share: row => row.share,
+  };
+  const campusKw = campusKeyword.trim().toLowerCase();
+  const campusRows = sortTableRows((income.byCampus ?? []).filter(row => !campusKw || row.label.toLowerCase().includes(campusKw)), campusSort, revenueGetters);
+  const businessKw = businessKeyword.trim().toLowerCase();
+  const businessRows = sortTableRows((income.byBusiness ?? []).filter(row => !businessKw || row.label.toLowerCase().includes(businessKw)), businessSort, revenueGetters);
+  const productKw = productKeyword.trim().toLowerCase();
+  const productRows = sortTableRows(income.byProduct.filter(row => !productKw || row.label.toLowerCase().includes(productKw)), productSort, revenueGetters);
+  const setRevenueSort = (setter: (update: (prev: SortState<RevenueSortKey> | null) => SortState<RevenueSortKey>) => void) => (key: RevenueSortKey) => setter(prev => nextSort(prev, key, key === 'name' ? 'asc' : 'desc'));
 
   const lastYearMonth = String(Number(income.month.slice(0, 4)) - 1).padStart(4, '0') + income.month.slice(4);
   const products = income.byProduct.map((row, index) => ({
@@ -118,9 +138,21 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
             <Card><CardBody>
               <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">实际营收按校区拆分</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">来自 BI 财务营业收入校区明细；只看财务确认的实际营收，不用教师扣费或合同业绩替代校区归属。</p>
-              <div className="mt-3 overflow-x-auto"><table data-testid="revenue-campus-table" className="w-full min-w-[420px] text-left text-xs">
-                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">校区</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{income.byCampus.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input type="search" value={campusKeyword} onChange={event => setCampusKeyword(event.target.value)} placeholder="搜校区" aria-label="筛选校区营收" className="min-w-[160px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {campusRows.length} / {income.byCampus.length} 行 · 点表头排序</span>
+              {campusKeyword && <button type="button" onClick={() => setCampusKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table data-testid="revenue-campus-table" className="w-full min-w-[420px] text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr>
+                  <SortHeader label="校区" sortKey="name" sort={campusSort} onSort={setRevenueSort(setCampusSort)} className="px-2 py-2" />
+                  <SortHeader label="实际营收" sortKey="actual" sort={campusSort} onSort={setRevenueSort(setCampusSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="优惠营收" sortKey="promotion" sort={campusSort} onSort={setRevenueSort(setCampusSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="营业收入小计" sortKey="total" sort={campusSort} onSort={setRevenueSort(setCampusSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="占小计" sortKey="share" sort={campusSort} onSort={setRevenueSort(setCampusSort)} align="right" className="px-2 py-2 text-right" />
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{campusRows.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
               </table></div>
             </CardBody></Card>
           )}
@@ -128,9 +160,21 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
             <Card><CardBody>
               <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">实际营收按个性化 / 班课拆分</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班；其他单列。与右侧调整项相加并对齐财务实际营收总额。</p>
-              <div className="mt-3 overflow-x-auto"><table data-testid="revenue-business-table" className="w-full min-w-[420px] text-left text-xs">
-                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr><th className="px-2 py-2 font-medium">业务类型</th><th className="px-2 py-2 text-right font-medium">实际营收</th><th className="px-2 py-2 text-right font-medium">优惠营收</th><th className="px-2 py-2 text-right font-medium">营业收入小计</th><th className="px-2 py-2 text-right font-medium">占小计</th></tr></thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{income.byBusiness.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <input type="search" value={businessKeyword} onChange={event => setBusinessKeyword(event.target.value)} placeholder="搜业务类型" aria-label="筛选业务类型营收" className="min-w-[160px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {businessRows.length} / {income.byBusiness.length} 行 · 点表头排序</span>
+              {businessKeyword && <button type="button" onClick={() => setBusinessKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+            </div>
+            <div className="mt-3 overflow-x-auto">
+              <table data-testid="revenue-business-table" className="w-full min-w-[420px] text-left text-xs">
+                <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400"><tr>
+                  <SortHeader label="业务类型" sortKey="name" sort={businessSort} onSort={setRevenueSort(setBusinessSort)} className="px-2 py-2" />
+                  <SortHeader label="实际营收" sortKey="actual" sort={businessSort} onSort={setRevenueSort(setBusinessSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="优惠营收" sortKey="promotion" sort={businessSort} onSort={setRevenueSort(setBusinessSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="营业收入小计" sortKey="total" sort={businessSort} onSort={setRevenueSort(setBusinessSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="占小计" sortKey="share" sort={businessSort} onSort={setRevenueSort(setBusinessSort)} align="right" className="px-2 py-2 text-right" />
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">{businessRows.map(row => <tr key={row.key}><td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.actual)}</td><td className="px-2 py-2.5 text-right tabular-nums">{amountOrUnknown(row.promotion)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td><td className="px-2 py-2.5 text-right tabular-nums">{row.share === null ? '—' : pct(row.share)}</td></tr>)}</tbody>
               </table></div>
               {(income.actualAdjustments ?? []).some(row => Math.abs(row.value) > 0.004) && <p role="note" className="mt-2 text-[11px] leading-relaxed text-amber-700 dark:text-amber-300">对账调整（未摊入业务类型）：{(income.actualAdjustments ?? []).filter(row => Math.abs(row.value) > 0.004).map(row => row.label + ' ' + yuanExact(row.value)).join('；')}。差额保留在调整项，不用比例分摊。</p>}
             </CardBody></Card>
@@ -190,19 +234,24 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
       <Card>
         <CardBody>
           <h3 className="mb-3 text-base font-semibold text-slate-800 dark:text-slate-100">财务营业收入明细 · {income.month}</h3>
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <input type="search" value={productKeyword} onChange={event => setProductKeyword(event.target.value)} placeholder="搜产品" aria-label="筛选财务营业收入明细" className="min-w-[160px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {productRows.length} / {income.byProduct.length} 行 · 点表头排序（调整项单列，不参与筛选）</span>
+            {productKeyword && <button type="button" onClick={() => setProductKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+          </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
                 <tr>
-                  <th className="px-2 py-2 font-medium">产品</th>
-                  <th className="px-2 py-2 text-right font-medium">营业收入小计</th>
-                  <th className="px-2 py-2 text-right font-medium">实际营收总额</th>
-                  <th className="px-2 py-2 text-right font-medium">优惠营收总额</th>
-                  <th className="px-2 py-2 text-right font-medium">占营业收入</th>
+                  <SortHeader label="产品" sortKey="name" sort={productSort} onSort={setRevenueSort(setProductSort)} className="px-2 py-2" />
+                  <SortHeader label="营业收入小计" sortKey="total" sort={productSort} onSort={setRevenueSort(setProductSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="实际营收总额" sortKey="actual" sort={productSort} onSort={setRevenueSort(setProductSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="优惠营收总额" sortKey="promotion" sort={productSort} onSort={setRevenueSort(setProductSort)} align="right" className="px-2 py-2 text-right" />
+                  <SortHeader label="占营业收入" sortKey="share" sort={productSort} onSort={setRevenueSort(setProductSort)} align="right" className="px-2 py-2 text-right" />
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {income.byProduct.map(row => (
+                {productRows.map(row => (
                   <tr key={row.key}>
                     <td className="px-2 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.label}</td>
                     <td className="px-2 py-2.5 text-right tabular-nums">{yuanExact(row.total)}</td>
@@ -211,6 +260,9 @@ export default function OperatingRevenueView({ initialMonth = null, onMonthChang
                     <td className="px-2 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.share === null ? '—' : pct(row.share)}</td>
                   </tr>
                 ))}
+                {productRows.length === 0 && (
+                  <tr><td colSpan={5} className="px-2 py-6 text-center text-slate-500">没有符合筛选条件的收入项目</td></tr>
+                )}
                 {income.otherAdjustments.map(row => (
                   <tr key={row.key} className="bg-slate-50/60 dark:bg-slate-800/30">
                     <td className="px-2 py-2.5 text-slate-600 dark:text-slate-300">{row.label}</td>

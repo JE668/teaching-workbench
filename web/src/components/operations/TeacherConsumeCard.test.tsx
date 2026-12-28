@@ -108,6 +108,28 @@ describe('TeacherConsumeCard', () => {
     ]);
   });
 
+  it('支持按教师/科目筛选，并可点击表头切换排序方向', async () => {
+    const user = userEvent.setup();
+    render(<TeacherConsumeCard teacherConsume={DATA} />);
+    const getTable = () => screen.getByRole('table', { name: '教师课消明细' });
+    await user.type(screen.getByLabelText('筛选教师课消明细'), '物理');
+    expect(within(getTable()).getAllByRole('row')).toHaveLength(2);
+    expect(within(getTable()).getByText('李老师')).toBeTruthy();
+    expect(within(getTable()).queryByText('张老师')).toBeNull();
+    expect(screen.getByText(/筛出 1 \/ 2 位/)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: '清空搜索' }));
+    expect(within(getTable()).getAllByRole('row')).toHaveLength(3);
+    const hoursHead = within(getTable()).getByRole('columnheader', { name: /学生课消/ });
+    await user.click(within(hoursHead).getByRole('button'));
+    expect(hoursHead.getAttribute('aria-sort')).toBe('descending');
+    expect(within(getTable()).getAllByRole('row')[1]).toHaveTextContent('张老师');
+    await user.click(within(hoursHead).getByRole('button'));
+    expect(hoursHead.getAttribute('aria-sort')).toBe('ascending');
+    expect(within(getTable()).getAllByRole('row')[1]).toHaveTextContent('李老师');
+    await user.type(screen.getByLabelText('筛选教师课消明细'), '不存在的老师');
+    expect(within(getTable()).getByText('没有符合筛选条件的教师')).toBeTruthy();
+  });
+
   it('空快照保留标题与口径说明，不显示选择器、表格或导出', () => {
     render(<TeacherConsumeCard teacherConsume={{ months: [], latestMonth: null, note: DATA.note }} />);
     expect(screen.getByRole('heading', { name: '教师课消课时（月度明细）' })).toBeTruthy();

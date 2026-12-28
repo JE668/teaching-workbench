@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Card } from '../ui/Card';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import type { AttendancePendingRow, AttendancePendingState, PersonalAttendanceBoard } from '../../lib/operations';
 
@@ -7,6 +8,8 @@ const hours = (value: number | null): string => value === null ? '—' : value.t
 const pct = (value: number | null): string => value === null ? '—' : value.toFixed(1) + '%';
 const TH = 'whitespace-nowrap px-2 py-2 text-left font-medium text-slate-500 dark:text-slate-400';
 const TD = 'whitespace-nowrap px-2 py-2 tabular-nums text-slate-700 dark:text-slate-300';
+type DaySortKey = 'date' | 'scheduled' | 'attended' | 'charged';
+type PendingSortKey = 'date' | 'time' | 'student' | 'subject' | 'hours' | 'teacher' | 'manager' | 'state';
 
 function AttendanceKpi({ label, value, hint }: { label: string; value: string; hint: string }) {
   return <div className='rounded-xl border border-sky-100 bg-sky-50/50 p-3 dark:border-sky-900/60 dark:bg-sky-950/20'>
@@ -56,13 +59,33 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
   for (const row of pending) pendingCounts[row.state] += 1;
   const [stateFilter, setStateFilter] = useState<'all' | AttendancePendingState>('all');
   const [query, setQuery] = useState('');
+  const [pendingSort, setPendingSort] = useState<SortState<PendingSortKey> | null>(null);
+  const [daySort, setDaySort] = useState<SortState<DaySortKey> | null>(null);
   const normalizedQuery = query.trim().toLowerCase();
-  const visiblePending = useMemo(() => pending.filter(row => {
-    if (stateFilter !== 'all' && row.state !== stateFilter) return false;
-    if (!normalizedQuery) return true;
-    return [row.studentName, row.studentId, row.subject, row.teacherName, row.managerName, row.courseId, row.courseDate, row.courseTime]
-      .some(value => (value ?? '').toLowerCase().includes(normalizedQuery));
-  }), [pending, stateFilter, normalizedQuery]);
+  const visiblePending = useMemo(() => {
+    const filtered = pending.filter(row => {
+      if (stateFilter !== 'all' && row.state !== stateFilter) return false;
+      if (!normalizedQuery) return true;
+      return [row.studentName, row.studentId, row.subject, row.teacherName, row.managerName, row.courseId, row.courseDate, row.courseTime]
+        .some(value => (value ?? '').toLowerCase().includes(normalizedQuery));
+    });
+    return sortTableRows(filtered, pendingSort, {
+      date: row => row.courseDate,
+      time: row => row.courseTime,
+      student: row => row.studentName,
+      subject: row => row.subject,
+      hours: row => row.durationHours,
+      teacher: row => row.teacherName,
+      manager: row => row.managerName,
+      state: row => PENDING_LABEL[row.state] ?? row.state,
+    });
+  }, [pending, stateFilter, normalizedQuery, pendingSort]);
+  const sortedDays = useMemo(() => sortTableRows(week.days, daySort, {
+    date: day => day.date,
+    scheduled: day => day.scheduledHours,
+    attended: day => day.attendedHours,
+    charged: day => day.chargedHours,
+  }), [week.days, daySort]);
   const filteringPending = stateFilter !== 'all' || normalizedQuery.length > 0;
   const visiblePendingHours = visiblePending.reduce((sum, row) => sum + (row.durationHours ?? 0), 0);
   const clearPendingFilters = () => { setStateFilter('all'); setQuery(''); };
@@ -94,9 +117,14 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
 
       <div className='mt-3 overflow-x-auto'>
         <table data-testid='attendance-week-table' className='w-full text-xs'>
-          <thead><tr><th className={TH}>日期</th><th className={TH}>排课（计划）</th><th className={TH}>已确认考勤</th><th className={TH}>已扣费课消</th></tr></thead>
+          <thead><tr>
+            <SortHeader label="日期" sortKey="date" sort={daySort} onSort={key => setDaySort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+            <SortHeader label="排课（计划）" sortKey="scheduled" sort={daySort} onSort={key => setDaySort(prev => nextSort(prev, key, 'desc'))} className={TH} />
+            <SortHeader label="已确认考勤" sortKey="attended" sort={daySort} onSort={key => setDaySort(prev => nextSort(prev, key, 'desc'))} className={TH} />
+            <SortHeader label="已扣费课消" sortKey="charged" sort={daySort} onSort={key => setDaySort(prev => nextSort(prev, key, 'desc'))} className={TH} />
+          </tr></thead>
           <tbody>
-            {week.days.map(day => <tr key={day.date} className='border-t border-slate-100 dark:border-slate-800'>
+            {sortedDays.map(day => <tr key={day.date} className='border-t border-slate-100 dark:border-slate-800'>
               <td className={TD}>{day.date.slice(5)} <span className='text-slate-500'>{day.weekday}</span>{day.date === board.asOf ? <span className='ml-1 rounded bg-sky-50 px-1 text-[11px] text-sky-700 dark:bg-sky-500/10 dark:text-sky-300'>基准日</span> : null}{day.date > board.asOf ? <span className='ml-1 text-[11px] text-slate-500'>未到</span> : null}</td>
               <td className={TD}>{sessionText(day.scheduledHours, day.scheduledRows)}</td>
               <td className={TD}>{sessionText(day.attendedHours, day.attendedRows)}</td>
@@ -146,7 +174,16 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
             ? <p data-testid='attendance-pending-filter-empty' className='mt-2 rounded-lg border border-amber-100 bg-white/80 px-3 py-4 text-center text-[11px] text-slate-500 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-400'>没有符合筛选条件的待处理课次。</p>
             : <div className='mt-2 max-h-80 overflow-auto rounded-lg border border-amber-100 bg-white dark:border-slate-800 dark:bg-slate-900/50'>
               <table data-testid='attendance-pending-table' className='w-full text-xs'>
-                <thead className='sticky top-0 bg-white dark:bg-slate-900'><tr><th className={TH}>日期</th><th className={TH}>时间</th><th className={TH}>学生</th><th className={TH}>科目</th><th className={TH}>课时</th><th className={TH}>任课老师</th><th className={TH}>学管师</th><th className={TH}>待处理</th></tr></thead>
+                <thead className='sticky top-0 bg-white dark:bg-slate-900'><tr>
+                  <SortHeader label="日期" sortKey="date" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="时间" sortKey="time" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="学生" sortKey="student" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="科目" sortKey="subject" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="课时" sortKey="hours" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'desc'))} className={TH} />
+                  <SortHeader label="任课老师" sortKey="teacher" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="学管师" sortKey="manager" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                  <SortHeader label="待处理" sortKey="state" sort={pendingSort} onSort={key => setPendingSort(prev => nextSort(prev, key, 'asc'))} className={TH} />
+                </tr></thead>
                 <tbody>
                   {visiblePending.map(row => <tr key={row.id} className='border-t border-slate-100 dark:border-slate-800'>
                     <td className={TD}>{row.courseDate.slice(5)}</td>

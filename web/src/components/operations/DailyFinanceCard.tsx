@@ -1,9 +1,12 @@
+import { useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
 import { BiStat, ColumnAxis, StackedColumns } from '../renewal/bi/BiCharts';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import type { OpsDailyIncomeLive, OpsDailyIncomePoint } from '../../lib/operations';
 
 const SKY = '#0ea5e9';
+type DailySortKey = 'date' | 'cashReceived' | 'cashReversal' | 'actualIncome' | 'discountReceived' | 'discountReversal' | 'promotionIncome' | 'totalIncome';
 
 function yuanExact(value: number): string {
   const sign = value < 0 ? '-' : '';
@@ -33,6 +36,22 @@ export const DAILY_INCOME_COLUMNS: CsvColumn<OpsDailyIncomePoint>[] = [
  */
 export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive }) {
   const rows = daily.rows;
+  const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<SortState<DailySortKey> | null>(null);
+  const visibleRows = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    const filtered = rows.filter(row => !kw || row.date.toLowerCase().includes(kw));
+    return sortTableRows(filtered, sort, {
+      date: row => row.date,
+      cashReceived: row => row.cashReceived,
+      cashReversal: row => row.cashReversal,
+      actualIncome: row => row.actualIncome,
+      discountReceived: row => row.discountReceived,
+      discountReversal: row => row.discountReversal,
+      promotionIncome: row => row.promotionIncome,
+      totalIncome: row => row.totalIncome,
+    });
+  }, [rows, keyword, sort]);
   if (rows.length === 0) {
     return (
       <Card>
@@ -93,22 +112,27 @@ export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive 
         </div>
         <details className="mt-4 rounded-xl border border-slate-100 dark:border-slate-800">
           <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300">逐日财务明细（{rows.length} 天）</summary>
+          <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2 dark:border-slate-800">
+            <input type="search" value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="搜日期，如 2026-12-05" aria-label="筛选财务日明细" className="min-w-[200px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {visibleRows.length} / {rows.length} 天 · 点表头排序</span>
+            {keyword && <button type="button" onClick={() => setKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+          </div>
           <div className="max-h-80 overflow-auto border-t border-slate-100 dark:border-slate-800">
             <table className="w-full min-w-[950px] text-left text-xs">
               <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                 <tr>
-                  <th className="px-3 py-2 font-medium">日期</th>
-                  <th className="px-3 py-2 text-right font-medium">实收资金</th>
-                  <th className="px-3 py-2 text-right font-medium">实收历史冲销</th>
-                  <th className="px-3 py-2 text-right font-medium">实际营收总额</th>
-                  <th className="px-3 py-2 text-right font-medium">优惠资金</th>
-                  <th className="px-3 py-2 text-right font-medium">优惠历史冲销</th>
-                  <th className="px-3 py-2 text-right font-medium">优惠营收总额</th>
-                  <th className="px-3 py-2 text-right font-medium">营业收入小计</th>
+                  <SortHeader label="日期" sortKey="date" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-3 py-2" />
+                  <SortHeader label="实收资金" sortKey="cashReceived" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="实收历史冲销" sortKey="cashReversal" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="实际营收总额" sortKey="actualIncome" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="优惠资金" sortKey="discountReceived" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="优惠历史冲销" sortKey="discountReversal" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="优惠营收总额" sortKey="promotionIncome" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                  <SortHeader label="营业收入小计" sortKey="totalIncome" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
                 </tr>
               </thead>
               <tbody>
-                {rows.map(row => (
+                {visibleRows.map(row => (
                   <tr key={row.date} className="border-t border-slate-100 tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
                     <td className="px-3 py-1.5">{row.date}</td>
                     <td className="px-3 py-1.5 text-right">{yuanExact(row.cashReceived)}</td>
@@ -120,6 +144,9 @@ export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive 
                     <td className="px-3 py-1.5 text-right font-medium text-emerald-700 dark:text-emerald-400">{yuanExact(row.totalIncome)}</td>
                   </tr>
                 ))}
+                {visibleRows.length === 0 && (
+                  <tr><td colSpan={8} className="px-3 py-6 text-center text-slate-500">没有符合筛选条件的日期</td></tr>
+                )}
               </tbody>
             </table>
           </div>

@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import { SortHeader, nextSort, sortTableRows, type SortState } from '../ui/TableSort';
 import { BiStat } from '../renewal/bi/BiCharts';
 import BarList from '../renewal/BarList';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
@@ -13,6 +14,7 @@ function hours(value: number): string {
 }
 
 interface TeacherConsumeCsvRow extends OpsTeacherConsumeRow { month: string; }
+type ConsumeSortKey = 'teacher' | 'group' | 'hours' | 'oneOnOne' | 'oneToMany' | 'students' | 'subjects';
 
 /** 导出当月教师明细；组别/科目合并为文本。 */
 export const TEACHER_CONSUME_COLUMNS: CsvColumn<TeacherConsumeCsvRow>[] = [
@@ -37,7 +39,22 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
     ? teacherConsume.latestMonth
     : months[0]?.month ?? '';
   const [pickedMonth, setPickedMonth] = useState(initialMonth);
+  const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<SortState<ConsumeSortKey> | null>(null);
   const active = months.find(month => month.month === pickedMonth) ?? months[0];
+  const visibleRows = useMemo(() => {
+    const kw = keyword.trim().toLowerCase();
+    const filtered = (active?.rows ?? []).filter(row => !kw || [row.teacher, row.teacherNo, ...row.groups, ...row.subjects].some(value => String(value ?? '').toLowerCase().includes(kw)));
+    return sortTableRows(filtered, sort, {
+      teacher: row => row.teacher,
+      group: row => row.groups.join('、'),
+      hours: row => row.hours,
+      oneOnOne: row => row.oneOnOneHours,
+      oneToMany: row => row.oneToManyHours,
+      students: row => row.students,
+      subjects: row => row.subjects.join('、'),
+    });
+  }, [active, keyword, sort]);
   if (!active) {
     return (
       <Card>
@@ -101,22 +118,27 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
           </div>
           <div className="min-w-0">
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">教师课消明细（{active.rows.length} 位）</p>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">按学生课消课时降序；1对多单列学生课时，不当作教师授课时长。</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">按学生课消课时降序；1对多单列学生课时，不当作教师授课时长；点表头可改排序。</p>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <input type="search" value={keyword} onChange={event => setKeyword(event.target.value)} placeholder="搜教师 / 工号 / 科目组 / 科目" aria-label="筛选教师课消明细" className="min-w-[220px] rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              <span className="text-[11px] text-slate-500 dark:text-slate-400">筛出 {visibleRows.length} / {active.rows.length} 位 · 点表头排序</span>
+              {keyword && <button type="button" onClick={() => setKeyword('')} className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-400">清空搜索</button>}
+            </div>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
               <table aria-label="教师课消明细" className="w-full min-w-[720px] text-left text-xs">
                 <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                   <tr>
-                    <th className="px-3 py-2 font-medium">教师</th>
-                    <th className="px-3 py-2 font-medium">归并科目组</th>
-                    <th className="px-3 py-2 text-right font-medium">学生课消</th>
-                    <th className="px-3 py-2 text-right font-medium">1对1</th>
-                    <th className="px-3 py-2 text-right font-medium">1对多</th>
-                    <th className="px-3 py-2 text-right font-medium">覆盖学生</th>
-                    <th className="px-3 py-2 font-medium">科目</th>
+                    <SortHeader label="教师" sortKey="teacher" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-3 py-2" />
+                    <SortHeader label="归并科目组" sortKey="group" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-3 py-2" />
+                    <SortHeader label="学生课消" sortKey="hours" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                    <SortHeader label="1对1" sortKey="oneOnOne" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                    <SortHeader label="1对多" sortKey="oneToMany" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                    <SortHeader label="覆盖学生" sortKey="students" sort={sort} align="right" onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} className="px-3 py-2 text-right" />
+                    <SortHeader label="科目" sortKey="subjects" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} className="px-3 py-2" />
                   </tr>
                 </thead>
                 <tbody>
-                  {active.rows.map(row => (
+                  {visibleRows.map(row => (
                     <tr key={row.teacher + '|' + row.teacherNo} className="border-t border-slate-100 align-top tabular-nums text-slate-600 dark:border-slate-800 dark:text-slate-300">
                       <td className="px-3 py-1.5">
                         <div className="font-medium text-slate-700 dark:text-slate-200">{row.teacher}</div>
@@ -130,6 +152,9 @@ export default function TeacherConsumeCard({ teacherConsume, baseName }: { teach
                       <td className="px-3 py-1.5">{row.subjects.join('、')}</td>
                     </tr>
                   ))}
+                  {visibleRows.length === 0 && (
+                    <tr><td colSpan={7} className="px-3 py-6 text-center text-slate-500">没有符合筛选条件的教师</td></tr>
+                  )}
                 </tbody>
               </table>
             </div>
