@@ -111,7 +111,7 @@ function LoadingFallback() {
       className="flex h-screen flex-col items-center justify-center gap-3 bg-slate-50 dark:bg-slate-900/50"
     >
       <div className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-200 dark:border-slate-700/60 border-t-brand-600" />
-      <p className="text-sm text-slate-400 dark:text-slate-500">加载中…</p>
+      <p className="text-sm text-slate-500 dark:text-slate-400">加载中…</p>
     </div>
   );
 }

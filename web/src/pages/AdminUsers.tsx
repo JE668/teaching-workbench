@@ -233,7 +233,7 @@ export default function AdminUsers() {
             <ShieldCheck className="text-brand-500" size={22} />
             账号管理
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             创建账号、调整角色、重置密码、停用或删除账号。公开注册默认关闭。
           </p>
         </div>
@@ -496,7 +496,7 @@ export default function AdminUsers() {
             autoComplete="current-password"
             autoFocus
           />
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             账号日常不用时建议先「停用」保留数据；只有确认不再需要该账号的数据时才删除。
           </p>
         </form>

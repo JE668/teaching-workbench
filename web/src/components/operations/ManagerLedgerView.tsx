@@ -84,7 +84,7 @@ function StudentDetailRow({ id, student, colSpan, onClose }: { id: string; stude
         <div className="rounded-2xl border border-brand-200 bg-white p-4 shadow-sm dark:border-brand-900/60 dark:bg-slate-900">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">第三层 · {student.studentName} 的科目明细</h4>
+              <h4 className="text-base font-semibold text-slate-800 dark:text-slate-100">第三层 · {student.studentName} 的科目明细</h4>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{student.studentId} · {student.managerName || '未分配学管'} · {student.grade || '年级未填'} · {student.status}</p>
             </div>
             <button type="button" onClick={onClose} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800">收起科目明细</button>
@@ -175,7 +175,7 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
     <section className="space-y-5" aria-label="学管综合台账">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">学管综合管理台账</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">学管综合管理台账</h2>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">从学管到单个学生，再下钻到学生 × 科目：余额在哪里、哪些科目待开课、本月实际用了多少课时。</p>
         </div>
         {ledger && (
@@ -215,8 +215,8 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
 
           <div>
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">第一层 · 学管汇总（{ledger.managers.length}）</h3>
-              <span className="text-xs text-slate-400">点学管姓名可直接筛出他名下的学生</span>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">第一层 · 学管汇总（{ledger.managers.length}）</h3>
+              <span className="text-xs text-slate-500">点学管姓名可直接筛出他名下的学生</span>
             </div>
             <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-900">
               <table className="w-full min-w-[980px] text-left text-xs" aria-label="学管汇总">
@@ -234,7 +234,7 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
                         <td className="whitespace-nowrap px-3 py-2.5">
                           <button type="button" aria-label={'按学管筛选 ' + label} aria-pressed={active} onClick={() => setManagerKey(active ? 'all' : manager.managerKey)} className={cn('rounded text-left font-medium hover:underline', active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-800 dark:text-slate-100')}>
                             {label}
-                            {manager.managerNo && <span className="ml-1.5 font-normal text-slate-400">{manager.managerNo}</span>}
+                            {manager.managerNo && <span className="ml-1.5 font-normal text-slate-500">{manager.managerNo}</span>}
                           </button>
                         </td>
                         <td className="px-3 py-2.5 tabular-nums">{manager.students}</td>
@@ -257,13 +257,13 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
           <div className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">第二层 · 学生明细</h3>
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">第二层 · 学生明细</h3>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400" data-testid="ledger-filter-summary">筛出 {filteredStudents.length} / 共 {ledger.students.length} 名学生{managerKey !== 'all' ? ' · 当前学管 ' + managerLabel(ledger, managerKey) : ''}</p>
               </div>
               {filtering && <button type="button" onClick={clearFilters} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">清空筛选</button>}
             </div>
             <div className="grid gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-700/60 dark:bg-slate-900 sm:grid-cols-2 xl:grid-cols-5">
-              <input type="search" aria-label="搜索学管台账学生" placeholder="搜姓名 / 学生ID / 学管 / 年级" value={query} onChange={event => setQuery(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none placeholder:text-slate-400 focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
+              <input type="search" aria-label="搜索学管台账学生" placeholder="搜姓名 / 学生ID / 学管 / 年级" value={query} onChange={event => setQuery(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none placeholder:text-slate-500 focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
               <select aria-label="按学管筛选" value={managerKey} onChange={event => setManagerKey(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                 <option value="all">全部学管</option>
                 {ledger.managers.map(manager => <option key={manager.managerKey} value={manager.managerKey}>{manager.managerName || '未分配学管'}{manager.managerNo ? '（' + manager.managerNo + '）' : ''}</option>)}
@@ -294,11 +294,11 @@ export default function ManagerLedgerView({ refreshKey = 0 }: { refreshKey?: num
                     return (
                       <Fragment key={student.key}>
                         <tr className={cn(active && 'bg-brand-50/60 dark:bg-brand-900/20')}>
-                        <td className="whitespace-nowrap px-3 py-2.5"><div className="font-medium text-slate-800 dark:text-slate-100">{student.studentName}</div><div className="mt-0.5 font-mono text-[11px] text-slate-400">{student.studentId}</div></td>
+                        <td className="whitespace-nowrap px-3 py-2.5"><div className="font-medium text-slate-800 dark:text-slate-100">{student.studentName}</div><div className="mt-0.5 font-mono text-[11px] text-slate-500">{student.studentId}</div></td>
                         <td className="whitespace-nowrap px-3 py-2.5 text-slate-600 dark:text-slate-300">{student.managerName || '未分配学管'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5">{student.grade || '—'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5"><span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', student.status === '在读' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : student.status === '停课' ? 'bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300' : student.status === '待开课' ? 'bg-violet-50 text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400')}>{student.status}</span></td>
-                        <td className="whitespace-nowrap px-3 py-2.5"><div className="font-medium tabular-nums text-slate-800 dark:text-slate-100">{hours(student.restHours)}</div><div className="mt-0.5 text-[11px] text-slate-400">{SOURCE_LABELS[student.restHoursSource]}</div></td>
+                        <td className="whitespace-nowrap px-3 py-2.5"><div className="font-medium tabular-nums text-slate-800 dark:text-slate-100">{hours(student.restHours)}</div><div className="mt-0.5 text-[11px] text-slate-500">{SOURCE_LABELS[student.restHoursSource]}</div></td>
                         <td className="px-3 py-2.5 tabular-nums">{student.subjectCount}</td>
                         <td className={cn('whitespace-nowrap px-3 py-2.5 tabular-nums', student.unallocatedHours > 0 && 'font-medium text-amber-700 dark:text-amber-400')}>{student.unallocatedHours > 0 ? hours(student.unallocatedHours) : '—'}</td>
                         <td className="whitespace-nowrap px-3 py-2.5 tabular-nums">{hours(student.consumeHours)}</td>

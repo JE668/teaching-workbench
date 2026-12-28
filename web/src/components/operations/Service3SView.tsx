@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Card, CardBody } from '../ui/Card';
+import { InlineEmpty } from '../ui/InlineEmpty';
 import MetricTiles from './MetricTiles';
 import { DrillModal, type Drill } from './DrillModal';
 import { TeachingGroupMatrix, TeachingUnfinishedBoard, type DateScope } from './TeachingBreakdown';
@@ -212,7 +213,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
         <CardBody>
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-semibold text-slate-800 dark:text-slate-100">教学服务 3S</h2>
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">教学服务 3S</h2>
               <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
                 教学服务体系的四件事：课堂反馈、个辅方案、阶段评估、课前备课。
                 {reports.length > 0 ? ' 这个共 ' + ready + ' / ' + reports.length + ' 个板块有数。' : ''}
@@ -229,7 +230,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
               {months.map(item => <option key={item} value={item}>{item}</option>)}
             </select>
           </div>
-          <p className="mt-2 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+          <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
             这四块的数据来自「教学数据提取」：每次点「开始提取」，全量行都会落库（不只是页面上那 7 列预览），
             再按上课月份汇成指标。切到还没同步过的月份会自动抓一次；也可以去提取页手动重跑。
             营收、现金流那些经营指标在「经营总览」。
@@ -247,16 +248,11 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
       )}
 
       {loading && !board && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500" role="status">正在读取教学服务数据…</div>
+        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">正在读取教学服务数据…</div>
       )}
 
       {!loading && board && reports.length === 0 && (
-        <div className="rounded-xl border border-dashed border-slate-300 px-4 py-10 text-center dark:border-slate-700">
-          <p className="text-sm font-medium text-slate-600 dark:text-slate-300">这四个板块还没有数据</p>
-          <p className="mx-auto mt-1 max-w-xl text-xs leading-5 text-slate-400 dark:text-slate-500">
-            去「教学数据提取」跑一次（四个模块各跑一次），跑完这里会自动出现指标与明细。
-          </p>
-        </div>
+        <InlineEmpty title="这四个板块还没有数据" hint="去「教学数据提取」跑一次（四个模块各跑一次），跑完这里会自动出现指标与明细。" />
       )}
 
       {reports.length > 0 && (
@@ -328,7 +324,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
       {detail && !detail.hasRows && (
         <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300">这个月只有汇总，没有明细行</p>
-          <p className="mx-auto mt-1 max-w-xl text-xs leading-5 text-slate-400 dark:text-slate-500">
+          <p className="mx-auto mt-1 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">
             科组拆分和未完成清单要读每一行明细；去「教学数据提取」把这个月重跑一次，回来就能看到。
           </p>
         </div>
@@ -339,7 +335,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
           <CardBody>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">四块缺口 · 先补哪一块</h3>
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">四块缺口 · 先补哪一块</h3>
                 <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">
                   按「应完成 − 已完成」排。完成率低的块缺口不一定最大，补的时候看绝对量。
                 </p>
@@ -360,14 +356,14 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
                     </div>
                     <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:text-right">
                       缺口 {Math.round(row.gap ?? 0).toLocaleString('zh-CN')}
-                      <span className="text-slate-400 dark:text-slate-500"> · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}</span>
-                      <span className="ml-1 text-slate-400 dark:text-slate-500">{row.rate === null ? '' : row.rate.toFixed(2) + '%'}</span>
+                      <span className="text-slate-500 dark:text-slate-400"> · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}</span>
+                      <span className="ml-1 text-slate-500 dark:text-slate-400">{row.rate === null ? '' : row.rate.toFixed(2) + '%'}</span>
                     </p>
                   </li>
                 );
               })}
             </ul>
-            <p className="mt-3 text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+            <p className="mt-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
               条形按全月应完成总量归一，四块长度可直接横向比；数值来自教学平台提取明细的应完成/已完成两列。
             </p>
           </CardBody>
@@ -378,7 +374,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
         <Card>
           <CardBody className="p-0">
             <div className="px-6 pb-2 pt-5">
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">教学数据入库记录</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">教学数据入库记录</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 每次提取都留一份：批次一行 + 明细逐行 JSON。点「明细」看那一批的原始行。
               </p>
@@ -386,7 +382,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
             <div className="overflow-x-auto px-6 pb-5">
               <table className="min-w-full text-xs">
                 <thead>
-                  <tr className="text-left text-slate-400 dark:text-slate-500">
+                  <tr className="text-left text-slate-500 dark:text-slate-400">
                     <th className="py-1.5 pr-4 font-medium">模块</th>
                     <th className="py-1.5 pr-4 font-medium">科组</th>
                     <th className="py-1.5 pr-4 font-medium">区间</th>

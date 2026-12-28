@@ -123,7 +123,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
           </p>
           {mode === 'month' && (
             <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">业务部门与课程类型拆分</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">业务部门与课程类型拆分</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">个性化 = 1对1 + 1对多；班课 = 小班 + 精英班。老师属性优先，未设置时按 BI 业务线自动归类，不改原始营收数据。</p>
               <div className="mt-2 overflow-x-auto">
                 <table data-testid="teacher-business-table" className="w-full min-w-[540px] text-left text-xs">
@@ -159,7 +159,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
           <div className="grid gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <Card>
               <CardBody>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">科组营业收入构成</h3>
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">科组营业收入构成</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">教师归属明细优先；缺失才按部门名称归类，冲突单列，不靠猜。</p>
                 <div className="mt-3 overflow-x-auto">
                   <table data-testid="teacher-group-table" className="w-full min-w-[420px] text-left text-xs">
@@ -183,7 +183,7 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
             </Card>
             <Card>
               <CardBody>
-                <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">老师营收排行</h3>
+                <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">老师营收排行</h3>
                 <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">按营收从高到低；点上方科组卡片可筛选。{group !== '全部' ? ' 当前只看 ' + group + '。' : ''}</p>
                 <div className="mt-3 overflow-auto max-h-[560px] rounded-lg border border-slate-100 dark:border-slate-800">
                   <TeacherTable rows={overview.rows.filter(row => group === '全部' || (classifyBy === 'group' ? row.group === group : businessDeptOf(row) === group))} onEdit={setAttrTeacher} />
@@ -210,11 +210,11 @@ function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (
       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
         {rows.map(row => (
           <tr key={row.teacherId}>
-            <td className="px-2 py-2.5"><div className="font-medium text-slate-700 dark:text-slate-200">{row.teacherName}</div><div className="text-[11px] text-slate-400">{row.teacherNo || '无工号'}{row.lineName ? ' · ' + row.lineName : ''}</div></td>
-            <td className="px-2 py-2.5"><div className="font-medium text-slate-600 dark:text-slate-300">{row.group}</div><div className="text-[11px] text-slate-400" title={SOURCE_LABEL[row.groupSource]}>{SOURCE_LABEL[row.groupSource]}</div></td>
+            <td className="px-2 py-2.5"><div className="font-medium text-slate-700 dark:text-slate-200">{row.teacherName}</div><div className="text-[11px] text-slate-500">{row.teacherNo || '无工号'}{row.lineName ? ' · ' + row.lineName : ''}</div></td>
+            <td className="px-2 py-2.5"><div className="font-medium text-slate-600 dark:text-slate-300">{row.group}</div><div className="text-[11px] text-slate-500" title={SOURCE_LABEL[row.groupSource]}>{SOURCE_LABEL[row.groupSource]}</div></td>
             <td className="max-w-[220px] whitespace-normal break-words px-2 py-2.5 text-slate-500 dark:text-slate-400">
               <div>{businessDeptOf(row)} · {row.businessDepartmentSource === 'manual' ? '人工设置' : row.businessDepartmentSource === 'line' ? 'BI 业务线' : '未填写'}</div>
-              <div className="text-[11px] text-slate-400">{row.department || row.campus || '—'}{row.workType ? ' · ' + row.workType : ''}</div>
+              <div className="text-[11px] text-slate-500">{row.department || row.campus || '—'}{row.workType ? ' · ' + row.workType : ''}</div>
               <button type="button" onClick={() => onEdit(row)} aria-label={'设置老师属性 ' + row.teacherName} className="mt-1 text-[11px] font-medium text-sky-600 underline dark:text-sky-400">设置属性</button>
             </td>
             <td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneOnOne)}</td><td className="px-2 py-2.5 text-right tabular-nums">{yuan(row.oneToManyExam + row.oneToManyQuality)}</td>
@@ -222,7 +222,7 @@ function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (
             <td className="px-2 py-2.5 text-right font-semibold tabular-nums text-slate-800 dark:text-slate-100">{yuan(row.total)}</td>
           </tr>
         ))}
-        {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-400">这个科组在当前时间范围没有授课营收记录。</td></tr>}
+        {rows.length === 0 && <tr><td colSpan={8} className="px-3 py-8 text-center text-slate-500">这个科组在当前时间范围没有授课营收记录。</td></tr>}
       </tbody>
     </table>
   );

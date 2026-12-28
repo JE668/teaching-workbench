@@ -431,13 +431,13 @@ export default function WindowView({ rows, freshness, source }: Props) {
                         </button>
                       </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.students.size}</td>
-                      <td className={cn('py-2 pr-4 text-right tabular-nums', item.newStudents.size > 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500')}>{item.newStudents.size}</td>
+                      <td className={cn('py-2 pr-4 text-right tabular-nums', item.newStudents.size > 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400')}>{item.newStudents.size}</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.courses}</td>
                       <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{fmtHours(item.hours)}h</td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
                         {(item.students.size > 0 ? item.hours / item.students.size : 0).toFixed(1)}h
                       </td>
-                      <td className={cn('py-2 text-right tabular-nums font-semibold', item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-400 dark:text-slate-500')}>{item.urgent}</td>
+                      <td className={cn('py-2 text-right tabular-nums font-semibold', item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400')}>{item.urgent}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -491,7 +491,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
               value={keyword}
               onChange={e => setKeyword(e.target.value)}
               placeholder="搜学生 / 学校 / 科目"
-              className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
             <label className="sr-only" htmlFor="window-subject">按科目筛选</label>
             <select
@@ -568,7 +568,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
               ))}
             </div>
             {managerOptions.length === 0 && (
-              <span className="text-xs text-slate-400 dark:text-slate-500">
+              <span className="text-xs text-slate-500 dark:text-slate-400">
                 本批次明细没有学管师列（老批次），重新导入后可按学管筛选
               </span>
             )}
@@ -641,7 +641,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
                       {row.studentName}
                       {row.isNew && (
                         <span
-                          className="ml-1.5 rounded bg-emerald-50 px-1 py-0.5 align-middle text-[10px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                          className="ml-1.5 rounded bg-emerald-50 px-1 py-0.5 align-middle text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
                           title={'首次报读 ' + (row.firstEnrollDate ?? '')}
                         >
                           新签
@@ -668,7 +668,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
                     </td>
                     <td className={cn(
                       'px-4 py-2.5 text-right tabular-nums',
-                      (row.unallocated ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500',
+                      (row.unallocated ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400',
                     )} title={row.pendingContract ? '其中待开课合同 ' + fmtHours(row.pendingContract) + 'h' : undefined} data-testid="window-unallocated">
                       {row.unallocated === null ? '—' : fmtHours(row.unallocated) + 'h'}
                     </td>
@@ -702,7 +702,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
                       </td>
                       <td className={cn(
                         'px-4 py-2.5 text-right tabular-nums',
-                        (row.unallocatedHours ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-400 dark:text-slate-500',
+                        (row.unallocatedHours ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400',
                       )} title={row.pendingContractHours ? '其中待开课合同 ' + fmtHours(row.pendingContractHours) + 'h' : undefined} data-testid="window-unallocated">
                         {row.unallocatedHours === null || row.unallocatedHours === undefined ? '—' : fmtHours(row.unallocatedHours) + 'h'}
                       </td>
@@ -714,7 +714,7 @@ export default function WindowView({ rows, freshness, source }: Props) {
                 })}
                 {(groupBy === 'student' ? groupedStudents.length : visible.length) === 0 && (
                   <tr>
-                    <td colSpan={12} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={12} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                       当前筛选条件下没有科次，换个阈值或清空筛选。
                     </td>
                   </tr>
@@ -722,10 +722,10 @@ export default function WindowView({ rows, freshness, source }: Props) {
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+          <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             学生总课时 = 最新在册快照的全科余额（含未分配合同）；其中未分配 = 学生总课时 − 当前各科余额合计。单科「剩余课时」只是这一科的余额，分配课时时请对照这两列。
           </p>
-          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-400 dark:text-slate-500">
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <p role="status">
               {groupBy === 'student'
                 ? `显示 ${groupedStudents.length} 名学生 / 共 ${rows.length} 个科次`

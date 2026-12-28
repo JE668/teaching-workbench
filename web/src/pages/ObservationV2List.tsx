@@ -104,7 +104,7 @@ export default function ObservationV2List() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">听评课（新版表）</h1>
-          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             8 板块打分制 · A4 横向 13 行表 · 一页纸听完一节课
           </p>
         </div>
@@ -158,15 +158,15 @@ export default function ObservationV2List() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">授课教师</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">课题</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">科组</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">课型</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">听课时间</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">总分</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">等级</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">状态</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">操作</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">授课教师</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">课题</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">科组</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">课型</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">听课时间</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">总分</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">等级</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">状态</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -174,7 +174,7 @@ export default function ObservationV2List() {
                   <tr key={o.id} className="group transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-900/50">
                     <td className="px-6 py-4">
                       <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{o.teacherName}</p>
-                      <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{o.campus || '—'}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{o.campus || '—'}</p>
                     </td>
                     <td className="px-6 py-4">
                       <Link
@@ -200,7 +200,7 @@ export default function ObservationV2List() {
                       {typeof o.totalScore === 'number' ? (
                         <span className={'text-sm font-bold tabular-nums ' + scoreTone(o.totalScore)}>
                           {o.totalScore}
-                          <span className="ml-0.5 text-[11px] font-normal text-slate-400 dark:text-slate-500">
+                          <span className="ml-0.5 text-[11px] font-normal text-slate-500 dark:text-slate-400">
                             / {OBSERVATION_V2_FULL_TOTAL}
                           </span>
                         </span>
@@ -225,7 +225,7 @@ export default function ObservationV2List() {
                         <button
                           onClick={() => setDeleteTarget(o)}
                           title="删除"
-                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
+                          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>
@@ -244,7 +244,7 @@ export default function ObservationV2List() {
                       >
                         加载更多
                       </Button>
-                      <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
+                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                         已显示 {items.length} / {total} 条
                       </p>
                     </td>

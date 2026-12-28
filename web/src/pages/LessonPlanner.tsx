@@ -223,7 +223,7 @@ function WeekSummaryRow({
         <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
           第 {week.week} 周 · {week.title}
         </span>
-        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-400 dark:text-slate-500">
+        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-slate-500 dark:text-slate-400">
           <span>{week.objectives.length} 个目标</span>
           <span>{week.activities.length} 个活动</span>
           <span>{homeworks.basic.length + homeworks.advanced.length + homeworks.challenge.length} 道作业</span>
@@ -239,7 +239,7 @@ function WeekSummaryRow({
         {minutes}/{planMinutes} 分
         {diff !== 0 && (diff > 0 ? ' 超' : ' 差') + Math.abs(diff)}
       </span>
-      <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500 transition', open && 'rotate-180')} />
+      <ChevronDown className={cn('h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400 transition', open && 'rotate-180')} />
     </button>
   );
 }
@@ -578,7 +578,7 @@ export default function LessonPlanner() {
                 </select>
               ) : null}
               {viewMode === 'day' ? (
-                <p className="w-full text-[11px] text-slate-400 dark:text-slate-500">当前教案每周一次课；日视图用于逐课时编辑，不代表已安排具体日期。</p>
+                <p className="w-full text-[11px] text-slate-500 dark:text-slate-400">当前教案每周一次课；日视图用于逐课时编辑，不代表已安排具体日期。</p>
               ) : null}
             </div>
             <fieldset disabled={draft.isMine === false} className="min-w-0 space-y-3">
@@ -669,7 +669,7 @@ export default function LessonPlanner() {
                         {plan.status === 'confirmed' ? '已确认' : '草稿'}
                       </Badge>
                     </div>
-                    <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="mt-1 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400">
                       <span>{plan.month}</span>
                       <span>{plan.weekCount} 周</span>
                       {plan.studentName && <span>{plan.studentName}</span>}
@@ -710,7 +710,7 @@ function ActivityEditor({
           placeholder="活动名称"
           onChange={(event) => onChange({ ...activity, name: event.target.value })}
         />
-        <label className="flex shrink-0 items-center gap-1 text-[11px] text-slate-400 dark:text-slate-500">
+        <label className="flex shrink-0 items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">
           分钟
           <input
             type="number"
@@ -734,7 +734,7 @@ function ActivityEditor({
       </div>
       <div className="mt-2 grid gap-2 sm:grid-cols-2">
         <div>
-          <p className="mb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">老师做什么</p>
+          <p className="mb-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">老师做什么</p>
           <textarea
             className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
             rows={2}
@@ -743,7 +743,7 @@ function ActivityEditor({
           />
         </div>
         <div>
-          <p className="mb-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">学生做什么</p>
+          <p className="mb-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">学生做什么</p>
           <textarea
             className="min-h-[48px] w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
             rows={2}
@@ -839,10 +839,10 @@ function WeekEditor({
             <h4 className="mb-2 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <Layers className="h-3.5 w-3.5 text-brand-500" />
               课堂活动
-              <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">合计 {minutes} 分钟</span>
+              <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">合计 {minutes} 分钟</span>
             </h4>
             {week.activities.length === 0 ? (
-              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-400 dark:text-slate-500">这一周还没有排活动。</p>
+              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-500 dark:text-slate-400">这一周还没有排活动。</p>
             ) : (
               <div className="space-y-2">
                 {week.activities.map((activity, aIndex) => (
@@ -885,7 +885,7 @@ function WeekEditor({
           <div>
             <h4 className="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200">配套练习</h4>
             {week.exercises.length === 0 && (
-              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-400 dark:text-slate-500">暂无练习。</p>
+              <p className="rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs text-slate-500 dark:text-slate-400">暂无练习。</p>
             )}
             <div className="space-y-2">
               {week.exercises.map((exercise, eIndex) => (

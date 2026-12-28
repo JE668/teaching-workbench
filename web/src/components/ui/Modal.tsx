@@ -164,7 +164,7 @@ function ModalContent({
               <button
                 type="button"
                 onClick={onClose}
-                className="rounded-lg p-1.5 text-slate-400 dark:text-slate-500 transition-colors hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
+                className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="关闭"
               >
                 <X className="h-5 w-5" />

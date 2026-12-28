@@ -11,7 +11,7 @@ function Head({ title, description, right }: { title: string; description?: stri
   return (
     <div className="flex flex-wrap items-start justify-between gap-3 px-6 pb-2 pt-6">
       <div>
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
         {description ? <p className="mt-0.5 max-w-4xl text-xs text-slate-500 dark:text-slate-400">{description}</p> : null}
       </div>
       {right}
@@ -75,13 +75,13 @@ const TEACH_COLUMNS: CsvColumn<TeachTableRow>[] = [
 ];
 
 function rateClass(value: number | null): string {
-  if (value === null) return 'text-slate-400 dark:text-slate-500';
+  if (value === null) return 'text-slate-500 dark:text-slate-400';
   if (value >= 100) return 'text-emerald-600 dark:text-emerald-400';
   if (value >= 80) return 'text-amber-600 dark:text-amber-400';
   return 'text-violet-600 dark:text-violet-400';
 }
 function yoyClass(value: number | null): string {
-  if (value === null || value === 0) return 'text-slate-400 dark:text-slate-500';
+  if (value === null || value === 0) return 'text-slate-500 dark:text-slate-400';
   return value > 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
 }
 
@@ -99,7 +99,7 @@ export default function TeachPlanCard({ teaching, preferredMonth, baseName }: {
     return (
       <Card>
         <Head title="分科课时执行与同比" description={'BI 经营总览教学月报 · ' + (teaching.latestMonth ?? '所选年') + ' 暂无分科快照' + snapshotStamp(teaching.fetchedAt)} />
-        <CardBody><p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">所选年暂无分科教学月报快照；缺失不按 0 补。</p></CardBody>
+        <CardBody><p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">所选年暂无分科教学月报快照；缺失不按 0 补。</p></CardBody>
       </Card>
     );
   }
@@ -168,7 +168,7 @@ export default function TeachPlanCard({ teaching, preferredMonth, baseName }: {
             <div className={'h-full rounded-full transition-all ' + barColor} style={{ width: Math.min(100, Math.max(0, totalRate ?? 0)) + '%' }} />
           </div>
         </div>
-        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           {priorSummary
             ? '去年同月实际 ' + formatHours(priorSummary.actualHours) + (priorRate === null ? '' : '，执行率 ' + pct(priorRate)) + (totalYoy === null ? '；去年实际为 0，不算同比' : '；实际同比 ' + signedPercent(totalYoy))
             : '库里暂无 ' + priorKey + ' 同月分科快照，补齐基期后再展示同比'}。
@@ -199,7 +199,7 @@ export default function TeachPlanCard({ teaching, preferredMonth, baseName }: {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr className="border-t border-slate-100 dark:border-slate-800"><td className="px-3 py-3 text-center text-slate-400 dark:text-slate-500" colSpan={7}>本月源表只有汇总行，暂无分科明细。</td></tr>
+                <tr className="border-t border-slate-100 dark:border-slate-800"><td className="px-3 py-3 text-center text-slate-500 dark:text-slate-400" colSpan={7}>本月源表只有汇总行，暂无分科明细。</td></tr>
               )}
             </tbody>
             <tfoot className="border-t-2 border-slate-200 bg-slate-50/70 tabular-nums text-slate-700 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-200">

@@ -163,7 +163,7 @@ export default function Students() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">学生管理</h1>
-          <p className="mt-1 text-sm text-slate-400 dark:text-slate-500">共 {students.length} 名学生</p>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {students.length} 名学生</p>
         </div>
         <Button variant="gradient" icon={<UserPlus className="h-4 w-4" />} onClick={openCreate}>
           添加学生
@@ -177,7 +177,7 @@ export default function Students() {
           icon={<Users className="h-4 w-4" />}
           action={
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
               <input
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -210,12 +210,12 @@ export default function Students() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">学生</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">学科</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">联系方式</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">备注</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">建档</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">操作</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">学生</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">学科</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">联系方式</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">备注</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">建档</th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -230,7 +230,7 @@ export default function Students() {
                           <p className="text-sm font-semibold text-slate-700 dark:text-slate-200 transition-colors group-hover:text-brand-600">
                             {s.name}
                           </p>
-                          <p className="text-[11px] text-slate-400 dark:text-slate-500">{s.grade}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400">{s.grade}</p>
                         </div>
                       </Link>
                     </td>
@@ -257,27 +257,27 @@ export default function Students() {
                         <span className="text-sm text-slate-300 dark:text-slate-500">—</span>
                       )}
                     </td>
-                    <td className="px-6 py-4 text-xs text-slate-400 dark:text-slate-500">{formatDate(s.createdAt)}</td>
+                    <td className="px-6 py-4 text-xs text-slate-500 dark:text-slate-400">{formatDate(s.createdAt)}</td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-1 opacity-60 transition-opacity group-hover:opacity-100">
                         <Link
                           to={'/students/' + s.id}
                           title="查看档案"
-                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-brand-50 hover:text-brand-600"
+                          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-brand-50 hover:text-brand-600"
                         >
                           <FolderOpen className="h-4 w-4" />
                         </Link>
                         <button
                           onClick={() => openEdit(s)}
                           title="编辑"
-                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
+                          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
                         >
                           <Pencil className="h-4 w-4" />
                         </button>
                         <button
                           onClick={() => setDeleteTarget(s)}
                           title="删除"
-                          className="rounded-lg p-2 text-slate-400 dark:text-slate-500 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
+                          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 transition-colors hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500"
                         >
                           <Trash2 className="h-4 w-4" />
                         </button>

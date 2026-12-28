@@ -694,7 +694,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
                     >
                       返回重输账号
                     </button>
-                    <p className="text-right text-[11px] text-slate-400 dark:text-slate-500">两边都通过后自动换会话并同步</p>
+                    <p className="text-right text-[11px] text-slate-500 dark:text-slate-400">两边都通过后自动换会话并同步</p>
                   </div>
                 </div>
               ) : (
@@ -727,7 +727,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
                       />
                       记住账号密码（加密存本机，下次登录不用重输）
                     </label>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                       密码只省掉打字这一步：登录仍要分别完成 BI / BOSS 与教学平台的二次验证（各自可发企业微信验证码或短信）。
                       {savedCred?.hasPassword ? '已保存 ' + savedCred.account + ' 的密码，点登录会直接给两个系统各发一条验证码。' : ''}
                     </p>
@@ -819,7 +819,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
               className="mt-2 w-full resize-y rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 font-mono text-[11px] text-slate-700 outline-none focus:border-brand-400 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             />
             <div className="mt-2 flex items-center justify-between">
-              <span className="min-w-0 flex-1 truncate pr-2 text-[11px] text-slate-400 dark:text-slate-500">
+              <span className="min-w-0 flex-1 truncate pr-2 text-[11px] text-slate-500 dark:text-slate-400">
                 {boss?.message ?? '尚未同步业绩'}
               </span>
               <Button variant="primary" size="sm" disabled={saving === 'boss'} onClick={() => void saveCookie('boss')}>

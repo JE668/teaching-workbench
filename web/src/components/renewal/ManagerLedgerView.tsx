@@ -55,7 +55,7 @@ function refundText(row: { refund: number | null; refundContracts: number }): st
 }
 
 function rateTone(rate: number | null): string {
-  if (rate == null) return 'text-slate-400 dark:text-slate-500';
+  if (rate == null) return 'text-slate-500 dark:text-slate-400';
   if (rate >= 70) return 'text-emerald-600 dark:text-emerald-400';
   if (rate >= 50) return 'text-amber-600 dark:text-amber-400';
   return 'text-red-600 dark:text-red-400';
@@ -79,7 +79,7 @@ function sortValue(row: ManagerLedgerRow, key: SortKey): number {
 
 /** 周转率越低越危险：低于 5% 说明这个月基本没在消耗课时 */
 function turnoverTone(rate: number | null): string {
-  if (rate == null) return 'text-slate-400 dark:text-slate-500';
+  if (rate == null) return 'text-slate-500 dark:text-slate-400';
   if (rate < 5) return 'text-red-600 dark:text-red-400';
   if (rate < 10) return 'text-amber-600 dark:text-amber-400';
   return 'text-emerald-600 dark:text-emerald-400';
@@ -332,10 +332,10 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
               <button type="button" onClick={() => { setKeyword(''); setOnlyUnrenewed(false); setOnlyPaused(false); }} className="text-brand-600 hover:underline dark:text-brand-400">清空筛选</button>
             </div>
           )}
-          <div className="overflow-x-auto">
+          <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
             <table className="w-full min-w-[1360px] text-sm">
-              <thead>
-                <tr className="border-b border-slate-100 text-left text-[11px] text-slate-400 dark:border-slate-800 dark:text-slate-500">
+              <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
+                <tr className="border-b border-slate-100 text-left text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-500">
                   <th className="px-5 py-2 font-medium">学管</th>
                   {SORTS.map(sort => (
                     <th key={sort.key} className="px-3 py-2 text-right font-medium">
@@ -370,7 +370,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
                 })}
                 {rows.length === 0 && (
                   <tr>
-                    <td colSpan={11} className="px-5 py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                    <td colSpan={11} className="px-5 py-8 text-center text-xs text-slate-500 dark:text-slate-400">
                       当前筛选下没有学管；清空筛选看全部
                     </td>
                   </tr>
@@ -382,7 +382,7 @@ export default function ManagerLedgerView({ reportId, freshness, onOpenPaused }:
                   <td className="px-3 py-2 text-right tabular-nums">{hours(totals.hours)}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-red-600 dark:text-red-400">
                     {totals.pausedHours > 0 ? hours(totals.pausedHours) : '—'}
-                    {totals.pausedStudents > 0 && <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{totals.pausedStudents} 人</span>}
+                    {totals.pausedStudents > 0 && <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{totals.pausedStudents} 人</span>}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums">{hours(totals.consumeHours)}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{totals.turnoverRate == null ? '—' : totals.turnoverRate.toFixed(1) + '%'}</td>
@@ -418,37 +418,37 @@ function LedgerRows({ row, open, onToggle, onOpenPaused }: { row: ManagerLedgerR
             {open ? <ChevronDown className="h-3.5 w-3.5" aria-hidden /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden />}
             {row.manager}
           </button>
-          {row.managerNo && <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.managerNo}</span>}
+          {row.managerNo && <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{row.managerNo}</span>}
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(row.hours)}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           {row.pausedStudents > 0 ? (
             <>
               <span className="text-red-600 dark:text-red-400">{hours(row.pausedHours)}</span>
-              <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.pausedStudents} 人</span>
+              <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{row.pausedStudents} 人</span>
             </>
-          ) : <span className="text-slate-400 dark:text-slate-500">—</span>}
+          ) : <span className="text-slate-500 dark:text-slate-400">—</span>}
         </td>
-        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.consumeHours > 0 ? hours(row.consumeHours) : <span className="text-slate-400 dark:text-slate-500">—</span>}</td>
+        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.consumeHours > 0 ? hours(row.consumeHours) : <span className="text-slate-500 dark:text-slate-400">—</span>}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           <span className={turnoverTone(row.turnoverRate)}>{row.turnoverRate == null ? '—' : row.turnoverRate.toFixed(1) + '%'}</span>
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           <span className={rateTone(row.renewRate)}>{pct(row.renewRate)}</span>
-          <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.renewed}/{row.renewStudents}</span>
+          <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{row.renewed}/{row.renewStudents}</span>
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums text-amber-700 dark:text-amber-400">
-          {row.depositUnpaid > 0 ? yuan(row.depositUnpaid) : <span className="text-slate-400 dark:text-slate-500">—</span>}
-          {row.depositCoupons > 0 && <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">{row.depositCoupons} 张</span>}
+          {row.depositUnpaid > 0 ? yuan(row.depositUnpaid) : <span className="text-slate-500 dark:text-slate-400">—</span>}
+          {row.depositCoupons > 0 && <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{row.depositCoupons} 张</span>}
         </td>
-        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.perf == null ? <span className="text-slate-400 dark:text-slate-500">—</span> : yuan(row.perf)}</td>
+        <td className="px-3 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.perf == null ? <span className="text-slate-500 dark:text-slate-400">—</span> : yuan(row.perf)}</td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           <span className={row.refund != null && row.refund > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-600 dark:text-slate-300'}>{refundText(row)}</span>
         </td>
         <td className="px-3 py-2.5 text-right tabular-nums">
           <span className="text-slate-600 dark:text-slate-300">{row.todos}</span>
-          <span className="ml-1 text-[11px] text-slate-400 dark:text-slate-500">排 {row.picked}</span>
+          <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">排 {row.picked}</span>
         </td>
       </tr>
       {open && (
@@ -457,10 +457,10 @@ function LedgerRows({ row, open, onToggle, onOpenPaused }: { row: ManagerLedgerR
             <div className="grid gap-3 lg:grid-cols-2">
               <div>
                 {row.notRenewedStudents.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有未续学生。</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">这位学管名下没有未续学生。</p>
                 ) : (
                   <>
-                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">未续学生 {row.notRenewed} 人{row.notRenewed > row.notRenewedStudents.length ? '（只列前 ' + row.notRenewedStudents.length + ' 个，完整名单导出 CSV 后看续生率页）' : ''}</p>
+                    <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">未续学生 {row.notRenewed} 人{row.notRenewed > row.notRenewedStudents.length ? '（只列前 ' + row.notRenewedStudents.length + ' 个，完整名单导出 CSV 后看续生率页）' : ''}</p>
                     <div className="flex flex-wrap gap-1.5">
                       {row.notRenewedStudents.map(name => (
                         <Badge key={name} variant="warning">{name}</Badge>
@@ -471,10 +471,10 @@ function LedgerRows({ row, open, onToggle, onOpenPaused }: { row: ManagerLedgerR
               </div>
               <div>
                 {row.pausedStudentList.length === 0 ? (
-                  <p className="text-xs text-slate-400 dark:text-slate-500">这位学管名下没有停课学生。</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">这位学管名下没有停课学生。</p>
                 ) : (
                   <>
-                    <p className="mb-1.5 text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="mb-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                       停课学生 {row.pausedStudents} 人 · 压着 {hours(row.pausedHours)}{row.pausedStudents > row.pausedStudentList.length ? '（只列前 ' + row.pausedStudentList.length + ' 个）' : ''}
                       {onOpenPaused && <button type="button" onClick={() => onOpenPaused(row.manager)} className="ml-2 font-medium text-brand-600 hover:underline dark:text-brand-300">看复课清单 →</button>}
                     </p>

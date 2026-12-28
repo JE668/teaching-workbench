@@ -199,11 +199,11 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
       />
       <CardBody className="px-5 pb-5">
         {!month ? (
-          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">这个批次没有统计月份，无法按天归日；续生率总览不受影响。</p>
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">这个批次没有统计月份，无法按天归日；续生率总览不受影响。</p>
         ) : dates.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">统计月 {month} 还没到，暂无逐日续生可看。</p>
+          <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">统计月 {month} 还没到，暂无逐日续生可看。</p>
         ) : scoped.length === 0 ? (
-          <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">
+          <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
             <p>学管「{activeManager}」在当前续生名册里没有学生；换一位学管，或返回全部看全员。</p>
             {onClearManagerFilter && (
               <button type="button" onClick={onClearManagerFilter} className="mt-3 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">看全部学管</button>
@@ -232,7 +232,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
             </div>
 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400 dark:text-slate-500">
+              <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                 <span className="inline-flex items-center gap-1"><span className="inline-block h-2.5 w-2.5 rounded-sm bg-violet-500" />当日续费人数（点格子看是谁）</span>
                 <span>格底：截至当日累计续生率</span>
               </div>
@@ -299,7 +299,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
             </div>
 
             {visibleIndexes.length === 0 ? (
-              <p className="py-8 text-center text-sm text-slate-400 dark:text-slate-500">这段时间没有任何一天产生续费；点「显示全部日期」看整月。</p>
+              <p className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">这段时间没有任何一天产生续费；点「显示全部日期」看整月。</p>
             ) : (
               <div className="mt-2 overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
                 <table className="w-full border-collapse text-left text-xs" data-testid="daily-renewal-matrix">
@@ -309,7 +309,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                       {visibleIndexes.map(({ date, index }) => (
                         <th key={date} className="min-w-[44px] px-1 py-1.5 text-center font-medium">
                           <span className="block text-[11px] leading-tight text-slate-600 dark:text-slate-300">{total.days[index].day}</span>
-                          <span className="block text-[9px] leading-tight text-slate-400 dark:text-slate-500">{dateWeekday(date)}</span>
+                          <span className="block text-[9px] leading-tight text-slate-500 dark:text-slate-400">{dateWeekday(date)}</span>
                         </th>
                       ))}
                       <th className="min-w-[76px] border-l border-slate-100 px-2.5 py-2 text-right font-medium dark:border-slate-800">整月</th>
@@ -331,7 +331,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                           >
                             {row.manager}
                           </button>
-                          <span className="block text-[10px] text-slate-400 dark:text-slate-500">基数 {row.base} 人</span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400">基数 {row.base} 人</span>
                         </th>
                         {visibleIndexes.map(({ date, index }) => {
                           const day = row.days[index];
@@ -372,7 +372,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                           >
                             {row.renewed}/{row.base}
                           </button>
-                          <span className="block text-[10px] text-slate-400 dark:text-slate-500">{pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null)}</span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400">{pct2(row.base > 0 ? (row.renewed / row.base) * 100 : null)}</span>
                         </td>
                       </tr>
                     ))}
@@ -381,7 +381,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                     <tr className="border-t border-slate-200 bg-slate-50/70 text-slate-700 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-200">
                       <th scope="row" className="sticky left-0 z-10 bg-slate-50 px-2.5 py-1.5 text-left font-semibold dark:bg-slate-900">
                         合计
-                        <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">基数 {total.base} 人</span>
+                        <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">基数 {total.base} 人</span>
                       </th>
                       {visibleIndexes.map(({ date, index }) => {
                         const day = total.days[index];
@@ -398,7 +398,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                                 className="block w-full px-1 py-1.5 text-center leading-tight hover:bg-violet-50 dark:hover:bg-violet-500/10"
                               >
                                 <span className="block text-[11px] font-semibold tabular-nums">{day.daily}</span>
-                                <span className="block text-[9px] tabular-nums text-slate-400 dark:text-slate-500">{pct2(day.rate)}</span>
+                                <span className="block text-[9px] tabular-nums text-slate-500 dark:text-slate-400">{pct2(day.rate)}</span>
                               </button>
                             ) : (
                               <div title={tip} className="px-1 py-1.5 leading-tight">
@@ -411,7 +411,7 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
                       })}
                       <td className="border-l border-slate-100 px-2.5 py-1.5 text-right tabular-nums font-semibold dark:border-slate-800">
                         {total.renewed}/{total.base}
-                        <span className="block text-[10px] font-normal text-slate-400 dark:text-slate-500">{pct2(monthRate)}</span>
+                        <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">{pct2(monthRate)}</span>
                       </td>
                     </tr>
                   </tfoot>
@@ -422,8 +422,8 @@ export default function DailyRenewalCard({ students, month, onDrill, today, mana
             {visibleIndexes.length > 0 && (
               <div data-testid="daily-renewal-trend" className="mt-4 rounded-xl border border-slate-100 px-3 pb-2 pt-3 dark:border-slate-800">
                 <div className="mb-1 flex flex-wrap items-baseline justify-between gap-2">
-                  <h3 className="text-xs font-semibold text-slate-600 dark:text-slate-300">累计续生趋势 · {month} · {totalScope}</h3>
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                  <h3 className="text-base font-semibold text-slate-600 dark:text-slate-300">累计续生趋势 · {month} · {totalScope}</h3>
+                  <span className="text-[11px] text-slate-500 dark:text-slate-400">
                     实线：截至当日累计续费人数（左轴）· 虚线：截至当日累计续生率（右轴）{hideEmpty ? ' · 只画屏幕上保留的日期' : ''}
                   </span>
                 </div>

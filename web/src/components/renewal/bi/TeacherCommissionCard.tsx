@@ -93,13 +93,13 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
         {board && !loading && !error && (
           <>
             <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><div className="text-[11px] text-slate-500">可分配续费业绩</div><div className="mt-1 text-base font-semibold tabular-nums">{yuan(board.totals.eligibleRenewAmount)}</div><div className="mt-1 text-[11px] text-slate-400">{board.totals.students} 名学生</div></div>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900"><div className="text-[11px] text-slate-500">可分配续费业绩</div><div className="mt-1 text-base font-semibold tabular-nums">{yuan(board.totals.eligibleRenewAmount)}</div><div className="mt-1 text-[11px] text-slate-500">{board.totals.students} 名学生</div></div>
               <div className="rounded-xl bg-indigo-50 p-3 dark:bg-indigo-950/40"><div className="text-[11px] text-indigo-600">已分配到老师</div><div className="mt-1 text-base font-semibold tabular-nums text-indigo-800 dark:text-indigo-200">{yuan(board.totals.allocatedAmount)}</div><div className="mt-1 text-[11px] text-indigo-500">默认按老师均分</div></div>
               <div className="rounded-xl bg-amber-50 p-3 dark:bg-amber-950/30"><div className="text-[11px] text-amber-700">待人工核对</div><div className="mt-1 text-base font-semibold tabular-nums text-amber-800 dark:text-amber-200">{yuan(board.totals.unassignedAmount)}</div><div className="mt-1 text-[11px] text-amber-600">{board.totals.unassignedStudents} 名学生未匹配</div></div>
               <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30"><div className="text-[11px] text-emerald-700">教师续费提成合计</div><div className="mt-1 text-base font-semibold tabular-nums text-emerald-800 dark:text-emerald-200">{yuan(board.totals.commission)}</div><div className="mt-1 text-[11px] text-emerald-600">{board.sinceMonth} 起累计课时</div></div>
             </div>
             <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-              <h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{board.month} · 学生分配明细</h4>
+              <h4 className="text-base font-semibold text-slate-800 dark:text-slate-100">{board.month} · 学生分配明细</h4>
               <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300"><input type="checkbox" checked={onlyUnassigned} onChange={event => setOnlyUnassigned(event.target.checked)} />只看待人工核对</label>
             </div>
             <p className="mt-1 text-[11px] text-slate-500">教师按<b>当月实际正课时</b>匹配，累计课时从 {board.sinceMonth} 至 {board.month}；多老师默认均分，可按权重调整。{board.since === 'sep' ? '3–8 月记录不参与 9 月方案。' : '方案可切到 9 月。'}</p>
@@ -111,7 +111,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                     const missing = row.allocations.length === 0;
                     return (
                       <tr key={row.studentKey} className="border-b border-slate-100 align-top dark:border-slate-800">
-                        <td className="py-2.5 pr-3"><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="text-[11px] text-slate-400">{row.grade || '年级未填'}</div></td>
+                        <td className="py-2.5 pr-3"><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="text-[11px] text-slate-500">{row.grade || '年级未填'}</div></td>
                         <td className="py-2.5 pr-3">{row.manager || '—'}</td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">{yuan(row.eligibleRenewAmount)}</td>
                         {missing ? (
@@ -135,18 +135,18 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                       </tr>
                     );
                   })}
-                  {rows.length === 0 && <tr><td colSpan={10} className="py-8 text-center text-slate-400">{board.rows.length === 0 ? '本月没有符合条件的 BOSS 非电子个人续费业绩' : '本月没有待人工核对的记录'}</td></tr>}
+                  {rows.length === 0 && <tr><td colSpan={10} className="py-8 text-center text-slate-500">{board.rows.length === 0 ? '本月没有符合条件的 BOSS 非电子个人续费业绩' : '本月没有待人工核对的记录'}</td></tr>}
                 </tbody>
               </table>
             </div>
             {onlyUnassigned && rows.length === 0 && <p className="mt-3 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">本月所有可分配续费业绩均已匹配到上课老师。</p>}
-            <h4 className="mt-6 text-sm font-semibold text-slate-800 dark:text-slate-100">老师本月提成汇总</h4>
+            <h4 className="mt-6 text-base font-semibold text-slate-800 dark:text-slate-100">老师本月提成汇总</h4>
             <div className="mt-2 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs" aria-label="老师续费提成汇总"><thead><tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700"><th className="py-2 pr-3">老师</th><th className="py-2 pr-3">工号</th><th className="py-2 pr-3 text-right">关联学生</th><th className="py-2 pr-3 text-right">分配业绩</th><th className="py-2 pr-3 text-right">续费提成</th></tr></thead><tbody>{board.teachers.map(t => <tr key={t.teacherKey} className="border-b border-slate-100 dark:border-slate-800"><td className="py-2.5 pr-3">{t.teacherName}</td><td className="py-2.5 pr-3">{t.teacherNo || '—'}</td><td className="py-2.5 pr-3 text-right tabular-nums">{t.students}</td><td className="py-2.5 pr-3 text-right tabular-nums">{yuan(t.allocatedAmount)}</td><td className="py-2.5 pr-3 text-right font-medium tabular-nums text-emerald-700 dark:text-emerald-300">{yuan(t.commission)}</td></tr>)}</tbody></table></div>
-            {board.teachers.length === 0 && <p className="mt-2 text-xs text-slate-400">还没有匹配到有当月个性化课时的老师。</p>}
+            {board.teachers.length === 0 && <p className="mt-2 text-xs text-slate-500">还没有匹配到有当月个性化课时的老师。</p>}
             <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-900">{board.note}</p>
           </>
         )}
-        {loading && !board && <p className="py-8 text-center text-xs text-slate-400">正在计算老师课时与续费提成…</p>}
+        {loading && !board && <p className="py-8 text-center text-xs text-slate-500">正在计算老师课时与续费提成…</p>}
         {error && <div role="alert" className="mt-3 flex items-center justify-between gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700"><span>{error}</span><button type="button" onClick={() => setRetry(previous => previous + 1)} className="underline">重新取数</button></div>}
       </CardBody>
       <Modal open={editing !== null} onClose={() => { if (!saving) setEditing(null); }} size="md" title={editing ? '调整续费提成比例 · ' + editing.studentName : '调整比例'} description="填权重即可（不必相加为 100），保存时自动换算为比例；合计百分比需大于 0。"
@@ -155,7 +155,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
           <div className="text-xs text-slate-500">可分配续费业绩：{yuan(editing.eligibleRenewAmount)}</div>
           {editing.allocations.map(a => (
             <label key={a.teacherKey} className="flex items-center justify-between gap-3 text-xs">
-              <span>{a.teacherName} <span className="text-slate-400">· 本月 {a.currentMonthHours}h · 累计 {a.cumulativeHours}h</span></span>
+              <span>{a.teacherName} <span className="text-slate-500">· 本月 {a.currentMonthHours}h · 累计 {a.cumulativeHours}h</span></span>
               <span className="flex items-center gap-1"><input type="number" min="0" step="0.1" aria-label={a.teacherName + ' 权重'} value={draft[a.teacherKey] ?? ''} onChange={event => setDraft(previous => ({ ...previous, [a.teacherKey]: event.target.value }))} className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-right tabular-nums dark:border-slate-700 dark:bg-slate-900" />%</span>
             </label>
           ))}

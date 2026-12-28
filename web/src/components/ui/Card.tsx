@@ -37,7 +37,7 @@ const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
         <div className="flex min-w-0 items-start gap-3">
           {icon && <div className="flex-shrink-0">{icon}</div>}
           <div className="min-w-0">
-            {title && <h2 className="text-lg font-semibold text-slate-900 dark:text-white">{title}</h2>}
+            {title && <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>}
             {description && <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{description}</p>}
           </div>
         </div>
@@ -52,7 +52,7 @@ const CardTitle = React.forwardRef<HTMLParagraphElement, React.HTMLAttributes<HT
   ({ className, ...props }, ref) => (
     <h3
       ref={ref}
-      className={cn('text-lg font-semibold leading-none tracking-tight text-slate-900 dark:text-white', className)}
+      className={cn('text-base font-semibold leading-none tracking-tight text-slate-900 dark:text-white', className)}
       {...props}
     />
   )

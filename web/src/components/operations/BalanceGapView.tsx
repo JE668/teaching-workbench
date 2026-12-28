@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { InlineEmpty } from '../ui/InlineEmpty';
+import { ExportButton } from '../ui/ExportButton';
 import { cn } from '../../lib/utils';
 import { downloadCsv, type CsvColumn } from '../../lib/exportCsv';
 import { fetchBalanceGapBoard, type BalanceGapBoard, type BalanceGapStudent } from '../../lib/operations';
@@ -57,7 +59,7 @@ function GapKpi({ label, value, hint, tone, active, onClick }: { label: string; 
   const theme = KPI_TONES[tone];
   return (
     <button type="button" onClick={onClick} aria-pressed={active} title="点击只看这一类" className={cn('rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500', theme.card, active && theme.active)}>
-      <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400"><span className={cn('h-2 w-2 rounded-full', theme.dot)} />{label}<span className="ml-auto text-[10px] font-normal text-slate-400">点击筛选</span></span>
+      <span className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400"><span className={cn('h-2 w-2 rounded-full', theme.dot)} />{label}<span className="ml-auto text-[11px] font-normal text-slate-500">点击筛选</span></span>
       <span className="mt-1.5 block text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{value}</span>
       <span className="mt-1 block text-xs leading-5 text-slate-500 dark:text-slate-400">{hint}</span>
     </button>
@@ -123,12 +125,12 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
     <section className="space-y-5" aria-label="余额排课缺口">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">余额排课缺口</h2>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">余额排课缺口</h2>
           <p className="mt-1 max-w-3xl text-sm leading-6 text-slate-500 dark:text-slate-400">把在册余额与本周、下周排课对齐：优先找出在读、有余额但两周都没排的科次；停课有余额、待开课余额单独列出，按学管直接跟进。</p>
         </div>
         <div className="flex items-center gap-2">
           <button type="button" onClick={() => setReloadVersion(v => v + 1)} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">刷新</button>
-          {ready && <button type="button" onClick={exportRows} disabled={visible.length === 0} className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">导出当前名单（{visible.length}）</button>}
+          {ready && <ExportButton onClick={exportRows} disabled={visible.length === 0}>导出当前名单（{visible.length}）</ExportButton>}
         </div>
       </div>
 
@@ -139,10 +141,7 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
         </div>
       )}
       {!loading && !error && !board && (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-4 py-10 text-center dark:border-slate-700 dark:bg-slate-900/40">
-          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">还没有可核对的余额排课数据</p>
-          <p className="mx-auto mt-2 max-w-xl text-xs leading-5 text-slate-500 dark:text-slate-400">先导入同一批次的在册余额与预排课程快照。系统会选你最新一个有在册学生或科目余额的批次，核对本周、下周排课。</p>
-        </div>
+        <InlineEmpty title="还没有可核对的余额排课数据" hint="先导入同一批次的在册余额与预排课程快照。系统会选你最新一个有在册学生或科目余额的批次，核对本周、下周排课。" />
       )}
       {!loading && !error && board && board.status === 'waiting' && (
         <div role="status" data-testid="balance-gap-waiting" className="rounded-2xl border border-amber-200 bg-amber-50/80 p-5 dark:border-amber-800/60 dark:bg-amber-950/30">
@@ -170,7 +169,7 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-900">
             <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">学管汇总</h3>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">学管汇总</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">先看哪位学管手里的在读未排缺口最大；点学管名可只筛选他的学生。</p>
             </div>
             <div className="overflow-x-auto">
@@ -187,10 +186,10 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
                     return (
                       <tr key={manager.managerKey} className={cn(selected && 'bg-brand-50/60 dark:bg-brand-900/20')}>
                         <td className="px-4 py-2.5">
-                          <button type="button" onClick={() => toggleManager(manager.managerKey)} aria-label={'按学管筛选 ' + label} aria-pressed={selected} className={cn('rounded-md px-1.5 py-0.5 text-left font-medium hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-900/30 dark:hover:text-brand-300', selected ? 'bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200' : 'text-slate-800 dark:text-slate-200')}>{label}<span className="ml-1 text-[10px] font-normal text-slate-400">{manager.managerNo || ''}</span></button>
+                          <button type="button" onClick={() => toggleManager(manager.managerKey)} aria-label={'按学管筛选 ' + label} aria-pressed={selected} className={cn('rounded-md px-1.5 py-0.5 text-left font-medium hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-900/30 dark:hover:text-brand-300', selected ? 'bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200' : 'text-slate-800 dark:text-slate-200')}>{label}<span className="ml-1 text-[11px] font-normal text-slate-500">{manager.managerNo || ''}</span></button>
                         </td>
                         <td className="px-3 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">{manager.inClassBalanceStudents}</td>
-                        <td className="px-3 py-2.5 tabular-nums"><span className={cn(manager.inClassMissingSubjects > 0 ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-400')}>{manager.inClassMissingStudents} 人 · {manager.inClassMissingSubjects} 科</span></td>
+                        <td className="px-3 py-2.5 tabular-nums"><span className={cn(manager.inClassMissingSubjects > 0 ? 'font-semibold text-amber-700 dark:text-amber-300' : 'text-slate-500')}>{manager.inClassMissingStudents} 人 · {manager.inClassMissingSubjects} 科</span></td>
                         <td className="px-3 py-2.5 tabular-nums font-medium text-slate-800 dark:text-slate-100">{manager.inClassMissingHours.toFixed(1)}h</td>
                         <td className="px-3 py-2.5 tabular-nums text-rose-700 dark:text-rose-300">{manager.inClassCompleteMissingStudents} 人</td>
                         <td className="px-3 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">{manager.stoppedMissingStudents} 人 / {manager.stoppedMissingSubjects} 科</td>
@@ -216,7 +215,7 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
 
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-slate-700/60 dark:bg-slate-900">
             <div className="border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">排课缺口明细</h3>
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">排课缺口明细</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">仅列剩余小时 &gt; 0 的科次；排课看同一批次本周和下周的活跃行。</p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {([
@@ -233,7 +232,7 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
             </div>
 
             <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-              <input value={query} onChange={event => setQuery(event.target.value)} type="search" aria-label="搜索余额排课学生" placeholder="搜学生 / ID / 学管 / 年级 / 科目" className="min-w-[210px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
+              <input value={query} onChange={event => setQuery(event.target.value)} type="search" aria-label="搜索余额排课学生" placeholder="搜学生 / ID / 学管 / 年级 / 科目" className="min-w-[210px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200" />
               <select value={managerKey} onChange={event => setManagerKey(event.target.value)} aria-label="按学管筛选" className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200">
                 <option value="all">全部学管</option>
                 {board.managers.map(manager => <option key={manager.managerKey} value={manager.managerKey}>{manager.managerName || '未分配学管'}</option>)}
@@ -261,12 +260,12 @@ export default function BalanceGapView({ refreshKey = 0 }: { refreshKey?: number
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {visible.map(row => (
                       <tr key={row.key} className="align-top hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300"><span className="font-medium">{row.managerName || '未分配学管'}</span>{row.managerNo && <span className="mt-0.5 block text-[10px] text-slate-400">{row.managerNo}</span>}</td>
-                        <td className="px-3 py-3"><span className="font-medium text-slate-900 dark:text-slate-100">{row.studentName}</span>{row.completeMissing && <span className="ml-1.5 rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-medium text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">全部未排</span>}<span className="mt-0.5 block font-mono text-[10px] text-slate-400">{row.studentId}{row.grade ? ' · ' + row.grade : ''}</span></td>
+                        <td className="px-4 py-3 text-slate-600 dark:text-slate-300"><span className="font-medium">{row.managerName || '未分配学管'}</span>{row.managerNo && <span className="mt-0.5 block text-[11px] text-slate-500">{row.managerNo}</span>}</td>
+                        <td className="px-3 py-3"><span className="font-medium text-slate-900 dark:text-slate-100">{row.studentName}</span>{row.completeMissing && <span className="ml-1.5 rounded-full bg-rose-100 px-1.5 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-rose-900/40 dark:text-rose-300">全部未排</span>}<span className="mt-0.5 block font-mono text-[11px] text-slate-500">{row.studentId}{row.grade ? ' · ' + row.grade : ''}</span></td>
                         <td className="px-3 py-3"><span className={cn('inline-block rounded-full px-2 py-0.5 text-[11px] font-medium', row.status === '在读' ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : row.status === '停课' ? 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' : 'bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300')}>{row.status}</span></td>
-                        <td className="px-3 py-3 tabular-nums text-slate-700 dark:text-slate-200">{hours(row.restHours)}{row.unallocatedHours > 0 && <span className="mt-0.5 block text-[10px] text-amber-600 dark:text-amber-400" title="在册余额减科目余额合计的差额，仅作核实提示">未分配 {row.unallocatedHours.toFixed(1)}h</span>}</td>
-                        <td className="px-3 py-3"><div className="flex flex-wrap gap-1.5">{row.missingSubjects.map(item => <span key={item.subject} title="本周未排 · 下周未排" className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">{item.subject}<span className="font-semibold tabular-nums">{item.remainingHours.toFixed(1)}h</span><span className="rounded bg-white/70 px-1 text-[10px] dark:bg-slate-900/50">{item.statuses.length ? item.statuses.join(' / ') : '状态未知'}</span></span>)}</div></td>
-                        <td className="px-3 py-3"><div className="flex flex-col gap-1">{row.missingSubjects.map(item => <span key={item.subject} className={cn('whitespace-nowrap text-[11px]', item.lastSettledDate ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400')} title={item.lastBalanceChangeDate ? '余额最近变更日 ' + item.lastBalanceChangeDate + '（非结算日）' : undefined}><span className="mr-1 text-slate-400">{item.subject}</span>{item.lastSettledDate ?? '—'}</span>)}</div></td>
+                        <td className="px-3 py-3 tabular-nums text-slate-700 dark:text-slate-200">{hours(row.restHours)}{row.unallocatedHours > 0 && <span className="mt-0.5 block text-[11px] text-amber-600 dark:text-amber-400" title="在册余额减科目余额合计的差额，仅作核实提示">未分配 {row.unallocatedHours.toFixed(1)}h</span>}</td>
+                        <td className="px-3 py-3"><div className="flex flex-wrap gap-1.5">{row.missingSubjects.map(item => <span key={item.subject} title="本周未排 · 下周未排" className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">{item.subject}<span className="font-semibold tabular-nums">{item.remainingHours.toFixed(1)}h</span><span className="rounded bg-white/70 px-1 text-[11px] dark:bg-slate-900/50">{item.statuses.length ? item.statuses.join(' / ') : '状态未知'}</span></span>)}</div></td>
+                        <td className="px-3 py-3"><div className="flex flex-col gap-1">{row.missingSubjects.map(item => <span key={item.subject} className={cn('whitespace-nowrap text-[11px]', item.lastSettledDate ? 'text-slate-700 dark:text-slate-200' : 'text-slate-500')} title={item.lastBalanceChangeDate ? '余额最近变更日 ' + item.lastBalanceChangeDate + '（非结算日）' : undefined}><span className="mr-1 text-slate-500">{item.subject}</span>{item.lastSettledDate ?? '—'}</span>)}</div></td>
                         <td className="px-3 py-3 font-semibold tabular-nums text-amber-700 dark:text-amber-300">{row.missingHours.toFixed(1)}h</td>
                         <td className={cn('px-3 py-3 tabular-nums', row.thisWeekPlanHours > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-rose-600 dark:text-rose-400')}>{row.thisWeekPlanHours.toFixed(1)}h</td>
                         <td className={cn('px-3 py-3 tabular-nums', row.nextWeekPlanHours > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-rose-600 dark:text-rose-400')}>{row.nextWeekPlanHours.toFixed(1)}h</td>

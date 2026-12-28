@@ -218,7 +218,7 @@ export default function Dashboard() {
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{s.label}</p>
                   <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                     {s.value}
-                    <span className="ml-1 text-sm font-medium text-slate-400 dark:text-slate-500">{s.suffix}</span>
+                    <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">{s.suffix}</span>
                   </p>
                   {s.change !== undefined && s.change > 0 && (
                     <p className="mt-1 flex items-center gap-1 text-sm font-medium text-emerald-600">
@@ -309,7 +309,7 @@ export default function Dashboard() {
                       <p className="truncate font-medium text-slate-800 dark:text-slate-100">{s.name}</p>
                       <p className="truncate text-xs text-slate-500 dark:text-slate-400">{s.grade} · {s.subject}</p>
                       {s.lastTask && (
-                        <p className="mt-0.5 truncate text-[11px] text-slate-400 dark:text-slate-500">
+                        <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
                           <span className="text-slate-500 dark:text-slate-400">上次任务：</span>{' '}
                           {s.lastTask}
                         </p>
@@ -374,7 +374,7 @@ export default function Dashboard() {
                       <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{f.subject} · {f.topic}</p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="text-xs text-slate-400 dark:text-slate-500">{relativeTime(f.createdAt)}</p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">{relativeTime(f.createdAt)}</p>
                       <p className="mt-0.5 text-[10px] text-slate-300 dark:text-slate-500">{f.wordCount} 字</p>
                     </div>
                   </Link>

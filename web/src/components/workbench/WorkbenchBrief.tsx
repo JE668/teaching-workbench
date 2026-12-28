@@ -82,7 +82,7 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
   if (!data) {
     return (
       <Card>
-        <CardBody className="flex items-center gap-2 p-5 text-sm text-slate-400 dark:text-slate-500">
+        <CardBody className="flex items-center gap-2 p-5 text-sm text-slate-500 dark:text-slate-400">
           <RefreshCw className="h-4 w-4 animate-spin" />
           正在汇总这个月的续费与课时…
         </CardBody>
@@ -107,7 +107,7 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
         icon={<Sunrise className="h-4 w-4" />}
         action={
           <div className="text-right">
-            <p className="text-xs text-slate-400 dark:text-slate-500">数据最新</p>
+            <p className="text-xs text-slate-500 dark:text-slate-400">数据最新</p>
             <p className="text-xs font-medium text-slate-600 dark:text-slate-300">
               {data.freshness.latestSyncAt ?? '还没同步过'}
             </p>

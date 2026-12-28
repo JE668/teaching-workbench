@@ -164,7 +164,7 @@ function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle 
         <div>
           <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-medium">{label}</div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{value}</div>
-          {subtitle && <div className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{subtitle}</div>}
+          {subtitle && <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</div>}
         </div>
         <div className="p-2 bg-brand-50 rounded-xl text-brand-500">{icon}</div>
       </div>
@@ -199,8 +199,8 @@ function EndpointRow({ endpoint, stats, onClick }: {
     <tr className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40 cursor-pointer" onClick={onClick}>
       <td className="px-3 py-2.5">
         <div className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">{presentation.label}</div>
-        <div className="text-xs text-slate-400 dark:text-slate-500">{presentation.description}</div>
-        <div className="text-xs text-slate-400 dark:text-slate-500">最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">{presentation.description}</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}</div>
       </td>
       <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
@@ -346,7 +346,7 @@ export default function AiMetrics() {
             <BarChart3 className="text-brand-500" size={22} />
             AI 调用成本/性能看板
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             基于最近 {days} 天的 AI 调用统计 · 仅记录用量，不含业务敏感内容
           </p>
         </div>
@@ -462,7 +462,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-500 dark:text-slate-400">
                   <th className="px-3 py-2 font-medium">分组</th>
                   <th className="px-3 py-2 font-medium text-right">调用次数</th>
                   <th className="px-3 py-2 font-medium text-right">成功率</th>
@@ -489,7 +489,7 @@ export default function AiMetrics() {
                     <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtTime(r.avg_latency_ms)}</td>
                     <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtNum(r.total_tokens)}</td>
                     <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.avg_word_count ? Math.round(r.avg_word_count) : '—'}</td>
-                    <td className="px-3 py-2 text-right text-xs text-slate-400 dark:text-slate-500">{r.last_call.slice(0, 16)}</td>
+                    <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-slate-400">{r.last_call.slice(0, 16)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -506,7 +506,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-500 dark:text-slate-400">
                   <th className="px-3 py-2 font-medium">业务类型</th>
                   <th className="px-3 py-2 font-medium text-right">调用次数</th>
                   <th className="px-3 py-2 font-medium text-right">成功率 / 错误率</th>
@@ -539,7 +539,7 @@ export default function AiMetrics() {
             <Sparkline data={timeseries} color="brand" height={288} metric={metric} />
           </div>
           {firstPeriod && lastPeriod && (
-            <div className="mt-2 flex justify-between text-xs text-slate-400 dark:text-slate-500">
+            <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-slate-400">
               <span>{firstPeriod}</span>
               <span>{lastPeriod}</span>
             </div>
@@ -557,7 +557,7 @@ export default function AiMetrics() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-400 dark:text-slate-500">
+                <tr className="border-b border-slate-100 dark:border-slate-700 text-left text-xs text-slate-500 dark:text-slate-400">
                   <th className="px-3 py-2 font-medium">时间</th>
                   <th className="px-3 py-2 font-medium">业务类型</th>
                   <th className="px-3 py-2 font-medium">模型</th>
@@ -569,7 +569,7 @@ export default function AiMetrics() {
               <tbody>
                 {errors.map((e, i) => (
                   <tr key={e.created_at + i} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
-                    <td className="px-3 py-2 text-xs text-slate-400 dark:text-slate-500">{e.created_at.slice(0, 19).replace('T', ' ')}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{e.created_at.slice(0, 19).replace('T', ' ')}</td>
                     <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">{endpointPresentation(e.endpoint).label}</td>
                     <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{e.provider}/{e.model}</td>
                     <td className="px-3 py-2 text-slate-600 dark:text-slate-300 max-w-xs truncate" title={e.error_message}>{e.error_message || '未知错误'}</td>
@@ -586,7 +586,7 @@ export default function AiMetrics() {
           <div className="py-12 text-center">
             <BarChart3 size={32} className="mx-auto text-slate-300 dark:text-slate-500" />
             <p className="mt-3 text-slate-500 dark:text-slate-400">暂无数据</p>
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">最近 {days} 天没有 AI 调用记录</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">最近 {days} 天没有 AI 调用记录</p>
           </div>
         </Card>
       )}
@@ -638,7 +638,7 @@ export default function AiMetrics() {
                 { value: '90', label: '90 天（默认）' },
               ]}
             />
-            <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">仅清除 AI 用量统计数据，不影响回访、报告、目录等业务数据</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">仅清除 AI 用量统计数据，不影响回访、报告、目录等业务数据</p>
           </div>
         </div>
       </Modal>

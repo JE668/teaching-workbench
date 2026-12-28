@@ -37,11 +37,11 @@ export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive 
     return (
       <Card>
         <CardBody>
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">财务日收入（实收与冲销）</h3>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">财务日收入（实收与冲销）</h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             BI 财务类 / 营业收入日表 · {daily.month ?? '所选月'} 暂无日表快照{snapshotStamp(daily.fetchedAt)}
           </p>
-          <p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">月度财务收入仍可正常查看；日表缺失不按 0 补。</p>
+          <p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">月度财务收入仍可正常查看；日表缺失不按 0 补。</p>
         </CardBody>
       </Card>
     );
@@ -60,7 +60,7 @@ export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive 
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">财务日收入（实收与冲销）</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">财务日收入（实收与冲销）</h3>
             <p className="mt-0.5 max-w-4xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               BI 财务类 / 营业收入日表 · 仅展示源表返回的日期，缺失日期不补 0；财务确认口径不等同于银行到账或现金流净额{snapshotStamp(daily.fetchedAt)}。
             </p>
@@ -80,7 +80,7 @@ export default function DailyFinanceCard({ daily }: { daily: OpsDailyIncomeLive 
           <BiStat label="实际营收合计" value={yuanExact(actualIncome)} tone="violet" hint="实收资金扣除实收历史冲销" />
         </div>
         <div className="mt-5">
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">柱高：每日实际营收总额；完整字段（实收、冲销、优惠营收与营业收入小计）见逐日明细。</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">柱高：每日实际营收总额；完整字段（实收、冲销、优惠营收与营业收入小计）见逐日明细。</p>
           <div className="mt-2">
             <StackedColumns
               items={items}

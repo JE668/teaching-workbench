@@ -107,7 +107,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
         {/* 搜索输入框 */}
         <div className="relative p-4 border-b border-slate-100 dark:border-slate-700">
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-400 dark:text-slate-500" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-slate-500 dark:text-slate-400" />
             <input
               ref={inputRef}
               type="text"
@@ -127,7 +127,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
               autoComplete="off"
               spellCheck={false}
             />
-            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded">
+            <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
               <Keyboard className="h-3 w-3 inline-block align-middle mr-0.5" />
               K
             </kbd>
@@ -143,7 +143,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
           aria-label="命令面板"
         >
           {filteredItems.length === 0 ? (
-            <div className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+            <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
               <p>没有匹配的命令</p>
               <p className="mt-1 text-xs">尝试调整关键词或按 <kbd className="px-1.5 py-0.5 text-[10px] bg-slate-100 dark:bg-slate-800 rounded">Esc</kbd> 关闭</p>
             </div>
@@ -159,7 +159,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
                 }
                 return Array.from(groups.entries()).map(([groupName, groupItems]) => (
                   <div key={groupName} className="mb-2">
-                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
+                    <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
                       {groupName}
                     </div>
                     {groupItems.map((item) => (
@@ -183,18 +183,18 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
                       >
                         <div className="flex items-center gap-3">
                           {item.icon && (
-                            <span className="flex-shrink-0 h-5 w-5 text-slate-400 dark:text-slate-500">
+                            <span className="flex-shrink-0 h-5 w-5 text-slate-500 dark:text-slate-400">
                               {item.icon}
                             </span>
                           )}
                           <div className="flex-1 min-w-0">
                             <div className="font-medium truncate">{item.label}</div>
                             {item.description && (
-                              <div className="text-xs text-slate-400 dark:text-slate-500 truncate">{item.description}</div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{item.description}</div>
                             )}
                           </div>
                           {item.shortcut && (
-                            <kbd className="flex-shrink-0 px-2 py-0.5 text-[10px] font-mono text-slate-400 dark:text-slate-500 bg-slate-100 dark:bg-slate-800 rounded">
+                            <kbd className="flex-shrink-0 px-2 py-0.5 text-[10px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
                               {formatShortcut(item.shortcut)}
                             </kbd>
                           )}
@@ -210,7 +210,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
 
         {/* 底部提示 */}
         <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 dark:text-slate-500">
+          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
             <span>↑↓ 选择  ·  Enter 执行  ·  Esc 关闭</span>
             <span className="flex items-center gap-1">
               <X className="h-3 w-3" />

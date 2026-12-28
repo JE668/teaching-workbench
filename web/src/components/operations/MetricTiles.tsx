@@ -39,13 +39,13 @@ export function MetricTile({
           <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100" title={report.title}>
             {report.title}
           </p>
-          <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+          <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
             {report.source === 'bi' ? 'BI 月报' : '教学平台提取'}
             {report.rows > 0 ? ' · ' + report.rows + ' 行' : ''}
             {report.fetchedAt ? ' · ' + report.fetchedAt.slice(0, 10) : ''}
           </p>
         </div>
-        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium', TONE_CLASS[status.tone])}>
+        <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium', TONE_CLASS[status.tone])}>
           {status.text}
         </span>
       </div>
@@ -54,7 +54,7 @@ export function MetricTile({
         <div className="mt-3 grid grid-cols-3 gap-2">
           {shown.map(metric => (
             <div key={metric.key}>
-              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500" title={metric.label}>{metric.label}</p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>{metric.label}</p>
               <p className="mt-0.5 truncate text-sm font-semibold text-slate-800 dark:text-slate-100" title={formatMetric(metric.value, metric.unit)}>
                 {formatMetric(metric.value, metric.unit)}
               </p>
@@ -62,7 +62,7 @@ export function MetricTile({
           ))}
         </div>
       ) : (
-        <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
           {report.status === 'pending' ? '还没同步过这张表' : '这个月没有数'}
         </p>
       )}
@@ -71,7 +71,7 @@ export function MetricTile({
         <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-100 pt-2 dark:border-slate-800">
           {rest.slice(0, 6).map(metric => (
             <div key={metric.key} className="flex items-baseline justify-between gap-2">
-              <dt className="truncate text-[11px] text-slate-400 dark:text-slate-500" title={metric.label}>{metric.label}</dt>
+              <dt className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>{metric.label}</dt>
               <dd className="shrink-0 text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">
                 {formatMetric(metric.value, metric.unit)}
               </dd>
@@ -81,7 +81,7 @@ export function MetricTile({
       )}
 
       {report.note && (
-        <p className="mt-2 text-[11px] leading-4 text-slate-400 dark:text-slate-500">{report.note}</p>
+        <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{report.note}</p>
       )}
       {showMissing && (
         <p className="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
@@ -89,7 +89,7 @@ export function MetricTile({
         </p>
       )}
       {report.metrics.length === 0 && report.status !== 'pending' && report.message && (
-        <p className="mt-1 line-clamp-3 text-[11px] leading-4 text-slate-400 dark:text-slate-500" title={report.message}>
+        <p className="mt-1 line-clamp-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400" title={report.message}>
           {report.message}
         </p>
       )}
@@ -141,7 +141,7 @@ export default function MetricTiles({
       <CardBody className="p-0">
         <div className="flex flex-wrap items-baseline justify-between gap-2 px-6 pb-3 pt-5">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
             {hint && <p className="mt-0.5 text-xs leading-5 text-slate-500 dark:text-slate-400">{hint}</p>}
           </div>
           {footer}
@@ -152,7 +152,7 @@ export default function MetricTiles({
           </p>
         )}
         {reports.length === 0 ? (
-          <p className="px-6 pb-6 text-xs leading-5 text-slate-400 dark:text-slate-500">
+          <p className="px-6 pb-6 text-xs leading-5 text-slate-500 dark:text-slate-400">
             这个月还没有入库的指标：点右上「同步最近 6 个月」从 BI 拉一次，或者先去教学数据提取跑一遍。
           </p>
         ) : (

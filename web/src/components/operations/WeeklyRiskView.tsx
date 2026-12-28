@@ -37,7 +37,7 @@ function hours(value: number | null | undefined): string {
   return (Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')) + 'h';
 }
 function remainingTone(value: number | null): string {
-  if (value === null) return 'text-slate-400';
+  if (value === null) return 'text-slate-500';
   return value <= 0 ? 'font-medium text-rose-600 dark:text-rose-400' : value <= 12 ? 'font-medium text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200';
 }
 function managerOf(row: AnyRow): string { return row.manager || '未匹配学管'; }
@@ -263,7 +263,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
         </div>
       );
     }
-    return <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500" role="status">正在读取两周单科周均与排课快照…</div>;
+    return <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">正在读取两周单科周均与排课快照…</div>;
   }
 
   const sp = board.subjectPlan;
@@ -312,7 +312,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 {archiveWeeks.map(item => (
                   <button key={item.weekId} type="button" onClick={() => openArchive(item)} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-left transition-colors hover:border-brand-300 hover:bg-brand-50/40 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-brand-700 dark:hover:bg-brand-900/20">
                     <span className="block text-xs font-medium text-slate-800 dark:text-slate-100">回看 {item.viewAnchor} ~ {plusDays(item.viewAnchor, 6)} 名单</span>
-                    <span className="mt-0.5 block text-[10px] leading-relaxed text-slate-500 dark:text-slate-400">周均基线 {item.weekStart} ~ {item.weekEnd} · 单科周均 {item.subjectAvgCount ?? '—'} · 同步于 {stamp(item.fetchedAt)}</span>
+                    <span className="mt-0.5 block text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">周均基线 {item.weekStart} ~ {item.weekEnd} · 单科周均 {item.subjectAvgCount ?? '—'} · 同步于 {stamp(item.fetchedAt)}</span>
                   </button>
                 ))}
               </div>
@@ -445,7 +445,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
             {week && <span>上周周均：<b className="font-medium text-slate-700 dark:text-slate-200">{week.weekName}（{week.weekStart} ~ {week.weekEnd}）</b></span>}
             <span>{viewingArchive ? '历史对照' : '对照排课'}：<b className="font-medium text-slate-700 dark:text-slate-200">本周 {board.thisWeek.start} ~ {board.thisWeek.end} · 下周 {board.nextWeek.start} ~ {board.nextWeek.end}</b></span>
           </div>
-          <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">周均明细快照 {stamp(week?.fetchedAt ?? null)} · 排课快照 {stamp(board.planSnapshotAt)}（北京时间）</p>
+          <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">周均明细快照 {stamp(week?.fetchedAt ?? null)} · 排课快照 {stamp(board.planSnapshotAt)}（北京时间）</p>
         </CardBody>
       </Card>
 
@@ -459,8 +459,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
 
       <Card><CardBody>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">当前名单的结构：科组与年级</h3>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">{tabLabel} · 共 {baseRows.length} 个科次，点条目即可只看这一类</span>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">当前名单的结构：科组与年级</h3>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">{tabLabel} · 共 {baseRows.length} 个科次，点条目即可只看这一类</span>
         </div>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
@@ -521,21 +521,21 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
               {managers.length > 0 && (
                 <div>
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">按学管分工</h3>
-                    <span className="text-[11px] text-slate-400 dark:text-slate-500">点学管姓名只看 TA 名下科次；再次点击取消筛选</span>
+                    <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">按学管分工</h3>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">点学管姓名只看 TA 名下科次；再次点击取消筛选</span>
                   </div>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" aria-pressed={manager === '全部'} onClick={() => setManager('全部')} className={managerChip(manager === '全部')}>全部学管 <span className="ml-1 tabular-nums opacity-70">{baseRows.length}</span></button>
                     {managers.map(name => {
                       const count = managerCount.get(name) ?? 0;
-                      return <button key={name} type="button" aria-pressed={manager === name} title={name + ' 当前筛选下 ' + count + ' 个科次'} onClick={() => setManager(manager === name ? '全部' : name)} className={managerChip(manager === name)}>{name} <span className="ml-1 font-semibold tabular-nums text-amber-700 dark:text-amber-300">{count}</span><span className="ml-1 text-[10px] text-slate-400">科次</span></button>;
+                      return <button key={name} type="button" aria-pressed={manager === name} title={name + ' 当前筛选下 ' + count + ' 个科次'} onClick={() => setManager(manager === name ? '全部' : name)} className={managerChip(manager === name)}>{name} <span className="ml-1 font-semibold tabular-nums text-amber-700 dark:text-amber-300">{count}</span><span className="ml-1 text-[11px] text-slate-500">科次</span></button>;
                     })}
                   </div>
                 </div>
               )}
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{active === 'A' ? '需要核实的未排科次' : active === 'B' ? '需要核对的新排科次' : active === 'C' ? '需要核实的低周均科次' : '周均达标的良性科次'}</h3>
+                  <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{active === 'A' ? '需要核实的未排科次' : active === 'B' ? '需要核对的新排科次' : active === 'C' ? '需要核实的低周均科次' : '周均达标的良性科次'}</h3>
                   <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">筛出 {visible.length} / 共 {activeRowsDb.length} 个科次{manager !== '全部' ? ' · 当前学管 ' + (managerCount.get(manager) ?? 0) + ' 个科次' : ''}</p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -548,7 +548,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 </div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索学生、学生 ID、学管、科目或老师" aria-label="搜索调控名单" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+                <input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="搜索学生、学生 ID、学管、科目或老师" aria-label="搜索调控名单" className="min-w-[220px] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
                 <select aria-label="按科目状态筛选" value={statusFilter} onChange={event => setStatusFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部科目状态</option>{statusOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 <select aria-label="按年级筛选" value={gradeFilter} onChange={event => setGradeFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部年级</option>{gradeOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
                 <select aria-label="按科组筛选" value={groupFilter} onChange={event => setGroupFilter(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"><option value="全部">全部科组</option>{groupOptions.map(item => <option key={item} value={item}>{item}</option>)}</select>
@@ -580,9 +580,9 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 </div>
               )}
 
-              <div className="overflow-x-auto rounded-xl border border-slate-100 dark:border-slate-800">
+              <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
                 <table className="w-full min-w-[1360px] text-left text-xs" aria-label={tableName}>
-                  <thead className="bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900/80 dark:text-slate-400">
+                  <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                     <tr>
                       {active === 'A' && <>
                         <th className={TH}>学生</th><th className={TH}>年级</th><th className={TH}>学管师</th><th className={TH}>科目</th><th className={TH}>科组</th><th className={TH}>科目状态</th><th className={TH} title="最近已结算且实际课消大于 0 的授课日">上次已结算</th><th className={TH} title="已同步排课快照里该科次最晚的排课日；旧快照没有排课日时回退显示最近排课周">上次预排</th><th className={TH}>任课老师</th><th className={TH}>该科剩余</th><th className={TH}>学生总剩余</th><th className={TH}>未分配课时合同</th><th className={TH}>建议动作</th>
@@ -602,20 +602,20 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                     {visible.map(row => {
                       const planDate = lastPlanDateOf(row);
                       const planWeek = lastPlanWeekOf(row);
-                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[10px] text-slate-400">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[10px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"} title={planDate ? '已同步排课快照里该科次最晚的排课日' : planWeek ? '旧排课快照没有具体排课日，这里回退显示该科次最近一次有排课的周' : undefined}>{planDate ?? (planWeek ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">周 {planWeek}</span> : '—')}</td></>;
+                      const common = <><td className={TD}><div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div><div className="mt-0.5 text-[11px] text-slate-500">{row.studentId}</div></td><td className={TD}>{row.grade || '—'}</td><td className={TD}>{row.manager || '—'}</td><td className={TD}><span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700 dark:bg-slate-800 dark:text-slate-200">{row.subject}</span></td><td className={TD}><span className="whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400">{groupOf(row)}</span></td><td className={TD}><div className="flex flex-wrap gap-1">{(statusesOf(row).length ? statusesOf(row) : ["未知"]).map(status => <span key={status} className="whitespace-nowrap rounded bg-sky-50 px-1.5 py-0.5 text-[11px] text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">{status}</span>)}</div></td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"}>{settledOf(row)}</td><td className={TD + " whitespace-nowrap tabular-nums text-slate-600 dark:text-slate-300"} title={planDate ? '已同步排课快照里该科次最晚的排课日' : planWeek ? '旧排课快照没有具体排课日，这里回退显示该科次最近一次有排课的周' : undefined}>{planDate ?? (planWeek ? <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">周 {planWeek}</span> : '—')}</td></>;
                       if (active === 'A') {
                         const a = row as WeeklyUnplannedRow;
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                           {common}
                           <td className={TD}>{a.teachers.length > 0 ? a.teachers.join('、') : '—'}</td>
                           <td className={TD + ' whitespace-nowrap tabular-nums ' + remainingTone(a.remainingHours)}>{hours(a.remainingHours)}</td>
-                          <td className={TD + ' whitespace-nowrap tabular-nums'}><span className={remainingTone(a.studentRemainingHours)}>{hours(a.studentRemainingHours)}</span>{a.studentRemainingSource !== 'none' && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{a.studentRemainingSource === 'register' ? '在册余额' : '科目合计'}</span>}</td>
+                          <td className={TD + ' whitespace-nowrap tabular-nums'}><span className={remainingTone(a.studentRemainingHours)}>{hours(a.studentRemainingHours)}</span>{a.studentRemainingSource !== 'none' && <span className="ml-1 rounded bg-slate-100 px-1 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{a.studentRemainingSource === 'register' ? '在册余额' : '科目合计'}</span>}</td>
                           <td className={TD}>
                             {a.hasUnallocatedContract ? <div className="flex flex-col items-start gap-1">
-                              {(a.unallocatedHours ?? 0) > 0.01 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">未分配 {hours(a.unallocatedHours)}</span>}
-                              {(a.pendingContractHours ?? 0) > 0.01 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">待开课 {hours(a.pendingContractHours)}</span>}
+                              {(a.unallocatedHours ?? 0) > 0.01 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">未分配 {hours(a.unallocatedHours)}</span>}
+                              {(a.pendingContractHours ?? 0) > 0.01 && <span className="rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300">待开课 {hours(a.pendingContractHours)}</span>}
                               {(a.unallocatedHours ?? 0) <= 0.01 && (a.pendingContractHours ?? 0) <= 0.01 && <span className="text-[11px] text-amber-700 dark:text-amber-300">有未分配合同</span>}
-                            </div> : <span className="text-slate-400">—</span>}
+                            </div> : <span className="text-slate-500">—</span>}
                           </td>
                           <td className={TD + ' min-w-[180px] leading-relaxed text-slate-600 dark:text-slate-300'}>{a.hasUnallocatedContract ? '先核对未分配/待开课合同，再确认补排或结课' : a.statusFlag === '结课' ? '核实结课状态，确认是否仍有剩余课时' : '核实是否漏排，或确认结课/调整排课'}</td>
                         </tr>;
@@ -624,7 +624,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                         const b = row as WeeklyUnlistedRow;
                         return <tr key={row.key} className="border-t border-slate-100 dark:border-slate-800">
                           {common}
-                          <td className={TD}><span className={b.reason === 'student' ? 'rounded bg-violet-50 px-1.5 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'rounded bg-sky-50 px-1.5 py-0.5 text-[10px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'}>{b.reason === 'student' ? '上周无该生' : '新增科目'}</span></td>
+                          <td className={TD}><span className={b.reason === 'student' ? 'rounded bg-violet-50 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-900/30 dark:text-violet-300' : 'rounded bg-sky-50 px-1.5 py-0.5 text-[11px] font-medium text-sky-700 dark:bg-sky-900/30 dark:text-sky-300'}>{b.reason === 'student' ? '上周无该生' : '新增科目'}</span></td>
                           <td className={TD + ' whitespace-nowrap tabular-nums font-medium'} title={b.hasMultiSubjectPlan ? '多科合计行（如「数学,物理」）的小时是整行数，不能摊到单科' : undefined}>{b.hasMultiSubjectPlan ? <>{b.planHours > 0 && <>{hours(b.planHours)} + </>}多科合计 {hours(b.multiSubjectPlanHours ?? 0)}</> : hours(b.planHours)}</td>
                           <td className={TD + ' whitespace-nowrap tabular-nums'}>{b.hasMultiSubjectPlan ? <>{b.courseNum > 0 && <>{b.courseNum} + </>}{b.multiSubjectCourseNum ?? 0} 次（含多科合计）</> : b.courseNum + ' 次'}</td>
                           <td className={TD}>{b.teachers.length > 0 ? b.teachers.join('、') : '—'}</td>
@@ -659,8 +659,8 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
 
       <Card><CardBody>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">口径说明</h3>
-          <span className="text-[11px] text-slate-400 dark:text-slate-500">所属学管取上周单科周均明细；不代表业绩归属</span>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">口径说明</h3>
+          <span className="text-[11px] text-slate-500 dark:text-slate-400">所属学管取上周单科周均明细；不代表业绩归属</span>
         </div>
         <ul className="mt-2 space-y-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
           <li>• 科次键 = 学生 ID + 规范化科目；排课按同一 report_id 快照聚合。仅计划小时或课次数 &gt; 0 才算已排；未填科目的学生不会被省略。</li>

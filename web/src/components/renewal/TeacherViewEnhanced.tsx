@@ -109,7 +109,7 @@ function StagePrepaidRates({ rows }: { rows: TeacherStatRow[] }) {
   return (
     <section aria-label="学段预存率" className="rounded-xl border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 p-4 shadow-sm">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">学段预存率</h3>
+        <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">学段预存率</h3>
         <p className="text-xs text-slate-500 dark:text-slate-400">预存人数 ÷ 同学段在读人数（先汇总人数，再计算比例）</p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
@@ -125,7 +125,7 @@ function StagePrepaidRates({ rows }: { rows: TeacherStatRow[] }) {
               预存 {count(stage.prepaid)} 人 ÷ 在读 {count(stage.enrolled)} 人
             </p>
             {stage.rate === null ? (
-              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">在读基数为 0，比例不适用</p>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">在读基数为 0，比例不适用</p>
             ) : (
               <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700" aria-hidden="true">
                 <div className={cn('h-full rounded-full', stage.barClass)} style={{ width: Math.max(0, Math.min(100, stage.rate)) + '%' }} />
@@ -166,7 +166,7 @@ function TeacherRow({
         <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">
           <div className="flex items-center gap-2">
             <ChevronDown
-              className={cn('h-4 w-4 text-slate-400 dark:text-slate-500 transition-transform', detailsOpen && 'rotate-180')}
+              className={cn('h-4 w-4 text-slate-500 dark:text-slate-400 transition-transform', detailsOpen && 'rotate-180')}
               aria-hidden="true"
             />
             {name}
@@ -187,7 +187,7 @@ function TeacherRow({
               {count(r.incentiveGap)}
             </span>
           ) : (
-            <span className="text-slate-400 dark:text-slate-500">—</span>
+            <span className="text-slate-500 dark:text-slate-400">—</span>
           )}
         </td>
         <td className="px-4 py-3" aria-label="学生状态">
@@ -206,7 +206,7 @@ function TeacherRow({
                 <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', detailsOpen && 'rotate-180')} aria-hidden="true" />
               </button>
             ) : !detailsMissing ? (
-              <span className="text-xs text-slate-400 dark:text-slate-500">无学生明细</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">无学生明细</span>
             ) : null}
             {detailsMissing && (
               <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-300">
@@ -420,8 +420,8 @@ export default function TeacherViewEnhanced({
             <div className="w-16 h-16 mx-auto mb-4 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
               <Users className="w-8 h-8 text-slate-300 dark:text-slate-500" />
             </div>
-            <h3 className="text-lg font-medium text-slate-600 dark:text-slate-300 mb-1">当前统计表暂无教师明细</h3>
-            <p className="text-sm text-slate-400 dark:text-slate-500">接口已成功返回空列表，可切换统计表 tab 或报表批次</p>
+            <h3 className="text-base font-medium text-slate-600 dark:text-slate-300 mb-1">当前统计表暂无教师明细</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400">接口已成功返回空列表，可切换统计表 tab 或报表批次</p>
           </div>
         </CardBody>
       </Card>
@@ -492,16 +492,16 @@ export default function TeacherViewEnhanced({
           {/* Rate Panel */}
           {tab === 'mentor' && rateOverview && (
             <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 p-4">
-              <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
+              <h3 className="flex items-center gap-2 text-base font-semibold text-slate-700 dark:text-slate-200 mb-3">
                 <Target className="h-4 w-4 text-brand-600" />
                 续存概览
               </h3>
               <p className="-mt-1 mb-3 text-xs text-slate-500 dark:text-slate-400">排序规则：{rankingRuleText(rateMode)}</p>
               {/* 顶栏 KPI 是教师明细的科次人次，这里是按学生身份去重的人数：同一学生教两科会在顶栏算两次 */}
-              <p className="-mt-3 mb-3 text-xs text-slate-400 dark:text-slate-500">人数按学生去重统计（同一学生多个老师只算一次）；顶栏为教师明细的科次人次。</p>
+              <p className="-mt-3 mb-3 text-xs text-slate-500 dark:text-slate-400">人数按学生去重统计（同一学生多个老师只算一次）；顶栏为教师明细的科次人次。</p>
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="md:col-span-2">
-                  <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">学管维度</h4>
+                  <h4 className="text-base font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">学管维度</h4>
                   <div className="space-y-2">
                     {rankedManagers.map(m => (
                       <div key={m.managerName} className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-100 dark:border-slate-700">
@@ -529,7 +529,7 @@ export default function TeacherViewEnhanced({
                   </div>
                 </div>
                 <div>
-                  <h4 className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">科组维度</h4>
+                  <h4 className="text-base font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-2">科组维度</h4>
                   <div className="space-y-2">
                     {rankedGroups.map(g => (
                       <div key={g.subjectGroup} className="rounded-lg bg-slate-50 dark:bg-slate-900/50 p-3 border border-slate-100 dark:border-slate-700">
@@ -586,7 +586,7 @@ export default function TeacherViewEnhanced({
           {tab === 'mentor' && (
           <div className="rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/60 p-4">
             <div className="mb-4">
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
                 {matrixView === 'mentor' ? '教师 × 学管匹配矩阵' : matrixView === 'grade' ? '教师 × 年级分布' : '科组 × 年级分布'}
               </h3>
               <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">每格为学生数；预 = 预存，续 = 已续费。点击单元格可查看学生明细。</p>
@@ -636,7 +636,7 @@ export default function TeacherViewEnhanced({
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
@@ -725,7 +725,7 @@ export default function TeacherViewEnhanced({
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
@@ -812,7 +812,7 @@ export default function TeacherViewEnhanced({
                                   <span className="px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300">续 {cell.renewedCount}</span>
                                 </div>
                                 {cell.prepaidRate !== null && cell.renewRate !== null && (
-                                  <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                                     预存率 {cell.prepaidRate.toFixed(1)}% · 续费率 {cell.renewRate.toFixed(1)}%
                                   </div>
                                 )}
@@ -871,7 +871,7 @@ export default function TeacherViewEnhanced({
                   </div>
                 )}
                 {(matrixView === 'mentor' && !mentorMatrix && !matrixLoading) || (matrixView === 'grade' && !teacherGradeMatrix && !matrixLoading) || (matrixView === 'group' && !groupGradeMatrix && !matrixLoading) ? (
-                  <div className="py-8 text-center text-slate-400 dark:text-slate-500">暂无矩阵数据</div>
+                  <div className="py-8 text-center text-slate-500 dark:text-slate-400">暂无矩阵数据</div>
                 ) : null}
               </>
             )}
@@ -894,7 +894,7 @@ export default function TeacherViewEnhanced({
             <div className="grid gap-4 lg:grid-cols-2">
               {visibleRankings.map(section => (
                 <div key={section.key} className="rounded-xl bg-slate-50/50 dark:bg-slate-900/40 p-4 border border-slate-100 dark:border-slate-700">
-                  <h4 className="flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200 mb-3">
+                  <h4 className="flex items-center gap-2 text-base font-semibold text-slate-700 dark:text-slate-200 mb-3">
                     {section.key === 'gap'
                       ? <AlertCircle className="h-4 w-4 text-amber-500" />
                       : <TrendingUp className="h-4 w-4 text-emerald-500" />}
@@ -911,7 +911,7 @@ export default function TeacherViewEnhanced({
               ))}
             </div>
           ) : (
-            <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">当前表未提供可排名的指标</p>
+            <p className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-6 text-center text-sm text-slate-500 dark:text-slate-400">当前表未提供可排名的指标</p>
           )}
 
           {/* 明细表格 */}

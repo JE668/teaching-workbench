@@ -28,7 +28,7 @@ export function Label({
         {children}
         {required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
-      {hint && <span className="text-xs text-slate-400 dark:text-slate-500">{hint}</span>}
+      {hint && <span className="text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
     </div>
   );
 }
@@ -47,7 +47,7 @@ export function Input({ label, required, hint, icon, className, type = 'text', i
   const input = (
     <div className="relative">
       {icon && (
-        <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 dark:text-slate-500">
+        <div className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500 dark:text-slate-400">
           {icon}
         </div>
       )}
@@ -209,12 +209,12 @@ export function MultiSelect({
             baseControl,
             'h-10 px-3.5 pr-9 flex items-center justify-between gap-2',
             isOpen && 'border-brand-400 ring-4 ring-brand-500/10',
-            disabled && 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500 cursor-not-allowed',
+            disabled && 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 cursor-not-allowed',
           )}
         >
           <span className="flex-1 flex flex-wrap items-center gap-1.5 min-w-0 text-left">
             {value.length === 0 ? (
-              <span className="text-slate-400 dark:text-slate-500">{placeholder}</span>
+              <span className="text-slate-500 dark:text-slate-400">{placeholder}</span>
             ) : (
               <>
                 {displayValues.map(v => {
@@ -241,7 +241,7 @@ export function MultiSelect({
               </>
             )}
           </span>
-          <svg className={cn('h-4 w-4 text-slate-400 dark:text-slate-500 flex-shrink-0 transition-transform', isOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+          <svg className={cn('h-4 w-4 text-slate-500 dark:text-slate-400 flex-shrink-0 transition-transform', isOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
         </button>
 
         {isOpen && (
@@ -266,7 +266,7 @@ export function MultiSelect({
             )}
             <ul className="py-1" role="presentation">
               {filteredOptions.length === 0 ? (
-                <li className="px-3 py-4 text-center text-sm text-slate-400 dark:text-slate-500" role="option" aria-disabled="true">无匹配项</li>
+                <li className="px-3 py-4 text-center text-sm text-slate-500 dark:text-slate-400" role="option" aria-disabled="true">无匹配项</li>
               ) : (
                 filteredOptions.map(opt => (
                   <li

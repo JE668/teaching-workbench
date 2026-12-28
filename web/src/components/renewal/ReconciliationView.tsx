@@ -68,7 +68,7 @@ function TierRow({ line, total }: { line: ReconLineDto; total: number }) {
       <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div className={'h-2 ' + meta.className} style={{ width: pct + '%' }} />
       </div>
-      <ul className="space-y-0.5 text-xs text-slate-400 dark:text-slate-500">
+      <ul className="space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
         {line.evidence.map(item => <li key={item}>{item}</li>)}
       </ul>
     </div>
@@ -108,7 +108,7 @@ function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowPr
       <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
         {fmtMoney(line.amount)}
       </td>
-      <td className="py-2 text-xs text-slate-400 dark:text-slate-500">{line.reason}</td>
+      <td className="py-2 text-xs text-slate-500 dark:text-slate-400">{line.reason}</td>
       <td className="py-2 pr-2">
         <div className="flex items-center gap-1.5">
           <span
@@ -402,7 +402,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 <Badge variant={rule.isDefault ? 'info' : 'brand'}>
                   {rule.statMonth} · {rule.isDefault ? '默认面额' : '自定义面额'}
                 </Badge>
-                <span className="text-xs text-slate-400 dark:text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
                   上月预存本月转续费：不在续费分配、当月仅一笔、金额等于本月面额才计入可解释档
                 </span>
               </div>
@@ -568,7 +568,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 </button>
               )}
             </div>
-            <p className="text-xs text-slate-400 dark:text-slate-500" role="status">
+            <p className="text-xs text-slate-500 dark:text-slate-400" role="status">
               筛出 {shownGaps.length} / 共 {gapBreakdown.length} 条 · 合计 {fmtMoney(shownGapTotal)}
             </p>
             {noteError && (
@@ -614,7 +614,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                   })}
                   {shownGaps.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-4 text-center text-xs text-slate-400 dark:text-slate-500">
+                      <td colSpan={8} className="py-4 text-center text-xs text-slate-500 dark:text-slate-400">
                         当前筛选下没有差额，换个筛选看。
                       </td>
                     </tr>
@@ -631,7 +631,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 </tfoot>
               </table>
             </div>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-400 dark:text-slate-500">
+            <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
               {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map(kind => (
                 <li key={kind} className="flex items-center gap-1.5">
                   <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + RECON_GAP_KIND_META[kind].className} />
@@ -681,7 +681,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 {recon.byPerson.map(row => (
                   <tr key={row.person + '|' + (row.personNo ?? '')}>
                     <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{row.person}</td>
-                    <td className="py-2 tabular-nums text-xs text-slate-400 dark:text-slate-500">{row.personNo || '—'}</td>
+                    <td className="py-2 tabular-nums text-xs text-slate-500 dark:text-slate-400">{row.personNo || '—'}</td>
                     <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
                     <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{fmtMoney(row.amount)}</td>
                     <td className="py-2 text-right">

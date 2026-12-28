@@ -170,14 +170,14 @@ function Layout() {
         {!sidebarCollapsed && (
           <div className="min-w-0 flex-1 overflow-hidden">
             <h1 className="truncate text-sm font-bold tracking-tight text-slate-800 dark:text-slate-100">教学工作台</h1>
-            <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">1对1教师服务系统</p>
+            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">1对1教师服务系统</p>
           </div>
         )}
         <button
           onClick={toggleSidebarCollapsed}
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors',
-            'text-slate-400 dark:text-slate-500 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300',
+            'text-slate-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300',
             sidebarCollapsed && 'rotate-180'
           )}
           aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
@@ -191,7 +191,7 @@ function Layout() {
         {visibleNavGroups.map((group, groupIndex) => (
           <div key={group.label} className="animate-slide-up" style={{ animationDelay: `${groupIndex * 50}ms` }}>
             {!sidebarCollapsed && (
-              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+              <p className="px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {group.label}
               </p>
             )}
@@ -219,7 +219,7 @@ function Layout() {
                     <Icon
                       className={cn(
                         'h-[18px] w-[18px] shrink-0 transition-colors',
-                        isActive ? 'text-brand-600' : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                        isActive ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300'
                       )}
                       aria-hidden="true"
                     />
@@ -243,7 +243,7 @@ function Layout() {
               <Sparkles className="h-3.5 w-3.5 text-brand-500" />
               SenseNova AI
             </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
               回访内容由多模态大模型生成，支持图片理解
             </p>
           </div>
@@ -259,7 +259,7 @@ function Layout() {
           {!sidebarCollapsed && (
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{user?.username || '用户'}</p>
-              <p className="truncate text-[11px] text-slate-400 dark:text-slate-500">{isAdmin ? '管理员' : '教师账号'}</p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{isAdmin ? '管理员' : '教师账号'}</p>
             </div>
           )}
           <button
@@ -267,7 +267,7 @@ function Layout() {
             title="退出登录"
             className={cn(
               'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
-              'text-slate-400 dark:text-slate-500 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500',
+              'text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500',
               sidebarCollapsed && 'mx-auto'
             )}
             aria-label="退出登录"
@@ -375,7 +375,7 @@ function Layout() {
               <button className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800" aria-label="用户菜单">
                 {userAvatar}
                 <span className="text-sm font-medium text-slate-700 dark:text-slate-200 hidden sm:block">{user?.username}</span>
-                <ChevronDown className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
               </button>
             }>
               <DropdownMenuLabel>{user?.username || '用户'} · {isAdmin ? '管理员' : '教师账号'}</DropdownMenuLabel>

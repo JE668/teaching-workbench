@@ -53,7 +53,7 @@ function StatTile({
         <div className={cn('flex h-10 w-10 items-center justify-center rounded-xl', tones[tone])}>{icon}</div>
         <div>
           <div className="text-2xl font-semibold text-slate-800 dark:text-slate-100">{value}</div>
-          <div className="text-xs text-slate-400 dark:text-slate-500">{label}</div>
+          <div className="text-xs text-slate-500 dark:text-slate-400">{label}</div>
         </div>
       </div>
     </Card>
@@ -323,7 +323,7 @@ export default function Reports() {
                           <GraduationCap className="h-4 w-4 text-brand-500" />
                           <span className="font-medium text-slate-800 dark:text-slate-100">{r.student_name}</span>
                           {(r.grade || r.subject) && (
-                            <span className="text-xs text-slate-400 dark:text-slate-500">
+                            <span className="text-xs text-slate-500 dark:text-slate-400">
                               {[r.grade, r.subject].filter(Boolean).join(' · ')}
                             </span>
                           )}
@@ -340,7 +340,7 @@ export default function Reports() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{r.item_count}</td>
-                      <td className="px-4 py-3 text-xs text-slate-400 dark:text-slate-500">{(r.updated_at || '').slice(0, 16)}</td>
+                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{(r.updated_at || '').slice(0, 16)}</td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
                           <Link to={`/reports/${r.id}`}>
@@ -388,7 +388,7 @@ export default function Reports() {
                             aria-label="克隆"
                             onClick={() => setShowClone(r)}
                           >
-                            <Copy className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                            <Copy className="h-4 w-4 text-slate-500 dark:text-slate-400" />
                           </Button>
                           <Button
                             variant="ghost"
@@ -589,10 +589,10 @@ function StudentProgressModal({
   return (
     <Modal open={!!student} onClose={onClose} title={'跨月进度 · ' + (student?.name || '')} size="lg">
       {loading ? (
-        <div className="p-10 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
+        <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>
       ) : !rows || rows.length === 0 ? (
         <div className="p-10 text-center">
-          <p className="text-sm text-slate-400 dark:text-slate-500">这个学生还没有月度报告，先新建一份再来看进度。</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">这个学生还没有月度报告，先新建一份再来看进度。</p>
         </div>
       ) : (
         <div className="space-y-4">
@@ -621,7 +621,7 @@ function StudentProgressModal({
           {/* 月度轨迹表 */}
           <div className="max-h-[60vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-700">
             <table className="w-full text-sm">
-              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-400 dark:text-slate-500">
+              <thead className="sticky top-0 bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-500 dark:text-slate-400">
                 <tr>
                   <th className="px-3 py-2 text-left font-medium">月份</th>
                   <th className="px-3 py-2 text-left font-medium">规划 → 完成</th>
@@ -636,14 +636,14 @@ function StudentProgressModal({
                   <tr key={r.yearMonth} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5">
                       <div className="font-medium text-slate-800 dark:text-slate-100">{formatYearMonth(r.yearMonth)}</div>
-                      {r.term && <div className="text-xs text-slate-400 dark:text-slate-500">{r.term}</div>}
+                      {r.term && <div className="text-xs text-slate-500 dark:text-slate-400">{r.term}</div>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200">
                       {r.planned > 0 ? (
                         <span>
                           {r.completed}/{r.planned}
                           {r.baseMonth && (
-                            <span className="ml-1 text-xs text-slate-400 dark:text-slate-500">（基准 {formatYearMonth(r.baseMonth)}）</span>
+                            <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">（基准 {formatYearMonth(r.baseMonth)}）</span>
                           )}
                         </span>
                       ) : (
@@ -677,7 +677,7 @@ function StudentProgressModal({
               </tbody>
             </table>
           </div>
-          <p className="text-xs text-slate-400 dark:text-slate-500">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             对比基准是上一份报告的课程规划：先按来源课程匹配，手输的课按内容文本匹配。跳月时以实际存在的上一份报告为准。
           </p>
         </div>

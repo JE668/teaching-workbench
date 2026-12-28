@@ -25,15 +25,15 @@ export function CaliberStrip({ items, note }: { items: CaliberItem[]; note?: str
         <div className="grid flex-1 grid-cols-1 gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
           {items.map(item => (
             <div key={item.label} className="min-w-0">
-              <p className="text-[11px] text-slate-400 dark:text-slate-500">{item.label}</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.label}</p>
               <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200" title={item.value}>{item.value}</p>
-              {item.note && <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">{item.note}</p>}
+              {item.note && <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{item.note}</p>}
             </div>
           ))}
         </div>
       </div>
       {note && (
-        <p className="mt-2 border-t border-slate-200/70 pt-2 text-[11px] leading-4 text-slate-400 dark:border-slate-700/60 dark:text-slate-500">
+        <p className="mt-2 border-t border-slate-200/70 pt-2 text-[11px] leading-4 text-slate-500 dark:border-slate-700/60 dark:text-slate-500">
           {note}
         </p>
       )}
@@ -44,7 +44,7 @@ export function CaliberStrip({ items, note }: { items: CaliberItem[]; note?: str
 /** 看板脚注：讲清「为什么这样算」，一句话说完，不铺段落。 */
 export function BoardFoot({ children }: { children: ReactNode }) {
   return (
-    <p className="text-[11px] leading-5 text-slate-400 dark:text-slate-500">{children}</p>
+    <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">{children}</p>
   );
 }
 

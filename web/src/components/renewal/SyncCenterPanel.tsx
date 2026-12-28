@@ -32,7 +32,7 @@ const RUN_TONE: Record<SyncRunStatus, string> = {
 };
 const TASK_TEXT: Record<SyncTaskStatus, string> = { pending: '待执行', running: '同步中', succeeded: '完成', failed: '失败', skipped: '跳过' };
 const TASK_TONE: Record<SyncTaskStatus, string> = {
-  pending: 'text-slate-400', running: 'text-sky-600', succeeded: 'text-emerald-700 dark:text-emerald-400',
+  pending: 'text-slate-500', running: 'text-sky-600', succeeded: 'text-emerald-700 dark:text-emerald-400',
   failed: 'text-red-700 dark:text-red-400', skipped: 'text-amber-700 dark:text-amber-400',
 };
 const SOURCE_TONE: Record<string, string> = {
@@ -287,12 +287,12 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
           {pendingFreshness.length > 0 ? (
             <div className='mt-1.5 flex flex-wrap gap-1.5'>
               {pendingFreshness.map(item => (
-                <span key={item.category} title={item.message} className={cn('rounded px-1.5 py-0.5 text-[10px]', item.state === 'failed' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>
+                <span key={item.category} title={item.message} className={cn('rounded px-1.5 py-0.5 text-[11px]', item.state === 'failed' ? 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300')}>
                   {item.categoryLabel} · {item.cadence === '实时快照' ? '最新快照' : item.period} · {item.state === 'failed' ? '上次失败' : '未同步'}
                 </span>
               ))}
             </div>
-          ) : <p className='mt-1 text-[10px] text-emerald-700 dark:text-emerald-400'>全部类别的当前月度、已结算周与最新快照均已完成同步。</p>}
+          ) : <p className='mt-1 text-[11px] text-emerald-700 dark:text-emerald-400'>全部类别的当前月度、已结算周与最新快照均已完成同步。</p>}
         </div>
       )}
 
@@ -326,11 +326,11 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
                 key={item.key} type='button' aria-pressed={on} title={item.description} onClick={() => toggle(item.key)}
                 className={cn('inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition-colors', on
                   ? 'border-brand-200 bg-brand-50/70 text-slate-800 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-slate-100'
-                  : 'border-neutral-200 text-slate-400 hover:border-neutral-300 dark:border-slate-700')}
+                  : 'border-neutral-200 text-slate-500 hover:border-neutral-300 dark:border-slate-700')}
               >
                 <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-brand-500' : 'bg-neutral-300 dark:bg-slate-600')} />
                 {item.label}
-                <span className='text-[10px] text-slate-400'>{item.source} · {item.cadence}</span>
+                <span className='text-[11px] text-slate-500'>{item.source} · {item.cadence}</span>
               </button>
             );
           })}
@@ -352,7 +352,7 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
               <button type='button' aria-pressed={!customRange} onClick={() => { setCustomRange(false); setAcknowledged(false); }} className={cn('rounded-md px-2 py-1', !customRange ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/20 dark:text-brand-200' : 'text-slate-500')}>最近数量</button>
               <button type='button' aria-pressed={customRange} onClick={() => { setCustomRange(true); setAcknowledged(false); }} className={cn('rounded-md px-2 py-1', customRange ? 'bg-brand-50 font-medium text-brand-700 dark:bg-brand-500/20 dark:text-brand-200' : 'text-slate-500')}>自定义起止</button>
             </div>
-            <span className='text-[11px] text-slate-400'>月度可选任意历史月份，周度仅可选已结算完整周</span>
+            <span className='text-[11px] text-slate-500'>月度可选任意历史月份，周度仅可选已结算完整周</span>
           </div>
           {!customRange ? (
             <div className='mt-2 flex flex-wrap items-end gap-3'>
@@ -367,11 +367,11 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
           ) : (
             <div className='mt-2 flex flex-wrap items-end gap-3'>
               <label className='text-[11px] text-slate-600 dark:text-slate-300'>起始月份<span className='mt-1 block'><input type='month' aria-label='起始月份' value={monthStart} max={monthEnd} onChange={event => { setMonthStart(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
-              <span className='pb-2 text-slate-400'>至</span>
+              <span className='pb-2 text-slate-500'>至</span>
               <label className='text-[11px] text-slate-600 dark:text-slate-300'>结束月份<span className='mt-1 block'><input type='month' aria-label='结束月份' value={monthEnd} min={monthStart} onChange={event => { setMonthEnd(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
               <span className='mx-1 pb-2 text-slate-300'>|</span>
               <label className='text-[11px] text-slate-600 dark:text-slate-300'>起始周（周一）<span className='mt-1 block'><input type='date' aria-label='起始周一' value={weekStart} step={7} max={weekEnd} onChange={event => { setWeekStart(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
-              <span className='pb-2 text-slate-400'>至</span>
+              <span className='pb-2 text-slate-500'>至</span>
               <label className='text-[11px] text-slate-600 dark:text-slate-300'>结束周（周一）<span className='mt-1 block'><input type='date' aria-label='结束周一' value={weekEnd} step={7} min={weekStart} max={latestAllowedWeek} onChange={event => { setWeekEnd(event.target.value); setAcknowledged(false); }} className='h-8 rounded-lg border border-neutral-200 bg-white px-2 text-xs dark:border-slate-700 dark:bg-slate-900' /></span></label>
             </div>
           )}
@@ -409,14 +409,14 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
           <div className='flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 px-3 py-2 dark:border-slate-800'>
             <div className='flex flex-wrap items-center gap-2 text-xs'>
               <span className='font-medium text-slate-900 dark:text-white'>任务 #{latest.id}</span>
-              <span className='text-slate-400'>{MODE_TEXT[latest.mode]}</span>
-              <span className={cn('rounded-full px-2 py-0.5 text-[10px] font-medium', RUN_TONE[latest.status])}>{RUN_TEXT[latest.status]}</span>
-              <span className='text-[11px] text-slate-400'>{relativeTime(latest.createdAt)}发起</span>
+              <span className='text-slate-500'>{MODE_TEXT[latest.mode]}</span>
+              <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', RUN_TONE[latest.status])}>{RUN_TEXT[latest.status]}</span>
+              <span className='text-[11px] text-slate-500'>{relativeTime(latest.createdAt)}发起</span>
               {latest.mode === 'overwrite' && latest.backupStatus === 'ready' && (
-                <span data-testid='backup-ready' className='rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'>已备份 {Number(latest.backupRows ?? 0).toLocaleString('zh-CN')} 行 · 可回滚</span>
+                <span data-testid='backup-ready' className='rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'>已备份 {Number(latest.backupRows ?? 0).toLocaleString('zh-CN')} 行 · 可回滚</span>
               )}
               {latest.mode === 'overwrite' && latest.backupStatus === 'restored' && (
-                <span data-testid='backup-restored' className='rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'>已回滚到覆盖前备份</span>
+                <span data-testid='backup-restored' className='rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300'>已回滚到覆盖前备份</span>
               )}
             </div>
             <div className='flex flex-wrap items-center gap-2'>
@@ -446,7 +446,7 @@ export default function SyncCenterPanel({ initial, onChanged }: Props) {
                 {latest.tasks.map(task => (
                   <tr key={task.id} data-testid={'sync-task-' + task.category + '-' + task.period + '-' + task.status}>
                     <td className={cn('whitespace-nowrap px-3 py-1.5', TASK_TONE[task.status])}><span className='inline-flex items-center gap-1'>{taskIcon(task.status)}{TASK_TEXT[task.status]}</span></td>
-                    <td className='whitespace-nowrap px-2 py-1.5'><span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[task.source] ?? 'bg-slate-100 text-slate-600')}>{task.source}</span></td>
+                    <td className='whitespace-nowrap px-2 py-1.5'><span className={cn('rounded px-1.5 py-0.5 text-[11px]', SOURCE_TONE[task.source] ?? 'bg-slate-100 text-slate-600')}>{task.source}</span></td>
                     <td className='whitespace-nowrap px-2 py-1.5 font-medium text-slate-700 dark:text-slate-200'>{task.categoryLabel}</td>
                     <td className='whitespace-nowrap px-2 py-1.5 text-slate-500'>{periodText(task)}</td>
                     <td className='whitespace-nowrap px-2 py-1.5 text-right tabular-nums text-slate-600 dark:text-slate-300'>{task.rows.toLocaleString('zh-CN')}</td>

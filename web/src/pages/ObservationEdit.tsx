@@ -99,7 +99,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
           <button
             type="button"
             onClick={() => onChange('')}
-            className="shrink-0 text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
+            className="shrink-0 text-xs text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
           >
             清除
           </button>
@@ -107,7 +107,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
       ) : (
         <>
           <div className="relative">
-            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
+            <Search className="absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
@@ -128,7 +128,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
                     className="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-sm hover:bg-slate-50 dark:hover:bg-slate-900/50"
                   >
                     <span className="min-w-0 truncate text-slate-700 dark:text-slate-200">{c.content}</span>
-                    <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">
+                    <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
                       {[c.grade, c.subject, c.term, c.type].filter(Boolean).join(' · ')}
                     </span>
                   </button>
@@ -137,7 +137,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
             </ul>
           )}
           {shown.length > 50 ? (
-            <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">匹配 {shown.length} 门，继续输入缩小范围</p>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">匹配 {shown.length} 门，继续输入缩小范围</p>
           ) : null}
         </>
       )}
@@ -505,14 +505,14 @@ export default function ObservationEdit() {
     <div className="space-y-6 animate-fade-up">
       {/* 头部 */}
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Link to="/observations" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="flex-1">
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
             {isNew ? '新建听课记录' : '听课记录详情'}
           </h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             记录课堂实录 → AI 生成评课 → 复制进「星火个性化教学听评课表」
           </p>
         </div>
@@ -545,7 +545,7 @@ export default function ObservationEdit() {
 
       {loading ? (
         <Card>
-          <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
+          <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>
         </Card>
       ) : (
         <>
@@ -704,7 +704,7 @@ export default function ObservationEdit() {
                       <span className={'block text-sm font-semibold ' + (on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}>
                         {g.label}
                       </span>
-                      <span className={'block text-xs leading-tight ' + (on ? 'text-brand-600' : 'text-slate-400 dark:text-slate-500')}>
+                      <span className={'block text-xs leading-tight ' + (on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')}>
                         {GRADE_HINTS[g.value]}
                       </span>
                     </button>
@@ -809,11 +809,11 @@ export default function ObservationEdit() {
 
                 {/* 生成时间（等级在上方「总体评价等级」区改） */}
                 {reportAt ? (
-                  <p className="text-xs text-slate-400 dark:text-slate-500">报告生成于 {relativeTime(reportAt)}</p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">报告生成于 {relativeTime(reportAt)}</p>
                 ) : null}
               </div>
             ) : (
-              <div className="p-5 text-sm text-slate-400 dark:text-slate-500">
+              <div className="p-5 text-sm text-slate-500 dark:text-slate-400">
                 还没有评课报告。填写课堂情况记录（或点语音口述）、选定总体评价等级，再点「AI 生成评课」。
               </div>
             )}

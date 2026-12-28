@@ -50,7 +50,7 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
 
   return (
     <div className="flex flex-wrap items-center gap-2" aria-label="三源数据状态">
-      <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">数据来源</span>
+      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">数据来源</span>
       {data.sources.map((source) => {
         const tone = TONE[source.state];
         const localRows = source.localRows ?? 0;

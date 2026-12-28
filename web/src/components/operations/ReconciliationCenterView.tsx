@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock3, RefreshCw, Scale, CircleHelp } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../ui/Card';
+import { InlineEmpty } from '../ui/InlineEmpty';
 import { cn } from '../../lib/utils';
 import type { RenewalRecon } from '../../lib/renewal';
 import ReconciliationView from '../renewal/ReconciliationView';
@@ -56,7 +57,7 @@ function SourceSide({ label, source, asOf }: { label: string; source: string; as
     <div className="min-w-0 rounded-xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-700 dark:bg-slate-800/40">
       <p className="text-xs font-medium text-slate-700 dark:text-slate-200">{label}</p>
       <p className="mt-1 break-words text-[11px] text-slate-500 dark:text-slate-400">{source}</p>
-      <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">截至 {formatStamp(asOf)}</p>
+      <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">截至 {formatStamp(asOf)}</p>
     </div>
   );
 }
@@ -67,7 +68,7 @@ function CheckCard({ check }: { check: ReconciliationCheck }) {
       <CardBody className="flex flex-1 flex-col p-5">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-400">自动核对 · 同口径</p>
+            <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">自动核对 · 同口径</p>
             <h3 className="mt-1 text-base font-semibold text-slate-900 dark:text-white">{check.title}</h3>
           </div>
           <StatusBadge status={check.status} />
@@ -107,7 +108,7 @@ function HourSource({ source }: { source: HourConcept }) {
   return (
     <div data-testid={'recon-hour-' + source.key} className="rounded-xl border border-slate-200/80 bg-slate-50/50 p-4 dark:border-slate-700/80 dark:bg-slate-800/30">
       <div className="flex items-start justify-between gap-3">
-        <div><h4 className="text-sm font-semibold text-slate-800 dark:text-slate-100">{source.label}</h4><p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{source.scope}</p></div>
+        <div><h4 className="text-base font-semibold text-slate-800 dark:text-slate-100">{source.label}</h4><p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{source.scope}</p></div>
         <p className="shrink-0 text-xl font-semibold tabular-nums text-slate-900 dark:text-white">{formatHours(source.value)}</p>
       </div>
       <p className="mt-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">{source.definition}</p>
@@ -218,7 +219,7 @@ export default function ReconciliationCenterView({ reportId, initialMonth = null
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium text-slate-700 dark:text-slate-200">对账月份 {data.month}</span>
             <span data-testid="recon-status-counts" className="text-slate-500 dark:text-slate-400">{data.checks.length} 项自动核对：{statusCounts.matched} 项对得上 · {statusCounts.different} 项有差异 · {statusCounts.incomplete} 项缺数据</span>
-            {loading && <span className="text-xs text-slate-400">正在读取最新快照…</span>}
+            {loading && <span className="text-xs text-slate-500">正在读取最新快照…</span>}
           </div>
           {error && <div role="alert" className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-700/60 dark:bg-amber-500/10 dark:text-amber-200"><span>读取失败，下方保留上次成功结果：{error}</span><button type="button" onClick={() => setReload(value => value + 1)} className="font-medium underline underline-offset-2">重试</button></div>}
           <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">「对得上」只说明当前检查的等式成立，不等于原始业务数据全部正确。先看结论，再按两侧来源与截止时间判断能否互相比对。</p>
@@ -234,7 +235,7 @@ export default function ReconciliationCenterView({ reportId, initialMonth = null
         <CardBody className="space-y-4 px-6 pb-6 pt-0">
           <div data-testid="recon-hours-comparison" data-state={comparison.status} className={cn('rounded-xl border p-4', comparison.status === 'different' ? 'border-amber-200 bg-amber-50/70 dark:border-amber-700/60 dark:bg-amber-500/10' : comparison.status === 'matched' ? 'border-emerald-200 bg-emerald-50/70 dark:border-emerald-700/60 dark:bg-emerald-500/10' : 'border-slate-200 bg-slate-50/70 dark:border-slate-700 dark:bg-slate-800/40')}>
             <div className="flex flex-wrap items-start justify-between gap-2">
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">月报课消 ↔ 教学月报实际课时</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">月报课消 ↔ 教学月报实际课时</h3>
               <StatusBadge status={comparison.status} label={comparison.status === 'different' ? '差额待核实' : undefined} />
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-sm tabular-nums text-slate-700 dark:text-slate-200">
@@ -255,13 +256,13 @@ export default function ReconciliationCenterView({ reportId, initialMonth = null
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">续费业绩对账与差额核销</h2>
           <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">这里的业绩差额与核销跟随上方所选续费批次{reportId !== null ? ' #' + reportId : ''}；自动核对按对账月份 {data.month} 读取月报与快照。两者范围不同，各自保留口径与备注，不互相覆盖。</p>
         </div>
-        {reportId === null && !perfLoading && <Card><CardBody className="p-6 text-sm text-slate-500">还没有可用的续费批次；上传或选择批次后可核对业绩差额并登记已解释 / 待确认备注。</CardBody></Card>}
+        {reportId === null && !perfLoading && <Card className="p-5"><InlineEmpty title="还没有可用的续费批次" hint="上传或选择批次后可核对业绩差额，并登记已解释 / 待确认备注。" /></Card>}
         {reportId !== null && perfLoading && <Card><CardBody role="status" className="flex items-center gap-2 p-6 text-sm text-slate-500"><RefreshCw className="h-4 w-4 animate-spin" aria-hidden="true" />正在读取续费业绩对账…</CardBody></Card>}
         {reportId !== null && !perfLoading && perfError && <Card><CardBody className="p-6 text-center"><p role="alert" className="text-sm text-rose-600 dark:text-rose-400">{perfError}</p><button type="button" onClick={() => setPerfReload(value => value + 1)} className="mt-3 rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800">重新读取业绩对账</button></CardBody></Card>}
         {reportId !== null && !perfLoading && !perfError && perfRecon && <ReconciliationView key={perfRecon.reportId} recon={perfRecon} onUpdated={setPerfRecon} />}
       </section>
 
-      <Card><CardBody className="p-5"><h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">使用边界</h3><ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{data.notes.map(note => <li key={note}>· {note}</li>)}</ul><p className="mt-3 text-[11px] text-slate-400">结果生成于 {formatStamp(data.generatedAt)} · 只读检查，不写入任何账本或同步游标。</p></CardBody></Card>
+      <Card><CardBody className="p-5"><h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">使用边界</h3><ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{data.notes.map(note => <li key={note}>· {note}</li>)}</ul><p className="mt-3 text-[11px] text-slate-500">结果生成于 {formatStamp(data.generatedAt)} · 只读检查，不写入任何账本或同步游标。</p></CardBody></Card>
     </div>
   );
 }

@@ -55,7 +55,7 @@ function Stat({ label, value, hint, accent }: { label: string; value: string; hi
         <p className="text-xs text-slate-500 dark:text-slate-400">{label}</p>
       </div>
       <p className="mt-1.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-50">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] leading-4 text-slate-400 dark:text-slate-500">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -170,7 +170,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
         <CardBody className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">本周排课（BI 实时）</h3>
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">本周排课（BI 实时）</h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
                 {plan
                   ? '自然周 ' + plan.thisWeek.start + ' ~ ' + plan.thisWeek.end + '（含已上完和还没上的课）；上周 '
@@ -191,7 +191,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 </span>
               )}
               {plan?.fetchedAt && (
-                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
                   同步于 {plan.fetchedAt.slice(0, 16).replace('T', ' ')}
                 </span>
               )}
@@ -213,7 +213,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
           {!hasSnapshot && !loading && (
             <div className="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center dark:border-slate-700">
               <p className="text-sm text-slate-600 dark:text-slate-300">还没有排课快照</p>
-              <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">
+              <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
                 Excel 导出只到「已发生」的课时，未来课要连 BI 才有。点右上角「从 BI 同步」拉上周 / 本周 / 下周三周。
               </p>
             </div>
@@ -245,7 +245,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         </span>
                       </li>
                     ))}
-                    {summary.byManager.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
+                    {summary.byManager.length === 0 && <li className="text-xs text-slate-500">本周没有排课</li>}
                   </ul>
                 </div>
                 <div className="rounded-xl border border-slate-200/80 px-4 py-3 dark:border-slate-700/60">
@@ -259,7 +259,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         </span>
                       </li>
                     ))}
-                    {summary.bySubject.length === 0 && <li className="text-xs text-slate-400">本周没有排课</li>}
+                    {summary.bySubject.length === 0 && <li className="text-xs text-slate-500">本周没有排课</li>}
                   </ul>
                 </div>
               </div>
@@ -268,7 +268,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300">断档：上周排了、本周没排</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                       按剩余课时分成四类，先处理课时用尽的，再处理排课没排的。本周是整周（含已上完的），一整周零排课才算断档
                     </p>
                   </div>
@@ -320,9 +320,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                           <tr key={row.studentId} className="border-t border-slate-100 dark:border-slate-800">
                             <td className="py-1.5 text-slate-700 dark:text-slate-200">
                               {row.studentName}
-                              <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                              <span className="ml-1 text-[11px] text-slate-500">{row.grade ?? ''}</span>
                               {row.school && (
-                                <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                                <div className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{row.school}</div>
                               )}
                             </td>
                             <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
@@ -341,7 +341,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         );
                       })}
                       {gapRows.length === 0 && (
-                        <tr><td colSpan={6} className="py-6 text-center text-slate-400">上周排课的学生本周都排上了</td></tr>
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">上周排课的学生本周都排上了</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -361,7 +361,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <p className="text-xs font-medium text-slate-600 dark:text-slate-300">结课预警：本周上完课时就没了</p>
-                    <p className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                       共 {finishRows.length} 人，其中本周上完归零 {finishRows.filter(r => r.bucket === 'runout').length} 人
                     </p>
                   </div>
@@ -393,9 +393,9 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                             <td className="py-1.5 text-slate-700 dark:text-slate-200">
                               <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: meta.color }} aria-hidden />
                               {row.studentName}
-                              <span className="ml-1 text-[10px] text-slate-400">{row.grade ?? ''}</span>
+                              <span className="ml-1 text-[11px] text-slate-500">{row.grade ?? ''}</span>
                               {row.school && (
-                                <div className="text-[10px] leading-4 text-slate-400 dark:text-slate-500">{row.school}</div>
+                                <div className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{row.school}</div>
                               )}
                             </td>
                             <td className="py-1.5 text-slate-500 dark:text-slate-400">{row.subjects.join('/') || '—'}</td>
@@ -411,7 +411,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                         );
                       })}
                       {finishRows.length === 0 && (
-                        <tr><td colSpan={6} className="py-6 text-center text-slate-400">本周没有课时紧张的学生</td></tr>
+                        <tr><td colSpan={6} className="py-6 text-center text-slate-500">本周没有课时紧张的学生</td></tr>
                       )}
                     </tbody>
                   </table>
@@ -427,7 +427,7 @@ export default function PlanPanel({ reportId }: { reportId: number | null }) {
                 )}
               </div>
 
-              <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">{plan.note}</p>
+              <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">{plan.note}</p>
             </>
           )}
         </CardBody>

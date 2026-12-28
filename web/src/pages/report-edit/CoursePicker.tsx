@@ -238,7 +238,7 @@ export function CoursePicker({
             <div className="flex items-center gap-2 text-sm">
               <span className="font-medium text-slate-700 dark:text-slate-200">已选 {picked.size} 门课</span>
               {picked.size > 1 && (
-                <span className="text-xs text-slate-400 dark:text-slate-500">
+                <span className="text-xs text-slate-500 dark:text-slate-400">
                   {pickedPool.filter((c) => picked.has(c.id)).slice(0, 3).map((c) => c.content).join('、')}
                   {picked.size > 3 && '…'}
                 </span>
@@ -260,7 +260,7 @@ export function CoursePicker({
           </div>
         ) : (
           <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-400 dark:text-slate-500">已选 {picked.size} 门课</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">已选 {picked.size} 门课</span>
             <div className="flex gap-2">
               <Button variant="ghost" onClick={onClose}>
                 取消
@@ -319,7 +319,7 @@ export function CoursePicker({
               <button
                 type="button"
                 onClick={() => setShowRecent(false)}
-                className="text-xs text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300"
+                className="text-xs text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300"
               >
                 收起
               </button>
@@ -353,7 +353,7 @@ export function CoursePicker({
         )}
 
         <div className="flex items-center justify-between gap-2 text-xs">
-          <span className="truncate text-slate-400 dark:text-slate-500">
+          <span className="truncate text-slate-500 dark:text-slate-400">
             {scopeText} · 共 {total} 门{truncated ? '，仅显示前 ' + courses.length + ' 门' : ''}
           </span>
           <Button variant="ghost" size="sm" onClick={() => void toggleShowAll()} aria-label="查看全部课程">
@@ -363,9 +363,9 @@ export function CoursePicker({
 
         <div className="max-h-80 overflow-y-auto rounded-xl border border-slate-100 dark:border-slate-700">
           {loading ? (
-            <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">加载中…</div>
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">加载中…</div>
           ) : courses.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-400 dark:text-slate-500">
+            <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
               这个范围里没有匹配的课程。
               {hasFilter && (
                 <button onClick={resetAll} className="ml-1 text-brand-600 hover:underline">
@@ -408,11 +408,11 @@ export function CoursePicker({
                         {c.content}
                         {added && <span className="ml-1.5 text-[11px] text-slate-300 dark:text-slate-500">已添加</span>}
                       </td>
-                      <td className="w-16 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.term}</td>
-                      <td className="w-20 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.type}</td>
-                      <td className="w-16 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.score}</td>
-                      <td className="w-20 px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.difficulty}</td>
-                      <td className="w-24 truncate px-2 py-1.5 text-slate-400 dark:text-slate-500">{c.textbook}</td>
+                      <td className="w-16 px-2 py-1.5 text-slate-500 dark:text-slate-400">{c.term}</td>
+                      <td className="w-20 px-2 py-1.5 text-slate-500 dark:text-slate-400">{c.type}</td>
+                      <td className="w-16 px-2 py-1.5 text-slate-500 dark:text-slate-400">{c.score}</td>
+                      <td className="w-20 px-2 py-1.5 text-slate-500 dark:text-slate-400">{c.difficulty}</td>
+                      <td className="w-24 truncate px-2 py-1.5 text-slate-500 dark:text-slate-400">{c.textbook}</td>
                     </tr>
                   );
                 })}

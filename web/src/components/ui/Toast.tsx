@@ -61,7 +61,7 @@ function Toast({ id, type, title, message, onClose, duration = 5000, action }: T
           {action}
           <button
             onClick={() => onClose(id)}
-            className="flex-shrink-0 rounded-lg p-1.5 text-slate-400 dark:text-slate-500 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
+            className="flex-shrink-0 rounded-lg p-1.5 text-slate-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
             aria-label="关闭"
           >
             <X className="h-4 w-4" />

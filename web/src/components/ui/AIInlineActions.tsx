@@ -201,7 +201,7 @@ export function AIInlineActions({
             <p className="text-sm font-medium text-slate-700 dark:text-slate-200">AI 生成结果</p>
             <button
               onClick={() => setResult(null)}
-              className="text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 p-0.5"
+              className="text-slate-500 dark:text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 p-0.5"
               aria-label="关闭预览"
             >
               <X className="h-4 w-4" />

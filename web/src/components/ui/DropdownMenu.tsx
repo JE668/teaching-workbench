@@ -93,7 +93,7 @@ const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemPro
     >
       {icon && <span className="flex h-4 w-4 shrink-0">{icon}</span>}
       <span className="flex-1 text-left">{children}</span>
-      {shortcut && <span className="ml-auto text-xs text-slate-400 dark:text-slate-500">{shortcut}</span>}
+      {shortcut && <span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{shortcut}</span>}
     </button>
   )
 );

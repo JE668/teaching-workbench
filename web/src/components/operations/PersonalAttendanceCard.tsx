@@ -97,7 +97,7 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
           <thead><tr><th className={TH}>日期</th><th className={TH}>排课（计划）</th><th className={TH}>已确认考勤</th><th className={TH}>已扣费课消</th></tr></thead>
           <tbody>
             {week.days.map(day => <tr key={day.date} className='border-t border-slate-100 dark:border-slate-800'>
-              <td className={TD}>{day.date.slice(5)} <span className='text-slate-400'>{day.weekday}</span>{day.date === board.asOf ? <span className='ml-1 rounded bg-sky-50 px-1 text-[10px] text-sky-700 dark:bg-sky-500/10 dark:text-sky-300'>基准日</span> : null}{day.date > board.asOf ? <span className='ml-1 text-[10px] text-slate-400'>未到</span> : null}</td>
+              <td className={TD}>{day.date.slice(5)} <span className='text-slate-500'>{day.weekday}</span>{day.date === board.asOf ? <span className='ml-1 rounded bg-sky-50 px-1 text-[11px] text-sky-700 dark:bg-sky-500/10 dark:text-sky-300'>基准日</span> : null}{day.date > board.asOf ? <span className='ml-1 text-[11px] text-slate-500'>未到</span> : null}</td>
               <td className={TD}>{sessionText(day.scheduledHours, day.scheduledRows)}</td>
               <td className={TD}>{sessionText(day.attendedHours, day.attendedRows)}</td>
               <td className={TD + ' font-medium text-emerald-700 dark:text-emerald-300'}>{sessionText(day.chargedHours, day.chargedRows)}</td>
@@ -131,7 +131,7 @@ export default function PersonalAttendanceCard({ board }: { board: PersonalAtten
           <div className='ml-auto flex flex-wrap items-center gap-2'>
             <input type='search' value={query} onChange={event => setQuery(event.target.value)} aria-label='搜索待处理课次'
               placeholder='搜学生 / 老师 / 学管 / 科目 / 日期'
-              className='w-56 rounded-lg border border-amber-200/80 bg-white px-2.5 py-1 text-xs text-slate-700 outline-none placeholder:text-slate-400 focus:border-amber-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200' />
+              className='w-56 rounded-lg border border-amber-200/80 bg-white px-2.5 py-1 text-xs text-slate-700 outline-none placeholder:text-slate-500 focus:border-amber-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200' />
             {filteringPending && <button type='button' onClick={clearPendingFilters}
               className='rounded-lg border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'>清空筛选</button>}
             {visiblePending.length > 0 && <button type='button' onClick={exportPending}

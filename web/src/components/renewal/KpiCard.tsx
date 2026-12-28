@@ -151,19 +151,19 @@ export default function KpiCard({
             )}
           </div>
           <div className="mt-2 flex items-baseline gap-1.5">
-            <span key={value} className={cn('chart-number text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-400 dark:text-slate-500')}>
+            <span key={value} className={cn('chart-number text-3xl font-bold tabular-nums', t.value, isUnavailable && 'text-slate-500 dark:text-slate-400')}>
               {value}
             </span>
             {unit && !isUnavailable && (
-              <span className="text-lg font-medium text-slate-400 dark:text-slate-500 self-end mb-1">{unit}</span>
+              <span className="text-lg font-medium text-slate-500 dark:text-slate-400 self-end mb-1">{unit}</span>
             )}
           </div>
-          {hint && <div className="mt-1.5 text-xs leading-relaxed text-slate-400 dark:text-slate-500" title={hint}>{hint}</div>}
+          {hint && <div className="mt-1.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400" title={hint}>{hint}</div>}
           {trend && (
             <div className="mt-2.5 flex items-center gap-1.5">
               <span className={cn(
                 'text-xs font-medium flex items-center gap-0.5',
-                trend.value > 0 ? 'text-emerald-600' : trend.value < 0 ? 'text-red-600' : 'text-slate-400 dark:text-slate-500',
+                trend.value > 0 ? 'text-emerald-600' : trend.value < 0 ? 'text-red-600' : 'text-slate-500 dark:text-slate-400',
               )}>
                 {trend.value > 0 ? (
                   <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
@@ -180,7 +180,7 @@ export default function KpiCard({
                 )}
                 {trend.value > 0 ? '+' : ''}{Math.abs(trend.value).toFixed(1)}%
               </span>
-              <span className="text-xs text-slate-400 dark:text-slate-500">{trend.label}</span>
+              <span className="text-xs text-slate-500 dark:text-slate-400">{trend.label}</span>
             </div>
           )}
           {/* Sparkline 迷你趋势图 */}
@@ -193,8 +193,8 @@ export default function KpiCard({
       </div>
       {progress !== undefined && !isUnavailable && (
         <div className="mt-3.5">
-          <div className="flex items-center justify-between text-[10px] font-medium mb-1">
-            <span className="text-slate-400 dark:text-slate-500">进度</span>
+          <div className="flex items-center justify-between text-[11px] font-medium mb-1">
+            <span className="text-slate-500 dark:text-slate-400">进度</span>
             <span className={cn('tabular-nums', progressLabelTone)}>
               {Math.round(progress)}%
             </span>

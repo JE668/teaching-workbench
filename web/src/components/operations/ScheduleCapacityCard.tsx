@@ -30,11 +30,11 @@ export default function ScheduleCapacityCard({ capacity, baseName }: { capacity:
     return (
       <Card>
         <CardBody>
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课产能监控（已排课计划）</h3>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">排课产能监控（已排课计划）</h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             BI 排课产能监控 · 暂无未来 30 天排课计划快照{snapshotStamp(capacity.fetchedAt)}
           </p>
-          <p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">排课计划不是实际授课课时；同步经营指标后显示。</p>
+          <p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">排课计划不是实际授课课时；同步经营指标后显示。</p>
         </CardBody>
       </Card>
     );
@@ -50,7 +50,7 @@ export default function ScheduleCapacityCard({ capacity, baseName }: { capacity:
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">排课产能监控（已排课计划）</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">排课产能监控（已排课计划）</h3>
             <p className="mt-0.5 max-w-4xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               BI 排课产能监控 · 今天起未来 31 天已排课计划，不是实际授课/课消；越靠后的日期可能尚未排满，区间合计沿用源表总计、不用逐日求和覆盖{snapshotStamp(capacity.fetchedAt)}。
             </p>
@@ -69,7 +69,7 @@ export default function ScheduleCapacityCard({ capacity, baseName }: { capacity:
           <BiStat label="师均小时" value={hours(capacity.avgTeacherHours)} tone="violet" hint="源表区间师均小时" />
         </div>
         <div className="mt-5">
-          <p className="text-[11px] text-slate-400 dark:text-slate-500">柱高：每日已排课小时；排课计划不是实际授课课时，未排日期保留源表的 0。</p>
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">柱高：每日已排课小时；排课计划不是实际授课课时，未排日期保留源表的 0。</p>
           <div className="mt-2">
             <StackedColumns
               items={items}

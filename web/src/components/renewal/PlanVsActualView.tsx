@@ -26,7 +26,7 @@ interface Props {
 
 /** 达成率着色：≥100 绿、≥60 琥珀、其余红——只有「明显滞后」才用红，避免整屏报警。 */
 function rateTone(rate: number | null): string {
-  if (rate === null) return 'text-slate-400 dark:text-slate-500';
+  if (rate === null) return 'text-slate-500 dark:text-slate-400';
   if (rate >= 100) return 'text-emerald-600 dark:text-emerald-400';
   if (rate >= 60) return 'text-amber-600 dark:text-amber-400';
   return 'text-rose-600 dark:text-rose-400';
@@ -59,7 +59,7 @@ function ManagerRow({ row }: { row: PlanVsActualRow }) {
           />
         </div>
       </td>
-      <td className="py-2.5 pl-3 text-right tabular-nums text-xs text-slate-400 dark:text-slate-500">
+      <td className="py-2.5 pl-3 text-right tabular-nums text-xs text-slate-500 dark:text-slate-400">
         {row.planStudents} 人 · {row.planKeci} 科次 · {row.actualContracts} 份合同
       </td>
     </tr>

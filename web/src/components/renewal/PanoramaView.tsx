@@ -229,7 +229,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
                     <td className="px-4 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts > 0 ? row.contracts + ' 份' : '—'}</td>
                     <td className={cn(
                       'px-4 py-2.5 text-right tabular-nums font-medium',
-                      row.rate === null ? 'text-slate-400 dark:text-slate-500'
+                      row.rate === null ? 'text-slate-500 dark:text-slate-400'
                         : row.rate >= 1 ? 'text-emerald-600 dark:text-emerald-400'
                         : row.rate >= 0.8 ? 'text-amber-600 dark:text-amber-400'
                         : 'text-red-600 dark:text-red-400',
@@ -250,7 +250,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
                 ))}
                 {visibleAlign.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400 dark:text-slate-500">
+                    <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                       这个筛选下没有人，换一个筛选看。
                     </td>
                   </tr>
@@ -267,7 +267,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
           <CardBody className="p-4">
             {monthRows.length > 0
               ? <BarList rows={monthRows} barColor="bg-amber-500" />
-              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有续结比事件</div>}
+              : <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">本批次没有续结比事件</div>}
             {closeEvents.byManager.length > 0 && (
               <div className="mt-4 flex flex-wrap gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
                 {closeEvents.byManager.map(m => (
@@ -297,7 +297,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
             </div>
             {consumeMonthRows.length > 0
               ? <BarList rows={consumeMonthRows} barColor="bg-sky-500" />
-              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有预排课程数据</div>}
+              : <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">本批次没有预排课程数据</div>}
             <BoardFoot>
               课耗只认已结算的扣费记录；预排课导出里还有未上课的占位行，把它们算进去会让课耗虚高（历史口径曾把 2800 多行空占位计入）。
             </BoardFoot>
@@ -316,7 +316,7 @@ export default function PanoramaView({ overview, freshness }: Props) {
           <CardBody className="p-4">
             {teacherRows.length > 0
               ? <BarList rows={teacherRows} barColor="bg-emerald-500" />
-              : <div className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">本批次没有课消数据</div>}
+              : <div className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">本批次没有课消数据</div>}
           </CardBody>
         </Card>
       </div>

@@ -41,7 +41,7 @@ function Metric({ label, value, hint, accent }: { label: string; value: string; 
         <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
       </div>
       <p className="mt-1 text-base font-semibold tabular-nums text-slate-900 dark:text-slate-50">{value}</p>
-      {hint && <p className="mt-0.5 text-[10px] leading-3 text-slate-400 dark:text-slate-500">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[11px] leading-3 text-slate-500 dark:text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -90,7 +90,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
         <CardBody className="space-y-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+              <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">
                 本月已辅导（{consume.month.slice(5)} 月）
               </h3>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
@@ -139,7 +139,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: column.color }} aria-hidden />
                       {column.title}
                     </p>
-                    <span className="text-[10px] text-slate-400 dark:text-slate-500">按教师课时 · {column.items.length} 项</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">按教师课时 · {column.items.length} 项</span>
                   </div>
                   <ul className="mt-2 space-y-1">
                     {shown.map(item => {
@@ -166,7 +166,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                             <span className="truncate text-slate-600 dark:text-slate-300">{item.label}</span>
                             <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
                               {item.courseNum} 科次
-                              <span className="ml-1.5 text-[10px] text-slate-400 dark:text-slate-500">
+                              <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                                 {h(item.hours)}
                                 {item.teacherHours !== item.hours && (
                                   <span className="ml-1 text-amber-600 dark:text-amber-400">（师 {h(item.teacherHours)}）</span>
@@ -178,7 +178,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                         </li>
                       );
                     })}
-                    {shown.length === 0 && <li className="text-xs text-slate-400">{column.empty}</li>}
+                    {shown.length === 0 && <li className="text-xs text-slate-500">{column.empty}</li>}
                     {rest > 0 && (
                       <li>
                         <button
@@ -197,7 +197,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
             })}
           </div>
 
-          <p className="text-[11px] leading-4 text-slate-400 dark:text-slate-500">
+          <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">
             点任意一行看这一组的逐条明细，明细窗口里能导出 CSV。同一学生在同一科目换过老师会出两行——这是两段课，不是重复。
             学生课时是把每个学生上的小时加起来（1对2 一节 2 小时课算 4 小时）；教师课时是老师实际站在教室里的时间，
             这里只算得出 1对1 的部分——一节课一个学生，两边相等，所以 1对1 的老师课时与学生课时相同。

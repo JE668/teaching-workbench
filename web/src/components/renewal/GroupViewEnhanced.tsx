@@ -56,8 +56,8 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
         <CardBody className="py-16">
           <div className="text-center">
             <FolderTree className="mx-auto mb-4 h-10 w-10 text-slate-300 dark:text-slate-500" />
-            <h3 className="mb-1 text-lg font-medium text-slate-600 dark:text-slate-300">当前统计表暂无科组明细</h3>
-            <p className="text-sm text-slate-400 dark:text-slate-500">接口已成功返回空列表；这不代表科组已达标</p>
+            <h3 className="mb-1 text-base font-medium text-slate-600 dark:text-slate-300">当前统计表暂无科组明细</h3>
+            <p className="text-sm text-slate-500 dark:text-slate-400">接口已成功返回空列表；这不代表科组已达标</p>
           </div>
         </CardBody>
       </Card>
@@ -96,7 +96,7 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
           <div className="grid gap-4 lg:grid-cols-2">
             {visibleSections.map(section => (
               <div key={section.key} className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40 p-4">
-                <h4 className="mb-3 flex items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <h4 className="mb-3 flex items-center gap-2 text-base font-semibold text-slate-700 dark:text-slate-200">
                   {section.key === 'gap' ? <AlertCircle className="h-4 w-4 text-amber-500" /> : <TrendingUp className="h-4 w-4 text-emerald-500" />}
                   {section.title}
                 </h4>
@@ -130,7 +130,7 @@ export default function GroupViewEnhanced({ rows, tab, setTab }: Props) {
                 {rows.slice().sort((a, b) => (b.baseCount ?? -1) - (a.baseCount ?? -1)).map((r, i) => (
                   <tr key={`${r.subjectGroup}:${i}`} className="transition-colors hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                     <td className="px-4 py-3">
-                      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold', i < 3 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 dark:text-slate-500')}>{i + 1}</span>
+                      <span className={cn('flex h-6 w-6 items-center justify-center rounded-full text-xs font-semibold', i < 3 ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400')}>{i + 1}</span>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-700 dark:text-slate-200">{r.subjectGroup || '未分组'}</td>
                     <td className="px-4 py-3 tabular-nums text-slate-600 dark:text-slate-300">{r.teacherCount}</td>

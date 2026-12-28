@@ -26,7 +26,7 @@ export function VoiceButton({ onText, lang = 'zh-CN' }: VoiceButtonProps) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {active && interim ? (
-        <span className="max-w-[160px] truncate text-[11px] italic text-slate-400 dark:text-slate-500">{interim}…</span>
+        <span className="max-w-[160px] truncate text-[11px] italic text-slate-500 dark:text-slate-400">{interim}…</span>
       ) : null}
       <button
         type="button"

@@ -46,7 +46,7 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                 <Loader2 className="h-6 w-6 animate-spin text-brand-500" />
               </div>
             ) : state.history.length === 0 ? (
-              <div className="text-center py-8 text-slate-400 dark:text-slate-500">
+              <div className="text-center py-8 text-slate-500 dark:text-slate-400">
                 <History className="mx-auto h-10 w-10 mb-2 opacity-50" />
                 <p className="text-sm">暂无草稿历史</p>
                 <p className="text-xs mt-1">编辑内容时会自动记录</p>
@@ -65,7 +65,7 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 text-xs mb-1">
                             <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{meta.title}</span>
-                            <span className="text-slate-400 dark:text-slate-500 whitespace-nowrap">{state.formatTime(item.createdAt)}</span>
+                            <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">{state.formatTime(item.createdAt)}</span>
                             <span
                               className={cn(
                                 'rounded-full px-1.5 py-0.5 text-[10px] font-medium ring-1 ring-inset',
@@ -96,7 +96,7 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500">
+                      <div className="mt-2 pt-2 border-t border-slate-100 dark:border-slate-700 flex items-center justify-between text-[10px] text-slate-500 dark:text-slate-400">
                         <span>点击恢复此版本</span>
                         <RotateCcw className="h-3 w-3" />
                       </div>

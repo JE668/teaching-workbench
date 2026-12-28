@@ -460,7 +460,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                   <table className="border-collapse font-mono text-xs" aria-label="Excel 单元格预览网格">
                     <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800">
                       <tr>
-                        <th className="sticky left-0 z-20 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-slate-400 dark:text-slate-500">行 / 列</th>
+                        <th className="sticky left-0 z-20 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-slate-500 dark:text-slate-400">行 / 列</th>
                         {Array.from({ length: previewColumns }, (_, index) => (
                           <th key={index} scope="col" className="min-w-32 border border-slate-200 dark:border-slate-700/60 px-2 py-1 text-center text-slate-600 dark:text-slate-300">
                             {columnName(index + 1)}
@@ -493,7 +493,7 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                                     + (mappedPath ? 'bg-emerald-50 dark:bg-emerald-900/30' : '')
                                   }
                                 >
-                                  <span className="mb-0.5 block text-[10px] font-semibold text-slate-400 dark:text-slate-500">{address}</span>
+                                  <span className="mb-0.5 block text-[10px] font-semibold text-slate-500 dark:text-slate-400">{address}</span>
                                   <span className="block truncate text-slate-800 dark:text-slate-100">{text || '—'}</span>
                                   {mappedPath ? <span className="mt-0.5 block truncate text-[10px] text-emerald-700 dark:text-emerald-300">{mappedPath}</span> : null}
                                 </button>
@@ -577,13 +577,13 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
 
           <div className="space-y-2">
             {(templates ?? []).length === 0 ? (
-              <p className="text-sm text-slate-400 dark:text-slate-500">还没有模板，上传一个 xlsx 文件就能按组里的格式导出。</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">还没有模板，上传一个 xlsx 文件就能按组里的格式导出。</p>
             ) : (
               (templates ?? []).map((tpl) => (
                 <div key={tpl.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 p-3">
                   <span className="text-sm font-medium text-slate-900 dark:text-white">{tpl.name}</span>
                   <Badge variant="default">{tpl.sheetName}</Badge>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">{Object.keys(tpl.fieldMappings ?? {}).length} 个映射</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{Object.keys(tpl.fieldMappings ?? {}).length} 个映射</span>
                   <span className="ml-auto flex flex-wrap items-center gap-1.5">
                     <Button
                       variant="outline"

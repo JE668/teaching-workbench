@@ -291,11 +291,11 @@ export default function PausedStudentsView({ reportId, freshness, initialManager
           </div>
 
           {visible.length === 0 ? (
-            <p className="py-6 text-center text-sm text-slate-400 dark:text-slate-500">没有符合当前筛选条件的停课科次。</p>
+            <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">没有符合当前筛选条件的停课科次。</p>
           ) : (
-            <div className="overflow-x-auto">
+            <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
               <table aria-label="停课复课清单" className="w-full min-w-[1180px] border-separate border-spacing-0 text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-slate-50 dark:bg-slate-900">
                   <tr className="text-left text-xs text-slate-500 dark:text-slate-400">
                     {['学生', '年级', '学管', '科目', '科组', '停课开始', '停课天数', '该科剩余', '学生总剩余', '最近课消', '最近排课', '备注'].map(head => (
                       <th key={head} scope="col" className="whitespace-nowrap border-b border-slate-200 px-3 py-2 font-medium dark:border-slate-700">{head}</th>
@@ -315,7 +315,7 @@ export default function PausedStudentsView({ reportId, freshness, initialManager
                       <td className="px-3 py-2 text-slate-500 dark:text-slate-400">{row.group}</td>
                       <td className="px-3 py-2 tabular-nums text-slate-600 dark:text-slate-300">{row.stopStartDate ?? '—'}</td>
                       <td className="px-3 py-2 tabular-nums">
-                        {row.pausedDays == null ? <span className="text-slate-400 dark:text-slate-500">—</span> : <span className={row.tier === 'high' ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300'}>{row.pausedDays} 天</span>}
+                        {row.pausedDays == null ? <span className="text-slate-500 dark:text-slate-400">—</span> : <span className={row.tier === 'high' ? 'font-medium text-amber-600 dark:text-amber-400' : 'text-slate-600 dark:text-slate-300'}>{row.pausedDays} 天</span>}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums font-medium text-red-600 dark:text-red-400">{hours(row.remainingHours)}</td>
                       <td className="px-3 py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{hours(row.studentRemainingHours)}</td>
@@ -326,7 +326,7 @@ export default function PausedStudentsView({ reportId, freshness, initialManager
                         {row.lastPlanWeekStart ? row.lastPlanWeekStart + ' 起' + (row.lastPlanHours != null ? ' · ' + hours(row.lastPlanHours) : '') : '—'}
                       </td>
                       <td className="px-3 py-2">
-                        {row.conflict ? <Badge variant="warning">先核对</Badge> : row.tier === 'high' ? <Badge variant="destructive">超 30 天</Badge> : <span className="text-slate-400 dark:text-slate-500">—</span>}
+                        {row.conflict ? <Badge variant="warning">先核对</Badge> : row.tier === 'high' ? <Badge variant="destructive">超 30 天</Badge> : <span className="text-slate-500 dark:text-slate-400">—</span>}
                       </td>
                     </tr>
                   ))}

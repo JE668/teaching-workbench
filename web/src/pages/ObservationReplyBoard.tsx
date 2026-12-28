@@ -16,7 +16,7 @@ import { rangeFromDays, toQueryString, type RangeKey } from '../lib/dateRange';
 type Bucket = { key: string; title: string; icon: React.ReactNode; hint: string; tone: string };
 
 const BUCKETS: Bucket[] = [
-  { key: 'pending', title: '待反馈', icon: <Clock className="h-4 w-4" />, hint: '评课已生成，还没发给老师', tone: 'text-slate-400 dark:text-slate-500' },
+  { key: 'pending', title: '待反馈', icon: <Clock className="h-4 w-4" />, hint: '评课已生成，还没发给老师', tone: 'text-slate-500 dark:text-slate-400' },
   { key: 'awaiting', title: '已反馈 · 老师未回', icon: <Send className="h-4 w-4" />, hint: '已发给老师，正在等回应', tone: 'text-amber-500' },
   { key: 'replied', title: '老师已回', icon: <MessageSquareText className="h-4 w-4" />, hint: '老师已回应，闭环完成', tone: 'text-emerald-500' },
 ];
@@ -77,12 +77,12 @@ export default function ObservationReplyBoard() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-400 dark:text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Link to="/observations" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师回复闭环</h1>
-          <p className="mt-0.5 text-sm text-slate-400 dark:text-slate-500">跟踪评课反馈：待反馈 → 已反馈等回应 → 老师已回</p>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">跟踪评课反馈：待反馈 → 已反馈等回应 → 老师已回</p>
         </div>
       </div>
 
@@ -130,7 +130,7 @@ export default function ObservationReplyBoard() {
                     {items.length}
                   </Badge>
                 </div>
-                <p className="px-5 pt-3 text-xs text-slate-400 dark:text-slate-500">{b.hint}</p>
+                <p className="px-5 pt-3 text-xs text-slate-500 dark:text-slate-400">{b.hint}</p>
                 <div className="space-y-3 p-5">
                   {items.length === 0 ? (
                     <p className="py-4 text-center text-xs text-slate-300 dark:text-slate-500">（空）</p>
@@ -146,7 +146,7 @@ export default function ObservationReplyBoard() {
                           </Link>
                           {o.overallGrade ? <Badge tone="brand">{overallGradeLabel(o.overallGrade)}</Badge> : null}
                         </div>
-                        <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">
+                        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                           {o.updatedAt ? relativeTime(o.updatedAt) : ''}
                         </p>
                         {b.key === 'replied' && o.teacherReply ? (

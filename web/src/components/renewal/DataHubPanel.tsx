@@ -79,7 +79,7 @@ function stepIcon(step: DataSyncStep) {
   if (step.status === 'running') return <Loader2 className="h-4 w-4 animate-spin text-brand-600" />;
   if (step.status === 'succeeded') return <CheckCircle2 className="h-4 w-4 text-emerald-600" />;
   if (step.status === 'failed') return <XCircle className="h-4 w-4 text-red-600" />;
-  if (step.status === 'skipped') return <MinusCircle className="h-4 w-4 text-slate-400" />;
+  if (step.status === 'skipped') return <MinusCircle className="h-4 w-4 text-slate-500" />;
   return <Circle className="h-4 w-4 text-slate-300" />;
 }
 
@@ -225,7 +225,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                 </span>
               </div>
               <p className="mt-1 line-clamp-2 text-[11px] text-slate-500 dark:text-slate-400">{source.detail}</p>
-              <p className="mt-1 text-[11px] text-slate-400">
+              <p className="mt-1 text-[11px] text-slate-500">
                 {source.rows > 0
                   ? source.rows.toLocaleString('zh-CN') + ' 行 · ' + (source.syncedAt ? relativeTime(source.syncedAt) : '从未同步')
                   : localRows > 0
@@ -233,7 +233,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                     : '0 行 · 从未同步'}
               </p>
               {source.key === 'teaching' && (
-                <p className="mt-1 text-[11px] text-slate-400">登录态：{source.hasSession ? '已保存，过期需重登' : '未登录'}</p>
+                <p className="mt-1 text-[11px] text-slate-500">登录态：{source.hasSession ? '已保存，过期需重登' : '未登录'}</p>
               )}
               <div className="mt-2">
                 {source.key === 'teaching' ? (
@@ -275,7 +275,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                 {job.status === 'running' ? '正在同步' : '上次同步'}
                 <span className="text-xs font-normal text-slate-500">{job.reason} · {job.month} 起 {job.months} 个月</span>
               </div>
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-slate-500">
                 {finishedCount(job)}/{job.steps.length} 步 · {job.finishedAt ? relativeTime(job.finishedAt) : '进行中'}
               </span>
             </div>
@@ -285,7 +285,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                   <span className="mt-0.5">{stepIcon(step)}</span>
                   <span className="w-28 flex-shrink-0 text-slate-700 dark:text-slate-200">{step.label}</span>
                   <span className="flex-1 text-slate-500 dark:text-slate-400">{step.message || '等待中'}</span>
-                  {step.rows > 0 && <span className="text-slate-400">{step.rows.toLocaleString('zh-CN')} 行</span>}
+                  {step.rows > 0 && <span className="text-slate-500">{step.rows.toLocaleString('zh-CN')} 行</span>}
                 </li>
               ))}
             </ul>
@@ -302,20 +302,20 @@ export default function DataHubPanel({ onChanged }: Props) {
         {status?.readiness && (
           <div className="space-y-4">
             <div>
-              <h3 className="mb-1 text-sm font-medium text-slate-900 dark:text-white">看板数据就绪 · {status.readiness.month}</h3>
-              <p className="mb-2 text-[11px] text-slate-400">按当前账号、所选月份核对该看板依赖的明细或指标事实；历史同步成功不等于本月有数。</p>
+              <h3 className="mb-1 text-base font-medium text-slate-900 dark:text-white">看板数据就绪 · {status.readiness.month}</h3>
+              <p className="mb-2 text-[11px] text-slate-500">按当前账号、所选月份核对该看板依赖的明细或指标事实；历史同步成功不等于本月有数。</p>
               <div className="space-y-2">
                 {status.readiness.boards.map(item => (
                   <div key={item.id} className="rounded-xl border border-neutral-200 p-3 dark:border-slate-700/60">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-medium text-slate-800 dark:text-slate-100">{item.label}</span>
-                      <span className={cn('rounded px-1.5 py-0.5 text-[10px]', item.state === 'ready' ? 'bg-emerald-50 text-emerald-700' : item.state === 'failed' ? 'bg-rose-50 text-rose-700' : item.state === 'partial' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600')}>{item.state === 'ready' ? '就绪' : item.state === 'failed' ? '同步失败' : item.state === 'partial' ? '部分就绪' : '缺数据'}</span>
+                      <span className={cn('rounded px-1.5 py-0.5 text-[11px]', item.state === 'ready' ? 'bg-emerald-50 text-emerald-700' : item.state === 'failed' ? 'bg-rose-50 text-rose-700' : item.state === 'partial' ? 'bg-amber-50 text-amber-700' : 'bg-slate-100 text-slate-600')}>{item.state === 'ready' ? '就绪' : item.state === 'failed' ? '同步失败' : item.state === 'partial' ? '部分就绪' : '缺数据'}</span>
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px]">
                       {item.required.map(asset => (
-                        <span key={asset.key} className={asset.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400'} title={[asset.message, asset.snapshotDate ? `逐节考勤快照 ${asset.snapshotDate}` : null, asset.chargedRows !== undefined ? `已扣费 ${asset.chargedRows.toLocaleString('zh-CN')} 行` : null].filter(Boolean).join('；') || undefined}>
+                        <span key={asset.key} className={asset.status === 'ok' ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-500'} title={[asset.message, asset.snapshotDate ? `逐节考勤快照 ${asset.snapshotDate}` : null, asset.chargedRows !== undefined ? `已扣费 ${asset.chargedRows.toLocaleString('zh-CN')} 行` : null].filter(Boolean).join('；') || undefined}>
                           {asset.status === 'ok' ? '✓' : asset.status === 'failed' ? '✕' : '○'} {asset.label} · {asset.rows.toLocaleString('zh-CN')} 行
-                          {asset.snapshotDate && <span className="text-slate-400">{' · 快照 '}{asset.snapshotDate}</span>}
+                          {asset.snapshotDate && <span className="text-slate-500">{' · 快照 '}{asset.snapshotDate}</span>}
                         </span>
                       ))}
                     </div>
@@ -324,7 +324,7 @@ export default function DataHubPanel({ onChanged }: Props) {
               </div>
             </div>
             <div>
-              <h3 className="mb-2 text-sm font-medium text-slate-900 dark:text-white">指标同步明细 <span className="ml-1 text-xs font-normal text-slate-400">所选月份事实行 / 最近一次同步返回行</span></h3>
+              <h3 className="mb-2 text-base font-medium text-slate-900 dark:text-white">指标同步明细 <span className="ml-1 text-xs font-normal text-slate-500">所选月份事实行 / 最近一次同步返回行</span></h3>
               <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-slate-700/60">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-neutral-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400"><tr><th className="px-3 py-2 font-medium">报表 / 指标</th><th className="px-3 py-2 font-medium">来源</th><th className="px-3 py-2 font-medium">最近同步</th><th className="px-3 py-2 text-right font-medium">本月事实行</th><th className="px-3 py-2 text-right font-medium">指标数</th><th className="px-3 py-2 text-right font-medium">最近返回行</th><th className="px-3 py-2 font-medium">覆盖月份</th><th className="px-3 py-2 font-medium">说明</th></tr></thead>
@@ -338,7 +338,7 @@ export default function DataHubPanel({ onChanged }: Props) {
                         <td className="px-3 py-2 text-right tabular-nums">{m.metricCount}</td>
                         <td className="px-3 py-2 text-right tabular-nums">{m.lastSyncRows.toLocaleString('zh-CN')}</td>
                         <td className="px-3 py-2 text-[11px]">{m.coveredMonths.length > 0 ? m.coveredMonths.join('、') : '—'}</td>
-                        <td className="max-w-[240px] px-3 py-2 text-[11px] text-slate-400">{m.message || (m.missing.length > 0 ? '缺列：' + m.missing.join('、') : '—')}</td>
+                        <td className="max-w-[240px] px-3 py-2 text-[11px] text-slate-500">{m.message || (m.missing.length > 0 ? '缺列：' + m.missing.join('、') : '—')}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -352,11 +352,11 @@ export default function DataHubPanel({ onChanged }: Props) {
 
         <div>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-slate-900 dark:text-white">
+            <h3 className="text-base font-medium text-slate-900 dark:text-white">
               本地数据库现状
-              <span className="ml-2 text-xs font-normal text-slate-400">共 {status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0} 行</span>
+              <span className="ml-2 text-xs font-normal text-slate-500">共 {status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0} 行</span>
             </h3>
-            <span className="text-[11px] text-slate-400">全库物理表 · 所有账号与批次 · {status ? formatDate(status.generatedAt) : ''}</span>
+            <span className="text-[11px] text-slate-500">全库物理表 · 所有账号与批次 · {status ? formatDate(status.generatedAt) : ''}</span>
           </div>
 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
@@ -374,10 +374,10 @@ export default function DataHubPanel({ onChanged }: Props) {
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-medium text-slate-900 dark:text-white">全部业务域</span>
-                <span className="text-[10px] text-slate-400">{inventory?.items.length ?? 0} 类</span>
+                <span className="text-[11px] text-slate-500">{inventory?.items.length ?? 0} 类</span>
               </div>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0}<span className="ml-1 text-[10px] font-normal text-slate-400">行</span></p>
-              <p className="mt-0.5 text-[11px] text-slate-400">
+              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{status?.inventory.totalRows.toLocaleString('zh-CN') ?? 0}<span className="ml-1 text-[11px] font-normal text-slate-500">行</span></p>
+              <p className="mt-0.5 text-[11px] text-slate-500">
                 {inventoryStale > 0 ? inventoryStale + ' 类该更新了' : '时间范围均正常'}
                 {inventoryEmpty > 0 ? ' · ' + inventoryEmpty + ' 类暂无数据' : ''}
               </p>
@@ -399,10 +399,10 @@ export default function DataHubPanel({ onChanged }: Props) {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-medium text-slate-900 dark:text-white">{item.label}</span>
-                  <span className="text-[10px] text-slate-400">{item.items} 类</span>
+                  <span className="text-[11px] text-slate-500">{item.items} 类</span>
                 </div>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{item.rows.toLocaleString('zh-CN')}<span className="ml-1 text-[10px] font-normal text-slate-400">行</span></p>
-                <p className="mt-0.5 text-[11px] text-slate-400">
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{item.rows.toLocaleString('zh-CN')}<span className="ml-1 text-[11px] font-normal text-slate-500">行</span></p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
                   {item.latest ? '最近写入 ' + relativeTime(item.latest) : '还没有写入'}
                   {item.empty > 0 ? ' · ' + item.empty + ' 类空' : ''}
                   {item.stale > 0 ? ' · ' + item.stale + ' 类过期' : ''}
@@ -414,7 +414,7 @@ export default function DataHubPanel({ onChanged }: Props) {
           {activeDomainSummary && (
             <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
               正在只看「{activeDomainSummary.label}」：{activeDomainSummary.hint}
-              <span className="ml-2 text-slate-400">再点一次业务域卡片回到全部</span>
+              <span className="ml-2 text-slate-500">再点一次业务域卡片回到全部</span>
             </p>
           )}
 
@@ -426,12 +426,12 @@ export default function DataHubPanel({ onChanged }: Props) {
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-100 bg-neutral-50/70 px-3 py-2 dark:border-slate-800 dark:bg-slate-800/40">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h4 className="text-xs font-medium text-slate-800 dark:text-slate-100">{item.label}</h4>
-                        <span className="rounded bg-white px-1.5 py-0.5 text-[10px] text-slate-500 ring-1 ring-neutral-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-700">{item.items} 类 · {item.rows.toLocaleString('zh-CN')} 行</span>
-                        {item.stale > 0 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[10px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">{item.stale} 类该更新了</span>}
-                        {item.empty > 0 && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{item.empty} 类暂无数据</span>}
+                        <h4 className="text-base font-medium text-slate-800 dark:text-slate-100">{item.label}</h4>
+                        <span className="rounded bg-white px-1.5 py-0.5 text-[11px] text-slate-500 ring-1 ring-neutral-200 dark:bg-slate-900 dark:text-slate-400 dark:ring-slate-700">{item.items} 类 · {item.rows.toLocaleString('zh-CN')} 行</span>
+                        {item.stale > 0 && <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-500/10 dark:text-amber-300">{item.stale} 类该更新了</span>}
+                        {item.empty > 0 && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">{item.empty} 类暂无数据</span>}
                       </div>
-                      <p className="mt-0.5 text-[11px] text-slate-400">{item.hint}{item.latest ? ' · 最近写入 ' + relativeTime(item.latest) : ''}</p>
+                      <p className="mt-0.5 text-[11px] text-slate-500">{item.hint}{item.latest ? ' · 最近写入 ' + relativeTime(item.latest) : ''}</p>
                     </div>
                   </div>
                   <div className="overflow-x-auto">
@@ -454,18 +454,18 @@ export default function DataHubPanel({ onChanged }: Props) {
                             <tr key={row.key} data-testid={'data-inventory-item-' + row.key} className="text-slate-600 dark:text-slate-300">
                               <td className="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{row.label}</td>
                               <td className="px-3 py-2">
-                                <span className={cn('rounded px-1.5 py-0.5 text-[10px]', SOURCE_TONE[row.source] ?? SOURCE_TONE.Excel)}>{row.source}</span>
+                                <span className={cn('rounded px-1.5 py-0.5 text-[11px]', SOURCE_TONE[row.source] ?? SOURCE_TONE.Excel)}>{row.source}</span>
                               </td>
                               <td className="px-3 py-2 text-right tabular-nums">{row.rows.toLocaleString('zh-CN')}</td>
-                              <td className="px-3 py-2 tabular-nums">{inventoryUnit(row)}<span className="ml-1 text-slate-400">{row.range}</span></td>
+                              <td className="px-3 py-2 tabular-nums">{inventoryUnit(row)}<span className="ml-1 text-slate-500">{row.range}</span></td>
                               <td className="px-3 py-2" title={row.latest ?? undefined}>{row.latest ? relativeTime(row.latest) : '—'}</td>
                               <td className="px-3 py-2">
-                                <span className={cn('inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-medium', INVENTORY_STATE_TONE[state] ?? INVENTORY_STATE_TONE.empty)}>
+                                <span className={cn('inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[11px] font-medium', INVENTORY_STATE_TONE[state] ?? INVENTORY_STATE_TONE.empty)}>
                                   <span className="text-[8px]">●</span>
                                   {row.stateLabel ?? INVENTORY_STATE_TEXT[state]}
                                 </span>
                               </td>
-                              <td className="max-w-[260px] px-3 py-2 text-[11px] text-slate-400">{row.note}</td>
+                              <td className="max-w-[260px] px-3 py-2 text-[11px] text-slate-500">{row.note}</td>
                             </tr>
                           );
                         })}
@@ -478,11 +478,11 @@ export default function DataHubPanel({ onChanged }: Props) {
           </div>
 
           {inventory && inventory.items.length === 0 && (
-            <div className="rounded-xl border border-dashed border-neutral-200 px-3 py-6 text-center text-xs text-slate-400 dark:border-slate-700/60">
+            <div className="rounded-xl border border-dashed border-neutral-200 px-3 py-6 text-center text-xs text-slate-500 dark:border-slate-700/60">
               库里还没有任何经营数据
             </div>
           )}
-          <p className="mt-2 text-[11px] text-slate-400">
+          <p className="mt-2 text-[11px] text-slate-500">
             行数含历史批次，同一月份多次同步会重复计数；「状态」按该表的更新节奏判断：月度 45 天、周度 14 天、逐日 5 天、快照 7 天、批次 60 天。全库口径，不按账号过滤。
           </p>
         </div>

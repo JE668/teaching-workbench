@@ -82,7 +82,7 @@ function SectionFailure({ label, message, onRetry }: { label: string; message: s
       <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-amber-500" />
       <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">{label}加载失败</h2>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{message}</p>
-      <p className="mt-1 text-xs text-slate-400 dark:text-slate-500">空响应与请求失败分开处理；可单独重试本模块</p>
+      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">空响应与请求失败分开处理；可单独重试本模块</p>
       <Button className="mt-4" variant="outline" onClick={onRetry}>重试{label}</Button>
     </Card>
   );
@@ -344,7 +344,7 @@ export default function RenewalDashboard() {
 
   if (reportsLoaded && reports.length === 0 && !reportsError) {
     return (
-      <div className="space-y-6">
+      <div className="space-y-4">
         <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费分析</h1>
         <Card>
           <EmptyState
@@ -385,8 +385,8 @@ export default function RenewalDashboard() {
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;
       return currentPending
-        ? <p role="status" className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">正在加载{viewLabel(view)}…</p>
-        : <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">等待报表数据…</div>;
+        ? <p role="status" className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">正在加载{viewLabel(view)}…</p>
+        : <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">等待报表数据…</div>;
     }
     if (view === 'deposit') return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : renderDataEmpty();
     if (view === 'window') return <WindowView rows={windowRows} freshness={dataFreshness} source={windowSource} />;
@@ -418,11 +418,11 @@ export default function RenewalDashboard() {
 
   return (
     <ToastProvider position="top-right" maxToasts={5}>
-      <div className="space-y-6">
+      <div className="space-y-4">
         <AIBudgetAlert />
         {reportsError && <SectionFailure label="报表列表" message={reportsError} onRetry={() => void loadReports()} />}
         {reportId === null && !reportsError && (
-          <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">{reportsLoading ? '加载报表列表…' : '还没有可选月份'}</div>
+          <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">{reportsLoading ? '加载报表列表…' : '还没有可选月份'}</div>
         )}
         {reportId !== null && (
           <>
@@ -441,7 +441,7 @@ export default function RenewalDashboard() {
                 <Button className="mt-2" size="sm" variant="outline" onClick={retryCurrent}>重试{viewLabel(view)}</Button>
               </div>
             )}
-            {currentLoaded && currentPending && <p className="text-xs text-slate-400 dark:text-slate-500" role="status">正在刷新，当前显示上次成功数据…</p>}
+            {currentLoaded && currentPending && <p className="text-xs text-slate-500 dark:text-slate-400" role="status">正在刷新，当前显示上次成功数据…</p>}
             <div id="renewal-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('renewal-view', view)}>
               {renderCurrentView()}
             </div>

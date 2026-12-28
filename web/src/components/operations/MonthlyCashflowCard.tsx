@@ -37,11 +37,11 @@ export default function MonthlyCashflowCard({ cashflow, month }: { cashflow: Ops
     return (
       <Card>
         <CardBody>
-          <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">月度现金流目标达成（BI 月表）</h3>
+          <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">月度现金流目标达成（BI 月表）</h3>
           <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
             BI 现金流 / 组织现金流月报 · {month} 暂无月表快照{snapshotStamp(cashflow.fetchedAt)}
           </p>
-          <p className="py-5 text-center text-sm text-slate-400 dark:text-slate-500">
+          <p className="py-5 text-center text-sm text-slate-500 dark:text-slate-400">
             财务营业收入仍可正常查看；现金流只到月级，不用其他报表或逐日数字代替。
           </p>
         </CardBody>
@@ -61,7 +61,7 @@ export default function MonthlyCashflowCard({ cashflow, month }: { cashflow: Ops
       <CardBody>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-slate-800 dark:text-slate-100">月度现金流目标达成（BI 月表）</h3>
+            <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">月度现金流目标达成（BI 月表）</h3>
             <p className="mt-0.5 max-w-4xl text-xs leading-relaxed text-slate-500 dark:text-slate-400">
               BI 现金流 / 组织现金流月报 · 新签与续费资金及月度目标；与财务确认营业收入分开，仅月级，不是银行流水或逐日现金流净额{snapshotStamp(cashflow.fetchedAt)}。
             </p>
@@ -99,7 +99,7 @@ export default function MonthlyCashflowCard({ cashflow, month }: { cashflow: Ops
           <span>新签资金 {yuanExact(selected.newAmount)} · 占 {percent(newShare)}</span>
           <span>续费资金 {yuanExact(selected.renewalAmount)} · 占 {percent(renewalShare)}</span>
         </div>
-        <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           {prior ? '去年同月 ' + prior.month + ' 现金流实际 ' + yuanExact(prior.totalAmount) + (yoy === null ? '；去年实际为 0，不算同比' : '；同比 ' + (yoy >= 0 ? '+' : '') + yoy.toFixed(1) + '%') : '去年同月基期缺失，不计算同比'}。当前 BI 源表只到月级；逐日现金流缺口保留。
         </p>
       </CardBody>

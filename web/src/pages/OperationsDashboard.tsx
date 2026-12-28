@@ -268,10 +268,10 @@ export default function OperationsDashboard() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">经营看板</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {current.hint}
             <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费分析 →</Link>
@@ -328,14 +328,14 @@ export default function OperationsDashboard() {
         panelId="operations-view-panel"
         className="border-b border-slate-200 dark:border-slate-800"
         trailing={currentReport && !batchFree ? (
-          <span className="ml-auto pb-2 text-xs text-slate-400 dark:text-slate-500">
+          <span className="ml-auto pb-2 text-xs text-slate-500 dark:text-slate-400">
             数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
             {biSyncedLabel ? ` · BI 同步 ${biSyncedLabel}` : ''}
           </span>
         ) : undefined}
       />
 
-      <div key={refreshVersion} id="operations-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-view', view)} className="space-y-6">
+      <div key={refreshVersion} id="operations-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-view', view)} className="space-y-4">
       <div data-testid="ops-period-context" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
         <span className="font-semibold text-slate-700 dark:text-slate-200">期间上下文</span>
         {focusMonth ? (
@@ -415,19 +415,19 @@ export default function OperationsDashboard() {
       )}
 
       {needsOverview && !error && switching && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500" role="status">
+        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
           正在读取 {(currentReport?.statMonth || '当前批次')} 的课时与业绩数据…
         </div>
       )}
 
       {needsOverview && !error && !loading && reports.length === 0 && (
-        <div className="py-16 text-center text-sm text-slate-400 dark:text-slate-500">
+        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
           还没有可用的批次：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 登录并同步 BI 数据
         </div>
       )}
 
       {needsOverview && shown && view === 'consumption' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} preferredMonth={focusMonth ?? shown.meta.statMonth} />
           <CapacityForecastPanel month={focusMonth ?? shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)} />
           <TeacherCapacityCard reportId={reportId} />

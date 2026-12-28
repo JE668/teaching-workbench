@@ -131,12 +131,12 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
         )}
 
         {rows.length === 0 ? (
-          <p className="text-xs text-slate-400 dark:text-slate-500">还没有同步记录。</p>
+          <p className="text-xs text-slate-500 dark:text-slate-400">还没有同步记录。</p>
         ) : (
           <div className="max-h-96 overflow-y-auto overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="text-left text-slate-400 dark:text-slate-500">
+                <tr className="text-left text-slate-500 dark:text-slate-400">
                   <th className="py-1.5 pr-3 font-medium">月份</th>
                   <th className="py-1.5 pr-3 font-medium">续科 / 续生</th>
                   <th className="py-1.5 pr-3 font-medium">合同业绩</th>
@@ -149,7 +149,7 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
                   // 显示「未同步」像是在等一件永远等不到的事，改说「BI 无此月」。
                   const biTooEarly = !row.bi && row.statMonth < (status?.earliest ?? '2022-09');
                   const bi = biTooEarly
-                    ? { text: 'BI 无此月', tone: 'bg-slate-50 text-slate-400 dark:bg-slate-800/60 dark:text-slate-500' }
+                    ? { text: 'BI 无此月', tone: 'bg-slate-50 text-slate-500 dark:bg-slate-800/60 dark:text-slate-500' }
                     : stepChip(row.bi);
                   const boss = stepChip(row.boss);
                   const at = row.bi?.at ?? row.boss?.at ?? null;
@@ -162,7 +162,7 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
                       <td className="py-1.5 pr-3">
                         <span className={'rounded px-1.5 py-0.5 ' + boss.tone}>{boss.text}</span>
                       </td>
-                      <td className="py-1.5 text-slate-400 dark:text-slate-500">
+                      <td className="py-1.5 text-slate-500 dark:text-slate-400">
                         <span className="inline-flex items-center gap-1">
                           <Clock3 className="h-3 w-3" />
                           {at ? at.slice(0, 16) : '—'}
@@ -176,14 +176,14 @@ export default function HistorySyncCard({ onDone, pollMs = 2000 }: { onDone?: ()
           </div>
         )}
 
-        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+        <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           <CheckCircle2 className="mt-0.5 h-3 w-3 shrink-0" />
           <span>
             {rows.length} 个月的窗口里，{doneCount} 个月拿到了 BI 明细。回填可以断点续跑：停在哪个月，下次从那个月接着补；
             「该月无数据」表示对应来源该月返回 0 行（BI 尚未开表，或 Boss 该月没有签约业绩/预存券），不是同步失败；「需重新授权」要去重新保存 Cookie。
           </span>
         </p>
-        <p className="text-[11px] leading-relaxed text-slate-400 dark:text-slate-500">
+        <p className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
           两边不是同一条时间线：BI 的续科/续生明细最早只到 2022-09（再往前系统里就没有月份了），
           Boss 的合同业绩能追到 2015-01。所以 2022-09 之前的月份只有业绩、续科那列空着，不是缺数据 —— 
           「补齐」会一并把这些月补上，那些月不会去查 BI。

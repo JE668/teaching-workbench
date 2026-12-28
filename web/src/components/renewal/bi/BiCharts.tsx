@@ -66,7 +66,7 @@ export function Donut({
         </svg>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
           <span className="text-xl font-semibold tabular-nums text-slate-800 dark:text-slate-100">{centerValue}</span>
-          <span className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">{centerLabel}</span>
+          <span className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{centerLabel}</span>
         </div>
       </div>
       <ul className="w-full space-y-2">
@@ -86,7 +86,7 @@ export function Donut({
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
             <span className="flex-1 truncate text-slate-600 dark:text-slate-300">{item.label}</span>
             <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">{(formatValue ?? ((value: number) => value.toLocaleString('zh-CN')))(item.value)}</span>
-            <span className="w-11 text-right tabular-nums text-slate-400 dark:text-slate-500">
+            <span className="w-11 text-right tabular-nums text-slate-500 dark:text-slate-400">
               {total > 0 ? ((item.value / total) * 100).toFixed(0) + '%' : '—'}
             </span>
           </li>
@@ -141,7 +141,7 @@ export function Gauge({
         <text x={cx} y={cy + 6} textAnchor="middle" className="fill-slate-400 dark:fill-slate-500"
           style={{ fontSize: 11 }}>{label}</text>
       </svg>
-      {caption && <p className="-mt-1 text-center text-[11px] text-slate-400 dark:text-slate-500">{caption}</p>}
+      {caption && <p className="-mt-1 text-center text-[11px] text-slate-500 dark:text-slate-400">{caption}</p>}
     </div>
   );
 }
@@ -203,7 +203,7 @@ export function StackedColumns({
         </div>
       )}
       <div className="flex items-end gap-2">
-      <div className="flex flex-col justify-between text-[10px] tabular-nums text-slate-400 dark:text-slate-500"
+      <div className="flex flex-col justify-between text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
         style={{ height }}>
         {[0, 1, 2].map(i => (
           <span key={i} className="leading-none">
@@ -240,7 +240,7 @@ export function StackedColumns({
               title={item.label + ' · ' + (formatValue ? formatValue(total) : total) + ' ' + unit + (onPick ? ' · 点击看明细' : '')}
             >
               {topLabel && (
-                <span className="mb-1 text-center text-[10px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{topLabel}</span>
+                <span className="mb-1 text-center text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">{topLabel}</span>
               )}
               <div className="flex w-full flex-col-reverse overflow-hidden rounded-t-md">
                 {item.segments.map((seg, segIndex) => (
@@ -293,7 +293,7 @@ export function CompareBars({
             <div className="h-full rounded-full transition-all duration-500"
               style={{ width: ((row.value ?? 0) / max) * 100 + '%', backgroundColor: row.color }} />
           </div>
-          {row.hint && <p className="mt-1 text-[11px] text-slate-400 dark:text-slate-500">{row.hint}</p>}
+          {row.hint && <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">{row.hint}</p>}
         </li>
       ))}
     </ul>
@@ -314,7 +314,7 @@ export function BiStat({ label, value, hint, tone = 'slate' }: {
     <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-900/40">
       <p className="text-[11px] text-slate-500 dark:text-slate-400">{label}</p>
       <p className={cn('mt-1 text-lg font-semibold tabular-nums', tones[tone])}>{value}</p>
-      {hint && <p className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500">{hint}</p>}
+      {hint && <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
     </div>
   );
 }
@@ -393,10 +393,10 @@ export function Heatmap({
             <span />
             {cols.map((col) => (
               // 五档时列变窄，允许折成两行，别用 truncate 把「60-80 小时」切成「60-8…」
-              <span key={col} className="px-0.5 text-center text-[10px] font-medium leading-tight text-slate-500 dark:text-slate-400">{col}</span>
+              <span key={col} className="px-0.5 text-center text-[11px] font-medium leading-tight text-slate-500 dark:text-slate-400">{col}</span>
             ))}
             {rowTotals && (
-              <span className="text-center text-[10px] font-medium text-slate-500 dark:text-slate-400">合计</span>
+              <span className="text-center text-[11px] font-medium text-slate-500 dark:text-slate-400">合计</span>
             )}
           </div>
           {visibleRows.map((row) => {
@@ -405,7 +405,7 @@ export function Heatmap({
             return (
               <div key={row} className="mt-1.5 grid items-center gap-1.5" style={{ gridTemplateColumns }}>
                 <span className={cn('truncate text-xs font-medium',
-                  isFolded ? 'text-slate-400 dark:text-slate-500' : 'text-slate-600 dark:text-slate-300')}>{row}</span>
+                  isFolded ? 'text-slate-500 dark:text-slate-400' : 'text-slate-600 dark:text-slate-300')}>{row}</span>
                 {cols.map((col) => {
                   const cell = lookup.get(row + '|' + col);
                   const rate = cell?.rate ?? null;
@@ -435,13 +435,13 @@ export function Heatmap({
                         !tint && 'border border-dashed border-slate-200 dark:border-slate-700',
                         !tint && (base === 0
                           ? 'text-slate-300 dark:text-slate-600'
-                          : 'text-slate-400 dark:text-slate-500'),
+                          : 'text-slate-500 dark:text-slate-400'),
                         onPick && 'cursor-pointer hover:ring-2 hover:ring-brand-300/60',
                       )}
                       style={tint ?? undefined}
                     >
                       <span className="text-sm font-semibold tabular-nums">{rate === null ? '—' : Math.round(rate) + '%'}</span>
-                      <span className="text-[10px] tabular-nums opacity-80">{base > 0 ? base + ' ' + unit : '无样本'}</span>
+                      <span className="text-[11px] tabular-nums opacity-80">{base > 0 ? base + ' ' + unit : '无样本'}</span>
                     </div>
                   );
                 })}
@@ -450,7 +450,7 @@ export function Heatmap({
                     <span className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
                       {total?.rate == null ? '—' : Math.round(total.rate) + '%'}
                     </span>
-                    <span className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                    <span className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
                       {total ? total.base + ' ' + unit : ''}
                     </span>
                   </div>
@@ -463,12 +463,12 @@ export function Heatmap({
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <div className="h-1.5 w-24 rounded-full"
           style={{ background: 'linear-gradient(90deg, rgb(238, 242, 255), rgb(67, 56, 202))' }} />
-        <span className="text-[10px] text-slate-400 dark:text-slate-500">低 → 高</span>
-        <span className="text-[10px] text-slate-400 dark:text-slate-500">虚线格为样本 &lt; {minBase} {unit}，仅供参考</span>
-        {caption && <span className="text-[10px] text-slate-400 dark:text-slate-500">{caption}</span>}
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">低 → 高</span>
+        <span className="text-[11px] text-slate-500 dark:text-slate-400">虚线格为样本 &lt; {minBase} {unit}，仅供参考</span>
+        {caption && <span className="text-[11px] text-slate-500 dark:text-slate-400">{caption}</span>}
         {folded.length > 0 && (
           <button type="button" onClick={() => setShowFolded((prev) => !prev)}
-            className="ml-auto rounded-full border border-slate-200 px-2.5 py-0.5 text-[10px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400">
+            className="ml-auto rounded-full border border-slate-200 px-2.5 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400">
             {showFolded ? '收起' : '显示'}{foldedLabel}（{folded.length} 个年级
             {foldedBase ? ' · ' + foldedBase + ' ' + unit : ''}）
           </button>
@@ -661,7 +661,7 @@ export function TrendLines({ labels, series, height = 176, formatValue, unit = '
               <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
               <span>{item.key}</span>
               {legendTotal !== 'none' && (
-                <span className="tabular-nums text-slate-400 dark:text-slate-500">
+                <span className="tabular-nums text-slate-500 dark:text-slate-400">
                   {format(legendTotal === 'last' ? (item.values[item.values.length - 1] ?? 0) : item.values.reduce((sum, value) => sum + value, 0))}{unit}
                 </span>
               )}
