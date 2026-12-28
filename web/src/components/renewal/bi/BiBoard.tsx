@@ -792,7 +792,7 @@ function FunnelPanel({ data, students, subjectRows, loading, onDrill }: {
 
       <SectionHead index="04" title="动作清单" hint="率只是结果，名单才是动作" />
       <Card data-testid="renewal-rate-list">
-        <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作 · 点表头排序'} />
+        <PanelTitle title="续费名单" description={'共 ' + students.length + ' 人 · 率只是结果，名单才是动作'} />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             {FILTERS.map(item => (
