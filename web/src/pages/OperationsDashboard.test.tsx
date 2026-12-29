@@ -288,7 +288,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '学管综合台账' }));
     expect(await screen.findByRole('heading', { name: '学管综合管理台账' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
@@ -311,7 +311,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '余额排课缺口' }));
     expect(await screen.findByRole('heading', { name: '余额排课缺口' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/balance-plan'));
@@ -338,7 +338,7 @@ describe('OperationsDashboard', () => {
     first.unmount();
     renderWithProviders(<OperationsDashboard />, { route: '/operations?view=ledger' });
     expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(screen.getByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(await screen.findByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
   });
 
@@ -384,7 +384,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '履约地图' }));
     expect(await screen.findByRole('heading', { name: '排课—考勤—扣费履约地图' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/fulfillment-map'));

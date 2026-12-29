@@ -439,10 +439,13 @@ export default function OperationsDashboard() {
             口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。履约地图只统计逐节考勤快照中已经安排的课：缺时长不补零，截至基准日未完结不自动判流失，也不等同财务月结。四张表人数不同源于基线、时点与来源不同，不能直接相减；按学管核实后再决定是否排课、停课或催办。
           </p>
           <div id="operations-management-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-management-view', managementView)}>
-            {managementView === 'ledger' && <ManagerLedgerView refreshKey={refreshVersion} />}
-            {managementView === 'balance-gap' && <BalanceGapView refreshKey={refreshVersion} />}
-            {managementView === 'weekly' && <WeeklyRiskView refreshKey={refreshVersion} />}
-            {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={refreshVersion} />}
+            {/* 内层 Suspense：切换学管子视图时只替换下面的内容，页签与口径提示保持挂载 */}
+            <Suspense fallback={<ViewLoading label={activeManagement.label} />}>
+              {managementView === 'ledger' && <ManagerLedgerView refreshKey={refreshVersion} />}
+              {managementView === 'balance-gap' && <BalanceGapView refreshKey={refreshVersion} />}
+              {managementView === 'weekly' && <WeeklyRiskView refreshKey={refreshVersion} />}
+              {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={refreshVersion} />}
+            </Suspense>
           </div>
         </section>
       )}
