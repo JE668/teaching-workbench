@@ -397,7 +397,7 @@ Internet → 域名 → Lucky (反代+SSL)
 | 层级 | 技术 | 用例数 | 命令 |
 |------|------|--------|------|
 | 后端 | Node 内置 test runner + 原生 fetch（零额外依赖） | 1525 | `cd server && npm test` |
-| 前端 | Vitest + Testing Library + jsdom | 1281 | `cd web && npm test` |
+| 前端 | Vitest + Testing Library + jsdom | 1284 | `cd web && npm test` |
 | 端到端 | Playwright（复用系统 Chrome，串行执行） | 91 | `cd web && npm run e2e:full` |
 
 > CI 顺序：后端测试 + 前端测试 → E2E → 构建镜像。

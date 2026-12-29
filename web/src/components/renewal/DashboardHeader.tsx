@@ -33,8 +33,10 @@ interface Props {
   biSyncedAt?: string | null;
   bossSyncedAt?: string | null;
   actions?: ReactNode;
+  /** 悬停 / 聚焦页签时预取对应视图的分包。 */
+  onIntent?: (view: DashboardViewKey) => void;
 }
-export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedAt, bossSyncedAt, actions }: Props) {
+export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedAt, bossSyncedAt, actions, onIntent }: Props) {
   const biLabel = formatUploadedAt(biSyncedAt);
   const bossLabel = formatUploadedAt(bossSyncedAt);
   return (
@@ -62,6 +64,7 @@ export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedA
           ariaLabel="看板视图"
           idPrefix="renewal-view"
           panelId="renewal-view-panel"
+          onIntent={onIntent}
         />
       </div>
     </div>

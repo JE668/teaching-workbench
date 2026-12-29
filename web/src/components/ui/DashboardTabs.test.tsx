@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DashboardTabs, { dashboardTabId } from './DashboardTabs';
@@ -64,5 +64,26 @@ describe('DashboardTabs', () => {
     expect(screen.getByRole('tab', { name: '丙' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: '甲' })).toHaveAttribute('aria-selected', 'false');
     expect(screen.getByRole('tab', { name: '丙' })).toHaveAttribute('aria-controls', 'test-panel');
+  });
+
+  it('悬停或聚焦页签时通知预取对应视图，不会顺带切换选中项', async () => {
+    const user = userEvent.setup();
+    const onIntent = vi.fn();
+    const onChange = vi.fn();
+    render(
+      <DashboardTabs
+        items={[{ key: 'a', label: '甲' }, { key: 'b', label: '乙' }, { key: 'c', label: '丙' }]}
+        value="a"
+        onChange={onChange}
+        ariaLabel="预取页签"
+        idPrefix="prefetch"
+        onIntent={onIntent}
+      />,
+    );
+    await user.hover(screen.getByRole('tab', { name: '乙' }));
+    expect(onIntent).toHaveBeenCalledWith('b');
+    expect(onChange).not.toHaveBeenCalled();
+    screen.getByRole('tab', { name: '丙' }).focus();
+    expect(onIntent).toHaveBeenCalledWith('c');
   });
 });

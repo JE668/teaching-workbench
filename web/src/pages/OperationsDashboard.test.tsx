@@ -173,7 +173,7 @@ describe('OperationsDashboard', () => {
     await openConsumption();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/overview?reportId=3'));
     expect(screen.getByRole('tab', { name: '课时与产能' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getAllByText('80 h').length).toBeGreaterThan(0);
+    expect((await screen.findAllByText('80 h')).length).toBeGreaterThan(0);
     // 旧合同趋势不再服务营业收入页，也不再由页面预取
     expect(get.mock.calls.some(call => String(call[0]).startsWith('/operations/trend'))).toBe(false);
   });
@@ -288,7 +288,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '学管综合台账' }));
     expect(await screen.findByRole('heading', { name: '学管综合管理台账' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
@@ -311,7 +311,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '余额排课缺口' }));
     expect(await screen.findByRole('heading', { name: '余额排课缺口' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/balance-plan'));
@@ -332,13 +332,13 @@ describe('OperationsDashboard', () => {
     });
     const first = renderWithProviders(<OperationsDashboard />, { route: '/operations?view=weekly' });
     expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     expect(within(groupTabs).getByRole('tab', { name: '单科周均调控' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/weekly-risk'));
     first.unmount();
     renderWithProviders(<OperationsDashboard />, { route: '/operations?view=ledger' });
     expect(await screen.findByRole('tab', { name: '学管与排课' })).toHaveAttribute('aria-selected', 'true');
-    expect(within(screen.getByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
+    expect(within(await screen.findByRole('tablist', { name: '学管与排课视图' })).getByRole('tab', { name: '学管综合台账' })).toHaveAttribute('aria-selected', 'true');
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/manager-ledger'));
   });
 
@@ -384,7 +384,7 @@ describe('OperationsDashboard', () => {
     renderWithProviders(<OperationsDashboard />);
     await screen.findByRole('combobox', { name: '选择报表批次' });
     await userEvent.click(screen.getByRole('tab', { name: '学管与排课' }));
-    const groupTabs = screen.getByRole('tablist', { name: '学管与排课视图' });
+    const groupTabs = await screen.findByRole('tablist', { name: '学管与排课视图' });
     await userEvent.click(within(groupTabs).getByRole('tab', { name: '履约地图' }));
     expect(await screen.findByRole('heading', { name: '排课—考勤—扣费履约地图' })).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/operations/fulfillment-map'));
@@ -402,7 +402,7 @@ describe('OperationsDashboard', () => {
     // 等总览把锚定月份写回 URL 再切页签，否则口径对账会拿到还没锚定的月份
     await waitFor(() => expect(screen.getByTestId('url-probe')).toHaveTextContent('month=2026-12'));
     await userEvent.click(screen.getByRole('tab', { name: '口径对账' }));
-    expect(screen.getByRole('tab', { name: '口径对账' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(screen.getByRole('tab', { name: '口径对账' })).toHaveAttribute('aria-selected', 'true'));
     expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent('1 项自动核对：1 项对得上 · 0 项有差异 · 0 项缺数据');
     expect(get).toHaveBeenCalledWith('/operations/reconciliation-center?month=2026-12');
     expect(get).toHaveBeenCalledWith('/renewal/analytics/recon?reportId=3');
