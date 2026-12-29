@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
@@ -6,21 +6,37 @@ import { cn } from '../lib/utils';
 import type { ReportSummary } from '../lib/renewal';
 import { fetchOperationsOverview, type OperationsOverview } from '../lib/operations';
 import { scrollToHash } from '../lib/scroll';
-import MonthlyView from '../components/operations/MonthlyView';
 import { formatUploadedAt } from '../components/renewal/DashboardHeader';
-import PlanPanel from '../components/operations/PlanPanel';
-import ConsumptionView from '../components/operations/ConsumptionView';
-import CapacityForecastPanel from '../components/operations/CapacityForecastPanel';
-import TeacherCapacityCard from '../components/operations/TeacherCapacityCard';
-import OperatingRevenueView from '../components/operations/OperatingRevenueView';
-import Service3SView from '../components/operations/Service3SView';
-import WeeklyRiskView from '../components/operations/WeeklyRiskView';
-import ManagerLedgerView from '../components/operations/ManagerLedgerView';
-import BalanceGapView from '../components/operations/BalanceGapView';
-import FulfillmentMapView from '../components/operations/FulfillmentMapView';
-import ReconciliationCenterView from '../components/operations/ReconciliationCenterView';
 import { Button } from '../components/ui/Button';
 import DashboardTabs, { dashboardTabId } from '../components/ui/DashboardTabs';
+import ViewLoading from '../components/ui/ViewLoading';
+
+// 六个一级页签（外加学管与排课的四张子表）各自按需加载：
+// 打开经营总览只为「经营总览」这一包付流量，不再首屏把整套看板 JS 都拉下来。
+const loadMonthlyView = () => import('../components/operations/MonthlyView');
+const loadPlanPanel = () => import('../components/operations/PlanPanel');
+const loadConsumptionView = () => import('../components/operations/ConsumptionView');
+const loadCapacityForecastPanel = () => import('../components/operations/CapacityForecastPanel');
+const loadTeacherCapacityCard = () => import('../components/operations/TeacherCapacityCard');
+const loadOperatingRevenueView = () => import('../components/operations/OperatingRevenueView');
+const loadService3SView = () => import('../components/operations/Service3SView');
+const loadWeeklyRiskView = () => import('../components/operations/WeeklyRiskView');
+const loadManagerLedgerView = () => import('../components/operations/ManagerLedgerView');
+const loadBalanceGapView = () => import('../components/operations/BalanceGapView');
+const loadFulfillmentMapView = () => import('../components/operations/FulfillmentMapView');
+const loadReconciliationCenterView = () => import('../components/operations/ReconciliationCenterView');
+const MonthlyView = lazy(loadMonthlyView);
+const PlanPanel = lazy(loadPlanPanel);
+const ConsumptionView = lazy(loadConsumptionView);
+const CapacityForecastPanel = lazy(loadCapacityForecastPanel);
+const TeacherCapacityCard = lazy(loadTeacherCapacityCard);
+const OperatingRevenueView = lazy(loadOperatingRevenueView);
+const Service3SView = lazy(loadService3SView);
+const WeeklyRiskView = lazy(loadWeeklyRiskView);
+const ManagerLedgerView = lazy(loadManagerLedgerView);
+const BalanceGapView = lazy(loadBalanceGapView);
+const FulfillmentMapView = lazy(loadFulfillmentMapView);
+const ReconciliationCenterView = lazy(loadReconciliationCenterView);
 
 /**
  * 经营看板：经营总览 + 课时消耗 + 营业收入。
@@ -73,6 +89,29 @@ const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] =
 /** 深链只认这几个追欠口径，别让拼错的 scope 把看板筛成空 */
 function scopeFromQuery(raw: string | null): 'today' | 'week' | 'lastweek' | 'overdue' | null {
   return raw === 'today' || raw === 'week' || raw === 'lastweek' || raw === 'overdue' ? raw : null;
+}
+
+/** 悬停 / 聚焦页签时预取该页签会用到的几个分包。 */
+function prefetchOpsView(key: OpsView): void {
+  const loaders: Record<OpsView, Array<() => Promise<unknown>>> = {
+    business: [loadMonthlyView, loadPlanPanel],
+    consumption: [loadConsumptionView, loadCapacityForecastPanel, loadTeacherCapacityCard],
+    revenue: [loadOperatingRevenueView],
+    service3s: [loadService3SView],
+    reconciliation: [loadReconciliationCenterView],
+    management: [loadManagerLedgerView, loadBalanceGapView, loadWeeklyRiskView, loadFulfillmentMapView],
+  };
+  for (const load of loaders[key] ?? []) void load();
+}
+
+function prefetchManagementView(key: ManagementView): void {
+  const loaders: Record<ManagementView, () => Promise<unknown>> = {
+    ledger: loadManagerLedgerView,
+    'balance-gap': loadBalanceGapView,
+    weekly: loadWeeklyRiskView,
+    fulfillment: loadFulfillmentMapView,
+  };
+  void loaders[key]?.();
 }
 
 const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly', fulfillment: 'fulfillment' };
@@ -326,6 +365,7 @@ export default function OperationsDashboard() {
         ariaLabel="经营看板视图"
         idPrefix="operations-view"
         panelId="operations-view-panel"
+        onIntent={prefetchOpsView}
         className="border-b border-slate-200 dark:border-slate-800"
         trailing={currentReport && !batchFree ? (
           <span className="ml-auto pb-2 text-xs text-slate-500 dark:text-slate-400">
@@ -352,6 +392,7 @@ export default function OperationsDashboard() {
         {batchFree && <span>3S 与学管排课按各自数据快照时点，不跟随业绩批次</span>}
       </div>
 
+      <Suspense fallback={<ViewLoading label={VIEWS.find(item => item.key === view)?.label} />}>
       {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
       {view === 'business' && (
         <div className="space-y-4">
@@ -391,6 +432,7 @@ export default function OperationsDashboard() {
             idPrefix="operations-management-view"
             panelId="operations-management-panel"
             variant="pill"
+            onIntent={prefetchManagementView}
           />
           <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
           <p data-testid="management-scope-note" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200">
@@ -434,6 +476,7 @@ export default function OperationsDashboard() {
         </div>
       )}
       {view === 'revenue' && <OperatingRevenueView initialMonth={focusMonth ?? currentReport?.statMonth ?? null} onMonthChange={rememberMonth} />}
+      </Suspense>
       </div>
     </div>
   );

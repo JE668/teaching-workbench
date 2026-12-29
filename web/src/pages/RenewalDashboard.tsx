@@ -1,18 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Download, RefreshCw, TrendingUp } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Card } from '../components/ui/Card';
-import DepositView from '../components/renewal/DepositView';
-import WindowView from '../components/renewal/WindowView';
-import ActionListView from '../components/renewal/ActionListView';
-import ManagerLedgerView from '../components/renewal/ManagerLedgerView';
-import PausedStudentsView from '../components/renewal/PausedStudentsView';
-import BiBoard from '../components/renewal/bi/BiBoard';
+// 八个页签的视图各自成包：进了续费看板只下当前视图的代码，切页签再补。
+// 三张 BI 大板（续生率 / 续科率 / 合同业绩）长期是首屏最大的那块 JS。
+const loadDepositView = () => import('../components/renewal/DepositView');
+const loadWindowView = () => import('../components/renewal/WindowView');
+const loadActionListView = () => import('../components/renewal/ActionListView');
+const loadManagerLedgerView = () => import('../components/renewal/ManagerLedgerView');
+const loadPausedStudentsView = () => import('../components/renewal/PausedStudentsView');
+const loadBiBoard = () => import('../components/renewal/bi/BiBoard');
+const DepositView = lazy(loadDepositView);
+const WindowView = lazy(loadWindowView);
+const ActionListView = lazy(loadActionListView);
+const ManagerLedgerView = lazy(loadManagerLedgerView);
+const PausedStudentsView = lazy(loadPausedStudentsView);
+const BiBoard = lazy(loadBiBoard);
 import DashboardHeader, { type DashboardViewKey } from '../components/renewal/DashboardHeader';
 import { dashboardTabId } from '../components/ui/DashboardTabs';
+import ViewLoading from '../components/ui/ViewLoading';
 import SourceStrip from '../components/renewal/SourceStrip';
 import type { KpiFreshness } from '../components/renewal/KpiCard';
 import { useAutoRefresh } from '../hooks/useRefresh';
@@ -42,6 +51,20 @@ const VIEWS: { key: View; label: string }[] = [
 ];
 
 const viewLabel = (key: View): string => VIEWS.find(item => item.key === key)?.label ?? key;
+/** 悬停 / 聚焦页签时先起下载，点下去通常分包已经到位。 */
+function prefetchView(key: View): void {
+  const loaders: Record<View, () => Promise<unknown>> = {
+    action: loadActionListView,
+    funnel: loadBiBoard,
+    subject: loadBiBoard,
+    manager: loadBiBoard,
+    ledger: loadManagerLedgerView,
+    paused: loadPausedStudentsView,
+    deposit: loadDepositView,
+    window: loadWindowView,
+  };
+  void loaders[key]?.();
+}
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
 const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
@@ -433,6 +456,7 @@ export default function RenewalDashboard() {
               biSyncedAt={currentReport?.biSyncedAt ?? null}
               bossSyncedAt={bossSyncedAt}
               actions={batchActions}
+              onIntent={prefetchView}
             />
             <SourceStrip month={currentReport?.statMonth ?? null} refreshKey={dataVersion} />
             {currentError && currentLoaded && (
@@ -443,7 +467,7 @@ export default function RenewalDashboard() {
             )}
             {currentLoaded && currentPending && <p className="text-xs text-slate-500 dark:text-slate-400" role="status">正在刷新，当前显示上次成功数据…</p>}
             <div id="renewal-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('renewal-view', view)}>
-              {renderCurrentView()}
+              <Suspense fallback={<ViewLoading label={viewLabel(view)} />}>{renderCurrentView()}</Suspense>
             </div>
           </>
         )}

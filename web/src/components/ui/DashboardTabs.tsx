@@ -18,6 +18,8 @@ interface DashboardTabsProps<K extends string> {
   className?: string;
   /** 挂在 tablist 右侧的 contextual 信息（数据批次 / 同步时间）。 */
   trailing?: ReactNode;
+  /** 悬停或键盘焦点落到页签上时预取该视图的 JS 分包，点下去就不用等加载。 */
+  onIntent?: (key: K) => void;
 }
 
 export function dashboardTabId(idPrefix: string, key: string): string {
@@ -30,7 +32,7 @@ export function dashboardTabId(idPrefix: string, key: string): string {
  * 和 WAI-ARIA tabs pattern 保持一致。
  */
 export default function DashboardTabs<K extends string>({
-  items, value, onChange, ariaLabel, idPrefix, panelId, variant = 'underline', className, trailing,
+  items, value, onChange, ariaLabel, idPrefix, panelId, variant = 'underline', className, trailing, onIntent,
 }: DashboardTabsProps<K>) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -68,6 +70,8 @@ export default function DashboardTabs<K extends string>({
             aria-controls={panelId}
             tabIndex={active ? 0 : -1}
             onClick={() => onChange(item.key)}
+            onMouseEnter={() => onIntent?.(item.key)}
+            onFocus={() => onIntent?.(item.key)}
             onKeyDown={(event) => handleKeyDown(event, index)}
             className={cn(
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50',
