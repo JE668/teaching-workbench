@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -27,13 +27,7 @@ import {
   MonthlyReport,
   NextCourseSuggestion,
   ReportItem,
-  UndeliveredCourse,
-  KnowledgeRadarData,
-  WeakPoint,
-  RemedialExercise,
   // 阶测错因分析
-  ExamAnalysisResult,
-  StudentMistakeTrendItem,
 } from '../types/reports';
 
 import { CARRY_OVER_MARKER } from './report-edit/reportConstants';
@@ -50,6 +44,7 @@ import { ConfirmDialogs } from './report-edit/ConfirmDialogs';
 import { HistoryPanel } from './report-edit/HistoryPanel';
 import { useReportExport } from './report-edit/useReportExport';
 import { useReportItems } from './report-edit/useReportItems';
+import { useReportData } from './report-edit/useReportData';
 import { useReportAi } from './report-edit/useReportAi';
 
 export default function ReportEdit() {
@@ -58,9 +53,26 @@ export default function ReportEdit() {
   const navigate = useNavigate();
   const toast = useToast();
 
-  const [report, setReport] = useState<MonthlyReport | null>(null);
-  const [items, setItems] = useState<ReportItem[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    report,
+    setReport,
+    items,
+    setItems,
+    loading,
+    undelivered,
+    setUndelivered,
+    importingUndelivered,
+    setImportingUndelivered,
+    knowledgeRadar,
+    weakPoints,
+    remedialExercises,
+    loadingKnowledge,
+    examAnalysis,
+    examTrend,
+    loadingExamAnalysis,
+    reload,
+  } = useReportData(id, toast);
+
   const [savingText, setSavingText] = useState(false);
   const [creatingParentView, setCreatingParentView] = useState(false);
   const [generatingLessonPlans, setGeneratingLessonPlans] = useState(false);
@@ -87,8 +99,6 @@ export default function ReportEdit() {
   const [showImportLastMonth, setShowImportLastMonth] = useState(false);
   const [importingLastMonth, setImportingLastMonth] = useState(false);
   // 方向 B：上月规划了、本月却没上的课（由后端比对得出），提示老师一键顺延
-  const [undelivered, setUndelivered] = useState<UndeliveredCourse[]>([]);
-  const [importingUndelivered, setImportingUndelivered] = useState(false);
   // 方向 E：按轨道推荐「下月该上什么」，老师从手动翻目录变点选确认
   const [nextCourses, setNextCourses] = useState<NextCourseSuggestion[] | null>(null);
   const [loadingNextCourses, setLoadingNextCourses] = useState(false);
@@ -103,14 +113,7 @@ export default function ReportEdit() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   // 知识图谱（知识雷达）
-  const [knowledgeRadar, setKnowledgeRadar] = useState<KnowledgeRadarData | null>(null);
-  const [weakPoints, setWeakPoints] = useState<WeakPoint[]>([]);
-  const [remedialExercises, setRemedialExercises] = useState<RemedialExercise[]>([]);
-  const [loadingKnowledge, setLoadingKnowledge] = useState(false);
   // 阶测错因分析
-  const [examAnalysis, setExamAnalysis] = useState<ExamAnalysisResult | null>(null);
-  const [examTrend, setExamTrend] = useState<StudentMistakeTrendItem[]>([]);
-  const [loadingExamAnalysis, setLoadingExamAnalysis] = useState(false);
   // 草稿历史面板：与课后回访页共用 useDraftHistoryPanel + DraftHistoryPanel，
   // 这里只交代恢复出来的 payload 怎么落回报告状态（总结 / 规划 / 结语 / 明细行）。
   const historyPanel = useDraftHistoryPanel({
@@ -136,112 +139,6 @@ export default function ReportEdit() {
   });
 
   // 请求序号：切换报告 id 时旧响应可能后到，必须丢弃（否则 B 页显示 A 的内容）
-  const reloadSeq = useRef(0);
-
-  const reload = useCallback(
-    async (silent = true) => {
-      if (!id) return;
-      const seq = ++reloadSeq.current;
-      if (!silent) setLoading(true);
-      try {
-        const data = await api.request<{ report: MonthlyReport; items: ReportItem[] }>(`/reports/${id}`);
-        if (seq !== reloadSeq.current) return;
-        setReport(data.report);
-        setItems(data.items);
-      } catch (e) {
-        if (seq === reloadSeq.current && !silent) toast.error(e instanceof Error ? e.message : '加载失败');
-      } finally {
-        if (seq === reloadSeq.current) setLoading(false);
-      }
-    },
-    [id],
-  );
-
-  useEffect(() => {
-    void reload();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
-
-  // 方向 B：加载「上月规划了、本月却没上」的课，供顶部提示 + 一键顺延
-  const loadUndelivered = useCallback(async () => {
-    if (!id) return;
-    try {
-      const data = await api.request<{ prevReportId: number | null; undelivered: UndeliveredCourse[] }>(
-        `/reports/${id}/undelivered`,
-      );
-      setUndelivered(data.undelivered || []);
-    } catch {
-      // 这个提示是锦上添花，加载失败不阻塞报告编辑
-      setUndelivered([]);
-    }
-  }, [id]);
-
-  useEffect(() => {
-    void loadUndelivered();
-  }, [loadUndelivered]);
-
-  // 知识图谱：加载知识雷达、薄弱点、补缺推荐
-  const loadKnowledge = useCallback(async () => {
-    if (!report) return;
-    setLoadingKnowledge(true);
-    try {
-      const [radarRes, weakRes, remedialRes] = await Promise.all([
-        api.request<KnowledgeRadarData>(`/api/knowledge/radar/${report.student_id}/${report.subject}`),
-        api.request<WeakPoint[]>(`/api/knowledge/weak-points/${report.student_id}/${report.subject}`),
-        api.request<RemedialExercise[]>(`/api/knowledge/remedial/${report.student_id}/${report.subject}`),
-      ]);
-      setKnowledgeRadar(radarRes);
-      setWeakPoints(weakRes || []);
-      setRemedialExercises(remedialRes || []);
-    } catch (e) {
-      console.warn('知识图谱加载失败', e);
-      setKnowledgeRadar({ concept: [], skill: [], method: [], habit: [] });
-      setWeakPoints([]);
-      setRemedialExercises([]);
-    } finally {
-      setLoadingKnowledge(false);
-    }
-  }, [report]);
-
-  useEffect(() => {
-    void loadKnowledge();
-  }, [loadKnowledge]);
-
-  // 阶测错因分析：加载错因分析结果和趋势
-  const loadExamAnalysis = useCallback(async () => {
-    if (!report) return;
-    // 只有当有阶测明细时才加载分析
-    const hasExamItems = items.some((i) => i.kind === 'exam');
-    if (!hasExamItems) {
-      setExamAnalysis(null);
-      setExamTrend([]);
-      return;
-    }
-    setLoadingExamAnalysis(true);
-    try {
-      const [analysisRes, trendRes] = await Promise.all([
-        api.request<ExamAnalysisResult>(
-          '/api/exam-analysis/' + report.student_id + '/latest?subject=' + encodeURIComponent(report.subject),
-        ),
-        api.request<StudentMistakeTrendItem[]>(
-          '/api/exam-analysis/student/' + report.student_id + '/trend?subject=' + encodeURIComponent(report.subject),
-        ),
-      ]);
-      setExamAnalysis(analysisRes);
-      setExamTrend(trendRes || []);
-    } catch (e) {
-      console.warn('阶测错因分析加载失败', e);
-      setExamAnalysis(null);
-      setExamTrend([]);
-    } finally {
-      setLoadingExamAnalysis(false);
-    }
-  }, [report, items]);
-
-  useEffect(() => {
-    void loadExamAnalysis();
-  }, [loadExamAnalysis]);
-
   const summaryItems = useMemo(() => items.filter((i) => i.kind === 'summary'), [items]);
   const planItems = useMemo(() => items.filter((i) => i.kind === 'plan'), [items]);
 
