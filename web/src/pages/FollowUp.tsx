@@ -19,8 +19,6 @@ import {
   MessageSquareText,
   Share2,
   Camera,
-  Wifi,
-  WifiOff,
   TrendingUp,
   Zap,
   Users,
@@ -44,8 +42,6 @@ import {
   FollowUpModule,
   FollowUpClassmate,
   MultimodalObservation,
-  MULTIMODAL_OBSERVATION_TYPE_LABELS,
-  MULTIMODAL_OBSERVATION_TYPE_COLORS,
 } from '../types/index';
 import { deriveNickname } from '../lib/nickname';
 import { loadDraft, saveDraft, clearDraft, PERFORMANCE_PHRASES, appendPhrase } from '../lib/draft';
@@ -62,12 +58,10 @@ import { Badge } from '../components/ui/Badge';
 import { EmptyState } from '../components/ui/EmptyState';
 import { Input, Select, Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
-import Modal from '../components/ui/Modal';
 import { ReferencePanel } from '../components/ReferencePanel';
 import { DraftHistoryPanel } from '../components/DraftHistoryPanel';
 import { StudentProfilePanel } from '../components/StudentProfile';
 import { ParentViewPushButton } from '../components/ParentViewPushButton';
-import UnifiedDraftPanel from '../components/UnifiedDraftPanel';
 import { countWords, copyText, cn, relativeTime } from '../lib/utils';
 import { Loader2 } from 'lucide-react';
 import { extractDroppedImages } from '../lib/dropFiles';
@@ -82,6 +76,9 @@ import {
   loadFollowUpClassmates,
   type FormState,
 } from './follow-up/followUpCore';
+import { FollowUpHeader } from './follow-up/FollowUpHeader';
+import { ApplyClassModal } from './follow-up/ApplyClassModal';
+import { ObservationModal } from './follow-up/ObservationModal';
 
 export default function FollowUp() {
   const [searchParams] = useSearchParams();
@@ -769,63 +766,16 @@ export default function FollowUp() {
   return (
     <div className="space-y-6 animate-fade-up">
       {/* 头部 */}
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">课后回访</h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">填写课堂信息，AI 生成规范的课后反馈</p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 跨设备同步状态：让用户知道"手机上传的图会不会自动出现" */}
-          <div
-            data-testid="sync-status"
-            title={peerCount > 0 ? '另一台设备也在编辑，改动会实时同步' : '已连接，在手机上打开同一地址即可实时联动'}
-            className={cn(
-              'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs shadow-soft ring-1',
-              !connected
-                ? 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800'
-                : peerCount > 0
-                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
-                  : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800',
-            )}
-          >
-            {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            <span className="font-medium">
-              {!connected ? '同步已断开' : peerCount > 0 ? '已连接 ' + peerCount + ' 台设备' : '跨设备同步中'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-2 rounded-xl bg-white dark:bg-slate-900 px-3.5 py-2 text-xs shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
-            <Sparkles className="h-3.5 w-3.5 text-brand-500" />
-            <span className="font-medium text-slate-600 dark:text-slate-300">{providerLabel}</span>
-          </div>
-
-          {/* 草稿历史按钮 */}
-          <button
-            type="button"
-            onClick={() => {
-              historyPanel.toggle();
-            }}
-            className={cn(
-              'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
-              historyPanel.open
-                ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50',
-            )}
-            title={historyPanel.open ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
-          >
-            <History className="h-3.5 w-3.5" />
-            <span className="font-medium">草稿历史</span>
-          </button>
-          <UnifiedDraftPanel
-            entityType="followup"
-            entityId={savedFollowupId}
-            currentContent={form}
-            autoSave
-            disabled={!savedFollowupId}
-            onRestore={(content: FormState) => setForm(content)}
-          />
-        </div>
-      </div>
+      <FollowUpHeader
+        connected={connected}
+        peerCount={peerCount}
+        providerLabel={providerLabel}
+        historyOpen={historyPanel.open}
+        onToggleHistory={() => historyPanel.toggle()}
+        savedFollowupId={savedFollowupId}
+        form={form}
+        onRestore={(content: FormState) => setForm(content)}
+      />
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ===== 左侧：信息录入 ===== */}
@@ -1808,247 +1758,35 @@ export default function FollowUp() {
       />
 
       {/* ① 套用到同班弹窗 */}
-      <Modal
+      <ApplyClassModal
         open={showApplyClass}
         onClose={() => setShowApplyClass(false)}
-        title="套用到同班同学"
-        description="同一个班（同年级·学科·学期）的学生，回访的「课程主题」「课堂表现」「回访内容」高度相似。写好一份后批量套用，再逐个微调个性部分，省去重复写。"
-        size="md"
-        footer={
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
-            </span>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setShowApplyClass(false)}>
-                取消
-              </Button>
-              <Button
-                icon={<Users className="h-4 w-4" />}
-                disabled={classmates.length === 0 || (!copyTopic && !copyPerformance && !copyContent && !copyMastery)}
-                loading={applyingClass}
-                onClick={() => void applyToClass()}
-              >
-                套用
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          {/* 选要套用哪部分 */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">选择要套用的部分</p>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copyTopic}
-                onChange={(e) => setCopyTopic(e.target.checked)}
-                disabled={!form.topic.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">课程主题</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {form.topic.trim() ? '把这份主题套用过去' : '本回访主题为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copyPerformance}
-                onChange={(e) => setCopyPerformance(e.target.checked)}
-                disabled={!form.performance.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">课堂表现</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {form.performance.trim() ? '把这份表现套用过去' : '本回访表现为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copyContent}
-                onChange={(e) => setCopyContent(e.target.checked)}
-                disabled={!content.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">回访内容</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {content.trim() ? '把这份内容套用过去' : '本回访内容为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copyMastery}
-                onChange={(e) => setCopyMastery(e.target.checked)}
-                disabled={!form.mastery.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">掌握程度</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {form.mastery.trim() ? '把这份掌握程度套用过去' : '本回访掌握程度为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              图片/学生姓名/年级学科等各自不同的字段不会被套用。
-            </p>
-          </div>
-
-          {/* 同班同学列表 */}
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">同班同学</p>
-            {loadingClassmates ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">查询中…</p>
-            ) : classmates.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                没有同班同学。只有同年级·学科·学期的回访才会出现在这里。
-              </p>
-            ) : (
-              <ul className="max-h-40 space-y-1 overflow-auto">
-                {classmates.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs"
-                  >
-                    <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {c.hasTopic ? '有主题' : '无主题'} · {c.hasPerformance ? '有表现' : '无表现'} ·
-                      {c.hasContent ? '有内容' : '无内容'} · {c.hasMastery ? '有掌握' : '无掌握'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </Modal>
+        classmates={classmates}
+        loadingClassmates={loadingClassmates}
+        applyingClass={applyingClass}
+        copyTopic={copyTopic}
+        copyPerformance={copyPerformance}
+        copyContent={copyContent}
+        copyMastery={copyMastery}
+        form={form}
+        content={content}
+        onCopyTopic={setCopyTopic}
+        onCopyPerformance={setCopyPerformance}
+        onCopyContent={setCopyContent}
+        onCopyMastery={setCopyMastery}
+        onApply={() => void applyToClass()}
+      />
 
       {/* 多模态观察预览/编辑面板 */}
-      <Modal
+      <ObservationModal
         open={showObservationPanel}
         onClose={() => setShowObservationPanel(false)}
-        title="图片观察提取"
-        description="AI 从课堂图片中识别出的教学信息。请检查、修改或删除后，再点击「生成回访」将观察作为上下文传给 AI。"
-        size="lg"
-        footer={
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" onClick={() => setShowObservationPanel(false)}>
-              稍后处理
-            </Button>
-            <Button
-              variant="primary"
-              onClick={() => {
-                setShowObservationPanel(false);
-                void generate();
-              }}
-              disabled={!canGenerate}
-            >
-              生成回访
-            </Button>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          {/* 观察列表 */}
-          <div className="space-y-2 max-h-96 overflow-y-auto">
-            {observations.length === 0 ? (
-              <div className="text-center py-8 text-slate-500 dark:text-slate-400">
-                <p className="text-sm">未识别出观察信息</p>
-                <p className="text-xs mt-1">可能是图片模糊或内容关联度不高</p>
-              </div>
-            ) : (
-              observations.map((obs, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 ring-1 ring-slate-100 dark:ring-slate-800"
-                >
-                  <span
-                    className={cn(
-                      'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset mt-0.5',
-                      MULTIMODAL_OBSERVATION_TYPE_COLORS[obs.type],
-                    )}
-                  >
-                    {MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}
-                  </span>
-
-                  {/* 详情编辑 */}
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs text-slate-500 dark:text-slate-400">
-                        图片 {obs.evidence_image_index + 1}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setObservations((prev) => prev.filter((_, i) => i !== idx))}
-                        className="text-slate-300 dark:text-slate-500 hover:text-red-500 transition-colors p-1"
-                        aria-label="删除此观察"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                    <textarea
-                      value={obs.detail}
-                      onChange={(e) =>
-                        setObservations((prev) =>
-                          prev.map((o, i) => (i === idx ? { ...o, detail: e.target.value } : o)),
-                        )
-                      }
-                      rows={2}
-                      className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
-                      placeholder="观察详情"
-                    />
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          {/* 添加观察按钮 */}
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() =>
-              setObservations((prev) => [
-                ...prev,
-                { type: 'other', detail: '', evidence_image_index: images.length > 0 ? 0 : 0 },
-              ])
-            }
-          >
-            <span className="flex items-center justify-center gap-1.5">
-              <span className="h-4 w-4 rounded-full border border-dashed border-slate-300 dark:border-slate-600" />
-              添加观察
-            </span>
-          </Button>
-
-          {/* 观察文本预览 */}
-          {observations.length > 0 && (
-            <details className="group">
-              <summary className="flex items-center justify-between cursor-pointer text-xs text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200">
-                <span>生成的观察文本预览（将作为上下文传给 AI）</span>
-                <span className="transition-transform group-open:rotate-180">▼</span>
-              </summary>
-              <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-mono max-h-40 overflow-auto">
-                {observations
-                  .map(
-                    (obs) =>
-                      `【${MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}】图片${obs.evidence_image_index + 1}：${obs.detail}`,
-                  )
-                  .join('\n')}
-              </div>
-            </details>
-          )}
-        </div>
-      </Modal>
+        observations={observations}
+        onObservationsChange={setObservations}
+        imagesCount={images.length}
+        canGenerate={canGenerate}
+        onGenerate={() => void generate()}
+      />
 
       {/* 移动端抽屉遮罩 */}
       {historyPanel.open &&
