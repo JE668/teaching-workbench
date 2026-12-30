@@ -3,18 +3,14 @@ import { createPortal } from 'react-dom';
 import { useSearchParams, useNavigate } from 'react-router-dom';
 import {
   Sparkles,
-  ImagePlus,
-  X,
   Wand2,
   Save,
   Check,
   Pencil,
   Copy,
-  UploadCloud,
   AlertCircle,
   MessageSquareText,
   Share2,
-  Camera,
   Users,
   Link2,
 } from 'lucide-react';
@@ -52,8 +48,6 @@ import { StudentProfilePanel } from '../components/StudentProfile';
 import { ParentViewPushButton } from '../components/ParentViewPushButton';
 import { countWords, copyText, cn } from '../lib/utils';
 import { Loader2 } from 'lucide-react';
-import { extractDroppedImages } from '../lib/dropFiles';
-
 import {
   DEFAULT_FORM,
   PHOTO_MIN,
@@ -66,18 +60,16 @@ import { FollowUpHeader } from './follow-up/FollowUpHeader';
 import { ApplyClassModal } from './follow-up/ApplyClassModal';
 import { ObservationModal } from './follow-up/ObservationModal';
 import { ClassInfoCard } from './follow-up/ClassInfoCard';
-
+import { PhotoCard } from './follow-up/PhotoCard';
 export default function FollowUp() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const toast = useToast();
-
   // 从本地草稿恢复（切到微信再回来不会白填一场）。
   // 必须带当前用户 id：草稿里有学生姓名与未发出的评语，换账号后绝不能恢复成上一个人的。
   const { user } = useAuth();
   const ownerId = user?.id ?? null;
   const restored = useMemo(() => loadDraft(ownerId), [ownerId]);
-
   const [students, setStudents] = useState<Student[]>([]);
   const [form, setForm] = useState<FormState>(() => ({
     ...DEFAULT_FORM,
@@ -92,7 +84,6 @@ export default function FollowUp() {
   const [lastFollowup, setLastFollowup] = useState<
     (Partial<FormState> & { createdAt?: string; wordCount?: number }) | null
   >(null);
-
   // 图片 / 分组管理抽到自定义 hook（见 hooks/useImageUpload、useGroupManagement），主组件变薄。
   // 图片上传自闭合；分组管理含预设拉取 + 多选 + 存/删。
   const { images, setImages, uploading, dragging, setDragging, fileRef, cameraRef, uploadFiles, onPaste } =
@@ -110,7 +101,6 @@ export default function FollowUp() {
     deleteGroup,
     toggleStudent,
   } = useGroupManagement(ownerId);
-
   const [generating, setGenerating] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [regenerating, setRegenerating] = useState(false);
@@ -140,7 +130,6 @@ export default function FollowUp() {
   const [copyContent, setCopyContent] = useState(true);
   const [copyMastery, setCopyMastery] = useState(true);
   const [applyingClass, setApplyingClass] = useState(false);
-
   // 草稿历史面板：列历史 / 恢复 / 删除 / 清空都在 useDraftHistoryPanel 里（与月度报告页共用一份实现），
   // 这里只交代「恢复出来的 payload 怎么落回本页状态」。
   const historyPanel = useDraftHistoryPanel({
@@ -165,7 +154,6 @@ export default function FollowUp() {
       setDraft(p.draft || '');
     },
   });
-
   useEffect(() => {
     api
       .get('/students')
@@ -180,7 +168,6 @@ export default function FollowUp() {
       })
       .catch(() => {});
   }, []);
-
   // 历史联想：选中的学生有历史就用它的，否则用全局（新学生也有词可用）
   // cancelled 守卫：快速切换学生时，旧请求晚到不得覆盖新学生的联想
   useEffect(() => {
@@ -200,7 +187,6 @@ export default function FollowUp() {
       cancelled = true;
     };
   }, [form.studentId]);
-
   // 「上次内容一键带入」：1对1 选了有历史的学生时，拉出最近一条供一键回填
   useEffect(() => {
     setLastFollowup(null);
@@ -218,7 +204,6 @@ export default function FollowUp() {
       cancelled = true;
     };
   }, [form.studentId]);
-
   /** 把上次回访的主题/表现/掌握/课次回填进当前表单（作为起点，老师再改） */
   const applyLast = () => {
     if (!lastFollowup) return;
@@ -232,10 +217,8 @@ export default function FollowUp() {
     }));
     toast.info('已带入上次回访内容，请按需修改后再生成');
   };
-
   // ===== 跨设备实时同步 =====
   // 电脑写文案 / 手机拍图上传来图，两边无需刷新即可看到
-
   // applyRemote 是空依赖的 useCallback，读 generating 要走 ref
   const generatingRef = useRef(false);
   // 未保存改动离开守卫：保存中 / 正在流式生成时刷新或关标签会真丢内容
@@ -243,7 +226,6 @@ export default function FollowUp() {
   useEffect(() => {
     generatingRef.current = generating;
   }, [generating]);
-
   const applyRemote = useCallback((remote: DraftPayload, skipFields: string[]) => {
     const effSkip = new Set(skipFields);
     // AI 正在流式生成时，生成框内容以本端为准，远端草稿不得打断
@@ -277,22 +259,17 @@ export default function FollowUp() {
       setDraft(remote.draft);
     }
   }, []);
-
   const onRemoteCleared = useCallback(() => {
     toast.info('另一台设备已归档，草稿已清空');
   }, [toast]);
-
   // 快捷短语模式（服务端偏好，两端一致）
   const { preferences, update: updatePreferences } = usePreferences();
-
   const draftPayload: DraftPayload = { form, images, selectedIds, content, draft };
-
   const { connected, peerCount, markLocalEdit, clearRemote } = useDraftSync({
     state: draftPayload,
     applyRemote,
     onRemoteCleared,
   });
-
   // 草稿持久化：切到微信再回来（甚至标签页被重载）都能续上
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -300,19 +277,16 @@ export default function FollowUp() {
     }, 300); // 防抖，避免每次按键都写
     return () => clearTimeout(timer);
   }, [form, images, selectedIds, content, draft, ownerId]);
-
   // 恢复过草稿就告诉用户一声，避免"我明明没填怎么有内容"的困惑
   const restoredNotified = useRef(false);
   useEffect(() => {
     if (restoredNotified.current) return;
     restoredNotified.current = true;
-
     const hasSomething = !!restored?.content || !!restored?.form?.topic || !!restored?.form?.studentName;
     if (hasSomething) {
       toast.info('已恢复上次未保存的内容');
     }
   }, [restored]);
-
   // 生成耗时计时：让用户知道请求在跑，而不是卡死
   useEffect(() => {
     if (!generating) {
@@ -322,7 +296,6 @@ export default function FollowUp() {
     const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [generating]);
-
   // 卸载时清掉待执行的跳转定时器（1.2s 窗口内用户可能已经去了别的页面）
   useEffect(() => {
     return () => {
@@ -332,7 +305,6 @@ export default function FollowUp() {
       }
     };
   }, []);
-
   // URL 预选学生
   useEffect(() => {
     const id = searchParams.get('studentId');
@@ -340,7 +312,6 @@ export default function FollowUp() {
     const s = students.find((x) => x.id === parseInt(id));
     if (s) pickStudent(String(s.id));
   }, [searchParams, students]);
-
   const pickStudent = (value: string) => {
     if (!value) {
       setForm((f) => ({ ...f, studentId: null }));
@@ -351,16 +322,13 @@ export default function FollowUp() {
       setForm((f) => ({ ...f, studentId: s.id, studentName: s.name, grade: s.grade, subject: s.subject }));
     }
   };
-
   /** 切换课程类型：两种模式的学生选择互不干扰，切换时清空避免脏数据 */
   const switchCourseType = (courseType: CourseType) => {
     if (courseType === form.courseType) return;
     setForm((prev) => ({ ...prev, courseType, studentId: null, studentName: '' }));
     setSelectedIds([]);
   };
-
   const isGroup = form.courseType === 'group';
-
   /** 切换某个板块的勾选 */
   const toggleModule = (value: FollowUpModule) => {
     setForm((prev) => {
@@ -371,10 +339,8 @@ export default function FollowUp() {
       };
     });
   };
-
   /** 内容里的段顺序按 FOLLOWUP_MODULES 声明顺序，稳定可读 */
   const orderedModules = useMemo(() => sortFollowUpModules(form.modules), [form.modules]);
-
   const generate = async () => {
     if (!form.topic.trim() || !form.performance.trim()) {
       toast.error('请先填写课程主题和课堂表现');
@@ -400,17 +366,14 @@ export default function FollowUp() {
           ' 个，内容会更薄',
       );
     }
-
     setGenerating(true);
     setRegenerating(false);
     setGenerationError(null); // 清除之前的错误
     setContent('');
     setDraft('');
     setEditing(false);
-
     const controller = new AbortController();
     abortRef.current = controller;
-
     try {
       await api.streamPost(
         '/followups/generate/stream',
@@ -466,7 +429,6 @@ export default function FollowUp() {
       abortRef.current = null;
     }
   };
-
   /** 从上传的图片中提取结构化观察信息 */
   const extractObservations = async () => {
     if (images.length === 0) {
@@ -477,7 +439,6 @@ export default function FollowUp() {
       toast.error('请先填写课程主题和课堂表现');
       return;
     }
-
     setExtractingObservations(true);
     try {
       const res = await api.post('/followups/extract-observations', {
@@ -495,15 +456,12 @@ export default function FollowUp() {
       setExtractingObservations(false);
     }
   };
-
   const cancelGenerate = () => {
     abortRef.current?.abort();
   };
-
   const save = async () => {
     const final = editing ? draft : content;
     if (!final.trim()) return;
-
     setSaving(true);
     try {
       const payload: any = {
@@ -513,20 +471,16 @@ export default function FollowUp() {
         images,
         content: final,
       };
-
       // 小组课：把选中学生一并提交，服务端为每人各存一条
       if (isGroup) {
         payload.studentIds = selectedIds;
         payload.studentName = '';
         payload.studentId = null;
       }
-
       const res = await api.post('/followups', payload);
-
       // 已归档，草稿使命结束（本地 + 服务端，后者会通知另一台设备）
       clearDraft();
       clearRemote();
-
       if (isGroup) {
         toast.success('已为 ' + selectedIds.length + ' 位学生各归档一条回访');
       } else {
@@ -534,7 +488,6 @@ export default function FollowUp() {
         // 记录已保存的回访 id，用于「套用到同班」和家长链接
         if (res?.followup?.id) setSavedFollowupId(res.followup.id);
       }
-
       // 自动建档 / 历史归位的告知
       if (res?.createdStudent) {
         toast.info('学生库中没有「' + form.studentName + '」，已自动为其建立档案');
@@ -542,7 +495,6 @@ export default function FollowUp() {
       if (res?.backfilled > 0) {
         toast.info('已把 ' + res.backfilled + ' 条同名历史回访归入该学生档案');
       }
-
       // 继续下一个或小组批量归档时清理；1 对 1 保留已归档内容和 id，便于生成家长链接。
       if (keepGoing || isGroup) {
         setContent('');
@@ -551,7 +503,6 @@ export default function FollowUp() {
         setImages([]);
         setSavedFollowupId(null);
       }
-
       if (keepGoing) {
         // 留在本页继续写：保留年级/学科/课程类型/课次，清掉学生与内容
         setForm((prev) => ({
@@ -566,7 +517,6 @@ export default function FollowUp() {
         toast.info('已归档，可以继续填下一个学生');
         return;
       }
-
       // 小组课归档后去第一个学生档案；1 对 1 留在结果页，避免家长链接入口被立即跳走。
       const targetId = isGroup ? selectedIds[0] : null;
       if (targetId) {
@@ -578,7 +528,6 @@ export default function FollowUp() {
       setSaving(false);
     }
   };
-
   const handleCopy = async () => {
     const ok = await copyText(editing ? draft : content);
     if (ok) {
@@ -587,7 +536,6 @@ export default function FollowUp() {
       toast.error('复制失败，请手动选择文本复制');
     }
   };
-
   const createParentViewLink = async (parentOpenId?: string): Promise<boolean> => {
     if (!savedFollowupId) {
       toast.error('请先保存回访，再生成家长链接');
@@ -627,10 +575,8 @@ export default function FollowUp() {
       setCreatingParentView(false);
     }
   };
-
   /** 手机上直接拉起系统分享面板 → 微信，省掉"复制→切微信→找会话" */
   const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
-
   /** 分享任意一段文本；不传就分享当前完整回访 */
   const handleShare = async (text?: string) => {
     const body = (text !== undefined ? text : editing ? draft : content).trim();
@@ -644,7 +590,6 @@ export default function FollowUp() {
       }
     }
   };
-
   /** ① 打开「套用到同班」对话框，先列出同班同学 */
   const openApplyClass = useCallback(async () => {
     if (!savedFollowupId) {
@@ -663,7 +608,6 @@ export default function FollowUp() {
       toast.error(e.message || '查询同班同学失败');
     }
   }, [savedFollowupId, form.topic, form.performance, content, form.mastery]);
-
   /** ① 把勾选的字段套用到同班同学 */
   const applyToClass = useCallback(async () => {
     if (!savedFollowupId) {
@@ -693,7 +637,6 @@ export default function FollowUp() {
       setApplyingClass(false);
     }
   }, [savedFollowupId, copyTopic, copyPerformance, copyContent, copyMastery]);
-
   /**
    * 快捷短语：历史学到的用词优先，内置通用词按用户偏好决定是否参与。
    * 放在渲染前算好——内联 IIFE 会让作用域和 JSX 结构都变乱。
@@ -701,13 +644,11 @@ export default function FollowUp() {
   const mergedPhrases = (() => {
     const seen = new Set<string>();
     const list: { text: string; tone: 'good' | 'warn' }[] = [];
-
     for (const t of historyPhrases) {
       if (seen.has(t)) continue;
       seen.add(t);
       list.push({ text: t, tone: 'good' });
     }
-
     if (preferences.phraseMode === 'mixed') {
       for (const p of PERFORMANCE_PHRASES) {
         if (seen.has(p.text)) continue;
@@ -715,14 +656,11 @@ export default function FollowUp() {
         list.push(p);
       }
     }
-
     return list.slice(0, 18);
   })();
-
   /** 触屏设备：拖拽和快捷键粘贴都不适用，改用拍照/相册入口 */
   const isTouch =
     typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
-
   const finalContent = editing ? draft : content;
   const words = countWords(finalContent);
   /** 字数区间随覆盖的板块数放宽 */
@@ -730,7 +668,6 @@ export default function FollowUp() {
   const wordsOk = words >= wordRange.min && words <= wordRange.max;
   const canGenerate =
     !!form.topic.trim() && !!form.performance.trim() && (isGroup ? selectedIds.length > 0 : !!form.studentName.trim());
-
   // 命令面板 / 全局快捷键的落点：此前 App.tsx 只 dispatch 事件、没人监听，这些命令点了毫无反应
   useAppCommand('save', () => {
     void save();
@@ -746,10 +683,8 @@ export default function FollowUp() {
     void handleCopy();
   });
   useAppCommand('applyLast', applyLast);
-
   const gradeOptions = GRADES.map((g) => ({ value: g, label: g }));
   const subjectOptions = SUBJECTS.map((s) => ({ value: s, label: s }));
-
   return (
     <div className="space-y-6 animate-fade-up">
       {/* 头部 */}
@@ -763,7 +698,6 @@ export default function FollowUp() {
         form={form}
         onRestore={(content: FormState) => setForm(content)}
       />
-
       <div className="grid gap-6 lg:grid-cols-2">
         {/* ===== 左侧：信息录入 ===== */}
         <div className="space-y-6">
@@ -797,167 +731,23 @@ export default function FollowUp() {
             updatePreferences={updatePreferences}
             preferences={preferences}
           />
-
           {/* 课堂图片 */}
-          <Card>
-            <CardHeader
-              title="课堂图片"
-              description={`流程打卡要求不少于 ${PHOTO_MIN} 张；支持粘贴截图、拖拽或点击上传`}
-              icon={<ImagePlus className="h-4 w-4" />}
-              action={
-                <div className="flex items-center gap-2">
-                  {images.length > 0 && (
-                    <Badge tone={images.length >= PHOTO_MIN ? 'success' : 'warning'}>
-                      {images.length} / {PHOTO_MIN} 张
-                    </Badge>
-                  )}
-                  {images.length > 0 && !extractingObservations && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={extractObservations}
-                      icon={<Sparkles className="h-3.5 w-3.5" />}
-                      className="gap-1"
-                    >
-                      提取观察
-                    </Button>
-                  )}
-                  {images.length > 0 && extractingObservations && (
-                    <Button variant="outline" size="sm" disabled>
-                      <span className="inline-block h-3.5 w-3.5 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-                      提取中…
-                    </Button>
-                  )}
-                </div>
-              }
-            />
-            <div className="p-5">
-              <div
-                data-testid="dropzone"
-                onPaste={onPaste}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setDragging(true);
-                }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setDragging(false);
-
-                  // 必须在事件内同步提取：事件结束后 dataTransfer 会被清空
-                  const { files } = extractDroppedImages(e.dataTransfer);
-
-                  uploadFiles(files, 'drop');
-                }}
-                onClick={() => fileRef.current?.click()}
-                className={cn(
-                  'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200',
-                  dragging
-                    ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30'
-                    : 'border-slate-200 dark:border-slate-700/60 hover:border-brand-300 hover:bg-slate-50/60 dark:hover:bg-slate-900/50',
-                )}
-              >
-                {uploading ? (
-                  <>
-                    <UploadCloud className="mb-2 h-7 w-7 animate-pulse text-brand-400" />
-                    <p className="text-sm text-slate-500 dark:text-slate-400">上传中…</p>
-                  </>
-                ) : (
-                  <>
-                    <div className="mb-2 flex h-11 w-11 items-center justify-center rounded-full bg-brand-50">
-                      <ImagePlus className="h-5 w-5 text-brand-500" />
-                    </div>
-                    <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
-                      {isTouch ? '拍照或从相册选择' : '点击上传或粘贴图片'}
-                    </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      支持 JPG / PNG / WebP，单张最大 10MB
-                    </p>
-                  </>
-                )}
-
-                {/* 手机端：直接调起相机拍作业，省掉"先拍照再选图" */}
-                {isTouch && (
-                  <div className="mt-3 flex justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        cameraRef.current?.click();
-                      }}
-                      className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50"
-                    >
-                      <Camera className="h-3.5 w-3.5" />
-                      拍照
-                    </button>
-                  </div>
-                )}
-
-                <input
-                  ref={fileRef}
-                  data-testid="file-input"
-                  type="file"
-                  multiple
-                  accept="image/jpeg,image/png,image/webp"
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files) uploadFiles(e.target.files);
-                    e.target.value = '';
-                  }}
-                />
-                {/* capture=environment 让手机直接开后置摄像头 */}
-                <input
-                  ref={cameraRef}
-                  data-testid="camera-input"
-                  type="file"
-                  accept="image/*"
-                  capture="environment"
-                  className="hidden"
-                  onChange={(e) => {
-                    if (e.target.files) uploadFiles(e.target.files, 'picker');
-                    e.target.value = '';
-                  }}
-                />
-              </div>
-
-              {images.length > 0 && (
-                <div className="mt-3 grid grid-cols-4 gap-2.5">
-                  {images.map((img, i) => (
-                    <div
-                      key={i}
-                      className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700"
-                    >
-                      <img
-                        src={'/uploads/' + img}
-                        alt={'图片 ' + (i + 1)}
-                        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                      />
-                      <button
-                        data-testid="remove-image"
-                        title="移除图片"
-                        onClick={() => {
-                          // 顺带删除服务端的暂存文件（没保存回访的图不该留盘）。
-                          // 已提交的正式归档会被接口拒绝，这里静默忽略即可。
-                          api
-                            .request('/upload', {
-                              method: 'DELETE',
-                              body: JSON.stringify({ path: img }),
-                            })
-                            .catch(() => {});
-                          setImages((prev) => prev.filter((_, idx) => idx !== i));
-                        }}
-                        className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/60 text-white opacity-0 backdrop-blur transition-opacity group-hover:opacity-100"
-                      >
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
+          <PhotoCard
+            images={images}
+            setImages={setImages}
+            uploading={uploading}
+            dragging={dragging}
+            setDragging={setDragging}
+            fileRef={fileRef}
+            cameraRef={cameraRef}
+            uploadFiles={uploadFiles}
+            onPaste={onPaste}
+            isTouch={isTouch}
+            extractingObservations={extractingObservations}
+            extractObservations={extractObservations}
+            photoMin={PHOTO_MIN}
+          />
         </div>
-
         {/* ===== 右侧：AI 生成 ===== */}
         <div className="space-y-6">
           <Card>
@@ -969,7 +759,6 @@ export default function FollowUp() {
                 {form.studentName && <Badge tone="violet">{form.studentName}</Badge>}
                 {images.length > 0 && <Badge tone="info">{images.length} 张图片</Badge>}
               </div>
-
               {!canGenerate && (
                 <div className="mb-4 flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 px-4 py-3 ring-1 ring-amber-100 dark:ring-amber-900/50">
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
@@ -978,7 +767,6 @@ export default function FollowUp() {
                   </p>
                 </div>
               )}
-
               <Button
                 variant="gradient"
                 size="lg"
@@ -990,7 +778,6 @@ export default function FollowUp() {
               >
                 {generating ? 'AI 正在生成… ' + elapsed + 's' : content ? '重新生成' : '生成课后回访内容'}
               </Button>
-
               {generating && (
                 <div className="mt-2 flex items-center justify-center gap-3">
                   <button
@@ -1002,9 +789,7 @@ export default function FollowUp() {
                   {elapsed >= 20 && <span className="text-xs text-amber-600">已 {elapsed} 秒，通常 60 秒内返回</span>}
                 </div>
               )}
-
               {regenerating && <p className="mt-2 text-center text-xs text-brand-600">首轮字数不达标，正在重新生成…</p>}
-
               {generationError && !generating && (
                 <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 ring-1 ring-red-100">
                   <div className="flex items-start gap-2">
@@ -1029,7 +814,6 @@ export default function FollowUp() {
               )}
             </div>
           </Card>
-
           {/* 生成结果 */}
           {content ? (
             <Card className="animate-fade-up">
@@ -1133,14 +917,12 @@ export default function FollowUp() {
                     </p>
                   </div>
                 )}
-
                 {generating && (
                   <div className="mb-3 flex items-center gap-2 text-xs text-brand-600">
                     <span className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-brand-500" />
                     正在生成中，文字会实时出现…
                   </div>
                 )}
-
                 {editing ? (
                   <textarea
                     value={draft}
@@ -1163,7 +945,6 @@ export default function FollowUp() {
                     {content}
                   </div>
                 )}
-
                 <Button
                   variant={wordsOk ? 'primary' : 'outline'}
                   size="lg"
@@ -1174,7 +955,6 @@ export default function FollowUp() {
                 >
                   {saving ? '保存中…' : wordsOk ? '保存并归档到学生档案' : '仍要保存（建议先调整字数）'}
                 </Button>
-
                 {/* 一天补写多份时，省掉"跳转→返回"的往返 */}
                 <label className="mt-2.5 flex cursor-pointer items-center justify-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                   <input
@@ -1200,14 +980,12 @@ export default function FollowUp() {
           )}
         </div>
       </div>
-
       {/* 双向引用面板：已保存的回访才有 ID 可建立引用 */}
       {savedFollowupId && (
         <div className="mt-6">
           <ReferencePanel entityType="followup" entityId={savedFollowupId} currentEntityLabel="本回访" />
         </div>
       )}
-
       {/* 学生画像面板：选了学生才有 ID 可显示画像 */}
       {form.studentId && (
         <div className="mt-6">
@@ -1219,7 +997,6 @@ export default function FollowUp() {
           />
         </div>
       )}
-
       {/* 草稿历史侧边栏（桌面端） */}
       <DraftHistoryPanel
         state={historyPanel}
@@ -1260,7 +1037,6 @@ export default function FollowUp() {
           };
         }}
       />
-
       {/* ① 套用到同班弹窗 */}
       <ApplyClassModal
         open={showApplyClass}
@@ -1280,7 +1056,6 @@ export default function FollowUp() {
         onCopyMastery={setCopyMastery}
         onApply={() => void applyToClass()}
       />
-
       {/* 多模态观察预览/编辑面板 */}
       <ObservationModal
         open={showObservationPanel}
@@ -1291,7 +1066,6 @@ export default function FollowUp() {
         canGenerate={canGenerate}
         onGenerate={() => void generate()}
       />
-
       {/* 移动端抽屉遮罩 */}
       {historyPanel.open &&
         createPortal(
