@@ -6,6 +6,7 @@ import { count, money, subjectColorMeta, type RateStudentRow, type SubjectRenewa
 import { pct2 } from '../../../lib/percent';
 import { yuanSmall } from '../../../lib/money';
 import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
+import { SortHeader, sortTableRows, nextSort, type SortState, type SortValue } from '../../ui/TableSort';
 import { buildStudentRoster, type StudentRosterRow } from '../../../lib/dailyRenewal';
 import { buildRosterSheet } from '../../../lib/rosterSheet';
 import { downloadPendingSheetPng } from '../../../lib/exportImage';
@@ -98,15 +99,19 @@ const HEAD = 'sticky top-0 bg-white text-[11px] uppercase tracking-wide text-sla
  */
 export default function DrillDrawer({ payload, onClose }: { payload: DrillPayload | null; onClose: () => void }) {
   const [keyword, setKeyword] = useState('');
+  const [sort, setSort] = useState<SortState<string> | null>(null);
+  const [closing, setClosing] = useState(false);
 
   useEffect(() => {
     setKeyword('');
+    setSort(null);
+    setClosing(false);
   }, [payload]);
 
   useEffect(() => {
     if (!payload) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') handleClose();
     };
     window.addEventListener('keydown', onKey);
     const previous = document.body.style.overflow;
@@ -116,6 +121,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
       document.body.style.overflow = previous;
     };
   }, [payload, onClose]);
+
+  const handleClose = () => {
+    if (closing) return;
+    setClosing(true);
+    window.setTimeout(onClose, 180);
+  };
 
   const kw = keyword.trim();
   const kind = payload?.kind;
@@ -153,12 +164,61 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
       || row.person.toLowerCase().includes(lower) || row.productType.includes(kw));
   }, [payload, kw]);
 
+  // 每类下钻的列排序 getter（列索引作 key，与 SortHeader 的 sortKey 对应）
+  const studentGetters: Record<string, (row: RateStudentRow) => SortValue> = {
+    '0': row => row.studentName,
+    '1': row => row.managerName,
+    '2': row => row.grade,
+    '3': row => row.classLast1,
+    '4': row => row.enrollDays,
+    '5': row => row.renewed ? '已续费' : '未续费',
+  };
+  const subjectGetters: Record<string, (row: SubjectRenewalRow) => SortValue> = {
+    '0': row => row.studentName,
+    '1': row => row.subject,
+    '2': row => row.teacher,
+    '3': row => row.grade,
+    '4': row => row.remainingHours,
+    '5': row => subjectColorMeta(row.color).label,
+  };
+  const managerGetters: Record<string, (row: ManagerDrillRow) => SortValue> = {
+    '0': row => row.manager,
+    '1': row => row.cashflow,
+    '2': row => row.refund ?? 0,
+    '3': row => row.refundRate,
+    '4': row => row.contracts,
+    '5': row => row.renewed,
+    '6': row => row.rate,
+    '7': row => row.perStudent,
+  };
+  const productGetters: Record<string, (row: ProductDrillRow) => SortValue> = {
+    '0': row => row.manager,
+    '1': row => row.amount,
+    '2': row => row.total > 0 ? (row.amount / row.total) * 100 : null,
+    '3': row => row.total,
+  };
+  const perfGetters: Record<string, (row: PerfDealRow) => SortValue> = {
+    '0': row => row.student,
+    '1': row => row.person,
+    '2': row => row.grade,
+    '3': row => row.productType,
+    '4': row => row.renewAmount,
+    '5': row => row.refundAmount,
+    '6': row => row.totalAmount,
+  };
+
+  const sortedStudents = sortTableRows(studentRows, sort, studentGetters);
+  const sortedSubjects = sortTableRows(subjectRows, sort, subjectGetters);
+  const sortedManagers = sortTableRows(managerRows, sort, managerGetters);
+  const sortedProducts = sortTableRows(productRows, sort, productGetters);
+  const sortedPerf = sortTableRows(perfRows, sort, perfGetters);
+
   if (!payload) return null;
 
   // 导出都只针对抽屉里当前搜索过滤后的这批行，所见即所得。
   function exportStudentsCsv() {
     if (!payload || payload.kind !== 'students' || studentRows.length === 0) return;
-    const roster = buildStudentRoster(studentRows, payload.month ?? null, {
+    const roster = buildStudentRoster(sortedStudents, payload.month ?? null, {
       onlyRenewed: false,
       strictMonth: payload.month != null && payload.month !== '',
     });
@@ -168,7 +228,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
   function exportStudentsPng() {
     if (!payload || payload.kind !== 'students' || studentRows.length === 0) return;
     const month = payload.month ?? null;
-    const roster = buildStudentRoster(studentRows, month, {
+    const roster = buildStudentRoster(sortedStudents, month, {
       onlyRenewed: false,
       strictMonth: month != null && month !== '',
     });
@@ -185,10 +245,10 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
   function exportFilteredCsv() {
     if (!payload) return;
     const name = '下钻明细-' + safeFilePart(payload.title);
-    if (payload.kind === 'managers') downloadCsv(name, MANAGER_DRILL_CSV_COLUMNS, managerRows);
-    else if (payload.kind === 'subjects') downloadCsv(name, SUBJECT_DRILL_CSV_COLUMNS, subjectRows);
-    else if (payload.kind === 'product') downloadCsv(name, productDrillCsvColumns(payload.product), productRows);
-    else if (payload.kind === 'perf') downloadCsv(name, PERF_DRILL_CSV_COLUMNS, perfRows);
+    if (payload.kind === 'managers') downloadCsv(name, MANAGER_DRILL_CSV_COLUMNS, sortedManagers);
+    else if (payload.kind === 'subjects') downloadCsv(name, SUBJECT_DRILL_CSV_COLUMNS, sortedSubjects);
+    else if (payload.kind === 'product') downloadCsv(name, productDrillCsvColumns(payload.product), sortedProducts);
+    else if (payload.kind === 'perf') downloadCsv(name, PERF_DRILL_CSV_COLUMNS, sortedPerf);
   }
 
   /** 其余四类下钻的图片摘要：按类型排版，整张图最多 120 行，超出部分页脚注明用 CSV */
@@ -200,10 +260,10 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
       generatedAt: localStamp(),
     };
     let sheet: PendingSheet | undefined;
-    if (payload.kind === 'managers') sheet = buildManagerDrillSheet({ rows: managerRows, ...shared });
-    else if (payload.kind === 'subjects') sheet = buildSubjectDrillSheet({ rows: subjectRows, ...shared });
-    else if (payload.kind === 'product') sheet = buildProductDrillSheet({ rows: productRows, product: payload.product, ...shared });
-    else if (payload.kind === 'perf') sheet = buildPerfDrillSheet({ rows: perfRows, summary: payload.summary, ...shared });
+    if (payload.kind === 'managers') sheet = buildManagerDrillSheet({ rows: sortedManagers, ...shared });
+    else if (payload.kind === 'subjects') sheet = buildSubjectDrillSheet({ rows: sortedSubjects, ...shared });
+    else if (payload.kind === 'product') sheet = buildProductDrillSheet({ rows: sortedProducts, product: payload.product, ...shared });
+    else if (payload.kind === 'perf') sheet = buildPerfDrillSheet({ rows: sortedPerf, summary: payload.summary, ...shared });
     if (!sheet) return;
     downloadPendingSheetPng(sheet, '下钻明细-' + safeFilePart(payload.title) + '.png');
   }
@@ -222,11 +282,11 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
   const perfSum = perfRows.reduce((acc, row) => acc + row.totalAmount, 0);
   const perfRefund = perfRows.reduce((acc, row) => acc + row.refundAmount, 0);
 
-  const visibleStudents = studentRows.slice(0, PAGE);
-  const visibleSubjects = subjectRows.slice(0, PAGE);
-  const visibleManagers = managerRows.slice(0, PAGE);
-  const visibleProducts = productRows.slice(0, PAGE);
-  const visiblePerf = perfRows.slice(0, PAGE);
+  const visibleStudents = sortedStudents.slice(0, PAGE);
+  const visibleSubjects = sortedSubjects.slice(0, PAGE);
+  const visibleManagers = sortedManagers.slice(0, PAGE);
+  const visibleProducts = sortedProducts.slice(0, PAGE);
+  const visiblePerf = sortedPerf.slice(0, PAGE);
 
   // 学管下钻同样要能把「收了多少钱」和「退了多少」分开看：
   // 现金流入不扣退费，学管业绩扣退费；退费率只在后端给了实时口径时显示，Excel 回落不硬算 0%。
@@ -238,12 +298,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
   // 抽屉挂到 body：看板外层有 transform / overflow，固定在内部会被页头压住。
   return createPortal(
     <div className="fixed inset-0 z-[1000] flex justify-end">
-      <button type="button" aria-label="关闭明细" onClick={onClose}
-        className="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px]" />
+      <button type="button" aria-label="关闭明细" onClick={handleClose}
+        className={'absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] ' + (closing ? 'animate-fade-out' : 'animate-fade-in')} />
       <aside
         role="dialog"
         aria-label={payload.title}
-        className="relative flex h-full w-full max-w-3xl flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+        className={'relative flex h-full w-full max-w-3xl flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900 ' + (closing ? 'animate-slide-out-right' : 'animate-slide-in-right')}
       >
         <header className="flex items-start justify-between gap-4 border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <div className="min-w-0">
@@ -253,7 +313,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               {payload.subtitle ? payload.subtitle + ' · ' : ''}共 {count(total)} 条
             </p>
           </div>
-          <button type="button" onClick={onClose}
+          <button type="button" onClick={handleClose}
             className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200">
             <X className="h-4 w-4" />
           </button>
@@ -265,12 +325,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
             className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs text-slate-700 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
           {kind === 'students' && (
             <>
-              <button type="button" onClick={exportStudentsCsv} disabled={studentRows.length === 0}
+              <button type="button" onClick={exportStudentsCsv} disabled={sortedStudents.length === 0}
                 title="当前搜索过滤后的学生，含学管 / 续费状态 / 续费时间"
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                 <Download className="h-3.5 w-3.5" />导出 CSV
               </button>
-              <button type="button" onClick={exportStudentsPng} disabled={studentRows.length === 0}
+              <button type="button" onClick={exportStudentsPng} disabled={sortedStudents.length === 0}
                 title="按学管分块的图片版，整张图最多 120 人；完整名单用 CSV"
                 className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800">
                 <ImageDown className="h-3.5 w-3.5" />导出图片
@@ -298,12 +358,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
             <table className="w-full text-left text-xs">
               <thead className={HEAD}>
                 <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2 pr-3 font-medium">学生</th>
-                  <th className="py-2 pr-3 font-medium">学管</th>
-                  <th className="py-2 pr-3 font-medium">年级</th>
-                  <th className="py-2 pr-3 font-medium">上 1 月课消</th>
-                  <th className="py-2 pr-3 font-medium">在读天数</th>
-                  <th className="py-2 font-medium">状态</th>
+                  <SortHeader label="学生" sortKey="0" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="学管" sortKey="1" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="年级" sortKey="2" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="上 1 月课消" sortKey="3" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="在读天数" sortKey="4" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="状态" sortKey="5" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -337,12 +397,12 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
             <table className="w-full text-left text-xs">
               <thead className={HEAD}>
                 <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2 pr-3 font-medium">学生</th>
-                  <th className="py-2 pr-3 font-medium">科目</th>
-                  <th className="py-2 pr-3 font-medium">老师</th>
-                  <th className="py-2 pr-3 font-medium">年级</th>
-                  <th className="py-2 pr-3 font-medium">剩余小时</th>
-                  <th className="py-2 font-medium">续科</th>
+                  <SortHeader label="学生" sortKey="0" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="科目" sortKey="1" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="老师" sortKey="2" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="年级" sortKey="3" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="剩余小时" sortKey="4" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="续科" sortKey="5" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -384,14 +444,14 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               <table className="w-full text-left text-xs">
                 <thead className={HEAD}>
                   <tr className="border-b border-slate-100 dark:border-slate-800">
-                    <th className="py-2 pr-3 font-medium">学管</th>
-                    <th className="py-2 pr-3 font-medium" title="学管业绩 = 已扣退费后的净额">学管业绩</th>
-                    <th className="py-2 pr-3 font-medium">退费</th>
-                    <th className="py-2 pr-3 font-medium" title="退费 ÷ 现金流入（未扣退费）">退费率</th>
-                    <th className="py-2 pr-3 font-medium">合同</th>
-                    <th className="py-2 pr-3 font-medium" title="分子 = 续生率明细里整生续费的学生数；分母 = 该学管名下学生数">续生 / 带生</th>
-                    <th className="py-2 pr-3 font-medium">续生率</th>
-                    <th className="py-2 font-medium">带生单产</th>
+                    <SortHeader label="学管" sortKey="0" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="学管业绩" sortKey="1" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" title="学管业绩 = 已扣退费后的净额" />
+                    <SortHeader label="退费" sortKey="2" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="退费率" sortKey="3" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" title="退费 ÷ 现金流入（未扣退费）" />
+                    <SortHeader label="合同" sortKey="4" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="续生 / 带生" sortKey="5" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" title="分子 = 续生率明细里整生续费的学生数；分母 = 该学管名下学生数" />
+                    <SortHeader label="续生率" sortKey="6" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="带生单产" sortKey="7" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2" />
                   </tr>
                 </thead>
                 <tbody>
@@ -419,10 +479,10 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
             <table className="w-full text-left text-xs">
               <thead className={HEAD}>
                 <tr className="border-b border-slate-100 dark:border-slate-800">
-                  <th className="py-2 pr-3 font-medium">学管</th>
-                  <th className="py-2 pr-3 font-medium">{payload.product} 现金流</th>
-                  <th className="py-2 pr-3 font-medium">占其总量</th>
-                  <th className="py-2 font-medium">个人总现金流</th>
+                  <SortHeader label="学管" sortKey="0" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label={payload.product + ' 现金流'} sortKey="1" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="占其总量" sortKey="2" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                  <SortHeader label="个人总现金流" sortKey="3" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2" />
                 </tr>
               </thead>
               <tbody>
@@ -466,13 +526,13 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               <table className="w-full text-left text-xs">
                 <thead className={HEAD}>
                   <tr className="border-b border-slate-100 dark:border-slate-800">
-                    <th className="py-2 pr-3 font-medium">学生</th>
-                    <th className="py-2 pr-3 font-medium">学管 / 签单人</th>
-                    <th className="py-2 pr-3 font-medium">年级</th>
-                    <th className="py-2 pr-3 font-medium">产品</th>
-                    <th className="py-2 pr-3 text-right font-medium">续费金额</th>
-                    <th className="py-2 pr-3 text-right font-medium">退费</th>
-                    <th className="py-2 text-right font-medium">合计</th>
+                    <SortHeader label="学生" sortKey="0" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="学管 / 签单人" sortKey="1" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="年级" sortKey="2" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="产品" sortKey="3" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" />
+                    <SortHeader label="续费金额" sortKey="4" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" align="right" />
+                    <SortHeader label="退费" sortKey="5" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2 pr-3" align="right" />
+                    <SortHeader label="合计" sortKey="6" sort={sort} onSort={key => setSort(prev => nextSort(prev, key))} className="py-2" align="right" />
                   </tr>
                 </thead>
                 <tbody>

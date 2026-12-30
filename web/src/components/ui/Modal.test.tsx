@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import Modal from './Modal';
@@ -113,11 +113,11 @@ describe('Modal 可访问性', () => {
     expect(screen.getByRole('button', { name: '弹窗操作' })).toHaveFocus();
 
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(trigger).toHaveFocus();
   });
 
-  it('关闭后将 body overflow 恢复为打开前的值', () => {
+  it('关闭后将 body overflow 恢复为打开前的值', async () => {
     const originalOverflow = document.body.style.overflow;
     document.body.style.overflow = 'scroll';
 
@@ -134,7 +134,7 @@ describe('Modal 可访问性', () => {
           正文
         </Modal>
       );
-      expect(document.body.style.overflow).toBe('scroll');
+      await waitFor(() => expect(document.body.style.overflow).toBe('scroll'));
     } finally {
       document.body.style.overflow = originalOverflow;
     }

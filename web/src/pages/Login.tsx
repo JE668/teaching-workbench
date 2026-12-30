@@ -106,7 +106,7 @@ export default function Login() {
               {features.map((f) => (
                 <div
                   key={f.title}
-                  className="rounded-xl bg-white/10 p-3.5 ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/15"
+                  className="shine-border rounded-xl bg-white/10 p-3.5 ring-1 ring-white/15 backdrop-blur-sm transition-colors hover:bg-white/15"
                 >
                   <f.icon className="mb-2 h-5 w-5 text-amber-200" />
                   <p className="text-sm font-semibold text-white">{f.title}</p>
@@ -132,7 +132,7 @@ export default function Login() {
           </div>
 
           <div className="mb-6">
-            <h2 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
+            <h2 className="heading-gradient text-2xl font-bold tracking-tight">
               {isRegister ? '创建账号' : '欢迎回来'}
             </h2>
             <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">

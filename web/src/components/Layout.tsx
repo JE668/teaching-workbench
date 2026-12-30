@@ -205,7 +205,7 @@ function Layout() {
                     'group relative flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
                     isActive
-                      ? 'bg-gradient-to-r from-brand-50 dark:from-brand-950/40 to-violet-50 dark:to-violet-950/30 text-brand-700 dark:text-brand-300 shadow-sm'
+                      ? 'nav-shine-active bg-gradient-to-r from-brand-50 dark:from-brand-950/40 to-violet-50 dark:to-violet-950/30 text-brand-700 dark:text-brand-300 shadow-sm'
                       : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
                   )
                 }

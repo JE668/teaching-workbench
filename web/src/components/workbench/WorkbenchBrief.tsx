@@ -48,7 +48,7 @@ function Metric({
   hint: string;
 }) {
   return (
-    <div className="rounded-xl border border-neutral-100 dark:border-slate-800 px-4 py-3">
+    <div className="shine-border card-premium rounded-xl border border-neutral-100 dark:border-slate-800 px-4 py-3 transition-colors hover:border-neutral-200 dark:hover:border-slate-700">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
         <span className="text-brand-500">{icon}</span>
         {label}
@@ -102,7 +102,7 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
   return (
     <Card id="workbench-brief" className="scroll-mt-4">
       <CardHeader
-        title="今日经营"
+        title={<span className="heading-gradient">今日经营</span>}
         description={[data.today, data.report?.centerName].filter(Boolean).join(' · ')}
         icon={<Sunrise className="h-4 w-4" />}
         action={

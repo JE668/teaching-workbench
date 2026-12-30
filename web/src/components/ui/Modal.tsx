@@ -66,6 +66,18 @@ function ModalContent({
   const titleId = React.useId();
   const descriptionId = React.useId();
   const onCloseRef = React.useRef(onClose);
+  const [closing, setClosing] = React.useState(false);
+
+  React.useEffect(() => {
+    if (open) setClosing(false);
+  }, [open]);
+
+  const handleClose = React.useCallback(() => {
+    if (closing) return;
+    setClosing(true);
+    // 播完退出动画再真正关闭，实现渐入渐出
+    window.setTimeout(() => onCloseRef.current?.(), 180);
+  }, [closing]);
 
   React.useEffect(() => {
     onCloseRef.current = onClose;
@@ -85,7 +97,7 @@ function ModalContent({
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCloseRef.current?.();
+        handleClose();
         return;
       }
       if (e.key !== 'Tab' || !dialog) return;
@@ -119,7 +131,7 @@ function ModalContent({
       document.body.style.overflow = previousOverflow;
       if (previousFocus?.isConnected) previousFocus.focus();
     };
-  }, [open]);
+  }, [open, closing, handleClose]);
 
   if (!open) return null;
 
@@ -128,8 +140,8 @@ function ModalContent({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm animate-fade-in"
-        onClick={closeOnOverlayClick ? onClose : undefined}
+        className={cn('absolute inset-0 bg-slate-900/50 backdrop-blur-sm', closing ? 'animate-fade-out' : 'animate-fade-in')}
+        onClick={closeOnOverlayClick ? handleClose : undefined}
         aria-hidden="true"
       />
       <div
@@ -143,7 +155,7 @@ function ModalContent({
           'relative flex w-full flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-modal',
           sizeClasses[size],
           'max-h-[calc(100vh-2rem)]',
-          'animate-scale-in'
+          closing ? 'animate-scale-out' : 'animate-scale-in'
         )}
       >
         {hasHeader && (
@@ -163,7 +175,7 @@ function ModalContent({
             {showCloseButton && (
               <button
                 type="button"
-                onClick={onClose}
+                onClick={handleClose}
                 className="rounded-lg p-1.5 text-slate-500 dark:text-slate-400 transition-colors hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300"
                 aria-label="关闭"
               >

@@ -187,7 +187,7 @@ export default function Dashboard() {
       {/* 页面头部 */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">工作台</h1>
+          <h1 className="heading-gradient text-2xl font-bold tracking-tight">工作台</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             今天也是认真教学的一天 · 共 {summary.totalStudents} 名学生
           </p>
@@ -216,7 +216,7 @@ export default function Dashboard() {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{s.label}</p>
-                  <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+                  <p className="kpi-number kpi-number-enter mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                     {s.value}
                     <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">{s.suffix}</span>
                   </p>
@@ -244,17 +244,17 @@ export default function Dashboard() {
             key={action.label}
             to={action.href}
             className={cn(
-              'group relative p-4 rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
+              'group shine-border card-premium relative p-4 rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
               'animate-slide-up'
             )}
             style={{ animationDelay: `${i * 60}ms` }}
           >
-            <div className={`flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${action.gradient} text-white shadow-lg`}>
+            <div className={`icon-float flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${action.gradient} text-white shadow-lg`}>
               {action.icon}
             </div>
             <h3 className="mt-3 font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 transition-colors">{action.label}</h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{action.description}</p>
-            <ExternalLink className="absolute bottom-3 right-3 h-5 w-5 text-neutral-300 group-hover:text-brand-500 transition-colors" />
+            <ExternalLink className="arrow-slide absolute bottom-3 right-3 h-5 w-5 text-neutral-300 group-hover:text-brand-500 transition-colors" />
           </Link>
         ))}
       </div>
@@ -433,7 +433,7 @@ export default function Dashboard() {
 
       {/* 数据洞察区 */}
       <section className="space-y-4" aria-label="数据洞察">
-        <h2 className="text-lg font-semibold text-slate-800 dark:text-slate-100">数据洞察</h2>
+        <h2 className="heading-gradient text-lg font-bold">数据洞察</h2>
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <Card className="card-gradient-brand p-5">
             <div className="flex items-start justify-between">

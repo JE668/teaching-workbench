@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { Button } from './Button';
 import { Badge } from './Badge';
 import Modal from './Modal';
@@ -107,15 +107,15 @@ describe('Modal', () => {
     expect(screen.getByText('正文')).toBeInTheDocument();
   });
 
-  it('按 Escape 触发 onClose', () => {
+  it('按 Escape 触发 onClose', async () => {
     const onClose = vi.fn();
     render(<Modal open onClose={onClose} title="标题">正文</Modal>);
 
     fireEvent.keyDown(document, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
-  it('点击遮罩触发 onClose', () => {
+  it('点击遮罩触发 onClose', async () => {
     const onClose = vi.fn();
     render(<Modal open onClose={onClose} title="标题">正文</Modal>);
 
@@ -123,7 +123,7 @@ describe('Modal', () => {
     const backdrop = document.querySelector('.backdrop-blur-sm');
     expect(backdrop).not.toBeNull();
     fireEvent.click(backdrop!);
-    expect(onClose).toHaveBeenCalled();
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it('打开时锁定 body 滚动，关闭后恢复', () => {
