@@ -78,6 +78,18 @@ jobs:
         timeout-minutes: 5
         run: npm run typecheck:strict
 
+      # ESLint 门禁：代码规范，0 error 才放行（flat config + typescript-eslint）。
+      - name: ESLint（代码规范门禁）
+        working-directory: server
+        timeout-minutes: 5
+        run: npm run lint
+
+      # Prettier 门禁：格式统一，--check 与源一致才放行。
+      - name: Prettier（格式门禁）
+        working-directory: server
+        timeout-minutes: 5
+        run: npm run format:check
+
       # 覆盖率门槛直接挂在这条命令上（Node 内置 --experimental-test-coverage，
       # 零额外依赖）：门槛设在当前实测值下方一档，只防倒退不刷数字。
       - name: Run test suite (with coverage gate)
@@ -138,6 +150,18 @@ jobs:
         working-directory: web
         timeout-minutes: 5
         run: npm run typecheck:strict
+
+      # ESLint 门禁：代码规范，0 error 才放行（flat config + typescript-eslint + react-hooks）。
+      - name: ESLint（代码规范门禁）
+        working-directory: web
+        timeout-minutes: 5
+        run: npm run lint
+
+      # Prettier 门禁：格式统一，--check 与源一致才放行。
+      - name: Prettier（格式门禁）
+        working-directory: web
+        timeout-minutes: 5
+        run: npm run format:check
 
       # 门槛写在 web/vitest.config.ts 的 coverage.thresholds 里（v8 provider）
       - name: Run test suite (with coverage gate)
