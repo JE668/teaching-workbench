@@ -11,7 +11,6 @@ import {
   AlertCircle,
   Target,
 } from 'lucide-react';
-import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
 import { Card } from '../components/ui/Card';
 import { Textarea } from '../components/ui/Field';
@@ -20,17 +19,13 @@ import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
-import { copyText } from '../lib/utils';
 import { getSummaryPlaceholder, getPlanPlaceholder } from '../shared/reportTemplate';
 import {
-  Classmate,
   MonthlyReport,
-  NextCourseSuggestion,
   ReportItem,
   // 阶测错因分析
 } from '../types/reports';
 
-import { CARRY_OVER_MARKER } from './report-edit/reportConstants';
 import { Panel, nextSeq } from './report-edit/ReportEditPanels';
 import { KnowledgeRadarPanel } from './report-edit/KnowledgeRadarPanel';
 import { ExamAnalysisPanel } from './report-edit/ExamAnalysisPanel';
@@ -46,6 +41,7 @@ import { useReportExport } from './report-edit/useReportExport';
 import { useReportItems } from './report-edit/useReportItems';
 import { useReportData } from './report-edit/useReportData';
 import { useReportAi } from './report-edit/useReportAi';
+import { useReportActions } from './report-edit/useReportActions';
 
 export default function ReportEdit() {
   const { id } = useParams<{ id: string }>();
@@ -74,8 +70,6 @@ export default function ReportEdit() {
   } = useReportData(id, toast);
 
   const [savingText, setSavingText] = useState(false);
-  const [creatingParentView, setCreatingParentView] = useState(false);
-  const [generatingLessonPlans, setGeneratingLessonPlans] = useState(false);
 
   // 命令面板「当前页」动作的落点（下面几个都是函数声明，会提升，不受书写顺序影响）
   useAppCommand('exportExcel', () => {
@@ -95,23 +89,9 @@ export default function ReportEdit() {
   });
 
   // 未保存改动离开守卫：正文保存中 / AI 正在写时刷新或关标签会真丢内容
-  const [showPicker, setShowPicker] = useState<'summary' | 'plan' | null>(null);
-  const [showImportLastMonth, setShowImportLastMonth] = useState(false);
-  const [importingLastMonth, setImportingLastMonth] = useState(false);
   // 方向 B：上月规划了、本月却没上的课（由后端比对得出），提示老师一键顺延
   // 方向 E：按轨道推荐「下月该上什么」，老师从手动翻目录变点选确认
-  const [nextCourses, setNextCourses] = useState<NextCourseSuggestion[] | null>(null);
-  const [loadingNextCourses, setLoadingNextCourses] = useState(false);
-  const [addingNext, setAddingNext] = useState<number | null>(null);
   // 方向 F：把这份报告的班级行套用到同班同学
-  const [showApplyClass, setShowApplyClass] = useState(false);
-  const [classmates, setClassmates] = useState<Classmate[]>([]);
-  const [loadingClassmates, setLoadingClassmates] = useState(false);
-  const [copySummary, setCopySummary] = useState(true);
-  const [copyPlan, setCopyPlan] = useState(false);
-  const [applyingClass, setApplyingClass] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   // 知识图谱（知识雷达）
   // 阶测错因分析
   // 草稿历史面板：与课后回访页共用 useDraftHistoryPanel + DraftHistoryPanel，
@@ -165,10 +145,7 @@ export default function ReportEdit() {
   }, [report?.summary_enabled, report?.plan_enabled, summaryItems.length, planItems.length, searchParams]);
 
   /** 当前要挑课的面板里已经加过、还连着目录 id 的课——弹窗里灰掉，不允许重复加 */
-  const pickerAddedIds = useMemo(() => {
-    const kind = showPicker || 'plan';
-    return new Set(items.filter((i) => i.kind === kind && i.course_id != null).map((i) => Number(i.course_id)));
-  }, [items, showPicker]);
+
   const examItems = useMemo(() => items.filter((i) => i.kind === 'exam'), [items]);
 
   const { exporting, downloadExcel, downloadCard } = useReportExport(report, summaryItems, planItems, examItems);
@@ -182,243 +159,56 @@ export default function ReportEdit() {
 
   const { runAi, aiField, aiError } = useReportAi(report, summaryItems, planItems, setIntro, appendIntro, patchText);
 
+  const {
+    showPicker,
+    setShowPicker,
+    showImportLastMonth,
+    setShowImportLastMonth,
+    importingLastMonth,
+    nextCourses,
+    loadingNextCourses,
+    addingNext,
+    showApplyClass,
+    setShowApplyClass,
+    classmates,
+    loadingClassmates,
+    copySummary,
+    setCopySummary,
+    copyPlan,
+    setCopyPlan,
+    applyingClass,
+    confirmDelete,
+    setConfirmDelete,
+    deleting,
+    creatingParentView,
+    generatingLessonPlans,
+    importFromLastMonth,
+    carryOverUndelivered,
+    loadNextCourses,
+    addNextToPlan,
+    openApplyClass,
+    applyToClass,
+    generateLessonPlans,
+    createParentViewLink,
+    deleteAll,
+  } = useReportActions({
+    report,
+    items,
+    undelivered,
+    addItem,
+    reload,
+    navigate,
+    toast,
+    setUndelivered,
+    setImportingUndelivered,
+  });
+
+  const pickerAddedIds = useMemo(() => {
+    const kind = showPicker || 'plan';
+    return new Set(items.filter((i) => i.kind === kind && i.course_id != null).map((i) => Number(i.course_id)));
+  }, [items, showPicker]);
+
   useUnsavedGuard(savingText || aiField !== null);
-
-  async function importFromLastMonth() {
-    if (!report || !report.student_id) return;
-    setImportingLastMonth(true);
-    try {
-      // 查询该学生的所有报告，找到上个月的
-      const res = await api.request<{ reports: MonthlyReport[] }>(`/reports?studentId=${report.student_id}`);
-      // 按时间排序，找到当前报告的前一个月
-      // 不就地 sort 响应数组，也不假设 reports 一定存在（网关 502/字段改名会让这里崩页）
-      const sorted = [...(res.reports || [])].sort((a, b) => a.year_month.localeCompare(b.year_month));
-      const currentIndex = sorted.findIndex((r) => r.id === report.id);
-      if (currentIndex === -1 || currentIndex === 0) {
-        toast.error('没有找到上月的报告');
-        return;
-      }
-      const lastReport = sorted[currentIndex - 1];
-
-      // 获取上月的报告详情
-      const lastReportData = await api.request<{ report: MonthlyReport; items: ReportItem[] }>(
-        `/reports/${lastReport.id}`,
-      );
-      const planItems = lastReportData.items.filter((i) => i.kind === 'plan');
-
-      if (planItems.length === 0) {
-        toast.error('上月的规划里没有课程内容');
-        return;
-      }
-
-      // 导入到本月总结
-      let added = 0;
-      for (const item of planItems) {
-        await addItem('summary', {
-          content: item.content,
-          type: item.type,
-          score: item.score,
-          difficulty: item.difficulty,
-          course_id: item.course_id, // 保持目录关联
-        });
-        added++;
-      }
-
-      toast.success('已从上月规划导入 ' + added + ' 门课');
-      setShowImportLastMonth(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '导入失败');
-    } finally {
-      setImportingLastMonth(false);
-    }
-  }
-
-  async function carryOverUndelivered() {
-    if (!report || undelivered.length === 0) return;
-    setImportingUndelivered(true);
-    try {
-      let added = 0;
-      for (const course of undelivered) {
-        await addItem('summary', {
-          // 智能提示：内容前标「〔上月漏上〕」，随 content 持久化，
-          // 明细表/Excel/图片/AI 编写里都能看到，提醒老师这门是顺延来的、要留意补上
-          content: CARRY_OVER_MARKER + course.content,
-          course_id: course.course_id ?? undefined, // 保持目录关联
-          type: course.type ?? undefined, // 顺延保留上月规划课的类型，老师不用手动补
-          difficulty: course.difficulty ?? undefined, // 同上，难度
-        });
-        added++;
-      }
-      toast.success('已把 ' + added + ' 门漏上的课顺延到本月总结（已标「上月漏上」）');
-      setUndelivered([]); // 顺延完就不再提示
-      await reload();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '顺延失败');
-    } finally {
-      setImportingUndelivered(false);
-    }
-  }
-
-  /**
-   * 方向 E：加载按轨道推荐的「下月该上什么」。
-   * 后端按 (grade,subject,term) 匹配目录，顺学生已上课的 track+seq 往后推。
-   */
-  async function loadNextCourses() {
-    if (!report) return;
-    setLoadingNextCourses(true);
-    try {
-      const data = await api.request<{ suggestions: NextCourseSuggestion[] }>(`/reports/${report.id}/next-courses`);
-      setNextCourses(data.suggestions || []);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '推荐加载失败');
-      setNextCourses([]);
-    } finally {
-      setLoadingNextCourses(false);
-    }
-  }
-
-  /** 把推荐的一门课加到本月规划，保持课程目录关联 */
-  async function addNextToPlan(course: NextCourseSuggestion['course']) {
-    if (!course) return;
-    setAddingNext(course.id);
-    const item = await addItem('plan', {
-      content: course.content,
-      type: course.type,
-      difficulty: course.difficulty,
-      course_id: course.id, // 保持目录关联，下次推荐就不会再推它
-    });
-    setAddingNext(null);
-    if (item) {
-      toast.success('已把「' + course.content + '」加到本月规划');
-      // 这门课加上后，该轨道的推荐要刷新（takenCount +1，下一门往后推）
-      void loadNextCourses();
-    }
-  }
-
-  /**
-   * 方向 F：打开「套用到同班」对话框，先列出同班同学。
-   * 同班 = 同年级 + 学科 + 学期 + 月份。写好一份班级行后批量套用，再逐个微调。
-   */
-  async function openApplyClass() {
-    if (!report) return;
-    setShowApplyClass(true);
-    setLoadingClassmates(true);
-    try {
-      const data = await api.request<{ classmates: Classmate[] }>(`/reports/${report.id}/classmates`);
-      setClassmates(data.classmates || []);
-      // 默认勾选：本报告哪个 intro 非空就默认套哪个
-      setCopySummary(!!(report.summary_intro && report.summary_intro.trim()));
-      setCopyPlan(!!(report.plan_intro && report.plan_intro.trim()));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '查询同班同学失败');
-      setClassmates([]);
-    } finally {
-      setLoadingClassmates(false);
-    }
-  }
-
-  /** 把勾选的班级行套用到同班同学 */
-  async function applyToClass() {
-    if (!report) return;
-    if (!copySummary && !copyPlan) {
-      toast.error('请至少勾选「总结」或「规划」之一');
-      return;
-    }
-    setApplyingClass(true);
-    try {
-      const data = await api.request<{ updated: number }>(`/reports/${report.id}/apply-to-class`, {
-        method: 'POST',
-        body: JSON.stringify({ summary: copySummary, plan: copyPlan }),
-      });
-      const what = [copySummary && '总结', copyPlan && '规划'].filter(Boolean).join('和');
-      toast.success('已把' + what + '套用到 ' + data.updated + ' 位同班同学，可再逐个微调');
-      setShowApplyClass(false);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '套用失败');
-    } finally {
-      setApplyingClass(false);
-    }
-  }
-
-  async function generateLessonPlans() {
-    if (!report?.id) {
-      toast.error('请先保存报告，再生成备课草案');
-      return;
-    }
-    setGeneratingLessonPlans(true);
-    try {
-      const data = await api.request<{
-        plans: Array<{ id: number }>;
-        failures: Array<{ studentId: number; message: string }>;
-      }>(`/reports/${report.id}/generate-lesson-plans`, {
-        method: 'POST',
-        body: JSON.stringify({}),
-      });
-      if (data.failures.length) {
-        toast.info(`已生成 ${data.plans.length} 份，${data.failures.length} 份失败；可在备课助手重试`);
-      } else {
-        toast.success(`已生成 ${data.plans.length} 份备课草案，请逐周核对后确认`);
-      }
-      navigate(`/lesson-plans?planId=${data.plans[0].id}`);
-    } catch (error) {
-      toast.error('从月报生成备课草案失败：' + (error instanceof Error ? error.message : '请稍后重试'));
-    } finally {
-      setGeneratingLessonPlans(false);
-    }
-  }
-
-  async function createParentViewLink(parentOpenId?: string): Promise<boolean> {
-    if (!report?.id) {
-      toast.error('请先保存报告，再生成家长链接');
-      return false;
-    }
-    setCreatingParentView(true);
-    try {
-      const data = (await api.post(`/parent-view/report/${report.id}`, {
-        expiresDays: 30,
-        ...(parentOpenId ? { parentOpenId } : {}),
-      })) as {
-        viewUrl?: string;
-        accessToken?: string;
-        pushResult?: { status: 'sent' | 'skipped' | 'failed'; reason?: string; error?: string };
-      };
-      const viewUrl = data.viewUrl || (data.accessToken ? `/parent-view/${data.accessToken}` : '');
-      if (!viewUrl) throw new Error('服务端未返回家长链接');
-      const absoluteUrl = new URL(viewUrl, window.location.origin).href;
-      const copied = await copyText(absoluteUrl);
-      if (copied) {
-        toast.success('家长链接已复制，可发送给家长（30 天内有效）');
-      } else {
-        toast.error('链接已生成，但复制失败，请检查浏览器剪贴板权限后重试');
-      }
-      if (data.pushResult?.status === 'sent') {
-        toast.success('微信模板消息已推送，家长可打开链接或小程序卡片查看');
-      } else if (data.pushResult?.status === 'skipped') {
-        toast.info('链接已生成；微信推送未配置，请直接分享链接');
-      } else if (data.pushResult?.status === 'failed') {
-        toast.error(`链接已生成，但微信推送失败：${data.pushResult.error || data.pushResult.reason || '未知原因'}`);
-      }
-      return true;
-    } catch (error) {
-      toast.error('生成家长链接失败：' + (error instanceof Error ? error.message : '请稍后重试'));
-      return false;
-    } finally {
-      setCreatingParentView(false);
-    }
-  }
-
-  async function deleteAll() {
-    if (!report) return;
-    setDeleting(true);
-    try {
-      await api.request(`/reports/${report.id}`, { method: 'DELETE' });
-      toast.success('已删除');
-      navigate('/reports');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '删除失败');
-      setDeleting(false);
-    }
-  }
 
   if (loading) {
     return (
