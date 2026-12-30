@@ -13,15 +13,11 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
-import ConfirmDialog from '../components/ui/ConfirmDialog';
-import { Card, CardBody } from '../components/ui/Card';
+import { Card } from '../components/ui/Card';
 import { Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
-import { ReferencePanel } from '../components/ReferencePanel';
-import { StudentProfilePanel } from '../components/StudentProfile';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
-import { DraftHistoryPanel } from '../components/DraftHistoryPanel';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
 import { copyText, saveBlob } from '../lib/utils';
@@ -33,7 +29,6 @@ import {
   NextCourseSuggestion,
   ReportItem,
   UndeliveredCourse,
-  formatYearMonth,
   KnowledgeRadarData,
   WeakPoint,
   RemedialExercise,
@@ -58,6 +53,9 @@ import { CoursePlanBody } from './report-edit/CoursePlanBody';
 import { ReportEditHeader } from './report-edit/ReportEditHeader';
 import { ApplyClassModal } from './report-edit/ApplyClassModal';
 import { CoursePicker } from './report-edit/CoursePicker';
+import { FooterPanels } from './report-edit/FooterPanels';
+import { ConfirmDialogs } from './report-edit/ConfirmDialogs';
+import { HistoryPanel } from './report-edit/HistoryPanel';
 
 export default function ReportEdit() {
   const { id } = useParams<{ id: string }>();
@@ -997,46 +995,14 @@ export default function ReportEdit() {
         body={<ExamAnalysisPanel analysis={examAnalysis} loading={loadingExamAnalysis} trend={examTrend} />}
       />
 
-      <Card>
-        <CardBody className="p-5">
-          <Textarea
-            label="结尾祝福语"
-            placeholder="对家长的寄语，导出时会附在文件末尾"
-            value={report.farewell}
-            onChange={(e) => setReport({ ...report, farewell: e.target.value })}
-            onBlur={(e) => void patchText('farewell', e.target.value)}
-            rows={3}
-          />
-        </CardBody>
-      </Card>
-
-      {/* 双向引用面板：已加载的报告才有 ID 可建立引用 */}
-      {report && (
-        <div className="mt-6">
-          <ReferencePanel
-            entityType="report"
-            entityId={report.id}
-            currentEntityLabel="本报告"
-            onSync={({ targetField, content }) => {
-              setReport((previous) =>
-                previous ? ({ ...previous, [targetField]: content } as MonthlyReport) : previous,
-              );
-            }}
-          />
-        </div>
-      )}
-
-      {/* 学生画像面板：报告有学生 ID 才有 ID 可显示画像 */}
-      {report?.student_id && (
-        <div className="mt-6">
-          <StudentProfilePanel
-            studentId={report.student_id}
-            studentName={report.student_name}
-            entityType="report"
-            entityId={report.id}
-          />
-        </div>
-      )}
+      <FooterPanels
+        report={report}
+        onFarewellChange={(value) => setReport((previous) => (previous ? { ...previous, farewell: value } : previous))}
+        onFarewellBlur={(value) => void patchText('farewell', value)}
+        onSyncReference={(targetField, content) =>
+          setReport((previous) => (previous ? ({ ...previous, [targetField]: content } as MonthlyReport) : previous))
+        }
+      />
 
       <CoursePicker
         open={showPicker !== null}
@@ -1067,25 +1033,17 @@ export default function ReportEdit() {
         }}
       />
 
-      <ConfirmDialog
-        open={confirmDelete}
-        onCancel={() => setConfirmDelete(false)}
-        onConfirm={() => void deleteAll()}
-        loading={deleting}
-        title="删除这块报告？"
-        description={`${report.student_name} · ${formatYearMonth(report.year_month)} 及其 ${items.length} 条明细会一起删掉，不可恢复。`}
-        confirmText="删除"
-        danger
-      />
-
-      <ConfirmDialog
-        open={showImportLastMonth}
-        onCancel={() => setShowImportLastMonth(false)}
-        onConfirm={() => void importFromLastMonth()}
-        loading={importingLastMonth}
-        title="从上月规划导入？"
-        description="上月规划里的课程会导入到本月总结，并保持课程目录关联。导入后你可以手动调整课程内容。"
-        confirmText="导入"
+      <ConfirmDialogs
+        report={report}
+        items={items}
+        confirmDelete={confirmDelete}
+        setConfirmDelete={setConfirmDelete}
+        deleting={deleting}
+        deleteAll={deleteAll}
+        showImportLastMonth={showImportLastMonth}
+        setShowImportLastMonth={setShowImportLastMonth}
+        importingLastMonth={importingLastMonth}
+        importFromLastMonth={importFromLastMonth}
       />
 
       {/* 方向 F：把这份报告的班级行套用到同班同学 */}
@@ -1104,7 +1062,7 @@ export default function ReportEdit() {
       />
 
       {/* 草稿历史侧边栏（桌面端） */}
-      <DraftHistoryPanel
+      <HistoryPanel
         state={historyPanel}
         renderMeta={(item) => {
           const payload = item.payload as { summaryIntro?: string; planIntro?: string };
@@ -1118,13 +1076,6 @@ export default function ReportEdit() {
           };
         }}
       />
-
-      {/* 移动端抽屉遮罩 */}
-      {historyPanel.open && (
-        <div className="fixed inset-0 z-50 lg:hidden" onClick={() => historyPanel.close()} aria-hidden="true">
-          <div className="absolute inset-0 bg-black/30" />
-        </div>
-      )}
     </div>
   );
 }
