@@ -4,37 +4,27 @@ import {
   ArrowLeft,
   CalendarDays,
   ClipboardList,
-  FileImage,
-  FileSpreadsheet,
   ListPlus,
   PencilLine,
   Plus,
   Sparkles,
-  Trash2,
   AlertCircle,
-  History,
-  Users,
   Target,
-  Link2,
-  NotebookPen,
 } from 'lucide-react';
 import { api } from '../api/client';
 import { Button } from '../components/ui/Button';
-import Modal from '../components/ui/Modal';
 import ConfirmDialog from '../components/ui/ConfirmDialog';
 import { Card, CardBody } from '../components/ui/Card';
-import { Select, Textarea } from '../components/ui/Field';
+import { Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { ReferencePanel } from '../components/ReferencePanel';
 import { StudentProfilePanel } from '../components/StudentProfile';
-import { ParentViewPushButton } from '../components/ParentViewPushButton';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
-import UnifiedDraftPanel from '../components/UnifiedDraftPanel';
 import { DraftHistoryPanel } from '../components/DraftHistoryPanel';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
-import { cn, copyText, saveBlob } from '../lib/utils';
+import { copyText, saveBlob } from '../lib/utils';
 import { downloadReportCard, type ReportCardBlock, type ReportCardInput } from '../lib/reportCard';
 import { getSummaryPlaceholder, getPlanPlaceholder } from '../shared/reportTemplate';
 import {
@@ -42,7 +32,6 @@ import {
   MonthlyReport,
   NextCourseSuggestion,
   ReportItem,
-  TERM_OPTIONS,
   UndeliveredCourse,
   formatYearMonth,
   KnowledgeRadarData,
@@ -66,6 +55,8 @@ import { KnowledgeRadarPanel } from './report-edit/KnowledgeRadarPanel';
 import { ExamAnalysisPanel } from './report-edit/ExamAnalysisPanel';
 import { MonthlySummaryBody } from './report-edit/MonthlySummaryBody';
 import { CoursePlanBody } from './report-edit/CoursePlanBody';
+import { ReportEditHeader } from './report-edit/ReportEditHeader';
+import { ApplyClassModal } from './report-edit/ApplyClassModal';
 import { CoursePicker } from './report-edit/CoursePicker';
 
 export default function ReportEdit() {
@@ -780,120 +771,26 @@ export default function ReportEdit() {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Link
-            to="/reports"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 transition hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-700 dark:hover:text-slate-200"
-            aria-label="返回列表"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </Link>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-800 dark:text-slate-100">{report.student_name}</h1>
-              <span className="text-sm text-slate-500 dark:text-slate-400">{formatYearMonth(report.year_month)}</span>
-              {(report.grade || report.subject) && (
-                <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {[report.grade, report.subject].filter(Boolean).join(' · ')}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              共 {items.length} 条 · 最后更新 {(report.updated_at || '').slice(0, 16)}
-            </p>
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Select
-            value={report.term}
-            onChange={(e) => void patchReport({ term: e.target.value })}
-            options={TERM_OPTIONS.map((t) => ({ value: t, label: t }))}
-            className="h-10 w-32"
-            aria-label="学期"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<NotebookPen className="h-4 w-4" />}
-            loading={generatingLessonPlans}
-            disabled={!report.id}
-            onClick={() => void generateLessonPlans()}
-            title="结合这份月报、学生画像、教材和历史教学记录生成备课草案"
-          >
-            从月报备课
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Link2 className="h-4 w-4" />}
-            loading={creatingParentView}
-            disabled={!report.id}
-            onClick={() => void createParentViewLink()}
-            title="生成家长查阅链接并复制，有效期 30 天"
-          >
-            家长链接
-          </Button>
-          <ParentViewPushButton disabled={!report.id} loading={creatingParentView} onPush={createParentViewLink} />
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<FileSpreadsheet className="h-4 w-4" />}
-            loading={exporting}
-            disabled={items.length === 0 && !report.farewell}
-            onClick={() => void downloadExcel()}
-          >
-            导出 Excel
-          </Button>
-          <Button variant="outline" size="sm" icon={<FileImage className="h-4 w-4" />} onClick={downloadCard}>
-            导出图片
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Users className="h-4 w-4" />}
-            onClick={() => void openApplyClass()}
-            title="把这份报告的班级行套用到同班同学，再逐个微调"
-          >
-            套用到同班
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            icon={<Trash2 className="h-4 w-4 text-red-500" />}
-            onClick={() => setConfirmDelete(true)}
-          >
-            删除报告
-          </Button>
-          {/* 草稿历史按钮 */}
-          <button
-            type="button"
-            onClick={() => {
-              historyPanel.toggle();
-            }}
-            className={cn(
-              'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
-              historyPanel.open
-                ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50',
-            )}
-            title={historyPanel.open ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
-          >
-            <History className="h-3.5 w-3.5" />
-            <span className="font-medium">草稿历史</span>
-          </button>
-          <UnifiedDraftPanel
-            entityType="report"
-            entityId={report.id}
-            currentContent={{ report, items }}
-            autoSave
-            onRestore={(content: { report: MonthlyReport; items: ReportItem[] }) => {
-              setReport(content.report);
-              setItems(content.items);
-            }}
-          />
-        </div>
-      </header>
+      <ReportEditHeader
+        report={report}
+        items={items}
+        patchReport={patchReport}
+        generatingLessonPlans={generatingLessonPlans}
+        generateLessonPlans={() => void generateLessonPlans()}
+        creatingParentView={creatingParentView}
+        createParentViewLink={createParentViewLink}
+        exporting={exporting}
+        downloadExcel={() => void downloadExcel()}
+        downloadCard={() => void downloadCard()}
+        openApplyClass={() => void openApplyClass()}
+        setConfirmDelete={setConfirmDelete}
+        historyOpen={historyPanel.open}
+        onToggleHistory={() => historyPanel.toggle()}
+        onRestore={(content) => {
+          setReport(content.report);
+          setItems(content.items);
+        }}
+      />
 
       {report.id ? <ExcelTemplatePanel reportId={report.id} /> : null}
 
@@ -1192,99 +1089,19 @@ export default function ReportEdit() {
       />
 
       {/* 方向 F：把这份报告的班级行套用到同班同学 */}
-      <Modal
+      <ApplyClassModal
         open={showApplyClass}
         onClose={() => setShowApplyClass(false)}
-        title="套用到同班同学"
-        description="同一个班（同年级·学科·学期·月份）的学生，总结和规划的公共部分高度相似。写好一份后批量套用，再逐个微调个性部分，省去重复写。"
-        size="md"
-        footer={
-          <div className="flex items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 dark:text-slate-400">
-              {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
-            </span>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setShowApplyClass(false)}>
-                取消
-              </Button>
-              <Button
-                icon={<Users className="h-4 w-4" />}
-                disabled={classmates.length === 0 || (!copySummary && !copyPlan)}
-                loading={applyingClass}
-                onClick={() => void applyToClass()}
-              >
-                套用
-              </Button>
-            </div>
-          </div>
-        }
-      >
-        <div className="space-y-4">
-          {/* 选要套用哪部分 */}
-          <div className="space-y-2">
-            <p className="text-xs font-medium text-slate-500 dark:text-slate-400">选择要套用的部分</p>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copySummary}
-                onChange={(e) => setCopySummary(e.target.checked)}
-                disabled={!report?.summary_intro?.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">本月总结</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {report?.summary_intro?.trim() ? '把这份总结的公共描述套用过去' : '本报告总结为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <label className="flex items-start gap-2.5 rounded-xl p-2.5 ring-1 ring-slate-100 dark:ring-slate-800 bg-white dark:bg-slate-900 cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50">
-              <input
-                type="checkbox"
-                className="mt-0.5 h-4 w-4 accent-brand-500"
-                checked={copyPlan}
-                onChange={(e) => setCopyPlan(e.target.checked)}
-                disabled={!report?.plan_intro?.trim()}
-              />
-              <span className="flex-1">
-                <span className="block text-sm text-slate-700 dark:text-slate-200">本月规划</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">
-                  {report?.plan_intro?.trim() ? '把这份规划的公共描述套用过去' : '本报告规划为空，无可套用'}
-                </span>
-              </span>
-            </label>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              课程明细不套用 —— 每个学生的出勤和完成度各自不同，套用后可再逐个微调。
-            </p>
-          </div>
-
-          {/* 同班同学列表 */}
-          <div>
-            <p className="mb-1.5 text-xs font-medium text-slate-500 dark:text-slate-400">同班同学</p>
-            {loadingClassmates ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">查询中…</p>
-            ) : classmates.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                没有同班同学。只有同年级·学科·学期·月份的报告才会出现在这里。
-              </p>
-            ) : (
-              <ul className="max-h-40 space-y-1 overflow-auto">
-                {classmates.map((c) => (
-                  <li
-                    key={c.id}
-                    className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs"
-                  >
-                    <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
-                    <span className="text-slate-500 dark:text-slate-400">
-                      {c.hasSummary ? '有总结' : '无总结'} · {c.hasPlan ? '有规划' : '无规划'}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </div>
-      </Modal>
+        report={report}
+        classmates={classmates}
+        loadingClassmates={loadingClassmates}
+        applyingClass={applyingClass}
+        copySummary={copySummary}
+        copyPlan={copyPlan}
+        setCopySummary={setCopySummary}
+        setCopyPlan={setCopyPlan}
+        applyToClass={() => void applyToClass()}
+      />
 
       {/* 草稿历史侧边栏（桌面端） */}
       <DraftHistoryPanel
