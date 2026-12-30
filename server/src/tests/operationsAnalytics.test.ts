@@ -14,36 +14,98 @@ initRenewalDb();
 const USER = 777;
 
 function newReport(name = '经营看板测试.xlsx', owner = USER): number {
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES (?, NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
-  `).run(name, owner);
+  `,
+    )
+    .run(name, owner);
   return Number(inserted.lastInsertRowid);
 }
 
 let consumeRow = 0;
-function addConsumption(reportId: number, month: string, teacher: string, records: number, _scheduled: number, actual: number, _unsettledHours: number, product = '1对1'): void {
+function addConsumption(
+  reportId: number,
+  month: string,
+  teacher: string,
+  records: number,
+  _scheduled: number,
+  actual: number,
+  _unsettledHours: number,
+  product = '1对1',
+): void {
   // 已退役的 Excel 月表不再读；每个科次明细一行，覆盖 1对1 / 1对多两种个性化产品。
-  const insert = renewalDb.prepare('INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, teacher_no, product_type, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+  const insert = renewalDb.prepare(
+    'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, teacher_no, product_type, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  );
   for (let i = 0; i < records; i += 1) {
-    insert.run(reportId, month, 'S' + (++consumeRow), '数学', teacher, 'X1', product, actual / records, '2026-12-20T08:00:00.000Z');
+    insert.run(
+      reportId,
+      month,
+      'S' + ++consumeRow,
+      '数学',
+      teacher,
+      'X1',
+      product,
+      actual / records,
+      '2026-12-20T08:00:00.000Z',
+    );
   }
 }
 
-function addSubject(reportId: number, id: string, name: string, opts: { subject?: string; hours?: number; segment?: string; manager?: string; teacher?: string } = {}): void {
-  renewalDb.prepare(`
+function addSubject(
+  reportId: number,
+  id: string,
+  name: string,
+  opts: { subject?: string; hours?: number; segment?: string; manager?: string; teacher?: string } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status, subject_renewed, source_row)
     VALUES (?, ?, ?, ?, 'X1', ?, '初三', '数学组', ?, ?, ?, '在读', 0, 2)
-  `).run(reportId, id, name, opts.teacher ?? '张晋铭', opts.manager ?? '郑淼林', opts.subject ?? '数学', opts.hours ?? 30, opts.segment ?? '24-40小时');
+  `,
+    )
+    .run(
+      reportId,
+      id,
+      name,
+      opts.teacher ?? '张晋铭',
+      opts.manager ?? '郑淼林',
+      opts.subject ?? '数学',
+      opts.hours ?? 30,
+      opts.segment ?? '24-40小时',
+    );
 }
 
-function addLivePerf(reportId: number, person: string, opts: { student?: string; renew?: number; refund?: number; product?: string; grade?: string } = {}): void {
-  renewalDb.prepare(`
+function addLivePerf(
+  reportId: number,
+  person: string,
+  opts: { student?: string; renew?: number; refund?: number; product?: string; grade?: string } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
     VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, ?, '续费合同', ?, 0, ?, ?, 0, 0, (? - ?), 'USER_USER', 2)
-  `).run(reportId, USER, person, opts.student ?? '学生甲', opts.grade ?? '初三', opts.product ?? '一对一', opts.renew ?? 0, opts.refund ?? 0, opts.renew ?? 0, opts.refund ?? 0);
+  `,
+    )
+    .run(
+      reportId,
+      USER,
+      person,
+      opts.student ?? '学生甲',
+      opts.grade ?? '初三',
+      opts.product ?? '一对一',
+      opts.renew ?? 0,
+      opts.refund ?? 0,
+      opts.renew ?? 0,
+      opts.refund ?? 0,
+    );
 }
 
 test('课时只统计个性化：班课不计入，进行中月份不进环比也不进月均', () => {
@@ -135,16 +197,16 @@ test('营业收入走实时快照，金额按新签+续费，退费单列；合�
   assert.equal(revenue.topStudents[1].amount, 5000);
 
   // 产品结构按行统计：同一份合同在它涉及的每个产品里各算一次
-  const one2one = revenue.byProduct.find(row => row.label === '一对一');
+  const one2one = revenue.byProduct.find((row) => row.label === '一对一');
   assert.equal(one2one?.amount, 16000);
   assert.equal(one2one?.contracts, 3);
   assert.equal(one2one?.detailRows, 3);
-  const one2many = revenue.byProduct.find(row => row.label === '一对多');
+  const one2many = revenue.byProduct.find((row) => row.label === '一对多');
   assert.equal(one2many?.contracts, 1);
 
   // 学管名单来自科次明细：郑淼林算学管，其他签单人归「非学管」
-  const zheng = revenue.byPerson.find(row => row.person === '郑淼林');
-  const outsider = revenue.byPerson.find(row => row.person === '外签老师');
+  const zheng = revenue.byPerson.find((row) => row.person === '郑淼林');
+  const outsider = revenue.byPerson.find((row) => row.person === '外签老师');
   assert.equal(zheng?.isManager, true);
   // 郑淼林两行并成一份合同，明细行仍是 2
   assert.equal(zheng?.contracts, 1);
@@ -172,11 +234,15 @@ test('零金额合同也占一份合同，单均分母里单独数出来', () =>
 
 test('没有实时快照时不回退 Excel 个人业绩表，source 标 none', () => {
   const reportId = newReport('经营看板-回落.xlsx');
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_actual_perf
       (report_id, person, person_no, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
     VALUES (?, '郑淼林', 'X49763', '续费合同', '学生甲', '初三', '一对一', 0, 8000, 8000, 2)
-  `).run(reportId);
+  `,
+    )
+    .run(reportId);
 
   const revenue = getOperationsOverview(reportId).revenue;
   assert.equal(revenue.source, 'none');
@@ -198,10 +264,14 @@ test('空批次不炸：课时与收入都返回零值骨架', () => {
 const TREND_USER = 778;
 
 function newReportOn(name: string, month: string, status = 'committed', userId = TREND_USER): number {
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, ?, '', ?)
-  `).run(name, month, userId, status, '2026-12-0' + (Math.random() * 9 + 1).toFixed(0) + ' 10:00:00');
+  `,
+    )
+    .run(name, month, userId, status, '2026-12-0' + (Math.random() * 9 + 1).toFixed(0) + ' 10:00:00');
   return Number(inserted.lastInsertRowid);
 }
 
@@ -220,7 +290,11 @@ test('跨批次趋势：同月只留最新一份、未提交批次剔除、按�
 
   const trend = getOperationsTrend(TREND_USER);
 
-  assert.deepEqual(trend.points.map(point => point.month), ['2026-09', '2026-10'], '未提交的 11 月批次不进趋势');
+  assert.deepEqual(
+    trend.points.map((point) => point.month),
+    ['2026-09', '2026-10'],
+    '未提交的 11 月批次不进趋势',
+  );
   const october = trend.points[1];
   assert.equal(october.reportId, octNew, '同一统计月取最新一份');
   assert.equal(october.sessions, 30, '旧批次的 10 节不应混进来');
@@ -229,6 +303,6 @@ test('跨批次趋势：同月只留最新一份、未提交批次剔除、按�
 });
 
 test('跨批次趋势只含自己的批次', () => {
-  const months = getOperationsTrend(USER).points.map(point => point.month);
+  const months = getOperationsTrend(USER).points.map((point) => point.month);
   assert.ok(!months.includes('2026-09') && !months.includes('2026-10'), '别人账号的批次不能进自己的趋势');
 });

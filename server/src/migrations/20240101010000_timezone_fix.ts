@@ -40,7 +40,9 @@ function latestUtcSkewMs(db: any): number | null {
       const row = db.prepare(`SELECT MAX(${column}) AS max_val FROM ${table}`).get();
       const m = row?.max_val ? String(row.max_val) : null;
       if (m && (!latest || m > latest)) latest = m;
-    } catch {}
+    } catch {
+      /* 列可能不存在，忽略 */
+    }
   }
   if (!latest) return null; // 空库，无需订正
 
@@ -76,21 +78,27 @@ const migration = {
     const skew = latestUtcSkewMs(db);
 
     if (!shouldShift(skew)) {
-      db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime(\'now\', \'+8 hours\'))').run(TZ_FIX_VERSION);
+      db.prepare("INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))").run(
+        TZ_FIX_VERSION,
+      );
       return;
     }
 
     let rows = 0;
     const tx = db.transaction(() => {
       for (const [table, column] of SERVER_GENERATED_TIMES) {
-        const info = db.prepare(
-          `UPDATE ${table} SET ${column} = datetime(${column}, '+8 hours')` +
-          ` WHERE ${column} IS NOT NULL AND ${column} != ''` +
-          ` AND datetime(${column}, '+8 hours') IS NOT NULL`
-        ).run();
+        const info = db
+          .prepare(
+            `UPDATE ${table} SET ${column} = datetime(${column}, '+8 hours')` +
+              ` WHERE ${column} IS NOT NULL AND ${column} != ''` +
+              ` AND datetime(${column}, '+8 hours') IS NOT NULL`,
+          )
+          .run();
         rows += info.changes;
       }
-      db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime(\'now\', \'+8 hours\'))').run(TZ_FIX_VERSION);
+      db.prepare("INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))").run(
+        TZ_FIX_VERSION,
+      );
     });
     tx();
     console.log(`时区迁移：已把存量时间戳从 UTC 订正为北京时间，影响 ${rows} 行（skew=${skew}ms）`);
@@ -102,8 +110,8 @@ const migration = {
       for (const [table, column] of SERVER_GENERATED_TIMES) {
         db.prepare(
           `UPDATE ${table} SET ${column} = datetime(${column}, '-8 hours')` +
-          ` WHERE ${column} IS NOT NULL AND ${column} != ''` +
-          ` AND datetime(${column}, '-8 hours') IS NOT NULL`
+            ` WHERE ${column} IS NOT NULL AND ${column} != ''` +
+            ` AND datetime(${column}, '-8 hours') IS NOT NULL`,
         ).run();
       }
       db.prepare('DELETE FROM schema_migrations WHERE name = ?').run(TZ_FIX_VERSION);

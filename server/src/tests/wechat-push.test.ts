@@ -1,9 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, mock, test } from 'node:test';
-import {
-  clearWechatAccessTokenCache,
-  sendParentWechatPush,
-} from '../services/wechatPush.js';
+import { clearWechatAccessTokenCache, sendParentWechatPush } from '../services/wechatPush.js';
 
 const configuredEnv: NodeJS.ProcessEnv = {
   WECHAT_APP_ID: 'official-account-id',
@@ -87,10 +84,12 @@ describe('sendParentWechatPush', () => {
   });
 
   test('token 接口微信 errcode 转为 failed，且不会缓存失败响应', async () => {
-    mock.method(globalThis, 'fetch', async () => jsonResponse({
-      errcode: 40013,
-      errmsg: 'invalid appid',
-    }));
+    mock.method(globalThis, 'fetch', async () =>
+      jsonResponse({
+        errcode: 40013,
+        errmsg: 'invalid appid',
+      }),
+    );
 
     const result = await sendParentWechatPush(input, { env: configuredEnv });
     assert.deepEqual(result, {
@@ -136,9 +135,13 @@ describe('sendParentWechatPush', () => {
   test('请求超时会中止 fetch 并返回 failed', async () => {
     mock.method(globalThis, 'fetch', (_url: string | URL | Request, init?: RequestInit) => {
       return new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => {
-          reject(new DOMException('aborted', 'AbortError'));
-        }, { once: true });
+        init?.signal?.addEventListener(
+          'abort',
+          () => {
+            reject(new DOMException('aborted', 'AbortError'));
+          },
+          { once: true },
+        );
       });
     });
 

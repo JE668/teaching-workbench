@@ -1,11 +1,7 @@
 import './setup.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  buildObservationPrompt,
-  parseSuggestedGrade,
-  OBSERVATION_DIMENSIONS,
-} from '../services/observation.js';
+import { buildObservationPrompt, parseSuggestedGrade, OBSERVATION_DIMENSIONS } from '../services/observation.js';
 
 describe('评课提示词', () => {
   const p = {

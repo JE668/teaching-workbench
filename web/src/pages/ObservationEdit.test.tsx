@@ -57,9 +57,7 @@ function renderEdit() {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  get.mockImplementation(async (path: string) =>
-    path === '/teachers' ? { teachers: [] } : { observation: RECORD }
-  );
+  get.mockImplementation(async (path: string) => (path === '/teachers' ? { teachers: [] } : { observation: RECORD }));
   put.mockResolvedValue({ observation: { ...RECORD } });
   streamPost.mockImplementation(async (_path: string, _body: any, handlers: any) => {
     handlers.onDone?.({ report: REPORT, suggestedGrade: 'excellent', overallGrade: 'excellent' });
@@ -121,9 +119,9 @@ describe('生成前选定总体评价等级', () => {
     renderEdit();
     await screen.findByText(/还没有评课报告/);
     // 全页只有这一组等级按钮
-    const gradeButtons = screen.getAllByRole('button').filter((b) =>
-      ['优秀', '良好', '合格', '有待提高'].some((g) => b.textContent?.includes(g))
-    );
+    const gradeButtons = screen
+      .getAllByRole('button')
+      .filter((b) => ['优秀', '良好', '合格', '有待提高'].some((g) => b.textContent?.includes(g)));
     expect(gradeButtons).toHaveLength(4);
   });
 });
@@ -131,11 +129,16 @@ describe('生成前选定总体评价等级', () => {
 describe('改授课老师', () => {
   it('选中另一位老师后界面与保存的 teacherId 都跟着变', async () => {
     const user = userEvent.setup();
-    get.mockImplementation(async (path: string) => (
+    get.mockImplementation(async (path: string) =>
       path === '/teachers'
-        ? { teachers: [{ id: 1, name: '王老师' }, { id: 4, name: '李老师' }] }
-        : { observation: RECORD }
-    ));
+        ? {
+            teachers: [
+              { id: 1, name: '王老师' },
+              { id: 4, name: '李老师' },
+            ],
+          }
+        : { observation: RECORD },
+    );
     renderEdit();
     await screen.findByText('基本信息');
     const select = screen.getByLabelText('被听课老师') as HTMLSelectElement;
@@ -155,7 +158,7 @@ describe('评课报告可编辑', () => {
 
   beforeEach(() => {
     get.mockImplementation(async (path: string) =>
-      path === '/teachers' ? { teachers: [] } : { observation: savedRecord }
+      path === '/teachers' ? { teachers: [] } : { observation: savedRecord },
     );
     patch.mockResolvedValue({ report: REPORT + '（改过）' });
     downloadFile.mockResolvedValue({ blob: new Blob(['x']), filename: 'test.docx' });
@@ -184,9 +187,7 @@ describe('评课报告可编辑', () => {
     await waitFor(() => expect(patch).toHaveBeenCalledTimes(1));
     expect(patch.mock.calls[0][0]).toBe('/observations/1/report');
     expect(patch.mock.calls[0][1].report).toContain('（改过）');
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /保存报告修改/ })).not.toBeInTheDocument()
-    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: /保存报告修改/ })).not.toBeInTheDocument());
   });
 
   it('下载 Word 前先把未保存的手工改动落库，导出的才是改后版本', async () => {
@@ -211,7 +212,7 @@ describe('新建记录生成报告：不重复建记录', () => {
         <Route path="/observations/new" element={<ObservationEdit />} />
         <Route path="/observations/:id" element={<ObservationEdit />} />
       </Routes>,
-      { route: '/observations/new' }
+      { route: '/observations/new' },
     );
   }
 

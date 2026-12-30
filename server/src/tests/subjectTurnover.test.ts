@@ -13,13 +13,17 @@ import { getSubjectTurnover } from '../renewal/subjectTurnover.js';
  *   4) 合计学生数按学生去重，不等于各行相加。
  */
 
-before(async () => { await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 function seedReport(userId: number, month: string): number {
-  const result = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)',
-  ).run('turnover ' + month, 'turnover:' + month.replace('-', ''), month, userId);
+  const result = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('turnover ' + month, 'turnover:' + month.replace('-', ''), month, userId);
   return Number(result.lastInsertRowid);
 }
 
@@ -40,8 +44,8 @@ describe('科目周转', () => {
     consume.run(reportId, '2026-12', 'S1', '张三', '英语', 3);
 
     const board = getSubjectTurnover(reportId);
-    const math = board.rows.find(row => row.subject === '数学');
-    const english = board.rows.find(row => row.subject === '英语');
+    const math = board.rows.find((row) => row.subject === '数学');
+    const english = board.rows.find((row) => row.subject === '英语');
     assert.ok(math);
     assert.ok(english);
     assert.equal(math.remainingHours, 130);
@@ -67,9 +71,11 @@ describe('科目周转', () => {
   test('这个批次没有课消数据：周转率留空而不是填 0，并在 note 里说明', async () => {
     const token = await createUser('turnover-noconsume');
     const reportId = seedReport(userIdOf(token), '2026-11');
-    renewalDb.prepare(
-      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(reportId, '2026-11-18', 'S9', '赵六', '物理', '在读', 40);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(reportId, '2026-11-18', 'S9', '赵六', '物理', '在读', 40);
 
     const board = getSubjectTurnover(reportId);
     assert.equal(board.rows.length, 1);

@@ -119,10 +119,23 @@ export function renderPrometheus(buildSha: string): string {
   push('app_build_info', 'Build SHA of the running image', 'gauge', [[{ build: buildSha }, 1]]);
 
   // HTTP：按路由聚合的计数、时延总和、le 桶
-  push('http_requests_total', 'HTTP requests by route/status class', 'counter',
+  push(
+    'http_requests_total',
+    'HTTP requests by route/status class',
+    'counter',
     [...httpRoutes.entries()].flatMap(([route, s]) =>
-      Object.entries(s.byClass).map(([cls, n]) =>
-        [({ method: route.split(' ')[0], path: route.split(' ').slice(1).join(' '), status_class: cls }) as Record<string, string>, n] as [Record<string, string>, number])));
+      Object.entries(s.byClass).map(
+        ([cls, n]) =>
+          [
+            { method: route.split(' ')[0], path: route.split(' ').slice(1).join(' '), status_class: cls } as Record<
+              string,
+              string
+            >,
+            n,
+          ] as [Record<string, string>, number],
+      ),
+    ),
+  );
   out.push('# HELP http_request_duration_ms HTTP duration summary', '# TYPE http_request_duration_ms summary');
   for (const [route, s] of httpRoutes) {
     const [method, path] = route.split(' ');
@@ -133,14 +146,18 @@ export function renderPrometheus(buildSha: string): string {
   for (const [route, s] of httpRoutes) {
     const [method, path] = route.split(' ');
     for (let i = 0; i < HTTP_BUCKETS_MS.length; i++) {
-      out.push(`http_request_duration_ms_bucket{method="${method}",path="${esc(path)}",le="${HTTP_BUCKETS_MS[i]}"} ${s.buckets[i]}`);
+      out.push(
+        `http_request_duration_ms_bucket{method="${method}",path="${esc(path)}",le="${HTTP_BUCKETS_MS[i]}"} ${s.buckets[i]}`,
+      );
     }
     out.push(`http_request_duration_ms_bucket{method="${method}",path="${esc(path)}",le="+Inf"} ${s.count}`);
   }
 
   // AI：最近 24h 聚合（来自 ai_metrics 表，纯统计无行数据）
   try {
-    const rows = db.prepare(`
+    const rows = db
+      .prepare(
+        `
       SELECT endpoint, provider, model, status,
              COUNT(*) AS n,
              COALESCE(SUM(total_tokens),0) AS tokens,
@@ -148,30 +165,68 @@ export function renderPrometheus(buildSha: string): string {
       FROM ai_metrics
       WHERE created_at > datetime('now','+8 hours','-24 hours')
       GROUP BY endpoint, provider, model, status
-    `).all() as Array<{ endpoint: string; provider: string; model: string; status: string; n: number; tokens: number; latency_sum: number }>;
-    push('ai_calls_total', 'AI calls in last 24h by endpoint/status', 'counter',
-      rows.map((r) => [({ endpoint: r.endpoint, provider: r.provider, model: r.model, status: r.status }) as Record<string, string>, r.n] as [Record<string, string>, number]));
-    push('ai_tokens_total', 'AI tokens used in last 24h', 'counter',
-      rows.map((r) => [({ endpoint: r.endpoint, provider: r.provider, model: r.model }) as Record<string, string>, r.tokens] as [Record<string, string>, number]));
-    push('ai_latency_ms_sum', 'AI latency sum (ms) in last 24h — divide by ai_calls_total for avg', 'counter',
-      rows.map((r) => [({ endpoint: r.endpoint, provider: r.provider, model: r.model }) as Record<string, string>, r.latency_sum] as [Record<string, string>, number]));
+    `,
+      )
+      .all() as Array<{
+      endpoint: string;
+      provider: string;
+      model: string;
+      status: string;
+      n: number;
+      tokens: number;
+      latency_sum: number;
+    }>;
+    push(
+      'ai_calls_total',
+      'AI calls in last 24h by endpoint/status',
+      'counter',
+      rows.map(
+        (r) =>
+          [
+            { endpoint: r.endpoint, provider: r.provider, model: r.model, status: r.status } as Record<string, string>,
+            r.n,
+          ] as [Record<string, string>, number],
+      ),
+    );
+    push(
+      'ai_tokens_total',
+      'AI tokens used in last 24h',
+      'counter',
+      rows.map(
+        (r) =>
+          [{ endpoint: r.endpoint, provider: r.provider, model: r.model } as Record<string, string>, r.tokens] as [
+            Record<string, string>,
+            number,
+          ],
+      ),
+    );
+    push(
+      'ai_latency_ms_sum',
+      'AI latency sum (ms) in last 24h — divide by ai_calls_total for avg',
+      'counter',
+      rows.map(
+        (r) =>
+          [{ endpoint: r.endpoint, provider: r.provider, model: r.model } as Record<string, string>, r.latency_sum] as [
+            Record<string, string>,
+            number,
+          ],
+      ),
+    );
   } catch {
     // 指标表不可用不影响 /metrics 其余部分
   }
 
   // AI 队列与并发指标（实时）
-  push('ai_queue_depth', 'AI tasks waiting in queue by priority', 'gauge',
-    [
-      [{ priority: 'interactive' }, getAiQueueDepth('interactive')],
-      [{ priority: 'batch' }, getAiQueueDepth('batch')],
-      [{ priority: 'background' }, getAiQueueDepth('background')],
-    ] as [Record<string, string>, number][]);
-  push('ai_slot_usage', 'AI slots in use by priority', 'gauge',
-    [
-      [{ priority: 'interactive' }, getAiInFlightCount('interactive')],
-      [{ priority: 'batch' }, getAiInFlightCount('batch')],
-      [{ priority: 'background' }, getAiInFlightCount('background')],
-    ] as [Record<string, string>, number][]);
+  push('ai_queue_depth', 'AI tasks waiting in queue by priority', 'gauge', [
+    [{ priority: 'interactive' }, getAiQueueDepth('interactive')],
+    [{ priority: 'batch' }, getAiQueueDepth('batch')],
+    [{ priority: 'background' }, getAiQueueDepth('background')],
+  ] as [Record<string, string>, number][]);
+  push('ai_slot_usage', 'AI slots in use by priority', 'gauge', [
+    [{ priority: 'interactive' }, getAiInFlightCount('interactive')],
+    [{ priority: 'batch' }, getAiInFlightCount('batch')],
+    [{ priority: 'background' }, getAiInFlightCount('background')],
+  ] as [Record<string, string>, number][]);
 
   return out.join('\n') + '\n';
 }

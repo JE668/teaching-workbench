@@ -11,10 +11,15 @@ test('个性化课消只取每月最新完整快照，排除班课等其他产�
   const owner = 990001;
   const ids: number[] = [];
   const report = (month: string, status: string, uploadedBy = owner) => {
-    const info = renewalDb.prepare('INSERT INTO renewal_report (file_name, stat_month, status, uploaded_by) VALUES (?, ?, ?, ?)').run('personalized-test', month, status, uploadedBy);
-    ids.push(Number(info.lastInsertRowid)); return Number(info.lastInsertRowid);
+    const info = renewalDb
+      .prepare('INSERT INTO renewal_report (file_name, stat_month, status, uploaded_by) VALUES (?, ?, ?, ?)')
+      .run('personalized-test', month, status, uploadedBy);
+    ids.push(Number(info.lastInsertRowid));
+    return Number(info.lastInsertRowid);
   };
-  const insert = renewalDb.prepare('INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, product_type, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');
+  const insert = renewalDb.prepare(
+    'INSERT INTO renewal_month_consume (report_id, stat_month, student_id, subject, teacher, product_type, consume_hours, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  );
   try {
     const old = report('2026-11', 'committed');
     insert.run(old, '2026-11', 'S1', '数学', '旧老师', '1对1', 99, '2026-11-01T00:00:00.000Z');
@@ -33,11 +38,17 @@ test('个性化课消只取每月最新完整快照，排除班课等其他产�
     insert.run(otherOwner, '2026-08', 'S8', '数学', '别的账号', '1对1', 70, '2026-08-01T00:00:00.000Z');
 
     const mine = readPersonalizedConsume(owner);
-    assert.deepEqual(mine.map(row => [row.month, row.productType, row.hours]), [
-      ['2026-11', '1对1', 8], ['2026-11', '1对多', 3], ['2026-11', '一对一', 2], ['2026-10', '一对多', 4],
-    ]);
+    assert.deepEqual(
+      mine.map((row) => [row.month, row.productType, row.hours]),
+      [
+        ['2026-11', '1对1', 8],
+        ['2026-11', '1对多', 3],
+        ['2026-11', '一对一', 2],
+        ['2026-10', '一对多', 4],
+      ],
+    );
     assert.equal(mine[0].reportId, latest, '同月只选最新快照，旧快照的 99h 不重复累计');
-    assert.ok(mine.every(row => row.teacher !== '旧老师'));
+    assert.ok(mine.every((row) => row.teacher !== '旧老师'));
     assert.equal(readPersonalizedConsume(990003).length, 0, '无个性化课消的账号返回空，不落回旧表');
 
     const series = consumptionSeries(owner);

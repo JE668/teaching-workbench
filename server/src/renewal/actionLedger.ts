@@ -131,11 +131,17 @@ function toRecord(row: LedgerRow): ActionLedgerRecord {
 }
 
 function rowsForUser(userId: number): LedgerRow[] {
-  return renewalDb.prepare('SELECT * FROM renewal_action_followup WHERE user_id = ? ORDER BY updated_at DESC, action_key ASC').all(userId) as LedgerRow[];
+  return renewalDb
+    .prepare('SELECT * FROM renewal_action_followup WHERE user_id = ? ORDER BY updated_at DESC, action_key ASC')
+    .all(userId) as LedgerRow[];
 }
 
 function hasPlanRows(reportId: number, weekStart: string): boolean {
-  return Boolean(renewalDb.prepare('SELECT 1 AS ok FROM renewal_plan_course WHERE report_id = ? AND week_start = ? LIMIT 1').get(reportId, weekStart));
+  return Boolean(
+    renewalDb
+      .prepare('SELECT 1 AS ok FROM renewal_plan_course WHERE report_id = ? AND week_start = ? LIMIT 1')
+      .get(reportId, weekStart),
+  );
 }
 
 /**
@@ -145,8 +151,8 @@ function hasPlanRows(reportId: number, weekStart: string): boolean {
 function verifiableKinds(reportId: number, date: string): Set<string> {
   const ready = new Set<string>();
   const wins = planWindows(date);
-  const thisWeek = wins.find(w => w.key === 'this');
-  const lastWeek = wins.find(w => w.key === 'last');
+  const thisWeek = wins.find((w) => w.key === 'this');
+  const lastWeek = wins.find((w) => w.key === 'last');
   if (thisWeek && hasPlanRows(reportId, thisWeek.start)) ready.add('hours');
   if (lastWeek && hasPlanRows(reportId, lastWeek.start)) ready.add('noPlan');
   if (getRateStudents(reportId).length > 0) ready.add('unrenewed');
@@ -162,12 +168,16 @@ function reconcile(userId: number, reportId: number, date: string, current: Map<
   if (rows.length === 0) return;
   const ready = verifiableKinds(reportId, date);
   let churn: ChurnEvaluation | null = null;
-  if (rows.some(row => row.status !== 'closed' && row.kind === 'churn')) {
+  if (rows.some((row) => row.status !== 'closed' && row.kind === 'churn')) {
     churn = evaluateChurnRadar(reportId, date);
     if (churn.radar.status === 'ready') ready.add('churn');
   }
-  const markVerified = renewalDb.prepare('UPDATE renewal_action_followup SET last_verified_date = ?, last_verified_report_id = ? WHERE user_id = ? AND action_key = ?');
-  const autoClose = renewalDb.prepare(`UPDATE renewal_action_followup SET status = 'closed', auto_closed = 1, close_reason = ?, closed_at = ${SQL_NOW}, next_follow_date = NULL, last_verified_date = ?, last_verified_report_id = ?, updated_at = ${SQL_NOW} WHERE user_id = ? AND action_key = ?`);
+  const markVerified = renewalDb.prepare(
+    'UPDATE renewal_action_followup SET last_verified_date = ?, last_verified_report_id = ? WHERE user_id = ? AND action_key = ?',
+  );
+  const autoClose = renewalDb.prepare(
+    `UPDATE renewal_action_followup SET status = 'closed', auto_closed = 1, close_reason = ?, closed_at = ${SQL_NOW}, next_follow_date = NULL, last_verified_date = ?, last_verified_report_id = ?, updated_at = ${SQL_NOW} WHERE user_id = ? AND action_key = ?`,
+  );
   renewalDb.transaction(() => {
     for (const row of rows) {
       if (row.status === 'closed') continue;
@@ -199,26 +209,28 @@ export function getActionLedger(reportId: number, userId: number, rawDate: unkno
   assertOwnedReport(reportId, userId);
   const date = rawDate === undefined || rawDate === '' ? isoToday() : assertDate(rawDate, 'date');
   const list = getActionList(reportId, date);
-  const current = new Map(list.items.map(item => [item.key, item]));
+  const current = new Map(list.items.map((item) => [item.key, item]));
   reconcile(userId, reportId, date, current);
   const rows = rowsForUser(userId);
   const records = rows.map(toRecord);
-  const currentTracked = records.filter(record => current.has(record.actionKey) && record.kind !== 'classToday').length;
-  const openRows = rows.filter(row => row.status !== 'closed');
-  const closedRows = rows.filter(row => row.status === 'closed');
+  const currentTracked = records.filter(
+    (record) => current.has(record.actionKey) && record.kind !== 'classToday',
+  ).length;
+  const openRows = rows.filter((row) => row.status !== 'closed');
+  const closedRows = rows.filter((row) => row.status === 'closed');
   const summary: ActionLedgerSummary = {
     total: rows.length,
     open: openRows.length,
-    pending: rows.filter(row => row.status === 'pending').length,
-    contacted: rows.filter(row => row.status === 'contacted').length,
-    scheduled: rows.filter(row => row.status === 'scheduled').length,
+    pending: rows.filter((row) => row.status === 'pending').length,
+    contacted: rows.filter((row) => row.status === 'contacted').length,
+    scheduled: rows.filter((row) => row.status === 'scheduled').length,
     closed: closedRows.length,
-    autoClosed: closedRows.filter(row => row.auto_closed === 1).length,
-    overdue: openRows.filter(row => row.next_follow_date !== null && row.next_follow_date < date).length,
-    dueToday: openRows.filter(row => row.next_follow_date === date).length,
+    autoClosed: closedRows.filter((row) => row.auto_closed === 1).length,
+    overdue: openRows.filter((row) => row.next_follow_date !== null && row.next_follow_date < date).length,
+    dueToday: openRows.filter((row) => row.next_follow_date === date).length,
     closureRate: rows.length > 0 ? Math.round((closedRows.length / rows.length) * 1000) / 10 : 0,
     trackedCurrent: currentTracked,
-    currentItems: list.items.filter(item => item.kind !== 'classToday').length,
+    currentItems: list.items.filter((item) => item.kind !== 'classToday').length,
   };
   return { reportId, date, records, summary };
 }
@@ -238,14 +250,21 @@ export function saveActionLedger(reportId: number, userId: number, input: unknow
   const channel = optionalText(body.channel, 'channel', 32);
   const note = optionalText(body.note, 'note', 1000);
   let nextFollowDate: string | null = null;
-  if (status !== 'closed' && body.nextFollowDate !== undefined && body.nextFollowDate !== null && body.nextFollowDate !== '') {
+  if (
+    status !== 'closed' &&
+    body.nextFollowDate !== undefined &&
+    body.nextFollowDate !== null &&
+    body.nextFollowDate !== ''
+  ) {
     nextFollowDate = assertDate(body.nextFollowDate, 'nextFollowDate');
   }
   const list = getActionList(reportId, date);
-  const item = list.items.find(candidate => candidate.key === actionKey);
+  const item = list.items.find((candidate) => candidate.key === actionKey);
   if (!item) throw new RenewalActionError('这条行动已不在当前清单中，请刷新后再记录', 409);
   const kind: ActionKind = item.kind;
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_action_followup
       (user_id, action_key, source_report_id, action_date, student_id, student_name, kind, owner,
        assignee, status, channel, note, next_follow_date, auto_closed, close_reason, closed_at,
@@ -268,14 +287,29 @@ export function saveActionLedger(reportId: number, userId: number, input: unknow
       closed_at = excluded.closed_at,
       updated_by = excluded.updated_by,
       updated_at = ${SQL_NOW}
-  `).run(
-    userId, actionKey, reportId, date, item.studentId, item.studentName, kind, item.owner,
-    assignee ?? item.owner, status, channel, note, nextFollowDate,
-    status === 'closed' ? 'manual_closed' : null,
-    status,
-    userId,
-  );
-  const row = renewalDb.prepare('SELECT * FROM renewal_action_followup WHERE user_id = ? AND action_key = ?').get(userId, actionKey) as LedgerRow | undefined;
+  `,
+    )
+    .run(
+      userId,
+      actionKey,
+      reportId,
+      date,
+      item.studentId,
+      item.studentName,
+      kind,
+      item.owner,
+      assignee ?? item.owner,
+      status,
+      channel,
+      note,
+      nextFollowDate,
+      status === 'closed' ? 'manual_closed' : null,
+      status,
+      userId,
+    );
+  const row = renewalDb
+    .prepare('SELECT * FROM renewal_action_followup WHERE user_id = ? AND action_key = ?')
+    .get(userId, actionKey) as LedgerRow | undefined;
   if (!row) throw new RenewalActionError('保存跟进失败', 500);
   return toRecord(row);
 }

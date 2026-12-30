@@ -92,7 +92,7 @@ describe('回访历史 · 课次展示', () => {
       page([
         makeFollowUp({ id: 1, sessionCount: 3, topic: '三次课合集' }),
         makeFollowUp({ id: 2, sessionCount: 1, topic: '单次课' }),
-      ])
+      ]),
     );
 
     renderWithProviders(<FollowUpList />);

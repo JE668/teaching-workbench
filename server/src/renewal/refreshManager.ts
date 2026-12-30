@@ -105,17 +105,21 @@ class RefreshManager extends EventEmitter {
     }
 
     let lastHash = '';
-    
+
     const check = async () => {
       try {
         // 计算数据哈希用于检测变更
-        const stats = renewalDb.prepare(`
+        const stats = renewalDb
+          .prepare(
+            `
           SELECT 
             COUNT(*) as total,
             MAX(updated_at) as last_update
           FROM renewal_students
           WHERE report_id = ?
-        `).get(reportId) as { total: number; last_update: string | null } | undefined;
+        `,
+          )
+          .get(reportId) as { total: number; last_update: string | null } | undefined;
 
         if (stats) {
           const currentHash = `${stats.total}:${stats.last_update}`;

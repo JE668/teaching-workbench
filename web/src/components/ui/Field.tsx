@@ -108,7 +108,6 @@ interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
   placeholder?: string;
 }
 
-
 interface MultiSelectProps {
   label?: React.ReactNode;
   required?: boolean;
@@ -151,11 +150,13 @@ export function MultiSelect({
   const dropdownRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLDivElement>(null);
 
-  const filteredOptions = useMemo(() =>
-    searchable && searchQuery
-      ? options.filter(o => o.label.toLowerCase().includes(searchQuery.toLowerCase()))
-      : options,
-  [options, searchable, searchQuery]);
+  const filteredOptions = useMemo(
+    () =>
+      searchable && searchQuery
+        ? options.filter((o) => o.label.toLowerCase().includes(searchQuery.toLowerCase()))
+        : options,
+    [options, searchable, searchQuery],
+  );
 
   const handleToggle = (open?: boolean) => {
     setIsOpen(open ?? !isOpen);
@@ -163,21 +164,28 @@ export function MultiSelect({
   };
 
   const handleSelect = (optionValue: string) => {
-    const next = value.includes(optionValue)
-      ? value.filter(v => v !== optionValue)
-      : [...value, optionValue];
+    const next = value.includes(optionValue) ? value.filter((v) => v !== optionValue) : [...value, optionValue];
     onChange(next);
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Escape') { handleToggle(false); }
-    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); handleToggle(); }
+    if (e.key === 'Escape') {
+      handleToggle(false);
+    }
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      handleToggle();
+    }
   };
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node) &&
-          triggerRef.current && !triggerRef.current.contains(event.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node) &&
+        triggerRef.current &&
+        !triggerRef.current.contains(event.target as Node)
+      ) {
         handleToggle(false);
       }
     };
@@ -217,18 +225,32 @@ export function MultiSelect({
               <span className="text-slate-500 dark:text-slate-400">{placeholder}</span>
             ) : (
               <>
-                {displayValues.map(v => {
-                  const opt = options.find(o => o.value === v);
+                {displayValues.map((v) => {
+                  const opt = options.find((o) => o.value === v);
                   return (
-                    <span key={v} className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50">
+                    <span
+                      key={v}
+                      className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50"
+                    >
                       {opt?.label || v}
                       <button
                         type="button"
-                        onClick={e => { e.stopPropagation(); handleSelect(v); }}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleSelect(v);
+                        }}
                         className="ml-1 p-0.5 text-brand-500 hover:text-brand-700 dark:hover:text-brand-300"
                         aria-label={`移除 ${opt?.label || v}`}
                       >
-                        <svg className="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                        <svg
+                          className="h-3 w-3"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                        >
+                          <path d="M18 6L6 18M6 6l12 12" />
+                        </svg>
                       </button>
                     </span>
                   );
@@ -241,7 +263,18 @@ export function MultiSelect({
               </>
             )}
           </span>
-          <svg className={cn('h-4 w-4 text-slate-500 dark:text-slate-400 flex-shrink-0 transition-transform', isOpen && 'rotate-180')} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M6 9l6 6 6-6"/></svg>
+          <svg
+            className={cn(
+              'h-4 w-4 text-slate-500 dark:text-slate-400 flex-shrink-0 transition-transform',
+              isOpen && 'rotate-180',
+            )}
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="M6 9l6 6 6-6" />
+          </svg>
         </button>
 
         {isOpen && (
@@ -258,29 +291,50 @@ export function MultiSelect({
                   type="text"
                   placeholder="搜索…"
                   value={searchQuery}
-                  onChange={e => setSearchQuery(e.target.value)}
-                  onClick={e => e.stopPropagation()}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onClick={(e) => e.stopPropagation()}
                   className="w-full h-8 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-brand-400 focus:ring-2 focus:ring-brand-500/20 outline-none"
                 />
               </div>
             )}
             <ul className="py-1" role="presentation">
               {filteredOptions.length === 0 ? (
-                <li className="px-3 py-4 text-center text-sm text-slate-500 dark:text-slate-400" role="option" aria-disabled="true">无匹配项</li>
+                <li
+                  className="px-3 py-4 text-center text-sm text-slate-500 dark:text-slate-400"
+                  role="option"
+                  aria-disabled="true"
+                >
+                  无匹配项
+                </li>
               ) : (
-                filteredOptions.map(opt => (
+                filteredOptions.map((opt) => (
                   <li
                     key={opt.value}
                     role="option"
                     aria-selected={value.includes(opt.value)}
-                    onClick={e => { e.stopPropagation(); handleSelect(opt.value); }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleSelect(opt.value);
+                    }}
                     className={cn(
                       'px-3 py-2 text-sm cursor-pointer transition-colors',
-                      value.includes(opt.value) ? 'bg-brand-50 text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50',
+                      value.includes(opt.value)
+                        ? 'bg-brand-50 text-brand-700 dark:text-brand-300'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
                     <span className="flex items-center gap-2">
-                      {value.includes(opt.value) && <svg className="h-4 w-4 text-brand-500 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 6L9 17l-5-5"/></svg>}
+                      {value.includes(opt.value) && (
+                        <svg
+                          className="h-4 w-4 text-brand-500 flex-shrink-0"
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="2.5"
+                        >
+                          <path d="M20 6L9 17l-5-5" />
+                        </svg>
+                      )}
                       <span className="truncate">{opt.label}</span>
                     </span>
                   </li>
@@ -291,7 +345,10 @@ export function MultiSelect({
               <div className="border-t border-slate-100 dark:border-slate-700 p-2 sticky bottom-0 bg-white dark:bg-slate-900">
                 <button
                   type="button"
-                  onClick={e => { e.stopPropagation(); onChange([]); }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onChange([]);
+                  }}
                   className="w-full text-center text-xs font-medium text-red-600 hover:text-red-700 dark:hover:text-red-300"
                 >
                   清空选择

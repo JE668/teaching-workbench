@@ -111,13 +111,15 @@ const LAYERED_GENERATED_PLAN = {
   },
 };
 
-function mockRequests(handlers: {
-  plans?: LessonPlanFixture[];
-  groupPlans?: LessonPlanFixture[];
-  generate?: (options: RequestOptions) => unknown;
-  update?: (id: number, options: RequestOptions) => unknown;
-  clone?: (id: number, options: RequestOptions) => unknown;
-} = {}) {
+function mockRequests(
+  handlers: {
+    plans?: LessonPlanFixture[];
+    groupPlans?: LessonPlanFixture[];
+    generate?: (options: RequestOptions) => unknown;
+    update?: (id: number, options: RequestOptions) => unknown;
+    clone?: (id: number, options: RequestOptions) => unknown;
+  } = {},
+) {
   const plans = handlers.plans ?? [HISTORY_PLAN];
   request.mockImplementation(async (path: string, options: RequestOptions = {}) => {
     if (path === '/students') {
@@ -315,7 +317,7 @@ describe('AI 备课助手', () => {
     expect(screen.getByText('组内教案（只读）')).toBeInTheDocument();
     expect(screen.getByText('可查看已确认教案；克隆为自己的草稿后再编辑')).toBeInTheDocument();
     expect(
-      screen.getByText('这是其他教师已确认的共享教案。源教案不可修改或删除；请选择目标学生并克隆后再编辑。')
+      screen.getByText('这是其他教师已确认的共享教案。源教案不可修改或删除；请选择目标学生并克隆后再编辑。'),
     ).toBeInTheDocument();
     const titleInput = screen.getByLabelText('教案名称');
     expect(titleInput).toHaveValue('组内共享分数教案');

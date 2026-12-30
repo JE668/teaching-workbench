@@ -26,8 +26,7 @@ function masteryLabel(value: string): string {
 function formatDateTime(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0');
   return (
-    d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' +
-    p(d.getHours()) + ':' + p(d.getMinutes())
+    d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes())
   );
 }
 
@@ -39,11 +38,7 @@ function formatDateCN(input?: string | null): string {
 }
 
 /** 生成 Markdown 档案文档 */
-export function toMarkdown(
-  student: Student,
-  followups: FollowUp[],
-  options: ExportOptions = { format: 'md' }
-): string {
+export function toMarkdown(student: Student, followups: FollowUp[], options: ExportOptions = { format: 'md' }): string {
   const now = options.now || new Date();
   const totalWords = followups.reduce((s, f) => s + (f.wordCount || 0), 0);
   const totalImages = followups.reduce((s, f) => s + f.images.length, 0);
@@ -67,7 +62,7 @@ export function toMarkdown(
   }
 
   lines.push(
-    '**统计**：共 ' + followups.length + ' 次回访 · 归档图片 ' + totalImages + ' 张 · 累计 ' + totalWords + ' 字'
+    '**统计**：共 ' + followups.length + ' 次回访 · 归档图片 ' + totalImages + ' 张 · 累计 ' + totalWords + ' 字',
   );
   lines.push('');
   lines.push('---');
@@ -83,11 +78,16 @@ export function toMarkdown(
     lines.push('## ' + (i + 1) + '. ' + mdCell(f.topic || '未命名课程'));
     lines.push('');
     lines.push(
-      '- **日期**：' + formatDateCN(f.createdAt) +
-      '　**学科**：' + f.subject +
-      '　**课程类型**：' + (f.courseType === 'group' ? '小组课' : '1对1') +
-      '　**涵盖课次**：' + (f.sessionCount > 1 ? f.sessionCount + ' 次课' : '本次课') +
-      '　**掌握程度**：' + masteryLabel(f.mastery)
+      '- **日期**：' +
+        formatDateCN(f.createdAt) +
+        '　**学科**：' +
+        f.subject +
+        '　**课程类型**：' +
+        (f.courseType === 'group' ? '小组课' : '1对1') +
+        '　**涵盖课次**：' +
+        (f.sessionCount > 1 ? f.sessionCount + ' 次课' : '本次课') +
+        '　**掌握程度**：' +
+        masteryLabel(f.mastery),
     );
     if (f.performance) {
       lines.push('- **课堂表现**：' + mdCell(f.performance));
@@ -114,7 +114,9 @@ export function toMarkdown(
 
 /** Markdown 单元格转义：竖线会切断表格列，换行会断行 */
 function mdCell(value: unknown): string {
-  return String(value ?? '').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  return String(value ?? '')
+    .replace(/\|/g, '\\|')
+    .replace(/\r?\n/g, ' ');
 }
 
 /** CSV 单元格转义 */
@@ -135,8 +137,19 @@ function csvCell(value: unknown): string {
 /** 生成 CSV（含 BOM，保证 Excel 正确识别 UTF-8） */
 export function toCsv(student: Student, followups: FollowUp[]): string {
   const header = [
-    '学生姓名', '年级', '学科', '课程主题', '上课日期', '课程类型', '涵盖课次',
-    '掌握程度', '课堂表现', '回访内容', '图片数', '图片路径', '字数',
+    '学生姓名',
+    '年级',
+    '学科',
+    '课程主题',
+    '上课日期',
+    '课程类型',
+    '涵盖课次',
+    '掌握程度',
+    '课堂表现',
+    '回访内容',
+    '图片数',
+    '图片路径',
+    '字数',
   ];
 
   const rows = followups.map((f) => [

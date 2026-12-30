@@ -29,11 +29,12 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
   const filteredItems = useMemo(() => {
     if (!query.trim()) return items;
     const q = query.toLowerCase().trim();
-    return items.filter(item =>
-      item.label.toLowerCase().includes(q) ||
-      item.description?.toLowerCase().includes(q) ||
-      item.keywords?.some(k => k.toLowerCase().includes(q)) ||
-      item.shortcut?.toLowerCase().includes(q)
+    return items.filter(
+      (item) =>
+        item.label.toLowerCase().includes(q) ||
+        item.description?.toLowerCase().includes(q) ||
+        item.keywords?.some((k) => k.toLowerCase().includes(q)) ||
+        item.shortcut?.toLowerCase().includes(q),
     );
   }, [items, query]);
 
@@ -62,12 +63,12 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
       }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setSelectedIndex(i => Math.min(i + 1, filteredItems.length - 1));
+        setSelectedIndex((i) => Math.min(i + 1, filteredItems.length - 1));
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setSelectedIndex(i => Math.max(i - 1, 0));
+        setSelectedIndex((i) => Math.max(i - 1, 0));
         return;
       }
       if (e.key === 'Enter') {
@@ -96,11 +97,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-16 px-4">
       {/* 背景遮罩 */}
-      <div
-        className="fixed inset-0 bg-black/30 backdrop-blur-sm"
-        onClick={onClose}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} aria-hidden="true" />
 
       {/* 面板 */}
       <div className="relative w-full max-w-2xl bg-white dark:bg-slate-900 rounded-2xl shadow-xl ring-1 ring-slate-200 dark:ring-slate-700 overflow-hidden animate-slide-down">
@@ -116,20 +113,17 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
               aria-controls="cmd-listbox"
               aria-autocomplete="list"
               aria-activedescendant={
-                filteredItems[selectedIndex]
-                  ? `cmd-option-${filteredItems[selectedIndex].id}`
-                  : undefined
+                filteredItems[selectedIndex] ? `cmd-option-${filteredItems[selectedIndex].id}` : undefined
               }
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={(e) => setQuery(e.target.value)}
               placeholder="输入命令或搜索… (⌘K 打开，Esc 关闭)"
               className="w-full pl-10 pr-10 py-3 text-sm bg-slate-50 dark:bg-slate-900/50 border-0 rounded-xl focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white dark:focus:bg-slate-900 transition"
               autoComplete="off"
               spellCheck={false}
             />
             <kbd className="absolute right-3 top-1/2 -translate-y-1/2 px-2 py-0.5 text-[11px] font-mono text-slate-500 dark:text-slate-400 bg-slate-100 dark:bg-slate-800 rounded">
-              <Keyboard className="h-3 w-3 inline-block align-middle mr-0.5" />
-              K
+              <Keyboard className="h-3 w-3 inline-block align-middle mr-0.5" />K
             </kbd>
           </div>
         </div>
@@ -145,7 +139,10 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
           {filteredItems.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
               <p>没有匹配的命令</p>
-              <p className="mt-1 text-xs">尝试调整关键词或按 <kbd className="px-1.5 py-0.5 text-[11px] bg-slate-100 dark:bg-slate-800 rounded">Esc</kbd> 关闭</p>
+              <p className="mt-1 text-xs">
+                尝试调整关键词或按{' '}
+                <kbd className="px-1.5 py-0.5 text-[11px] bg-slate-100 dark:bg-slate-800 rounded">Esc</kbd> 关闭
+              </p>
             </div>
           ) : (
             <>
@@ -176,7 +173,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
                           'w-full px-3 py-2.5 rounded-xl text-left transition-colors',
                           filteredItems.indexOf(item) === selectedIndex
                             ? 'bg-brand-50 text-slate-900 dark:text-white ring-1 ring-brand-200 dark:ring-brand-800/50'
-                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                            : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                         )}
                         role="option"
                         aria-selected={filteredItems.indexOf(item) === selectedIndex}
@@ -190,7 +187,9 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
                           <div className="flex-1 min-w-0">
                             <div className="font-medium truncate">{item.label}</div>
                             {item.description && (
-                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{item.description}</div>
+                              <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                {item.description}
+                              </div>
                             )}
                           </div>
                           {item.shortcut && (
@@ -211,7 +210,7 @@ export function CommandPalette({ isOpen, onClose, items }: CommandPaletteProps) 
         {/* 底部提示 */}
         <div className="px-4 py-3 border-t border-slate-100 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/40">
           <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-            <span>↑↓ 选择  ·  Enter 执行  ·  Esc 关闭</span>
+            <span>↑↓ 选择 · Enter 执行 · Esc 关闭</span>
             <span className="flex items-center gap-1">
               <X className="h-3 w-3" />
               <span>⌘K</span>

@@ -119,9 +119,7 @@ export async function prepareImageForUpload(file: File): Promise<PrepareResult> 
     ctx.fillRect(0, 0, targetW, targetH);
     ctx.drawImage(src as CanvasImageSource, 0, 0, targetW, targetH);
 
-    const blob = await new Promise<Blob | null>((resolve) =>
-      canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY)
-    );
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', JPEG_QUALITY));
 
     // 没压小就别换（例如原本就是小尺寸高质量 JPEG）
     if (!blob || blob.size >= file.size) return passthrough;

@@ -3,7 +3,12 @@ import { test, before, after, beforeEach, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, url, createUser, createStudent, createFollowUp, req } from './helpers.js';
 import { setChatStreamer, setChatGenerator, resetChatGenerator } from '../services/ai/index.js';
-import { buildReportAiMessages, generateReportAiOnce, streamReportAi, type ReportAiParams } from '../services/reportAi.js';
+import {
+  buildReportAiMessages,
+  generateReportAiOnce,
+  streamReportAi,
+  type ReportAiParams,
+} from '../services/reportAi.js';
 
 describe('月度总结 / 课程规划 · AI 提示词', () => {
   const base: ReportAiParams = {
@@ -91,7 +96,9 @@ describe('月度总结 / 课程规划 · AI 提示词', () => {
   test('称呼优先级：显式称呼 > 从姓名推导 > 孩子', () => {
     const bare: ReportAiParams = { ...base, followUps: [] };
     const whoOf = (p: ReportAiParams) =>
-      userOf(p).split('\n').find((l) => l.includes('，初二·物理·秋季')) as string;
+      userOf(p)
+        .split('\n')
+        .find((l) => l.includes('，初二·物理·秋季')) as string;
 
     assert.equal(whoOf({ ...bare, nickname: '小星' }), '小星，初二·物理·秋季');
     // 三个字的名字去掉姓氏
@@ -224,17 +231,14 @@ describe('POST /api/reports/:id/ai/stream · SSE', () => {
 
   async function streamField(
     field: 'summary' | 'plan',
-    streamer?: (
-      userId: number,
-      messages: { role: string; content: string }[]
-    ) => AsyncGenerator<string>
+    streamer?: (userId: number, messages: { role: string; content: string }[]) => AsyncGenerator<string>,
   ) {
     setChatStreamer(
       streamer ??
-        (async function* () {
+        async function* () {
           // 默认给达标正文（总结 250 字），不触发字数重试
           yield '总'.repeat(250);
-        })
+        },
     );
     const res = await fetch(url(`/api/reports/${reportId}/ai/stream`), {
       method: 'POST',
@@ -303,12 +307,9 @@ describe('POST /api/reports/:id/ai/stream · SSE', () => {
     const good = '总'.repeat(250);
     setChatGenerator(async () => good);
 
-    const { events } = await streamField(
-      'summary',
-      async function* () {
-        yield tooShort;
-      }
-    );
+    const { events } = await streamField('summary', async function* () {
+      yield tooShort;
+    });
     const regen = events.find((e) => e.event === 'regenerating');
     assert.ok(regen, '应发出 regenerating 事件');
     assert.equal(regen.data.wordCount, 3, '「太短了。」去标点应为 3 字');
@@ -326,12 +327,9 @@ describe('POST /api/reports/:id/ai/stream · SSE', () => {
       return '总'.repeat(250);
     });
 
-    await streamField(
-      'summary',
-      async function* () {
-        yield '太短了。';
-      }
-    );
+    await streamField('summary', async function* () {
+      yield '太短了。';
+    });
     const last = seen[seen.length - 1];
     assert.equal(last.role, 'user');
     assert.ok(last.content.includes('太短了'), '纠偏指令应指出太短');
@@ -354,13 +352,10 @@ describe('POST /api/reports/:id/ai/stream · SSE', () => {
 
   test('提示词里带上了这块报告的课程明细和最近回访', async () => {
     let prompt = '';
-    await streamField(
-      'summary',
-      async function* (_userId: number, messages: { role: string; content: string }[]) {
-        prompt = messages[1].content || '';
-        yield '正文';
-      }
-    );
+    await streamField('summary', async function* (_userId: number, messages: { role: string; content: string }[]) {
+      prompt = messages[1].content || '';
+      yield '正文';
+    });
     assert.ok(prompt.includes('凸透镜成像的规律'));
     assert.ok(prompt.includes('2026-10（10月）'));
     assert.ok(prompt.includes('分数加减法运算'));

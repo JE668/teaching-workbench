@@ -98,8 +98,13 @@ const trendBadgeTone: Record<string, 'success' | 'warning' | 'danger' | 'neutral
   rose: 'danger',
   slate: 'neutral',
 };
-const TrendIcon = { emerald: TrendingUp, green: TrendingUp, amber: TrendingDown, rose: TrendingDown, slate: Minus } as const;
-
+const TrendIcon = {
+  emerald: TrendingUp,
+  green: TrendingUp,
+  amber: TrendingDown,
+  rose: TrendingDown,
+  slate: Minus,
+} as const;
 
 export default function StudentProfile() {
   const { id } = useParams<{ id: string }>();
@@ -186,11 +191,20 @@ export default function StudentProfile() {
   const firstPoint = progression.points[0];
   const lastPoint = progression.points[progression.points.length - 1];
 
-
   const statCards = [
     { label: '回访次数', value: stats.totalFollowups, icon: MessageSquareText, color: 'text-brand-600 bg-brand-50' },
-    { label: '归档图片', value: stats.totalImages, icon: ImageIcon, color: 'text-violet-600 bg-violet-50 dark:bg-violet-900/40' },
-    { label: '累计字数', value: stats.totalWords, icon: FileText, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30' },
+    {
+      label: '归档图片',
+      value: stats.totalImages,
+      icon: ImageIcon,
+      color: 'text-violet-600 bg-violet-50 dark:bg-violet-900/40',
+    },
+    {
+      label: '累计字数',
+      value: stats.totalWords,
+      icon: FileText,
+      color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-900/30',
+    },
   ];
 
   return (
@@ -306,7 +320,9 @@ export default function StudentProfile() {
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-slate-500 dark:text-slate-400">
               {MASTERY_LEVELS.map((m) => (
                 <span key={m.value} className="flex items-center gap-1.5">
-                  <span className={'h-2 w-2 rounded-sm ' + (MASTERY_BAR[m.value] || 'bg-slate-300 dark:bg-slate-600')} />
+                  <span
+                    className={'h-2 w-2 rounded-sm ' + (MASTERY_BAR[m.value] || 'bg-slate-300 dark:bg-slate-600')}
+                  />
                   {m.label}
                 </span>
               ))}
@@ -366,7 +382,7 @@ export default function StudentProfile() {
                     <span
                       className={cn(
                         'absolute -left-6 top-5 flex h-3.5 w-3.5 items-center justify-center rounded-full ring-4 ring-white',
-                        idx === 0 ? 'bg-gradient-to-br from-brand-500 to-violet-600' : 'bg-slate-300 dark:bg-slate-600'
+                        idx === 0 ? 'bg-gradient-to-br from-brand-500 to-violet-600' : 'bg-slate-300 dark:bg-slate-600',
                       )}
                     />
 
@@ -382,19 +398,13 @@ export default function StudentProfile() {
                             {(f.modules || (f.module ? [f.module] : [])).map((m) => (
                               <Badge
                                 key={m}
-                                tone={
-                                  FOLLOWUP_MODULE_GROUPS_BY_VALUE[m] === '非常规类'
-                                    ? 'violet'
-                                    : 'neutral'
-                                }
+                                tone={FOLLOWUP_MODULE_GROUPS_BY_VALUE[m] === '非常规类' ? 'violet' : 'neutral'}
                               >
                                 {FOLLOWUP_MODULE_LABELS[m]}
                               </Badge>
                             ))}
                             {f.courseType === 'group' && <Badge tone="info">小组课</Badge>}
-                            {f.sessionCount > 1 && (
-                              <Badge tone="violet">{f.sessionCount} 次课</Badge>
-                            )}
+                            {f.sessionCount > 1 && <Badge tone="violet">{f.sessionCount} 次课</Badge>}
                           </div>
                           <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                             <span>{formatDate(f.createdAt)}</span>
@@ -434,7 +444,7 @@ export default function StudentProfile() {
                           <p
                             className={cn(
                               'whitespace-pre-wrap text-sm leading-[1.9] text-slate-700 dark:text-slate-200',
-                              !open && 'line-clamp-3'
+                              !open && 'line-clamp-3',
                             )}
                           >
                             {f.content}
@@ -444,17 +454,17 @@ export default function StudentProfile() {
                               onClick={() => setExpanded(open ? null : f.id)}
                               className="flex items-center gap-1 text-xs font-medium text-brand-600 transition-colors hover:text-brand-700 dark:hover:text-brand-300"
                             >
-                              <ChevronDown
-                                className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')}
-                              />
+                              <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-180')} />
                               {open ? '收起' : '展开全文'}
                             </button>
                             <button
                               onClick={async () => {
                                 const ok = await copyText(f.content);
-                                ok
-                                  ? toast.success('已复制回访内容')
-                                  : toast.error('复制失败，请手动选择文本');
+                                if (ok) {
+                                  toast.success('已复制回访内容');
+                                } else {
+                                  toast.error('复制失败，请手动选择文本');
+                                }
                               }}
                               className="flex items-center gap-1 text-xs font-medium text-slate-500 dark:text-slate-400 transition-colors hover:text-slate-600 dark:hover:text-slate-300"
                             >
@@ -522,11 +532,18 @@ export default function StudentProfile() {
                       'rounded-xl border p-3.5 text-left transition-all',
                       on
                         ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30 ring-2 ring-brand-500/20'
-                        : 'border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                        : 'border-slate-200 dark:border-slate-700/60 hover:border-slate-300 dark:hover:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
-                    <opt.icon className={cn('mb-2 h-5 w-5', on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')} />
-                    <p className={cn('text-sm font-semibold', on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}>
+                    <opt.icon
+                      className={cn('mb-2 h-5 w-5', on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')}
+                    />
+                    <p
+                      className={cn(
+                        'text-sm font-semibold',
+                        on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200',
+                      )}
+                    >
                       {opt.title}
                     </p>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{opt.desc}</p>
@@ -543,18 +560,8 @@ export default function StudentProfile() {
               <span className="font-normal text-slate-500 dark:text-slate-400">（可选，留空则导出全部）</span>
             </p>
             <div className="grid grid-cols-2 gap-3">
-              <Input
-                label="起始日期"
-                type="date"
-                value={rangeFrom}
-                onChange={(e) => setRangeFrom(e.target.value)}
-              />
-              <Input
-                label="结束日期"
-                type="date"
-                value={rangeTo}
-                onChange={(e) => setRangeTo(e.target.value)}
-              />
+              <Input label="起始日期" type="date" value={rangeFrom} onChange={(e) => setRangeFrom(e.target.value)} />
+              <Input label="结束日期" type="date" value={rangeTo} onChange={(e) => setRangeTo(e.target.value)} />
             </div>
           </div>
         </div>

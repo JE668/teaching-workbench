@@ -52,7 +52,9 @@ export default function ConfirmDialog({
         </div>
         <div className="pt-0.5">
           <h3 className="text-base font-semibold text-slate-800 dark:text-slate-100">{title}</h3>
-          {description && <p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>}
+          {description && (
+            <p className="mt-1 text-sm leading-relaxed text-slate-500 dark:text-slate-400">{description}</p>
+          )}
         </div>
       </div>
     </Modal>

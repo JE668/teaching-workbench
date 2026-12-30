@@ -32,10 +32,43 @@ function makeRows(): RenewalWindowRow[] {
   return [
     makeRow({ studentName: '学生A', subject: '英语', remainingHours: 1, firstEnrollDate: '2025-03-01' }),
     makeRow({ studentName: '学生A', subject: '数学', remainingHours: 2, firstEnrollDate: '2025-03-01' }),
-    makeRow({ studentName: '学生B', studentId: 'S002', grade: '初二', subject: '数学', remainingHours: 8, studentStatus: '停课', subjectStatus: '停课', stopDate: '2026-11-20', manager: '李学管', managerNo: 'X002', firstEnrollDate: null }),
-    makeRow({ studentName: '学生C', studentId: 'S003', grade: '初三', subject: '语文', remainingHours: 28, firstEnrollDate: '2026-09-01' }),
-    makeRow({ studentName: '学生D', studentId: 'S004', grade: '初二', subject: '物理', remainingHours: 15, firstEnrollDate: '2026-11-15' }),
-    makeRow({ studentName: '学生E', studentId: 'S005', grade: '初一', subject: '化学', remainingHours: 45, firstEnrollDate: '2026-08-20' }),
+    makeRow({
+      studentName: '学生B',
+      studentId: 'S002',
+      grade: '初二',
+      subject: '数学',
+      remainingHours: 8,
+      studentStatus: '停课',
+      subjectStatus: '停课',
+      stopDate: '2026-11-20',
+      manager: '李学管',
+      managerNo: 'X002',
+      firstEnrollDate: null,
+    }),
+    makeRow({
+      studentName: '学生C',
+      studentId: 'S003',
+      grade: '初三',
+      subject: '语文',
+      remainingHours: 28,
+      firstEnrollDate: '2026-09-01',
+    }),
+    makeRow({
+      studentName: '学生D',
+      studentId: 'S004',
+      grade: '初二',
+      subject: '物理',
+      remainingHours: 15,
+      firstEnrollDate: '2026-11-15',
+    }),
+    makeRow({
+      studentName: '学生E',
+      studentId: 'S005',
+      grade: '初一',
+      subject: '化学',
+      remainingHours: 45,
+      firstEnrollDate: '2026-08-20',
+    }),
   ];
 }
 
@@ -77,16 +110,36 @@ describe('WindowView', () => {
     const user = userEvent.setup();
     const daysAgo = (days: number) => localDaysAgoKey(days);
     const rows = [
-      makeRow({ studentName: '新学生', studentId: 'S900', remainingHours: 6, firstEnrollDate: daysAgo(5), manager: '王学管' }),
-      makeRow({ studentName: '旧学生', studentId: 'S901', remainingHours: 7, firstEnrollDate: daysAgo(50), manager: '李学管', managerNo: 'X002' }),
-      makeRow({ studentName: '无日期', studentId: 'S902', remainingHours: 8, firstEnrollDate: null, manager: '李学管', managerNo: 'X002' }),
+      makeRow({
+        studentName: '新学生',
+        studentId: 'S900',
+        remainingHours: 6,
+        firstEnrollDate: daysAgo(5),
+        manager: '王学管',
+      }),
+      makeRow({
+        studentName: '旧学生',
+        studentId: 'S901',
+        remainingHours: 7,
+        firstEnrollDate: daysAgo(50),
+        manager: '李学管',
+        managerNo: 'X002',
+      }),
+      makeRow({
+        studentName: '无日期',
+        studentId: 'S902',
+        remainingHours: 8,
+        firstEnrollDate: null,
+        manager: '李学管',
+        managerNo: 'X002',
+      }),
     ];
     render(<WindowView rows={rows} />);
 
     expect(screen.getByRole('columnheader', { name: '近30天新签' })).toBeInTheDocument();
     const managerRow = screen.getByRole('button', { name: '只看王学管' }).closest('tr');
     // 王学管这一行：学生 1 / 近30天新签 1 / 科次 1 / 剩余 6h / 人均 6.0h / ≤10h 科次 1
-    const cells = Array.from(managerRow?.querySelectorAll('td') ?? []).map(td => td.textContent);
+    const cells = Array.from(managerRow?.querySelectorAll('td') ?? []).map((td) => td.textContent);
     expect(cells).toEqual(['王学管', '1', '1', '1', '6h', '6.0h', '1']);
 
     await user.selectOptions(screen.getByLabelText('按首次报读时间筛选'), '30');
@@ -110,7 +163,10 @@ describe('WindowView', () => {
     const user = userEvent.setup();
     render(<WindowView rows={makeRows()} />);
     const detailRows = () => within(screen.getByTestId('window-detail-table')).getAllByRole('row');
-    const names = () => detailRows().slice(1).map(row => row.querySelector('td')?.textContent);
+    const names = () =>
+      detailRows()
+        .slice(1)
+        .map((row) => row.querySelector('td')?.textContent);
     expect(screen.getByRole('columnheader', { name: '首次报读' })).toBeInTheDocument();
 
     await user.selectOptions(screen.getByLabelText('排序'), 'enroll-desc');
@@ -188,17 +244,23 @@ describe('WindowView', () => {
     await user.click(screen.getByRole('button', { name: '≤10 课时' }));
     await user.click(screen.getByRole('button', { name: '导出窗口图片' }));
     const calls = downloadPendingSheetPngMock.mock.calls;
-    const [sheet, filename] = calls[calls.length - 1] as [{
-      title: string; subtitle: string; footer: string; sections: Array<{ heading: string; rows: string[][]; subheading: string }>;
-    }, string];
+    const [sheet, filename] = calls[calls.length - 1] as [
+      {
+        title: string;
+        subtitle: string;
+        footer: string;
+        sections: Array<{ heading: string; rows: string[][]; subheading: string }>;
+      },
+      string,
+    ];
     expect(filename).toBe('续费窗口-筛选后.png');
     expect(sheet.title).toContain('续费窗口');
     // 学生A 两科（1h / 2h）+ 学生B 一科（8h）：科次 3、学生 2
     expect(sheet.subtitle).toContain('3 个科次 / 2 名学生');
     expect(sheet.subtitle).toContain('≤10 课时');
-    expect(sheet.sections.map(section => section.heading)).toEqual(['≤ 5 课时 · 本周就会结课', '5 ~ 10 课时']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['≤ 5 课时 · 本周就会结课', '5 ~ 10 课时']);
     // 学生A 两科 1h / 2h 都在最紧一档，档内升序
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['学生A', '学生A']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['学生A', '学生A']);
     expect(sheet.sections[1].rows[0][0]).toBe('学生B');
     expect(sheet.footer).toMatch(/生成于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });
@@ -261,7 +323,12 @@ describe('WindowView', () => {
   });
 
   it('BI 余额快照显示快照日；没有可用快照时不显示来源徽标', () => {
-    const bi = render(<WindowView rows={makeRows()} source={{ kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' }} />);
+    const bi = render(
+      <WindowView
+        rows={makeRows()}
+        source={{ kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' }}
+      />,
+    );
     expect(screen.getByTestId('window-source')).toHaveTextContent('BI 余额快照 · 2026-12-18');
     expect(screen.getByText(/来自 BI 在册学生与科目余额快照/)).toBeInTheDocument();
     bi.unmount();
@@ -328,11 +395,13 @@ describe('WindowView', () => {
 
   it('大表分页：切每页条数后只渲染当前页，翻页能到最后一条，导出仍是全量', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 60 }, (_, i) => makeRow({
-      studentName: '学生' + String(i).padStart(2, '0'),
-      studentId: 'S' + String(i).padStart(3, '0'),
-      remainingHours: i,
-    }));
+    const many = Array.from({ length: 60 }, (_, i) =>
+      makeRow({
+        studentName: '学生' + String(i).padStart(2, '0'),
+        studentId: 'S' + String(i).padStart(3, '0'),
+        remainingHours: i,
+      }),
+    );
     render(<WindowView rows={many} />);
 
     // 默认每页 100 条，60 条一页装得下，不显示页码
@@ -357,9 +426,39 @@ describe('WindowView', () => {
   it('剩余课时明细同时显示学生总课时与未分配合同，按学生合并时不重复相加', async () => {
     const user = userEvent.setup();
     const rows = [
-      makeRow({ studentName: '学生A', studentId: 'S900', subject: '数学', remainingHours: 12, studentRemainingHours: 30, studentRemainingSource: 'register', unallocatedHours: 10, pendingContractHours: 8, hasUnallocatedContract: true }),
-      makeRow({ studentName: '学生A', studentId: 'S900', subject: '英语', remainingHours: 8, studentRemainingHours: 30, studentRemainingSource: 'register', unallocatedHours: 10, pendingContractHours: 8, hasUnallocatedContract: true }),
-      makeRow({ studentName: '学生B', studentId: 'S901', subject: '语文', remainingHours: 4, studentRemainingHours: 4, studentRemainingSource: 'subject-sum', unallocatedHours: null, pendingContractHours: 0, hasUnallocatedContract: false }),
+      makeRow({
+        studentName: '学生A',
+        studentId: 'S900',
+        subject: '数学',
+        remainingHours: 12,
+        studentRemainingHours: 30,
+        studentRemainingSource: 'register',
+        unallocatedHours: 10,
+        pendingContractHours: 8,
+        hasUnallocatedContract: true,
+      }),
+      makeRow({
+        studentName: '学生A',
+        studentId: 'S900',
+        subject: '英语',
+        remainingHours: 8,
+        studentRemainingHours: 30,
+        studentRemainingSource: 'register',
+        unallocatedHours: 10,
+        pendingContractHours: 8,
+        hasUnallocatedContract: true,
+      }),
+      makeRow({
+        studentName: '学生B',
+        studentId: 'S901',
+        subject: '语文',
+        remainingHours: 4,
+        studentRemainingHours: 4,
+        studentRemainingSource: 'subject-sum',
+        unallocatedHours: null,
+        pendingContractHours: 0,
+        hasUnallocatedContract: false,
+      }),
     ];
     render(<WindowView rows={rows} />);
 
@@ -367,14 +466,14 @@ describe('WindowView', () => {
     expect(table.getByRole('columnheader', { name: '学生总课时' })).toBeInTheDocument();
     expect(table.getByRole('columnheader', { name: '其中未分配' })).toBeInTheDocument();
     // 默认按单科剩余课时升序：学生B 4h 在前，学生A 两科（8h / 12h）在后
-    expect(table.getAllByTestId('window-student-total').map(el => el.textContent)).toEqual(['4h', '30h', '30h']);
-    expect(table.getAllByTestId('window-unallocated').map(el => el.textContent)).toEqual(['—', '10h', '10h']);
+    expect(table.getAllByTestId('window-student-total').map((el) => el.textContent)).toEqual(['4h', '30h', '30h']);
+    expect(table.getAllByTestId('window-unallocated').map((el) => el.textContent)).toEqual(['—', '10h', '10h']);
     expect(table.getAllByTestId('window-unallocated')[1]).toHaveAttribute('title', '其中待开课合同 8h');
 
     await user.click(screen.getByRole('button', { name: '按学生' }));
     expect(table.getByRole('columnheader', { name: '剩余课时合计' })).toBeInTheDocument();
-    expect(table.getAllByTestId('window-student-total').map(el => el.textContent)).toEqual(['4h', '30h']);
+    expect(table.getAllByTestId('window-student-total').map((el) => el.textContent)).toEqual(['4h', '30h']);
     // 两个科次共享同一个学生总课时，未分配不能 10 + 10
-    expect(table.getAllByTestId('window-unallocated').map(el => el.textContent)).toEqual(['—', '10h']);
+    expect(table.getAllByTestId('window-unallocated').map((el) => el.textContent)).toEqual(['—', '10h']);
   });
 });

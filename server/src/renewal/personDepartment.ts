@@ -64,9 +64,9 @@ export function departmentOf(
 }
 
 export function loadManualDepartments(userId: number): Map<string, string> {
-  const rows = renewalDb.prepare(
-    'SELECT person, department FROM renewal_person_department WHERE user_id = ?'
-  ).all(userId) as Array<{ person: string; department: string }>;
+  const rows = renewalDb
+    .prepare('SELECT person, department FROM renewal_person_department WHERE user_id = ?')
+    .all(userId) as Array<{ person: string; department: string }>;
   return new Map(rows.map((row) => [row.person, row.department]));
 }
 

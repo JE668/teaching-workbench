@@ -6,11 +6,7 @@ import path from 'path';
 import { startServer, stopServer, createUser, userIdOf, tinyPngBuffer } from './helpers.js';
 import { env } from '../config/env.js';
 import { saveOcrResults } from '../services/ocr.js';
-import {
-  buildUserContent,
-  buildRequest,
-  buildChatRequest,
-} from '../services/ai/promptBuilder.js';
+import { buildUserContent, buildRequest, buildChatRequest } from '../services/ai/promptBuilder.js';
 import type { FollowUpGenerateParams } from '../services/ai/prompt.js';
 
 /**
@@ -59,7 +55,10 @@ function params(overrides: Partial<FollowUpGenerateParams> = {}): FollowUpGenera
 
 /** 把内容块里的 text 段落拼起来，方便断言关键文案是否出现 */
 function texts(blocks: any[]): string {
-  return blocks.filter((b) => b.type === 'text').map((b) => String(b.text)).join('\n@@\n');
+  return blocks
+    .filter((b) => b.type === 'text')
+    .map((b) => String(b.text))
+    .join('\n@@\n');
 }
 
 describe('buildUserContent · 无图', () => {
@@ -141,11 +140,7 @@ describe('buildUserContent · 图片', () => {
   });
 
   test('越权路径（别的用户目录）被拒绝，不会读进别人文件', async () => {
-    const blocks = await buildUserContent(
-      params({ images: ['_staging/someone-else/private.png'] }),
-      undefined,
-      userId
-    );
+    const blocks = await buildUserContent(params({ images: ['_staging/someone-else/private.png'] }), undefined, userId);
     assert.equal(blocks.filter((b) => b.type === 'image_url').length, 0);
   });
 });

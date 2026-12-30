@@ -37,12 +37,7 @@ interface StudentProfilePanelProps {
   entityId?: number;
 }
 
-export function StudentProfilePanel({
-  studentId,
-  studentName,
-  entityType,
-  entityId,
-}: StudentProfilePanelProps) {
+export function StudentProfilePanel({ studentId, studentName, entityType, entityId }: StudentProfilePanelProps) {
   const toast = useToast();
   const [profile, setProfile] = useState<StudentProfileListItem | null>(null);
   const [loading, setLoading] = useState(false);
@@ -155,8 +150,8 @@ export function StudentProfilePanel({
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-4 text-sm text-slate-600 dark:text-slate-300 space-y-2">
             <p>暂无该学生的画像数据。</p>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              点击下方按钮，系统将聚合该学生近 6 个月的所有教学数据（回访、月报、听评课、知识点掌握、错因分析），
-              由 AI 生成包含学习风格、强弱项、动机驱动、节奏偏好、沟通风格、专注时长、作业配合度、家长参与度等维度的结构化画像。
+              点击下方按钮，系统将聚合该学生近 6 个月的所有教学数据（回访、月报、听评课、知识点掌握、错因分析）， 由 AI
+              生成包含学习风格、强弱项、动机驱动、节奏偏好、沟通风格、专注时长、作业配合度、家长参与度等维度的结构化画像。
             </p>
           </div>
           <Button
@@ -198,7 +193,13 @@ export function StudentProfilePanel({
               </Button>
             )}
             {!editing && (
-              <Button variant="secondary" size="sm" icon={<RefreshCw className="h-3.5 w-3.5" />} loading={generating} onClick={handleGenerate}>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<RefreshCw className="h-3.5 w-3.5" />}
+                loading={generating}
+                onClick={handleGenerate}
+              >
                 重新生成
               </Button>
             )}
@@ -224,7 +225,9 @@ export function StudentProfilePanel({
           <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
             画像可信度: {Math.round(profile.confidence * 100)}%
           </span>
-          <span className="text-xs text-slate-500 dark:text-slate-400">生成于 {new Date(profile.generatedAt).toLocaleString()}</span>
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            生成于 {new Date(profile.generatedAt).toLocaleString()}
+          </span>
         </div>
 
         {/* 教师备注 */}
@@ -249,7 +252,10 @@ export function StudentProfilePanel({
             formData={formData}
             setFormData={setFormData}
             field="learning_style"
-            options={Object.entries(LEARNING_STYLE_LABELS).map(([value, label]: [string, string]) => ({ value, label }))}
+            options={Object.entries(LEARNING_STYLE_LABELS).map(([value, label]: [string, string]) => ({
+              value,
+              label,
+            }))}
           />
           <ProfileDimensionCard
             icon={<Zap className="h-5 w-5" />}
@@ -260,7 +266,10 @@ export function StudentProfilePanel({
             formData={formData}
             setFormData={setFormData}
             field="pacing_preference"
-            options={Object.entries(PACING_PREFERENCE_LABELS).map(([value, label]: [string, string]) => ({ value, label }))}
+            options={Object.entries(PACING_PREFERENCE_LABELS).map(([value, label]: [string, string]) => ({
+              value,
+              label,
+            }))}
           />
           <ProfileDimensionCard
             icon={<MessageSquare className="h-5 w-5" />}
@@ -271,7 +280,10 @@ export function StudentProfilePanel({
             formData={formData}
             setFormData={setFormData}
             field="communication_style"
-            options={Object.entries(COMMUNICATION_STYLE_LABELS).map(([value, label]: [string, string]) => ({ value, label }))}
+            options={Object.entries(COMMUNICATION_STYLE_LABELS).map(([value, label]: [string, string]) => ({
+              value,
+              label,
+            }))}
           />
           <ProfileDimensionCard
             icon={<Clock className="h-5 w-5" />}
@@ -299,7 +311,10 @@ export function StudentProfilePanel({
             formData={formData}
             setFormData={setFormData}
             field="homework_compliance"
-            options={Object.entries(HOMEWORK_COMPLIANCE_LABELS).map(([value, label]: [string, string]) => ({ value, label }))}
+            options={Object.entries(HOMEWORK_COMPLIANCE_LABELS).map(([value, label]: [string, string]) => ({
+              value,
+              label,
+            }))}
           />
           <ProfileDimensionCard
             icon={<Users className="h-5 w-5" />}
@@ -310,7 +325,10 @@ export function StudentProfilePanel({
             formData={formData}
             setFormData={setFormData}
             field="parental_involvement"
-            options={Object.entries(PARENTAL_INVOLVEMENT_LABELS).map(([value, label]: [string, string]) => ({ value, label }))}
+            options={Object.entries(PARENTAL_INVOLVEMENT_LABELS).map(([value, label]: [string, string]) => ({
+              value,
+              label,
+            }))}
           />
           <ProfileDimensionCard
             icon={<Target className="h-5 w-5" />}
@@ -416,17 +434,34 @@ function ProfileDimensionCard({
   // 图标底色一直是透明的。
   const PALETTE: Record<string, { box: string; icon: string }> = {
     blue: { box: 'bg-blue-50 text-blue-700 border-blue-100', icon: 'bg-blue-100 text-blue-600' },
-    purple: { box: 'bg-purple-50 text-purple-700 dark:text-purple-300 border-purple-100', icon: 'bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300' },
-    green: { box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60', icon: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300' },
-    orange: { box: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 border-orange-100 dark:border-orange-900/60', icon: 'bg-orange-100 dark:bg-orange-900/50 text-orange-600 dark:text-orange-300' },
+    purple: {
+      box: 'bg-purple-50 text-purple-700 dark:text-purple-300 border-purple-100',
+      icon: 'bg-purple-100 dark:bg-purple-900/50 text-purple-600 dark:text-purple-300',
+    },
+    green: {
+      box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
+      icon: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300',
+    },
+    orange: {
+      box: 'bg-orange-50 dark:bg-orange-900/30 text-orange-700 border-orange-100 dark:border-orange-900/60',
+      icon: 'bg-orange-100 dark:bg-orange-900/50 text-orange-600 dark:text-orange-300',
+    },
     indigo: { box: 'bg-indigo-50 text-indigo-700 border-indigo-100', icon: 'bg-indigo-100 text-indigo-600' },
-    pink: { box: 'bg-pink-50 dark:bg-pink-900/40 text-pink-700 border-pink-100', icon: 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-300' },
-    teal: { box: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 border-teal-100', icon: 'bg-teal-100 dark:bg-teal-900/50 text-teal-600 dark:text-teal-300' },
+    pink: {
+      box: 'bg-pink-50 dark:bg-pink-900/40 text-pink-700 border-pink-100',
+      icon: 'bg-pink-100 dark:bg-pink-900/50 text-pink-600 dark:text-pink-300',
+    },
+    teal: {
+      box: 'bg-teal-50 dark:bg-teal-900/40 text-teal-700 border-teal-100',
+      icon: 'bg-teal-100 dark:bg-teal-900/50 text-teal-600 dark:text-teal-300',
+    },
     rose: { box: 'bg-rose-50 text-rose-700 border-rose-100', icon: 'bg-rose-100 text-rose-600' },
   };
 
-  const tone = PALETTE[color]
-    || { box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700', icon: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' };
+  const tone = PALETTE[color] || {
+    box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700',
+    icon: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+  };
   const cls = tone.box;
   const iconCls = tone.icon;
 
@@ -434,9 +469,7 @@ function ProfileDimensionCard({
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${iconCls}`}>
-            {icon}
-          </div>
+          <div className={`p-2 rounded-lg ${iconCls}`}>{icon}</div>
           <div className="flex-1 min-w-0">
             <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider">{title}</p>
             <p className="font-medium text-slate-800 dark:text-slate-100 truncate">{value}</p>
@@ -452,9 +485,7 @@ function ProfileDimensionCard({
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${iconCls}`}>
-            {icon}
-          </div>
+          <div className={`p-2 rounded-lg ${iconCls}`}>{icon}</div>
           <div className="flex-1 min-w-0">
             <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
             <Input
@@ -474,9 +505,7 @@ function ProfileDimensionCard({
     return (
       <div className={`rounded-xl border ${cls} p-4`}>
         <div className="flex items-start gap-3">
-          <div className={`p-2 rounded-lg ${iconCls}`}>
-            {icon}
-          </div>
+          <div className={`p-2 rounded-lg ${iconCls}`}>{icon}</div>
           <div className="flex-1 min-w-0">
             <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
             <Select
@@ -496,9 +525,7 @@ function ProfileDimensionCard({
   return (
     <div className={`rounded-xl border ${cls} p-4`}>
       <div className="flex items-start gap-3">
-        <div className={`p-2 rounded-lg ${iconCls}`}>
-          {icon}
-        </div>
+        <div className={`p-2 rounded-lg ${iconCls}`}>{icon}</div>
         <div className="flex-1 min-w-0">
           <p className="text-xs text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">{title}</p>
           <Input
@@ -532,24 +559,23 @@ interface ProfileListCardProps {
   field: keyof StudentProfile;
 }
 
-function ProfileListCard({
-  icon,
-  title,
-  items,
-  color,
-  editing,
-  formData,
-  setFormData,
-  field,
-}: ProfileListCardProps) {
+function ProfileListCard({ icon, title, items, color, editing, formData, setFormData, field }: ProfileListCardProps) {
   // 同样的道理：chip 底色整类名写死，别用 replace 派生出不存在的类名
   const PALETTE: Record<string, { box: string; chip: string }> = {
-    green: { box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60', chip: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300' },
-    red: { box: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-100 dark:border-red-900/60', chip: 'bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-300' },
+    green: {
+      box: 'bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 border-green-100 dark:border-green-900/60',
+      chip: 'bg-green-100 dark:bg-green-900/50 text-green-600 dark:text-green-300',
+    },
+    red: {
+      box: 'bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 border-red-100 dark:border-red-900/60',
+      chip: 'bg-red-100 dark:bg-red-900/50 text-red-600 dark:text-red-300',
+    },
   };
 
-  const tone = PALETTE[color]
-    || { box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700', chip: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300' };
+  const tone = PALETTE[color] || {
+    box: 'bg-slate-50 dark:bg-slate-900/50 text-slate-700 dark:text-slate-200 border-slate-100 dark:border-slate-700',
+    chip: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
+  };
   const cls = tone.box;
   const iconCls = tone.chip;
 
@@ -585,7 +611,15 @@ function ProfileListCard({
       </div>
       <Textarea
         value={currentValue}
-        onChange={(e) => setFormData({ ...formData, [field]: e.target.value.split('\n').map(s => s.trim()).filter(Boolean) })}
+        onChange={(e) =>
+          setFormData({
+            ...formData,
+            [field]: e.target.value
+              .split('\n')
+              .map((s) => s.trim())
+              .filter(Boolean),
+          })
+        }
         rows={4}
         placeholder="每行一项，如：\n数学计算能力强\n逻辑推理清晰"
         className="text-sm"

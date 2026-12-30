@@ -8,8 +8,26 @@ vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock
 
 const DATA: SubjectTurnover = {
   rows: [
-    { subject: '数学', group: '数学组', students: 2, remainingHours: 130, pausedHours: 30, consumeHours: 5, consumeStudents: 1, turnoverRate: 3.8 },
-    { subject: '英语', group: '文科组', students: 1, remainingHours: 50, pausedHours: 0, consumeHours: 0, consumeStudents: 0, turnoverRate: 0 },
+    {
+      subject: '数学',
+      group: '数学组',
+      students: 2,
+      remainingHours: 130,
+      pausedHours: 30,
+      consumeHours: 5,
+      consumeStudents: 1,
+      turnoverRate: 3.8,
+    },
+    {
+      subject: '英语',
+      group: '文科组',
+      students: 1,
+      remainingHours: 50,
+      pausedHours: 0,
+      consumeHours: 0,
+      consumeStudents: 0,
+      turnoverRate: 0,
+    },
   ],
   totals: { students: 2, remainingHours: 180, pausedHours: 30, consumeHours: 5, consumeStudents: 1, turnoverRate: 2.8 },
   meta: { snapshotDate: '2026-12-18', consumeMonth: '2026-12', note: '' },
@@ -44,7 +62,14 @@ describe('SubjectTurnoverCard', () => {
   it('没有余额快照时给空态，不摆一排 0', async () => {
     getMock.mockResolvedValue({
       rows: [],
-      totals: { students: 0, remainingHours: 0, pausedHours: 0, consumeHours: 0, consumeStudents: 0, turnoverRate: null },
+      totals: {
+        students: 0,
+        remainingHours: 0,
+        pausedHours: 0,
+        consumeHours: 0,
+        consumeStudents: 0,
+        turnoverRate: null,
+      },
       meta: { snapshotDate: null, consumeMonth: null, note: '' },
     } satisfies SubjectTurnover);
     render(<SubjectTurnoverCard reportId={210} />);
@@ -55,7 +80,11 @@ describe('SubjectTurnoverCard', () => {
   it('读不到时给出错原因，并把 note 写进页脚', async () => {
     getMock.mockResolvedValue({
       ...DATA,
-      meta: { snapshotDate: '2026-12-18', consumeMonth: null, note: '这个批次没有本月课消数据，科目周转列留空而不是填 0' },
+      meta: {
+        snapshotDate: '2026-12-18',
+        consumeMonth: null,
+        note: '这个批次没有本月课消数据，科目周转列留空而不是填 0',
+      },
     } satisfies SubjectTurnover);
     render(<SubjectTurnoverCard reportId={210} />);
     expect(await screen.findByText(/科目周转列留空而不是填 0/)).toBeTruthy();

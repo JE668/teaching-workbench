@@ -13,13 +13,33 @@ const DAILY = {
   month: '2026-12',
   fetchedAt: '2026-12-18T10:20:30.000Z',
   rows: [
-    { date: '2026-12-01', cashReceived: 370.95, cashReversal: -174.58, actualIncome: 545.53, discountReceived: 18.75, discountReversal: 174.58, promotionIncome: -155.83, totalIncome: 389.70 },
-    { date: '2026-12-02', cashReceived: 100, cashReversal: 0, actualIncome: 100, discountReceived: 10, discountReversal: 0, promotionIncome: 10, totalIncome: 110 },
+    {
+      date: '2026-12-01',
+      cashReceived: 370.95,
+      cashReversal: -174.58,
+      actualIncome: 545.53,
+      discountReceived: 18.75,
+      discountReversal: 174.58,
+      promotionIncome: -155.83,
+      totalIncome: 389.7,
+    },
+    {
+      date: '2026-12-02',
+      cashReceived: 100,
+      cashReversal: 0,
+      actualIncome: 100,
+      discountReceived: 10,
+      discountReversal: 0,
+      promotionIncome: 10,
+      totalIncome: 110,
+    },
   ],
 };
 
 describe('DailyFinanceCard', () => {
-  beforeEach(() => { vi.mocked(downloadCsv).mockClear(); });
+  beforeEach(() => {
+    vi.mocked(downloadCsv).mockClear();
+  });
 
   it('把实收、冲销、实际/优惠营收分列展示，并汇总日表合计', () => {
     render(<DailyFinanceCard daily={DAILY} />);
@@ -54,7 +74,16 @@ describe('DailyFinanceCard', () => {
   it('导出按钮按源字段逐日导出', async () => {
     const user = userEvent.setup();
     render(<DailyFinanceCard daily={DAILY} />);
-    expect(DAILY_INCOME_COLUMNS.map(column => column.label)).toEqual(['日期', '实收资金', '实收历史冲销', '实际营收总额', '优惠资金', '优惠历史冲销', '优惠营收总额', '营业收入小计']);
+    expect(DAILY_INCOME_COLUMNS.map((column) => column.label)).toEqual([
+      '日期',
+      '实收资金',
+      '实收历史冲销',
+      '实际营收总额',
+      '优惠资金',
+      '优惠历史冲销',
+      '优惠营收总额',
+      '营业收入小计',
+    ]);
     await user.click(screen.getByRole('button', { name: '导出财务日明细' }));
     expect(downloadCsv).toHaveBeenCalledWith('财务日营业收入-2026-12', DAILY_INCOME_COLUMNS, DAILY.rows);
   });

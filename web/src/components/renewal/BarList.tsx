@@ -26,13 +26,7 @@ export interface BarListRow {
   color?: string;
 }
 
-const BAR_COLORS = [
-  'bg-brand-500',
-  'bg-violet-500',
-  'bg-sky-500',
-  'bg-emerald-500',
-  'bg-amber-500',
-];
+const BAR_COLORS = ['bg-brand-500', 'bg-violet-500', 'bg-sky-500', 'bg-emerald-500', 'bg-amber-500'];
 
 const MEDAL_COLORS = [
   'bg-gradient-to-r from-amber-400 to-amber-600',
@@ -60,7 +54,7 @@ export default function BarList({
     return <div className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">暂无数据</div>;
   }
 
-  const globalMax = maxValue ?? Math.max(...rows.map(r => Math.abs(r.rawValue)), 1);
+  const globalMax = maxValue ?? Math.max(...rows.map((r) => Math.abs(r.rawValue)), 1);
 
   return (
     <ol className={cn('space-y-2', compact && 'space-y-1.5')}>
@@ -70,10 +64,10 @@ export default function BarList({
         const barBg = row.color
           ? `bg-[${row.color}]`
           : isNegative
-          ? 'bg-red-500'
-          : isTopThree
-          ? MEDAL_COLORS[i]
-          : barColor || BAR_COLORS[i % BAR_COLORS.length];
+            ? 'bg-red-500'
+            : isTopThree
+              ? MEDAL_COLORS[i]
+              : barColor || BAR_COLORS[i % BAR_COLORS.length];
 
         const valueColor = isNegative ? 'text-red-600' : 'text-slate-800 dark:text-slate-100';
         const ratio = globalMax > 0 ? Math.min(100, (Math.abs(row.rawValue) / globalMax) * 100) : 0;
@@ -91,33 +85,52 @@ export default function BarList({
             {(() => {
               const body = (
                 <>
-            <div className="flex items-baseline justify-between gap-3">
-              <span className={cn('min-w-0 truncate text-sm font-medium text-slate-700 dark:text-slate-200', compact && 'text-xs')}>
-                {isTopThree && (
-                  <span className="inline-flex items-center justify-center w-5 h-5 mr-1.5 rounded text-[11px] font-bold text-white" style={{ background: MEDAL_COLORS[i] }}>
-                    {i + 1}
-                  </span>
-                )}
-                {row.label}
-              </span>
-              {showValue && (
-                <span className={cn('shrink-0 text-sm font-semibold tabular-nums', valueColor, compact && 'text-xs')}>
-                  {row.value}
-                </span>
-              )}
-            </div>
-            {row.hint && <div className={cn('mt-1 text-xs text-slate-500 dark:text-slate-400', compact && 'hidden sm:block')}>{row.hint}</div>}
-            <div
-              className={cn('mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800', compact && 'h-1.5 mt-1')}
-              aria-hidden="true"
-              role="img"
-              aria-label={`${row.label} ${ratio.toFixed(0)}%`}
-            >
-              <div
-                className={cn('chart-bar-x h-full rounded-full transition-all duration-500 ease-out', barBg)}
-                style={{ width: Math.max(2, ratio) + '%' }}
-              />
-            </div>
+                  <div className="flex items-baseline justify-between gap-3">
+                    <span
+                      className={cn(
+                        'min-w-0 truncate text-sm font-medium text-slate-700 dark:text-slate-200',
+                        compact && 'text-xs',
+                      )}
+                    >
+                      {isTopThree && (
+                        <span
+                          className="inline-flex items-center justify-center w-5 h-5 mr-1.5 rounded text-[11px] font-bold text-white"
+                          style={{ background: MEDAL_COLORS[i] }}
+                        >
+                          {i + 1}
+                        </span>
+                      )}
+                      {row.label}
+                    </span>
+                    {showValue && (
+                      <span
+                        className={cn('shrink-0 text-sm font-semibold tabular-nums', valueColor, compact && 'text-xs')}
+                      >
+                        {row.value}
+                      </span>
+                    )}
+                  </div>
+                  {row.hint && (
+                    <div
+                      className={cn('mt-1 text-xs text-slate-500 dark:text-slate-400', compact && 'hidden sm:block')}
+                    >
+                      {row.hint}
+                    </div>
+                  )}
+                  <div
+                    className={cn(
+                      'mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800',
+                      compact && 'h-1.5 mt-1',
+                    )}
+                    aria-hidden="true"
+                    role="img"
+                    aria-label={`${row.label} ${ratio.toFixed(0)}%`}
+                  >
+                    <div
+                      className={cn('chart-bar-x h-full rounded-full transition-all duration-500 ease-out', barBg)}
+                      style={{ width: Math.max(2, ratio) + '%' }}
+                    />
+                  </div>
                 </>
               );
               return onSelect ? (
@@ -129,7 +142,9 @@ export default function BarList({
                 >
                   {body}
                 </button>
-              ) : body;
+              ) : (
+                body
+              );
             })()}
           </li>
         );

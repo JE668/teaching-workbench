@@ -23,13 +23,22 @@ test.describe('双向引用同步闭环', () => {
     });
     expect(observationResponse.ok(), await observationResponse.text()).toBeTruthy();
     const observationId = (await observationResponse.json()).observation.id as number;
-    const generatedResponse = await page.request.post('/api/observations/' + observationId + '/report', { headers: auth, data: {} });
+    const generatedResponse = await page.request.post('/api/observations/' + observationId + '/report', {
+      headers: auth,
+      data: {},
+    });
     expect(generatedResponse.ok(), await generatedResponse.text()).toBeTruthy();
     const observationReport = (await generatedResponse.json()).report as string;
     expect(observationReport.length).toBeGreaterThan(20);
     const referenceResponse = await page.request.post('/api/content/references', {
       headers: auth,
-      data: { sourceType: 'report', sourceId: reportId, targetType: 'observation', targetId: observationId, refRole: 'derives_from' },
+      data: {
+        sourceType: 'report',
+        sourceId: reportId,
+        targetType: 'observation',
+        targetId: observationId,
+        refRole: 'derives_from',
+      },
     });
     expect(referenceResponse.ok(), await referenceResponse.text()).toBeTruthy();
 

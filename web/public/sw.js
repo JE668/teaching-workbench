@@ -22,7 +22,7 @@ self.addEventListener('install', (event) => {
     caches
       .open(CACHE)
       .then((cache) => cache.addAll(['/']))
-      .catch(() => {})
+      .catch(() => {}),
   );
   // 立即激活，不用等所有旧标签页都关掉
   event.waitUntil(self.skipWaiting());
@@ -33,7 +33,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
-      .then(() => self.clients.claim())
+      .then(() => self.clients.claim()),
   );
 });
 
@@ -54,11 +54,14 @@ self.addEventListener('fetch', (event) => {
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+            caches
+              .open(CACHE)
+              .then((cache) => cache.put(request, copy))
+              .catch(() => {});
           }
           return response;
         })
-        .catch(() => caches.match(request).then((hit) => hit || caches.match('/')))
+        .catch(() => caches.match(request).then((hit) => hit || caches.match('/'))),
     );
     return;
   }
@@ -72,11 +75,14 @@ self.addEventListener('fetch', (event) => {
           fetch(request).then((response) => {
             if (response.ok) {
               const copy = response.clone();
-              caches.open(CACHE).then((cache) => cache.put(request, copy)).catch(() => {});
+              caches
+                .open(CACHE)
+                .then((cache) => cache.put(request, copy))
+                .catch(() => {});
             }
             return response;
-          })
-      )
+          }),
+      ),
     );
   }
 });

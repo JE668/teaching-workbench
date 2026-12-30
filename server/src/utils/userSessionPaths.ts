@@ -42,7 +42,11 @@ export function migrateLegacySessionFiles(userId: number): string[] {
     if (fs.existsSync(dest)) continue; // 已有账号自己的会话，不覆盖旧文件也不删
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.renameSync(legacy, dest);
-    try { fs.chmodSync(dest, 0o600); } catch { /* Windows 上 chmod 语义有限 */ }
+    try {
+      fs.chmodSync(dest, 0o600);
+    } catch {
+      /* Windows 上 chmod 语义有限 */
+    }
     moved.push(filename);
   }
   return moved;

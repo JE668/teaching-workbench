@@ -12,7 +12,11 @@ export interface SortState<K extends string = string> {
 export type SortValue = string | number | null | undefined;
 
 /** 同一列再点一次就反向；换一列时用调用方给的方向（数值列一般 desc，文本列 asc）。 */
-export function nextSort<K extends string>(current: SortState<K> | null, key: K, firstDir: SortDirection = 'desc'): SortState<K> {
+export function nextSort<K extends string>(
+  current: SortState<K> | null,
+  key: K,
+  firstDir: SortDirection = 'desc',
+): SortState<K> {
   if (current?.key === key) return { key, dir: current.dir === 'asc' ? 'desc' : 'asc' };
   return { key, dir: firstDir };
 }
@@ -44,7 +48,15 @@ export function sortTableRows<T>(
 }
 
 /** 可点击的排序表头。aria-sort 让读屏用户也能听出当前按哪列、什么方向。 */
-export function SortHeader<K extends string>({ label, sortKey, sort, onSort, align = 'left', className, title }: {
+export function SortHeader<K extends string>({
+  label,
+  sortKey,
+  sort,
+  onSort,
+  align = 'left',
+  className,
+  title,
+}: {
   label: string;
   sortKey: K;
   sort: SortState<K> | null;
@@ -57,11 +69,15 @@ export function SortHeader<K extends string>({ label, sortKey, sort, onSort, ali
   const direction = active ? sort?.dir : null;
   const Icon = direction === 'asc' ? ArrowUp : direction === 'desc' ? ArrowDown : ArrowUpDown;
   return (
-    <th scope="col" aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'} className={cn('font-medium', className)}>
+    <th
+      scope="col"
+      aria-sort={active ? (direction === 'asc' ? 'ascending' : 'descending') : 'none'}
+      className={cn('font-medium', className)}
+    >
       <button
         type="button"
         onClick={() => onSort(sortKey)}
-        title={title ?? ('按' + label + '排序')}
+        title={title ?? '按' + label + '排序'}
         className={cn(
           'inline-flex items-center gap-1 rounded text-inherit transition-colors hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:hover:text-slate-100',
           align === 'right' && 'flex-row-reverse',

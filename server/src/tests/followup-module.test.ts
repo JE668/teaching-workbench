@@ -2,7 +2,12 @@ import './setup.js';
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, req, createUser, createStudent, createFollowUp } from './helpers.js';
-import { buildPrompt, MODULE_GUIDANCE, FollowUpGenerateParams, followUpWordRangeForParams } from '../services/ai/prompt.js';
+import {
+  buildPrompt,
+  MODULE_GUIDANCE,
+  FollowUpGenerateParams,
+  followUpWordRangeForParams,
+} from '../services/ai/prompt.js';
 import { normalizeFollowUpModule, normalizeFollowUpModules, FOLLOWUP_MODULES } from '../utils/mappers.js';
 import type { FollowUpModule } from '../types/index.js';
 
@@ -39,10 +44,7 @@ describe('流程打卡类型 · 归一化', () => {
     // DB 默认值与存量数据里都是 class_summary，不改 schema，靠映射兜住
     assert.equal(normalizeFollowUpModule('class_summary'), 'class_content');
     assert.deepEqual(normalizeFollowUpModules('class_summary'), ['class_content']);
-    assert.deepEqual(normalizeFollowUpModules('["class_summary","preview"]'), [
-      'class_content',
-      'preview',
-    ]);
+    assert.deepEqual(normalizeFollowUpModules('["class_summary","preview"]'), ['class_content', 'preview']);
   });
 
   test('十六个类型全部被接受', () => {
@@ -225,7 +227,8 @@ describe('流程打卡类型 · 持久化', () => {
         courseType: 'group',
         module: 'preview',
         images: [],
-        content: '【课堂内容】本次发放了生字预习单。【学生收获】孩子们对预习流程有了基本认识。【课后任务】完成预习单第1-3页。',
+        content:
+          '【课堂内容】本次发放了生字预习单。【学生收获】孩子们对预习流程有了基本认识。【课后任务】完成预习单第1-3页。',
       },
     });
     assert.equal(res.status, 200);

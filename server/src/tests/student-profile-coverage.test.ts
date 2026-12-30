@@ -19,7 +19,9 @@ import { saveOcrResults } from '../services/ocr.js';
 
 env.SENSENOVA_API_KEY = 'test-only-profile-key';
 const originalFetch = globalThis.fetch;
-let chatResponder: (body: any) => Response = () => { throw new Error('缺少画像 AI 响应夹具'); };
+let chatResponder: (body: any) => Response = () => {
+  throw new Error('缺少画像 AI 响应夹具');
+};
 const chatBodies: any[] = [];
 let ownerToken = '';
 let ownerId = 0;
@@ -45,7 +47,10 @@ const generatedProfile = {
 
 function aiContent(content: string): Response {
   return Response.json({
-    id: 'profile-chat-test', object: 'chat.completion', created: 1, model: 'profile-test',
+    id: 'profile-chat-test',
+    object: 'chat.completion',
+    created: 1,
+    model: 'profile-test',
     choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
     usage: { prompt_tokens: 101, completion_tokens: 51, total_tokens: 152 },
   });
@@ -68,7 +73,9 @@ before(async () => {
   for (const relative of [ownImage, otherImage]) {
     const absolute = path.join(env.UPLOAD_DIR, relative);
     fs.mkdirSync(path.dirname(absolute), { recursive: true });
-    await sharp({ create: { width: 4, height: 4, channels: 3, background: '#ffffff' } }).jpeg().toFile(absolute);
+    await sharp({ create: { width: 4, height: 4, channels: 3, background: '#ffffff' } })
+      .jpeg()
+      .toFile(absolute);
   }
   await saveOcrResults(ownerId, [{ path: ownImage, text: '本人图片：通分时漏乘分子' }]);
   await saveOcrResults(otherId, [{ path: otherImage, text: '其他租户私密OCR' }]);
@@ -91,36 +98,57 @@ after(async () => {
 test('画像聚合五类来源且严格隔离租户，成功请求携带本人图片/OCR并持久化、合并教师修订', async () => {
   const today = new Date().toISOString().slice(0, 10);
   const yearMonth = today.slice(0, 7);
-  db.prepare(`INSERT INTO followups
+  db.prepare(
+    `INSERT INTO followups
     (user_id, student_id, student_name, grade, subject, topic, performance, mastery, images, content, blocks, created_at)
-    VALUES (?, ?, '画像综合学生', '五年级', '数学', '分数综合复习', '画图后有进步', 'fair', ?, '本人回访正文', ?, ?)`)
-    .run(ownerId, mainStudentId, JSON.stringify([ownImage, otherImage, `${ownerId}/missing.jpg`]),
-      JSON.stringify({ 课堂表现: '本人结构化回访证据' }), today);
-  const reportId = Number(db.prepare(`INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject)
-    VALUES (?, ?, ?, '秋季', '五年级', '数学')`).run(ownerId, mainStudentId, yearMonth).lastInsertRowid);
-  const insertItem = db.prepare('INSERT INTO report_items (user_id, report_id, kind, content, type) VALUES (?, ?, ?, ?, ?)');
+    VALUES (?, ?, '画像综合学生', '五年级', '数学', '分数综合复习', '画图后有进步', 'fair', ?, '本人回访正文', ?, ?)`,
+  ).run(
+    ownerId,
+    mainStudentId,
+    JSON.stringify([ownImage, otherImage, `${ownerId}/missing.jpg`]),
+    JSON.stringify({ 课堂表现: '本人结构化回访证据' }),
+    today,
+  );
+  const reportId = Number(
+    db
+      .prepare(
+        `INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject)
+    VALUES (?, ?, ?, '秋季', '五年级', '数学')`,
+      )
+      .run(ownerId, mainStudentId, yearMonth).lastInsertRowid,
+  );
+  const insertItem = db.prepare(
+    'INSERT INTO report_items (user_id, report_id, kind, content, type) VALUES (?, ?, ?, ?, ?)',
+  );
   insertItem.run(ownerId, reportId, 'summary', '本人月报总结证据', 'course');
   insertItem.run(ownerId, reportId, 'plan', '本人月报规划证据', 'course');
   insertItem.run(ownerId, reportId, 'exam', '本人阶测安排证据', 'exam');
-  db.prepare(`INSERT INTO observations (user_id, topic, class_notes, student_name, report, overall_grade, observed_at, lesson_type)
-    VALUES (?, '画像听评课', '本人听评课笔记', '画像综合学生', '本人听评课报告', 'B+', ?, 'one_on_one')`)
-    .run(ownerId, today);
-  db.prepare(`INSERT INTO exam_analysis_details
+  db.prepare(
+    `INSERT INTO observations (user_id, topic, class_notes, student_name, report, overall_grade, observed_at, lesson_type)
+    VALUES (?, '画像听评课', '本人听评课笔记', '画像综合学生', '本人听评课报告', 'B+', ?, 'one_on_one')`,
+  ).run(ownerId, today);
+  db.prepare(
+    `INSERT INTO exam_analysis_details
     (user_id, student_id, exam_id, question_index, mistake_tags, root_cause, review_actions, created_at)
-    VALUES (?, ?, 901, 3, ?, '本人阶测根因', ?, ?)`)
-    .run(ownerId, mainStudentId, JSON.stringify(['概念不清:定义记错']), JSON.stringify(['重做同类题3道']), today);
-  db.prepare(`INSERT INTO knowledge_points
+    VALUES (?, ?, 901, 3, ?, '本人阶测根因', ?, ?)`,
+  ).run(ownerId, mainStudentId, JSON.stringify(['概念不清:定义记错']), JSON.stringify(['重做同类题3道']), today);
+  db.prepare(
+    `INSERT INTO knowledge_points
     (user_id, student_id, subject, grade, point_name, point_category, mastery_level, evidence_count)
-    VALUES (?, ?, '数学', '五年级', '分数通分', 'skill', 0.35, 4)`).run(ownerId, mainStudentId);
+    VALUES (?, ?, '数学', '五年级', '分数通分', 'skill', 0.35, 4)`,
+  ).run(ownerId, mainStudentId);
 
   // 同用户其他学生、其他用户同名学生的证据均不得混入。
   const otherStudent = await createStudent(ownerToken, { name: '隔离学生' });
-  db.prepare(`INSERT INTO followups
+  db.prepare(
+    `INSERT INTO followups
     (user_id, student_id, student_name, grade, subject, topic, performance, mastery, images, content, created_at)
-    VALUES (?, ?, '隔离学生', '五年级', '数学', '不应聚合课题', '无', 'poor', '[]', '其他学生私密回访', ?)`)
-    .run(ownerId, otherStudent.id, today);
-  db.prepare(`INSERT INTO observations (user_id, topic, class_notes, student_name, observed_at)
-    VALUES (?, '其他租户听评课', '其他租户私密笔记', '画像综合学生', ?)`).run(otherId, today);
+    VALUES (?, ?, '隔离学生', '五年级', '数学', '不应聚合课题', '无', 'poor', '[]', '其他学生私密回访', ?)`,
+  ).run(ownerId, otherStudent.id, today);
+  db.prepare(
+    `INSERT INTO observations (user_id, topic, class_notes, student_name, observed_at)
+    VALUES (?, '其他租户听评课', '其他租户私密笔记', '画像综合学生', ?)`,
+  ).run(otherId, today);
 
   const source = await gatherProfileSourceData(ownerId, mainStudentId);
   assert.equal(source.followups.length, 1);
@@ -150,7 +178,13 @@ test('画像聚合五类来源且严格隔离租户，成功请求携带本人�
 
   assert.equal(chatBodies.length, 1);
   const requestText = JSON.stringify(chatBodies[0]);
-  for (const evidence of ['本人结构化回访证据', '本人月报总结证据', '本人听评课笔记', '概念不清:定义记错', '分数通分']) {
+  for (const evidence of [
+    '本人结构化回访证据',
+    '本人月报总结证据',
+    '本人听评课笔记',
+    '概念不清:定义记错',
+    '分数通分',
+  ]) {
     assert.ok(requestText.includes(evidence), `画像请求缺少证据：${evidence}`);
   }
   assert.ok(requestText.includes('本人图片：通分时漏乘分子'));
@@ -165,20 +199,36 @@ test('画像聚合五类来源且严格隔离租户，成功请求携带本人�
   assert.equal(saved?.confirmed_by_teacher, false);
   assert.equal(getStudentProfile(otherId, mainStudentId), null);
   assert.equal(updateStudentProfile(otherId, mainStudentId, { teacher_notes: '越权修订' }), false);
-  assert.equal(updateStudentProfile(ownerId, mainStudentId, {
-    strong_points: ['图形观察', '主动订正'], confirmed_by_teacher: true, teacher_notes: '继续用图示',
-  }), true);
+  assert.equal(
+    updateStudentProfile(ownerId, mainStudentId, {
+      strong_points: ['图形观察', '主动订正'],
+      confirmed_by_teacher: true,
+      teacher_notes: '继续用图示',
+    }),
+    true,
+  );
   const revised = getStudentProfile(ownerId, mainStudentId);
   assert.deepEqual(revised?.strong_points, ['图形观察', '主动订正']);
   assert.deepEqual(revised?.weak_points, ['分数通分']);
   assert.equal(revised?.confirmed_by_teacher, true);
   assert.equal(revised?.teacher_notes, '继续用图示');
   assert.equal(getStudentProfileForGeneration(ownerId, mainStudentId)?.teacher_notes, '继续用图示');
-  assert.equal((db.prepare(`SELECT COUNT(*) AS count FROM ai_metrics WHERE user_id = ? AND endpoint = 'student_profile' AND status = 'success'`)
-    .get(ownerId) as { count: number }).count, 1);
+  assert.equal(
+    (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS count FROM ai_metrics WHERE user_id = ? AND endpoint = 'student_profile' AND status = 'success'`,
+        )
+        .get(ownerId) as { count: number }
+    ).count,
+    1,
+  );
 
-  db.prepare('UPDATE student_profiles SET profile_json = ? WHERE user_id = ? AND student_id = ?')
-    .run('{broken', ownerId, mainStudentId);
+  db.prepare('UPDATE student_profiles SET profile_json = ? WHERE user_id = ? AND student_id = ?').run(
+    '{broken',
+    ownerId,
+    mainStudentId,
+  );
   assert.equal(getStudentProfileForGeneration(ownerId, mainStudentId), null);
 });
 
@@ -196,14 +246,18 @@ test('画像坏JSON和上游异常向上抛出，批量任务记录单生失败�
   const batchUserId = userIdOf(batchToken);
   const failed = await createStudent(batchToken, { name: '批量失败学生' });
   const succeeded = await createStudent(batchToken, { name: '批量成功学生' });
-  chatResponder = (body) => JSON.stringify(body).includes('批量失败学生')
-    ? Response.json({ error: { message: 'batch source failed' } }, { status: 503 })
-    : aiContent(JSON.stringify({ ...generatedProfile, weak_points: ['批量学生薄弱点'] }));
+  chatResponder = (body) =>
+    JSON.stringify(body).includes('批量失败学生')
+      ? Response.json({ error: { message: 'batch source failed' } }, { status: 503 })
+      : aiContent(JSON.stringify({ ...generatedProfile, weak_points: ['批量学生薄弱点'] }));
   const results = await buildAllStudentProfiles(batchUserId);
-  assert.deepEqual(results.map((r) => ({ studentId: r.studentId, success: r.success })), [
-    { studentId: failed.id, success: false },
-    { studentId: succeeded.id, success: true },
-  ]);
+  assert.deepEqual(
+    results.map((r) => ({ studentId: r.studentId, success: r.success })),
+    [
+      { studentId: failed.id, success: false },
+      { studentId: succeeded.id, success: true },
+    ],
+  );
   assert.match(results[0].error || '', /503|batch source failed/);
   assert.equal(getStudentProfile(batchUserId, failed.id), null);
   assert.deepEqual(getStudentProfile(batchUserId, succeeded.id)?.weak_points, ['批量学生薄弱点']);

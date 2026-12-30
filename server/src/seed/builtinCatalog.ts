@@ -54,16 +54,15 @@ async function loadWorkbook(buffer: Uint8Array): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   // exceljs 与新版 @types/node 的 Buffer 泛型定义不一致，这里直接跳过类型检查
   // exceljs 声明要 Buffer（无泛型），@types/node@26 的 Buffer 带泛型导致 variance 不匹配；
-// 运行时就是同一块内存，这里收窄为 exceljs 自己的读入类型
+  // 运行时就是同一块内存，这里收窄为 exceljs 自己的读入类型
   await wb.xlsx.load(buffer as unknown as Parameters<ExcelJS.Xlsx['load']>[0]);
   return wb;
 }
 
 /** 系统账号：内置目录必须有归属人，但这个账号登录不了（口令是随机哈希） */
 export function ensureCatalogSystemUser(): number {
-  const row = db
-    .prepare('SELECT id FROM users WHERE username = ?')
-    .get(CATALOG_SYSTEM_USER) as { id: number } | undefined;
+  const row = db.prepare('SELECT id FROM users WHERE username = ?').get(CATALOG_SYSTEM_USER) as
+    { id: number } | undefined;
   if (row) return row.id;
 
   const secret = createHash('sha256')
@@ -126,7 +125,7 @@ export async function seedBuiltInCatalog(options: { force?: boolean } = {}): Pro
       .prepare(
         `INSERT INTO catalog_imports
            (user_id, band, filename, file_sha256, courses_total, courses_imported, courses_duplicated, failed_sheets, is_builtin)
-         VALUES (?, ?, ?, ?, ?, 0, 0, ?, 1)`
+         VALUES (?, ?, ?, ?, ?, 0, 0, ?, 1)`,
       )
       .run(userId, f.band, f.filename, digest, parsed.courses.length, JSON.stringify(parsed.failedSheets))
       .lastInsertRowid as number;
@@ -135,7 +134,7 @@ export async function seedBuiltInCatalog(options: { force?: boolean } = {}): Pro
     const findExisting = db.prepare(
       `SELECT id FROM course_catalog
        WHERE band = ? AND grade = ? AND subject = ? AND track = ? AND term = ? AND seq = ?
-         AND TRIM(content) = TRIM(?)`
+         AND TRIM(content) = TRIM(?)`,
     );
     const insertCourse = db.prepare(
       `INSERT INTO course_catalog
@@ -143,7 +142,7 @@ export async function seedBuiltInCatalog(options: { force?: boolean } = {}): Pro
           type, score, difficulty, impact, textbook, section, sheet, source_row)
        VALUES
          (@user_id, @import_id, @band, @term, @grade, @subject, @track, @seq, @content,
-          @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`
+          @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`,
     );
 
     const written = db.transaction(() => {
@@ -174,15 +173,15 @@ export async function seedBuiltInCatalog(options: { force?: boolean } = {}): Pro
       return n;
     })();
 
-    db.prepare('UPDATE catalog_imports SET courses_imported = ?, courses_duplicated = ? WHERE id = ?')
-      .run(written, parsed.courses.length - written, importId);
+    db.prepare('UPDATE catalog_imports SET courses_imported = ?, courses_duplicated = ? WHERE id = ?').run(
+      written,
+      parsed.courses.length - written,
+      importId,
+    );
 
     imports++;
     courses += written;
-    log.info(
-      { file: f.filename, courses: written, failedSheets: parsed.failedSheets.length },
-      '内置课程目录已灌库'
-    );
+    log.info({ file: f.filename, courses: written, failedSheets: parsed.failedSheets.length }, '内置课程目录已灌库');
   }
 
   return { imports, courses, skipped: '' };

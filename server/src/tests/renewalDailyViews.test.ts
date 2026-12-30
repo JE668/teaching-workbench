@@ -7,9 +7,9 @@ import { getBiOverview, getRateStudents } from '../renewal/analytics.js';
 initRenewalDb();
 
 function freshReport(month: string | null): number {
-  const r = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, stat_month, uploaded_by) VALUES (?, ?, 1)'
-  ).run('daily-' + Math.random().toString(36).slice(2), month);
+  const r = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, stat_month, uploaded_by) VALUES (?, ?, 1)')
+    .run('daily-' + Math.random().toString(36).slice(2), month);
   return Number(r.lastInsertRowid);
 }
 
@@ -32,11 +32,15 @@ test('续生率明细带出续费时间，逐日矩阵才能按天归到学管',
 
 test('经营大板带出统计月和当月逐日财务营业收入；没有月份的批次为空且不报错', () => {
   const reportId = freshReport('2026-12');
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_student_detail
       (report_id, student_id, student_name, manager, grade, renewed, renew_time, source_row)
     VALUES (?, 'S1', '甲', '郑淼林', '初二', 1, '2026-12-02 10:00:00', 1)
-  `).run(reportId);
+  `,
+    )
+    .run(reportId);
   const insertIncome = renewalDb.prepare(`
     INSERT INTO renewal_ops_daily_income
       (stat_date, stat_month, cash_received, actual_income, total_income)
@@ -50,7 +54,10 @@ test('经营大板带出统计月和当月逐日财务营业收入；没有月�
   const board = getBiOverview(reportId, 1);
   assert.equal(board.month, '2026-12');
   assert.equal(board.dailyIncome.month, '2026-12');
-  assert.deepEqual(board.dailyIncome.rows.map((row) => row.date), ['2026-12-01', '2026-12-02']);
+  assert.deepEqual(
+    board.dailyIncome.rows.map((row) => row.date),
+    ['2026-12-01', '2026-12-02'],
+  );
   const total = board.dailyIncome.rows.reduce((sum, row) => sum + row.totalIncome, 0);
   assert.equal(total, 1450);
   assert.ok(board.funnel.base >= 1);

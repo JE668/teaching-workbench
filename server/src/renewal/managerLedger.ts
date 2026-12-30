@@ -114,7 +114,10 @@ function managerOf(value: unknown): string {
 
 function splitIds(value: unknown): string[] {
   if (typeof value !== 'string') return [];
-  return value.split(',').map(part => part.trim()).filter(Boolean);
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean);
 }
 
 /** 「郑淼林(X49763)」→「郑淼林」：业绩表只有这个写法，和学管名对齐只能取括号前 */
@@ -175,8 +178,18 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
 
   if (snapshotDate) {
     const register = renewalDb
-      .prepare('SELECT student_id, student_name, grade, manager, manager_no, student_status, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?')
-      .all(reportId, snapshotDate) as Array<{ student_id: string; student_name: string | null; grade: string | null; manager: string | null; manager_no: string | null; student_status: string | null; rest_quantity: number | null }>;
+      .prepare(
+        'SELECT student_id, student_name, grade, manager, manager_no, student_status, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?',
+      )
+      .all(reportId, snapshotDate) as Array<{
+      student_id: string;
+      student_name: string | null;
+      grade: string | null;
+      manager: string | null;
+      manager_no: string | null;
+      student_status: string | null;
+      rest_quantity: number | null;
+    }>;
     for (const row of register) {
       const manager = managerOf(row.manager);
       const draft = ensure(manager, row.manager_no);
@@ -205,8 +218,15 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
     .get(reportId) as { d: string | null } | undefined;
   if (!snapshotDate && balanceSnapshot?.d) {
     const balances = renewalDb
-      .prepare('SELECT student_id, manager, manager_no, remaining_hours FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ?')
-      .all(reportId, balanceSnapshot.d) as Array<{ student_id: string; manager: string | null; manager_no: string | null; remaining_hours: number | null }>;
+      .prepare(
+        'SELECT student_id, manager, manager_no, remaining_hours FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ?',
+      )
+      .all(reportId, balanceSnapshot.d) as Array<{
+      student_id: string;
+      manager: string | null;
+      manager_no: string | null;
+      remaining_hours: number | null;
+    }>;
     const seen = new Set<string>();
     for (const row of balances) {
       const manager = managerOf(row.manager);
@@ -223,7 +243,13 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
   // ② 续生率：学管只做续生率，续科率不在这张表里
   const details = renewalDb
     .prepare('SELECT student_id, student_name, manager, grade, renewed FROM renewal_student_detail WHERE report_id = ?')
-    .all(reportId) as Array<{ student_id: string; student_name: string | null; manager: string | null; grade: string | null; renewed: number | null }>;
+    .all(reportId) as Array<{
+    student_id: string;
+    student_name: string | null;
+    manager: string | null;
+    grade: string | null;
+    renewed: number | null;
+  }>;
   const detailByStudent = new Map<string, string>();
   for (const row of details) {
     const manager = managerOf(row.manager);
@@ -252,7 +278,7 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
     couponAmount += amount;
     const ids = splitIds(coupon.student_id);
     const owners = ids.length
-      ? ids.map(id => registerByStudent.get(id) ?? detailByStudent.get(id) ?? UNASSIGNED)
+      ? ids.map((id) => registerByStudent.get(id) ?? detailByStudent.get(id) ?? UNASSIGNED)
       : [UNASSIGNED];
     const share = amount / owners.length;
     const touched = new Set<string>();
@@ -302,9 +328,9 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
   if (perfSource === 'actual_perf') {
     const refundRows = renewalDb
       .prepare(
-        'SELECT COALESCE(stat_month, \'\') AS month, person, SUM(ABS(COALESCE(refund_amount, 0))) AS refund, COUNT(*) AS contracts'
-        + ' FROM renewal_live_perf WHERE report_id = ? AND ABS(COALESCE(refund_amount, 0)) > 0'
-        + ' GROUP BY stat_month, person',
+        "SELECT COALESCE(stat_month, '') AS month, person, SUM(ABS(COALESCE(refund_amount, 0))) AS refund, COUNT(*) AS contracts" +
+          ' FROM renewal_live_perf WHERE report_id = ? AND ABS(COALESCE(refund_amount, 0)) > 0' +
+          ' GROUP BY stat_month, person',
       )
       .all(reportId) as Array<{ month: string; person: string | null; refund: number | null; contracts: number }>;
     if (refundRows.length) {
@@ -318,7 +344,11 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
         draft.refund = (draft.refund ?? 0) + Number(row.refund ?? 0);
         draft.refundContracts += Number(row.contracts ?? 0);
       }
-      notes.push('本月退费按个人业绩统计里的退费合同金额（取绝对值）归到业绩人员名下，和续费业绩同一批数据；' + (refundMonth || '未知月份') + ' 之外的历史退费不计');
+      notes.push(
+        '本月退费按个人业绩统计里的退费合同金额（取绝对值）归到业绩人员名下，和续费业绩同一批数据；' +
+          (refundMonth || '未知月份') +
+          ' 之外的历史退费不计',
+      );
     } else {
       notes.push('这个批次没有退费合同，本月退费列留空而不是填 0');
     }
@@ -326,8 +356,15 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
 
   // ⑤ 本月课消：课时周转的分母，只看本月这一批；没有课消数据时留空并说明
   const consume = renewalDb
-    .prepare("SELECT manager, manager_no, COUNT(DISTINCT student_id) AS students, SUM(consume_hours) AS hours FROM renewal_month_consume WHERE report_id = ? AND stat_month = (SELECT MAX(stat_month) FROM renewal_month_consume WHERE report_id = ?) GROUP BY manager, manager_no")
-    .all(reportId, reportId) as Array<{ manager: string | null; manager_no: string | null; students: number; hours: number | null }>;
+    .prepare(
+      'SELECT manager, manager_no, COUNT(DISTINCT student_id) AS students, SUM(consume_hours) AS hours FROM renewal_month_consume WHERE report_id = ? AND stat_month = (SELECT MAX(stat_month) FROM renewal_month_consume WHERE report_id = ?) GROUP BY manager, manager_no',
+    )
+    .all(reportId, reportId) as Array<{
+    manager: string | null;
+    manager_no: string | null;
+    students: number;
+    hours: number | null;
+  }>;
   const consumeMonthRow = renewalDb
     .prepare('SELECT MAX(stat_month) AS m FROM renewal_month_consume WHERE report_id = ?')
     .get(reportId) as { m: string | null } | undefined;
@@ -364,11 +401,16 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
    * 不传 department/userId 时保持老调用方的全量口径（单测 / 导出脚本）。
    */
   const requestedDepartment = (opts?.department ?? '').trim();
-  const departmentFilter = requestedDepartment && requestedDepartment !== '全部' && opts?.userId ? requestedDepartment : '';
+  const departmentFilter =
+    requestedDepartment && requestedDepartment !== '全部' && opts?.userId ? requestedDepartment : '';
   if (departmentFilter && opts?.userId) {
     const ctx = getBiDepartmentContext(reportId, opts.userId);
-    list = list.filter(row => row.manager !== UNASSIGNED && departmentOf(row.manager, ctx).department === departmentFilter);
-    notes.push('按「业绩人员部门归属」筛选：' + departmentFilter + '；其余部门人员不进入本台账，合计随之只统计当前部门。');
+    list = list.filter(
+      (row) => row.manager !== UNASSIGNED && departmentOf(row.manager, ctx).department === departmentFilter,
+    );
+    notes.push(
+      '按「业绩人员部门归属」筛选：' + departmentFilter + '；其余部门人员不进入本台账，合计随之只统计当前部门。',
+    );
   }
   const totals: ManagerLedgerTotals = {
     students: 0,
@@ -429,7 +471,8 @@ export function getManagerLedger(reportId: number, opts?: { userId?: number; dep
   totals.depositUnpaid = round(totals.depositUnpaid, 2);
   if (totals.refund !== null) totals.refund = round(totals.refund, 2);
   totals.renewRate = totals.renewStudents > 0 ? round((totals.renewed / totals.renewStudents) * 100, 2) : null;
-  totals.turnoverRate = totals.hours > 0 && consume.length ? round((totals.consumeHours / totals.hours) * 100, 1) : null;
+  totals.turnoverRate =
+    totals.hours > 0 && consume.length ? round((totals.consumeHours / totals.hours) * 100, 1) : null;
 
   if (!snapshotDate && !balanceSnapshot?.d) {
     notes.push('这个批次既没有在册学生快照也没有科目余额快照，在册学生与剩余课时为空');

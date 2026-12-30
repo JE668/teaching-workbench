@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { login, loginViaApi, ADMIN_USER, ADMIN_PASS } from './helpers';
+import { login, loginViaApi, ADMIN_USER } from './helpers';
 
 test.describe('登录', () => {
   test('使用正确凭据可进入工作台', async ({ page }) => {

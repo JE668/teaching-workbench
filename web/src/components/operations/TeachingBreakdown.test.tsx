@@ -19,27 +19,68 @@ vi.mock('../../lib/exportImage', async (importOriginal) => {
 const pngMock = vi.mocked(downloadPendingSheetPng);
 
 function row(student: string, date: string, teacher = '张老师', missing = 1): OpsTeachingUnfinishedItem {
-  return { model: 'feedback', label: '课堂反馈', group: '数学组', teacher, student, subject: '数学', date, state: '待提交', must: missing, done: 0, missing };
+  return {
+    model: 'feedback',
+    label: '课堂反馈',
+    group: '数学组',
+    teacher,
+    student,
+    subject: '数学',
+    date,
+    state: '待提交',
+    must: missing,
+    done: 0,
+    missing,
+  };
 }
 function board(items: OpsTeachingUnfinishedItem[]): OpsTeachingServiceBoard {
   return {
-    month: '2026-12', hasRows: true, groups: [], blocks: [], byTeacher: [],
-    unfinished: { total: items.length, byModel: [{ code: 'feedback', label: '课堂反馈', count: items.length, missing: items.length }], items, truncated: false },
+    month: '2026-12',
+    hasRows: true,
+    groups: [],
+    blocks: [],
+    byTeacher: [],
+    unfinished: {
+      total: items.length,
+      byModel: [{ code: 'feedback', label: '课堂反馈', count: items.length, missing: items.length }],
+      items,
+      truncated: false,
+    },
     note: '口径说明',
   };
 }
 function view(data: OpsTeachingServiceBoard) {
-  return render(<TeachingUnfinishedBoard board={data} modelFilter="all" groupFilter="all" onModelFilter={vi.fn()} onGroupFilter={vi.fn()} today="2026-12-08" />);
+  return render(
+    <TeachingUnfinishedBoard
+      board={data}
+      modelFilter="all"
+      groupFilter="all"
+      onModelFilter={vi.fn()}
+      onGroupFilter={vi.fn()}
+      today="2026-12-08"
+    />,
+  );
 }
 
-beforeEach(() => { downloadMock.mockClear(); pngMock.mockClear(); });
+beforeEach(() => {
+  downloadMock.mockClear();
+  pngMock.mockClear();
+});
 
 describe('3S 未完成：按日期追欠', () => {
   it('今天、本周、已逾期按本地自然日划分；无日期不归入追欠档', async () => {
-    view(board([
-      row('今日学生', '2026-12-08'), row('周一学生', '2026-12-07'), row('周日学生', '2026-12-13'), row('未来本周学生', '2026-12-09'),
-      row('下周一学生', '2026-12-14'), row('昨日学生', '2026-12-06'), row('更早学生', '2026-12-03'), row('无日期学生', '—'),
-    ]));
+    view(
+      board([
+        row('今日学生', '2026-12-08'),
+        row('周一学生', '2026-12-07'),
+        row('周日学生', '2026-12-13'),
+        row('未来本周学生', '2026-12-09'),
+        row('下周一学生', '2026-12-14'),
+        row('昨日学生', '2026-12-06'),
+        row('更早学生', '2026-12-03'),
+        row('无日期学生', '—'),
+      ]),
+    );
     const user = userEvent.setup();
     expect(screen.getByRole('button', { name: '全部日期 8' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: '今天 1' })).toBeInTheDocument();
@@ -52,7 +93,8 @@ describe('3S 未完成：按日期追欠', () => {
     expect(screen.getByText(/当前筛选 1 条/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: '本周 4' }));
-    for (const name of ['今日学生', '周一学生', '周日学生', '未来本周学生']) expect(screen.getByText(name)).toBeInTheDocument();
+    for (const name of ['今日学生', '周一学生', '周日学生', '未来本周学生'])
+      expect(screen.getByText(name)).toBeInTheDocument();
     for (const name of ['下周一学生', '昨日学生', '无日期学生']) expect(screen.queryByText(name)).toBeNull();
 
     await user.click(screen.getByRole('button', { name: '已逾期 3' }));
@@ -67,18 +109,33 @@ describe('3S 未完成：按日期追欠', () => {
   });
 
   it('「上周」只看上周一至上周日：不含本周、上上周和无日期', async () => {
-    view(board([row('上上周学生', '2026-11-29'), row('上周一学生', '2026-11-30'), row('上周日学生', '2026-12-06'),
-      row('本周学生', '2026-12-07'), row('下周日学生', '2026-12-13'), row('无日期学生', '—')]));
+    view(
+      board([
+        row('上上周学生', '2026-11-29'),
+        row('上周一学生', '2026-11-30'),
+        row('上周日学生', '2026-12-06'),
+        row('本周学生', '2026-12-07'),
+        row('下周日学生', '2026-12-13'),
+        row('无日期学生', '—'),
+      ]),
+    );
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: '上周 2' }));
     expect(screen.getByText('上周一学生')).toBeInTheDocument();
     expect(screen.getByText('上周日学生')).toBeInTheDocument();
-    for (const name of ['上上周学生', '本周学生', '下周日学生', '无日期学生']) expect(screen.queryByText(name)).toBeNull();
+    for (const name of ['上上周学生', '本周学生', '下周日学生', '无日期学生'])
+      expect(screen.queryByText(name)).toBeNull();
     expect(screen.getByText(/当前筛选 2 条/)).toBeInTheDocument();
   });
 
   it('点明细展开这一行的教学平台原始字段，再点收起；无原始快照时说明原因', async () => {
-    const detailed = { ...row('甲同学', '2026-12-08'), model: 'evaluate', label: '阶段评估', state: '待提交', raw: { studentExtId: 'STU001', teacherExtId: 'T100', examTypeName: '期末考试', termType: '秋季' } };
+    const detailed = {
+      ...row('甲同学', '2026-12-08'),
+      model: 'evaluate',
+      label: '阶段评估',
+      state: '待提交',
+      raw: { studentExtId: 'STU001', teacherExtId: 'T100', examTypeName: '期末考试', termType: '秋季' },
+    };
     view(board([detailed, row('旧同学', '2026-12-08')]));
     const user = userEvent.setup();
     await user.click(screen.getByRole('button', { name: '查看 甲同学 阶段评估 明细' }));
@@ -95,13 +152,28 @@ describe('3S 未完成：按日期追欠', () => {
 describe('3S 科组 × 模块矩阵', () => {
   it('每个格子显示未完成缺口，点击返回科组和模块（含 0 缺口）', async () => {
     const onPickBlock = vi.fn();
-    render(<TeachingGroupMatrix
-      groups={[{ key: '数学组', label: '数学组', rows: 2, must: 4, done: 3, rate: 75, blocks: [
-        { code: 'feedback', label: '课堂反馈', must: 2, done: 1, missing: 1, rate: 50 },
-        { code: 'evaluate', label: '阶段评估', must: 2, done: 2, missing: 0, rate: 100 },
-      ] }]}
-      activeGroup="all" onPickGroup={vi.fn()} onPickBlock={onPickBlock} activeModel="all"
-    />);
+    render(
+      <TeachingGroupMatrix
+        groups={[
+          {
+            key: '数学组',
+            label: '数学组',
+            rows: 2,
+            must: 4,
+            done: 3,
+            rate: 75,
+            blocks: [
+              { code: 'feedback', label: '课堂反馈', must: 2, done: 1, missing: 1, rate: 50 },
+              { code: 'evaluate', label: '阶段评估', must: 2, done: 2, missing: 0, rate: 100 },
+            ],
+          },
+        ]}
+        activeGroup="all"
+        onPickGroup={vi.fn()}
+        onPickBlock={onPickBlock}
+        activeModel="all"
+      />,
+    );
     const user = userEvent.setup();
     expect(screen.getByText('待补 1')).toBeInTheDocument();
     expect(screen.getByText('已齐')).toBeInTheDocument();
@@ -113,7 +185,18 @@ describe('3S 科组 × 模块矩阵', () => {
 describe('3S 未完成：按老师追欠', () => {
   it('列出当前日期范围的全部老师，不只是前 8 位；点名字只留该老师的明细，可清除', async () => {
     const names = ['张老师', '李老师', '王老师', '赵老师', '陈老师', '刘老师', '杨老师', '黄老师', '周老师', '吴老师'];
-    const students = ['甲同学', '乙同学', '丙同学', '丁同学', '戊同学', '己同学', '庚同学', '辛同学', '壬同学', '癸同学'];
+    const students = [
+      '甲同学',
+      '乙同学',
+      '丙同学',
+      '丁同学',
+      '戊同学',
+      '己同学',
+      '庚同学',
+      '辛同学',
+      '壬同学',
+      '癸同学',
+    ];
     view(board(names.map((teacher, i) => row(students[i], '2026-12-08', teacher, i + 1))));
     const user = userEvent.setup();
     for (const teacher of names) expect(screen.getByRole('button', { name: new RegExp(teacher) })).toBeInTheDocument();
@@ -129,7 +212,7 @@ describe('3S 未完成：按老师追欠', () => {
     const [filename, , rawRows] = downloadMock.mock.calls[0];
     const rows = rawRows as OpsTeachingUnfinishedItem[];
     expect(filename).toBe('3S-未完成-2026-12-今天-李老师');
-    expect(rows.map(item => item.student)).toEqual(['乙同学']);
+    expect(rows.map((item) => item.student)).toEqual(['乙同学']);
 
     await user.click(screen.getByRole('button', { name: /只看 李老师/ }));
     expect(screen.queryByRole('button', { name: /只看 李老师/ })).toBeNull();
@@ -176,7 +259,7 @@ describe('3S 未完成：分页与全量导出', () => {
     const rows = rawRows as OpsTeachingUnfinishedItem[];
     expect(filename).toBe('3S-未完成-2026-12-今天');
     expect(rows).toHaveLength(45);
-    expect(rows.map(item => item.student)).toEqual(todayRows.map(item => item.student));
+    expect(rows.map((item) => item.student)).toEqual(todayRows.map((item) => item.student));
   });
 });
 describe('3S 未完成：按校区 / 科组 / 老师导出图片', () => {
@@ -195,14 +278,14 @@ describe('3S 未完成：按校区 / 科组 / 老师导出图片', () => {
 
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     let sheet = pngMock.mock.calls[0][0];
-    expect(sheet.sections.map(section => section.heading)).toEqual(['小榄龙山', '古镇', '未标注校区']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['小榄龙山', '古镇', '未标注校区']);
     expect(sheet.sections[0].rows[0][1]).toBe('甲');
     expect(pngMock.mock.calls[0][1]).toBe('3S-未完成-2026-12-按校区.png');
 
     await user.click(screen.getByRole('button', { name: '老师' }));
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     sheet = pngMock.mock.calls[1][0];
-    expect(sheet.sections.map(section => section.heading)).toEqual(['张老师', '李老师']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['张老师', '李老师']);
     expect(pngMock.mock.calls[1][1]).toBe('3S-未完成-2026-12-按老师.png');
 
     // 点老师收口后，图片只画这位老师的，文件名也带上他
@@ -210,13 +293,13 @@ describe('3S 未完成：按校区 / 科组 / 老师导出图片', () => {
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     sheet = pngMock.mock.calls[2][0];
     expect(sheet.subtitle).toContain('只看 张老师');
-    expect(sheet.sections.flatMap(section => section.rows).map(row => row[1])).toEqual(['甲', '乙']);
+    expect(sheet.sections.flatMap((section) => section.rows).map((row) => row[1])).toEqual(['甲', '乙']);
     expect(pngMock.mock.calls[2][1]).toBe('3S-未完成-2026-12-按老师-张老师.png');
 
     await user.click(screen.getByRole('button', { name: /只看 张老师/ }));
     await user.click(screen.getByRole('button', { name: '科组' }));
     await user.click(screen.getByRole('button', { name: '导出图片' }));
     sheet = pngMock.mock.calls[3][0];
-    expect(sheet.sections.map(section => section.heading)).toEqual(['数学组']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['数学组']);
   });
 });

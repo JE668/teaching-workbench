@@ -23,7 +23,7 @@ interface TabConfig {
   sheet: string;
   headerRow: number;
   dataStartRow: number;
-  gridStartCol: number;     // 学生网格「学生1」所在列
+  gridStartCol: number; // 学生网格「学生1」所在列
   /** 输出字段 → 表头关键词（表头可能含换行，归一化后 includes 匹配） */
   fields: Record<string, string[]>;
   /** tab 特有的拆分列（存进 extra_json） */
@@ -37,7 +37,7 @@ export const TAB_CONFIGS: TabConfig[] = [
     sheet: '教师统计表(激励)',
     headerRow: 3,
     dataStartRow: 5,
-    gridStartCol: 15,      // O 列
+    gridStartCol: 15, // O 列
     fields: {
       teacher_name: ['教师'],
       teacher_no: ['工号'],
@@ -56,7 +56,7 @@ export const TAB_CONFIGS: TabConfig[] = [
     sheet: '教师统计表 (学段)',
     headerRow: 3,
     dataStartRow: 5,
-    gridStartCol: 28,      // AB 列
+    gridStartCol: 28, // AB 列
     fields: {
       teacher_name: ['教师'],
       teacher_no: ['工号'],
@@ -69,12 +69,12 @@ export const TAB_CONFIGS: TabConfig[] = [
       incentive_gap: ['80%人数差值'],
     },
     extra: {
-      'enroll_nongrad': ['在读人数', '非毕业班'],
-      'enroll_g9': ['在读人数', '初三'],
-      'enroll_g12': ['在读人数', '高三'],
-      'prepaid_nongrad': ['预存人数', '非毕业班'],
-      'prepaid_g9': ['预存人数', '初三'],
-      'prepaid_g12': ['预存人数', '高三'],
+      enroll_nongrad: ['在读人数', '非毕业班'],
+      enroll_g9: ['在读人数', '初三'],
+      enroll_g12: ['在读人数', '高三'],
+      prepaid_nongrad: ['预存人数', '非毕业班'],
+      prepaid_g9: ['预存人数', '初三'],
+      prepaid_g12: ['预存人数', '高三'],
     },
   },
   {
@@ -101,7 +101,7 @@ export const TAB_CONFIGS: TabConfig[] = [
     sheet: '教师统计表(课时)',
     headerRow: 3,
     dataStartRow: 5,
-    gridStartCol: 23,      // W 列
+    gridStartCol: 23, // W 列
     fields: {
       teacher_name: ['教师'],
       teacher_no: ['工号'],
@@ -114,45 +114,53 @@ export const TAB_CONFIGS: TabConfig[] = [
       incentive_gap: ['80%人数差值'],
     },
     extra: {
-      'enroll_0_80': ['在读人数', '0-80'],
-      'enroll_80p': ['在读人数', '80+'],
-      'prepaid_0_80': ['预存人数', '0-80'],
-      'prepaid_80p': ['预存人数', '80+'],
+      enroll_0_80: ['在读人数', '0-80'],
+      enroll_80p: ['在读人数', '80+'],
+      prepaid_0_80: ['预存人数', '0-80'],
+      prepaid_80p: ['预存人数', '80+'],
     },
   },
 ];
 
 /** 续生率明细 sheet 的列位置（第 1 行表头） */
 const FUNNEL_COLS: Record<string, number> = {
-  manager_name: 5,        // E 学管师
-  student_id: 8,          // H 学生编号
-  student_name: 9,        // I 学生
-  grade: 10,              // J 年级
-  first_enroll_date: 11,  // K 首次报读个性化日期
-  enroll_days: 12,        // L 报读时长
-  coef: 13,               // M 系数
-  type: 14,               // N 类型
-  course_product: 15,     // O 课消产品
-  class_last1: 16,        // P 上1个月是否有课消
-  class_last2: 17,        // Q 上2个月是否有课消
-  renewed: 18,            // R 本月是否续费
+  manager_name: 5, // E 学管师
+  student_id: 8, // H 学生编号
+  student_name: 9, // I 学生
+  grade: 10, // J 年级
+  first_enroll_date: 11, // K 首次报读个性化日期
+  enroll_days: 12, // L 报读时长
+  coef: 13, // M 系数
+  type: 14, // N 类型
+  course_product: 15, // O 课消产品
+  class_last1: 16, // P 上1个月是否有课消
+  class_last2: 17, // Q 上2个月是否有课消
+  renewed: 18, // R 本月是否续费
 };
 
 /** 学管业绩统计表列位置（第 3-4 行两层表头） */
 const PERF_COLS: Record<string, number> = {
-  manager_name: 1,  // A
-  renew_1v1: 2, renew_1vN: 3, renew_small: 4, renew_other: 5, renew_total: 6,
-  newsign_1v1: 7, newsign_1vN: 8, newsign_small: 9, newsign_other: 10, newsign_total: 11,
-  renewed_count: 12,      // L 续生数
-  tutored_count: 13,      // M 前2月辅导学生数
-  renew_rate: 14,         // N 续生率
-  task_amount: 15,        // O 任务（现金流）
-  cashflow_total: 16,     // P 现金流合计
-  completion_rate: 17,    // Q 完成率
-  actual_students: 18,    // R 实际带生数
-  per_student: 19,        // S 带生单产
-  avg_order: 20,          // T 均单
-  gap_80: 22,             // V 80%差额
+  manager_name: 1, // A
+  renew_1v1: 2,
+  renew_1vN: 3,
+  renew_small: 4,
+  renew_other: 5,
+  renew_total: 6,
+  newsign_1v1: 7,
+  newsign_1vN: 8,
+  newsign_small: 9,
+  newsign_other: 10,
+  newsign_total: 11,
+  renewed_count: 12, // L 续生数
+  tutored_count: 13, // M 前2月辅导学生数
+  renew_rate: 14, // N 续生率
+  task_amount: 15, // O 任务（现金流）
+  cashflow_total: 16, // P 现金流合计
+  completion_rate: 17, // Q 完成率
+  actual_students: 18, // R 实际带生数
+  per_student: 19, // S 带生单产
+  avg_order: 20, // T 均单
+  gap_80: 22, // V 80%差额
 };
 
 /** 续科率 sheet 列位置（第 1 行表头） */
@@ -160,16 +168,15 @@ const XUKE_COLS = { teacher: 6, student: 8, studentId: 9, renewed: 22, prepaid: 
 
 /** 老师学生 sheet 列位置（第 1 行表头） */
 const TEACHER_STUDENT_COLS = {
-  teacher: 2,       // B 老师姓名
-  student: 3,       // C 学生姓名
-  status: 12,       // L 学生状态
-  prepaid: 15,      // O 预存状态
-  studentId: 24,    // X ID（部分模板的主续费表编号为空，可在此补充）
+  teacher: 2, // B 老师姓名
+  student: 3, // C 学生姓名
+  status: 12, // L 学生状态
+  prepaid: 15, // O 预存状态
+  studentId: 24, // X ID（部分模板的主续费表编号为空，可在此补充）
 };
 
 /** 在读学生明细 sheet 列位置（第 1 行表头） */
 const STUDENT_DETAIL_COLS = { student: 10, studentId: 11, grade: 12 }; // J/K/L
-
 
 /** 工作表某行的表头文本，用于指纹识别 */
 function headerTexts(ws: ExcelJS.Worksheet, row: number): string[] {
@@ -203,7 +210,9 @@ export function findSheet(
     if (exact) return exact;
   }
   const sheets: ExcelJS.Worksheet[] = [];
-  workbook.eachSheet((ws) => { sheets.push(ws); });
+  workbook.eachSheet((ws) => {
+    sheets.push(ws);
+  });
   for (const alias of wanted) {
     for (const ws of sheets) {
       if (normHeader(ws.name).includes(alias)) return ws;
@@ -299,7 +308,7 @@ export function readCell(ws: ExcelJS.Worksheet, row: number, col: number): strin
   if (val instanceof Date) return formatDate(val);
   if (typeof val === 'object') {
     if ('richText' in val) {
-      return (val as { richText: { text: string }[] }).richText.map(r => r.text).join('');
+      return (val as { richText: { text: string }[] }).richText.map((r) => r.text).join('');
     }
     // ExcelJS 4.4.0 的 FormulaValue.value 用真值判断复制 result，导致数值 0
     // 和空字符串从公开 value 中消失；底层 model 仍保留 Excel 的原始缓存。
@@ -311,9 +320,7 @@ export function readCell(ws: ExcelJS.Worksheet, row: number, col: number): strin
       cell.model.formula || (cell.model as { sharedFormula?: string }).sharedFormula || 'formula' in val,
     );
     if ('result' in val || cell.model.result !== undefined || hasFormula) {
-      const r = 'result' in val
-        ? (val as { result: unknown }).result
-        : cell.model.result;
+      const r = 'result' in val ? (val as { result: unknown }).result : cell.model.result;
       // 公式单元格没有缓存结果（WPS 存盘、程序生成、或从网页粘贴的 xlsx 都不会写 <v>）
       // 不能当成「空值」：空值是一条好的业务事实，无缓存是我们没资格解读这条公式。
       // 返回带标记的哨兵串，导入层据此把该列判为「不可用」而不是「全为否」。
@@ -328,7 +335,7 @@ export function readCell(ws: ExcelJS.Worksheet, row: number, col: number): strin
   }
   if (typeof val === 'string') {
     const t = val.trim();
-    if (t === '' || t.startsWith('#')) return null;   // #DIV/0! #VALUE! 等公式错误当空
+    if (t === '' || t.startsWith('#')) return null; // #DIV/0! #VALUE! 等公式错误当空
     return t;
   }
   if (typeof val === 'number') return val;
@@ -397,7 +404,7 @@ function findCol(headerMap: Map<string, number>, keywords: string[]): number | n
   if (words.length === 0) return null;
   const joined = words.join('');
   const candidates = Array.from(headerMap.entries())
-    .filter(([text]) => words.every(word => text.includes(word)))
+    .filter(([text]) => words.every((word) => text.includes(word)))
     .sort(([aText, aCol], [bText, bCol]) => {
       const aExact = aText === joined ? 0 : 1;
       const bExact = bText === joined ? 0 : 1;
@@ -527,10 +534,7 @@ type StudentIdMap = Map<string, string>;
  */
 export type SubjectColor = 'purple' | 'green' | 'none';
 
-export function resolveSubjectColor(
-  subjectRenewed: number | null,
-  studentRenewed: number | null,
-): SubjectColor {
+export function resolveSubjectColor(subjectRenewed: number | null, studentRenewed: number | null): SubjectColor {
   if (subjectRenewed === 1) return 'purple';
   if (subjectRenewed === 0 && studentRenewed === 1) return 'green';
   return 'none';
@@ -550,10 +554,7 @@ export interface SubjectColorJoin {
   studentRenewed: number | null;
 }
 
-export function joinSubjectColors(
-  subjects: SubjectRenewalRow[],
-  students: StudentRenewalRow[],
-): SubjectColorJoin[] {
+export function joinSubjectColors(subjects: SubjectRenewalRow[], students: StudentRenewalRow[]): SubjectColorJoin[] {
   const renewedByStudentId = new Map<string, number | null>();
   for (const s of students) {
     if (!s.studentId) continue;
@@ -564,7 +565,7 @@ export function joinSubjectColors(
   }
   return subjects.map((row) => {
     const matched = renewedByStudentId.has(row.studentId);
-    const studentRenewed = matched ? renewedByStudentId.get(row.studentId) ?? null : null;
+    const studentRenewed = matched ? (renewedByStudentId.get(row.studentId) ?? null) : null;
     return {
       row,
       color: resolveSubjectColor(row.subjectRenewed, studentRenewed),
@@ -573,7 +574,6 @@ export function joinSubjectColors(
     };
   });
 }
-
 
 /**
  * 复刻 Excel 条件格式的学生网格颜色判定链。
@@ -594,7 +594,7 @@ export function resolveStudentStatus(
     prepaidPairMap: PrepaidPairMap;
     prepaidNameMap: PrepaidNameMap;
     gradeMap: GradeMap;
-  }
+  },
 ): GridStatus {
   const pairKey = teacherName + studentName;
   const st = ctx.statusMap?.get(pairKey);
@@ -693,7 +693,6 @@ export function buildColorContext(workbook: ExcelJS.Workbook): {
     }
   }
 
-
   return { statusMap, renewedMap, prepaidPairMap, prepaidNameMap, gradeMap, studentIdMap };
 }
 
@@ -719,7 +718,7 @@ export interface TeacherStatsRow {
  */
 export function parseTeacherStats(
   workbook: ExcelJS.Workbook,
-  colorCtx: ReturnType<typeof buildColorContext>
+  colorCtx: ReturnType<typeof buildColorContext>,
 ): TeacherStatsRow[] {
   const rows: TeacherStatsRow[] = [];
 
@@ -743,8 +742,7 @@ export function parseTeacherStats(
       // 跳过汇总行：数学组/文科组/理综组/学习中心 等
       if (['数学组', '文科组', '理综组', '学习中心'].includes(teacherName)) break;
 
-      const pick = (f: string): string | number | null =>
-        colOf[f] ? readCell(ws, r, colOf[f]!) : null;
+      const pick = (f: string): string | number | null => (colOf[f] ? readCell(ws, r, colOf[f]!) : null);
 
       const extra: Record<string, number | null> = {};
       for (const [field, col] of Object.entries(extraColOf)) {
@@ -794,8 +792,20 @@ export function parseTeacherStats(
 /** 学管业绩统计行 */
 export interface ManagerPerfRow {
   managerName: string;
-  renew: { one2one: number|null; one2many: number|null; small: number|null; other: number|null; total: number|null };
-  newsign: { one2one: number|null; one2many: number|null; small: number|null; other: number|null; total: number|null };
+  renew: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
+  newsign: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
   renewedCount: number | null;
   tutoredCount: number | null;
   renewRate: number | null;
@@ -825,12 +835,18 @@ export function parseManagerPerf(workbook: ExcelJS.Workbook): ManagerPerfRow[] {
     rows.push({
       managerName: name,
       renew: {
-        one2one: g('renew_1v1'), one2many: g('renew_1vN'), small: g('renew_small'),
-        other: g('renew_other'), total: g('renew_total'),
+        one2one: g('renew_1v1'),
+        one2many: g('renew_1vN'),
+        small: g('renew_small'),
+        other: g('renew_other'),
+        total: g('renew_total'),
       },
       newsign: {
-        one2one: g('newsign_1v1'), one2many: g('newsign_1vN'), small: g('newsign_small'),
-        other: g('newsign_other'), total: g('newsign_total'),
+        one2one: g('newsign_1v1'),
+        one2many: g('newsign_1vN'),
+        small: g('newsign_small'),
+        other: g('newsign_other'),
+        total: g('newsign_total'),
       },
       renewedCount: g('renewed_count'),
       tutoredCount: g('tutored_count'),
@@ -891,7 +907,10 @@ export function parseFunnel(workbook: ExcelJS.Workbook): FunnelRow[] {
   let headerRow = 0;
   for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
     const texts = headerTexts(ws, r);
-    if (texts.some((t) => t === '学生编号' || t === '学生ID')) { headerRow = r; break; }
+    if (texts.some((t) => t === '学生编号' || t === '学生ID')) {
+      headerRow = r;
+      break;
+    }
   }
   const headerMap = headerRow > 0 ? buildHeaderMap(ws, headerRow, false) : new Map<string, number>();
   const pick = (name: string, keywords: string[], fallback: number): number =>
@@ -1017,9 +1036,7 @@ export function parseDepositCoupon(workbook: ExcelJS.Workbook): DepositCouponRow
   };
   if (col.amount === null) return [];
   // 占位符（'-'/'未知'/'空'）是「没填」，不是「填了这么个值」
-  const text = (row: number, c: number | null): string | null => (
-    c === null ? null : textOrNull(readCell(ws, row, c))
-  );
+  const text = (row: number, c: number | null): string | null => (c === null ? null : textOrNull(readCell(ws, row, c)));
   const rows: DepositCouponRow[] = [];
   for (let r = headerRow + 1; r <= ws.rowCount; r++) {
     if (headerRows.includes(r)) continue;
@@ -1047,7 +1064,6 @@ export function parseDepositCoupon(workbook: ExcelJS.Workbook): DepositCouponRow
   }
   return rows;
 }
-
 
 /** 续费计划行（「续费分配」sheet：学生×老师的续费目标） */
 export interface PlanAllocationRow {
@@ -1093,7 +1109,7 @@ export function parsePlanAllocation(workbook: ExcelJS.Workbook): PlanAllocationR
   };
   if (col.student === null || col.amount === null) return [];
   const SUBJECTS = ['语文', '数学', '英语', '物理', '化学', '生物', '地理', '政治', '历史'];
-  const subjectCols = SUBJECTS.map(s => findCol(headerMap, [s])).filter((c): c is number => c !== null);
+  const subjectCols = SUBJECTS.map((s) => findCol(headerMap, [s])).filter((c): c is number => c !== null);
   const text = (row: number, c: number | null): string | null => {
     if (c === null) return null;
     const v = readCell(ws, row, c);
@@ -1108,7 +1124,7 @@ export function parsePlanAllocation(workbook: ExcelJS.Workbook): PlanAllocationR
     for (const c of subjectCols) {
       const t = text(r, c);
       if (t) {
-        const subjectName = SUBJECTS.find(s => findCol(headerMap, [s]) === c);
+        const subjectName = SUBJECTS.find((s) => findCol(headerMap, [s]) === c);
         subjects.push(subjectName || t);
         teachers.push(t);
       }
@@ -1210,8 +1226,8 @@ export function parseActualPerf(workbook: ExcelJS.Workbook): ActualPerfRow[] {
 
 /** 「姓名(X49763)」→ 姓名 + 工号；网页复制与 Excel 里都是这个写法，全角括号也算 */
 function splitPerfPerson(raw: string): { person: string; personNo: string | null } {
-  const person = raw.split(/[\(（]/)[0].trim();
-  const noMatch = raw.match(/[\(（]\s*([A-Za-z]{0,3}\d{3,})\s*[\)）]/);
+  const person = raw.split(/[(（]/)[0].trim();
+  const noMatch = raw.match(/[(（]\s*([A-Za-z]{0,3}\d{3,})\s*[)）]/);
   return { person, personNo: noMatch ? noMatch[1] : null };
 }
 
@@ -1238,8 +1254,10 @@ function parseGridAmount(raw: string | undefined): number {
  * 与总业绩组的总计）保留最左列 —— 那是该人员的新签+续费个人总额，正是看板要的口径。
  */
 export function parseActualPerfGrid(grid: string[][]): ActualPerfRow[] {
-  const rows = grid.map(line => (Array.isArray(line) ? line : []).map(cell => (cell ?? '').replace(/[\u00a0\u3000]/g, ' ').trim()));
-  const headerRow = rows.findIndex(line => line.some(cell => cell === '业绩人员'));
+  const rows = grid.map((line) =>
+    (Array.isArray(line) ? line : []).map((cell) => (cell ?? '').replace(/[\u00a0\u3000]/g, ' ').trim()),
+  );
+  const headerRow = rows.findIndex((line) => line.some((cell) => cell === '业绩人员'));
   if (headerRow === -1) return [];
   const headerMap = new Map<string, number>();
   const lastHeaderRow = Math.min(rows.length - 1, headerRow + 2);
@@ -1457,7 +1475,14 @@ export function parseConsumptionMonthly(workbook: ExcelJS.Workbook): Consumption
     status: findCol(headerMap, ['课程状态']),
   };
   if (col.date === null || col.teacher === null) return [];
-  interface Bucket { teacher: string; sessions: number; scheduled: number; actual: number; unsettled: number; unsettledHours: number }
+  interface Bucket {
+    teacher: string;
+    sessions: number;
+    scheduled: number;
+    actual: number;
+    unsettled: number;
+    unsettledHours: number;
+  }
   const agg = new Map<string, Bucket>();
   for (let r = 2; r <= ws.rowCount; r++) {
     const date = readCell(ws, r, col.date);
@@ -1813,7 +1838,10 @@ export function parseStudentRenewalDetail(workbook: ExcelJS.Workbook): StudentRe
   let headerRow = 0;
   for (let r = 1; r <= Math.min(5, ws.rowCount); r++) {
     const texts = headerTexts(ws, r);
-    if (texts.some((t) => t === '学生编号' || t === '学生ID')) { headerRow = r; break; }
+    if (texts.some((t) => t === '学生编号' || t === '学生ID')) {
+      headerRow = r;
+      break;
+    }
   }
   if (headerRow === 0) return [];
   const headerMap = buildHeaderMap(ws, headerRow, false);
@@ -1896,13 +1924,9 @@ function formulaProblem(
 ): 'formula_cache_missing' | 'formula_error' | null {
   const cell = ws.getRow(row).getCell(col);
   const raw = cell.value;
-  const value = raw !== null && typeof raw === 'object'
-    ? raw as unknown as Record<string, unknown>
-    : null;
+  const value = raw !== null && typeof raw === 'object' ? (raw as unknown as Record<string, unknown>) : null;
   const model = cell.model as typeof cell.model & { sharedFormula?: string };
-  const hasFormula = Boolean(
-    model.formula || model.sharedFormula || value?.formula || value?.sharedFormula,
-  );
+  const hasFormula = Boolean(model.formula || model.sharedFormula || value?.formula || value?.sharedFormula);
   if (!hasFormula) return null;
 
   const result = value && 'result' in value ? value.result : model.result;
@@ -1929,9 +1953,8 @@ function collectFormulaIssue(
     rowNumber: row,
     columnNumber: col,
     fieldName,
-    errorMessage: problem === 'formula_error'
-      ? '公式返回错误值，相关字段按空值导入'
-      : '公式缺少缓存结果，相关字段按空值导入',
+    errorMessage:
+      problem === 'formula_error' ? '公式返回错误值，相关字段按空值导入' : '公式缺少缓存结果，相关字段按空值导入',
   });
 }
 
@@ -1959,38 +1982,47 @@ export function inspectRenewalWorkbookQuality(
     return issues;
   }
 
-  const teacherSheets = TAB_CONFIGS
-    .map((cfg) => ({
-      cfg,
-      ws: workbook.getWorksheet(cfg.sheet) || workbook.getWorksheet(cfg.sheet.trim()),
-    }))
-    .filter((item): item is { cfg: TabConfig; ws: ExcelJS.Worksheet } => Boolean(item.ws));
+  const teacherSheets = TAB_CONFIGS.map((cfg) => ({
+    cfg,
+    ws: workbook.getWorksheet(cfg.sheet) || workbook.getWorksheet(cfg.sheet.trim()),
+  })).filter((item): item is { cfg: TabConfig; ws: ExcelJS.Worksheet } => Boolean(item.ws));
   const wsFunnel = findSheet(workbook, SHEET_ALIASES.funnel.aliases);
   const wsManagerStudents = findSheet(workbook, SHEET_ALIASES.managerStudents.aliases);
   const wsPerf = findSheet(workbook, SHEET_ALIASES.managerPerf.aliases);
 
   if (teacherSheets.length === 0) {
     pushQualityIssue(issues, {
-      errorType: 'missing_sheet', severity: 'error', sheetName: null,
-      rowNumber: null, columnNumber: null, fieldName: null,
+      errorType: 'missing_sheet',
+      severity: 'error',
+      sheetName: null,
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: null,
       errorMessage: '缺少全部教师统计 Sheet，至少需要提供一个教师统计表',
     });
   }
   if (!wsFunnel && !wsManagerStudents) {
     pushQualityIssue(issues, {
-      errorType: 'missing_sheet', severity: 'error', sheetName: '续生率',
-      rowNumber: null, columnNumber: null, fieldName: null,
+      errorType: 'missing_sheet',
+      severity: 'error',
+      sheetName: '续生率',
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: null,
       errorMessage: '缺少续生率 Sheet，且没有可回退的学管学生 Sheet',
     });
   }
   if (!wsPerf) {
     pushQualityIssue(issues, {
-      errorType: 'missing_sheet', severity: 'error', sheetName: '学管业绩统计表',
-      rowNumber: null, columnNumber: null, fieldName: null,
+      errorType: 'missing_sheet',
+      severity: 'error',
+      sheetName: '学管业绩统计表',
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: null,
       errorMessage: '缺少必需的学管业绩统计表 Sheet',
     });
   }
-
 
   // 固定列来源兼容旧模板的无表头布局；一旦出现可识别表头，就校验其关键列完整性。
   const validateFixedHeaders = (
@@ -1999,11 +2031,13 @@ export function inspectRenewalWorkbookQuality(
     twoRows: boolean,
     specs: Array<{ field: string; col: number; keywords: string[] }>,
   ): void => {
-    const values = new Map(specs.map((spec) => {
-      const top = readHeader(ws, headerRow, spec.col);
-      const sub = twoRows ? readHeader(ws, headerRow + 1, spec.col) : '';
-      return [spec.field, top === sub ? top : [top, sub].filter(Boolean).join('')];
-    }));
+    const values = new Map(
+      specs.map((spec) => {
+        const top = readHeader(ws, headerRow, spec.col);
+        const sub = twoRows ? readHeader(ws, headerRow + 1, spec.col) : '';
+        return [spec.field, top === sub ? top : [top, sub].filter(Boolean).join('')];
+      }),
+    );
     const hasRecognizedHeader = specs.some((spec) => {
       const value = values.get(spec.field) ?? '';
       return spec.keywords.some((keyword) => value.includes(normHeader(keyword)));
@@ -2013,8 +2047,12 @@ export function inspectRenewalWorkbookQuality(
       const value = values.get(spec.field) ?? '';
       if (spec.keywords.some((keyword) => value.includes(normHeader(keyword)))) continue;
       pushQualityIssue(issues, {
-        errorType: 'missing_header', severity: 'error', sheetName: ws.name,
-        rowNumber: headerRow, columnNumber: spec.col, fieldName: spec.field,
+        errorType: 'missing_header',
+        severity: 'error',
+        sheetName: ws.name,
+        rowNumber: headerRow,
+        columnNumber: spec.col,
+        fieldName: spec.field,
         errorMessage: `固定布局 Sheet 缺少必需表头字段 ${spec.field}`,
       });
     }
@@ -2044,8 +2082,12 @@ export function inspectRenewalWorkbookQuality(
     for (const field of ['teacher_name', 'base_count', 'renewed_count']) {
       if (colOf[field]) continue;
       pushQualityIssue(issues, {
-        errorType: 'missing_header', severity: 'error', sheetName: ws.name,
-        rowNumber: cfg.headerRow, columnNumber: null, fieldName: field,
+        errorType: 'missing_header',
+        severity: 'error',
+        sheetName: ws.name,
+        rowNumber: cfg.headerRow,
+        columnNumber: null,
+        fieldName: field,
         errorMessage: `教师统计 Sheet 缺少必需表头字段 ${field}`,
       });
     }
@@ -2056,13 +2098,18 @@ export function inspectRenewalWorkbookQuality(
     for (let r = cfg.dataStartRow; r <= ws.rowCount; r++) {
       const teacherName = colOf.teacher_name ? readCell(ws, r, colOf.teacher_name) : null;
       if (typeof teacherName === 'string' && ['数学组', '文科组', '理综组', '学习中心'].includes(teacherName)) break;
-      const metricColumns = Object.entries(colOf)
-        .filter(([field]) => !['teacher_name', 'teacher_no', 'subject_group'].includes(field));
+      const metricColumns = Object.entries(colOf).filter(
+        ([field]) => !['teacher_name', 'teacher_no', 'subject_group'].includes(field),
+      );
       if (typeof teacherName !== 'string' || teacherName === '') {
         if (metricColumns.some(([, col]) => col && readCell(ws, r, col) !== null)) {
           pushQualityIssue(issues, {
-            errorType: 'empty_key_data', severity: 'error', sheetName: ws.name,
-            rowNumber: r, columnNumber: colOf.teacher_name, fieldName: 'teacher_name',
+            errorType: 'empty_key_data',
+            severity: 'error',
+            sheetName: ws.name,
+            rowNumber: r,
+            columnNumber: colOf.teacher_name,
+            fieldName: 'teacher_name',
             errorMessage: '明细行存在指标数据，但教师关键字段为空',
           });
         }
@@ -2083,8 +2130,12 @@ export function inspectRenewalWorkbookQuality(
         const name = readCell(ws, r, col);
         if (typeof name !== 'string' || name === '') continue;
         pushQualityIssue(issues, {
-          errorType: 'grid_truncated', severity: 'warning', sheetName: ws.name,
-          rowNumber: r, columnNumber: col, fieldName: 'student_grid',
+          errorType: 'grid_truncated',
+          severity: 'warning',
+          sheetName: ws.name,
+          rowNumber: r,
+          columnNumber: col,
+          fieldName: 'student_grid',
           errorMessage: '学生网格超出 80 列解析范围，后续内容未完整导入',
           details: { gridColumnLimit: 80 },
         });
@@ -2096,8 +2147,12 @@ export function inspectRenewalWorkbookQuality(
       // 两者本就不同口径；其余 tab 的网格应与教师基数逐行对账。
       if (cfg.tab !== 'hours' && parsed && parsed.baseCount !== null && parsed.baseCount !== parsed.students.length) {
         pushQualityIssue(issues, {
-          errorType: 'summary_detail_mismatch', severity: 'warning', sheetName: ws.name,
-          rowNumber: r, columnNumber: colOf.base_count, fieldName: 'base_count',
+          errorType: 'summary_detail_mismatch',
+          severity: 'warning',
+          sheetName: ws.name,
+          rowNumber: r,
+          columnNumber: colOf.base_count,
+          fieldName: 'base_count',
           errorMessage: '教师汇总学生基数与学生网格明细数量不一致',
           details: { summaryCount: parsed.baseCount, detailCount: parsed.students.length },
         });
@@ -2110,13 +2165,18 @@ export function inspectRenewalWorkbookQuality(
     for (let r = 5; r <= wsPerf.rowCount; r++) {
       const managerName = readCell(wsPerf, r, PERF_COLS.manager_name);
       if (managerName === '合计' || managerName === '学习中心') break;
-      const hasMetrics = Object.entries(PERF_COLS).some(([field, col]) =>
-        field !== 'manager_name' && readCell(wsPerf, r, col) !== null);
+      const hasMetrics = Object.entries(PERF_COLS).some(
+        ([field, col]) => field !== 'manager_name' && readCell(wsPerf, r, col) !== null,
+      );
       if (typeof managerName !== 'string' || managerName === '') {
         if (hasMetrics) {
           pushQualityIssue(issues, {
-            errorType: 'empty_key_data', severity: 'error', sheetName: wsPerf.name,
-            rowNumber: r, columnNumber: PERF_COLS.manager_name, fieldName: 'manager_name',
+            errorType: 'empty_key_data',
+            severity: 'error',
+            sheetName: wsPerf.name,
+            rowNumber: r,
+            columnNumber: PERF_COLS.manager_name,
+            fieldName: 'manager_name',
             errorMessage: '业绩明细存在指标数据，但学管关键字段为空',
           });
         }
@@ -2129,12 +2189,17 @@ export function inspectRenewalWorkbookQuality(
       }
       const parsed = managerBySource.get(r);
       if (parsed && parsed.renewedCount !== null) {
-        const detailCount = funnelRows.filter((row) =>
-          row.managerName === parsed.managerName && row.renewed === 1).length;
+        const detailCount = funnelRows.filter(
+          (row) => row.managerName === parsed.managerName && row.renewed === 1,
+        ).length;
         if (parsed.renewedCount !== detailCount) {
           pushQualityIssue(issues, {
-            errorType: 'summary_detail_mismatch', severity: 'warning', sheetName: wsPerf.name,
-            rowNumber: r, columnNumber: PERF_COLS.renewed_count, fieldName: 'renewed_count',
+            errorType: 'summary_detail_mismatch',
+            severity: 'warning',
+            sheetName: wsPerf.name,
+            rowNumber: r,
+            columnNumber: PERF_COLS.renewed_count,
+            fieldName: 'renewed_count',
             errorMessage: '学管汇总续生数与续生率明细续费人数不一致',
             details: { summaryCount: parsed.renewedCount, detailCount },
           });
@@ -2151,8 +2216,12 @@ export function inspectRenewalWorkbookQuality(
       if (typeof studentName !== 'string' || studentName === '') {
         if (studentId !== null || managerName !== null) {
           pushQualityIssue(issues, {
-            errorType: 'empty_key_data', severity: 'error', sheetName: wsFunnel.name,
-            rowNumber: r, columnNumber: FUNNEL_COLS.student_name, fieldName: 'student_name',
+            errorType: 'empty_key_data',
+            severity: 'error',
+            sheetName: wsFunnel.name,
+            rowNumber: r,
+            columnNumber: FUNNEL_COLS.student_name,
+            fieldName: 'student_name',
             errorMessage: '续生率明细存在关联数据，但学生关键字段为空',
           });
         }
@@ -2163,8 +2232,12 @@ export function inspectRenewalWorkbookQuality(
       }
       if (typeof managerName !== 'string' || managerName === '') {
         pushQualityIssue(issues, {
-          errorType: 'empty_key_data', severity: 'warning', sheetName: wsFunnel.name,
-          rowNumber: r, columnNumber: FUNNEL_COLS.manager_name, fieldName: 'manager_name',
+          errorType: 'empty_key_data',
+          severity: 'warning',
+          sheetName: wsFunnel.name,
+          rowNumber: r,
+          columnNumber: FUNNEL_COLS.manager_name,
+          fieldName: 'manager_name',
           errorMessage: '续生率明细的学管字段为空，该记录进入未分配分组',
         });
       }
@@ -2173,24 +2246,34 @@ export function inspectRenewalWorkbookQuality(
 
   if (teacherRows.length === 0) {
     pushQualityIssue(issues, {
-      errorType: 'empty_key_data', severity: 'error',
+      errorType: 'empty_key_data',
+      severity: 'error',
       sheetName: teacherSheets[0]?.ws.name ?? null,
-      rowNumber: null, columnNumber: null, fieldName: 'teacher_name',
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: 'teacher_name',
       errorMessage: '教师统计 Sheet 没有可导入的教师明细',
     });
   }
   if (managerRows.length === 0) {
     pushQualityIssue(issues, {
-      errorType: 'empty_key_data', severity: 'error', sheetName: wsPerf?.name ?? '学管业绩统计表',
-      rowNumber: null, columnNumber: null, fieldName: 'manager_name',
+      errorType: 'empty_key_data',
+      severity: 'error',
+      sheetName: wsPerf?.name ?? '学管业绩统计表',
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: 'manager_name',
       errorMessage: '学管业绩统计表没有可导入的学管明细',
     });
   }
   if (funnelRows.length === 0) {
     pushQualityIssue(issues, {
-      errorType: 'empty_key_data', severity: 'error',
+      errorType: 'empty_key_data',
+      severity: 'error',
       sheetName: wsFunnel?.name ?? wsManagerStudents?.name ?? '续生率',
-      rowNumber: null, columnNumber: null, fieldName: 'student_name',
+      rowNumber: null,
+      columnNumber: null,
+      fieldName: 'student_name',
       errorMessage: '续生率及回退来源均没有可导入的学生明细',
     });
   }

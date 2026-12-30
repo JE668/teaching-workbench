@@ -1,7 +1,12 @@
 import { Router, Response } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { db } from '../config/database.js';
-import { buildStudentProfile, getStudentProfile, updateStudentProfile, buildAllStudentProfiles } from '../services/ai/studentProfile.js';
+import {
+  buildStudentProfile,
+  getStudentProfile,
+  updateStudentProfile,
+  buildAllStudentProfiles,
+} from '../services/ai/studentProfile.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { log } from '../utils/logger.js';
 import { recordChangeEvent } from '../services/content/references.js';
@@ -17,7 +22,8 @@ function respondInternalError(res: Response, error: unknown, publicMessage: stri
 function getProfileResponse(userId: number, studentId: number) {
   const stored = getStudentProfile(userId, studentId);
   if (!stored) return null;
-  const student = db.prepare('SELECT name FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as { name: string } | undefined;
+  const student = db.prepare('SELECT name FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as
+    { name: string } | undefined;
   const { id, source_summary, confirmed_by_teacher, teacher_notes, ...profile } = stored;
   return {
     id,
@@ -48,29 +54,34 @@ router.get('/:studentId', (req: AuthenticatedRequest, res: Response) => {
 });
 
 /** 生成/重新生成学生画像（离线任务，走 background 优先级队列） */
-router.post('/:studentId/generate', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const userId = req.userId!;
-    const studentId = parseInt(String(req.params.studentId), 10);
+router.post(
+  '/:studentId/generate',
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const studentId = parseInt(String(req.params.studentId), 10);
 
-    // 校验学生归属
-    const student = db.prepare('SELECT id, name FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as { id: number; name: string } | undefined;
-    if (!student) {
-      return res.status(404).json({ error: '学生不存在' });
+      // 校验学生归属
+      const student = db
+        .prepare('SELECT id, name FROM students WHERE id = ? AND user_id = ?')
+        .get(studentId, userId) as { id: number; name: string } | undefined;
+      if (!student) {
+        return res.status(404).json({ error: '学生不存在' });
+      }
+
+      await buildStudentProfile(userId, studentId, student.name);
+      const profile = getProfileResponse(userId, studentId);
+      if (!profile) {
+        return res.status(500).json({ error: '学生画像保存后读取失败' });
+      }
+      recordChangeEvent('student_profile', profile.id, ['created'], 1, userId);
+
+      res.json({ profile });
+    } catch (error: unknown) {
+      respondInternalError(res, error, '生成学生画像失败');
     }
-
-    await buildStudentProfile(userId, studentId, student.name);
-    const profile = getProfileResponse(userId, studentId);
-    if (!profile) {
-      return res.status(500).json({ error: '学生画像保存后读取失败' });
-    }
-    recordChangeEvent('student_profile', profile.id, ['created'], 1, userId);
-
-    res.json({ profile });
-  } catch (error: unknown) {
-    respondInternalError(res, error, '生成学生画像失败');
-  }
-}));
+  }),
+);
 
 /** 更新学生画像（教师确认/微调） */
 router.patch('/:studentId', (req: AuthenticatedRequest, res: Response) => {
@@ -122,15 +133,18 @@ router.patch('/:studentId', (req: AuthenticatedRequest, res: Response) => {
 });
 
 /** 批量生成所有学生画像（管理员/教研组长用） */
-router.post('/batch-generate', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const userId = req.userId!;
-    const results = await buildAllStudentProfiles(userId);
-    res.json({ results });
-  } catch (error: unknown) {
-    respondInternalError(res, error, '批量生成学生画像失败');
-  }
-}));
+router.post(
+  '/batch-generate',
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    try {
+      const userId = req.userId!;
+      const results = await buildAllStudentProfiles(userId);
+      res.json({ results });
+    } catch (error: unknown) {
+      respondInternalError(res, error, '批量生成学生画像失败');
+    }
+  }),
+);
 
 /** 获取用户所有学生的画像列表 */
 router.get('/', (req: AuthenticatedRequest, res: Response) => {
@@ -142,19 +156,19 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
            FROM student_profiles sp
            JOIN students s ON s.id = sp.student_id
           WHERE sp.user_id = ?
-          ORDER BY sp.generated_at DESC`
+          ORDER BY sp.generated_at DESC`,
       )
       .all(userId) as Array<{
-        id: number;
-        student_id: number;
-        student_name: string;
-        profile_json: string;
-        source_summary: string;
-        confidence: number;
-        generated_at: string;
-        confirmed_by_teacher: number;
-        teacher_notes: string;
-      }>;
+      id: number;
+      student_id: number;
+      student_name: string;
+      profile_json: string;
+      source_summary: string;
+      confidence: number;
+      generated_at: string;
+      confirmed_by_teacher: number;
+      teacher_notes: string;
+    }>;
 
     const parsed = profiles.map((p) => ({
       id: p.id,

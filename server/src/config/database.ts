@@ -53,9 +53,7 @@ function ensureColumn(table: string, column: string, definition: string): void {
  * 这里复用旧索引名、按新列重建，幂等且能自愈，不用留一次性迁移标记。
  */
 function ensureIndexShape(name: string, table: string, columns: string[]): void {
-  const existing = (db.prepare('PRAGMA index_info(' + name + ')').all() as { name: string }[]).map(
-    (c) => c.name
-  );
+  const existing = (db.prepare('PRAGMA index_info(' + name + ')').all() as { name: string }[]).map((c) => c.name);
   if (existing.join(',') === columns.join(',')) return;
   db.exec('DROP INDEX IF EXISTS ' + name);
   db.exec('CREATE INDEX IF NOT EXISTS ' + name + ' ON ' + table + '(' + columns.join(',') + ')');
@@ -109,7 +107,7 @@ export const SERVER_GENERATED_TIMES: Array<[string, string]> = [
 function latestUtcSkewMs(): number | null {
   let latest: string | null = null;
   for (const [table, column] of SERVER_GENERATED_TIMES) {
-    const row = db.prepare('SELECT MAX(' + column + ") AS m FROM " + table).get() as { m: unknown } | undefined;
+    const row = db.prepare('SELECT MAX(' + column + ') AS m FROM ' + table).get() as { m: unknown } | undefined;
     const m = row?.m ? String(row.m) : null;
     if (m && (!latest || m > latest)) latest = m;
   }
@@ -119,9 +117,7 @@ function latestUtcSkewMs(): number | null {
   if (Number.isNaN(asUtc)) return null;
 
   // 同一 SQLite 连接里取「此刻北京时间」，与库内字符串同源同格式
-  const nowRow = db
-    .prepare("SELECT datetime('now', '+8 hours') AS n")
-    .get() as { n: string } | undefined;
+  const nowRow = db.prepare("SELECT datetime('now', '+8 hours') AS n").get() as { n: string } | undefined;
   if (!nowRow?.n) return null;
   const beijingNow = Date.parse(nowRow.n.replace(' ', 'T') + 'Z');
   if (Number.isNaN(beijingNow)) return null;
@@ -150,11 +146,12 @@ export function migrateTimestampsUtcToLocal(): void {
   const skewModDay = skew === null ? 0 : ((skew % DAY_MS) + DAY_MS) % DAY_MS;
   const inBeijingOffsetWindow = skewModDay >= 7 * HOUR_MS && skewModDay <= 9 * HOUR_MS;
   const shift =
-    process.env.MIGRATE_TZ_FORCE === '1' ||
-    (skew !== null && skew >= SHIFT_MIN_MS && inBeijingOffsetWindow);
+    process.env.MIGRATE_TZ_FORCE === '1' || (skew !== null && skew >= SHIFT_MIN_MS && inBeijingOffsetWindow);
 
   if (!shift) {
-    db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime(\'now\', \'+8 hours\'))').run(TZ_FIX_VERSION);
+    db.prepare("INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))").run(
+      TZ_FIX_VERSION,
+    );
     log.info({ skewMs: skew, forced: process.env.MIGRATE_TZ_FORCE }, '时区迁移：库内时间戳已是北京时间，跳过订正');
     return;
   }
@@ -164,19 +161,35 @@ export function migrateTimestampsUtcToLocal(): void {
     for (const [table, column] of SERVER_GENERATED_TIMES) {
       const info = db
         .prepare(
-          'UPDATE ' + table + ' SET ' + column +
-            " = datetime(" + column + ", '+8 hours')" +
-            " WHERE " + column + ' IS NOT NULL AND ' + column + " != ''" +
+          'UPDATE ' +
+            table +
+            ' SET ' +
+            column +
+            ' = datetime(' +
+            column +
+            ", '+8 hours')" +
+            ' WHERE ' +
+            column +
+            ' IS NOT NULL AND ' +
+            column +
+            " != ''" +
             // datetime() 解析不了会返回 NULL，不能拿 NULL 把原值盖掉
-            " AND datetime(" + column + ", '+8 hours') IS NOT NULL"
+            ' AND datetime(' +
+            column +
+            ", '+8 hours') IS NOT NULL",
         )
         .run();
       rows += info.changes;
     }
-    db.prepare('INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime(\'now\', \'+8 hours\'))').run(TZ_FIX_VERSION);
+    db.prepare("INSERT INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))").run(
+      TZ_FIX_VERSION,
+    );
   });
   tx();
-  log.warn({ rows, skewMs: skew, forced: process.env.MIGRATE_TZ_FORCE === '1' }, '时区迁移：已把存量时间戳从 UTC 订正为北京时间');
+  log.warn(
+    { rows, skewMs: skew, forced: process.env.MIGRATE_TZ_FORCE === '1' },
+    '时区迁移：已把存量时间戳从 UTC 订正为北京时间',
+  );
 }
 
 // 初始化表结构
@@ -188,9 +201,7 @@ export function migrateTimestampsUtcToLocal(): void {
  * 拷贝完成后旧表重命名为 settings_global_backup 留档（幂等：改名后不再进这个分支）。
  */
 function migrateSettingsPerUser(): void {
-  const hasLegacy = db
-    .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'")
-    .get();
+  const hasLegacy = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").get();
   if (!hasLegacy) return;
 
   try {
@@ -203,7 +214,7 @@ function migrateSettingsPerUser(): void {
         const users = db.prepare('SELECT id FROM users').all() as { id: number }[];
         const insert = db.prepare(
           `INSERT OR IGNORE INTO settings_user (user_id, key, value, updated_at)
-           VALUES (?, ?, ?, datetime('now', '+8 hours'))`
+           VALUES (?, ?, ?, datetime('now', '+8 hours'))`,
         );
         for (const u of users) {
           for (const r of rows) insert.run(u.id, r.key, r.value);
@@ -294,7 +305,10 @@ export async function initDatabase() {
   const adminExists = db.prepare('SELECT id FROM users WHERE username = ?').get(env.DEFAULT_ADMIN_USER);
   if (!adminExists) {
     const hashedPassword = bcrypt.hashSync(env.DEFAULT_ADMIN_PASS, 10);
-    db.prepare("INSERT INTO users (username, password, role) VALUES (?, ?, 'admin')").run(env.DEFAULT_ADMIN_USER, hashedPassword);
+    db.prepare("INSERT INTO users (username, password, role) VALUES (?, ?, 'admin')").run(
+      env.DEFAULT_ADMIN_USER,
+      hashedPassword,
+    );
     log.warn({ user: env.DEFAULT_ADMIN_USER }, '默认管理员已创建（弱口令，请尽快在 .env 中修改 DEFAULT_ADMIN_PASS）');
   }
 
@@ -548,18 +562,17 @@ export async function initDatabase() {
   // 老库/新库首启时 schema_migrations 还不一定存在（migrateTimestampsUtcToLocal 才创建），
   // 先确保留痕表存在再查回填标记，否则新库启动会报 no such table。
   db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)');
-  const ROLE_BACKFILL_KEY = ['users','role','admin','backfill','v1'].join('_');
+  const ROLE_BACKFILL_KEY = ['users', 'role', 'admin', 'backfill', 'v1'].join('_');
   if (!db.prepare('SELECT 1 FROM schema_migrations WHERE name = ?').get(ROLE_BACKFILL_KEY)) {
-    const legacyAdmin = db
-      .prepare('SELECT id FROM users WHERE username = ?')
-      .get(env.DEFAULT_ADMIN_USER) as { id: number } | undefined;
+    const legacyAdmin = db.prepare('SELECT id FROM users WHERE username = ?').get(env.DEFAULT_ADMIN_USER) as
+      { id: number } | undefined;
     if (legacyAdmin) {
       db.prepare("UPDATE users SET role = 'admin' WHERE id = ?").run(legacyAdmin.id);
     } else {
       log.warn({ user: env.DEFAULT_ADMIN_USER }, '默认管理员账号不存在，跳过管理员角色回填');
     }
     db.prepare(
-      "INSERT OR IGNORE INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))"
+      "INSERT OR IGNORE INTO schema_migrations (name, applied_at) VALUES (?, datetime('now', '+8 hours'))",
     ).run(ROLE_BACKFILL_KEY);
   }
   ensureColumn('followups', 'session_count', 'INTEGER NOT NULL DEFAULT 1');
@@ -619,7 +632,7 @@ export async function initDatabase() {
   // 只有 (user_id verbose) 单列索引时，排序要临时 B 树；带上 observed_at desc + id desc
   // 后过滤与排序都能走索引，用户数据多了不会越翻越慢。
   db.exec(
-    'CREATE INDEX IF NOT EXISTS idx_observations_user_date_id ON observations(user_id, observed_at DESC, id DESC)'
+    'CREATE INDEX IF NOT EXISTS idx_observations_user_date_id ON observations(user_id, observed_at DESC, id DESC)',
   );
   db.exec('CREATE INDEX IF NOT EXISTS idx_catalog_imports_user ON catalog_imports(user_id)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_catalog_imports_sha ON catalog_imports(user_id, file_sha256)');
@@ -636,9 +649,13 @@ export async function initDatabase() {
     'seq',
   ]);
   // 目录改为全局共享后，导入去重不再按 user_id 圈范围，单独建一个不带 user_id 的索引
-  db.exec('CREATE INDEX IF NOT EXISTS idx_course_catalog_dedupe ON course_catalog(band, grade, subject, track, term, seq, content)');
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_course_catalog_dedupe ON course_catalog(band, grade, subject, track, term, seq, content)',
+  );
   db.exec('CREATE INDEX IF NOT EXISTS idx_monthly_reports_user ON monthly_reports(user_id)');
-  db.exec('CREATE INDEX IF NOT EXISTS idx_monthly_reports_student ON monthly_reports(user_id, student_id, year_month DESC)');
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_monthly_reports_student ON monthly_reports(user_id, student_id, year_month DESC)',
+  );
   db.exec('CREATE INDEX IF NOT EXISTS idx_report_items_report ON report_items(report_id, sort)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_report_items_user ON report_items(user_id)');
   db.exec('CREATE INDEX IF NOT EXISTS idx_report_items_course ON report_items(user_id, course_id)');

@@ -48,13 +48,20 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
     <tr className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
       <td className="px-4 py-2.5 text-slate-600 dark:text-slate-300">{row.employee || '—'}</td>
       <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.createdAt || '—'}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">¥{row.amount.toLocaleString()}</td>
-      <td className="px-4 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400" title={row.createdAt ? '建券至今 ' + couponAgeDays(row.createdAt) + ' 天' : undefined}>
+      <td className="px-4 py-2.5 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">
+        ¥{row.amount.toLocaleString()}
+      </td>
+      <td
+        className="px-4 py-2.5 text-right tabular-nums text-slate-500 dark:text-slate-400"
+        title={row.createdAt ? '建券至今 ' + couponAgeDays(row.createdAt) + ' 天' : undefined}
+      >
         {row.createdAt ? couponAgeDays(row.createdAt) + ' 天' : '—'}
       </td>
       <td className="px-4 py-2.5">{payBadge(row.payStatus)}</td>
       <td className="px-4 py-2.5">{useBadge(row.useStatus)}</td>
-      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.studentName || <span className="text-slate-500 dark:text-slate-400">未关联</span>}</td>
+      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">
+        {row.studentName || <span className="text-slate-500 dark:text-slate-400">未关联</span>}
+      </td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
         {row.intendedGrade ? (
@@ -66,10 +73,17 @@ function DetailRow({ row, onGradeClick }: { row: DepositCouponRow; onGradeClick:
           >
             {row.intendedGrade}
           </button>
-        ) : '—'}
+        ) : (
+          '—'
+        )}
       </td>
       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.contractNo || '—'}</td>
-      <td className="max-w-[160px] truncate px-4 py-2.5 text-slate-500 dark:text-slate-400" title={row.remark || undefined}>{row.remark || '—'}</td>
+      <td
+        className="max-w-[160px] truncate px-4 py-2.5 text-slate-500 dark:text-slate-400"
+        title={row.remark || undefined}
+      >
+        {row.remark || '—'}
+      </td>
     </tr>
   );
 }
@@ -100,55 +114,59 @@ export default function DepositView({ overview, freshness }: Props) {
   const [gradeFilter, setGradeFilter] = useState('全部');
   const [keyword, setKeyword] = useState('');
   const employees = useMemo(
-    () => [...new Set(overview.rows.map(row => row.employee).filter((name): name is string => !!name))].sort(),
+    () => [...new Set(overview.rows.map((row) => row.employee).filter((name): name is string => !!name))].sort(),
     [overview.rows],
   );
   const payOptions = useMemo(
-    () => [...new Set(overview.rows.map(row => row.payStatus).filter((status): status is string => !!status))],
+    () => [...new Set(overview.rows.map((row) => row.payStatus).filter((status): status is string => !!status))],
     [overview.rows],
   );
   const useOptions = useMemo(
-    () => [...new Set(overview.rows.map(row => row.useStatus).filter((status): status is string => !!status))],
+    () => [...new Set(overview.rows.map((row) => row.useStatus).filter((status): status is string => !!status))],
     [overview.rows],
   );
   const gradeOptions = useMemo(
-    () => [...new Set(overview.rows.map(row => row.intendedGrade || '未填写'))],
+    () => [...new Set(overview.rows.map((row) => row.intendedGrade || '未填写'))],
     [overview.rows],
   );
   const filteredRows = useMemo(() => {
     const q = keyword.trim().toLowerCase();
-    return overview.rows.filter(row => {
+    return overview.rows.filter((row) => {
       if (payFilter !== '全部' && row.payStatus !== payFilter) return false;
       if (useFilter !== '全部' && row.useStatus !== useFilter) return false;
       if (employeeFilter !== '全部' && row.employee !== employeeFilter) return false;
       // 建券时没选意向年级的券归到「未填写」，和后端 byIntendedGrade 的分组同名
       if (gradeFilter !== '全部' && (row.intendedGrade || '未填写') !== gradeFilter) return false;
       if (!q) return true;
-      return [row.studentName, row.studentId, row.contractNo]
-        .some(value => (value ?? '').toLowerCase().includes(q));
+      return [row.studentName, row.studentId, row.contractNo].some((value) => (value ?? '').toLowerCase().includes(q));
     });
   }, [employeeFilter, gradeFilter, keyword, overview.rows, payFilter, useFilter]);
   const pageCount = Math.max(1, Math.ceil(filteredRows.length / pageSize));
   const pageIndex = Math.min(page, pageCount);
   const pageRows = filteredRows.slice((pageIndex - 1) * pageSize, pageIndex * pageSize);
-  const filtering = payFilter !== '全部' || useFilter !== '全部' || employeeFilter !== '全部' || gradeFilter !== '全部' || keyword.trim() !== '';
+  const filtering =
+    payFilter !== '全部' ||
+    useFilter !== '全部' ||
+    employeeFilter !== '全部' ||
+    gradeFilter !== '全部' ||
+    keyword.trim() !== '';
   const [copied, setCopied] = useState(false);
 
   // 回款跟进是在筛选之后发生的：学管筛出「未支付 + 自己发的券」就要直接发给对应人核对，
   // 所以导出/复制跟当前筛选走，而不是整批券。
   const exportColumns: CsvColumn<DepositCouponRow>[] = [
-    { label: '建券员工', value: row => row.employee },
-    { label: '建券时间', value: row => row.createdAt },
-    { label: '金额', value: row => row.amount },
-    { label: '支付状态', value: row => row.payStatus },
-    { label: '使用状态', value: row => row.useStatus },
-    { label: '关联学生', value: row => row.studentName },
-    { label: '学生ID', value: row => row.studentId },
-    { label: '年级', value: row => row.grade },
-    { label: '意向年级', value: row => row.intendedGrade },
-    { label: '合同编号', value: row => row.contractNo },
-    { label: '使用/退款时间', value: row => row.useRefundAt },
-    { label: '备注', value: row => row.remark },
+    { label: '建券员工', value: (row) => row.employee },
+    { label: '建券时间', value: (row) => row.createdAt },
+    { label: '金额', value: (row) => row.amount },
+    { label: '支付状态', value: (row) => row.payStatus },
+    { label: '使用状态', value: (row) => row.useStatus },
+    { label: '关联学生', value: (row) => row.studentName },
+    { label: '学生ID', value: (row) => row.studentId },
+    { label: '年级', value: (row) => row.grade },
+    { label: '意向年级', value: (row) => row.intendedGrade },
+    { label: '合同编号', value: (row) => row.contractNo },
+    { label: '使用/退款时间', value: (row) => row.useRefundAt },
+    { label: '备注', value: (row) => row.remark },
   ];
 
   function exportFiltered() {
@@ -159,8 +177,8 @@ export default function DepositView({ overview, freshness }: Props) {
   async function copyFiltered() {
     if (filteredRows.length === 0) return;
     const text = [
-      exportColumns.map(column => column.label).join('\t'),
-      ...filteredRows.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t')),
+      exportColumns.map((column) => column.label).join('\t'),
+      ...filteredRows.map((row) => exportColumns.map((column) => String(column.value(row) ?? '')).join('\t')),
     ].join('\n');
     try {
       await navigator.clipboard.writeText(text);
@@ -243,11 +261,17 @@ export default function DepositView({ overview, freshness }: Props) {
       icon={<TicketCheck className="h-4 w-4" />}
       progress={useRate ?? 0}
       progressTone="neutral"
-      hint={overview.used.count + ' / ' + overview.totalCoupons + ' 张已核销 · 支付率 ' + (payRate === null ? '—' : Math.round(payRate) + '%')}
+      hint={
+        overview.used.count +
+        ' / ' +
+        overview.totalCoupons +
+        ' 张已核销 · 支付率 ' +
+        (payRate === null ? '—' : Math.round(payRate) + '%')
+      }
     />,
   ];
 
-  const gradeRows = overview.byIntendedGrade.map(item => ({
+  const gradeRows = overview.byIntendedGrade.map((item) => ({
     label: item.grade,
     value: yuan(item.amount),
     rawValue: item.amount,
@@ -258,7 +282,10 @@ export default function DepositView({ overview, freshness }: Props) {
   // 年级分布只看金额回答不了「这个年级收进来多少、还剩多少没付」，
   // 所以补一张年级 × 状态的交叉表：行是意向年级，列是张数、面额、已支付、待收、已核销。
   const gradeMatrix = (() => {
-    const map = new Map<string, { grade: string; count: number; amount: number; paid: number; unpaid: number; used: number }>();
+    const map = new Map<
+      string,
+      { grade: string; count: number; amount: number; paid: number; unpaid: number; used: number }
+    >();
     for (const row of overview.rows) {
       const grade = row.intendedGrade || '未填写';
       const item = map.get(grade) ?? { grade, count: 0, amount: 0, paid: 0, unpaid: 0, used: 0 };
@@ -291,14 +318,25 @@ export default function DepositView({ overview, freshness }: Props) {
     value: yuan(item.amount),
     rawValue: item.amount,
     ratio: maxEmployeeAmount > 0 ? (item.amount / maxEmployeeAmount) * 100 : 0,
-    hint: item.count + ' 张 · 已支付 ' + yuan(item.paid) + ' · 待收 ' + yuan(item.unpaid) + ' · 已使用 ' + item.used + ' 张',
+    hint:
+      item.count +
+      ' 张 · 已支付 ' +
+      yuan(item.paid) +
+      ' · 待收 ' +
+      yuan(item.unpaid) +
+      ' · 已使用 ' +
+      item.used +
+      ' 张',
   }));
 
   // 未支付券最怕「券发出去没人催」：按建券员工 × 券龄摊开，谁手上压着多少、最久压了多久一眼看到。
   // 券龄用和分析页同一个 couponAgeDays（建券日到今天的整天数），分档边界取 7 / 30 / 60 天。
   const unpaidMatrix = (() => {
     const buckets = ['0–7 天', '8–30 天', '31–60 天', '60 天以上'];
-    const map = new Map<string, { employee: string; count: number; amount: number; buckets: number[]; oldest: number }>();
+    const map = new Map<
+      string,
+      { employee: string; count: number; amount: number; buckets: number[]; oldest: number }
+    >();
     for (const row of overview.rows) {
       if (row.payStatus !== '未支付') continue;
       const key = row.employee || '未记录';
@@ -333,7 +371,12 @@ export default function DepositView({ overview, freshness }: Props) {
         note="数据来自 BOSS「优惠方案 → 定金券」，随「同步数据」刷新（建券窗口＝统计月前两个月）。券是预付锁客工具：支付率看钱有没有进来，使用率看券有没有变成续费；两个率分母都是张数，不是金额。"
       />
 
-      <div className={cn('grid grid-cols-2 gap-4', kpis.length >= 5 ? 'lg:grid-cols-5' : kpis.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3')}>
+      <div
+        className={cn(
+          'grid grid-cols-2 gap-4',
+          kpis.length >= 5 ? 'lg:grid-cols-5' : kpis.length === 4 ? 'lg:grid-cols-4' : 'lg:grid-cols-3',
+        )}
+      >
         {kpis}
       </div>
 
@@ -348,7 +391,7 @@ export default function DepositView({ overview, freshness }: Props) {
             <BarList
               rows={employeeRows}
               barColor="bg-brand-500"
-              onSelect={name => {
+              onSelect={(name) => {
                 // 点榜行把下方明细筛到这个人的券；「未记录」不是真实员工，不参与筛选
                 if (name === '未记录') return;
                 setEmployeeFilter(employeeFilter === name ? '全部' : name);
@@ -368,7 +411,7 @@ export default function DepositView({ overview, freshness }: Props) {
             <BarList
               rows={gradeRows}
               barColor="bg-brand-500"
-              onSelect={grade => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
+              onSelect={(grade) => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
             />
             <div className="mt-3 overflow-x-auto border-t border-slate-100 pt-3 dark:border-slate-800">
               <table className="w-full text-left text-xs" data-testid="grade-matrix">
@@ -383,7 +426,7 @@ export default function DepositView({ overview, freshness }: Props) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {gradeMatrix.map(item => (
+                  {gradeMatrix.map((item) => (
                     <tr key={item.grade}>
                       <td className="py-2 font-medium text-slate-700 dark:text-slate-200">
                         <button
@@ -394,28 +437,50 @@ export default function DepositView({ overview, freshness }: Props) {
                           title={'只看意向 ' + item.grade + ' 的券'}
                           className={cn(
                             'rounded px-1 py-0.5 text-xs font-medium underline-offset-2 hover:underline',
-                            gradeFilter === item.grade ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : '',
+                            gradeFilter === item.grade
+                              ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+                              : '',
                           )}
                         >
                           {item.grade}
                         </button>
                       </td>
                       <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.count}</td>
-                      <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{yuan(item.amount)}</td>
-                      <td className="py-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400">{yuan(item.paid)}</td>
-                      <td className="py-2 text-right tabular-nums text-amber-600 dark:text-amber-400">{item.unpaid > 0 ? yuan(item.unpaid) : '—'}</td>
-                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.used} 张</td>
+                      <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
+                        {yuan(item.amount)}
+                      </td>
+                      <td className="py-2 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {yuan(item.paid)}
+                      </td>
+                      <td className="py-2 text-right tabular-nums text-amber-600 dark:text-amber-400">
+                        {item.unpaid > 0 ? yuan(item.unpaid) : '—'}
+                      </td>
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">
+                        {item.used} 张
+                      </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot className="text-slate-600 dark:text-slate-300">
                   <tr className="border-t border-slate-200 dark:border-slate-700/60" data-testid="grade-matrix-total">
                     <td className="py-2 font-medium">合计</td>
-                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.count, 0)}</td>
-                    <td className="py-2 text-right tabular-nums font-semibold">{yuan(gradeMatrix.reduce((sum, item) => sum + item.amount, 0))}</td>
-                    <td className="py-2 text-right tabular-nums">{yuan(gradeMatrix.reduce((sum, item) => sum + item.paid, 0))}</td>
-                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0) > 0 ? yuan(gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0)) : '—'}</td>
-                    <td className="py-2 text-right tabular-nums">{gradeMatrix.reduce((sum, item) => sum + item.used, 0)} 张</td>
+                    <td className="py-2 text-right tabular-nums">
+                      {gradeMatrix.reduce((sum, item) => sum + item.count, 0)}
+                    </td>
+                    <td className="py-2 text-right tabular-nums font-semibold">
+                      {yuan(gradeMatrix.reduce((sum, item) => sum + item.amount, 0))}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">
+                      {yuan(gradeMatrix.reduce((sum, item) => sum + item.paid, 0))}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">
+                      {gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0) > 0
+                        ? yuan(gradeMatrix.reduce((sum, item) => sum + item.unpaid, 0))
+                        : '—'}
+                    </td>
+                    <td className="py-2 text-right tabular-nums">
+                      {gradeMatrix.reduce((sum, item) => sum + item.used, 0)} 张
+                    </td>
                   </tr>
                 </tfoot>
               </table>
@@ -441,14 +506,18 @@ export default function DepositView({ overview, freshness }: Props) {
                     <th className="py-2 pr-3 font-medium">建券员工</th>
                     <th className="py-2 pr-3 text-right font-medium">未支付</th>
                     <th className="py-2 pr-3 text-right font-medium">待收金额</th>
-                    {unpaidMatrix.buckets.map(bucket => (
-                      <th key={bucket} className="py-2 pr-3 text-right font-medium">{bucket}</th>
+                    {unpaidMatrix.buckets.map((bucket) => (
+                      <th key={bucket} className="py-2 pr-3 text-right font-medium">
+                        {bucket}
+                      </th>
                     ))}
-                    <th className="py-2 text-right font-medium" title="这张券建了多久还没付">最久</th>
+                    <th className="py-2 text-right font-medium" title="这张券建了多久还没付">
+                      最久
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {unpaidMatrix.rows.map(item => (
+                  {unpaidMatrix.rows.map((item) => (
                     <tr key={item.employee} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="py-2 pr-3">
                         <button
@@ -468,24 +537,50 @@ export default function DepositView({ overview, freshness }: Props) {
                           {item.employee}
                         </button>
                       </td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.count}</td>
-                      <td className="py-2 pr-3 text-right tabular-nums font-medium text-amber-600 dark:text-amber-400">{yuan(item.amount)}</td>
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {item.count}
+                      </td>
+                      <td className="py-2 pr-3 text-right tabular-nums font-medium text-amber-600 dark:text-amber-400">
+                        {yuan(item.amount)}
+                      </td>
                       {item.buckets.map((value, index) => (
-                        <td key={index} className={cn('py-2 pr-3 text-right tabular-nums', index === 3 && value > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400')}>
+                        <td
+                          key={index}
+                          className={cn(
+                            'py-2 pr-3 text-right tabular-nums',
+                            index === 3 && value > 0
+                              ? 'font-semibold text-red-600 dark:text-red-400'
+                              : 'text-slate-500 dark:text-slate-400',
+                          )}
+                        >
                           {value > 0 ? value : '—'}
                         </td>
                       ))}
-                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{item.oldest > 0 ? item.oldest + ' 天' : '—'}</td>
+                      <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">
+                        {item.oldest > 0 ? item.oldest + ' 天' : '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
                 <tfoot>
-                  <tr className="border-t border-slate-200 dark:border-slate-700/60" data-testid="unpaid-age-matrix-total">
+                  <tr
+                    className="border-t border-slate-200 dark:border-slate-700/60"
+                    data-testid="unpaid-age-matrix-total"
+                  >
                     <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">合计</td>
-                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">{unpaidTotal.count}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-amber-600 dark:text-amber-400">{yuan(unpaidTotal.amount)}</td>
+                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">
+                      {unpaidTotal.count}
+                    </td>
+                    <td className="py-2 pr-3 text-right tabular-nums font-semibold text-amber-600 dark:text-amber-400">
+                      {yuan(unpaidTotal.amount)}
+                    </td>
                     {unpaidTotal.buckets.map((value, index) => (
-                      <td key={index} className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200">{value > 0 ? value : '—'}</td>
+                      <td
+                        key={index}
+                        className="py-2 pr-3 text-right tabular-nums font-semibold text-slate-700 dark:text-slate-200"
+                      >
+                        {value > 0 ? value : '—'}
+                      </td>
                     ))}
                     <td className="py-2 text-right text-slate-500 dark:text-slate-400">—</td>
                   </tr>
@@ -493,7 +588,9 @@ export default function DepositView({ overview, freshness }: Props) {
               </table>
             </div>
           )}
-          <BoardFoot>券龄越久越该催：60 天以上还没付的券基本只剩退款或重新沟通两条路。待收金额按券面值汇总，不等于合同应收。</BoardFoot>
+          <BoardFoot>
+            券龄越久越该催：60 天以上还没付的券基本只剩退款或重新沟通两条路。待收金额按券面值汇总，不等于合同应收。
+          </BoardFoot>
         </CardBody>
       </Card>
 
@@ -506,59 +603,84 @@ export default function DepositView({ overview, freshness }: Props) {
         <CardBody className="p-0">
           <div className="flex flex-wrap items-center gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
             <span className="inline-flex items-center gap-1 text-xs text-slate-500 dark:text-slate-400">
-              <Filter className="h-3.5 w-3.5" aria-hidden />筛选
+              <Filter className="h-3.5 w-3.5" aria-hidden />
+              筛选
             </span>
             <select
               aria-label="按支付状态筛选"
               value={payFilter}
-              onChange={event => setPayFilter(event.target.value)}
+              onChange={(event) => setPayFilter(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <option value="全部">支付状态：全部</option>
-              {payOptions.map(status => <option key={status} value={status}>支付状态：{status}</option>)}
+              {payOptions.map((status) => (
+                <option key={status} value={status}>
+                  支付状态：{status}
+                </option>
+              ))}
             </select>
             <select
               aria-label="按使用状态筛选"
               value={useFilter}
-              onChange={event => setUseFilter(event.target.value)}
+              onChange={(event) => setUseFilter(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <option value="全部">使用状态：全部</option>
-              {useOptions.map(status => <option key={status} value={status}>使用状态：{status}</option>)}
+              {useOptions.map((status) => (
+                <option key={status} value={status}>
+                  使用状态：{status}
+                </option>
+              ))}
             </select>
             <select
               aria-label="按意向年级筛选"
               value={gradeFilter}
-              onChange={event => setGradeFilter(event.target.value)}
+              onChange={(event) => setGradeFilter(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <option value="全部">意向年级：全部</option>
-              {gradeOptions.map(grade => <option key={grade} value={grade}>意向年级：{grade}</option>)}
+              {gradeOptions.map((grade) => (
+                <option key={grade} value={grade}>
+                  意向年级：{grade}
+                </option>
+              ))}
             </select>
             <select
               aria-label="按建券员工筛选"
               value={employeeFilter}
-              onChange={event => setEmployeeFilter(event.target.value)}
+              onChange={(event) => setEmployeeFilter(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
             >
               <option value="全部">建券员工：全部</option>
-              {employees.map(name => <option key={name} value={name}>建券员工：{name}</option>)}
+              {employees.map((name) => (
+                <option key={name} value={name}>
+                  建券员工：{name}
+                </option>
+              ))}
             </select>
             <input
               aria-label="搜索学生或合同号"
               value={keyword}
-              onChange={event => setKeyword(event.target.value)}
+              onChange={(event) => setKeyword(event.target.value)}
               placeholder="学生姓名 / 学生ID / 合同号"
               className="min-w-[10rem] flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 placeholder:text-slate-500 focus:border-brand-400 focus:outline-none dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
             <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400" role="status">
-              {filtering ? '筛出 ' + filteredRows.length + ' / 共 ' + overview.rows.length + ' 张' : '共 ' + overview.rows.length + ' 张'}
+              {filtering
+                ? '筛出 ' + filteredRows.length + ' / 共 ' + overview.rows.length + ' 张'
+                : '共 ' + overview.rows.length + ' 张'}
               {pageCount > 1 ? ' · 第 ' + pageIndex + ' / ' + pageCount + ' 页' : ''}
             </span>
             {filtering && (
               <button
                 type="button"
-                onClick={() => { setPayFilter('全部'); setUseFilter('全部'); setEmployeeFilter('全部'); setGradeFilter('全部'); setKeyword(''); }}
+                onClick={() => {
+                  setPayFilter('全部');
+                  setUseFilter('全部');
+                  setEmployeeFilter('全部');
+                  setGradeFilter('全部');
+                  setKeyword('');
+                }}
                 className="text-xs text-brand-600 hover:underline dark:text-brand-400"
               >
                 清空筛选
@@ -594,7 +716,9 @@ export default function DepositView({ overview, freshness }: Props) {
                   <th className="px-4 py-3 font-medium">建券员工</th>
                   <th className="px-4 py-3 font-medium">建券时间</th>
                   <th className="px-4 py-3 text-right font-medium">金额</th>
-                  <th className="px-4 py-3 text-right font-medium" title="建券到今天的天数：久了还没用掉的券最该催">券龄</th>
+                  <th className="px-4 py-3 text-right font-medium" title="建券到今天的天数：久了还没用掉的券最该催">
+                    券龄
+                  </th>
                   <th className="px-4 py-3 font-medium">支付状态</th>
                   <th className="px-4 py-3 font-medium">使用状态</th>
                   <th className="px-4 py-3 font-medium">关联学生</th>
@@ -605,11 +729,11 @@ export default function DepositView({ overview, freshness }: Props) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {pageRows.map(row => (
+                {pageRows.map((row) => (
                   <DetailRow
                     key={row.id}
                     row={row}
-                    onGradeClick={grade => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
+                    onGradeClick={(grade) => setGradeFilter(gradeFilter === grade ? '全部' : grade)}
                   />
                 ))}
                 {filteredRows.length === 0 && (
@@ -628,10 +752,17 @@ export default function DepositView({ overview, freshness }: Props) {
               <select
                 aria-label="券明细每页条数"
                 value={pageSize}
-                onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
+                onChange={(event) => {
+                  setPageSize(Number(event.target.value));
+                  setPage(1);
+                }}
                 className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
-                {[50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}
+                {[50, 100, 200].map((size) => (
+                  <option key={size} value={size}>
+                    {size}
+                  </option>
+                ))}
               </select>
               张
             </label>

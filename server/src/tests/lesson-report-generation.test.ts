@@ -50,17 +50,25 @@ describe('POST /api/reports/:id/generate-lesson-plans', () => {
     secondStudentId = (await createStudent(token, { name: '月报学生乙', grade: '初二', subject: '数学' })).id;
     otherStudentId = (await createStudent(otherToken, { name: '他人学生', grade: '初二', subject: '数学' })).id;
 
-    reportId = Number(db.prepare(
-      'INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(userId, firstStudentId, REPORT_MONTH, '2026春季', '初二', '数学').lastInsertRowid);
+    reportId = Number(
+      db
+        .prepare(
+          'INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(userId, firstStudentId, REPORT_MONTH, '2026春季', '初二', '数学').lastInsertRowid,
+    );
     db.prepare(
       "INSERT INTO report_items (user_id, report_id, kind, seq, content, type, scheduled_at, sort) VALUES (?, ?, 'plan', 1, ?, '新授课', '2026-03-05', 1)",
     ).run(userId, reportId, '一次函数图象与性质');
 
     const otherUserId = userIdOf(otherToken);
-    otherReportId = Number(db.prepare(
-      'INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(otherUserId, otherStudentId, REPORT_MONTH, '2026春季', '初二', '数学').lastInsertRowid);
+    otherReportId = Number(
+      db
+        .prepare(
+          'INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, ?, ?, ?)',
+        )
+        .run(otherUserId, otherStudentId, REPORT_MONTH, '2026春季', '初二', '数学').lastInsertRowid,
+    );
 
     const app = express();
     app.use(express.json());
@@ -106,7 +114,10 @@ describe('POST /api/reports/:id/generate-lesson-plans', () => {
     assert.equal(response.body.sourceReportId, reportId);
     assert.equal(response.body.month, REPORT_MONTH);
     assert.deepEqual(response.body.failures, []);
-    assert.deepEqual(response.body.plans.map((plan: any) => plan.studentId), [firstStudentId, secondStudentId]);
+    assert.deepEqual(
+      response.body.plans.map((plan: any) => plan.studentId),
+      [firstStudentId, secondStudentId],
+    );
     assert.equal(response.body.plans[0].month, REPORT_MONTH);
     assert.equal(response.body.plans[0].durationMinutes, 45);
     assert.equal(response.body.plans[0].weekCount, 1);
@@ -155,12 +166,14 @@ describe('POST /api/reports/:id/generate-lesson-plans', () => {
     const foreignReport = await generateRequest(otherReportId, { weekCount: 1 });
     assert.equal(foreignReport.status, 404);
     const foreignStudent = await generateRequest(reportId, {
-      studentIds: [firstStudentId, otherStudentId], weekCount: 1,
+      studentIds: [firstStudentId, otherStudentId],
+      weekCount: 1,
     });
     assert.equal(foreignStudent.status, 404);
     assert.equal(foreignStudent.body.studentId, otherStudentId);
     const missingStudent = await generateRequest(reportId, {
-      studentIds: [firstStudentId, 999999], weekCount: 1,
+      studentIds: [firstStudentId, 999999],
+      weekCount: 1,
     });
     assert.equal(missingStudent.status, 404);
     assert.equal(aiCalls.length, 0);
@@ -204,14 +217,13 @@ describe('POST /api/reports/:id/generate-lesson-plans', () => {
     });
     const beforeCount = savedPlanCount();
     const response = await generateRequest(reportId, {
-      studentIds: [firstStudentId, secondStudentId], weekCount: 1,
+      studentIds: [firstStudentId, secondStudentId],
+      weekCount: 1,
     });
     assert.equal(response.status, 201, JSON.stringify(response.body));
     assert.equal(response.body.plans.length, 1);
     assert.equal(response.body.plans[0].studentId, firstStudentId);
-    assert.deepEqual(response.body.failures, [
-      { studentId: secondStudentId, message: 'mock upstream unavailable' },
-    ]);
+    assert.deepEqual(response.body.failures, [{ studentId: secondStudentId, message: 'mock upstream unavailable' }]);
     assert.equal(response.body.sourceReportId, reportId);
     assert.equal(response.body.month, REPORT_MONTH);
     assert.equal(savedPlanCount(), beforeCount + 1);
@@ -224,7 +236,8 @@ describe('POST /api/reports/:id/generate-lesson-plans', () => {
     });
     const beforeCount = savedPlanCount();
     const response = await generateRequest(reportId, {
-      studentIds: [firstStudentId, secondStudentId], weekCount: 1,
+      studentIds: [firstStudentId, secondStudentId],
+      weekCount: 1,
     });
     assert.equal(response.status, 502, JSON.stringify(response.body));
     assert.deepEqual(response.body.plans, []);

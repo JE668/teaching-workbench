@@ -248,7 +248,8 @@ export interface WeeklyRiskSyncResult {
   } | null;
 }
 
-export const WEEKLY_RISK_NOTE = '单科周均调控按学生 ID + 科目对齐：先看两周均未排的科次与未分配课时合同，再核对本周新排但不在上周单科分母里的科次；连续两周 <2h 的名单在两周逐节考勤快照均完整时按已扣费实际小时判定，否则回退为排课计划小时并明确标注。';
+export const WEEKLY_RISK_NOTE =
+  '单科周均调控按学生 ID + 科目对齐：先看两周均未排的科次与未分配课时合同，再核对本周新排但不在上周单科分母里的科次；连续两周 <2h 的名单在两周逐节考勤快照均完整时按已扣费实际小时判定，否则回退为排课计划小时并明确标注。';
 
 function str(value: unknown): string {
   return value === null || value === undefined ? '' : String(value).trim();
@@ -283,7 +284,10 @@ function displaySubject(value: unknown): string {
 
 /** 排课快照的 subject 可能是「数学,物理」多科合计行：拆开用于科次命中，但小时/课次不能摊到各科。 */
 function splitSubjectList(value: unknown): string[] {
-  const parts = str(value).split(/[,，、;；/]+/).map(part => part.trim()).filter(Boolean);
+  const parts = str(value)
+    .split(/[,，、;；/]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
   return parts.length > 0 ? [...new Set(parts)] : [displaySubject(value)];
 }
 
@@ -314,7 +318,10 @@ export function settledWeekOf(weekStart: string): { weekId: number; weekStart: s
 }
 
 /** 从最近一个已结算周起往前数 count 周，新的在前；用于同步中心逐周建任务。 */
-export function recentSettledWeeks(count: number, now: Date = new Date()): Array<{ weekId: number; weekStart: string; weekEnd: string }> {
+export function recentSettledWeeks(
+  count: number,
+  now: Date = new Date(),
+): Array<{ weekId: number; weekStart: string; weekEnd: string }> {
   const n = Math.max(1, Math.min(1040, Math.floor(count)));
   const latest = previousSettledWeek(isoToday(now));
   return Array.from({ length: n }, (_, index) => settledWeekOf(addDays(latest.weekStart, -7 * index)));
@@ -324,19 +331,30 @@ type RawRow = Record<string, unknown>;
 type Fetcher = typeof fetchReportRows;
 type SyncOneResult = Omit<WeeklyRiskSyncResult, 'priorWeek'>;
 
-function pickWeekMeta(rows: RawRow[], expectStart: string, expectEnd: string): { weekName: string; weekStart: string; weekEnd: string } | null {
-  const names = rows.map(r => str(r.week_name)).filter(Boolean);
-  const durations = rows.map(r => {
-    const m = str(r.week_duration).match(/^(\d{8})\s*[~～-]\s*(\d{8})$/);
-    return m ? { start: compactDate(m[1]), end: compactDate(m[2]) } : null;
-  }).filter(Boolean) as Array<{ start: string | null; end: string | null }>;
-  const start = durations.map(d => d.start).find(Boolean);
-  const end = durations.map(d => d.end).find(Boolean);
+function pickWeekMeta(
+  rows: RawRow[],
+  expectStart: string,
+  expectEnd: string,
+): { weekName: string; weekStart: string; weekEnd: string } | null {
+  const names = rows.map((r) => str(r.week_name)).filter(Boolean);
+  const durations = rows
+    .map((r) => {
+      const m = str(r.week_duration).match(/^(\d{8})\s*[~～-]\s*(\d{8})$/);
+      return m ? { start: compactDate(m[1]), end: compactDate(m[2]) } : null;
+    })
+    .filter(Boolean) as Array<{ start: string | null; end: string | null }>;
+  const start = durations.map((d) => d.start).find(Boolean);
+  const end = durations.map((d) => d.end).find(Boolean);
   if (!start || !end || start !== expectStart || end !== expectEnd) return null;
   return { weekName: names[0] || start + ' ~ ' + end, weekStart: start, weekEnd: end };
 }
 
-async function syncOneWeek(session: BiSession, target: { weekId: number; weekStart: string; weekEnd: string }, fetcher: Fetcher, ownerId: number): Promise<SyncOneResult> {
+async function syncOneWeek(
+  session: BiSession,
+  target: { weekId: number; weekStart: string; weekEnd: string },
+  fetcher: Fetcher,
+  ownerId: number,
+): Promise<SyncOneResult> {
   const orgId = session.orgId;
   const baseSelect = (kind: WeeklyAvgSource) => ({
     // BI 的周字段是范围控件：单周也必须写成 start$$end，传裸周号会报找不到 week_id_f。
@@ -350,8 +368,14 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
     ...(kind === 'subject' ? { teacher_id: ['ALL_ID'] } : {}),
   });
   const failed = (error: unknown): SyncOneResult => ({
-    status: 'failed', weekId: target.weekId, weekName: null, weekStart: target.weekStart, weekEnd: target.weekEnd,
-    studentRows: 0, subjectRows: 0, fetchedAt: null,
+    status: 'failed',
+    weekId: target.weekId,
+    weekName: null,
+    weekStart: target.weekStart,
+    weekEnd: target.weekEnd,
+    studentRows: 0,
+    subjectRows: 0,
+    fetchedAt: null,
     message: error instanceof Error ? error.message : String(error),
   });
   try {
@@ -359,12 +383,21 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
       fetcher(session, WEEKLY_STUDENT_SUMMARY, baseSelect('student'), []),
       fetcher(session, WEEKLY_SUBJECT_SUMMARY, baseSelect('subject'), []),
     ]);
-    const meta = pickWeekMeta(studentSummary, target.weekStart, target.weekEnd) ?? pickWeekMeta(subjectSummary, target.weekStart, target.weekEnd);
+    const meta =
+      pickWeekMeta(studentSummary, target.weekStart, target.weekEnd) ??
+      pickWeekMeta(subjectSummary, target.weekStart, target.weekEnd);
     if (!meta || studentSummary.length === 0 || subjectSummary.length === 0) {
       return {
-        status: 'empty', weekId: target.weekId, weekName: meta?.weekName ?? null, weekStart: target.weekStart, weekEnd: target.weekEnd,
-        studentRows: 0, subjectRows: 0, fetchedAt: null,
-        message: '周 ' + target.weekStart + ' ~ ' + target.weekEnd + ' 尚无完整周均汇总（BI 周一 0 点更新），已有周快照保留',
+        status: 'empty',
+        weekId: target.weekId,
+        weekName: meta?.weekName ?? null,
+        weekStart: target.weekStart,
+        weekEnd: target.weekEnd,
+        studentRows: 0,
+        subjectRows: 0,
+        fetchedAt: null,
+        message:
+          '周 ' + target.weekStart + ' ~ ' + target.weekEnd + ' 尚无完整周均汇总（BI 周一 0 点更新），已有周快照保留',
       };
     }
     const [studentRows, subjectRows] = await Promise.all([
@@ -372,9 +405,15 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
       fetcher(session, WEEKLY_SUBJECT_DETAIL, baseSelect('subject'), []),
     ]);
     if (studentRows.length === 0 || subjectRows.length === 0) {
-      throw new Error('周均明细为空（单位 ' + studentRows.length + ' 行 / 单科 ' + subjectRows.length + ' 行），汇总不为空时视作取数失败，保留旧快照');
+      throw new Error(
+        '周均明细为空（单位 ' +
+          studentRows.length +
+          ' 行 / 单科 ' +
+          subjectRows.length +
+          ' 行），汇总不为空时视作取数失败，保留旧快照',
+      );
     }
-    const summaryRow = subjectSummary.find(row => str(row.week_id) === String(target.weekId)) ?? subjectSummary[0];
+    const summaryRow = subjectSummary.find((row) => str(row.week_id) === String(target.weekId)) ?? subjectSummary[0];
     const subjectAvgCount = num(summaryRow?.subject_avg_count);
     const totalSubjectCount = num(summaryRow?.total_subject_count);
     const consumeHours = num(summaryRow?.consume_hours);
@@ -383,27 +422,68 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
       (owner_id, week_id, source, row_index, student_id, student_name, grade_name, subject_name, teacher_name, last_teacher_name, manager_name, manager_no, product_type_name, status_flag, payload)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
     const save = renewalDb.transaction(() => {
-      renewalDb.prepare(`INSERT INTO renewal_weekly_avg_week
+      renewalDb
+        .prepare(
+          `INSERT INTO renewal_weekly_avg_week
         (owner_id, week_id, week_name, week_start, week_end, student_rows, subject_rows, fetched_at, subject_avg_count, total_subject_count, consume_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(owner_id, week_id) DO UPDATE SET week_name=excluded.week_name, week_start=excluded.week_start, week_end=excluded.week_end,
         student_rows=excluded.student_rows, subject_rows=excluded.subject_rows, fetched_at=excluded.fetched_at,
-        subject_avg_count=excluded.subject_avg_count, total_subject_count=excluded.total_subject_count, consume_hours=excluded.consume_hours`)
-        .run(ownerId, target.weekId, meta.weekName, meta.weekStart, meta.weekEnd, studentRows.length, subjectRows.length, fetchedAt, subjectAvgCount, totalSubjectCount, consumeHours);
-      renewalDb.prepare('DELETE FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ?').run(ownerId, target.weekId);
-      for (const [source, rows] of [['student', studentRows], ['subject', subjectRows]] as const) {
+        subject_avg_count=excluded.subject_avg_count, total_subject_count=excluded.total_subject_count, consume_hours=excluded.consume_hours`,
+        )
+        .run(
+          ownerId,
+          target.weekId,
+          meta.weekName,
+          meta.weekStart,
+          meta.weekEnd,
+          studentRows.length,
+          subjectRows.length,
+          fetchedAt,
+          subjectAvgCount,
+          totalSubjectCount,
+          consumeHours,
+        );
+      renewalDb
+        .prepare('DELETE FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ?')
+        .run(ownerId, target.weekId);
+      for (const [source, rows] of [
+        ['student', studentRows],
+        ['subject', subjectRows],
+      ] as const) {
         rows.forEach((row, index) => {
           const payload = JSON.stringify(row);
-          insert.run(ownerId, target.weekId, source, index, str(row.student_id), str(row.student_name), str(row.grade_name),
-            str(row.subject_name), str(row.teacher_name), str(row.last_teacher_name), str(row.study_manager_name),
-            str(row.study_manager_no), str(row.product_type_name), str(row.status_flag), payload);
+          insert.run(
+            ownerId,
+            target.weekId,
+            source,
+            index,
+            str(row.student_id),
+            str(row.student_name),
+            str(row.grade_name),
+            str(row.subject_name),
+            str(row.teacher_name),
+            str(row.last_teacher_name),
+            str(row.study_manager_name),
+            str(row.study_manager_no),
+            str(row.product_type_name),
+            str(row.status_flag),
+            payload,
+          );
         });
       }
     });
     save();
     return {
-      status: 'succeeded', weekId: target.weekId, weekName: meta.weekName, weekStart: meta.weekStart, weekEnd: meta.weekEnd,
-      studentRows: studentRows.length, subjectRows: subjectRows.length, fetchedAt,
-      message: '周均分母 ' + meta.weekName + '：单位 ' + studentRows.length + ' 行 / 单科 ' + subjectRows.length + ' 行',
+      status: 'succeeded',
+      weekId: target.weekId,
+      weekName: meta.weekName,
+      weekStart: meta.weekStart,
+      weekEnd: meta.weekEnd,
+      studentRows: studentRows.length,
+      subjectRows: subjectRows.length,
+      fetchedAt,
+      message:
+        '周均分母 ' + meta.weekName + '：单位 ' + studentRows.length + ' 行 / 单科 ' + subjectRows.length + ' 行',
     };
   } catch (error) {
     return failed(error);
@@ -411,7 +491,10 @@ async function syncOneWeek(session: BiSession, target: { weekId: number; weekSta
 }
 
 /** 同步最近两个已结算周：连续两周周均偏低名单需要两周快照。最近一周失败不写；上上周失败不影响最近一周。 */
-export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; fetcher?: Fetcher; ownerId?: number } = {}): Promise<WeeklyRiskSyncResult> {
+export async function syncWeeklyRisk(
+  session: BiSession,
+  options: { now?: Date; fetcher?: Fetcher; ownerId?: number } = {},
+): Promise<WeeklyRiskSyncResult> {
   const fetcher = options.fetcher ?? fetchReportRows;
   const ownerId = options.ownerId ?? session.ownerId ?? 1;
   const target = previousSettledWeek(isoToday(options.now ?? new Date()));
@@ -420,10 +503,18 @@ export async function syncWeeklyRisk(session: BiSession, options: { now?: Date; 
   const priorTarget = previousSettledWeek(target.weekStart);
   const prior = await syncOneWeek(session, priorTarget, fetcher, ownerId);
   const priorWeek = { ...prior, weekStart: priorTarget.weekStart, weekEnd: priorTarget.weekEnd };
-  const prefix = '周均分母 ' + (latest.weekName ?? latest.weekStart) + '：单位 ' + latest.studentRows + ' 行 / 单科 ' + latest.subjectRows + ' 行';
-  const message = prior.status === 'succeeded'
-    ? prefix + '；连续周 ' + (prior.weekName ?? prior.weekStart) + '：单科 ' + prior.subjectRows + ' 行'
-    : prefix + '；上上周（' + priorTarget.weekStart + ' ~ ' + priorTarget.weekEnd + '）未同步：' + prior.message;
+  const prefix =
+    '周均分母 ' +
+    (latest.weekName ?? latest.weekStart) +
+    '：单位 ' +
+    latest.studentRows +
+    ' 行 / 单科 ' +
+    latest.subjectRows +
+    ' 行';
+  const message =
+    prior.status === 'succeeded'
+      ? prefix + '；连续周 ' + (prior.weekName ?? prior.weekStart) + '：单科 ' + prior.subjectRows + ' 行'
+      : prefix + '；上上周（' + priorTarget.weekStart + ' ~ ' + priorTarget.weekEnd + '）未同步：' + prior.message;
   return { ...latest, message, priorWeek };
 }
 
@@ -437,40 +528,87 @@ export async function syncWeeklyRiskWeek(
   const target = settledWeekOf(weekStart);
   const currentWeekStart = weekStartOf(isoToday(options.now ?? new Date()));
   if (target.weekEnd >= currentWeekStart) {
-    return { status: 'failed', weekId: target.weekId, weekName: null, weekStart: target.weekStart, weekEnd: target.weekEnd, studentRows: 0, subjectRows: 0, fetchedAt: null, message: '该周还没结算完（' + target.weekEnd + '），不能按已结算周同步' };
+    return {
+      status: 'failed',
+      weekId: target.weekId,
+      weekName: null,
+      weekStart: target.weekStart,
+      weekEnd: target.weekEnd,
+      studentRows: 0,
+      subjectRows: 0,
+      fetchedAt: null,
+      message: '该周还没结算完（' + target.weekEnd + '），不能按已结算周同步',
+    };
   }
   const result = await syncOneWeek(session, target, options.fetcher ?? fetchReportRows, ownerId);
   return { ...result, priorWeek: null };
 }
 
 interface StoredWeekRow {
-  week_id: number; week_name: string; week_start: string; week_end: string;
-  student_rows: number; subject_rows: number; fetched_at: string;
-  subject_avg_count: number | null; total_subject_count: number | null; consume_hours: number | null;
+  week_id: number;
+  week_name: string;
+  week_start: string;
+  week_end: string;
+  student_rows: number;
+  subject_rows: number;
+  fetched_at: string;
+  subject_avg_count: number | null;
+  total_subject_count: number | null;
+  consume_hours: number | null;
 }
 interface StoredAvgRow {
-  source: WeeklyAvgSource; student_id: string; student_name: string | null; grade_name: string | null;
-  subject_name: string | null; teacher_name: string | null; manager_name: string | null; manager_no: string | null;
-  product_type_name: string | null; status_flag: string | null;
+  source: WeeklyAvgSource;
+  student_id: string;
+  student_name: string | null;
+  grade_name: string | null;
+  subject_name: string | null;
+  teacher_name: string | null;
+  manager_name: string | null;
+  manager_no: string | null;
+  product_type_name: string | null;
+  status_flag: string | null;
 }
 
 function readWeekByEnd(weekEnd: string, ownerId: number): StoredWeekRow | null {
-  return (renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ? ORDER BY fetched_at DESC LIMIT 1').get(ownerId, weekEnd) as StoredWeekRow | undefined) ?? null;
+  return (
+    (renewalDb
+      .prepare(
+        'SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ? ORDER BY fetched_at DESC LIMIT 1',
+      )
+      .get(ownerId, weekEnd) as StoredWeekRow | undefined) ?? null
+  );
 }
 
 function weekDto(row: StoredWeekRow): WeeklyRiskWeek {
   return {
-    weekId: row.week_id, weekName: row.week_name, weekStart: row.week_start, weekEnd: row.week_end,
-    studentRows: row.student_rows, subjectRows: row.subject_rows, fetchedAt: row.fetched_at,
-    subjectAvgCount: row.subject_avg_count === null || row.subject_avg_count === undefined ? null : Number(row.subject_avg_count),
-    totalSubjectCount: row.total_subject_count === null || row.total_subject_count === undefined ? null : Number(row.total_subject_count),
+    weekId: row.week_id,
+    weekName: row.week_name,
+    weekStart: row.week_start,
+    weekEnd: row.week_end,
+    studentRows: row.student_rows,
+    subjectRows: row.subject_rows,
+    fetchedAt: row.fetched_at,
+    subjectAvgCount:
+      row.subject_avg_count === null || row.subject_avg_count === undefined ? null : Number(row.subject_avg_count),
+    totalSubjectCount:
+      row.total_subject_count === null || row.total_subject_count === undefined
+        ? null
+        : Number(row.total_subject_count),
     consumeHours: row.consume_hours === null || row.consume_hours === undefined ? null : Number(row.consume_hours),
   };
 }
 
 interface DetailPair {
-  key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; managerNo: string | null;
-  statusFlag: string | null; productTypes: string[]; subject: string; teachers: string[];
+  key: string;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
+  statusFlag: string | null;
+  productTypes: string[];
+  subject: string;
+  teachers: string[];
 }
 
 function foldDetails(rows: StoredAvgRow[]): Map<string, DetailPair> {
@@ -482,7 +620,18 @@ function foldDetails(rows: StoredAvgRow[]): Map<string, DetailPair> {
     const key = pairKey(id, subject);
     let item = map.get(key);
     if (!item) {
-      item = { key, studentId: id, studentName: row.student_name || '（未命名学生）', grade: row.grade_name || null, manager: row.manager_name || null, managerNo: row.manager_no || null, statusFlag: row.status_flag || null, productTypes: [], subject, teachers: [] };
+      item = {
+        key,
+        studentId: id,
+        studentName: row.student_name || '（未命名学生）',
+        grade: row.grade_name || null,
+        manager: row.manager_name || null,
+        managerNo: row.manager_no || null,
+        statusFlag: row.status_flag || null,
+        productTypes: [],
+        subject,
+        teachers: [],
+      };
       map.set(key, item);
     }
     if (!item.statusFlag && row.status_flag) item.statusFlag = row.status_flag;
@@ -490,34 +639,75 @@ function foldDetails(rows: StoredAvgRow[]): Map<string, DetailPair> {
     const product = str(row.product_type_name);
     if (product && product !== '汇总' && !item.productTypes.includes(product)) item.productTypes.push(product);
     const teacher = str(row.teacher_name);
-    if (teacher && !['汇总', '未知', '-'].includes(teacher) && !item.teachers.includes(teacher)) item.teachers.push(teacher);
+    if (teacher && !['汇总', '未知', '-'].includes(teacher) && !item.teachers.includes(teacher))
+      item.teachers.push(teacher);
   }
   return map;
 }
 
 interface PlanLite {
-  studentId: string; studentName: string; grade: string | null; manager: string | null; teacher: string | null;
-  subject: string; subjects: string[]; productTypes: string[]; courseNum: number; planHours: number;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  teacher: string | null;
+  subject: string;
+  subjects: string[];
+  productTypes: string[];
+  courseNum: number;
+  planHours: number;
   statusFlag: string | null;
 }
 
 function activePlanRows(reportId: number, weekStart: string): PlanLite[] {
-  const rows = renewalDb.prepare(`SELECT student_id, student_name, grade, manager, teacher, subject, product_type, student_status, course_num, plan_hours
-    FROM renewal_plan_course WHERE report_id = ? AND week_start = ?`).all(reportId, weekStart) as Array<{
-    student_id: string | null; student_name: string | null; grade: string | null; manager: string | null; teacher: string | null;
-    subject: string | null; product_type: string | null; student_status: string | null; course_num: number | null; plan_hours: number | null;
+  const rows = renewalDb
+    .prepare(
+      `SELECT student_id, student_name, grade, manager, teacher, subject, product_type, student_status, course_num, plan_hours
+    FROM renewal_plan_course WHERE report_id = ? AND week_start = ?`,
+    )
+    .all(reportId, weekStart) as Array<{
+    student_id: string | null;
+    student_name: string | null;
+    grade: string | null;
+    manager: string | null;
+    teacher: string | null;
+    subject: string | null;
+    product_type: string | null;
+    student_status: string | null;
+    course_num: number | null;
+    plan_hours: number | null;
   }>;
-  return rows.map(row => ({
-    studentId: str(row.student_id), studentName: str(row.student_name), grade: row.grade ?? null, manager: row.manager ?? null,
-    teacher: row.teacher ?? null, subject: displaySubject(row.subject), subjects: splitSubjectList(row.subject), productTypes: str(row.product_type) && str(row.product_type) !== '汇总' ? [str(row.product_type)] : [],
-    courseNum: Number(row.course_num ?? 0), planHours: Number(row.plan_hours ?? 0), statusFlag: str(row.student_status) || null,
-  })).filter(row => row.studentId && (row.planHours > 0 || row.courseNum > 0));
+  return rows
+    .map((row) => ({
+      studentId: str(row.student_id),
+      studentName: str(row.student_name),
+      grade: row.grade ?? null,
+      manager: row.manager ?? null,
+      teacher: row.teacher ?? null,
+      subject: displaySubject(row.subject),
+      subjects: splitSubjectList(row.subject),
+      productTypes: str(row.product_type) && str(row.product_type) !== '汇总' ? [str(row.product_type)] : [],
+      courseNum: Number(row.course_num ?? 0),
+      planHours: Number(row.plan_hours ?? 0),
+      statusFlag: str(row.student_status) || null,
+    }))
+    .filter((row) => row.studentId && (row.planHours > 0 || row.courseNum > 0));
 }
 
 interface PlanPair {
-  key: string; studentId: string; studentName: string; grade: string | null; manager: string | null; subject: string;
-  teachers: string[]; productTypes: string[]; courseNum: number; planHours: number;
-  hasMultiSubjectPlan: boolean; multiSubjectPlanHours: number; multiSubjectCourseNum: number;
+  key: string;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  subject: string;
+  teachers: string[];
+  productTypes: string[];
+  courseNum: number;
+  planHours: number;
+  hasMultiSubjectPlan: boolean;
+  multiSubjectPlanHours: number;
+  multiSubjectCourseNum: number;
   statusFlag: string | null;
 }
 
@@ -529,12 +719,28 @@ function foldPlan(rows: PlanLite[]): Map<string, PlanPair> {
       const key = pairKey(row.studentId, subject);
       let item = map.get(key);
       if (!item) {
-        item = { key, studentId: row.studentId, studentName: row.studentName || '（未命名学生）', grade: row.grade, manager: row.manager, subject, teachers: [], productTypes: [], courseNum: 0, planHours: 0, hasMultiSubjectPlan: false, multiSubjectPlanHours: 0, multiSubjectCourseNum: 0, statusFlag: row.statusFlag };
+        item = {
+          key,
+          studentId: row.studentId,
+          studentName: row.studentName || '（未命名学生）',
+          grade: row.grade,
+          manager: row.manager,
+          subject,
+          teachers: [],
+          productTypes: [],
+          courseNum: 0,
+          planHours: 0,
+          hasMultiSubjectPlan: false,
+          multiSubjectPlanHours: 0,
+          multiSubjectCourseNum: 0,
+          statusFlag: row.statusFlag,
+        };
         map.set(key, item);
       }
       if (!item.statusFlag && row.statusFlag) item.statusFlag = row.statusFlag;
       if (item.statusFlag === '结课' && row.statusFlag === '在读') item.statusFlag = '在读';
-      if (row.teacher && !['汇总', '未知', '-'].includes(row.teacher) && !item.teachers.includes(row.teacher)) item.teachers.push(row.teacher);
+      if (row.teacher && !['汇总', '未知', '-'].includes(row.teacher) && !item.teachers.includes(row.teacher))
+        item.teachers.push(row.teacher);
       for (const product of row.productTypes) if (!item.productTypes.includes(product)) item.productTypes.push(product);
       // 多科合计行让每个所列科目都算「已排」，但小时/课次只记在 multi 字段，不伪造成某一科的单科课时。
       if (multi) {
@@ -548,30 +754,60 @@ function foldPlan(rows: PlanLite[]): Map<string, PlanPair> {
     }
   }
   for (const item of map.values()) {
-    item.courseNum = round2(item.courseNum); item.planHours = round2(item.planHours);
-    item.multiSubjectPlanHours = round2(item.multiSubjectPlanHours); item.multiSubjectCourseNum = round2(item.multiSubjectCourseNum);
+    item.courseNum = round2(item.courseNum);
+    item.planHours = round2(item.planHours);
+    item.multiSubjectPlanHours = round2(item.multiSubjectPlanHours);
+    item.multiSubjectCourseNum = round2(item.multiSubjectCourseNum);
   }
   return map;
 }
 
-interface StudentBalanceSummary { subjectHours: Map<string, number>; statuses: Map<string, Set<string>>; changes: Map<string, string>; totalSubjectHours: number; pendingHours: number }
+interface StudentBalanceSummary {
+  subjectHours: Map<string, number>;
+  statuses: Map<string, Set<string>>;
+  changes: Map<string, string>;
+  totalSubjectHours: number;
+  pendingHours: number;
+}
 
 function readBalances(reportId: number): Map<string, StudentBalanceSummary> {
   const map = new Map<string, StudentBalanceSummary>();
-  const rows = renewalDb.prepare('SELECT student_id, subject, subject_status, remaining_hours, change_date FROM renewal_plan_balance WHERE report_id = ?').all(reportId) as Array<{
-    student_id: string; subject: string | null; subject_status: string | null; remaining_hours: number | null; change_date: string | null;
+  const rows = renewalDb
+    .prepare(
+      'SELECT student_id, subject, subject_status, remaining_hours, change_date FROM renewal_plan_balance WHERE report_id = ?',
+    )
+    .all(reportId) as Array<{
+    student_id: string;
+    subject: string | null;
+    subject_status: string | null;
+    remaining_hours: number | null;
+    change_date: string | null;
   }>;
   for (const row of rows) {
     const id = str(row.student_id);
     if (!id) continue;
     let item = map.get(id);
-    if (!item) { item = { subjectHours: new Map(), statuses: new Map(), changes: new Map(), totalSubjectHours: 0, pendingHours: 0 }; map.set(id, item); }
+    if (!item) {
+      item = {
+        subjectHours: new Map(),
+        statuses: new Map(),
+        changes: new Map(),
+        totalSubjectHours: 0,
+        pendingHours: 0,
+      };
+      map.set(id, item);
+    }
     const hours = Number(row.remaining_hours ?? 0);
     const subject = normKey(row.subject);
     const status = str(row.subject_status);
-    if (status) { const set = item.statuses.get(subject) ?? new Set<string>(); set.add(status); item.statuses.set(subject, set); }
+    if (status) {
+      const set = item.statuses.get(subject) ?? new Set<string>();
+      set.add(status);
+      item.statuses.set(subject, set);
+    }
     const changed = str(row.change_date);
-    if (changed && (!item.changes.has(subject) || changed > item.changes.get(subject)!)) item.changes.set(subject, changed);
+    if (changed && (!item.changes.has(subject) || changed > item.changes.get(subject)!))
+      item.changes.set(subject, changed);
     item.subjectHours.set(subject, round2((item.subjectHours.get(subject) ?? 0) + hours));
     item.totalSubjectHours = round2(item.totalSubjectHours + hours);
     if (str(row.subject_status) === '待开课') item.pendingHours = round2(item.pendingHours + hours);
@@ -581,7 +817,9 @@ function readBalances(reportId: number): Map<string, StudentBalanceSummary> {
 
 function readRegisterTotals(reportId: number): Map<string, number> {
   const map = new Map<string, number>();
-  const rows = renewalDb.prepare('SELECT student_id, rest_quantity FROM renewal_student_register WHERE report_id = ?').all(reportId) as Array<{ student_id: string; rest_quantity: number | null }>;
+  const rows = renewalDb
+    .prepare('SELECT student_id, rest_quantity FROM renewal_student_register WHERE report_id = ?')
+    .all(reportId) as Array<{ student_id: string; rest_quantity: number | null }>;
   for (const row of rows) {
     const id = str(row.student_id);
     if (id) map.set(id, Number(row.rest_quantity ?? 0));
@@ -589,38 +827,64 @@ function readRegisterTotals(reportId: number): Map<string, number> {
   return map;
 }
 
-function balanceInfo(studentId: string, subject: string, balances: Map<string, StudentBalanceSummary>, registers: Map<string, number>) {
+function balanceInfo(
+  studentId: string,
+  subject: string,
+  balances: Map<string, StudentBalanceSummary>,
+  registers: Map<string, number>,
+) {
   const sb = balances.get(studentId);
   const subjectKey = normKey(subject);
   const remainingHours = sb?.subjectHours.has(subjectKey) ? round2(sb.subjectHours.get(subjectKey)!) : null;
   const registerHours = registers.has(studentId) ? round2(registers.get(studentId)!) : null;
   const studentRemainingHours = registerHours ?? (sb ? round2(sb.totalSubjectHours) : null);
-  const studentRemainingSource: 'register' | 'subject-sum' | 'none' = registerHours !== null ? 'register' : sb ? 'subject-sum' : 'none';
-  const unallocatedHours = registerHours !== null ? round2(Math.max(0, registerHours - (sb?.totalSubjectHours ?? 0))) : null;
+  const studentRemainingSource: 'register' | 'subject-sum' | 'none' =
+    registerHours !== null ? 'register' : sb ? 'subject-sum' : 'none';
+  const unallocatedHours =
+    registerHours !== null ? round2(Math.max(0, registerHours - (sb?.totalSubjectHours ?? 0))) : null;
   const pendingContractHours = sb ? round2(sb.pendingHours) : null;
   return {
-    remainingHours, studentRemainingHours, studentRemainingSource, unallocatedHours, pendingContractHours,
+    remainingHours,
+    studentRemainingHours,
+    studentRemainingSource,
+    unallocatedHours,
+    pendingContractHours,
     hasUnallocatedContract: (unallocatedHours ?? 0) > 0.01 || (pendingContractHours ?? 0) > 0.01,
     balanceStatuses: [...(sb?.statuses.get(subjectKey) ?? [])].sort((a, b) => a.localeCompare(b, 'zh-CN')),
     lastBalanceChangeDate: sb?.changes.get(subjectKey) ?? null,
   };
 }
 
-interface LastPlanInfo { weekStart: string; weekEnd: string; planHours: number; courseNum: number; multiHours: number }
+interface LastPlanInfo {
+  weekStart: string;
+  weekEnd: string;
+  planHours: number;
+  courseNum: number;
+  multiHours: number;
+}
 
 /**
  * A 名单的「上次已结算」经常是空（课次还没结算入库），这时退一步给出「预排课程明细里最近一次有排课的周」。
  * 只认 plan_hours>0 或 course_num>0 的行；多科合计行的小时单列，不摊到单科。
  */
 function readLastPlanByPair(reportId: number, beforeStart: string): Map<string, LastPlanInfo> {
-  const weeks = renewalDb.prepare('SELECT DISTINCT week_start, week_end FROM renewal_plan_course WHERE report_id = ? AND week_start < ? ORDER BY week_start DESC')
+  const weeks = renewalDb
+    .prepare(
+      'SELECT DISTINCT week_start, week_end FROM renewal_plan_course WHERE report_id = ? AND week_start < ? ORDER BY week_start DESC',
+    )
     .all(reportId, beforeStart) as Array<{ week_start: string; week_end: string }>;
   const out = new Map<string, LastPlanInfo>();
   for (const week of weeks) {
     const pairs = foldPlan(activePlanRows(reportId, week.week_start));
     for (const pair of pairs.values()) {
       if (out.has(pair.key)) continue;
-      out.set(pair.key, { weekStart: week.week_start, weekEnd: week.week_end, planHours: pair.planHours, courseNum: pair.courseNum, multiHours: pair.multiSubjectPlanHours });
+      out.set(pair.key, {
+        weekStart: week.week_start,
+        weekEnd: week.week_end,
+        planHours: pair.planHours,
+        courseNum: pair.courseNum,
+        multiHours: pair.multiSubjectPlanHours,
+      });
     }
   }
   return out;
@@ -643,27 +907,48 @@ function readLastPlanDates(reportId: number, ownerId: number): Map<string, strin
       if (!prev || date > prev) out.set(key, date);
     }
   };
-  const courseRows = renewalDb.prepare(`SELECT plan_date, student_id, subject FROM renewal_plan_course
+  const courseRows = renewalDb
+    .prepare(
+      `SELECT plan_date, student_id, subject FROM renewal_plan_course
     WHERE report_id = ? AND plan_date IS NOT NULL AND plan_date <> ''
-      AND (COALESCE(plan_hours, 0) > 0 OR COALESCE(course_num, 0) > 0)`).all(reportId) as Array<{
-    plan_date: string | null; student_id: string | null; subject: string | null;
+      AND (COALESCE(plan_hours, 0) > 0 OR COALESCE(course_num, 0) > 0)`,
+    )
+    .all(reportId) as Array<{
+    plan_date: string | null;
+    student_id: string | null;
+    subject: string | null;
   }>;
   for (const row of courseRows) add(row);
-  const dayRows = renewalDb.prepare(`SELECT d.plan_date, d.student_id, d.subject FROM renewal_plan_day d
+  const dayRows = renewalDb
+    .prepare(
+      `SELECT d.plan_date, d.student_id, d.subject FROM renewal_plan_day d
     JOIN renewal_report r ON r.id = d.report_id AND r.uploaded_by = ?
     WHERE d.plan_date IS NOT NULL AND d.plan_date <> ''
-      AND (COALESCE(d.plan_hours, 0) > 0 OR COALESCE(d.course_num, 0) > 0)`).all(ownerId) as Array<{
-    plan_date: string | null; student_id: string | null; subject: string | null;
+      AND (COALESCE(d.plan_hours, 0) > 0 OR COALESCE(d.course_num, 0) > 0)`,
+    )
+    .all(ownerId) as Array<{
+    plan_date: string | null;
+    student_id: string | null;
+    subject: string | null;
   }>;
   for (const row of dayRows) add(row);
   return out;
 }
 
 function latestPlanForWeek(weekStart: string, ownerId: number): { reportId: number; fetchedAt: string } | null {
-  return (renewalDb.prepare('SELECT p.report_id AS reportId, MAX(p.fetched_at) AS fetchedAt FROM renewal_plan_course p JOIN renewal_report r ON r.id = p.report_id WHERE p.week_start = ? AND r.uploaded_by = ? GROUP BY p.report_id ORDER BY fetchedAt DESC, p.report_id DESC LIMIT 1').get(weekStart, ownerId) as { reportId: number; fetchedAt: string } | undefined) ?? null;
+  return (
+    (renewalDb
+      .prepare(
+        'SELECT p.report_id AS reportId, MAX(p.fetched_at) AS fetchedAt FROM renewal_plan_course p JOIN renewal_report r ON r.id = p.report_id WHERE p.week_start = ? AND r.uploaded_by = ? GROUP BY p.report_id ORDER BY fetchedAt DESC, p.report_id DESC LIMIT 1',
+      )
+      .get(weekStart, ownerId) as { reportId: number; fetchedAt: string } | undefined) ?? null
+  );
 }
 
-interface AttendanceWeekAggregate { hoursByPair: Map<string, number>; snapshotDate: string; }
+interface AttendanceWeekAggregate {
+  hoursByPair: Map<string, number>;
+  snapshotDate: string;
+}
 
 function monthLastDay(month: string): string {
   const [y, m] = month.split('-').map(Number);
@@ -683,14 +968,27 @@ function attendanceWeekHours(weekStart: string, weekEnd: string, ownerId: number
     cursor = addDays(monthLastDay(month), 1);
   }
   const placeholders = months.map(() => '?').join(',');
-  const owners = renewalDb.prepare('SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month IN (' + placeholders + ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC').all(ownerId, ...months) as Array<{ owner_id: number; fetched_at: string }>;
+  const owners = renewalDb
+    .prepare(
+      'SELECT owner_id, MAX(fetched_at) AS fetched_at FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month IN (' +
+        placeholders +
+        ') GROUP BY owner_id ORDER BY fetched_at DESC, owner_id ASC',
+    )
+    .all(ownerId, ...months) as Array<{ owner_id: number; fetched_at: string }>;
   for (const owner of owners) {
     const snapshots: Array<{ month: string; snapshotDate: string }> = [];
     let complete = true;
     for (const month of months) {
       const coverageEnd = weekEnd < monthLastDay(month) ? weekEnd : monthLastDay(month);
-      const head = renewalDb.prepare('SELECT snapshot_dt FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt > ? ORDER BY snapshot_dt DESC, fetched_at DESC LIMIT 1').get(owner.owner_id, month, coverageEnd) as { snapshot_dt: string } | undefined;
-      if (!head) { complete = false; break; }
+      const head = renewalDb
+        .prepare(
+          'SELECT snapshot_dt FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt > ? ORDER BY snapshot_dt DESC, fetched_at DESC LIMIT 1',
+        )
+        .get(owner.owner_id, month, coverageEnd) as { snapshot_dt: string } | undefined;
+      if (!head) {
+        complete = false;
+        break;
+      }
       snapshots.push({ month, snapshotDate: head.snapshot_dt });
     }
     if (!complete) continue;
@@ -698,10 +996,21 @@ function attendanceWeekHours(weekStart: string, weekEnd: string, ownerId: number
     let chargedRows = 0;
     let invalid = false;
     for (const snap of snapshots) {
-      const rows = renewalDb.prepare('SELECT student_id, subject, duration_hours FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ? AND course_date >= ? AND course_date <= ? AND charged = 1').all(owner.owner_id, snap.month, snap.snapshotDate, weekStart, weekEnd) as Array<{ student_id: string | null; subject: string | null; duration_hours: number | null }>;
+      const rows = renewalDb
+        .prepare(
+          'SELECT student_id, subject, duration_hours FROM renewal_personal_attendance WHERE owner_id = ? AND stat_month = ? AND snapshot_dt = ? AND course_date >= ? AND course_date <= ? AND charged = 1',
+        )
+        .all(owner.owner_id, snap.month, snap.snapshotDate, weekStart, weekEnd) as Array<{
+        student_id: string | null;
+        subject: string | null;
+        duration_hours: number | null;
+      }>;
       for (const row of rows) {
         const studentId = normKey(row.student_id);
-        if (!studentId || row.duration_hours === null || !Number.isFinite(row.duration_hours)) { invalid = true; break; }
+        if (!studentId || row.duration_hours === null || !Number.isFinite(row.duration_hours)) {
+          invalid = true;
+          break;
+        }
         chargedRows += 1;
         const key = pairKey(studentId, displaySubject(row.subject));
         hoursByPair.set(key, (hoursByPair.get(key) ?? 0) + row.duration_hours);
@@ -709,7 +1018,7 @@ function attendanceWeekHours(weekStart: string, weekEnd: string, ownerId: number
       if (invalid) break;
     }
     if (invalid || chargedRows === 0) continue;
-    const snapshotDate = snapshots.reduce((max, item) => item.snapshotDate > max ? item.snapshotDate : max, '');
+    const snapshotDate = snapshots.reduce((max, item) => (item.snapshotDate > max ? item.snapshotDate : max), '');
     return { hoursByPair, snapshotDate };
   }
   return null;
@@ -721,17 +1030,40 @@ function emptySubjectPlan(anchor: string): WeeklySubjectPlanBoard {
     nextWeek: { start: addDays(thisStart, 7), end: addDays(thisStart, 13) },
     unplanned: { rows: [], pairCount: 0, studentCount: 0, denominatorPairs: 0, denominatorStudents: 0 },
     unlisted: { rows: [], pairCount: 0, scheduledPairs: 0 },
-    lowAverage: { status: 'waiting', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], zeroBothWeeks: 0, multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: null, lastWeek: null, snapshots: [] },
-    healthy: { status: 'waiting', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', previousWeek: null, lastWeek: null },
+    lowAverage: {
+      status: 'waiting',
+      reason: null,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      zeroBothWeeks: 0,
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      attendanceSnapshots: [],
+      previousWeek: null,
+      lastWeek: null,
+      snapshots: [],
+    },
+    healthy: {
+      status: 'waiting',
+      reason: null,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      previousWeek: null,
+      lastWeek: null,
+    },
   };
 }
 
 /** 已同步且本期（周均周次的后一周）已经结束的周次，用于缺周时回看上一期名单。 */
 function readArchiveWeeks(currentThisStart: string, ownerId: number): WeeklyArchiveOption[] {
-  const rows = renewalDb.prepare('SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? ORDER BY week_start DESC LIMIT 12').all(ownerId) as StoredWeekRow[];
+  const rows = renewalDb
+    .prepare('SELECT * FROM renewal_weekly_avg_week WHERE owner_id = ? ORDER BY week_start DESC LIMIT 12')
+    .all(ownerId) as StoredWeekRow[];
   return rows
-    .map(row => ({ ...weekDto(row), viewAnchor: addDays(row.week_start, 7) }))
-    .filter(item => item.viewAnchor < currentThisStart)
+    .map((row) => ({ ...weekDto(row), viewAnchor: addDays(row.week_start, 7) }))
+    .filter((item) => item.viewAnchor < currentThisStart)
     .slice(0, 6);
 }
 
@@ -745,24 +1077,56 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   const nextWeek = { start: nextStart, end: nextEnd };
   const archiveWeeks = readArchiveWeeks(thisStart, ownerId);
   const empty: WeeklyRiskBoard = {
-    status: 'waiting', reason: null, anchor, week: null, beforeWeek: null, thisWeek, nextWeek,
-    denominatorStudents: 0, plannedStudents: 0, scheduledStudents: 0, riskStudents: [], byManager: [], planSnapshotAt: null,
-    subjectPlan: emptySubjectPlan(anchor), note: WEEKLY_RISK_NOTE, archiveWeeks,
+    status: 'waiting',
+    reason: null,
+    anchor,
+    week: null,
+    beforeWeek: null,
+    thisWeek,
+    nextWeek,
+    denominatorStudents: 0,
+    plannedStudents: 0,
+    scheduledStudents: 0,
+    riskStudents: [],
+    byManager: [],
+    planSnapshotAt: null,
+    subjectPlan: emptySubjectPlan(anchor),
+    note: WEEKLY_RISK_NOTE,
+    archiveWeeks,
   };
   const prevEnd = addDays(thisStart, -1);
   const weekRow = readWeekByEnd(prevEnd, ownerId);
-  if (!weekRow) return { ...empty, reason: '还没有上周（截至 ' + prevEnd + '）的单科周平均明细。BI 周一 0 点更新后，刷新数据再看。' };
+  if (!weekRow)
+    return {
+      ...empty,
+      reason: '还没有上周（截至 ' + prevEnd + '）的单科周平均明细。BI 周一 0 点更新后，刷新数据再看。',
+    };
   const boardWeek = weekDto(weekRow);
   const beforeRow = readWeekByEnd(addDays(thisStart, -8), ownerId);
   const beforeWeek = beforeRow ? weekDto(beforeRow) : null;
-  const allRows = renewalDb.prepare('SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? ORDER BY CASE source WHEN \'student\' THEN 0 ELSE 1 END, row_index').all(ownerId, weekRow.week_id) as StoredAvgRow[];
+  const allRows = renewalDb
+    .prepare(
+      "SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? ORDER BY CASE source WHEN 'student' THEN 0 ELSE 1 END, row_index",
+    )
+    .all(ownerId, weekRow.week_id) as StoredAvgRow[];
   const studentMap = new Map<string, WeeklyRiskStudent>();
   for (const row of allRows) {
     const id = str(row.student_id);
     if (!id) continue;
     let item = studentMap.get(id);
     if (!item) {
-      item = { studentId: id, studentName: row.student_name || '（未命名学生）', grade: row.grade_name, manager: row.manager_name, managerNo: row.manager_no, statusFlag: row.status_flag, productTypes: [], subjects: [], teachers: [], sources: [] };
+      item = {
+        studentId: id,
+        studentName: row.student_name || '（未命名学生）',
+        grade: row.grade_name,
+        manager: row.manager_name,
+        managerNo: row.manager_no,
+        statusFlag: row.status_flag,
+        productTypes: [],
+        subjects: [],
+        teachers: [],
+        sources: [],
+      };
       studentMap.set(id, item);
     }
     if (!item.sources.includes(row.source)) item.sources.push(row.source);
@@ -771,30 +1135,84 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
     if (!item.managerNo && row.manager_no) item.managerNo = row.manager_no;
     if (!item.statusFlag && row.status_flag) item.statusFlag = row.status_flag;
     const productType = str(row.product_type_name);
-    if (productType && productType !== '汇总' && !item.productTypes.includes(productType)) item.productTypes.push(productType);
+    if (productType && productType !== '汇总' && !item.productTypes.includes(productType))
+      item.productTypes.push(productType);
     if (row.source === 'subject') {
       const subject = str(row.subject_name);
       if (subject && subject !== '汇总' && !item.subjects.includes(subject)) item.subjects.push(subject);
       const teacher = str(row.teacher_name);
-      if (teacher && !['汇总', '未知', '-'].includes(teacher) && !item.teachers.includes(teacher)) item.teachers.push(teacher);
+      if (teacher && !['汇总', '未知', '-'].includes(teacher) && !item.teachers.includes(teacher))
+        item.teachers.push(teacher);
     }
   }
-  const snapshot = renewalDb.prepare(`SELECT p.report_id, MAX(p.fetched_at) AS fetched_at, COUNT(DISTINCT p.week_start) AS weeks
+  const snapshot = renewalDb
+    .prepare(
+      `SELECT p.report_id, MAX(p.fetched_at) AS fetched_at, COUNT(DISTINCT p.week_start) AS weeks
     FROM renewal_plan_course p JOIN renewal_report r ON r.id = p.report_id AND r.uploaded_by = ? WHERE p.week_start IN (?, ?) GROUP BY p.report_id HAVING weeks = 2
-    ORDER BY fetched_at DESC, p.report_id DESC LIMIT 1`).get(ownerId, thisStart, nextStart) as { report_id: number; fetched_at: string } | undefined;
+    ORDER BY fetched_at DESC, p.report_id DESC LIMIT 1`,
+    )
+    .get(ownerId, thisStart, nextStart) as { report_id: number; fetched_at: string } | undefined;
   if (!snapshot) {
-    const onlyLast = renewalDb.prepare(`SELECT week_id FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ?`).get(ownerId, addDays(thisStart, -8));
-    const reason = '本周（' + thisStart + ' ~ ' + thisEnd + '）与下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照未齐，无法判断两周均未排。';
-    const lowAverage: WeeklySubjectPlanBoard['lowAverage'] = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], zeroBothWeeks: 0, multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
-    const healthy: WeeklySubjectPlanBoard['healthy'] = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', previousWeek: beforeWeek, lastWeek: boardWeek };
+    const onlyLast = renewalDb
+      .prepare(`SELECT week_id FROM renewal_weekly_avg_week WHERE owner_id = ? AND week_end = ?`)
+      .get(ownerId, addDays(thisStart, -8));
+    const reason =
+      '本周（' +
+      thisStart +
+      ' ~ ' +
+      thisEnd +
+      '）与下周（' +
+      nextStart +
+      ' ~ ' +
+      nextEnd +
+      '）的排课快照未齐，无法判断两周均未排。';
+    const lowAverage: WeeklySubjectPlanBoard['lowAverage'] = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      zeroBothWeeks: 0,
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      attendanceSnapshots: [],
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+      snapshots: [],
+    };
+    const healthy: WeeklySubjectPlanBoard['healthy'] = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+    };
     void onlyLast;
-    return { ...empty, week: boardWeek, beforeWeek, denominatorStudents: studentMap.size, subjectPlan: { ...emptySubjectPlan(anchor), lowAverage, healthy }, reason: '本周（' + thisStart + ' ~ ' + thisEnd + '）或下周（' + nextStart + ' ~ ' + nextEnd + '）的排课快照还没有同步，补同步后再判断。' };
+    return {
+      ...empty,
+      week: boardWeek,
+      beforeWeek,
+      denominatorStudents: studentMap.size,
+      subjectPlan: { ...emptySubjectPlan(anchor), lowAverage, healthy },
+      reason:
+        '本周（' +
+        thisStart +
+        ' ~ ' +
+        thisEnd +
+        '）或下周（' +
+        nextStart +
+        ' ~ ' +
+        nextEnd +
+        '）的排课快照还没有同步，补同步后再判断。',
+    };
   }
   const currentRows = activePlanRows(snapshot.report_id, thisStart);
   const nextRows = activePlanRows(snapshot.report_id, nextStart);
   const currentPairs = foldPlan(currentRows);
   const nextPairs = foldPlan(nextRows);
-  const lastDetails = foldDetails(allRows.filter(row => row.source === 'subject'));
+  const lastDetails = foldDetails(allRows.filter((row) => row.source === 'subject'));
   const balances = readBalances(snapshot.report_id);
   // 「上次已结算」以逐节考勤最新快照的已扣费记录为准，并兼容旧的已结算课次表；取两者中较晚的日期。
   const lastSettled = readLastSettledDates(ownerId);
@@ -805,20 +1223,25 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   const registers = readRegisterTotals(snapshot.report_id);
 
   // 兼容旧的学管分工（学生级口径），新版页面用 subjectPlan 三张表。
-  const currentStudentIds = new Set(currentRows.map(row => row.studentId));
-  const riskStudents = [...studentMap.values()].filter(item => !currentStudentIds.has(item.studentId));
+  const currentStudentIds = new Set(currentRows.map((row) => row.studentId));
+  const riskStudents = [...studentMap.values()].filter((item) => !currentStudentIds.has(item.studentId));
   const byManagerMap = new Map<string, WeeklyRiskManagerRow>();
   for (const item of studentMap.values()) {
     const manager = item.manager || '未匹配学管';
     let row = byManagerMap.get(manager);
-    if (!row) { row = { manager, denominatorStudents: 0, riskCount: 0 }; byManagerMap.set(manager, row); }
+    if (!row) {
+      row = { manager, denominatorStudents: 0, riskCount: 0 };
+      byManagerMap.set(manager, row);
+    }
     row.denominatorStudents += 1;
   }
   for (const item of riskStudents) {
     const row = byManagerMap.get(item.manager || '未匹配学管');
     if (row) row.riskCount += 1;
   }
-  const byManager = [...byManagerMap.values()].sort((a, b) => b.riskCount - a.riskCount || a.manager.localeCompare(b.manager, 'zh-CN'));
+  const byManager = [...byManagerMap.values()].sort(
+    (a, b) => b.riskCount - a.riskCount || a.manager.localeCompare(b.manager, 'zh-CN'),
+  );
 
   // A: 上周单科明细里，本周、下周都没有正课时排课的科次。
   const unplannedRows: WeeklyUnplannedRow[] = [];
@@ -828,40 +1251,81 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
     const bi = balanceInfo(detail.studentId, detail.subject, balances, registers);
     const lastPlan = lastPlanByPair.get(detail.key);
     unplannedRows.push({
-      key: detail.key, studentId: detail.studentId, studentName: detail.studentName, grade: detail.grade, manager: detail.manager,
-      managerNo: detail.managerNo, statusFlag: detail.statusFlag, productTypes: detail.productTypes, subject: detail.subject,
-      group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN, teachers: detail.teachers, ...bi,
+      key: detail.key,
+      studentId: detail.studentId,
+      studentName: detail.studentName,
+      grade: detail.grade,
+      manager: detail.manager,
+      managerNo: detail.managerNo,
+      statusFlag: detail.statusFlag,
+      productTypes: detail.productTypes,
+      subject: detail.subject,
+      group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN,
+      teachers: detail.teachers,
+      ...bi,
       lastSettledDate: lastSettled.get(detail.key) ?? null,
       lastPlanDate: lastPlanDates.get(detail.key) ?? null,
-      lastPlanWeekStart: lastPlan?.weekStart ?? null, lastPlanWeekEnd: lastPlan?.weekEnd ?? null,
-      lastPlanHours: lastPlan ? round2(lastPlan.planHours) : null, lastPlanCourseNum: lastPlan ? round2(lastPlan.courseNum) : null,
+      lastPlanWeekStart: lastPlan?.weekStart ?? null,
+      lastPlanWeekEnd: lastPlan?.weekEnd ?? null,
+      lastPlanHours: lastPlan ? round2(lastPlan.planHours) : null,
+      lastPlanCourseNum: lastPlan ? round2(lastPlan.courseNum) : null,
       lastPlanMultiHours: lastPlan && lastPlan.multiHours > 0 ? round2(lastPlan.multiHours) : null,
     });
   }
-  unplannedRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
+  unplannedRows.sort(
+    (a, b) =>
+      (a.manager || '').localeCompare(b.manager || '', 'zh-CN') ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-CN'),
+  );
 
   // B: 本周有排课、但不在上周单科明细里的科次。
-  const detailStudents = new Set([...lastDetails.values()].map(row => row.studentId));
+  const detailStudents = new Set([...lastDetails.values()].map((row) => row.studentId));
   const unlistedRows: WeeklyUnlistedRow[] = [];
   for (const pair of currentPairs.values()) {
     if (lastDetails.has(pair.key)) continue;
     const bi = balanceInfo(pair.studentId, pair.subject, balances, registers);
     unlistedRows.push({
-      key: pair.key, studentId: pair.studentId, studentName: pair.studentName, grade: pair.grade, manager: pair.manager, subject: pair.subject,
+      key: pair.key,
+      studentId: pair.studentId,
+      studentName: pair.studentName,
+      grade: pair.grade,
+      manager: pair.manager,
+      subject: pair.subject,
       group: groupOfSubject(pair.subject) ?? SUBJECT_GROUP_UNKNOWN,
-      teachers: pair.teachers, productTypes: pair.productTypes, courseNum: pair.courseNum, planHours: pair.planHours,
-      hasMultiSubjectPlan: pair.hasMultiSubjectPlan, multiSubjectPlanHours: pair.multiSubjectPlanHours, multiSubjectCourseNum: pair.multiSubjectCourseNum,
+      teachers: pair.teachers,
+      productTypes: pair.productTypes,
+      courseNum: pair.courseNum,
+      planHours: pair.planHours,
+      hasMultiSubjectPlan: pair.hasMultiSubjectPlan,
+      multiSubjectPlanHours: pair.multiSubjectPlanHours,
+      multiSubjectCourseNum: pair.multiSubjectCourseNum,
       reason: detailStudents.has(pair.studentId) ? 'subject' : 'student',
-      statusFlag: pair.statusFlag, balanceStatuses: bi.balanceStatuses,
-      lastSettledDate: lastSettled.get(pair.key) ?? null, lastPlanDate: lastPlanDates.get(pair.key) ?? null,
+      statusFlag: pair.statusFlag,
+      balanceStatuses: bi.balanceStatuses,
+      lastSettledDate: lastSettled.get(pair.key) ?? null,
+      lastPlanDate: lastPlanDates.get(pair.key) ?? null,
     });
   }
-  unlistedRows.sort((a, b) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
+  unlistedRows.sort(
+    (a, b) =>
+      (a.manager || '').localeCompare(b.manager || '', 'zh-CN') ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-CN'),
+  );
 
   // C: 连续两周（上上周、上周）都在单科明细且两周都 < 2h。两周逐节考勤快照完整覆盖时按已扣费实际小时，否则回退排课计划小时。
   const beforeStart = addDays(thisStart, -14);
   const lastStart = addDays(thisStart, -7);
-  const beforeDetails = beforeRow ? foldDetails(renewalDb.prepare("SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? AND source = 'subject' ORDER BY row_index").all(ownerId, beforeRow.week_id) as StoredAvgRow[]) : new Map<string, DetailPair>();
+  const beforeDetails = beforeRow
+    ? foldDetails(
+        renewalDb
+          .prepare(
+            "SELECT source, student_id, student_name, grade_name, subject_name, teacher_name, manager_name, manager_no, product_type_name, status_flag FROM renewal_weekly_avg_row WHERE owner_id = ? AND week_id = ? AND source = 'subject' ORDER BY row_index",
+          )
+          .all(ownerId, beforeRow.week_id) as StoredAvgRow[],
+      )
+    : new Map<string, DetailPair>();
   const beforeActual = attendanceWeekHours(beforeStart, addDays(beforeStart, 6), ownerId);
   const lastActual = attendanceWeekHours(lastStart, addDays(lastStart, 6), ownerId);
   const useActual = beforeActual !== null && lastActual !== null;
@@ -870,13 +1334,68 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
   let lowAverage: WeeklySubjectPlanBoard['lowAverage'];
   let healthy: WeeklySubjectPlanBoard['healthy'];
   if (!beforeWeek || !beforeRow || beforeDetails.size === 0) {
-    const reason = '还缺上上周（' + beforeStart + ' ~ ' + addDays(beforeStart, 6) + '）的单科周平均明细，连续两周名单暂不能算。同步最近两周数据后再看。';
-    lowAverage = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], zeroBothWeeks: 0, multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
-    healthy = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', previousWeek: beforeWeek, lastWeek: boardWeek };
+    const reason =
+      '还缺上上周（' +
+      beforeStart +
+      ' ~ ' +
+      addDays(beforeStart, 6) +
+      '）的单科周平均明细，连续两周名单暂不能算。同步最近两周数据后再看。';
+    lowAverage = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      zeroBothWeeks: 0,
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      attendanceSnapshots: [],
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+      snapshots: [],
+    };
+    healthy = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+    };
   } else if (!useActual && (!beforePlan || !lastPlan)) {
-    const reason = '连续两周名单需要 ' + beforeStart + ' 与 ' + lastStart + ' 两周的排课快照（或完整覆盖两周的逐节考勤快照）；目前缺' + (!beforePlan ? ' ' + beforeStart : '') + (!lastPlan ? ' ' + lastStart : '') + '。';
-    lowAverage = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], zeroBothWeeks: 0, multiSubjectUnknown: 0, hoursSource: 'plan', attendanceSnapshots: [], previousWeek: beforeWeek, lastWeek: boardWeek, snapshots: [] };
-    healthy = { status: 'waiting', reason, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: [], multiSubjectUnknown: 0, hoursSource: 'plan', previousWeek: beforeWeek, lastWeek: boardWeek };
+    const reason =
+      '连续两周名单需要 ' +
+      beforeStart +
+      ' 与 ' +
+      lastStart +
+      ' 两周的排课快照（或完整覆盖两周的逐节考勤快照）；目前缺' +
+      (!beforePlan ? ' ' + beforeStart : '') +
+      (!lastPlan ? ' ' + lastStart : '') +
+      '。';
+    lowAverage = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      zeroBothWeeks: 0,
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      attendanceSnapshots: [],
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+      snapshots: [],
+    };
+    healthy = {
+      status: 'waiting',
+      reason,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: [],
+      multiSubjectUnknown: 0,
+      hoursSource: 'plan',
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+    };
   } else {
     const beforeAgg = useActual ? null : foldPlan(activePlanRows(beforePlan!.reportId, beforeStart));
     const lastAgg = useActual ? null : foldPlan(activePlanRows(lastPlan!.reportId, lastStart));
@@ -895,52 +1414,115 @@ export function getWeeklyRisk(anchor = isoToday(), ownerId = 1): WeeklyRiskBoard
         const beforePair = beforeAgg!.get(detail.key);
         const lastPair = lastAgg!.get(detail.key);
         // 多科合计行只说明「排过」，不能说明这一科排了几小时；不把整行小时塞给单科去判定 <2h。
-        if (beforePair?.hasMultiSubjectPlan || lastPair?.hasMultiSubjectPlan) { multiSubjectUnknown += 1; continue; }
+        if (beforePair?.hasMultiSubjectPlan || lastPair?.hasMultiSubjectPlan) {
+          multiSubjectUnknown += 1;
+          continue;
+        }
         h1 = beforePair?.planHours ?? 0;
         h2 = lastPair?.planHours ?? 0;
       }
       const prevDetail = beforeDetails.get(detail.key)!;
       const bi = balanceInfo(detail.studentId, detail.subject, balances, registers);
       const row: WeeklyTwoWeekRow = {
-        key: detail.key, studentId: detail.studentId, studentName: detail.studentName, grade: detail.grade || prevDetail.grade, manager: detail.manager || prevDetail.manager,
-        managerNo: detail.managerNo || prevDetail.managerNo, statusFlag: detail.statusFlag || prevDetail.statusFlag, productTypes: detail.productTypes,
-        subject: detail.subject, group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN,
+        key: detail.key,
+        studentId: detail.studentId,
+        studentName: detail.studentName,
+        grade: detail.grade || prevDetail.grade,
+        manager: detail.manager || prevDetail.manager,
+        managerNo: detail.managerNo || prevDetail.managerNo,
+        statusFlag: detail.statusFlag || prevDetail.statusFlag,
+        productTypes: detail.productTypes,
+        subject: detail.subject,
+        group: groupOfSubject(detail.subject) ?? SUBJECT_GROUP_UNKNOWN,
         teachers: detail.teachers.length > 0 ? detail.teachers : prevDetail.teachers,
-        beforeWeekHours: round2(h1), lastWeekHours: round2(h2), twoWeekAvg: round2((h1 + h2) / 2), hoursSource: useActual ? 'actual_charged' : 'plan', remainingHours: bi.remainingHours,
-        balanceStatuses: bi.balanceStatuses, lastSettledDate: lastSettled.get(detail.key) ?? null,
-        lastPlanDate: lastPlanDates.get(detail.key) ?? null, lastBalanceChangeDate: bi.lastBalanceChangeDate,
+        beforeWeekHours: round2(h1),
+        lastWeekHours: round2(h2),
+        twoWeekAvg: round2((h1 + h2) / 2),
+        hoursSource: useActual ? 'actual_charged' : 'plan',
+        remainingHours: bi.remainingHours,
+        balanceStatuses: bi.balanceStatuses,
+        lastSettledDate: lastSettled.get(detail.key) ?? null,
+        lastPlanDate: lastPlanDates.get(detail.key) ?? null,
+        lastBalanceChangeDate: bi.lastBalanceChangeDate,
       };
       // 两周都是 0 的科次已经在 A 名单（两周都没排）里，C 再列一次只是重复噪音；单独计数供页面说明。
-      if (h1 === 0 && h2 === 0) { zeroBothWeeks += 1; continue; }
+      if (h1 === 0 && h2 === 0) {
+        zeroBothWeeks += 1;
+        continue;
+      }
       if (h1 < WEEKLY_SUBJECT_LOW_THRESHOLD && h2 < WEEKLY_SUBJECT_LOW_THRESHOLD) lowRows.push(row);
       else if (row.twoWeekAvg >= WEEKLY_SUBJECT_LOW_THRESHOLD) healthyRows.push(row);
     }
-    const byPair = (a: WeeklyTwoWeekRow, b: WeeklyTwoWeekRow) => (a.manager || '').localeCompare(b.manager || '', 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN');
+    const byPair = (a: WeeklyTwoWeekRow, b: WeeklyTwoWeekRow) =>
+      (a.manager || '').localeCompare(b.manager || '', 'zh-CN') ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-CN');
     lowRows.sort(byPair);
     healthyRows.sort(byPair);
     lowAverage = {
-      status: 'ready', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: lowRows, zeroBothWeeks, multiSubjectUnknown, hoursSource: useActual ? 'actual_charged' : 'plan',
-      attendanceSnapshots: useActual ? [{ weekStart: beforeStart, snapshotDate: beforeActual!.snapshotDate }, { weekStart: lastStart, snapshotDate: lastActual!.snapshotDate }] : [],
-      previousWeek: beforeWeek, lastWeek: boardWeek,
-      snapshots: useActual ? [] : [{ weekStart: beforeStart, fetchedAt: beforePlan!.fetchedAt }, { weekStart: lastStart, fetchedAt: lastPlan!.fetchedAt }],
+      status: 'ready',
+      reason: null,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: lowRows,
+      zeroBothWeeks,
+      multiSubjectUnknown,
+      hoursSource: useActual ? 'actual_charged' : 'plan',
+      attendanceSnapshots: useActual
+        ? [
+            { weekStart: beforeStart, snapshotDate: beforeActual!.snapshotDate },
+            { weekStart: lastStart, snapshotDate: lastActual!.snapshotDate },
+          ]
+        : [],
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
+      snapshots: useActual
+        ? []
+        : [
+            { weekStart: beforeStart, fetchedAt: beforePlan!.fetchedAt },
+            { weekStart: lastStart, fetchedAt: lastPlan!.fetchedAt },
+          ],
     };
     healthy = {
-      status: 'ready', reason: null, threshold: WEEKLY_SUBJECT_LOW_THRESHOLD, rows: healthyRows, multiSubjectUnknown,
-      hoursSource: useActual ? 'actual_charged' : 'plan', previousWeek: beforeWeek, lastWeek: boardWeek,
+      status: 'ready',
+      reason: null,
+      threshold: WEEKLY_SUBJECT_LOW_THRESHOLD,
+      rows: healthyRows,
+      multiSubjectUnknown,
+      hoursSource: useActual ? 'actual_charged' : 'plan',
+      previousWeek: beforeWeek,
+      lastWeek: boardWeek,
     };
   }
 
   return {
-    status: 'ready', reason: null, anchor, week: boardWeek, beforeWeek, thisWeek, nextWeek,
-    denominatorStudents: studentMap.size, plannedStudents: currentStudentIds.size, scheduledStudents: studentMap.size - riskStudents.length,
-    riskStudents, byManager, planSnapshotAt: snapshot.fetched_at,
+    status: 'ready',
+    reason: null,
+    anchor,
+    week: boardWeek,
+    beforeWeek,
+    thisWeek,
+    nextWeek,
+    denominatorStudents: studentMap.size,
+    plannedStudents: currentStudentIds.size,
+    scheduledStudents: studentMap.size - riskStudents.length,
+    riskStudents,
+    byManager,
+    planSnapshotAt: snapshot.fetched_at,
     subjectPlan: {
-      thisWeek, nextWeek,
-      unplanned: { rows: unplannedRows, pairCount: unplannedRows.length, studentCount: new Set(unplannedRows.map(row => row.studentId)).size, denominatorPairs: lastDetails.size, denominatorStudents: new Set([...lastDetails.values()].map(row => row.studentId)).size },
+      thisWeek,
+      nextWeek,
+      unplanned: {
+        rows: unplannedRows,
+        pairCount: unplannedRows.length,
+        studentCount: new Set(unplannedRows.map((row) => row.studentId)).size,
+        denominatorPairs: lastDetails.size,
+        denominatorStudents: new Set([...lastDetails.values()].map((row) => row.studentId)).size,
+      },
       unlisted: { rows: unlistedRows, pairCount: unlistedRows.length, scheduledPairs: currentPairs.size },
       lowAverage,
       healthy,
     },
-    note: WEEKLY_RISK_NOTE, archiveWeeks,
+    note: WEEKLY_RISK_NOTE,
+    archiveWeeks,
   };
 }

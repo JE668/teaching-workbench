@@ -25,22 +25,27 @@ let sourceDocument: LessonPlanDocument;
 let sourceSnapshot: Record<string, unknown>;
 
 function addGroup(name: string, subjectGroup: string, creatorId: number, memberIds: number[] = []) {
-  const groupId = Number(db.prepare(
-    'INSERT INTO knowledge_groups (name, subject_group, created_by) VALUES (?, ?, ?)',
-  ).run(name, subjectGroup, creatorId).lastInsertRowid);
-  const addMember = db.prepare(
-    "INSERT INTO knowledge_group_members (group_id, user_id, role) VALUES (?, ?, ?)",
+  const groupId = Number(
+    db
+      .prepare('INSERT INTO knowledge_groups (name, subject_group, created_by) VALUES (?, ?, ?)')
+      .run(name, subjectGroup, creatorId).lastInsertRowid,
   );
+  const addMember = db.prepare('INSERT INTO knowledge_group_members (group_id, user_id, role) VALUES (?, ?, ?)');
   addMember.run(groupId, creatorId, 'owner');
   for (const memberId of memberIds) addMember.run(groupId, memberId, 'member');
   return groupId;
 }
 
 function addCourse(userId: number, content: string): number {
-  return Number(db.prepare(`INSERT INTO course_catalog
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO course_catalog
     (user_id, band, term, grade, subject, track, seq, content, type, textbook, section, sheet)
-    VALUES (?, '初中', '2026春季', '初二', '数学', '同步', 1, ?, '新授课', '人教版', '函数', '函数')`)
-    .run(userId, content).lastInsertRowid);
+    VALUES (?, '初中', '2026春季', '初二', '数学', '同步', 1, ?, '新授课', '人教版', '函数', '函数')`,
+      )
+      .run(userId, content).lastInsertRowid,
+  );
 }
 
 function addLessonPlanFixture(userId: number, title: string, status: 'draft' | 'confirmed'): number {
@@ -49,12 +54,17 @@ function addLessonPlanFixture(userId: number, title: string, status: 'draft' | '
   const saved = saveGeneratedLessonPlan(userId, input, {
     plan,
     modelMetadata: {
-      provider: 'test', model: 'group-list-fixture', promptVersion: 'test', usedFallback: false, latencyMs: 0,
+      provider: 'test',
+      model: 'group-list-fixture',
+      promptVersion: 'test',
+      usedFallback: false,
+      latencyMs: 0,
     },
   });
-  db.prepare(`UPDATE lesson_plans SET title = ?, status = ?,
-    confirmed_at = CASE WHEN ? = 'confirmed' THEN '2026-05-03 08:00:00' ELSE NULL END WHERE id = ?`)
-    .run(title, status, status, saved.id);
+  db.prepare(
+    `UPDATE lesson_plans SET title = ?, status = ?,
+    confirmed_at = CASE WHEN ? = 'confirmed' THEN '2026-05-03 08:00:00' ELSE NULL END WHERE id = ?`,
+  ).run(title, status, status, saved.id);
   return saved.id;
 }
 
@@ -94,13 +104,19 @@ describe('lesson plan group clone', () => {
     const saved = saveGeneratedLessonPlan(ownerId, input, {
       plan: sourceDocument,
       modelMetadata: {
-        provider: 'test', model: 'clone-fixture', promptVersion: 'test', usedFallback: false, latencyMs: 0,
+        provider: 'test',
+        model: 'clone-fixture',
+        promptVersion: 'test',
+        usedFallback: false,
+        latencyMs: 0,
       },
     });
     sourceId = saved.id;
-    db.prepare(`UPDATE lesson_plans
+    db.prepare(
+      `UPDATE lesson_plans
       SET title = '函数备课原稿', status = 'confirmed', confirmed_at = '2026-05-02 08:00:00'
-      WHERE id = ?`).run(sourceId);
+      WHERE id = ?`,
+    ).run(sourceId);
     sourceSnapshot = db.prepare('SELECT * FROM lesson_plans WHERE id = ?').get(sourceId) as Record<string, unknown>;
   });
 
@@ -110,7 +126,8 @@ describe('lesson plan group clone', () => {
 
   test('本人克隆：默认不绑定学生，保留本人教材并生成 draft', async () => {
     const response = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: ownerToken, body: {},
+      token: ownerToken,
+      body: {},
     });
     assert.equal(response.status, 201, JSON.stringify(response.body));
     assert.deepEqual(Object.keys(response.body), ['plan']);
@@ -126,13 +143,16 @@ describe('lesson plan group clone', () => {
 
     // 返回值与持久化 JSON 不共享引用；源教案也不会受后续内存修改影响。
     cloned.plan.weekly_lesson_plans[0].title = '只修改响应对象';
-    assert.equal(getLessonPlanById(ownerId, cloned.id)!.plan.weekly_lesson_plans[0].title,
-      sourceDocument.weekly_lesson_plans[0].title);
+    assert.equal(
+      getLessonPlanById(ownerId, cloned.id)!.plan.weekly_lesson_plans[0].title,
+      sourceDocument.weekly_lesson_plans[0].title,
+    );
   });
 
   test('同组成员可克隆到自己名下，可绑定本人学生，跨账号教材置空', async () => {
     const targeted = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: peerToken, body: { studentId: peerStudentId },
+      token: peerToken,
+      body: { studentId: peerStudentId },
     });
     assert.equal(targeted.status, 201, JSON.stringify(targeted.body));
     assert.equal(targeted.body.plan.userId, peerId);
@@ -145,7 +165,8 @@ describe('lesson plan group clone', () => {
     assert.deepEqual(targeted.body.plan.plan, sourceDocument);
 
     const unbound = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: peerToken, body: { studentId: null },
+      token: peerToken,
+      body: { studentId: null },
     });
     assert.equal(unbound.status, 201, JSON.stringify(unbound.body));
     assert.equal(unbound.body.plan.userId, peerId);
@@ -157,12 +178,14 @@ describe('lesson plan group clone', () => {
     const draftId = addLessonPlanFixture(ownerId, '尚未共享的私密草稿', 'draft');
     const beforeCount = lessonPlanCount();
     const response = await req('POST', `/api/lesson-plans/${draftId}/clone`, {
-      token: peerToken, body: { studentId: peerStudentId },
+      token: peerToken,
+      body: { studentId: peerStudentId },
     });
     assert.equal(response.status, 404, JSON.stringify(response.body));
     assert.equal(lessonPlanCount(), beforeCount);
     const ownerClone = await req('POST', `/api/lesson-plans/${draftId}/clone`, {
-      token: ownerToken, body: {},
+      token: ownerToken,
+      body: {},
     });
     assert.equal(ownerClone.status, 201, '本人仍可克隆自己的草稿');
   });
@@ -170,13 +193,16 @@ describe('lesson plan group clone', () => {
   test('不同组和无组用户即使同学科也统一 404，且不产生记录', async () => {
     const beforeCount = lessonPlanCount();
     const different = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: differentGroupToken, body: {},
+      token: differentGroupToken,
+      body: {},
     });
     const noGroup = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: noGroupToken, body: {},
+      token: noGroupToken,
+      body: {},
     });
     const missing = await req('POST', '/api/lesson-plans/99999999/clone', {
-      token: ownerToken, body: {},
+      token: ownerToken,
+      body: {},
     });
     assert.equal(different.status, 404);
     assert.equal(noGroup.status, 404);
@@ -189,10 +215,12 @@ describe('lesson plan group clone', () => {
   test('目标学生跨账号统一 404，无论本人还是同组克隆均不落库', async () => {
     const beforeCount = lessonPlanCount();
     const ownerUsingPeerStudent = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: ownerToken, body: { studentId: peerStudentId },
+      token: ownerToken,
+      body: { studentId: peerStudentId },
     });
     const peerUsingOwnerStudent = await req('POST', `/api/lesson-plans/${sourceId}/clone`, {
-      token: peerToken, body: { studentId: ownerStudentId },
+      token: peerToken,
+      body: { studentId: ownerStudentId },
     });
     assert.equal(ownerUsingPeerStudent.status, 404);
     assert.equal(peerUsingOwnerStudent.status, 404);
@@ -203,8 +231,12 @@ describe('lesson plan group clone', () => {
   test('请求体 strict，拒绝额外字段及非正整数 studentId', async () => {
     const beforeCount = lessonPlanCount();
     for (const body of [
-      { studentId: 0 }, { studentId: -1 }, { studentId: 1.5 }, { studentId: '1' },
-      { studentId: ownerStudentId, courseId: ownerCourseId }, { unexpected: true },
+      { studentId: 0 },
+      { studentId: -1 },
+      { studentId: 1.5 },
+      { studentId: '1' },
+      { studentId: ownerStudentId, courseId: ownerCourseId },
+      { unexpected: true },
     ]) {
       const response = await req('POST', `/api/lesson-plans/${sourceId}/clone`, { token: ownerToken, body });
       assert.equal(response.status, 400, JSON.stringify({ body, response: response.body }));
@@ -217,7 +249,10 @@ describe('lesson plan group clone', () => {
     const peerConfirmedId = addLessonPlanFixture(peerId, '本人 confirmed 可见', 'confirmed');
     const peerDraftId = addLessonPlanFixture(peerId, '本人 draft 仍可见', 'draft');
     const differentGroupConfirmedId = addLessonPlanFixture(
-      userIdOf(differentGroupToken), '组外 confirmed 不可见', 'confirmed');
+      userIdOf(differentGroupToken),
+      '组外 confirmed 不可见',
+      'confirmed',
+    );
     const noGroupId = userIdOf(noGroupToken);
     const noGroupConfirmedId = addLessonPlanFixture(noGroupId, '未入组本人 confirmed', 'confirmed');
     const noGroupDraftId = addLessonPlanFixture(noGroupId, '未入组本人 draft', 'draft');
@@ -233,10 +268,18 @@ describe('lesson plan group clone', () => {
     assert.ok(!peerVisibleIds.has(ownerDraftId), '同组其他成员的 draft 不应共享');
     assert.ok(!peerVisibleIds.has(differentGroupConfirmedId), '同学科但不同组也不能发现');
     assert.ok(!peerVisibleIds.has(noGroupConfirmedId));
-    assert.ok(peerResponse.body.plans.every((plan: { userId: number; status: string; isMine: boolean }) =>
-      plan.userId === peerId || plan.status === 'confirmed'));
-    assert.ok(peerResponse.body.plans.every((plan: { userId: number; isMine: boolean }) =>
-      plan.isMine === (plan.userId === peerId)), '前端只能编辑本人教案，他人教案须先克隆');
+    assert.ok(
+      peerResponse.body.plans.every(
+        (plan: { userId: number; status: string; isMine: boolean }) =>
+          plan.userId === peerId || plan.status === 'confirmed',
+      ),
+    );
+    assert.ok(
+      peerResponse.body.plans.every(
+        (plan: { userId: number; isMine: boolean }) => plan.isMine === (plan.userId === peerId),
+      ),
+      '前端只能编辑本人教案，他人教案须先克隆',
+    );
 
     const differentGroupResponse = await req('GET', '/api/lesson-plans?scope=group&limit=100', {
       token: differentGroupToken,
@@ -275,8 +318,10 @@ describe('lesson plan group clone', () => {
     const cloned = cloneLessonPlan(ownerId, sourceId)!;
     cloned.plan.weekly_lesson_plans[0].objectives[0] = '不应写回源教案或数据库';
     const persistedClone = getLessonPlanById(ownerId, cloned.id)!;
-    assert.equal(persistedClone.plan.weekly_lesson_plans[0].objectives[0],
-      sourceDocument.weekly_lesson_plans[0].objectives[0]);
+    assert.equal(
+      persistedClone.plan.weekly_lesson_plans[0].objectives[0],
+      sourceDocument.weekly_lesson_plans[0].objectives[0],
+    );
     assert.deepEqual(cloneLessonPlan(peerId, sourceId)!.plan, sourceDocument);
     const currentSource = db.prepare('SELECT * FROM lesson_plans WHERE id = ?').get(sourceId);
     assert.deepEqual(currentSource, sourceSnapshot);

@@ -22,7 +22,11 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         {label && (
           <label htmlFor={inputId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
-            {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
+            {required && (
+              <span className="text-red-500 ml-0.5" aria-hidden="true">
+                *
+              </span>
+            )}
           </label>
         )}
         <div className="relative">
@@ -44,7 +48,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
               'px-4',
               leftIcon && 'pl-10',
               rightIcon && 'pr-10',
-              className
+              className,
             )}
             ref={ref}
             aria-invalid={!!error}
@@ -70,7 +74,7 @@ const Input = React.forwardRef<HTMLInputElement, InputProps>(
         )}
       </div>
     );
-  }
+  },
 );
 Input.displayName = 'Input';
 
@@ -91,7 +95,11 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         {label && (
           <label htmlFor={textareaId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
-            {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
+            {required && (
+              <span className="text-red-500 ml-0.5" aria-hidden="true">
+                *
+              </span>
+            )}
           </label>
         )}
         <textarea
@@ -102,7 +110,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
             'focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-transparent',
             'disabled:cursor-not-allowed disabled:opacity-50 disabled:bg-neutral-50 dark:disabled:bg-slate-800',
             'resize-y min-h-[100px]',
-            className
+            className,
           )}
           ref={ref}
           aria-invalid={!!error}
@@ -122,7 +130,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         )}
       </div>
     );
-  }
+  },
 );
 Textarea.displayName = 'Textarea';
 
@@ -145,7 +153,11 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         {label && (
           <label htmlFor={selectId} className="block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
             {label}
-            {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
+            {required && (
+              <span className="text-red-500 ml-0.5" aria-hidden="true">
+                *
+              </span>
+            )}
           </label>
         )}
         <select
@@ -158,7 +170,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
             'pr-10 appearance-none',
             'bg-[url("data:image/svg+xml,%3csvg xmlns=%27http://www.w3.org/2000/svg%27 fill=%27none%27 viewBox=%270 0 20 20%27%3e%3cpath stroke=%27%236b7280%27 stroke-linecap=%27round%27 stroke-linejoin=%27round%27 stroke-width=%271.5%27 d=%27M6 8l4 4 4-4%27/%3e%3c/svg%3e")]',
             'bg-[right_0.75rem_center] bg-no-repeat bg-[length:1.5rem_1.5rem]',
-            className
+            className,
           )}
           ref={ref}
           aria-invalid={!!error}
@@ -189,7 +201,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         )}
       </div>
     );
-  }
+  },
 );
 Select.displayName = 'Select';
 
@@ -197,20 +209,22 @@ export interface LabelProps extends React.LabelHTMLAttributes<HTMLLabelElement> 
   required?: boolean;
 }
 
-const Label = React.forwardRef<HTMLLabelElement, LabelProps>(
-  ({ className, required, children, ...props }, ref) => {
-    return (
-      <label
-        ref={ref}
-        className={cn('block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5', className)}
-        {...props}
-      >
-        {children}
-        {required && <span className="text-red-500 ml-0.5" aria-hidden="true">*</span>}
-      </label>
-    );
-  }
-);
+const Label = React.forwardRef<HTMLLabelElement, LabelProps>(({ className, required, children, ...props }, ref) => {
+  return (
+    <label
+      ref={ref}
+      className={cn('block text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5', className)}
+      {...props}
+    >
+      {children}
+      {required && (
+        <span className="text-red-500 ml-0.5" aria-hidden="true">
+          *
+        </span>
+      )}
+    </label>
+  );
+});
 Label.displayName = 'Label';
 
 export { Input, Textarea, Select, Label };

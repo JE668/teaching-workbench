@@ -143,15 +143,11 @@ export function useDraftSync({ state, applyRemote, onRemoteCleared, paused }: Op
 
               if (event === 'presence') {
                 // 设备上下线时服务端主动推送，无需等心跳
-                const peers: string[] = (data?.onlineClients || []).filter(
-                  (id: string) => id !== clientId
-                );
+                const peers: string[] = (data?.onlineClients || []).filter((id: string) => id !== clientId);
                 setPeerCount(peers.length);
               } else if (event === 'ready' || event === 'ping') {
                 setConnected(true);
-                const peers: string[] = (data?.onlineClients || []).filter(
-                  (id: string) => id !== clientId
-                );
+                const peers: string[] = (data?.onlineClients || []).filter((id: string) => id !== clientId);
                 setPeerCount(peers.length);
 
                 // 首次连接时用服务端状态对齐。
@@ -159,8 +155,7 @@ export function useDraftSync({ state, applyRemote, onRemoteCleared, paused }: Op
                 // 绝不能被服务端的旧状态覆盖 —— 否则重连就等于丢数据。
                 if (event === 'ready' && data?.draft) {
                   const hasPendingLocalChanges =
-                    lastSynced.current !== '' &&
-                    stableStringify(stateRef.current) !== lastSynced.current;
+                    lastSynced.current !== '' && stableStringify(stateRef.current) !== lastSynced.current;
 
                   if (!hasPendingLocalChanges) {
                     rebaselineTo.current = stableStringify(data.draft);
@@ -175,7 +170,7 @@ export function useDraftSync({ state, applyRemote, onRemoteCleared, paused }: Op
               }
             },
           },
-          controller.signal
+          controller.signal,
         );
       } catch {
         /* 下面统一重连 */

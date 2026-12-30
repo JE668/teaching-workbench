@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlarmClock, ArrowRight, CalendarX, Check, ClipboardCheck, Copy, Download, PhoneCall, ShieldAlert, UserX, Users } from 'lucide-react';
+import {
+  AlarmClock,
+  ArrowRight,
+  CalendarX,
+  Check,
+  ClipboardCheck,
+  Copy,
+  Download,
+  PhoneCall,
+  ShieldAlert,
+  UserX,
+  Users,
+} from 'lucide-react';
 import { Badge } from '../../components/ui/Badge';
 import { Card, CardBody, CardHeader } from '../../components/ui/Card';
 import { EmptyState } from '../../components/ui/EmptyState';
@@ -44,7 +56,8 @@ import {
  */
 
 const ALL = '__all__';
-const SELECT_CLASS = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+const SELECT_CLASS =
+  'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 /** 已催标记只存当天：第二天名单重来，昨天的「已催」不该继续压着今天的事 */
 const CONTACTED_KEY = 'renewal.action.contacted.v1';
 
@@ -164,7 +177,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     setListState('loading');
     setItems([]);
     fetchActionList(reportId, today, quota)
-      .then(payload => {
+      .then((payload) => {
         if (cancelled) return;
         setItems(payload.items);
         setFocus(payload.focus ?? null);
@@ -188,10 +201,10 @@ export default function ActionListView({ freshness, reportId }: Props) {
     }
     let cancelled = false;
     fetchActionLog(reportId, today)
-      .then(records => {
+      .then((records) => {
         if (cancelled) return;
         if (records.length > 0) {
-          setContacted(prev => {
+          setContacted((prev) => {
             const next = { ...prev };
             for (const record of records) next[record.actionKey] = today;
             return next;
@@ -217,7 +230,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     let cancelled = false;
     setLedgerState('pending');
     fetchActionLedger(reportId, today)
-      .then(payload => {
+      .then((payload) => {
         if (cancelled) return;
         setLedger(payload);
         setLedgerState('server');
@@ -231,10 +244,10 @@ export default function ActionListView({ freshness, reportId }: Props) {
   }, [reportId, today, ledgerReload]);
 
   const ledgerByKey = useMemo(
-    () => new Map((ledger?.records ?? []).map(record => [record.actionKey, record])),
+    () => new Map((ledger?.records ?? []).map((record) => [record.actionKey, record])),
     [ledger],
   );
-  const editingItem = editingKey ? items.find(item => item.key === editingKey) ?? null : null;
+  const editingItem = editingKey ? (items.find((item) => item.key === editingKey) ?? null) : null;
 
   const openLedgerEditor = (item: ActionListItem) => {
     const existing = ledgerByKey.get(item.key);
@@ -256,14 +269,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
     setLedgerError(null);
     try {
       await saveActionLedger({
-        reportId, date: today, actionKey: item.key, status: draftStatus,
+        reportId,
+        date: today,
+        actionKey: item.key,
+        status: draftStatus,
         assignee: draftAssignee.trim() || null,
         channel: draftChannel || null,
         note: draftNote.trim() || null,
         nextFollowDate: draftStatus === 'closed' ? null : draftNext || null,
       });
       setEditingKey(null);
-      setLedgerReload(value => value + 1);
+      setLedgerReload((value) => value + 1);
     } catch (error) {
       setLedgerError(error instanceof Error ? error.message : '保存跟进失败，请稍后重试');
     } finally {
@@ -273,13 +289,13 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   // 今天上课只是排课提醒，默认不混进需要催办的名单；老师一键可把只上课的学生加回同一张表。
   const allItems = useMemo(
-    () => includeClassToday ? items : items.filter(item => item.kind !== 'classToday'),
+    () => (includeClassToday ? items : items.filter((item) => item.kind !== 'classToday')),
     [items, includeClassToday],
   );
   // 名单只放今天该打的；统计卡仍按全量算，免得「续生未续 92 人」被聚焦悄悄改小
   const baseItems = useMemo(() => {
     if (!focusMode || !focus) return allItems;
-    return includeClassToday ? focus.items : focus.items.filter(item => item.kind !== 'classToday');
+    return includeClassToday ? focus.items : focus.items.filter((item) => item.kind !== 'classToday');
   }, [allItems, focus, focusMode, includeClassToday]);
   const kindsByStudent = useMemo(() => {
     const map = new Map<string, ActionKind[]>();
@@ -292,27 +308,30 @@ export default function ActionListView({ freshness, reportId }: Props) {
   }, [allItems]);
   const stats = useMemo(() => {
     const base = computeStats(allItems);
-    const multiStudents = Array.from(kindsByStudent.values()).filter(kinds => kinds.length > 1);
+    const multiStudents = Array.from(kindsByStudent.values()).filter((kinds) => kinds.length > 1);
     return {
       ...base,
       // 今日上课虽默认收起，仍要报出可展开的条数；其余统计都按全量算，聚焦只影响下面的名单。
-      classToday: items.filter(item => item.kind === 'classToday').length,
+      classToday: items.filter((item) => item.kind === 'classToday').length,
       multiStudents: multiStudents.length,
-      multiItems: allItems.filter(item => (kindsByStudent.get(item.studentKey)?.length ?? 0) > 1).length,
+      multiItems: allItems.filter((item) => (kindsByStudent.get(item.studentKey)?.length ?? 0) > 1).length,
     };
   }, [items, allItems, kindsByStudent]);
-  const baseStudents = useMemo(() => new Set(baseItems.map(item => item.studentKey)).size, [baseItems]);
-  const contactedCount = useMemo(() => baseItems.filter(item => contacted[item.key] === today).length, [baseItems, contacted, today]);
+  const baseStudents = useMemo(() => new Set(baseItems.map((item) => item.studentKey)).size, [baseItems]);
+  const contactedCount = useMemo(
+    () => baseItems.filter((item) => contacted[item.key] === today).length,
+    [baseItems, contacted, today],
+  );
   const ledgerSummary = ledger?.summary ?? null;
 
   const ownerOptions = useMemo(
-    () => Array.from(new Set(baseItems.map(item => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
+    () => Array.from(new Set(baseItems.map((item) => item.owner))).sort((a, b) => a.localeCompare(b, 'zh-CN')),
     [baseItems],
   );
 
   const visible = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
-    return baseItems.filter(item => {
+    return baseItems.filter((item) => {
       if (kindFilter === 'multi') {
         if ((kindsByStudent.get(item.studentKey)?.length ?? 0) < 2) return false;
       } else if (kindFilter !== 'all' && item.kind !== kindFilter) {
@@ -322,9 +341,17 @@ export default function ActionListView({ freshness, reportId }: Props) {
       if (ownerFilter !== ALL && item.owner !== ownerFilter) return false;
       if (kw) {
         const hay = [
-          item.studentName, item.owner, item.grade, item.subject,
-          item.riskReason, item.advice, ACTION_KIND_LABEL[item.kind],
-        ].filter(Boolean).join(' ').toLowerCase();
+          item.studentName,
+          item.owner,
+          item.grade,
+          item.subject,
+          item.riskReason,
+          item.advice,
+          ACTION_KIND_LABEL[item.kind],
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
         if (!hay.includes(kw)) return false;
       }
       return true;
@@ -374,7 +401,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
     });
   };
   const clearContacted = () => {
-    const doneItems = items.filter(item => contacted[item.key] === today);
+    const doneItems = items.filter((item) => contacted[item.key] === today);
     persistContacted({});
     if (!reportId) return;
     for (const item of doneItems) {
@@ -384,7 +411,19 @@ export default function ActionListView({ freshness, reportId }: Props) {
   const toggleKind = (next: KindFilter) => setKindFilter(kindFilter === next ? 'all' : next);
 
   const summary = useMemo(() => {
-    const map = new Map<string, { owner: string; students: Set<string>; urgent: number; classToday: number; hours: number; unrenewed: number; noPlan: number; churn: number }>();
+    const map = new Map<
+      string,
+      {
+        owner: string;
+        students: Set<string>;
+        urgent: number;
+        classToday: number;
+        hours: number;
+        unrenewed: number;
+        noPlan: number;
+        churn: number;
+      }
+    >();
     const entry = (owner: string) => {
       let item = map.get(owner);
       if (!item) {
@@ -403,13 +442,20 @@ export default function ActionListView({ freshness, reportId }: Props) {
       else if (item.kind === 'churn') target.churn += 1;
       else target.noPlan += 1;
     }
-    return Array.from(map.values()).sort((a, b) =>
-      (b.urgent - a.urgent) || (b.hours - a.hours) || (b.churn - a.churn) || (b.noPlan - a.noPlan) || (b.unrenewed - a.unrenewed) || (b.classToday - a.classToday)
-      || a.owner.localeCompare(b.owner, 'zh-CN'));
+    return Array.from(map.values()).sort(
+      (a, b) =>
+        b.urgent - a.urgent ||
+        b.hours - a.hours ||
+        b.churn - a.churn ||
+        b.noPlan - a.noPlan ||
+        b.unrenewed - a.unrenewed ||
+        b.classToday - a.classToday ||
+        a.owner.localeCompare(b.owner, 'zh-CN'),
+    );
   }, [baseItems]);
 
   const otherKindsOf = (item: ActionListItem): ActionKind[] =>
-    (kindsByStudent.get(item.studentKey) ?? []).filter(kind => kind !== item.kind);
+    (kindsByStudent.get(item.studentKey) ?? []).filter((kind) => kind !== item.kind);
 
   const exportColumns = [
     { label: '优先级', value: (item: ActionListItem) => ACTION_RANK_LABEL[item.rank] ?? '跟进' },
@@ -424,7 +470,13 @@ export default function ActionListView({ freshness, reportId }: Props) {
     { label: '本周排完后剩余', value: (item: ActionListItem) => item.afterHours },
     { label: '风险原因', value: (item: ActionListItem) => item.riskReason },
     { label: '建议动作', value: (item: ActionListItem) => item.advice },
-    { label: '同时涉及的行动', value: (item: ActionListItem) => otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、') },
+    {
+      label: '同时涉及的行动',
+      value: (item: ActionListItem) =>
+        otherKindsOf(item)
+          .map((kind) => ACTION_KIND_LABEL[kind])
+          .join('、'),
+    },
   ];
 
   const clueOf = (item: ActionListItem): string => {
@@ -432,8 +484,16 @@ export default function ActionListView({ freshness, reportId }: Props) {
       return (item.subject || '科目未填') + ' · 今天排 ' + fmtHours(item.planHours) + 'h';
     }
     if (item.kind === 'hours') {
-      return (item.subject || '科目未填') + ' · 剩余 ' + fmtHours(item.remainingHours) + 'h（本周排 '
-        + fmtHours(item.planHours) + 'h，排后剩 ' + fmtHours(item.afterHours) + 'h）';
+      return (
+        (item.subject || '科目未填') +
+        ' · 剩余 ' +
+        fmtHours(item.remainingHours) +
+        'h（本周排 ' +
+        fmtHours(item.planHours) +
+        'h，排后剩 ' +
+        fmtHours(item.afterHours) +
+        'h）'
+      );
     }
     if (item.kind === 'noPlan') {
       return (item.subject || '科目未填') + ' · 上周排 ' + fmtHours(item.planHours) + 'h，本周未排';
@@ -454,10 +514,13 @@ export default function ActionListView({ freshness, reportId }: Props) {
         kindFilter === 'multi' ? '多类行动' : kindFilter !== 'all' ? ACTION_KIND_LABEL[kindFilter] : '',
         keyword.trim() ? '搜「' + keyword.trim() + '」' : '',
         hideContacted ? '只看未催' : '',
-      ].filter(Boolean).join(' · ');
-      const focusText = focusMode && focus
-        ? '今日聚焦：每位学管 ' + focus.quotaPerOwner + ' 条，其余 ' + focus.deferred + ' 条留在本周池'
-        : '全量名单 · 共 ' + allItems.length + ' 条';
+      ]
+        .filter(Boolean)
+        .join(' · ');
+      const focusText =
+        focusMode && focus
+          ? '今日聚焦：每位学管 ' + focus.quotaPerOwner + ' 条，其余 ' + focus.deferred + ' 条留在本周池'
+          : '全量名单 · 共 ' + allItems.length + ' 条';
       const sheet = buildActionSheet({
         date: today,
         items: visible,
@@ -475,8 +538,14 @@ export default function ActionListView({ freshness, reportId }: Props) {
 
   const copyList = async () => {
     if (visible.length === 0) return;
-    const head = '今日行动名单 · ' + today
-      + ' · 共 ' + visible.length + ' 条 / ' + new Set(visible.map(item => item.studentKey)).size + ' 名学生';
+    const head =
+      '今日行动名单 · ' +
+      today +
+      ' · 共 ' +
+      visible.length +
+      ' 条 / ' +
+      new Set(visible.map((item) => item.studentKey)).size +
+      ' 名学生';
     const groups = new Map<string, ActionListItem[]>();
     for (const item of visible) {
       const list = groups.get(item.owner) ?? [];
@@ -488,9 +557,24 @@ export default function ActionListView({ freshness, reportId }: Props) {
       body.push('【' + owner + '】' + list.length + ' 条');
       for (const item of list) {
         const who = item.studentName + (item.grade ? '（' + item.grade + '）' : '');
-        body.push('- ' + who + ' · ' + ACTION_KIND_LABEL[item.kind] + ' · ' + clueOf(item)
-          + (otherKindsOf(item).length > 0 ? ' · 同时涉及：' + otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、') : '')
-          + ' · 风险：' + item.riskReason + ' → 建议：' + item.advice);
+        body.push(
+          '- ' +
+            who +
+            ' · ' +
+            ACTION_KIND_LABEL[item.kind] +
+            ' · ' +
+            clueOf(item) +
+            (otherKindsOf(item).length > 0
+              ? ' · 同时涉及：' +
+                otherKindsOf(item)
+                  .map((kind) => ACTION_KIND_LABEL[kind])
+                  .join('、')
+              : '') +
+            ' · 风险：' +
+            item.riskReason +
+            ' → 建议：' +
+            item.advice,
+        );
       }
     }
     const text = [head, ...body].join('\n');
@@ -519,7 +603,9 @@ export default function ActionListView({ freshness, reportId }: Props) {
   if (listState === 'loading') {
     return (
       <Card>
-        <div role="status" className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">正在生成今日行动…</div>
+        <div role="status" className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
+          正在生成今日行动…
+        </div>
       </Card>
     );
   }
@@ -531,15 +617,15 @@ export default function ActionListView({ freshness, reportId }: Props) {
           icon={<PhoneCall className="h-7 w-7" />}
           title="今日行动加载失败"
           description="没有拿到当前批次的续生率与排课数据，未展示任何推测名单。"
-          action={(
+          action={
             <button
               type="button"
-              onClick={() => setReloadToken(token => token + 1)}
+              onClick={() => setReloadToken((token) => token + 1)}
               className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
             >
               重新加载
             </button>
-          )}
+          }
         />
       </Card>
     );
@@ -654,67 +740,170 @@ export default function ActionListView({ freshness, reportId }: Props) {
           <div data-testid="action-ledger-summary" className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">台账条目</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100" data-testid="ledger-total">{ledgerSummary?.total ?? '—'}</p>
-              <p className="text-[11px] text-slate-500">本期 {ledgerSummary?.trackedCurrent ?? 0} / {ledgerSummary?.currentItems ?? 0} 条已建档</p>
+              <p
+                className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100"
+                data-testid="ledger-total"
+              >
+                {ledgerSummary?.total ?? '—'}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                本期 {ledgerSummary?.trackedCurrent ?? 0} / {ledgerSummary?.currentItems ?? 0} 条已建档
+              </p>
             </div>
             <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">进行中</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-sky-600 dark:text-sky-400" data-testid="ledger-open">{ledgerSummary?.open ?? '—'}</p>
-              <p className="text-[11px] text-slate-500">待跟进 {ledgerSummary?.pending ?? 0} · 已联系 {ledgerSummary?.contacted ?? 0} · 已约定 {ledgerSummary?.scheduled ?? 0}</p>
+              <p
+                className="mt-1 text-lg font-semibold tabular-nums text-sky-600 dark:text-sky-400"
+                data-testid="ledger-open"
+              >
+                {ledgerSummary?.open ?? '—'}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                待跟进 {ledgerSummary?.pending ?? 0} · 已联系 {ledgerSummary?.contacted ?? 0} · 已约定{' '}
+                {ledgerSummary?.scheduled ?? 0}
+              </p>
             </div>
             <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">逾期未跟进</p>
-              <p className={cn('mt-1 text-lg font-semibold tabular-nums', (ledgerSummary?.overdue ?? 0) > 0 ? 'text-red-600 dark:text-red-400' : 'text-slate-800 dark:text-slate-100')} data-testid="ledger-overdue">{ledgerSummary?.overdue ?? '—'}</p>
+              <p
+                className={cn(
+                  'mt-1 text-lg font-semibold tabular-nums',
+                  (ledgerSummary?.overdue ?? 0) > 0
+                    ? 'text-red-600 dark:text-red-400'
+                    : 'text-slate-800 dark:text-slate-100',
+                )}
+                data-testid="ledger-overdue"
+              >
+                {ledgerSummary?.overdue ?? '—'}
+              </p>
               <p className="text-[11px] text-slate-500">今天到期 {ledgerSummary?.dueToday ?? 0} 条</p>
             </div>
             <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">已闭环</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400" data-testid="ledger-closed">{ledgerSummary?.closed ?? '—'}</p>
+              <p
+                className="mt-1 text-lg font-semibold tabular-nums text-emerald-600 dark:text-emerald-400"
+                data-testid="ledger-closed"
+              >
+                {ledgerSummary?.closed ?? '—'}
+              </p>
               <p className="text-[11px] text-slate-500">下一期自动验证 {ledgerSummary?.autoClosed ?? 0} 条</p>
             </div>
             <div className="rounded-lg bg-slate-50 p-3 dark:bg-slate-900/50">
               <p className="text-[11px] text-slate-500 dark:text-slate-400">累计闭环率</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100" data-testid="ledger-rate">{ledgerSummary ? ledgerSummary.closureRate + '%' : '—'}</p>
+              <p
+                className="mt-1 text-lg font-semibold tabular-nums text-slate-800 dark:text-slate-100"
+                data-testid="ledger-rate"
+              >
+                {ledgerSummary ? ledgerSummary.closureRate + '%' : '—'}
+              </p>
               <p className="text-[11px] text-slate-500">已闭环 ÷ 台账条目</p>
             </div>
           </div>
           {editingItem && (
-            <div data-testid="action-ledger-editor" className="mt-4 rounded-xl border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900/60 dark:bg-brand-900/10">
+            <div
+              data-testid="action-ledger-editor"
+              className="mt-4 rounded-xl border border-brand-200 bg-brand-50/40 p-3 dark:border-brand-900/60 dark:bg-brand-900/10"
+            >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">跟进台账：{editingItem.studentName} · {ACTION_KIND_LABEL[editingItem.kind]}</p>
-                <button type="button" onClick={() => setEditingKey(null)} className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-white dark:text-slate-400 dark:hover:bg-slate-900">收起</button>
+                <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+                  跟进台账：{editingItem.studentName} · {ACTION_KIND_LABEL[editingItem.kind]}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setEditingKey(null)}
+                  className="rounded-lg px-2 py-1 text-xs text-slate-500 hover:bg-white dark:text-slate-400 dark:hover:bg-slate-900"
+                >
+                  收起
+                </button>
               </div>
               <div className="grid gap-3 md:grid-cols-4">
-                <label className="text-xs text-slate-600 dark:text-slate-300">跟进状态
-                  <select aria-label="跟进状态" value={draftStatus} onChange={event => setDraftStatus(event.target.value as ActionLedgerStatus)} className={cn(SELECT_CLASS, 'mt-1 block w-full')}>
-                    {(Object.keys(ACTION_LEDGER_STATUS_LABEL) as ActionLedgerStatus[]).map(status => <option key={status} value={status}>{ACTION_LEDGER_STATUS_LABEL[status]}</option>)}
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  跟进状态
+                  <select
+                    aria-label="跟进状态"
+                    value={draftStatus}
+                    onChange={(event) => setDraftStatus(event.target.value as ActionLedgerStatus)}
+                    className={cn(SELECT_CLASS, 'mt-1 block w-full')}
+                  >
+                    {(Object.keys(ACTION_LEDGER_STATUS_LABEL) as ActionLedgerStatus[]).map((status) => (
+                      <option key={status} value={status}>
+                        {ACTION_LEDGER_STATUS_LABEL[status]}
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-300">负责人
-                  <input aria-label="跟进负责人" value={draftAssignee} onChange={event => setDraftAssignee(event.target.value)} placeholder="学管姓名" className={cn(SELECT_CLASS, 'mt-1 block w-full')} />
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  负责人
+                  <input
+                    aria-label="跟进负责人"
+                    value={draftAssignee}
+                    onChange={(event) => setDraftAssignee(event.target.value)}
+                    placeholder="学管姓名"
+                    className={cn(SELECT_CLASS, 'mt-1 block w-full')}
+                  />
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-300">下次跟进日期
-                  <input aria-label="下次跟进日期" type="date" value={draftNext} disabled={draftStatus === 'closed'} onChange={event => setDraftNext(event.target.value)} className={cn(SELECT_CLASS, 'mt-1 block w-full disabled:opacity-50')} />
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  下次跟进日期
+                  <input
+                    aria-label="下次跟进日期"
+                    type="date"
+                    value={draftNext}
+                    disabled={draftStatus === 'closed'}
+                    onChange={(event) => setDraftNext(event.target.value)}
+                    className={cn(SELECT_CLASS, 'mt-1 block w-full disabled:opacity-50')}
+                  />
                 </label>
-                <label className="text-xs text-slate-600 dark:text-slate-300">沟通渠道
-                  <select aria-label="跟进渠道" value={draftChannel} onChange={event => setDraftChannel(event.target.value)} className={cn(SELECT_CLASS, 'mt-1 block w-full')}>
+                <label className="text-xs text-slate-600 dark:text-slate-300">
+                  沟通渠道
+                  <select
+                    aria-label="跟进渠道"
+                    value={draftChannel}
+                    onChange={(event) => setDraftChannel(event.target.value)}
+                    className={cn(SELECT_CLASS, 'mt-1 block w-full')}
+                  >
                     <option value="">未填</option>
-                    {Object.entries(ACTION_LEDGER_CHANNEL_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    {Object.entries(ACTION_LEDGER_CHANNEL_LABEL).map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                   </select>
                 </label>
               </div>
-              <label className="mt-3 block text-xs text-slate-600 dark:text-slate-300">跟进备注
-                <textarea aria-label="跟进备注" value={draftNote} maxLength={1000} rows={2} onChange={event => setDraftNote(event.target.value)} placeholder="家长反馈、约定时间、下一步动作" className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200" />
+              <label className="mt-3 block text-xs text-slate-600 dark:text-slate-300">
+                跟进备注
+                <textarea
+                  aria-label="跟进备注"
+                  value={draftNote}
+                  maxLength={1000}
+                  rows={2}
+                  onChange={(event) => setDraftNote(event.target.value)}
+                  placeholder="家长反馈、约定时间、下一步动作"
+                  className="mt-1 block w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                />
               </label>
-              {ledgerError && <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">{ledgerError}</p>}
+              {ledgerError && (
+                <p role="alert" className="mt-2 text-xs text-red-600 dark:text-red-400">
+                  {ledgerError}
+                </p>
+              )}
               <div className="mt-3 flex items-center gap-2">
-                <button type="button" disabled={savingLedger || ledgerState !== 'server'} onClick={() => void submitLedger(editingItem)} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50">{savingLedger ? '保存中…' : '保存跟进'}</button>
+                <button
+                  type="button"
+                  disabled={savingLedger || ledgerState !== 'server'}
+                  onClick={() => void submitLedger(editingItem)}
+                  className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-50"
+                >
+                  {savingLedger ? '保存中…' : '保存跟进'}
+                </button>
                 <span className="text-[11px] text-slate-500">保存到当前账号；未勾闭环时会继续进入逾期提醒</span>
               </div>
             </div>
           )}
           {ledgerState === 'error' && (
-            <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">台账服务暂未连接，当前仅能查看行动清单；恢复后会自动读取已有跟进。</p>
+            <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">
+              台账服务暂未连接，当前仅能查看行动清单；恢复后会自动读取已有跟进。
+            </p>
           )}
           {ledgerState === 'pending' && !ledger && <p className="mt-3 text-xs text-slate-500">正在读取行动台账…</p>}
         </CardBody>
@@ -724,7 +913,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
         <Card>
           <CardHeader
             title="按负责人看今天要跟进什么"
-          description="排课类按学管师归属，续生未续按续生率名单学管归属；点名字把下面明细筛到这个人"
+            description="排课类按学管师归属，续生未续按续生率名单学管归属；点名字把下面明细筛到这个人"
             icon={<Users className="h-5 w-5" />}
           />
           <CardBody className="p-4">
@@ -737,13 +926,18 @@ export default function ActionListView({ freshness, reportId }: Props) {
                     <th className="py-2 pr-4 text-right font-medium">紧急</th>
                     {includeClassToday && <th className="py-2 pr-4 text-right font-medium">今天上课</th>}
                     <th className="py-2 pr-4 text-right font-medium">本周即将结课</th>
-                    <th className="py-2 pr-4 text-right font-medium" title="沉默风险 + 低效预警的已确认科次；待核实不进行动">科次流失</th>
+                    <th
+                      className="py-2 pr-4 text-right font-medium"
+                      title="沉默风险 + 低效预警的已确认科次；待核实不进行动"
+                    >
+                      科次流失
+                    </th>
                     <th className="py-2 pr-4 text-right font-medium">续生未续</th>
                     <th className="py-2 text-right font-medium">未排课</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {summary.map(row => (
+                  {summary.map((row) => (
                     <tr key={row.owner} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="py-2 pr-4">
                         <button
@@ -753,18 +947,41 @@ export default function ActionListView({ freshness, reportId }: Props) {
                           aria-label={'只看' + row.owner}
                           className={cn(
                             'rounded px-1.5 py-0.5 text-sm font-medium underline-offset-2 hover:underline',
-                            ownerFilter === row.owner ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200',
+                            ownerFilter === row.owner
+                              ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+                              : 'text-slate-700 dark:text-slate-200',
                           )}
                         >
                           {row.owner}
                         </button>
                       </td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.students.size}</td>
-                      <td className={cn('py-2 pr-4 text-right tabular-nums', row.urgent > 0 ? 'font-semibold text-red-600 dark:text-red-400' : 'text-slate-500 dark:text-slate-400')}>{row.urgent}</td>
-                      {includeClassToday && <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.classToday}</td>}
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.hours}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.churn}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.unrenewed}</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {row.students.size}
+                      </td>
+                      <td
+                        className={cn(
+                          'py-2 pr-4 text-right tabular-nums',
+                          row.urgent > 0
+                            ? 'font-semibold text-red-600 dark:text-red-400'
+                            : 'text-slate-500 dark:text-slate-400',
+                        )}
+                      >
+                        {row.urgent}
+                      </td>
+                      {includeClassToday && (
+                        <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                          {row.classToday}
+                        </td>
+                      )}
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {row.hours}
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {row.churn}
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {row.unrenewed}
+                      </td>
                       <td className="py-2 text-right tabular-nums text-slate-600 dark:text-slate-300">{row.noPlan}</td>
                     </tr>
                   ))}
@@ -783,21 +1000,30 @@ export default function ActionListView({ freshness, reportId }: Props) {
         />
         <CardBody className="p-4">
           {focus && (
-            <div className="mb-4 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2.5 dark:border-brand-800 dark:bg-brand-900/20" data-testid="focus-strip">
+            <div
+              className="mb-4 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2.5 dark:border-brand-800 dark:bg-brand-900/20"
+              data-testid="focus-strip"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-slate-800 dark:text-slate-100">
-                    {focusMode ? '今天先打这 ' + focus.items.length + ' 个' : '全部 ' + allItems.length + ' 条 · 已按紧急度排好'}
+                    {focusMode
+                      ? '今天先打这 ' + focus.items.length + ' 个'
+                      : '全部 ' + allItems.length + ' 条 · 已按紧急度排好'}
                   </p>
                   <p className="mt-0.5 text-[11px] leading-5 text-slate-500 dark:text-slate-400">
                     {focusMode
-                      ? '按紧急度挑，一个学生只推一条，每位学管每天 ' + focus.quotaPerOwner + ' 条；其余 ' + focus.deferred + ' 条留在本周池，不是丢掉了。'
+                      ? '按紧急度挑，一个学生只推一条，每位学管每天 ' +
+                        focus.quotaPerOwner +
+                        ' 条；其余 ' +
+                        focus.deferred +
+                        ' 条留在本周池，不是丢掉了。'
                       : '全量名单不设配额；一天跟不完时切回今日聚焦，别把本周池当成今天的活。'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] text-slate-500 dark:text-slate-400">每人每天</span>
-                  {[3, 5, 8].map(count => (
+                  {[3, 5, 8].map((count) => (
                     <button
                       key={count}
                       type="button"
@@ -810,29 +1036,35 @@ export default function ActionListView({ freshness, reportId }: Props) {
                           ? 'bg-brand-600 text-white'
                           : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
                       )}
-                    >{count} 条</button>
+                    >
+                      {count} 条
+                    </button>
                   ))}
                   <button
                     type="button"
                     aria-pressed={!focusMode}
-                    onClick={() => setFocusMode(value => !value)}
+                    onClick={() => setFocusMode((value) => !value)}
                     className={cn(
                       'rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors',
                       !focusMode
                         ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
                         : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
                     )}
-                  >{focusMode ? '看全部 ' + allItems.length + ' 条' : '回到今日聚焦'}</button>
+                  >
+                    {focusMode ? '看全部 ' + allItems.length + ' 条' : '回到今日聚焦'}
+                  </button>
                 </div>
               </div>
               {focusMode && focus.byOwner.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="今日配额完成情况">
-                  {focus.byOwner.map(row => (
+                  {focus.byOwner.map((row) => (
                     <button
                       key={row.owner}
                       type="button"
                       aria-pressed={ownerFilter === row.owner}
-                      title={'只看 ' + row.owner + '：今天排了 ' + row.picked + ' 条，本周池还有 ' + row.pending + ' 条'}
+                      title={
+                        '只看 ' + row.owner + '：今天排了 ' + row.picked + ' 条，本周池还有 ' + row.pending + ' 条'
+                      }
                       onClick={() => setOwnerFilter(ownerFilter === row.owner ? ALL : row.owner)}
                       className={cn(
                         'rounded-full px-2 py-0.5 text-[11px] ring-1 transition-colors',
@@ -841,7 +1073,8 @@ export default function ActionListView({ freshness, reportId }: Props) {
                           : 'bg-white text-slate-600 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700',
                       )}
                     >
-                      {row.owner} {row.picked}/{row.total}{row.pending > 0 ? ' · 池 ' + row.pending : ''}
+                      {row.owner} {row.picked}/{row.total}
+                      {row.pending > 0 ? ' · 池 ' + row.pending : ''}
                     </button>
                   ))}
                 </div>
@@ -849,14 +1082,16 @@ export default function ActionListView({ freshness, reportId }: Props) {
             </div>
           )}
           <div className="mb-4 flex flex-wrap items-center gap-1.5" role="group" aria-label="行动类型筛选">
-            {([
-              { key: 'all', label: '全部 ' + baseItems.length },
-              { key: 'hours', label: '本周即将结课 ' + stats.hours },
-              { key: 'churn', label: '科次流失 ' + (stats.churn ?? 0) },
-              { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
-              { key: 'noPlan', label: '未排课 ' + stats.noPlan },
-              { key: 'multi', label: '多类行动 ' + stats.multiItems },
-            ] as { key: KindFilter; label: string }[]).map(item => (
+            {(
+              [
+                { key: 'all', label: '全部 ' + baseItems.length },
+                { key: 'hours', label: '本周即将结课 ' + stats.hours },
+                { key: 'churn', label: '科次流失 ' + (stats.churn ?? 0) },
+                { key: 'unrenewed', label: '续生未续 ' + stats.unrenewed },
+                { key: 'noPlan', label: '未排课 ' + stats.noPlan },
+                { key: 'multi', label: '多类行动 ' + stats.multiItems },
+              ] as { key: KindFilter; label: string }[]
+            ).map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -875,27 +1110,35 @@ export default function ActionListView({ freshness, reportId }: Props) {
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="action-keyword">搜索学生 / 学管 / 科目 / 风险原因</label>
+            <label className="sr-only" htmlFor="action-keyword">
+              搜索学生 / 学管 / 科目 / 风险原因
+            </label>
             <input
               id="action-keyword"
               value={keyword}
-              onChange={event => setKeyword(event.target.value)}
+              onChange={(event) => setKeyword(event.target.value)}
               placeholder="搜学生 / 学管 / 科目 / 风险"
               className="h-9 w-52 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
-            <label className="sr-only" htmlFor="action-owner">按负责人筛选</label>
+            <label className="sr-only" htmlFor="action-owner">
+              按负责人筛选
+            </label>
             <select
               id="action-owner"
               value={ownerFilter}
-              onChange={event => setOwnerFilter(event.target.value)}
+              onChange={(event) => setOwnerFilter(event.target.value)}
               className={SELECT_CLASS}
             >
               <option value={ALL}>全部负责人</option>
-              {ownerOptions.map(owner => <option key={owner} value={owner}>{owner}</option>)}
+              {ownerOptions.map((owner) => (
+                <option key={owner} value={owner}>
+                  {owner}
+                </option>
+              ))}
             </select>
             <button
               type="button"
-              onClick={() => setHideContacted(value => !value)}
+              onClick={() => setHideContacted((value) => !value)}
               aria-pressed={hideContacted}
               className={cn(
                 'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
@@ -919,7 +1162,7 @@ export default function ActionListView({ freshness, reportId }: Props) {
             {stats.classToday > 0 && (
               <button
                 type="button"
-                onClick={() => setIncludeClassToday(value => !value)}
+                onClick={() => setIncludeClassToday((value) => !value)}
                 aria-pressed={includeClassToday}
                 className={cn(
                   'rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors',
@@ -929,16 +1172,20 @@ export default function ActionListView({ freshness, reportId }: Props) {
                 )}
                 title="今天只上课、没有其他待跟进事项的学生默认不列出；需要看课时提醒时再展开"
               >
-                {includeClassToday ? '隐藏今天上课（' + stats.classToday + '）' : '显示今天上课（' + stats.classToday + '）'}
+                {includeClassToday
+                  ? '隐藏今天上课（' + stats.classToday + '）'
+                  : '显示今天上课（' + stats.classToday + '）'}
               </button>
             )}
             <span
               className="text-[11px] text-slate-500 dark:text-slate-400"
-              title={logState === 'server'
-                ? '已催记录存在服务端，换台电脑或换人接手都能看到'
-                : logState === 'pending'
-                  ? '正在读取今天的已催记录'
-                  : '还没连上服务端，勾选只记在这台电脑上'}
+              title={
+                logState === 'server'
+                  ? '已催记录存在服务端，换台电脑或换人接手都能看到'
+                  : logState === 'pending'
+                    ? '正在读取今天的已催记录'
+                    : '还没连上服务端，勾选只记在这台电脑上'
+              }
             >
               {logState === 'server' ? '已同步到服务端' : logState === 'pending' ? '同步中…' : '仅本机记录'}
             </span>
@@ -952,7 +1199,9 @@ export default function ActionListView({ freshness, reportId }: Props) {
               </button>
             )}
             <span className="text-xs text-slate-500 dark:text-slate-400" role="status">
-              {filtering ? '筛出 ' + visible.length + ' / 共 ' + baseItems.length + ' 条' : '共 ' + baseItems.length + ' 条 · ' + baseStudents + ' 名学生'}
+              {filtering
+                ? '筛出 ' + visible.length + ' / 共 ' + baseItems.length + ' 条'
+                : '共 ' + baseItems.length + ' 条 · ' + baseStudents + ' 名学生'}
             </span>
             <span className="ml-auto flex flex-wrap items-center gap-2">
               <button
@@ -989,7 +1238,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
           </div>
 
           {visible.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">{!includeClassToday && stats.classToday > 0 && !filtering ? '今天只有上课提醒，已默认收起；需要看课时安排时点「显示今天上课」' : '当前筛选下没有待跟进事项'}</p>
+            <p className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+              {!includeClassToday && stats.classToday > 0 && !filtering
+                ? '今天只有上课提醒，已默认收起；需要看课时安排时点「显示今天上课」'
+                : '当前筛选下没有待跟进事项'}
+            </p>
           ) : (
             <div className="overflow-x-auto">
               <table data-testid="action-table" className="w-full text-left text-sm">
@@ -1009,22 +1262,37 @@ export default function ActionListView({ freshness, reportId }: Props) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {visible.map(item => {
+                  {visible.map((item) => {
                     const done = contacted[item.key] === today;
                     return (
-                      <tr key={item.key} className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', done && 'opacity-60')}>
+                      <tr
+                        key={item.key}
+                        className={cn('hover:bg-slate-50/60 dark:hover:bg-slate-900/50', done && 'opacity-60')}
+                      >
                         <td className="py-2.5 pr-3">
                           <Badge variant={rankVariant(item.rank)}>{ACTION_RANK_LABEL[item.rank] ?? '跟进'}</Badge>
                         </td>
                         <td className="py-2.5 pr-3 font-medium text-slate-800 dark:text-slate-100">
                           <span>{item.studentName}</span>
-                          {reportId && item.studentId && <button type="button" onClick={() => setDossierStudent({ id: item.studentId!, name: item.studentName })} aria-label={'查看 ' + item.studentName + ' 的续费档案'} className="ml-1.5 whitespace-nowrap text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">查看档案</button>}
+                          {reportId && item.studentId && (
+                            <button
+                              type="button"
+                              onClick={() => setDossierStudent({ id: item.studentId!, name: item.studentName })}
+                              aria-label={'查看 ' + item.studentName + ' 的续费档案'}
+                              className="ml-1.5 whitespace-nowrap text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300"
+                            >
+                              查看档案
+                            </button>
+                          )}
                           {otherKindsOf(item).length > 0 && (
                             <span
                               className="ml-1.5 inline-flex items-center rounded-full bg-violet-100 px-1.5 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300"
                               title="这个学生同时还在其他行动名单里，一通电话一起谈"
                             >
-                              还涉及：{otherKindsOf(item).map(kind => ACTION_KIND_LABEL[kind]).join('、')}
+                              还涉及：
+                              {otherKindsOf(item)
+                                .map((kind) => ACTION_KIND_LABEL[kind])
+                                .join('、')}
                             </span>
                           )}
                           {done && (
@@ -1037,20 +1305,34 @@ export default function ActionListView({ freshness, reportId }: Props) {
                         <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.owner}</td>
                         <td className="py-2.5 pr-3">
                           <span className="inline-flex flex-wrap items-center gap-1.5">
-                            {(kindsByStudent.get(item.studentKey) ?? [item.kind]).map(kind => (
-                              <Badge key={kind} variant={kindVariant(kind)} size="sm">{ACTION_KIND_LABEL[kind]}</Badge>
+                            {(kindsByStudent.get(item.studentKey) ?? [item.kind]).map((kind) => (
+                              <Badge key={kind} variant={kindVariant(kind)} size="sm">
+                                {ACTION_KIND_LABEL[kind]}
+                              </Badge>
                             ))}
-                            {item.studentStatus && item.studentStatus !== '在读' && <Badge variant="warning" size="sm">{item.studentStatus}</Badge>}
+                            {item.studentStatus && item.studentStatus !== '在读' && (
+                              <Badge variant="warning" size="sm">
+                                {item.studentStatus}
+                              </Badge>
+                            )}
                           </span>
                         </td>
                         <td className="py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.subject || '—'}</td>
-                        <td className={cn(
-                          'py-2.5 pr-3 text-right tabular-nums font-semibold',
-                          item.remainingHours === null ? 'text-slate-500 dark:text-slate-400' : item.rank === 0 ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400',
-                        )}>
+                        <td
+                          className={cn(
+                            'py-2.5 pr-3 text-right tabular-nums font-semibold',
+                            item.remainingHours === null
+                              ? 'text-slate-500 dark:text-slate-400'
+                              : item.rank === 0
+                                ? 'text-red-600 dark:text-red-400'
+                                : 'text-amber-600 dark:text-amber-400',
+                          )}
+                        >
                           {item.remainingHours === null ? '—' : fmtHours(item.remainingHours) + 'h'}
                         </td>
-                        <td className="min-w-[220px] py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.riskReason}</td>
+                        <td className="min-w-[220px] py-2.5 pr-3 text-slate-600 dark:text-slate-300">
+                          {item.riskReason}
+                        </td>
                         <td className="min-w-[200px] py-2.5 pr-3 text-slate-600 dark:text-slate-300">{item.advice}</td>
                         <td className="py-2.5 pl-3">
                           <button
@@ -1073,7 +1355,11 @@ export default function ActionListView({ freshness, reportId }: Props) {
                           {(() => {
                             const record = ledgerByKey.get(item.key);
                             const label = record ? ACTION_LEDGER_STATUS_LABEL[record.status] : '记录跟进';
-                            const overdue = record && record.status !== 'closed' && record.nextFollowDate !== null && record.nextFollowDate < today;
+                            const overdue =
+                              record &&
+                              record.status !== 'closed' &&
+                              record.nextFollowDate !== null &&
+                              record.nextFollowDate < today;
                             return (
                               <div className="flex flex-col items-start gap-1">
                                 <button
@@ -1092,11 +1378,33 @@ export default function ActionListView({ freshness, reportId }: Props) {
                                   {label}
                                 </button>
                                 {record && record.status !== 'closed' && record.nextFollowDate && (
-                                  <span className={cn('whitespace-nowrap text-[11px]', overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-500')} title={record.assignee ? '负责人：' + record.assignee : undefined}>
-                                    {overdue ? '已逾期 ' : '下次 '}{record.nextFollowDate}
+                                  <span
+                                    className={cn(
+                                      'whitespace-nowrap text-[11px]',
+                                      overdue ? 'font-medium text-red-600 dark:text-red-400' : 'text-slate-500',
+                                    )}
+                                    title={record.assignee ? '负责人：' + record.assignee : undefined}
+                                  >
+                                    {overdue ? '已逾期 ' : '下次 '}
+                                    {record.nextFollowDate}
                                   </span>
                                 )}
-                                {record?.autoClosed && <span className="whitespace-nowrap text-[11px] text-emerald-600 dark:text-emerald-400" title={record.closeReason ? ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason : undefined}>下一期自动验证{record.closeReason ? ' · ' + (ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason) : ''}</span>}
+                                {record?.autoClosed && (
+                                  <span
+                                    className="whitespace-nowrap text-[11px] text-emerald-600 dark:text-emerald-400"
+                                    title={
+                                      record.closeReason
+                                        ? (ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason)
+                                        : undefined
+                                    }
+                                  >
+                                    下一期自动验证
+                                    {record.closeReason
+                                      ? ' · ' +
+                                        (ACTION_LEDGER_CLOSE_REASON_LABEL[record.closeReason] ?? record.closeReason)
+                                      : ''}
+                                  </span>
+                                )}
                               </div>
                             );
                           })()}
@@ -1111,12 +1419,18 @@ export default function ActionListView({ freshness, reportId }: Props) {
           <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
             口径：今天上课＝BI 按日排课快照中指定日期有排课的学生（零行已同步快照不生成名单，未同步也不生成）；
             本周即将结课＝本周（周一至周日）有排课且剩余课时不超过本周排课的两倍（含本周排完归零）；
-            未排课＝上周有排课、本周无排课且仍有剩余课时（余额未知也列出，余额已耗尽不列）；
-            科次流失＝学生 × 科目沉默风险（连续两周实际已扣费 0h，且本周、下周都无有效排课）与低效预警（两周实际单科已扣费均低于 2h）；缺快照、多科合并无法归属的仅留作待核实，不进入行动。续生未续＝续生率学生明细中未续学生；定金券不进入行动清单。
+            未排课＝上周有排课、本周无排课且仍有剩余课时（余额未知也列出，余额已耗尽不列）； 科次流失＝学生 ×
+            科目沉默风险（连续两周实际已扣费 0h，且本周、下周都无有效排课）与低效预警（两周实际单科已扣费均低于
+            2h）；缺快照、多科合并无法归属的仅留作待核实，不进入行动。续生未续＝续生率学生明细中未续学生；定金券不进入行动清单。
           </p>
         </CardBody>
       </Card>
-      <StudentDossierDrawer reportId={reportId ?? null} studentId={dossierStudent?.id ?? null} studentName={dossierStudent?.name} onClose={() => setDossierStudent(null)} />
+      <StudentDossierDrawer
+        reportId={reportId ?? null}
+        studentId={dossierStudent?.id ?? null}
+        studentName={dossierStudent?.name}
+        onClose={() => setDossierStudent(null)}
+      />
     </div>
   );
 }

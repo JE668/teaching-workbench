@@ -145,8 +145,8 @@ export function downloadFollowUpCard(input: FollowUpCardInput): void {
   const url = renderFollowUpCardToDataUrl(input);
   const a = document.createElement('a');
   a.href = url;
-  const stamp = input.studentName ? input.studentName : input.dateLabel ?? 'followup';
-  a.download = `${(input.subject ?? '课程')}_${stamp}_${(input.title ?? '回访').slice(0, 8) || 'card'}.png`;
+  const stamp = input.studentName ? input.studentName : (input.dateLabel ?? 'followup');
+  a.download = `${input.subject ?? '课程'}_${stamp}_${(input.title ?? '回访').slice(0, 8) || 'card'}.png`;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

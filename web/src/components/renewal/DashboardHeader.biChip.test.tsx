@@ -4,7 +4,7 @@ import DashboardHeader, { type DashboardViewKey } from './DashboardHeader';
 
 const noop = (_view: DashboardViewKey) => {};
 function renderHeader(overrides: Partial<Parameters<typeof DashboardHeader>[0]> = {}) {
-  return render(<DashboardHeader view="funnel" onViewChange={noop} labelOf={view => view} {...overrides} />);
+  return render(<DashboardHeader view="funnel" onViewChange={noop} labelOf={(view) => view} {...overrides} />);
 }
 const biChip = () => screen.queryByTitle('续科率 / 续生率明细最近一次从 BI 同步的时刻（北京时间）');
 const bossChip = () => screen.queryByTitle('业绩最近一次从 BOSS 同步的时刻（北京时间）');

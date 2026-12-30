@@ -42,11 +42,28 @@ describe('ReferencePanel', () => {
 
   it('shows source changes and syncs the selected observation field into the report', async () => {
     let pending: unknown[] = [
-      { id: 2, entity_type: 'observation', entity_id: 12, changed_fields: '["updated"]', version: 2, notified: false, created_at: '2026-11-02 09:00:00' },
-      { id: 1, entity_type: 'observation', entity_id: 12, changed_fields: '["created"]', version: 1, notified: false, created_at: '2026-11-01 08:00:00' },
+      {
+        id: 2,
+        entity_type: 'observation',
+        entity_id: 12,
+        changed_fields: '["updated"]',
+        version: 2,
+        notified: false,
+        created_at: '2026-11-02 09:00:00',
+      },
+      {
+        id: 1,
+        entity_type: 'observation',
+        entity_id: 12,
+        changed_fields: '["created"]',
+        version: 1,
+        notified: false,
+        created_at: '2026-11-01 08:00:00',
+      },
     ];
     get.mockImplementation(async (path: string) => {
-      if (path === '/content/references/outgoing/report/3') return { references: [{ ...baseReference, pendingEvents: pending }] };
+      if (path === '/content/references/outgoing/report/3')
+        return { references: [{ ...baseReference, pendingEvents: pending }] };
       if (path === '/content/references/incoming/report/3') return { references: [] };
       throw new Error('unexpected GET ' + path);
     });
@@ -62,7 +79,12 @@ describe('ReferencePanel', () => {
     fireEvent.change(screen.getByLabelText('同步目标区块'), { target: { value: 'plan_intro' } });
     fireEvent.click(screen.getByRole('button', { name: /同步最新内容/ }));
 
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/content/references/8/sync', { targetField: 'plan_intro', sourceField: 'class_notes' }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/content/references/8/sync', {
+        targetField: 'plan_intro',
+        sourceField: 'class_notes',
+      }),
+    );
     expect(onSync).toHaveBeenCalledWith(expect.objectContaining({ reportId: 3, content: '最新课堂笔记' }));
     expect(await screen.findByRole('button', { name: /同步内容/ })).toBeInTheDocument();
   });
@@ -86,8 +108,14 @@ describe('ReferencePanel', () => {
     expect(screen.getByPlaceholderText('选择上方记录或输入明确 ID')).toHaveValue(12);
     fireEvent.click(screen.getByRole('button', { name: '创建引用' }));
 
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/content/references', {
-      sourceType: 'report', sourceId: 3, targetType: 'observation', targetId: 12, refRole: 'cites',
-    }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/content/references', {
+        sourceType: 'report',
+        sourceId: 3,
+        targetType: 'observation',
+        targetId: 12,
+        refRole: 'cites',
+      }),
+    );
   });
 });

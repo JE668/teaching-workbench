@@ -1,12 +1,25 @@
 import { publicEncrypt, randomUUID, constants as cryptoConstants } from 'node:crypto';
 import {
-  MAX_REDIRECTS, SSO_2STEP_SEND, SSO_2STEP_VERIFY, SSO_BASE, SSO_RSA_PUBLIC_KEY, SSO_SIGNIN,
-  TWO_STEP_MAX, TWO_STEP_TTL_MS,
+  MAX_REDIRECTS,
+  SSO_2STEP_SEND,
+  SSO_2STEP_VERIFY,
+  SSO_BASE,
+  SSO_RSA_PUBLIC_KEY,
+  SSO_SIGNIN,
+  TWO_STEP_MAX,
+  TWO_STEP_TTL_MS,
 } from './constants.js';
 import { TeachingDataError, TokenInvalidError } from './errors.js';
 import {
-  CookieJar, createCookieJar, exchangeTeachingCode, externalRequest, followForCode,
-  isAuthenticate, isRedirect, parseObject, assertAllowedUrl,
+  CookieJar,
+  createCookieJar,
+  exchangeTeachingCode,
+  externalRequest,
+  followForCode,
+  isAuthenticate,
+  isRedirect,
+  parseObject,
+  assertAllowedUrl,
 } from './http.js';
 import { TtlLruStore } from './store.js';
 import type { TwoStepMethod } from './types.js';
@@ -20,10 +33,13 @@ interface TwoStepSession {
 const twoStepSessions = new TtlLruStore<TwoStepSession>(TWO_STEP_MAX, TWO_STEP_TTL_MS);
 
 function encryptPassword(password: string): string {
-  return publicEncrypt({
-    key: SSO_RSA_PUBLIC_KEY,
-    padding: cryptoConstants.RSA_PKCS1_PADDING,
-  }, Buffer.from(password, 'utf8')).toString('base64');
+  return publicEncrypt(
+    {
+      key: SSO_RSA_PUBLIC_KEY,
+      padding: cryptoConstants.RSA_PKCS1_PADDING,
+    },
+    Buffer.from(password, 'utf8'),
+  ).toString('base64');
 }
 
 function ownedSession(id: string, ownerId: number): TwoStepSession {
@@ -46,9 +62,11 @@ function signinError(body: Record<string, unknown>): never {
   );
 }
 
-export async function login(username: string, password: string, ownerId: number): Promise<
-  { token: string } | { needTwoStep: true; twoStepId: string; methods: ['sms', 'wx']; message: string }
-> {
+export async function login(
+  username: string,
+  password: string,
+  ownerId: number,
+): Promise<{ token: string } | { needTwoStep: true; twoStepId: string; methods: ['sms', 'wx']; message: string }> {
   const jar = createCookieJar();
   const response = await externalRequest(SSO_SIGNIN, {
     method: 'POST',
@@ -129,7 +147,9 @@ export async function verifyTwoStepCode(
 ): Promise<{ token: string }> {
   const session = ownedSession(twoStepId, ownerId);
   const response = await externalRequest(SSO_2STEP_VERIFY[method], {
-    method: 'POST', body: { username: session.username, code }, jar: session.jar,
+    method: 'POST',
+    body: { username: session.username, code },
+    jar: session.jar,
   });
   if (response.status === 401 || response.status === 403) {
     throw new TeachingDataError(422, '验证码错误或已过期，请重新输入。', 'two_step_verify_failed');

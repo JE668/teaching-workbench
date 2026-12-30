@@ -10,8 +10,13 @@ import { formatStudentProfileForPrompt } from '../services/ai/studentProfileCont
 import { parseProfileJobArgs } from '../jobs/buildProfiles.js';
 import { startServer, stopServer } from './helpers.js';
 
-before(async () => { await initDatabase(); await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await initDatabase();
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 const profile: StudentProfile & { source_summary: string; teacher_notes: string; confirmed_by_teacher: boolean } = {
   learning_style: 'visual',
@@ -31,14 +36,27 @@ const profile: StudentProfile & { source_summary: string; teacher_notes: string;
 };
 
 const followUpBase: FollowUpGenerateParams = {
-  studentName: '测试学生', grade: '五年级', subject: '数学', topic: '分数加法',
-  performance: '能借助图形通分', mastery: 'fair', images: [], studentProfile: profile,
+  studentName: '测试学生',
+  grade: '五年级',
+  subject: '数学',
+  topic: '分数加法',
+  performance: '能借助图形通分',
+  mastery: 'fair',
+  images: [],
+  studentProfile: profile,
 };
 
 const reportBase: ReportAiParams = {
-  field: 'summary', studentName: '测试学生', grade: '五年级', subject: '数学', term: '秋季',
-  yearMonth: '2026-11', summaryCourses: [{ content: '分数加法', attendance: '✅️' }],
-  planCourses: [{ content: '分数减法' }], followUps: [], studentProfile: profile,
+  field: 'summary',
+  studentName: '测试学生',
+  grade: '五年级',
+  subject: '数学',
+  term: '秋季',
+  yearMonth: '2026-11',
+  summaryCourses: [{ content: '分数加法', attendance: '✅️' }],
+  planCourses: [{ content: '分数减法' }],
+  followUps: [],
+  studentProfile: profile,
 };
 
 test('普通与结构化回访提示词注入画像，小组课严格排除个人画像', () => {
@@ -55,7 +73,9 @@ test('普通与结构化回访提示词注入画像，小组课严格排除个�
 
 test('月度总结与规划均包含画像参考及事实边界', () => {
   for (const field of ['summary', 'plan'] as const) {
-    const content = buildReportAiMessages({ ...reportBase, field }).map((message) => String(message.content)).join('\n');
+    const content = buildReportAiMessages({ ...reportBase, field })
+      .map((message) => String(message.content))
+      .join('\n');
     assert.match(content, /学生画像（长期参考数据/);
     assert.match(content, /多用图示讲解/);
     assert.match(content, /禁止把画像中的历史细节、数字或事件写成当期事实/);
@@ -66,12 +86,16 @@ test('画像脏 JSON 不阻断生成参数构造，修复后自动注入', () =>
   const userId = 987601;
   const studentId = 987602;
   db.prepare('DELETE FROM student_profiles WHERE student_id = ?').run(studentId);
-  db.prepare('INSERT INTO student_profiles (user_id, student_id, profile_json, source_summary, confidence, teacher_notes) VALUES (?, ?, ?, ?, ?, ?)')
-    .run(userId, studentId, '{broken', '', 0, '');
+  db.prepare(
+    'INSERT INTO student_profiles (user_id, student_id, profile_json, source_summary, confidence, teacher_notes) VALUES (?, ?, ?, ?, ?, ?)',
+  ).run(userId, studentId, '{broken', '', 0, '');
   assert.equal(getStudentProfileForGeneration(userId, studentId), null);
   const body = { ...followUpBase, studentId, studentProfile: undefined };
   assert.equal(buildGenerateParams(userId, body).studentProfile, undefined);
-  db.prepare('UPDATE student_profiles SET profile_json = ? WHERE student_id = ?').run(JSON.stringify(profile), studentId);
+  db.prepare('UPDATE student_profiles SET profile_json = ? WHERE student_id = ?').run(
+    JSON.stringify(profile),
+    studentId,
+  );
   assert.deepEqual(buildGenerateParams(userId, body).studentProfile?.weak_points, ['分数通分']);
   assert.equal(buildGenerateParams(userId, { ...body, courseType: 'group' }).studentProfile, undefined);
 });

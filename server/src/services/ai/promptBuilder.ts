@@ -13,7 +13,7 @@ import { log } from '../../utils/logger.js';
 export async function buildUserContent(
   params: FollowUpGenerateParams,
   correction?: string,
-  userId?: number
+  userId?: number,
 ): Promise<any[]> {
   const { buildPrompt } = await import('./prompt.js');
   const userContent: any[] = [{ type: 'text', text: buildPrompt(params, correction, userId) }];
@@ -74,7 +74,7 @@ export async function buildRequest(
   params: FollowUpGenerateParams,
   correction?: string,
   stream = false,
-  structured = false
+  structured = false,
 ): Promise<any> {
   const { buildStructuredPrompt, STRUCTURED_RESPONSE_FORMAT } = await import('./prompt.js');
   const body: any = {
@@ -101,12 +101,7 @@ export async function buildRequest(
 import { getAiConfig } from '../../config/settings.js';
 import { errMsg } from '../../utils/error.js';
 
-export function buildChatRequest(
-  userId: number,
-  messages: any[],
-  opts: any,
-  stream: boolean
-): any {
+export function buildChatRequest(userId: number, messages: any[], opts: any, stream: boolean): any {
   const config = getAiConfig(userId);
   const base = {
     model: config.model,

@@ -153,9 +153,11 @@ export function filterStopWarnings(
   return rows.filter((row) => {
     if (filter.manager && filter.manager !== 'all' && managerLabel(row.manager) !== filter.manager) return false;
     if (filter.status && filter.status !== 'all' && row.status !== filter.status) return false;
-    return includesKeyword(row as unknown as Record<string, unknown>, [
-      'studentName', 'studentId', 'subject', 'grade', 'status', 'manager', 'productTypes', 'lastSettledDate',
-    ], keyword);
+    return includesKeyword(
+      row as unknown as Record<string, unknown>,
+      ['studentName', 'studentId', 'subject', 'grade', 'status', 'manager', 'productTypes', 'lastSettledDate'],
+      keyword,
+    );
   });
 }
 
@@ -167,9 +169,22 @@ export function filterFinishWarnings(
   return rows.filter((row) => {
     if (filter.manager && filter.manager !== 'all' && managerLabel(row.manager) !== filter.manager) return false;
     if (filter.week && filter.week !== 'all' && row.finishWeek !== filter.week) return false;
-    return includesKeyword(row as unknown as Record<string, unknown>, [
-      'studentName', 'studentId', 'subject', 'grade', 'status', 'manager', 'teacher', 'productType', 'weekStart', 'weekEnd',
-    ], keyword);
+    return includesKeyword(
+      row as unknown as Record<string, unknown>,
+      [
+        'studentName',
+        'studentId',
+        'subject',
+        'grade',
+        'status',
+        'manager',
+        'teacher',
+        'productType',
+        'weekStart',
+        'weekEnd',
+      ],
+      keyword,
+    );
   });
 }
 

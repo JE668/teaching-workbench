@@ -21,11 +21,7 @@ import {
 import { parseObservationReport, buildObservationDocx, buildDocxFilename } from '../utils/observationDocx.js';
 import { buildObservationDocxV2 } from '../utils/observationDocxV2.js';
 import { formatObservedAt } from '../utils/observationDocx.js';
-import {
-  normalizeObservationV2Items,
-  parseObservationReportV2,
-  totalScore,
-} from '../shared/observationV2.js';
+import { normalizeObservationV2Items, parseObservationReportV2, totalScore } from '../shared/observationV2.js';
 import { readPreferences } from '../services/preferences.js';
 import { log } from '../utils/logger.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
@@ -120,7 +116,7 @@ function fetchWithTeacher(userId: number, id: number): ObservationWithTeacherRow
       `SELECT o.*, t.name AS teacher_name
          FROM observations o
          LEFT JOIN teachers t ON t.id = o.teacher_id
-         WHERE o.id = ? AND o.user_id = ?`
+         WHERE o.id = ? AND o.user_id = ?`,
     )
     .get(id, userId) as ObservationWithTeacherRow | undefined;
 }
@@ -180,9 +176,10 @@ function readFields(body: any, userId: number): Record<string, any> {
     campus: body?.campus !== undefined ? str(body.campus, 60) || null : undefined,
     subjectGroup: body?.subjectGroup !== undefined ? str(body.subjectGroup, 60) || null : undefined,
     // 得分结构：优先 scoreItems，兼容旧名 scores。不传 → undefined（保留原值）
-    scoreItems: body?.scoreItems !== undefined || body?.scores !== undefined
-      ? normalizeObservationV2Items(body?.scoreItems !== undefined ? body.scoreItems : body.scores)
-      : undefined,
+    scoreItems:
+      body?.scoreItems !== undefined || body?.scores !== undefined
+        ? normalizeObservationV2Items(body?.scoreItems !== undefined ? body.scoreItems : body.scores)
+        : undefined,
   };
 }
 
@@ -244,10 +241,15 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
     // 老调用方拿不到全量也不会崩 —— 但前端必须配合「加载更多」。
     // 上限 100：一次返回太多会让手机端首屏解析变慢，也让服务端内存峰值随行数线性涨。
     const p = Math.max(1, parseInt(String(req.query.page ?? ''), 10) || 1);
-    const ps = Math.min(MAX_PAGE_SIZE, Math.max(1, parseInt(String(req.query.pageSize ?? ''), 10) || DEFAULT_PAGE_SIZE));
+    const ps = Math.min(
+      MAX_PAGE_SIZE,
+      Math.max(1, parseInt(String(req.query.pageSize ?? ''), 10) || DEFAULT_PAGE_SIZE),
+    );
     const offset = (p - 1) * ps;
 
-    const total = (db.prepare(`SELECT COUNT(*) AS n FROM observations o WHERE ${where}`).get(...params) as { n: number }).n;
+    const total = (
+      db.prepare(`SELECT COUNT(*) AS n FROM observations o WHERE ${where}`).get(...params) as { n: number }
+    ).n;
     const totalPages = Math.max(1, Math.ceil(total / ps));
 
     const rows = db
@@ -257,7 +259,7 @@ router.get('/', (req: AuthenticatedRequest, res: Response) => {
            LEFT JOIN teachers t ON t.id = o.teacher_id
           WHERE ${where}
           ORDER BY o.observed_at DESC, o.id DESC
-          LIMIT ? OFFSET ?`
+          LIMIT ? OFFSET ?`,
       )
       .all(...params, ps, offset) as ObservationWithTeacherRow[];
 
@@ -285,7 +287,7 @@ router.post('/', validateBody(observationCreateSchema), (req: AuthenticatedReque
          (user_id, teacher_id, topic, course_id, lesson_type, observed_at, grade, subject, level,
           student_name, class_notes, overall_grade, status, teacher_reply,
           form_version, campus, subject_group, score_json, total_score)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         userId,
@@ -306,7 +308,7 @@ router.post('/', validateBody(observationCreateSchema), (req: AuthenticatedReque
         f.campus ?? null,
         f.subjectGroup ?? null,
         sc.score_json,
-        sc.total_score
+        sc.total_score,
       );
 
     recordChangeEvent('observation', Number(result.lastInsertRowid), ['created'], 1, req.userId!);
@@ -364,7 +366,7 @@ router.get('/teacher-stats', (req: AuthenticatedRequest, res: Response) => {
          WHERE ${whereClause}
          GROUP BY t.id
          ${having}
-         ORDER BY last_observed IS NULL, last_observed DESC, obs_count DESC`
+         ORDER BY last_observed IS NULL, last_observed DESC, obs_count DESC`,
       )
       .all(...joinParams, ...whereParams) as TeacherStatsRow[];
 
@@ -400,7 +402,7 @@ router.get('/reply-metrics', (req: AuthenticatedRequest, res: Response) => {
            COALESCE(SUM(CASE WHEN teacher_reply IS NOT NULL AND teacher_reply <> '' THEN 1 ELSE 0 END),0) AS replied,
            COUNT(*) AS total
           FROM observations
-         WHERE user_id = ?`
+         WHERE user_id = ?`,
       )
       .get(userId) as ReplyLoopRow | undefined;
 
@@ -438,7 +440,7 @@ router.get('/coverage', (req: AuthenticatedRequest, res: Response) => {
          FROM teachers t
          LEFT JOIN observations o ON o.teacher_id = t.id AND o.user_id = ?
          WHERE t.user_id = ?
-         GROUP BY t.id`
+         GROUP BY t.id`,
       )
       .all(from, to, userId, userId) as CoverageRow[];
 
@@ -500,7 +502,8 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
   try {
     const userId = req.userId!;
     const id = parseInt(String(req.params.id), 10);
-    const existing = db.prepare('SELECT * FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as ObservationRow | undefined;
+    const existing = db.prepare('SELECT * FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as
+      ObservationRow | undefined;
     if (!existing) return res.status(404).json({ error: '听评课记录不存在' });
 
     const f = readFields(req.body, userId);
@@ -523,12 +526,8 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
       form_version: f.formVersion !== undefined ? f.formVersion : existing.form_version,
       campus: f.campus !== undefined ? f.campus : existing.campus,
       subject_group: f.subjectGroup !== undefined ? f.subjectGroup : existing.subject_group,
-      score_json:
-        f.scoreItems !== undefined
-          ? scoreColumns(f.scoreItems).score_json
-          : existing.score_json ?? '[]',
-      total_score:
-        f.scoreItems !== undefined ? scoreColumns(f.scoreItems).total_score : existing.total_score,
+      score_json: f.scoreItems !== undefined ? scoreColumns(f.scoreItems).score_json : (existing.score_json ?? '[]'),
+      total_score: f.scoreItems !== undefined ? scoreColumns(f.scoreItems).total_score : existing.total_score,
     };
 
     db.prepare(
@@ -538,13 +537,28 @@ router.put('/:id', validateBody(observationUpdateSchema), (req: AuthenticatedReq
         class_notes = ?, overall_grade = ?, status = ?, teacher_reply = ?,
         form_version = ?, campus = ?, subject_group = ?, score_json = ?, total_score = ?,
         updated_at = datetime('now','+8 hours')
-       WHERE id = ? AND user_id = ?`
+       WHERE id = ? AND user_id = ?`,
     ).run(
-      next.teacher_id, next.topic, next.course_id, next.lesson_type, next.observed_at,
-      next.grade, next.subject, next.level, next.student_name,
-      next.class_notes, next.overall_grade, next.status, next.teacher_reply,
-      next.form_version, next.campus, next.subject_group, next.score_json, next.total_score,
-      id, userId
+      next.teacher_id,
+      next.topic,
+      next.course_id,
+      next.lesson_type,
+      next.observed_at,
+      next.grade,
+      next.subject,
+      next.level,
+      next.student_name,
+      next.class_notes,
+      next.overall_grade,
+      next.status,
+      next.teacher_reply,
+      next.form_version,
+      next.campus,
+      next.subject_group,
+      next.score_json,
+      next.total_score,
+      id,
+      userId,
     );
 
     recordChangeEvent('observation', id, ['updated'], 2, req.userId!);
@@ -561,10 +575,7 @@ router.delete('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const id = parseInt(String(req.params.id), 10);
-    const result = db.prepare('DELETE FROM observations WHERE id = ? AND user_id = ?').run(
-      id,
-      userId
-    );
+    const result = db.prepare('DELETE FROM observations WHERE id = ? AND user_id = ?').run(id, userId);
     if (result.changes === 0) return res.status(404).json({ error: '听评课记录不存在' });
     recordChangeEvent('observation', id, ['deleted'], 2, req.userId!);
     res.json({ success: true });
@@ -612,14 +623,14 @@ router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
           overall_grade = COALESCE(overall_grade, ?),
           score_json = ?, total_score = ?,
           updated_at = datetime('now','+8 hours')
-         WHERE id = ? AND user_id = ?`
+         WHERE id = ? AND user_id = ?`,
       ).run(report, suggested, sc.score_json, sc.total_score, id, userId);
     } else {
       db.prepare(
         `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
           overall_grade = COALESCE(overall_grade, ?),
           updated_at = datetime('now','+8 hours')
-         WHERE id = ? AND user_id = ?`
+         WHERE id = ? AND user_id = ?`,
       ).run(report, suggested, id, userId);
     }
 
@@ -632,96 +643,99 @@ router.post('/:id/report', async (req: AuthenticatedRequest, res: Response) => {
 });
 
 /** SSE 流式生成评课报告（边生成边下发；结束时落库） */
-router.post('/:id/report/stream', asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const userId = req.userId!;
-  const id = parseInt(String(req.params.id), 10);
-  const row = fetchWithTeacher(userId, id);
-  if (!row) return res.status(404).json({ error: '听评课记录不存在' });
+router.post(
+  '/:id/report/stream',
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const userId = req.userId!;
+    const id = parseInt(String(req.params.id), 10);
+    const row = fetchWithTeacher(userId, id);
+    if (!row) return res.status(404).json({ error: '听评课记录不存在' });
 
-  res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-  res.setHeader('Cache-Control', 'no-cache, no-transform');
-  res.setHeader('Connection', 'keep-alive');
-  res.setHeader('X-Accel-Buffering', 'no');
-  res.flushHeaders?.();
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
 
-  let clientGone = false;
-  res.on('close', () => {
-    if (!res.writableEnded) clientGone = true;
-  });
-  const send = (event: string, data: any) => {
-    if (clientGone || res.writableEnded) return;
-    try {
-      res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
-    } catch {
-      clientGone = true;
-    }
-  };
-
-  try {
-    // 生成前用户已选定的等级优先（AI 据此调整整份评课的内容口径）。
-    const chosenGrade = normalizeOverallGrade(req.body?.overallGrade);
-    const params: ObservationReportParams = {
-      teacherName: row.teacher_name || (row.teacher_id ? '老师' : '被听课老师'),
-      topic: row.topic || '',
-      lessonTypeLabel: LESSON_TYPE_LABELS[normalizeLessonType(row.lesson_type)] || '其他',
-      observedAt: row.observed_at,
-      grade: row.grade,
-      subject: row.subject,
-      level: row.level,
-      studentName: row.student_name,
-      classNotes: row.class_notes || '',
-      overallGrade: chosenGrade ?? toGrade(row.overall_grade),
-      formVersion: row.form_version === 'v2' ? 'v2' : 'v1',
-      campus: row.campus,
-      subjectGroup: row.subject_group,
+    let clientGone = false;
+    res.on('close', () => {
+      if (!res.writableEnded) clientGone = true;
+    });
+    const send = (event: string, data: any) => {
+      if (clientGone || res.writableEnded) return;
+      try {
+        res.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
+      } catch {
+        clientGone = true;
+      }
     };
 
-    let full = '';
-    for await (const delta of runObservationStream(req.userId!, params)) {
-      if (clientGone) break;
-      full += delta;
-      send('delta', { text: delta });
-    }
+    try {
+      // 生成前用户已选定的等级优先（AI 据此调整整份评课的内容口径）。
+      const chosenGrade = normalizeOverallGrade(req.body?.overallGrade);
+      const params: ObservationReportParams = {
+        teacherName: row.teacher_name || (row.teacher_id ? '老师' : '被听课老师'),
+        topic: row.topic || '',
+        lessonTypeLabel: LESSON_TYPE_LABELS[normalizeLessonType(row.lesson_type)] || '其他',
+        observedAt: row.observed_at,
+        grade: row.grade,
+        subject: row.subject,
+        level: row.level,
+        studentName: row.student_name,
+        classNotes: row.class_notes || '',
+        overallGrade: chosenGrade ?? toGrade(row.overall_grade),
+        formVersion: row.form_version === 'v2' ? 'v2' : 'v1',
+        campus: row.campus,
+        subjectGroup: row.subject_group,
+      };
 
-    const report = full.trim();
-    const suggested = parseSuggestedGrade(report);
-    const gradeToStore = chosenGrade ?? row.overall_grade ?? suggested;
+      let full = '';
+      for await (const delta of runObservationStream(req.userId!, params)) {
+        if (clientGone) break;
+        full += delta;
+        send('delta', { text: delta });
+      }
 
-    // v2：流式生成同样是「8 板块打分」，结构化得分一并落库（理由同上一条路由）
-    const v2 = row.form_version === 'v2' ? parseObservationReportV2(report) : null;
-    if (v2) {
-      const sc = scoreColumns(normalizeObservationV2Items(v2.items));
-      db.prepare(
-        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+      const report = full.trim();
+      const suggested = parseSuggestedGrade(report);
+      const gradeToStore = chosenGrade ?? row.overall_grade ?? suggested;
+
+      // v2：流式生成同样是「8 板块打分」，结构化得分一并落库（理由同上一条路由）
+      const v2 = row.form_version === 'v2' ? parseObservationReportV2(report) : null;
+      if (v2) {
+        const sc = scoreColumns(normalizeObservationV2Items(v2.items));
+        db.prepare(
+          `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
           overall_grade = COALESCE(overall_grade, ?),
           score_json = ?, total_score = ?,
           updated_at = datetime('now','+8 hours')
-         WHERE id = ? AND user_id = ?`
-      ).run(report, suggested, sc.score_json, sc.total_score, id, userId);
-      send('done', {
-        report,
-        suggestedGrade: suggested,
-        overallGrade: gradeToStore,
-        scoreItems: normalizeObservationV2Items(v2.items),
-        totalScore: sc.total_score,
-      });
-    } else {
-      db.prepare(
-        `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
+         WHERE id = ? AND user_id = ?`,
+        ).run(report, suggested, sc.score_json, sc.total_score, id, userId);
+        send('done', {
+          report,
+          suggestedGrade: suggested,
+          overallGrade: gradeToStore,
+          scoreItems: normalizeObservationV2Items(v2.items),
+          totalScore: sc.total_score,
+        });
+      } else {
+        db.prepare(
+          `UPDATE observations SET report = ?, report_at = datetime('now','+8 hours'),
           overall_grade = COALESCE(overall_grade, ?),
           updated_at = datetime('now','+8 hours')
-         WHERE id = ? AND user_id = ?`
-      ).run(report, suggested, id, userId);
-      send('done', { report, suggestedGrade: suggested, overallGrade: gradeToStore });
+         WHERE id = ? AND user_id = ?`,
+        ).run(report, suggested, id, userId);
+        send('done', { report, suggestedGrade: suggested, overallGrade: gradeToStore });
+      }
+    } catch (error: unknown) {
+      const { message } = describeAiError(error);
+      log.error({ error: message }, '评课流式生成失败');
+      send('error', { error: message });
+    } finally {
+      if (!res.writableEnded) res.end();
     }
-  } catch (error: unknown) {
-    const { message } = describeAiError(error);
-    log.error({ error: message }, '评课流式生成失败');
-    send('error', { error: message });
-  } finally {
-    if (!res.writableEnded) res.end();
-  }
-}));
+  }),
+);
 
 /** 手工编辑后保存评课报告。
  *
@@ -734,7 +748,8 @@ router.patch('/:id/report', (req: AuthenticatedRequest, res: Response) => {
     const id = parseInt(String(req.params.id), 10);
     if (!Number.isFinite(id) || id <= 0) return res.status(400).json({ error: '听评课记录 ID 无效' });
 
-    const existing = db.prepare('SELECT id FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as { id: number } | undefined;
+    const existing = db.prepare('SELECT id FROM observations WHERE id = ? AND user_id = ?').get(id, userId) as
+      { id: number } | undefined;
     if (!existing) return res.status(404).json({ error: '听评课记录不存在' });
 
     const report = typeof req.body?.report === 'string' ? req.body.report : '';

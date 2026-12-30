@@ -28,7 +28,8 @@ export const SIGNATURE_MAX = 20;
 
 /** 读取偏好：库里是 JSON 文本，任何解析失败/字段类型不符都回落到默认值 */
 export function readPreferences(userId: number): UserPreferences {
-  const row = db.prepare('SELECT preferences FROM users WHERE id = ?').get(userId) as { preferences: string | null } | undefined;
+  const row = db.prepare('SELECT preferences FROM users WHERE id = ?').get(userId) as
+    { preferences: string | null } | undefined;
   let saved: any = {};
   try {
     saved = row?.preferences ? JSON.parse(row.preferences) : {};
@@ -58,8 +59,7 @@ export function normalizePreferences(incoming: any, current: UserPreferences): U
       return Math.min(365, parsed);
     })(),
     // 空字符串合法（表示"先不填，用登录名"）
-    signature:
-      typeof body.signature === 'string' ? body.signature.trim().slice(0, SIGNATURE_MAX) : current.signature,
+    signature: typeof body.signature === 'string' ? body.signature.trim().slice(0, SIGNATURE_MAX) : current.signature,
     navShortcutsEnabled:
       body.navShortcutsEnabled === undefined ? current.navShortcutsEnabled : body.navShortcutsEnabled === true,
   };

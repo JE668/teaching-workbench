@@ -126,11 +126,9 @@ export function normalizeFollowUpModules(value: any): FollowUpModule[] {
   }
   const arr: any[] = Array.isArray(raw) ? raw : raw == null ? [] : [raw];
   // 先过一遍老值映射，再判合法——否则 JSON 数组里的 class_summary 会被当乱值丢掉
-  const migrated = arr.map((v) =>
-    typeof v === 'string' && LEGACY_FOLLOWUP_MODULE[v] ? LEGACY_FOLLOWUP_MODULE[v] : v
-  );
+  const migrated = arr.map((v) => (typeof v === 'string' && LEGACY_FOLLOWUP_MODULE[v] ? LEGACY_FOLLOWUP_MODULE[v] : v));
   const valid = migrated.filter(
-    (m): m is FollowUpModule => typeof m === 'string' && FOLLOWUP_MODULES.includes(m as FollowUpModule)
+    (m): m is FollowUpModule => typeof m === 'string' && FOLLOWUP_MODULES.includes(m as FollowUpModule),
   );
   const deduped = valid.filter((m, i, a) => a.indexOf(m) === i);
   return deduped.length > 0 ? deduped : [DEFAULT_FOLLOWUP_MODULE];
@@ -212,15 +210,11 @@ export const OVERALL_GRADE_LABELS: Record<string, string> = {
 };
 
 export function normalizeLessonType(value: any): 'new' | 'review' | 'practice' | 'explain' | 'other' {
-  return value === 'new' || value === 'review' || value === 'practice' || value === 'explain'
-    ? value
-    : 'other';
+  return value === 'new' || value === 'review' || value === 'practice' || value === 'explain' ? value : 'other';
 }
 
 export function normalizeOverallGrade(value: any): 'excellent' | 'good' | 'pass' | 'needs_work' | null {
-  return value === 'excellent' || value === 'good' || value === 'pass' || value === 'needs_work'
-    ? value
-    : null;
+  return value === 'excellent' || value === 'good' || value === 'pass' || value === 'needs_work' ? value : null;
 }
 
 export function mapTeacher(row: any): Teacher {

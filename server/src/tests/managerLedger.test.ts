@@ -13,13 +13,17 @@ import { getManagerLedger } from '../renewal/managerLedger.js';
  *   4) 业绩表里写的是「姓名(工号)」，汇总前必须拆掉括号，否则永远对不上学管名。
  */
 
-before(async () => { await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 function seedReport(userId: number, month: string): number {
-  const result = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)',
-  ).run('ledger ' + month, 'ledger:' + month.replace('-', ''), month, userId);
+  const result = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('ledger ' + month, 'ledger:' + month.replace('-', ''), month, userId);
   return Number(result.lastInsertRowid);
 }
 
@@ -46,7 +50,7 @@ describe('学管综合管理台账', () => {
     detail.run(reportId, 'S004', '赵六', '李文梅', '初三', 0);
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
+    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
     assert.ok(zheng);
     assert.equal(zheng.students, 2);
     assert.equal(zheng.hours, 14.5);
@@ -56,13 +60,16 @@ describe('学管综合管理台账', () => {
     assert.equal(zheng.renewRate, 50);
     assert.deepEqual(zheng.notRenewedStudents, ['李四·初二']);
 
-    const li = ledger.rows.find(row => row.manager === '李文梅');
+    const li = ledger.rows.find((row) => row.manager === '李文梅');
     assert.ok(li);
     assert.equal(li.students, 0);
     assert.equal(li.renewStudents, 1);
     assert.equal(li.renewRate, 0);
     // 旧快照的学生不进任何学管
-    assert.equal(ledger.rows.some(row => row.manager === '林碧桃' && row.students === 2), false);
+    assert.equal(
+      ledger.rows.some((row) => row.manager === '林碧桃' && row.students === 2),
+      false,
+    );
     assert.equal(ledger.totals.students, 3);
     assert.equal(ledger.totals.renewRate, 50);
     assert.equal(ledger.meta.snapshotDate, '2026-12-18');
@@ -89,8 +96,8 @@ describe('学管综合管理台账', () => {
     coupon.run(reportId, '林碧桃', 888, '2026-11-23 10:00:00', '已作废', '已取消', 'S002', '李四');
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
-    const lin = ledger.rows.find(row => row.manager === '林碧桃');
+    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
+    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
     assert.ok(zheng && lin);
     assert.equal(zheng.depositUnpaid, 550);
     assert.equal(zheng.depositCoupons, 2);
@@ -114,15 +121,18 @@ describe('学管综合管理台账', () => {
 
     const ledger = getManagerLedger(reportId);
     assert.equal(ledger.meta.perfSource, 'actual_perf');
-    assert.equal(ledger.rows.find(row => row.manager === '郑淼林')?.perf, 2000);
-    assert.equal(ledger.rows.find(row => row.manager === '林碧桃')?.perf, 500);
+    assert.equal(ledger.rows.find((row) => row.manager === '郑淼林')?.perf, 2000);
+    assert.equal(ledger.rows.find((row) => row.manager === '林碧桃')?.perf, 500);
     assert.equal(ledger.totals.perf, 2500);
 
     const emptyReport = seedReport(userIdOf(token), '2026-11');
     const empty = getManagerLedger(emptyReport);
     assert.equal(empty.meta.perfSource, 'none');
     assert.equal(empty.totals.perf, null);
-    assert.equal(empty.meta.notes.some(note => note.includes('业绩')), true);
+    assert.equal(
+      empty.meta.notes.some((note) => note.includes('业绩')),
+      true,
+    );
   });
 
   test('本月退费只取最新统计月份、金额取绝对值、按业绩人员归到学管', async () => {
@@ -147,25 +157,34 @@ describe('学管综合管理台账', () => {
 
     const ledger = getManagerLedger(reportId);
     assert.equal(ledger.meta.refundMonth, '2026-12');
-    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
+    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
     assert.ok(zheng);
     assert.equal(zheng.refund, 6200);
     assert.equal(zheng.refundContracts, 2);
     // 有业绩表但这个月没退过费：写 0，不是 null
-    const lin = ledger.rows.find(row => row.manager === '林碧桃');
+    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
     assert.ok(lin);
     assert.equal(lin.refund, 0);
     assert.equal(lin.refundContracts, 0);
     assert.equal(ledger.totals.refund, 6200);
     assert.equal(ledger.totals.refundContracts, 2);
-    assert.equal(ledger.rows.some(row => row.manager === ''), false);
-    assert.equal(ledger.meta.notes.some(note => note.includes('退费') && note.includes('2026-12')), true);
+    assert.equal(
+      ledger.rows.some((row) => row.manager === ''),
+      false,
+    );
+    assert.equal(
+      ledger.meta.notes.some((note) => note.includes('退费') && note.includes('2026-12')),
+      true,
+    );
 
     // 整批没有业绩表：退费跟着业绩一起留空，说明只写一条，不重复两条空说明
     const bare = getManagerLedger(seedReport(userIdOf(token), '2026-11'));
     assert.equal(bare.meta.refundMonth, null);
     assert.equal(bare.totals.refund, null);
-    assert.equal(bare.meta.notes.some(note => note.includes('没有个人业绩统计')), true);
+    assert.equal(
+      bare.meta.notes.some((note) => note.includes('没有个人业绩统计')),
+      true,
+    );
   });
 
   test('停课课时与本月课消分开算，周转率只在有课消数据时给出', async () => {
@@ -190,8 +209,8 @@ describe('学管综合管理台账', () => {
     consume.run(reportId, '2026-12', 'S004', '赵六', '林碧桃', 'X2', '语文', 0.5);
 
     const ledger = getManagerLedger(reportId);
-    const zheng = ledger.rows.find(row => row.manager === '郑淼林');
-    const lin = ledger.rows.find(row => row.manager === '林碧桃');
+    const zheng = ledger.rows.find((row) => row.manager === '郑淼林');
+    const lin = ledger.rows.find((row) => row.manager === '林碧桃');
     assert.ok(zheng && lin);
 
     // 停课课时是剩余课时的子集：仍算在 22.5h 里，不重复扣减
@@ -217,13 +236,18 @@ describe('学管综合管理台账', () => {
 
     // 没有课消数据的批次：周转率留空，并在 notes 里说清楚，不拿 0 冒充「周转极慢」
     const noConsume = seedReport(userIdOf(token), '2026-10');
-    renewalDb.prepare(
-      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(noConsume, '2026-10-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, school, student_status, manager, manager_no, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(noConsume, '2026-10-18', 'S001', '张三', '小榄中学', '在读', '郑淼林', 'X1', 10);
     const bare = getManagerLedger(noConsume);
     assert.equal(bare.rows[0].turnoverRate, null);
     assert.equal(bare.meta.consumeMonth, null);
-    assert.equal(bare.meta.notes.some(note => note.includes('课消')), true);
+    assert.equal(
+      bare.meta.notes.some((note) => note.includes('课消')),
+      true,
+    );
   });
 
   test('学管台账按「业绩人员部门归属」过滤，非学管不进入学习管理部，合计一起重算', async () => {
@@ -248,12 +272,19 @@ describe('学管综合管理台账', () => {
     manual.run(userId, '外区顾问', '学习规划部');
 
     const ledger = getManagerLedger(reportId, { userId, department: '学习管理部' });
-    assert.deepEqual(ledger.rows.map(row => row.manager), ['郑淼林'], '学管看板只留学习管理部人员');
-    assert.equal(ledger.rows.some(row => row.manager === '外区顾问'), false);
+    assert.deepEqual(
+      ledger.rows.map((row) => row.manager),
+      ['郑淼林'],
+      '学管看板只留学习管理部人员',
+    );
+    assert.equal(
+      ledger.rows.some((row) => row.manager === '外区顾问'),
+      false,
+    );
     assert.equal(ledger.totals.hours, 10, '合计只统计当前部门');
     assert.equal(ledger.totals.perf, 1200);
     assert.equal(ledger.meta.department, '学习管理部');
-    assert.ok(ledger.meta.notes.some(note => note.includes('学习管理部')));
+    assert.ok(ledger.meta.notes.some((note) => note.includes('学习管理部')));
 
     const all = getManagerLedger(reportId, { userId, department: '全部' });
     assert.equal(all.rows.length, 2);
@@ -262,7 +293,8 @@ describe('学管综合管理台账', () => {
     assert.equal(getManagerLedger(reportId).rows.length, 2, '不传部门的旧调用仍返回全量，避免破坏历史报表');
 
     // 改了归属，下一次读取跟着变：把外区顾问设回学习管理部，他就可以进学管台账
-    renewalDb.prepare('UPDATE renewal_person_department SET department = ? WHERE user_id = ? AND person = ?')
+    renewalDb
+      .prepare('UPDATE renewal_person_department SET department = ? WHERE user_id = ? AND person = ?')
       .run('学习管理部', userId, '外区顾问');
     const changed = getManagerLedger(reportId, { userId, department: '学习管理部' });
     assert.equal(changed.rows.length, 2);

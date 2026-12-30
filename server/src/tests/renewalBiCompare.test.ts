@@ -18,43 +18,62 @@ let seq = 0;
 
 function makeReport(row: { month?: string | null; center?: string | null; owner: number }): number {
   seq += 1;
-  const r = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, stat_month, center_name, uploaded_by) VALUES (?, ?, ?, ?)'
-  ).run('cmp-' + seq, row.month ?? null, row.center ?? null, row.owner);
+  const r = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, stat_month, center_name, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('cmp-' + seq, row.month ?? null, row.center ?? null, row.owner);
   return Number(r.lastInsertRowid);
 }
 
 function addStudent(reportId: number, studentId: string, renewed: number): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO student_funnel (
       report_id, manager_name, student_id, student_name, grade, first_enroll_date,
       enroll_days, coef, type, course_product, class_last1, class_last2, renewed, source_row
     ) VALUES (?, '李学管', ?, ?, '初二', '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, 1)
-  `).run(reportId, studentId, '学生' + studentId, renewed);
-  renewalDb.prepare(`
+  `,
+    )
+    .run(reportId, studentId, '学生' + studentId, renewed);
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_student_detail (
       report_id, student_id, student_name, manager, grade, first_enroll_date,
       enroll_days, coef, type, course_product, class_last1, class_last2, renewed, renew_time, source_row
     ) VALUES (?, ?, ?, '李学管', '初二', '2025-09-01', 300, 1, '个性化', '1对1', 1, 1, ?, NULL, 1)
-  `).run(reportId, studentId, '学生' + studentId, renewed);
+  `,
+    )
+    .run(reportId, studentId, '学生' + studentId, renewed);
 }
 
 function addSubject(reportId: number, studentId: string, subject: string, renewed: number | null): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_subject_detail (
       report_id, student_id, student_name, teacher, teacher_no, manager, grade,
       subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
       course_product, subject_renewed, renew_product, renew_hours, source_row
     ) VALUES (?, ?, ?, '张老师', 'T1', '李学管', '初二', '数学组', ?, 10, '0-12', '在读', '1对1', ?, '未知', 0, 1)
-  `).run(reportId, studentId, '学生' + studentId, subject, renewed);
+  `,
+    )
+    .run(reportId, studentId, '学生' + studentId, subject, renewed);
 }
 
 function addManager(reportId: number, row: { manager: string; cashflow: number; task: number }): void {
-  renewalDb.prepare(`INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount)
-    SELECT id, uploaded_by, ?, ? FROM renewal_report WHERE id = ?`).run(row.manager, row.task, reportId);
-  renewalDb.prepare(`INSERT INTO renewal_live_perf
+  renewalDb
+    .prepare(
+      `INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount)
+    SELECT id, uploaded_by, ?, ? FROM renewal_report WHERE id = ?`,
+    )
+    .run(row.manager, row.task, reportId);
+  renewalDb
+    .prepare(
+      `INSERT INTO renewal_live_perf
     (report_id, uploaded_by, person, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
-    VALUES (?, 1, ?, '环比学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`)
+    VALUES (?, 1, ?, '环比学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`,
+    )
     .run(reportId, row.manager, row.cashflow, row.cashflow);
 }
 

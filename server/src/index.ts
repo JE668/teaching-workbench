@@ -14,11 +14,7 @@ import { seedBuiltInCatalog } from './seed/builtinCatalog.js';
 import { dedupeCourseCatalog } from './utils/catalogDedupe.js';
 import { repairAllUsers } from './services/linkOrphans.js';
 import { cleanupAiMetrics } from './services/aiMetrics.js';
-import {
-  migrateLegacyFolders,
-  gcStagedImages,
-  cleanupOrphanImages,
-} from './services/imageLifecycle.js';
+import { migrateLegacyFolders, gcStagedImages, cleanupOrphanImages } from './services/imageLifecycle.js';
 import { migrateLegacySessionFiles } from './utils/userSessionPaths.js';
 import { log } from './utils/logger.js';
 import { errMsg } from './utils/error.js';
@@ -34,10 +30,7 @@ async function startServer() {
   try {
     const seeded = await seedBuiltInCatalog();
     if (seeded.imports > 0 || seeded.courses > 0) {
-      log.info(
-        { imports: seeded.imports, courses: seeded.courses },
-        '内置课程目录已就位'
-      );
+      log.info({ imports: seeded.imports, courses: seeded.courses }, '内置课程目录已就位');
     }
   } catch (err: unknown) {
     log.warn({ err: errMsg(err) }, '内置课程目录灌库失败（不影响启动）');
@@ -54,7 +47,7 @@ async function startServer() {
     if (deduped.removed > 0) {
       log.info(
         { groups: deduped.groups, removed: deduped.removed, reassigned: deduped.reassigned },
-        '已合并课程目录里的重复行'
+        '已合并课程目录里的重复行',
       );
     }
   } catch (err: unknown) {
@@ -79,7 +72,10 @@ async function startServer() {
   try {
     const migrated = migrateLegacyFolders();
     if (migrated.movedFiles > 0 || migrated.renamedDirs > 0) {
-      log.info({ movedFiles: migrated.movedFiles, renamedDirs: migrated.renamedDirs }, '已迁移历史图片目录到账户名目录');
+      log.info(
+        { movedFiles: migrated.movedFiles, renamedDirs: migrated.renamedDirs },
+        '已迁移历史图片目录到账户名目录',
+      );
     }
   } catch (err: unknown) {
     log.warn({ err: errMsg(err) }, '历史目录迁移失败（不影响启动）');
@@ -119,30 +115,33 @@ async function startServer() {
         log.warn({ err: errMsg(err) }, '定时清理 AI 指标失败');
       }
     },
-    24 * 60 * 60 * 1000
+    24 * 60 * 60 * 1000,
   );
   aiMetricsCleanupTimer.unref?.();
 
   // 每日跑一次清理，让长驻进程也能持续回收空间
-  const gcTimer = setInterval(() => {
-    try {
-      const staged = gcStagedImages();
-      const orphans = cleanupOrphanImages();
-      if (staged + orphans > 0) {
-        log.info({ staged, orphans }, '定时清理：过期暂存图与孤儿文件');
+  const gcTimer = setInterval(
+    () => {
+      try {
+        const staged = gcStagedImages();
+        const orphans = cleanupOrphanImages();
+        if (staged + orphans > 0) {
+          log.info({ staged, orphans }, '定时清理：过期暂存图与孤儿文件');
+        }
+      } catch (err: unknown) {
+        log.warn({ err: errMsg(err) }, '定时清理失败');
       }
-    } catch (err: unknown) {
-      log.warn({ err: errMsg(err) }, '定时清理失败');
-    }
-  }, 24 * 60 * 60 * 1000);
+    },
+    24 * 60 * 60 * 1000,
+  );
   gcTimer.unref?.();
 
   // ========== 旧版全局会话迁给管理员（一次性、幂等） ==========
   // 旧版 BI/Boss/教学平台会话存在 DATA_DIR 单文件里，所有账号共用。升级后按账号分目录，
   // 历史文件属于原来的唯一管理员：只迁给默认管理员；若该账号已有会话则不覆盖。
   try {
-    const adminRow = (db.prepare('SELECT id FROM users WHERE username = ? LIMIT 1').get(env.DEFAULT_ADMIN_USER)
-      ?? db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get()) as { id: number } | undefined;
+    const adminRow = (db.prepare('SELECT id FROM users WHERE username = ? LIMIT 1').get(env.DEFAULT_ADMIN_USER) ??
+      db.prepare("SELECT id FROM users WHERE role = 'admin' ORDER BY id LIMIT 1").get()) as { id: number } | undefined;
     if (adminRow) {
       const moved = migrateLegacySessionFiles(adminRow.id);
       if (moved.length > 0) log.info({ adminId: adminRow.id, files: moved }, '已把旧版全局同步会话迁给管理员账号');
@@ -155,10 +154,19 @@ async function startServer() {
 
   // ========== 启动服务器 ==========
   server.listen(env.PORT, env.HOST, () => {
-    const allowed = (env.CORS_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean);
+    const allowed = (env.CORS_ORIGINS || '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
     log.info(
-      { host: env.HOST, port: env.PORT, model: env.SENSENOVA_MODEL, reasoningEffort: env.SENSENOVA_REASONING_EFFORT, cors: allowed.length ? allowed.join(', ') : '(未配置，仅同源访问)' },
-      '1对1老师教学服务工作台 - 后端服务已启动'
+      {
+        host: env.HOST,
+        port: env.PORT,
+        model: env.SENSENOVA_MODEL,
+        reasoningEffort: env.SENSENOVA_REASONING_EFFORT,
+        cors: allowed.length ? allowed.join(', ') : '(未配置，仅同源访问)',
+      },
+      '1对1老师教学服务工作台 - 后端服务已启动',
     );
   });
 

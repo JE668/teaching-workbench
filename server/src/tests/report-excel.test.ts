@@ -17,10 +17,7 @@ describe('mergePlanSequence', () => {
   const course = (content: string) => ({ content });
 
   test('课程按写入顺序原样保留，阶测接在课程之后', () => {
-    const out = mergePlanSequence(
-      [course('课3'), course('课1'), course('课4')],
-      [{ content: '阶测 10月7日' }]
-    );
+    const out = mergePlanSequence([course('课3'), course('课1'), course('课4')], [{ content: '阶测 10月7日' }]);
     assert.deepEqual(
       out.map((e) => [e.kind, e.item.content]),
       [
@@ -28,29 +25,26 @@ describe('mergePlanSequence', () => {
         ['course', '课1'],
         ['course', '课4'],
         ['exam', '阶测 10月7日'],
-      ]
+      ],
     );
   });
 
   test('多场阶测也排在课程之后，彼此保持原有顺序', () => {
-    const out = mergePlanSequence([course('课1')], [
-      { content: '第一次阶测' },
-      { content: '第二次阶测' },
-    ]);
+    const out = mergePlanSequence([course('课1')], [{ content: '第一次阶测' }, { content: '第二次阶测' }]);
     assert.deepEqual(
       out.map((e) => e.item.content),
-      ['课1', '第一次阶测', '第二次阶测']
+      ['课1', '第一次阶测', '第二次阶测'],
     );
   });
 
   test('一侧为空时另一侧原样返回', () => {
     assert.deepEqual(
       mergePlanSequence([course('课1'), course('课2')], []).map((e) => e.kind),
-      ['course', 'course']
+      ['course', 'course'],
     );
     assert.deepEqual(
       mergePlanSequence([], [{ content: '阶测' }]).map((e) => e.kind),
-      ['exam']
+      ['exam'],
     );
   });
 
@@ -74,14 +68,14 @@ describe('formatDay / examText', () => {
   test('阶测填了日期时拼回文案末尾', () => {
     assert.equal(
       examText({ content: '秋季度第一次阶测安排', scheduledAt: '2026-10-07' }),
-      '秋季度第一次阶测安排（10月7日）'
+      '秋季度第一次阶测安排（10月7日）',
     );
   });
 
   test('文案里已经写了日期就不重复拼', () => {
     assert.equal(
       examText({ content: '秋季度第一次阶测安排：时间10月7日', scheduledAt: '2026-10-07' }),
-      '秋季度第一次阶测安排：时间10月7日'
+      '秋季度第一次阶测安排：时间10月7日',
     );
   });
 
@@ -120,7 +114,14 @@ describe('REPORT_COLUMNS', () => {
 });
 
 describe('buildReportFilename', () => {
-  const base = { studentName: '一可', term: '秋季', grade: '初二', subject: '物理', summaryMonth: '9月', planMonth: '10月' };
+  const base = {
+    studentName: '一可',
+    term: '秋季',
+    grade: '初二',
+    subject: '物理',
+    summaryMonth: '9月',
+    planMonth: '10月',
+  };
 
   test('字段齐全', () => {
     assert.equal(buildReportFilename(base), '一可 秋季初二物理 9月总结与10月规划.xlsx');
@@ -150,9 +151,36 @@ describe('buildReportXlsx', () => {
     planIntro: '国庆期间安排3节课，巩固透镜的规律应用。',
     farewell: '感谢一可一整个学期的坚持和努力，继续保持！期待下个月再见！',
     summaryItems: [
-      { content: '平面镜成像规律和透镜认识', type: '专题', score: '8-10', difficulty: '★★★', attendance: '出勤', notesDone: '完成', mistakesDone: '完成', homeworkDone: '完成' },
-      { content: '凸透镜成像的规律探究', type: '同步', score: '', difficulty: '★★★', attendance: '出勤', notesDone: '完成', mistakesDone: '完成', homeworkDone: '完成' },
-      { content: '凸透镜成像的规律探究（补）', type: '同步', score: '', difficulty: '★★★', attendance: '出勤', notesDone: '完成', mistakesDone: '完成', homeworkDone: '完成' },
+      {
+        content: '平面镜成像规律和透镜认识',
+        type: '专题',
+        score: '8-10',
+        difficulty: '★★★',
+        attendance: '出勤',
+        notesDone: '完成',
+        mistakesDone: '完成',
+        homeworkDone: '完成',
+      },
+      {
+        content: '凸透镜成像的规律探究',
+        type: '同步',
+        score: '',
+        difficulty: '★★★',
+        attendance: '出勤',
+        notesDone: '完成',
+        mistakesDone: '完成',
+        homeworkDone: '完成',
+      },
+      {
+        content: '凸透镜成像的规律探究（补）',
+        type: '同步',
+        score: '',
+        difficulty: '★★★',
+        attendance: '出勤',
+        notesDone: '完成',
+        mistakesDone: '完成',
+        homeworkDone: '完成',
+      },
     ],
     planItems: [
       { content: '凸透镜成像的规律应用', type: '同步', score: '8-10', difficulty: '★★★' },
@@ -240,11 +268,7 @@ describe('buildReportXlsx', () => {
   test('列宽与版式一致', async () => {
     const ws = await read(await buildReportXlsx(input));
     REPORT_COL_WIDTHS.forEach((w, i) => {
-      assert.equal(
-        Math.round((ws.getColumn(i + 1).width ?? 0) * 10) / 10,
-        w,
-        `第 ${i + 1} 列宽`
-      );
+      assert.equal(Math.round((ws.getColumn(i + 1).width ?? 0) * 10) / 10, w, `第 ${i + 1} 列宽`);
     });
   });
 
@@ -265,7 +289,7 @@ describe('buildReportXlsx', () => {
 
   test('两个区块都关掉时仍然生成合法文件', async () => {
     const ws = await read(
-      await buildReportXlsx({ studentName: '空学生', term: '秋季', summaryMonth: '9月', planMonth: '10月' })
+      await buildReportXlsx({ studentName: '空学生', term: '秋季', summaryMonth: '9月', planMonth: '10月' }),
     );
     assert.equal(ws.getCell(1, 1).text, '空学生 秋季 9月总结');
     assert.equal(ws.getCell(3, 1).text, '序号');

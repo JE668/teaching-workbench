@@ -114,18 +114,7 @@ export async function buildCatalogXlsx(input: CatalogExcelInput): Promise<Buffer
   for (const c of input.courses) {
     const row = ws.getRow(rowNo);
     row.height = BODY_HEIGHT;
-    const values = [
-      c.grade,
-      c.subject,
-      c.term,
-      c.track,
-      c.seq,
-      c.content,
-      c.type,
-      c.score,
-      c.difficulty,
-      c.textbook,
-    ];
+    const values = [c.grade, c.subject, c.term, c.track, c.seq, c.content, c.type, c.score, c.difficulty, c.textbook];
     values.forEach((v, i) => {
       const cell = row.getCell(i + 1);
       cell.value = v;
@@ -144,7 +133,9 @@ export async function buildCatalogXlsx(input: CatalogExcelInput): Promise<Buffer
   ws.pageSetup = { orientation: 'landscape', fitToPage: true, fitToWidth: 1 };
   // 旧版 exceljs 的类型定义里没有 pageSetUpPr，这里跳过类型检查
   // exceljs 类型定义缺 pageSetUpPr（运行时支持），用精确字面量类型收窄
-  (ws.properties as ExcelJS.WorksheetProperties & { pageSetUpPr?: { fitToPage?: boolean } }).pageSetUpPr = { fitToPage: true };
+  (ws.properties as ExcelJS.WorksheetProperties & { pageSetUpPr?: { fitToPage?: boolean } }).pageSetUpPr = {
+    fitToPage: true,
+  };
 
   return Buffer.from(await wb.xlsx.writeBuffer());
 }

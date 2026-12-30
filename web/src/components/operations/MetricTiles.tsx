@@ -20,16 +20,18 @@ const TONE_CLASS: Record<'ok' | 'idle' | 'warn' | 'bad', string> = {
 };
 
 export function MetricTile({
-  report, onDrill, busy,
+  report,
+  onDrill,
+  busy,
 }: {
   report: MetricReport;
   onDrill?: (report: MetricReport) => void;
   busy?: boolean;
 }) {
   const status = describeMetricStatus(report);
-  const primary = report.metrics.filter(metric => metric.primary).slice(0, 3);
+  const primary = report.metrics.filter((metric) => metric.primary).slice(0, 3);
   const shown = primary.length > 0 ? primary : report.metrics.slice(0, 3);
-  const rest = report.metrics.filter(metric => !shown.includes(metric));
+  const rest = report.metrics.filter((metric) => !shown.includes(metric));
   const showMissing = report.metrics.length === 0 && report.missing.length > 0;
 
   return (
@@ -52,10 +54,15 @@ export function MetricTile({
 
       {shown.length > 0 ? (
         <div className="mt-3 grid grid-cols-3 gap-2">
-          {shown.map(metric => (
+          {shown.map((metric) => (
             <div key={metric.key}>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>{metric.label}</p>
-              <p className="mt-0.5 truncate text-sm font-semibold text-slate-800 dark:text-slate-100" title={formatMetric(metric.value, metric.unit)}>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>
+                {metric.label}
+              </p>
+              <p
+                className="mt-0.5 truncate text-sm font-semibold text-slate-800 dark:text-slate-100"
+                title={formatMetric(metric.value, metric.unit)}
+              >
                 {formatMetric(metric.value, metric.unit)}
               </p>
             </div>
@@ -69,9 +76,11 @@ export function MetricTile({
 
       {rest.length > 0 && (
         <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-100 pt-2 dark:border-slate-800">
-          {rest.slice(0, 6).map(metric => (
+          {rest.slice(0, 6).map((metric) => (
             <div key={metric.key} className="flex items-baseline justify-between gap-2">
-              <dt className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>{metric.label}</dt>
+              <dt className="truncate text-[11px] text-slate-500 dark:text-slate-400" title={metric.label}>
+                {metric.label}
+              </dt>
               <dd className="shrink-0 text-[11px] font-medium tabular-nums text-slate-600 dark:text-slate-300">
                 {formatMetric(metric.value, metric.unit)}
               </dd>
@@ -80,16 +89,17 @@ export function MetricTile({
         </dl>
       )}
 
-      {report.note && (
-        <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{report.note}</p>
-      )}
+      {report.note && <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{report.note}</p>}
       {showMissing && (
         <p className="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
           这张表回的是空（列里有：{report.missing.slice(0, 5).join('、')}）
         </p>
       )}
       {report.metrics.length === 0 && report.status !== 'pending' && report.message && (
-        <p className="mt-1 line-clamp-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400" title={report.message}>
+        <p
+          className="mt-1 line-clamp-3 text-[11px] leading-4 text-slate-500 dark:text-slate-400"
+          title={report.message}
+        >
           {report.message}
         </p>
       )}
@@ -109,7 +119,12 @@ export function MetricTile({
 }
 
 export default function MetricTiles({
-  title, hint, reports, onDrill, footer, columnClass,
+  title,
+  hint,
+  reports,
+  onDrill,
+  footer,
+  columnClass,
 }: {
   title: string;
   hint?: string;
@@ -157,8 +172,13 @@ export default function MetricTiles({
           </p>
         ) : (
           <div className={cn('grid gap-3 px-6 pb-5 md:grid-cols-2', columnClass ?? 'xl:grid-cols-4')}>
-            {reports.map(report => (
-              <MetricTile key={report.code} report={report} onDrill={onDrill ? report => void open(report) : undefined} busy={busy === report.code} />
+            {reports.map((report) => (
+              <MetricTile
+                key={report.code}
+                report={report}
+                onDrill={onDrill ? (report) => void open(report) : undefined}
+                busy={busy === report.code}
+              />
             ))}
           </div>
         )}

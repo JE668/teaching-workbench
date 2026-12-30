@@ -54,7 +54,8 @@ describe('cn', () => {
   });
 
   it('忽略假值', () => {
-    expect(cn('a', false && 'b', undefined, null, 'c')).toBe('a c');
+    const shouldInclude = false;
+    expect(cn('a', shouldInclude && 'b', undefined, null, 'c')).toBe('a c');
   });
 
   it('后者覆盖前者的冲突类（tailwind-merge）', () => {
@@ -122,8 +123,17 @@ describe('relativeTime', () => {
     const d = new Date(Date.now() - ms + 8 * 3600 * 1000);
     const p = (n: number) => String(n).padStart(2, '0');
     return (
-      d.getUTCFullYear() + '-' + p(d.getUTCMonth() + 1) + '-' + p(d.getUTCDate()) + ' ' +
-      p(d.getUTCHours()) + ':' + p(d.getUTCMinutes()) + ':' + p(d.getUTCSeconds())
+      d.getUTCFullYear() +
+      '-' +
+      p(d.getUTCMonth() + 1) +
+      '-' +
+      p(d.getUTCDate()) +
+      ' ' +
+      p(d.getUTCHours()) +
+      ':' +
+      p(d.getUTCMinutes()) +
+      ':' +
+      p(d.getUTCSeconds())
     );
   };
 
@@ -162,8 +172,17 @@ describe('relativeTime', () => {
     const bj = new Date(now.getTime() + 8 * 3600 * 1000);
     const p = (n: number) => String(n).padStart(2, '0');
     const bjStr =
-      bj.getUTCFullYear() + '-' + p(bj.getUTCMonth() + 1) + '-' + p(bj.getUTCDate()) + ' ' +
-      p(bj.getUTCHours()) + ':' + p(bj.getUTCMinutes()) + ':' + p(bj.getUTCSeconds());
+      bj.getUTCFullYear() +
+      '-' +
+      p(bj.getUTCMonth() + 1) +
+      '-' +
+      p(bj.getUTCDate()) +
+      ' ' +
+      p(bj.getUTCHours()) +
+      ':' +
+      p(bj.getUTCMinutes()) +
+      ':' +
+      p(bj.getUTCSeconds());
 
     // 与当前时刻只差几秒 → 必须是「刚刚」；任何偏离 8 小时的解析都会落进小时/天级
     expect(relativeTime(bjStr)).toBe('刚刚');

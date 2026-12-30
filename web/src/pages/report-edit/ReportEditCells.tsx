@@ -28,7 +28,6 @@ export function CellInput({
   useEffect(() => {
     if (focusedRef.current) return;
     setDraft(original);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [original]);
 
   return (
@@ -40,7 +39,9 @@ export function CellInput({
       aria-label={ariaLabel}
       list={list ? `list-${list.join()}` : undefined}
       onChange={(e) => setDraft(e.target.value)}
-      onFocus={() => { focusedRef.current = true; }}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
       onBlur={() => {
         focusedRef.current = false;
         if (draft !== original) onCommit(draft);
@@ -49,7 +50,15 @@ export function CellInput({
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
   return (
     <button
       type="button"
@@ -59,13 +68,13 @@ export function Switch({ checked, onChange, label }: { checked: boolean; onChang
       onClick={() => onChange(!checked)}
       className={cn(
         'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 outline-none focus-visible:ring-2 focus-visible:ring-brand-300 dark:focus-visible:ring-brand-800/60',
-        checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600'
+        checked ? 'bg-brand-600' : 'bg-slate-300 dark:bg-slate-600',
       )}
     >
       <span
         className={cn(
           'inline-block h-4 w-4 transform rounded-full bg-white dark:bg-slate-900 shadow transition-transform duration-200',
-          checked ? 'translate-x-6' : 'translate-x-1'
+          checked ? 'translate-x-6' : 'translate-x-1',
         )}
       />
     </button>

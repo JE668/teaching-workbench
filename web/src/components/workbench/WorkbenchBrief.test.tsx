@@ -63,8 +63,22 @@ describe('WorkbenchBrief', () => {
     fetchWorkbench.mockResolvedValue(
       digest({
         todos: [
-          { key: 'not-renewed', title: '还有 86 人没续', detail: '点开看是谁、剩多少课时', count: 86, href: '/renewal?view=funnel', tone: 'warning' },
-          { key: 'idle', title: '23 人课时还在但没排课', detail: '排课断了，续费前先把课上起来', count: 23, href: '/operations?view=business#biz-plan', tone: 'danger' },
+          {
+            key: 'not-renewed',
+            title: '还有 86 人没续',
+            detail: '点开看是谁、剩多少课时',
+            count: 86,
+            href: '/renewal?view=funnel',
+            tone: 'warning',
+          },
+          {
+            key: 'idle',
+            title: '23 人课时还在但没排课',
+            detail: '排课断了，续费前先把课上起来',
+            count: 23,
+            href: '/operations?view=business#biz-plan',
+            tone: 'danger',
+          },
         ],
       }),
     );
@@ -86,7 +100,12 @@ describe('WorkbenchBrief', () => {
     fetchWorkbench.mockResolvedValue(
       digest({
         alerts: [
-          { key: 'no-plan', text: '还没有排课快照：断档与结课预警要靠它。', tone: 'info', href: '/operations?view=business#biz-plan' },
+          {
+            key: 'no-plan',
+            text: '还没有排课快照：断档与结课预警要靠它。',
+            tone: 'info',
+            href: '/operations?view=business#biz-plan',
+          },
           { key: 'bi-empty', text: '这个月没有续科 / 续生明细。', tone: 'warning' },
         ],
       }),

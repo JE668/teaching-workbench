@@ -66,10 +66,7 @@ describe('应用设置 · 读取', () => {
       const res = await req('GET', '/api/settings', { token });
       for (const key of ['ai.apiKey', 'ai.geminiProxy.apiKey']) {
         const v = res.body.meta.defaults[key];
-        assert.ok(
-          typeof v !== 'string' || !/^[A-Za-z0-9_-]{20,}$/.test(v),
-          key + ' 的出厂值不应是明文长串'
-        );
+        assert.ok(typeof v !== 'string' || !/^[A-Za-z0-9_-]{20,}$/.test(v), key + ' 的出厂值不应是明文长串');
       }
     });
 
@@ -227,10 +224,7 @@ describe('应用设置 · 写入', () => {
   });
 
   test('未知服务商与非法 gemini baseUrl 被拒', async () => {
-    assert.equal(
-      (await req('PUT', '/api/settings', { token, body: { 'ai.provider': 'openai' } })).status,
-      400
-    );
+    assert.equal((await req('PUT', '/api/settings', { token, body: { 'ai.provider': 'openai' } })).status, 400);
     assert.equal(
       (
         await req('PUT', '/api/settings', {
@@ -238,7 +232,7 @@ describe('应用设置 · 写入', () => {
           body: { 'ai.geminiProxy.baseUrl': 'file:///etc/passwd' },
         })
       ).status,
-      400
+      400,
     );
   });
 });
@@ -414,7 +408,7 @@ describe('可用模型列表', () => {
       assert.equal(res.body.source, 'api', '应标注为实时查询');
       assert.deepEqual(
         res.body.models.map((m: any) => m.id),
-        ['model-a', 'model-b']
+        ['model-a', 'model-b'],
       );
       assert.ok(!res.body.error, '实时查询成功时不应有错误信息');
     } finally {
@@ -436,7 +430,7 @@ describe('可用模型列表', () => {
       assert.equal(res.body.source, 'api');
       assert.deepEqual(
         res.body.models.map((m: any) => m.id),
-        ['model-x', 'model-y']
+        ['model-x', 'model-y'],
       );
     } finally {
       mock.close();
@@ -498,9 +492,13 @@ describe('可用模型列表', () => {
 
     const ids = res.body.models.map((m: any) => m.id);
     const documented = [
-      'sensenova-6.8-flash-lite', 'deepseek-flash', 'kimi-k3',
-      'glm-5.2', 'deepseek-v4-flash',
-      'sensenova-u1.5-lite', 'sensenova-u1.5-fast',
+      'sensenova-6.8-flash-lite',
+      'deepseek-flash',
+      'kimi-k3',
+      'glm-5.2',
+      'deepseek-v4-flash',
+      'sensenova-u1.5-lite',
+      'sensenova-u1.5-fast',
     ];
     for (const id of documented) {
       assert.ok(ids.includes(id), '内置目录缺少文档模型: ' + id);
@@ -529,10 +527,7 @@ describe('可用模型列表', () => {
     assert.equal(res.body.source, 'builtin');
     const ids = res.body.models.map((m: any) => m.id);
     assert.ok(ids.includes('gemini-3.8-flash'), '应有 gemini 默认模型');
-    assert.ok(
-      !ids.some((id: string) => id.startsWith('sensenova-')),
-      'gemini 列表不得混入任何 sensenova 前缀模型'
-    );
+    assert.ok(!ids.some((id: string) => id.startsWith('sensenova-')), 'gemini 列表不得混入任何 sensenova 前缀模型');
     assert.ok(!ids.includes('glm-5.2'), 'sensenova 平台的其它模型也不得混入');
   });
 
@@ -541,10 +536,7 @@ describe('可用模型列表', () => {
     const res = await req('GET', '/api/settings/models', { token: fresh });
     const ids = res.body.models.map((m: any) => m.id);
     assert.ok(ids.includes('sensenova-6.8-flash-lite'));
-    assert.ok(
-      !ids.some((id: string) => id.startsWith('gemini-')),
-      'sensenova 列表不得混入 gemini 模型'
-    );
+    assert.ok(!ids.some((id: string) => id.startsWith('gemini-')), 'sensenova 列表不得混入 gemini 模型');
     assert.ok(!ids.includes('gemma-4-31b-it'), 'gemma 也不得混入');
   });
 
@@ -651,4 +643,3 @@ describe('应用设置 · shared schema 校验（与前端同一份）', () => {
     assert.ok(!read.body.overridden.includes('ai.model'));
   });
 });
-

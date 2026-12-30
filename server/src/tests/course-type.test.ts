@@ -192,7 +192,7 @@ describe('学生自动匹配与建档', () => {
     const { db } = await import('../config/database.js');
     const uid = (await req('GET', '/api/auth/me', { token })).body.user.id;
     db.prepare(
-      'INSERT INTO followups (user_id, student_id, student_name, grade, subject, topic, performance, mastery, session_count, images, content, word_count) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)'
+      'INSERT INTO followups (user_id, student_id, student_name, grade, subject, topic, performance, mastery, session_count, images, content, word_count) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)',
     ).run(uid, marker, '小学五年级', '数学', '真正历史', '专注', 'good', '[]', '【课堂内容】历史内容。', 20);
 
     // 触发一次保存，应把上面那条归位

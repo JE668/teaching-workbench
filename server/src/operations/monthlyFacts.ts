@@ -20,7 +20,7 @@ import { resolveMonthReport } from '../renewal/monthReport.js';
  */
 
 export const SUBJECT_GROUPS = ['数学组', '文科组', '理综组'] as const;
-export type SubjectGroup = typeof SUBJECT_GROUPS[number];
+export type SubjectGroup = (typeof SUBJECT_GROUPS)[number];
 
 export const GROUP_DIM_ID: Record<SubjectGroup, string> = {
   数学组: 'DAT0000000436',
@@ -57,7 +57,10 @@ export function recentMonths(count: number, today = new Date()): string[] {
   for (let i = 0; i < count; i += 1) {
     out.push(year + '-' + String(month).padStart(2, '0'));
     month -= 1;
-    if (month === 0) { month = 12; year -= 1; }
+    if (month === 0) {
+      month = 12;
+      year -= 1;
+    }
   }
   return out;
 }
@@ -92,45 +95,79 @@ const REPORTS: ReportPlan[] = [
     code: 'subjectGroupSaturationMon',
     withGroups: true,
     extras: { subject_group_id: ALL, subject_id: ALL },
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }, { key: 'subject_group_id', asc: true }, { key: 'subject_id', asc: true }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: true },
+      { key: 'subject_group_id', asc: true },
+      { key: 'subject_id', asc: true },
+    ],
   },
   {
     code: 'subjectGroupRenewFinishMon',
     withGroups: true,
     extras: { subject_group_id: ALL, subject_id: ALL, branch_tag_id: ALL, product_type: ALL, grade_id: ALL },
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }, { key: 'subject_group_id', asc: true }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: true },
+      { key: 'subject_group_id', asc: true },
+    ],
   },
   {
     code: 'subjectGroupActiveStopMon',
     withGroups: true,
     extras: { subject_group_id: ALL, subject_id: ALL, branch_tag_id: ALL, product_type: ALL, grade_id: ALL },
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }, { key: 'subject_group_id', asc: true }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: true },
+      { key: 'subject_group_id', asc: true },
+    ],
   },
   {
     code: 'rptXhPersonConsumeSubjectMon',
     withGroups: false,
     extras: { branch_tag_id: ALL, product_type: ALL, grade_id: ALL, product_character_id: ALL },
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: true },
+    ],
   },
   {
     code: 'rptXhIncomeCampusMon',
     withGroups: false,
     extras: { branch_tag_id: ALL, grade_id: ALL },
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: true }, { key: 'grade_order', asc: true }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: true },
+      { key: 'grade_order', asc: true },
+    ],
   },
 ];
 
 /** 这些列是维度文案，当指标写进事实表只会污染看板。 */
 const DIMENSION_PROPS = new Set([
-  'sum_month', 'month', 'month_name', 'period_name', 'between_date', 'dt_name',
-  'group_name', 'area_name', 'branch_name', 'campus_name', 'branch_tag_name',
-  'subject_group_name', 'subject_name', 'grade_name', 'product_type_name',
-  'product_character_name', 'teacher_name', 'teacher_no', 'org_order', 'grade_order',
+  'sum_month',
+  'month',
+  'month_name',
+  'period_name',
+  'between_date',
+  'dt_name',
+  'group_name',
+  'area_name',
+  'branch_name',
+  'campus_name',
+  'branch_tag_name',
+  'subject_group_name',
+  'subject_name',
+  'grade_name',
+  'product_type_name',
+  'product_character_name',
+  'teacher_name',
+  'teacher_no',
+  'org_order',
+  'grade_order',
 ]);
 
-const PERCENT_PROPS = new Set([
-  'saturation_value', 'renew_finish_rate', 'subject_active_stop_rate',
-]);
+const PERCENT_PROPS = new Set(['saturation_value', 'renew_finish_rate', 'subject_active_stop_rate']);
 
 interface FactRow {
   report_code: string;
@@ -154,7 +191,13 @@ function monthOfRow(raw: Record<string, unknown>): string | null {
   return null;
 }
 
-function factsOfRow(raw: Record<string, unknown>, plan: ReportPlan, month: string, dimType: FactRow['dim_type'], dimValue: string): FactRow[] {
+function factsOfRow(
+  raw: Record<string, unknown>,
+  plan: ReportPlan,
+  month: string,
+  dimType: FactRow['dim_type'],
+  dimValue: string,
+): FactRow[] {
   const out: FactRow[] = [];
   for (const [key, rawValue] of Object.entries(raw)) {
     if (DIMENSION_PROPS.has(key) || key.endsWith('_order')) continue;
@@ -174,15 +217,17 @@ function factsOfRow(raw: Record<string, unknown>, plan: ReportPlan, month: strin
   return out;
 }
 
-const insertFact = () => renewalDb.prepare(
-  'INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)' +
-  ' VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
-  ' ON CONFLICT(owner_id, report_code, stat_month, metric_key, dim_type, dim_value)' +
-  ' DO UPDATE SET value = excluded.value, unit = excluded.unit, metric_label = excluded.metric_label, rows = excluded.rows, fetched_at = excluded.fetched_at',
-);
+const insertFact = () =>
+  renewalDb.prepare(
+    'INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)' +
+      ' VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
+      ' ON CONFLICT(owner_id, report_code, stat_month, metric_key, dim_type, dim_value)' +
+      ' DO UPDATE SET value = excluded.value, unit = excluded.unit, metric_label = excluded.metric_label, rows = excluded.rows, fetched_at = excluded.fetched_at',
+  );
 
 /** 某张报表某个月的旧事实先清掉：重同步不该留下上一次的残留键。 */
-const clearFacts = () => renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
+const clearFacts = () =>
+  renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
 
 export interface MonthlySyncResult {
   months: string[];
@@ -239,9 +284,24 @@ export async function syncMonthlyFacts(
           byMonth.set(month, list);
         }
         for (const [month, facts] of byMonth) {
-          if (!touched.has(month)) { clear.run(ownerId, plan.code, month); touched.add(month); }
+          if (!touched.has(month)) {
+            clear.run(ownerId, plan.code, month);
+            touched.add(month);
+          }
           for (const fact of facts) {
-            write.run(ownerId, fact.report_code, fact.stat_month, fact.metric_key, fact.metric_label, fact.unit, fact.value, fact.dim_type, fact.dim_value, fact.rows, new Date().toISOString());
+            write.run(
+              ownerId,
+              fact.report_code,
+              fact.stat_month,
+              fact.metric_key,
+              fact.metric_label,
+              fact.unit,
+              fact.value,
+              fact.dim_type,
+              fact.dim_value,
+              fact.rows,
+              new Date().toISOString(),
+            );
           }
         }
       }
@@ -254,23 +314,42 @@ export async function syncMonthlyFacts(
   // 个性化辅导科次没有科组维度，但给了分科科次列，按科目拆成三组写事实
   const consumeGroups: Array<[SubjectGroup, string[]]> = [
     ['数学组', ['math_subject_count']],
-    ['文科组', ['chn_subject_count', 'eng_subject_count', 'pol_subject_count', 'his_subject_count', 'geo_subject_count']],
+    [
+      '文科组',
+      ['chn_subject_count', 'eng_subject_count', 'pol_subject_count', 'his_subject_count', 'geo_subject_count'],
+    ],
     ['理综组', ['phy_subject_count', 'chem_subject_count', 'bio_subject_count', 'sci_subject_count']],
   ];
   for (const month of months) {
-    const totalRow = renewalDb.prepare(
-      "SELECT value FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhPersonConsumeSubjectMon' AND stat_month = ? AND metric_key = 'total_subject_count' AND dim_type = 'total'",
-    ).get(ownerId, month) as { value: number } | undefined;
+    const totalRow = renewalDb
+      .prepare(
+        "SELECT value FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhPersonConsumeSubjectMon' AND stat_month = ? AND metric_key = 'total_subject_count' AND dim_type = 'total'",
+      )
+      .get(ownerId, month) as { value: number } | undefined;
     if (!totalRow) continue;
     for (const [group, props] of consumeGroups) {
       let sum = 0;
       for (const prop of props) {
-        const hit = renewalDb.prepare(
-          "SELECT value FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhPersonConsumeSubjectMon' AND stat_month = ? AND metric_key = ? AND dim_type = 'total'",
-        ).get(ownerId, month, prop) as { value: number } | undefined;
+        const hit = renewalDb
+          .prepare(
+            "SELECT value FROM renewal_metric_fact WHERE owner_id = ? AND report_code = 'rptXhPersonConsumeSubjectMon' AND stat_month = ? AND metric_key = ? AND dim_type = 'total'",
+          )
+          .get(ownerId, month, prop) as { value: number } | undefined;
         sum += Number(hit?.value ?? 0);
       }
-      write.run(ownerId, 'rptXhPersonConsumeSubjectMon', month, 'total_subject_count', 'total_subject_count', 'number', sum, 'subjectGroup', group, 1, new Date().toISOString());
+      write.run(
+        ownerId,
+        'rptXhPersonConsumeSubjectMon',
+        month,
+        'total_subject_count',
+        'total_subject_count',
+        'number',
+        sum,
+        'subjectGroup',
+        group,
+        1,
+        new Date().toISOString(),
+      );
     }
   }
 
@@ -302,16 +381,16 @@ export async function syncActiveStopEvents(
   const title = '科组科次激停比（月）明细';
   const writeSync = renewalDb.prepare(
     'INSERT INTO renewal_metric_sync (owner_id, report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms)' +
-    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
-    ' ON CONFLICT(owner_id, report_code) DO UPDATE SET title = excluded.title, status = excluded.status, rows = excluded.rows,' +
-    ' months = excluded.months, message = excluded.message, fetched_at = excluded.fetched_at, duration_ms = excluded.duration_ms',
+      ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)' +
+      ' ON CONFLICT(owner_id, report_code) DO UPDATE SET title = excluded.title, status = excluded.status, rows = excluded.rows,' +
+      ' months = excluded.months, message = excluded.message, fetched_at = excluded.fetched_at, duration_ms = excluded.duration_ms',
   );
   try {
     const rows = await fetchActiveStopDetail(session, months);
     const clear = renewalDb.prepare('DELETE FROM renewal_active_stop_event WHERE owner_id = ? AND stat_month = ?');
     const insert = renewalDb.prepare(
       'INSERT OR REPLACE INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, subject_group, product_type, status, biz_date, student_name, grade, campus, manager, teacher, fetched_at)' +
-      ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     );
     let written = 0;
     renewalDb.transaction(() => {
@@ -319,17 +398,53 @@ export async function syncActiveStopEvents(
       for (const row of rows) {
         if (!row.month || !months.includes(row.month)) continue;
         insert.run(
-          ownerId, row.month, row.studentId, row.subject ?? '', row.subjectGroup, row.productType ?? '',
-          row.status, row.bizDate, row.studentName, row.grade, row.campus, row.manager, row.teacher, now,
+          ownerId,
+          row.month,
+          row.studentId,
+          row.subject ?? '',
+          row.subjectGroup,
+          row.productType ?? '',
+          row.status,
+          row.bizDate,
+          row.studentName,
+          row.grade,
+          row.campus,
+          row.manager,
+          row.teacher,
+          now,
         );
         written += 1;
       }
     })();
-    writeSync.run(ownerId, 'subjectGroupActiveStopDetailMon', title, 'ok', written, months.join(','), null, null, null, now, Date.now() - started);
+    writeSync.run(
+      ownerId,
+      'subjectGroupActiveStopDetailMon',
+      title,
+      'ok',
+      written,
+      months.join(','),
+      null,
+      null,
+      null,
+      now,
+      Date.now() - started,
+    );
     return { rows: written };
   } catch (error) {
     const message = (error as Error).message;
-    writeSync.run(ownerId, 'subjectGroupActiveStopDetailMon', title, 'failed', 0, months.join(','), null, null, message, now, Date.now() - started);
+    writeSync.run(
+      ownerId,
+      'subjectGroupActiveStopDetailMon',
+      title,
+      'failed',
+      0,
+      months.join(','),
+      null,
+      null,
+      message,
+      now,
+      Date.now() - started,
+    );
     return { rows: 0, error: message };
   }
 }
@@ -338,11 +453,16 @@ export async function syncActiveStopEvents(
  * 科目状态月快照。BI 的 rptOooStudentSubjectStatusDetail 支持传历史 dt，
  * 按 dt 重建当日状态与余额，所以历史月份也能补。停课 / 激活已改由激停比明细直接给，快照只作兜底。
  */
-export async function syncStatusSnapshots(session: BiSession, months: string[], today = new Date(), ownerId = 1): Promise<number> {
+export async function syncStatusSnapshots(
+  session: BiSession,
+  months: string[],
+  today = new Date(),
+  ownerId = 1,
+): Promise<number> {
   const clear = renewalDb.prepare('DELETE FROM renewal_subject_status_month WHERE owner_id = ? AND stat_month = ?');
   const insert = renewalDb.prepare(
     'INSERT OR REPLACE INTO renewal_subject_status_month (owner_id, stat_month, student_id, subject, product_type, student_name, grade, campus, subject_status, remaining_hours, change_date, fetched_at)' +
-    ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   let written = 0;
   for (const month of months) {
@@ -358,8 +478,18 @@ export async function syncStatusSnapshots(session: BiSession, months: string[], 
       for (const row of items) {
         if (!row.studentId || !row.subject) continue;
         insert.run(
-          ownerId, month, row.studentId, row.subject, row.courseProduct ?? '', row.studentName, row.grade,
-          null, row.subjectStatus, row.remainingHours, row.changeDate, new Date().toISOString(),
+          ownerId,
+          month,
+          row.studentId,
+          row.subject,
+          row.courseProduct ?? '',
+          row.studentName,
+          row.grade,
+          null,
+          row.subjectStatus,
+          row.remainingHours,
+          row.changeDate,
+          new Date().toISOString(),
         );
         written += 1;
       }
@@ -392,9 +522,7 @@ export async function syncConsumeHistory(
   const count = renewalDb.prepare(
     'SELECT COUNT(*) AS n FROM renewal_month_consume c JOIN renewal_report r ON r.id = c.report_id WHERE c.stat_month = ? AND r.uploaded_by = ?',
   );
-  const clear = renewalDb.prepare(
-    'DELETE FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?',
-  );
+  const clear = renewalDb.prepare('DELETE FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?');
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
@@ -420,9 +548,25 @@ export async function syncConsumeHistory(
       clear.run(target.reportId, month);
       for (const row of rows) {
         insert.run(
-          target.reportId, month, snapshotDt, row.studentId, row.studentName, row.grade, row.manager,
-          row.managerNo, row.subject, row.teacher, row.teacherNo, row.productCharacter, row.productType,
-          row.consumeHours, row.realAmount, row.totalAmount, row.promotionAmount, fetchedAt, row.sourceRow,
+          target.reportId,
+          month,
+          snapshotDt,
+          row.studentId,
+          row.studentName,
+          row.grade,
+          row.manager,
+          row.managerNo,
+          row.subject,
+          row.teacher,
+          row.teacherNo,
+          row.productCharacter,
+          row.productType,
+          row.consumeHours,
+          row.realAmount,
+          row.totalAmount,
+          row.promotionAmount,
+          fetchedAt,
+          row.sourceRow,
         );
       }
     })();
@@ -433,8 +577,10 @@ export async function syncConsumeHistory(
 
 /** 已快照的月份（倒序），前端月份选择器用。 */
 export function snapshotMonths(ownerId = 1): string[] {
-  const rows = renewalDb.prepare(
-    'SELECT DISTINCT stat_month AS month FROM renewal_subject_status_month WHERE owner_id = ? ORDER BY stat_month DESC',
-  ).all(ownerId) as Array<{ month: string }>;
-  return rows.map(row => row.month);
+  const rows = renewalDb
+    .prepare(
+      'SELECT DISTINCT stat_month AS month FROM renewal_subject_status_month WHERE owner_id = ? ORDER BY stat_month DESC',
+    )
+    .all(ownerId) as Array<{ month: string }>;
+  return rows.map((row) => row.month);
 }

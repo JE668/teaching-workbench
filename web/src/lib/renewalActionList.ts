@@ -81,7 +81,11 @@ export interface ActionListPayload {
 }
 
 /** 服务端统一算好的今日行动清单；失败时展示加载失败，不再用旧窗口数据编造名单 */
-export async function fetchActionList(reportId: number, date?: string, focusQuota?: number): Promise<ActionListPayload> {
+export async function fetchActionList(
+  reportId: number,
+  date?: string,
+  focusQuota?: number,
+): Promise<ActionListPayload> {
   const query = new URLSearchParams({ reportId: String(reportId) });
   if (date) query.set('date', date);
   if (focusQuota) query.set('focusQuota', String(focusQuota));

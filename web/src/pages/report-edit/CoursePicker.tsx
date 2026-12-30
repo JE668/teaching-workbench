@@ -195,7 +195,7 @@ export function CoursePicker({
   // 常用课程可能被学期 / 类型筛选挡在列表外，但点它的快捷按钮就是要加它。
   const pickedPool = useMemo(
     () => [...courses, ...recentCourses.filter((rc) => !courses.some((c) => c.id === rc.id))],
-    [courses, recentCourses]
+    [courses, recentCourses],
   );
 
   /** 点「添加 N 门」：把选中的课交给回调，并把它们记进常用课程缓存（存完整课程对象） */
@@ -239,7 +239,11 @@ export function CoursePicker({
               <span className="font-medium text-slate-700 dark:text-slate-200">已选 {picked.size} 门课</span>
               {picked.size > 1 && (
                 <span className="text-xs text-slate-500 dark:text-slate-400">
-                  {pickedPool.filter((c) => picked.has(c.id)).slice(0, 3).map((c) => c.content).join('、')}
+                  {pickedPool
+                    .filter((c) => picked.has(c.id))
+                    .slice(0, 3)
+                    .map((c) => c.content)
+                    .join('、')}
                   {picked.size > 3 && '…'}
                 </span>
               )}
@@ -339,8 +343,8 @@ export function CoursePicker({
                       isAdded
                         ? 'bg-slate-100 dark:bg-slate-800 text-slate-300 dark:text-slate-500 cursor-not-allowed'
                         : isPicked
-                        ? 'bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 ring-1 ring-brand-300 dark:ring-brand-800/60'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-brand-50'
+                          ? 'bg-brand-100 dark:bg-brand-900/50 text-brand-700 dark:text-brand-300 ring-1 ring-brand-300 dark:ring-brand-800/60'
+                          : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-1 ring-slate-200 dark:ring-slate-700 hover:bg-brand-50',
                     )}
                   >
                     {c.content.length > 20 ? c.content.slice(0, 20) + '…' : c.content}
@@ -388,8 +392,10 @@ export function CoursePicker({
                       key={c.id}
                       className={cn(
                         'border-b border-slate-50 dark:border-slate-800 last:border-0',
-                        added ? 'text-slate-300 dark:text-slate-500' : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50',
-                        picked.has(c.id) && 'bg-brand-50/60 dark:bg-brand-900/30'
+                        added
+                          ? 'text-slate-300 dark:text-slate-500'
+                          : 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-900/50',
+                        picked.has(c.id) && 'bg-brand-50/60 dark:bg-brand-900/30',
                       )}
                       onClick={() => toggle(c)}
                       aria-disabled={added}

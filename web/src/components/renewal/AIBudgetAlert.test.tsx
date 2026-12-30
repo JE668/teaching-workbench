@@ -40,11 +40,7 @@ vi.mock('../../api/client', () => ({
 import AIBudgetAlert from './AIBudgetAlert';
 
 function renderWithRouter(ui: React.ReactElement) {
-  return render(
-    <MemoryRouter>
-      {ui}
-    </MemoryRouter>
-  );
+  return render(<MemoryRouter>{ui}</MemoryRouter>);
 }
 
 const DISMISS_KEY = 'ai-budget-dismissed';
@@ -98,10 +94,7 @@ describe('AI 预算告警组件', () => {
 
   it('隐藏到期后告警恢复显示', () => {
     mockStore.isWarning = true;
-    localStorage.setItem(
-      DISMISS_KEY,
-      JSON.stringify({ 预算预警: Date.now() - 1000 })
-    );
+    localStorage.setItem(DISMISS_KEY, JSON.stringify({ 预算预警: Date.now() - 1000 }));
     renderWithRouter(<AIBudgetAlert />);
     expect(screen.getByText('预算预警')).toBeInTheDocument();
   });

@@ -48,13 +48,7 @@ import {
   MULTIMODAL_OBSERVATION_TYPE_COLORS,
 } from '../types/index';
 import { deriveNickname } from '../lib/nickname';
-import {
-  loadDraft,
-  saveDraft,
-  clearDraft,
-  PERFORMANCE_PHRASES,
-  appendPhrase,
-} from '../lib/draft';
+import { loadDraft, saveDraft, clearDraft, PERFORMANCE_PHRASES, appendPhrase } from '../lib/draft';
 import { useDraftSync, DraftPayload } from '../hooks/useDraftSync';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
@@ -111,21 +105,14 @@ export default function FollowUp() {
   /** 保存后不跳转，继续写下一个 */
   const [keepGoing, setKeepGoing] = useState(false);
   /** 当前 1对1 学生最近一条回访，用于「上次内容一键带入」 */
-  const [lastFollowup, setLastFollowup] = useState<Partial<FormState> & { createdAt?: string; wordCount?: number } | null>(null);
+  const [lastFollowup, setLastFollowup] = useState<
+    (Partial<FormState> & { createdAt?: string; wordCount?: number }) | null
+  >(null);
 
   // 图片 / 分组管理抽到自定义 hook（见 hooks/useImageUpload、useGroupManagement），主组件变薄。
   // 图片上传自闭合；分组管理含预设拉取 + 多选 + 存/删。
-  const {
-    images,
-    setImages,
-    uploading,
-    dragging,
-    setDragging,
-    fileRef,
-    cameraRef,
-    uploadFiles,
-    onPaste,
-  } = useImageUpload(ownerId);
+  const { images, setImages, uploading, dragging, setDragging, fileRef, cameraRef, uploadFiles, onPaste } =
+    useImageUpload(ownerId);
   const {
     groups,
     selectedIds,
@@ -143,7 +130,9 @@ export default function FollowUp() {
   const [generating, setGenerating] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [regenerating, setRegenerating] = useState(false);
-  const [generationError, setGenerationError] = useState<{ status?: number; detail?: any; message: string } | null>(null);
+  const [generationError, setGenerationError] = useState<{ status?: number; detail?: any; message: string } | null>(
+    null,
+  );
   const abortRef = useRef<AbortController | null>(null);
   /** 保存成功后延时跳转的定时器：卸载要清理，否则用户在 1.2s 内点了别的链接仍会被拽回学生页 */
   const redirectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -194,12 +183,18 @@ export default function FollowUp() {
   });
 
   useEffect(() => {
-    api.get('/students').then((r) => setStudents(r.students || [])).catch(() => {});
+    api
+      .get('/students')
+      .then((r) => setStudents(r.students || []))
+      .catch(() => {});
     // 获取当前 AI 服务商，用于状态栏显示
-    api.get('/settings').then((r) => {
-      const provider = r.settings?.['ai.provider'] || 'sensenova';
-      setProviderLabel(provider === 'gemini-proxy' ? 'Google Gemini' : 'SenseNova 多模态');
-    }).catch(() => {});
+    api
+      .get('/settings')
+      .then((r) => {
+        const provider = r.settings?.['ai.provider'] || 'sensenova';
+        setProviderLabel(provider === 'gemini-proxy' ? 'Google Gemini' : 'SenseNova 多模态');
+      })
+      .catch(() => {});
   }, []);
 
   // 历史联想：选中的学生有历史就用它的，否则用全局（新学生也有词可用）
@@ -249,9 +244,7 @@ export default function FollowUp() {
       performance: lastFollowup.performance ?? prev.performance,
       mastery: lastFollowup.mastery ?? prev.mastery,
       sessionCount: lastFollowup.sessionCount ?? prev.sessionCount,
-      modules: lastFollowup.modules?.length
-        ? lastFollowup.modules
-        : prev.modules,
+      modules: lastFollowup.modules?.length ? lastFollowup.modules : prev.modules,
     }));
     toast.info('已带入上次回访内容，请按需修改后再生成');
   };
@@ -267,42 +260,39 @@ export default function FollowUp() {
     generatingRef.current = generating;
   }, [generating]);
 
-  const applyRemote = useCallback(
-    (remote: DraftPayload, skipFields: string[]) => {
-      const effSkip = new Set(skipFields);
-      // AI 正在流式生成时，生成框内容以本端为准，远端草稿不得打断
-      if (generatingRef.current) {
-        effSkip.add('content');
-        effSkip.add('draft');
-      }
-      if (remote.form) {
-        setForm((prev) => {
-          const next: FormState = { ...prev };
-          for (const [key, value] of Object.entries(remote.form) as Array<[keyof FormState, unknown]>) {
-            // 正在输入 / 刚改过的字段不覆盖，避免打断
-            if (effSkip.has(key)) continue;
-            // 草稿与本地的 FormState 同构，按运行时同 key 赋值；TS 无法证明这点，
-            // 用受控的 Record 写入替代 as any
-            (next as Record<keyof FormState, unknown>)[key] = value;
-          }
-          return next;
-        });
-      }
-      if (Array.isArray(remote.images) && !effSkip.has('images')) setImages(remote.images);
-      if (Array.isArray(remote.selectedIds) && !effSkip.has('selectedIds')) {
-        setSelectedIds(remote.selectedIds);
-      }
-      // 空串不覆盖非空本地值：另一台设备还没同步到生成内容时动表单，
-      // 不该把这台设备刚生成的内容整框清掉
-      if (typeof remote.content === 'string' && remote.content !== '' && !effSkip.has('content')) {
-        setContent(remote.content);
-      }
-      if (typeof remote.draft === 'string' && remote.draft !== '' && !effSkip.has('draft')) {
-        setDraft(remote.draft);
-      }
-    },
-    []
-  );
+  const applyRemote = useCallback((remote: DraftPayload, skipFields: string[]) => {
+    const effSkip = new Set(skipFields);
+    // AI 正在流式生成时，生成框内容以本端为准，远端草稿不得打断
+    if (generatingRef.current) {
+      effSkip.add('content');
+      effSkip.add('draft');
+    }
+    if (remote.form) {
+      setForm((prev) => {
+        const next: FormState = { ...prev };
+        for (const [key, value] of Object.entries(remote.form) as Array<[keyof FormState, unknown]>) {
+          // 正在输入 / 刚改过的字段不覆盖，避免打断
+          if (effSkip.has(key)) continue;
+          // 草稿与本地的 FormState 同构，按运行时同 key 赋值；TS 无法证明这点，
+          // 用受控的 Record 写入替代 as any
+          (next as Record<keyof FormState, unknown>)[key] = value;
+        }
+        return next;
+      });
+    }
+    if (Array.isArray(remote.images) && !effSkip.has('images')) setImages(remote.images);
+    if (Array.isArray(remote.selectedIds) && !effSkip.has('selectedIds')) {
+      setSelectedIds(remote.selectedIds);
+    }
+    // 空串不覆盖非空本地值：另一台设备还没同步到生成内容时动表单，
+    // 不该把这台设备刚生成的内容整框清掉
+    if (typeof remote.content === 'string' && remote.content !== '' && !effSkip.has('content')) {
+      setContent(remote.content);
+    }
+    if (typeof remote.draft === 'string' && remote.draft !== '' && !effSkip.has('draft')) {
+      setDraft(remote.draft);
+    }
+  }, []);
 
   const onRemoteCleared = useCallback(() => {
     toast.info('另一台设备已归档，草稿已清空');
@@ -333,8 +323,7 @@ export default function FollowUp() {
     if (restoredNotified.current) return;
     restoredNotified.current = true;
 
-    const hasSomething =
-      !!restored?.content || !!restored?.form?.topic || !!restored?.form?.studentName;
+    const hasSomething = !!restored?.content || !!restored?.form?.topic || !!restored?.form?.studentName;
     if (hasSomething) {
       toast.info('已恢复上次未保存的内容');
     }
@@ -394,18 +383,13 @@ export default function FollowUp() {
       const has = prev.modules.includes(value);
       return {
         ...prev,
-        modules: has
-          ? prev.modules.filter((m) => m !== value)
-          : [...prev.modules, value],
+        modules: has ? prev.modules.filter((m) => m !== value) : [...prev.modules, value],
       };
     });
   };
 
   /** 内容里的段顺序按 FOLLOWUP_MODULES 声明顺序，稳定可读 */
-  const orderedModules = useMemo(
-    () => sortFollowUpModules(form.modules),
-    [form.modules]
-  );
+  const orderedModules = useMemo(() => sortFollowUpModules(form.modules), [form.modules]);
 
   const generate = async () => {
     if (!form.topic.trim() || !form.performance.trim()) {
@@ -425,8 +409,11 @@ export default function FollowUp() {
     // 每次课的环节本来就灵活变动，老师遇到特殊情况可以少选，不该被卡住交不出去。
     if (form.modules.length < FOLLOWUP_MIN_BLOCKS) {
       toast.info(
-        '学校口径建议一次回访覆盖 ' + FOLLOWUP_MIN_BLOCKS +
-          ' 个以上板块，当前 ' + form.modules.length + ' 个，内容会更薄'
+        '学校口径建议一次回访覆盖 ' +
+          FOLLOWUP_MIN_BLOCKS +
+          ' 个以上板块，当前 ' +
+          form.modules.length +
+          ' 个，内容会更薄',
       );
     }
 
@@ -474,7 +461,7 @@ export default function FollowUp() {
             toast.error(msg);
           },
         },
-        controller.signal
+        controller.signal,
       );
     } catch (err: any) {
       if (err?.name === 'AbortError') {
@@ -610,7 +597,11 @@ export default function FollowUp() {
 
   const handleCopy = async () => {
     const ok = await copyText(editing ? draft : content);
-    ok ? toast.success('已复制回访内容，可直接发送给家长') : toast.error('复制失败，请手动选择文本复制');
+    if (ok) {
+      toast.success('已复制回访内容，可直接发送给家长');
+    } else {
+      toast.error('复制失败，请手动选择文本复制');
+    }
   };
 
   const createParentViewLink = async (parentOpenId?: string): Promise<boolean> => {
@@ -620,10 +611,10 @@ export default function FollowUp() {
     }
     setCreatingParentView(true);
     try {
-      const data = await api.post(`/parent-view/followup/${savedFollowupId}`, {
+      const data = (await api.post(`/parent-view/followup/${savedFollowupId}`, {
         expiresDays: 30,
         ...(parentOpenId ? { parentOpenId } : {}),
-      }) as {
+      })) as {
         viewUrl?: string;
         accessToken?: string;
         pushResult?: { status: 'sent' | 'skipped' | 'failed'; reason?: string; error?: string };
@@ -701,8 +692,15 @@ export default function FollowUp() {
     }
     setApplyingClass(true);
     try {
-      await applyFollowUpToClass(savedFollowupId, { topic: copyTopic, performance: copyPerformance, content: copyContent, mastery: copyMastery });
-      const what = [copyTopic && '主题', copyPerformance && '表现', copyContent && '内容', copyMastery && '掌握'].filter(Boolean).join('、');
+      await applyFollowUpToClass(savedFollowupId, {
+        topic: copyTopic,
+        performance: copyPerformance,
+        content: copyContent,
+        mastery: copyMastery,
+      });
+      const what = [copyTopic && '主题', copyPerformance && '表现', copyContent && '内容', copyMastery && '掌握']
+        .filter(Boolean)
+        .join('、');
       toast.success('已把' + what + '套用到同班同学，可再逐个微调');
       setShowApplyClass(false);
     } catch (e: any) {
@@ -739,8 +737,7 @@ export default function FollowUp() {
 
   /** 触屏设备：拖拽和快捷键粘贴都不适用，改用拍照/相册入口 */
   const isTouch =
-    typeof window !== 'undefined' &&
-    (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
+    typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || 'ontouchstart' in window);
 
   const finalContent = editing ? draft : content;
   const words = countWords(finalContent);
@@ -748,16 +745,23 @@ export default function FollowUp() {
   const wordRange = followUpWordRange(form.modules.length);
   const wordsOk = words >= wordRange.min && words <= wordRange.max;
   const canGenerate =
-    !!form.topic.trim() &&
-    !!form.performance.trim() &&
-    (isGroup ? selectedIds.length > 0 : !!form.studentName.trim());
+    !!form.topic.trim() && !!form.performance.trim() && (isGroup ? selectedIds.length > 0 : !!form.studentName.trim());
 
   // 命令面板 / 全局快捷键的落点：此前 App.tsx 只 dispatch 事件、没人监听，这些命令点了毫无反应
-  useAppCommand('save', () => { void save(); });
-  useAppCommand('generate', () => { void generate(); }, canGenerate);
-  useAppCommand('copy', () => { void handleCopy(); });
+  useAppCommand('save', () => {
+    void save();
+  });
+  useAppCommand(
+    'generate',
+    () => {
+      void generate();
+    },
+    canGenerate,
+  );
+  useAppCommand('copy', () => {
+    void handleCopy();
+  });
   useAppCommand('applyLast', applyLast);
-
 
   const gradeOptions = GRADES.map((g) => ({ value: g, label: g }));
   const subjectOptions = SUBJECTS.map((s) => ({ value: s, label: s }));
@@ -774,31 +778,19 @@ export default function FollowUp() {
           {/* 跨设备同步状态：让用户知道"手机上传的图会不会自动出现" */}
           <div
             data-testid="sync-status"
-            title={
-              peerCount > 0
-                ? '另一台设备也在编辑，改动会实时同步'
-                : '已连接，在手机上打开同一地址即可实时联动'
-            }
+            title={peerCount > 0 ? '另一台设备也在编辑，改动会实时同步' : '已连接，在手机上打开同一地址即可实时联动'}
             className={cn(
               'flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs shadow-soft ring-1',
               !connected
                 ? 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800'
                 : peerCount > 0
-                ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
-                : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800'
+                  ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
+                  : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-100 dark:ring-slate-800',
             )}
           >
-            {connected ? (
-              <Wifi className="h-3.5 w-3.5" />
-            ) : (
-              <WifiOff className="h-3.5 w-3.5" />
-            )}
+            {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
             <span className="font-medium">
-              {!connected
-                ? '同步已断开'
-                : peerCount > 0
-                ? '已连接 ' + peerCount + ' 台设备'
-                : '跨设备同步中'}
+              {!connected ? '同步已断开' : peerCount > 0 ? '已连接 ' + peerCount + ' 台设备' : '跨设备同步中'}
             </span>
           </div>
 
@@ -817,7 +809,7 @@ export default function FollowUp() {
               'flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs shadow-soft ring-1 transition-all duration-200',
               historyPanel.open
                 ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50 shadow-soft'
-                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-100 dark:ring-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900/50',
             )}
             title={historyPanel.open ? '关闭历史面板' : '查看草稿历史（最近 20 条自动保存）'}
           >
@@ -842,11 +834,7 @@ export default function FollowUp() {
           <Card>
             <CardHeader
               title="课堂信息"
-              description={
-                isGroup
-                  ? '小组课文案不含学生姓名，可一次归档给多名学生'
-                  : '选择学生可自动填充年级与学科'
-              }
+              description={isGroup ? '小组课文案不含学生姓名，可一次归档给多名学生' : '选择学生可自动填充年级与学科'}
               icon={<ClipboardList className="h-4 w-4" />}
             />
             <div className="space-y-4 p-5">
@@ -857,9 +845,7 @@ export default function FollowUp() {
                   <span
                     className={cn(
                       'text-xs font-medium',
-                      form.modules.length >= FOLLOWUP_MIN_BLOCKS
-                        ? 'text-emerald-600'
-                        : 'text-amber-600'
+                      form.modules.length >= FOLLOWUP_MIN_BLOCKS ? 'text-emerald-600' : 'text-amber-600',
                     )}
                   >
                     {form.modules.length < FOLLOWUP_MIN_BLOCKS
@@ -876,9 +862,9 @@ export default function FollowUp() {
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === DEFAULT_FOLLOWUP_MODULES.length &&
-                        DEFAULT_FOLLOWUP_MODULES.every(m => form.modules.includes(m))
+                        DEFAULT_FOLLOWUP_MODULES.every((m) => form.modules.includes(m))
                         ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200 shadow-soft'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
@@ -887,13 +873,20 @@ export default function FollowUp() {
                   <button
                     type="button"
                     title="针对弱项：错题专练+成绩分析+阶测反馈+规划调整（4 板块，专项提升）"
-                    onClick={() => setForm((prev) => ({ ...prev, modules: ['mistake_drill', 'grade_analysis', 'stage_test', 'plan_adjust'] }))}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        modules: ['mistake_drill', 'grade_analysis', 'stage_test', 'plan_adjust'],
+                      }))
+                    }
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === 4 &&
-                        (['mistake_drill', 'grade_analysis', 'stage_test', 'plan_adjust'] as const).every(m => form.modules.includes(m))
+                        (['mistake_drill', 'grade_analysis', 'stage_test', 'plan_adjust'] as const).every((m) =>
+                          form.modules.includes(m),
+                        )
                         ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 ring-amber-200 shadow-soft'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
                     <TrendingUp className="h-3.5 w-3.5" />
@@ -906,9 +899,9 @@ export default function FollowUp() {
                     className={cn(
                       'inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-medium ring-1 transition-all duration-200',
                       form.modules.length === 2 &&
-                        (['class_content', 'homework_assign'] as const).every(m => form.modules.includes(m))
+                        (['class_content', 'homework_assign'] as const).every((m) => form.modules.includes(m))
                         ? 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300 ring-sky-200 shadow-soft'
-                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                        : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                     )}
                   >
                     <Zap className="h-3.5 w-3.5" />
@@ -935,7 +928,7 @@ export default function FollowUp() {
                               'rounded-lg px-2 py-1.5 text-xs font-medium ring-1 transition-all duration-200',
                               on
                                 ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                                : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                                : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                             )}
                           >
                             {m.label}
@@ -946,8 +939,8 @@ export default function FollowUp() {
                   </div>
                 ))}
                 <p className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                  每个板块在内容里单独成一段；建议勾选 {FOLLOWUP_MIN_BLOCKS} 个以上（学校口径），
-                  少于 {FOLLOWUP_MIN_BLOCKS} 个也能生成。
+                  每个板块在内容里单独成一段；建议勾选 {FOLLOWUP_MIN_BLOCKS} 个以上（学校口径）， 少于{' '}
+                  {FOLLOWUP_MIN_BLOCKS} 个也能生成。
                 </p>
               </div>
 
@@ -966,7 +959,7 @@ export default function FollowUp() {
                           'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
                           on
                             ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                         )}
                       >
                         {c.label}
@@ -1081,19 +1074,25 @@ export default function FollowUp() {
                             aria-pressed={on}
                             className={cn(
                               'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors',
-                              on ? 'bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50' : 'hover:bg-white dark:hover:bg-slate-900'
+                              on
+                                ? 'bg-brand-50 ring-1 ring-brand-200 dark:ring-brand-800/50'
+                                : 'hover:bg-white dark:hover:bg-slate-900',
                             )}
                           >
                             <span
                               className={cn(
                                 'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
-                                on ? 'border-brand-600 bg-brand-600 text-white' : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900'
+                                on
+                                  ? 'border-brand-600 bg-brand-600 text-white'
+                                  : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900',
                               )}
                             >
                               {on && <Check className="h-3 w-3" />}
                             </span>
                             <span className="min-w-0 flex-1">
-                              <span className="block truncate text-sm font-medium text-slate-700 dark:text-slate-200">{s.name}</span>
+                              <span className="block truncate text-sm font-medium text-slate-700 dark:text-slate-200">
+                                {s.name}
+                              </span>
                               <span className="block truncate text-[11px] text-slate-500 dark:text-slate-400">
                                 {s.grade} · {s.subject}
                               </span>
@@ -1196,7 +1195,7 @@ export default function FollowUp() {
                           'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all duration-200',
                           on
                             ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                         )}
                       >
                         {n} 次课
@@ -1222,9 +1221,7 @@ export default function FollowUp() {
                   markLocalEdit('topic');
                   setForm({ ...form, topic: e.target.value });
                 }}
-                placeholder={
-                  form.sessionCount > 1 ? '如：分数加减法、分数乘法' : '如：分数加减法运算'
-                }
+                placeholder={form.sessionCount > 1 ? '如：分数加减法、分数乘法' : '如：分数加减法运算'}
                 hint={
                   <VoiceButton
                     onText={(t) => {
@@ -1300,16 +1297,14 @@ export default function FollowUp() {
                           key={p.text}
                           type="button"
                           aria-pressed={active}
-                          onClick={() =>
-                            setForm({ ...form, performance: appendPhrase(form.performance, p.text) })
-                          }
+                          onClick={() => setForm({ ...form, performance: appendPhrase(form.performance, p.text) })}
                           className={cn(
                             'rounded-full px-2.5 py-1 text-xs ring-1 transition-colors',
                             active
                               ? p.tone === 'good'
                                 ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300 ring-emerald-200'
                                 : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 ring-amber-200'
-                              : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50'
+                              : 'bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50',
                           )}
                         >
                           {p.text}
@@ -1337,7 +1332,7 @@ export default function FollowUp() {
                           MASTERY_TONE[m.value],
                           'data-[on=false]:bg-slate-50 dark:bg-slate-900/50 data-[on=false]:text-slate-500 dark:text-slate-400 data-[on=false]:ring-slate-200 dark:ring-slate-700',
                           'data-[on=true]:text-white data-[on=true]:shadow-soft',
-                          'hover:data-[on=false]:bg-slate-100 dark:bg-slate-800'
+                          'hover:data-[on=false]:bg-slate-100 dark:bg-slate-800',
                         )}
                       >
                         {m.label}
@@ -1405,7 +1400,7 @@ export default function FollowUp() {
                   'flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-8 text-center transition-all duration-200',
                   dragging
                     ? 'border-brand-400 bg-brand-50/60 dark:bg-brand-900/30'
-                    : 'border-slate-200 dark:border-slate-700/60 hover:border-brand-300 hover:bg-slate-50/60 dark:hover:bg-slate-900/50'
+                    : 'border-slate-200 dark:border-slate-700/60 hover:border-brand-300 hover:bg-slate-50/60 dark:hover:bg-slate-900/50',
                 )}
               >
                 {uploading ? (
@@ -1421,7 +1416,9 @@ export default function FollowUp() {
                     <p className="text-sm font-medium text-slate-600 dark:text-slate-300">
                       {isTouch ? '拍照或从相册选择' : '点击上传或粘贴图片'}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">支持 JPG / PNG / WebP，单张最大 10MB</p>
+                    <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                      支持 JPG / PNG / WebP，单张最大 10MB
+                    </p>
                   </>
                 )}
 
@@ -1472,7 +1469,10 @@ export default function FollowUp() {
               {images.length > 0 && (
                 <div className="mt-3 grid grid-cols-4 gap-2.5">
                   {images.map((img, i) => (
-                    <div key={i} className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
+                    <div
+                      key={i}
+                      className="group relative aspect-square overflow-hidden rounded-xl ring-1 ring-slate-200 dark:ring-slate-700"
+                    >
                       <img
                         src={'/uploads/' + img}
                         alt={'图片 ' + (i + 1)}
@@ -1507,11 +1507,7 @@ export default function FollowUp() {
         {/* ===== 右侧：AI 生成 ===== */}
         <div className="space-y-6">
           <Card>
-            <CardHeader
-              title="AI 生成回访"
-              description="内容生成后可自由编辑"
-              icon={<Wand2 className="h-4 w-4" />}
-            />
+            <CardHeader title="AI 生成回访" description="内容生成后可自由编辑" icon={<Wand2 className="h-4 w-4" />} />
             <div className="p-5">
               <div className="mb-4 flex flex-wrap items-center gap-2">
                 <Badge tone="brand">{form.subject}</Badge>
@@ -1538,11 +1534,7 @@ export default function FollowUp() {
                 onClick={generate}
                 icon={!generating ? <Sparkles className="h-4 w-4" /> : undefined}
               >
-                {generating
-                  ? 'AI 正在生成… ' + elapsed + 's'
-                  : content
-                  ? '重新生成'
-                  : '生成课后回访内容'}
+                {generating ? 'AI 正在生成… ' + elapsed + 's' : content ? '重新生成' : '生成课后回访内容'}
               </Button>
 
               {generating && (
@@ -1553,19 +1545,11 @@ export default function FollowUp() {
                   >
                     取消生成
                   </button>
-                  {elapsed >= 20 && (
-                    <span className="text-xs text-amber-600">
-                      已 {elapsed} 秒，通常 60 秒内返回
-                    </span>
-                  )}
+                  {elapsed >= 20 && <span className="text-xs text-amber-600">已 {elapsed} 秒，通常 60 秒内返回</span>}
                 </div>
               )}
 
-              {regenerating && (
-                <p className="mt-2 text-center text-xs text-brand-600">
-                  首轮字数不达标，正在重新生成…
-                </p>
-              )}
+              {regenerating && <p className="mt-2 text-center text-xs text-brand-600">首轮字数不达标，正在重新生成…</p>}
 
               {generationError && !generating && (
                 <div className="mt-3 p-3 rounded-xl bg-red-50 dark:bg-red-900/30 ring-1 ring-red-100">
@@ -1589,7 +1573,6 @@ export default function FollowUp() {
                   </div>
                 </div>
               )}
-
             </div>
           </Card>
 
@@ -1611,72 +1594,78 @@ export default function FollowUp() {
                         'rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
                         wordsOk
                           ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 ring-emerald-200'
-                          : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 ring-amber-200'
+                          : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 ring-amber-200',
                       )}
                     >
                       {words} 字
                     </span>
                     {!generating && (
-                    <>
-                    <button
-                      onClick={handleCopy}
-                      title="复制全文"
-                      className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
-                    >
-                      <Copy className="h-3.5 w-3.5" />
-                      复制
-                    </button>
-                    {/* 手机：直接拉起系统分享 → 微信，省掉找会话的步骤与贴错人的风险 */}
-                    {canShare && (
-                      <button
-                        onClick={() => handleShare()}
-                        title="分享到微信等应用"
-                        className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
-                      >
-                        <Share2 className="h-3.5 w-3.5" />
-                        分享
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void createParentViewLink()}
-                      disabled={!savedFollowupId || creatingParentView}
-                      title={savedFollowupId ? '生成家长查阅链接并复制，有效期 30 天' : '请先保存回访，再生成家长链接'}
-                      className="flex items-center gap-1 rounded-lg bg-violet-50 dark:bg-violet-900/40 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300 ring-1 ring-violet-200 transition-colors hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {creatingParentView ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
-                      家长链接
-                    </button>
-                    <ParentViewPushButton
-                      disabled={!savedFollowupId}
-                      loading={creatingParentView}
-                      onPush={createParentViewLink}
-                    />
-                    <button
-                      onClick={() => void openApplyClass()}
-                      title="把这份回访的主题/表现/内容套用到同班同学，再逐个微调"
-                      className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
-                    >
-                      <Users className="h-3.5 w-3.5" />
-                      套用到同班
-                    </button>
-                    <button
-                      onClick={() => {
-                        if (editing) {
-                          // 点「完成」要把编辑结果合回 content，否则用户改了就白改了
-                          setContent(draft.trim());
-                        } else {
-                          // 进入编辑时以当前内容为起点，而不是空白文本框
-                          setDraft(content);
-                        }
-                        setEditing(!editing);
-                      }}
-                      className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
-                    >
-                      {editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-                      {editing ? '完成' : '编辑'}
-                    </button>
-                    </>
+                      <>
+                        <button
+                          onClick={handleCopy}
+                          title="复制全文"
+                          className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          复制
+                        </button>
+                        {/* 手机：直接拉起系统分享 → 微信，省掉找会话的步骤与贴错人的风险 */}
+                        {canShare && (
+                          <button
+                            onClick={() => handleShare()}
+                            title="分享到微信等应用"
+                            className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
+                          >
+                            <Share2 className="h-3.5 w-3.5" />
+                            分享
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void createParentViewLink()}
+                          disabled={!savedFollowupId || creatingParentView}
+                          title={
+                            savedFollowupId ? '生成家长查阅链接并复制，有效期 30 天' : '请先保存回访，再生成家长链接'
+                          }
+                          className="flex items-center gap-1 rounded-lg bg-violet-50 dark:bg-violet-900/40 px-2.5 py-1 text-xs font-medium text-violet-700 dark:text-violet-300 ring-1 ring-violet-200 transition-colors hover:bg-violet-100 dark:hover:bg-violet-900/40 disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {creatingParentView ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <Link2 className="h-3.5 w-3.5" />
+                          )}
+                          家长链接
+                        </button>
+                        <ParentViewPushButton
+                          disabled={!savedFollowupId}
+                          loading={creatingParentView}
+                          onPush={createParentViewLink}
+                        />
+                        <button
+                          onClick={() => void openApplyClass()}
+                          title="把这份回访的主题/表现/内容套用到同班同学，再逐个微调"
+                          className="flex items-center gap-1 rounded-lg bg-brand-50 px-2.5 py-1 text-xs font-medium text-brand-700 dark:text-brand-300 ring-1 ring-brand-200 dark:ring-brand-800/50 transition-colors hover:bg-brand-100 dark:hover:bg-brand-900/50"
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                          套用到同班
+                        </button>
+                        <button
+                          onClick={() => {
+                            if (editing) {
+                              // 点「完成」要把编辑结果合回 content，否则用户改了就白改了
+                              setContent(draft.trim());
+                            } else {
+                              // 进入编辑时以当前内容为起点，而不是空白文本框
+                              setDraft(content);
+                            }
+                            setEditing(!editing);
+                          }}
+                          className="flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-200 dark:hover:bg-slate-700"
+                        >
+                          {editing ? <Check className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
+                          {editing ? '完成' : '编辑'}
+                        </button>
+                      </>
                     )}
                   </div>
                 }
@@ -1750,9 +1739,7 @@ export default function FollowUp() {
                 icon={generating ? <Sparkles className="h-7 w-7 animate-pulse" /> : <Wand2 className="h-7 w-7" />}
                 title={generating ? 'AI 正在撰写回访内容… ' + elapsed + 's' : '等待生成'}
                 description={
-                  generating
-                    ? '正在分析课堂信息与图片，请稍候'
-                    : '填写左侧课堂信息后，点击上方按钮生成回访内容'
+                  generating ? '正在分析课堂信息与图片，请稍候' : '填写左侧课堂信息后，点击上方按钮生成回访内容'
                 }
               />
             </Card>
@@ -1763,11 +1750,7 @@ export default function FollowUp() {
       {/* 双向引用面板：已保存的回访才有 ID 可建立引用 */}
       {savedFollowupId && (
         <div className="mt-6">
-          <ReferencePanel
-            entityType="followup"
-            entityId={savedFollowupId}
-            currentEntityLabel="本回访"
-          />
+          <ReferencePanel entityType="followup" entityId={savedFollowupId} currentEntityLabel="本回访" />
         </div>
       )}
 
@@ -1798,10 +1781,10 @@ export default function FollowUp() {
             preview: payload?.content
               ? payload.content.slice(0, 80) + '…'
               : payload?.draft
-              ? payload.draft.slice(0, 80) + '…'
-              : payload?.form?.performance
-              ? payload.form.performance.slice(0, 80) + '…'
-              : '无内容预览',
+                ? payload.draft.slice(0, 80) + '…'
+                : payload?.form?.performance
+                  ? payload.form.performance.slice(0, 80) + '…'
+                  : '无内容预览',
             extra:
               modules.length > 0 ? (
                 <div className="mt-1.5 flex flex-wrap gap-1">
@@ -1837,7 +1820,9 @@ export default function FollowUp() {
               {classmates.length > 0 ? `将套用到 ${classmates.length} 位同班同学` : '没有同班同学'}
             </span>
             <div className="flex gap-2">
-              <Button variant="ghost" onClick={() => setShowApplyClass(false)}>取消</Button>
+              <Button variant="ghost" onClick={() => setShowApplyClass(false)}>
+                取消
+              </Button>
               <Button
                 icon={<Users className="h-4 w-4" />}
                 disabled={classmates.length === 0 || (!copyTopic && !copyPerformance && !copyContent && !copyMastery)}
@@ -1931,7 +1916,10 @@ export default function FollowUp() {
             ) : (
               <ul className="max-h-40 space-y-1 overflow-auto">
                 {classmates.map((c) => (
-                  <li key={c.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs">
+                  <li
+                    key={c.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-2.5 py-1.5 text-xs"
+                  >
                     <span className="text-slate-700 dark:text-slate-200">{c.studentName}</span>
                     <span className="text-slate-500 dark:text-slate-400">
                       {c.hasTopic ? '有主题' : '无主题'} · {c.hasPerformance ? '有表现' : '无表现'} ·
@@ -1954,7 +1942,9 @@ export default function FollowUp() {
         size="lg"
         footer={
           <div className="flex items-center justify-end gap-2">
-            <Button variant="ghost" onClick={() => setShowObservationPanel(false)}>稍后处理</Button>
+            <Button variant="ghost" onClick={() => setShowObservationPanel(false)}>
+              稍后处理
+            </Button>
             <Button
               variant="primary"
               onClick={() => {
@@ -1985,7 +1975,7 @@ export default function FollowUp() {
                   <span
                     className={cn(
                       'shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset mt-0.5',
-                      MULTIMODAL_OBSERVATION_TYPE_COLORS[obs.type]
+                      MULTIMODAL_OBSERVATION_TYPE_COLORS[obs.type],
                     )}
                   >
                     {MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}
@@ -1994,7 +1984,9 @@ export default function FollowUp() {
                   {/* 详情编辑 */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <span className="text-xs text-slate-500 dark:text-slate-400">图片 {obs.evidence_image_index + 1}</span>
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        图片 {obs.evidence_image_index + 1}
+                      </span>
                       <button
                         type="button"
                         onClick={() => setObservations((prev) => prev.filter((_, i) => i !== idx))}
@@ -2006,24 +1998,31 @@ export default function FollowUp() {
                     </div>
                     <textarea
                       value={obs.detail}
-                      onChange={(e) => setObservations((prev) => prev.map((o, i) => i === idx ? { ...o, detail: e.target.value } : o))}
+                      onChange={(e) =>
+                        setObservations((prev) =>
+                          prev.map((o, i) => (i === idx ? { ...o, detail: e.target.value } : o)),
+                        )
+                      }
                       rows={2}
                       className="w-full resize-none rounded-lg border border-slate-200 dark:border-slate-700/60 px-3 py-2 text-sm outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-500/10"
                       placeholder="观察详情"
                     />
                   </div>
                 </div>
-              )))}
+              ))
+            )}
           </div>
 
           {/* 添加观察按钮 */}
           <Button
             variant="outline"
             className="w-full"
-            onClick={() => setObservations((prev) => [
-              ...prev,
-              { type: 'other', detail: '', evidence_image_index: images.length > 0 ? 0 : 0 }
-            ])}
+            onClick={() =>
+              setObservations((prev) => [
+                ...prev,
+                { type: 'other', detail: '', evidence_image_index: images.length > 0 ? 0 : 0 },
+              ])
+            }
           >
             <span className="flex items-center justify-center gap-1.5">
               <span className="h-4 w-4 rounded-full border border-dashed border-slate-300 dark:border-slate-600" />
@@ -2040,7 +2039,10 @@ export default function FollowUp() {
               </summary>
               <div className="mt-2 p-3 rounded-lg bg-slate-50 dark:bg-slate-900/50 text-xs text-slate-600 dark:text-slate-300 whitespace-pre-wrap font-mono max-h-40 overflow-auto">
                 {observations
-                  .map((obs) => `【${MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}】图片${obs.evidence_image_index + 1}：${obs.detail}`)
+                  .map(
+                    (obs) =>
+                      `【${MULTIMODAL_OBSERVATION_TYPE_LABELS[obs.type]}】图片${obs.evidence_image_index + 1}：${obs.detail}`,
+                  )
                   .join('\n')}
               </div>
             </details>
@@ -2051,16 +2053,11 @@ export default function FollowUp() {
       {/* 移动端抽屉遮罩 */}
       {historyPanel.open &&
         createPortal(
-          <div
-            className="fixed inset-0 z-50 lg:hidden"
-            onClick={() => historyPanel.close()}
-            aria-hidden="true"
-          >
+          <div className="fixed inset-0 z-50 lg:hidden" onClick={() => historyPanel.close()} aria-hidden="true">
             <div className="absolute inset-0 bg-black/30" />
           </div>,
-          document.body
+          document.body,
         )}
     </div>
   );
 }
-

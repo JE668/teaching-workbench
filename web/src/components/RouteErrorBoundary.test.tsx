@@ -23,13 +23,21 @@ describe('RouteErrorBoundary', () => {
   });
 
   it('正常渲染子页面', () => {
-    render(<RouteErrorBoundary><Boom /></RouteErrorBoundary>);
+    render(
+      <RouteErrorBoundary>
+        <Boom />
+      </RouteErrorBoundary>,
+    );
     expect(screen.getByText('页面正常')).toBeInTheDocument();
   });
 
   it('子页面抛错时只替换内容区并给出错误信息', () => {
     shouldThrow = true;
-    render(<RouteErrorBoundary><Boom /></RouteErrorBoundary>);
+    render(
+      <RouteErrorBoundary>
+        <Boom />
+      </RouteErrorBoundary>,
+    );
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('这个页面出错了')).toBeInTheDocument();
     expect(screen.getByText('组件炸了')).toBeInTheDocument();
@@ -39,7 +47,11 @@ describe('RouteErrorBoundary', () => {
 
   it('点重试后重新挂载子页面', async () => {
     shouldThrow = true;
-    render(<RouteErrorBoundary><Boom /></RouteErrorBoundary>);
+    render(
+      <RouteErrorBoundary>
+        <Boom />
+      </RouteErrorBoundary>,
+    );
     shouldThrow = false;
     await userEvent.click(screen.getByRole('button', { name: /重试/ }));
     expect(screen.getByText('页面正常')).toBeInTheDocument();

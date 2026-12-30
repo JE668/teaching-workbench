@@ -65,8 +65,20 @@ export interface GroupSummary {
 /** 学管业绩行 */
 export interface ManagerPerfDto {
   managerName: string;
-  renew: { one2one: number|null; one2many: number|null; small: number|null; other: number|null; total: number|null };
-  newsign: { one2one: number|null; one2many: number|null; small: number|null; other: number|null; total: number|null };
+  renew: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
+  newsign: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
   renewedCount: number | null;
   tutoredCount: number | null;
   renewRate: number | null;
@@ -284,7 +296,7 @@ export interface MultiPeriodQuery {
   userId: number;
   centerName?: string;
   limit?: number;
-  months?: string[];  // 指定月份，如 ['2026-09', '2026-10', '2026-11']
+  months?: string[]; // 指定月份，如 ['2026-09', '2026-10', '2026-11']
   /** 统计表类型，默认 mentor。趋势必须与当前看板 tab 一致，否则各 tab 数字互相串。 */
   tab?: string;
 }
@@ -301,10 +313,7 @@ function assertTab(tab: string): string {
  * 仅用于早期上传的数据（v2026.10 之前），新数据流以 teacher_stat_id 为准。
  * 后续可在迁移完成后移除此函数。
  */
-function attachLegacyStudents(
-  teacherRows: any[],
-  studentRows: any[]
-): Map<number, TeacherStatFull['students']> {
+function attachLegacyStudents(teacherRows: any[], studentRows: any[]): Map<number, TeacherStatFull['students']> {
   const legacyStudentsBySourceRow = new Map<number, TeacherStatFull['students']>();
   for (const row of studentRows) {
     if (row.teacher_stat_id !== null && row.teacher_stat_id !== undefined) continue;
@@ -327,7 +336,9 @@ function attachLegacyStudents(
 /** 教师统计明细（含学生网格），tab 必填 */
 export function getTeacherStats(reportId: number, tab: string): TeacherStatFull[] {
   assertTab(tab);
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT ts.id, ts.source_row, ts.teacher_name, ts.teacher_no, ts.subject_group,
            ts.base_count, ts.prepaid_count, ts.prepaid_rate,
            ts.renewed_count, ts.renew_rate, ts.incentive_gap,
@@ -335,15 +346,21 @@ export function getTeacherStats(reportId: number, tab: string): TeacherStatFull[
     FROM teacher_stats ts
     WHERE ts.report_id = ? AND ts.tab = ?
     ORDER BY ts.sort_order
-  `).all(reportId, tab) as any[];
+  `,
+    )
+    .all(reportId, tab) as any[];
 
   // 一次读取整 tab，避免教师逐行查询；姓名只用于展示，不参与关联。
-  const studentRows = renewalDb.prepare(`
+  const studentRows = renewalDb
+    .prepare(
+      `
     SELECT id, teacher_stat_id, source_row, student_id, student_name, status, slot_index
     FROM grid_students
     WHERE report_id = ? AND tab = ?
     ORDER BY slot_index, id
-  `).all(reportId, tab) as any[];
+  `,
+    )
+    .all(reportId, tab) as any[];
 
   const studentsByStatId = new Map<number, TeacherStatFull['students']>();
   const legacyStudentsBySourceRow = attachLegacyStudents(rows, studentRows);
@@ -363,13 +380,12 @@ export function getTeacherStats(reportId: number, tab: string): TeacherStatFull[
     studentsByStatId.set(key, bucket);
   }
 
-  return rows.map(r => {
+  return rows.map((r) => {
     // 新数据只认 teacher_stat_id；legacy 空值才回退到同一 report/tab 下的 source_row。
-    const students = studentsByStatId.get(r.id)
-      ?? (r.source_row !== null && r.source_row !== undefined
-        ? legacyStudentsBySourceRow.get(r.source_row)
-        : undefined)
-      ?? [];
+    const students =
+      studentsByStatId.get(r.id) ??
+      (r.source_row !== null && r.source_row !== undefined ? legacyStudentsBySourceRow.get(r.source_row) : undefined) ??
+      [];
     return {
       tab,
       teacherStatId: r.id,
@@ -392,7 +408,9 @@ export function getTeacherStats(reportId: number, tab: string): TeacherStatFull[
 /** 科组对比（把教师按科组归并） */
 export function getGroupComparison(reportId: number, tab: string): GroupSummary[] {
   assertTab(tab);
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT subject_group,
            COUNT(*) AS teacher_count,
            COALESCE(SUM(base_count), 0) AS base_count,
@@ -405,9 +423,11 @@ export function getGroupComparison(reportId: number, tab: string): GroupSummary[
     WHERE report_id = ? AND tab = ?
     GROUP BY subject_group
     ORDER BY base_count DESC
-  `).all(reportId, tab) as any[];
+  `,
+    )
+    .all(reportId, tab) as any[];
 
-  return rows.map(r => ({
+  return rows.map((r) => ({
     subjectGroup: r.subject_group ?? '未知科组',
     teacherCount: r.teacher_count,
     baseCount: r.base_count,
@@ -421,7 +441,9 @@ export function getGroupComparison(reportId: number, tab: string): GroupSummary[
 
 /** 学管业绩（含人工覆盖的任务合并视图） */
 export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT mp.*,
            COALESCE(rmt.target_amount, mp.task_amount) AS effective_task_amount,
            rmt.one2one_target, rmt.one2many_target, rmt.small_target, rmt.other_target,
@@ -431,9 +453,11 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
       ON rmt.report_id = mp.report_id AND rmt.user_id = ? AND rmt.manager_name = mp.manager_name
     WHERE mp.report_id = ?
     ORDER BY COALESCE(mp.source_row, 2147483647), mp.id
-  `).all(userId, reportId) as any[];
+  `,
+    )
+    .all(userId, reportId) as any[];
 
-  return rows.map(r => {
+  return rows.map((r) => {
     const importedTaskAmount = r.task_amount ?? null;
     const effectiveTaskAmount = r.effective_task_amount ?? r.task_amount ?? null;
     const importedTargetAmount = importedTaskAmount; // 兼容旧字段
@@ -443,7 +467,16 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
       small: r.small_target ?? null,
       other: r.other_target ?? null,
     };
-    const hasProductData = (r.renew_1v1 ?? 0) + (r.renew_1vN ?? 0) + (r.renew_small ?? 0) + (r.renew_other ?? 0) + (r.newsign_1v1 ?? 0) + (r.newsign_1vN ?? 0) + (r.newsign_small ?? 0) + (r.newsign_other ?? 0) > 0;
+    const hasProductData =
+      (r.renew_1v1 ?? 0) +
+        (r.renew_1vN ?? 0) +
+        (r.renew_small ?? 0) +
+        (r.renew_other ?? 0) +
+        (r.newsign_1v1 ?? 0) +
+        (r.newsign_1vN ?? 0) +
+        (r.newsign_small ?? 0) +
+        (r.newsign_other ?? 0) >
+      0;
     const productCashflow = {
       one2one: hasProductData ? (r.renew_1v1 ?? 0) + (r.newsign_1v1 ?? 0) : null,
       one2many: hasProductData ? (r.renew_1vN ?? 0) + (r.newsign_1vN ?? 0) : null,
@@ -453,8 +486,20 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
     };
     return {
       managerName: r.manager_name,
-      renew: { one2one: r.renew_1v1, one2many: r.renew_1vN, small: r.renew_small, other: r.renew_other, total: r.renew_total },
-      newsign: { one2one: r.newsign_1v1, one2many: r.newsign_1vN, small: r.newsign_small, other: r.newsign_other, total: r.newsign_total },
+      renew: {
+        one2one: r.renew_1v1,
+        one2many: r.renew_1vN,
+        small: r.renew_small,
+        other: r.renew_other,
+        total: r.renew_total,
+      },
+      newsign: {
+        one2one: r.newsign_1v1,
+        one2many: r.newsign_1vN,
+        small: r.newsign_small,
+        other: r.newsign_other,
+        total: r.newsign_total,
+      },
       renewedCount: r.renewed_count,
       tutoredCount: r.tutored_count,
       renewRate: r.renew_rate,
@@ -469,7 +514,9 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
         const cashAmt = r.cashflow_total ?? 0;
         // If effective task amount is 0 (explicitly cleared), return null
         if (taskAmt === 0) return null;
-        return (taskAmt && taskAmt > 0 && cashAmt > 0) ? Math.round((cashAmt / taskAmt) * 10000) / 100 : (r.completion_rate ?? null);
+        return taskAmt && taskAmt > 0 && cashAmt > 0
+          ? Math.round((cashAmt / taskAmt) * 10000) / 100
+          : (r.completion_rate ?? null);
       })(),
       actualStudents: r.actual_students,
       perStudent: r.per_student,
@@ -477,7 +524,7 @@ export function getManagerPerf(reportId: number, userId: number): ManagerPerfDto
       gap80: (() => {
         const taskAmt = r.effective_task_amount ?? r.task_amount ?? null;
         const cashAmt = r.cashflow_total ?? 0;
-        return (taskAmt && taskAmt > 0) ? Math.round((taskAmt * 0.8 - cashAmt) * 100) / 100 : (r.gap_80 ?? null);
+        return taskAmt && taskAmt > 0 ? Math.round((taskAmt * 0.8 - cashAmt) * 100) / 100 : (r.gap_80 ?? null);
       })(),
     };
   });
@@ -509,15 +556,18 @@ function toRateStudent(r: any): RateStudentDto {
     classLast1: Number(r.class_last1) || 0,
     classLast2: Number(r.class_last2) || 0,
     renewed: Number(r.renewed) === 1,
-    renewTime: r.renew_time === null || r.renew_time === undefined ? null : (String(r.renew_time).trim() || null),
+    renewTime: r.renew_time === null || r.renew_time === undefined ? null : String(r.renew_time).trim() || null,
     sourceRow: Number(r.source_row) || 0,
   };
 }
 
 /** 续生漏斗（按学管聚合） */
 export function getFunnel(reportId: number): FunnelDto[] {
-  const rows = (prefersStudentDetail(reportId)
-    ? renewalDb.prepare(`
+  const rows = (
+    prefersStudentDetail(reportId)
+      ? renewalDb
+          .prepare(
+            `
         SELECT COALESCE(manager, '未分配') AS manager_name, COUNT(*) AS students,
                SUM(COALESCE(class_last1, 0)) AS classed_last1,
                SUM(COALESCE(class_last2, 0)) AS classed_last2,
@@ -526,8 +576,12 @@ export function getFunnel(reportId: number): FunnelDto[] {
         WHERE report_id = ?
         GROUP BY COALESCE(manager, '未分配')
         ORDER BY MIN(COALESCE(source_row, 2147483647)), MIN(id)
-      `).all(reportId)
-    : renewalDb.prepare(`
+      `,
+          )
+          .all(reportId)
+      : renewalDb
+          .prepare(
+            `
         SELECT manager_name, COUNT(*) AS students,
                SUM(COALESCE(class_last1, 0)) AS classed_last1,
                SUM(COALESCE(class_last2, 0)) AS classed_last2,
@@ -536,9 +590,12 @@ export function getFunnel(reportId: number): FunnelDto[] {
         WHERE report_id = ?
         GROUP BY manager_name
         ORDER BY COALESCE(source_row, 2147483647), id
-      `).all(reportId)) as any[];
+      `,
+          )
+          .all(reportId)
+  ) as any[];
 
-  return rows.map(r => ({
+  return rows.map((r) => ({
     managerName: r.manager_name,
     students: r.students,
     classedLast1: r.classed_last1,
@@ -569,24 +626,32 @@ export interface RateStudentDto {
 
 export function getRateStudents(reportId: number): RateStudentDto[] {
   if (prefersStudentDetail(reportId)) {
-    const rows = renewalDb.prepare(`
+    const rows = renewalDb
+      .prepare(
+        `
       SELECT student_id, student_name, COALESCE(manager, '未分配') AS manager_name, grade,
              course_product, enroll_days,
              COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
              COALESCE(renewed, 0) AS renewed, renew_time, source_row
       FROM renewal_student_detail WHERE report_id = ?
       ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
-    `).all(reportId) as any[];
+    `,
+      )
+      .all(reportId) as any[];
     return rows.map(toRateStudent);
   }
 
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, manager_name, grade, course_product, enroll_days,
            COALESCE(class_last1, 0) AS class_last1, COALESCE(class_last2, 0) AS class_last2,
            COALESCE(renewed, 0) AS renewed, NULL AS renew_time, source_row
     FROM student_funnel WHERE report_id = ?
     ORDER BY COALESCE(renewed, 0) DESC, COALESCE(class_last1, 0) ASC, student_name ASC
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   return rows.map(toRateStudent);
 }
 
@@ -597,14 +662,16 @@ export function getRiskStudentsPage(reportId: number, page: number, pageSize: nu
     ? { table: 'renewal_student_detail', manager: "COALESCE(manager, '未分配')" }
     : { table: 'student_funnel', manager: 'manager_name' };
 
-  const total = renewalDb.prepare(
-    `SELECT COUNT(*) AS cnt FROM ${source.table} WHERE report_id = ? AND renewed = 0 AND class_last1 = 0`,
-  ).get(reportId) as { cnt: number };
+  const total = renewalDb
+    .prepare(`SELECT COUNT(*) AS cnt FROM ${source.table} WHERE report_id = ? AND renewed = 0 AND class_last1 = 0`)
+    .get(reportId) as { cnt: number };
   const totalCount = total.cnt;
   const totalPages = Math.ceil(totalCount / pageSize);
   const offset = (page - 1) * pageSize;
 
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT ${source.manager} AS manager_name, student_id, student_name, source_row,
            grade, enroll_days, coef, type, course_product,
            class_last1, class_last2
@@ -612,10 +679,12 @@ export function getRiskStudentsPage(reportId: number, page: number, pageSize: nu
     WHERE report_id = ? AND renewed = 0 AND class_last1 = 0
     ORDER BY COALESCE(source_row, 2147483647), id
     LIMIT ? OFFSET ?
-  `).all(reportId, pageSize, offset) as any[];
+  `,
+    )
+    .all(reportId, pageSize, offset) as any[];
 
   return {
-    rows: rows.map(r => ({
+    rows: rows.map((r) => ({
       managerName: r.manager_name,
       studentId: r.student_id,
       studentKey: r.student_id ?? `source_row:${r.source_row}`,
@@ -642,8 +711,6 @@ export function getRiskStudents(reportId: number): RiskStudentPage['rows'] {
   return page.rows;
 }
 
-
-
 /** 加载 mentor 网格学生（含学管、年级、科组）用于矩阵与概览 */
 interface MentorStudent {
   teacherName: string;
@@ -657,25 +724,36 @@ interface MentorStudent {
   slotIndex: number;
   ambiguous?: boolean;
 }
-function loadMentorStudents(reportId: number): MentorStudent[] { // First, get all grid students for mentor tab
-  const gridRows = renewalDb.prepare(`
+function loadMentorStudents(reportId: number): MentorStudent[] {
+  // First, get all grid students for mentor tab
+  const gridRows = renewalDb
+    .prepare(
+      `
     SELECT gs.teacher_name, gs.student_name, gs.status, gs.student_id, gs.source_row,
            gs.teacher_stat_id, gs.slot_index
     FROM grid_students gs
     WHERE gs.report_id = ? AND gs.tab = 'mentor'
     ORDER BY gs.slot_index, gs.id
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   // Get all funnel students for this report
-  const funnelRows = renewalDb.prepare(`
+  const funnelRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, manager_name, grade, source_row
     FROM student_funnel
     WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   // Get teacher_stats for subject_group
   const teacherStats = new Map<number, { subject_group: string }>();
-  for (const ts of renewalDb.prepare('SELECT id, subject_group FROM teacher_stats WHERE report_id = ?').all(reportId) as any[]) {
+  for (const ts of renewalDb
+    .prepare('SELECT id, subject_group FROM teacher_stats WHERE report_id = ?')
+    .all(reportId) as any[]) {
     teacherStats.set(ts.id, { subject_group: ts.subject_group });
   }
 
@@ -684,14 +762,14 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
   const funnelByStudentId = new Map<string, any[]>();
   const funnelByName = new Map<string, any[]>();
   const funnelNamesWithStudentId = new Set<string>();
-  
+
   // Track unique combinations to deduplicate
   const seenFunnelKeys = new Set<string>();
   for (const f of funnelRows) {
     const key = `${f.student_id || ''}|${f.manager_name}|${f.grade}`;
     if (seenFunnelKeys.has(key)) continue;
     seenFunnelKeys.add(key);
-    
+
     if (f.student_id) {
       const arr = funnelByStudentId.get(f.student_id) || [];
       arr.push(f);
@@ -719,7 +797,7 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
   }
 
   // Match grid students to funnel students
-  return gridRows.map(gs => {
+  return gridRows.map((gs) => {
     let managerName = '未分配学管';
     let grade: string | null = null;
     let ambiguous = false;
@@ -751,7 +829,7 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
         // If so, and name is unique, we can match by name
         const nameMatches = funnelByName.get(gs.student_name);
         const funnelHasStudentIdForName = funnelNamesWithStudentId.has(gs.student_name);
-        
+
         if (nameMatches && nameMatches.length > 0 && !funnelHasStudentIdForName) {
           // Funnel has this name but no student_id for it - can try name match
           if (nameMatches.length > 1 || (gridNameCount.get(gs.student_name) || 0) > 1) {
@@ -808,9 +886,7 @@ function loadMentorStudents(reportId: number): MentorStudent[] { // First, get a
 
 function toAnalyticsStudent(s: MentorStudent): AnalyticsStudentDto {
   // Include slotIndex in identityKey to distinguish same-name, same-sourceRow students
-  const identityKey = s.studentId 
-    ? `sid:${s.studentId}` 
-    : `src:${s.sourceRow}:${s.slotIndex ?? 0}`;
+  const identityKey = s.studentId ? `sid:${s.studentId}` : `src:${s.sourceRow}:${s.slotIndex ?? 0}`;
   return {
     name: s.studentName ?? '',
     status: s.status,
@@ -832,18 +908,26 @@ export function getMentorMatrix(reportId: number): MentorMatrix {
   };
 
   // 保持业绩表源行顺序；续生率中额外出现的学管随后补入，避免任何一套来源单独限制矩阵列。
-  const managerRows = renewalDb.prepare(`
+  const managerRows = renewalDb
+    .prepare(
+      `
     SELECT manager_name FROM manager_perf
     WHERE report_id = ?
     ORDER BY COALESCE(source_row, 2147483647), id
-  `).all(reportId) as { manager_name: string | null }[];
-  managerRows.forEach(row => addManager(row.manager_name));
-  const funnelManagerRows = renewalDb.prepare(`
+  `,
+    )
+    .all(reportId) as { manager_name: string | null }[];
+  managerRows.forEach((row) => addManager(row.manager_name));
+  const funnelManagerRows = renewalDb
+    .prepare(
+      `
     SELECT manager_name FROM student_funnel
     WHERE report_id = ?
     ORDER BY COALESCE(source_row, 2147483647), id
-  `).all(reportId) as { manager_name: string | null }[];
-  funnelManagerRows.forEach(row => addManager(row.manager_name));
+  `,
+    )
+    .all(reportId) as { manager_name: string | null }[];
+  funnelManagerRows.forEach((row) => addManager(row.manager_name));
 
   const students = loadMentorStudents(reportId);
   for (const student of students) {
@@ -854,9 +938,14 @@ export function getMentorMatrix(reportId: number): MentorMatrix {
     let cell = cellMap.get(key);
     if (!cell) {
       cell = {
-        teacherName, managerName,
-        studentCount: 0, prepaidCount: 0, renewedCount: 0,
-        prepaidRate: null, renewRate: null, students: [],
+        teacherName,
+        managerName,
+        studentCount: 0,
+        prepaidCount: 0,
+        renewedCount: 0,
+        prepaidRate: null,
+        renewRate: null,
+        students: [],
       };
       cellMap.set(key, cell);
     }
@@ -867,7 +956,9 @@ export function getMentorMatrix(reportId: number): MentorMatrix {
     cell.students.push(toAnalyticsStudent(student));
   }
 
-  let totalPrepaid = 0, totalRenewed = 0, totalStudents = 0;
+  let totalPrepaid = 0,
+    totalRenewed = 0,
+    totalStudents = 0;
   for (const cell of cellMap.values()) {
     cell.prepaidRate = cell.studentCount > 0 ? (cell.prepaidCount / cell.studentCount) * 100 : null;
     cell.renewRate = cell.studentCount > 0 ? (cell.renewedCount / cell.studentCount) * 100 : null;
@@ -876,13 +967,14 @@ export function getMentorMatrix(reportId: number): MentorMatrix {
     totalStudents += cell.studentCount;
   }
 
-  if (students.some(student => student.managerName === '未分配学管')) managers.add('未分配学管');
+  if (students.some((student) => student.managerName === '未分配学管')) managers.add('未分配学管');
 
   return {
     teachers: Array.from(teachers).sort(),
     managers: Array.from(managers),
-    cells: Array.from(cellMap.values()).sort((a, b) =>
-      a.teacherName.localeCompare(b.teacherName) || a.managerName.localeCompare(b.managerName)),
+    cells: Array.from(cellMap.values()).sort(
+      (a, b) => a.teacherName.localeCompare(b.teacherName) || a.managerName.localeCompare(b.managerName),
+    ),
     totalPrepaid,
     totalRenewed,
     totalStudents,
@@ -928,8 +1020,19 @@ export function getTeacherGradeMatrix(reportId: number): TeacherGradeMatrix {
     cell.renewRate = cell.studentCount > 0 ? (cell.renewedCount / cell.studentCount) * 100 : null;
   }
 
-  const gradeOrder: Record<string, number> = { '高三': 1, '高二': 2, '高一': 3, '初三': 4, '初二': 5, '初一': 6, '小学': 7, '未分配年级': 99 };
-  let totalPrepaid = 0, totalRenewed = 0, totalStudents = 0;
+  const gradeOrder: Record<string, number> = {
+    高三: 1,
+    高二: 2,
+    高一: 3,
+    初三: 4,
+    初二: 5,
+    初一: 6,
+    小学: 7,
+    未分配年级: 99,
+  };
+  let totalPrepaid = 0,
+    totalRenewed = 0,
+    totalStudents = 0;
   for (const cell of cellMap.values()) {
     totalPrepaid += cell.prepaidCount;
     totalRenewed += cell.renewedCount;
@@ -985,8 +1088,19 @@ export function getGroupGradeMatrix(reportId: number): GroupGradeMatrix {
     cell.renewRate = cell.studentCount > 0 ? (cell.renewedCount / cell.studentCount) * 100 : null;
   }
 
-  const gradeOrder: Record<string, number> = { '高三': 1, '高二': 2, '高一': 3, '初三': 4, '初二': 5, '初一': 6, '小学': 7, '未分配年级': 99 };
-  let totalPrepaid = 0, totalRenewed = 0, totalStudents = 0;
+  const gradeOrder: Record<string, number> = {
+    高三: 1,
+    高二: 2,
+    高一: 3,
+    初三: 4,
+    初二: 5,
+    初一: 6,
+    小学: 7,
+    未分配年级: 99,
+  };
+  let totalPrepaid = 0,
+    totalRenewed = 0,
+    totalStudents = 0;
   for (const cell of cellMap.values()) {
     totalPrepaid += cell.prepaidCount;
     totalRenewed += cell.renewedCount;
@@ -1009,24 +1123,34 @@ export function getGroupGradeMatrix(reportId: number): GroupGradeMatrix {
  */
 function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
   // Get grid students for the specified tab
-  const gridRows = renewalDb.prepare(`
+  const gridRows = renewalDb
+    .prepare(
+      `
     SELECT gs.teacher_name, gs.student_name, gs.status, gs.student_id, gs.source_row,
            gs.teacher_stat_id, gs.slot_index
     FROM grid_students gs
     WHERE gs.report_id = ? AND gs.tab = ?
     ORDER BY gs.slot_index, gs.id
-  `).all(reportId, tab) as any[];
+  `,
+    )
+    .all(reportId, tab) as any[];
 
   // Get all funnel students for this report
-  const funnelRows = renewalDb.prepare(`
+  const funnelRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, manager_name, grade, source_row
     FROM student_funnel
     WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   // Get teacher_stats for subject_group (across all tabs for this report)
   const teacherStats = new Map<number, { subject_group: string }>();
-  for (const ts of renewalDb.prepare('SELECT id, subject_group FROM teacher_stats WHERE report_id = ?').all(reportId) as any[]) {
+  for (const ts of renewalDb
+    .prepare('SELECT id, subject_group FROM teacher_stats WHERE report_id = ?')
+    .all(reportId) as any[]) {
     teacherStats.set(ts.id, { subject_group: ts.subject_group });
   }
 
@@ -1067,7 +1191,7 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
   }
 
   // Match grid students to funnel students (same logic as loadMentorStudents)
-  return gridRows.map(gs => {
+  return gridRows.map((gs) => {
     let managerName = '未分配学管';
     let grade: string | null = null;
     let ambiguous = false;
@@ -1150,7 +1274,7 @@ function loadTabStudents(reportId: number, tab: string): MentorStudent[] {
  */
 function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSnapshot {
   const students = loadTabStudents(reportId, tab);
-  const rawStatuses = students.map(s => s.status);
+  const rawStatuses = students.map((s) => s.status);
   const counts = countByStatus(rawStatuses);
   const total = students.length;
 
@@ -1169,12 +1293,12 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
     return stats;
   };
 
-  const managerStats = aggregateBy(student => student.managerName);
+  const managerStats = aggregateBy((student) => student.managerName);
   // 科组维度必须和顶层、学管维度用同一套口径（同一个学生集合的状态计数）。
   // 这里曾改成 SUM(teacher_stats)，于是顶层 renewedCount=0（学生状态里没人标 renewed）
   // 而科组卡片显示 33 人，同屏两套分子，看起来就是"数据错误"。
   // 教师明细的科次合计另有 teacherBaseCount 等字段单独暴露，不再混进学生口径。
-  const groupStats = aggregateBy(student => student.subjectGroup);
+  const groupStats = aggregateBy((student) => student.subjectGroup);
 
   const withRates = (stat: Aggregate) => ({
     baseCount: stat.baseCount,
@@ -1191,11 +1315,13 @@ function buildPeriodSnapshot(reportId: number, tab: string = 'mentor'): PeriodSn
     .map(([subjectGroup, stat]) => ({ subjectGroup, ...withRates(stat) }))
     .sort((a, b) => a.subjectGroup.localeCompare(b.subjectGroup));
 
-  const report = renewalDb.prepare('SELECT stat_month, center_name, uploaded_at FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null; center_name: string | null; uploaded_at: string } | null;
+  const report = renewalDb
+    .prepare('SELECT stat_month, center_name, uploaded_at FROM renewal_report WHERE id = ?')
+    .get(reportId) as { stat_month: string | null; center_name: string | null; uploaded_at: string } | null;
   // 教师明细口径单独取出：多期趋势的教师数与激励差额只能用这里，不能拿学生计数顶替
-  const teacherAgg = renewalDb.prepare(
-    'SELECT COUNT(*) AS cnt, SUM(incentive_gap) AS gap FROM teacher_stats WHERE report_id = ? AND tab = ?'
-  ).get(reportId, tab) as { cnt: number; gap: number | null } | undefined;
+  const teacherAgg = renewalDb
+    .prepare('SELECT COUNT(*) AS cnt, SUM(incentive_gap) AS gap FROM teacher_stats WHERE report_id = ? AND tab = ?')
+    .get(reportId, tab) as { cnt: number; gap: number | null } | undefined;
 
   return {
     reportId,
@@ -1239,27 +1365,35 @@ export function getMultiPeriodComparison(query: MultiPeriodQuery): MultiPeriodCo
     params.push(...months);
   }
 
-  const reports = renewalDb.prepare(`
+  const reports = renewalDb
+    .prepare(
+      `
     SELECT id, stat_month, center_name, uploaded_at
     FROM renewal_report
     ${whereClause}
     ORDER BY uploaded_at DESC
     LIMIT ?
-  `).all(...params, limit) as Array<{ id: number; stat_month: string | null; center_name: string | null; uploaded_at: string }>;
+  `,
+    )
+    .all(...params, limit) as Array<{
+    id: number;
+    stat_month: string | null;
+    center_name: string | null;
+    uploaded_at: string;
+  }>;
 
-  const periods = reports.map(r => buildPeriodSnapshot(r.id, snapshotTab)).reverse(); // 时间正序
+  const periods = reports.map((r) => buildPeriodSnapshot(r.id, snapshotTab)).reverse(); // 时间正序
 
   // 趋势数组按时间正序
   const trends = {
-    totalStudents: periods.map(p => p.totalStudents),
-    prepaidRate: periods.map(p => p.prepaidRate),
-    renewedRate: periods.map(p => p.renewedRate),
-    lostRate: periods.map(p => p.lostRate),
+    totalStudents: periods.map((p) => p.totalStudents),
+    prepaidRate: periods.map((p) => p.prepaidRate),
+    renewedRate: periods.map((p) => p.renewedRate),
+    lostRate: periods.map((p) => p.lostRate),
   };
 
   return { periods, trends };
 }
-
 
 /**
  * 矩阵单元格学生明细（分页、筛选、排序）。
@@ -1269,13 +1403,13 @@ export function getMultiPeriodComparison(query: MultiPeriodQuery): MultiPeriodCo
 export interface CellDetailQuery {
   reportId: number;
   type: 'mentor' | 'grade' | 'group';
-  rowKey: string;      // teacherName / teacherName / subjectGroup
-  colKey: string;      // managerName / grade / grade
+  rowKey: string; // teacherName / teacherName / subjectGroup
+  colKey: string; // managerName / grade / grade
   page?: number;
   pageSize?: number;
   sortBy?: 'name' | 'status' | 'grade' | 'enrollDays' | 'classLast1' | 'classLast2';
   sortDir?: 'asc' | 'desc';
-  statusFilter?: string;  // 按状态筛选
+  statusFilter?: string; // 按状态筛选
 }
 
 export interface CellDetailStudent {
@@ -1314,11 +1448,21 @@ export interface CellDetailPage {
 }
 
 export function getCellDetail(query: CellDetailQuery): CellDetailPage {
-  const { reportId, type, rowKey, colKey, page = 1, pageSize = 50, sortBy = 'name', sortDir = 'asc', statusFilter } = query;
+  const {
+    reportId,
+    type,
+    rowKey,
+    colKey,
+    page = 1,
+    pageSize = 50,
+    sortBy = 'name',
+    sortDir = 'asc',
+    statusFilter,
+  } = query;
 
   // Build WHERE clause based on matrix type
   let whereClause = '';
-  let params: (string | number)[] = [reportId];
+  const params: (string | number)[] = [reportId];
 
   if (type === 'mentor') {
     // grid_students 没有 manager_name 列（学管关系只存在于续生率）。
@@ -1381,7 +1525,7 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
 
   const rows = renewalDb.prepare(dataQuery).all(...params, pageSize, offset) as any[];
 
-  const mappedRows: CellDetailStudent[] = rows.map(r => ({
+  const mappedRows: CellDetailStudent[] = rows.map((r) => ({
     studentId: r.student_id,
     studentName: r.student_name,
     status: r.status,
@@ -1401,17 +1545,17 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
     LEFT JOIN student_funnel sf ON sf.report_id = gs.report_id AND sf.student_id = gs.student_id
     WHERE gs.report_id = ? AND ${whereClause}`;
   const allRows = renewalDb.prepare(allRowsQuery).all(...params) as { status: string }[];
-  
+
   const summary = {
     studentCount: total,
-    prepaidCount: allRows.filter(r => r.status === 'prepaid').length,
-    renewedCount: allRows.filter(r => r.status === 'renewed').length,
-    stoppedCount: allRows.filter(r => r.status === 'stopped').length,
-    closedCount: allRows.filter(r => r.status === 'closed').length,
-    grade3Count: allRows.filter(r => r.status === 'grade3').length,
-    normalCount: allRows.filter(r => r.status === 'normal').length,
-    prepaidRate: total > 0 ? (allRows.filter(r => r.status === 'prepaid').length / total) * 100 : null,
-    renewRate: total > 0 ? (allRows.filter(r => r.status === 'renewed').length / total) * 100 : null,
+    prepaidCount: allRows.filter((r) => r.status === 'prepaid').length,
+    renewedCount: allRows.filter((r) => r.status === 'renewed').length,
+    stoppedCount: allRows.filter((r) => r.status === 'stopped').length,
+    closedCount: allRows.filter((r) => r.status === 'closed').length,
+    grade3Count: allRows.filter((r) => r.status === 'grade3').length,
+    normalCount: allRows.filter((r) => r.status === 'normal').length,
+    prepaidRate: total > 0 ? (allRows.filter((r) => r.status === 'prepaid').length / total) * 100 : null,
+    renewRate: total > 0 ? (allRows.filter((r) => r.status === 'renewed').length / total) * 100 : null,
   };
 
   return {
@@ -1427,24 +1571,32 @@ export function getCellDetail(query: CellDetailQuery): CellDetailPage {
 
 /** 获取可用的统计月份列表（供前端下拉选择） */
 export function getAvailableStatMonths(userId: number): string[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT DISTINCT stat_month
     FROM renewal_report
     WHERE uploaded_by = ? AND stat_month IS NOT NULL
     ORDER BY stat_month DESC
-  `).all(userId) as { stat_month: string }[];
-  return rows.map(r => r.stat_month);
+  `,
+    )
+    .all(userId) as { stat_month: string }[];
+  return rows.map((r) => r.stat_month);
 }
 
 /** 获取可用的校区列表（供前端下拉选择） */
 export function getAvailableCenters(userId: number): string[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT DISTINCT center_name
     FROM renewal_report
     WHERE uploaded_by = ? AND center_name IS NOT NULL
     ORDER BY center_name
-  `).all(userId) as { center_name: string }[];
-  return rows.map(r => r.center_name);
+  `,
+    )
+    .all(userId) as { center_name: string }[];
+  return rows.map((r) => r.center_name);
 }
 
 /** 整体续费概览（预交/到期/续费/流失率环形图数据）。 */
@@ -1452,12 +1604,16 @@ export function getRateOverview(reportId: number, tab: string = 'mentor'): RateO
   const snapshot = buildPeriodSnapshot(reportId, tab);
   // 教师明细是「教师 × 科次」粒度：这张表的续生/续科人数合计只做科次口径展示，
   // 不能拿去当学生人数（同一学生多科会重复计）。
-  const teacherTotals = renewalDb.prepare(`
+  const teacherTotals = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(SUM(base_count), 0) AS base,
            COALESCE(SUM(prepaid_count), 0) AS prepaid,
            COALESCE(SUM(renewed_count), 0) AS renewed
     FROM teacher_stats WHERE report_id = ? AND tab = ?
-  `).get(reportId, tab) as { base: number; prepaid: number; renewed: number };
+  `,
+    )
+    .get(reportId, tab) as { base: number; prepaid: number; renewed: number };
   return {
     total: snapshot.totalStudents,
     prepaidCount: snapshot.prepaidCount,
@@ -1492,9 +1648,14 @@ export function getStudentStatusSummary(reportId: number, tab?: string): { statu
   // 同一份工作簿有 4 个 tab（激励/学段/学管/课时），每个 tab 都把同一批学生列一遍；
   // 直接 GROUP BY 会把 4 份加总成 1300 人。这里按学生身份去重：
   // 优先用 student_id，没有编号时用姓名；同一学生多 tab 状态不一致时按优先级取最"往前"的那个。
-  const rows = (tab
-    ? renewalDb.prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ? AND tab = ?`).all(reportId, tab)
-    : renewalDb.prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ?`).all(reportId)
+  const rows = (
+    tab
+      ? renewalDb
+          .prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ? AND tab = ?`)
+          .all(reportId, tab)
+      : renewalDb
+          .prepare(`SELECT tab, status, student_id, student_name FROM grid_students WHERE report_id = ?`)
+          .all(reportId)
   ) as { tab: string; status: string; student_id: string | null; student_name: string }[];
 
   const statusByStudent = new Map<string, string>();
@@ -1514,8 +1675,7 @@ export function getStudentStatusSummary(reportId: number, tab?: string): { statu
   // 否则图例顺序取决于 Map 插入顺序，同一份数据在不同进程里会换位置。
   return Array.from(counts.entries())
     .map(([status, count]) => ({ status, count }))
-    .sort((a, b) => b.count - a.count
-      || STATUS_PRIORITY.indexOf(a.status) - STATUS_PRIORITY.indexOf(b.status));
+    .sort((a, b) => b.count - a.count || STATUS_PRIORITY.indexOf(a.status) - STATUS_PRIORITY.indexOf(b.status));
 }
 
 /** 定金券明细行（接口 DTO） */
@@ -1552,7 +1712,22 @@ export interface DepositOverview {
   rows: DepositCouponDto[];
 }
 
-const GRADE_ORDER = ['学前', '一年级', '二年级', '三年级', '四年级', '五年级', '六年级', '初一', '初二', '初三', '高一', '高二', '高三', '其他'];
+const GRADE_ORDER = [
+  '学前',
+  '一年级',
+  '二年级',
+  '三年级',
+  '四年级',
+  '五年级',
+  '六年级',
+  '初一',
+  '初二',
+  '初三',
+  '高一',
+  '高二',
+  '高三',
+  '其他',
+];
 
 function gradeRank(grade: string | null): number {
   if (!grade) return GRADE_ORDER.length;
@@ -1573,38 +1748,51 @@ function splitLinkedTokens(raw: string | null): string[] {
 
 export function getDepositOverview(reportId: number): DepositOverview {
   let fallbackFromReportId: number | null = null;
-  let rows = renewalDb.prepare(`
+  let rows = renewalDb
+    .prepare(
+      `
     SELECT id, employee, amount, created_at, use_status, use_refund_at, contract_no,
            pay_status, student_id, student_name, grade, intended_grade, remark
     FROM renewal_deposit_coupon
     WHERE report_id = ?
     ORDER BY COALESCE(created_at, '') DESC, source_row ASC
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   // 兼容旧批次：12-03 之前导入的 Excel 还没有定金券解析，券表为空但同月同中心的新批次有券。
   // 只补「本批次完全没有券」的情况，有券的批次绝不混入别人的券。
   if (rows.length === 0) {
-    const report = renewalDb.prepare(
-      'SELECT stat_month, center_name FROM renewal_report WHERE id = ?',
-    ).get(reportId) as { stat_month: string | null; center_name: string | null } | undefined;
+    const report = renewalDb
+      .prepare('SELECT stat_month, center_name FROM renewal_report WHERE id = ?')
+      .get(reportId) as { stat_month: string | null; center_name: string | null } | undefined;
     if (report?.stat_month) {
-      const donor = renewalDb.prepare(`
+      const donor = renewalDb
+        .prepare(
+          `
         SELECT r.id AS report_id, COUNT(*) AS n
         FROM renewal_deposit_coupon d
         JOIN renewal_report r ON r.id = d.report_id
         WHERE d.report_id <> ? AND r.stat_month = ? AND COALESCE(r.center_name, '') = ?
           AND r.status IN ('committed', 'committed_with_warnings')
         GROUP BY r.id ORDER BY r.id DESC LIMIT 1
-      `).get(reportId, report.stat_month, (report.center_name ?? '').trim()) as { report_id: number; n: number } | undefined;
+      `,
+        )
+        .get(reportId, report.stat_month, (report.center_name ?? '').trim()) as
+        { report_id: number; n: number } | undefined;
       if (donor) {
         fallbackFromReportId = Number(donor.report_id);
-        rows = renewalDb.prepare(`
+        rows = renewalDb
+          .prepare(
+            `
           SELECT id, employee, amount, created_at, use_status, use_refund_at, contract_no,
                  pay_status, student_id, student_name, grade, intended_grade, remark
           FROM renewal_deposit_coupon
           WHERE report_id = ?
           ORDER BY COALESCE(created_at, '') DESC, source_row ASC
-        `).all(fallbackFromReportId) as any[];
+        `,
+          )
+          .all(fallbackFromReportId) as any[];
       }
     }
   }
@@ -1629,12 +1817,24 @@ export function getDepositOverview(reportId: number): DepositOverview {
     const useStatus = typeof r.use_status === 'string' && r.use_status !== '' ? r.use_status : null;
     const intendedGrade = typeof r.intended_grade === 'string' && r.intended_grade !== '' ? r.intended_grade : '未填写';
 
-    if (payStatus === '已支付') { paid.count += 1; paid.amount += amount; }
-    else if (payStatus === '未支付') { unpaid.count += 1; unpaid.amount += amount; }
-    else if (payStatus === '已取消') { cancelled.count += 1; cancelled.amount += amount; }
+    if (payStatus === '已支付') {
+      paid.count += 1;
+      paid.amount += amount;
+    } else if (payStatus === '未支付') {
+      unpaid.count += 1;
+      unpaid.amount += amount;
+    } else if (payStatus === '已取消') {
+      cancelled.count += 1;
+      cancelled.amount += amount;
+    }
 
-    if (useStatus === '已使用') { used.count += 1; used.amount += amount; }
-    else { unused.count += 1; unused.amount += amount; }
+    if (useStatus === '已使用') {
+      used.count += 1;
+      used.amount += amount;
+    } else {
+      unused.count += 1;
+      unused.amount += amount;
+    }
 
     const linkedIds = splitLinkedTokens(r.student_id);
     if (linkedIds.length > 0) {
@@ -1644,9 +1844,13 @@ export function getDepositOverview(reportId: number): DepositOverview {
     }
 
     const g = gradeAgg.get(intendedGrade) ?? { count: 0, amount: 0 };
-    g.count += 1; g.amount += amount; gradeAgg.set(intendedGrade, g);
+    g.count += 1;
+    g.amount += amount;
+    gradeAgg.set(intendedGrade, g);
     const p = payAgg.get(payStatus) ?? { count: 0, amount: 0 };
-    p.count += 1; p.amount += amount; payAgg.set(payStatus, p);
+    p.count += 1;
+    p.amount += amount;
+    payAgg.set(payStatus, p);
 
     dtos.push({
       id: Number(r.id),
@@ -1676,7 +1880,11 @@ export function getDepositOverview(reportId: number): DepositOverview {
     fallbackFromReportId,
     totalCoupons: dtos.length,
     totalAmount,
-    paid, unpaid, cancelled, unused, used,
+    paid,
+    unpaid,
+    cancelled,
+    unused,
+    used,
     linkedStudents: linkedSet.size,
     byIntendedGrade,
     byPayStatus,
@@ -1728,17 +1936,28 @@ export interface PanoramaOverview {
     executionRate: number | null;
     /** 课耗率 = 实扣小时 / 已结算课次的预排小时 */
     hoursRate: number | null;
-    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }[];
+    byMonth: {
+      month: string;
+      sessions: number;
+      scheduledHours: number;
+      actualHours: number;
+      unsettled: number;
+      unsettledHours: number;
+    }[];
     topTeachers: { teacher: string; sessions: number; actualHours: number }[];
   };
 }
 
 export function getPanoramaOverview(reportId: number): PanoramaOverview {
   // ---- 续费计划（续费分配：只统计 amount>0 的目标池） ----
-  const planRows = renewalDb.prepare(`
+  const planRows = renewalDb
+    .prepare(
+      `
     SELECT student_name, manager, amount, amount_1v1, amount_1vmany, amount_class, keci_count, keshi
     FROM renewal_plan_allocation WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   let planAmount = 0;
   let planKeci = 0;
   let planKeshi = 0;
@@ -1766,9 +1985,13 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
     .sort((a, b) => b.amount - a.amount);
 
   // ---- 续费实际（个人业绩统计：总业绩 = 新签+续费个人合计） ----
-  const actualRows = renewalDb.prepare(`
+  const actualRows = renewalDb
+    .prepare(
+      `
     SELECT person, total_amount FROM renewal_actual_perf WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   let actualAmount = 0;
   const personAgg = new Map<string, { amount: number; contracts: number }>();
   for (const r of actualRows) {
@@ -1785,23 +2008,30 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
   const achievement = planAmount > 0 ? actualAmount / planAmount : null;
 
   // ---- 续结比（新增结课 vs 新增续费） ----
-  const closeRows = renewalDb.prepare(`
+  const closeRows = renewalDb
+    .prepare(
+      `
     SELECT month, manager, status FROM renewal_close_event WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   let closes = 0;
   let renewals = 0;
   const monthAgg = new Map<string, { closes: number; renewals: number }>();
   const closeMgrAgg = new Map<string, { closes: number; renewals: number }>();
   for (const r of closeRows) {
     const isRenew = typeof r.status === 'string' && r.status.includes('续费');
-    if (isRenew) renewals += 1; else closes += 1;
+    if (isRenew) renewals += 1;
+    else closes += 1;
     const month = typeof r.month === 'string' && r.month !== '' ? r.month : '未知';
     const m = monthAgg.get(month) ?? { closes: 0, renewals: 0 };
-    if (isRenew) m.renewals += 1; else m.closes += 1;
+    if (isRenew) m.renewals += 1;
+    else m.closes += 1;
     monthAgg.set(month, m);
     const mgr = typeof r.manager === 'string' && r.manager !== '' ? r.manager : '未知';
     const cm = closeMgrAgg.get(mgr) ?? { closes: 0, renewals: 0 };
-    if (isRenew) cm.renewals += 1; else cm.closes += 1;
+    if (isRenew) cm.renewals += 1;
+    else cm.closes += 1;
     closeMgrAgg.set(mgr, cm);
   }
   const closeEvents = {
@@ -1814,7 +2044,7 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
       .sort((a, b) => a.month.localeCompare(b.month)),
     byManager: Array.from(closeMgrAgg.entries())
       .map(([manager, v]) => ({ manager, closes: v.closes, renewals: v.renewals }))
-      .sort((a, b) => (b.closes + b.renewals) - (a.closes + a.renewals)),
+      .sort((a, b) => b.closes + b.renewals - (a.closes + a.renewals)),
   };
 
   // ---- 待续费窗口（在册科次：在读学生按学生维度汇总剩余课时） ----
@@ -1850,11 +2080,21 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
 
   // ---- 课耗（预排课程里「已结算」的课次，按扣费时间归月）----
   // 未结算课次只是排课、没扣费：不进课耗，也不当执行率的分子。
-  const consRows = renewalDb.prepare(`
+  const consRows = renewalDb
+    .prepare(
+      `
     SELECT month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours
     FROM renewal_consumption_monthly WHERE report_id = ?
-  `).all(reportId) as any[];
-  interface ConsBucket { sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }
+  `,
+    )
+    .all(reportId) as any[];
+  interface ConsBucket {
+    sessions: number;
+    scheduledHours: number;
+    actualHours: number;
+    unsettled: number;
+    unsettledHours: number;
+  }
   const consMonth = new Map<string, ConsBucket>();
   const consTeacher = new Map<string, { sessions: number; actualHours: number }>();
   let totalSessions = 0;
@@ -1873,12 +2113,22 @@ export function getPanoramaOverview(reportId: number): PanoramaOverview {
     totalActual += ah;
     totalUnsettled += un;
     totalUnsettledHours += uh;
-    const m = consMonth.get(String(r.month)) ?? { sessions: 0, scheduledHours: 0, actualHours: 0, unsettled: 0, unsettledHours: 0 };
-    m.sessions += sessions; m.scheduledHours += sh; m.actualHours += ah;
-    m.unsettled += un; m.unsettledHours += uh;
+    const m = consMonth.get(String(r.month)) ?? {
+      sessions: 0,
+      scheduledHours: 0,
+      actualHours: 0,
+      unsettled: 0,
+      unsettledHours: 0,
+    };
+    m.sessions += sessions;
+    m.scheduledHours += sh;
+    m.actualHours += ah;
+    m.unsettled += un;
+    m.unsettledHours += uh;
     consMonth.set(String(r.month), m);
     const t = consTeacher.get(String(r.teacher)) ?? { sessions: 0, actualHours: 0 };
-    t.sessions += sessions; t.actualHours += ah;
+    t.sessions += sessions;
+    t.actualHours += ah;
     consTeacher.set(String(r.teacher), t);
   }
   const allSessions = totalSessions + totalUnsettled;
@@ -1972,13 +2222,17 @@ export interface WindowListResult {
 }
 
 function firstEnrollByStudent(reportId: number): Map<string, string> {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id, MIN(first_enroll_date) AS first_enroll_date
     FROM renewal_student_detail
     WHERE report_id = ? AND TRIM(COALESCE(student_id, '')) <> '' AND first_enroll_date IS NOT NULL
     GROUP BY student_id
-  `).all(reportId) as Array<{ student_id: string; first_enroll_date: string }>;
-  return new Map(rows.map(row => [row.student_id.trim(), row.first_enroll_date]));
+  `,
+    )
+    .all(reportId) as Array<{ student_id: string; first_enroll_date: string }>;
+  return new Map(rows.map((row) => [row.student_id.trim(), row.first_enroll_date]));
 }
 
 /**
@@ -1993,31 +2247,43 @@ function firstEnrollByStudent(reportId: number): Map<string, string> {
  * BI 余额快照不含「停课日期」，行内 stopDate 明确返回 null，不拿科目变更日期冒充。
  */
 export function getWindowResult(reportId: number): WindowListResult {
-  const balanceHead = renewalDb.prepare(`
+  const balanceHead = renewalDb
+    .prepare(
+      `
     SELECT snapshot_dt, MAX(fetched_at) AS fetched_at
     FROM renewal_plan_balance
     WHERE report_id = ? AND snapshot_dt IS NOT NULL AND TRIM(snapshot_dt) <> ''
     GROUP BY snapshot_dt
     ORDER BY snapshot_dt DESC
     LIMIT 1
-  `).get(reportId) as { snapshot_dt: string; fetched_at: string | null } | undefined;
+  `,
+    )
+    .get(reportId) as { snapshot_dt: string; fetched_at: string | null } | undefined;
   if (!balanceHead) {
     return { rows: [], source: { kind: 'none', snapshotDate: null, fetchedAt: null } };
   }
 
   const firstEnrolls = firstEnrollByStudent(reportId);
-  const registerRows = renewalDb.prepare(`
+  const registerRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, manager, manager_no, school, student_status, rest_quantity
     FROM renewal_student_register
     WHERE report_id = ?
       AND snapshot_dt = (SELECT MAX(snapshot_dt) FROM renewal_student_register WHERE report_id = ?)
     ORDER BY id ASC
-  `).all(reportId, reportId) as Array<{
-    student_id: string | null; student_name: string | null; manager: string | null;
-    manager_no: string | null; school: string | null; student_status: string | null;
+  `,
+    )
+    .all(reportId, reportId) as Array<{
+    student_id: string | null;
+    student_name: string | null;
+    manager: string | null;
+    manager_no: string | null;
+    school: string | null;
+    student_status: string | null;
     rest_quantity: number | null;
   }>;
-  const registers = new Map<string, typeof registerRows[number]>();
+  const registers = new Map<string, (typeof registerRows)[number]>();
   for (const register of registerRows) {
     const key = (register.student_id ?? '').trim();
     if (key && !registers.has(key)) registers.set(key, register);
@@ -2025,21 +2291,34 @@ export function getWindowResult(reportId: number): WindowListResult {
   /** 在册学生总剩余 = 含「未分配合同」的余额；单科行只是其中一科，不能当学生总课时 */
   const registerHoursByStudent = new Map<string, number>();
   for (const [key, register] of registers) {
-    if (register.rest_quantity !== null && register.rest_quantity !== undefined && Number.isFinite(Number(register.rest_quantity))) {
+    if (
+      register.rest_quantity !== null &&
+      register.rest_quantity !== undefined &&
+      Number.isFinite(Number(register.rest_quantity))
+    ) {
       registerHoursByStudent.set(key, round2(Number(register.rest_quantity)));
     }
   }
 
-  const balanceRows = renewalDb.prepare(`
+  const balanceRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, grade, manager, manager_no, subject, subject_status,
            remaining_hours
     FROM renewal_plan_balance
     WHERE report_id = ? AND snapshot_dt = ?
     ORDER BY remaining_hours ASC, student_name ASC, subject ASC
-  `).all(reportId, balanceHead.snapshot_dt) as Array<{
-    student_id: string | null; student_name: string | null; grade: string | null;
-    manager: string | null; manager_no: string | null; subject: string | null;
-    subject_status: string | null; remaining_hours: number | null;
+  `,
+    )
+    .all(reportId, balanceHead.snapshot_dt) as Array<{
+    student_id: string | null;
+    student_name: string | null;
+    grade: string | null;
+    manager: string | null;
+    manager_no: string | null;
+    subject: string | null;
+    subject_status: string | null;
+    remaining_hours: number | null;
   }>;
 
   /** 同一学生最新快照内各科余额之和 + 待开课合同（未分配合同不在科目明细里） */
@@ -2055,14 +2334,15 @@ export function getWindowResult(reportId: number): WindowListResult {
   }
 
   return {
-    rows: balanceRows.map(r => {
+    rows: balanceRows.map((r) => {
       const studentKey = (r.student_id ?? '').trim();
       const register = registers.get(studentKey);
       const registerHours = registerHoursByStudent.get(studentKey) ?? null;
       const totals = balanceTotals.get(studentKey);
       const totalSubjectHours = totals?.total ?? 0;
       const studentRemainingHours = registerHours ?? (totals ? totalSubjectHours : null);
-      const studentRemainingSource: 'register' | 'subject-sum' | 'none' = registerHours !== null ? 'register' : totals ? 'subject-sum' : 'none';
+      const studentRemainingSource: 'register' | 'subject-sum' | 'none' =
+        registerHours !== null ? 'register' : totals ? 'subject-sum' : 'none';
       const unallocatedHours = registerHours !== null ? round2(Math.max(0, registerHours - totalSubjectHours)) : null;
       const pendingContractHours = totals ? round2(totals.pending) : null;
       const hasUnallocatedContract = (unallocatedHours ?? 0) > 0.01 || (pendingContractHours ?? 0) > 0.01;
@@ -2078,7 +2358,7 @@ export function getWindowResult(reportId: number): WindowListResult {
         managerNo: r.manager_no ?? register?.manager_no ?? null,
         remainingHours: Number(r.remaining_hours) || 0,
         stopDate: null,
-        firstEnrollDate: studentKey ? firstEnrolls.get(studentKey) ?? null : null,
+        firstEnrollDate: studentKey ? (firstEnrolls.get(studentKey) ?? null) : null,
         studentRemainingHours,
         studentRemainingSource,
         unallocatedHours,
@@ -2243,14 +2523,24 @@ function sumMaybeHours(values: Array<number | null>): number | null {
  *   老师和产品去重拼接，科目状态合并后重算档位。
  */
 export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
-  const subjects = renewalDb.prepare(`
+  const subjects = renewalDb
+    .prepare(
+      `
     SELECT * FROM renewal_subject_detail WHERE report_id = ? ORDER BY teacher ASC, student_name ASC, subject ASC
-  `).all(reportId) as any[];
-  const students = renewalDb.prepare(`
+  `,
+    )
+    .all(reportId) as any[];
+  const students = renewalDb
+    .prepare(
+      `
     SELECT student_id, renewed FROM renewal_student_detail WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   const renewedById = new Map<string, number | null>();
-  students.forEach((s) => { renewedById.set(String(s.student_id), s.renewed === null ? null : Number(s.renewed)); });
+  students.forEach((s) => {
+    renewedById.set(String(s.student_id), s.renewed === null ? null : Number(s.renewed));
+  });
 
   // 名字颜色要按整生结论算，构造原始行时还不知道，先不填，最后统一映射
   const rawRows: Array<Omit<SubjectRenewalDto, 'nameColor'>> = subjects.map((r) => {
@@ -2293,15 +2583,21 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     const first = group[0];
     if (group.length === 1) return first;
     const remainingHours = sumMaybeHours(group.map((row) => row.remainingHours));
-    const renewHours = group.reduce<number | null>((best, row) => (
-      row.renewHours === null || !Number.isFinite(row.renewHours)
-        ? best
-        : (best === null ? row.renewHours : Math.max(best, row.renewHours))
-    ), null);
+    const renewHours = group.reduce<number | null>(
+      (best, row) =>
+        row.renewHours === null || !Number.isFinite(row.renewHours)
+          ? best
+          : best === null
+            ? row.renewHours
+            : Math.max(best, row.renewHours),
+      null,
+    );
     // 任一产品行续了这门课，这个科次就算续了；全未知才保留未知，绝不把未知折成「否」
     const subjectRenewed = group.some((row) => row.subjectRenewed === 1)
       ? 1
-      : group.some((row) => row.subjectRenewed === null) ? null : 0;
+      : group.some((row) => row.subjectRenewed === null)
+        ? null
+        : 0;
     return {
       ...first,
       teacher: joinDistinct(group.map((row) => row.teacher)) ?? first.teacher,
@@ -2328,7 +2624,9 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   });
 
   const subjectCount = new Map<string, number>();
-  rows.forEach((r) => { if (r.subject) subjectCount.set(r.studentId, (subjectCount.get(r.studentId) ?? 0) + 1); });
+  rows.forEach((r) => {
+    if (r.subject) subjectCount.set(r.studentId, (subjectCount.get(r.studentId) ?? 0) + 1);
+  });
   const bySubject = new Map<string, { subject: string; rows: number; purple: number; green: number; none: number }>();
   rows.forEach((r) => {
     const key = r.subject ?? '未知科目';
@@ -2342,7 +2640,16 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
   const groupStudents = new Map<string, Set<string>>();
   rows.forEach((r) => {
     const key = (r.subjectGroup ?? '').trim() || '未标注科组';
-    const item = byGroup.get(key) ?? { group: key, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
+    const item = byGroup.get(key) ?? {
+      group: key,
+      rows: 0,
+      purple: 0,
+      green: 0,
+      none: 0,
+      unknown: 0,
+      students: 0,
+      rate: null,
+    };
     item.rows += 1;
     if (r.subjectRenewed === null) item.unknown += 1;
     else item[r.color] += 1;
@@ -2356,7 +2663,11 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
     .map((item) => {
       // 与页面整体续科率、老师榜、科组交叉矩阵保持同一口径：紫科次 ÷ 科次数（未知也算科次）。
       // 以前这里把未知从分母里剔掉，同步后一旦出现未知科次，科组卡片就会比同屏其它位置偏高。
-      return { ...item, students: groupStudents.get(item.group)?.size ?? 0, rate: item.rows > 0 ? (item.purple / item.rows) * 100 : null };
+      return {
+        ...item,
+        students: groupStudents.get(item.group)?.size ?? 0,
+        rate: item.rows > 0 ? (item.purple / item.rows) * 100 : null,
+      };
     })
     .sort((a, b) => {
       const ai = groupOrder.indexOf(a.group);
@@ -2367,7 +2678,10 @@ export function getSubjectRenewal(reportId: number): SubjectRenewalOverview {
 
   let purpleStudents = 0;
   let greenStudents = 0;
-  studentColor.forEach((c) => { if (c === 'purple') purpleStudents += 1; else if (c === 'green') greenStudents += 1; });
+  studentColor.forEach((c) => {
+    if (c === 'purple') purpleStudents += 1;
+    else if (c === 'green') greenStudents += 1;
+  });
 
   // 名字着色跟人走：同一个学生在多科次里必须同一个颜色，否则同一个人名会在表里忽紫忽绿
   const namedRows = rows.map((row) => ({ ...row, nameColor: studentColor.get(row.studentId) ?? 'none' }));
@@ -2406,15 +2720,27 @@ function campusKeyPart(value: unknown): string {
  * 找不到再退到这名学生在该月最近出现的校区；仍找不到归「未识别校区」，
  * 绝不拿其他账号的校区来补。率沿用页面口径：紫科次 ÷ 科次数（含未知）。
  */
-export function withSubjectCampus(overview: SubjectRenewalOverview, ownerId: number, month: string | null): SubjectRenewalWithCampus {
-  interface AttendanceCampus { student_id: string | null; subject: string | null; campus: string | null; }
+export function withSubjectCampus(
+  overview: SubjectRenewalOverview,
+  ownerId: number,
+  month: string | null,
+): SubjectRenewalWithCampus {
+  interface AttendanceCampus {
+    student_id: string | null;
+    subject: string | null;
+    campus: string | null;
+  }
   const monthFilter = month ? ' AND stat_month = ?' : '';
   const params: Array<string | number> = month ? [ownerId, month] : [ownerId];
-  const attendance = renewalDb.prepare(`
+  const attendance = renewalDb
+    .prepare(
+      `
     SELECT student_id, subject, campus FROM renewal_personal_attendance
     WHERE owner_id = ?${monthFilter} AND TRIM(COALESCE(campus, '')) <> ''
     ORDER BY snapshot_dt DESC, course_date DESC, id DESC
-  `).all(...params) as AttendanceCampus[];
+  `,
+    )
+    .all(...params) as AttendanceCampus[];
   const exact = new Map<string, string>();
   const latestByStudent = new Map<string, string>();
   for (const item of attendance) {
@@ -2436,7 +2762,16 @@ export function withSubjectCampus(overview: SubjectRenewalOverview, ownerId: num
   const studentsByCampus = new Map<string, Set<string>>();
   for (const row of rows) {
     const campus = (row.campus ?? '').trim() || '未识别校区';
-    const stat = buckets.get(campus) ?? { campus, rows: 0, purple: 0, green: 0, none: 0, unknown: 0, students: 0, rate: null };
+    const stat = buckets.get(campus) ?? {
+      campus,
+      rows: 0,
+      purple: 0,
+      green: 0,
+      none: 0,
+      unknown: 0,
+      students: 0,
+      rate: null,
+    };
     stat.rows += 1;
     if (row.subjectRenewed === null) stat.unknown += 1;
     else if (row.color === 'purple') stat.purple += 1;
@@ -2457,15 +2792,22 @@ export function withSubjectCampus(overview: SubjectRenewalOverview, ownerId: num
   const matched = rows.filter((row) => !!row.campus).length;
   let campusNote = '';
   if (rows.length === 0) campusNote = '还没有续科率科次，暂无校区汇总。';
-  else if (attendance.length === 0) campusNote = '该报表月还没有同步带校区的逐节考勤，暂时都归入「未识别校区」；同步考勤后会自动匹配。';
-  else if (matched < rows.length) campusNote = matched + ' / ' + rows.length + ' 个科次已匹配校区，其余归「未识别校区」。校区来自该账号该报表月的逐节考勤。';
+  else if (attendance.length === 0)
+    campusNote = '该报表月还没有同步带校区的逐节考勤，暂时都归入「未识别校区」；同步考勤后会自动匹配。';
+  else if (matched < rows.length)
+    campusNote =
+      matched + ' / ' + rows.length + ' 个科次已匹配校区，其余归「未识别校区」。校区来自该账号该报表月的逐节考勤。';
   else campusNote = rows.length + ' 个科次均已匹配校区。校区来自该账号该报表月的逐节考勤。';
   return { ...overview, rows, byCampus, campusNote };
 }
 
 /** 续科率接口单独取数时也带上该账号的校区汇总 */
 export function getSubjectRenewalWithCampus(reportId: number, ownerId: number): SubjectRenewalWithCampus {
-  const month = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
+  const month =
+    (
+      renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as
+        { stat_month: string | null } | undefined
+    )?.stat_month ?? null;
   return withSubjectCampus(getSubjectRenewal(reportId), ownerId, month);
 }
 
@@ -2493,15 +2835,28 @@ export interface MissingSubjectRenewalRow {
  *  - 全部只读这个报表 / 这个账号的考勤，不跨账号补数。
  */
 export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number): MissingSubjectRenewalRow[] {
-  const report = renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined;
+  const report = renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as
+    { stat_month: string | null } | undefined;
   const month = report?.stat_month ?? null;
-  const renewedRows = renewalDb.prepare(`
+  const renewedRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, grade, manager
     FROM renewal_student_detail
     WHERE report_id = ? AND COALESCE(renewed, 0) = 1
     ORDER BY id ASC
-  `).all(reportId) as Array<{ student_id: string | null; student_name: string | null; grade: string | null; manager: string | null }>;
-  const renewed = new Map<string, { studentId: string; studentName: string; grade: string | null; manager: string | null }>();
+  `,
+    )
+    .all(reportId) as Array<{
+    student_id: string | null;
+    student_name: string | null;
+    grade: string | null;
+    manager: string | null;
+  }>;
+  const renewed = new Map<
+    string,
+    { studentId: string; studentName: string; grade: string | null; manager: string | null }
+  >();
   for (const item of renewedRows) {
     const id = String(item.student_id ?? '').trim();
     const key = campusKeyPart(id);
@@ -2516,53 +2871,86 @@ export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number
   if (renewed.size === 0) return [];
 
   const recordedKeys = new Set<string>();
-  for (const r of renewalDb.prepare('SELECT student_id, subject FROM renewal_subject_detail WHERE report_id = ?').all(reportId) as Array<{ student_id: string | null; subject: string | null }>) {
+  for (const r of renewalDb
+    .prepare('SELECT student_id, subject FROM renewal_subject_detail WHERE report_id = ?')
+    .all(reportId) as Array<{ student_id: string | null; subject: string | null }>) {
     recordedKeys.add(campusKeyPart(r.student_id) + '\u0001' + campusKeyPart(r.subject));
   }
 
   const pairKey = (student: unknown, subject: unknown) => campusKeyPart(student) + '\u0001' + campusKeyPart(subject);
 
-  interface TeacherInfo { teacher: string; teacherNo: string | null; campus: string | null }
+  interface TeacherInfo {
+    teacher: string;
+    teacherNo: string | null;
+    campus: string | null;
+  }
   const teacherFromAttendance = new Map<string, TeacherInfo>();
   const campusByStudent = new Map<string, string>();
   if (month) {
-    const attendance = renewalDb.prepare(`
+    const attendance = renewalDb
+      .prepare(
+        `
       SELECT student_id, subject, teacher_name, teacher_no, campus
       FROM renewal_personal_attendance
       WHERE owner_id = ? AND stat_month = ?
       ORDER BY snapshot_dt DESC, course_date DESC, id DESC
-    `).all(ownerId, month) as Array<{ student_id: string | null; subject: string | null; teacher_name: string | null; teacher_no: string | null; campus: string | null }>;
+    `,
+      )
+      .all(ownerId, month) as Array<{
+      student_id: string | null;
+      subject: string | null;
+      teacher_name: string | null;
+      teacher_no: string | null;
+      campus: string | null;
+    }>;
     for (const item of attendance) {
       const pair = pairKey(item.student_id, item.subject);
       const teacher = String(item.teacher_name ?? '').trim();
       const campus = String(item.campus ?? '').trim() || null;
-      if (teacher && !teacherFromAttendance.has(pair)) teacherFromAttendance.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus });
+      if (teacher && !teacherFromAttendance.has(pair))
+        teacherFromAttendance.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus });
       const studentKey = campusKeyPart(item.student_id);
       if (campus && studentKey && !campusByStudent.has(studentKey)) campusByStudent.set(studentKey, campus);
     }
   }
-  const consumeHead = renewalDb.prepare('SELECT MAX(stat_month) AS stat_month FROM renewal_month_consume WHERE report_id = ?').get(reportId) as { stat_month: string | null } | undefined;
+  const consumeHead = renewalDb
+    .prepare('SELECT MAX(stat_month) AS stat_month FROM renewal_month_consume WHERE report_id = ?')
+    .get(reportId) as { stat_month: string | null } | undefined;
   const teacherFromConsume = new Map<string, TeacherInfo>();
   if (consumeHead?.stat_month) {
-    const consume = renewalDb.prepare(`
+    const consume = renewalDb
+      .prepare(
+        `
       SELECT student_id, subject, teacher, teacher_no
       FROM renewal_month_consume
       WHERE report_id = ? AND stat_month = ?
       ORDER BY snapshot_dt DESC, id DESC
-    `).all(reportId, consumeHead.stat_month) as Array<{ student_id: string | null; subject: string | null; teacher: string | null; teacher_no: string | null }>;
+    `,
+      )
+      .all(reportId, consumeHead.stat_month) as Array<{
+      student_id: string | null;
+      subject: string | null;
+      teacher: string | null;
+      teacher_no: string | null;
+    }>;
     for (const item of consume) {
       const pair = pairKey(item.student_id, item.subject);
       const teacher = String(item.teacher ?? '').trim();
-      if (teacher && !teacherFromConsume.has(pair)) teacherFromConsume.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus: null });
+      if (teacher && !teacherFromConsume.has(pair))
+        teacherFromConsume.set(pair, { teacher, teacherNo: item.teacher_no ?? null, campus: null });
     }
   }
   const teacherFromPlan = new Map<string, TeacherInfo>();
-  const plan = renewalDb.prepare(`
+  const plan = renewalDb
+    .prepare(
+      `
     SELECT student_id, subject, teacher
     FROM renewal_plan_course
     WHERE report_id = ? AND TRIM(COALESCE(teacher, '')) <> ''
     ORDER BY week_start DESC, id DESC
-  `).all(reportId) as Array<{ student_id: string | null; subject: string | null; teacher: string | null }>;
+  `,
+    )
+    .all(reportId) as Array<{ student_id: string | null; subject: string | null; teacher: string | null }>;
   for (const item of plan) {
     const pair = pairKey(item.student_id, item.subject);
     const teacher = String(item.teacher ?? '').trim();
@@ -2570,25 +2958,42 @@ export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number
   }
   const teacherFor = (student: unknown, subject: unknown): TeacherInfo => {
     const pair = pairKey(student, subject);
-    return teacherFromAttendance.get(pair) ?? teacherFromConsume.get(pair) ?? teacherFromPlan.get(pair) ?? { teacher: '', teacherNo: null, campus: null };
+    return (
+      teacherFromAttendance.get(pair) ??
+      teacherFromConsume.get(pair) ??
+      teacherFromPlan.get(pair) ?? { teacher: '', teacherNo: null, campus: null }
+    );
   };
 
-  const balanceHead = renewalDb.prepare(`
+  const balanceHead = renewalDb
+    .prepare(
+      `
     SELECT MAX(snapshot_dt) AS snapshot_dt FROM renewal_plan_balance
     WHERE report_id = ? AND snapshot_dt IS NOT NULL AND TRIM(snapshot_dt) <> ''
-  `).get(reportId) as { snapshot_dt: string | null } | undefined;
+  `,
+    )
+    .get(reportId) as { snapshot_dt: string | null } | undefined;
   const out: MissingSubjectRenewalRow[] = [];
   const seen = new Set<string>();
   const hasBalance = new Set<string>();
   if (balanceHead?.snapshot_dt) {
-    const balances = renewalDb.prepare(`
+    const balances = renewalDb
+      .prepare(
+        `
       SELECT student_id, student_name, grade, manager, subject, subject_status, remaining_hours
       FROM renewal_plan_balance
       WHERE report_id = ? AND snapshot_dt = ?
       ORDER BY remaining_hours DESC, student_name ASC, subject ASC
-    `).all(reportId, balanceHead.snapshot_dt) as Array<{
-      student_id: string | null; student_name: string | null; grade: string | null; manager: string | null;
-      subject: string | null; subject_status: string | null; remaining_hours: number | null;
+    `,
+      )
+      .all(reportId, balanceHead.snapshot_dt) as Array<{
+      student_id: string | null;
+      student_name: string | null;
+      grade: string | null;
+      manager: string | null;
+      subject: string | null;
+      subject_status: string | null;
+      remaining_hours: number | null;
     }>;
     for (const b of balances) {
       const studentKey = campusKeyPart(b.student_id);
@@ -2608,7 +3013,8 @@ export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number
         subject: subject || '未标注科目',
         teacher: info.teacher,
         teacherNo: info.teacherNo,
-        remainingHours: b.remaining_hours === null || b.remaining_hours === undefined ? null : round2(Number(b.remaining_hours) || 0),
+        remainingHours:
+          b.remaining_hours === null || b.remaining_hours === undefined ? null : round2(Number(b.remaining_hours) || 0),
         subjectStatus: b.subject_status ?? null,
         campus: info.campus ?? campusByStudent.get(studentKey) ?? null,
       });
@@ -2633,11 +3039,14 @@ export function getRenewedWithoutSubjectRecord(reportId: number, ownerId: number
   out.sort((a, b) => {
     const ah = a.remainingHours ?? -1;
     const bh = b.remainingHours ?? -1;
-    return bh - ah || a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') || a.subject.localeCompare(b.subject, 'zh-Hans-CN');
+    return (
+      bh - ah ||
+      a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-Hans-CN')
+    );
   });
   return out;
 }
-
 
 /** 对账分档：三档必须分开显示，不能把差额并进任一单侧口径 */
 export type ReconTier = 'strict' | 'explained' | 'pending';
@@ -2690,24 +3099,36 @@ function round2(n: number): number {
  * 剩下的一律 pending，不做任何猜测性归因。
  */
 export function getRenewalRecon(reportId: number): RenewalReconDto {
-  const reportRow = renewalDb.prepare(
-    'SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { stat_month: string | null; uploaded_by: number | null } | undefined;
+  const reportRow = renewalDb
+    .prepare('SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?')
+    .get(reportId) as { stat_month: string | null; uploaded_by: number | null } | undefined;
   // 预存转化面额按「批次所属账号 + 统计月」取规则；没配置过就沿用默认 500 元
   const prepaidRule = getPrepaidRule(reportRow?.uploaded_by, reportRow?.stat_month ?? '');
   const faceAmount = prepaidRule.faceAmount;
-  const perfRows = renewalDb.prepare(`
+  const perfRows = renewalDb
+    .prepare(
+      `
     SELECT person, person_no, product_type, renew_amount, total_amount, student
     FROM renewal_actual_perf WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
   // 续费分配（学生级计划额）是拆解待确认差额的基准：超出部分只能是「多买了别的产品」
-  const planRows = renewalDb.prepare(`
+  const planRows = renewalDb
+    .prepare(
+      `
     SELECT student_name, manager, amount FROM renewal_plan_allocation WHERE report_id = ?
-  `).all(reportId) as any[];
-  const subjectRow = renewalDb.prepare(`
+  `,
+    )
+    .all(reportId) as any[];
+  const subjectRow = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(SUM(renew_hours), 0) AS hours, COUNT(*) AS rows
     FROM renewal_subject_detail WHERE report_id = ?
-  `).get(reportId) as any;
+  `,
+    )
+    .get(reportId) as any;
 
   const perfTotal = round2(perfRows.reduce((s, r) => s + (Number(r.renew_amount) || 0), 0));
   const subjectRenewedHours = round2(Number(subjectRow?.hours) || 0);
@@ -2719,7 +3140,7 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
   const byProductMap = new Map<string, { productType: string; amount: number; contracts: number }>();
   const byPersonMap = new Map<string, { person: string; personNo: string | null; amount: number; contracts: number }>();
   // 计划表里出现过的学生 = 有本次续费预算，不可能是纯粹的预存转化
-  const plannedStudents = new Set(planRows.map(r => String(r.student_name ?? '').trim()).filter(Boolean));
+  const plannedStudents = new Set(planRows.map((r) => String(r.student_name ?? '').trim()).filter(Boolean));
   // 每名学生的续费笔数：用于排除「本月续了多笔」的正常续科学生
   const perfCountByStudent = new Map<string, number>();
   const prepaidOnceSet = new Set<string>();
@@ -2743,8 +3164,12 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     byProductMap.set(productKey, p);
 
     const personKey = (r.person ?? '') + '|' + (r.person_no ?? '');
-    const q = byPersonMap.get(personKey)
-      ?? { person: String(r.person ?? ''), personNo: r.person_no ?? null, amount: 0, contracts: 0 };
+    const q = byPersonMap.get(personKey) ?? {
+      person: String(r.person ?? ''),
+      personNo: r.person_no ?? null,
+      amount: 0,
+      contracts: 0,
+    };
     q.amount = round2(q.amount + amount);
     q.contracts += 1;
     byPersonMap.set(personKey, q);
@@ -2754,7 +3179,10 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     //   ① 该学生不在续费分配表里（没有个性化续费计划，不是本次续科）
     //   ② 该学生这一个月只有唯一一笔续费（一笔 = 一次预存转出）
     //   ③ 金额等于本月生效的预存面额（默认 500，可按月配置）
-    if (isPrepaidTransfer(r, prepaidOnceSet, faceAmount) || (productKey === PREPAID_TRANSFER_PRODUCT && amount === faceAmount)) {
+    if (
+      isPrepaidTransfer(r, prepaidOnceSet, faceAmount) ||
+      (productKey === PREPAID_TRANSFER_PRODUCT && amount === faceAmount)
+    ) {
       prepaidCount += 1;
       prepaidAmount = round2(prepaidAmount + amount);
     }
@@ -2772,9 +3200,11 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
     }
   });
   const pendingFromPerf = round2(gapBreakdown.reduce((s, x) => s + x.amount, 0));
-  const gapExplainedAmount = round2(gapBreakdown.filter(x => x.noteStatus === 'explained').reduce((s, x) => s + x.amount, 0));
+  const gapExplainedAmount = round2(
+    gapBreakdown.filter((x) => x.noteStatus === 'explained').reduce((s, x) => s + x.amount, 0),
+  );
   const gapOpenAmount = round2(pendingFromPerf - gapExplainedAmount);
-  const gapExplainedCount = gapBreakdown.filter(x => x.noteStatus === 'explained').length;
+  const gapExplainedCount = gapBreakdown.filter((x) => x.noteStatus === 'explained').length;
   // 待确认差额的两种口径必须一起披露：
   //   pending         = 业绩 - 预存转化 - 续科率续出课时（跨表口径，续科率未回填时等于业绩全额）
   //   pendingFromPerf = 业绩 - 续费分配计划额（学生级，逐条可销账）
@@ -2803,10 +3233,7 @@ export function getRenewalRecon(reportId: number): RenewalReconDto {
       tier: 'pending',
       label: '待确认差额',
       amount: pendingFromPerf,
-      evidence: [
-        `按续费分配的学生级计划额算出的超出量，${gapBreakdown.length} 条`,
-        '逐条可销账，见下方学生级拆解',
-      ],
+      evidence: [`按续费分配的学生级计划额算出的超出量，${gapBreakdown.length} 条`, '逐条可销账，见下方学生级拆解'],
     },
   ];
 
@@ -2863,10 +3290,7 @@ export type ReconGapStatus = 'open' | 'explained';
  */
 type ReconGapDraft = Omit<ReconGapLine, 'key' | 'noteStatus' | 'note'>;
 
-function buildGapBreakdown(
-  planRows: any[],
-  perfRows: any[],
-): ReconGapLine[] {
+function buildGapBreakdown(planRows: any[], perfRows: any[]): ReconGapLine[] {
   const planByStudent = new Map<string, number>();
   planRows.forEach((r) => {
     const name = String(r.student_name ?? '').trim();
@@ -2884,7 +3308,11 @@ function buildGapBreakdown(
     const budget = planByStudent.get(student);
     if (budget === undefined) {
       lines.push({
-        kind: 'unplanned_student', student, person, productType, amount,
+        kind: 'unplanned_student',
+        student,
+        person,
+        productType,
+        amount,
         reason: '续费分配里没有这名学生，整笔为超出计划',
       });
     }
@@ -2909,11 +3337,15 @@ function buildGapBreakdown(
     if (extra <= 0) return;
     rec.rows.sort((a, b) => b.amount - a.amount);
     // 用小班/其他这类非计划内产品解释超额；都解释不了就归到最大那条
-    const extras = rec.rows.filter(x => x.productType === '小班' || x.productType === '其他');
+    const extras = rec.rows.filter((x) => x.productType === '小班' || x.productType === '其他');
     if (extras.length > 0) {
       extras.forEach((x) => {
         lines.push({
-          kind: 'extra_product', student, person: rec.person, productType: x.productType, amount: x.amount,
+          kind: 'extra_product',
+          student,
+          person: rec.person,
+          productType: x.productType,
+          amount: x.amount,
           reason: `${x.productType}不在个性化计划内，属额外签约`,
         });
       });
@@ -2921,7 +3353,11 @@ function buildGapBreakdown(
     }
     const top = rec.rows[0];
     lines.push({
-      kind: 'extra_product', student, person: rec.person, productType: top.productType, amount: extra,
+      kind: 'extra_product',
+      student,
+      person: rec.person,
+      productType: top.productType,
+      amount: extra,
       reason: `计划内产品实签超出预算 ${fmtCents(budget)}`,
     });
   });
@@ -2945,7 +3381,9 @@ function withGapKeys(lines: ReconGapDraft[]): ReconGapLine[] {
 
 /** 读已落库的核销记录；换批次/删批次时随 report 级联清掉，不会串月。 */
 function loadGapNotes(reportId: number): Map<string, { status: ReconGapStatus; note: string }> {
-  const rows = renewalDb.prepare('SELECT gap_key, status, note FROM renewal_recon_note WHERE report_id = ?').all(reportId) as any[];
+  const rows = renewalDb
+    .prepare('SELECT gap_key, status, note FROM renewal_recon_note WHERE report_id = ?')
+    .all(reportId) as any[];
   const map = new Map<string, { status: ReconGapStatus; note: string }>();
   rows.forEach((row) => {
     const status: ReconGapStatus = row.status === 'explained' ? 'explained' : 'open';
@@ -2971,11 +3409,15 @@ export function setReconGapNote(
   if (!key) throw new Error('缺少差额行标识');
   if (status !== 'open' && status !== 'explained') throw new Error('无效的核销状态');
   const current = getRenewalRecon(reportId);
-  if (!current.gapBreakdown.some(line => line.key === key)) {
+  if (!current.gapBreakdown.some((line) => line.key === key)) {
     throw new Error('差额行不存在，可能批次已更新，请刷新后重试');
   }
-  const text = String(note ?? '').trim().slice(0, 500);
-  renewalDb.prepare(`
+  const text = String(note ?? '')
+    .trim()
+    .slice(0, 500);
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_recon_note (report_id, gap_key, status, note, updated_by, updated_at)
     VALUES (?, ?, ?, ?, ?, ${SQL_NOW})
     ON CONFLICT(report_id, gap_key) DO UPDATE SET
@@ -2983,7 +3425,9 @@ export function setReconGapNote(
       note = excluded.note,
       updated_by = excluded.updated_by,
       updated_at = ${SQL_NOW}
-  `).run(reportId, key, status, text, updatedBy);
+  `,
+    )
+    .run(reportId, key, status, text, updatedBy);
   return getRenewalRecon(reportId);
 }
 
@@ -3032,13 +3476,21 @@ export interface PlanVsActualOverview {
  * 姓名两侧都要 trim：原表里存在前后空格，直接比会漏行。
  */
 export function getPlanVsActual(reportId: number): PlanVsActualOverview {
-  const planRows = renewalDb.prepare(`
+  const planRows = renewalDb
+    .prepare(
+      `
     SELECT manager, student_name, keci_count, keshi, amount
     FROM renewal_plan_allocation WHERE report_id = ?
-  `).all(reportId) as any[];
-  const perfRows = renewalDb.prepare(`
+  `,
+    )
+    .all(reportId) as any[];
+  const perfRows = renewalDb
+    .prepare(
+      `
     SELECT person, person_no, renew_amount FROM renewal_actual_perf WHERE report_id = ?
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   const norm = (v: unknown) => String(v ?? '').trim();
   // 业绩人员原文本形如「郑淼林(X49763)」，去掉括号工号才是学管姓名
@@ -3050,8 +3502,15 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
     let row = map.get(key);
     if (!row) {
       row = {
-        manager: key, planAmount: 0, planStudents: 0, planKeci: 0, planHours: 0,
-        actualAmount: 0, actualContracts: 0, gap: 0, rate: null,
+        manager: key,
+        planAmount: 0,
+        planStudents: 0,
+        planKeci: 0,
+        planHours: 0,
+        actualAmount: 0,
+        actualContracts: 0,
+        gap: 0,
+        rate: null,
         students: new Set<string>(),
       };
       map.set(key, row);
@@ -3077,37 +3536,35 @@ export function getPlanVsActual(reportId: number): PlanVsActualOverview {
     row.actualContracts += 1;
   });
 
-  const rows: PlanVsActualDto[] = [...map.values()].map((r) => {
-    const gap = round2(r.actualAmount - r.planAmount);
-    return {
-      manager: r.manager,
-      planAmount: r.planAmount,
-      planStudents: r.students.size,
-      planKeci: r.planKeci,
-      planHours: r.planHours,
-      actualAmount: r.actualAmount,
-      actualContracts: r.actualContracts,
-      gap,
-      rate: r.planAmount > 0 ? round2((r.actualAmount / r.planAmount) * 100) : null,
-    };
-  }).sort((a, b) => b.planAmount - a.planAmount);
+  const rows: PlanVsActualDto[] = [...map.values()]
+    .map((r) => {
+      const gap = round2(r.actualAmount - r.planAmount);
+      return {
+        manager: r.manager,
+        planAmount: r.planAmount,
+        planStudents: r.students.size,
+        planKeci: r.planKeci,
+        planHours: r.planHours,
+        actualAmount: r.actualAmount,
+        actualContracts: r.actualContracts,
+        gap,
+        rate: r.planAmount > 0 ? round2((r.actualAmount / r.planAmount) * 100) : null,
+      };
+    })
+    .sort((a, b) => b.planAmount - a.planAmount);
 
   const planAmount = round2(rows.reduce((s, r) => s + r.planAmount, 0));
   const actualAmount = round2(rows.reduce((s, r) => s + r.actualAmount, 0));
   // 名字对不上就把差额单独报出来，不摊回任何一个学管头上
-  const unclaimedPlanAmount = round2(rows
-    .filter(r => r.actualAmount === 0)
-    .reduce((s, r) => s + r.planAmount, 0));
-  const unplannedActualAmount = round2(rows
-    .filter(r => r.planAmount === 0)
-    .reduce((s, r) => s + r.actualAmount, 0));
+  const unclaimedPlanAmount = round2(rows.filter((r) => r.actualAmount === 0).reduce((s, r) => s + r.planAmount, 0));
+  const unplannedActualAmount = round2(rows.filter((r) => r.planAmount === 0).reduce((s, r) => s + r.actualAmount, 0));
 
   return {
     reportId,
     rows,
     totals: {
       planAmount,
-      planStudents: new Set(planRows.map(r => norm(r.student_name)).filter(Boolean)).size,
+      planStudents: new Set(planRows.map((r) => norm(r.student_name)).filter(Boolean)).size,
       planKeci: rows.reduce((s, r) => s + r.planKeci, 0),
       planHours: round2(rows.reduce((s, r) => s + r.planHours, 0)),
       actualAmount,
@@ -3324,7 +3781,7 @@ export interface BiOverview {
     avgOrder: number | null;
     /** live = 实时业绩快照；excel = 批次里粘贴的个人业绩统计 */
     /** 业绩只取 BOSS 同步快照；none 表示尚未同步，不是 Excel 回退。 */
-  perfSource: 'live' | 'none';
+    perfSource: 'live' | 'none';
     /** 实时业绩最后一次同步时刻（UTC+8 文本），excel 口径为 null */
     perfSyncedAt: string | null;
     /** 个性化现金流 = 1对1 + 1对多；班课与其他不计入 */
@@ -3380,10 +3837,37 @@ interface LivePerfAgg {
   /** 当前口径内的全部合同数（含新签）：部门现金流口径 */
   allContracts: number;
   product: { one2one: number; one2many: number; small: number; other: number };
-  byPerson: Map<string, { cash: number; gross: number; refund: number; contracts: number; allContracts: number; product: { one2one: number; one2many: number; small: number; other: number } }>;
+  byPerson: Map<
+    string,
+    {
+      cash: number;
+      gross: number;
+      refund: number;
+      contracts: number;
+      allContracts: number;
+      product: { one2one: number; one2many: number; small: number; other: number };
+    }
+  >;
   /** 全部业绩人员按部门汇总；不受当前筛选影响，用来渲染部门芯片 */
-  byDepartment: Map<string, { cash: number; gross: number; refund: number; contracts: Set<string>; allContracts: Set<string>; persons: Set<string>; personalized: number; inferred: boolean }>;
-  personDepartments: Array<{ person: string; department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }>;
+  byDepartment: Map<
+    string,
+    {
+      cash: number;
+      gross: number;
+      refund: number;
+      contracts: Set<string>;
+      allContracts: Set<string>;
+      persons: Set<string>;
+      personalized: number;
+      inferred: boolean;
+    }
+  >;
+  personDepartments: Array<{
+    person: string;
+    department: string;
+    source: 'manual' | 'organization' | 'role';
+    cashflow: number;
+  }>;
   /** 名册外签单：进不了学管榜，但得让人看见 */
   offRoster: BiOffRosterPerf;
   syncedAt: string | null;
@@ -3402,14 +3886,25 @@ function livePerfAgg(
   roster: Set<string>,
   filter?: { department?: string; ctx?: DepartmentContext },
 ): LivePerfAgg | null {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT person, student, grade, contract_type, product_type, organization,
            renew_amount, refund_amount, total_amount, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
-  `).all(reportId) as Array<{
-    person: string | null; student: string | null; grade: string | null; contract_type: string | null;
-    product_type: string | null; organization: string | null;
-    renew_amount: number | null; refund_amount: number | null; total_amount: number | null; fetched_at: string | null;
+  `,
+    )
+    .all(reportId) as Array<{
+    person: string | null;
+    student: string | null;
+    grade: string | null;
+    contract_type: string | null;
+    product_type: string | null;
+    organization: string | null;
+    renew_amount: number | null;
+    refund_amount: number | null;
+    total_amount: number | null;
+    fetched_at: string | null;
   }>;
   if (rows.length === 0) return null;
   const agg: LivePerfAgg = {
@@ -3433,7 +3928,11 @@ function livePerfAgg(
   // 「全部」也不能拿学管名册去筛，否则这两个部门的人会被当成名册外漏掉。
   const managerScope = scoped && deptFilter === '学习管理部';
   const ctx: DepartmentContext = filter?.ctx ?? {
-    manual: new Map(), managers: new Set(), teachers: new Set(), roles: new Map(), organizations: new Map(),
+    manual: new Map(),
+    managers: new Set(),
+    teachers: new Set(),
+    roles: new Map(),
+    organizations: new Map(),
   };
   // 业绩行上的 signStaffOrganization 只有不是学习中心/校区时才当部门；先建映射，
   // 同一个人多行时以第一条非空为准。
@@ -3442,7 +3941,10 @@ function livePerfAgg(
     const org = (r.organization ?? '').trim();
     if (p !== '' && org !== '' && !ctx.organizations.has(p)) ctx.organizations.set(p, org);
   }
-  const personCash = new Map<string, { department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }>();
+  const personCash = new Map<
+    string,
+    { department: string; source: 'manual' | 'organization' | 'role'; cashflow: number }
+  >();
   // 合同按 (人, 学生, 年级, 类型) 去重，与 Excel 口径同一把尺，见 perfContractKey
   const contractKeys = new Map<string, Set<string>>();
   const allContractKeys = new Map<string, Set<string>>();
@@ -3465,12 +3967,18 @@ function livePerfAgg(
     const { department, source } = departmentOf(person, ctx, r.contract_type ?? '');
     // BOSS 没给岗位时，未进任何名册的签单人会被保守归到规划部；
     // 学管档里这类身份未明的签单人仍进名册外说明，不静默归到规划部。
-    const unknownFallback = source === 'role' && !ctx.managers.has(person) && !ctx.teachers.has(person)
-      && !(ctx.roles?.has(person) ?? false);
+    const unknownFallback =
+      source === 'role' && !ctx.managers.has(person) && !ctx.teachers.has(person) && !(ctx.roles?.has(person) ?? false);
     if (person !== '' && department !== '' && source !== 'none') {
       const dept = agg.byDepartment.get(department) ?? {
-        cash: 0, gross: 0, refund: 0, contracts: new Set<string>(), allContracts: new Set<string>(),
-        persons: new Set<string>(), personalized: 0, inferred: false,
+        cash: 0,
+        gross: 0,
+        refund: 0,
+        contracts: new Set<string>(),
+        allContracts: new Set<string>(),
+        persons: new Set<string>(),
+        personalized: 0,
+        inferred: false,
       };
       dept.cash += cash;
       dept.gross += gross;
@@ -3478,7 +3986,9 @@ function livePerfAgg(
       dept.persons.add(person);
       // 部门芯片上的「合同」含新签：规划部、精品课堂部几乎全是新签合同，
       // 只数续费合同会显示 0 份，和旁边的金额对不上。
-      dept.allContracts.add(perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? '')));
+      dept.allContracts.add(
+        perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? '')),
+      );
       if (productKey === 'one2one' || productKey === 'one2many') dept.personalized += cash;
       if (source === 'role') dept.inferred = true;
       agg.byDepartment.set(department, dept);
@@ -3489,7 +3999,12 @@ function livePerfAgg(
     // 部门筛选：先按归属部门筛，再谈名册；否则切到规划部会一个人都不剩。
     const unassignedOrgRow = managerScope && person === '';
     if (scoped && department !== deptFilter && !(managerScope && unknownFallback) && !unassignedOrgRow) continue;
-    const contractKey = perfContractKey(person, String(r.student ?? ''), String(r.grade ?? ''), String(r.contract_type ?? ''));
+    const contractKey = perfContractKey(
+      person,
+      String(r.student ?? ''),
+      String(r.grade ?? ''),
+      String(r.contract_type ?? ''),
+    );
     if (person !== '' && department !== '') {
       scopeAllKeys.add(contractKey);
       const allBucket = allContractKeys.get(person) ?? new Set<string>();
@@ -3517,7 +4032,12 @@ function livePerfAgg(
     if (isRenewContract) bucket.add(contractKey);
     contractKeys.set(person, bucket);
     const item = agg.byPerson.get(person) ?? {
-      cash: 0, gross: 0, refund: 0, contracts: 0, allContracts: 0, product: { one2one: 0, one2many: 0, small: 0, other: 0 },
+      cash: 0,
+      gross: 0,
+      refund: 0,
+      contracts: 0,
+      allContracts: 0,
+      product: { one2one: 0, one2many: 0, small: 0, other: 0 },
     };
     item.cash += cash;
     item.gross += gross;
@@ -3545,7 +4065,12 @@ function livePerfAgg(
     persons: rankOffRosterPersons(offByPerson),
   };
   agg.personDepartments = [...personCash.entries()]
-    .map(([person, value]) => ({ person, department: value.department, source: value.source, cashflow: Math.round(value.cashflow * 100) / 100 }))
+    .map(([person, value]) => ({
+      person,
+      department: value.department,
+      source: value.source,
+      cashflow: Math.round(value.cashflow * 100) / 100,
+    }))
     .sort((a, b) => b.cashflow - a.cashflow || a.person.localeCompare(b.person, 'zh-Hans-CN'));
   return agg;
 }
@@ -3588,13 +4113,23 @@ export interface PerfDetailOverview {
  */
 export function getPerfDetail(
   reportId: number,
-  opts: { person?: string | null; product?: string | null; keyword?: string | null; department?: string | null; userId?: number } = {},
+  opts: {
+    person?: string | null;
+    product?: string | null;
+    keyword?: string | null;
+    department?: string | null;
+    userId?: number;
+  } = {},
 ): PerfDetailOverview {
-  const live = renewalDb.prepare(`
+  const live = renewalDb
+    .prepare(
+      `
     SELECT person, person_no, student, grade, contract_type, product_type,
            new_amount, renew_amount, refund_amount, total_amount, sign_staff, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
-  `).all(reportId) as any[];
+  `,
+    )
+    .all(reportId) as any[];
 
   // 仅展示 BOSS 实时业绩明细。旧 Excel 粘贴批次不再参与明细或合计。
   const source: 'live' | 'none' = live.length > 0 ? 'live' : 'none';
@@ -3620,16 +4155,20 @@ export function getPerfDetail(
   const department = (opts.department ?? '').trim();
   // 部门归属与现金流看板共用同一份上下文：人工调岗、岗位推断、合同类型兜底规则都一致。
   const deptContext = department && opts.userId != null ? getBiDepartmentContext(reportId, opts.userId) : null;
-  const filtered = rows.filter((r) => {
-    if (person && r.person !== person) return false;
-    if (product && r.productType !== product) return false;
-    if (deptContext && departmentOf(r.person, deptContext, r.contractType ?? undefined).department !== department) return false;
-    if (kw && !r.student.toLowerCase().includes(kw) && !r.person.toLowerCase().includes(kw)) return false;
-    return true;
-  }).sort((a, b) => b.totalAmount - a.totalAmount);
+  const filtered = rows
+    .filter((r) => {
+      if (person && r.person !== person) return false;
+      if (product && r.productType !== product) return false;
+      if (deptContext && departmentOf(r.person, deptContext, r.contractType ?? undefined).department !== department)
+        return false;
+      if (kw && !r.student.toLowerCase().includes(kw) && !r.person.toLowerCase().includes(kw)) return false;
+      return true;
+    })
+    .sort((a, b) => b.totalAmount - a.totalAmount);
 
   const students = new Set(filtered.map((r) => r.person + '|' + r.student));
-  const sum = (pick: (r: PerfDetailRow) => number) => Math.round(filtered.reduce((acc, r) => acc + pick(r), 0) * 100) / 100;
+  const sum = (pick: (r: PerfDetailRow) => number) =>
+    Math.round(filtered.reduce((acc, r) => acc + pick(r), 0) * 100) / 100;
   return {
     source,
     syncedAt,
@@ -3661,9 +4200,9 @@ function managersFromStudents(reportId: number, userId: number, students: RateSt
   }
   if (agg.size === 0) return [];
   const targets = new Map<string, number>();
-  const targetRows = renewalDb.prepare(
-    'SELECT manager_name, target_amount FROM renewal_manager_target WHERE report_id = ? AND user_id = ?',
-  ).all(reportId, userId) as Array<{ manager_name: string | null; target_amount: number | null }>;
+  const targetRows = renewalDb
+    .prepare('SELECT manager_name, target_amount FROM renewal_manager_target WHERE report_id = ? AND user_id = ?')
+    .all(reportId, userId) as Array<{ manager_name: string | null; target_amount: number | null }>;
   for (const t of targetRows) {
     const name = (t.manager_name ?? '').trim();
     if (name !== '' && t.target_amount !== null) targets.set(name, t.target_amount);
@@ -3696,11 +4235,17 @@ export function getBiDepartmentContext(reportId: number, userId: number): Depart
   const subject = getSubjectRenewal(reportId);
   const managerPerf = managersFromStudents(reportId, userId, students);
   const managerNames = new Set<string>();
-  for (const m of managerPerf) { const name = (m.managerName ?? '').trim(); if (name) managerNames.add(name); }
-  for (const s of students) { const name = (s.managerName ?? '').trim(); if (name && name !== '未分配') managerNames.add(name); }
+  for (const m of managerPerf) {
+    const name = (m.managerName ?? '').trim();
+    if (name) managerNames.add(name);
+  }
+  for (const s of students) {
+    const name = (s.managerName ?? '').trim();
+    if (name && name !== '未分配') managerNames.add(name);
+  }
   const teacherNames = new Set<string>();
   for (const row of subject.rows) {
-    for (const name of ((row.teacher ?? '').trim()).split(' / ')) {
+    for (const name of (row.teacher ?? '').trim().split(' / ')) {
       const clean = name.trim();
       if (clean) teacherNames.add(clean);
     }
@@ -3715,14 +4260,14 @@ export function getBiDepartmentContext(reportId: number, userId: number): Depart
   };
 }
 
-export function getBiOverview(
-  reportId: number,
-  userId: number,
-  opts: { department?: string } = {},
-): BiOverview {
+export function getBiOverview(reportId: number, userId: number, opts: { department?: string } = {}): BiOverview {
   const students = getRateStudents(reportId);
   const deposit = getDepositOverview(reportId);
-  const reportMonth = (renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as { stat_month: string | null } | undefined)?.stat_month ?? null;
+  const reportMonth =
+    (
+      renewalDb.prepare('SELECT stat_month FROM renewal_report WHERE id = ?').get(reportId) as
+        { stat_month: string | null } | undefined
+    )?.stat_month ?? null;
   const subject = withSubjectCampus(getSubjectRenewal(reportId), userId, reportMonth);
   // 当月逐日财务营业收入：只读本地快照；源表只到月级的学管现金流不拿来编逐日数。
   const dailyIncome = reportMonth
@@ -3768,18 +4313,23 @@ export function getBiOverview(
     for (const token of splitLinkedTokens(row.studentId)) depositIds.add(token);
   }
   const studentById = new Map<string, RateStudentDto>();
-  students.forEach((s) => { if (s.studentId) studentById.set(s.studentId, s); });
+  students.forEach((s) => {
+    if (s.studentId) studentById.set(s.studentId, s);
+  });
 
   // 老师续生率：一位老师名下的学生里，有多少人整生续费了。
   // 合带的科次在明细里写成「甲 / 乙」，拆开给每位老师各记一个人；
   // 同一个学生在这位老师名下上三科，只算一个人（数人不数科次）。
-  const teacherAgg = new Map<string, {
-    teacherNo: string | null;
-    students: Set<string>;
-    renewed: Set<string>;
-    courses: number;
-    hours: number;
-  }>();
+  const teacherAgg = new Map<
+    string,
+    {
+      teacherNo: string | null;
+      students: Set<string>;
+      renewed: Set<string>;
+      courses: number;
+      hours: number;
+    }
+  >();
   for (const row of subject.rows) {
     const names = ((row.teacher ?? '').trim() || '未标注教师')
       .split(' / ')
@@ -3818,10 +4368,12 @@ export function getBiOverview(
     .sort((a, b) => {
       const thinA = a.students < THIN_TEACHER_STUDENTS ? 1 : 0;
       const thinB = b.students < THIN_TEACHER_STUDENTS ? 1 : 0;
-      return thinA - thinB
-        || (b.rate ?? -1) - (a.rate ?? -1)
-        || b.students - a.students
-        || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
+      return (
+        thinA - thinB ||
+        (b.rate ?? -1) - (a.rate ?? -1) ||
+        b.students - a.students ||
+        a.teacher.localeCompare(b.teacher, 'zh-Hans-CN')
+      );
     });
   let matchedRenewed = 0;
   const matchedIds: string[] = [];
@@ -3878,11 +4430,17 @@ export function getBiOverview(
   // 部门上下文：人工设定 > BOSS 的 signStaffOrganization（仅当它不是学习中心）> 人事主岗位推断。
   // 学管集合来自续生率明细，老师集合来自续科率明细的「老师」列（合带写成「甲 / 乙」，拆开）。
   const managerNames = new Set<string>();
-  for (const m of managerPerf) { const name = (m.managerName ?? '').trim(); if (name) managerNames.add(name); }
-  for (const s of students) { const name = (s.managerName ?? '').trim(); if (name && name !== '未分配') managerNames.add(name); }
+  for (const m of managerPerf) {
+    const name = (m.managerName ?? '').trim();
+    if (name) managerNames.add(name);
+  }
+  for (const s of students) {
+    const name = (s.managerName ?? '').trim();
+    if (name && name !== '未分配') managerNames.add(name);
+  }
   const teacherNames = new Set<string>();
   for (const row of subject.rows) {
-    for (const name of ((row.teacher ?? '').trim()).split(' / ')) {
+    for (const name of (row.teacher ?? '').trim().split(' / ')) {
       const clean = name.trim();
       if (clean) teacherNames.add(clean);
     }
@@ -3890,7 +4448,10 @@ export function getBiOverview(
   const manualDepartments = loadManualDepartments(userId);
   // 人工把某人设成学习管理部，就把他补进学管名册：否则名册筛不到，设了也不生效。
   for (const [person, dept] of manualDepartments) {
-    if (dept === '学习管理部') { roster.add(person); managerNames.add(person); }
+    if (dept === '学习管理部') {
+      roster.add(person);
+      managerNames.add(person);
+    }
   }
   // 学管名册单独一份：不能拿「学生明细里出现过的学管师」当名册，
   // 那正是非学管部人员混进续生榜和现金流的原因。续科率「学管师」列最可信，
@@ -3911,7 +4472,9 @@ export function getBiOverview(
   managerNames.clear();
   for (const name of authoritativeManagers) managerNames.add(name);
   for (const [person, dept] of manualDepartments) {
-    if (dept === '学习管理部') { managerNames.add(person); }
+    if (dept === '学习管理部') {
+      managerNames.add(person);
+    }
   }
   const managerRoster = new Set<string>(subjectRoster);
   if (managerRoster.size === 0) {
@@ -3923,7 +4486,10 @@ export function getBiOverview(
   for (const [person, dept] of manualDepartments) {
     if (dept === '学习管理部') managerRoster.add(person);
     // 人工改到其它部门的人必须从两份名册里移除：只在 add 上生效会让旧名册继续把他算进学管档。
-    if (dept !== '学习管理部') { managerRoster.delete(person); roster.delete(person); }
+    if (dept !== '学习管理部') {
+      managerRoster.delete(person);
+      roster.delete(person);
+    }
   }
   const ctx: DepartmentContext = {
     manual: manualDepartments,
@@ -3944,16 +4510,21 @@ export function getBiOverview(
   const offRoster: BiOffRosterPerf = live ? live.offRoster : { contracts: 0, amount: 0, persons: [] };
   const managerRows = managerScope
     ? managerPerf.filter((m) => {
-      const name = (m.managerName ?? '').trim();
-      return perfRoster.has(name) && departmentOf(name, ctx).department === selectedDept;
-    })
+        const name = (m.managerName ?? '').trim();
+        return perfRoster.has(name) && departmentOf(name, ctx).department === selectedDept;
+      })
     : [];
   // 目标与带生量只属于学管档；「全部」是跨部门口径，不拿学管目标当分母。
   const totalTask = managerScope ? managerRows.reduce((sum, m) => sum + (m.taskAmount ?? 0), 0) : 0;
   const renewedStudents = managerScope ? managerRows.reduce((sum, m) => sum + (m.renewedCount ?? 0), 0) : 0;
   const tutored = managerScope ? managerRows.reduce((sum, m) => sum + (m.tutoredCount ?? 0), 0) : 0;
   const product = live
-    ? { one2one: live.product.one2one, one2many: live.product.one2many, small: live.product.small, other: live.product.other }
+    ? {
+        one2one: live.product.one2one,
+        one2many: live.product.one2many,
+        small: live.product.small,
+        other: live.product.other,
+      }
     : { one2one: 0, one2many: 0, small: 0, other: 0 };
   // 没有 BOSS 快照就没有业绩；目标、带生量仍照常展示，避免把未同步显示成零业绩。
   const totalCash = live ? live.total : 0;
@@ -3990,10 +4561,19 @@ export function getBiOverview(
     live.byPerson.forEach((hit, person) => {
       if (seen.has(person)) return;
       cashByManager.push({
-        manager: person, cashflow: hit.cash, gross: hit.gross, refund: hit.refund,
+        manager: person,
+        cashflow: hit.cash,
+        gross: hit.gross,
+        refund: hit.refund,
         refundRate: hit.gross > 0 ? (hit.refund / hit.gross) * 100 : null,
-        task: 0, completion: null, contracts: hit.contracts,
-        renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
+        task: 0,
+        completion: null,
+        contracts: hit.contracts,
+        renewed: 0,
+        tutored: 0,
+        rate: null,
+        perStudent: null,
+        productCashflow: { ...hit.product },
       });
     });
   }
@@ -4002,43 +4582,62 @@ export function getBiOverview(
   if (!managerScope && live) {
     live.byPerson.forEach((hit, person) => {
       cashByManager.push({
-        manager: person, cashflow: hit.cash, gross: hit.gross, refund: hit.refund,
+        manager: person,
+        cashflow: hit.cash,
+        gross: hit.gross,
+        refund: hit.refund,
         refundRate: hit.gross > 0 ? (hit.refund / hit.gross) * 100 : null,
-        task: 0, completion: null, contracts: hit.allContracts,
-        renewed: 0, tutored: 0, rate: null, perStudent: null, productCashflow: { ...hit.product },
+        task: 0,
+        completion: null,
+        contracts: hit.allContracts,
+        renewed: 0,
+        tutored: 0,
+        rate: null,
+        perStudent: null,
+        productCashflow: { ...hit.product },
       });
     });
   }
   const departments = live
     ? [...live.byDepartment.entries()]
-      .filter(([, value]) => value.persons.size > 0)
-      .map(([name, value]) => {
-        // 学管档时，学习管理部这一格要和上面的「学管总业绩」同一把尺：
-        // 名册外的签单已经单列进 offRoster，不再重复算进部门芯片，否则点进去数字会变。
-        const scoped = managerScope && name === '学习管理部';
-        return {
-          name,
-          cashflow: Math.round((scoped ? live.total : value.cash) * 100) / 100,
-          contracts: scoped ? live.contracts : value.allContracts.size,
-          persons: scoped ? perfRoster.size : value.persons.size,
-          personalized: Math.round((scoped ? product.one2one + product.one2many : value.personalized) * 100) / 100,
-          inferred: value.inferred,
-        };
-      })
-      .sort((a, b) => {
-        const rank = (name: string) => {
-          const index = (DEPARTMENT_NAMES as readonly string[]).indexOf(name);
-          return index < 0 ? 99 : index;
-        };
-        return rank(a.name) - rank(b.name) || b.cashflow - a.cashflow;
-      })
+        .filter(([, value]) => value.persons.size > 0)
+        .map(([name, value]) => {
+          // 学管档时，学习管理部这一格要和上面的「学管总业绩」同一把尺：
+          // 名册外的签单已经单列进 offRoster，不再重复算进部门芯片，否则点进去数字会变。
+          const scoped = managerScope && name === '学习管理部';
+          return {
+            name,
+            cashflow: Math.round((scoped ? live.total : value.cash) * 100) / 100,
+            contracts: scoped ? live.contracts : value.allContracts.size,
+            persons: scoped ? perfRoster.size : value.persons.size,
+            personalized: Math.round((scoped ? product.one2one + product.one2many : value.personalized) * 100) / 100,
+            inferred: value.inferred,
+          };
+        })
+        .sort((a, b) => {
+          const rank = (name: string) => {
+            const index = (DEPARTMENT_NAMES as readonly string[]).indexOf(name);
+            return index < 0 ? 99 : index;
+          };
+          return rank(a.name) - rank(b.name) || b.cashflow - a.cashflow;
+        })
     : [];
   // 不再把名册外的业绩人员补成一行：那种行没有目标、没有带生量，
   // 达成率与人均单产全是 —，只会把榜撑长。它们改成卡片下方的 offRoster 说明。
   cashByManager.sort((a, b) => b.cashflow - a.cashflow);
 
   return {
-    funnel: { base, renewed, rate: biRate(base, renewed), classLast1, classLast2, byManager, managerRoster: [...managerRoster], byGrade, byTeacher },
+    funnel: {
+      base,
+      renewed,
+      rate: biRate(base, renewed),
+      classLast1,
+      classLast2,
+      byManager,
+      managerRoster: [...managerRoster],
+      byGrade,
+      byTeacher,
+    },
     deposit: {
       coupons: deposit.totalCoupons,
       amount: deposit.totalAmount,
@@ -4075,7 +4674,13 @@ export function getBiOverview(
       otherCourses,
       otherRenewed,
       otherRate: biRate(otherCourses, otherRenewed),
-      bySubject: subject.bySubject.map((s) => ({ subject: s.subject, courses: s.rows, purple: s.purple, green: s.green, none: s.none })),
+      bySubject: subject.bySubject.map((s) => ({
+        subject: s.subject,
+        courses: s.rows,
+        purple: s.purple,
+        green: s.green,
+        none: s.none,
+      })),
       byGrade: [...gradeSubj.entries()]
         .map(([grade, v]) => ({ grade, ...v }))
         .sort((a, b) => gradeRank(a.grade) - gradeRank(b.grade) || b.courses - a.courses),
@@ -4138,21 +4743,24 @@ export interface BiCompare extends BiCompareSide {
 }
 
 export function getBiCompare(reportId: number, userId: number, opts: { department?: string } = {}): BiCompare | null {
-  const current = renewalDb.prepare(
-    'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?'
-  ).get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
+  const current = renewalDb
+    .prepare('SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?')
+    .get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
   // 没写统计月份的批次（手工上传、表头认不出月份）没有可比对象，不猜
   if (!current || !current.stat_month) return null;
 
   const center = (current.center_name ?? '').trim();
-  const pickPrevious = (sameCenter: boolean) => renewalDb.prepare(
-    `SELECT id, stat_month, center_name FROM renewal_report
+  const pickPrevious = (sameCenter: boolean) =>
+    renewalDb
+      .prepare(
+        `SELECT id, stat_month, center_name FROM renewal_report
       WHERE uploaded_by = ? AND stat_month IS NOT NULL AND stat_month < ?
         ${sameCenter ? 'AND center_name = ?' : ''}
       ORDER BY stat_month DESC, uploaded_at DESC, id DESC
-      LIMIT 1`
-  ).get(...(sameCenter ? [userId, current.stat_month, center] : [userId, current.stat_month])) as
-    { id: number; stat_month: string | null; center_name: string | null } | undefined;
+      LIMIT 1`,
+      )
+      .get(...(sameCenter ? [userId, current.stat_month, center] : [userId, current.stat_month])) as
+      { id: number; stat_month: string | null; center_name: string | null } | undefined;
 
   // 先找同校区：跨校区比续生率没有意义（生源结构完全不同）
   const previous = (center ? pickPrevious(true) : undefined) ?? pickPrevious(false);
@@ -4218,14 +4826,13 @@ function biHourBucketOf(row: SubjectRenewalDto): string {
  * 年级 × 剩余课时 的热力矩阵。
  * minRowBase 以下的年级并成「其他年级」：一行只有 1 个人画出来就是 100% / 0% 的假信号。
  */
-function biHeatMatrix(
-  pairs: { grade: string; col: string; renewed: boolean }[],
-  minRowBase = 5,
-): BiHeatMatrix {
+function biHeatMatrix(pairs: { grade: string; col: string; renewed: boolean }[], minRowBase = 5): BiHeatMatrix {
   const totals = new Map<string, number>();
   for (const pair of pairs) totals.set(pair.grade, (totals.get(pair.grade) ?? 0) + 1);
   const fold = new Set<string>();
-  totals.forEach((base, grade) => { if (base < minRowBase) fold.add(grade); });
+  totals.forEach((base, grade) => {
+    if (base < minRowBase) fold.add(grade);
+  });
   const rowOf = (grade: string) => (fold.has(grade) ? '其他年级' : grade);
 
   const agg = new Map<string, { base: number; renewed: number }>();
@@ -4244,8 +4851,9 @@ function biHeatMatrix(
     rowAgg.set(row, rowCell);
   }
 
-  const allRows = [...rowAgg.keys()]
-    .sort((a, b) => gradeRank(a) - gradeRank(b) || rowAgg.get(b)!.base - rowAgg.get(a)!.base);
+  const allRows = [...rowAgg.keys()].sort(
+    (a, b) => gradeRank(a) - gradeRank(b) || rowAgg.get(b)!.base - rowAgg.get(a)!.base,
+  );
   // 「其他年级」默认不上屏：cells 仍保留它，前端点「显示」时直接取
   const rows = allRows.filter((row) => row !== '其他年级');
   const cols = BI_HEAT_COLS.filter((col) => [...agg.keys()].some((key) => key.endsWith('\u0000' + col)));
@@ -4302,9 +4910,10 @@ function biHeatmap(students: RateStudentDto[], subjectRows: SubjectRenewalDto[])
     });
   }
 
-  const note = '课时五档：0-24 / 24-40 / 40-60 / 60-80 / 80 小时以上（导出原 0-12、12-24 两档已并成 0-24）；'
-    + '续科侧按单科剩余小时算，续生侧按该生全部科次剩余小时合计算'
-    + (uncoveredStudents > 0 ? '；' + uncoveredStudents + ' 名学生没有科次明细，不进矩阵。' : '。');
+  const note =
+    '课时五档：0-24 / 24-40 / 40-60 / 60-80 / 80 小时以上（导出原 0-12、12-24 两档已并成 0-24）；' +
+    '续科侧按单科剩余小时算，续生侧按该生全部科次剩余小时合计算' +
+    (uncoveredStudents > 0 ? '；' + uncoveredStudents + ' 名学生没有科次明细，不进矩阵。' : '。');
 
   return {
     subject: biHeatMatrix(subjectPairs),
@@ -4337,7 +4946,10 @@ export interface BiTeacherRow {
 }
 
 function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>>): BiTeacherRow[] {
-  interface Acc extends Omit<BiTeacherRow, 'rate' | 'studentRate' | 'students' | 'renewedStudents' | 'remainingHours' | 'renewHours'> {
+  interface Acc extends Omit<
+    BiTeacherRow,
+    'rate' | 'studentRate' | 'students' | 'renewedStudents' | 'remainingHours' | 'renewHours'
+  > {
     studentSet: Set<string>;
     renewedSet: Set<string>;
     hours: number;
@@ -4374,35 +4986,39 @@ function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>
     if (!item.teacherNo && row.teacherNo) item.teacherNo = row.teacherNo;
     agg.set(teacher, item);
   }
-  return [...agg.values()]
-    .map((item) => {
-      const students = item.studentSet.size;
-      return {
-        teacher: item.teacher,
-        teacherNo: item.teacherNo,
-        courses: item.courses,
-        purple: item.purple,
-        green: item.green,
-        none: item.none,
-        unknown: item.unknown,
-        students,
-        renewedStudents: item.renewedSet.size,
-        rate: item.courses > 0 ? (item.purple / item.courses) * 100 : null,
-        studentRate: students > 0 ? (item.renewedSet.size / students) * 100 : null,
-        remainingHours: round2(item.hours),
-        renewHours: round2(item.renewHours),
-      };
-    })
-    // 样本 < 5 科次的排后面：1 科次 100% 不该压在 16 科次 75% 上面
-    .sort((a, b) => {
-      const thinA = a.courses < 5 ? 1 : 0;
-      const thinB = b.courses < 5 ? 1 : 0;
-      return thinA - thinB || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses
-        || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
-    });
+  return (
+    [...agg.values()]
+      .map((item) => {
+        const students = item.studentSet.size;
+        return {
+          teacher: item.teacher,
+          teacherNo: item.teacherNo,
+          courses: item.courses,
+          purple: item.purple,
+          green: item.green,
+          none: item.none,
+          unknown: item.unknown,
+          students,
+          renewedStudents: item.renewedSet.size,
+          rate: item.courses > 0 ? (item.purple / item.courses) * 100 : null,
+          studentRate: students > 0 ? (item.renewedSet.size / students) * 100 : null,
+          remainingHours: round2(item.hours),
+          renewHours: round2(item.renewHours),
+        };
+      })
+      // 样本 < 5 科次的排后面：1 科次 100% 不该压在 16 科次 75% 上面
+      .sort((a, b) => {
+        const thinA = a.courses < 5 ? 1 : 0;
+        const thinB = b.courses < 5 ? 1 : 0;
+        return (
+          thinA - thinB ||
+          (b.rate ?? -1) - (a.rate ?? -1) ||
+          b.courses - a.courses ||
+          a.teacher.localeCompare(b.teacher, 'zh-Hans-CN')
+        );
+      })
+  );
 }
-
-
 
 /* ======================= 洞察：流失预警 / 退费 / 教师产能 / 目标预测 / 预存账龄 ======================= */
 
@@ -4472,7 +5088,16 @@ export interface InsightRefundOverview {
     rate: number | null;
     netAmount: number;
   };
-  byManager: { manager: string; renewAmount: number; refundAmount: number; rate: number | null; contracts: number; personalizedRenewAmount: number; personalizedRefundAmount: number; personalizedRate: number | null }[];
+  byManager: {
+    manager: string;
+    renewAmount: number;
+    refundAmount: number;
+    rate: number | null;
+    contracts: number;
+    personalizedRenewAmount: number;
+    personalizedRefundAmount: number;
+    personalizedRate: number | null;
+  }[];
   byProduct: { product: string; renewAmount: number; refundAmount: number; rate: number | null }[];
   byGrade: { grade: string; renewAmount: number; refundAmount: number; rate: number | null }[];
   rows: InsightRefundRow[];
@@ -4557,12 +5182,16 @@ function insightRate(numerator: number, denominator: number): number | null {
 
 function insightSplit(value: unknown): string[] {
   if (typeof value !== 'string') return [];
-  return value.split(',').map((part) => part.trim()).filter((part) => part !== '' && part !== 'null');
+  return value
+    .split(',')
+    .map((part) => part.trim())
+    .filter((part) => part !== '' && part !== 'null');
 }
 
 function riskOverview(reportId: number): InsightRiskOverview {
-  const rows = renewalDb.prepare(
-    `SELECT s.student_id AS studentId, s.student_name AS studentName, s.manager AS manager,
+  const rows = renewalDb
+    .prepare(
+      `SELECT s.student_id AS studentId, s.student_name AS studentName, s.manager AS manager,
             s.grade AS grade, COALESCE(s.class_last1,0) AS classLast1, COALESCE(s.class_last2,0) AS classLast2,
             COALESCE(s.enroll_days,0) AS enrollDays,
             COALESCE(g.hours,0) AS hours, COALESCE(g.pending,0) AS pendingCourses,
@@ -4577,17 +5206,31 @@ function riskOverview(reportId: number): InsightRiskOverview {
                     FROM renewal_subject_detail WHERE report_id = ? GROUP BY student_id) g
               ON g.student_id = s.student_id
       WHERE s.report_id = ? AND COALESCE(s.renewed,0) = 0`,
-  ).all(reportId, reportId) as {
-    studentId: string | null; studentName: string; manager: string | null; grade: string | null;
-    classLast1: number; classLast2: number; enrollDays: number; hours: number;
-    pendingCourses: number; subjects: string | null; teachers: string | null; stopped: number;
+    )
+    .all(reportId, reportId) as {
+    studentId: string | null;
+    studentName: string;
+    manager: string | null;
+    grade: string | null;
+    classLast1: number;
+    classLast2: number;
+    enrollDays: number;
+    hours: number;
+    pendingCourses: number;
+    subjects: string | null;
+    teachers: string | null;
+    stopped: number;
   }[];
 
   const paidIds = new Set<string>(
-    (renewalDb.prepare(
-      `SELECT DISTINCT student_id AS id FROM renewal_deposit_coupon
+    (
+      renewalDb
+        .prepare(
+          `SELECT DISTINCT student_id AS id FROM renewal_deposit_coupon
         WHERE report_id = ? AND pay_status = '已支付' AND student_id IS NOT NULL`,
-    ).all(reportId) as { id: string }[]).map((row) => row.id.trim()),
+        )
+        .all(reportId) as { id: string }[]
+    ).map((row) => row.id.trim()),
   );
 
   const students: InsightRiskStudent[] = rows.map((row) => {
@@ -4626,13 +5269,15 @@ function riskOverview(reportId: number): InsightRiskOverview {
     managerMap.set(key, bucket);
   }
 
-  const subjectRows = renewalDb.prepare(
-    // 未续科次也要去重：同一学生同一科被 1对1 / 1对多 拆成两行时，是一个科次没续，不是两个
-    `SELECT subject AS subject, COUNT(DISTINCT student_id) AS pendingCourses, SUM(COALESCE(remaining_hours,0)) AS hours
+  const subjectRows = renewalDb
+    .prepare(
+      // 未续科次也要去重：同一学生同一科被 1对1 / 1对多 拆成两行时，是一个科次没续，不是两个
+      `SELECT subject AS subject, COUNT(DISTINCT student_id) AS pendingCourses, SUM(COALESCE(remaining_hours,0)) AS hours
        FROM renewal_subject_detail
       WHERE report_id = ? AND subject_renewed = 0 AND subject IS NOT NULL
       GROUP BY subject ORDER BY pendingCourses DESC`,
-  ).all(reportId) as { subject: string | null; pendingCourses: number; hours: number }[];
+    )
+    .all(reportId) as { subject: string | null; pendingCourses: number; hours: number }[];
 
   const highStudents = students.filter((student) => student.priority === 'high');
 
@@ -4645,7 +5290,8 @@ function riskOverview(reportId: number): InsightRiskOverview {
       stopped: students.filter((student) => student.stopped).length,
       depositCovered: students.filter((student) => student.depositPaid).length,
     },
-    byManager: [...managerMap].map(([manager, value]) => ({ manager, ...value }))
+    byManager: [...managerMap]
+      .map(([manager, value]) => ({ manager, ...value }))
       .sort((a, b) => b.highHours - a.highHours || b.pending - a.pending),
     bySubject: subjectRows.map((row) => ({
       subject: (row.subject ?? '').trim() || '未标注科目',
@@ -4657,17 +5303,20 @@ function riskOverview(reportId: number): InsightRiskOverview {
 }
 
 function refundOverview(reportId: number): InsightRefundOverview {
-  const rows = renewalDb.prepare(
-    `SELECT COALESCE(person,'') AS person, COALESCE(student,'') AS student, grade AS grade,
+  const rows = renewalDb
+    .prepare(
+      `SELECT COALESCE(person,'') AS person, COALESCE(student,'') AS student, grade AS grade,
             COALESCE(product_type,'') AS productType,
             COALESCE(renew_amount,0) AS renewAmount, COALESCE(refund_amount,0) AS refundAmount,
             COALESCE(total_amount,0) AS totalAmount
        FROM renewal_live_perf WHERE report_id = ?`,
-  ).all(reportId) as InsightRefundRow[];
+    )
+    .all(reportId) as InsightRefundRow[];
 
   // 没有 BOSS 退费快照时返回空表；历史 Excel 没有退费列，不再用续费额冒充业务结果。
 
-  const refundRows = rows.filter((row) => Math.abs(row.refundAmount) > 0.001)
+  const refundRows = rows
+    .filter((row) => Math.abs(row.refundAmount) > 0.001)
     .sort((a, b) => Math.abs(b.refundAmount) - Math.abs(a.refundAmount));
 
   const group = <K extends string>(keyOf: (row: InsightRefundRow) => K) => {
@@ -4697,35 +5346,57 @@ function refundOverview(reportId: number): InsightRefundOverview {
       netAmount: renewAmount - Math.abs(refundAmount),
     },
     byManager: (() => {
-      const map = new Map<string, { renewAmount: number; refundAmount: number; contracts: number; pRenew: number; pRefund: number }>();
+      const map = new Map<
+        string,
+        { renewAmount: number; refundAmount: number; contracts: number; pRenew: number; pRefund: number }
+      >();
       for (const row of rows) {
         const key = row.person || '未标注学管';
         const b = map.get(key) ?? { renewAmount: 0, refundAmount: 0, contracts: 0, pRenew: 0, pRefund: 0 };
-        b.renewAmount += row.renewAmount; b.refundAmount += row.refundAmount; b.contracts += 1;
+        b.renewAmount += row.renewAmount;
+        b.refundAmount += row.refundAmount;
+        b.contracts += 1;
         const product = liveProductKey(row.productType);
-        if (product === 'one2one' || product === 'one2many') { b.pRenew += row.renewAmount; b.pRefund += row.refundAmount; }
+        if (product === 'one2one' || product === 'one2many') {
+          b.pRenew += row.renewAmount;
+          b.pRefund += row.refundAmount;
+        }
         map.set(key, b);
       }
-      return [...map].sort((a, b) => Math.abs(b[1].refundAmount) - Math.abs(a[1].refundAmount)).map(([manager, v]) => ({
-        manager, renewAmount: v.renewAmount, refundAmount: v.refundAmount, contracts: v.contracts,
-        rate: insightRate(Math.abs(v.refundAmount), v.renewAmount),
-        personalizedRenewAmount: v.pRenew, personalizedRefundAmount: v.pRefund, personalizedRate: insightRate(Math.abs(v.pRefund), v.pRenew),
-      }));
+      return [...map]
+        .sort((a, b) => Math.abs(b[1].refundAmount) - Math.abs(a[1].refundAmount))
+        .map(([manager, v]) => ({
+          manager,
+          renewAmount: v.renewAmount,
+          refundAmount: v.refundAmount,
+          contracts: v.contracts,
+          rate: insightRate(Math.abs(v.refundAmount), v.renewAmount),
+          personalizedRenewAmount: v.pRenew,
+          personalizedRefundAmount: v.pRefund,
+          personalizedRate: insightRate(Math.abs(v.pRefund), v.pRenew),
+        }));
     })(),
-    byProduct: group((row) => productLabel(row.productType))
-      .map(([product, value]) => ({ product, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
-        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount) })),
-    byGrade: group((row) => (row.grade ?? '').trim() || '未知年级')
-      .map(([grade, value]) => ({ grade, renewAmount: value.renewAmount, refundAmount: value.refundAmount,
-        rate: insightRate(Math.abs(value.refundAmount), value.renewAmount) })),
+    byProduct: group((row) => productLabel(row.productType)).map(([product, value]) => ({
+      product,
+      renewAmount: value.renewAmount,
+      refundAmount: value.refundAmount,
+      rate: insightRate(Math.abs(value.refundAmount), value.renewAmount),
+    })),
+    byGrade: group((row) => (row.grade ?? '').trim() || '未知年级').map(([grade, value]) => ({
+      grade,
+      renewAmount: value.renewAmount,
+      refundAmount: value.refundAmount,
+      rate: insightRate(Math.abs(value.refundAmount), value.renewAmount),
+    })),
     rows: refundRows,
   };
 }
 
 function teacherOverview(reportId: number): InsightTeacherOverview {
-  const rows = renewalDb.prepare(
-    // 先按 (老师, 学生, 科目) 折一层：同一科次的多产品行算一个科次，续了任一行就算这科续了
-    `SELECT teacher, teacherNo,
+  const rows = renewalDb
+    .prepare(
+      // 先按 (老师, 学生, 科目) 折一层：同一科次的多产品行算一个科次，续了任一行就算这科续了
+      `SELECT teacher, teacherNo,
             COUNT(*) AS courses, COUNT(DISTINCT student_id) AS students,
             SUM(renewed) AS renewed, SUM(remaining_hours) AS remainingHours
        FROM (
@@ -4737,16 +5408,23 @@ function teacherOverview(reportId: number): InsightTeacherOverview {
           GROUP BY COALESCE(teacher_no, teacher), student_id, COALESCE(subject,'')
        )
       GROUP BY teacher, teacherNo`,
-  ).all(reportId) as {
-    teacher: string; teacherNo: string | null; courses: number; students: number;
-    renewed: number; remainingHours: number;
+    )
+    .all(reportId) as {
+    teacher: string;
+    teacherNo: string | null;
+    courses: number;
+    students: number;
+    renewed: number;
+    remainingHours: number;
   }[];
 
-  const consumeRows = renewalDb.prepare(
-    `SELECT COALESCE(teacher,'') AS teacher, SUM(COALESCE(sessions,0)) AS sessions,
+  const consumeRows = renewalDb
+    .prepare(
+      `SELECT COALESCE(teacher,'') AS teacher, SUM(COALESCE(sessions,0)) AS sessions,
             SUM(COALESCE(actual_hours,0)) AS hours
        FROM renewal_consumption_monthly WHERE report_id = ? GROUP BY teacher`,
-  ).all(reportId) as { teacher: string; sessions: number; hours: number }[];
+    )
+    .all(reportId) as { teacher: string; sessions: number; hours: number }[];
   const consumeMap = new Map(consumeRows.map((row) => [row.teacher.trim(), row]));
 
   const list: InsightTeacherRow[] = rows.map((row) => {
@@ -4790,9 +5468,9 @@ function forecastOverview(reportId: number, userId: number): InsightForecastOver
   const overview = getBiOverview(reportId, userId);
   const cashflow = overview.cashflow;
 
-  const monthRow = renewalDb.prepare(
-    'SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?',
-  ).get(reportId) as { month: string | null } | undefined;
+  const monthRow = renewalDb
+    .prepare('SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?')
+    .get(reportId) as { month: string | null } | undefined;
   const now = new Date();
   const currentMonth = String(now.getFullYear()) + '-' + String(now.getMonth() + 1).padStart(2, '0');
   const statMonth = (monthRow?.month ?? '').trim() || currentMonth;
@@ -4820,9 +5498,10 @@ function forecastOverview(reportId: number, userId: number): InsightForecastOver
     gap: Math.round(task - total),
     timeProgress: (elapsedDays / daysInMonth) * 100,
     paceGap: (cashflow.completion ?? 0) - (elapsedDays / daysInMonth) * 100,
-    dailyNeed: elapsedDays < daysInMonth && task > 0
-      ? Math.round(Math.max(0, task - total) / Math.max(1, daysInMonth - elapsedDays))
-      : null,
+    dailyNeed:
+      elapsedDays < daysInMonth && task > 0
+        ? Math.round(Math.max(0, task - total) / Math.max(1, daysInMonth - elapsedDays))
+        : null,
     byManager: cashflow.byManager
       .map((row) => ({
         manager: row.manager,
@@ -4836,11 +5515,18 @@ function forecastOverview(reportId: number, userId: number): InsightForecastOver
 }
 
 function depositOverview(reportId: number): InsightDepositOverview {
-  const rows = renewalDb.prepare(
-    `SELECT created_at AS createdAt, pay_status AS payStatus, use_status AS useStatus,
+  const rows = renewalDb
+    .prepare(
+      `SELECT created_at AS createdAt, pay_status AS payStatus, use_status AS useStatus,
             COALESCE(amount,0) AS amount
        FROM renewal_deposit_coupon WHERE report_id = ?`,
-  ).all(reportId) as { createdAt: string | null; payStatus: string | null; useStatus: string | null; amount: number }[];
+    )
+    .all(reportId) as {
+    createdAt: string | null;
+    payStatus: string | null;
+    useStatus: string | null;
+    amount: number;
+  }[];
 
   const monthMap = new Map<string, InsightDepositMonth>();
   const aging = new Map<string, { count: number; amount: number }>([
@@ -4858,20 +5544,40 @@ function depositOverview(reportId: number): InsightDepositOverview {
   for (const row of rows) {
     const created = (row.createdAt ?? '').trim();
     const month = /^\d{4}-\d{2}/.test(created) ? created.slice(0, 7) : '未知月份';
-    const bucket = monthMap.get(month) ?? { month, created: 0, paid: 0, used: 0, createdAmount: 0, paidAmount: 0, usedAmount: 0 };
+    const bucket = monthMap.get(month) ?? {
+      month,
+      created: 0,
+      paid: 0,
+      used: 0,
+      createdAmount: 0,
+      paidAmount: 0,
+      usedAmount: 0,
+    };
     const amount = insightNum(row.amount);
     const paid = row.payStatus === '已支付';
     const used = paid && row.useStatus === '已使用';
     bucket.created += 1;
     bucket.createdAmount += amount;
-    if (paid) { bucket.paid += 1; bucket.paidAmount += amount; }
-    if (used) { bucket.used += 1; bucket.usedAmount += amount; }
+    if (paid) {
+      bucket.paid += 1;
+      bucket.paidAmount += amount;
+    }
+    if (used) {
+      bucket.used += 1;
+      bucket.usedAmount += amount;
+    }
     monthMap.set(month, bucket);
 
     const isUnpaid = row.payStatus === '未支付';
     const isPaidUnused = paid && !used;
-    if (isUnpaid) { unpaid += 1; unpaidAmount += amount; }
-    if (isPaidUnused) { paidUnused += 1; paidUnusedAmount += amount; }
+    if (isUnpaid) {
+      unpaid += 1;
+      unpaidAmount += amount;
+    }
+    if (isPaidUnused) {
+      paidUnused += 1;
+      paidUnusedAmount += amount;
+    }
     if (isUnpaid || isPaidUnused) {
       const stamp = Date.parse(created.replace(' ', 'T'));
       const days = Number.isFinite(stamp) ? Math.floor((today - stamp) / 86400000) : 0;

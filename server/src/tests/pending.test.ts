@@ -3,11 +3,9 @@ import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, req, createUser, createStudent, createFollowUp } from './helpers.js';
 
-let token = '';
-
 before(async () => {
   await startServer();
-  token = await createUser('pending-teacher');
+  await createUser('pending-teacher');
 });
 after(async () => {
   await stopServer();
@@ -88,7 +86,7 @@ describe('待回访 · 列表', () => {
 
   test('排序：最久没回访的排在前面，从未回访的最靠前', async () => {
     const fresh = await createUser('pending-order');
-    const never = await createStudent(fresh, { name: 'A从未回访' });
+    await createStudent(fresh, { name: 'A从未回访' });
     const old = await createStudent(fresh, { name: 'B很久没回访' });
 
     const f = await createFollowUp(fresh, { studentId: old.id, studentName: 'B很久没回访' });
@@ -183,7 +181,7 @@ describe('历史联想 · 主题与短语', () => {
     assert.ok(phrases.includes('专注度高'));
     assert.ok(
       phrases.every((p: string) => p.length <= 14),
-      '超长片段应被过滤'
+      '超长片段应被过滤',
     );
   });
 

@@ -18,9 +18,24 @@ interface ToastProps {
 }
 
 const typeConfig = {
-  success: { icon: CheckCircle, color: 'text-emerald-600', bg: 'bg-emerald-50 dark:bg-emerald-900/30', border: 'border-emerald-200 dark:border-emerald-900/50' },
-  error: { icon: AlertCircle, color: 'text-red-600', bg: 'bg-red-50 dark:bg-red-900/30', border: 'border-red-200 dark:border-red-900/50' },
-  warning: { icon: AlertTriangle, color: 'text-amber-600', bg: 'bg-amber-50 dark:bg-amber-900/30', border: 'border-amber-200 dark:border-amber-900/50' },
+  success: {
+    icon: CheckCircle,
+    color: 'text-emerald-600',
+    bg: 'bg-emerald-50 dark:bg-emerald-900/30',
+    border: 'border-emerald-200 dark:border-emerald-900/50',
+  },
+  error: {
+    icon: AlertCircle,
+    color: 'text-red-600',
+    bg: 'bg-red-50 dark:bg-red-900/30',
+    border: 'border-red-200 dark:border-red-900/50',
+  },
+  warning: {
+    icon: AlertTriangle,
+    color: 'text-amber-600',
+    bg: 'bg-amber-50 dark:bg-amber-900/30',
+    border: 'border-amber-200 dark:border-amber-900/50',
+  },
   info: { icon: Info, color: 'text-brand-600', bg: 'bg-brand-50', border: 'border-brand-200 dark:border-brand-900' },
 };
 
@@ -39,15 +54,11 @@ function Toast({ id, type, title, message, onClose, duration = 5000, action }: T
     <div
       className={cn(
         'fixed bottom-6 right-6 z-[1700] flex w-[360px] max-w-[calc(100vw-2rem)] animate-slide-up',
-        'pointer-events-auto'
+        'pointer-events-auto',
       )}
     >
       <div
-        className={cn(
-          'flex items-start gap-3 rounded-xl border p-4 shadow-xl',
-          config.bg,
-          config.border
-        )}
+        className={cn('flex items-start gap-3 rounded-xl border p-4 shadow-xl', config.bg, config.border)}
         role="alert"
       >
         <div className="flex-shrink-0 mt-0.5">
@@ -69,11 +80,11 @@ function Toast({ id, type, title, message, onClose, duration = 5000, action }: T
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }
 
-interface ToastOptions extends Omit<ToastProps, 'id' | 'onClose'> {}
+type ToastOptions = Omit<ToastProps, 'id' | 'onClose'>;
 
 interface ToastContextValue {
   toast: (options: ToastOptions) => string;
@@ -93,27 +104,42 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
-  const toast = React.useCallback((options: ToastOptions) => {
-    const id = Math.random().toString(36).slice(2, 9);
-    setToasts((prev) => [...prev, { ...options, id, onClose: dismiss }]);
-    return id;
-  }, [dismiss]);
+  const toast = React.useCallback(
+    (options: ToastOptions) => {
+      const id = Math.random().toString(36).slice(2, 9);
+      setToasts((prev) => [...prev, { ...options, id, onClose: dismiss }]);
+      return id;
+    },
+    [dismiss],
+  );
 
-  const success = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
-    return toast({ type: 'success', title, message, ...options });
-  }, [toast]);
+  const success = React.useCallback(
+    (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+      return toast({ type: 'success', title, message, ...options });
+    },
+    [toast],
+  );
 
-  const error = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
-    return toast({ type: 'error', title, message, ...options });
-  }, [toast]);
+  const error = React.useCallback(
+    (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+      return toast({ type: 'error', title, message, ...options });
+    },
+    [toast],
+  );
 
-  const warning = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
-    return toast({ type: 'warning', title, message, ...options });
-  }, [toast]);
+  const warning = React.useCallback(
+    (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+      return toast({ type: 'warning', title, message, ...options });
+    },
+    [toast],
+  );
 
-  const info = React.useCallback((title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
-    return toast({ type: 'info', title, message, ...options });
-  }, [toast]);
+  const info = React.useCallback(
+    (title: string, message?: string, options?: { duration?: number; action?: React.ReactNode }) => {
+      return toast({ type: 'info', title, message, ...options });
+    },
+    [toast],
+  );
 
   const contextValue: ToastContextValue = { toast, dismiss, success, error, warning, info };
 
@@ -125,7 +151,13 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ToastContainer({ toasts, onClose }: { toasts: Array<ToastProps & { id: string }>; onClose: (id: string) => void }) {
+function ToastContainer({
+  toasts,
+  onClose,
+}: {
+  toasts: Array<ToastProps & { id: string }>;
+  onClose: (id: string) => void;
+}) {
   if (toasts.length === 0) return null;
 
   return ReactDOM.createPortal(
@@ -134,7 +166,7 @@ function ToastContainer({ toasts, onClose }: { toasts: Array<ToastProps & { id: 
         <Toast key={t.id} {...t} onClose={onClose} />
       ))}
     </div>,
-    document.body
+    document.body,
   );
 }
 

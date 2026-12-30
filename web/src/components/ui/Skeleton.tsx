@@ -9,13 +9,7 @@ interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
   width?: string | number;
 }
 
-export function Skeleton({
-  className,
-  variant = 'text',
-  animation = 'pulse',
-  width,
-  ...props
-}: SkeletonProps) {
+export function Skeleton({ className, variant = 'text', animation = 'pulse', width, ...props }: SkeletonProps) {
   const baseStyles = 'bg-neutral-200 dark:bg-slate-700 rounded overflow-hidden';
   const animationClass = {
     pulse: 'animate-pulse',
@@ -50,7 +44,10 @@ export function SkeletonText({ lines = 3, ...props }: { lines?: number } & Omit<
   );
 }
 
-export function SkeletonCard({ variant = 'default', ...props }: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'with-image' }) {
+export function SkeletonCard({
+  variant = 'default',
+  ...props
+}: React.HTMLAttributes<HTMLDivElement> & { variant?: 'default' | 'with-image' }) {
   if (variant === 'with-image') {
     return (
       <div className="rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 overflow-hidden">
@@ -77,7 +74,11 @@ export function SkeletonCard({ variant = 'default', ...props }: React.HTMLAttrib
   );
 }
 
-export function SkeletonTable({ rows = 5, columns = 4, ...props }: { rows?: number; columns?: number } & React.HTMLAttributes<HTMLDivElement>) {
+export function SkeletonTable({
+  rows = 5,
+  columns = 4,
+  ...props
+}: { rows?: number; columns?: number } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div className="rounded-xl border border-neutral-200 dark:border-slate-700/60 overflow-hidden" {...props}>
       <div className="bg-neutral-50 dark:bg-slate-800 border-b border-neutral-200 dark:border-slate-700/60">
@@ -100,7 +101,11 @@ export function SkeletonTable({ rows = 5, columns = 4, ...props }: { rows?: numb
   );
 }
 
-export function ListSkeleton({ rows = 5, className, ...props }: { rows?: number } & React.HTMLAttributes<HTMLDivElement>) {
+export function ListSkeleton({
+  rows = 5,
+  className,
+  ...props
+}: { rows?: number } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div className={cn('space-y-3', className)} {...props}>
       {Array.from({ length: rows }).map((_, i) => (

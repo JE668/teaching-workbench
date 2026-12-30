@@ -11,9 +11,11 @@ const THIS_WEEK = '2026-12-14';
 const LAST_WEEK = '2026-12-07';
 
 function seedReport(fileName = 'actions.xlsx'): number {
-  const report = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES (?, 1, '2026-12', '中心A', 0, 0, 'committed', 521)",
-  ).run(fileName);
+  const report = renewalDb
+    .prepare(
+      "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES (?, 1, '2026-12', '中心A', 0, 0, 'committed', 521)",
+    )
+    .run(fileName);
   return Number(report.lastInsertRowid);
 }
 
@@ -37,7 +39,15 @@ function seed(): number {
       reportId,
       which === 'this' ? THIS_WEEK : LAST_WEEK,
       which === 'this' ? '2026-12-20' : '2026-12-13',
-      studentId, studentName, grade, manager, subject, '在读', 1, hours, '2026-12-17T08:00:00Z',
+      studentId,
+      studentName,
+      grade,
+      manager,
+      subject,
+      '在读',
+      1,
+      hours,
+      '2026-12-17T08:00:00Z',
     );
   };
 
@@ -66,10 +76,30 @@ function seed(): number {
     'INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, enroll_days, course_product, class_last1, class_last2, renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   );
   const rateRow = (
-    studentId: string, studentName: string, manager: string, grade: string, enrollDays: number,
-    courseProduct: string, class1: number, class2: number, renewed: number, sourceRow: number,
+    studentId: string,
+    studentName: string,
+    manager: string,
+    grade: string,
+    enrollDays: number,
+    courseProduct: string,
+    class1: number,
+    class2: number,
+    renewed: number,
+    sourceRow: number,
   ) => {
-    rate.run(reportId, studentId, studentName, manager, grade, enrollDays, courseProduct, class1, class2, renewed, sourceRow);
+    rate.run(
+      reportId,
+      studentId,
+      studentName,
+      manager,
+      grade,
+      enrollDays,
+      courseProduct,
+      class1,
+      class2,
+      renewed,
+      sourceRow,
+    );
   };
   rateRow('S1', '张三', '李学管', '初二', 90, '数学', 2, 3, 0, 2);
   rateRow('S2', '李四', '王学管', '初三', 120, '英语', 4, 5, 1, 3);
@@ -92,16 +122,19 @@ test('今日行动：本周即将结课、未排课、续生未续合成名单�
   const reportId = seed();
   const payload = getActionList(reportId, '2026-12-17');
   assert.equal(payload.date, '2026-12-17');
-  assert.deepEqual(payload.items.map((item) => item.key), [
-    'hours:id:S1',
-    'noPlan:id:S2',
-    'hours:id:S4',
-    'noPlan:id:S7',
-    'unrenewed:id:S6',
-    'noPlan:id:S8',
-    'unrenewed:id:S1',
-    'unrenewed:id:S7',
-  ]);
+  assert.deepEqual(
+    payload.items.map((item) => item.key),
+    [
+      'hours:id:S1',
+      'noPlan:id:S2',
+      'hours:id:S4',
+      'noPlan:id:S7',
+      'unrenewed:id:S6',
+      'noPlan:id:S8',
+      'unrenewed:id:S1',
+      'unrenewed:id:S7',
+    ],
+  );
   assert.ok(payload.items.every((item) => item.kind !== ('deposit' as string)));
 
   const byKey = new Map(payload.items.map((item) => [item.key, item]));
@@ -166,19 +199,22 @@ test('今日行动：本周即将结课、未排课、续生未续合成名单�
   assert.equal(byKey.has('hours:id:S3'), false);
   assert.equal(byKey.has('noPlan:id:S5'), false);
 
-  assert.deepEqual({ ...payload.stats }, {
-    total: 8,
-    students: 6,
-    urgent: 2,
-    classToday: 0,
-    hours: 2,
-    hoursRunout: 1,
-    unrenewed: 3,
-    noPlan: 3,
-    churn: 0,
-    multiStudents: 2,
-    multiItems: 4,
-  });
+  assert.deepEqual(
+    { ...payload.stats },
+    {
+      total: 8,
+      students: 6,
+      urgent: 2,
+      classToday: 0,
+      hours: 2,
+      hoursRunout: 1,
+      unrenewed: 3,
+      noPlan: 3,
+      churn: 0,
+      multiStudents: 2,
+      multiItems: 4,
+    },
+  );
 });
 
 test('今日行动：只传 reportId 也兼容；日期非法回落今天且不报错', () => {
@@ -198,28 +234,47 @@ test('今日行动：没有排课或续生率数据时返回空清单而不是�
   const reportId = seedReport('empty.xlsx');
   const empty = getActionList(reportId, '2026-12-17');
   assert.deepEqual(empty.items, []);
-  assert.deepEqual({ ...empty.stats }, {
-    total: 0,
-    students: 0,
-    urgent: 0,
-    classToday: 0,
-    hours: 0,
-    hoursRunout: 0,
-    unrenewed: 0,
-    noPlan: 0,
-    churn: 0,
-    multiStudents: 0,
-    multiItems: 0,
-  });
+  assert.deepEqual(
+    { ...empty.stats },
+    {
+      total: 0,
+      students: 0,
+      urgent: 0,
+      classToday: 0,
+      hours: 0,
+      hoursRunout: 0,
+      unrenewed: 0,
+      noPlan: 0,
+      churn: 0,
+      multiStudents: 0,
+      multiItems: 0,
+    },
+  );
 });
 
 test('今日行动：BI 日快照按学生合并多科今日课程，零行快照和未同步分开', () => {
   const reportId = seed();
   const row = (studentId: string, studentName: string, subject: string, hours: number, courseNum = 1) => ({
-    planDate: '2026-12-17', studentId, studentName, grade: '初二', manager: '李学管', teacher: null, subject,
-    productType: '1对1', studentStatus: '在读', chargeStatus: '正常', periodName: '晚间', courseNum, planHours: hours, sourceRow: 2,
+    planDate: '2026-12-17',
+    studentId,
+    studentName,
+    grade: '初二',
+    manager: '李学管',
+    teacher: null,
+    subject,
+    productType: '1对1',
+    studentStatus: '在读',
+    chargeStatus: '正常',
+    periodName: '晚间',
+    courseNum,
+    planHours: hours,
+    sourceRow: 2,
   });
-  writePlanDay(reportId, '2026-12-17', [row('S1', '张三', '数学', 2), row('S1', '张三', '物理', 1.5), row('S6', '孙八', '英语', 2, 2)]);
+  writePlanDay(reportId, '2026-12-17', [
+    row('S1', '张三', '数学', 2),
+    row('S1', '张三', '物理', 1.5),
+    row('S6', '孙八', '英语', 2, 2),
+  ]);
   const payload = getActionList(reportId, '2026-12-17');
   const classes = payload.items.filter((item) => item.kind === 'classToday');
   assert.deepEqual(classes.map((item) => item.key).sort(), ['classToday:id:S1', 'classToday:id:S6']);
@@ -244,9 +299,22 @@ test('今日行动：BI 日快照按学生合并多科今日课程，零行快�
 
 function focusItem(key: string, studentKey: string, owner: string, rank: number): ActionListItem {
   return {
-    key, kind: 'unrenewed', studentKey, studentName: studentKey, studentId: studentKey.replace('id:', ''),
-    owner, grade: null, subject: null, remainingHours: null, planHours: null, afterHours: null,
-    studentStatus: null, alsoOther: false, rank, riskReason: '', advice: '',
+    key,
+    kind: 'unrenewed',
+    studentKey,
+    studentName: studentKey,
+    studentId: studentKey.replace('id:', ''),
+    owner,
+    grade: null,
+    subject: null,
+    remainingHours: null,
+    planHours: null,
+    afterHours: null,
+    studentStatus: null,
+    alsoOther: false,
+    rank,
+    riskReason: '',
+    advice: '',
   };
 }
 
@@ -259,11 +327,17 @@ test('今日聚焦：每人配额内按紧急度挑，一个学生只推一条�
   ];
   const plan = buildFocusPlan(items, 1);
   assert.equal(plan.quotaPerOwner, 1);
-  assert.deepEqual(plan.items.map((item) => item.key), ['hours:id:A', 'churn:id:C']);
+  assert.deepEqual(
+    plan.items.map((item) => item.key),
+    ['hours:id:A', 'churn:id:C'],
+  );
   assert.equal(plan.deferred, 2);
   assert.deepEqual(
     plan.byOwner.map((row) => [row.owner, row.total, row.picked, row.pending]),
-    [['郑淼林', 3, 1, 2], ['林碧桃', 1, 1, 0]],
+    [
+      ['郑淼林', 3, 1, 2],
+      ['林碧桃', 1, 1, 0],
+    ],
   );
 
   // 配额越界收敛到 1~20，别让页面传 0 或 999 把名单清零或铺满
@@ -283,4 +357,3 @@ test('今日行动接口默认带今日聚焦，配额可由参数调整', () =>
   assert.equal(tight.focus!.quotaPerOwner, 1);
   assert.ok(tight.focus!.items.length <= tight.items.length);
 });
-

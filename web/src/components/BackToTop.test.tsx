@@ -4,7 +4,9 @@ import { BackToTop } from './BackToTop';
 
 function setScrollY(value: number) {
   Object.defineProperty(window, 'scrollY', { value, writable: true, configurable: true });
-  act(() => { window.dispatchEvent(new Event('scroll')); });
+  act(() => {
+    window.dispatchEvent(new Event('scroll'));
+  });
 }
 
 describe('BackToTop', () => {

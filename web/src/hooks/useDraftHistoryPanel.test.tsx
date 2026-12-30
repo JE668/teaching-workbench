@@ -159,7 +159,6 @@ describe('useDraftHistoryPanel', () => {
     expect(result.current.history).toEqual([]);
   });
 
-
   it('filter 只列本页认得的记录（历史表按用户存，报告与回访会混在一起）', async () => {
     getDraftHistory.mockResolvedValue({
       history: [
@@ -170,7 +169,7 @@ describe('useDraftHistoryPanel', () => {
     });
     const { result } = renderHook(
       () => useDraftHistoryPanel({ applyRestored: vi.fn(), filter: (item) => !!(item.payload as any).content }),
-      { wrapper }
+      { wrapper },
     );
     await act(async () => {
       result.current.toggle();
@@ -180,10 +179,9 @@ describe('useDraftHistoryPanel', () => {
   });
 
   it('formatTime 默认相对时间，可被页面覆盖为绝对时间', () => {
-    const { result } = renderHook(
-      () => useDraftHistoryPanel({ applyRestored: vi.fn(), formatTime: (s) => 'T:' + s }),
-      { wrapper }
-    );
+    const { result } = renderHook(() => useDraftHistoryPanel({ applyRestored: vi.fn(), formatTime: (s) => 'T:' + s }), {
+      wrapper,
+    });
     expect(result.current.formatTime('2026-12-04')).toBe('T:2026-12-04');
   });
 });

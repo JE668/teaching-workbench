@@ -2,10 +2,7 @@ import { Router } from 'express';
 import { AuthenticatedRequest } from '../types/index.js';
 import { env } from '../config/env.js';
 import { db } from '../config/database.js';
-import {
-  dedupeCourseCatalog,
-  resetCatalogToBuiltIn,
-} from '../utils/catalogDedupe.js';
+import { dedupeCourseCatalog, resetCatalogToBuiltIn } from '../utils/catalogDedupe.js';
 import { errMsg } from '../utils/error.js';
 
 const router = Router();
@@ -21,9 +18,7 @@ const router = Router();
  */
 function requireFirstAdmin(req: AuthenticatedRequest, res: any): boolean {
   const userId = req.userId!;
-  const row = db
-    .prepare('SELECT username FROM users WHERE id = ?')
-    .get(userId) as { username: string } | undefined;
+  const row = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
   const isFirstAdmin = !!row && row.username === env.DEFAULT_ADMIN_USER;
   if (!isFirstAdmin) {
     res.status(403).json({ error: '目录维护操作仅限管理员账号' });

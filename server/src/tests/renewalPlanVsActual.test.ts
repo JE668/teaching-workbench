@@ -4,22 +4,26 @@ import { renewalDb, initRenewalDb } from '../renewal/db.js';
 import { getPlanVsActual } from '../renewal/analytics.js';
 
 function freshReport(): number {
-  const info = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status) VALUES ('t.xlsx', ?, 1, '2026-12', 'c', 1, 0, 0, 'committed')",
-  ).run('h' + Math.random());
+  const info = renewalDb
+    .prepare(
+      "INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status) VALUES ('t.xlsx', ?, 1, '2026-12', 'c', 1, 0, 0, 'committed')",
+    )
+    .run('h' + Math.random());
   return Number(info.lastInsertRowid);
 }
 
 function addPlan(reportId: number, manager: string, student: string, amount: number, keci: number, keshi: number) {
-  renewalDb.prepare(
-    'INSERT INTO renewal_plan_allocation (report_id, student_name, manager, keci_count, keshi, amount) VALUES (?, ?, ?, ?, ?, ?)',
-  ).run(reportId, student, manager, keci, keshi, amount);
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_plan_allocation (report_id, student_name, manager, keci_count, keshi, amount) VALUES (?, ?, ?, ?, ?, ?)',
+    )
+    .run(reportId, student, manager, keci, keshi, amount);
 }
 
 function addPerf(reportId: number, person: string, amount: number) {
-  renewalDb.prepare(
-    'INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)',
-  ).run(reportId, person, amount);
+  renewalDb
+    .prepare('INSERT INTO renewal_actual_perf (report_id, person, renew_amount) VALUES (?, ?, ?)')
+    .run(reportId, person, amount);
 }
 
 describe('计划 vs 实际', () => {
@@ -31,7 +35,7 @@ describe('计划 vs 实际', () => {
     addPlan(id, '郑淼林', '戴子晴', 10000, 2, 32);
     addPerf(id, '郑淼林(X49763)', 28840);
     const ov = getPlanVsActual(id);
-    const row = ov.rows.find(r => r.manager === '郑淼林');
+    const row = ov.rows.find((r) => r.manager === '郑淼林');
     assert.ok(row);
     assert.equal(row.planAmount, 28840);
     assert.equal(row.planStudents, 2);
@@ -46,7 +50,7 @@ describe('计划 vs 实际', () => {
     const id = freshReport();
     addPerf(id, '林碧桃(X138492)', 5000);
     const ov = getPlanVsActual(id);
-    const row = ov.rows.find(r => r.manager === '林碧桃');
+    const row = ov.rows.find((r) => r.manager === '林碧桃');
     assert.ok(row);
     assert.equal(row.planAmount, 0);
     assert.equal(row.rate, null);
@@ -61,7 +65,7 @@ describe('计划 vs 实际', () => {
     const ov = getPlanVsActual(id);
     assert.equal(ov.unclaimedPlanAmount, 16460);
     assert.equal(ov.unplannedActualAmount, 16460);
-    const ljq = ov.rows.find(r => r.manager === '林家琪');
+    const ljq = ov.rows.find((r) => r.manager === '林家琪');
     assert.equal(ljq?.actualAmount, 0);
     assert.equal(ljq?.rate, 0);
   });
@@ -71,7 +75,7 @@ describe('计划 vs 实际', () => {
     addPlan(id, ' 何欣渝 ', '李月', 100, 1, 10);
     addPlan(id, '何欣渝', '徐悦', 200, 1, 20);
     const ov = getPlanVsActual(id);
-    const rows = ov.rows.filter(r => r.manager === '何欣渝');
+    const rows = ov.rows.filter((r) => r.manager === '何欣渝');
     assert.equal(rows.length, 1);
     assert.equal(rows[0].planAmount, 300);
   });

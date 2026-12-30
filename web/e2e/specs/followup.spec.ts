@@ -39,10 +39,7 @@ test.describe('课后回访生成', () => {
     }
 
     const distinct = [...new Set(lengths.filter((n) => n > 0))];
-    expect(
-      distinct.length,
-      '文本应分多段逐步出现，实际采样: ' + lengths.join(',')
-    ).toBeGreaterThanOrEqual(3);
+    expect(distinct.length, '文本应分多段逐步出现，实际采样: ' + lengths.join(',')).toBeGreaterThanOrEqual(3);
 
     // 最终内容应包含默认勾选的 5 个板块段 + 两段收尾
     for (const sec of [
@@ -201,9 +198,7 @@ test.describe('课后回访生成', () => {
     await expect(page.getByRole('button', { name: '家长链接', exact: true })).toBeEnabled();
     await page.goto('/students/' + studentId);
     // exact 必须为 true：回访主题 "归档测试课程" 会与标题 "归档测试" 产生子串匹配
-    await expect(
-      page.locator('main').getByRole('heading', { name: '归档测试', exact: true })
-    ).toBeVisible();
+    await expect(page.locator('main').getByRole('heading', { name: '归档测试', exact: true })).toBeVisible();
     await expect(page.getByText('归档测试课程')).toBeVisible();
   });
 });

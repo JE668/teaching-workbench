@@ -17,7 +17,12 @@ interface InlineEmptyProps {
  */
 export function InlineEmpty({ icon, title, hint, action, className }: InlineEmptyProps): React.ReactElement {
   return (
-    <div className={cn('flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-5 text-center dark:border-slate-800 dark:bg-slate-900/30', className)}>
+    <div
+      className={cn(
+        'flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 px-4 py-5 text-center dark:border-slate-800 dark:bg-slate-900/30',
+        className,
+      )}
+    >
       <div className="flex items-center gap-1.5 text-sm text-slate-600 dark:text-slate-300">
         {icon}
         <span>{title}</span>

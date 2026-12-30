@@ -9,7 +9,15 @@ const request = api.request as Mock;
 
 const summary = {
   month: '2026-05',
-  workload: { followups: 2, reports: 1, observations: 1, lessonPlans: 3, lessonPlansConfirmed: 2, students: 3, total: 7 },
+  workload: {
+    followups: 2,
+    reports: 1,
+    observations: 1,
+    lessonPlans: 3,
+    lessonPlansConfirmed: 2,
+    students: 3,
+    total: 7,
+  },
   quality: {
     aiCalls: 4,
     aiSuccessRate: 50,
@@ -36,9 +44,36 @@ const summary = {
   dailyActivity: [{ day: '2026-05-03', n: 2 }],
   growth: [{ category: 'concept', total: 3, solid: 1, weak: 1, avgMastery: 0.6 }],
   growthSemantics: 'current_snapshot_student_weighted',
-  monthlyKnowledgeDelta: [{ category: 'concept', delta: 0.3, evidenceCount: 2, semantics: 'sum_of_report_deltas_not_historical_mastery' }],
-  followupQuality: { total: 2, avgWordCount: 150, structured: 2, structuredRate: 100, withImages: 1, imageRecordRate: 50, referenced: 1, historicalReferenceRate: 50, parentShared: 1, parentRead: 1, parentReadRate: 100 },
-  groupComparisons: [{ groupId: 1, groupName: '五年级小组', studentCount: 2, masteryStudentCount: 2, avgMastery: 0.6, deltaStudentCount: 2, avgMasteryDelta: 0.15, deltaEvidenceCount: 2, followupCovered: 1, followupCoverageRate: 50 }],
+  monthlyKnowledgeDelta: [
+    { category: 'concept', delta: 0.3, evidenceCount: 2, semantics: 'sum_of_report_deltas_not_historical_mastery' },
+  ],
+  followupQuality: {
+    total: 2,
+    avgWordCount: 150,
+    structured: 2,
+    structuredRate: 100,
+    withImages: 1,
+    imageRecordRate: 50,
+    referenced: 1,
+    historicalReferenceRate: 50,
+    parentShared: 1,
+    parentRead: 1,
+    parentReadRate: 100,
+  },
+  groupComparisons: [
+    {
+      groupId: 1,
+      groupName: '五年级小组',
+      studentCount: 2,
+      masteryStudentCount: 2,
+      avgMastery: 0.6,
+      deltaStudentCount: 2,
+      avgMasteryDelta: 0.15,
+      deltaEvidenceCount: 2,
+      followupCovered: 1,
+      followupCoverageRate: 50,
+    },
+  ],
   attendance: { sessions: 0, present: 0, rate: null },
   limitations: ['成长雷达是当前知识快照，不是所选月末的历史掌握度；月度曲线使用月报记录的原始 delta。'],
 };
@@ -49,8 +84,24 @@ const coverage = {
   coldCount: 2,
   returnedCount: 3,
   students: [
-    { studentId: 2, studentName: '未回访学生', grade: '五年级', subject: '数学', followups: 0, lastFollowupAt: null, cold: true },
-    { studentId: 1, studentName: '已回访学生', grade: '五年级', subject: '数学', followups: 2, lastFollowupAt: '2026-05-03', cold: false },
+    {
+      studentId: 2,
+      studentName: '未回访学生',
+      grade: '五年级',
+      subject: '数学',
+      followups: 0,
+      lastFollowupAt: null,
+      cold: true,
+    },
+    {
+      studentId: 1,
+      studentName: '已回访学生',
+      grade: '五年级',
+      subject: '数学',
+      followups: 2,
+      lastFollowupAt: '2026-05-03',
+      cold: false,
+    },
   ],
 };
 
@@ -58,10 +109,14 @@ function installMock() {
   request.mockImplementation(async (path: string) => {
     if (path === '/teaching-review/access') return { canViewTeam: false };
     if (path.startsWith('/teaching-review/summary')) return summary;
-    if (path.startsWith('/teaching-review/trend')) return { months: 6, points: [
-      { month: '2026-04', followups: 1, reports: 0, observations: 0, aiCalls: 2, aiSuccessRate: 80 },
-      { month: '2026-05', followups: 2, reports: 1, observations: 1, aiCalls: 4, aiSuccessRate: 50 },
-    ] };
+    if (path.startsWith('/teaching-review/trend'))
+      return {
+        months: 6,
+        points: [
+          { month: '2026-04', followups: 1, reports: 0, observations: 0, aiCalls: 2, aiSuccessRate: 80 },
+          { month: '2026-05', followups: 2, reports: 1, observations: 1, aiCalls: 4, aiSuccessRate: 50 },
+        ],
+      };
     if (path.startsWith('/teaching-review/students')) return coverage;
     throw new Error('unexpected request: ' + path);
   });
@@ -76,8 +131,12 @@ describe('TeachingReview', () => {
   it('loads all three review endpoints with the selected month', async () => {
     renderWithProviders(<TeachingReview />);
     expect(await screen.findByText('回访内容质量')).toBeInTheDocument();
-    await waitFor(() => expect(request.mock.calls.filter(([path]) => path !== '/teaching-review/access')).toHaveLength(3));
-    expect(request.mock.calls.some(([path]) => String(path).includes('/teaching-review/trend?months=6&endMonth='))).toBe(true);
+    await waitFor(() =>
+      expect(request.mock.calls.filter(([path]) => path !== '/teaching-review/access')).toHaveLength(3),
+    );
+    expect(
+      request.mock.calls.some(([path]) => String(path).includes('/teaching-review/trend?months=6&endMonth=')),
+    ).toBe(true);
     expect(request.mock.calls.some(([path]) => String(path).includes('/teaching-review/students?month='))).toBe(true);
   });
 
@@ -135,10 +194,14 @@ describe('TeachingReview', () => {
     request.mockImplementation(async (path: string) => {
       if (path === '/teaching-review/access') return { canViewTeam: false };
       if (path.startsWith('/teaching-review/summary')) return emptyAiSummary;
-      if (path.startsWith('/teaching-review/trend')) return { months: 6, points: [
-        { month: '2026-04', followups: 0, reports: 0, observations: 0, aiCalls: 0, aiSuccessRate: null },
-        { month: '2026-05', followups: 0, reports: 0, observations: 0, aiCalls: 0, aiSuccessRate: null },
-      ] };
+      if (path.startsWith('/teaching-review/trend'))
+        return {
+          months: 6,
+          points: [
+            { month: '2026-04', followups: 0, reports: 0, observations: 0, aiCalls: 0, aiSuccessRate: null },
+            { month: '2026-05', followups: 0, reports: 0, observations: 0, aiCalls: 0, aiSuccessRate: null },
+          ],
+        };
       if (path.startsWith('/teaching-review/students')) return coverage;
       throw new Error('unexpected request: ' + path);
     });
@@ -178,7 +241,22 @@ describe('TeachingReview', () => {
   it('lets a supervisor open team health and drill into a teacher', async () => {
     request.mockImplementation(async (path: string) => {
       if (path === '/teaching-review/access') return { canViewTeam: true };
-      if (path.startsWith('/teaching-review/team')) return { teachers: [{ teacherId: 7, username: '教师乙', students: 4, followups: 5, reports: 2, observations: 1, lessonPlans: 3, aiCalls: 4, aiSuccessRate: 75 }] };
+      if (path.startsWith('/teaching-review/team'))
+        return {
+          teachers: [
+            {
+              teacherId: 7,
+              username: '教师乙',
+              students: 4,
+              followups: 5,
+              reports: 2,
+              observations: 1,
+              lessonPlans: 3,
+              aiCalls: 4,
+              aiSuccessRate: 75,
+            },
+          ],
+        };
       if (path.startsWith('/teaching-review/summary')) return summary;
       if (path.startsWith('/teaching-review/trend')) return { months: 6, points: [] };
       if (path.startsWith('/teaching-review/students')) return coverage;
@@ -190,10 +268,17 @@ describe('TeachingReview', () => {
     expect(screen.getByText('75%')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: '查看 教师乙' }));
     await waitFor(() => {
-      expect(request.mock.calls.some(([path]) => String(path).startsWith('/teaching-review/summary') && String(path).includes('teacherId=7'))).toBe(true);
-      expect(request.mock.calls.some(([path]) => String(path).startsWith('/teaching-review/students') && String(path).includes('teacherId=7'))).toBe(true);
+      expect(
+        request.mock.calls.some(
+          ([path]) => String(path).startsWith('/teaching-review/summary') && String(path).includes('teacherId=7'),
+        ),
+      ).toBe(true);
+      expect(
+        request.mock.calls.some(
+          ([path]) => String(path).startsWith('/teaching-review/students') && String(path).includes('teacherId=7'),
+        ),
+      ).toBe(true);
     });
     expect(screen.getByLabelText('复盘教师')).toHaveValue('7');
   });
-
 });

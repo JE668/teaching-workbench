@@ -39,10 +39,19 @@ export interface TeachingBatchResult {
 
 /** 计数量列：求和。率列单独算（见下面 derivedRates），直接求平均会得出荒唐数。 */
 const COUNT_KEYS = [
-  'studentCount', 'courseNum', 'newStuCourseNum',
-  'mustUploadNum', 'uploadNum', 'notOnTimeUploadNum', 'notUploadNum',
-  'totalMustUploadNum', 'totalUploadNum', 'totalNotOnTimeUploadNum', 'totalNotUploadNum',
-  'planNum', 'finishNum',
+  'studentCount',
+  'courseNum',
+  'newStuCourseNum',
+  'mustUploadNum',
+  'uploadNum',
+  'notOnTimeUploadNum',
+  'notUploadNum',
+  'totalMustUploadNum',
+  'totalUploadNum',
+  'totalNotOnTimeUploadNum',
+  'totalNotUploadNum',
+  'planNum',
+  'finishNum',
 ];
 
 /** 率列怎么来的：分子 / 分母，分母为 0 就不出这个指标 */
@@ -116,15 +125,30 @@ export function teachingFacts(rows: Array<Record<string, unknown>>, modelType: s
   }
 
   facts.push({ key: 'rows', label: '明细行数', unit: 'count', value: rows.length, rows: rows.length });
-  if (students.size > 0) facts.push({ key: 'students', label: '学生数', unit: 'count', value: students.size, rows: rows.length });
-  if (teachers.size > 0) facts.push({ key: 'teachers', label: '教师数', unit: 'count', value: teachers.size, rows: rows.length });
-  if (courseRows > 0) facts.push({ key: 'courses', label: '课次量', unit: 'count', value: Math.round(courses * 100) / 100, rows: courseRows });
+  if (students.size > 0)
+    facts.push({ key: 'students', label: '学生数', unit: 'count', value: students.size, rows: rows.length });
+  if (teachers.size > 0)
+    facts.push({ key: 'teachers', label: '教师数', unit: 'count', value: teachers.size, rows: rows.length });
+  if (courseRows > 0)
+    facts.push({
+      key: 'courses',
+      label: '课次量',
+      unit: 'count',
+      value: Math.round(courses * 100) / 100,
+      rows: courseRows,
+    });
 
   for (const [key, value] of counts) {
     if (key === 'courseNum') continue;
-    const label = modelType === 'evaluate_analysis'
-      ? ({ mustUploadNum: '应考核科次', uploadNum: '按时完成科次', notUploadNum: '待考核科次' } as Record<string, string>)[key] ?? labelOf(key)
-      : labelOf(key);
+    const label =
+      modelType === 'evaluate_analysis'
+        ? ((
+            { mustUploadNum: '应考核科次', uploadNum: '按时完成科次', notUploadNum: '待考核科次' } as Record<
+              string,
+              string
+            >
+          )[key] ?? labelOf(key))
+        : labelOf(key);
     facts.push({ key, label, unit: 'count', value: Math.round(value * 100) / 100, rows: rows.length });
   }
 
@@ -144,21 +168,31 @@ export function teachingFacts(rows: Array<Record<string, unknown>>, modelType: s
 }
 
 /** 落一次提取：批次 + 全量行 + 按月的指标事实。整批在一个事务里。 */
-export function recordTeachingBatch(input: TeachingBatchInput, today = new Date().toISOString().slice(0, 10), options: { skipFacts?: boolean } = {}): TeachingBatchResult {
+export function recordTeachingBatch(
+  input: TeachingBatchInput,
+  today = new Date().toISOString().slice(0, 10),
+  options: { skipFacts?: boolean } = {},
+): TeachingBatchResult {
   const insertBatch = renewalDb.prepare(`
     INSERT INTO teaching_fetch_batch
       (owner_id, fetch_id, model_type, dept, start_date, end_date, school_year, term, exam_type, rows, warnings)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  const insertRow = renewalDb.prepare(
-    'INSERT INTO teaching_fetch_row (batch_id, row_index, payload) VALUES (?, ?, ?)',
-  );
+  const insertRow = renewalDb.prepare('INSERT INTO teaching_fetch_row (batch_id, row_index, payload) VALUES (?, ?, ?)');
 
   const batchId = renewalDb.transaction(() => {
     const info = insertBatch.run(
-      input.ownerId, input.fetchId, input.modelType, input.dept,
-      input.startDate, input.endDate, input.schoolYear, input.term, input.examType,
-      input.rows.length, JSON.stringify(input.warnings.slice(0, 50)),
+      input.ownerId,
+      input.fetchId,
+      input.modelType,
+      input.dept,
+      input.startDate,
+      input.endDate,
+      input.schoolYear,
+      input.term,
+      input.examType,
+      input.rows.length,
+      JSON.stringify(input.warnings.slice(0, 50)),
     );
     const id = Number(info.lastInsertRowid);
     input.rows.forEach((row, index) => {
@@ -168,7 +202,10 @@ export function recordTeachingBatch(input: TeachingBatchInput, today = new Date(
   })();
 
   if (options.skipFacts) {
-    log.info({ batchId, modelType: input.modelType, rows: input.rows.length }, '教学原始明细已归档（指标由同步器按既有口径写入）');
+    log.info(
+      { batchId, modelType: input.modelType, rows: input.rows.length },
+      '教学原始明细已归档（指标由同步器按既有口径写入）',
+    );
     return { batchId, rows: input.rows.length, months: [], facts: 0 };
   }
   const byMonth = new Map<string, Array<Record<string, unknown>>>();
@@ -224,16 +261,18 @@ export interface TeachingRowsResult {
  * limit 只是保护页面，total 给的是这一批真正的行数。
  */
 export function listTeachingRows(ownerId: number, batchId: number, limit = 500): TeachingRowsResult | null {
-  const head = renewalDb.prepare(
-    'SELECT id, model_type, dept, start_date, end_date, rows, created_at FROM teaching_fetch_batch' +
-    ' WHERE id = ? AND owner_id = ?',
-  ).get(batchId, ownerId) as Record<string, unknown> | undefined;
+  const head = renewalDb
+    .prepare(
+      'SELECT id, model_type, dept, start_date, end_date, rows, created_at FROM teaching_fetch_batch' +
+        ' WHERE id = ? AND owner_id = ?',
+    )
+    .get(batchId, ownerId) as Record<string, unknown> | undefined;
   if (!head) return null;
   const capped = Math.max(1, Math.min(5000, Math.floor(limit)));
-  const rows = renewalDb.prepare(
-    'SELECT payload FROM teaching_fetch_row WHERE batch_id = ? ORDER BY row_index LIMIT ?',
-  ).all(batchId, capped) as Array<{ payload: string }>;
-  const parsed = rows.map(row => {
+  const rows = renewalDb
+    .prepare('SELECT payload FROM teaching_fetch_row WHERE batch_id = ? ORDER BY row_index LIMIT ?')
+    .all(batchId, capped) as Array<{ payload: string }>;
+  const parsed = rows.map((row) => {
     try {
       const value = JSON.parse(row.payload) as unknown;
       return (value && typeof value === 'object' ? value : { raw: row.payload }) as Record<string, unknown>;
@@ -269,18 +308,18 @@ function columnsOf(rows: Array<Record<string, unknown>>): TeachingColumn[] {
     const index = COLUMN_ORDER.indexOf(COLUMN_LABELS[key] ?? key);
     return index === -1 ? COLUMN_ORDER.length : index;
   };
-  return keys
-    .sort((a, b) => rank(a) - rank(b))
-    .map(key => ({ key, label: COLUMN_LABELS[key] ?? key }));
+  return keys.sort((a, b) => rank(a) - rank(b)).map((key) => ({ key, label: COLUMN_LABELS[key] ?? key }));
 }
 
 /** 最近的提取批次（3S 页底部「入库记录」用，回答「这些数到底存下来了没有」） */
 export function listTeachingBatches(ownerId: number, limit = 8): TeachingBatchSummary[] {
-  const rows = renewalDb.prepare(
-    'SELECT id, model_type, dept, start_date, end_date, rows, created_at FROM teaching_fetch_batch' +
-    ' WHERE owner_id = ? ORDER BY id DESC LIMIT ?',
-  ).all(ownerId, Math.max(1, Math.min(50, Math.floor(limit)))) as Array<Record<string, unknown>>;
-  return rows.map(row => ({
+  const rows = renewalDb
+    .prepare(
+      'SELECT id, model_type, dept, start_date, end_date, rows, created_at FROM teaching_fetch_batch' +
+        ' WHERE owner_id = ? ORDER BY id DESC LIMIT ?',
+    )
+    .all(ownerId, Math.max(1, Math.min(50, Math.floor(limit)))) as Array<Record<string, unknown>>;
+  return rows.map((row) => ({
     batchId: Number(row.id),
     modelType: String(row.model_type ?? ''),
     dept: String(row.dept ?? ''),

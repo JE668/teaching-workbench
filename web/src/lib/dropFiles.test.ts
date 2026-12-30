@@ -7,8 +7,11 @@ function makeDataTransfer(opts: { files?: File[]; items?: { kind: string; file: 
   return {
     types: [...(files.length ? ['Files'] : []), ...(opts.html ? ['text/html'] : [])],
     files: files as unknown as FileList,
-    items: (opts.items ?? []).map(i => ({ kind: i.kind, getAsFile: () => i.file })) as unknown as DataTransferItemList,
-    getData: (type: string) => (type === 'text/html' ? opts.html ?? '' : ''),
+    items: (opts.items ?? []).map((i) => ({
+      kind: i.kind,
+      getAsFile: () => i.file,
+    })) as unknown as DataTransferItemList,
+    getData: (type: string) => (type === 'text/html' ? (opts.html ?? '') : ''),
   } as unknown as DataTransfer;
 }
 
@@ -16,7 +19,8 @@ const PNG_BASE64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8
 
 describe('extractInlineImageDataUrls', () => {
   it('从 HTML 里取出所有 data: 图片，忽略普通 URL', () => {
-    const html = '<img src="data:image/png;base64,AAA"><img src="https://x/a.png"><img src=\'data:image/jpeg;base64,BBB\'>';
+    const html =
+      '<img src="data:image/png;base64,AAA"><img src="https://x/a.png"><img src=\'data:image/jpeg;base64,BBB\'>';
     expect(extractInlineImageDataUrls(html)).toEqual(['data:image/png;base64,AAA', 'data:image/jpeg;base64,BBB']);
   });
 
@@ -78,16 +82,21 @@ describe('extractDroppedImages', () => {
     const a = new File(['a'], 'a.png', { type: 'image/png' });
     const b = new File(['b'], 'b.png', { type: 'image/png' });
     const r = extractDroppedImages(
-      makeDataTransfer({ files: [a], items: [{ kind: 'file', file: a }, { kind: 'string', file: null }, { kind: 'file', file: b }] }),
+      makeDataTransfer({
+        files: [a],
+        items: [
+          { kind: 'file', file: a },
+          { kind: 'string', file: null },
+          { kind: 'file', file: b },
+        ],
+      }),
     );
     expect(r.files).toEqual([a, b]);
     expect(r.debug.itemCount).toBe(3);
   });
 
   it('只有 HTML 时用内联 data: 图片兜底成文件', () => {
-    const r = extractDroppedImages(
-      makeDataTransfer({ html: '<img src="data:image/png;base64,' + PNG_BASE64 + '">' }),
-    );
+    const r = extractDroppedImages(makeDataTransfer({ html: '<img src="data:image/png;base64,' + PNG_BASE64 + '">' }));
     expect(r.debug.sawHtml).toBe(true);
     expect(r.inlineDataUrls).toHaveLength(1);
     expect(r.files).toHaveLength(1);
@@ -106,7 +115,9 @@ describe('extractDroppedImages', () => {
   it('getData 抛错时安静降级，已取到的文件不受影响', () => {
     const png = new File(['a'], 'a.png', { type: 'image/png' });
     const dt = makeDataTransfer({ files: [png] });
-    (dt as unknown as { getData: () => string }).getData = () => { throw new Error('boom'); };
+    (dt as unknown as { getData: () => string }).getData = () => {
+      throw new Error('boom');
+    };
     expect(extractDroppedImages(dt).files).toEqual([png]);
   });
 });

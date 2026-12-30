@@ -43,11 +43,19 @@ export const KNOWLEDGE_EXTRACTION_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          point_name: { type: 'string', description: '标准化知识点名称，如：分数通分、一元一次方程求解、读书笔记摘录法' },
+          point_name: {
+            type: 'string',
+            description: '标准化知识点名称，如：分数通分、一元一次方程求解、读书笔记摘录法',
+          },
           point_category: { type: 'string', enum: ['concept', 'skill', 'method', 'habit'], description: '知识点类别' },
           evidence: { type: 'string', description: '原文片段或图片索引，用于溯源' },
           confidence: { type: 'number', minimum: 0, maximum: 1, description: '抽取置信度' },
-          mastery_delta: { type: 'number', minimum: -1, maximum: 1, description: '推测的 mastery 变化，正=掌握增强，负=暴露薄弱' },
+          mastery_delta: {
+            type: 'number',
+            minimum: -1,
+            maximum: 1,
+            description: '推测的 mastery 变化，正=掌握增强，负=暴露薄弱',
+          },
         },
         required: ['point_name', 'point_category', 'evidence', 'confidence'],
         additionalProperties: false,
@@ -144,7 +152,8 @@ export async function extractKnowledgePoints(params: {
   context?: string;
 }): Promise<KnowledgeExtractionResult> {
   // 使用 withUserAiSlot 保证并发控制
-  return withUserAiSlot(0, async () => { // userId 为 0 表示无特定用户上下文
+  return withUserAiSlot(0, async () => {
+    // userId 为 0 表示无特定用户上下文
     const config = getAiConfig(0);
     const ai = getClient(0, config);
     const start = Date.now();
@@ -169,10 +178,16 @@ export async function extractKnowledgePoints(params: {
       response = await ai.chat.completions.create({
         model: config.model,
         messages: [
-          { role: 'system', content: '你是专业的学科教研员，擅长从教学材料中抽取结构化知识点。只输出 JSON，不要任何额外文字。' },
+          {
+            role: 'system',
+            content: '你是专业的学科教研员，擅长从教学材料中抽取结构化知识点。只输出 JSON，不要任何额外文字。',
+          },
           { role: 'user', content: userContent },
         ],
-        response_format: { type: 'json_schema', json_schema: { name: 'knowledge_extraction', schema: KNOWLEDGE_EXTRACTION_SCHEMA, strict: true } },
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'knowledge_extraction', schema: KNOWLEDGE_EXTRACTION_SCHEMA, strict: true },
+        },
         temperature: 0.2,
         max_tokens: 3000,
       });
@@ -229,7 +244,7 @@ export async function upsertKnowledgePoints(
   subject: string,
   grade: string,
   points: ExtractedKnowledgePoint[],
-  reportId?: number
+  reportId?: number,
 ): Promise<{ created: number; updated: number }> {
   let created = 0;
   let updated = 0;
@@ -237,12 +252,13 @@ export async function upsertKnowledgePoints(
   for (const point of points) {
     if (point.confidence < 0.6) continue;
 
-    const existing = db.prepare(
-      `SELECT id, mastery_level, evidence_count FROM knowledge_points
-       WHERE user_id = ? AND student_id = ? AND subject = ? AND point_name = ?`
-    ).get(userId, studentId, subject, point.point_name) as
-      | { id: number; mastery_level: number; evidence_count: number }
-      | undefined;
+    const existing = db
+      .prepare(
+        `SELECT id, mastery_level, evidence_count FROM knowledge_points
+       WHERE user_id = ? AND student_id = ? AND subject = ? AND point_name = ?`,
+      )
+      .get(userId, studentId, subject, point.point_name) as
+      { id: number; mastery_level: number; evidence_count: number } | undefined;
 
     const newMastery = Math.max(0, Math.min(1, (existing?.mastery_level || 0) + (point.mastery_delta || 0)));
     const newCount = (existing?.evidence_count || 0) + 1;
@@ -250,27 +266,29 @@ export async function upsertKnowledgePoints(
 
     if (existing) {
       db.prepare(
-        `UPDATE knowledge_points SET mastery_level = ?, evidence_count = ?, last_seen_at = ? WHERE id = ?`
+        `UPDATE knowledge_points SET mastery_level = ?, evidence_count = ?, last_seen_at = ? WHERE id = ?`,
       ).run(newMastery, newCount, now, existing.id);
       updated++;
 
       if (reportId) {
         db.prepare(
           `INSERT OR REPLACE INTO report_knowledge_points (report_id, point_id, delta, evidence)
-           VALUES (?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?)`,
         ).run(reportId, existing.id, point.mastery_delta || 0, point.evidence);
       }
     } else {
-      const result = db.prepare(
-        `INSERT INTO knowledge_points (user_id, student_id, subject, grade, point_name, point_category, mastery_level, evidence_count, last_seen_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).run(userId, studentId, subject, grade, point.point_name, point.point_category, newMastery, 1, now);
+      const result = db
+        .prepare(
+          `INSERT INTO knowledge_points (user_id, student_id, subject, grade, point_name, point_category, mastery_level, evidence_count, last_seen_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        )
+        .run(userId, studentId, subject, grade, point.point_name, point.point_category, newMastery, 1, now);
       created++;
 
       if (reportId) {
         db.prepare(
           `INSERT OR REPLACE INTO report_knowledge_points (report_id, point_id, delta, evidence)
-           VALUES (?, ?, ?, ?)`
+           VALUES (?, ?, ?, ?)`,
         ).run(reportId, result.lastInsertRowid, point.mastery_delta || 0, point.evidence);
       }
     }
@@ -282,18 +300,28 @@ export async function upsertKnowledgePoints(
 /**
  * 获取学生的知识雷达数据：按类别聚合 mastery
  */
-export async function getKnowledgeRadar(userId: number, studentId: number, subject: string): Promise<{
+export async function getKnowledgeRadar(
+  userId: number,
+  studentId: number,
+  subject: string,
+): Promise<{
   concept: { name: string; mastery: number }[];
   skill: { name: string; mastery: number }[];
   method: { name: string; mastery: number }[];
   habit: { name: string; mastery: number }[];
 }> {
-  const rows = db.prepare(
-    `SELECT point_name, point_category, mastery_level
+  const rows = db
+    .prepare(
+      `SELECT point_name, point_category, mastery_level
      FROM knowledge_points
      WHERE user_id = ? AND student_id = ? AND subject = ?
-     ORDER BY mastery_level DESC`
-  ).all(userId, studentId, subject) as { point_name: string; point_category: KnowledgePointCategory; mastery_level: number }[];
+     ORDER BY mastery_level DESC`,
+    )
+    .all(userId, studentId, subject) as {
+    point_name: string;
+    point_category: KnowledgePointCategory;
+    mastery_level: number;
+  }[];
 
   const result = {
     concept: [] as { name: string; mastery: number }[],
@@ -323,15 +351,24 @@ export async function getWeakPoints(
   userId: number,
   studentId: number,
   subject: string,
-  limit = 5
-): Promise<{ point_name: string; point_category: KnowledgePointCategory; mastery_level: number; evidence_count: number }[]> {
-  return db.prepare(
-    `SELECT point_name, point_category, mastery_level, evidence_count
+  limit = 5,
+): Promise<
+  { point_name: string; point_category: KnowledgePointCategory; mastery_level: number; evidence_count: number }[]
+> {
+  return db
+    .prepare(
+      `SELECT point_name, point_category, mastery_level, evidence_count
      FROM knowledge_points
      WHERE user_id = ? AND student_id = ? AND subject = ? AND evidence_count > 0
      ORDER BY mastery_level ASC, evidence_count DESC
-     LIMIT ?`
-  ).all(userId, studentId, subject, limit) as { point_name: string; point_category: KnowledgePointCategory; mastery_level: number; evidence_count: number }[];
+     LIMIT ?`,
+    )
+    .all(userId, studentId, subject, limit) as {
+    point_name: string;
+    point_category: KnowledgePointCategory;
+    mastery_level: number;
+    evidence_count: number;
+  }[];
 }
 
 /**
@@ -341,7 +378,7 @@ export async function recommendRemedialExercises(
   userId: number,
   studentId: number,
   subject: string,
-  limit = 10
+  limit = 10,
 ): Promise<{ id: number; content: string; band: string; track: string; seq: number }[]> {
   const weakPoints = await getWeakPoints(userId, studentId, subject, 5);
   if (weakPoints.length === 0) return [];
@@ -349,23 +386,33 @@ export async function recommendRemedialExercises(
   const results = [] as { id: number; content: string; band: string; track: string; seq: number }[];
 
   for (const wp of weakPoints) {
-    const matched = db.prepare(
-      `SELECT id, content, band, track, seq
+    const matched = db
+      .prepare(
+        `SELECT id, content, band, track, seq
        FROM course_catalog
        WHERE user_id = ? AND subject = ?
          AND (content LIKE ? OR band LIKE ? OR track LIKE ?)
        ORDER BY seq
-       LIMIT 3`
-    ).all(userId, subject, `%${wp.point_name}%`, `%${wp.point_name}%`, `%${wp.point_name}%`) as { id: number; content: string; band: string; track: string; seq: number }[];
+       LIMIT 3`,
+      )
+      .all(userId, subject, `%${wp.point_name}%`, `%${wp.point_name}%`, `%${wp.point_name}%`) as {
+      id: number;
+      content: string;
+      band: string;
+      track: string;
+      seq: number;
+    }[];
 
     results.push(...matched);
     if (results.length >= limit) break;
   }
 
   const seen = new Set<number>();
-  return results.filter(r => {
-    if (seen.has(r.id)) return false;
-    seen.add(r.id);
-    return true;
-  }).slice(0, limit);
+  return results
+    .filter((r) => {
+      if (seen.has(r.id)) return false;
+      seen.add(r.id);
+      return true;
+    })
+    .slice(0, limit);
 }

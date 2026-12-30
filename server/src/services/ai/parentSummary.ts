@@ -37,7 +37,7 @@ interface ParentViewSourceData {
 export async function generateParentView(
   userId: number,
   sourceType: 'followup' | 'report',
-  sourceId: number
+  sourceId: number,
 ): Promise<ParentViewData> {
   // 1. 获取源数据
   const sourceData = await getSourceData(userId, sourceType, sourceId);
@@ -67,9 +67,9 @@ export async function generateParentView(
 - key_progress: 恰好 3 条具体的进展点（用"已/已掌握/已提升"等结果导向语言）
 - focus_areas: 恰好 2 条需要家长重点配合的领域（具体可执行，避免模糊词汇）
 - action_for_parent: 1 条下周关注与家庭行动（含具体教材页码/练习册/时间节点；源数据没有页码时不得编造）
-- teacher_note: 1 句温暖鼓励的话（体现老师对学生的关注）`
+- teacher_note: 1 句温暖鼓励的话（体现老师对学生的关注）`,
           },
-          { role: 'user', content: prompt }
+          { role: 'user', content: prompt },
         ],
         response_format: { type: 'json_object' },
         temperature: 0.4,
@@ -121,15 +121,17 @@ export async function generateParentView(
 async function getSourceData(
   userId: number,
   sourceType: 'followup' | 'report',
-  sourceId: number
+  sourceId: number,
 ): Promise<ParentViewSourceData | null> {
   if (sourceType === 'followup') {
-    const row = db.prepare(
-      `SELECT f.*, s.name as student_name
+    const row = db
+      .prepare(
+        `SELECT f.*, s.name as student_name
        FROM followups f
        JOIN students s ON f.student_id = s.id
-       WHERE f.id = ? AND f.user_id = ?`
-    ).get(sourceId, userId) as any;
+       WHERE f.id = ? AND f.user_id = ?`,
+      )
+      .get(sourceId, userId) as any;
 
     if (!row) return null;
 
@@ -149,23 +151,34 @@ async function getSourceData(
       createdAt: row.created_at,
     };
   } else {
-    const row = db.prepare(
-      `SELECT r.*, s.name as student_name
+    const row = db
+      .prepare(
+        `SELECT r.*, s.name as student_name
        FROM monthly_reports r
        JOIN students s ON r.student_id = s.id
-       WHERE r.id = ? AND r.user_id = ?`
-    ).get(sourceId, userId) as any;
+       WHERE r.id = ? AND r.user_id = ?`,
+      )
+      .get(sourceId, userId) as any;
 
     if (!row) return null;
 
     // 获取报告条目
-    const items = db.prepare(
-      `SELECT kind, content FROM report_items WHERE report_id = ? ORDER BY sort, seq, id`
-    ).all(sourceId) as { kind: string; content: string }[];
+    const items = db
+      .prepare(`SELECT kind, content FROM report_items WHERE report_id = ? ORDER BY sort, seq, id`)
+      .all(sourceId) as { kind: string; content: string }[];
 
-    const summaryItems = items.filter(i => i.kind === 'summary').map(i => i.content).join('\n');
-    const planItems = items.filter(i => i.kind === 'plan').map(i => i.content).join('\n');
-    const examItems = items.filter(i => i.kind === 'exam').map(i => i.content).join('\n');
+    const summaryItems = items
+      .filter((i) => i.kind === 'summary')
+      .map((i) => i.content)
+      .join('\n');
+    const planItems = items
+      .filter((i) => i.kind === 'plan')
+      .map((i) => i.content)
+      .join('\n');
+    const examItems = items
+      .filter((i) => i.kind === 'exam')
+      .map((i) => i.content)
+      .join('\n');
 
     return {
       type: 'report',
@@ -232,12 +245,9 @@ export function normalizeParentViewData(value: unknown, data: ParentViewSourceDa
   };
   const keyProgress = cleanList(candidate.key_progress, 3);
   const focusAreas = cleanList(candidate.focus_areas, 2);
-  const action = typeof candidate.action_for_parent === 'string'
-    ? candidate.action_for_parent.trim().slice(0, 600)
-    : '';
-  const teacherNote = typeof candidate.teacher_note === 'string'
-    ? candidate.teacher_note.trim().slice(0, 300)
-    : '';
+  const action =
+    typeof candidate.action_for_parent === 'string' ? candidate.action_for_parent.trim().slice(0, 600) : '';
+  const teacherNote = typeof candidate.teacher_note === 'string' ? candidate.teacher_note.trim().slice(0, 300) : '';
   if (!keyProgress || !focusAreas || !action || !teacherNote) {
     return getFallbackParentView(data);
   }
@@ -265,26 +275,28 @@ export async function createOrUpdateParentView(
   sourceType: 'followup' | 'report',
   sourceId: number,
   viewData: ParentViewData,
-  expiresDays: number = 30
+  expiresDays: number = 30,
 ): Promise<{ id: number; accessToken: string }> {
   const accessToken = crypto.randomBytes(16).toString('hex');
   const expiresAt = new Date(Date.now() + expiresDays * 24 * 60 * 60 * 1000).toISOString();
 
-  const existing = db.prepare(
-    'SELECT id FROM parent_views WHERE user_id = ? AND source_type = ? AND source_id = ?'
-  ).get(userId, sourceType, sourceId) as { id: number } | undefined;
+  const existing = db
+    .prepare('SELECT id FROM parent_views WHERE user_id = ? AND source_type = ? AND source_id = ?')
+    .get(userId, sourceType, sourceId) as { id: number } | undefined;
 
   if (existing) {
     db.prepare(
       `UPDATE parent_views SET view_json = ?, access_token = ?, expires_at = ?, read_at = NULL, parent_feedback = NULL
-       WHERE id = ?`
+       WHERE id = ?`,
     ).run(JSON.stringify(viewData), accessToken, expiresAt, existing.id);
     return { id: existing.id, accessToken };
   } else {
-    const result = db.prepare(
-      `INSERT INTO parent_views (user_id, source_type, source_id, view_json, access_token, expires_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    ).run(userId, sourceType, sourceId, JSON.stringify(viewData), accessToken, expiresAt);
+    const result = db
+      .prepare(
+        `INSERT INTO parent_views (user_id, source_type, source_id, view_json, access_token, expires_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(userId, sourceType, sourceId, JSON.stringify(viewData), accessToken, expiresAt);
     return { id: Number(result.lastInsertRowid), accessToken };
   }
 }
@@ -300,21 +312,24 @@ export async function getParentViewByToken(accessToken: string): Promise<{
   readAt: string | null;
   parentFeedback: string | null;
 } | null> {
-  const row = db.prepare(
-    `SELECT pv.*,
+  const row = db
+    .prepare(
+      `SELECT pv.*,
         CASE WHEN pv.source_type = 'followup' THEN f.student_id ELSE r.student_id END as student_id,
         CASE WHEN pv.source_type = 'followup' THEN f.subject ELSE r.subject END as subject
        FROM parent_views pv
        LEFT JOIN followups f ON pv.source_type = 'followup' AND pv.source_id = f.id
        LEFT JOIN monthly_reports r ON pv.source_type = 'report' AND pv.source_id = r.id
        WHERE pv.access_token = ?
-         AND (pv.expires_at IS NULL OR pv.expires_at > datetime('now', '+8 hours'))`
-  ).get(accessToken) as any;
+         AND (pv.expires_at IS NULL OR pv.expires_at > datetime('now', '+8 hours'))`,
+    )
+    .get(accessToken) as any;
 
   if (!row) return null;
 
   // 获取学生姓名
-  const student = db.prepare('SELECT name FROM students WHERE id = ?').get(row.student_id) as { name: string } | undefined;
+  const student = db.prepare('SELECT name FROM students WHERE id = ?').get(row.student_id) as
+    { name: string } | undefined;
 
   return {
     viewData: JSON.parse(row.view_json),
@@ -330,26 +345,32 @@ export async function getParentViewByToken(accessToken: string): Promise<{
 
 /** 家长标记已读 */
 export async function markParentViewRead(accessToken: string): Promise<boolean> {
-  const result = db.prepare(
-    `UPDATE parent_views SET read_at = datetime('now', '+8 hours')
+  const result = db
+    .prepare(
+      `UPDATE parent_views SET read_at = datetime('now', '+8 hours')
      WHERE access_token = ? AND read_at IS NULL
-       AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`
-  ).run(accessToken);
+       AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`,
+    )
+    .run(accessToken);
   if (result.changes > 0) return true;
   // 已读是幂等操作；有效链接即使已有 read_at 也返回成功。
-  const existing = db.prepare(
-    `SELECT 1 FROM parent_views
-     WHERE access_token = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`
-  ).get(accessToken);
+  const existing = db
+    .prepare(
+      `SELECT 1 FROM parent_views
+     WHERE access_token = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`,
+    )
+    .get(accessToken);
   return Boolean(existing);
 }
 
 /** 家长提交反馈（我有疑问） */
 export async function submitParentFeedback(accessToken: string, feedback: string): Promise<boolean> {
-  const result = db.prepare(
-    `UPDATE parent_views SET parent_feedback = ?
-     WHERE access_token = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`
-  ).run(feedback, accessToken);
+  const result = db
+    .prepare(
+      `UPDATE parent_views SET parent_feedback = ?
+     WHERE access_token = ? AND (expires_at IS NULL OR expires_at > datetime('now', '+8 hours'))`,
+    )
+    .run(feedback, accessToken);
   return result.changes > 0;
 }
 
@@ -358,7 +379,7 @@ export async function generateAndStoreParentView(
   userId: number,
   sourceType: 'followup' | 'report',
   sourceId: number,
-  expiresDays: number = 30
+  expiresDays: number = 30,
 ): Promise<{ id: number; accessToken: string; viewData: ParentViewData }> {
   const viewData = await generateParentView(userId, sourceType, sourceId);
   const { id, accessToken } = await createOrUpdateParentView(userId, sourceType, sourceId, viewData, expiresDays);

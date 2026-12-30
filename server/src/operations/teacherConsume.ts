@@ -8,7 +8,8 @@ import { renewalDb } from '../renewal/db.js';
  * 1对1 中学生课时等于教师实际授课课时；1对多没有班额字段，不能折算教师实际上课时间。
  * 同一月份若存在多份 report_id（历史重复导入），只取最新 fetched_at 的那份，避免重复累计。
  */
-export const TEACHER_CONSUME_NOTE = 'BI 个性化辅导科次明细 · 仅统计 1对1 与 1对多，其他产品（含班课）不计入课时、教师、科目或学生人数。学生实际课消课时；1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。';
+export const TEACHER_CONSUME_NOTE =
+  'BI 个性化辅导科次明细 · 仅统计 1对1 与 1对多，其他产品（含班课）不计入课时、教师、科目或学生人数。学生实际课消课时；1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。';
 
 export type TeacherConsumeGroup = '数学组' | '理综组' | '文科组' | '其他/未归类';
 const GROUP_ORDER: TeacherConsumeGroup[] = ['数学组', '理综组', '文科组', '其他/未归类'];
@@ -17,8 +18,8 @@ export function teacherConsumeGroupOf(subject: string | null | undefined): Teach
   const text = (subject ?? '').trim();
   if (!text) return '其他/未归类';
   if (text.includes('数学')) return '数学组';
-  if (['物理', '化学', '生物'].some(name => text.includes(name))) return '理综组';
-  if (['语文', '英语', '历史', '政治', '地理'].some(name => text.includes(name))) return '文科组';
+  if (['物理', '化学', '生物'].some((name) => text.includes(name))) return '理综组';
+  if (['语文', '英语', '历史', '政治', '地理'].some((name) => text.includes(name))) return '文科组';
   return '其他/未归类';
 }
 
@@ -78,8 +79,12 @@ interface RawConsumeRow {
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
 const round1 = (value: number) => Math.round((value + Number.EPSILON) * 10) / 10;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim());
-const num = (value: unknown) => { const n = typeof value === 'number' ? value : Number(text(value)); return Number.isFinite(n) ? n : 0; };
+const text = (value: unknown) =>
+  typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim();
+const num = (value: unknown) => {
+  const n = typeof value === 'number' ? value : Number(text(value));
+  return Number.isFinite(n) ? n : 0;
+};
 
 function productBucket(productType: string): 'oneOnOne' | 'oneToMany' | 'other' {
   const text = productType.replace(/\s+/g, '');
@@ -92,8 +97,22 @@ export function isPersonalizedProduct(productType: string | null | undefined): b
   return productBucket(text(productType)) !== 'other';
 }
 
-interface RowAcc { teacherNo: string; subjects: Map<string, number>; students: Set<string>; hours: number; oneOnOneHours: number; oneToManyHours: number; otherHours: number; }
-interface GroupAcc { hours: number; oneOnOneHours: number; oneToManyHours: number; otherHours: number; teachers: Set<string>; }
+interface RowAcc {
+  teacherNo: string;
+  subjects: Map<string, number>;
+  students: Set<string>;
+  hours: number;
+  oneOnOneHours: number;
+  oneToManyHours: number;
+  otherHours: number;
+}
+interface GroupAcc {
+  hours: number;
+  oneOnOneHours: number;
+  oneToManyHours: number;
+  otherHours: number;
+  teachers: Set<string>;
+}
 
 /** 聚合单个月份的原始行；独立导出便于精确测试。 */
 export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeRow[]): TeacherConsumeMonth | null {
@@ -117,17 +136,34 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
     const key = teacher + '\u0000' + teacherNo;
     let entry = byTeacher.get(key);
     if (!entry) {
-      entry = { teacherNo, subjects: new Map<string, number>(), students: new Set<string>(), hours: 0, oneOnOneHours: 0, oneToManyHours: 0, otherHours: 0 };
+      entry = {
+        teacherNo,
+        subjects: new Map<string, number>(),
+        students: new Set<string>(),
+        hours: 0,
+        oneOnOneHours: 0,
+        oneToManyHours: 0,
+        otherHours: 0,
+      };
       byTeacher.set(key, entry);
     }
     entry.subjects.set(subject, (entry.subjects.get(subject) ?? 0) + hours);
-    if (studentId) { entry.students.add(studentId); allStudents.add(studentId); }
+    if (studentId) {
+      entry.students.add(studentId);
+      allStudents.add(studentId);
+    }
     entry.hours += hours;
     if (bucket === 'oneOnOne') entry.oneOnOneHours += hours;
     else if (bucket === 'oneToMany') entry.oneToManyHours += hours;
     else entry.otherHours += hours;
     const group = teacherConsumeGroupOf(subject);
-    const groupEntry = groupAcc.get(group) ?? { hours: 0, oneOnOneHours: 0, oneToManyHours: 0, otherHours: 0, teachers: new Set<string>() };
+    const groupEntry = groupAcc.get(group) ?? {
+      hours: 0,
+      oneOnOneHours: 0,
+      oneToManyHours: 0,
+      otherHours: 0,
+      teachers: new Set<string>(),
+    };
     groupEntry.hours += hours;
     groupEntry.teachers.add(key);
     if (bucket === 'oneOnOne') groupEntry.oneOnOneHours += hours;
@@ -141,11 +177,18 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
   for (const [key, entry] of byTeacher) {
     const teacher = key.split('\u0000')[0];
     const subjects = [...entry.subjects.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN'));
-    const groups = [...new Set(subjects.map(([subject]) => teacherConsumeGroupOf(subject)))]
-      .sort((a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b));
+    const groups = [...new Set(subjects.map(([subject]) => teacherConsumeGroupOf(subject)))].sort(
+      (a, b) => GROUP_ORDER.indexOf(a) - GROUP_ORDER.indexOf(b),
+    );
     rows.push({
-      teacher, teacherNo: entry.teacherNo, groups, subjects: subjects.map(([subject]) => subject),
-      hours: round2(entry.hours), oneOnOneHours: round2(entry.oneOnOneHours), oneToManyHours: round2(entry.oneToManyHours), otherHours: round2(entry.otherHours),
+      teacher,
+      teacherNo: entry.teacherNo,
+      groups,
+      subjects: subjects.map(([subject]) => subject),
+      hours: round2(entry.hours),
+      oneOnOneHours: round2(entry.oneOnOneHours),
+      oneToManyHours: round2(entry.oneToManyHours),
+      otherHours: round2(entry.otherHours),
       students: entry.students.size,
     });
   }
@@ -154,28 +197,44 @@ export function aggregateTeacherConsumeMonth(month: string, rawRows: RawConsumeR
   const oneOnOneHours = rows.reduce((sum, row) => sum + row.oneOnOneHours, 0);
   const oneToManyHours = rows.reduce((sum, row) => sum + row.oneToManyHours, 0);
   const otherHours = rows.reduce((sum, row) => sum + row.otherHours, 0);
-  const byGroup: TeacherConsumeGroupRow[] = GROUP_ORDER.filter(group => groupAcc.has(group)).map(group => {
+  const byGroup: TeacherConsumeGroupRow[] = GROUP_ORDER.filter((group) => groupAcc.has(group)).map((group) => {
     const acc = groupAcc.get(group)!;
     return {
-      group, hours: round2(acc.hours),
-      oneOnOneHours: round2(acc.oneOnOneHours), oneToManyHours: round2(acc.oneToManyHours), otherHours: round2(acc.otherHours),
-      share: totalHours > 0 ? round1(acc.hours / totalHours * 100) : 0,
+      group,
+      hours: round2(acc.hours),
+      oneOnOneHours: round2(acc.oneOnOneHours),
+      oneToManyHours: round2(acc.oneToManyHours),
+      otherHours: round2(acc.otherHours),
+      share: totalHours > 0 ? round1((acc.hours / totalHours) * 100) : 0,
       teachers: acc.teachers.size,
     };
   });
   return {
-    month, hours: round2(totalHours), oneOnOneHours: round2(oneOnOneHours), oneToManyHours: round2(oneToManyHours), otherHours: round2(otherHours),
-    teachers: rows.length, students: allStudents.size, records, fetchedAt, rows, byGroup,
+    month,
+    hours: round2(totalHours),
+    oneOnOneHours: round2(oneOnOneHours),
+    oneToManyHours: round2(oneToManyHours),
+    otherHours: round2(otherHours),
+    teachers: rows.length,
+    students: allStudents.size,
+    records,
+    fetchedAt,
+    rows,
+    byGroup,
   };
 }
 
 export function getOpsTeacherConsume(ownerId = 1): OpsTeacherConsumeLive {
-  const sources = renewalDb.prepare(`
+  const sources = renewalDb
+    .prepare(
+      `
     SELECT c.stat_month AS month, c.report_id AS report_id, MAX(c.fetched_at) AS fetched_at, MAX(c.id) AS last_id
     FROM renewal_month_consume c JOIN renewal_report r ON r.id = c.report_id AND r.uploaded_by = ?
     GROUP BY c.stat_month, c.report_id
     ORDER BY month DESC, fetched_at DESC, last_id DESC
-  `).all(ownerId) as Array<{ month: string; report_id: number; fetched_at: string | null; last_id: number }>;
+  `,
+    )
+    .all(ownerId) as Array<{ month: string; report_id: number; fetched_at: string | null; last_id: number }>;
   const chosen = new Map<string, number>();
   for (const source of sources) if (!chosen.has(source.month)) chosen.set(source.month, source.report_id);
   const rowsStmt = renewalDb.prepare(`

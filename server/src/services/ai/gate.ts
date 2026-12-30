@@ -16,9 +16,9 @@ export const MAX_CONCURRENT_AI_GLOBAL = 8;
 
 /** 优先级对应的并发限制（单用户/全局） */
 export const PRIORITY_LIMITS: Record<AiTaskPriority, { user: number; global: number }> = {
-  interactive: { user: 2, global: 6 },  // 交互式优先，预留大部分槽位
-  batch: { user: 2, global: 4 },        // 批量任务限制更严
-  background: { user: 1, global: 2 },   // 后台任务最低优先级
+  interactive: { user: 2, global: 6 }, // 交互式优先，预留大部分槽位
+  batch: { user: 2, global: 4 }, // 批量任务限制更严
+  background: { user: 1, global: 2 }, // 后台任务最低优先级
 };
 
 /** 没有登录用户上下文的调用（启动时的后台任务、单测）统一算进这个桶 */
@@ -154,7 +154,7 @@ function tryPreemptLowPriority(newPriority: AiTaskPriority): void {
 export async function acquireAiSlot(
   priority: AiTaskPriority = 'interactive',
   timeoutMs: number = AI_QUEUE_TIMEOUT_MS,
-  userId?: number | null
+  userId?: number | null,
 ): Promise<void> {
   const bucket = bucketOf(userId);
   const enqueuedAt = Date.now();
@@ -179,10 +179,7 @@ export async function acquireAiSlot(
 }
 
 /** 释放一个 AI 并发槽（必须传与 acquireAiSlot 相同的 userId 和 priority，否则桶会对不上） */
-export function releaseAiSlot(
-  userId?: number | null,
-  priority: AiTaskPriority = 'interactive'
-): void {
+export function releaseAiSlot(userId?: number | null, priority: AiTaskPriority = 'interactive'): void {
   const bucket = bucketOf(userId);
   aiInFlightByPriority[priority] = Math.max(0, aiInFlightByPriority[priority] - 1);
   const userBuckets = getUserBuckets(bucket);
@@ -198,7 +195,7 @@ export function releaseAiSlot(
 export async function withAiSlot<T>(
   fn: () => Promise<T>,
   priority: AiTaskPriority = 'interactive',
-  userId?: number | null
+  userId?: number | null,
 ): Promise<T> {
   await acquireAiSlot(priority, AI_QUEUE_TIMEOUT_MS, userId);
   try {
@@ -212,7 +209,7 @@ export async function withAiSlot<T>(
 export async function withUserAiSlot<T>(
   userId: number,
   fn: () => Promise<T>,
-  priority: AiTaskPriority = 'interactive'
+  priority: AiTaskPriority = 'interactive',
 ): Promise<T> {
   return withAiSlot(fn, priority, userId);
 }
@@ -231,7 +228,9 @@ export function getAiInFlightCount(priority?: AiTaskPriority | null, userId?: nu
 /** 获取队列深度（用于 metrics 监控） */
 export function getAiQueueDepth(priority?: AiTaskPriority): number {
   if (priority === undefined || priority === null) {
-    return aiWaitersByPriority.interactive.length + aiWaitersByPriority.batch.length + aiWaitersByPriority.background.length;
+    return (
+      aiWaitersByPriority.interactive.length + aiWaitersByPriority.batch.length + aiWaitersByPriority.background.length
+    );
   }
   return aiWaitersByPriority[priority].length;
 }

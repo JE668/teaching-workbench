@@ -42,7 +42,7 @@ export async function loadFollowUpClassmates(followupId: number): Promise<Follow
 /** ① 把勾选的字段套用到同班同学 */
 export async function applyFollowUpToClass(
   followupId: number,
-  fields: { topic: boolean; performance: boolean; content: boolean; mastery: boolean }
+  fields: { topic: boolean; performance: boolean; content: boolean; mastery: boolean },
 ): Promise<{ updated: number; studentIds: number[] }> {
   const res = await api.request<{ updated: number; studentIds: number[] }>(`/followups/${followupId}/apply-to-class`, {
     method: 'POST',
@@ -69,4 +69,3 @@ export const DEFAULT_FORM = {
 };
 
 export type FormState = typeof DEFAULT_FORM;
-

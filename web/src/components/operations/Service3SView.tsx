@@ -54,7 +54,12 @@ function cellText(value: unknown): string | number {
   return JSON.stringify(value);
 }
 
-export default function Service3SView({ initialMonth = null, onMonthChange, initialModel = null, initialScope = null }: {
+export default function Service3SView({
+  initialMonth = null,
+  onMonthChange,
+  initialModel = null,
+  initialScope = null,
+}: {
   /** 经营总览带来的锚定月份；没有时沿用指标接口的默认最新月。 */
   initialMonth?: string | null;
   onMonthChange?: (month: string) => void;
@@ -106,8 +111,8 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
     if (!loaded) return;
     // 切到没同步过的月份：页面原来只显示灰色「这个月没数」，得先去提取页跑一次。
     // 这里直接补抓一次，只在四块一块都没有时触发；失败不自动重试。
-    const hasData = loaded.groups.some(group =>
-      group.reports.some(report => report.source === 'teaching' && report.metrics.length > 0),
+    const hasData = loaded.groups.some((group) =>
+      group.reports.some((report) => report.source === 'teaching' && report.metrics.length > 0),
     );
     if (!hasData) {
       setSyncing(true);
@@ -125,7 +130,9 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
   };
 
   // 入口月份只读一次，之后由页内选月 / 父级同步驱动 load(next)，避免回写引起重复请求。
-  useEffect(() => { void load(initialMonthRef.current); }, [load]);
+  useEffect(() => {
+    void load(initialMonthRef.current);
+  }, [load]);
 
   const loadDetail = useCallback(async (target: string) => {
     setDetailError(null);
@@ -144,64 +151,87 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
   const loadBatches = useCallback(() => {
     let alive = true;
     fetchTeachingBatches()
-      .then(next => { if (alive) setBatches(next); })
-      .catch(() => { if (alive) setBatches([]); });
-    return () => { alive = false; };
+      .then((next) => {
+        if (alive) setBatches(next);
+      })
+      .catch(() => {
+        if (alive) setBatches([]);
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(loadBatches, [loadBatches]);
 
-  const drillOf = useCallback(async (batch: TeachingBatch, title: string): Promise<Drill> => {
-    const data = await fetchTeachingRows(batch.batchId, 500);
-    // 一张表可能跨月：先按上课日期筛这个月，筛不出东西就整批给（阶段评估按学期发，没有上课日期）
-    const inMonth = month
-      ? data.rows.filter(row => String(row.courseDate ?? row['上课日期'] ?? '').startsWith(month))
-      : data.rows;
-    const rows = inMonth.length > 0 ? inMonth : data.rows;
-    return {
-      title: title + ' · 明细',
-      note: '批次 #' + batch.batchId +
-        (batch.startDate && batch.endDate ? '（' + batch.startDate + ' ~ ' + batch.endDate + '）' : '') +
-        (month ? ' · ' + month : '') +
-        ' · 明细 ' + rows.length + ' 行 / 这批共 ' + batch.rows + ' 行',
-      headers: data.columns.map(column => column.label),
-      rows: rows.map(row => data.columns.map(column => cellText(row[column.key]))),
-      filename: 'teaching-' + batch.modelType + '-' + batch.batchId + '.csv',
-    };
-  }, [month]);
+  const drillOf = useCallback(
+    async (batch: TeachingBatch, title: string): Promise<Drill> => {
+      const data = await fetchTeachingRows(batch.batchId, 500);
+      // 一张表可能跨月：先按上课日期筛这个月，筛不出东西就整批给（阶段评估按学期发，没有上课日期）
+      const inMonth = month
+        ? data.rows.filter((row) => String(row.courseDate ?? row['上课日期'] ?? '').startsWith(month))
+        : data.rows;
+      const rows = inMonth.length > 0 ? inMonth : data.rows;
+      return {
+        title: title + ' · 明细',
+        note:
+          '批次 #' +
+          batch.batchId +
+          (batch.startDate && batch.endDate ? '（' + batch.startDate + ' ~ ' + batch.endDate + '）' : '') +
+          (month ? ' · ' + month : '') +
+          ' · 明细 ' +
+          rows.length +
+          ' 行 / 这批共 ' +
+          batch.rows +
+          ' 行',
+        headers: data.columns.map((column) => column.label),
+        rows: rows.map((row) => data.columns.map((column) => cellText(row[column.key]))),
+        filename: 'teaching-' + batch.modelType + '-' + batch.batchId + '.csv',
+      };
+    },
+    [month],
+  );
 
-  const openReport = useCallback(async (report: MetricReport): Promise<Drill | null> => {
-    const modelType = report.code.replace('teaching.', '');
-    const batch = batches.find(item => item.modelType === modelType);
-    if (!batch) {
-      throw new Error(
-        (MODEL_LABEL[modelType] ?? modelType) + ' 还没有入库记录：先去「教学数据提取」跑一次，跑完自动落库',
-      );
-    }
-    return drillOf(batch, report.title);
-  }, [batches, drillOf]);
+  const openReport = useCallback(
+    async (report: MetricReport): Promise<Drill | null> => {
+      const modelType = report.code.replace('teaching.', '');
+      const batch = batches.find((item) => item.modelType === modelType);
+      if (!batch) {
+        throw new Error(
+          (MODEL_LABEL[modelType] ?? modelType) + ' 还没有入库记录：先去「教学数据提取」跑一次，跑完自动落库',
+        );
+      }
+      return drillOf(batch, report.title);
+    },
+    [batches, drillOf],
+  );
 
   const reports = (board?.groups ?? [])
-    .flatMap(group => group.reports)
-    .filter(report => report.source === 'teaching')
-    .sort((a, b) => MODEL_ORDER.indexOf(a.code.replace('teaching.', '')) - MODEL_ORDER.indexOf(b.code.replace('teaching.', '')));
+    .flatMap((group) => group.reports)
+    .filter((report) => report.source === 'teaching')
+    .sort(
+      (a, b) =>
+        MODEL_ORDER.indexOf(a.code.replace('teaching.', '')) - MODEL_ORDER.indexOf(b.code.replace('teaching.', '')),
+    );
   const months = board?.months ?? [];
-  const ready = reports.filter(report => report.metrics.length > 0).length;
-  const gaps = reports.map(report => {
-    const valueOf = (key: string) => report.metrics.find(metric => metric.key === key)?.value ?? null;
-    const must = valueOf('mustUploadNum');
-    const done = valueOf('uploadNum');
-    const rate = report.metrics.find(metric => metric.primary)?.value ?? null;
-    const model = report.code.replace('teaching.', '');
-    return {
-      code: report.code,
-      label: MODEL_LABEL[model] ?? report.title,
-      must,
-      done,
-      rate,
-      gap: must === null || done === null ? null : Math.max(0, must - done),
-    };
-  }).filter(row => row.must !== null && row.done !== null && row.gap !== null)
+  const ready = reports.filter((report) => report.metrics.length > 0).length;
+  const gaps = reports
+    .map((report) => {
+      const valueOf = (key: string) => report.metrics.find((metric) => metric.key === key)?.value ?? null;
+      const must = valueOf('mustUploadNum');
+      const done = valueOf('uploadNum');
+      const rate = report.metrics.find((metric) => metric.primary)?.value ?? null;
+      const model = report.code.replace('teaching.', '');
+      return {
+        code: report.code,
+        label: MODEL_LABEL[model] ?? report.title,
+        must,
+        done,
+        rate,
+        gap: must === null || done === null ? null : Math.max(0, must - done),
+      };
+    })
+    .filter((row) => row.must !== null && row.done !== null && row.gap !== null)
     .sort((a, b) => (b.gap ?? 0) - (a.gap ?? 0));
   const gapMust = gaps.reduce((sum, row) => sum + (row.must ?? 0), 0);
   const gapDone = gaps.reduce((sum, row) => sum + (row.done ?? 0), 0);
@@ -222,12 +252,18 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
             <select
               value={month ?? ''}
               disabled={syncing}
-              onChange={event => { void pickMonth(event.target.value); }}
+              onChange={(event) => {
+                void pickMonth(event.target.value);
+              }}
               aria-label="选择指标月份"
               className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
             >
               {months.length === 0 && <option value="">还没有数据</option>}
-              {months.map(item => <option key={item} value={item}>{item}</option>)}
+              {months.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
             </select>
           </div>
           <p className="mt-2 text-[11px] leading-4 text-slate-500 dark:text-slate-400">
@@ -236,23 +272,33 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
             营收、现金流那些经营指标在「经营总览」。
           </p>
           {syncing && (
-            <p className="mt-2 text-xs text-brand-600 dark:text-brand-300" role="status">正在从教学平台同步这个月的数据…</p>
+            <p className="mt-2 text-xs text-brand-600 dark:text-brand-300" role="status">
+              正在从教学平台同步这个月的数据…
+            </p>
           )}
         </CardBody>
       </Card>
 
       {error && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200" role="alert">
+        <div
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200"
+          role="alert"
+        >
           {error}
         </div>
       )}
 
       {loading && !board && (
-        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">正在读取教学服务数据…</div>
+        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
+          正在读取教学服务数据…
+        </div>
       )}
 
       {!loading && board && reports.length === 0 && (
-        <InlineEmpty title="这四个板块还没有数据" hint="去「教学数据提取」跑一次（四个模块各跑一次），跑完这里会自动出现指标与明细。" />
+        <InlineEmpty
+          title="这四个板块还没有数据"
+          hint="去「教学数据提取」跑一次（四个模块各跑一次），跑完这里会自动出现指标与明细。"
+        />
       )}
 
       {reports.length > 0 && (
@@ -266,7 +312,10 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
       )}
 
       {detailError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200" role="alert">
+        <div
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs leading-5 text-amber-800 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-200"
+          role="alert"
+        >
           科组拆分和未完成清单没读出来：{detailError}
         </div>
       )}
@@ -296,7 +345,10 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
           groups={detail.groups}
           activeGroup={groupFilter}
           activeModel={modelFilter}
-          onPickGroup={group => { setModelFilter('all'); setGroupFilter(current => current === group ? 'all' : group); }}
+          onPickGroup={(group) => {
+            setModelFilter('all');
+            setGroupFilter((current) => (current === group ? 'all' : group));
+          }}
           onPickBlock={(group, model) => {
             const same = groupFilter === group && modelFilter === model;
             setGroupFilter(same ? 'all' : group);
@@ -341,12 +393,19 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
                 </p>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                合计 <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{gapDone.toLocaleString('zh-CN')}</span>
-                {' / '}{gapMust.toLocaleString('zh-CN')} · 缺口 <span className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">{gapTotal.toLocaleString('zh-CN')}</span>
+                合计{' '}
+                <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">
+                  {gapDone.toLocaleString('zh-CN')}
+                </span>
+                {' / '}
+                {gapMust.toLocaleString('zh-CN')} · 缺口{' '}
+                <span className="font-semibold tabular-nums text-amber-600 dark:text-amber-400">
+                  {gapTotal.toLocaleString('zh-CN')}
+                </span>
               </p>
             </div>
             <ul className="mt-4 space-y-3">
-              {gaps.map(row => {
+              {gaps.map((row) => {
                 const width = gapMust > 0 ? ((row.done ?? 0) / gapMust) * 100 : 0;
                 return (
                   <li key={row.code} className="grid items-center gap-2 sm:grid-cols-[7rem_1fr_9rem]">
@@ -356,8 +415,13 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
                     </div>
                     <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400 sm:text-right">
                       缺口 {Math.round(row.gap ?? 0).toLocaleString('zh-CN')}
-                      <span className="text-slate-500 dark:text-slate-400"> · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}</span>
-                      <span className="ml-1 text-slate-500 dark:text-slate-400">{row.rate === null ? '' : row.rate.toFixed(2) + '%'}</span>
+                      <span className="text-slate-500 dark:text-slate-400">
+                        {' '}
+                        · {(row.done ?? 0).toLocaleString('zh-CN')}/{row.must?.toLocaleString('zh-CN')}
+                      </span>
+                      <span className="ml-1 text-slate-500 dark:text-slate-400">
+                        {row.rate === null ? '' : row.rate.toFixed(2) + '%'}
+                      </span>
                     </p>
                   </li>
                 );
@@ -392,7 +456,7 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
                   </tr>
                 </thead>
                 <tbody className="text-slate-600 dark:text-slate-300">
-                  {batches.map(batch => (
+                  {batches.map((batch) => (
                     <tr key={batch.batchId} className="border-t border-slate-100 dark:border-slate-800">
                       <td className="py-1.5 pr-4">{MODEL_LABEL[batch.modelType] ?? batch.modelType}</td>
                       <td className="py-1.5 pr-4">{DEPT_LABEL[batch.dept] ?? batch.dept}</td>
@@ -402,7 +466,11 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
                       <td className="py-1.5 pr-4 tabular-nums">{batch.rows}</td>
                       <td className="py-1.5 pr-4 tabular-nums">{batch.createdAt.replace('T', ' ').slice(0, 16)}</td>
                       <td className="py-1.5">
-                        <BatchDrillButton batch={batch} label={MODEL_LABEL[batch.modelType] ?? batch.modelType} drillOf={drillOf} />
+                        <BatchDrillButton
+                          batch={batch}
+                          label={MODEL_LABEL[batch.modelType] ?? batch.modelType}
+                          drillOf={drillOf}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -418,7 +486,9 @@ export default function Service3SView({ initialMonth = null, onMonthChange, init
 
 /** 入库记录里每行的「明细」：只在这一行被点时取数 */
 function BatchDrillButton({
-  batch, label, drillOf,
+  batch,
+  label,
+  drillOf,
 }: {
   batch: TeachingBatch;
   label: string;

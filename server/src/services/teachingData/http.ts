@@ -12,7 +12,8 @@ export function createCookieJar(): CookieJar {
     header: () => [...cookies].map(([name, value]) => name + '=' + value).join('; '),
     capture(response) {
       const headers = response.headers as Headers & { getSetCookie?: () => string[] };
-      const lines = headers.getSetCookie?.() ?? (response.headers.get('set-cookie') ? [response.headers.get('set-cookie')!] : []);
+      const lines =
+        headers.getSetCookie?.() ?? (response.headers.get('set-cookie') ? [response.headers.get('set-cookie')!] : []);
       for (const line of lines) {
         const pair = line.split(';', 1)[0];
         const eq = pair.indexOf('=');
@@ -115,7 +116,10 @@ export function isAuthenticate(url: URL): boolean {
 }
 
 /** 跟踪 SSO OAuth 链路；authenticate 先进入 2FA，成功则解析最终 URL 的 code。 */
-export async function followForCode(jar: CookieJar, initial: string | URL): Promise<{ kind: 'code'; code: string } | { kind: 'twoStep' }> {
+export async function followForCode(
+  jar: CookieJar,
+  initial: string | URL,
+): Promise<{ kind: 'code'; code: string } | { kind: 'twoStep' }> {
   let current = assertAllowedUrl(initial);
   for (let redirects = 0; redirects <= 6; redirects += 1) {
     const response = await externalRequest(current, { jar });
@@ -149,9 +153,10 @@ export async function exchangeTeachingCode(jar: CookieJar, code: string): Promis
     if (!response.ok) throw new Error('Teaching callback failed');
     const body = await parseObject(response);
     const data = body.data;
-    const token = data && typeof data === 'object' && !Array.isArray(data)
-      ? (data as Record<string, unknown>)['access-token']
-      : undefined;
+    const token =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? (data as Record<string, unknown>)['access-token']
+        : undefined;
     if (typeof token !== 'string' || !token) throw new TokenInvalidError();
     return token;
   }

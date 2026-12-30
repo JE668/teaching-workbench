@@ -56,11 +56,29 @@ describe('rosterSheet 续生名单图片版', () => {
     expect(ROSTER_SHEET_HEADERS).toEqual(['学生', '学生ID', '年级', '续费状态', '续费时间', '归属日', '备注']);
     expect(ROSTER_NUMERIC).toEqual([]);
     expect(ROSTER_EMPHASIS).toBe(6);
-    expect(rosterRowCells(row())).toEqual(['甲', 'S001', '初二', '已续费', '2026-12-01 09:00:00', '2026-12-01 周二', '']);
-    expect(rosterRowCells(row({ studentName: '', studentId: '', grade: '', renewTime: '', date: '', weekday: '', note: '没有续费时间' })))
-      .toEqual(['—', '—', '—', '已续费', '—', '—', '没有续费时间']);
-    expect(rosterRowCells(row({ renewed: false, renewTime: '', date: '', weekday: '', note: '未续费' })))
-      .toEqual(['甲', 'S001', '初二', '未续费', '—', '—', '未续费']);
+    expect(rosterRowCells(row())).toEqual([
+      '甲',
+      'S001',
+      '初二',
+      '已续费',
+      '2026-12-01 09:00:00',
+      '2026-12-01 周二',
+      '',
+    ]);
+    expect(
+      rosterRowCells(
+        row({ studentName: '', studentId: '', grade: '', renewTime: '', date: '', weekday: '', note: '没有续费时间' }),
+      ),
+    ).toEqual(['—', '—', '—', '已续费', '—', '—', '没有续费时间']);
+    expect(rosterRowCells(row({ renewed: false, renewTime: '', date: '', weekday: '', note: '未续费' }))).toEqual([
+      '甲',
+      'S001',
+      '初二',
+      '未续费',
+      '—',
+      '—',
+      '未续费',
+    ]);
   });
 
   it('按学管分块：块顺序跟名单走，块内行原样保留；块头写人数、有备注的条数，未续费不计入「有备注」', () => {
@@ -68,7 +86,15 @@ describe('rosterSheet 续生名单图片版', () => {
       row({ manager: '郑淼林', studentName: '甲', date: '2026-12-01' }),
       row({ manager: '林碧桃', studentName: '丁', date: '2026-12-01' }),
       row({ manager: '郑淼林', studentName: '己', date: '', weekday: '', renewTime: '', note: '没有续费时间' }),
-      row({ manager: '郑淼林', studentName: '丙', date: '', weekday: '', renewTime: '', renewed: false, note: '未续费' }),
+      row({
+        manager: '郑淼林',
+        studentName: '丙',
+        date: '',
+        weekday: '',
+        renewTime: '',
+        renewed: false,
+        note: '未续费',
+      }),
       row({ manager: '', studentName: '辛', date: '', weekday: '', renewTime: '', renewed: false, note: '未续费' }),
     ];
     const sheet = buildRosterSheet({
@@ -84,10 +110,10 @@ describe('rosterSheet 续生名单图片版', () => {
     // 5 人 / 3 位学管 / 有备注 1（未续费不算「有备注」）
     expect(sheet.subtitle).toBe('5 人 / 3 位学管 / 有备注 1 · 学管下钻 · 搜「甲」');
     // 学管顺序按首次出现：郑淼林 → 林碧桃 → 未分配
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃', '未分配']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃', '未分配']);
     const first = sheet.sections[0];
     expect(first.subheading).toBe('3 人 · 未续费 1 · 有备注 1');
-    expect(first.rows.map(cells => cells[0])).toEqual(['甲', '己', '丙']);
+    expect(first.rows.map((cells) => cells[0])).toEqual(['甲', '己', '丙']);
     expect(first.rows[1][6]).toBe('没有续费时间');
     expect(first.rows[2][6]).toBe('未续费');
     expect(first.overflow).toBe(0);
@@ -103,13 +129,16 @@ describe('rosterSheet 续生名单图片版', () => {
 
   it('超过每块上限或整张图上限的行不画，写明还有多少人没画进来，并提示用 CSV', () => {
     const rows = [
-      row({ studentName: '甲' }), row({ studentName: '乙' }), row({ studentName: '丙' }),
-      row({ manager: '林碧桃', studentName: '丁' }), row({ manager: '林碧桃', studentName: '戊' }),
+      row({ studentName: '甲' }),
+      row({ studentName: '乙' }),
+      row({ studentName: '丙' }),
+      row({ manager: '林碧桃', studentName: '丁' }),
+      row({ manager: '林碧桃', studentName: '戊' }),
     ];
     const sheet = buildRosterSheet({ rows, title: 't', rowLimit: 2, totalLimit: 3, generatedAt: '2026-12-26 10:00' });
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['甲', '乙']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['甲', '乙']);
     expect(sheet.sections[0].overflow).toBe(1);
-    expect(sheet.sections[1].rows.map(cells => cells[0])).toEqual(['丁']);
+    expect(sheet.sections[1].rows.map((cells) => cells[0])).toEqual(['丁']);
     expect(sheet.sections[1].overflow).toBe(1);
     // 3 行画进图，2 行没画进来
     expect(sheet.footer).toContain('另有 2 人没画进来');
@@ -118,7 +147,11 @@ describe('rosterSheet 续生名单图片版', () => {
   });
 
   it('整张图名额用完后剩下的学管整块跳过，数量仍计入没画进来', () => {
-    const rows = [row({ manager: '郑淼林', studentName: '甲' }), row({ manager: '林碧桃', studentName: '丁' }), row({ manager: '林碧桃', studentName: '戊' })];
+    const rows = [
+      row({ manager: '郑淼林', studentName: '甲' }),
+      row({ manager: '林碧桃', studentName: '丁' }),
+      row({ manager: '林碧桃', studentName: '戊' }),
+    ];
     const sheet = buildRosterSheet({ rows, title: 't', totalLimit: 1, rowLimit: 10 });
     expect(sheet.sections).toHaveLength(1);
     expect(sheet.sections[0].heading).toBe('郑淼林');
@@ -163,12 +196,12 @@ describe('rosterSheet 按日期分块', () => {
       row({ studentName: '丁', date: '', weekday: '', renewTime: '', note: '没有续费时间' }),
     ];
     const sheet = buildRosterSheet({ rows, title: '按日期', groupBy: 'date', generatedAt: '2026-12-26 10:00' });
-    expect(sheet.sections.map(section => section.heading)).toEqual(['2026-12-01 周二', '2026-12-03 周四', '未归日']);
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['甲', '乙']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['2026-12-01 周二', '2026-12-03 周四', '未归日']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['甲', '乙']);
     expect(sheet.sections[0].subheading).toBe('2 人');
-    expect(sheet.sections[1].rows.map(cells => cells[0])).toEqual(['丙']);
+    expect(sheet.sections[1].rows.map((cells) => cells[0])).toEqual(['丙']);
     const undated = sheet.sections[2];
-    expect(undated.rows.map(cells => cells[0])).toEqual(['己', '戊', '丁']);
+    expect(undated.rows.map((cells) => cells[0])).toEqual(['己', '戊', '丁']);
     expect(undated.subheading).toBe('3 人 · 没有续费时间 2 · 不在本月 1');
     // 6 人 / 3 块（2 个日期 + 未归日）/ 未归日 3 / 有备注 3
     expect(sheet.subtitle).toBe('6 人 / 3 个日期 / 未归日 3 · 有备注 3');
@@ -183,9 +216,9 @@ describe('rosterSheet 按日期分块', () => {
       row({ studentName: '丙', date: '2026-12-02', weekday: '周三' }),
     ];
     const sheet = buildRosterSheet({ rows, title: 't', groupBy: 'date', rowLimit: 1, totalLimit: 2 });
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['甲']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['甲']);
     expect(sheet.sections[0].overflow).toBe(1);
-    expect(sheet.sections[1].rows.map(cells => cells[0])).toEqual(['丙']);
+    expect(sheet.sections[1].rows.map((cells) => cells[0])).toEqual(['丙']);
     expect(sheet.footer).toContain('另有 1 人没画进来');
   });
 });
@@ -198,8 +231,11 @@ describe('rosterSheet 未续费催办清单', () => {
     expect(UNRENEWED_ROW_LIMIT).toBe(45);
     expect(UNRENEWED_TOTAL_LIMIT).toBe(120);
     expect(unrenewedRowCells(rate())).toEqual(['甲', 'S001', '初二', '1对1', '0', '100']);
-    expect(unrenewedRowCells(rate({ studentName: '', studentId: '', grade: '', courseProduct: '', classLast1: 2, enrollDays: 12.6 })))
-      .toEqual(['—', '—', '—', '—', '2', '13']);
+    expect(
+      unrenewedRowCells(
+        rate({ studentName: '', studentId: '', grade: '', courseProduct: '', classLast1: 2, enrollDays: 12.6 }),
+      ),
+    ).toEqual(['—', '—', '—', '—', '2', '13']);
     expect(unrenewedRowCells(rate({ enrollDays: null }))[5]).toBe('—');
   });
 
@@ -211,9 +247,15 @@ describe('rosterSheet 未续费催办清单', () => {
       rate({ studentName: '丁', managerName: '郑淼林', classLast1: 0, enrollDays: 200 }),
       rate({ studentName: '戊', managerName: '郑淼林', classLast1: 2, enrollDays: 400 }),
     ];
-    const sheet = buildUnrenewedSheet({ rows, title: '催办', managerOrder: ['郑淼林', '林碧桃', '不存在的学管'], filterText: '只看学管：郑淼林', generatedAt: '2026-12-26 10:00' });
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃']);
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['丁', '丙', '戊', '乙']);
+    const sheet = buildUnrenewedSheet({
+      rows,
+      title: '催办',
+      managerOrder: ['郑淼林', '林碧桃', '不存在的学管'],
+      filterText: '只看学管：郑淼林',
+      generatedAt: '2026-12-26 10:00',
+    });
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['丁', '丙', '戊', '乙']);
     expect(sheet.sections[0].subheading).toBe('4 人 · 上1月未消 2');
     expect(sheet.sections[1].subheading).toBe('1 人 · 上1月未消 1');
     expect(sheet.subtitle).toBe('5 人 / 2 位学管 / 上1月未消 3 · 只看学管：郑淼林');
@@ -229,12 +271,18 @@ describe('rosterSheet 未续费催办清单', () => {
       rate({ studentName: '乙', managerName: '' }),
       rate({ studentName: '丙', managerName: '林碧桃' }),
     ];
-    const sheet = buildUnrenewedSheet({ rows, title: '催办', managerOrder: ['郑淼林', '林碧桃'], totalLimit: 1, rowLimit: 10 });
+    const sheet = buildUnrenewedSheet({
+      rows,
+      title: '催办',
+      managerOrder: ['郑淼林', '林碧桃'],
+      totalLimit: 1,
+      rowLimit: 10,
+    });
     expect(sheet.sections).toHaveLength(1);
     expect(sheet.footer).toContain('另有 2 人没画进来');
     expect(sheet.footer).toContain('整张图最多 1 行');
     const all = buildUnrenewedSheet({ rows, title: '催办', managerOrder: ['郑淼林', '林碧桃'] });
-    expect(all.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃', '未分配']);
+    expect(all.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃', '未分配']);
   });
 
   it('图片文件名：未续费催办清单-月[-学管].png', () => {

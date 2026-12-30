@@ -19,7 +19,9 @@ const CASHFLOW = {
 };
 
 describe('MonthlyCashflowCard', () => {
-  beforeEach(() => { vi.mocked(downloadCsv).mockClear(); });
+  beforeEach(() => {
+    vi.mocked(downloadCsv).mockClear();
+  });
 
   it('展示所选月现金流实际、目标达成、去年同月同比及新签续费构成', () => {
     render(<MonthlyCashflowCard cashflow={CASHFLOW} month="2026-12" />);
@@ -57,7 +59,14 @@ describe('MonthlyCashflowCard', () => {
   it('导出现金流月表，含全部月份与源字段及派生达成率', async () => {
     const user = userEvent.setup();
     render(<MonthlyCashflowCard cashflow={CASHFLOW} month="2026-12" />);
-    expect(CASHFLOW_COLUMNS.map(column => column.label)).toEqual(['月份', '新签资金', '续费资金', '现金流实际', '月度目标', '目标达成率']);
+    expect(CASHFLOW_COLUMNS.map((column) => column.label)).toEqual([
+      '月份',
+      '新签资金',
+      '续费资金',
+      '现金流实际',
+      '月度目标',
+      '目标达成率',
+    ]);
     await user.click(screen.getByRole('button', { name: '导出现金流月表' }));
     expect(downloadCsv).toHaveBeenCalledWith('BI现金流月表', CASHFLOW_COLUMNS, CASHFLOW.rows);
     expect(CASHFLOW_COLUMNS[5].value(CASHFLOW.rows[1])).toBe('75.0%');

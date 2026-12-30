@@ -46,19 +46,20 @@ export function initTelemetry(serviceName = 'teaching-workbench'): TelemetryHand
 
     // Prometheus 指标导出器：pull 模型，PrometheusExporter 自带抓取服务器
     // （独立监听 OTEL_PROMETHEUS_PORT，默认 9464，不占用应用的 /metrics）
-    const prometheusExporter = new PrometheusExporter({
-      port: parseInt(process.env.OTEL_PROMETHEUS_PORT || '9464', 10),
-    }, () => {
-      console.log('[OTEL] Prometheus exporter ready');
-    });
+    const prometheusExporter = new PrometheusExporter(
+      {
+        port: parseInt(process.env.OTEL_PROMETHEUS_PORT || '9464', 10),
+      },
+      () => {
+        console.log('[OTEL] Prometheus exporter ready');
+      },
+    );
 
     // OTLP Trace 导出器（可选：发送到 Jaeger/Zipkin/Tempo 等）
     const otlpExporter = process.env.OTEL_EXPORTER_OTLP_ENDPOINT
       ? new OTLPTraceExporter({
           url: process.env.OTEL_EXPORTER_OTLP_ENDPOINT,
-          headers: process.env.OTEL_EXPORTER_OTLP_HEADERS
-            ? JSON.parse(process.env.OTEL_EXPORTER_OTLP_HEADERS)
-            : {},
+          headers: process.env.OTEL_EXPORTER_OTLP_HEADERS ? JSON.parse(process.env.OTEL_EXPORTER_OTLP_HEADERS) : {},
         })
       : null;
 
@@ -154,7 +155,7 @@ export function getMeter(name = 'teaching-workbench') {
 export async function withSpan<T>(
   name: string,
   fn: (span: any) => Promise<T>,
-  options: { kind?: SpanKind; attributes?: Record<string, any> } = {}
+  options: { kind?: SpanKind; attributes?: Record<string, any> } = {},
 ): Promise<T> {
   const tracer = getTracer();
   return tracer.startActiveSpan(name, { kind: options.kind, attributes: options.attributes }, async (span) => {
@@ -178,11 +179,7 @@ export async function withSpan<T>(
 /**
  * 记录业务指标的便捷函数
  */
-export function recordMetric(
-  name: string,
-  value: number,
-  attributes: Record<string, string> = {}
-) {
+export function recordMetric(name: string, value: number, attributes: Record<string, string> = {}) {
   const meter = getMeter();
   const counter = meter.createCounter(name, {
     description: `Business metric: ${name}`,
@@ -193,11 +190,7 @@ export function recordMetric(
 /**
  * 记录直方图指标（延迟、大小等）
  */
-export function recordHistogram(
-  name: string,
-  value: number,
-  attributes: Record<string, string> = {}
-) {
+export function recordHistogram(name: string, value: number, attributes: Record<string, string> = {}) {
   const meter = getMeter();
   const histogram = meter.createHistogram(name, {
     description: `Business histogram: ${name}`,

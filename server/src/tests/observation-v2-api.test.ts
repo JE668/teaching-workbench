@@ -90,7 +90,7 @@ describe('听评课 v2 接口', () => {
     assert.equal(v1.status, 200);
     assert.ok(
       (v1.body.observations as any[]).every((o) => o.formVersion === 'v1'),
-      'v1 列表不应出现 v2 记录'
+      'v1 列表不应出现 v2 记录',
     );
     const v2 = await req('GET', '/api/observations?formVersion=v2', { token });
     assert.ok((v2.body.observations as any[]).some((o) => o.id === obs.id));
@@ -148,7 +148,8 @@ describe('听评课 v2 接口', () => {
 
     const rows = xml.match(/<w:tr[ >][\s\S]*?<\/w:tr>/g) || [];
     const cells = (r: string) => r.match(/<w:tc[ >][\s\S]*?<\/w:tc>/g) || [];
-    const text = (f: string) => (f.match(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g) || []).map((s) => s.replace(/<[^>]+>/g, '')).join('');
+    const text = (f: string) =>
+      (f.match(/<w:t(?:\s[^>]*)?>([\s\S]*?)<\/w:t>/g) || []).map((s) => s.replace(/<[^>]+>/g, '')).join('');
     [9, 32, 13, 13, 5, 4, 4, 9].forEach((score, i) => {
       assert.equal(text(cells(rows[i + 4])[2]).trim(), String(score), '第 ' + (i + 5) + ' 行得分格不符');
     });

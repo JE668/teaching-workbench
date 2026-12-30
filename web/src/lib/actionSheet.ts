@@ -5,7 +5,16 @@ import { ACTION_KIND_LABEL, ACTION_RANK_LABEL, type ActionFocusPlan, type Action
  * 今日行动的图片版：一位学管一块，块内按页面顺序（紧急 → 重点 → 跟进）。
  * 发到群里时每人只看自己那一块，不用在一张大表里找名字。
  */
-export const ACTION_SHEET_HEADERS = ['优先级', '学生', '年级', '类型', '科目 / 产品', '剩余课时', '排课课时', '风险与建议'];
+export const ACTION_SHEET_HEADERS = [
+  '优先级',
+  '学生',
+  '年级',
+  '类型',
+  '科目 / 产品',
+  '剩余课时',
+  '排课课时',
+  '风险与建议',
+];
 export const ACTION_NUMERIC = [5, 6];
 /** 剩余课时是每天要先处理的量，用琥珀色加粗 */
 export const ACTION_EMPHASIS = 5;
@@ -47,19 +56,20 @@ export const FOCUS_OVERVIEW_EMPHASIS = 4;
 export function focusOverviewSection(plan: ActionFocusPlan, owners?: Set<string>): PendingSheetSection {
   const quota = plan.quotaPerOwner > 0 ? plan.quotaPerOwner : 0;
   const rows = plan.byOwner
-    .filter(row => !owners || owners.has(row.owner.trim() || OWNER_UNKNOWN))
+    .filter((row) => !owners || owners.has(row.owner.trim() || OWNER_UNKNOWN))
     // 没排满的排在最上面：这张表就是用来找「今天还没安排完」的人
     .slice()
-    .sort((a, b) => (b.pending - a.pending) || (b.total - a.total) || a.owner.localeCompare(b.owner, 'zh-CN'));
+    .sort((a, b) => b.pending - a.pending || b.total - a.total || a.owner.localeCompare(b.owner, 'zh-CN'));
   const total = rows.reduce((sum, row) => sum + row.total, 0);
   const picked = rows.reduce((sum, row) => sum + row.picked, 0);
   const pending = rows.reduce((sum, row) => sum + row.pending, 0);
   // 今天的实际配额：池里还有余量的人已经排满配额，池子被排空的人只排到手上有多少
-  const slotsOf = (row: { picked: number; pending: number }) => row.pending > 0 ? quota : row.picked;
+  const slotsOf = (row: { picked: number; pending: number }) => (row.pending > 0 ? quota : row.picked);
   const slots = rows.reduce((sum, row) => sum + slotsOf(row), 0);
   // 排完还需几天：池里余量 ÷ 配额；池子已排空写「—」而不是 0 天
-  const daysText = (row: { pending: number }) => quota > 0 && row.pending > 0 ? (row.pending / quota).toFixed(1) + ' 天' : '—';
-  const body = rows.map(row => [
+  const daysText = (row: { pending: number }) =>
+    quota > 0 && row.pending > 0 ? (row.pending / quota).toFixed(1) + ' 天' : '—';
+  const body = rows.map((row) => [
     row.owner.trim() || OWNER_UNKNOWN,
     String(row.total),
     String(slotsOf(row)),
@@ -70,10 +80,20 @@ export function focusOverviewSection(plan: ActionFocusPlan, owners?: Set<string>
   // 合计行自洽：手上待办 = 今日配额 + 池里余量；「排完还需」按全组配额之和算（不是把每个人的天数相加）
   const teamDays = slots > 0 && pending > 0 ? (pending / slots).toFixed(1) + ' 天' : '—';
   body.push(['合计', String(total), String(slots), String(picked), teamDays, String(pending)]);
-  const behind = rows.filter(row => row.pending > 0).length;
+  const behind = rows.filter((row) => row.pending > 0).length;
   return {
     heading: '今日聚焦总表 · 谁还没排满、几天能排完',
-    subheading: rows.length + ' 位学管 · 配额 ' + quota + ' 条/人 · 已推 ' + picked + ' 条' + (behind > 0 ? ' · ' + behind + ' 位还没排满' : ' · 全部排满') + ' · 池里还有 ' + pending + ' 条',
+    subheading:
+      rows.length +
+      ' 位学管 · 配额 ' +
+      quota +
+      ' 条/人 · 已推 ' +
+      picked +
+      ' 条' +
+      (behind > 0 ? ' · ' + behind + ' 位还没排满' : ' · 全部排满') +
+      ' · 池里还有 ' +
+      pending +
+      ' 条',
     rows: body,
     overflow: 0,
     headers: FOCUS_OVERVIEW_HEADERS,
@@ -108,7 +128,7 @@ export function buildActionSheet(input: {
   }
   // 紧急多的学管先上图：图里前两块就是今天最该打的电话
   const ordered = [...groups.entries()].sort((a, b) => {
-    const urgent = (list: ActionListItem[]) => list.filter(item => item.rank === 0).length;
+    const urgent = (list: ActionListItem[]) => list.filter((item) => item.rank === 0).length;
     return urgent(b[1]) - urgent(a[1]) || b[1].length - a[1].length || a[0].localeCompare(b[0], 'zh-CN');
   });
 
@@ -129,8 +149,8 @@ export function buildActionSheet(input: {
     const take = Math.min(limit, room);
     drawn += Math.min(take, list.length);
     dropped += Math.max(0, list.length - take);
-    const students = new Set(list.map(item => item.studentKey)).size;
-    const urgent = list.filter(item => item.rank === 0).length;
+    const students = new Set(list.map((item) => item.studentKey)).size;
+    const urgent = list.filter((item) => item.rank === 0).length;
     sections.push({
       heading: owner,
       subheading: list.length + ' 条 · ' + students + ' 名学生' + (urgent > 0 ? ' · 紧急 ' + urgent : ''),
@@ -143,28 +163,43 @@ export function buildActionSheet(input: {
   }
 
   const owners = new Set(input.items.map(ownerOf)).size;
-  const students = new Set(input.items.map(item => item.studentKey)).size;
+  const students = new Set(input.items.map((item) => item.studentKey)).size;
   return {
     title: '今日行动 · ' + input.date,
     subtitle: [
       input.items.length + ' 条 / ' + students + ' 名学生 / ' + owners + ' 位学管',
       input.focusText,
       input.filterText,
-    ].filter(Boolean).join(' · '),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     headers: ACTION_SHEET_HEADERS,
     numericColumns: ACTION_NUMERIC,
     emphasisColumn: ACTION_EMPHASIS,
     sections,
     footer:
-      (dropped > 0 ? '另有 ' + dropped + ' 条没画进来（按学管分块，整张图最多 ' + totalLimit + ' 行），完整名单用「导出 CSV」或「复制清单」。' : '') +
+      (dropped > 0
+        ? '另有 ' +
+          dropped +
+          ' 条没画进来（按学管分块，整张图最多 ' +
+          totalLimit +
+          ' 行），完整名单用「导出 CSV」或「复制清单」。'
+        : '') +
       (sections.length > 0 && sections[0].heading.startsWith('今日聚焦总表')
         ? ' 第一块是总表：先看谁还没排满，再翻各自的明细块；配额是每人每天条数，池里余量留在本周继续推。'
         : '') +
-      ' 块内顺序与页面一致：紧急 → 重点 → 跟进；一个学生可能出现在多条行动里，但「今日聚焦」下每人每天只推一条。生成于 ' + (input.generatedAt ?? '') + '。',
+      ' 块内顺序与页面一致：紧急 → 重点 → 跟进；一个学生可能出现在多条行动里，但「今日聚焦」下每人每天只推一条。生成于 ' +
+      (input.generatedAt ?? '') +
+      '。',
   };
 }
 
 export function actionSheetFilename(date: string, extra?: string): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_');
-  return ['今日行动', date, extra].filter(Boolean).map(value => safe(String(value))).join('-') + '.png';
+  return (
+    ['今日行动', date, extra]
+      .filter(Boolean)
+      .map((value) => safe(String(value)))
+      .join('-') + '.png'
+  );
 }

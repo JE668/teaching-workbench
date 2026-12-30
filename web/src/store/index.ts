@@ -40,7 +40,7 @@ interface AIBudgetState {
   currentMonthSpent: number;
   currentDaySpent: number;
   warningThreshold: number; // 预警阈值 (0-1)
-  alertThreshold: number;   // 告警阈值 (0-1)
+  alertThreshold: number; // 告警阈值 (0-1)
 
   // 计算属性
   monthlyUsagePercent: number;
@@ -68,7 +68,7 @@ const defaultAIBudgetState = {
   currentMonthSpent: 0,
   currentDaySpent: 0,
   warningThreshold: 0.8, // 80%
-  alertThreshold: 1.0,   // 100%
+  alertThreshold: 1.0, // 100%
   monthlyUsagePercent: 0,
   dailyUsagePercent: 0,
   isWarning: false,
@@ -82,85 +82,94 @@ export const useAIBudgetStore = create<AIBudgetState>()(
 
       setBudget: (monthlyBudget: number) => set({ monthlyBudget }),
       setDailyBudget: (dailyBudget: number) => set({ dailyBudget }),
-      setWarningThreshold: (warningThreshold: number) => set({ warningThreshold: Math.max(0, Math.min(1, warningThreshold)) }),
+      setWarningThreshold: (warningThreshold: number) =>
+        set({ warningThreshold: Math.max(0, Math.min(1, warningThreshold)) }),
       setAlertThreshold: (alertThreshold: number) => set({ alertThreshold: Math.max(0, Math.min(1, alertThreshold)) }),
 
-      addSpent: (amount: number) => set((state) => {
-        const newMonthSpent = state.currentMonthSpent + amount;
-        const newDaySpent = state.currentDaySpent + amount;
-        const monthlyUsagePercent = state.monthlyBudget > 0 ? newMonthSpent / state.monthlyBudget : 0;
-        const dailyUsagePercent = state.dailyBudget > 0 ? newDaySpent / state.dailyBudget : 0;
+      addSpent: (amount: number) =>
+        set((state) => {
+          const newMonthSpent = state.currentMonthSpent + amount;
+          const newDaySpent = state.currentDaySpent + amount;
+          const monthlyUsagePercent = state.monthlyBudget > 0 ? newMonthSpent / state.monthlyBudget : 0;
+          const dailyUsagePercent = state.dailyBudget > 0 ? newDaySpent / state.dailyBudget : 0;
 
-        return {
-          currentMonthSpent: newMonthSpent,
-          currentDaySpent: newDaySpent,
-          monthlyUsagePercent,
-          dailyUsagePercent,
-          isWarning: monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
-          isAlert: monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
-        };
-      }),
+          return {
+            currentMonthSpent: newMonthSpent,
+            currentDaySpent: newDaySpent,
+            monthlyUsagePercent,
+            dailyUsagePercent,
+            isWarning: monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
+            isAlert: monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
+          };
+        }),
 
-      resetDaily: () => set((state) => {
-        return {
+      resetDaily: () =>
+        set((state) => {
+          return {
+            currentDaySpent: 0,
+            dailyUsagePercent: 0,
+            isWarning: state.currentMonthSpent / state.monthlyBudget >= state.warningThreshold,
+            isAlert: state.currentMonthSpent / state.monthlyBudget >= state.alertThreshold,
+          };
+        }),
+
+      resetMonthly: () =>
+        set((state) => ({
+          currentMonthSpent: 0,
           currentDaySpent: 0,
+          monthlyUsagePercent: 0,
           dailyUsagePercent: 0,
-          isWarning: state.currentMonthSpent / state.monthlyBudget >= state.warningThreshold,
-          isAlert: state.currentMonthSpent / state.monthlyBudget >= state.alertThreshold,
-        };
-      }),
+          isWarning: false,
+          isAlert: false,
+        })),
 
-      resetMonthly: () => set((state) => ({
-        currentMonthSpent: 0,
-        currentDaySpent: 0,
-        monthlyUsagePercent: 0,
-        dailyUsagePercent: 0,
-        isWarning: false,
-        isAlert: false,
-      })),
+      setCurrentMonthSpent: (currentMonthSpent: number) =>
+        set((state) => {
+          const monthlyUsagePercent = state.monthlyBudget > 0 ? currentMonthSpent / state.monthlyBudget : 0;
+          return {
+            currentMonthSpent,
+            monthlyUsagePercent,
+            isWarning:
+              monthlyUsagePercent >= state.warningThreshold || state.dailyUsagePercent >= state.warningThreshold,
+            isAlert: monthlyUsagePercent >= state.alertThreshold || state.dailyUsagePercent >= state.alertThreshold,
+          };
+        }),
 
-      setCurrentMonthSpent: (currentMonthSpent: number) => set((state) => {
-        const monthlyUsagePercent = state.monthlyBudget > 0 ? currentMonthSpent / state.monthlyBudget : 0;
-        return {
-          currentMonthSpent,
-          monthlyUsagePercent,
-          isWarning: monthlyUsagePercent >= state.warningThreshold || state.dailyUsagePercent >= state.warningThreshold,
-          isAlert: monthlyUsagePercent >= state.alertThreshold || state.dailyUsagePercent >= state.alertThreshold,
-        };
-      }),
-
-      setCurrentDaySpent: (currentDaySpent: number) => set((state) => {
-        const dailyUsagePercent = state.dailyBudget > 0 ? currentDaySpent / state.dailyBudget : 0;
-        return {
-          currentDaySpent,
-          dailyUsagePercent,
-          isWarning: state.monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
-          isAlert: state.monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
-        };
-      }),
+      setCurrentDaySpent: (currentDaySpent: number) =>
+        set((state) => {
+          const dailyUsagePercent = state.dailyBudget > 0 ? currentDaySpent / state.dailyBudget : 0;
+          return {
+            currentDaySpent,
+            dailyUsagePercent,
+            isWarning:
+              state.monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
+            isAlert: state.monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
+          };
+        }),
 
       // 服务端真实用量（按模型单价折算的估算值）整体覆盖本地计数：
       // 本地 addSpent 只是乐观增量，真实口径以后端 ai_metrics 汇总为准。
-      syncFromServer: (monthSpentCny: number, todaySpentCny: number) => set((state) => {
-        const monthlyUsagePercent = state.monthlyBudget > 0 ? monthSpentCny / state.monthlyBudget : 0;
-        const dailyUsagePercent = state.dailyBudget > 0 ? todaySpentCny / state.dailyBudget : 0;
-        return {
-          currentMonthSpent: monthSpentCny,
-          currentDaySpent: todaySpentCny,
-          monthlyUsagePercent,
-          dailyUsagePercent,
-          isWarning: monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
-          isAlert: monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
-        };
-      }),
+      syncFromServer: (monthSpentCny: number, todaySpentCny: number) =>
+        set((state) => {
+          const monthlyUsagePercent = state.monthlyBudget > 0 ? monthSpentCny / state.monthlyBudget : 0;
+          const dailyUsagePercent = state.dailyBudget > 0 ? todaySpentCny / state.dailyBudget : 0;
+          return {
+            currentMonthSpent: monthSpentCny,
+            currentDaySpent: todaySpentCny,
+            monthlyUsagePercent,
+            dailyUsagePercent,
+            isWarning: monthlyUsagePercent >= state.warningThreshold || dailyUsagePercent >= state.warningThreshold,
+            isAlert: monthlyUsagePercent >= state.alertThreshold || dailyUsagePercent >= state.alertThreshold,
+          };
+        }),
 
       reset: () => set(defaultAIBudgetState),
     }),
     {
       name: 'ai-budget-store',
       storage: createJSONStorage(() => localStorage),
-    }
-  )
+    },
+  ),
 );
 
 export const useUIStore = create<UIState>()(
@@ -196,45 +205,49 @@ export const useUIStore = create<UIState>()(
         set((state) => ({
           preferences: { ...state.preferences, [key]: value },
         })),
-    }
-  ),
-  {
+    }),
+    {
       name: 'ui-store',
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         sidebarCollapsed: state.sidebarCollapsed,
         preferences: state.preferences,
       }),
-    }
-  )
+    },
+  ),
 );
 
 // 选择器 hooks
-export const useSidebar = () => useUIStore((state) => ({
-  sidebarOpen: state.sidebarOpen,
-  sidebarCollapsed: state.sidebarCollapsed,
-  setSidebarOpen: state.setSidebarOpen,
-  setSidebarCollapsed: state.setSidebarCollapsed,
-  toggleSidebar: state.toggleSidebar,
-  toggleSidebarCollapsed: state.toggleSidebarCollapsed,
-}));
+export const useSidebar = () =>
+  useUIStore((state) => ({
+    sidebarOpen: state.sidebarOpen,
+    sidebarCollapsed: state.sidebarCollapsed,
+    setSidebarOpen: state.setSidebarOpen,
+    setSidebarCollapsed: state.setSidebarCollapsed,
+    toggleSidebar: state.toggleSidebar,
+    toggleSidebarCollapsed: state.toggleSidebarCollapsed,
+  }));
 
-export const useDrawer = () => useUIStore((state) => ({
-  drawerOpen: state.drawerOpen,
-  setDrawerOpen: state.setDrawerOpen,
-}));
+export const useDrawer = () =>
+  useUIStore((state) => ({
+    drawerOpen: state.drawerOpen,
+    setDrawerOpen: state.setDrawerOpen,
+  }));
 
-export const usePalette = () => useUIStore((state) => ({
-  paletteOpen: state.paletteOpen,
-  setPaletteOpen: state.setPaletteOpen,
-}));
+export const usePalette = () =>
+  useUIStore((state) => ({
+    paletteOpen: state.paletteOpen,
+    setPaletteOpen: state.setPaletteOpen,
+  }));
 
-export const useGlobalLoading = () => useUIStore((state) => ({
-  globalLoading: state.globalLoading,
-  setGlobalLoading: state.setGlobalLoading,
-}));
+export const useGlobalLoading = () =>
+  useUIStore((state) => ({
+    globalLoading: state.globalLoading,
+    setGlobalLoading: state.setGlobalLoading,
+  }));
 
-export const usePreferences = () => useUIStore((state) => ({
-  preferences: state.preferences,
-  setPreference: state.setPreference,
-}));
+export const usePreferences = () =>
+  useUIStore((state) => ({
+    preferences: state.preferences,
+    setPreference: state.setPreference,
+  }));

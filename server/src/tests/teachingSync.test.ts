@@ -30,7 +30,7 @@ import {
  */
 
 function handle(model: string) {
-  const hit = TEACHING_MODELS.find(item => item.model === model);
+  const hit = TEACHING_MODELS.find((item) => item.model === model);
   if (!hit) throw new Error('没有这个模型：' + model);
   return hit;
 }
@@ -81,9 +81,7 @@ test('个辅方案与阶段评估：分母取计划数 / 应考核数，不取�
   ]);
   assert.equal(tutor.must, 3);
   assert.equal(tutor.uploaded, 2);
-  const evaluate = teachingMonthFacts(handle('evaluate_analysis'), [
-    { mustUploadNum: 4, uploadNum: 1 },
-  ]);
+  const evaluate = teachingMonthFacts(handle('evaluate_analysis'), [{ mustUploadNum: 4, uploadNum: 1 }]);
   assert.equal(evaluate.must, 4);
   assert.equal(evaluate.uploaded, 1);
   assert.equal(evaluate.rate, 0.25);
@@ -96,13 +94,13 @@ test('分母为 0 时不出率，宁可「待同步」也不印 0%', () => {
   assert.equal(facts.rate, null);
 });
 
-
 test('翻页：totalPage 少报 + 超出页重复最后一页，靠页签名停而不是照页数停', async () => {
-  const mkRows = (start: number, count: number) => Array.from({ length: count }, (_, index) => ({
-    studentName: '学生' + (start + index),
-    uploadNum: 1,
-    stateName: '按时完成',
-  }));
+  const mkRows = (start: number, count: number) =>
+    Array.from({ length: count }, (_, index) => ({
+      studentName: '学生' + (start + index),
+      uploadNum: 1,
+      stateName: '按时完成',
+    }));
   const pages = [mkRows(0, 200), mkRows(200, 50), mkRows(200, 50)];
   globalThis.fetch = (async (_input: string | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}')) as { baseCriteriaDto?: { pageNum?: number } };
@@ -110,12 +108,13 @@ test('翻页：totalPage 少报 + 超出页重复最后一页，靠页签名停�
     const result = pages[pageNum - 1] ?? [];
     // totalPage 故意只报 1 页
     return new Response(JSON.stringify({ code: 200, data: { criteria: { totalPage: 1, result } } }), {
-      status: 200, headers: { 'Content-Type': 'application/json' },
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
     });
   }) as typeof fetch;
   const rows = await fetchTeachingRows(handle('feedback'), '2026-11', 'test-token-123456');
   assert.equal(rows.length, 250);
-  assert.equal(new Set(rows.map(row => row.studentName)).size, 250);
+  assert.equal(new Set(rows.map((row) => row.studentName)).size, 250);
 });
 const USER = 9201;
 const app = express();
@@ -157,30 +156,38 @@ test('3S 同步：四块落库，率按百分比存，board 里能读到分子�
         ? [{ mustUploadNum: 2, uploadNum: 1 }]
         : url.includes('evaluateanalysis')
           ? [{ mustUploadNum: 4, uploadNum: 3 }]
-          : [{ uploadNum: 1, stateName: '按时完成' }, { uploadNum: 0, stateName: '未按时完成' }];
+          : [
+              { uploadNum: 1, stateName: '按时完成' },
+              { uploadNum: 0, stateName: '未按时完成' },
+            ];
     return new Response(JSON.stringify({ code: 200, data: { criteria: { totalPage: 1, result: rows } } }), {
-      status: 200, headers: { 'Content-Type': 'application/json' },
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
     });
   }) as typeof fetch;
   const result = await runTeachingSync('2026-12', 'test-token-123456');
-  assert.equal(result.models.filter(item => item.status === 'succeeded').length, 4);
+  assert.equal(result.models.filter((item) => item.status === 'succeeded').length, 4);
   const blocks = teachingServiceBlocks('2026-12');
-  const feedback = blocks.find(item => item.code === 'teaching.feedback');
+  const feedback = blocks.find((item) => item.code === 'teaching.feedback');
   assert.equal(feedback?.uploaded, 1);
   assert.equal(feedback?.must, 2);
   assert.equal(feedback?.rate, 50);
-  const prepare = blocks.find(item => item.code === 'teaching.prepare');
+  const prepare = blocks.find((item) => item.code === 'teaching.prepare');
   assert.equal(prepare?.rate, 50);
 });
 
 test('教学平台回 10000010 时判成登录态失效，并把原因写进 sync 表', async () => {
   renewalDb.prepare("DELETE FROM renewal_metric_fact WHERE report_code LIKE 'teaching.%'").run();
-  globalThis.fetch = (async () => new Response(JSON.stringify({ code: 10000010, desc: '查询出错' }), {
-    status: 200, headers: { 'Content-Type': 'application/json' },
-  })) as typeof fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify({ code: 10000010, desc: '查询出错' }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
   const result = await runTeachingSync('2026-10', 'stale-token-123456');
   assert.equal(result.models[0].status, 'auth_expired');
-  const hit = renewalDb.prepare("SELECT status, message FROM renewal_metric_sync WHERE report_code = 'teaching.feedback'").get() as { status: string; message: string };
+  const hit = renewalDb
+    .prepare("SELECT status, message FROM renewal_metric_sync WHERE report_code = 'teaching.feedback'")
+    .get() as { status: string; message: string };
   assert.equal(hit.status, 'auth_expired');
   assert.match(hit.message, /access-token/);
 });
@@ -199,7 +206,7 @@ test('没有 token 时 409 说清要贴什么，不是 500', async () => {
     body: JSON.stringify({ month: '2026-12' }),
   });
   if (saved !== undefined) process.env.TEACHING_ACCESS_TOKEN = saved;
-  const body = await response.json() as { code?: string; error?: string };
+  const body = (await response.json()) as { code?: string; error?: string };
   assert.equal(response.status, 409, JSON.stringify(body));
   assert.equal(body.code, 'auth_expired');
 });

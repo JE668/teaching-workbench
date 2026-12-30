@@ -25,8 +25,10 @@ const AI_ENDPOINT_PRESENTATIONS: Record<string, AiEndpointPresentation> = {
 };
 
 export function endpointPresentation(endpoint: string): AiEndpointPresentation {
-  return AI_ENDPOINT_PRESENTATIONS[endpoint] || {
-    label: '其他 AI 教学服务',
-    description: '该调用类型暂未配置业务名称',
-  };
+  return (
+    AI_ENDPOINT_PRESENTATIONS[endpoint] || {
+      label: '其他 AI 教学服务',
+      description: '该调用类型暂未配置业务名称',
+    }
+  );
 }

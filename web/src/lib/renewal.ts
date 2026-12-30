@@ -11,7 +11,6 @@
 
 import { wan2 } from './money';
 
-
 /** 学生网格颜色状态（与后端 parser.ts 的 GridStatus 对应） */
 export type GridStatus = 'renewed' | 'prepaid' | 'stopped' | 'closed' | 'grade3' | 'normal';
 
@@ -56,7 +55,7 @@ export const GRID_STATUS_ORDER: GridStatus[] = ['renewed', 'prepaid', 'stopped',
 
 /** 颜色状态 → 图例项（含色块） */
 export function gridLegend(): { status: GridStatus; label: string; hex: string }[] {
-  return GRID_STATUS_ORDER.filter(s => s !== 'normal').map(s => ({
+  return GRID_STATUS_ORDER.filter((s) => s !== 'normal').map((s) => ({
     status: s,
     label: GRID_STATUS_META[s].label,
     hex: GRID_STATUS_META[s].hex,
@@ -145,22 +144,20 @@ function sumKnown<T>(rows: T[], pick: (row: T) => number | null | undefined): nu
 }
 
 function ratioPercent(numerator: number | null, denominator: number | null): number | null {
-  return numerator !== null && denominator !== null && denominator > 0
-    ? (numerator / denominator) * 100
-    : null;
+  return numerator !== null && denominator !== null && denominator > 0 ? (numerator / denominator) * 100 : null;
 }
 
 export function buildRenewalOverview(rows: TeacherStatRow[]): RenewalOverview {
-  const baseCount = sumKnown(rows, row => row.baseCount);
-  const prepaidCount = sumKnown(rows, row => row.prepaidCount);
-  const renewedCount = sumKnown(rows, row => row.renewedCount);
+  const baseCount = sumKnown(rows, (row) => row.baseCount);
+  const prepaidCount = sumKnown(rows, (row) => row.prepaidCount);
+  const renewedCount = sumKnown(rows, (row) => row.renewedCount);
   return {
     sourceRows: rows.length,
     baseCount,
     prepaidCount,
-    nonGradPrepaidCount: sumKnown(rows, row => row.extra?.prepaid_nongrad),
+    nonGradPrepaidCount: sumKnown(rows, (row) => row.extra?.prepaid_nongrad),
     renewedCount,
-    incentiveGap: sumKnown(rows, row => row.incentiveGap),
+    incentiveGap: sumKnown(rows, (row) => row.incentiveGap),
     prepaidRate: ratioPercent(prepaidCount, baseCount),
     renewRate: ratioPercent(renewedCount, baseCount),
   };
@@ -172,8 +169,20 @@ export type ProductAmounts = Record<CashflowProductKey, number | null>;
 /** 学管业绩行 */
 export interface ManagerPerfRow {
   managerName: string;
-  renew: { one2one: number | null; one2many: number | null; small: number | null; other: number | null; total: number | null };
-  newsign: { one2one: number | null; one2many: number | null; small: number | null; other: number | null; total: number | null };
+  renew: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
+  newsign: {
+    one2one: number | null;
+    one2many: number | null;
+    small: number | null;
+    other: number | null;
+    total: number | null;
+  };
   renewedCount: number | null;
   tutoredCount: number | null;
   renewRate: number | null;
@@ -345,7 +354,6 @@ export interface GroupGradeMatrix {
   totalRenewed: number;
   totalStudents: number;
 }
-
 
 /** 矩阵单元格学生明细 */
 export interface CellDetailStudent {
@@ -625,7 +633,14 @@ export interface PanoramaOverview {
     executionRate: number | null;
     /** 课耗率 = 实扣小时 / 已结算课次的预排小时 */
     hoursRate: number | null;
-    byMonth: { month: string; sessions: number; scheduledHours: number; actualHours: number; unsettled: number; unsettledHours: number }[];
+    byMonth: {
+      month: string;
+      sessions: number;
+      scheduledHours: number;
+      actualHours: number;
+      unsettled: number;
+      unsettledHours: number;
+    }[];
     topTeachers: { teacher: string; sessions: number; actualHours: number }[];
   };
 }
@@ -738,7 +753,16 @@ export interface SubjectRenewalOverview {
     matchedStudents: number;
   };
   bySubject: { subject: string; rows: number; purple: number; green: number; none: number }[];
-  byCampus?: { campus: string; rows: number; purple: number; green: number; none: number; unknown: number; students: number; rate: number | null }[];
+  byCampus?: {
+    campus: string;
+    rows: number;
+    purple: number;
+    green: number;
+    none: number;
+    unknown: number;
+    students: number;
+    rate: number | null;
+  }[];
   campusNote?: string;
 }
 
@@ -810,10 +834,7 @@ export const RECON_TIER_META: Record<ReconTier, { label: string; hint: string; c
 };
 
 /** 拆解原因档位元信息：三种成因分别给不同色，便于学管一眼看出该找谁 */
-export const RECON_GAP_KIND_META: Record<
-  ReconGapLine['kind'],
-  { label: string; hint: string; className: string }
-> = {
+export const RECON_GAP_KIND_META: Record<ReconGapLine['kind'], { label: string; hint: string; className: string }> = {
   extra_product: {
     label: '计划外产品',
     hint: '学生有本次续费计划，但多签了小班/其他产品',
@@ -918,7 +939,6 @@ export interface RenewalRefundMonthDetail {
     refundRate: number | null;
   };
 }
-
 
 /** 科目周转：本月课消 ÷ 该科剩余课时 */
 export interface SubjectTurnoverRow {

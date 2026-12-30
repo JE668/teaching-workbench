@@ -21,13 +21,14 @@ import { localDaysAgoKey, localStamp } from '../../lib/localDate';
 type Threshold = 'all' | 't5' | 't10' | 't20';
 
 const ALL = '__all__';
-const SELECT_CLASS = 'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
+const SELECT_CLASS =
+  'h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200';
 
 const THRESHOLDS: { key: Threshold; label: string; match: (h: number) => boolean }[] = [
   { key: 'all', label: '全部', match: () => true },
-  { key: 't5', label: '≤5 课时', match: h => h <= 5 },
-  { key: 't10', label: '≤10 课时', match: h => h <= 10 },
-  { key: 't20', label: '≤20 课时', match: h => h <= 20 },
+  { key: 't5', label: '≤5 课时', match: (h) => h <= 5 },
+  { key: 't10', label: '≤10 课时', match: (h) => h <= 10 },
+  { key: 't20', label: '≤20 课时', match: (h) => h <= 20 },
 ];
 
 const STATUS_BADGE: Record<string, { variant: 'success' | 'warning' | 'info' | 'neutral'; label: string }> = {
@@ -92,19 +93,23 @@ export default function WindowView({ rows, freshness, source }: Props) {
   const [pageSize, setPageSize] = useState(100);
   const [page, setPage] = useState(1);
   const subjectOptions = useMemo(
-    () => Array.from(new Set(rows.map(r => r.subject).filter((s): s is string => Boolean(s)))).sort(),
+    () => Array.from(new Set(rows.map((r) => r.subject).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
   );
   const statusOptions = useMemo(
-    () => Array.from(new Set(rows.map(r => r.studentStatus).filter((s): s is string => Boolean(s)))),
+    () => Array.from(new Set(rows.map((r) => r.studentStatus).filter((s): s is string => Boolean(s)))),
     [rows],
   );
   const managerOptions = useMemo(
-    () => Array.from(new Set(rows.map(r => r.manager).filter((s): s is string => Boolean(s)))).sort(),
+    () => Array.from(new Set(rows.map((r) => r.manager).filter((s): s is string => Boolean(s)))).sort(),
     [rows],
   );
-  const filtering = subjectFilter !== ALL || statusFilter !== ALL || managerFilter !== ALL
-    || enrollFilter !== 'all' || keyword.trim() !== '';
+  const filtering =
+    subjectFilter !== ALL ||
+    statusFilter !== ALL ||
+    managerFilter !== ALL ||
+    enrollFilter !== 'all' ||
+    keyword.trim() !== '';
 
   // KPI 人数口径：只统计「在读」学生，按该生全部科目剩余课时合计分档
   const stats = useMemo(() => {
@@ -118,13 +123,13 @@ export default function WindowView({ rows, freshness, source }: Props) {
     const hours = (total: number) => (total > 0 ? totals.reduce((s, t) => s + Math.min(t, total), 0) : 0);
     return {
       activeStudents: totals.length,
-      t5: totals.filter(t => t <= 5).length,
-      t10: totals.filter(t => t <= 10).length,
-      t20: totals.filter(t => t <= 20).length,
+      t5: totals.filter((t) => t <= 5).length,
+      t10: totals.filter((t) => t <= 10).length,
+      t20: totals.filter((t) => t <= 20).length,
       totalRemaining: rows.reduce((s, r) => s + r.remainingHours, 0),
       // 新签人数按学生去重：一个学生多科只算一个人
       newStudents: new Set(
-        rows.filter(r => enrolledWithinDays(r.firstEnrollDate, 30)).map(r => r.studentId || r.studentName),
+        rows.filter((r) => enrolledWithinDays(r.firstEnrollDate, 30)).map((r) => r.studentId || r.studentName),
       ).size,
       allRows: rows.length,
       // 保留给潜在图表：各档「总课时」
@@ -136,7 +141,11 @@ export default function WindowView({ rows, freshness, source }: Props) {
   if (rows.length === 0) {
     return (
       <Card className="h-full">
-        <CardHeader title="续费窗口" description="剩余课时明细 · 越靠左越该催" icon={<Hourglass className="h-5 w-5" />} />
+        <CardHeader
+          title="续费窗口"
+          description="剩余课时明细 · 越靠左越该催"
+          icon={<Hourglass className="h-5 w-5" />}
+        />
         <CardBody className="p-4">
           <EmptyState
             icon={<Hourglass className="h-7 w-7" />}
@@ -148,28 +157,30 @@ export default function WindowView({ rows, freshness, source }: Props) {
     );
   }
 
-  const activeMatch = THRESHOLDS.find(t => t.key === threshold) ?? THRESHOLDS[0];
+  const activeMatch = THRESHOLDS.find((t) => t.key === threshold) ?? THRESHOLDS[0];
   const needle = keyword.trim().toLowerCase();
-  const visible = rows.filter(r => {
-    if (!activeMatch.match(r.remainingHours)) return false;
-    if (subjectFilter !== ALL && (r.subject ?? '') !== subjectFilter) return false;
-    if (statusFilter !== ALL && (r.studentStatus ?? '') !== statusFilter) return false;
-    if (managerFilter !== ALL && (r.manager ?? '') !== managerFilter) return false;
-    if (enrollFilter !== 'all' && !enrolledWithinDays(r.firstEnrollDate, Number(enrollFilter))) return false;
-    if (!needle) return true;
-    return [r.studentName, r.studentId, r.school, r.subject]
-      .some(v => (v ?? '').toLowerCase().includes(needle));
-  }).sort((a, b) =>
-    sort === 'student'
-      ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') || (a.subject ?? '').localeCompare(b.subject ?? '', 'zh-Hans-CN')
-      : sort === 'hours-desc'
-        ? b.remainingHours - a.remainingHours
-        : sort === 'enroll-desc'
-          ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, true)
-          : sort === 'enroll-asc'
-            ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, false)
-            : a.remainingHours - b.remainingHours,
-  );
+  const visible = rows
+    .filter((r) => {
+      if (!activeMatch.match(r.remainingHours)) return false;
+      if (subjectFilter !== ALL && (r.subject ?? '') !== subjectFilter) return false;
+      if (statusFilter !== ALL && (r.studentStatus ?? '') !== statusFilter) return false;
+      if (managerFilter !== ALL && (r.manager ?? '') !== managerFilter) return false;
+      if (enrollFilter !== 'all' && !enrolledWithinDays(r.firstEnrollDate, Number(enrollFilter))) return false;
+      if (!needle) return true;
+      return [r.studentName, r.studentId, r.school, r.subject].some((v) => (v ?? '').toLowerCase().includes(needle));
+    })
+    .sort((a, b) =>
+      sort === 'student'
+        ? a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') ||
+          (a.subject ?? '').localeCompare(b.subject ?? '', 'zh-Hans-CN')
+        : sort === 'hours-desc'
+          ? b.remainingHours - a.remainingHours
+          : sort === 'enroll-desc'
+            ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, true)
+            : sort === 'enroll-asc'
+              ? enrollOrder(a.firstEnrollDate, b.firstEnrollDate, false)
+              : a.remainingHours - b.remainingHours,
+    );
 
   const exportColumns = [
     { label: '学生', value: (row: RenewalWindowRow) => row.studentName },
@@ -191,13 +202,27 @@ export default function WindowView({ rows, freshness, source }: Props) {
   // 明细是「学生×科目」，一个学生多科就有多行；学管催续时要的是「这个人还剩多少」，
   // 所以给一个按学生合并的视角。阈值/科目/状态筛选仍在科次层过滤，合并只是显示层聚合。
   const groupedStudents = (() => {
-    const map = new Map<string, {
-      key: string; studentName: string; studentId: string | null; grade: string | null;
-      school: string | null; manager: string | null; managerNo: string | null;
-      studentStatus: string | null; subjects: string[]; remainingHours: number; stopDate: string | null;
-      firstEnrollDate: string | null; isNew: boolean;
-      studentTotal: number | null; unallocated: number | null; pendingContract: number | null;
-    }>();
+    const map = new Map<
+      string,
+      {
+        key: string;
+        studentName: string;
+        studentId: string | null;
+        grade: string | null;
+        school: string | null;
+        manager: string | null;
+        managerNo: string | null;
+        studentStatus: string | null;
+        subjects: string[];
+        remainingHours: number;
+        stopDate: string | null;
+        firstEnrollDate: string | null;
+        isNew: boolean;
+        studentTotal: number | null;
+        unallocated: number | null;
+        pendingContract: number | null;
+      }
+    >();
     for (const row of visible) {
       const key = row.studentId || row.studentName;
       const cur = map.get(key);
@@ -205,13 +230,21 @@ export default function WindowView({ rows, freshness, source }: Props) {
         cur.remainingHours += row.remainingHours;
         if (row.subject && !cur.subjects.includes(row.subject)) cur.subjects.push(row.subject);
         if (!cur.stopDate && row.stopDate) cur.stopDate = row.stopDate;
-        if (row.firstEnrollDate && (!cur.firstEnrollDate || row.firstEnrollDate < cur.firstEnrollDate)) cur.firstEnrollDate = row.firstEnrollDate;
+        if (row.firstEnrollDate && (!cur.firstEnrollDate || row.firstEnrollDate < cur.firstEnrollDate))
+          cur.firstEnrollDate = row.firstEnrollDate;
       } else {
         map.set(key, {
-          key, studentName: row.studentName, studentId: row.studentId, grade: row.grade,
-          school: row.school, manager: row.manager, managerNo: row.managerNo,
-          studentStatus: row.studentStatus, subjects: row.subject ? [row.subject] : [],
-          remainingHours: row.remainingHours, stopDate: row.stopDate,
+          key,
+          studentName: row.studentName,
+          studentId: row.studentId,
+          grade: row.grade,
+          school: row.school,
+          manager: row.manager,
+          managerNo: row.managerNo,
+          studentStatus: row.studentStatus,
+          subjects: row.subject ? [row.subject] : [],
+          remainingHours: row.remainingHours,
+          stopDate: row.stopDate,
           firstEnrollDate: row.firstEnrollDate ?? null,
           isNew: enrolledWithinDays(row.firstEnrollDate, 30),
           // 学生总课时 / 未分配是「这个学生」的口径，同组每行相同，只取第一行不累加。
@@ -236,10 +269,29 @@ export default function WindowView({ rows, freshness, source }: Props) {
 
   // 学管最关心「我手上谁快没课了」：按人聚合一次，点行直接把明细筛到这位学管。
   const managerSummary = (() => {
-    const map = new Map<string, { manager: string; managerNo: string | null; students: Set<string>; newStudents: Set<string>; courses: number; hours: number; urgent: number }>();
+    const map = new Map<
+      string,
+      {
+        manager: string;
+        managerNo: string | null;
+        students: Set<string>;
+        newStudents: Set<string>;
+        courses: number;
+        hours: number;
+        urgent: number;
+      }
+    >();
     for (const row of rows) {
       if (!row.manager) continue;
-      const cur = map.get(row.manager) ?? { manager: row.manager, managerNo: row.managerNo, students: new Set<string>(), newStudents: new Set<string>(), courses: 0, hours: 0, urgent: 0 };
+      const cur = map.get(row.manager) ?? {
+        manager: row.manager,
+        managerNo: row.managerNo,
+        students: new Set<string>(),
+        newStudents: new Set<string>(),
+        courses: 0,
+        hours: 0,
+        urgent: 0,
+      };
       const studentKey = row.studentId || row.studentName;
       cur.students.add(studentKey);
       if (enrolledWithinDays(row.firstEnrollDate, 30)) cur.newStudents.add(studentKey);
@@ -298,7 +350,9 @@ export default function WindowView({ rows, freshness, source }: Props) {
       managerFilter !== ALL ? '学管 ' + managerFilter : '',
       enrollFilter !== 'all' ? '近 ' + enrollFilter + ' 天新签' : '',
       keyword.trim() ? '搜「' + keyword.trim() + '」' : '',
-    ].filter(Boolean).join(' · ');
+    ]
+      .filter(Boolean)
+      .join(' · ');
     const sheet = buildWindowSheet({
       rows: visible,
       filterText: scope,
@@ -309,15 +363,22 @@ export default function WindowView({ rows, freshness, source }: Props) {
 
   async function copyVisible() {
     // 两种视角的列类型不同，分开拼 TSV，避免把 value 参数做成联合类型后 TS 报不可调用
-    const tsv = groupBy === 'student'
-      ? groupedStudents.length === 0 ? null : [
-          studentColumns.map(column => column.label).join('\t'),
-          ...groupedStudents.map(row => studentColumns.map(column => String(column.value(row) ?? '')).join('\t')),
-        ].join('\n')
-      : visible.length === 0 ? null : [
-          exportColumns.map(column => column.label).join('\t'),
-          ...visible.map(row => exportColumns.map(column => String(column.value(row) ?? '')).join('\t')),
-        ].join('\n');
+    const tsv =
+      groupBy === 'student'
+        ? groupedStudents.length === 0
+          ? null
+          : [
+              studentColumns.map((column) => column.label).join('\t'),
+              ...groupedStudents.map((row) =>
+                studentColumns.map((column) => String(column.value(row) ?? '')).join('\t'),
+              ),
+            ].join('\n')
+        : visible.length === 0
+          ? null
+          : [
+              exportColumns.map((column) => column.label).join('\t'),
+              ...visible.map((row) => exportColumns.map((column) => String(column.value(row) ?? '')).join('\t')),
+            ].join('\n');
     if (!tsv) return;
     try {
       await navigator.clipboard.writeText(tsv);
@@ -388,7 +449,11 @@ export default function WindowView({ rows, freshness, source }: Props) {
           tone="violet"
           freshness={freshness}
           icon={<Wallet className="h-4 w-4" />}
-          hint={'平均 ' + (stats.activeStudents > 0 ? (stats.totalRemaining / stats.activeStudents).toFixed(1) : '0') + 'h/人（全部科次）'}
+          hint={
+            '平均 ' +
+            (stats.activeStudents > 0 ? (stats.totalRemaining / stats.activeStudents).toFixed(1) : '0') +
+            'h/人（全部科次）'
+          }
         />
       </div>
 
@@ -406,15 +471,22 @@ export default function WindowView({ rows, freshness, source }: Props) {
                   <tr className="border-b border-slate-100 dark:border-slate-800">
                     <th className="py-2 pr-4 font-medium">学管师</th>
                     <th className="py-2 pr-4 text-right font-medium">学生</th>
-                    <th className="py-2 pr-4 text-right font-medium" title="首次报读日期在最近 30 天内的学生数">近30天新签</th>
+                    <th className="py-2 pr-4 text-right font-medium" title="首次报读日期在最近 30 天内的学生数">
+                      近30天新签
+                    </th>
                     <th className="py-2 pr-4 text-right font-medium">科次</th>
                     <th className="py-2 pr-4 text-right font-medium">剩余合计</th>
-                    <th className="py-2 pr-4 text-right font-medium" title="剩余合计 ÷ 学生数：谁手上单个学生被占得最满">人均课时</th>
+                    <th
+                      className="py-2 pr-4 text-right font-medium"
+                      title="剩余合计 ÷ 学生数：谁手上单个学生被占得最满"
+                    >
+                      人均课时
+                    </th>
                     <th className="py-2 text-right font-medium">≤10h 科次</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {managerSummary.map(item => (
+                  {managerSummary.map((item) => (
                     <tr key={item.manager} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
                       <td className="py-2 pr-4">
                         <button
@@ -424,21 +496,45 @@ export default function WindowView({ rows, freshness, source }: Props) {
                           aria-label={'只看' + item.manager}
                           className={cn(
                             'rounded px-1.5 py-0.5 text-sm font-medium underline-offset-2 hover:underline',
-                            managerFilter === item.manager ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200',
+                            managerFilter === item.manager
+                              ? 'bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300'
+                              : 'text-slate-700 dark:text-slate-200',
                           )}
                           title={item.managerNo ? '工号 ' + item.managerNo : undefined}
                         >
                           {item.manager}
                         </button>
                       </td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.students.size}</td>
-                      <td className={cn('py-2 pr-4 text-right tabular-nums', item.newStudents.size > 0 ? 'font-medium text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400')}>{item.newStudents.size}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">{item.courses}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">{fmtHours(item.hours)}h</td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {item.students.size}
+                      </td>
+                      <td
+                        className={cn(
+                          'py-2 pr-4 text-right tabular-nums',
+                          item.newStudents.size > 0
+                            ? 'font-medium text-emerald-600 dark:text-emerald-400'
+                            : 'text-slate-500 dark:text-slate-400',
+                        )}
+                      >
+                        {item.newStudents.size}
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                        {item.courses}
+                      </td>
+                      <td className="py-2 pr-4 text-right tabular-nums font-medium text-slate-700 dark:text-slate-200">
+                        {fmtHours(item.hours)}h
+                      </td>
                       <td className="py-2 pr-4 text-right tabular-nums text-slate-600 dark:text-slate-300">
                         {(item.students.size > 0 ? item.hours / item.students.size : 0).toFixed(1)}h
                       </td>
-                      <td className={cn('py-2 text-right tabular-nums font-semibold', item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400')}>{item.urgent}</td>
+                      <td
+                        className={cn(
+                          'py-2 text-right tabular-nums font-semibold',
+                          item.urgent > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500 dark:text-slate-400',
+                        )}
+                      >
+                        {item.urgent}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -451,23 +547,27 @@ export default function WindowView({ rows, freshness, source }: Props) {
       <Card>
         <CardHeader
           title="剩余课时明细"
-          description={source?.kind === 'bi'
-            ? '来自 BI 在册学生与科目余额快照；按剩余课时升序，阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'
-            : '按剩余课时升序；阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'}
+          description={
+            source?.kind === 'bi'
+              ? '来自 BI 在册学生与科目余额快照；按剩余课时升序，阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'
+              : '按剩余课时升序；阈值按「单科」剩余课时过滤，KPI 人数按「该生全部科目合计」'
+          }
           icon={<Hourglass className="h-5 w-5" />}
-          action={source?.kind === 'bi' ? (
-            <span
-              data-testid="window-source"
-              className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 ring-1 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30"
-              title="来自 BI「在册学生明细」与科目状态实时快照，按学生 ID 对齐；余额为快照日的实时值"
-            >
-              BI 余额快照 · {source.snapshotDate ?? '日期未知'}
-            </span>
-          ) : undefined}
+          action={
+            source?.kind === 'bi' ? (
+              <span
+                data-testid="window-source"
+                className="inline-flex items-center rounded-full bg-sky-50 px-2.5 py-1 text-xs font-medium text-sky-700 ring-1 ring-sky-200 dark:bg-sky-500/10 dark:text-sky-300 dark:ring-sky-500/30"
+                title="来自 BI「在册学生明细」与科目状态实时快照，按学生 ID 对齐；余额为快照日的实时值"
+              >
+                BI 余额快照 · {source.snapshotDate ?? '日期未知'}
+              </span>
+            ) : undefined
+          }
         />
         <CardBody className="p-4">
           <div className="mb-4 flex flex-wrap gap-1.5" role="group" aria-label="剩余课时阈值筛选">
-            {THRESHOLDS.map(item => (
+            {THRESHOLDS.map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -486,49 +586,71 @@ export default function WindowView({ rows, freshness, source }: Props) {
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-2">
-            <label className="sr-only" htmlFor="window-keyword">搜索学生 / 学校 / 科目</label>
+            <label className="sr-only" htmlFor="window-keyword">
+              搜索学生 / 学校 / 科目
+            </label>
             <input
               id="window-keyword"
               value={keyword}
-              onChange={e => setKeyword(e.target.value)}
+              onChange={(e) => setKeyword(e.target.value)}
               placeholder="搜学生 / 学校 / 科目"
               className="h-9 w-48 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-700 placeholder:text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             />
-            <label className="sr-only" htmlFor="window-subject">按科目筛选</label>
+            <label className="sr-only" htmlFor="window-subject">
+              按科目筛选
+            </label>
             <select
               id="window-subject"
               value={subjectFilter}
-              onChange={e => setSubjectFilter(e.target.value)}
+              onChange={(e) => setSubjectFilter(e.target.value)}
               className={SELECT_CLASS}
             >
               <option value={ALL}>全部科目</option>
-              {subjectOptions.map(subject => <option key={subject} value={subject}>{subject}</option>)}
+              {subjectOptions.map((subject) => (
+                <option key={subject} value={subject}>
+                  {subject}
+                </option>
+              ))}
             </select>
-            <label className="sr-only" htmlFor="window-status">按学生状态筛选</label>
+            <label className="sr-only" htmlFor="window-status">
+              按学生状态筛选
+            </label>
             <select
               id="window-status"
               value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+              onChange={(e) => setStatusFilter(e.target.value)}
               className={SELECT_CLASS}
             >
               <option value={ALL}>全部状态</option>
-              {statusOptions.map(status => <option key={status} value={status}>{status}</option>)}
+              {statusOptions.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
             </select>
-            <label className="sr-only" htmlFor="window-manager">按学管师筛选</label>
+            <label className="sr-only" htmlFor="window-manager">
+              按学管师筛选
+            </label>
             <select
               id="window-manager"
               value={managerFilter}
-              onChange={e => setManagerFilter(e.target.value)}
+              onChange={(e) => setManagerFilter(e.target.value)}
               className={SELECT_CLASS}
             >
               <option value={ALL}>全部学管</option>
-              {managerOptions.map(manager => <option key={manager} value={manager}>{manager}</option>)}
+              {managerOptions.map((manager) => (
+                <option key={manager} value={manager}>
+                  {manager}
+                </option>
+              ))}
             </select>
-            <label className="sr-only" htmlFor="window-enroll">按首次报读时间筛选</label>
+            <label className="sr-only" htmlFor="window-enroll">
+              按首次报读时间筛选
+            </label>
             <select
               id="window-enroll"
               value={enrollFilter}
-              onChange={e => setEnrollFilter(e.target.value as typeof enrollFilter)}
+              onChange={(e) => setEnrollFilter(e.target.value as typeof enrollFilter)}
               className={SELECT_CLASS}
               title="按首次报读日期看新签学生；没有续生率批次的月份这一列是空的"
             >
@@ -537,11 +659,13 @@ export default function WindowView({ rows, freshness, source }: Props) {
               <option value="90">近 90 天新签</option>
               <option value="180">近 180 天新签</option>
             </select>
-            <label className="sr-only" htmlFor="window-sort">排序</label>
+            <label className="sr-only" htmlFor="window-sort">
+              排序
+            </label>
             <select
               id="window-sort"
               value={sort}
-              onChange={e => setSort(e.target.value as typeof sort)}
+              onChange={(e) => setSort(e.target.value as typeof sort)}
               className={SELECT_CLASS}
             >
               <option value="hours-asc">课时少→多</option>
@@ -550,8 +674,12 @@ export default function WindowView({ rows, freshness, source }: Props) {
               <option value="enroll-desc">首次报读 新→旧</option>
               <option value="enroll-asc">首次报读 旧→新</option>
             </select>
-            <div className="inline-flex h-9 items-center rounded-lg border border-slate-200 p-0.5 dark:border-slate-700" role="group" aria-label="明细视角">
-              {(['row', 'student'] as const).map(mode => (
+            <div
+              className="inline-flex h-9 items-center rounded-lg border border-slate-200 p-0.5 dark:border-slate-700"
+              role="group"
+              aria-label="明细视角"
+            >
+              {(['row', 'student'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -576,7 +704,13 @@ export default function WindowView({ rows, freshness, source }: Props) {
             {filtering && (
               <button
                 type="button"
-                onClick={() => { setSubjectFilter(ALL); setStatusFilter(ALL); setManagerFilter(ALL); setEnrollFilter('all'); setKeyword(''); }}
+                onClick={() => {
+                  setSubjectFilter(ALL);
+                  setStatusFilter(ALL);
+                  setManagerFilter(ALL);
+                  setEnrollFilter('all');
+                  setKeyword('');
+                }}
                 className="h-9 rounded-lg px-2.5 text-xs font-medium text-slate-500 underline-offset-2 hover:underline dark:text-slate-400"
               >
                 清空筛选
@@ -618,98 +752,177 @@ export default function WindowView({ rows, freshness, source }: Props) {
             <table data-testid="window-detail-table" className="w-full text-left text-sm">
               <thead className="sticky top-0 bg-slate-50 text-xs text-slate-500 dark:bg-slate-900/95 dark:text-slate-400">
                 <tr className="border-b border-slate-200 dark:border-slate-700/60">
-                  <th className="sticky left-0 z-20 bg-slate-50 px-4 py-3 font-medium dark:bg-slate-900" aria-sort={sortState('student')}>学生</th>
+                  <th
+                    className="sticky left-0 z-20 bg-slate-50 px-4 py-3 font-medium dark:bg-slate-900"
+                    aria-sort={sortState('student')}
+                  >
+                    学生
+                  </th>
                   <th className="px-4 py-3 font-medium">年级</th>
-                  <th className="px-4 py-3 font-medium" aria-sort={sortState('enroll')}>首次报读</th>
+                  <th className="px-4 py-3 font-medium" aria-sort={sortState('enroll')}>
+                    首次报读
+                  </th>
                   <th className="px-4 py-3 font-medium">学管师</th>
                   <th className="px-4 py-3 font-medium">在读学校</th>
                   <th className="px-4 py-3 font-medium">科目</th>
-                  <th className="px-4 py-3 text-right font-medium" aria-sort={sortState('hours')}>{groupBy === 'student' ? '剩余课时合计' : '剩余课时'}</th>
-                  <th className="px-4 py-3 text-right font-medium" title="最新在册快照的全科余额，包含未分配合同">学生总课时</th>
-                  <th className="px-4 py-3 text-right font-medium" title="学生总课时 − 各科余额合计；有值即含未分配合同">其中未分配</th>
+                  <th className="px-4 py-3 text-right font-medium" aria-sort={sortState('hours')}>
+                    {groupBy === 'student' ? '剩余课时合计' : '剩余课时'}
+                  </th>
+                  <th className="px-4 py-3 text-right font-medium" title="最新在册快照的全科余额，包含未分配合同">
+                    学生总课时
+                  </th>
+                  <th
+                    className="px-4 py-3 text-right font-medium"
+                    title="学生总课时 − 各科余额合计；有值即含未分配合同"
+                  >
+                    其中未分配
+                  </th>
                   <th className="px-4 py-3 font-medium">学生状态</th>
                   <th className="px-4 py-3 font-medium">{groupBy === 'student' ? '科目数' : '科目状态'}</th>
                   <th className="px-4 py-3 font-medium">停/结课日期</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {groupBy === 'student' && pageStudents.map(row => (
-                  <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
-                    <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">
-                      {row.studentName}
-                      {row.isNew && (
-                        <span
-                          className="ml-1.5 rounded bg-emerald-50 px-1 py-0.5 align-middle text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
-                          title={'首次报读 ' + (row.firstEnrollDate ?? '')}
-                        >
-                          新签
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
-                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.firstEnrollDate || '—'}</td>
-                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
-                      {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
-                    </td>
-                    <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
-                    <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subjects.join('、') || '—'}</td>
-                    <td className={cn(
-                      'px-4 py-2.5 text-right tabular-nums font-semibold',
-                      row.remainingHours <= 5 ? 'text-red-600 dark:text-red-400'
-                        : row.remainingHours <= 10 ? 'text-amber-600 dark:text-amber-400'
-                        : 'text-slate-700 dark:text-slate-200',
-                    )}>
-                      {fmtHours(row.remainingHours)}h
-                    </td>
-                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300" data-testid="window-student-total">
-                      {row.studentTotal === null ? '—' : fmtHours(row.studentTotal) + 'h'}
-                    </td>
-                    <td className={cn(
-                      'px-4 py-2.5 text-right tabular-nums',
-                      (row.unallocated ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400',
-                    )} title={row.pendingContract ? '其中待开课合同 ' + fmtHours(row.pendingContract) + 'h' : undefined} data-testid="window-unallocated">
-                      {row.unallocated === null ? '—' : fmtHours(row.unallocated) + 'h'}
-                    </td>
-                    <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
-                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.subjects.length} 科</td>
-                    <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
-                  </tr>
-                ))}
-                {groupBy === 'row' && pageRows.map(row => {
-                  const key = row.studentId || row.studentName + '|' + (row.subject || '');
-                  return (
-                    <tr key={key + '|' + row.remainingHours} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
-                      <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">{row.studentName}</td>
+                {groupBy === 'student' &&
+                  pageStudents.map((row) => (
+                    <tr key={row.key} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50">
+                      <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">
+                        {row.studentName}
+                        {row.isNew && (
+                          <span
+                            className="ml-1.5 rounded bg-emerald-50 px-1 py-0.5 align-middle text-[11px] font-medium text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+                            title={'首次报读 ' + (row.firstEnrollDate ?? '')}
+                          >
+                            新签
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
-                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.firstEnrollDate || '—'}</td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">
+                        {row.firstEnrollDate || '—'}
+                      </td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
-                        {row.manager ? <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span> : '—'}
+                        {row.manager ? (
+                          <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span>
+                        ) : (
+                          '—'
+                        )}
                       </td>
                       <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
-                      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subject || '—'}</td>
-                      <td className={cn(
-                        'px-4 py-2.5 text-right tabular-nums font-semibold',
-                        row.remainingHours <= 5 ? 'text-red-600 dark:text-red-400'
-                          : row.remainingHours <= 10 ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-slate-700 dark:text-slate-200',
-                      )}>
+                      <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">
+                        {row.subjects.join('、') || '—'}
+                      </td>
+                      <td
+                        className={cn(
+                          'px-4 py-2.5 text-right tabular-nums font-semibold',
+                          row.remainingHours <= 5
+                            ? 'text-red-600 dark:text-red-400'
+                            : row.remainingHours <= 10
+                              ? 'text-amber-600 dark:text-amber-400'
+                              : 'text-slate-700 dark:text-slate-200',
+                        )}
+                      >
                         {fmtHours(row.remainingHours)}h
                       </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300" data-testid="window-student-total">
-                        {row.studentRemainingHours === null || row.studentRemainingHours === undefined ? '—' : fmtHours(row.studentRemainingHours) + 'h'}
+                      <td
+                        className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300"
+                        data-testid="window-student-total"
+                      >
+                        {row.studentTotal === null ? '—' : fmtHours(row.studentTotal) + 'h'}
                       </td>
-                      <td className={cn(
-                        'px-4 py-2.5 text-right tabular-nums',
-                        (row.unallocatedHours ?? 0) > 0.01 ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-slate-500 dark:text-slate-400',
-                      )} title={row.pendingContractHours ? '其中待开课合同 ' + fmtHours(row.pendingContractHours) + 'h' : undefined} data-testid="window-unallocated">
-                        {row.unallocatedHours === null || row.unallocatedHours === undefined ? '—' : fmtHours(row.unallocatedHours) + 'h'}
+                      <td
+                        className={cn(
+                          'px-4 py-2.5 text-right tabular-nums',
+                          (row.unallocated ?? 0) > 0.01
+                            ? 'font-semibold text-sky-600 dark:text-sky-400'
+                            : 'text-slate-500 dark:text-slate-400',
+                        )}
+                        title={
+                          row.pendingContract ? '其中待开课合同 ' + fmtHours(row.pendingContract) + 'h' : undefined
+                        }
+                        data-testid="window-unallocated"
+                      >
+                        {row.unallocated === null ? '—' : fmtHours(row.unallocated) + 'h'}
                       </td>
                       <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
-                      <td className="px-4 py-2.5">{statusBadge(row.subjectStatus)}</td>
-                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">{row.stopDate || '—'}</td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">
+                        {row.subjects.length} 科
+                      </td>
+                      <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">
+                        {row.stopDate || '—'}
+                      </td>
                     </tr>
-                  );
-                })}
+                  ))}
+                {groupBy === 'row' &&
+                  pageRows.map((row) => {
+                    const key = row.studentId || row.studentName + '|' + (row.subject || '');
+                    return (
+                      <tr
+                        key={key + '|' + row.remainingHours}
+                        className="hover:bg-slate-50/60 dark:hover:bg-slate-900/50"
+                      >
+                        <td className="px-4 py-2.5 font-medium text-slate-700 dark:text-slate-200">
+                          {row.studentName}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.grade || '—'}</td>
+                        <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">
+                          {row.firstEnrollDate || '—'}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">
+                          {row.manager ? (
+                            <span title={row.managerNo ? '工号 ' + row.managerNo : undefined}>{row.manager}</span>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-500 dark:text-slate-400">{row.school || '—'}</td>
+                        <td className="px-4 py-2.5 text-slate-700 dark:text-slate-200">{row.subject || '—'}</td>
+                        <td
+                          className={cn(
+                            'px-4 py-2.5 text-right tabular-nums font-semibold',
+                            row.remainingHours <= 5
+                              ? 'text-red-600 dark:text-red-400'
+                              : row.remainingHours <= 10
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-slate-700 dark:text-slate-200',
+                          )}
+                        >
+                          {fmtHours(row.remainingHours)}h
+                        </td>
+                        <td
+                          className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300"
+                          data-testid="window-student-total"
+                        >
+                          {row.studentRemainingHours === null || row.studentRemainingHours === undefined
+                            ? '—'
+                            : fmtHours(row.studentRemainingHours) + 'h'}
+                        </td>
+                        <td
+                          className={cn(
+                            'px-4 py-2.5 text-right tabular-nums',
+                            (row.unallocatedHours ?? 0) > 0.01
+                              ? 'font-semibold text-sky-600 dark:text-sky-400'
+                              : 'text-slate-500 dark:text-slate-400',
+                          )}
+                          title={
+                            row.pendingContractHours
+                              ? '其中待开课合同 ' + fmtHours(row.pendingContractHours) + 'h'
+                              : undefined
+                          }
+                          data-testid="window-unallocated"
+                        >
+                          {row.unallocatedHours === null || row.unallocatedHours === undefined
+                            ? '—'
+                            : fmtHours(row.unallocatedHours) + 'h'}
+                        </td>
+                        <td className="px-4 py-2.5">{statusBadge(row.studentStatus)}</td>
+                        <td className="px-4 py-2.5">{statusBadge(row.subjectStatus)}</td>
+                        <td className="px-4 py-2.5 tabular-nums text-slate-500 dark:text-slate-400">
+                          {row.stopDate || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 {(groupBy === 'student' ? groupedStudents.length : visible.length) === 0 && (
                   <tr>
                     <td colSpan={12} className="px-4 py-8 text-center text-sm text-slate-500 dark:text-slate-400">
@@ -721,7 +934,8 @@ export default function WindowView({ rows, freshness, source }: Props) {
             </table>
           </div>
           <p className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-            学生总课时 = 最新在册快照的全科余额（含未分配合同）；其中未分配 = 学生总课时 − 当前各科余额合计。单科「剩余课时」只是这一科的余额，分配课时时请对照这两列。
+            学生总课时 = 最新在册快照的全科余额（含未分配合同）；其中未分配 = 学生总课时 −
+            当前各科余额合计。单科「剩余课时」只是这一科的余额，分配课时时请对照这两列。
           </p>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
             <p role="status">
@@ -736,10 +950,17 @@ export default function WindowView({ rows, freshness, source }: Props) {
                 <select
                   aria-label="窗口明细每页条数"
                   value={pageSize}
-                  onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
                   className="h-7 rounded-md border border-slate-200 bg-white px-1.5 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 >
-                  {[50, 100, 200].map(size => <option key={size} value={size}>{size}</option>)}
+                  {[50, 100, 200].map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
                 </select>
                 条
               </label>

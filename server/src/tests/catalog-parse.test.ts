@@ -2,12 +2,7 @@ import './setup.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import ExcelJS from 'exceljs';
-import {
-  normalizeTextbook,
-  trackLabel,
-  extractTerm,
-  parseCatalogWorkbook,
-} from '../utils/catalogParse.js';
+import { normalizeTextbook, trackLabel, extractTerm, parseCatalogWorkbook } from '../utils/catalogParse.js';
 
 // ============ 教材版本归一化 ============
 
@@ -104,7 +99,7 @@ describe('extractTerm', () => {
 
 /** exceljs 返回的 Buffer 与新版 @types/node 的类型定义不一致，统一在这里转成 Uint8Array */
 async function workbookBytes(wb: ExcelJS.Workbook): Promise<Uint8Array> {
-  return await wb.xlsx.writeBuffer() as any;
+  return (await wb.xlsx.writeBuffer()) as any;
 }
 
 async function buildSingleTrackWorkbook(): Promise<Uint8Array> {
@@ -137,16 +132,32 @@ async function buildSingleTrackWorkbook(): Promise<Uint8Array> {
   ws.mergeCells(5, 1, 9, 1);
   set(5, 1, '人教版（2024）');
 
-  set(5, 2, '1'); set(5, 3, '古代诗歌鉴赏'); set(5, 4, '专题'); set(5, 5, '★★'); set(5, 6, '★★★');
-  set(6, 2, '2'); set(6, 3, '记叙文写作'); set(6, 4, '专题'); set(6, 5, '★★★'); set(6, 6, '★★★★');
-  set(7, 2, '3'); set(7, 3, '文言文阅读'); set(7, 4, '同步'); set(7, 5, '★★★★'); set(7, 6, '★★★★★');
+  set(5, 2, '1');
+  set(5, 3, '古代诗歌鉴赏');
+  set(5, 4, '专题');
+  set(5, 5, '★★');
+  set(5, 6, '★★★');
+  set(6, 2, '2');
+  set(6, 3, '记叙文写作');
+  set(6, 4, '专题');
+  set(6, 5, '★★★');
+  set(6, 6, '★★★★');
+  set(7, 2, '3');
+  set(7, 3, '文言文阅读');
+  set(7, 4, '同步');
+  set(7, 5, '★★★★');
+  set(7, 6, '★★★★★');
 
   // 分节行（单轨时整行合并），插在数据中间 —— 必须被识别成分节，而不是课程
   ws.mergeCells(8, 3, 8, 6);
   set(8, 2, '3');
   set(8, 3, '秋季第一次阶段性测试');
 
-  set(9, 2, '4'); set(9, 3, '现代文阅读'); set(9, 4, '专题'); set(9, 5, '★★★'); set(9, 6, '★★★★');
+  set(9, 2, '4');
+  set(9, 3, '现代文阅读');
+  set(9, 4, '专题');
+  set(9, 5, '★★★');
+  set(9, 6, '★★★★');
 
   // 第二个分区：重复标题 + 指引 + 表头（必须全部被跳过）
   ws.mergeCells(10, 1, 10, 6);
@@ -163,7 +174,11 @@ async function buildSingleTrackWorkbook(): Promise<Uint8Array> {
   set(12, 6, '对后续课程影响程度');
 
   set(14, 1, '部编版');
-  set(14, 2, '1'); set(14, 3, '说明文阅读'); set(14, 4, '预习'); set(14, 5, '★★'); set(14, 6, '★★★');
+  set(14, 2, '1');
+  set(14, 3, '说明文阅读');
+  set(14, 4, '预习');
+  set(14, 5, '★★');
+  set(14, 6, '★★★');
 
   return await workbookBytes(wb);
 }
@@ -196,21 +211,39 @@ async function buildDualTrackWorkbook(): Promise<Uint8Array> {
   set(4, 1, '人教版');
 
   set(4, 2, '1');
-  set(4, 3, '集合与常用逻辑'); set(4, 4, '专题'); set(4, 5, '10-15分'); set(4, 6, '★★');
-  set(4, 7, '数学竞赛导论'); set(4, 8, '专题'); set(4, 9, '20-25分'); set(4, 10, '★★★★★');
+  set(4, 3, '集合与常用逻辑');
+  set(4, 4, '专题');
+  set(4, 5, '10-15分');
+  set(4, 6, '★★');
+  set(4, 7, '数学竞赛导论');
+  set(4, 8, '专题');
+  set(4, 9, '20-25分');
+  set(4, 10, '★★★★★');
 
   set(5, 2, '2');
-  set(5, 3, '函数概念'); set(5, 4, '同步'); set(5, 5, '15-20分'); set(5, 6, '★★★');
-  set(5, 7, '不等式恒成立'); set(5, 8, '专题'); set(5, 9, '15-20分'); set(5, 10, '★★★★');
+  set(5, 3, '函数概念');
+  set(5, 4, '同步');
+  set(5, 5, '15-20分');
+  set(5, 6, '★★★');
+  set(5, 7, '不等式恒成立');
+  set(5, 8, '专题');
+  set(5, 9, '15-20分');
+  set(5, 10, '★★★★');
 
   // 关键场景：基础轨插了分节行，但拓展轨同一行还有正常课程。
   // 分节行只覆盖左半部分，右半部分不空 —— 这是双轨 sheet 最常见的坑。
   ws.mergeCells(6, 3, 6, 6);
   set(6, 3, '秋季期中阶测');
-  set(6, 7, '导数零点问题'); set(6, 8, '专题'); set(6, 9, '25-30分'); set(6, 10, '★★★★★');
+  set(6, 7, '导数零点问题');
+  set(6, 8, '专题');
+  set(6, 9, '25-30分');
+  set(6, 10, '★★★★★');
 
   set(7, 2, '4');
-  set(7, 3, '指对数运算'); set(7, 4, '专题'); set(7, 5, '10-15分'); set(7, 6, '★★★');
+  set(7, 3, '指对数运算');
+  set(7, 4, '专题');
+  set(7, 5, '10-15分');
+  set(7, 6, '★★★');
 
   return await workbookBytes(wb);
 }
@@ -250,7 +283,9 @@ describe('parseCatalogWorkbook · 单轨 sheet', () => {
 
   test('分节行被识别为分节，不混进课程里', async () => {
     const r = await parseCatalogWorkbook(await buildSingleTrackWorkbook(), '高中', load);
-    const leaked = r.courses.filter((c) => c.content.includes('阶测') || c.content.includes('课程规划') || c.content.includes('教材版本'));
+    const leaked = r.courses.filter(
+      (c) => c.content.includes('阶测') || c.content.includes('课程规划') || c.content.includes('教材版本'),
+    );
     assert.deepEqual(leaked, [], '不应有分节行 / 指引行 / 表头行漏进数据');
 
     const withSection = r.courses.filter((c) => c.section === '秋季第一次阶段性测试');

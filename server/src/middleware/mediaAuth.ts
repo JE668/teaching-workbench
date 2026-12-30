@@ -56,7 +56,8 @@ export function verifyMediaToken(token: string | undefined | null): { userId: nu
   // 改密吊销：库里存的 tva 比 cookie 里签发时更新，说明改密后旧 cookie 不再合法。
   // tva 为 0 表示该账号从未改密（默认值），不触发吊销。
   const issuedTva = Number(tvaStr);
-  const row = db.prepare('SELECT token_valid_after AS tva FROM users WHERE id = ?').get(userId) as { tva: number } | undefined;
+  const row = db.prepare('SELECT token_valid_after AS tva FROM users WHERE id = ?').get(userId) as
+    { tva: number } | undefined;
   const currentTva = row?.tva || 0;
   if (Number.isFinite(issuedTva) && currentTva > issuedTva) return null;
 
@@ -80,7 +81,8 @@ export function readCookie(header: string | undefined, name: string): string | u
  *  签发时把当前 token_valid_after 一并写进 payload，改密后旧 cookie 立即失效。 */
 export function setMediaCookie(req: Request, res: Response, userId: number): void {
   const secure = req.secure || req.headers['x-forwarded-proto'] === 'https';
-  const row = db.prepare('SELECT token_valid_after AS tva FROM users WHERE id = ?').get(userId) as { tva: number } | undefined;
+  const row = db.prepare('SELECT token_valid_after AS tva FROM users WHERE id = ?').get(userId) as
+    { tva: number } | undefined;
   res.cookie(MEDIA_COOKIE, createMediaToken(userId, row?.tva || 0), {
     httpOnly: true,
     sameSite: 'lax',
@@ -119,8 +121,7 @@ export function requireMediaAuth(req: Request, res: Response, next: NextFunction
   const me = db.prepare('SELECT username FROM users WHERE id = ?').get(auth.userId) as { username: string } | undefined;
   const myUsername = me ? String(me.username || '') : '';
 
-  const allowed =
-    owner === String(auth.userId) || (myUsername !== '' && owner === myUsername);
+  const allowed = owner === String(auth.userId) || (myUsername !== '' && owner === myUsername);
 
   if (!allowed) {
     return res.status(403).json({ error: '无权访问该学生的图片' });

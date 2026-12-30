@@ -18,40 +18,59 @@ function freshReport(): number {
   return Number(r.lastInsertRowid);
 }
 
-function addSubject(reportId: number, row: {
-  studentId: string;
-  studentName: string;
-  subject?: string;
-  subjectRenewed?: number | null;
-  teacher?: string;
-  remainingHours?: number | null;
-  sourceRow: number;
-}): void {
-  renewalDb.prepare(`
+function addSubject(
+  reportId: number,
+  row: {
+    studentId: string;
+    studentName: string;
+    subject?: string;
+    subjectRenewed?: number | null;
+    teacher?: string;
+    remainingHours?: number | null;
+    sourceRow: number;
+  },
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_subject_detail (
       report_id, student_id, student_name, teacher, teacher_no, manager, grade,
       subject_group, subject, remaining_hours, remaining_segment, last_month_subject_status,
       course_product, subject_renewed, renew_product, renew_hours, source_row
     ) VALUES (?, ?, ?, ?, 'T1', '李学管', '初二', '数学组', ?, ?, '0-12', '在读', '1对1', ?, '未知', 0, ?)
-  `).run(
-    reportId, row.studentId, row.studentName, row.teacher ?? '张老师',
-    row.subject ?? '数学', row.remainingHours ?? 10,
-    row.subjectRenewed ?? null, row.sourceRow,
-  );
+  `,
+    )
+    .run(
+      reportId,
+      row.studentId,
+      row.studentName,
+      row.teacher ?? '张老师',
+      row.subject ?? '数学',
+      row.remainingHours ?? 10,
+      row.subjectRenewed ?? null,
+      row.sourceRow,
+    );
 }
 
-function addStudentDetail(reportId: number, row: {
-  studentId: string;
-  studentName: string;
-  renewed: number | null;
-  sourceRow?: number;
-}): void {
-  renewalDb.prepare(`
+function addStudentDetail(
+  reportId: number,
+  row: {
+    studentId: string;
+    studentName: string;
+    renewed: number | null;
+    sourceRow?: number;
+  },
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_student_detail (
       report_id, student_id, student_name, manager, grade, first_enroll_date,
       enroll_days, coef, type, course_product, class_last1, class_last2, renewed, renew_time, source_row
     ) VALUES (?, ?, ?, '李学管', '初二', '2025-09-01', 400, 1, '个性化', '1对1', 1, 1, ?, NULL, ?)
-  `).run(reportId, row.studentId, row.studentName, row.renewed, row.sourceRow ?? 1);
+  `,
+    )
+    .run(reportId, row.studentId, row.studentName, row.renewed, row.sourceRow ?? 1);
 }
 
 test('紫压绿：同一学生数学已续、英语未续但整生已续 → 数学紫、英语绿', () => {

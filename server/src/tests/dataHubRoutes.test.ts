@@ -3,8 +3,12 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, req, createUser } from './helpers.js';
 
-before(async () => { await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 test('数据接入状态需要登录', async () => {
   const r = await req('GET', '/api/operations/data/status?month=2026-12');
@@ -44,7 +48,7 @@ test('只跑教学平台时，未登录应标 skipped 且其它步骤不动', as
   assert.equal(body.job.steps.find((step: any) => step.key === 'bi').status, 'skipped');
   let job = body.job;
   for (let i = 0; i < 20 && job.status !== 'done'; i += 1) {
-    await new Promise(resolve => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 50));
     const status = await req('GET', '/api/operations/data/status?month=2026-12', { token });
     job = (status.body as any).job;
   }
@@ -71,7 +75,10 @@ test('履约地图需要登录并拒绝非法月份或观察日；新账号显�
   assert.equal((await req('GET', '/api/operations/fulfillment-map')).status, 401);
   const token = await createUser('fulfillment-map-route');
   assert.equal((await req('GET', '/api/operations/fulfillment-map?month=2026-13', { token })).status, 400);
-  assert.equal((await req('GET', '/api/operations/fulfillment-map?month=2026-12&asOf=2026-02-30', { token })).status, 400);
+  assert.equal(
+    (await req('GET', '/api/operations/fulfillment-map?month=2026-12&asOf=2026-02-30', { token })).status,
+    400,
+  );
   const r = await req('GET', '/api/operations/fulfillment-map?month=2026-12', { token });
   assert.equal(r.status, 200);
   assert.deepEqual(r.body, { map: null, months: [] });
@@ -84,8 +91,16 @@ test('数据覆盖地图需要登录，返回按周期分组的只读摘要，�
   assert.equal(r.status, 200);
   const body = r.body as any;
   assert.match(body.asOf, /^\d{4}-\d{2}-\d{2}$/);
-  assert.deepEqual(body.sections.map((s: any) => [s.cadence, s.periods.length, s.items.length]), [['month', 12, 12], ['week', 8, 3], ['day', 14, 4]]);
-  assert.equal(body.summary.calendarDatasets, 19); assert.equal(body.summary.snapshotDatasets, 4);
+  assert.deepEqual(
+    body.sections.map((s: any) => [s.cadence, s.periods.length, s.items.length]),
+    [
+      ['month', 12, 12],
+      ['week', 8, 3],
+      ['day', 14, 4],
+    ],
+  );
+  assert.equal(body.summary.calendarDatasets, 19);
+  assert.equal(body.summary.snapshotDatasets, 4);
   assert.equal(body.summary.cellsCovered + body.summary.cellsMissing, 224);
   assert.equal(body.snapshots.length, 4);
 });
@@ -102,9 +117,15 @@ test('口径对账中心需要登录、拒绝非法月份，空账号显式返�
   assert.equal(r.status, 200);
   const body = r.body as any;
   assert.equal(body.month, '2026-12');
-  assert.deepEqual(body.checks.map((c: any) => c.key), ['cashflow_facts', 'consume_counts', 'teaching_detail_sum']);
+  assert.deepEqual(
+    body.checks.map((c: any) => c.key),
+    ['cashflow_facts', 'consume_counts', 'teaching_detail_sum'],
+  );
   assert.ok(body.checks.every((c: any) => c.status === 'incomplete'));
-  assert.deepEqual(body.hours.sources.map((s: any) => s.key), ['personalized_month', 'teaching_actual', 'plan_full_weeks', 'attendance_charged']);
+  assert.deepEqual(
+    body.hours.sources.map((s: any) => s.key),
+    ['personalized_month', 'teaching_actual', 'plan_full_weeks', 'attendance_charged'],
+  );
   assert.ok(body.hours.sources.every((s: any) => s.value === null));
   assert.equal(body.hours.monthlyComparison.status, 'incomplete');
   assert.equal(body.hours.monthlyComparison.left, null);
@@ -118,7 +139,10 @@ test('同步中心拒绝非法范围且不会建出半个任务', async () => {
   const badMode = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'whatever' } });
   assert.equal(badMode.status, 400);
   assert.match(String((badMode.body as any).error), /同步模式/);
-  const mixed = await req('POST', '/api/operations/sync-center/runs', { token, body: { mode: 'refresh', categories: ['renewal_rates'] } });
+  const mixed = await req('POST', '/api/operations/sync-center/runs', {
+    token,
+    body: { mode: 'refresh', categories: ['renewal_rates'] },
+  });
   assert.equal(mixed.status, 400);
   assert.match(String((mixed.body as any).error), /快照刷新只接受/);
   const missing = await req('GET', '/api/operations/sync-center/runs/999999', { token });

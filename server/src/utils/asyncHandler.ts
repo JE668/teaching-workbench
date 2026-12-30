@@ -11,7 +11,7 @@ import { Request, Response, NextFunction, RequestHandler } from 'express';
  *   强制终结连接，让客户端立即感知中断而不是无限等待。
  */
 export function asyncHandler(
-  fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>
+  fn: (req: Request, res: Response, next: NextFunction) => Promise<unknown>,
 ): RequestHandler {
   return (req, res, next) => {
     void Promise.resolve(fn(req, res, next)).catch((err) => {

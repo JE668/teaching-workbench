@@ -10,7 +10,6 @@ import {
   getAiInFlightCount,
   resetAiGate,
   MAX_CONCURRENT_AI,
-  MAX_CONCURRENT_AI_GLOBAL,
   AI_QUEUE_TIMEOUT_MS,
   PRIORITY_LIMITS,
 } from '../services/ai/index.js';
@@ -39,21 +38,29 @@ describe('AI 并发闸门', () => {
         concurrent--;
         done++;
         return i;
-      })
+      }),
     );
 
     const results = await Promise.all(tasks);
 
     assert.equal(peak, MAX_CONCURRENT_AI, '并发峰值不能超过上限');
     assert.equal(done, tasks.length, '排队的请求一个都不能丢');
-    assert.deepEqual(results, tasks.map((_, i) => i), '返回顺序不该错乱');
+    assert.deepEqual(
+      results,
+      tasks.map((_, i) => i),
+      '返回顺序不该错乱',
+    );
     assert.equal(getAiInFlightCount(), 0, '全部结束后槽位归零');
   });
 
   test('任务抛错也会释放槽位，不会把闸门卡死', async () => {
-    await assert.rejects(() => withAiSlot(async () => {
-      throw new Error('boom');
-    }), /boom/);
+    await assert.rejects(
+      () =>
+        withAiSlot(async () => {
+          throw new Error('boom');
+        }),
+      /boom/,
+    );
     assert.equal(getAiInFlightCount(), 0);
 
     // 卡住的话这条会永远等下去
@@ -74,7 +81,7 @@ describe('AI 并发闸门', () => {
       acquireAiSlot('interactive').then(() => {
         peak = Math.max(peak, getAiInFlightCount());
         releaseAiSlot(undefined, 'interactive');
-      })
+      }),
     );
 
     for (const release of releases) release();
@@ -157,9 +164,13 @@ describe('AI 并发闸门', () => {
     assert.equal(await withUserAiSlot(u, async () => 'ok'), 'ok');
     assert.equal(getAiInFlightCount('interactive', u), 0);
 
-    await assert.rejects(() => withUserAiSlot(u, async () => {
-      throw new Error('boom');
-    }), /boom/);
+    await assert.rejects(
+      () =>
+        withUserAiSlot(u, async () => {
+          throw new Error('boom');
+        }),
+      /boom/,
+    );
     assert.equal(getAiInFlightCount('interactive', u), 0);
   });
 
@@ -177,9 +188,15 @@ describe('AI 并发闸门', () => {
     // 生成入口在 ai/index.ts (generateOnce/streamOnce/generateChatOnce/streamChat)，
     // catalogStar/observation 也在各自文件里用 withUserAiSlot/acquireAiSlot。
     const files = await Promise.all(
-      ['services/ai/chat.ts', 'services/ai/multimodal.ts', 'services/ai/examAnalysis.ts', 'services/ai/parentSummary.ts', 'services/ai/studentProfile.ts', 'services/catalogStar.ts', 'services/observation.ts'].map((f) =>
-        readFile(new URL('../' + f, import.meta.url), 'utf-8')
-      )
+      [
+        'services/ai/chat.ts',
+        'services/ai/multimodal.ts',
+        'services/ai/examAnalysis.ts',
+        'services/ai/parentSummary.ts',
+        'services/ai/studentProfile.ts',
+        'services/catalogStar.ts',
+        'services/observation.ts',
+      ].map((f) => readFile(new URL('../' + f, import.meta.url), 'utf-8')),
     );
     const wrapped = files.reduce(
       (sum, s) =>
@@ -187,7 +204,7 @@ describe('AI 并发闸门', () => {
         (s.match(/withUserAiSlot\(/g) || []).length +
         (s.match(/withAiSlot\(/g) || []).length +
         (s.match(/acquireAiSlot\(/g) || []).length,
-      0
+      0,
     );
     assert.ok(wrapped >= 5, '所有 AI 入口都该进闸门，实际 ' + wrapped);
 
@@ -198,9 +215,13 @@ describe('AI 并发闸门', () => {
         (s.match(/withAiSlot\(async \(\) =>/g) || []).length +
         (s.match(/acquireAiSlot\(\)/g) || []).length +
         (s.match(/releaseAiSlot\(\)/g) || []).length,
-      0
+      0,
     );
-    assert.equal(bareCalls, 0, 'AI 入口必须传 userId（withUserAiSlot / acquireAiSlot(ms, userId)），实际裸调用 ' + bareCalls);
+    assert.equal(
+      bareCalls,
+      0,
+      'AI 入口必须传 userId（withUserAiSlot / acquireAiSlot(ms, userId)），实际裸调用 ' + bareCalls,
+    );
   });
 
   test('排队超过上限时间快速失败，超时者被移出队列', async () => {

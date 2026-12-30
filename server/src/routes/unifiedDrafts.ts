@@ -33,7 +33,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
     const grouped = getUserDrafts(userId);
     const result: Record<string, any[]> = {};
     for (const [key, value] of grouped) {
-      result[key] = value.map(d => ({
+      result[key] = value.map((d) => ({
         id: d.id,
         entity_type: d.entity_type,
         entity_id: d.entity_id,
@@ -112,7 +112,7 @@ router.get('/:entityType/:entityId/versions', (req: AuthenticatedRequest, res) =
 
     const versions = getDraftVersions(userId, entityType, entityId);
     res.json({
-      versions: versions.map(v => ({
+      versions: versions.map((v) => ({
         id: v.id,
         version: v.version,
         content: JSON.parse(v.content_json),

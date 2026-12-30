@@ -1,9 +1,14 @@
 import { describe, it, expect, vi, beforeEach, Mock } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import DataHubPanel from './DataHubPanel';
 import { renderWithProviders } from '../../test/test-utils';
-import { fetchDataHubStatus, fetchSyncCenterStatus, retrySyncCenterRun, startSyncCenterRun } from '../../lib/operations';
+import {
+  fetchDataHubStatus,
+  fetchSyncCenterStatus,
+  retrySyncCenterRun,
+  startSyncCenterRun,
+} from '../../lib/operations';
 import type { DataHubStatus } from '../../lib/operations';
 import { fetchDataCoverageMap } from '../../lib/dataCoverage';
 
@@ -20,13 +25,18 @@ vi.mock('../../lib/operations', async (importOriginal) => {
 
 vi.mock('../../lib/dataCoverage', () => ({
   fetchDataCoverageMap: vi.fn(async () => ({
-    asOf: '2026-12-24', sections: [], snapshots: [],
-    summary: { calendarDatasets: 0, snapshotDatasets: 0, cellsCovered: 0, cellsMissing: 0, datasetsWithGaps: 0 }, notes: [],
+    asOf: '2026-12-24',
+    sections: [],
+    snapshots: [],
+    summary: { calendarDatasets: 0, snapshotDatasets: 0, cellsCovered: 0, cellsMissing: 0, datasetsWithGaps: 0 },
+    notes: [],
   })),
 }));
 
 vi.mock('./BiSyncButton', () => ({
-  default: ({ openSignal }: { openSignal?: number }) => <div>BI-BOSS-登录入口{openSignal ? <span>统一授权面板已打开</span> : null}</div>,
+  default: ({ openSignal }: { openSignal?: number }) => (
+    <div>BI-BOSS-登录入口{openSignal ? <span>统一授权面板已打开</span> : null}</div>
+  ),
 }));
 
 const fetchStatus = fetchDataHubStatus as Mock;
@@ -41,20 +51,95 @@ function status(overrides: Partial<DataHubStatus> = {}): DataHubStatus {
       totalRows: 1234,
       generatedAt: '2026-12-13T10:00:00.000Z',
       items: [
-        { key: 'subject_detail', label: '续科率科次明细', source: 'BI', domain: 'renewal', table: 'renewal_subject_detail', rows: 308, months: 1, range: '2026-12 ~ 2026-12', latest: '2026-12-13 09:00:00', note: '续科率标紫/标绿的底表', cadence: 'month', state: 'ok', stateLabel: '正常' },
-        { key: 'live_perf', label: '个人业绩明细', source: 'BOSS', domain: 'performance', table: 'renewal_live_perf', rows: 926, months: 3, range: '2026-10 ~ 2026-12', latest: '2026-12-13 08:00:00', note: '现金流与业绩归属的底表', cadence: 'month', state: 'ok', stateLabel: '正常' },
+        {
+          key: 'subject_detail',
+          label: '续科率科次明细',
+          source: 'BI',
+          domain: 'renewal',
+          table: 'renewal_subject_detail',
+          rows: 308,
+          months: 1,
+          range: '2026-12 ~ 2026-12',
+          latest: '2026-12-13 09:00:00',
+          note: '续科率标紫/标绿的底表',
+          cadence: 'month',
+          state: 'ok',
+          stateLabel: '正常',
+        },
+        {
+          key: 'live_perf',
+          label: '个人业绩明细',
+          source: 'BOSS',
+          domain: 'performance',
+          table: 'renewal_live_perf',
+          rows: 926,
+          months: 3,
+          range: '2026-10 ~ 2026-12',
+          latest: '2026-12-13 08:00:00',
+          note: '现金流与业绩归属的底表',
+          cadence: 'month',
+          state: 'ok',
+          stateLabel: '正常',
+        },
       ],
       domains: [
-        { key: 'renewal', label: '续费与续生', hint: '续科率、续生率与学员明细', items: 1, rows: 308, empty: 0, stale: 0, latest: '2026-12-13 09:00:00' },
-        { key: 'performance', label: '业绩与预存', hint: '个人业绩、定金券、续费分配', items: 1, rows: 926, empty: 0, stale: 0, latest: '2026-12-13 08:00:00' },
+        {
+          key: 'renewal',
+          label: '续费与续生',
+          hint: '续科率、续生率与学员明细',
+          items: 1,
+          rows: 308,
+          empty: 0,
+          stale: 0,
+          latest: '2026-12-13 09:00:00',
+        },
+        {
+          key: 'performance',
+          label: '业绩与预存',
+          hint: '个人业绩、定金券、续费分配',
+          items: 1,
+          rows: 926,
+          empty: 0,
+          stale: 0,
+          latest: '2026-12-13 08:00:00',
+        },
       ],
     },
     sources: {
-      month: '2026-12', reportId: 7, complete: false,
+      month: '2026-12',
+      reportId: 7,
+      complete: false,
       sources: [
-        { key: 'bi', label: 'BI 续科/续生', state: 'ok', status: 'succeeded', syncedAt: '2026-12-13 09:00:00', rows: 308, detail: '续科 308 科次 / 续生 231 人', hasSession: true },
-        { key: 'boss', label: 'BOSS 个人业绩', state: 'stale', status: 'succeeded', syncedAt: '2026-12-10 09:00:00', rows: 926, detail: '业绩 926 条', hasSession: true },
-        { key: 'teaching', label: '教学平台 3S', state: 'auth', status: null, syncedAt: null, rows: 0, detail: '还没有登录教学平台', hasSession: false },
+        {
+          key: 'bi',
+          label: 'BI 续科/续生',
+          state: 'ok',
+          status: 'succeeded',
+          syncedAt: '2026-12-13 09:00:00',
+          rows: 308,
+          detail: '续科 308 科次 / 续生 231 人',
+          hasSession: true,
+        },
+        {
+          key: 'boss',
+          label: 'BOSS 个人业绩',
+          state: 'stale',
+          status: 'succeeded',
+          syncedAt: '2026-12-10 09:00:00',
+          rows: 926,
+          detail: '业绩 926 条',
+          hasSession: true,
+        },
+        {
+          key: 'teaching',
+          label: '教学平台 3S',
+          state: 'auth',
+          status: null,
+          syncedAt: null,
+          rows: 0,
+          detail: '还没有登录教学平台',
+          hasSession: false,
+        },
       ],
     },
     generatedAt: '2026-12-13T10:00:00.000Z',
@@ -116,9 +201,39 @@ describe('DataHubPanel', () => {
       reportId: 7,
       complete: false,
       sources: [
-        { key: 'bi', label: 'BI 续费底表', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 364, detail: 'BI 登录态已失效，需要在经营看板重新授权', hasSession: false },
-        { key: 'boss', label: 'BOSS 个人业绩', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 216, detail: 'BOSS 登录态已失效，需要在经营看板重新授权', hasSession: false },
-        { key: 'teaching', label: '教学平台 3S', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: 0, detail: '这个月还没同步', hasSession: false },
+        {
+          key: 'bi',
+          label: 'BI 续费底表',
+          state: 'empty',
+          status: null,
+          syncedAt: null,
+          rows: 0,
+          localRows: 364,
+          detail: 'BI 登录态已失效，需要在经营看板重新授权',
+          hasSession: false,
+        },
+        {
+          key: 'boss',
+          label: 'BOSS 个人业绩',
+          state: 'empty',
+          status: null,
+          syncedAt: null,
+          rows: 0,
+          localRows: 216,
+          detail: 'BOSS 登录态已失效，需要在经营看板重新授权',
+          hasSession: false,
+        },
+        {
+          key: 'teaching',
+          label: '教学平台 3S',
+          state: 'empty',
+          status: null,
+          syncedAt: null,
+          rows: 0,
+          localRows: 0,
+          detail: '这个月还没同步',
+          hasSession: false,
+        },
       ],
     };
     fetchStatus.mockResolvedValue(local);
@@ -133,7 +248,14 @@ describe('DataHubPanel', () => {
   it('教学平台已连接时点重新登录直接打开统一授权面板，不再出现教学平台专用密码表单', async () => {
     const connected = status();
     const base = connected.sources!;
-    connected.sources = { ...base, sources: base.sources.map(source => source.key === 'teaching' ? { ...source, state: 'ok', hasSession: true, rows: 12, detail: '3S 已同步' } : source) };
+    connected.sources = {
+      ...base,
+      sources: base.sources.map((source) =>
+        source.key === 'teaching'
+          ? { ...source, state: 'ok', hasSession: true, rows: 12, detail: '3S 已同步' }
+          : source,
+      ),
+    };
     fetchStatus.mockResolvedValue(connected);
     const user = userEvent.setup();
     renderWithProviders(<DataHubPanel />);
@@ -149,7 +271,13 @@ describe('DataHubPanel', () => {
       syncCenter: {
         activeRunId: null,
         categories: [
-          { key: 'renewal_rates', label: '续科率 / 续生率', source: 'BI', cadence: '月度', description: '续科与续生明细' },
+          {
+            key: 'renewal_rates',
+            label: '续科率 / 续生率',
+            source: 'BI',
+            cadence: '月度',
+            description: '续科与续生明细',
+          },
           { key: 'weekly_avg', label: '单科周均分母', source: 'BI', cadence: '周度', description: '已结算周明细' },
         ],
         runs: [],
@@ -173,7 +301,12 @@ describe('DataHubPanel', () => {
     expect(await screen.findByTestId('coverage-asof')).toHaveTextContent('2026-12-24');
     expect(fetchDataCoverageMap).toHaveBeenCalledTimes(1);
     expect(startCenterRun).not.toHaveBeenCalled();
-    expect(screen.getByTestId('coverage-map-panel').compareDocumentPosition(screen.getByTestId('data-inventory-section-renewal')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      screen
+        .getByTestId('coverage-map-panel')
+        .compareDocumentPosition(screen.getByTestId('data-inventory-section-renewal')) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('教学平台没登录时点登录入口，打开的是同一套晓教育账号登录面板', async () => {
@@ -186,15 +319,35 @@ describe('DataHubPanel', () => {
   });
 
   it('看板就绪用最新逐节考勤快照显示教学课次行数和快照日期', async () => {
-    fetchStatus.mockResolvedValue(status({
-      readiness: {
-        month: '2026-12', generatedAt: '2026-12-24T02:00:00.000Z', metrics: [],
-        boards: [{
-          id: 'operations', label: '经营看板 · 课时 / 排课 / 经营总览', state: 'ready', missing: [],
-          required: [{ key: 'lesson_session', label: '教学课次（逐节考勤）', source: 'BI', status: 'ok', rows: 1312, message: null, snapshotDate: '2026-12-23', chargedRows: 959 }],
-        }],
-      },
-    }));
+    fetchStatus.mockResolvedValue(
+      status({
+        readiness: {
+          month: '2026-12',
+          generatedAt: '2026-12-24T02:00:00.000Z',
+          metrics: [],
+          boards: [
+            {
+              id: 'operations',
+              label: '经营看板 · 课时 / 排课 / 经营总览',
+              state: 'ready',
+              missing: [],
+              required: [
+                {
+                  key: 'lesson_session',
+                  label: '教学课次（逐节考勤）',
+                  source: 'BI',
+                  status: 'ok',
+                  rows: 1312,
+                  message: null,
+                  snapshotDate: '2026-12-23',
+                  chargedRows: 959,
+                },
+              ],
+            },
+          ],
+        },
+      }),
+    );
     renderWithProviders(<DataHubPanel />);
     const asset = await screen.findByTitle('逐节考勤快照 2026-12-23；已扣费 959 行');
     expect(asset).toHaveTextContent('✓ 教学课次（逐节考勤） · 1,312 行 · 快照 2026-12-23');

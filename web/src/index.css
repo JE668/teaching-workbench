@@ -51,8 +51,9 @@
     /* 字体族：必须写完整栈，不能写成 var(--font-sans)——v4 的 theme 里没有这个变量
        （它是 v3 的键名），引用它会解析为空、整条 font-family 失效、回退到浏览器默认栈。
        这里是 tailwind.config.js 的 fontFamily.sans 原样拷贝，保证与 font-sans 工具类同源。 */
-    --font-family-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-    --font-family-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --font-family-sans:
+      'Inter', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+    --font-family-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace;
 
     /* 间距 */
     --space-1: 0.25rem;
@@ -152,7 +153,16 @@
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     /* 回退栈内联：即使 --font-family-sans 解析失败也不会整体回退到浏览器默认衬线体 */
-    font-family: var(--font-family-sans, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
+    font-family: var(
+      --font-family-sans,
+      'Inter',
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      system-ui,
+      -apple-system,
+      sans-serif
+    );
     font-size: 16px;
     line-height: var(--line-height-normal);
     -webkit-text-size-adjust: 100%;
@@ -161,7 +171,16 @@
   body {
     background: var(--bg-secondary);
     color: var(--text-primary);
-    font-family: var(--font-family-sans, "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif);
+    font-family: var(
+      --font-family-sans,
+      'Inter',
+      'PingFang SC',
+      'Hiragino Sans GB',
+      'Microsoft YaHei',
+      system-ui,
+      -apple-system,
+      sans-serif
+    );
     font-size: var(--font-size-base);
     line-height: var(--line-height-normal);
     font-weight: var(--font-weight-normal);
@@ -227,7 +246,10 @@
   }
 
   /* 表单元素统一 */
-  input, textarea, select, button {
+  input,
+  textarea,
+  select,
+  button {
     font-family: inherit;
     font-size: inherit;
     line-height: inherit;
@@ -258,7 +280,8 @@
   }
 
   /* 代码 */
-  code, pre {
+  code,
+  pre {
     font-family: var(--font-family-mono);
     font-size: var(--font-size-sm);
   }
@@ -384,12 +407,7 @@
     position: absolute;
     inset: 0;
     transform: translateX(-100%);
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.6),
-      transparent
-    );
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.6), transparent);
     animation: shimmer 1.6s infinite;
   }
 
@@ -401,7 +419,9 @@
 
   /* ============ 卡片悬浮 ============ */
   .card-hover {
-    transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+    transition:
+      transform var(--transition-normal),
+      box-shadow var(--transition-normal);
   }
 
   .card-hover:hover {
@@ -462,8 +482,12 @@
   }
 
   @keyframes fade-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
 
   .animate-fade-in {
@@ -486,8 +510,12 @@
   }
 
   @keyframes fade-out {
-    from { opacity: 1; }
-    to { opacity: 0; }
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
   }
 
   .animate-fade-out {
@@ -510,8 +538,13 @@
   }
 
   @keyframes pulse-soft {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.6; }
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.6;
+    }
   }
 
   .animate-pulse-soft {
@@ -519,8 +552,12 @@
   }
 
   @keyframes spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
+    from {
+      transform: rotate(0deg);
+    }
+    to {
+      transform: rotate(360deg);
+    }
   }
 
   .animate-spin {
@@ -528,8 +565,13 @@
   }
 
   @keyframes bounce-subtle {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-4px); }
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-4px);
+    }
   }
 
   .animate-bounce-subtle {
@@ -601,7 +643,6 @@
     background: linear-gradient(135deg, rgba(30, 58, 138, 0.35) 0%, rgba(30, 64, 175, 0.25) 100%);
     border-color: rgba(96, 165, 250, 0.25);
   }
-
 
   /* ============ 徽章 ============ */
   .badge {
@@ -1419,13 +1460,25 @@
   }
 
   @keyframes slide-in-right {
-    from { opacity: 0; transform: translateX(100%); }
-    to { opacity: 1; transform: translateX(0); }
+    from {
+      opacity: 0;
+      transform: translateX(100%);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
   }
 
   @keyframes slide-in-left {
-    from { opacity: 0; transform: translateX(-100%); }
-    to { opacity: 1; transform: translateX(0); }
+    from {
+      opacity: 0;
+      transform: translateX(-100%);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
   }
 
   .animate-slide-out-right {
@@ -1433,23 +1486,47 @@
   }
 
   @keyframes slide-out-right {
-    from { opacity: 1; transform: translateX(0); }
-    to { opacity: 0; transform: translateX(100%); }
+    from {
+      opacity: 1;
+      transform: translateX(0);
+    }
+    to {
+      opacity: 0;
+      transform: translateX(100%);
+    }
   }
 
   /* 延迟动画 */
-  .delay-50 { animation-delay: 50ms; }
-  .delay-100 { animation-delay: 100ms; }
-  .delay-150 { animation-delay: 150ms; }
-  .delay-200 { animation-delay: 200ms; }
-  .delay-250 { animation-delay: 250ms; }
-  .delay-300 { animation-delay: 300ms; }
-  .delay-400 { animation-delay: 400ms; }
-  .delay-500 { animation-delay: 500ms; }
+  .delay-50 {
+    animation-delay: 50ms;
+  }
+  .delay-100 {
+    animation-delay: 100ms;
+  }
+  .delay-150 {
+    animation-delay: 150ms;
+  }
+  .delay-200 {
+    animation-delay: 200ms;
+  }
+  .delay-250 {
+    animation-delay: 250ms;
+  }
+  .delay-300 {
+    animation-delay: 300ms;
+  }
+  .delay-400 {
+    animation-delay: 400ms;
+  }
+  .delay-500 {
+    animation-delay: 500ms;
+  }
 
   /* 悬浮效果 */
   .hover-lift {
-    transition: transform var(--transition-normal), box-shadow var(--transition-normal);
+    transition:
+      transform var(--transition-normal),
+      box-shadow var(--transition-normal);
   }
 
   .hover-lift:hover {
@@ -1466,7 +1543,12 @@
   }
 
   /* 文本截断（truncate-2/3 已并入 components 层，仅保留 truncate-1） */
-  .truncate-1 { display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .truncate-1 {
+    display: -webkit-box;
+    -webkit-line-clamp: 1;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 
   /* 响应式文本 */
   .text-responsive {
@@ -1482,71 +1564,78 @@
   }
 }
 
-
-  /* ============ 深色模式令牌 ============
+/* ============ 深色模式令牌 ============
      下面那批「遗留白底组件」规则是 v3 写的、当年因变量缺失而整条失效。补上亮色令牌后
      它们会突然生效并把 #f8fafc / #0f172a 这类亮色打到深色页面上，所以在 .dark 作用域
      里重定义同一批令牌。类选择器 .dark 的 :root 覆盖优先级足够（同自定义属性、后者胜）。 */
-  .dark {
-    --text-primary: #f1f5f9;
-    --text-secondary: #cbd5e1;
-    --text-tertiary: #94a3b8;
-    --text-link: #818cf8;
-    --text-link-hover: #a5b4fc;
+.dark {
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-tertiary: #94a3b8;
+  --text-link: #818cf8;
+  --text-link-hover: #a5b4fc;
 
-    /* 这两个必须给深色值。不写的话，下面 ".dark .card, .dark .toast ..." 那批遗留规则
+  /* 这两个必须给深色值。不写的话，下面 ".dark .card, .dark .toast ..." 那批遗留规则
        会去读 :root 里的浅色值（#f8fafc / #e2e8f0），把白底白框刷到深色页面上。
        实测：删掉它们对像素基线没有影响（那批规则覆盖的元素都另有 dark: 工具类兜底），
        但留着是更安全的一侧——将来新增的无 dark: 类载体不会刷白。 */
-    --bg-secondary: #0f172a;
-    --border-color: #1e293b;
+  --bg-secondary: #0f172a;
+  --border-color: #1e293b;
 
-    --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
-    --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.5);
-    --shadow-dropdown: 0 10px 40px -10px rgb(0 0 0 / 0.6), 0 2px 10px -2px rgb(0 0 0 / 0.5);
-    --shadow-modal: 0 25px 50px -12px rgb(0 0 0 / 0.7);
-  }
+  --shadow-card: 0 1px 3px 0 rgb(0 0 0 / 0.5), 0 1px 2px -1px rgb(0 0 0 / 0.5);
+  --shadow-card-hover: 0 4px 12px 0 rgb(0 0 0 / 0.55), 0 2px 4px -2px rgb(0 0 0 / 0.5);
+  --shadow-dropdown: 0 10px 40px -10px rgb(0 0 0 / 0.6), 0 2px 10px -2px rgb(0 0 0 / 0.5);
+  --shadow-modal: 0 25px 50px -12px rgb(0 0 0 / 0.7);
+}
 
-  /* ============ 深色模式：遗留白底组件 ============ */
-  .dark .input,
-  .dark .card,
-  .dark .dropdown-menu,
-  .dark .modal,
-  .dark .toast,
-  .dark .pagination-btn {
-    background: var(--bg-secondary);
-    border-color: var(--border-color);
-    color: var(--text-primary);
-  }
+/* ============ 深色模式：遗留白底组件 ============ */
+.dark .input,
+.dark .card,
+.dark .dropdown-menu,
+.dark .modal,
+.dark .toast,
+.dark .pagination-btn {
+  background: var(--bg-secondary);
+  border-color: var(--border-color);
+  color: var(--text-primary);
+}
 
-  .dark .glass,
-  .dark .glass-strong,
-  .dark .glass-card {
-    background: rgba(15, 23, 42, 0.72);
-    border-color: var(--border-color);
-  }
+.dark .glass,
+.dark .glass-strong,
+.dark .glass-card {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: var(--border-color);
+}
 
-  .dark .skeleton,
-  .dark .skeleton-shimmer {
-    background: #1e293b;
-  }
+.dark .skeleton,
+.dark .skeleton-shimmer {
+  background: #1e293b;
+}
 
-  .dark .table {
-    color: var(--text-secondary);
-  }
+.dark .table {
+  color: var(--text-secondary);
+}
 
-  .dark .table th {
-    background: rgba(30, 41, 59, 0.5);
-    color: var(--text-tertiary);
-  }
+.dark .table th {
+  background: rgba(30, 41, 59, 0.5);
+  color: var(--text-tertiary);
+}
 
-  .dark .empty-state h3 { color: var(--text-primary); }
-  .dark .empty-state p { color: var(--text-tertiary); }
-  .dark .divider { border-color: var(--border-color); }
+.dark .empty-state h3 {
+  color: var(--text-primary);
+}
+.dark .empty-state p {
+  color: var(--text-tertiary);
+}
+.dark .divider {
+  border-color: var(--border-color);
+}
 
 /* ============ 减少动效偏好 ============ */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
@@ -1624,8 +1713,8 @@
     --color-neutral-200: #94a3b8;
     --color-neutral-300: #64748b;
     --color-neutral-400: #475569;
-    --shadow-card: 0 0 0 1px #000, 0 2px 4px rgba(0,0,0,0.1);
-    --shadow-card-hover: 0 0 0 1px #000, 0 4px 8px rgba(0,0,0,0.15);
+    --shadow-card: 0 0 0 1px #000, 0 2px 4px rgba(0, 0, 0, 0.1);
+    --shadow-card-hover: 0 0 0 1px #000, 0 4px 8px rgba(0, 0, 0, 0.15);
   }
 }
 
@@ -1698,13 +1787,19 @@
   }
 
   @keyframes aurora-drift-a {
-    to { transform: translate3d(4rem, 3rem, 0) scale(1.08); }
+    to {
+      transform: translate3d(4rem, 3rem, 0) scale(1.08);
+    }
   }
   @keyframes aurora-drift-b {
-    to { transform: translate3d(-3rem, 4rem, 0) scale(1.12); }
+    to {
+      transform: translate3d(-3rem, 4rem, 0) scale(1.12);
+    }
   }
   @keyframes aurora-drift-c {
-    to { transform: translate3d(2rem, -3rem, 0) scale(1.06); }
+    to {
+      transform: translate3d(2rem, -3rem, 0) scale(1.06);
+    }
   }
 
   /* ============ 毛玻璃面板 ============ */
@@ -1739,7 +1834,10 @@
   }
 
   .glass-hover {
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 220ms ease, border-color 220ms ease;
+    transition:
+      transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 220ms ease,
+      border-color 220ms ease;
   }
   .glass-hover:hover {
     transform: translateY(-2px);
@@ -1755,24 +1853,54 @@
 
   /* ============ 图表动效 ============ */
   @keyframes bar-grow-x {
-    from { transform: scaleX(0); opacity: 0.4; }
-    to { transform: scaleX(1); opacity: 1; }
+    from {
+      transform: scaleX(0);
+      opacity: 0.4;
+    }
+    to {
+      transform: scaleX(1);
+      opacity: 1;
+    }
   }
   @keyframes bar-rise-y {
-    from { transform: scaleY(0); opacity: 0.35; }
-    to { transform: scaleY(1); opacity: 1; }
+    from {
+      transform: scaleY(0);
+      opacity: 0.35;
+    }
+    to {
+      transform: scaleY(1);
+      opacity: 1;
+    }
   }
   @keyframes chart-pop-in {
-    from { opacity: 0; transform: scale(0.94); }
-    to { opacity: 1; transform: scale(1); }
+    from {
+      opacity: 0;
+      transform: scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
   }
   @keyframes number-in {
-    from { opacity: 0; transform: translateY(6px); filter: blur(3px); }
-    to { opacity: 1; transform: translateY(0); filter: blur(0); }
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+      filter: blur(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
   }
   @keyframes sheen {
-    from { transform: translateX(-140%); }
-    to { transform: translateX(240%); }
+    from {
+      transform: translateX(-140%);
+    }
+    to {
+      transform: translateX(240%);
+    }
   }
 
   .chart-bar-x {
@@ -1807,7 +1935,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .aurora-orb, .chart-bar-x, .chart-bar-y, .chart-pop, .chart-number, .chart-sheen::after {
+    .aurora-orb,
+    .chart-bar-x,
+    .chart-bar-y,
+    .chart-pop,
+    .chart-number,
+    .chart-sheen::after {
       animation: none !important;
     }
   }
@@ -1851,7 +1984,9 @@
 
 @layer base {
   /* 表格里的数字统一等宽字宽，金额、课时和比率纵向对齐不跳列。 */
-  table { font-variant-numeric: tabular-nums; }
+  table {
+    font-variant-numeric: tabular-nums;
+  }
 }
 @layer components {
   /* ============ 高级设计增强（2026.12 第三轮 UI 打磨） ============
@@ -1885,7 +2020,9 @@
     background-size: 240% 240%;
     opacity: 0;
     transition: opacity 300ms cubic-bezier(0.22, 1, 0.36, 1);
-    -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    -webkit-mask:
+      linear-gradient(#fff 0 0) content-box,
+      linear-gradient(#fff 0 0);
     -webkit-mask-composite: xor;
     mask-composite: exclude;
     pointer-events: none;
@@ -1896,8 +2033,12 @@
     animation: border-flow 2.2s linear infinite;
   }
   @keyframes border-flow {
-    from { background-position: 0% 50%; }
-    to { background-position: 240% 50%; }
+    from {
+      background-position: 0% 50%;
+    }
+    to {
+      background-position: 240% 50%;
+    }
   }
   .dark .shine-border::before {
     background: linear-gradient(
@@ -1922,12 +2063,7 @@
     height: 100%;
     width: 40%;
     transform: skewX(-20deg);
-    background: linear-gradient(
-      100deg,
-      transparent,
-      rgba(255, 255, 255, 0.35),
-      transparent
-    );
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.35), transparent);
     opacity: 0;
     transition: opacity 200ms ease;
     pointer-events: none;
@@ -1937,8 +2073,12 @@
     animation: sheen-sweep 1.1s ease forwards;
   }
   @keyframes sheen-sweep {
-    from { transform: translateX(0) skewX(-20deg); }
-    to { transform: translateX(420%) skewX(-20deg); }
+    from {
+      transform: translateX(0) skewX(-20deg);
+    }
+    to {
+      transform: translateX(420%) skewX(-20deg);
+    }
   }
 
   /* 主按钮辉光增强 */
@@ -1965,7 +2105,7 @@
     box-shadow:
       0 2px 6px rgb(15 23 42 / 0.06),
       0 28px 56px -28px rgb(15 23 42 / 0.25),
-      0 0 0 1px rgb(99 102 241 / 0.10);
+      0 0 0 1px rgb(99 102 241 / 0.1);
   }
   .dark .card-premium:hover {
     box-shadow:
@@ -2000,8 +2140,16 @@
     animation: number-rise 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   @keyframes number-rise {
-    from { opacity: 0; transform: translateY(10px); filter: blur(3px); }
-    to { opacity: 1; transform: translateY(0); filter: blur(0); }
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+      filter: blur(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0);
+    }
   }
 
   /* 卡片入场序列（stagger） */
@@ -2009,8 +2157,14 @@
     animation: stagger-in 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   @keyframes stagger-in {
-    from { opacity: 0; transform: translateY(12px) scale(0.985); }
-    to { opacity: 1; transform: translateY(0) scale(1); }
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
 
   /* 玻璃表面增强：加一层顶部内高光，更像真实的毛玻璃 */
@@ -2021,12 +2175,12 @@
     backdrop-filter: blur(22px) saturate(175%);
     box-shadow:
       0 1px 2px rgba(15, 23, 42, 0.05),
-      0 20px 44px -26px rgba(15, 23, 42, 0.30),
+      0 20px 44px -26px rgba(15, 23, 42, 0.3),
       inset 0 1px 0 rgba(255, 255, 255, 0.85),
       inset 0 -1px 0 rgba(255, 255, 255, 0.25);
   }
   .dark .glass-surface-premium {
-    background: linear-gradient(150deg, rgba(24, 34, 54, 0.85) 0%, rgba(15, 23, 42, 0.70) 100%);
+    background: linear-gradient(150deg, rgba(24, 34, 54, 0.85) 0%, rgba(15, 23, 42, 0.7) 100%);
     border-color: rgba(148, 163, 184, 0.18);
     box-shadow:
       0 1px 2px rgba(0, 0, 0, 0.35),
@@ -2064,8 +2218,15 @@
     pointer-events: none;
   }
   @keyframes nav-sheen {
-    0%, 100% { background-position: 0% 50%; opacity: 0.5; }
-    50% { background-position: 100% 50%; opacity: 0.9; }
+    0%,
+    100% {
+      background-position: 0% 50%;
+      opacity: 0.5;
+    }
+    50% {
+      background-position: 100% 50%;
+      opacity: 0.9;
+    }
   }
   .dark .nav-shine-active::after {
     background: linear-gradient(120deg, transparent 30%, rgba(255, 255, 255, 0.08) 50%, transparent 70%);

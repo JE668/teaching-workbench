@@ -68,7 +68,10 @@ describe('isValidStar', () => {
 
 describe('chunk', () => {
   test('均分批次，尾部不满原样保留', () => {
-    assert.deepEqual(chunk([1, 2, 3, 4], 2), [[1, 2], [3, 4]]);
+    assert.deepEqual(chunk([1, 2, 3, 4], 2), [
+      [1, 2],
+      [3, 4],
+    ]);
     assert.deepEqual(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
   });
 
@@ -107,7 +110,7 @@ describe('buildStarPrompt', () => {
           section: '现代文阅读',
         },
       ],
-      { grade: '初二', subject: '语文', term: '秋季' }
+      { grade: '初二', subject: '语文', term: '秋季' },
     );
 
     assert.match(prompt, /id=12/);
@@ -125,7 +128,9 @@ describe('buildStarPrompt', () => {
   });
 
   test('缺字段不会输出空标签', () => {
-    const prompt = buildStarPrompt([{ id: 3, content: 'x', type: '', score: '', difficulty: '', impact: '', section: '' }]);
+    const prompt = buildStarPrompt([
+      { id: 3, content: 'x', type: '', score: '', difficulty: '', impact: '', section: '' },
+    ]);
     assert.match(prompt, /分值占比=\//);
     assert.match(prompt, /学习难度=\//);
     assert.doesNotMatch(prompt, /类型=$/);
@@ -182,7 +187,7 @@ describe('parseStarResponse', () => {
   test('越界与非法值丢弃，其余保留', () => {
     const out = parseStarResponse(
       '{"results":[{"id":1,"star":0},{"id":2,"star":6},{"id":3,"star":2.5},{"id":4,"star":"abc"},{"id":5,"star":3}]}',
-      ids
+      ids,
     );
     assert.deepEqual(out, [{ id: 5, star: 3 }]);
   });

@@ -2,11 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { buildPendingSheet, PENDING_HEADERS, unitOf } from './pendingSheet';
 import type { OpsTeachingUnfinishedItem } from './operations';
 
-function item(overrides: Partial<OpsTeachingUnfinishedItem> & Pick<OpsTeachingUnfinishedItem, 'student' | 'missing'>): OpsTeachingUnfinishedItem {
+function item(
+  overrides: Partial<OpsTeachingUnfinishedItem> & Pick<OpsTeachingUnfinishedItem, 'student' | 'missing'>,
+): OpsTeachingUnfinishedItem {
   return {
-    model: 'feedback', label: '课堂反馈', group: '数学组', campus: '小榄龙山',
-    teacher: '许迪麟', subject: '数学', date: '2026-12-17', state: '待完成',
-    must: overrides.missing, done: 0, ...overrides,
+    model: 'feedback',
+    label: '课堂反馈',
+    group: '数学组',
+    campus: '小榄龙山',
+    teacher: '许迪麟',
+    subject: '数学',
+    date: '2026-12-17',
+    state: '待完成',
+    must: overrides.missing,
+    done: 0,
+    ...overrides,
   };
 }
 
@@ -38,7 +48,7 @@ describe('未完成清单图片版排版', () => {
     expect(sheet.subtitle).toContain('2026-12 · 上周');
     expect(sheet.subtitle).toContain('共 3 条 / 缺口 13 · 3 名学生 · 2 个老师');
     expect(sheet.headers).toEqual(PENDING_HEADERS);
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑裕玲', '许迪麟']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑裕玲', '许迪麟']);
     // 郑裕玲两块共 12 条缺口，先出；块内乙 9 比甲 3 靠前，rowLimit=1 只留乙
     expect(sheet.sections[0].subheading).toBe('2 条 · 缺口 12');
     expect(sheet.sections[0].rows).toEqual([['课堂反馈', '乙', '英语', '2026-12-17', '待完成', '9', '0', '9']]);
@@ -61,6 +71,6 @@ describe('未完成清单图片版排版', () => {
     });
     expect(sheet.subtitle).toContain('只看 许迪麟');
     expect(sheet.subtitle).toContain('共 3 条 / 缺口 3 · 2 名学生 · 2 个校区');
-    expect(sheet.sections.map(section => section.heading)).toEqual(['小榄龙山', '古镇']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['小榄龙山', '古镇']);
   });
 });

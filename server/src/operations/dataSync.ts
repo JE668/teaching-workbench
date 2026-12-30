@@ -2,21 +2,23 @@ import { log } from '../utils/logger.js';
 import { latestReportId } from '../renewal/renewalService.js';
 import { runBiSync } from '../renewal/biSync.js';
 import { runBossSync } from '../renewal/bossSync.js';
-import { fetchDimensionDefault, fetchDimensionOptions, fetchReportRows, fetchReportStruct, readSession } from '../renewal/biClient.js';
+import {
+  fetchDimensionDefault,
+  fetchDimensionOptions,
+  fetchReportRows,
+  fetchReportStruct,
+  readSession,
+} from '../renewal/biClient.js';
 import { syncMetricReports } from './metricSync.js';
 import { runPlanSync } from '../renewal/biPlan.js';
-import {
-  readTeachingSession,
-  runTeachingSync,
-  TeachingAuthError,
-} from './teachingSync.js';
+import { readTeachingSession, runTeachingSync, TeachingAuthError } from './teachingSync.js';
 import { syncConsumeHistory, syncMonthlyFacts } from './monthlyFacts.js';
 import { syncTeacherIncome } from './teacherIncome.js';
 import { syncOpsLive } from './opsLive.js';
 import { syncOpsDailyIncome } from './opsDailyIncome.js';
 import { syncOpsCashflow } from './opsCashflow.js';
-import { syncOpsTeaching } from './opsTeach.js'
-import { syncOpsCapacity } from './opsCapacity.js'
+import { syncOpsTeaching } from './opsTeach.js';
+import { syncOpsCapacity } from './opsCapacity.js';
 import { syncWeeklyRisk } from './weeklyRisk.js';
 
 /**
@@ -62,7 +64,9 @@ const STEPS: Array<{ key: DataSyncStepKey; label: string }> = [
 /** 每个账号各自一条后台同步任务；A 在跑不能阻塞 B，也不能把 A 的进度/错误回给 B。 */
 const currentJobs = new Map<number, DataSyncJob>();
 
-function stamp(): string { return new Date().toISOString(); }
+function stamp(): string {
+  return new Date().toISOString();
+}
 
 function monthOf(input: unknown): string {
   const text = typeof input === 'string' ? input.trim() : '';
@@ -79,7 +83,10 @@ function monthsEndingAt(month: string, count: number): string[] {
   for (let i = 0; i < count; i += 1) {
     out.push(year + '-' + String(m).padStart(2, '0'));
     m -= 1;
-    if (m === 0) { m = 12; year -= 1; }
+    if (m === 0) {
+      m = 12;
+      year -= 1;
+    }
   }
   return out;
 }
@@ -115,9 +122,9 @@ export function startDataSync(
     months,
     startedAt: stamp(),
     finishedAt: null,
-    steps: STEPS.map(step => ({
+    steps: STEPS.map((step) => ({
       ...step,
-      status: wanted && !wanted.has(step.key) ? 'skipped' as const : 'pending' as const,
+      status: wanted && !wanted.has(step.key) ? ('skipped' as const) : ('pending' as const),
       message: wanted && !wanted.has(step.key) ? '本次不跑这一步' : '',
       rows: 0,
       startedAt: null,
@@ -125,7 +132,7 @@ export function startDataSync(
     })),
   };
   currentJobs.set(userId, job);
-  void runJob(job, userId).catch(error => {
+  void runJob(job, userId).catch((error) => {
     log.error({ err: failMessage(error) }, '数据接入后台同步异常');
     job.status = 'done';
     job.finishedAt = stamp();
@@ -155,22 +162,41 @@ async function runJob(job: DataSyncJob, userId: number): Promise<void> {
   job.finishedAt = stamp();
 }
 
-interface StepResult { status: DataSyncStepStatus; rows: number; message: string; }
+interface StepResult {
+  status: DataSyncStepStatus;
+  rows: number;
+  message: string;
+}
 
 async function runStep(key: DataSyncStepKey, userId: number, month: string, months: number): Promise<StepResult> {
   if (key === 'bi') {
     const result = await runBiSync(userId, { sumMonth: Number(month.replace('-', '')) });
     const rows = result.subjectRows + result.studentRows;
-    if (result.status === 'succeeded') return { status: 'succeeded', rows, message: result.subjectRows + ' 科次 / ' + result.studentRows + ' 名学生' };
+    if (result.status === 'succeeded')
+      return { status: 'succeeded', rows, message: result.subjectRows + ' 科次 / ' + result.studentRows + ' 名学生' };
     if (result.status === 'skipped') return { status: 'skipped', rows, message: result.message || 'BI 这个月没有数据' };
     return { status: 'failed', rows, message: result.message };
   }
   if (key === 'boss') {
     const result = await runBossSync(userId, { statMonth: month });
     if (result.status === 'succeeded') {
-      return { status: 'succeeded', rows: result.perfRows + result.depositRows, message: result.perfRows + ' 条业绩 · ' + result.depositRows + ' 条预存券 · ¥' + Math.round(result.totalAmount).toLocaleString('zh-CN') };
+      return {
+        status: 'succeeded',
+        rows: result.perfRows + result.depositRows,
+        message:
+          result.perfRows +
+          ' 条业绩 · ' +
+          result.depositRows +
+          ' 条预存券 · ¥' +
+          Math.round(result.totalAmount).toLocaleString('zh-CN'),
+      };
     }
-    if (result.status === 'empty') return { status: 'skipped', rows: result.perfRows + result.depositRows, message: result.message || 'BOSS 这个月没有签约业绩' };
+    if (result.status === 'empty')
+      return {
+        status: 'skipped',
+        rows: result.perfRows + result.depositRows,
+        message: result.message || 'BOSS 这个月没有签约业绩',
+      };
     return { status: 'failed', rows: result.perfRows, message: result.message };
   }
   if (key === 'metrics') {
@@ -201,16 +227,30 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason }, '月度现金流快照同步失败，保留原有快照');
       failures.push('月度现金流快照同步失败（' + reason + '），原有快照保留');
     }
-    const results = await syncMetricReports([], {
-      orgId: session.orgId,
-      struct: code => fetchReportStruct(session, code),
-      rows: (code, select) => fetchReportRows(session, code, select),
-      defaultPeriod: tableId => fetchDimensionDefault(session, tableId),
-      dimensions: tableId => fetchDimensionOptions(session, tableId),
-    }, { months: list, ownerId: userId });
-    const ok = results.filter(item => item.status === 'succeeded');
-    const failed = results.filter(item => item.status === 'failed' || item.status === 'auth_expired');
-    if (failed.length > 0) failures.push(ok.length + ' 张成功 · ' + failed.length + ' 张失败：' + failed.slice(0, 3).map(item => item.title + '（' + (item.message || item.status) + '）').join('、'));
+    const results = await syncMetricReports(
+      [],
+      {
+        orgId: session.orgId,
+        struct: (code) => fetchReportStruct(session, code),
+        rows: (code, select) => fetchReportRows(session, code, select),
+        defaultPeriod: (tableId) => fetchDimensionDefault(session, tableId),
+        dimensions: (tableId) => fetchDimensionOptions(session, tableId),
+      },
+      { months: list, ownerId: userId },
+    );
+    const ok = results.filter((item) => item.status === 'succeeded');
+    const failed = results.filter((item) => item.status === 'failed' || item.status === 'auth_expired');
+    if (failed.length > 0)
+      failures.push(
+        ok.length +
+          ' 张成功 · ' +
+          failed.length +
+          ' 张失败：' +
+          failed
+            .slice(0, 3)
+            .map((item) => item.title + '（' + (item.message || item.status) + '）')
+            .join('、'),
+      );
     const metricRows = ok.reduce((sum, item) => sum + item.rows, 0);
     let teacherRows = 0;
     let teacherNote = '';
@@ -275,26 +315,48 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
       log.warn({ err: reason }, '周均分母同步失败，保留已有周快照');
       failures.push('周均分母同步失败（' + reason + '），已有周快照保留');
     }
-    const totalRows = metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows + weeklyRows;
+    const totalRows =
+      metricRows + teacherRows + liveRows + financeRows + cashflowRows + teachRows + capacityRows + weeklyRows;
     if (failures.length > 0) {
       return { status: 'failed', rows: totalRows, message: ok.length + ' 张报表已更新；' + failures.join('；') };
     }
-    return { status: 'succeeded', rows: totalRows, message: ok.length + ' 张报表 · ' + list.length + ' 个月 · ' + ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') + ' 条指标事实' + teacherNote + liveNote + financeNote + cashflowNote + teachNote + capacityNote + weeklyNote };
+    return {
+      status: 'succeeded',
+      rows: totalRows,
+      message:
+        ok.length +
+        ' 张报表 · ' +
+        list.length +
+        ' 个月 · ' +
+        ok.reduce((sum, item) => sum + item.facts, 0).toLocaleString('zh-CN') +
+        ' 条指标事实' +
+        teacherNote +
+        liveNote +
+        financeNote +
+        cashflowNote +
+        teachNote +
+        capacityNote +
+        weeklyNote,
+    };
   }
   if (key === 'teaching') {
-    if (!readTeachingSession(userId)) return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };
+    if (!readTeachingSession(userId))
+      return { status: 'skipped', rows: 0, message: '教学平台还没登录，登录后会自动补' };
     const result = await runTeachingSync(month, undefined, userId);
     const rows = result.models.reduce((sum, item) => sum + item.rows, 0);
-    const failed = result.models.filter(item => item.status === 'failed');
-    const expired = result.models.filter(item => item.status === 'auth_expired');
+    const failed = result.models.filter((item) => item.status === 'failed');
+    const expired = result.models.filter((item) => item.status === 'auth_expired');
     return {
       status: failed.length > 0 || expired.length > 0 ? 'failed' : 'succeeded',
       rows,
-      message: expired.length > 0
-        ? '登录态失效，去「数据接入」页重新登录教学平台：' + expired.map(item => item.message).filter(Boolean)[0]
-        : failed.length > 0
-        ? failed.length + ' 块失败：' + failed.map(item => item.model + (item.message ? '（' + item.message + '）' : '')).join('、')
-        : result.models.filter(item => item.status === 'succeeded').length + ' 块完成 · ' + rows + ' 行',
+      message:
+        expired.length > 0
+          ? '登录态失效，去「数据接入」页重新登录教学平台：' + expired.map((item) => item.message).filter(Boolean)[0]
+          : failed.length > 0
+            ? failed.length +
+              ' 块失败：' +
+              failed.map((item) => item.model + (item.message ? '（' + item.message + '）' : '')).join('、')
+            : result.models.filter((item) => item.status === 'succeeded').length + ' 块完成 · ' + rows + ' 行',
     };
   }
   if (key === 'monthly') {
@@ -305,13 +367,21 @@ async function runStep(key: DataSyncStepKey, userId: number, month: string, mont
     const consume = await syncConsumeHistory(session, list, userId);
     const consumeRows = consume.reduce((sum, item) => sum + item.rows, 0);
     const rows = facts.reports.reduce((sum, item) => sum + item.rows, 0) + consumeRows;
-    const errors = facts.reports.filter(item => item.error);
+    const errors = facts.reports.filter((item) => item.error);
     return {
       status: errors.length > 0 ? 'failed' : 'succeeded',
       rows,
-      message: list[list.length - 1] + ' ~ ' + list[0] + ' · ' + facts.reports.length + ' 张报表 · ' + rows + ' 行'
-        + (facts.snapshotRows ? ' · 快照 ' + facts.snapshotRows + ' 行' : '')
-        + (errors.length > 0 ? ' · ' + errors.length + ' 张失败' : ''),
+      message:
+        list[list.length - 1] +
+        ' ~ ' +
+        list[0] +
+        ' · ' +
+        facts.reports.length +
+        ' 张报表 · ' +
+        rows +
+        ' 行' +
+        (facts.snapshotRows ? ' · 快照 ' + facts.snapshotRows + ' 行' : '') +
+        (errors.length > 0 ? ' · ' + errors.length + ' 张失败' : ''),
     };
   }
   const reportId = latestReportId(userId);

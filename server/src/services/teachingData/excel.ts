@@ -2,7 +2,12 @@ import ExcelJS from 'exceljs';
 import { COLUMN_LABELS, COLUMN_ORDER } from './constants.js';
 import type { StoredFetch, TeachingCell, TeachingRow } from './types.js';
 
-const MODEL_NAMES = { feedback: '课后反馈', tutorplan: '课后辅导', evaluate_analysis: '阶段评估', prepare: '课前备课' } as const;
+const MODEL_NAMES = {
+  feedback: '课后反馈',
+  tutorplan: '课后辅导',
+  evaluate_analysis: '阶段评估',
+  prepare: '课前备课',
+} as const;
 const DEPT_NAMES = { math: '数学组', science: '理综组', arts: '文科组', all: '全部科组' } as const;
 const TERM_NAMES = { '1': '春季', '2': '暑假', '3': '秋季', '4': '寒假' } as const;
 const EXAM_NAMES = { '1': '期中', '2': '期末', '': '' } as const;
@@ -16,7 +21,14 @@ function cleanFilePart(value: string): string {
 function localDateStamp(): string {
   const date = new Date();
   const pad = (value: number) => String(value).padStart(2, '0');
-  return String(date.getFullYear()) + pad(date.getMonth() + 1) + pad(date.getDate()) + '_' + pad(date.getHours()) + pad(date.getMinutes());
+  return (
+    String(date.getFullYear()) +
+    pad(date.getMonth() + 1) +
+    pad(date.getDate()) +
+    '_' +
+    pad(date.getHours()) +
+    pad(date.getMinutes())
+  );
 }
 
 export function exportFilename(stored: StoredFetch): { pretty: string; ascii: string } {
@@ -24,7 +36,7 @@ export function exportFilename(stored: StoredFetch): { pretty: string; ascii: st
   const parts: string[] = [MODEL_NAMES[meta.modelType], DEPT_NAMES[meta.dept]];
   if (meta.modelType === 'evaluate_analysis') {
     const colType = meta.colType || 'must_upload_num';
-    parts.push(colType === 'both' ? '考核率+覆盖率' : (RATE_NAMES[colType as keyof typeof RATE_NAMES] || colType));
+    parts.push(colType === 'both' ? '考核率+覆盖率' : RATE_NAMES[colType as keyof typeof RATE_NAMES] || colType);
     if (meta.schoolYear) parts.push(meta.schoolYear);
     if (meta.term) parts.push(TERM_NAMES[meta.term]);
     if (meta.examType) parts.push(EXAM_NAMES[meta.examType]);
@@ -44,7 +56,7 @@ export function exportFilename(stored: StoredFetch): { pretty: string; ascii: st
 
 export function contentDisposition(stored: StoredFetch): string {
   const { pretty, ascii } = exportFilename(stored);
-  return 'attachment; filename="' + ascii + '"; filename*=UTF-8\'\'\'' + encodeURIComponent(pretty);
+  return 'attachment; filename="' + ascii + "\"; filename*=UTF-8'''" + encodeURIComponent(pretty);
 }
 
 function labelFor(key: string): string {
@@ -76,7 +88,12 @@ function orderedColumns(rows: TeachingRow[]): Array<{ key: string; label: string
 function safeExcelCell(value: TeachingCell | undefined): TeachingCell {
   if (value === undefined || value === null) return null;
   if (typeof value !== 'string') return value;
-  let text = value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF]/g, '');
+  let text = Array.from(value)
+    .filter((ch) => {
+      const c = ch.charCodeAt(0);
+      return !(c < 0x20 || (c >= 0xd800 && c <= 0xdfff));
+    })
+    .join('');
   // 制表符前缀让 Excel/WPS 把 = + - @ 开头的内容当文本，包括前置空白绕过。
   if (/^\s*[=+\-@]/.test(text)) text = '\t' + text;
   return text.slice(0, 32_767);
@@ -104,8 +121,18 @@ export async function createWorkbookBuffer(stored: StoredFetch): Promise<Buffer>
   workbook.creator = 'Teaching Workbench';
   const both = stored.meta.modelType === 'evaluate_analysis' && (stored.meta.colType || 'must_upload_num') === 'both';
   if (both) {
-    addSheet(workbook, '考核率统计', stored.rows.filter((row) => row['统计口径'] === 'must_upload_num'), stored.rows);
-    addSheet(workbook, '覆盖率统计', stored.rows.filter((row) => row['统计口径'] === 'total_must_upload_num'), stored.rows);
+    addSheet(
+      workbook,
+      '考核率统计',
+      stored.rows.filter((row) => row['统计口径'] === 'must_upload_num'),
+      stored.rows,
+    );
+    addSheet(
+      workbook,
+      '覆盖率统计',
+      stored.rows.filter((row) => row['统计口径'] === 'total_must_upload_num'),
+      stored.rows,
+    );
   } else {
     addSheet(workbook, 'Sheet1', stored.rows, stored.rows);
   }

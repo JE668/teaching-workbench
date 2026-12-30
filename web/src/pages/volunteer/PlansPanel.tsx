@@ -62,7 +62,12 @@ export function PlansPanel() {
   const quotaTotal = useMemo(() => rows.reduce((sum, r) => sum + (Number(r.quota) || 0), 0), [rows]);
 
   const columns: Column<PlanRow>[] = [
-    { key: 'school', label: '学校', sortValue: (r) => r.school_name, render: (r) => <span className="font-medium text-slate-700 dark:text-slate-200">{r.school_name}</span> },
+    {
+      key: 'school',
+      label: '学校',
+      sortValue: (r) => r.school_name,
+      render: (r) => <span className="font-medium text-slate-700 dark:text-slate-200">{r.school_name}</span>,
+    },
     { key: 'attr', label: '属性', sortValue: (r) => r.attr ?? '', render: (r) => dash(r.attr) },
     { key: 'batch', label: '批次', sortValue: (r) => r.batch ?? '', render: (r) => dash(r.batch) },
     { key: 'plan', label: '计划类型', sortValue: (r) => r.plan_type ?? '', render: (r) => dash(r.plan_type) },
@@ -81,7 +86,15 @@ export function PlansPanel() {
     downloadCsv(
       '招生计划_' + year + '.csv',
       ['学校', '属性', '批次', '计划类型', '名额', '收费类型', '校区'],
-      rows.map((r) => [r.school_name, r.attr || '', r.batch || '', r.plan_type || '', r.quota ?? '', r.fee_type || '', r.campus || ''])
+      rows.map((r) => [
+        r.school_name,
+        r.attr || '',
+        r.batch || '',
+        r.plan_type || '',
+        r.quota ?? '',
+        r.fee_type || '',
+        r.campus || '',
+      ]),
     );
   };
 
@@ -89,10 +102,14 @@ export function PlansPanel() {
     <>
       <select value={year} onChange={(e) => setYear(e.target.value)} className={selectCls} aria-label="招生计划年份">
         {YEARS.map((y) => (
-          <option key={y} value={y}>{y} 年</option>
+          <option key={y} value={y}>
+            {y} 年
+          </option>
         ))}
       </select>
-      <Button variant="outline" icon={<Download className="h-3.5 w-3.5" />} onClick={csv} disabled={rows.length === 0}>导出 CSV</Button>
+      <Button variant="outline" icon={<Download className="h-3.5 w-3.5" />} onClick={csv} disabled={rows.length === 0}>
+        导出 CSV
+      </Button>
     </>
   );
 
@@ -105,7 +122,9 @@ export function PlansPanel() {
       />
       <CardBody className="p-4">
         {loading && rows.length === 0 ? (
-          <div className="flex items-center justify-center py-10 text-sm text-slate-500 dark:text-slate-400">加载中...</div>
+          <div className="flex items-center justify-center py-10 text-sm text-slate-500 dark:text-slate-400">
+            加载中...
+          </div>
         ) : (
           <DataTable
             rows={rows}
@@ -116,7 +135,9 @@ export function PlansPanel() {
             toolbar={toolbar}
             summary={
               <span className="tabular-nums">
-                共 <span className="font-semibold">{rows.length}</span> 条 · <span className="font-semibold">{schools}</span> 所学校 · 名额合计 <span className="font-semibold">{quotaTotal}</span>
+                共 <span className="font-semibold">{rows.length}</span> 条 ·{' '}
+                <span className="font-semibold">{schools}</span> 所学校 · 名额合计{' '}
+                <span className="font-semibold">{quotaTotal}</span>
               </span>
             }
             initialSort={{ key: 'quota', dir: 'desc' }}

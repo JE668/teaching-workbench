@@ -54,8 +54,8 @@ export const useTheme = create<ThemeState>()(
           }
         }
       },
-    }
-  )
+    },
+  ),
 );
 
 // 监听系统主题变化

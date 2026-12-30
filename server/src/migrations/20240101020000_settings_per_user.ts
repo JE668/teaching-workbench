@@ -1,6 +1,6 @@
 /**
  * 20240101020000 - settings 全局表迁移到 per-user 表
- * 
+ *
  * 旧版 settings 表（key 全局唯一）改为 settings_user（按 user_id 分区）
  * 首次启动将旧值复制给每一个已有账号
  * 拷贝完成后旧表重命名为 settings_global_backup 留档
@@ -11,9 +11,7 @@ const migration = {
   description: 'Settings 表迁移 - 全局变 per-user',
   up: (db: any) => {
     // 检查旧表是否存在
-    const hasLegacy = db.prepare(
-      "SELECT name FROM sqlite_master WHERE type='table' AND name='settings'"
-    ).get();
+    const hasLegacy = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'").get();
     if (!hasLegacy) {
       console.log('Settings 迁移：旧表不存在，跳过');
       return;
@@ -59,7 +57,9 @@ const migration = {
     // 回滚：从 settings_user 恢复到 settings（取第一个用户的数据）
     const firstUser = db.prepare('SELECT user_id FROM settings_user LIMIT 1').get() as { user_id: number } | undefined;
     if (firstUser) {
-      const backupExists = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings_global_backup'").get();
+      const backupExists = db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='settings_global_backup'")
+        .get();
       const tx = db.transaction(() => {
         if (backupExists) {
           // 有留档：直接恢复留档（里面就是迁移前的原始数据）。

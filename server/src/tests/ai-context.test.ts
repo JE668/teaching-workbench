@@ -3,11 +3,7 @@ import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, createUser, createStudent, userIdOf } from './helpers.js';
 import { db } from '../config/database.js';
-import {
-  correctionText,
-  MIN_WORDS,
-  MAX_WORDS,
-} from '../services/ai/utils.js';
+import { correctionText, MIN_WORDS, MAX_WORDS } from '../services/ai/utils.js';
 import { buildPrompt, followUpWordRangeForParams, FollowUpGenerateParams } from '../services/ai/prompt.js';
 import { fetchFollowUpHistory, buildGenerateParams } from '../routes/followups.ai.js';
 
@@ -57,7 +53,7 @@ function insertFollowUp(overrides: Record<string, any> = {}) {
   const row = db
     .prepare(
       `INSERT INTO followups (user_id, student_id, student_name, grade, subject, topic, performance, mastery, course_type, images, content)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
     .run(
       overrides.userId ?? userId,
@@ -70,7 +66,7 @@ function insertFollowUp(overrides: Record<string, any> = {}) {
       overrides.mastery ?? 'good',
       overrides.courseType ?? 'one_on_one',
       '[]',
-      overrides.content ?? '回访内容'
+      overrides.content ?? '回访内容',
     );
   return Number(row.lastInsertRowid);
 }
@@ -80,8 +76,7 @@ function otherUserId(): number {
   return Number(
     db
       .prepare(`INSERT INTO users (username, password, created_at) VALUES (?, ?, datetime('now', '+8 hours'))`)
-      .run('other-user-' + Date.now(), 'irrelevant')
-      .lastInsertRowid
+      .run('other-user-' + Date.now(), 'irrelevant').lastInsertRowid,
   );
 }
 
@@ -187,7 +182,10 @@ describe('历史查询口径（第 1 项）', () => {
     assert.ok(!JSON.stringify(history).includes('小组课'), '历史里不应出现小组课内容');
     assert.equal(history[0].when, '上一次');
     assert.equal(history[2].when, '上3次');
-    assert.ok(history.every((h) => h.content && h.content.length > 0), '每条都应有内容');
+    assert.ok(
+      history.every((h) => h.content && h.content.length > 0),
+      '每条都应有内容',
+    );
   });
 
   test('超出 5 条时截断，保留最新的 5 条', () => {

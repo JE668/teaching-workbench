@@ -24,9 +24,7 @@ after(async () => {
  * CI 和本机各红各的。
  */
 function iso(daysAgo: number): string {
-  const beijingToday = Date.parse(
-    new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)
-  );
+  const beijingToday = Date.parse(new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10));
   return new Date(beijingToday - daysAgo * 86_400_000).toISOString().slice(0, 10);
 }
 
@@ -90,9 +88,9 @@ describe('听课覆盖率', () => {
     const none = await makeTeacher('覆盖率-钱老师');
 
     const r = await req('GET', '/api/observations/coverage?days=90', { token });
-    const ids = (r.body.unobserved as any[]).filter((x) =>
-      [recent, older, none].includes(x.teacherId)
-    ).map((x) => x.teacherId);
+    const ids = (r.body.unobserved as any[])
+      .filter((x) => [recent, older, none].includes(x.teacherId))
+      .map((x) => x.teacherId);
 
     assert.equal(ids[0], none, '从未听过课的排最前');
     assert.equal(ids[1], older, '其次是上次听课最久远的');
@@ -112,16 +110,14 @@ describe('听课覆盖率', () => {
     const lightRow = (r.body.observed as any[]).find((x) => x.teacherId === light);
     assert.equal(heavyRow.windowCount, 3);
     assert.equal(lightRow.windowCount, 1);
-    assert.ok(
-      (r.body.observed as any[]).indexOf(heavyRow) < (r.body.observed as any[]).indexOf(lightRow)
-    );
+    assert.ok((r.body.observed as any[]).indexOf(heavyRow) < (r.body.observed as any[]).indexOf(lightRow));
   });
 
   test('缩短窗口：从「已听课」滑回「未听课」，但不丢历史', async () => {
     const t = await makeTeacher('覆盖率-吴老师');
-    await makeObs(t, 15);   // 90 天窗内、10 天窗外
-    await makeObs(t, 60);   // 90 天窗内
-    await makeObs(t, 400);  // 全时段最早
+    await makeObs(t, 15); // 90 天窗内、10 天窗外
+    await makeObs(t, 60); // 90 天窗内
+    await makeObs(t, 400); // 全时段最早
 
     const wide = await req('GET', '/api/observations/coverage?days=90', { token });
     const wideRow = (wide.body.observed as any[]).find((x) => x.teacherId === t);
@@ -161,10 +157,7 @@ describe('听课覆盖率', () => {
     assert.equal(inRow.windowCount, 1);
 
     const outEdge = await req('GET', '/api/observations/coverage?days=29', { token });
-    assert.ok(
-      !(outEdge.body.observed as any[]).some((x) => x.teacherId === onEdge),
-      '窗口收窄 1 天就该掉出去'
-    );
+    assert.ok(!(outEdge.body.observed as any[]).some((x) => x.teacherId === onEdge), '窗口收窄 1 天就该掉出去');
   });
 
   test('数据隔离：他人老师与记录都不出现', async () => {

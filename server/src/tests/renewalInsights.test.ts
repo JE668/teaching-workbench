@@ -14,50 +14,133 @@ initRenewalDb();
 const USER = 777;
 
 function newReport(): number {
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES ('洞察测试.xlsx', NULL, 1, '2026-12', '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-06 10:00:00')
-  `).run(USER);
+  `,
+    )
+    .run(USER);
   return Number(inserted.lastInsertRowid);
 }
 
-function insertStudent(reportId: number, id: string, name: string, opts: { manager?: string; grade?: string; renewed?: number; classLast1?: number; classLast2?: number } = {}): void {
-  renewalDb.prepare(`
+function insertStudent(
+  reportId: number,
+  id: string,
+  name: string,
+  opts: { manager?: string; grade?: string; renewed?: number; classLast1?: number; classLast2?: number } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_student_detail
       (report_id, student_id, student_name, manager, grade, class_last1, class_last2, renewed, renew_time, source_row)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, 2)
-  `).run(reportId, id, name, opts.manager ?? '郑淼林', opts.grade ?? '初三', opts.classLast1 ?? 1, opts.classLast2 ?? 1, opts.renewed ?? 0);
+  `,
+    )
+    .run(
+      reportId,
+      id,
+      name,
+      opts.manager ?? '郑淼林',
+      opts.grade ?? '初三',
+      opts.classLast1 ?? 1,
+      opts.classLast2 ?? 1,
+      opts.renewed ?? 0,
+    );
 }
 
-function insertSubject(reportId: number, id: string, name: string, opts: { subject?: string; teacher?: string; teacherNo?: string; hours?: number; renewed?: number | null; status?: string } = {}): void {
-  renewalDb.prepare(`
+function insertSubject(
+  reportId: number,
+  id: string,
+  name: string,
+  opts: {
+    subject?: string;
+    teacher?: string;
+    teacherNo?: string;
+    hours?: number;
+    renewed?: number | null;
+    status?: string;
+  } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_subject_detail
       (report_id, student_id, student_name, teacher, teacher_no, manager, grade, subject_group, subject, remaining_hours, last_month_subject_status, subject_renewed, source_row)
     VALUES (?, ?, ?, ?, ?, '郑淼林', '初三', '数学组', ?, ?, ?, ?, 2)
-  `).run(reportId, id, name, opts.teacher ?? '张晋铭', opts.teacherNo ?? 'X1', opts.subject ?? '数学', opts.hours ?? 30, opts.status ?? '在读', opts.renewed === undefined ? 0 : opts.renewed);
+  `,
+    )
+    .run(
+      reportId,
+      id,
+      name,
+      opts.teacher ?? '张晋铭',
+      opts.teacherNo ?? 'X1',
+      opts.subject ?? '数学',
+      opts.hours ?? 30,
+      opts.status ?? '在读',
+      opts.renewed === undefined ? 0 : opts.renewed,
+    );
 }
 
-function insertLivePerf(reportId: number, person: string, opts: { renew?: number; refund?: number; student?: string; product?: string } = {}): void {
-  renewalDb.prepare(`
+function insertLivePerf(
+  reportId: number,
+  person: string,
+  opts: { renew?: number; refund?: number; student?: string; product?: string } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_live_perf
       (report_id, uploaded_by, stat_month, person, person_no, campus, sign_staff, organization, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, live_income_amount, live_refund_amount, total_amount, bonus_type, source_row)
     VALUES (?, ?, '2026-12', ?, 'X1', '小榄龙山学习中心', '黄汉浜', '小榄龙山学习中心', ?, '初三', '续费合同', ?, 0, ?, ?, 0, 0, ?, 'USER_USER', 2)
-  `).run(reportId, USER, person, opts.student ?? '学生甲', opts.product ?? '一对一', opts.renew ?? 0, opts.refund ?? 0, (opts.renew ?? 0) - (opts.refund ?? 0));
+  `,
+    )
+    .run(
+      reportId,
+      USER,
+      person,
+      opts.student ?? '学生甲',
+      opts.product ?? '一对一',
+      opts.renew ?? 0,
+      opts.refund ?? 0,
+      (opts.renew ?? 0) - (opts.refund ?? 0),
+    );
 }
 
 function insertConsumption(reportId: number, teacher: string, sessions: number, hours: number): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_consumption_monthly (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
     VALUES (?, '2026-12', ?, ?, ?, ?, 0, 0)
-  `).run(reportId, teacher, sessions, hours, hours);
+  `,
+    )
+    .run(reportId, teacher, sessions, hours, hours);
 }
 
-function insertCoupon(reportId: number, opts: { amount?: number; created?: string; pay?: string; use?: string; studentId?: string } = {}): void {
-  renewalDb.prepare(`
+function insertCoupon(
+  reportId: number,
+  opts: { amount?: number; created?: string; pay?: string; use?: string; studentId?: string } = {},
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_deposit_coupon
       (report_id, employee, amount, created_at, use_status, pay_status, student_id, student_name, grade, intended_grade, source_row)
     VALUES (?, '郑淼林', ?, ?, ?, ?, ?, '学生甲', '初三', '初三', 2)
-  `).run(reportId, opts.amount ?? 500, opts.created ?? '2026-12-05 10:00:00', opts.use ?? '未使用', opts.pay ?? '已支付', opts.studentId ?? 'stu-1');
+  `,
+    )
+    .run(
+      reportId,
+      opts.amount ?? 500,
+      opts.created ?? '2026-12-05 10:00:00',
+      opts.use ?? '未使用',
+      opts.pay ?? '已支付',
+      opts.studentId ?? 'stu-1',
+    );
 }
 
 test('流失预警只把「明确未续」的科次算成待挽回，未知不算', () => {
@@ -74,7 +157,10 @@ test('流失预警只把「明确未续」的科次算成待挽回，未知不�
   assert.equal(risk.students[0].pendingCourses, 1, 'unknown 不算待挽回科次');
   assert.equal(risk.students[0].depositPaid, true);
   assert.equal(risk.summary.depositCovered, 1);
-  assert.deepEqual(risk.bySubject.map((row) => row.subject), ['数学']);
+  assert.deepEqual(
+    risk.bySubject.map((row) => row.subject),
+    ['数学'],
+  );
 });
 
 test('已续费学生不进流失清单；停课学生即使课时少也进大课时', () => {
@@ -85,7 +171,10 @@ test('已续费学生不进流失清单；停课学生即使课时少也进大�
   insertSubject(reportId, 'stu-c', '丙同学', { hours: 4, renewed: 0, status: '停课' });
 
   const risk = getInsights(reportId, USER).risk;
-  assert.deepEqual(risk.students.map((row) => row.studentName), ['丙同学']);
+  assert.deepEqual(
+    risk.students.map((row) => row.studentName),
+    ['丙同学'],
+  );
   assert.equal(risk.students[0].priority, 'high');
   assert.equal(risk.summary.stopped, 1);
 });
@@ -113,21 +202,25 @@ test('个性化退费责任只用 1对1 / 1对多 作分母，班课不稀释也
   insertLivePerf(reportId, '郑淼林', { renew: 9000, product: '小班' });
   insertLivePerf(reportId, '莫乔汐', { renew: 3000, refund: 1000, product: '小班' });
   const refund = getInsights(reportId, USER).refund;
-  const zheng = refund.byManager.find(row => row.manager === '郑淼林')!;
+  const zheng = refund.byManager.find((row) => row.manager === '郑淼林')!;
   assert.equal(zheng.renewAmount, 19000, '全产品续费额仍保留');
   assert.equal(zheng.personalizedRenewAmount, 10000, '个性化分母不含班课');
   assert.equal(zheng.personalizedRefundAmount, 500);
   assert.equal(zheng.personalizedRate, 5);
-  assert.equal(refund.byManager.find(row => row.manager === '莫乔汐')!.personalizedRenewAmount, 0);
-  assert.equal(refund.byManager.find(row => row.manager === '莫乔汐')!.personalizedRate, null);
+  assert.equal(refund.byManager.find((row) => row.manager === '莫乔汐')!.personalizedRenewAmount, 0);
+  assert.equal(refund.byManager.find((row) => row.manager === '莫乔汐')!.personalizedRate, null);
 });
 
 test('没有实时快照时不回退 Excel 业绩表：合同与退费均为空，不伪造 0% 退费率', () => {
   const reportId = newReport();
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_actual_perf (report_id, person, contract_type, student, contract_grade, product_type, new_amount, renew_amount, total_amount, source_row)
     VALUES (?, '林碧桃', '续费合同', '学生丁', '高一', '一对多', 0, 8000, 8000, 2)
-  `).run(reportId);
+  `,
+    )
+    .run(reportId);
 
   const refund = getInsights(reportId, USER).refund;
   assert.equal(refund.summary.contracts, 0);
@@ -159,7 +252,8 @@ test('教师产能带上月度课耗，并按带生量排序', () => {
 test('目标达成用业绩进度对时间进度，缺口是任务减已入账', () => {
   const reportId = newReport();
   insertStudent(reportId, 'forecast-s1', '目标学生', { manager: '郑淼林' });
-  renewalDb.prepare('INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
+  renewalDb
+    .prepare('INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
     .run(reportId, USER, '郑淼林', 1000000);
   insertLivePerf(reportId, '郑淼林', { renew: 500000, student: '目标学生' });
 

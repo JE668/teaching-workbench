@@ -35,9 +35,9 @@ const migration = {
     `);
   },
   down: (db: any) => {
-    db.exec("DROP TABLE IF EXISTS exam_analysis_details");
-    db.exec("DROP INDEX IF EXISTS idx_exam_analysis_student_exam");
-    db.exec("DROP INDEX IF EXISTS idx_exam_analysis_user");
+    db.exec('DROP TABLE IF EXISTS exam_analysis_details');
+    db.exec('DROP INDEX IF EXISTS idx_exam_analysis_student_exam');
+    db.exec('DROP INDEX IF EXISTS idx_exam_analysis_user');
   },
 };
 

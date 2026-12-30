@@ -4,9 +4,19 @@ import type { TeacherStatRow } from './renewal';
 
 function row(students: TeacherStatRow['students'], baseCount: number | null = 20): TeacherStatRow {
   return {
-    tab: 'hours', teacherName: '教师', teacherNo: 'T1', subjectGroup: '理科', baseCount,
-    prepaidCount: null, prepaidRate: null, renewedCount: null, renewRate: null, incentiveGap: null,
-    extra: { enroll_0_80: 11, enroll_80p: 9 }, studentCount: students.length, students,
+    tab: 'hours',
+    teacherName: '教师',
+    teacherNo: 'T1',
+    subjectGroup: '理科',
+    baseCount,
+    prepaidCount: null,
+    prepaidRate: null,
+    renewedCount: null,
+    renewRate: null,
+    incentiveGap: null,
+    extra: { enroll_0_80: 11, enroll_80p: 9 },
+    studentCount: students.length,
+    students,
   };
 }
 
@@ -28,8 +38,11 @@ describe('课时五档学生网格汇总', () => {
     ];
     const source = row(students, 12);
     expect(HOUR_BUCKETS.map((bucket) => hourBucketCounts(source, bucket))).toEqual([
-      { enrolled: 2, prepaid: 1 }, { enrolled: 2, prepaid: 1 }, { enrolled: 2, prepaid: 1 },
-      { enrolled: 2, prepaid: 1 }, { enrolled: 2, prepaid: 1 },
+      { enrolled: 2, prepaid: 1 },
+      { enrolled: 2, prepaid: 1 },
+      { enrolled: 2, prepaid: 1 },
+      { enrolled: 2, prepaid: 1 },
+      { enrolled: 2, prepaid: 1 },
     ]);
     expect(hasHourGridStudents(source)).toBe(true);
   });

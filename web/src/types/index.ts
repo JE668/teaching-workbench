@@ -184,23 +184,23 @@ export const FOLLOWUP_MODULE_GROUPS: FollowUpModuleGroup[] = [
 ];
 
 /** 全部打卡类型（不分组的扁平表），供回显与查找使用 */
-export const FOLLOWUP_MODULES: FollowUpModuleOption[] = FOLLOWUP_MODULE_GROUPS.flatMap(
-  (g) => g.modules
-);
+export const FOLLOWUP_MODULES: FollowUpModuleOption[] = FOLLOWUP_MODULE_GROUPS.flatMap((g) => g.modules);
 
-export const FOLLOWUP_MODULE_LABELS: Record<FollowUpModule, string> =
-  FOLLOWUP_MODULES.reduce((acc, m) => {
+export const FOLLOWUP_MODULE_LABELS: Record<FollowUpModule, string> = FOLLOWUP_MODULES.reduce(
+  (acc, m) => {
     acc[m.value] = m.label;
     return acc;
-  }, {} as Record<FollowUpModule, string>);
+  },
+  {} as Record<FollowUpModule, string>,
+);
 
-export const FOLLOWUP_MODULE_GROUPS_BY_VALUE: Record<
-  FollowUpModule,
-  '常规类' | '非常规类'
-> = FOLLOWUP_MODULES.reduce((acc, m) => {
-  acc[m.value] = FOLLOWUP_MODULE_GROUPS.find((g) => g.modules.includes(m))!.group;
-  return acc;
-}, {} as Record<FollowUpModule, '常规类' | '非常规类'>);
+export const FOLLOWUP_MODULE_GROUPS_BY_VALUE: Record<FollowUpModule, '常规类' | '非常规类'> = FOLLOWUP_MODULES.reduce(
+  (acc, m) => {
+    acc[m.value] = FOLLOWUP_MODULE_GROUPS.find((g) => g.modules.includes(m))!.group;
+    return acc;
+  },
+  {} as Record<FollowUpModule, '常规类' | '非常规类'>,
+);
 
 export const DEFAULT_FOLLOWUP_MODULE: FollowUpModule = 'class_content';
 
@@ -366,12 +366,7 @@ export interface CoverageData {
 
 // ============ 多模态观察（图片直传 + 结构化输出） ============
 export type MultimodalObservationType =
-  | 'question_type'
-  | 'mistake'
-  | 'teacher_mark'
-  | 'handwriting'
-  | 'key_info'
-  | 'other';
+  'question_type' | 'mistake' | 'teacher_mark' | 'handwriting' | 'key_info' | 'other';
 
 export interface MultimodalObservation {
   type: MultimodalObservationType;
@@ -407,7 +402,8 @@ export const MULTIMODAL_OBSERVATION_TYPE_COLORS: Record<MultimodalObservationTyp
 };
 
 // ============ 双向引用 + 变更通知 ============
-export type EntityType = 'observation' | 'followup' | 'report' | 'student_profile' | 'knowledge_index' | 'knowledge_chunk' | 'parent_view';
+export type EntityType =
+  'observation' | 'followup' | 'report' | 'student_profile' | 'knowledge_index' | 'knowledge_chunk' | 'parent_view';
 
 export type RefRole = 'cites' | 'derives_from' | 'supplements';
 

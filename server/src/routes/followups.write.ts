@@ -89,7 +89,7 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
 
     const insert = db.prepare(
       `INSERT INTO followups (user_id, student_id, student_name, grade, subject, topic, performance, mastery, session_count, course_type, module, images, content, word_count, batch_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
 
     // ============ 小组课：为每个选中的学生各存一条相同内容 ============
@@ -116,8 +116,21 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
         const newIds: number[] = [];
         for (const s of rows) {
           const r = insert.run(
-            userId, s.id, s.name, grade, subject, topic, performance, mastery,
-            sessionCount, 'group', module, imagesJson, content, wordCount, batchId
+            userId,
+            s.id,
+            s.name,
+            grade,
+            subject,
+            topic,
+            performance,
+            mastery,
+            sessionCount,
+            'group',
+            module,
+            imagesJson,
+            content,
+            wordCount,
+            batchId,
           );
           newIds.push(Number(r.lastInsertRowid));
         }
@@ -129,9 +142,7 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
       let backfilled = 0;
       for (const s of students) backfilled += backfillFollowUps(userId, s.id, s.name);
 
-      const followups = newIds.map((id) =>
-        mapFollowUp(db.prepare('SELECT * FROM followups WHERE id = ?').get(id))
-      );
+      const followups = newIds.map((id) => mapFollowUp(db.prepare('SELECT * FROM followups WHERE id = ?').get(id)));
 
       return res.json({
         followup: followups[0],
@@ -153,9 +164,8 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
 
     if (studentId) {
       // 显式指定的学生：校验归属，避免越权写入他人档案
-      const owned = db
-        .prepare('SELECT id FROM students WHERE id = ? AND user_id = ?')
-        .get(studentId, userId) as { id: number } | undefined;
+      const owned = db.prepare('SELECT id FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as
+        { id: number } | undefined;
       if (!owned) {
         return res.status(400).json({ error: '关联的学生不存在或无权访问' });
       }
@@ -182,8 +192,21 @@ router.post('/', validateBody(followUpCreateSchema), (req: AuthenticatedRequest,
     }
 
     const result = insert.run(
-      userId, linkedStudentId, studentName, grade, subject, topic, performance, mastery,
-      sessionCount, 'one_on_one', module, imagesJson, content, wordCount, null
+      userId,
+      linkedStudentId,
+      studentName,
+      grade,
+      subject,
+      topic,
+      performance,
+      mastery,
+      sessionCount,
+      'one_on_one',
+      module,
+      imagesJson,
+      content,
+      wordCount,
+      null,
     );
 
     const row = db.prepare('SELECT * FROM followups WHERE id = ?').get(result.lastInsertRowid);
@@ -207,9 +230,11 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
   try {
     const userId = req.userId!;
     const followupId = parseInt(String(req.params.id), 10);
-    const { studentId, studentName, grade, subject, topic, performance, mastery, images, content, syncBatch } = req.body;
+    const { studentId, studentName, grade, subject, topic, performance, mastery, images, content, syncBatch } =
+      req.body;
 
-    const existing = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as FollowUpRow | undefined;
+    const existing = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as
+      FollowUpRow | undefined;
     if (!existing) {
       return res.status(404).json({ error: '回访记录不存在' });
     }
@@ -217,9 +242,8 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
     // 改绑学生时校验归属：FK 只要求"全局存在"，不查 owner —— 不校验的话
     // A 可以把回访挂到 B 的学生上，还能用「FK 报错 vs 成功」枚举全局学生 ID。
     if (studentId != null && studentId !== existing.student_id) {
-      const owned = db
-        .prepare('SELECT id FROM students WHERE id = ? AND user_id = ?')
-        .get(studentId, userId) as { id: number } | undefined;
+      const owned = db.prepare('SELECT id FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as
+        { id: number } | undefined;
       if (!owned) {
         return res.status(400).json({ error: '关联的学生不存在或无权访问' });
       }
@@ -230,10 +254,10 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
     const committedImages = commitImages(userId, images ?? parseImages(existing.images));
     const imagesJson = JSON.stringify(committedImages);
     const sessionCount = normalizeSessionCount(
-      req.body.sessionCount !== undefined ? req.body.sessionCount : existing.session_count
+      req.body.sessionCount !== undefined ? req.body.sessionCount : existing.session_count,
     );
     const courseType = normalizeCourseType(
-      req.body.courseType !== undefined ? req.body.courseType : existing.course_type
+      req.body.courseType !== undefined ? req.body.courseType : existing.course_type,
     );
 
     // ===== 小组课批次同步：一次改整批 N 条，保持一致 =====
@@ -244,7 +268,7 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
         .prepare(
           `UPDATE followups
            SET grade=?, subject=?, topic=?, performance=?, mastery=?, session_count=?, course_type=?, images=?, content=?, word_count=?, updated_at=datetime('now','+8 hours')
-           WHERE user_id=? AND batch_id=?`
+           WHERE user_id=? AND batch_id=?`,
         )
         .run(
           grade ?? existing.grade,
@@ -258,7 +282,7 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
           content ?? existing.content,
           wordCount,
           userId,
-          existing.batch_id
+          existing.batch_id,
         );
       const row = db.prepare('SELECT * FROM followups WHERE id = ?').get(followupId);
       return res.json({
@@ -269,7 +293,7 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
     }
 
     db.prepare(
-      `UPDATE followups SET student_id=?, student_name=?, grade=?, subject=?, topic=?, performance=?, mastery=?, session_count=?, course_type=?, images=?, content=?, word_count=?, updated_at=datetime('now','+8 hours') WHERE id=? AND user_id=?`
+      `UPDATE followups SET student_id=?, student_name=?, grade=?, subject=?, topic=?, performance=?, mastery=?, session_count=?, course_type=?, images=?, content=?, word_count=?, updated_at=datetime('now','+8 hours') WHERE id=? AND user_id=?`,
     ).run(
       studentId ?? existing.student_id,
       studentName ?? existing.student_name,
@@ -284,7 +308,7 @@ router.put('/:id', validateBody(followUpUpdateSchema), (req: AuthenticatedReques
       content ?? existing.content,
       wordCount,
       followupId,
-      userId
+      userId,
     );
 
     // 记录变更事件
@@ -319,14 +343,19 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res: Response) =>
       return res.status(400).json({ error: '请至少勾选一项要复制的字段' });
     }
 
-    const source = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(id, userId) as FollowUpRow | undefined;
+    const source = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(id, userId) as
+      FollowUpRow | undefined;
     if (!source) return res.status(404).json({ error: '回访记录不存在' });
 
     // 空内容不覆盖，避免清空别人的
-    if (copyTopic && !String(source.topic || '').trim()) return res.status(400).json({ error: '本回访的主题为空，无法复制' });
-    if (copyPerformance && !String(source.performance || '').trim()) return res.status(400).json({ error: '本回访的课堂表现为空，无法复制' });
-    if (copyContent && !String(source.content || '').trim()) return res.status(400).json({ error: '本回访的回访内容为空，无法复制' });
-    if (copyMastery && !String(source.mastery || '').trim()) return res.status(400).json({ error: '本回访的掌握程度为空，无法复制' });
+    if (copyTopic && !String(source.topic || '').trim())
+      return res.status(400).json({ error: '本回访的主题为空，无法复制' });
+    if (copyPerformance && !String(source.performance || '').trim())
+      return res.status(400).json({ error: '本回访的课堂表现为空，无法复制' });
+    if (copyContent && !String(source.content || '').trim())
+      return res.status(400).json({ error: '本回访的回访内容为空，无法复制' });
+    if (copyMastery && !String(source.mastery || '').trim())
+      return res.status(400).json({ error: '本回访的掌握程度为空，无法复制' });
 
     // 同班同学：同 grade+subject，排除自己
     // （followups 表没有 term 列 —— 之前 as any 掩盖了 source.term 恒为 undefined 的 bug）
@@ -335,7 +364,7 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res: Response) =>
         `SELECT id FROM followups
          WHERE user_id = ? AND id != ?
            AND grade = ? AND subject = ?
-           AND student_id IS NOT NULL`
+           AND student_id IS NOT NULL`,
       )
       .all(userId, id, source.grade, source.subject) as { id: number }[];
 
@@ -348,11 +377,17 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res: Response) =>
       `UPDATE followups SET
          topic = ?, performance = ?, content = ?, mastery = ?,
          word_count = ?, updated_at = datetime('now', '+8 hours')
-       WHERE id = ? AND user_id = ?`
+       WHERE id = ? AND user_id = ?`,
     );
     for (const t of targets) {
-      const cur = db.prepare('SELECT topic, performance, content, mastery FROM followups WHERE id = ? AND user_id = ?').get(t.id, userId) as
-        { topic: string | null; performance: string | null; content: string | null; mastery: string | null };
+      const cur = db
+        .prepare('SELECT topic, performance, content, mastery FROM followups WHERE id = ? AND user_id = ?')
+        .get(t.id, userId) as {
+        topic: string | null;
+        performance: string | null;
+        content: string | null;
+        mastery: string | null;
+      };
       const newTopic = copyTopic ? source.topic : cur.topic;
       const newPerformance = copyPerformance ? source.performance : cur.performance;
       const newContent = copyContent ? source.content : cur.content;
@@ -388,7 +423,7 @@ router.get('/:id/classmates', (req: AuthenticatedRequest, res: Response) => {
          FROM followups f
          WHERE f.user_id = ? AND f.id != ?
            AND f.grade = ? AND f.subject = ?
-         ORDER BY f.student_name`
+         ORDER BY f.student_name`,
       )
       .all(userId, id, source.grade, source.subject) as FollowUpRow[];
 

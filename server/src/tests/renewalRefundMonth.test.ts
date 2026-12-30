@@ -43,27 +43,50 @@ beforeEach(() => {
 });
 
 function newReport(month: string, center: string, user = USER): number {
-  const result = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('refund-month.xlsx', 1, ?, ?, 0, 0, 'committed', ?)",
-  ).run(month, center, user);
+  const result = renewalDb
+    .prepare(
+      "INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('refund-month.xlsx', 1, ?, ?, 0, 0, 'committed', ?)",
+    )
+    .run(month, center, user);
   return Number(result.lastInsertRowid);
 }
 
 type LiveInput = {
-  month?: string | null; person?: string; personNo?: string | null; product?: string; student?: string;
-  grade?: string | null; contract?: string | null; signStaff?: string | null;
-  renew?: number; refund?: number; total?: number; user?: number;
+  month?: string | null;
+  person?: string;
+  personNo?: string | null;
+  product?: string;
+  student?: string;
+  grade?: string | null;
+  contract?: string | null;
+  signStaff?: string | null;
+  renew?: number;
+  refund?: number;
+  total?: number;
+  user?: number;
 };
 
 function live(reportId: number, input: LiveInput = {}): void {
-  renewalDb.prepare(
-    'INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, person_no, student, grade, contract_type, product_type, sign_staff, new_amount, renew_amount, refund_amount, total_amount)'
-    + ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
-  ).run(
-    reportId, input.user ?? USER, input.month === undefined ? '2026-12' : input.month, input.person ?? '', input.personNo ?? null,
-    input.student ?? '', input.grade ?? null, input.contract ?? null, input.product ?? '一对一', input.signStaff ?? null,
-    input.renew ?? 0, input.refund ?? 0, input.total ?? ((input.renew ?? 0) - (input.refund ?? 0)),
-  );
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, person, person_no, student, grade, contract_type, product_type, sign_staff, new_amount, renew_amount, refund_amount, total_amount)' +
+        ' VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)',
+    )
+    .run(
+      reportId,
+      input.user ?? USER,
+      input.month === undefined ? '2026-12' : input.month,
+      input.person ?? '',
+      input.personNo ?? null,
+      input.student ?? '',
+      input.grade ?? null,
+      input.contract ?? null,
+      input.product ?? '一对一',
+      input.signStaff ?? null,
+      input.renew ?? 0,
+      input.refund ?? 0,
+      input.total ?? (input.renew ?? 0) - (input.refund ?? 0),
+    );
 }
 
 /** 12 月：张退 300，李退 100（合同净额 -100、现金流入 0），另一批次里未标注学管退 -50（取绝对值 50），乙没退费 */
@@ -71,11 +94,30 @@ function seed(): { dec: number; dec2: number; nov: number; otherCenter: number; 
   const dec = newReport('2026-12', '中心A');
   const dec2 = newReport('2026-12', '中心A');
   const nov = newReport('2026-11', '中心A');
-  live(dec, { person: ' 张学管 ', personNo: 'T001', product: '一对一', student: ' 甲 ', grade: '初三', contract: '续费合同', signStaff: '签单人A', renew: 1000, refund: 300, total: 700 });
+  live(dec, {
+    person: ' 张学管 ',
+    personNo: 'T001',
+    product: '一对一',
+    student: ' 甲 ',
+    grade: '初三',
+    contract: '续费合同',
+    signStaff: '签单人A',
+    renew: 1000,
+    refund: 300,
+    total: 700,
+  });
   live(dec, { person: '李学管', product: '一对一', student: '乙', grade: '高一', renew: 500, refund: 0, total: 500 });
   live(dec, { person: '李学管', product: '小班', student: '丙', renew: 0, refund: 100, total: -100 });
   live(dec2, { person: '', product: '一对一', student: '丁', refund: -50, total: 50 });
-  live(nov, { month: '2026-11', person: '张学管', product: '一对一', student: '旧生', renew: 100, refund: 40, total: 60 });
+  live(nov, {
+    month: '2026-11',
+    person: '张学管',
+    product: '一对一',
+    student: '旧生',
+    renew: 100,
+    refund: 40,
+    total: 60,
+  });
   // 别的学习中心、别的账号即使同月同产品也不能混进来
   const otherCenter = newReport('2026-12', '中心B');
   live(otherCenter, { person: '张学管', product: '一对一', student: '外中心', refund: 9999, total: 0 });
@@ -104,7 +146,10 @@ test('月度退费合同明细与趋势点同口径：同账号同中心跨批�
   assert.equal(detail.summary.grossTotal, 1600);
   assert.equal(detail.summary.refundRate, 28.125);
 
-  assert.deepEqual(detail.rows.map((row) => row.student), ['甲', '丙', '丁']);
+  assert.deepEqual(
+    detail.rows.map((row) => row.student),
+    ['甲', '丙', '丁'],
+  );
   const first = detail.rows[0];
   assert.equal(first.person, '张学管');
   assert.equal(first.personNo, 'T001');
@@ -120,11 +165,17 @@ test('月度退费合同明细与趋势点同口径：同账号同中心跨批�
   assert.equal(negativeStored.refundAmount, 50);
   assert.equal(negativeStored.totalAmount, 50);
   // 乙没退费：不进列表，但已计入上面的 summary.monthContracts / grossTotal
-  assert.equal(detail.rows.some((row) => row.student === '乙'), false);
+  assert.equal(
+    detail.rows.some((row) => row.student === '乙'),
+    false,
+  );
 
   // 11 月的数据与别的中心 / 账号都不算进来
   const nov = getRefundMonthContracts(dec, USER, '2026-11');
-  assert.deepEqual(nov.rows.map((row) => row.student), ['旧生']);
+  assert.deepEqual(
+    nov.rows.map((row) => row.student),
+    ['旧生'],
+  );
   assert.equal(nov.summary.refundTotal, 40);
   assert.equal(getRefundMonthContracts(dec, OTHER, '2026-12').rows.length, 0);
   assert.equal(getRefundMonthContracts(dec, OTHER, '2026-12').centerName, null);
@@ -134,26 +185,62 @@ test('按学管 / 产品再筛：summary 只算筛中的合同，空口径返回
   const { dec } = seed();
 
   const zhang = getRefundMonthContracts(dec, USER, '2026-12', { person: '张学管' });
-  assert.deepEqual(zhang.rows.map((row) => row.student), ['甲']);
-  assert.deepEqual(zhang.summary, { refundContracts: 1, monthContracts: 1, refundTotal: 300, grossTotal: 1000, refundRate: 30 });
+  assert.deepEqual(
+    zhang.rows.map((row) => row.student),
+    ['甲'],
+  );
+  assert.deepEqual(zhang.summary, {
+    refundContracts: 1,
+    monthContracts: 1,
+    refundTotal: 300,
+    grossTotal: 1000,
+    refundRate: 30,
+  });
 
   const one2one = getRefundMonthContracts(dec, USER, '2026-12', { product: '1 对 1' });
-  assert.deepEqual(one2one.rows.map((row) => row.student), ['甲', '丁']);
-  assert.deepEqual(one2one.summary, { refundContracts: 2, monthContracts: 3, refundTotal: 350, grossTotal: 1600, refundRate: 21.875 });
+  assert.deepEqual(
+    one2one.rows.map((row) => row.student),
+    ['甲', '丁'],
+  );
+  assert.deepEqual(one2one.summary, {
+    refundContracts: 2,
+    monthContracts: 3,
+    refundTotal: 350,
+    grossTotal: 1600,
+    refundRate: 21.875,
+  });
 
   // 班课只有丙：退 100、现金流入 0 → 退费率缺数给 null，不硬算成 0% 或无穷大
   const small = getRefundMonthContracts(dec, USER, '2026-12', { product: '班课' });
-  assert.deepEqual(small.rows.map((row) => row.student), ['丙']);
-  assert.deepEqual(small.summary, { refundContracts: 1, monthContracts: 1, refundTotal: 100, grossTotal: 0, refundRate: null });
+  assert.deepEqual(
+    small.rows.map((row) => row.student),
+    ['丙'],
+  );
+  assert.deepEqual(small.summary, {
+    refundContracts: 1,
+    monthContracts: 1,
+    refundTotal: 100,
+    grossTotal: 0,
+    refundRate: null,
+  });
 
   const unassigned = getRefundMonthContracts(dec, USER, '2026-12', { person: '未标注学管' });
-  assert.deepEqual(unassigned.rows.map((row) => row.student), ['丁']);
+  assert.deepEqual(
+    unassigned.rows.map((row) => row.student),
+    ['丁'],
+  );
   assert.equal(unassigned.summary.refundRate, 50);
 
   // 前端传来的原始写法「一对一」不是规范产品名，必须当空范围，不能回退成全部
   const wrongLabel = getRefundMonthContracts(dec, USER, '2026-12', { product: '一对一' });
   assert.equal(wrongLabel.rows.length, 0);
-  assert.deepEqual(wrongLabel.summary, { refundContracts: 0, monthContracts: 0, refundTotal: 0, grossTotal: 0, refundRate: null });
+  assert.deepEqual(wrongLabel.summary, {
+    refundContracts: 0,
+    monthContracts: 0,
+    refundTotal: 0,
+    grossTotal: 0,
+    refundRate: null,
+  });
 
   const cross = getRefundMonthContracts(dec, USER, '2026-12', { person: '张学管', product: '班课' });
   assert.equal(cross.rows.length, 0);
@@ -164,7 +251,13 @@ test('空月份 / 不存在的批次返回空明细；HTTP 路由校验月份并
   const { dec, otherUser, otherCenter } = seed();
   const empty = getRefundMonthContracts(dec, USER, '2026-09');
   assert.deepEqual(empty.rows, []);
-  assert.deepEqual(empty.summary, { refundContracts: 0, monthContracts: 0, refundTotal: 0, grossTotal: 0, refundRate: null });
+  assert.deepEqual(empty.summary, {
+    refundContracts: 0,
+    monthContracts: 0,
+    refundTotal: 0,
+    grossTotal: 0,
+    refundRate: null,
+  });
   assert.equal(getRefundMonthContracts(999999, USER, '2026-12').rows.length, 0);
 
   async function request(path: string, userId = USER): Promise<{ status: number; body: any }> {
@@ -181,12 +274,18 @@ test('空月份 / 不存在的批次返回空明细；HTTP 路由校验月份并
 
   const li = await request(base + '?reportId=' + dec + '&month=2026-12&person=' + encodeURIComponent('李学管'));
   assert.equal(li.status, 200);
-  assert.deepEqual(li.body.detail.rows.map((row: any) => row.student), ['丙']);
+  assert.deepEqual(
+    li.body.detail.rows.map((row: any) => row.student),
+    ['丙'],
+  );
   assert.equal(li.body.detail.summary.refundTotal, 100);
 
   const small = await request(base + '?reportId=' + dec + '&month=2026-12&product=' + encodeURIComponent('班课'));
   assert.equal(small.status, 200);
-  assert.deepEqual(small.body.detail.rows.map((row: any) => row.student), ['丙']);
+  assert.deepEqual(
+    small.body.detail.rows.map((row: any) => row.student),
+    ['丙'],
+  );
   assert.equal(small.body.detail.summary.refundRate, null);
 
   for (const month of ['', '2026-1', '2026/12', 'bad', '2026-12-01']) {
@@ -205,10 +304,19 @@ test('空月份 / 不存在的批次返回空明细；HTTP 路由校验月份并
   assert.equal(peeking.body.error, '还没有上传任何续费统计表');
   const otherOwn = await request(base + '?reportId=' + otherUser + '&month=2026-12', OTHER);
   assert.equal(otherOwn.status, 200);
-  assert.deepEqual(otherOwn.body.detail.rows.map((row: any) => row.student), ['别账号']);
+  assert.deepEqual(
+    otherOwn.body.detail.rows.map((row: any) => row.student),
+    ['别账号'],
+  );
   const centerB = await request(base + '?reportId=' + dec + '&month=2026-12');
-  assert.equal(centerB.body.detail.rows.some((row: any) => row.student === '外中心'), false);
+  assert.equal(
+    centerB.body.detail.rows.some((row: any) => row.student === '外中心'),
+    false,
+  );
   const centerBScope = getRefundMonthContracts(otherCenter, USER, '2026-12');
-  assert.deepEqual(centerBScope.rows.map((row) => row.student), ['外中心']);
+  assert.deepEqual(
+    centerBScope.rows.map((row) => row.student),
+    ['外中心'],
+  );
   assert.equal(centerBScope.centerName, '中心B');
 });

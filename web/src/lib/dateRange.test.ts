@@ -50,8 +50,9 @@ describe('rangeFromDays', () => {
 
 describe('toQueryString', () => {
   it('拼出正确查询串并编码', () => {
-    expect(toQueryString({ teacherId: 3, from: '2026-10-01', to: '2026-10-17' }))
-      .toBe('?teacherId=3&from=2026-10-01&to=2026-10-17');
+    expect(toQueryString({ teacherId: 3, from: '2026-10-01', to: '2026-10-17' })).toBe(
+      '?teacherId=3&from=2026-10-01&to=2026-10-17',
+    );
   });
 
   it('跳过空字符串 / null / undefined', () => {

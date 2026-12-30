@@ -10,7 +10,6 @@ import {
   migrateLegacyFolders,
   cleanupOrphanImages,
   ownerFolderFor,
-  stagingDirFor,
   STAGING_DIR_NAME,
 } from '../services/imageLifecycle.js';
 
@@ -82,7 +81,7 @@ describe('图片生命周期 · 暂存与提交', () => {
 
     // 记录里存的是正式路径
     assert.ok(!committed.startsWith(STAGING_DIR_NAME + '/'), '提交后不应再是暂存路径: ' + committed);
-    const [folder, file] = committed.split('/');
+    const [folder] = committed.split('/');
     assert.equal(folder, ownerFolderFor(followup.userId), '正式归档应按账户名分目录');
 
     // 暂存文件已挪走，正式文件已存在
@@ -225,7 +224,10 @@ describe('图片生命周期 · 历史目录迁移（数字ID -> 账户名）', 
 
     await req('PUT', '/api/draft', {
       token,
-      body: { clientId: 'migrate-test', payload: { images: [me.id + '/legacy.png'], form: {}, selectedIds: [], content: '', draft: '' } },
+      body: {
+        clientId: 'migrate-test',
+        payload: { images: [me.id + '/legacy.png'], form: {}, selectedIds: [], content: '', draft: '' },
+      },
     });
 
     // 执行迁移
@@ -248,10 +250,7 @@ describe('图片生命周期 · 历史目录迁移（数字ID -> 账户名）', 
       .prepare('SELECT payload FROM drafts WHERE user_id = ?')
       .get(me.id) as any;
     const payload = JSON.parse(draft.payload);
-    assert.ok(
-      payload.images.includes(folder + '/legacy.png'),
-      '草稿引用应改写为账户名路径'
-    );
+    assert.ok(payload.images.includes(folder + '/legacy.png'), '草稿引用应改写为账户名路径');
   });
 
   test('迁移是幂等的：再跑一次不重复移动', async () => {

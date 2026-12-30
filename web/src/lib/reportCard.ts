@@ -104,7 +104,7 @@ function measure(ctx: CanvasRenderingContext2D, paras: Para[], maxWidth: number)
   const measured = paras.map((p) => ({ ...p, lines: wrapText(ctx, p.text, maxWidth - p.indent, p.font) }));
   const height = measured.reduce(
     (h, p, i) => h + p.lines.length * LINE_H + (i < measured.length - 1 ? PARA_GAP : 0),
-    0
+    0,
   );
   return { paras: measured, height };
 }
@@ -138,9 +138,7 @@ export function drawReportCard(canvas: HTMLCanvasElement, input: ReportCardInput
   const farewellParas = farewellText
     ? [{ text: farewellText, color: FAREWELL_COLOR, font: FAREWELL_FONT, indent: 0, lines: [] }]
     : [];
-  const measuredFarewell = farewellParas.length
-    ? measure(ctx, farewellParas, maxWidth)
-    : { paras: [], height: 0 };
+  const measuredFarewell = farewellParas.length ? measure(ctx, farewellParas, maxWidth) : { paras: [], height: 0 };
 
   const titleLine = input.title || '月度总结与规划';
   const metaParts = (input.meta || '').split(' · ').filter(Boolean);
@@ -148,7 +146,7 @@ export function drawReportCard(canvas: HTMLCanvasElement, input: ReportCardInput
   // 每块的总高：标题 + 段落 + 块后间距（最后一块不加间距）。
   // 量高与绘制必须用同一份数组，否则两边会越走越偏。
   const blockTall = measuredBlocks.map(
-    (b, i) => HEADING_H + b.height + (i < measuredBlocks.length - 1 ? BLOCK_GAP : 0)
+    (b, i) => HEADING_H + b.height + (i < measuredBlocks.length - 1 ? BLOCK_GAP : 0),
   );
 
   // —— 量高：顶部占位必须镜像下面实际绘制 ——

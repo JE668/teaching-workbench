@@ -1,15 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BookOpen,
-  Database,
-  FileText,
-  Lightbulb,
-  Loader2,
-  RefreshCw,
-  Search,
-  Sparkles,
-  Users,
-} from 'lucide-react';
+import { BookOpen, Database, FileText, Lightbulb, Loader2, RefreshCw, Search, Sparkles, Users } from 'lucide-react';
 import { Card, CardBody, CardHeader } from '../components/ui/Card';
 import { Badge } from '../components/ui/Badge';
 import { Input, Select } from '../components/ui/Field';
@@ -92,7 +82,7 @@ interface OneTimeJoinCode {
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
-    ? value as Record<string, unknown>
+    ? (value as Record<string, unknown>)
     : null;
 }
 
@@ -110,7 +100,8 @@ function normalizeSearchResult(value: unknown): SearchResult | null {
   const id = numberValue(row.id, NaN);
   const sourceId = numberValue(row.source_id, NaN);
   const chunkText = textValue(row.chunk_text).trim();
-  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(sourceId) || sourceId <= 0 || !chunkText) return null;
+  if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(sourceId) || sourceId <= 0 || !chunkText)
+    return null;
   return {
     id,
     subject_group: textValue(row.subject_group, '未分科'),
@@ -136,14 +127,16 @@ function normalizeSimilarStudents(value: unknown): SimilarStudent[] {
     if (!row) return [];
     const studentId = numberValue(row.student_id, NaN);
     if (!Number.isSafeInteger(studentId) || studentId <= 0) return [];
-    return [{
-      student_id: studentId,
-      student_name: textValue(row.student_name, '未命名学生'),
-      subject_group: textValue(row.subject_group, '未分科'),
-      grade: textValue(row.grade, '未提供年级'),
-      similarity: numberValue(row.similarity),
-      matching_chunks: normalizeSearchResults(row.matching_chunks),
-    }];
+    return [
+      {
+        student_id: studentId,
+        student_name: textValue(row.student_name, '未命名学生'),
+        subject_group: textValue(row.subject_group, '未分科'),
+        grade: textValue(row.grade, '未提供年级'),
+        similarity: numberValue(row.similarity),
+        matching_chunks: normalizeSearchResults(row.matching_chunks),
+      },
+    ];
   });
 }
 
@@ -166,8 +159,14 @@ function normalizeStats(value: unknown, subjectGroup: string): KnowledgeStats {
 function normalizeDigest(value: unknown): Digest | null {
   const row = asRecord(value);
   const period = asRecord(row?.period);
-  if (!row || !period || typeof row.subject_group !== 'string' ||
-      typeof period.start !== 'string' || typeof period.end !== 'string') return null;
+  if (
+    !row ||
+    !period ||
+    typeof row.subject_group !== 'string' ||
+    typeof period.start !== 'string' ||
+    typeof period.end !== 'string'
+  )
+    return null;
   const fields = ['key_topics', 'teacher_insights', 'common_challenges', 'recommendations'] as const;
   if (fields.some((field) => !Array.isArray(row[field]))) return null;
   return {
@@ -184,7 +183,8 @@ function normalizeGroup(value: unknown): KnowledgeGroup | null {
   const row = asRecord(value);
   if (!row) return null;
   const id = numberValue(row.id, NaN);
-  if (!Number.isSafeInteger(id) || id <= 0 || typeof row.name !== 'string' || typeof row.subject_group !== 'string') return null;
+  if (!Number.isSafeInteger(id) || id <= 0 || typeof row.name !== 'string' || typeof row.subject_group !== 'string')
+    return null;
   return {
     id,
     name: row.name,
@@ -200,7 +200,8 @@ function normalizeGroupMember(value: unknown): KnowledgeGroupMember | null {
   const row = asRecord(value);
   if (!row) return null;
   const userId = numberValue(row.user_id, NaN);
-  if (!Number.isSafeInteger(userId) || userId <= 0 || typeof row.username !== 'string' || !row.username.trim()) return null;
+  if (!Number.isSafeInteger(userId) || userId <= 0 || typeof row.username !== 'string' || !row.username.trim())
+    return null;
   return {
     user_id: userId,
     username: row.username,
@@ -233,7 +234,8 @@ function parseMeta(raw: string | null): StudentMeta {
     const parsed = asRecord(JSON.parse(raw));
     if (!parsed) return {};
     return {
-      student_id: typeof parsed.student_id === 'number' && Number.isFinite(parsed.student_id) ? parsed.student_id : undefined,
+      student_id:
+        typeof parsed.student_id === 'number' && Number.isFinite(parsed.student_id) ? parsed.student_id : undefined,
       student_name: typeof parsed.student_name === 'string' ? parsed.student_name : undefined,
     };
   } catch {
@@ -284,7 +286,9 @@ function ResultCard({ item }: { item: SearchResult }) {
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Badge tone={tone}>{SOURCE_LABELS[item.source_type] ?? item.source_type}</Badge>
         <span className="text-xs text-slate-500 dark:text-slate-400">#{item.source_id}</span>
-        {meta.student_name ? <span className="text-xs text-slate-500 dark:text-slate-400">{meta.student_name}</span> : null}
+        {meta.student_name ? (
+          <span className="text-xs text-slate-500 dark:text-slate-400">{meta.student_name}</span>
+        ) : null}
         <span className="ml-auto">
           <SimilarityBar value={item.similarity} />
         </span>
@@ -294,7 +298,8 @@ function ResultCard({ item }: { item: SearchResult }) {
   );
 }
 export default function KnowledgeBase() {
-  const { success, error, info } = useToast();  const [subjectGroup, setSubjectGroup] = useState('数学');
+  const { success, error, info } = useToast();
+  const [subjectGroup, setSubjectGroup] = useState('数学');
   const [query, setQuery] = useState('');
   const [searching, setSearching] = useState(false);
   const [results, setResults] = useState<SearchResult[] | null>(null);
@@ -350,9 +355,9 @@ export default function KnowledgeBase() {
     try {
       const data = await api.get('/knowledge/groups');
       const rows = asRecord(data)?.groups;
-      setGroups(Array.isArray(rows)
-        ? rows.map(normalizeGroup).filter((group): group is KnowledgeGroup => group !== null)
-        : []);
+      setGroups(
+        Array.isArray(rows) ? rows.map(normalizeGroup).filter((group): group is KnowledgeGroup => group !== null) : [],
+      );
     } catch (err) {
       setGroups([]);
       error(err instanceof Error ? err.message : '加载教研组失败');
@@ -375,7 +380,7 @@ export default function KnowledgeBase() {
     setStatsLoading(true);
     try {
       const data = await api.get(
-        '/knowledge/stats?subjectGroup=' + encodeURIComponent(effectiveSubjectGroup) + scopeSuffix
+        '/knowledge/stats?subjectGroup=' + encodeURIComponent(effectiveSubjectGroup) + scopeSuffix,
       );
       setStats(normalizeStats(data, effectiveSubjectGroup));
     } catch (err) {
@@ -449,7 +454,7 @@ export default function KnowledgeBase() {
   const updateGroupFromResponse = (value: unknown, groupId: number): boolean => {
     const updated = normalizeGroup(value);
     if (!updated || updated.id !== groupId) return false;
-    setGroups((current) => current.map((group) => group.id === groupId ? updated : group));
+    setGroups((current) => current.map((group) => (group.id === groupId ? updated : group)));
     return true;
   };
 
@@ -487,7 +492,12 @@ export default function KnowledgeBase() {
   const handleRotateJoinCode = async () => {
     if (!selectedGroup || selectedGroup.role !== 'owner' || selectedGroupManagementBusy) return;
     const groupId = selectedGroup.id;
-    if (!window.confirm('轮换后，旧邀请码会立即失效；新邀请码只显示一次。确认轮换「' + selectedGroup.name + '」的邀请码吗？')) return;
+    if (
+      !window.confirm(
+        '轮换后，旧邀请码会立即失效；新邀请码只显示一次。确认轮换「' + selectedGroup.name + '」的邀请码吗？',
+      )
+    )
+      return;
     const requestId = ++groupManagementRequest.current;
     setGroupManagementBusy({ groupId, action: 'rotate' });
     setGroupManagementError(null);
@@ -513,7 +523,12 @@ export default function KnowledgeBase() {
   const handleRevokeJoinCode = async () => {
     if (!selectedGroup || selectedGroup.role !== 'owner' || selectedGroupManagementBusy) return;
     const groupId = selectedGroup.id;
-    if (!window.confirm('撤销后，现有邀请码都会失效，需重新轮换才能邀请新成员。确认撤销「' + selectedGroup.name + '」的邀请码吗？')) return;
+    if (
+      !window.confirm(
+        '撤销后，现有邀请码都会失效，需重新轮换才能邀请新成员。确认撤销「' + selectedGroup.name + '」的邀请码吗？',
+      )
+    )
+      return;
     const requestId = ++groupManagementRequest.current;
     setGroupManagementBusy({ groupId, action: 'revoke' });
     setGroupManagementError(null);
@@ -534,9 +549,19 @@ export default function KnowledgeBase() {
   };
 
   const handleRemoveGroupMember = async (member: KnowledgeGroupMember) => {
-    if (!selectedGroup || selectedGroup.role !== 'owner' || selectedGroupManagementBusy || member.role !== 'member') return;
+    if (!selectedGroup || selectedGroup.role !== 'owner' || selectedGroupManagementBusy || member.role !== 'member')
+      return;
     const groupId = selectedGroup.id;
-    if (!window.confirm('确认将普通成员「' + member.username + '」从「' + selectedGroup.name + '」移除吗？该成员将立即失去此共享范围的访问权限。')) return;
+    if (
+      !window.confirm(
+        '确认将普通成员「' +
+          member.username +
+          '」从「' +
+          selectedGroup.name +
+          '」移除吗？该成员将立即失去此共享范围的访问权限。',
+      )
+    )
+      return;
     const requestId = ++groupManagementRequest.current;
     setGroupManagementBusy({ groupId, action: 'remove', memberId: member.user_id });
     setGroupManagementError(null);
@@ -548,13 +573,17 @@ export default function KnowledgeBase() {
       if (groupManagementRequest.current !== requestId) return;
       const summaryUpdated = updateGroupFromResponse(asRecord(data)?.group, groupId);
       if (!summaryUpdated) {
-        setGroups((current) => current.map((group) => group.id === groupId
-          ? { ...group, member_count: Math.max(0, group.member_count - 1) }
-          : group));
+        setGroups((current) =>
+          current.map((group) =>
+            group.id === groupId ? { ...group, member_count: Math.max(0, group.member_count - 1) } : group,
+          ),
+        );
       }
-      setGroupMembers((current) => current?.groupId === groupId
-        ? { groupId, rows: current.rows.filter((row) => row.user_id !== member.user_id) }
-        : current);
+      setGroupMembers((current) =>
+        current?.groupId === groupId
+          ? { groupId, rows: current.rows.filter((row) => row.user_id !== member.user_id) }
+          : current,
+      );
       success('已移除成员「' + member.username + '」');
     } catch (err) {
       if (groupManagementRequest.current === requestId) {
@@ -578,7 +607,8 @@ export default function KnowledgeBase() {
           encodeURIComponent(effectiveSubjectGroup) +
           '&q=' +
           encodeURIComponent(text) +
-          '&limit=10' + scopeSuffix
+          '&limit=10' +
+          scopeSuffix,
       );
       setResults(normalizeSearchResults(asRecord(data)?.results));
       setSearchedAt(new Date().toLocaleTimeString());
@@ -620,7 +650,8 @@ export default function KnowledgeBase() {
           '&startDate=' +
           encodeURIComponent(digestRange.start) +
           '&endDate=' +
-          encodeURIComponent(digestRange.end + ' 23:59:59') + scopeSuffix
+          encodeURIComponent(digestRange.end + ' 23:59:59') +
+          scopeSuffix,
       );
       const nextDigest = normalizeDigest(asRecord(data)?.digest);
       if (!nextDigest) throw new Error('周报响应格式异常，未展示不完整结果');
@@ -639,8 +670,14 @@ export default function KnowledgeBase() {
       error('请填写要对比的学生 id（正整数）');
       return;
     }
-    const weakPoints = similarInput.weakPoints.split(/[,\uff0c\n]/).map((s) => s.trim()).filter(Boolean);
-    const strongPoints = similarInput.strongPoints.split(/[,\uff0c\n]/).map((s) => s.trim()).filter(Boolean);
+    const weakPoints = similarInput.weakPoints
+      .split(/[,\uff0c\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const strongPoints = similarInput.strongPoints
+      .split(/[,\uff0c\n]/)
+      .map((s) => s.trim())
+      .filter(Boolean);
     setSimilarLoading(true);
     try {
       const data = await api.post('/knowledge/similar-students', {
@@ -684,7 +721,10 @@ export default function KnowledgeBase() {
             value={effectiveSubjectGroup}
             disabled={selectedGroup !== null}
             onChange={(e) => setSubjectGroup(e.target.value)}
-            options={[...new Set([effectiveSubjectGroup, ...DEFAULT_GROUPS])].map((name) => ({ value: name, label: name }))}
+            options={[...new Set([effectiveSubjectGroup, ...DEFAULT_GROUPS])].map((name) => ({
+              value: name,
+              label: name,
+            }))}
           />
         </div>
       </div>
@@ -712,11 +752,23 @@ export default function KnowledgeBase() {
                 })),
               ]}
             />
-            <div className={'rounded-xl border px-3 py-2 text-sm ' + (selectedGroup ? 'border-brand-200 dark:border-brand-900 bg-brand-50 text-brand-800 dark:text-brand-300' : 'border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300')}>
+            <div
+              className={
+                'rounded-xl border px-3 py-2 text-sm ' +
+                (selectedGroup
+                  ? 'border-brand-200 dark:border-brand-900 bg-brand-50 text-brand-800 dark:text-brand-300'
+                  : 'border-slate-200 dark:border-slate-700/60 bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300')
+              }
+            >
               {selectedGroup ? (
-                <p><strong>共享范围：{selectedGroup.name}</strong> · {selectedGroup.member_count} 名成员 · 仅该组已加入成员的本科目内容参与检索。</p>
+                <p>
+                  <strong>共享范围：{selectedGroup.name}</strong> · {selectedGroup.member_count} 名成员 ·
+                  仅该组已加入成员的本科目内容参与检索。
+                </p>
               ) : (
-                <p><strong>个人范围</strong> · 仅检索和维护本人内容，其他教师及未加入的群组不可见。</p>
+                <p>
+                  <strong>个人范围</strong> · 仅检索和维护本人内容，其他教师及未加入的群组不可见。
+                </p>
               )}
             </div>
           </div>
@@ -724,7 +776,9 @@ export default function KnowledgeBase() {
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
             <section className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
               <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">创建教研组</h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">创建后自动成为 owner，并获得只能使用一次的邀请码。</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                创建后自动成为 owner，并获得只能使用一次的邀请码。
+              </p>
               <div className="mt-3 grid gap-3 sm:grid-cols-2">
                 <Input
                   label="新教研组名称"
@@ -745,14 +799,20 @@ export default function KnowledgeBase() {
                 disabled={groupBusy !== null}
                 className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg bg-brand-600 px-3 text-xs font-medium text-white disabled:opacity-60"
               >
-                {groupBusy === 'create' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
+                {groupBusy === 'create' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Users className="h-3.5 w-3.5" />
+                )}
                 创建教研组
               </button>
             </section>
 
             <section className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
               <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">加入已有教研组</h2>
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">输入组内成员安全转交的一次性邀请码；加入后原邀请码立即失效。</p>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                输入组内成员安全转交的一次性邀请码；加入后原邀请码立即失效。
+              </p>
               <Input
                 label="一次性邀请码"
                 value={joinCode}
@@ -767,18 +827,27 @@ export default function KnowledgeBase() {
                 disabled={groupBusy !== null}
                 className="mt-3 inline-flex h-9 items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60"
               >
-                {groupBusy === 'join' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
+                {groupBusy === 'join' ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Users className="h-3.5 w-3.5" />
+                )}
                 加入教研组
               </button>
             </section>
           </div>
 
           {selectedGroup?.role === 'owner' ? (
-            <section className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700/60 p-3" aria-label="教研组管理">
+            <section
+              className="mt-4 rounded-xl border border-slate-200 dark:border-slate-700/60 p-3"
+              aria-label="教研组管理"
+            >
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h2 className="text-sm font-medium text-slate-800 dark:text-slate-100">教研组管理</h2>
-                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">仅 owner 可查看成员和维护邀请码；移除成员后，该成员立即失去共享访问权限。</p>
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    仅 owner 可查看成员和维护邀请码；移除成员后，该成员立即失去共享访问权限。
+                  </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button
@@ -787,8 +856,16 @@ export default function KnowledgeBase() {
                     disabled={selectedGroupManagementBusy !== null}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 px-3 text-xs font-medium text-slate-700 dark:text-slate-200 disabled:opacity-60"
                   >
-                    {selectedGroupManagementBusy?.action === 'members' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />}
-                    {selectedGroupManagementBusy?.action === 'members' ? '加载成员中' : groupMembers?.groupId === selectedGroup.id ? '刷新成员' : '查看成员'}
+                    {selectedGroupManagementBusy?.action === 'members' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Users className="h-3.5 w-3.5" />
+                    )}
+                    {selectedGroupManagementBusy?.action === 'members'
+                      ? '加载成员中'
+                      : groupMembers?.groupId === selectedGroup.id
+                        ? '刷新成员'
+                        : '查看成员'}
                   </button>
                   <button
                     type="button"
@@ -796,7 +873,11 @@ export default function KnowledgeBase() {
                     disabled={selectedGroupManagementBusy !== null}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-3 text-xs font-medium text-amber-700 dark:text-amber-300 disabled:opacity-60"
                   >
-                    {selectedGroupManagementBusy?.action === 'rotate' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                    {selectedGroupManagementBusy?.action === 'rotate' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-3.5 w-3.5" />
+                    )}
                     {selectedGroupManagementBusy?.action === 'rotate' ? '轮换中' : '轮换邀请码'}
                   </button>
                   <button
@@ -805,25 +886,39 @@ export default function KnowledgeBase() {
                     disabled={selectedGroupManagementBusy !== null}
                     className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 text-xs font-medium text-red-700 dark:text-red-300 disabled:opacity-60"
                   >
-                    {selectedGroupManagementBusy?.action === 'revoke' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                    {selectedGroupManagementBusy?.action === 'revoke' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : null}
                     {selectedGroupManagementBusy?.action === 'revoke' ? '撤销中' : '撤销邀请码'}
                   </button>
                 </div>
               </div>
               {groupManagementError?.groupId === selectedGroup.id ? (
-                <p className="mt-3 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-xs text-red-700 dark:text-red-300" role="alert">
+                <p
+                  className="mt-3 rounded-lg border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-xs text-red-700 dark:text-red-300"
+                  role="alert"
+                >
                   {groupManagementError.message}
                 </p>
               ) : null}
               {groupMembers?.groupId === selectedGroup.id ? (
-                <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700/60" aria-label="组成员列表">
+                <ul
+                  className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 rounded-lg border border-slate-200 dark:border-slate-700/60"
+                  aria-label="组成员列表"
+                >
                   {groupMembers.rows.map((member) => {
-                    const removing = selectedGroupManagementBusy?.action === 'remove' && selectedGroupManagementBusy.memberId === member.user_id;
+                    const removing =
+                      selectedGroupManagementBusy?.action === 'remove' &&
+                      selectedGroupManagementBusy.memberId === member.user_id;
                     return (
                       <li key={member.user_id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">
                         <span className="font-medium text-slate-800 dark:text-slate-100">{member.username}</span>
-                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs text-slate-600 dark:text-slate-300">{member.role}</span>
-                        <span className="text-xs text-slate-500 dark:text-slate-400">加入时间：{member.joined_at || '未提供'}</span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs text-slate-600 dark:text-slate-300">
+                          {member.role}
+                        </span>
+                        <span className="text-xs text-slate-500 dark:text-slate-400">
+                          加入时间：{member.joined_at || '未提供'}
+                        </span>
                         {member.role === 'member' ? (
                           <button
                             type="button"
@@ -842,22 +937,35 @@ export default function KnowledgeBase() {
                   })}
                 </ul>
               ) : selectedGroupManagementBusy?.action !== 'members' ? (
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">点击「查看成员」从服务端加载当前组的实际成员。</p>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">
+                  点击「查看成员」从服务端加载当前组的实际成员。
+                </p>
               ) : (
-                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400" role="status">正在加载当前组成员…</p>
+                <p className="mt-3 text-xs text-slate-500 dark:text-slate-400" role="status">
+                  正在加载当前组成员…
+                </p>
               )}
             </section>
           ) : null}
 
           {oneTimeJoinCode && oneTimeJoinCode.groupId === selectedGroup?.id ? (
-            <div className="mt-4 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900" role="status">
+            <div
+              className="mt-4 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 p-3 text-sm text-amber-900"
+              role="status"
+            >
               <div className="flex items-center justify-between gap-3">
                 <p className="font-medium">
-                  {oneTimeJoinCode.kind === 'rotated' ? '新一次性邀请码（旧码已失效，仅本次显示）' : '一次性邀请码（仅本次显示，请通过安全渠道发送）'}
+                  {oneTimeJoinCode.kind === 'rotated'
+                    ? '新一次性邀请码（旧码已失效，仅本次显示）'
+                    : '一次性邀请码（仅本次显示，请通过安全渠道发送）'}
                 </p>
-                <button type="button" onClick={() => setOneTimeJoinCode(null)} className="text-xs underline">关闭邀请码</button>
+                <button type="button" onClick={() => setOneTimeJoinCode(null)} className="text-xs underline">
+                  关闭邀请码
+                </button>
               </div>
-              <code className="mt-2 block break-all rounded bg-white dark:bg-slate-900 px-2 py-1.5 text-xs">{oneTimeJoinCode.code}</code>
+              <code className="mt-2 block break-all rounded bg-white dark:bg-slate-900 px-2 py-1.5 text-xs">
+                {oneTimeJoinCode.code}
+              </code>
               <p className="mt-2 text-xs">
                 {oneTimeJoinCode.kind === 'rotated'
                   ? '旧邀请码已失效；新邀请码只可由一位新成员使用，关闭或刷新后无法再次查看。'
@@ -900,10 +1008,13 @@ export default function KnowledgeBase() {
             </p>
           ) : null}
           {results === null ? (
-            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">输入一句话，从{selectedGroup ? '当前共享组成员' : '本人'}的历史记录里找最接近的片段。</p>
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              输入一句话，从{selectedGroup ? '当前共享组成员' : '本人'}的历史记录里找最接近的片段。
+            </p>
           ) : results.length === 0 ? (
             <div className="mt-4 rounded-lg border border-dashed border-slate-200 dark:border-slate-700/60 p-6 text-center text-sm text-slate-500 dark:text-slate-400">
-              没有达到相似度阈值的片段。{selectedGroup ? '可由组内成员在个人范围维护自己的索引。' : '可以先点下方「增量索引」把最新内容入库。'}
+              没有达到相似度阈值的片段。
+              {selectedGroup ? '可由组内成员在个人范围维护自己的索引。' : '可以先点下方「增量索引」把最新内容入库。'}
             </div>
           ) : (
             <div className="mt-4 space-y-2">
@@ -918,7 +1029,11 @@ export default function KnowledgeBase() {
       <Card>
         <CardHeader
           title={selectedGroup ? '共享知识库统计' : '个人知识库统计'}
-          description={selectedGroup ? '共享范围为只读检索；索引维护请切换到个人知识库' : '新增回访/月报后点一次增量索引，本人知识库即可被检索'}
+          description={
+            selectedGroup
+              ? '共享范围为只读检索；索引维护请切换到个人知识库'
+              : '新增回访/月报后点一次增量索引，本人知识库即可被检索'
+          }
           icon={<Database className="h-3.5 w-3.5" />}
           action={
             <div className="flex gap-2">
@@ -958,11 +1073,15 @@ export default function KnowledgeBase() {
             <div className="grid gap-4 sm:grid-cols-4">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
                 <p className="text-xs text-slate-500 dark:text-slate-400">知识片段</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{stats.total_chunks}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {stats.total_chunks}
+                </p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
                 <p className="text-xs text-slate-500 dark:text-slate-400">覆盖学生</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">{stats.unique_students}</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {stats.unique_students}
+                </p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3">
                 <p className="text-xs text-slate-500 dark:text-slate-400">最近索引</p>
@@ -1089,7 +1208,9 @@ export default function KnowledgeBase() {
             </div>
             <div className="mt-3 space-y-3">
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">薄弱点（逗号分隔）</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  薄弱点（逗号分隔）
+                </span>
                 <input
                   type="text"
                   value={similarInput.weakPoints}
@@ -1099,7 +1220,9 @@ export default function KnowledgeBase() {
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">优势点（逗号分隔）</span>
+                <span className="mb-1 block text-xs font-medium text-slate-500 dark:text-slate-400">
+                  优势点（逗号分隔）
+                </span>
                 <input
                   type="text"
                   value={similarInput.strongPoints}
@@ -1120,13 +1243,18 @@ export default function KnowledgeBase() {
             </div>
 
             {similarStudents === null ? (
-              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">填好画像后检索，能看到历史上处理过类似情况的学生与当时的片段。</p>
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                填好画像后检索，能看到历史上处理过类似情况的学生与当时的片段。
+              </p>
             ) : similarStudents.length === 0 ? (
               <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">没有找到相似的学情记录。</p>
             ) : (
               <div className="mt-4 space-y-3">
                 {similarStudents.map((student) => (
-                  <div key={student.student_id} className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3">
+                  <div
+                    key={student.student_id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-700/60 p-3"
+                  >
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-sm font-medium text-slate-900 dark:text-white">{student.student_name}</span>
                       <Badge tone="neutral">{student.grade}</Badge>

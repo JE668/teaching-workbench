@@ -32,12 +32,7 @@ export const COLORS = {
 };
 
 /** 按给定宽度对文本换行（CJK 逐字 + 拉丁词成组，避免把 "123" 折断） */
-export function wrapText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-  font: string
-): string[] {
+export function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, font: string): string[] {
   ctx.font = font;
   const lines: string[] = [];
   // 先按已有的 \n 拆段，段内再按宽度折行
@@ -65,7 +60,6 @@ export function wrapText(
         col += w;
       }
       // 空格宽度已含在 w 里（token=ch=' '）；再补一次会让连续空格场景列宽翻倍、提前换行
-
     }
     lines.push(line);
   }

@@ -76,7 +76,11 @@ function courseKey(row: { studentId: string; subject: string | null }): string {
 }
 
 function statOf(snapshot: BiSnapshot): {
-  purpleRows: number; purpleStudents: number; renewedStudents: number; greenStudents: number; courseCount: number;
+  purpleRows: number;
+  purpleStudents: number;
+  renewedStudents: number;
+  greenStudents: number;
+  courseCount: number;
 } {
   const purpleIds = new Set<string>();
   const purpleCourses = new Set<string>();
@@ -97,12 +101,22 @@ function statOf(snapshot: BiSnapshot): {
   renewedIds.forEach((id) => {
     if (!purpleIds.has(id)) greenStudents += 1;
   });
-  return { purpleRows, purpleStudents: purpleIds.size, renewedStudents: renewedIds.size, greenStudents, courseCount: allCourses.size };
+  return {
+    purpleRows,
+    purpleStudents: purpleIds.size,
+    renewedStudents: renewedIds.size,
+    greenStudents,
+    courseCount: allCourses.size,
+  };
 }
 
 function currentDetailCounts(reportId: number): { subject: number; student: number } {
-  const subject = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?').get(reportId) as { n: number };
-  const student = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_student_detail WHERE report_id = ?').get(reportId) as { n: number };
+  const subject = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?')
+    .get(reportId) as { n: number };
+  const student = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_student_detail WHERE report_id = ?')
+    .get(reportId) as { n: number };
   return { subject: Number(subject?.n ?? 0), student: Number(student?.n ?? 0) };
 }
 
@@ -113,8 +127,16 @@ function assertRowSwing(prev: { subject: number; student: number }, next: { subj
     if (delta > ROW_SWING_LIMIT) {
       throw new BiSyncError(
         'failed',
-        label + '行数从 ' + before + ' 变成 ' + after + '（波动 ' + Math.round(delta * 100) + '%），超过 ' +
-          Math.round(ROW_SWING_LIMIT * 100) + '% 阈值，已拒绝覆盖。请先核对 BI 侧数据是否正常。',
+        label +
+          '行数从 ' +
+          before +
+          ' 变成 ' +
+          after +
+          '（波动 ' +
+          Math.round(delta * 100) +
+          '%），超过 ' +
+          Math.round(ROW_SWING_LIMIT * 100) +
+          '% 阈值，已拒绝覆盖。请先核对 BI 侧数据是否正常。',
       );
     }
   };
@@ -153,27 +175,61 @@ function writeSnapshot(reportId: number, snapshot: BiSnapshot, mergedIntoExcel: 
 
     for (const r of snapshot.subjectRows) {
       insSubject.run(
-        reportId, r.studentId, r.studentName, r.teacher, r.teacherNo, r.manager, r.grade, r.subjectGroup,
-        r.bigSubjectGroup, r.subject, r.remainingHours, r.remainingSegment, r.lastMonthSubjectStatus, r.courseProduct,
-        r.subjectRenewed, r.renewProduct, r.renewHours, r.sourceRow,
+        reportId,
+        r.studentId,
+        r.studentName,
+        r.teacher,
+        r.teacherNo,
+        r.manager,
+        r.grade,
+        r.subjectGroup,
+        r.bigSubjectGroup,
+        r.subject,
+        r.remainingHours,
+        r.remainingSegment,
+        r.lastMonthSubjectStatus,
+        r.courseProduct,
+        r.subjectRenewed,
+        r.renewProduct,
+        r.renewHours,
+        r.sourceRow,
       );
     }
     for (const r of snapshot.studentRows) {
       insStudent.run(
-        reportId, r.studentId, r.studentName, r.manager, r.grade, r.firstEnrollDate, r.enrollDays,
-        r.coef, r.type, r.courseProduct, r.classLast1, r.classLast2, r.renewed, r.renewTime, r.sourceRow,
+        reportId,
+        r.studentId,
+        r.studentName,
+        r.manager,
+        r.grade,
+        r.firstEnrollDate,
+        r.enrollDays,
+        r.coef,
+        r.type,
+        r.courseProduct,
+        r.classLast1,
+        r.classLast2,
+        r.renewed,
+        r.renewTime,
+        r.sourceRow,
       );
     }
 
-    const note = (mergedIntoExcel ? '业绩/业绩明细保留 Excel 原值；' : '') +
-      '续科率与续生率明细已由 BI 实时同步于 ' + localStamp(snapshot.fetchedAt);
-    renewalDb.prepare(`
+    const note =
+      (mergedIntoExcel ? '业绩/业绩明细保留 Excel 原值；' : '') +
+      '续科率与续生率明细已由 BI 实时同步于 ' +
+      localStamp(snapshot.fetchedAt);
+    renewalDb
+      .prepare(
+        `
       UPDATE renewal_report
       SET status = 'committed', note = ?,
           row_count = CASE WHEN ? THEN row_count ELSE ? END,
           uploaded_at = CASE WHEN ? THEN uploaded_at ELSE (${SQL_NOW}) END
       WHERE id = ?
-    `).run(note, mergedIntoExcel ? 1 : 0, snapshot.subjectRows.length, mergedIntoExcel ? 1 : 0, reportId);
+    `,
+      )
+      .run(note, mergedIntoExcel ? 1 : 0, snapshot.subjectRows.length, mergedIntoExcel ? 1 : 0, reportId);
   });
 
   run();
@@ -186,19 +242,40 @@ function localStamp(iso: string | null): string {
   return new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
 }
 
-function recordSync(userId: number, reportId: number | null, statMonth: string | null, status: BiSyncStatus, message: string, snapshot: BiSnapshot | null, durationMs: number): void {
-  renewalDb.prepare(`
+function recordSync(
+  userId: number,
+  reportId: number | null,
+  statMonth: string | null,
+  status: BiSyncStatus,
+  message: string,
+  snapshot: BiSnapshot | null,
+  durationMs: number,
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_bi_sync
       (report_id, uploaded_by, stat_month, status, message, subject_rows, student_rows, duration_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    reportId, userId, statMonth, status, message,
-    snapshot?.subjectRows.length ?? 0, snapshot?.studentRows.length ?? 0, durationMs,
-  );
+  `,
+    )
+    .run(
+      reportId,
+      userId,
+      statMonth,
+      status,
+      message,
+      snapshot?.subjectRows.length ?? 0,
+      snapshot?.studentRows.length ?? 0,
+      durationMs,
+    );
 }
 
 /** 执行一次同步（幂等）。失败不抛，统一返回带 status 的结果，便于登录钩子 fire-and-forget。 */
-export async function runBiSync(userId: number, options: { sumMonth?: number; force?: boolean } = {}): Promise<BiSyncResult> {
+export async function runBiSync(
+  userId: number,
+  options: { sumMonth?: number; force?: boolean } = {},
+): Promise<BiSyncResult> {
   const sumMonth = options.sumMonth ?? currentSumMonth();
   // 同一用户同一自然月只需合并一次请求；不同用户或不同月份必须各自运行，不能复用别人的返回。
   const flightKey = userId + ':' + sumMonth;
@@ -212,9 +289,20 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
       const message = '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里';
       recordSync(userId, null, statMonth, 'auth_expired', message, null, Date.now() - startedAt);
       return {
-        status: 'auth_expired', reportId: null, statMonth, subjectRows: 0, courseCount: 0, studentRows: 0,
-        purpleRows: 0, purpleStudents: 0, renewedStudents: 0, greenStudents: 0,
-        fetchedAt: null, durationMs: Date.now() - startedAt, message, mergedIntoExcel: false,
+        status: 'auth_expired',
+        reportId: null,
+        statMonth,
+        subjectRows: 0,
+        courseCount: 0,
+        studentRows: 0,
+        purpleRows: 0,
+        purpleStudents: 0,
+        renewedStudents: 0,
+        greenStudents: 0,
+        fetchedAt: null,
+        durationMs: Date.now() - startedAt,
+        message,
+        mergedIntoExcel: false,
       };
     }
 
@@ -223,7 +311,10 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
     try {
       snapshot = await fetchMonthSnapshot(session, sumMonth);
       if (snapshot.subjectRows.length === 0 && snapshot.studentRows.length === 0) {
-        throw new BiSyncError('failed', 'BI 返回 0 行数据（' + statMonth + '）。请确认该月是否已开表，或 BI 侧是否改了口径。');
+        throw new BiSyncError(
+          'failed',
+          'BI 返回 0 行数据（' + statMonth + '）。请确认该月是否已开表，或 BI 侧是否改了口径。',
+        );
       }
 
       const target = pickTargetReport(userId, statMonth);
@@ -235,14 +326,29 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
 
       const stat = statOf(snapshot);
       const durationMs = Date.now() - startedAt;
-      const message = '已同步 ' + statMonth + '：续科 ' + stat.courseCount + ' 科次（' + snapshot.subjectRows.length +
-        ' 行明细）/ 续生 ' + snapshot.studentRows.length + ' 人';
+      const message =
+        '已同步 ' +
+        statMonth +
+        '：续科 ' +
+        stat.courseCount +
+        ' 科次（' +
+        snapshot.subjectRows.length +
+        ' 行明细）/ 续生 ' +
+        snapshot.studentRows.length +
+        ' 人';
       recordSync(userId, reportId, statMonth, 'succeeded', message, snapshot, durationMs);
       log.info({ userId, reportId, statMonth, ...stat }, 'BI 同步完成');
       return {
-        status: 'succeeded', reportId, statMonth,
-        subjectRows: snapshot.subjectRows.length, studentRows: snapshot.studentRows.length,
-        ...stat, fetchedAt: snapshot.fetchedAt, durationMs, message, mergedIntoExcel: target.mergedIntoExcel,
+        status: 'succeeded',
+        reportId,
+        statMonth,
+        subjectRows: snapshot.subjectRows.length,
+        studentRows: snapshot.studentRows.length,
+        ...stat,
+        fetchedAt: snapshot.fetchedAt,
+        durationMs,
+        message,
+        mergedIntoExcel: target.mergedIntoExcel,
       } satisfies BiSyncResult;
     } catch (error) {
       const status: BiSyncStatus = error instanceof BiAuthError ? 'auth_expired' : 'failed';
@@ -250,10 +356,20 @@ export async function runBiSync(userId: number, options: { sumMonth?: number; fo
       recordSync(userId, reportId, statMonth, status, message, snapshot, Date.now() - startedAt);
       log.warn({ err: message, status }, 'BI 同步失败');
       return {
-        status, reportId, statMonth,
-        subjectRows: snapshot?.subjectRows.length ?? 0, courseCount: 0, studentRows: snapshot?.studentRows.length ?? 0,
-        purpleRows: 0, purpleStudents: 0, renewedStudents: 0, greenStudents: 0,
-        fetchedAt: snapshot?.fetchedAt ?? null, durationMs: Date.now() - startedAt, message, mergedIntoExcel: false,
+        status,
+        reportId,
+        statMonth,
+        subjectRows: snapshot?.subjectRows.length ?? 0,
+        courseCount: 0,
+        studentRows: snapshot?.studentRows.length ?? 0,
+        purpleRows: 0,
+        purpleStudents: 0,
+        renewedStudents: 0,
+        greenStudents: 0,
+        fetchedAt: snapshot?.fetchedAt ?? null,
+        durationMs: Date.now() - startedAt,
+        message,
+        mergedIntoExcel: false,
       };
     } finally {
       // 无会话分支在上面就 return 了，走不到这里；真正的复位统一由外层的 settled 回调做
@@ -285,13 +401,21 @@ export interface BiSyncSummary {
 }
 
 export function getBiSyncSummary(userId: number): BiSyncSummary {
-  const last = renewalDb.prepare(`
+  const last = renewalDb
+    .prepare(
+      `
     SELECT * FROM renewal_bi_sync WHERE uploaded_by = ? ORDER BY id DESC LIMIT 1
-  `).get(userId) as any;
+  `,
+    )
+    .get(userId) as any;
 
-  const lastOk = renewalDb.prepare(`
+  const lastOk = renewalDb
+    .prepare(
+      `
     SELECT * FROM renewal_bi_sync WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1
-  `).get(userId) as any;
+  `,
+    )
+    .get(userId) as any;
 
   const session = readSession(userId);
   let ageMinutes: number | null = null;
@@ -321,9 +445,13 @@ const LOGIN_SYNC_MIN_INTERVAL_MS = 30 * 60 * 1000;
 
 export function shouldSyncOnLogin(userId: number): boolean {
   if (!readSession(userId)) return false;
-  const lastOk = renewalDb.prepare(`
+  const lastOk = renewalDb
+    .prepare(
+      `
     SELECT fetched_at FROM renewal_bi_sync WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1
-  `).get(userId) as { fetched_at?: string } | undefined;
+  `,
+    )
+    .get(userId) as { fetched_at?: string } | undefined;
   if (!lastOk?.fetched_at) return true;
   const at = new Date(String(lastOk.fetched_at).replace(' ', 'T') + '+08:00').getTime();
   if (!Number.isFinite(at)) return true;

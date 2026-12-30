@@ -25,7 +25,7 @@ beforeEach(() => {
 async function collectSse(
   path: string,
   body: unknown = {},
-  authToken?: string
+  authToken?: string,
 ): Promise<{ status: number; contentType: string | null; events: { event: string; data: any }[]; raw: string }> {
   const res = await fetch(url(path), {
     method: 'POST',
@@ -97,15 +97,27 @@ async function catalogXlsx(): Promise<Uint8Array> {
 
   ws.mergeCells(5, 1, 6, 1);
   set(5, 1, '人教版（2024）');
-  set(5, 2, '1'); set(5, 3, '古代诗歌鉴赏'); set(5, 4, '专题'); set(5, 5, '★★'); set(5, 6, '★★★');
-  set(6, 2, '2'); set(6, 3, '记叙文写作'); set(6, 4, '专题'); set(6, 5, '★★★'); set(6, 6, '★★★★');
+  set(5, 2, '1');
+  set(5, 3, '古代诗歌鉴赏');
+  set(5, 4, '专题');
+  set(5, 5, '★★');
+  set(5, 6, '★★★');
+  set(6, 2, '2');
+  set(6, 3, '记叙文写作');
+  set(6, 4, '专题');
+  set(6, 5, '★★★');
+  set(6, 6, '★★★★');
 
-  return await wb.xlsx.writeBuffer() as any;
+  return (await wb.xlsx.writeBuffer()) as any;
 }
 
 function form(bytes: Uint8Array, extra: Record<string, string> = {}) {
   const fd = new FormData();
-  fd.append('file', new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'course-catalog.xlsx');
+  fd.append(
+    'file',
+    new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+    'course-catalog.xlsx',
+  );
   for (const [k, v] of Object.entries(extra)) fd.append(k, v);
   return fd;
 }
@@ -136,7 +148,10 @@ describe('课程目录导入', () => {
   });
 
   test('dryRun 只预览不落库', async () => {
-    const res = await req('POST', '/api/catalog/import', { token, raw: form(await catalogXlsx(), { band: '高中', dryRun: '1' }) });
+    const res = await req('POST', '/api/catalog/import', {
+      token,
+      raw: form(await catalogXlsx(), { band: '高中', dryRun: '1' }),
+    });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     assert.equal(res.body.dryRun, true);
     assert.equal(res.body.coursesTotal, 2);
@@ -292,9 +307,7 @@ describe('掌握星级 AI 初评', () => {
     await clearStars();
     const list = await req('GET', '/api/catalog/courses', { token });
     const ids: number[] = list.body.courses.map((c: any) => c.id);
-    setStarGenerator(async () =>
-      JSON.stringify({ results: ids.map((id, i) => ({ id, star: 3 + (i % 2) })) })
-    );
+    setStarGenerator(async () => JSON.stringify({ results: ids.map((id, i) => ({ id, star: 3 + (i % 2) })) }));
 
     const sse = await collectSse('/api/catalog/courses/suggest-stars', {}, token);
     assert.equal(sse.status, 200);
@@ -317,7 +330,12 @@ describe('掌握星级 AI 初评', () => {
     await req('PATCH', '/api/catalog/courses/' + a, { token, body: { mastery_star: 4 } });
 
     setStarGenerator(async () =>
-      JSON.stringify({ results: [{ id: a, star: 1 }, { id: b, star: 2 }] })
+      JSON.stringify({
+        results: [
+          { id: a, star: 1 },
+          { id: b, star: 2 },
+        ],
+      }),
     );
     const sse = await collectSse('/api/catalog/courses/suggest-stars', {}, token);
     assert.equal(sse.events[0].data.total, 1, '应只处理未定档的那门');
@@ -334,7 +352,14 @@ describe('掌握星级 AI 初评', () => {
     const [a, b] = ids;
     await req('PATCH', '/api/catalog/courses/' + a, { token, body: { mastery_star: 4 } });
 
-    setStarGenerator(async () => JSON.stringify({ results: [{ id: a, star: 2 }, { id: b, star: 3 }] }));
+    setStarGenerator(async () =>
+      JSON.stringify({
+        results: [
+          { id: a, star: 2 },
+          { id: b, star: 3 },
+        ],
+      }),
+    );
     const sse = await collectSse('/api/catalog/courses/suggest-stars', { onlyEmpty: false }, token);
     assert.equal(sse.events[0].data.onlyEmpty, false);
     assert.equal(sse.events[0].data.total, 2);
@@ -359,7 +384,7 @@ describe('掌握星级 AI 初评', () => {
     const sse = await collectSse('/api/catalog/courses/suggest-stars', {}, token);
     assert.deepEqual(
       sse.events.map((e) => e.event),
-      ['start', 'done']
+      ['start', 'done'],
     );
     assert.equal(sse.events[0].data.total, 0);
     assert.equal(sse.events[1].data.updated, 0);
@@ -396,11 +421,17 @@ describe('掌握星级 AI 初评', () => {
     });
 
     const sse = await collectSse('/api/catalog/courses/suggest-stars', {}, token);
-    assert.deepEqual(sse.events.map((e) => e.event), ['start', 'error']);
+    assert.deepEqual(
+      sse.events.map((e) => e.event),
+      ['start', 'error'],
+    );
     assert.match(sse.events[1].data.error, /超时/);
 
     const after = await req('GET', '/api/catalog/courses', { token });
-    assert.ok(after.body.courses.every((c: any) => c.mastery_star === null), '失败批次不应落库');
+    assert.ok(
+      after.body.courses.every((c: any) => c.mastery_star === null),
+      '失败批次不应落库',
+    );
   });
 });
 
@@ -432,8 +463,7 @@ describe('目录 ↔ 报告打通：课程使用情况', () => {
     const r1 = await mk({ studentId: student.id, yearMonth: '2026-09', term: '秋季' });
     const r2 = await mk({ studentId: student.id, yearMonth: '2026-10', term: '秋季' });
 
-    const put = (reportId: number, body: any) =>
-      req('POST', `/api/reports/${reportId}/items`, { token, body });
+    const put = (reportId: number, body: any) => req('POST', `/api/reports/${reportId}/items`, { token, body });
 
     await put(r1.body.report.id, { kind: 'summary', content: 'A', courseId });
     await put(r1.body.report.id, { kind: 'summary', content: 'A', courseId });
@@ -562,7 +592,7 @@ describe('目录 ↔ 报告打通：课程使用情况', () => {
       assert.equal(r.status, 200);
       assert.ok(
         r.body.usage[String(courseId)].entries.length > u.entries.length,
-        'student_id=' + bad + ' 应回退成全量聚合'
+        'student_id=' + bad + ' 应回退成全量聚合',
       );
     }
   });
@@ -623,13 +653,25 @@ describe('目录导出 Excel', () => {
     set(3, 6, '对后续课程影响程度');
     ws.mergeCells(5, 1, 8, 1);
     set(5, 1, '沪科版（导出专用）');
-    set(5, 2, '1'); set(5, 3, '声现象'); set(5, 4, '同步'); set(5, 5, '★★'); set(5, 6, '★★');
-    set(6, 2, '2'); set(6, 3, '物态变化'); set(6, 4, '专题'); set(6, 5, '★★★'); set(6, 6, '★★★');
+    set(5, 2, '1');
+    set(5, 3, '声现象');
+    set(5, 4, '同步');
+    set(5, 5, '★★');
+    set(5, 6, '★★');
+    set(6, 2, '2');
+    set(6, 3, '物态变化');
+    set(6, 4, '专题');
+    set(6, 5, '★★★');
+    set(6, 6, '★★★');
     // 分节行：辅导内容单元格横向合并 = 这一行是分区标题
     ws.mergeCells(7, 3, 7, 4);
     set(7, 3, '秋季第一次阶段性测试');
-    set(8, 2, '3'); set(8, 3, '光现象'); set(8, 4, '专题'); set(8, 5, '★★'); set(8, 6, '★★');
-    return await wb.xlsx.writeBuffer() as any;
+    set(8, 2, '3');
+    set(8, 3, '光现象');
+    set(8, 4, '专题');
+    set(8, 5, '★★');
+    set(8, 6, '★★');
+    return (await wb.xlsx.writeBuffer()) as any;
   }
 
   before(async () => {
@@ -665,10 +707,7 @@ describe('目录导出 Excel', () => {
 
   test('导出当前筛选范围，文件名是 RFC 5987 的中文编码', async () => {
     const q = 'grade=初二&subject=物理&term=秋季';
-    const [list, r] = await Promise.all([
-      req('GET', '/api/catalog/courses?' + q, { token }),
-      downloadXlsx('?' + q),
-    ]);
+    const [list, r] = await Promise.all([req('GET', '/api/catalog/courses?' + q, { token }), downloadXlsx('?' + q)]);
     assert.equal(r.status, 200);
     assert.ok(r.headers.get('content-type')?.includes('spreadsheetml'));
 
@@ -676,14 +715,24 @@ describe('目录导出 Excel', () => {
     assert.match(disposition, /filename\*=UTF-8''/);
     assert.equal(
       decodeURIComponent(/filename\*=UTF-8''([^;\s]+)/.exec(disposition)![1]),
-      '课程目录 初二物理 秋季 共3课.xlsx'
+      '课程目录 初二物理 秋季 共3课.xlsx',
     );
 
     // 导出条数必须跟 /courses 同筛选口径一致，否则页面和文件会对不上
     const text = await sheetText(r.buf);
     assert.equal(list.body.courses.length, 3);
     assert.ok(text.includes('课程目录 · 共 3 课'));
-    for (const want of ['年级', '学科', '教案版本', '课程内容', '学习难度', '声现象', '物态变化', '光现象', '沪科版（导出专用）']) {
+    for (const want of [
+      '年级',
+      '学科',
+      '教案版本',
+      '课程内容',
+      '学习难度',
+      '声现象',
+      '物态变化',
+      '光现象',
+      '沪科版（导出专用）',
+    ]) {
       assert.ok(text.includes(want), '缺少 ' + want);
     }
   });
@@ -697,7 +746,7 @@ describe('目录导出 Excel', () => {
     const byDiff = await req('GET', '/api/catalog/courses?grade=初二&subject=物理&q=★★★', { token });
     assert.deepEqual(
       byDiff.body.courses.map((c: any) => c.content),
-      ['物态变化']
+      ['物态变化'],
     );
   });
 

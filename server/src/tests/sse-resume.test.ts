@@ -5,11 +5,7 @@ import http from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createUser, startServer, stopServer, url } from './helpers.js';
 import { db } from '../config/database.js';
-import {
-  resetFollowUpGenerator,
-  setFollowUpGenerator,
-  setFollowUpStreamer,
-} from '../services/ai/index.js';
+import { resetFollowUpGenerator, setFollowUpGenerator, setFollowUpStreamer } from '../services/ai/index.js';
 
 const VALID_BODY = {
   studentName: '李小明',
@@ -60,10 +56,7 @@ function parseSse(raw: string): SseEvent[] {
     });
 }
 
-async function collectStream(
-  token: string,
-  headers: Record<string, string> = {},
-): Promise<StreamResult> {
+async function collectStream(token: string, headers: Record<string, string> = {}): Promise<StreamResult> {
   const res = await fetch(url('/api/followups/generate/stream'), {
     method: 'POST',
     headers: {
@@ -177,52 +170,56 @@ describe('Task-6 SSE 断线续传', () => {
     setFollowUpGenerator(async () => ({ structured: null, text: '重试兜底', wordCount: 4 }));
   });
 
-  test('真实断流约 10 秒后按 streamId + Last-Event-ID 有序补发缺失 seq，协议与实时 delta 一致', { timeout: 30000 }, async () => {
-    let generationCalls = 0;
-    setFollowUpStreamer(async function* () {
-      generationCalls++;
-      if (generationCalls > 1) {
-        yield '错误地重新生成';
-        return;
-      }
-      yield '甲';
-      // 模拟上游已经缓冲、在连接断开后才交付的分片。
-      await delay(250);
-      yield '乙';
-      yield '丙';
-    });
+  test(
+    '真实断流约 10 秒后按 streamId + Last-Event-ID 有序补发缺失 seq，协议与实时 delta 一致',
+    { timeout: 30000 },
+    async () => {
+      let generationCalls = 0;
+      setFollowUpStreamer(async function* () {
+        generationCalls++;
+        if (generationCalls > 1) {
+          yield '错误地重新生成';
+          return;
+        }
+        yield '甲';
+        // 模拟上游已经缓冲、在连接断开后才交付的分片。
+        await delay(250);
+        yield '乙';
+        yield '丙';
+      });
 
-    const first = await disconnectAfterFirstDelta(ownerToken);
-    assert.ok(first.streamId, '首个响应必须暴露稳定的 X-Stream-ID（旧实现可从首个持久化分片取得基线 ID）');
-    await delay(10000);
-    const disconnectedMs = Date.now() - first.disconnectedAt;
-    assert.ok(disconnectedMs >= 9500, '重连间隔应真实达到约 10 秒，实际 ' + disconnectedMs + 'ms');
+      const first = await disconnectAfterFirstDelta(ownerToken);
+      assert.ok(first.streamId, '首个响应必须暴露稳定的 X-Stream-ID（旧实现可从首个持久化分片取得基线 ID）');
+      await delay(10000);
+      const disconnectedMs = Date.now() - first.disconnectedAt;
+      assert.ok(disconnectedMs >= 9500, '重连间隔应真实达到约 10 秒，实际 ' + disconnectedMs + 'ms');
 
-    const resumed = await collectStream(ownerToken, {
-      'X-Stream-ID': first.streamId,
-      'Last-Event-ID': '1',
-    });
-    assert.equal(resumed.status, 200, resumed.raw);
-    assert.deepEqual(
-      resumed.events.filter((event) => event.event === 'delta' || event.event === 'chunk'),
-      [
-        { event: 'delta', id: '2', data: { text: '乙' } },
-        { event: 'delta', id: '3', data: { text: '丙' } },
-      ],
-      '只补 seq>1，事件名、id、data.text 均与实时协议一致',
-    );
-    assert.equal(generationCalls, 1, '续传不能重启上游生成');
-    assert.equal(resumed.events.at(-1)?.event, 'done', '断网期间上游继续完成，重连必须收到最终 done');
-    assert.equal(resumed.events.at(-1)?.data.content, '甲乙丙', '最终内容完整且无重复、无乱序');
-    const persisted = db
-      .prepare('SELECT seq, delta FROM ai_stream_chunks WHERE stream_id = ? ORDER BY seq')
-      .all(first.streamId);
-    assert.deepEqual(persisted, [
-      { seq: 1, delta: '甲' },
-      { seq: 2, delta: '乙' },
-      { seq: 3, delta: '丙' },
-    ]);
-  });
+      const resumed = await collectStream(ownerToken, {
+        'X-Stream-ID': first.streamId,
+        'Last-Event-ID': '1',
+      });
+      assert.equal(resumed.status, 200, resumed.raw);
+      assert.deepEqual(
+        resumed.events.filter((event) => event.event === 'delta' || event.event === 'chunk'),
+        [
+          { event: 'delta', id: '2', data: { text: '乙' } },
+          { event: 'delta', id: '3', data: { text: '丙' } },
+        ],
+        '只补 seq>1，事件名、id、data.text 均与实时协议一致',
+      );
+      assert.equal(generationCalls, 1, '续传不能重启上游生成');
+      assert.equal(resumed.events.at(-1)?.event, 'done', '断网期间上游继续完成，重连必须收到最终 done');
+      assert.equal(resumed.events.at(-1)?.data.content, '甲乙丙', '最终内容完整且无重复、无乱序');
+      const persisted = db
+        .prepare('SELECT seq, delta FROM ai_stream_chunks WHERE stream_id = ? ORDER BY seq')
+        .all(first.streamId);
+      assert.deepEqual(persisted, [
+        { seq: 1, delta: '甲' },
+        { seq: 2, delta: '乙' },
+        { seq: 3, delta: '丙' },
+      ]);
+    },
+  );
 
   test('已完成流可重放最终 done，且不会重新调用上游', async () => {
     let generationCalls = 0;
@@ -264,11 +261,17 @@ describe('Task-6 SSE 断线续传', () => {
     assert.equal(expired.status, 410, expired.raw);
     assert.equal(expired.body?.code, 'STREAM_EXPIRED');
     assert.equal(
-      (db.prepare('SELECT COUNT(*) AS count FROM ai_stream_chunks WHERE stream_id = ?').get(initial.streamId) as { count: number } | undefined)?.count,
+      (
+        db.prepare('SELECT COUNT(*) AS count FROM ai_stream_chunks WHERE stream_id = ?').get(initial.streamId) as
+          { count: number } | undefined
+      )?.count,
       0,
     );
     assert.equal(
-      (db.prepare('SELECT COUNT(*) AS count FROM ai_stream_sessions WHERE stream_id = ?').get(initial.streamId) as { count: number } | undefined)?.count,
+      (
+        db.prepare('SELECT COUNT(*) AS count FROM ai_stream_sessions WHERE stream_id = ?').get(initial.streamId) as
+          { count: number } | undefined
+      )?.count,
       0,
     );
   });

@@ -25,7 +25,10 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
   if (!state.open) return null;
 
   return (
-    <aside className="fixed right-0 top-0 h-full w-96 lg:static lg:h-auto lg:w-auto lg:grid-cols-1" style={{ zIndex: 40 }}>
+    <aside
+      className="fixed right-0 top-0 h-full w-96 lg:static lg:h-auto lg:w-auto lg:grid-cols-1"
+      style={{ zIndex: 40 }}
+    >
       <div className="lg:col-span-1">
         <Card className="h-full flex flex-col">
           <CardHeader
@@ -34,7 +37,11 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
             icon={<Archive className="h-4 w-4" />}
             action={
               state.history.length > 0 ? (
-                <button type="button" onClick={() => void state.clearAll()} className="text-xs text-red-500 hover:underline">
+                <button
+                  type="button"
+                  onClick={() => void state.clearAll()}
+                  className="text-xs text-red-500 hover:underline"
+                >
                   清空全部
                 </button>
               ) : null
@@ -64,22 +71,28 @@ export function DraftHistoryPanel({ state, renderMeta, description }: DraftHisto
                       <div className="flex items-start justify-between gap-2 pr-8">
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-2 text-xs mb-1">
-                            <span className="font-medium text-slate-700 dark:text-slate-200 truncate">{meta.title}</span>
-                            <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">{state.formatTime(item.createdAt)}</span>
+                            <span className="font-medium text-slate-700 dark:text-slate-200 truncate">
+                              {meta.title}
+                            </span>
+                            <span className="text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                              {state.formatTime(item.createdAt)}
+                            </span>
                             <span
                               className={cn(
                                 'rounded-full px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset',
                                 item.source === 'ai'
                                   ? 'bg-purple-50 text-purple-700 dark:text-purple-300 ring-purple-200'
                                   : item.source === 'manual'
-                                  ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
-                                  : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700'
+                                    ? 'bg-brand-50 text-brand-700 dark:text-brand-300 ring-brand-200 dark:ring-brand-800/50'
+                                    : 'bg-slate-50 dark:bg-slate-900/50 text-slate-600 dark:text-slate-300 ring-slate-200 dark:ring-slate-700',
                               )}
                             >
                               {item.source === 'ai' ? 'AI' : item.source === 'manual' ? '手动' : '自动'}
                             </span>
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">{meta.preview}</div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
+                            {meta.preview}
+                          </div>
                           {meta.extra}
                         </div>
                         <button

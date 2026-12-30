@@ -65,12 +65,21 @@ describe('规划→总结衔接 · 计划了却没上的课', () => {
     ];
     const taught = [{ courseId: 1, content: 'A' }];
     const undelivered = diffPlannedVsTaught(plan, taught);
-    assert.deepEqual(undelivered.map((c) => c.content), ['C', 'B']);
-    assert.deepEqual(undelivered.map((c) => c.seq), [0, 2]);
+    assert.deepEqual(
+      undelivered.map((c) => c.content),
+      ['C', 'B'],
+    );
+    assert.deepEqual(
+      undelivered.map((c) => c.seq),
+      [0, 2],
+    );
   });
 
   test('规划里空内容的行跳过，不算漏上', () => {
-    const plan = [{ courseId: 1, content: '' }, { courseId: 2, content: '  ' }];
+    const plan = [
+      { courseId: 1, content: '' },
+      { courseId: 2, content: '  ' },
+    ];
     const undelivered = diffPlannedVsTaught(plan, []);
     assert.equal(undelivered.length, 0);
   });

@@ -28,7 +28,7 @@ const DropdownMenu = ({ children, trigger }: DropdownMenuProps) => {
   }, []);
 
   const toggle = React.useCallback(() => {
-    setOpen(prev => {
+    setOpen((prev) => {
       const next = !prev;
       if (next) positionMenu();
       return next;
@@ -58,15 +58,17 @@ const DropdownMenu = ({ children, trigger }: DropdownMenuProps) => {
   return (
     <div className="relative inline-block" ref={ref}>
       <div onClick={toggle}>{trigger}</div>
-      {open && pos && ReactDOM.createPortal(
-        <div
-          className="fixed z-50 min-w-[160px] rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 py-1 shadow-lg animate-scale-in"
-          style={{ top: pos.top, right: pos.right }}
-        >
-          {children}
-        </div>,
-        document.body
-      )}
+      {open &&
+        pos &&
+        ReactDOM.createPortal(
+          <div
+            className="fixed z-50 min-w-[160px] rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 py-1 shadow-lg animate-scale-in"
+            style={{ top: pos.top, right: pos.right }}
+          >
+            {children}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 };
@@ -87,7 +89,7 @@ const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemPro
         'hover:bg-neutral-100 dark:hover:bg-slate-800 focus:bg-neutral-100 dark:focus:bg-slate-800 focus:outline-none',
         'rounded-lg',
         destructive && 'text-red-600 hover:bg-red-50 dark:hover:bg-red-900/30',
-        inset && 'pl-8'
+        inset && 'pl-8',
       )}
       {...props}
     >
@@ -95,16 +97,16 @@ const DropdownMenuItem = React.forwardRef<HTMLButtonElement, DropdownMenuItemPro
       <span className="flex-1 text-left">{children}</span>
       {shortcut && <span className="ml-auto text-xs text-slate-500 dark:text-slate-400">{shortcut}</span>}
     </button>
-  )
+  ),
 );
 DropdownMenuItem.displayName = 'DropdownMenuItem';
 
-interface DropdownMenuSeparatorProps extends React.HTMLAttributes<HTMLHRElement> {}
+type DropdownMenuSeparatorProps = React.HTMLAttributes<HTMLHRElement>;
 
 const DropdownMenuSeparator = React.forwardRef<HTMLHRElement, DropdownMenuSeparatorProps>(
   ({ className, ...props }, ref) => (
     <hr ref={ref} className={cn('h-px bg-neutral-200 dark:bg-slate-700 my-1', className)} {...props} />
-  )
+  ),
 );
 DropdownMenuSeparator.displayName = 'DropdownMenuSeparator';
 
@@ -116,10 +118,14 @@ const DropdownMenuLabel = React.forwardRef<HTMLDivElement, DropdownMenuLabelProp
   ({ className, inset, ...props }, ref) => (
     <div
       ref={ref}
-      className={cn('px-3 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider', inset && 'pl-8', className)}
+      className={cn(
+        'px-3 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider',
+        inset && 'pl-8',
+        className,
+      )}
       {...props}
     />
-  )
+  ),
 );
 DropdownMenuLabel.displayName = 'DropdownMenuLabel';
 

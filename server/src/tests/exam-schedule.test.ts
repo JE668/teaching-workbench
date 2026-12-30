@@ -85,11 +85,11 @@ describe('generateExamSchedule', () => {
     assert.equal(out.length, 4);
     assert.deepEqual(
       out.map((x) => x.date),
-      ['2026-09-27', '2026-10-18', '2026-11-08', '2026-11-29']
+      ['2026-09-27', '2026-10-18', '2026-11-08', '2026-11-29'],
     );
     assert.deepEqual(
       out.map((x) => x.ordinal),
-      ['第一次', '第二次', '第三次', '第四次']
+      ['第一次', '第二次', '第三次', '第四次'],
     );
   });
 
@@ -106,7 +106,7 @@ describe('generateExamSchedule', () => {
     assert.equal(out.length, 4);
     assert.deepEqual(
       out.map((x) => x.date),
-      ['2026-07-20', '2026-08-03', '2026-08-17', '2026-08-31']
+      ['2026-07-20', '2026-08-03', '2026-08-17', '2026-08-31'],
     );
   });
 
@@ -142,7 +142,7 @@ describe('generateExamSchedule', () => {
     assert.equal(out.length, 4);
     assert.deepEqual(
       out.map((x) => x.date),
-      ['2027-01-03', '2027-01-24', '2027-02-14', '2027-03-07']
+      ['2027-01-03', '2027-01-24', '2027-02-14', '2027-03-07'],
     );
     assert.equal(out[2].content, '一轮复习第三次阶测安排：时间2月14日：');
   });
@@ -185,19 +185,18 @@ describe('generateExamScheduleWithCourses（阶测跟课对应）', () => {
       { date: '2026-11-10', content: '第五讲' },
     ]);
     assert.equal(out.length, 4);
-    assert.deepEqual(out.map((x) => x.courseCount), [3, 1, 0, 1]);
-    assert.deepEqual(out.map((x) => x.courses.map((c) => c.content)), [
-      ['第一讲', '第二讲', '第三讲'],
-      ['第四讲'],
-      [],
-      ['第五讲'],
-    ]);
-    assert.deepEqual(out.map((x) => x.coverage), [
-      '覆盖第一讲、第二讲、第三讲（共3课）',
-      '覆盖第四讲（共1课）',
-      '',
-      '覆盖第五讲（共1课）',
-    ]);
+    assert.deepEqual(
+      out.map((x) => x.courseCount),
+      [3, 1, 0, 1],
+    );
+    assert.deepEqual(
+      out.map((x) => x.courses.map((c) => c.content)),
+      [['第一讲', '第二讲', '第三讲'], ['第四讲'], [], ['第五讲']],
+    );
+    assert.deepEqual(
+      out.map((x) => x.coverage),
+      ['覆盖第一讲、第二讲、第三讲（共3课）', '覆盖第四讲（共1课）', '', '覆盖第五讲（共1课）'],
+    );
   });
 
   test('没有课的那场保持老文案，不硬塞空覆盖', () => {
@@ -226,7 +225,10 @@ describe('generateExamScheduleWithCourses（阶测跟课对应）', () => {
       { date: '2026-09-27', content: '边界课' },
     ]);
     assert.equal(out.length, 2);
-    assert.deepEqual(out.map((x) => x.courseCount), [1, 0]);
+    assert.deepEqual(
+      out.map((x) => x.courseCount),
+      [1, 0],
+    );
   });
 
   test('跨度外的课、没填内容的课、非法日期都不进覆盖', () => {
@@ -245,8 +247,14 @@ describe('generateExamScheduleWithCourses（阶测跟课对应）', () => {
   test('不传课程就是老行为：覆盖全空、文案不变、和 generateExamSchedule 完全一致', () => {
     const out = generateExamScheduleWithCourses('秋季', '2026-09-06', '2026-12-06', []);
     assert.equal(out[0].content, '秋季度第一次阶测安排：时间9月27日：');
-    assert.deepEqual(out.map((x) => x.coverage), ['', '', '', '']);
-    assert.deepEqual(out.map((x) => x.courses), [[], [], [], []]);
+    assert.deepEqual(
+      out.map((x) => x.coverage),
+      ['', '', '', ''],
+    );
+    assert.deepEqual(
+      out.map((x) => x.courses),
+      [[], [], [], []],
+    );
     assert.deepEqual(generateExamSchedule('秋季', '2026-09-06', '2026-12-06'), out);
   });
 
@@ -258,7 +266,10 @@ describe('generateExamScheduleWithCourses（阶测跟课对应）', () => {
       { date: '2026-10-25', content: '不等式组' },
     ]);
     assert.equal(out.length, 2);
-    assert.deepEqual(out.map((x) => x.courseCount), [1, 0]);
+    assert.deepEqual(
+      out.map((x) => x.courseCount),
+      [1, 0],
+    );
   });
 
   test('寒暑假按两周一次算覆盖', () => {
@@ -270,12 +281,13 @@ describe('generateExamScheduleWithCourses（阶测跟课对应）', () => {
       { date: '2026-08-01', content: '第4周' },
     ]);
     assert.equal(out.length, 4);
-    assert.deepEqual(out.map((x) => x.courseCount), [2, 2, 0, 0]);
-    assert.deepEqual(out.map((x) => x.courses.map((c) => c.content)), [
-      ['第1周', '第2周'],
-      ['第3周', '第4周'],
-      [],
-      [],
-    ]);
+    assert.deepEqual(
+      out.map((x) => x.courseCount),
+      [2, 2, 0, 0],
+    );
+    assert.deepEqual(
+      out.map((x) => x.courses.map((c) => c.content)),
+      [['第1周', '第2周'], ['第3周', '第4周'], [], []],
+    );
   });
 });

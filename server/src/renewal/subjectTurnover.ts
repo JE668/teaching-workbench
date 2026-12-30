@@ -67,9 +67,10 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
   };
 
   const snapshotDate =
-    (renewalDb
-      .prepare('SELECT MAX(snapshot_dt) AS d FROM renewal_plan_balance WHERE report_id = ?')
-      .get(reportId) as { d: string | null } | undefined)?.d ?? null;
+    (
+      renewalDb.prepare('SELECT MAX(snapshot_dt) AS d FROM renewal_plan_balance WHERE report_id = ?').get(reportId) as
+        { d: string | null } | undefined
+    )?.d ?? null;
 
   const balance = snapshotDate
     ? (renewalDb
@@ -78,13 +79,19 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
                   SUM(CASE WHEN subject_status = '停课' THEN remaining_hours ELSE 0 END) AS paused
              FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ? GROUP BY subject`,
         )
-        .all(reportId, snapshotDate) as Array<{ subject: string | null; hours: number | null; students: number | null; paused: number | null }>)
+        .all(reportId, snapshotDate) as Array<{
+        subject: string | null;
+        hours: number | null;
+        students: number | null;
+        paused: number | null;
+      }>)
     : [];
 
   const consumeMonth =
-    (renewalDb
-      .prepare('SELECT MAX(stat_month) AS m FROM renewal_month_consume WHERE report_id = ?')
-      .get(reportId) as { m: string | null } | undefined)?.m ?? null;
+    (
+      renewalDb.prepare('SELECT MAX(stat_month) AS m FROM renewal_month_consume WHERE report_id = ?').get(reportId) as
+        { m: string | null } | undefined
+    )?.m ?? null;
 
   const consume = consumeMonth
     ? (renewalDb
@@ -92,7 +99,11 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
           `SELECT subject, SUM(consume_hours) AS hours, COUNT(DISTINCT student_id) AS students
              FROM renewal_month_consume WHERE report_id = ? AND stat_month = ? GROUP BY subject`,
         )
-        .all(reportId, consumeMonth) as Array<{ subject: string | null; hours: number | null; students: number | null }>)
+        .all(reportId, consumeMonth) as Array<{
+        subject: string | null;
+        hours: number | null;
+        students: number | null;
+      }>)
     : [];
 
   if (!balance.length && !consume.length) return empty;
@@ -131,9 +142,13 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
 
   const rows = [...bySubject.values()];
   for (const row of rows) {
-    row.turnoverRate = row.remainingHours > 0 && consumeMonth ? round((row.consumeHours / row.remainingHours) * 100) : null;
+    row.turnoverRate =
+      row.remainingHours > 0 && consumeMonth ? round((row.consumeHours / row.remainingHours) * 100) : null;
   }
-  rows.sort((a, b) => b.remainingHours - a.remainingHours || b.consumeHours - a.consumeHours || a.subject.localeCompare(b.subject));
+  rows.sort(
+    (a, b) =>
+      b.remainingHours - a.remainingHours || b.consumeHours - a.consumeHours || a.subject.localeCompare(b.subject),
+  );
 
   // 合计直接查一遍总数，不把各行四舍五入后的值再相加：否则合计会比台账少 0.1h 这种对不上的零头
   const balanceTotals = snapshotDate
@@ -143,7 +158,8 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
                   SUM(CASE WHEN subject_status = '停课' THEN remaining_hours ELSE 0 END) AS paused
              FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ?`,
         )
-        .get(reportId, snapshotDate) as { hours: number | null; students: number | null; paused: number | null } | undefined) ?? {
+        .get(reportId, snapshotDate) as
+        { hours: number | null; students: number | null; paused: number | null } | undefined) ?? {
         hours: 0,
         students: 0,
         paused: 0,
@@ -155,7 +171,10 @@ export function getSubjectTurnover(reportId: number): SubjectTurnover {
         .prepare(
           'SELECT SUM(consume_hours) AS hours, COUNT(DISTINCT student_id) AS students FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?',
         )
-        .get(reportId, consumeMonth) as { hours: number | null; students: number | null } | undefined) ?? { hours: 0, students: 0 })
+        .get(reportId, consumeMonth) as { hours: number | null; students: number | null } | undefined) ?? {
+        hours: 0,
+        students: 0,
+      })
     : { hours: 0, students: 0 };
 
   const remainingTotal = num(balanceTotals.hours);

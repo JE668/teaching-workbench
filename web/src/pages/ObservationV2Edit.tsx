@@ -1,6 +1,17 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Save, Sparkles, Download, Plus, GraduationCap, Star, FileText, ClipboardList, Pencil } from 'lucide-react';
+import {
+  ArrowLeft,
+  Save,
+  Sparkles,
+  Download,
+  Plus,
+  GraduationCap,
+  Star,
+  FileText,
+  ClipboardList,
+  Pencil,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { validatePayload } from '../lib/validation';
 import { observationCreateSchema } from '@shared/schemas.js';
@@ -89,10 +100,33 @@ const GRADE_HINTS: Record<string, string> = {
 
 /** 总分对应等级（只用于页面配色，不写库：等级仍以用户选的那格为准） */
 function toneOf(total: number): { text: string; ring: string; bar: string; label: string } {
-  if (total >= 90) return { text: 'text-emerald-600 dark:text-emerald-400', ring: 'ring-emerald-200 dark:ring-emerald-900/60', bar: 'bg-emerald-500', label: '优秀' };
-  if (total >= 80) return { text: 'text-sky-600 dark:text-sky-400', ring: 'ring-sky-200 dark:ring-sky-900/60', bar: 'bg-sky-500', label: '良好' };
-  if (total >= 70) return { text: 'text-amber-600 dark:text-amber-400', ring: 'ring-amber-200 dark:ring-amber-900/60', bar: 'bg-amber-500', label: '合格' };
-  return { text: 'text-rose-600 dark:text-rose-400', ring: 'ring-rose-200 dark:ring-rose-900/60', bar: 'bg-rose-500', label: '有待提高' };
+  if (total >= 90)
+    return {
+      text: 'text-emerald-600 dark:text-emerald-400',
+      ring: 'ring-emerald-200 dark:ring-emerald-900/60',
+      bar: 'bg-emerald-500',
+      label: '优秀',
+    };
+  if (total >= 80)
+    return {
+      text: 'text-sky-600 dark:text-sky-400',
+      ring: 'ring-sky-200 dark:ring-sky-900/60',
+      bar: 'bg-sky-500',
+      label: '良好',
+    };
+  if (total >= 70)
+    return {
+      text: 'text-amber-600 dark:text-amber-400',
+      ring: 'ring-amber-200 dark:ring-amber-900/60',
+      bar: 'bg-amber-500',
+      label: '合格',
+    };
+  return {
+    text: 'text-rose-600 dark:text-rose-400',
+    ring: 'ring-rose-200 dark:ring-rose-900/60',
+    bar: 'bg-rose-500',
+    label: '有待提高',
+  };
 }
 
 /**
@@ -141,7 +175,7 @@ export default function ObservationV2Edit() {
   /** 结构里有没有内容：评价"能不能导出 Word"的唯一判据 */
   const filled = useMemo(
     () => hasAnyScore(items) || highlight.trim().length > 0 || optimize.trim().length > 0,
-    [items, highlight, optimize]
+    [items, highlight, optimize],
   );
   const total = totalScore(items);
   const tone = toneOf(total);
@@ -155,7 +189,7 @@ export default function ObservationV2Edit() {
   /** 正文默认由结构派生；用户手工改过之后以 reportDraft 为准 */
   const derivedReport = useMemo(
     () => formatObservationReportV2({ items, highlight, optimize }),
-    [items, highlight, optimize]
+    [items, highlight, optimize],
   );
   const report = reportDraft ?? derivedReport;
 
@@ -194,7 +228,12 @@ export default function ObservationV2Edit() {
     if (skipFields.indexOf('reportAt') === -1) setReportAt(remote.reportAt);
   }, []);
 
-  const { connected: syncConnected, peerCount, markLocalEdit, clearRemote } = useObservationDraftSync({
+  const {
+    connected: syncConnected,
+    peerCount,
+    markLocalEdit,
+    clearRemote,
+  } = useObservationDraftSync({
     state: draftPayload,
     observationId: targetId ?? 0,
     applyRemote,
@@ -369,7 +408,7 @@ export default function ObservationV2Edit() {
             setRawStream('');
             toast.error('生成失败：' + msg);
           },
-        }
+        },
       );
     } catch (err: any) {
       setRawStream('');
@@ -423,7 +462,11 @@ export default function ObservationV2Edit() {
 
   const doCopy = async (text: string, label: string) => {
     const ok = await copyText(text);
-    ok ? toast.success('已复制' + label) : toast.error('复制失败，请手动选择文本');
+    if (ok) {
+      toast.success('已复制' + label);
+    } else {
+      toast.error('复制失败，请手动选择文本');
+    }
   };
 
   const filledCount = items.filter((it) => typeof it.score === 'number').length;
@@ -696,7 +739,10 @@ export default function ObservationV2Edit() {
 
             <div className="space-y-6 lg:col-span-5">
               <Card>
-                <CardHeader title="亮点记录" description="印进 Word 的「亮点记录」合并格；多行会被压成一段、用分号连接" />
+                <CardHeader
+                  title="亮点记录"
+                  description="印进 Word 的「亮点记录」合并格；多行会被压成一段、用分号连接"
+                />
                 <div className="p-5">
                   <textarea
                     rows={7}
@@ -713,7 +759,10 @@ export default function ObservationV2Edit() {
                 </div>
               </Card>
               <Card>
-                <CardHeader title="待优化点 / 建议" description="印进 Word 的「待优化点 / 建议」合并格；写具体到怎么改" />
+                <CardHeader
+                  title="待优化点 / 建议"
+                  description="印进 Word 的「待优化点 / 建议」合并格；写具体到怎么改"
+                />
                 <div className="p-5">
                   <textarea
                     rows={7}
@@ -736,7 +785,11 @@ export default function ObservationV2Edit() {
           <Card>
             <CardHeader
               title="AI 生成评分与评语"
-              description={filled ? '会覆盖上面已有的分数与评语；生成后可逐项改，也能直接改整篇正文' : '填好课堂情况记录与总体评价等级后点生成，生成后可改可存'}
+              description={
+                filled
+                  ? '会覆盖上面已有的分数与评语；生成后可逐项改，也能直接改整篇正文'
+                  : '填好课堂情况记录与总体评价等级后点生成，生成后可改可存'
+              }
               icon={<Sparkles className="h-4 w-4" />}
               action={
                 <div className="flex flex-wrap items-center gap-2">
@@ -824,7 +877,9 @@ export default function ObservationV2Edit() {
                 </pre>
               )}
               {reportDraft !== null && !generating ? (
-                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">正文已手工改写（共 {reportDraft.length} 字），保存后按这份文字入库。</p>
+                <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">
+                  正文已手工改写（共 {reportDraft.length} 字），保存后按这份文字入库。
+                </p>
               ) : null}
               {reportAt ? (
                 <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">报告生成于 {relativeTime(reportAt)}</p>

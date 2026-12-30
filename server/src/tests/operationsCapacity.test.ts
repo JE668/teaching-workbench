@@ -7,10 +7,26 @@ import { getOpsCapacity, mapCapacityRows, OPS_CAPACITY_REPORT, syncOpsCapacity }
 
 initRenewalDb();
 const session: BiSession = { cookies: [], savedAt: '', orgId: 'ORG-CAP' };
-const clear = () => { renewalDb.prepare('DELETE FROM renewal_ops_capacity_day').run(); renewalDb.prepare('DELETE FROM renewal_ops_capacity_snapshot').run(); };
-const day = (dt: number, course: unknown, teachers: unknown, avg: unknown, total = 900, totalTeachers = 20, totalAvg = 45) => ({
-  dt, course_minutes: course, teacher_num: teachers, avg_teacher_num: avg,
-  total_course_minutes: total, total_teacher_num: totalTeachers, total_avg_teacher_num: totalAvg,
+const clear = () => {
+  renewalDb.prepare('DELETE FROM renewal_ops_capacity_day').run();
+  renewalDb.prepare('DELETE FROM renewal_ops_capacity_snapshot').run();
+};
+const day = (
+  dt: number,
+  course: unknown,
+  teachers: unknown,
+  avg: unknown,
+  total = 900,
+  totalTeachers = 20,
+  totalAvg = 45,
+) => ({
+  dt,
+  course_minutes: course,
+  teacher_num: teachers,
+  avg_teacher_num: avg,
+  total_course_minutes: total,
+  total_teacher_num: totalTeachers,
+  total_avg_teacher_num: totalAvg,
 });
 
 test('排课产能按日期区间与第一条去重，合计保留源表区间总计而不改用逐日求和', () => {
@@ -21,7 +37,15 @@ test('排课产能按日期区间与第一条去重，合计保留源表区间�
     day(20261218, 100, 2, 50),
     day(20270119, 100, 2, 50),
     day(20261221, 2, 1, 2),
-    { dt: 20261222, course_minutes: 'bad', teacher_num: null, avg_teacher_num: undefined, total_course_minutes: 900, total_teacher_num: 20, total_avg_teacher_num: 45 },
+    {
+      dt: 20261222,
+      course_minutes: 'bad',
+      teacher_num: null,
+      avg_teacher_num: undefined,
+      total_course_minutes: 900,
+      total_teacher_num: 20,
+      total_avg_teacher_num: 45,
+    },
   ];
   const mapped = mapCapacityRows(raw, '2026-12-19', '2027-01-18');
   assert.deepEqual(mapped.rows, [
@@ -34,17 +58,26 @@ test('排课产能按日期区间与第一条去重，合计保留源表区间�
   assert.equal(mapped.totalHours, 900);
   assert.equal(mapped.totalTeachers, 20);
   assert.equal(mapped.avgTeacherHours, 45);
-  assert.deepEqual(mapCapacityRows([], '2026-12-19', '2027-01-18'), { rows: [], totalHours: 0, totalTeachers: 0, avgTeacherHours: 0 });
+  assert.deepEqual(mapCapacityRows([], '2026-12-19', '2027-01-18'), {
+    rows: [],
+    totalHours: 0,
+    totalTeachers: 0,
+    avgTeacherHours: 0,
+  });
 });
 
 test('同步请求今天起 31 天并落库；失败保留旧快照，成功空结果清空快照', async () => {
   clear();
   const calls: Array<{ code: string; select: Record<string, unknown>; orderBy: object[] }> = [];
   const now = new Date('2026-12-19T02:00:00.000Z'); // 北京时间 2026-12-19 10:00
-  const first = await syncOpsCapacity(session, async (_session, code, select, orderBy) => {
-    calls.push({ code, select, orderBy });
-    return [day(20261219, 360, 36, 10, 2823, 38, 74), day(20270118, 0, 0, 0, 2823, 38, 74)];
-  }, now);
+  const first = await syncOpsCapacity(
+    session,
+    async (_session, code, select, orderBy) => {
+      calls.push({ code, select, orderBy });
+      return [day(20261219, 360, 36, 10, 2823, 38, 74), day(20270118, 0, 0, 0, 2823, 38, 74)];
+    },
+    now,
+  );
   assert.equal(calls.length, 1);
   assert.equal(calls[0].code, OPS_CAPACITY_REPORT);
   assert.deepEqual(calls[0].select, { dt: ['20261219$$20270118'], org_id: ['ORG-CAP'], org_type: ['CAMPUS'] });
@@ -60,7 +93,17 @@ test('同步请求今天起 31 天并落库；失败保留旧快照，成功空�
   assert.equal(live.totalTeachers, 38);
   assert.equal(live.avgTeacherHours, 74);
   assert.ok(live.fetchedAt);
-  await assert.rejects(() => syncOpsCapacity(session, async () => { throw new Error('排课产能接口超时'); }, now), /排课产能接口超时/);
+  await assert.rejects(
+    () =>
+      syncOpsCapacity(
+        session,
+        async () => {
+          throw new Error('排课产能接口超时');
+        },
+        now,
+      ),
+    /排课产能接口超时/,
+  );
   live = getOpsCapacity();
   assert.equal(live.totalHours, 2823);
   assert.equal(live.rows.length, 2);

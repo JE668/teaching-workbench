@@ -1,10 +1,7 @@
 import './setup.js';
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'fs';
-import path from 'path';
 import { startServer, stopServer, req, createUserSession, tinyPngBuffer } from './helpers.js';
-import { env } from '../config/env.js';
 import { db } from '../config/database.js';
 import { imageToBase64DataUrl, resolveOwnedUploadRelPath } from '../services/ai/utils.js';
 import { getOcrText } from '../services/ocr.js';
@@ -66,7 +63,10 @@ describe('图片通路：上传路径 → AI vision 输入', () => {
   });
 
   test('路径穿越与绝对路径依旧被拒绝', async () => {
-    await assert.rejects(async () => resolveOwnedUploadRelPath('../../etc/passwd', userId), /非法的图片路径|无权访问该图片/);
+    await assert.rejects(
+      async () => resolveOwnedUploadRelPath('../../etc/passwd', userId),
+      /非法的图片路径|无权访问该图片/,
+    );
     await assert.rejects(async () => resolveOwnedUploadRelPath('/etc/hosts', userId), /非法的图片路径|无权访问该图片/);
   });
 });
@@ -81,9 +81,9 @@ describe('图片通路：OCR 写读键形态一致', () => {
     let found = false;
     for (let i = 0; i < 40 && !found; i++) {
       await new Promise((r) => setTimeout(r, 100));
-      const rows = db
-        .prepare('SELECT image_path FROM image_ocr WHERE user_id = ?')
-        .all(userId) as Array<{ image_path: string }>;
+      const rows = db.prepare('SELECT image_path FROM image_ocr WHERE user_id = ?').all(userId) as Array<{
+        image_path: string;
+      }>;
       found = rows.some((r) => r.image_path === staged);
     }
     assert.ok(found, `image_ocr 里应有与上传返回路径同形态的键：${staged}`);

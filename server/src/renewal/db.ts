@@ -971,7 +971,9 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   // 停课事件的主键要带 product_type：同一学生同一科目同一天可以同时停 1对1 和 1对多
   // （2026-12 黄俊玮 物理 12-04 就是两条），少了它 INSERT OR REPLACE 会把一条吃掉，
   // 看板上的「停课激活」比 BI 合计少 1。这张表的内容全部由 BI 明细重建，老库直接drop 掉重来。
-  const stopPk = (database.prepare('PRAGMA table_info(renewal_active_stop_event)').all() as Array<{ name: string; pk: number }>)
+  const stopPk = (
+    database.prepare('PRAGMA table_info(renewal_active_stop_event)').all() as Array<{ name: string; pk: number }>
+  )
     .filter((column) => column.pk > 0)
     .map((column) => column.name);
   if (stopPk.length > 0 && !stopPk.includes('product_type')) {
@@ -983,12 +985,23 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   // 现在每张表按 owner_id 分区：缺列的旧表先改名腾位，由下面的建表 SQL 生成带 owner_id 的新表，
   // 再把旧行按管理员（id=1）回填后删掉旧表。旧库里的同步归属只可能是管理员一人的。
   const ownedTables: string[] = [
-    'renewal_metric_fact', 'renewal_subject_status_month', 'renewal_active_stop_event',
-    'renewal_metric_sync', 'renewal_metric_raw', 'renewal_weekly_group_metric',
-    'renewal_source_archive_batch', 'renewal_weekly_avg_week', 'renewal_weekly_avg_row',
-    'renewal_teacher_income', 'renewal_ops_target', 'renewal_ops_daily_consume',
-    'renewal_ops_daily_income', 'renewal_ops_cashflow_month', 'renewal_ops_teach_month',
-    'renewal_ops_capacity_snapshot', 'renewal_ops_capacity_day',
+    'renewal_metric_fact',
+    'renewal_subject_status_month',
+    'renewal_active_stop_event',
+    'renewal_metric_sync',
+    'renewal_metric_raw',
+    'renewal_weekly_group_metric',
+    'renewal_source_archive_batch',
+    'renewal_weekly_avg_week',
+    'renewal_weekly_avg_row',
+    'renewal_teacher_income',
+    'renewal_ops_target',
+    'renewal_ops_daily_consume',
+    'renewal_ops_daily_income',
+    'renewal_ops_cashflow_month',
+    'renewal_ops_teach_month',
+    'renewal_ops_capacity_snapshot',
+    'renewal_ops_capacity_day',
   ];
   const legacyOwned: Array<{ table: string; legacy: string; columns: string[] }> = [];
   const fkWasOn = Number(database.pragma('foreign_keys', { simple: true })) === 1;
@@ -998,36 +1011,43 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
     // 重命名旧表、建新表、搬数据必须是一个原子操作；中途失败回滚旧表，避免留下半升级的库。
     database.exec('BEGIN IMMEDIATE');
     try {
-    for (const table of ownedTables) {
-      const columns = (database.prepare('PRAGMA table_info(' + table + ')').all() as Array<{ name: string }>).map((c) => c.name);
-      if (columns.length === 0 || columns.includes('owner_id')) continue;
-      const legacy = '_legacy_owned_' + table;
-      database.exec('ALTER TABLE ' + table + ' RENAME TO ' + legacy);
-      // 旧表上的索引改名后仍占着名字，先删掉，新的 CREATE INDEX IF NOT EXISTS 才会生效。
-      const oldIndexes = database.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL").all(legacy) as Array<{ name: string }>;
-      for (const idx of oldIndexes) database.exec('DROP INDEX IF EXISTS "' + idx.name.replace(/"/g, '""') + '"');
-      legacyOwned.push({ table, legacy, columns });
-    }
-    database.exec(sql);
-    for (const item of legacyOwned) {
-      // 只搬新表里仍然存在的列：例如排课产能快照以前是单例行 id=1，现在改用 owner_id 做主键，
-      // 旧 id 列不再保留（新行由 owner_id 默认值 1 归到管理员）。
-      const nextColumns = new Set(
-        (database.prepare('PRAGMA table_info(' + item.table + ')').all() as Array<{ name: string }>).map((c) => c.name),
-      );
-      const cols = item.columns
-        .filter((c) => nextColumns.has(c) && c !== 'owner_id')
-        .map((c) => '"' + c.replace(/"/g, '""') + '"')
-        .join(', ');
-      database.exec('INSERT INTO "' + item.table + '" (' + cols + ') SELECT ' + cols + ' FROM "' + item.legacy + '"');
-      database.exec('DROP TABLE "' + item.legacy + '"');
-    }
-    database.exec('COMMIT');
+      for (const table of ownedTables) {
+        const columns = (database.prepare('PRAGMA table_info(' + table + ')').all() as Array<{ name: string }>).map(
+          (c) => c.name,
+        );
+        if (columns.length === 0 || columns.includes('owner_id')) continue;
+        const legacy = '_legacy_owned_' + table;
+        database.exec('ALTER TABLE ' + table + ' RENAME TO ' + legacy);
+        // 旧表上的索引改名后仍占着名字，先删掉，新的 CREATE INDEX IF NOT EXISTS 才会生效。
+        const oldIndexes = database
+          .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL")
+          .all(legacy) as Array<{ name: string }>;
+        for (const idx of oldIndexes) database.exec('DROP INDEX IF EXISTS "' + idx.name.replace(/"/g, '""') + '"');
+        legacyOwned.push({ table, legacy, columns });
+      }
+      database.exec(sql);
+      for (const item of legacyOwned) {
+        // 只搬新表里仍然存在的列：例如排课产能快照以前是单例行 id=1，现在改用 owner_id 做主键，
+        // 旧 id 列不再保留（新行由 owner_id 默认值 1 归到管理员）。
+        const nextColumns = new Set(
+          (database.prepare('PRAGMA table_info(' + item.table + ')').all() as Array<{ name: string }>).map(
+            (c) => c.name,
+          ),
+        );
+        const cols = item.columns
+          .filter((c) => nextColumns.has(c) && c !== 'owner_id')
+          .map((c) => '"' + c.replace(/"/g, '""') + '"')
+          .join(', ');
+        database.exec('INSERT INTO "' + item.table + '" (' + cols + ') SELECT ' + cols + ' FROM "' + item.legacy + '"');
+        database.exec('DROP TABLE "' + item.legacy + '"');
+      }
+      database.exec('COMMIT');
     } catch (error) {
       database.exec('ROLLBACK');
       throw error;
     }
-    if (legacyOwned.length > 0) log.info({ tables: legacyOwned.map((x) => x.table) }, '全局同步表已补 owner_id，历史数据归管理员');
+    if (legacyOwned.length > 0)
+      log.info({ tables: legacyOwned.map((x) => x.table) }, '全局同步表已补 owner_id，历史数据归管理员');
   } finally {
     database.pragma('legacy_alter_table = OFF');
     if (fkWasOn) database.pragma('foreign_keys = ON');
@@ -1089,19 +1109,31 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   // 也让「按月裸统计」的临时 SQL 多算）。这里按「父行不存在」清一遍，幂等。
   // 只清 report_id 非空的行：BI/Boss 同步日志里有 report_id 为 NULL 的失败记录，那些要留。
   let orphanRemoved = 0;
-  for (const name of (database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'renewal%'").all() as Array<{ name: string }>).map(row => row.name)) {
+  for (const name of (
+    database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'renewal%'").all() as Array<{
+      name: string;
+    }>
+  ).map((row) => row.name)) {
     if (name === 'renewal_report') continue;
-    const hasReportId = (database.prepare('PRAGMA table_info(' + name + ')').all() as Array<{ name: string }>).some(col => col.name === 'report_id');
+    const hasReportId = (database.prepare('PRAGMA table_info(' + name + ')').all() as Array<{ name: string }>).some(
+      (col) => col.name === 'report_id',
+    );
     if (!hasReportId) continue;
-    const info = database.prepare('DELETE FROM ' + name + ' WHERE report_id IS NOT NULL AND report_id NOT IN (SELECT id FROM renewal_report)').run();
+    const info = database
+      .prepare(
+        'DELETE FROM ' + name + ' WHERE report_id IS NOT NULL AND report_id NOT IN (SELECT id FROM renewal_report)',
+      )
+      .run();
     orphanRemoved += info.changes;
   }
   if (orphanRemoved > 0) log.info({ orphanRemoved }, '清掉没有主报告的孤儿明细行');
 
   // 早年月份被记成 failed 的「0 行业绩」改回 empty：Boss 里本来没签约，不是同步失败。
-  const emptyFixed = database.prepare(
-    "UPDATE renewal_boss_sync SET status = 'empty' WHERE status = 'failed' AND (message LIKE '%返回 0 行%' OR message LIKE '%没有签约业绩%')",
-  ).run();
+  const emptyFixed = database
+    .prepare(
+      "UPDATE renewal_boss_sync SET status = 'empty' WHERE status = 'failed' AND (message LIKE '%返回 0 行%' OR message LIKE '%没有签约业绩%')",
+    )
+    .run();
   if (emptyFixed.changes > 0) log.info({ emptyFixed: emptyFixed.changes }, '0 行业绩从 failed 改记 empty');
 
   database.exec('DROP TABLE IF EXISTS renewal_plan_remaining');

@@ -49,7 +49,7 @@ after(async () => {
 test('库里没有指标事实时也给矩阵壳：十二行、四列、全部 stale', async () => {
   const res = await realFetch(baseUrl + '/api/operations/monthly');
   assert.equal(res.status, 200);
-  const body = await res.json() as { board: { rows: unknown[]; columns: string[]; month: string; stale: string[] } };
+  const body = (await res.json()) as { board: { rows: unknown[]; columns: string[]; month: string; stale: string[] } };
   assert.equal(body.board.rows.length, 12);
   assert.deepEqual(body.board.columns, ['数学组', '文科组', '理综组', '校区']);
   assert.match(body.board.month, /^\d{4}-\d{2}$/);
@@ -59,14 +59,14 @@ test('库里没有指标事实时也给矩阵壳：十二行、四列、全部 s
 test('/monthly?month= 参数乱写就当没传，退到最新一月', async () => {
   const res = await realFetch(baseUrl + '/api/operations/monthly?month=2026-13-99');
   assert.equal(res.status, 200);
-  const body = await res.json() as { board: { month: string } };
+  const body = (await res.json()) as { board: { month: string } };
   assert.match(body.board.month, /^\d{4}-\d{2}$/);
 });
 
 test('churn 明细缺参数回 400 并说清要什么', async () => {
   const res = await realFetch(baseUrl + '/api/operations/monthly/churn?month=2026-12');
   assert.equal(res.status, 400);
-  const body = await res.json() as { error: string };
+  const body = (await res.json()) as { error: string };
   assert.match(body.error, /month=YYYY-MM/);
 });
 
@@ -78,7 +78,7 @@ test('churn 明细 key 只能是 finish/stop/active', async () => {
 test('churn 明细能返回空行而不是报错', async () => {
   const res = await realFetch(baseUrl + '/api/operations/monthly/churn?month=2026-12&key=finish');
   assert.equal(res.status, 200);
-  const body = await res.json() as { key: string; rows: unknown[] };
+  const body = (await res.json()) as { key: string; rows: unknown[] };
   assert.equal(body.key, 'finish');
   assert.deepEqual(body.rows, []);
 });
@@ -90,7 +90,7 @@ test('同步接口在没授权 BI 时回 409，并给可操作提示', async () 
     body: JSON.stringify({ monthCount: 1 }),
   });
   assert.equal(res.status, 409);
-  const body = await res.json() as { code?: string; error: string };
+  const body = (await res.json()) as { code?: string; error: string };
   assert.equal(body.code, 'auth_expired');
   assert.match(body.error, /BI 页面重新登录/);
 });

@@ -48,7 +48,14 @@ interface CellNote {
 }
 
 function StructureCard({
-  title, hint, total, slices, tone = 'brand', negativeNote, onOpen, actionLabel,
+  title,
+  hint,
+  total,
+  slices,
+  tone = 'brand',
+  negativeNote,
+  onOpen,
+  actionLabel,
 }: {
   title: string;
   hint?: string;
@@ -86,13 +93,11 @@ function StructureCard({
       </div>
       {hint && <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">{hint}</p>}
       <ul className="mt-3 space-y-2">
-        {slices.length === 0 && (
-          <li className="text-xs text-slate-500 dark:text-slate-400">这个月还没有数据</li>
-        )}
-        {negativeNote && slices.some(slice => slice.value < 0) && (
+        {slices.length === 0 && <li className="text-xs text-slate-500 dark:text-slate-400">这个月还没有数据</li>}
+        {negativeNote && slices.some((slice) => slice.value < 0) && (
           <li className="text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">{negativeNote}</li>
         )}
-        {slices.map(slice => (
+        {slices.map((slice) => (
           <li key={slice.label}>
             <div className="flex items-baseline justify-between gap-2 text-xs">
               <span className="truncate text-slate-600 dark:text-slate-300">{slice.label}</span>
@@ -110,7 +115,11 @@ function StructureCard({
         ))}
       </ul>
       {onOpen && (
-        <button type="button" onClick={onOpen} className="mt-3 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="mt-3 text-[11px] font-medium text-brand-700 hover:underline dark:text-brand-300"
+        >
           {actionLabel ?? '查看明细'} →
         </button>
       )}
@@ -167,15 +176,19 @@ export default function MonthlyView({
   }, []);
 
   // 只在挂载时读取一次入口月份；之后父级回写同一月份不再触发第二轮请求。
-  useEffect(() => { void load(initialMonthRef.current); }, [load]);
+  useEffect(() => {
+    void load(initialMonthRef.current);
+  }, [load]);
 
   const readSession = useCallback(() => {
     fetchTeachingSession()
-      .then(result => setTokenSaved(result.saved === true))
+      .then((result) => setTokenSaved(result.saved === true))
       .catch(() => setTokenSaved(null));
   }, []);
 
-  useEffect(() => { readSession(); }, [readSession]);
+  useEffect(() => {
+    readSession();
+  }, [readSession]);
 
   // 用户可能在旁边的「教学数据提取」页登录完再切回来：回到本页时重查一次，
   // 面板自己消失，不用刷新整页、也不用在这里再登一次。
@@ -183,8 +196,10 @@ export default function MonthlyView({
     const recheck = () => {
       if (document.visibilityState === 'hidden') return;
       fetchTeachingSession()
-        .then(result => setTokenSaved(result.saved === true))
-        .catch(() => { /* 重查失败保留原状态，不把提示条吞掉 */ });
+        .then((result) => setTokenSaved(result.saved === true))
+        .catch(() => {
+          /* 重查失败保留原状态，不把提示条吞掉 */
+        });
     };
     window.addEventListener('focus', recheck);
     document.addEventListener('visibilitychange', recheck);
@@ -275,14 +290,25 @@ export default function MonthlyView({
     setDrillBusy(true);
     try {
       const detail = await fetchChurnDetail(board.month, key, column);
-      const fallbackEvent = key === 'finish' ? '新增结课' : key === 'stop' ? '新增停课' : key === 'active' ? '停课激活' : '—';
+      const fallbackEvent =
+        key === 'finish' ? '新增结课' : key === 'stop' ? '新增停课' : key === 'active' ? '停课激活' : '—';
       setDrill({
         title: detail.title,
-        note: detail.rows.length === 0
-          ? '这个月的明细还没同步（续结比 / 激停比的明细表）；如果已同步，这个范围内没有对应事件时也会是空表。'
-          : column === '校区' ? '校区合计包含未归类科目（其他/心理/体育等），所以可能比三个科组加起来多。' : undefined,
+        note:
+          detail.rows.length === 0
+            ? '这个月的明细还没同步（续结比 / 激停比的明细表）；如果已同步，这个范围内没有对应事件时也会是空表。'
+            : column === '校区'
+              ? '校区合计包含未归类科目（其他/心理/体育等），所以可能比三个科组加起来多。'
+              : undefined,
         headers: ['学生', '科目', '科组', '事件', '日期', '说明'],
-        rows: detail.rows.map(row => [row.student, row.subject, row.group ?? '—', row.event ?? fallbackEvent, row.date, row.note]),
+        rows: detail.rows.map((row) => [
+          row.student,
+          row.subject,
+          row.group ?? '—',
+          row.event ?? fallbackEvent,
+          row.date,
+          row.note,
+        ]),
         filename: '科次流失-' + key + '-' + column + '-' + board.month + '.csv',
       });
     } catch (err) {
@@ -293,9 +319,19 @@ export default function MonthlyView({
   };
 
   /** 流失事件逐条可读，点格子直接打开对应事件；其他指标仍先看口径。 */
-  const openCell = (row: OpsMonthlyBoard['rows'][number], column: OpsMatrixColumn, cell: OpsMonthlyBoard['rows'][number]['cells'][OpsMatrixColumn]) => {
-    if (row.key === 'churn') { void openChurn('all', column); return; }
-    if (row.key === 'activeStop') { void openChurn('stop', column); return; }
+  const openCell = (
+    row: OpsMonthlyBoard['rows'][number],
+    column: OpsMatrixColumn,
+    cell: OpsMonthlyBoard['rows'][number]['cells'][OpsMatrixColumn],
+  ) => {
+    if (row.key === 'churn') {
+      void openChurn('all', column);
+      return;
+    }
+    if (row.key === 'activeStop') {
+      void openChurn('stop', column);
+      return;
+    }
     setDetailError(null);
     setCellNote({ row, column, cell });
   };
@@ -304,7 +340,9 @@ export default function MonthlyView({
     return (
       <section className="rounded-2xl border border-red-200 bg-red-50/60 p-5 text-sm text-red-700 dark:border-red-900/40 dark:bg-red-950/20 dark:text-red-300">
         <p>{error}</p>
-        <button onClick={() => void load(null)} className="mt-2 text-xs font-medium underline">重试</button>
+        <button onClick={() => void load(null)} className="mt-2 text-xs font-medium underline">
+          重试
+        </button>
       </section>
     );
   }
@@ -335,19 +373,24 @@ export default function MonthlyView({
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-slate-50">经营总览</h2>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              BI 月度报表 + BOSS 业绩，全部先落本地库再看；{board.dataThrough ? '数据截止 ' + board.dataThrough : '还没同步过'}
+              BI 月度报表 + BOSS 业绩，全部先落本地库再看；
+              {board.dataThrough ? '数据截止 ' + board.dataThrough : '还没同步过'}
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-xs text-slate-500 dark:text-slate-400" htmlFor="ops-monthly-month">月份</label>
+            <label className="text-xs text-slate-500 dark:text-slate-400" htmlFor="ops-monthly-month">
+              月份
+            </label>
             <select
               id="ops-monthly-month"
               value={board.month}
-              onChange={event => void pickMonth(event.target.value)}
+              onChange={(event) => void pickMonth(event.target.value)}
               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
             >
-              {(board.months.length > 0 ? board.months : [board.month]).map(item => (
-                <option key={item} value={item}>{item}</option>
+              {(board.months.length > 0 ? board.months : [board.month]).map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
               ))}
             </select>
             <button
@@ -362,12 +405,17 @@ export default function MonthlyView({
 
         {board.stale.length > 0 && (
           <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-4 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
-            {board.stale.length} 项数据还没同步：{board.stale.slice(0, 4).join('、')}{board.stale.length > 4 ? ' 等' : ''}。点右上「从 BI 同步」补上，格子会显示「待同步」而不是 0。
+            {board.stale.length} 项数据还没同步：{board.stale.slice(0, 4).join('、')}
+            {board.stale.length > 4 ? ' 等' : ''}。点右上「从 BI 同步」补上，格子会显示「待同步」而不是 0。
           </p>
         )}
         {busy && (
-          <p className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-[11px] leading-4 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300" role="status">
-            正在逐月拉近 6 个月的 BI 报表（含状态快照、停课明细、课时回填），通常 1–5 分钟；这次不会 15 秒就断，跑完页面自己刷新，别重复点。
+          <p
+            className="mt-3 rounded-lg bg-brand-50 px-3 py-2 text-[11px] leading-4 text-brand-700 dark:bg-brand-950/40 dark:text-brand-300"
+            role="status"
+          >
+            正在逐月拉近 6 个月的 BI 报表（含状态快照、停课明细、课时回填），通常 1–5 分钟；这次不会 15
+            秒就断，跑完页面自己刷新，别重复点。
           </p>
         )}
         {error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
@@ -377,19 +425,21 @@ export default function MonthlyView({
             <thead>
               <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <th className="py-2 pr-3 text-left font-medium">指标</th>
-                {board.columns.map(column => (
-                  <th key={column} className="px-3 py-2 text-right font-medium">{column}</th>
+                {board.columns.map((column) => (
+                  <th key={column} className="px-3 py-2 text-right font-medium">
+                    {column}
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {board.rows.map(row => (
+              {board.rows.map((row) => (
                 <tr key={row.key} className="border-b border-slate-100 last:border-0 dark:border-slate-800/60">
                   <td className="py-2 pr-3">
                     <p className="text-slate-700 dark:text-slate-200">{row.label}</p>
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">{row.hint}</p>
                   </td>
-                  {board.columns.map(column => {
+                  {board.columns.map((column) => {
                     const cell = row.cells[column];
                     return (
                       <td key={column} className="px-3 py-2 text-right align-top">
@@ -403,15 +453,19 @@ export default function MonthlyView({
                             —
                           </button>
                         ) : cell.stale ? (
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-500">待同步</span>
+                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-500 dark:bg-slate-800 dark:text-slate-500">
+                            待同步
+                          </span>
                         ) : (
                           <>
                             <button
                               type="button"
                               onClick={() => openCell(row, column, cell)}
-                              className={(cell.text
-                                ? 'text-[11px] leading-snug text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
-                                : 'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300')}
+                              className={
+                                cell.text
+                                  ? 'text-[11px] leading-snug text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
+                                  : 'tabular-nums text-slate-900 underline decoration-dotted decoration-slate-300 underline-offset-2 hover:text-brand-700 dark:text-slate-50 dark:decoration-slate-600 dark:hover:text-brand-300'
+                              }
                               title={cell.detail ?? '点开看这一格的口径和来源'}
                             >
                               {formatCell(cell)}
@@ -435,33 +489,44 @@ export default function MonthlyView({
           <select
             aria-label="流失明细科组"
             value={churnGroup}
-            onChange={event => setChurnGroup(event.target.value as OpsMatrixColumn)}
+            onChange={(event) => setChurnGroup(event.target.value as OpsMatrixColumn)}
             className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
           >
-            {board.columns.map(column => (
-              <option key={column} value={column}>{column}</option>
+            {board.columns.map((column) => (
+              <option key={column} value={column}>
+                {column}
+              </option>
             ))}
           </select>
-          {([
-            ['all', '全部事件'],
-            ['finish', '新增结课'],
-            ['stop', '新增停课'],
-            ['active', '停课激活'],
-          ] as const).map(([key, label]) => (
+          {(
+            [
+              ['all', '全部事件'],
+              ['finish', '新增结课'],
+              ['stop', '新增停课'],
+              ['active', '停课激活'],
+            ] as const
+          ).map(([key, label]) => (
             <button
               key={key}
               onClick={() => void openChurn(key, churnGroup)}
               disabled={drillBusy}
               className="rounded-full border border-slate-200 px-2 py-0.5 tabular-nums text-slate-600 hover:border-brand-300 hover:text-brand-700 disabled:opacity-60 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
             >
-              {label} {key === 'all'
-                ? board.churn.byColumn[churnGroup].finish + board.churn.byColumn[churnGroup].stop + board.churn.byColumn[churnGroup].reactivated
-                : key === 'finish' ? board.churn.byColumn[churnGroup].finish
-                : key === 'stop' ? board.churn.byColumn[churnGroup].stop
-                : board.churn.byColumn[churnGroup].reactivated}
+              {label}{' '}
+              {key === 'all'
+                ? board.churn.byColumn[churnGroup].finish +
+                  board.churn.byColumn[churnGroup].stop +
+                  board.churn.byColumn[churnGroup].reactivated
+                : key === 'finish'
+                  ? board.churn.byColumn[churnGroup].finish
+                  : key === 'stop'
+                    ? board.churn.byColumn[churnGroup].stop
+                    : board.churn.byColumn[churnGroup].reactivated}
             </button>
           ))}
-          <span className="text-slate-500 dark:text-slate-400">分母：{churnGroup}辅导科次 {board.churn.byColumn[churnGroup].subjects}</span>
+          <span className="text-slate-500 dark:text-slate-400">
+            分母：{churnGroup}辅导科次 {board.churn.byColumn[churnGroup].subjects}
+          </span>
         </div>
       </section>
 
@@ -480,7 +545,9 @@ export default function MonthlyView({
             </div>
             <div>
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">口径与来源</p>
-              <p className="mt-1 leading-6">{cellNote.cell.detail ?? '这一格是 BI 月度聚合值，原表没有更细的拆分说明。'}</p>
+              <p className="mt-1 leading-6">
+                {cellNote.cell.detail ?? '这一格是 BI 月度聚合值，原表没有更细的拆分说明。'}
+              </p>
             </div>
             {!cellNote.cell.na && (
               <div>
@@ -490,11 +557,23 @@ export default function MonthlyView({
                   disabled={detailBusy}
                   className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700 disabled:opacity-60"
                 >
-                  {detailBusy ? '正在读取明细…' : cellNote.row.key.startsWith('service3s:') ? '查看逐条教学明细' : '查看这一格的明细'}
+                  {detailBusy
+                    ? '正在读取明细…'
+                    : cellNote.row.key.startsWith('service3s:')
+                      ? '查看逐条教学明细'
+                      : '查看这一格的明细'}
                 </button>
                 {detailError && (
                   <p role="alert" className="mt-2 text-xs leading-5 text-red-600 dark:text-red-400">
-                    {detailError}　<button type="button" onClick={() => void openMetricDetail()} disabled={detailBusy} className="font-medium underline">重试</button>
+                    {detailError}{' '}
+                    <button
+                      type="button"
+                      onClick={() => void openMetricDetail()}
+                      disabled={detailBusy}
+                      className="font-medium underline"
+                    >
+                      重试
+                    </button>
                   </p>
                 )}
               </div>
@@ -502,8 +581,16 @@ export default function MonthlyView({
             {(cellNote.row.key === 'churn' || cellNote.row.key === 'activeStop') && (
               <div className="flex flex-wrap gap-2">
                 {(cellNote.row.key === 'churn'
-                  ? ([['all', '看全部事件明细'], ['finish', '看新增结课明细'], ['stop', '看新增停课明细'], ['active', '看停课激活明细']] as const)
-                  : ([['stop', '看新增停课明细'], ['active', '看停课激活明细']] as const)
+                  ? ([
+                      ['all', '看全部事件明细'],
+                      ['finish', '看新增结课明细'],
+                      ['stop', '看新增停课明细'],
+                      ['active', '看停课激活明细'],
+                    ] as const)
+                  : ([
+                      ['stop', '看新增停课明细'],
+                      ['active', '看停课激活明细'],
+                    ] as const)
                 ).map(([key, label]) => (
                   <button
                     key={key}
@@ -522,7 +609,8 @@ export default function MonthlyView({
               </div>
             )}
             <p className="text-[11px] leading-5 text-slate-500 dark:text-slate-400">
-              明细按来源粒度展示：3S 和流失事件可看到逐条记录；BI 只回汇总的指标，展示已落库的事实与字段，并标明本地没有逐条原始记录。
+              明细按来源粒度展示：3S 和流失事件可看到逐条记录；BI
+              只回汇总的指标，展示已落库的事实与字段，并标明本地没有逐条原始记录。
             </p>
           </div>
         )}
@@ -602,18 +690,21 @@ export default function MonthlyView({
           </div>
         </div>
 
-        {(tokenSaved === false || (board.service?.blocks ?? []).some(block => block.status === 'auth_expired')) && (
+        {(tokenSaved === false || (board.service?.blocks ?? []).some((block) => block.status === 'auth_expired')) && (
           <div className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-[11px] leading-5 text-amber-700 dark:bg-amber-950/30 dark:text-amber-300">
             <p>
               还没连上教学平台。到
-              <Link to="/renewal/upload" className="mx-1 font-medium underline">数据同步中心</Link>
-              用晓教育账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴 token；登录后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
+              <Link to="/renewal/upload" className="mx-1 font-medium underline">
+                数据同步中心
+              </Link>
+              用晓教育账号登录一次（BI / BOSS / 教学平台共用同一套账号），登录态会存到工作台，这里不用再单独贴
+              token；登录后回来点「从教学平台同步」即可。过期了同样在那边重登一次。
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <input
                 type="password"
                 value={tokenDraft}
-                onChange={event => setTokenDraft(event.target.value)}
+                onChange={(event) => setTokenDraft(event.target.value)}
                 placeholder="也可以直接粘贴 access-token"
                 className="w-64 rounded-lg border border-amber-200 bg-white px-2 py-1 text-xs text-slate-700 dark:border-amber-900/50 dark:bg-slate-900 dark:text-slate-200"
               />
@@ -629,7 +720,7 @@ export default function MonthlyView({
         )}
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {(board.service?.blocks ?? []).map(block => {
+          {(board.service?.blocks ?? []).map((block) => {
             const failed = block.status === 'auth_expired' || block.status === 'failed';
             return (
               <div key={block.code} className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
@@ -652,7 +743,9 @@ export default function MonthlyView({
                 </p>
                 {failed && (
                   <p className="mt-1 text-[11px] leading-4 text-amber-600 dark:text-amber-400">
-                    {block.status === 'auth_expired' ? '登录态失效：去「数据接入」页重新登录教学平台后再同步' : (block.message ?? '同步失败')}
+                    {block.status === 'auth_expired'
+                      ? '登录态失效：去「数据接入」页重新登录教学平台后再同步'
+                      : (block.message ?? '同步失败')}
                   </p>
                 )}
               </div>
@@ -660,14 +753,17 @@ export default function MonthlyView({
           })}
         </div>
         <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-          课堂反馈 / 课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应考核科次，率的分子是按时完成科次（考核率），不是覆盖率。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
+          课堂反馈 /
+          课前备课的分母是当月课次数；个辅方案按计划条数；阶段评估按学期应考核科次，率的分子是按时完成科次（考核率），不是覆盖率。当月没上完的课还没到截止日，率会偏低，月过完再看才准。
         </p>
       </section>
       <section className="glass-surface rounded-2xl border p-5">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h3 className="text-base font-medium text-slate-700 dark:text-slate-200">课时消耗按月</h3>
-            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数</p>
+            <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+              BI 个性化辅导明细逐月落库，切月份看的是那个月自己的数
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -695,19 +791,35 @@ export default function MonthlyView({
                 key={item}
                 onClick={() => void pickMonth(item)}
                 className="group flex min-w-0 flex-1 flex-col items-center"
-                title={item + '：' + hours.toFixed(2) + ' h' + (item === board.month && partialMonth ? '（月未过完，截至 ' + board.dataThrough + '）' : '')}
+                title={
+                  item +
+                  '：' +
+                  hours.toFixed(2) +
+                  ' h' +
+                  (item === board.month && partialMonth ? '（月未过完，截至 ' + board.dataThrough + '）' : '')
+                }
               >
                 <div className="flex h-24 w-full items-end">
                   <div
-                    className={'w-full rounded-t ' + (active ? 'bg-brand-500' : 'bg-slate-200 group-hover:bg-brand-300 dark:bg-slate-700')}
+                    className={
+                      'w-full rounded-t ' +
+                      (active ? 'bg-brand-500' : 'bg-slate-200 group-hover:bg-brand-300 dark:bg-slate-700')
+                    }
                     style={{ height: Math.max(4, (hours / maxHours) * 100) + '%' }}
                   />
                 </div>
                 {/* 月份文字不许换行、上下两行各留固定高度：各柱子的起点只由 h-24 决定。 */}
-                <span className={'mt-1 flex h-4 items-center gap-1 whitespace-nowrap text-[11px] tabular-nums ' + (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')}>
+                <span
+                  className={
+                    'mt-1 flex h-4 items-center gap-1 whitespace-nowrap text-[11px] tabular-nums ' +
+                    (active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400')
+                  }
+                >
                   {Number(item.slice(5)) + ' 月'}
                   {active && partialMonth && (
-                    <span className="rounded bg-amber-50 px-1 text-[9px] font-medium leading-4 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">进行中</span>
+                    <span className="rounded bg-amber-50 px-1 text-[9px] font-medium leading-4 text-amber-600 dark:bg-amber-950/40 dark:text-amber-300">
+                      进行中
+                    </span>
                   )}
                 </span>
                 <span className="flex h-4 items-center whitespace-nowrap text-[11px] tabular-nums text-slate-500 dark:text-slate-400">

@@ -23,30 +23,57 @@ let ownerSeq = 0;
  */
 function makeReport(name: string, statMonth: string, owner?: number): number {
   const useOwner = owner ?? 910 + ownerSeq++;
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
     VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-08 10:00:00')
-  `).run(name, statMonth, useOwner);
+  `,
+    )
+    .run(name, statMonth, useOwner);
   return Number(inserted.lastInsertRowid);
 }
 
-function addLesson(reportId: number, opts: {
-  date: string; student: string; studentId: string; product?: string; actual?: number; month?: string | null; status?: string;
-}): void {
-  renewalDb.prepare(`
+function addLesson(
+  reportId: number,
+  opts: {
+    date: string;
+    student: string;
+    studentId: string;
+    product?: string;
+    actual?: number;
+    month?: string | null;
+    status?: string;
+  },
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_lesson_session
       (report_id, course_id, lesson_date, lesson_month, student_id, student_name, grade, manager, teacher,
        subject_group, subject, product_type, scheduled_hours, actual_hours, status, attendance, source_row)
     VALUES (?, ?, ?, ?, ?, ?, '初二', '郑淼林', '许迪麟', '数学组', '数学', ?, ?, ?, ?, '准时上课', 2)
-  `).run(
-    reportId, 'C-' + opts.studentId + '-' + opts.date, opts.date,
-    opts.month === undefined ? opts.date.slice(0, 7) : opts.month,
-    opts.studentId, opts.student, opts.product ?? '1对1', opts.actual ?? 2, opts.actual ?? 2,
-    opts.status ?? '已结算',
-  );
+  `,
+    )
+    .run(
+      reportId,
+      'C-' + opts.studentId + '-' + opts.date,
+      opts.date,
+      opts.month === undefined ? opts.date.slice(0, 7) : opts.month,
+      opts.studentId,
+      opts.student,
+      opts.product ?? '1对1',
+      opts.actual ?? 2,
+      opts.actual ?? 2,
+      opts.status ?? '已结算',
+    );
 }
 
-function addBi(reportId: number, month: string, opts: { students: number; hours: number; product?: string; snapshot?: string }): void {
+function addBi(
+  reportId: number,
+  month: string,
+  opts: { students: number; hours: number; product?: string; snapshot?: string },
+): void {
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_month_consume
       (report_id, stat_month, snapshot_dt, student_id, student_name, grade, manager, manager_no,
@@ -55,16 +82,28 @@ function addBi(reportId: number, month: string, opts: { students: number; hours:
     VALUES (?, ?, ?, ?, ?, '初二', '郑淼林', 'X49763', '数学', '许迪麟', 'X80468', '常驻', ?, ?, 600, 620, 20, '2026-12-08 11:00:00', ?)
   `);
   for (let i = 0; i < opts.students; i += 1) {
-    insert.run(reportId, month, opts.snapshot ?? '2026-12-08', 'S' + i, '学生' + i,
-      opts.product ?? '1对1', opts.hours, i + 2);
+    insert.run(
+      reportId,
+      month,
+      opts.snapshot ?? '2026-12-08',
+      'S' + i,
+      '学生' + i,
+      opts.product ?? '1对1',
+      opts.hours,
+      i + 2,
+    );
   }
 }
 
 function addMonthly(reportId: number, month: string, sessions: number, actual: number): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_consumption_monthly (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
     VALUES (?, ?, '许迪麟', ?, ?, ?, 0, 0)
-  `).run(reportId, month, sessions, actual, actual);
+  `,
+    )
+    .run(reportId, month, sessions, actual, actual);
 }
 
 test('月份轴把课次流水、月×老师汇总、BI 已辅导三处并起来，各自标口径', () => {
@@ -74,7 +113,10 @@ test('月份轴把课次流水、月×老师汇总、BI 已辅导三处并起来
   addBi(reportId, '2026-12', { students: 3, hours: 2 });
 
   const months = opsMonths(reportId);
-  assert.deepEqual(months.map(item => item.month), ['2026-12', '2026-11', '2026-10']);
+  assert.deepEqual(
+    months.map((item) => item.month),
+    ['2026-12', '2026-11', '2026-10'],
+  );
   assert.equal(months[0].basis, 'bi');
   assert.equal(months[0].sessions, 3, 'BI 一条学生×科目算一科次');
   assert.equal(months[0].actualHours, 6);
@@ -145,11 +187,11 @@ test('数据来源体检点名空表，也点名「有行但没有月份」这�
   const reportId = makeReport('来源-体检.xlsx', '2026-12');
   addLesson(reportId, { date: '2026-11-05', student: '学生甲', studentId: 'A', month: '' });
   const health = opsHealth(reportId);
-  const lesson = health.tables.find(table => table.table === 'renewal_lesson_session')!;
+  const lesson = health.tables.find((table) => table.table === 'renewal_lesson_session')!;
   assert.equal(lesson.rows, 1);
   assert.deepEqual(lesson.months, []);
   assert.match(lesson.note, /1 行没有月份/);
-  const bi = health.tables.find(table => table.table === 'renewal_month_consume')!;
+  const bi = health.tables.find((table) => table.table === 'renewal_month_consume')!;
   assert.equal(bi.rows, 0);
   assert.match(bi.note, /没同步过 BI 已辅导/);
   assert.equal(health.report.statMonth, '2026-12');
@@ -157,10 +199,14 @@ test('数据来源体检点名空表，也点名「有行但没有月份」这�
 test('本月还没有结课事件时，churn.latestMonth 说出最近有数的是哪个月', () => {
   const reportId = makeReport('来源-流失滞后.xlsx', '2026-12');
   addBi(reportId, '2026-12', { students: 2, hours: 1 });
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_close_event (report_id, student_name, student_id, subject, manager, teacher, month, status, grade, source_row)
     VALUES (?, '陈嘉莹', 'S1', '数学', '郑淼林', '许迪麟', '2026-11', '结课', '初二', 3)
-  `).run(reportId);
+  `,
+    )
+    .run(reportId);
 
   const business = getBusiness(reportId, '2026-12');
   assert.equal(business.churn.total, 0, '12 月还没有结课事件');

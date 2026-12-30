@@ -54,7 +54,12 @@ function writeSection(ws: ExcelJS.Worksheet, start: number, title: string): numb
 }
 
 /** 从 start 行连续写 n 条课程，返回下一条空行的行号 */
-function writeCourses(ws: ExcelJS.Worksheet, start: number, rows: [number, string, string, string][], textbook = '人教版（2024）'): number {
+function writeCourses(
+  ws: ExcelJS.Worksheet,
+  start: number,
+  rows: [number, string, string, string][],
+  textbook = '人教版（2024）',
+): number {
   const end = start + rows.length - 1;
   // 教材版本纵向合并，只有左上角有值（真实模板就是这样）
   ws.mergeCells(start, 1, end, 1);

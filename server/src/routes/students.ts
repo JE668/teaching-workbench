@@ -61,8 +61,10 @@ const router = Router();
 // 获取学生列表
 router.get('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
-    const rows = db.prepare('SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC').all(userId) as StudentRow[];
+    const userId = req.userId!;
+    const rows = db
+      .prepare('SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC')
+      .all(userId) as StudentRow[];
     res.json({ students: mapStudents(rows) });
   } catch (error: unknown) {
     res.status(500).json({ error: '获取学生列表失败', message: errMsg(error) });
@@ -72,16 +74,18 @@ router.get('/', (req: AuthenticatedRequest, res) => {
 // 搜索学生（必须放在 /:id 之前，避免被参数路由捕获）
 router.get('/search', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const keyword = (req.query.keyword as string) || '';
 
     if (!keyword) {
       return res.json({ students: [] });
     }
 
-    const rows = db.prepare(
-      'SELECT * FROM students WHERE user_id = ? AND (name LIKE ? OR subject LIKE ? OR grade LIKE ?) ORDER BY created_at DESC'
-    ).all(userId, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`) as StudentRow[];
+    const rows = db
+      .prepare(
+        'SELECT * FROM students WHERE user_id = ? AND (name LIKE ? OR subject LIKE ? OR grade LIKE ?) ORDER BY created_at DESC',
+      )
+      .all(userId, `%${keyword}%`, `%${keyword}%`, `%${keyword}%`) as StudentRow[];
 
     res.json({ students: mapStudents(rows) });
   } catch (error: unknown) {
@@ -96,15 +100,15 @@ router.get('/search', (req: AuthenticatedRequest, res) => {
  */
 router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const days = Math.min(365, Math.max(1, parseInt(req.query.days as string, 10) || 7));
 
     // created_at 统一存北京时间字符串（datetime('now','+8 hours')），
-      // new Date(...) 解析出来的 epoch 相当于「把北京墙上时钟当 UTC 解读」，
-      // 比真实时刻多 8 小时。所以这里的 now 也必须是同一个坐标系里的值，
-      // 否则在北京 00:00–08:00 之间会整整少算一天 —— 20 天未回访的提醒
-      // 会推迟 8 小时才触发。本仓库已修过两次同类问题。
-      const rows = db
+    // new Date(...) 解析出来的 epoch 相当于「把北京墙上时钟当 UTC 解读」，
+    // 比真实时刻多 8 小时。所以这里的 now 也必须是同一个坐标系里的值，
+    // 否则在北京 00:00–08:00 之间会整整少算一天 —— 20 天未回访的提醒
+    // 会推迟 8 小时才触发。本仓库已修过两次同类问题。
+    const rows = db
       .prepare(
         `SELECT s.*, MAX(f.created_at) AS last_at
          FROM students s
@@ -112,28 +116,28 @@ router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
          WHERE s.user_id = ?
          GROUP BY s.id
          HAVING last_at IS NULL OR last_at <= datetime('now', '+8 hours', ?)
-         ORDER BY last_at IS NOT NULL, last_at ASC, s.created_at ASC`
+         ORDER BY last_at IS NOT NULL, last_at ASC, s.created_at ASC`,
       )
       .all(userId, '-' + days + ' days') as OverdueStudentRow[];
 
     const now = Date.now() + 8 * 3_600_000;
     const students = rows.map((r) => {
-        const lastAt = r.last_at as string | null;
-        // SQLite 存的是北京时间字符串。必须显式按 UTC 解析（补一个 Z）：
-        // 不带偏移量的 datetime 串会被 JS 当成「runner 本地时间」，容器不是
-        // Asia/Shanghai 时就会整体偏移 —— 上面把 now 也挪到北京坐标系后，
-        // 两端就都在同一个坐标系里了。
-        const lastMs = lastAt ? Date.parse(lastAt.replace(' ', 'T') + 'Z') : null;
-        return {
-          ...mapStudent(r),
-          lastFollowUpAt: lastAt,
-          daysSince: lastMs ? Math.floor((now - lastMs) / 86400000) : null,
-          // 下面三个在"带出上次课后任务"时填充
-          lastTopic: null as string | null,
-          lastMastery: null as string | null,
-          lastTask: null as string | null,
-        };
-      });
+      const lastAt = r.last_at as string | null;
+      // SQLite 存的是北京时间字符串。必须显式按 UTC 解析（补一个 Z）：
+      // 不带偏移量的 datetime 串会被 JS 当成「runner 本地时间」，容器不是
+      // Asia/Shanghai 时就会整体偏移 —— 上面把 now 也挪到北京坐标系后，
+      // 两端就都在同一个坐标系里了。
+      const lastMs = lastAt ? Date.parse(lastAt.replace(' ', 'T') + 'Z') : null;
+      return {
+        ...mapStudent(r),
+        lastFollowUpAt: lastAt,
+        daysSince: lastMs ? Math.floor((now - lastMs) / 86400000) : null,
+        // 下面三个在"带出上次课后任务"时填充
+        lastTopic: null as string | null,
+        lastMastery: null as string | null,
+        lastTask: null as string | null,
+      };
+    });
 
     // 给「有过回访」的待回访学生带出最近一条的【课后任务】等，
     // 让老师点进表单前就知道上次布置了什么，不用再翻历史。
@@ -148,7 +152,7 @@ router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
              SELECT MAX(id) FROM followups
              WHERE user_id = ? AND student_id IS NOT NULL AND student_id IN (${ph})
              GROUP BY student_id
-           )`
+           )`,
         )
         .all(userId, ...ids) as LatestFollowUp[];
 
@@ -173,14 +177,14 @@ router.get('/needs-followup', (req: AuthenticatedRequest, res) => {
 // 必须放在 /:id 之前，避免 'summary' 被当成学生 id
 router.get('/summary', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
-    const row = db.prepare(
-      'SELECT COUNT(*) AS total, COUNT(DISTINCT subject) AS subjects FROM students WHERE user_id = ?'
-    ).get(userId) as { total: number; subjects: number };
+    const userId = req.userId!;
+    const row = db
+      .prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT subject) AS subjects FROM students WHERE user_id = ?')
+      .get(userId) as { total: number; subjects: number };
     // 工作台"最近学生"卡片只需 6 条，不再让前端拉全量
-    const recent = db.prepare(
-      'SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC LIMIT 6'
-    ).all(userId) as StudentRow[];
+    const recent = db
+      .prepare('SELECT * FROM students WHERE user_id = ? ORDER BY created_at DESC LIMIT 6')
+      .all(userId) as StudentRow[];
     res.json({ total: row.total, subjects: row.subjects, recent: mapStudents(recent) });
   } catch (error: unknown) {
     res.status(500).json({ error: '获取学生摘要失败', message: errMsg(error) });
@@ -189,7 +193,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
 
 router.get('/:id/profile', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const studentId = parseInt(String(req.params.id), 10);
 
     const studentRow = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId);
@@ -197,9 +201,9 @@ router.get('/:id/profile', (req: AuthenticatedRequest, res) => {
       return res.status(404).json({ error: '学生不存在' });
     }
 
-    const followupRows = db.prepare(
-      'SELECT * FROM followups WHERE user_id = ? AND student_id = ? ORDER BY created_at DESC'
-    ).all(userId, studentId) as FollowUpRow[];
+    const followupRows = db
+      .prepare('SELECT * FROM followups WHERE user_id = ? AND student_id = ? ORDER BY created_at DESC')
+      .all(userId, studentId) as FollowUpRow[];
 
     const followups = mapFollowUps(followupRows);
 
@@ -224,7 +228,7 @@ router.get('/:id/profile', (req: AuthenticatedRequest, res) => {
  */
 router.get('/:id/export', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const studentId = parseInt(String(req.params.id), 10);
     const { format = 'md', from, to } = req.query;
 
@@ -270,7 +274,7 @@ router.get('/:id/export', (req: AuthenticatedRequest, res) => {
 // 获取单个学生
 router.get('/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const studentId = parseInt(String(req.params.id), 10);
     const row = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId);
     if (!row) {
@@ -285,16 +289,16 @@ router.get('/:id', (req: AuthenticatedRequest, res) => {
 // 创建学生
 router.post('/', validateBody(studentCreateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const { name, grade, subject, phone, notes } = req.body as StudentCreate;
 
     if (!name || !grade || !subject) {
       return res.status(400).json({ error: '姓名、年级、学科为必填项' });
     }
 
-    const result = db.prepare(
-      'INSERT INTO students (user_id, name, grade, subject, phone, notes) VALUES (?, ?, ?, ?, ?, ?)'
-    ).run(userId, name, grade, subject, phone || null, notes || null);
+    const result = db
+      .prepare('INSERT INTO students (user_id, name, grade, subject, phone, notes) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(userId, name, grade, subject, phone || null, notes || null);
 
     const row = db.prepare('SELECT * FROM students WHERE id = ?').get(result.lastInsertRowid);
 
@@ -316,17 +320,18 @@ router.post('/', validateBody(studentCreateSchema), (req: AuthenticatedRequest, 
 // 更新学生
 router.put('/:id', validateBody(studentUpdateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const studentId = parseInt(String(req.params.id), 10);
     const { name, grade, subject, phone, notes } = req.body as StudentUpdate;
 
-    const existing = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as StudentRow | undefined;
+    const existing = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as
+      StudentRow | undefined;
     if (!existing) {
       return res.status(404).json({ error: '学生不存在' });
     }
 
     db.prepare(
-      "UPDATE students SET name = ?, grade = ?, subject = ?, phone = ?, notes = ?, updated_at = datetime('now', '+8 hours') WHERE id = ? AND user_id = ?"
+      "UPDATE students SET name = ?, grade = ?, subject = ?, phone = ?, notes = ?, updated_at = datetime('now', '+8 hours') WHERE id = ? AND user_id = ?",
     ).run(
       name || existing.name,
       grade || existing.grade,
@@ -334,7 +339,7 @@ router.put('/:id', validateBody(studentUpdateSchema), (req: AuthenticatedRequest
       phone !== undefined ? phone : existing.phone,
       notes !== undefined ? notes : existing.notes,
       studentId,
-      userId
+      userId,
     );
 
     const row = db.prepare('SELECT * FROM students WHERE id = ?').get(studentId) as StudentRow | undefined;
@@ -357,7 +362,7 @@ router.put('/:id', validateBody(studentUpdateSchema), (req: AuthenticatedRequest
 // 删除学生
 router.delete('/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const studentId = parseInt(String(req.params.id), 10);
 
     const result = db.prepare('DELETE FROM students WHERE id = ? AND user_id = ?').run(studentId, userId);

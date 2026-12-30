@@ -83,7 +83,7 @@ function mockApi(
     students?: { id: number; name: string }[];
     /** 清理重复课程的返回，用来测 toast 文案 */
     dedupe?: { groups: number; removed: number; reassigned: number; importsRemoved: number };
-  } = {}
+  } = {},
 ) {
   const courses = opts.courses || [];
   const imports = opts.imports || [];
@@ -116,11 +116,9 @@ function mockApi(
   });
 }
 
-const XLSX_FILE = new File(
-  ['xlsx-bytes'],
-  '全年课程体系目录.xlsx',
-  { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
-);
+const XLSX_FILE = new File(['xlsx-bytes'], '全年课程体系目录.xlsx', {
+  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+});
 
 /** 页头和空状态各有一个「导入目录」按钮，取页头那个（DOM 在前） */
 function importButton(): HTMLElement {
@@ -210,7 +208,7 @@ describe('课程目录页', () => {
         <UrlProbe />
         <Catalog />
       </>,
-      { path: '/catalog', route: '/catalog?grade=高一&subject=数学' }
+      { path: '/catalog', route: '/catalog?grade=高一&subject=数学' },
     );
     // 地址栏来的条件生效：只留数学那条（URLSearchParams 里中文是编码后的，解码断言）
     expect(new URLSearchParams(screen.getByTestId('url').textContent).get('subject')).toBe('数学');
@@ -228,9 +226,7 @@ describe('课程目录页', () => {
   });
 
   it('分组超过一页时分页展示，可展开与收起', async () => {
-    const many = Array.from({ length: 15 }, (_, i) =>
-      makeCourse({ seq: i + 1, content: '第 ' + (i + 1) + ' 课' })
-    );
+    const many = Array.from({ length: 15 }, (_, i) => makeCourse({ seq: i + 1, content: '第 ' + (i + 1) + ' 课' }));
     mockApi({ courses: many, imports: [makeImport()] });
     renderWithProviders(<Catalog />);
 
@@ -409,7 +405,16 @@ describe('课程目录页', () => {
     mockApi({
       courses: [makeCourse()],
       imports: [
-        { ...makeImport({ id: 2, is_builtin: true, importer: '__catalog__', filename: '2026-2027个性化小初全年课程体系目录.xlsx' }), courses_total: 1896, courses_imported: 1896 },
+        {
+          ...makeImport({
+            id: 2,
+            is_builtin: true,
+            importer: '__catalog__',
+            filename: '2026-2027个性化小初全年课程体系目录.xlsx',
+          }),
+          courses_total: 1896,
+          courses_imported: 1896,
+        },
         { ...makeImport({ id: 3, importer: '王老师' }) },
       ],
     });
@@ -428,7 +433,11 @@ describe('课程目录页', () => {
     mockApi({
       courses: [makeCourse()],
       imports: [
-        { ...makeImport({ id: 2, is_builtin: true, importer: '__catalog__' }), courses_total: 1896, courses_imported: 1896 },
+        {
+          ...makeImport({ id: 2, is_builtin: true, importer: '__catalog__' }),
+          courses_total: 1896,
+          courses_imported: 1896,
+        },
         { ...makeImport({ id: 3, importer: '王老师' }), courses_total: 12, courses_imported: 12 },
         { ...makeImport({ id: 4, importer: '李老师' }), courses_total: 20, courses_imported: 20 },
       ],
@@ -491,7 +500,6 @@ describe('课程目录页', () => {
     await user.click(screen.getByRole('button', { name: '合并重复' }));
     expect(await screen.findByText('没有重复课程，目录已经是干净的')).toBeInTheDocument();
   });
-
 });
 
 describe('目录 ↔ 报告打通', () => {
@@ -542,9 +550,30 @@ describe('目录 ↔ 报告打通', () => {
           planned: 0,
           observed: 2,
           entries: [
-            { report_id: 21, student_id: 1, student_name: '李小明', year_month: '2026-09', kind: 'summary', source: 'report' },
-            { report_id: 31, student_id: null, student_name: '听课同学', year_month: '2026-10', kind: 'summary', source: 'observation' },
-            { report_id: 32, student_id: null, student_name: '', year_month: '2026-10', kind: 'summary', source: 'observation' },
+            {
+              report_id: 21,
+              student_id: 1,
+              student_name: '李小明',
+              year_month: '2026-09',
+              kind: 'summary',
+              source: 'report',
+            },
+            {
+              report_id: 31,
+              student_id: null,
+              student_name: '听课同学',
+              year_month: '2026-10',
+              kind: 'summary',
+              source: 'observation',
+            },
+            {
+              report_id: 32,
+              student_id: null,
+              student_name: '',
+              year_month: '2026-10',
+              kind: 'summary',
+              source: 'observation',
+            },
           ],
         },
       },
@@ -577,7 +606,7 @@ describe('目录 ↔ 报告打通', () => {
     // 只让 usage 这一个接口失败，其它照常
     const real = request.getMockImplementation()!;
     request.mockImplementation((path: string, init?: any) =>
-      path.startsWith('/catalog/usage') ? Promise.reject(new Error('boom')) : real(path, init)
+      path.startsWith('/catalog/usage') ? Promise.reject(new Error('boom')) : real(path, init),
     );
     renderWithProviders(<Catalog />);
     await screen.findByText('声现象');
@@ -616,17 +645,13 @@ describe('按学生看进度', () => {
           course_id: 2,
           taught: 1,
           planned: 0,
-          entries: [
-            { report_id: 3, student_id: 11, student_name: '李小明', year_month: '2026-10', kind: 'summary' },
-          ],
+          entries: [{ report_id: 3, student_id: 11, student_name: '李小明', year_month: '2026-10', kind: 'summary' }],
         },
         '3': {
           course_id: 3,
           taught: 0,
           planned: 1,
-          entries: [
-            { report_id: 4, student_id: 11, student_name: '李小明', year_month: '2026-11', kind: 'plan' },
-          ],
+          entries: [{ report_id: 4, student_id: 11, student_name: '李小明', year_month: '2026-11', kind: 'plan' }],
         },
       },
     });
@@ -663,9 +688,7 @@ describe('按学生看进度', () => {
             course_id: 1,
             taught: 1,
             planned: 0,
-            entries: [
-              { report_id: 1, student_id: 11, student_name: '李小明', year_month: '2026-09', kind: 'summary' },
-            ],
+            entries: [{ report_id: 1, student_id: 11, student_name: '李小明', year_month: '2026-09', kind: 'summary' }],
           },
         },
         '12': {},
@@ -698,9 +721,7 @@ describe('按学生看进度', () => {
             course_id: 1,
             taught: 1,
             planned: 0,
-            entries: [
-              { report_id: 1, student_id: 11, student_name: '李小明', year_month: '2026-09', kind: 'summary' },
-            ],
+            entries: [{ report_id: 1, student_id: 11, student_name: '李小明', year_month: '2026-09', kind: 'summary' }],
           },
         },
       },
@@ -725,7 +746,6 @@ describe('按学生看进度', () => {
     expect(screen.queryByLabelText('按学生查看课程进度')).not.toBeInTheDocument();
   });
 });
-
 
 describe('目录导出与打印', () => {
   it('导出按钮把当前筛选条件带给后端，下载后提示条数', async () => {
@@ -757,9 +777,7 @@ describe('目录导出与打印', () => {
     await screen.findByText('古代诗歌鉴赏');
 
     await user.click(await screen.findByRole('button', { name: /导出 Excel/ }));
-    expect(downloadFile).toHaveBeenCalledWith(
-      '/catalog/xlsx?grade=%E9%AB%98%E4%B8%80&term=%E6%9A%91%E5%81%87'
-    );
+    expect(downloadFile).toHaveBeenCalledWith('/catalog/xlsx?grade=%E9%AB%98%E4%B8%80&term=%E6%9A%91%E5%81%87');
   });
 
   it('没有任何课程时导出按钮不可点', async () => {

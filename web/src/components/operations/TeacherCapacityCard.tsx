@@ -10,23 +10,52 @@ export default function TeacherCapacityCard({ reportId }: { reportId: number | n
   const [loading, setLoading] = useState(true);
   const [reload, setReload] = useState(0);
   const load = useCallback(async () => {
-    if (reportId === null) { setLoading(false); setTeacher(null); return; }
-    setLoading(true); setError(null);
+    if (reportId === null) {
+      setLoading(false);
+      setTeacher(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
     try {
-      const res = await api.get<{ insights: { teacher?: TeacherCapacityData } }>('/renewal/analytics/insights?reportId=' + reportId);
+      const res = await api.get<{ insights: { teacher?: TeacherCapacityData } }>(
+        '/renewal/analytics/insights?reportId=' + reportId,
+      );
       if (!res.insights?.teacher) throw new Error('当前批次没有教师续科明细');
       setTeacher(res.insights.teacher);
     } catch (err) {
       setTeacher(null);
       setError(err instanceof Error ? err.message : '教师续科与产能加载失败');
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [reportId]);
-  useEffect(() => { void load(); }, [load, reload]);
+  useEffect(() => {
+    void load();
+  }, [load, reload]);
   return (
     <Card className="p-4">
-      {loading ? <p className="py-5 text-center text-xs text-slate-500">教师续科与产能加载中…</p> : error ? (
-        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300"><span>{error}</span><button type="button" onClick={() => setReload(n => n + 1)} className="rounded-lg border border-slate-200 px-3 py-1 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800">重试教师产能</button></div>
-      ) : teacher ? <TeacherCapacitySection teacher={teacher} /> : <p className="py-5 text-center text-xs text-slate-500">选择批次后查看教师续科率、课耗与剩余课时</p>}
+      {loading ? (
+        <p className="py-5 text-center text-xs text-slate-500">教师续科与产能加载中…</p>
+      ) : error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 text-xs text-amber-700 dark:text-amber-300"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setReload((n) => n + 1)}
+            className="rounded-lg border border-slate-200 px-3 py-1 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800"
+          >
+            重试教师产能
+          </button>
+        </div>
+      ) : teacher ? (
+        <TeacherCapacitySection teacher={teacher} />
+      ) : (
+        <p className="py-5 text-center text-xs text-slate-500">选择批次后查看教师续科率、课耗与剩余课时</p>
+      )}
     </Card>
   );
 }

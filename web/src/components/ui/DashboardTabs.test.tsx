@@ -10,7 +10,11 @@ function Harness({ variant = 'underline' as const }: { variant?: 'underline' | '
   const [value, setValue] = useState<Key>('a');
   return (
     <DashboardTabs
-      items={[{ key: 'a' as const, label: '甲' }, { key: 'b' as const, label: '乙' }, { key: 'c' as const, label: '丙' }]}
+      items={[
+        { key: 'a' as const, label: '甲' },
+        { key: 'b' as const, label: '乙' },
+        { key: 'c' as const, label: '丙' },
+      ]}
       value={value}
       onChange={setValue}
       ariaLabel="测试页签"
@@ -28,7 +32,7 @@ describe('DashboardTabs', () => {
     const tablist = screen.getByRole('tablist', { name: '测试页签' });
     expect(tablist).toHaveAttribute('aria-orientation', 'horizontal');
     const tabs = screen.getAllByRole('tab');
-    expect(tabs.map(tab => tab.textContent)).toEqual(['甲', '乙', '丙']);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['甲', '乙', '丙']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(tabs[0]).toHaveAttribute('id', dashboardTabId('test', 'a'));
     expect(tabs[0]).toHaveAttribute('aria-controls', 'test-panel');
@@ -72,7 +76,11 @@ describe('DashboardTabs', () => {
     const onChange = vi.fn();
     render(
       <DashboardTabs
-        items={[{ key: 'a', label: '甲' }, { key: 'b', label: '乙' }, { key: 'c', label: '丙' }]}
+        items={[
+          { key: 'a', label: '甲' },
+          { key: 'b', label: '乙' },
+          { key: 'c', label: '丙' },
+        ]}
         value="a"
         onChange={onChange}
         ariaLabel="预取页签"

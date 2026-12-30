@@ -9,14 +9,20 @@ export interface XlsxCellAssignment {
   rowStyleSource?: number;
 }
 
-interface RowPart { number: number; xml: string }
+interface RowPart {
+  number: number;
+  xml: string;
+}
 
 function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]!);
+  return value.replace(
+    /[&<>"']/g,
+    (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]!,
+  );
 }
 
 function decodeXml(value: string): string {
-  return value.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, entity => {
+  return value.replace(/&(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-f]+);/gi, (entity) => {
     const named: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&apos;': "'" };
     const lower = entity.toLowerCase();
     if (named[lower]) return named[lower];
@@ -54,7 +60,7 @@ function columnName(column: number): string {
 function replaceAttribute(opening: string, name: string, value: string | null): string {
   const pattern = new RegExp(`\\s${name}=(["'])(.*?)\\1`);
   const without = opening.replace(pattern, '');
-  return value === null ? without : without.replace(/\s*\/?>$/, ending => ` ${name}="${escapeXml(value)}"${ending}`);
+  return value === null ? without : without.replace(/\s*\/?>$/, (ending) => ` ${name}="${escapeXml(value)}"${ending}`);
 }
 
 function cellValueXml(value: unknown): { type: string | null; body: string } {
@@ -78,9 +84,10 @@ function renderCell(address: string, existingCell: string | null, value: unknown
   // inlineStr 不能作为公式缓存值，字符串公式结果使用 t="str" + <v>。
   const type = formula && rendered.type === 'inlineStr' ? 'str' : rendered.type;
   const body = formula
-    ? formula + (rendered.type === 'inlineStr'
-      ? `<v>${escapeXml(typeof value === 'object' ? JSON.stringify(value) : String(value))}</v>`
-      : rendered.body)
+    ? formula +
+      (rendered.type === 'inlineStr'
+        ? `<v>${escapeXml(typeof value === 'object' ? JSON.stringify(value) : String(value))}</v>`
+        : rendered.body)
     : rendered.body;
   const withType = replaceAttribute(withAddress, 't', type);
   const openingTag = withType.match(/^<c\b[^>]*>/)?.[0] || `<c r="${address}">`;
@@ -133,7 +140,8 @@ function formatA1(address: A1Address): string {
   return `${address.colAbsolute ? '$' : ''}${columnName(address.col)}${address.rowAbsolute ? '$' : ''}${address.row}`;
 }
 
-const rangeReferencePattern = /(?:(?:'((?:[^']|'')+)'|([\w.\u00a0-\uffff]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?/g;
+const rangeReferencePattern =
+  /(?:(?:'((?:[^']|'')+)'|([\w.\u00a0-\uffff]+))!)?(\$?[A-Z]{1,3}\$?\d+)(?::(\$?[A-Z]{1,3}\$?\d+))?/g;
 
 function expandReferenceMatch(
   match: string,
@@ -153,11 +161,19 @@ function expandReferenceMatch(
   const last = secondAddress ? parseA1(secondAddress) : first ? { ...first } : null;
   if (!first || !last) return match;
   for (const expansion of expansions) {
-    if (expansion.direction === 'down'
-      && first.row <= expansion.origin && last.row >= expansion.origin && last.row < expansion.last) {
+    if (
+      expansion.direction === 'down' &&
+      first.row <= expansion.origin &&
+      last.row >= expansion.origin &&
+      last.row < expansion.last
+    ) {
       last.row = expansion.last;
-    } else if (expansion.direction === 'right'
-      && first.col <= expansion.origin && last.col >= expansion.origin && last.col < expansion.last) {
+    } else if (
+      expansion.direction === 'right' &&
+      first.col <= expansion.origin &&
+      last.col >= expansion.origin &&
+      last.col < expansion.last
+    ) {
       last.col = expansion.last;
     }
   }
@@ -175,11 +191,15 @@ function expandFormula(
   expansions: SheetExpansion[],
 ): string {
   // 双引号字符串中的 A1:B2 是文本，不是单元格引用。
-  return formula.split(/("(?:[^"]|"")*")/).map((part, index) => {
-    if (index % 2 === 1) return part;
-    return part.replace(rangeReferencePattern, (match, quoted, plain, first, second) =>
-      expandReferenceMatch(match, quoted, plain, first, second, currentSheet, targetSheet, expansions, false));
-  }).join('');
+  return formula
+    .split(/("(?:[^"]|"")*")/)
+    .map((part, index) => {
+      if (index % 2 === 1) return part;
+      return part.replace(rangeReferencePattern, (match, quoted, plain, first, second) =>
+        expandReferenceMatch(match, quoted, plain, first, second, currentSheet, targetSheet, expansions, false),
+      );
+    })
+    .join('');
 }
 
 function expandRangeList(
@@ -188,20 +208,32 @@ function expandRangeList(
   targetSheet: string,
   expansions: SheetExpansion[],
 ): string {
-  return value.split(/(\s+)/).map(part => /\s+/.test(part) ? part : part.replace(
-    rangeReferencePattern,
-    (match, quoted, plain, first, second) => expandReferenceMatch(
-      match, quoted, plain, first, second, currentSheet, targetSheet, expansions, true),
-  )).join('');
+  return value
+    .split(/(\s+)/)
+    .map((part) =>
+      /\s+/.test(part)
+        ? part
+        : part.replace(rangeReferencePattern, (match, quoted, plain, first, second) =>
+            expandReferenceMatch(match, quoted, plain, first, second, currentSheet, targetSheet, expansions, true),
+          ),
+    )
+    .join('');
 }
 
-function expandFormulaTags(xml: string, currentSheet: string, targetSheet: string, expansions: SheetExpansion[]): string {
-  return xml.replace(/<(f|formula|formula1|formula2|definedName)\b[^>]*>([\s\S]*?)<\/\1>/g,
+function expandFormulaTags(
+  xml: string,
+  currentSheet: string,
+  targetSheet: string,
+  expansions: SheetExpansion[],
+): string {
+  return xml.replace(
+    /<(f|formula|formula1|formula2|definedName)\b[^>]*>([\s\S]*?)<\/\1>/g,
     (whole, _tag, content: string) => {
       const decoded = decodeXml(content);
       const expanded = expandFormula(decoded, currentSheet, targetSheet, expansions);
       return expanded === decoded ? whole : whole.replace(content, escapeXml(expanded));
-    });
+    },
+  );
 }
 
 function expandRangeAttributes(
@@ -211,8 +243,13 @@ function expandRangeAttributes(
   expansions: SheetExpansion[],
 ): string {
   let output = xml;
-  for (const [tag, names] of [['mergeCell', ['ref']], ['conditionalFormatting', ['sqref']], ['dataValidation', ['sqref']], ['autoFilter', ['ref']]] as const) {
-    output = output.replace(new RegExp(`<${tag}\\b[^>]*>`, 'g'), opening => {
+  for (const [tag, names] of [
+    ['mergeCell', ['ref']],
+    ['conditionalFormatting', ['sqref']],
+    ['dataValidation', ['sqref']],
+    ['autoFilter', ['ref']],
+  ] as const) {
+    output = output.replace(new RegExp(`<${tag}\\b[^>]*>`, 'g'), (opening) => {
       let updated = opening;
       for (const name of names) {
         const value = attributes(updated)[name];
@@ -226,14 +263,19 @@ function expandRangeAttributes(
   return output;
 }
 
-function expandWorksheetXml(xml: string, currentSheet: string, targetSheet: string, expansions: SheetExpansion[]): string {
+function expandWorksheetXml(
+  xml: string,
+  currentSheet: string,
+  targetSheet: string,
+  expansions: SheetExpansion[],
+): string {
   let output = expandFormulaTags(xml, currentSheet, targetSheet, expansions);
   if (currentSheet === targetSheet) output = expandRangeAttributes(output, currentSheet, targetSheet, expansions);
   return output;
 }
 
 function expandPivotCacheXml(xml: string, targetSheet: string, expansions: SheetExpansion[]): string {
-  return xml.replace(/<worksheetSource\b[^>]*>/g, opening => {
+  return xml.replace(/<worksheetSource\b[^>]*>/g, (opening) => {
     const attrs = attributes(opening);
     if (attrs.sheet !== targetSheet || !attrs.ref) return opening;
     const expanded = expandRangeList(attrs.ref, targetSheet, targetSheet, expansions);
@@ -252,9 +294,13 @@ function blankCellAtRow(sourceCell: string, row: number): string {
 
 function cloneRowStyle(source: RowPart, targetRow: number): string {
   const opening = source.xml.match(/^<row\b[^>]*>/)?.[0] || `<row r="${source.number}"/>`;
-  const targetOpening = replaceAttribute(replaceAttribute(opening, 'r', String(targetRow)), 'spans', null).replace(/\/>$/, '>');
+  const targetOpening = replaceAttribute(replaceAttribute(opening, 'r', String(targetRow)), 'spans', null).replace(
+    /\/>$/,
+    '>',
+  );
   const cells = [...source.xml.matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)]
-    .map(match => blankCellAtRow(match[0], targetRow)).join('');
+    .map((match) => blankCellAtRow(match[0], targetRow))
+    .join('');
   return `${targetOpening}${cells}</row>`;
 }
 
@@ -267,7 +313,10 @@ class SheetEditor {
     const sheetData = xml.match(/<sheetData\b[^>]*?(?:\/>|>[\s\S]*?<\/sheetData>)/);
     if (!sheetData || sheetData.index === undefined) throw new Error('目标工作表缺少 sheetData');
     const whole = sheetData[0];
-    const inner = whole.startsWith('<sheetData') && whole.endsWith('/>') ? '' : whole.replace(/^<sheetData\b[^>]*>/, '').replace(/<\/sheetData>$/, '');
+    const inner =
+      whole.startsWith('<sheetData') && whole.endsWith('/>')
+        ? ''
+        : whole.replace(/^<sheetData\b[^>]*>/, '').replace(/<\/sheetData>$/, '');
     const rowMatches = inner.match(/<row\b[^>]*?(?:\/>|>[\s\S]*?<\/row>)/g) || [];
     for (const rowXml of rowMatches) {
       const rowNumber = Number(attributes(rowXml).r);
@@ -278,10 +327,12 @@ class SheetEditor {
     this.suffix = '</sheetData>' + xml.slice(sheetData.index + whole.length);
   }
 
-  private row(number: number): RowPart | undefined { return this.rows.find(row => row.number === number); }
+  private row(number: number): RowPart | undefined {
+    return this.rows.find((row) => row.number === number);
+  }
 
   private putRow(part: RowPart): void {
-    const index = this.rows.findIndex(row => row.number === part.number);
+    const index = this.rows.findIndex((row) => row.number === part.number);
     if (index >= 0) this.rows[index] = part;
     else this.rows.push(part);
     this.rows.sort((a, b) => a.number - b.number);
@@ -312,7 +363,7 @@ class SheetEditor {
     if (cell) row.xml = row.xml.replace(cell, rendered);
     else {
       const rowOpen = row.xml.match(/^<row\b[^>]*>/)?.[0] || `<row r="${rowNumber}">`;
-      const cells = [...row.xml.matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)].map(match => match[0]);
+      const cells = [...row.xml.matchAll(/<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)].map((match) => match[0]);
       cells.push(rendered);
       cells.sort((a, b) => addressParts(attributes(a).r).col - addressParts(attributes(b).r).col);
       row.xml = rowOpen.replace(/\/>$/, '>') + cells.join('') + '</row>';
@@ -321,11 +372,19 @@ class SheetEditor {
   }
 
   toString(): string {
-    const body = this.rows.map(row => row.xml).join('');
+    const body = this.rows.map((row) => row.xml).join('');
     const output = this.prefix + body + this.suffix;
-    const maxRow = Math.max(1, ...this.rows.map(row => row.number));
-    const maxCol = Math.max(1, ...this.rows.flatMap(row => [...row.xml.matchAll(/<c\b[^>]*\br=["']([A-Z]+)\d+["']/g)].map(match => addressParts(match[1] + '1').col)));
-    return output.replace(/<dimension\b[^>]*\bref=["'][^"']*["'][^>]*\/>/, `<dimension ref="A1:${columnName(maxCol)}${maxRow}"/>`);
+    const maxRow = Math.max(1, ...this.rows.map((row) => row.number));
+    const maxCol = Math.max(
+      1,
+      ...this.rows.flatMap((row) =>
+        [...row.xml.matchAll(/<c\b[^>]*\br=["']([A-Z]+)\d+["']/g)].map((match) => addressParts(match[1] + '1').col),
+      ),
+    );
+    return output.replace(
+      /<dimension\b[^>]*\bref=["'][^"']*["'][^>]*\/>/,
+      `<dimension ref="A1:${columnName(maxCol)}${maxRow}"/>`,
+    );
   }
 }
 
@@ -341,12 +400,12 @@ function resolvePackagePath(baseDirectory: string, target: string): string {
 }
 
 function worksheetEntries(workbookXml: string, relsXml: string): { name: string; path: string }[] {
-  const relationships = [...relsXml.matchAll(/<Relationship\b[^>]*\/>/g)].map(match => match[0]);
-  return [...workbookXml.matchAll(/<sheet\b[^>]*\/>/g)].map(match => {
+  const relationships = [...relsXml.matchAll(/<Relationship\b[^>]*\/>/g)].map((match) => match[0]);
+  return [...workbookXml.matchAll(/<sheet\b[^>]*\/>/g)].map((match) => {
     const sheet = match[0];
     const name = attributes(sheet).name;
     const relationId = attributes(sheet)['r:id'] || attributes(sheet).id;
-    const relation = relationships.find(xml => attributes(xml).Id === relationId);
+    const relation = relationships.find((xml) => attributes(xml).Id === relationId);
     const target = relation ? attributes(relation).Target : '';
     if (!target) throw new Error(`工作表 ${name} 缺少文件关系`);
     return { name, path: resolvePackagePath('xl', target) };
@@ -355,7 +414,7 @@ function worksheetEntries(workbookXml: string, relsXml: string): { name: string;
 
 function worksheetPath(workbookXml: string, relsXml: string, sheetName: string): string {
   const sheets = worksheetEntries(workbookXml, relsXml);
-  const sheet = sheets.find(entry => entry.name === sheetName);
+  const sheet = sheets.find((entry) => entry.name === sheetName);
   if (!sheet) throw new Error(`模板中未找到工作表: ${sheetName}`);
   return sheet.path;
 }
@@ -374,7 +433,9 @@ export async function writeXlsxPreservingPackage(
   const path = worksheetPath(workbook, rels, sheetName);
   const source = zip.file(path)?.asText();
   if (!source) throw new Error(`模板中未找到工作表文件: ${sheetName}`);
-  const effectiveAssignments = assignments.filter(assignment => assignment.value !== undefined && assignment.value !== null);
+  const effectiveAssignments = assignments.filter(
+    (assignment) => assignment.value !== undefined && assignment.value !== null,
+  );
   const expansions = inferExpansions(effectiveAssignments);
   const editor = new SheetEditor(source);
   for (const assignment of effectiveAssignments) editor.set(assignment);
@@ -391,7 +452,9 @@ export async function writeXlsxPreservingPackage(
     }
     const expandedWorkbook = expandFormulaTags(workbook, '', sheetName, expansions);
     if (expandedWorkbook !== workbook) zip.file('xl/workbook.xml', expandedWorkbook);
-    for (const partName of Object.keys((zip as unknown as { files: Record<string, unknown> }).files).filter(name => /^xl\/pivotCache\/pivotCacheDefinition[^/]*\.xml$/.test(name))) {
+    for (const partName of Object.keys((zip as unknown as { files: Record<string, unknown> }).files).filter((name) =>
+      /^xl\/pivotCache\/pivotCacheDefinition[^/]*\.xml$/.test(name),
+    )) {
       const xml = zip.file(partName)?.asText();
       if (!xml) continue;
       const expanded = expandPivotCacheXml(xml, sheetName, expansions);

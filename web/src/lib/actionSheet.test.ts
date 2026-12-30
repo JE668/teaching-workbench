@@ -4,15 +4,38 @@ import type { ActionFocusPlan, ActionListItem } from './renewalActionList';
 
 function item(over: Partial<ActionListItem>): ActionListItem {
   return {
-    key: 'k', kind: 'unrenewed', studentKey: 'S1', studentName: '张三', studentId: 'S001', owner: '郑淼林', grade: '初三',
-    subject: '数学', remainingHours: 4.5, planHours: null, afterHours: null, studentStatus: '在读',
-    alsoOther: false, rank: 1, riskReason: '续生率未续', advice: '联系家长', ...over,
+    key: 'k',
+    kind: 'unrenewed',
+    studentKey: 'S1',
+    studentName: '张三',
+    studentId: 'S001',
+    owner: '郑淼林',
+    grade: '初三',
+    subject: '数学',
+    remainingHours: 4.5,
+    planHours: null,
+    afterHours: null,
+    studentStatus: '在读',
+    alsoOther: false,
+    rank: 1,
+    riskReason: '续生率未续',
+    advice: '联系家长',
+    ...over,
   };
 }
 
 describe('actionSheet', () => {
   it('一条行动一行，排课课时与剩余课时都按小时格式化', () => {
-    expect(actionRowCells(item({}))).toEqual(['重点', '张三', '初三', '续生未续', '数学', '4.5h', '—', '续生率未续 → 联系家长']);
+    expect(actionRowCells(item({}))).toEqual([
+      '重点',
+      '张三',
+      '初三',
+      '续生未续',
+      '数学',
+      '4.5h',
+      '—',
+      '续生率未续 → 联系家长',
+    ]);
     expect(actionRowCells(item({ kind: 'hours', rank: 0, planHours: 2 }))[5]).toBe('4.5h');
     expect(actionRowCells(item({ subject: null, kind: 'unrenewed' }))[4]).toBe('产品未填');
   });
@@ -25,18 +48,26 @@ describe('actionSheet', () => {
       item({ key: 'b2', studentKey: 'S4', studentName: '赵六', owner: '林碧桃', rank: 1 }),
     ];
     const sheet = buildActionSheet({ date: '2026-12-25', items: rows, generatedAt: '2026-12-25 10:00' });
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林', '林碧桃']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林', '林碧桃']);
     expect(sheet.sections[0].subheading).toBe('2 条 · 2 名学生 · 紧急 1');
-    expect(sheet.sections[0].rows.map(row => row[1])).toEqual(['张三', '李四']);
+    expect(sheet.sections[0].rows.map((row) => row[1])).toEqual(['张三', '李四']);
     expect(sheet.subtitle).toContain('4 条 / 4 名学生 / 2 位学管');
   });
 
   it('每块 8 条、整张 40 条封顶，页脚写清还有多少没画进来', () => {
-    const rows = Array.from({ length: 6 }, (_, owner) => Array.from({ length: 10 }, (_, index) =>
-      item({ key: owner + '-' + index, studentKey: 'S' + owner + index, studentName: '学生' + owner + index, owner: '学管' + owner }))).flat();
+    const rows = Array.from({ length: 6 }, (_, owner) =>
+      Array.from({ length: 10 }, (_, index) =>
+        item({
+          key: owner + '-' + index,
+          studentKey: 'S' + owner + index,
+          studentName: '学生' + owner + index,
+          owner: '学管' + owner,
+        }),
+      ),
+    ).flat();
     const sheet = buildActionSheet({ date: '2026-12-25', items: rows });
     expect(sheet.sections).toHaveLength(5);
-    expect(sheet.sections.every(section => section.rows.length === 8 && section.overflow === 2)).toBe(true);
+    expect(sheet.sections.every((section) => section.rows.length === 8 && section.overflow === 2)).toBe(true);
     expect(sheet.footer).toContain('另有 20 条没画进来');
   });
 
@@ -54,7 +85,7 @@ describe('actionSheet', () => {
     const section = focusOverviewSection(plan);
     expect(section.heading).toBe('今日聚焦总表 · 谁还没排满、几天能排完');
     // 郑淼林与何欣渝都没排满，池里余量多的在前；排满的林碧桃垫底
-    expect(section.rows.map(row => row[0])).toEqual(['郑淼林', '何欣渝', '林碧桃', '合计']);
+    expect(section.rows.map((row) => row[0])).toEqual(['郑淼林', '何欣渝', '林碧桃', '合计']);
     // 排完还需 = 池里余量 ÷ 配额：7 条按每天 5 条要 1.4 天
     expect(section.rows[0]).toEqual(['郑淼林', '12', '5', '5', '1.4 天', '7']);
     // 池子被排空的人：今日配额就写他手上实际有的条数，排完还需写「—」而不是 0 天
@@ -86,15 +117,20 @@ describe('actionSheet', () => {
     ];
     const sheet = buildActionSheet({ date: '2026-12-25', items: rows, focus });
     // 明细块同紧急、同条数时按姓名排：林碧桃（lin）在郑淼林（zheng）前
-    expect(sheet.sections.map(section => section.heading)).toEqual([
-      '今日聚焦总表 · 谁还没排满、几天能排完', '林碧桃', '郑淼林',
+    expect(sheet.sections.map((section) => section.heading)).toEqual([
+      '今日聚焦总表 · 谁还没排满、几天能排完',
+      '林碧桃',
+      '郑淼林',
     ]);
     expect(sheet.sections[0].rows).toHaveLength(3);
     expect(sheet.footer).toContain('第一块是总表：先看谁还没排满');
 
     const filtered = buildActionSheet({ date: '2026-12-25', items: [rows[0]], focus, filterText: '学管 郑淼林' });
-    expect(filtered.sections[0].rows.map(row => row[0])).toEqual(['郑淼林', '合计']);
-    expect(filtered.sections.map(section => section.heading)).toEqual(['今日聚焦总表 · 谁还没排满、几天能排完', '郑淼林']);
+    expect(filtered.sections[0].rows.map((row) => row[0])).toEqual(['郑淼林', '合计']);
+    expect(filtered.sections.map((section) => section.heading)).toEqual([
+      '今日聚焦总表 · 谁还没排满、几天能排完',
+      '郑淼林',
+    ]);
   });
 
   it('文件名带日期，筛选后加后缀；学管为空归「未分配学管」', () => {

@@ -55,9 +55,7 @@ async function fillMinimalForm(user: ReturnType<typeof userEvent.setup>, topic =
 
 /** 保存按钮：字数达标时叫「保存并归档到学生档案」，不达标时叫「仍要保存…」 */
 async function clickSave(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(
-    screen.getByRole('button', { name: /保存并归档到学生档案|仍要保存/ })
-  );
+  await user.click(screen.getByRole('button', { name: /保存并归档到学生档案|仍要保存/ }));
 }
 
 beforeEach(() => {
@@ -374,9 +372,7 @@ describe('课后回访 · 保存后的告知', () => {
 
     await user.click(screen.getByRole('button', { name: /保存并归档|仍要保存/ }));
 
-    expect(
-      await screen.findByText(/已把 3 条同名历史回访归入该学生档案/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/已把 3 条同名历史回访归入该学生档案/)).toBeInTheDocument();
   });
 });
 
@@ -640,7 +636,6 @@ describe('课后回访 · 课堂表现快捷短语', () => {
   });
 });
 
-
 /**
  * 以【已登录指定用户】的姿态渲染课后回访页。
  *
@@ -659,7 +654,7 @@ function renderFollowUpAs(userId: number) {
           <FollowUp />
         </MemoryRouter>
       </AuthProvider>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 
@@ -676,7 +671,7 @@ describe('课后回访 · 草稿恢复（切微信回来不丢数据）', () => 
         selectedIds: [],
         content: '【课堂内容】上次生成但没保存的内容。',
         draft: '',
-      })
+      }),
     );
 
     renderFollowUpAs(1);
@@ -698,7 +693,7 @@ describe('课后回访 · 草稿恢复（切微信回来不丢数据）', () => 
         selectedIds: [],
         content: '',
         draft: '',
-      })
+      }),
     );
 
     renderFollowUpAs(1);
@@ -718,7 +713,7 @@ describe('课后回访 · 草稿恢复（切微信回来不丢数据）', () => 
         selectedIds: [],
         content: '【课堂内容】A还没发给家长的评语。',
         draft: '',
-      })
+      }),
     );
 
     // B 登录（不同 user id）
@@ -846,13 +841,7 @@ describe('课后回访 · 覆盖板块（多选，常规类 9 + 非常规类 7�
     await screen.findByTestId('generated-content');
 
     // 按 FOLLOWUP_MODULES 声明顺序排列，而不是勾选顺序
-    const expected = [
-      'class_content',
-      'class_performance',
-      'homework_review',
-      'note_trace',
-      'homework_assign',
-    ];
+    const expected = ['class_content', 'class_performance', 'homework_review', 'note_trace', 'homework_assign'];
     expect(streamPost.mock.calls[0][1].modules).toEqual(expected);
 
     await clickSave(user);
@@ -899,11 +888,7 @@ describe('课后回访 · 覆盖板块（多选，常规类 9 + 非常规类 7�
     expect(screen.queryByText(/请至少勾选 5 个板块/)).not.toBeInTheDocument();
     expect(streamPost).toHaveBeenCalledTimes(1);
     // modules 按板块声明顺序排：课堂总结、作业批改、笔记/解题痕迹
-    expect(streamPost.mock.calls[0][1].modules).toEqual([
-      'class_performance',
-      'homework_review',
-      'note_trace',
-    ]);
+    expect(streamPost.mock.calls[0][1].modules).toEqual(['class_performance', 'homework_review', 'note_trace']);
   });
 
   it('板块数减少时，字数区间按实际板块数实时收紧', async () => {

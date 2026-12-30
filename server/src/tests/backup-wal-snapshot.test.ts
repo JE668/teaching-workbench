@@ -125,7 +125,7 @@ describe('WAL 备份回退路径的事实校验', () => {
       assert.ok(
         onlyCount === null || onlyCount < 400,
         `漏拷 WAL 的副本必须缺数据（实际 ${onlyCount === null ? '连表都没有' : onlyCount + ' 行'}），` +
-          '这正是不能用三件套顺序拷贝当备份的原因'
+          '这正是不能用三件套顺序拷贝当备份的原因',
       );
     } finally {
       child.kill('SIGKILL');

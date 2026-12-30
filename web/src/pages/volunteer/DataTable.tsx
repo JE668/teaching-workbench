@@ -77,9 +77,7 @@ export function DataTable<T>({
   const toggleSort = (key: string) => {
     setPage(0);
     setSort((prev) =>
-      prev && prev.key === key
-        ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' }
-        : { key, dir: 'desc' }
+      prev && prev.key === key ? { key, dir: prev.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'desc' },
     );
   };
 
@@ -116,7 +114,10 @@ export function DataTable<T>({
               {columns.map((col) => (
                 <th
                   key={col.key}
-                  className={cn('whitespace-nowrap px-3 py-3 font-medium', col.align === 'right' ? 'text-right' : 'text-left')}
+                  className={cn(
+                    'whitespace-nowrap px-3 py-3 font-medium',
+                    col.align === 'right' ? 'text-right' : 'text-left',
+                  )}
                 >
                   {col.sortValue ? (
                     <button
@@ -124,12 +125,16 @@ export function DataTable<T>({
                       onClick={() => toggleSort(col.key)}
                       className={cn(
                         'inline-flex items-center gap-1 hover:text-brand-600 dark:hover:text-brand-300',
-                        sort?.key === col.key && 'text-brand-600 dark:text-brand-300'
+                        sort?.key === col.key && 'text-brand-600 dark:text-brand-300',
                       )}
                     >
                       {col.label}
                       {sort?.key === col.key ? (
-                        sort.dir === 'asc' ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />
+                        sort.dir === 'asc' ? (
+                          <ChevronUp className="h-3 w-3" />
+                        ) : (
+                          <ChevronDown className="h-3 w-3" />
+                        )
                       ) : null}
                     </button>
                   ) : (
@@ -148,7 +153,7 @@ export function DataTable<T>({
                     className={cn(
                       'px-3 py-2.5 text-slate-600 dark:text-slate-300',
                       col.align === 'right' ? 'text-right tabular-nums' : 'text-left',
-                      col.className
+                      col.className,
                     )}
                   >
                     {col.render(row)}
@@ -158,7 +163,10 @@ export function DataTable<T>({
             ))}
             {visible.length === 0 ? (
               <tr>
-                <td colSpan={columns.length} className="px-3 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+                <td
+                  colSpan={columns.length}
+                  className="px-3 py-10 text-center text-sm text-slate-500 dark:text-slate-400"
+                >
                   {emptyText}
                 </td>
               </tr>

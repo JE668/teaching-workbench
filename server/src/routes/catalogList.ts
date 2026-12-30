@@ -12,11 +12,7 @@ import {
 } from '../utils/catalogOrder.js';
 import { suggestMasteryStars } from '../services/catalogStar.js';
 import { STAR_SCOPE_LIMIT } from '../utils/catalogStar.js';
-import {
-  buildCatalogXlsx,
-  buildCatalogFilename,
-  type CatalogExcelInput,
-} from '../utils/catalogExcel.js';
+import { buildCatalogXlsx, buildCatalogFilename, type CatalogExcelInput } from '../utils/catalogExcel.js';
 import { errMsg } from '../utils/error.js';
 
 /** course_catalog 表完整行结构（SELECT * 返回的形状） */
@@ -153,11 +149,10 @@ router.get('/xlsx', async (req: AuthenticatedRequest, res) => {
             .prepare(
               `SELECT DISTINCT course_id FROM report_items WHERE user_id = ? AND course_id IS NOT NULL
                UNION
-               SELECT DISTINCT course_id FROM observations WHERE user_id = ? AND course_id IS NOT NULL`
+               SELECT DISTINCT course_id FROM observations WHERE user_id = ? AND course_id IS NOT NULL`,
             )
             .all(userId, userId) as Array<{ course_id: number | null }>
-        )
-          .map((r) => String(r.course_id))
+        ).map((r) => String(r.course_id)),
       );
       rows = rows.filter((r) => !usedIds.has(String(r.id)));
     }
@@ -182,7 +177,7 @@ router.get('/xlsx', async (req: AuthenticatedRequest, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename*=UTF-8''${encodeURIComponent(buildCatalogFilename(input))}`
+      `attachment; filename*=UTF-8''${encodeURIComponent(buildCatalogFilename(input))}`,
     );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
@@ -190,7 +185,6 @@ router.get('/xlsx', async (req: AuthenticatedRequest, res) => {
     res.status(500).json({ error: '导出课程目录失败', message: errMsg(error) });
   }
 });
-
 
 /**
  * 目录 ↔ 报告 / 听评课打通：每门目录课程被用过几次。
@@ -221,13 +215,17 @@ router.get('/usage', (req: AuthenticatedRequest, res) => {
            LEFT JOIN students s ON s.id = mr.student_id
            WHERE ri.user_id = ? AND ri.course_id IS NOT NULL AND ri.kind IN ('summary', 'plan')
                  ${onlyStudent ? 'AND mr.student_id = ?' : ''}
-           ${onlyStudent ? '' : `UNION ALL
+           ${
+             onlyStudent
+               ? ''
+               : `UNION ALL
            SELECT o.course_id AS course_id, 'summary' AS kind, 'observation' AS source, o.id AS ref_id,
                   substr(o.observed_at, 1, 7) AS year_month, NULL AS student_id,
                   o.student_name AS student_name
            FROM observations o
-           WHERE o.user_id = ? AND o.course_id IS NOT NULL`}
-         ) ORDER BY course_id, year_month DESC, student_name`
+           WHERE o.user_id = ? AND o.course_id IS NOT NULL`
+           }
+         ) ORDER BY course_id, year_month DESC, student_name`,
       )
       .all(...(onlyStudent ? [userId, studentParam] : [userId, userId])) as CourseUsageRow[];
 
@@ -289,10 +287,7 @@ router.post('/courses/suggest-stars', (req: AuthenticatedRequest, res: Response)
       const body = req.body || {};
       // 默认只补未定档的：老师手改过的不会被 AI 覆盖
       const onlyEmpty = body.onlyEmpty !== false;
-      const limit = Math.min(
-        Math.max(Math.floor(Number(body.limit) || STAR_SCOPE_LIMIT), 1),
-        STAR_SCOPE_LIMIT
-      );
+      const limit = Math.min(Math.max(Math.floor(Number(body.limit) || STAR_SCOPE_LIMIT), 1), STAR_SCOPE_LIMIT);
 
       // 目录全局共享，定档范围也是全量目录，不按 user_id 圈
       // 1=1 兜底：一个筛选都不传时 where 是空的，直接拼 WHERE 会变成非法 SQL
@@ -313,7 +308,7 @@ router.post('/courses/suggest-stars', (req: AuthenticatedRequest, res: Response)
            FROM course_catalog
            WHERE ${where.join(' AND ')}
            ${COURSE_ORDER}
-           LIMIT ?`
+           LIMIT ?`,
         )
         .all(...params, limit) as CatalogCourseRow[];
 
@@ -327,8 +322,7 @@ router.post('/courses/suggest-stars', (req: AuthenticatedRequest, res: Response)
       // 关了就重定全部，连已定档的一起换。
       const updateStar = db.prepare(
         `UPDATE course_catalog SET mastery_star = ?, updated_at = datetime('now', '+8 hours')
-         WHERE id = ?` +
-          (onlyEmpty ? ' AND mastery_star IS NULL' : '')
+         WHERE id = ?` + (onlyEmpty ? ' AND mastery_star IS NULL' : ''),
       );
 
       let updated = 0;
@@ -360,12 +354,15 @@ router.post('/courses/suggest-stars', (req: AuthenticatedRequest, res: Response)
           subject: clean(body.subject).trim() || undefined,
           term: clean(body.term).trim() || undefined,
           track: clean(body.track).trim() || undefined,
-        }
+        },
       );
 
       send('done', result);
     } catch (error: unknown) {
-      send('error', { error: String(errMsg(error) || 'AI 定档失败'), batch: ((error as { batch?: unknown }) || {})?.batch || null });
+      send('error', {
+        error: String(errMsg(error) || 'AI 定档失败'),
+        batch: ((error as { batch?: unknown }) || {})?.batch || null,
+      });
     } finally {
       if (!res.writableEnded) res.end();
     }
@@ -406,11 +403,14 @@ export function mapCourse(row: any) {
 router.get('/facets', (req: AuthenticatedRequest, res) => {
   try {
     const values = (col: string) =>
-      (db.prepare(`SELECT DISTINCT ${col} AS v FROM course_catalog`).all() as { v: unknown }[])
-        .map((r) => String(r.v ?? ''));
+      (db.prepare(`SELECT DISTINCT ${col} AS v FROM course_catalog`).all() as { v: unknown }[]).map((r) =>
+        String(r.v ?? ''),
+      );
 
     const distinct = (col: string, cmp: (a: string, b: string) => number) =>
-      values(col).filter((v) => v !== '').sort(cmp);
+      values(col)
+        .filter((v) => v !== '')
+        .sort(cmp);
 
     res.json({
       grades: distinct('grade', compareGrade),
@@ -419,7 +419,9 @@ router.get('/facets', (req: AuthenticatedRequest, res) => {
       types: distinct('type', compareZh),
       tracks: distinct('track', compareTrack),
       textbooks: distinct('textbook', compareZh),
-      sheets: values('sheet').filter((v) => v !== '').sort(compareZh),
+      sheets: values('sheet')
+        .filter((v) => v !== '')
+        .sort(compareZh),
     });
   } catch (error: unknown) {
     res.status(500).json({ error: '查询筛选项失败', message: errMsg(error) });
@@ -454,7 +456,9 @@ router.patch('/courses/:id', (req: AuthenticatedRequest, res) => {
     const r = db.prepare(`UPDATE course_catalog SET ${sets.join(', ')} WHERE id = ?`).run(...params);
     if (!r.changes) return res.status(404).json({ error: '课程不存在' });
 
-    res.json({ course: mapCourse(db.prepare('SELECT * FROM course_catalog WHERE id = ?').get(id) as CatalogCourseRow) });
+    res.json({
+      course: mapCourse(db.prepare('SELECT * FROM course_catalog WHERE id = ?').get(id) as CatalogCourseRow),
+    });
   } catch (error: unknown) {
     res.status(500).json({ error: '更新失败', message: errMsg(error) });
   }

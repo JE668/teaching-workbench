@@ -15,17 +15,27 @@ initRenewalActions();
 let reportId = 0;
 beforeEach(() => {
   renewalDb.exec('DELETE FROM renewal_action_log; DELETE FROM renewal_report;');
-  const result = renewalDb.prepare(`
+  const result = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by)
     VALUES ('r.xlsx', 100, '2026-12', '中心A', 1, 0, 'committed', ?)
-  `).run(ME);
+  `,
+    )
+    .run(ME);
   reportId = Number(result.lastInsertRowid);
 });
 
 test('已催记录按天保存：勾上、可改备注、取消后删除', () => {
   const saved = saveActionLog(reportId, ME, {
-    reportId, actionDate: DATE, actionKey: 'hours:id:S1:数学', done: true,
-    studentId: 'S1', studentName: '张三', kind: 'hours', owner: '郑淼林',
+    reportId,
+    actionDate: DATE,
+    actionKey: 'hours:id:S1:数学',
+    done: true,
+    studentId: 'S1',
+    studentName: '张三',
+    kind: 'hours',
+    owner: '郑淼林',
   });
   assert(saved);
   assert.equal(saved.studentName, '张三');
@@ -33,20 +43,36 @@ test('已催记录按天保存：勾上、可改备注、取消后删除', () =>
   assert.equal(listActionLog(reportId, ME, DATE).length, 1);
 
   const updated = saveActionLog(reportId, ME, {
-    reportId, actionDate: DATE, actionKey: 'hours:id:S1:数学', done: true,
-    studentName: '张三', channel: 'phone', note: '家长说周末来谈',
+    reportId,
+    actionDate: DATE,
+    actionKey: 'hours:id:S1:数学',
+    done: true,
+    studentName: '张三',
+    channel: 'phone',
+    note: '家长说周末来谈',
   });
   assert.equal(updated?.channel, 'phone');
   assert.equal(updated?.note, '家长说周末来谈');
   assert.equal(listActionLog(reportId, ME, DATE).length, 1, '同一件事重复勾只保留一条');
 
-  const removed = saveActionLog(reportId, ME, { reportId, actionDate: DATE, actionKey: 'hours:id:S1:数学', done: false });
+  const removed = saveActionLog(reportId, ME, {
+    reportId,
+    actionDate: DATE,
+    actionKey: 'hours:id:S1:数学',
+    done: false,
+  });
   assert.equal(removed, null);
   assert.equal(listActionLog(reportId, ME, DATE).length, 0);
 });
 
 test('按日期隔离：昨天的已催不带进今天；换台设备（同一账号）能看到同一份记录', () => {
-  saveActionLog(reportId, ME, { reportId, actionDate: '2026-12-16', actionKey: 'deposit:11', done: true, studentName: '张三' });
+  saveActionLog(reportId, ME, {
+    reportId,
+    actionDate: '2026-12-16',
+    actionKey: 'deposit:11',
+    done: true,
+    studentName: '张三',
+  });
   saveActionLog(reportId, ME, { reportId, actionDate: DATE, actionKey: 'deposit:11', done: true, studentName: '张三' });
   assert.equal(listActionLog(reportId, ME, DATE).length, 1, '昨天的记录不该算进今天');
   assert.equal(listActionLog(reportId, ME, '2026-12-16').length, 1, '历史日期仍可追溯');

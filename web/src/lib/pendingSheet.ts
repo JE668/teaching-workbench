@@ -78,29 +78,47 @@ export function buildPendingSheet(input: {
       missing: list.reduce((sum, item) => sum + item.missing, 0),
     }))
     .sort((a, b) => b.missing - a.missing || a.unit.localeCompare(b.unit, 'zh-CN'))
-    .map(entry => ({
+    .map((entry) => ({
       heading: entry.unit,
       subheading: entry.list.length + ' 条 · 缺口 ' + entry.missing,
-      rows: entry.list.slice(0, limit).map(item => [
-        item.label,
-        item.student,
-        item.subject,
-        item.date,
-        item.state,
-        String(item.must),
-        String(item.done),
-        String(item.missing),
-      ]),
+      rows: entry.list
+        .slice(0, limit)
+        .map((item) => [
+          item.label,
+          item.student,
+          item.subject,
+          item.date,
+          item.state,
+          String(item.must),
+          String(item.done),
+          String(item.missing),
+        ]),
       overflow: Math.max(0, entry.list.length - limit),
     }));
-  const students = new Set(rows.map(item => item.student).filter(name => name && name !== '—')).size;
+  const students = new Set(rows.map((item) => item.student).filter((name) => name && name !== '—')).size;
   const missing = rows.reduce((sum, item) => sum + item.missing, 0);
   const scope = [input.month ?? '当月', input.scopeText, input.filterText].filter(Boolean).join(' · ');
   return {
     title: '3S 未完成清单 · 按' + GROUPING_LABEL[input.grouping],
-    subtitle: scope + ' · 共 ' + rows.length + ' 条 / 缺口 ' + missing + ' · ' + students + ' 名学生 · ' + sections.length + ' 个' + GROUPING_LABEL[input.grouping],
+    subtitle:
+      scope +
+      ' · 共 ' +
+      rows.length +
+      ' 条 / 缺口 ' +
+      missing +
+      ' · ' +
+      students +
+      ' 名学生 · ' +
+      sections.length +
+      ' 个' +
+      GROUPING_LABEL[input.grouping],
     headers: PENDING_HEADERS,
     sections,
-    footer: '生成于 ' + (input.generatedAt ?? '') + ' · 数据来源 教学服务3S 明细 · 每块最多列 ' + limit + ' 条，完整清单用「导出 CSV」',
+    footer:
+      '生成于 ' +
+      (input.generatedAt ?? '') +
+      ' · 数据来源 教学服务3S 明细 · 每块最多列 ' +
+      limit +
+      ' 条，完整清单用「导出 CSV」',
   };
 }

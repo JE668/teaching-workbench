@@ -10,7 +10,7 @@ function fakeFile(name: string, bytes: number, type = 'image/jpeg') {
 function mockDecode(width: number, height: number) {
   vi.stubGlobal(
     'createImageBitmap',
-    vi.fn(async () => ({ width, height }))
+    vi.fn(async () => ({ width, height })),
   );
 }
 
@@ -19,7 +19,7 @@ function mockDecodeFailure() {
     'createImageBitmap',
     vi.fn(async () => {
       throw new Error('decode failed');
-    })
+    }),
   );
   // jsdom 既不加载图片也不触发事件，这里手动模拟"解码失败"
   vi.stubGlobal(
@@ -30,7 +30,7 @@ function mockDecodeFailure() {
       set src(_v: string) {
         setTimeout(() => this.onerror?.(), 0);
       }
-    }
+    },
   );
 }
 
@@ -47,10 +47,13 @@ function mockCanvasOutput(bytes: number) {
 beforeEach(() => {
   vi.restoreAllMocks();
   // jsdom 没有这些 API，但解码兜底路径会用到
-  vi.stubGlobal('URL', Object.assign(URL, {
-    createObjectURL: vi.fn(() => 'blob:mock'),
-    revokeObjectURL: vi.fn(),
-  }));
+  vi.stubGlobal(
+    'URL',
+    Object.assign(URL, {
+      createObjectURL: vi.fn(() => 'blob:mock'),
+      revokeObjectURL: vi.fn(),
+    }),
+  );
 });
 
 afterEach(() => {

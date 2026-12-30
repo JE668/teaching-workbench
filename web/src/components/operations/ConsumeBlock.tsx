@@ -50,35 +50,54 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
   const [drill, setDrill] = useState<Drill | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
-  const open = useCallback(async (group: OpsPlanConsumeGroup, key: string | null, title: string) => {
-    setBusy(group + ':' + (key ?? 'all'));
-    try {
-      const { rows, truncated } = await fetchPlanConsumeRows(reportId, group, key);
-      setDrill({
-        title: title + '（' + consume.month + '）',
-        note: rows.length + ' 行（学生×科目×老师）' + (truncated ? '，超过 3000 行只给前 3000 行，请按老师/学管/科目分开导' : '') +
-          '；教师课时只算 1对1，1对多 的行留空（BI 明细没有班额，折不出来）',
-        headers: ['学生', '学校', '科目', '老师', '老师工号', '学管', '学生课时', '教师课时', '课消金额(元)'],
-        rows: rows.map(row => [
-          row.studentName, row.school ?? '', row.subject ?? '', row.teacher ?? '',
-          row.teacherNo ?? '', row.manager ?? '', row.hours, row.teacherHours ?? '', row.amount,
-        ]),
-        filename: 'month-consume-' + consume.month + '-' + group + (key ? '-' + key : '') + '.csv',
-      });
-    } catch (err) {
-      setDrill({
-        title: '本月辅导明细读取失败',
-        note: err instanceof Error ? err.message : '未知错误',
-        headers: ['说明'],
-        rows: [['稍后再点一次，或先点右上「从 BI 同步」确认会话还在']],
-        filename: 'month-consume-error.csv',
-      });
-    } finally {
-      setBusy(null);
-    }
-  }, [reportId, consume.month]);
+  const open = useCallback(
+    async (group: OpsPlanConsumeGroup, key: string | null, title: string) => {
+      setBusy(group + ':' + (key ?? 'all'));
+      try {
+        const { rows, truncated } = await fetchPlanConsumeRows(reportId, group, key);
+        setDrill({
+          title: title + '（' + consume.month + '）',
+          note:
+            rows.length +
+            ' 行（学生×科目×老师）' +
+            (truncated ? '，超过 3000 行只给前 3000 行，请按老师/学管/科目分开导' : '') +
+            '；教师课时只算 1对1，1对多 的行留空（BI 明细没有班额，折不出来）',
+          headers: ['学生', '学校', '科目', '老师', '老师工号', '学管', '学生课时', '教师课时', '课消金额(元)'],
+          rows: rows.map((row) => [
+            row.studentName,
+            row.school ?? '',
+            row.subject ?? '',
+            row.teacher ?? '',
+            row.teacherNo ?? '',
+            row.manager ?? '',
+            row.hours,
+            row.teacherHours ?? '',
+            row.amount,
+          ]),
+          filename: 'month-consume-' + consume.month + '-' + group + (key ? '-' + key : '') + '.csv',
+        });
+      } catch (err) {
+        setDrill({
+          title: '本月辅导明细读取失败',
+          note: err instanceof Error ? err.message : '未知错误',
+          headers: ['说明'],
+          rows: [['稍后再点一次，或先点右上「从 BI 同步」确认会话还在']],
+          filename: 'month-consume-error.csv',
+        });
+      } finally {
+        setBusy(null);
+      }
+    },
+    [reportId, consume.month],
+  );
 
-  const columns: Array<{ group: OpsPlanConsumeGroup; title: string; color: string; items: OpsPlanConsumeBucket[]; empty: string }> = [
+  const columns: Array<{
+    group: OpsPlanConsumeGroup;
+    title: string;
+    color: string;
+    items: OpsPlanConsumeBucket[];
+    empty: string;
+  }> = [
     { group: 'teacher', title: '按老师', color: TEAL, items: consume.byTeacher, empty: '本月没有辅导记录' },
     { group: 'manager', title: '按学管', color: SKY, items: consume.byManager, empty: '本月没有辅导记录' },
     { group: 'subject', title: '按科目', color: PURPLE, items: consume.bySubject, empty: '本月没有辅导记录' },
@@ -109,7 +128,12 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
           </div>
 
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            <Metric label="已辅导科次" value={consume.courseNum + ' 科次'} hint="学生×科目×老师，一行一课" accent={PURPLE} />
+            <Metric
+              label="已辅导科次"
+              value={consume.courseNum + ' 科次'}
+              hint="学生×科目×老师，一行一课"
+              accent={PURPLE}
+            />
             <Metric label="学生课时" value={h(consume.hours)} hint="学生视角：1对2 一节记 2 h × 2 人" accent={SKY} />
             <Metric
               label="教师课时"
@@ -126,7 +150,7 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
           </div>
 
           <div className="grid gap-3 md:grid-cols-3">
-            {columns.map(column => {
+            {columns.map((column) => {
               const shown = column.items.slice(0, VISIBLE);
               const rest = column.items.length - shown.length;
               return (
@@ -139,24 +163,36 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                       <span className="h-2 w-2 rounded-full" style={{ backgroundColor: column.color }} aria-hidden />
                       {column.title}
                     </p>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">按教师课时 · {column.items.length} 项</span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      按教师课时 · {column.items.length} 项
+                    </span>
                   </div>
                   <ul className="mt-2 space-y-1">
-                    {shown.map(item => {
+                    {shown.map((item) => {
                       const key = column.group + ':' + item.key;
                       return (
                         <li key={item.key}>
                           <button
                             type="button"
-                            onClick={() => void open(column.group, item.key, column.title.replace('按', '') + ' · ' + item.label)}
+                            onClick={() =>
+                              void open(column.group, item.key, column.title.replace('按', '') + ' · ' + item.label)
+                            }
                             disabled={busy !== null}
                             title={
-                              item.students + ' 人 · 学生课时 ' + h(item.hours) +
-                              ' · 教师课时 ' + h(item.teacherHours) +
+                              item.students +
+                              ' 人 · 学生课时 ' +
+                              h(item.hours) +
+                              ' · 教师课时 ' +
+                              h(item.teacherHours) +
                               (item.multiCourses > 0
-                                ? '（只算 1对1；另有 1对多 ' + item.multiCourses + ' 科次 ' + h(item.multiHours) + ' 未折算）'
+                                ? '（只算 1对1；另有 1对多 ' +
+                                  item.multiCourses +
+                                  ' 科次 ' +
+                                  h(item.multiHours) +
+                                  ' 未折算）'
                                 : '（全是 1对1）') +
-                              ' · ' + yuan(item.amount)
+                              ' · ' +
+                              yuan(item.amount)
                             }
                             className={cn(
                               '-mx-1 flex w-full items-baseline justify-between gap-2 rounded px-1 py-0.5 text-left text-xs hover:bg-slate-50 disabled:opacity-60 dark:hover:bg-slate-800/60',
@@ -169,9 +205,12 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
                               <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                                 {h(item.hours)}
                                 {item.teacherHours !== item.hours && (
-                                  <span className="ml-1 text-amber-600 dark:text-amber-400">（师 {h(item.teacherHours)}）</span>
+                                  <span className="ml-1 text-amber-600 dark:text-amber-400">
+                                    （师 {h(item.teacherHours)}）
+                                  </span>
                                 )}
-                                {' · '}{yuan(item.amount)}
+                                {' · '}
+                                {yuan(item.amount)}
                               </span>
                             </span>
                           </button>
@@ -198,11 +237,11 @@ export default function ConsumeBlock({ reportId, consume }: { reportId: number; 
           </div>
 
           <p className="text-[11px] leading-4 text-slate-500 dark:text-slate-400">
-            点任意一行看这一组的逐条明细，明细窗口里能导出 CSV。同一学生在同一科目换过老师会出两行——这是两段课，不是重复。
-            学生课时是把每个学生上的小时加起来（1对2 一节 2 小时课算 4 小时）；教师课时是老师实际站在教室里的时间，
-            这里只算得出 1对1 的部分——一节课一个学生，两边相等，所以 1对1 的老师课时与学生课时相同。
-            1对2 / 1对多 的课要按班额折算，而 BI 这张明细只有 25 列、没有班额也没有教师课时，
-            所以那部分单独标「未折算」，不拿学生课时除一个猜出来的班额。
+            点任意一行看这一组的逐条明细，明细窗口里能导出
+            CSV。同一学生在同一科目换过老师会出两行——这是两段课，不是重复。 学生课时是把每个学生上的小时加起来（1对2
+            一节 2 小时课算 4 小时）；教师课时是老师实际站在教室里的时间， 这里只算得出 1对1
+            的部分——一节课一个学生，两边相等，所以 1对1 的老师课时与学生课时相同。 1对2 / 1对多 的课要按班额折算，而 BI
+            这张明细只有 25 列、没有班额也没有教师课时， 所以那部分单独标「未折算」，不拿学生课时除一个猜出来的班额。
             金额是实际课消，不等于收上来的现金。
           </p>
         </CardBody>

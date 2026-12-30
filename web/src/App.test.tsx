@@ -15,7 +15,13 @@ const pauth = vi.hoisted(() => ({
 
 vi.mock('./context/AuthContext', () => ({
   AuthProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  useAuth: () => ({ isAuthenticated: pauth.isAuthenticated, user: pauth.user, loading: false, login: vi.fn(), logout: vi.fn() }),
+  useAuth: () => ({
+    isAuthenticated: pauth.isAuthenticated,
+    user: pauth.user,
+    loading: false,
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
 }));
 
 vi.mock('./hooks/usePreferences', () => ({ usePreferences: () => ({ preferences: null, loading: false }) }));
@@ -38,7 +44,6 @@ vi.mock('./components/Layout', () => ({
     </div>
   ),
 }));
-
 
 vi.mock('./pages/Login', () => ({ default: () => <div>登录页占位</div> }));
 vi.mock('./pages/Dashboard', () => ({ default: () => <div>首页占位</div> }));

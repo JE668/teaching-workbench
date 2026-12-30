@@ -39,7 +39,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
+    server.close((error) => (error ? reject(error) : resolve()));
   });
 });
 
@@ -52,7 +52,12 @@ beforeEach(() => {
   `);
 });
 
-async function request(method: string, path: string, body?: unknown, userId = USER_A): Promise<{ status: number; body: any }> {
+async function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  userId = USER_A,
+): Promise<{ status: number; body: any }> {
   const response = await fetch(baseUrl + path, {
     method,
     headers: { 'content-type': 'application/json', 'x-test-user-id': String(userId) },
@@ -62,23 +67,27 @@ async function request(method: string, path: string, body?: unknown, userId = US
 }
 
 function seedReport(uploadedBy = USER_A): number {
-  const result = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)',
-  ).run('recon-notes.xlsx', 'recon-notes:' + Math.random(), '2026-12', uploadedBy);
+  const result = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('recon-notes.xlsx', 'recon-notes:' + Math.random(), '2026-12', uploadedBy);
   return Number(result.lastInsertRowid);
 }
 
 function insertPlan(reportId: number, studentName: string, amount: number): void {
-  renewalDb.prepare(
-    'INSERT INTO renewal_plan_allocation (report_id, student_name, manager, amount) VALUES (?, ?, ?, ?)',
-  ).run(reportId, studentName, '王学管', amount);
+  renewalDb
+    .prepare('INSERT INTO renewal_plan_allocation (report_id, student_name, manager, amount) VALUES (?, ?, ?, ?)')
+    .run(reportId, studentName, '王学管', amount);
 }
 
 function insertPerf(reportId: number, student: string, productType: string, amount: number): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_actual_perf (report_id, person, product_type, student, renew_amount, total_amount)
     VALUES (?, '王学管', ?, ?, ?, ?)
-  `).run(reportId, productType, student, amount, amount);
+  `,
+    )
+    .run(reportId, productType, student, amount, amount);
 }
 
 /**
@@ -106,14 +115,18 @@ test('差额行默认全部待确认，key 稳定且重复行追加 #2', () => {
   const { reportId, extraKey, unplannedKey, dupKey } = seedGaps();
   const recon = getRenewalRecon(reportId);
   assert.equal(recon.gapBreakdown.length, 4);
-  assert.deepEqual(recon.gapBreakdown.map(l => l.key), [
-    extraKey,
-    unplannedKey,
-    'unplanned_student|陈七|一对一|300.00',
-    dupKey,
-  ]);
-  assert.deepEqual(recon.gapBreakdown.map(l => l.amount), [1500, 800, 300, 300]);
-  assert.equal(recon.gapBreakdown.every(l => l.noteStatus === 'open' && l.note === ''), true);
+  assert.deepEqual(
+    recon.gapBreakdown.map((l) => l.key),
+    [extraKey, unplannedKey, 'unplanned_student|陈七|一对一|300.00', dupKey],
+  );
+  assert.deepEqual(
+    recon.gapBreakdown.map((l) => l.amount),
+    [1500, 800, 300, 300],
+  );
+  assert.equal(
+    recon.gapBreakdown.every((l) => l.noteStatus === 'open' && l.note === ''),
+    true,
+  );
   assert.equal(recon.pendingFromPerf, 2900);
   assert.equal(recon.pending, 2900);
   assert.equal(recon.gapExplainedAmount, 0);
@@ -124,7 +137,7 @@ test('差额行默认全部待确认，key 稳定且重复行追加 #2', () => {
 test('标为已解释只推进核销进度，pending 与业绩口径不变；可改回待确认', () => {
   const { reportId, extraKey } = seedGaps();
   const explained = setReconGapNote(reportId, extraKey, 'explained', '  家长确认小班另签  ', 7);
-  const line = explained.gapBreakdown.find(l => l.key === extraKey);
+  const line = explained.gapBreakdown.find((l) => l.key === extraKey);
   assert.equal(line?.noteStatus, 'explained');
   assert.equal(line?.note, '家长确认小班另签');
   assert.equal(explained.pending, 2900);
@@ -133,17 +146,19 @@ test('标为已解释只推进核销进度，pending 与业绩口径不变；可
   assert.equal(explained.gapExplainedAmount, 1500);
   assert.equal(explained.gapOpenAmount, 1400);
   assert.equal(explained.gapExplainedCount, 1);
-  assert.equal(explained.gapBreakdown.filter(l => l.noteStatus === 'open').length, 3);
+  assert.equal(explained.gapBreakdown.filter((l) => l.noteStatus === 'open').length, 3);
 
   // 重新读库仍在，updated_by 落库
   const persisted = getRenewalRecon(reportId);
-  assert.equal(persisted.gapBreakdown.find(l => l.key === extraKey)?.noteStatus, 'explained');
-  const noteRow = renewalDb.prepare('SELECT status, note, updated_by FROM renewal_recon_note WHERE report_id = ? AND gap_key = ?').get(reportId, extraKey) as any;
+  assert.equal(persisted.gapBreakdown.find((l) => l.key === extraKey)?.noteStatus, 'explained');
+  const noteRow = renewalDb
+    .prepare('SELECT status, note, updated_by FROM renewal_recon_note WHERE report_id = ? AND gap_key = ?')
+    .get(reportId, extraKey) as any;
   assert.deepEqual({ ...noteRow }, { status: 'explained', note: '家长确认小班另签', updated_by: 7 });
 
   const reopened = setReconGapNote(reportId, extraKey, 'open', '', 7);
-  assert.equal(reopened.gapBreakdown.find(l => l.key === extraKey)?.noteStatus, 'open');
-  assert.equal(reopened.gapBreakdown.find(l => l.key === extraKey)?.note, '');
+  assert.equal(reopened.gapBreakdown.find((l) => l.key === extraKey)?.noteStatus, 'open');
+  assert.equal(reopened.gapBreakdown.find((l) => l.key === extraKey)?.note, '');
   assert.equal(reopened.gapExplainedAmount, 0);
   assert.equal(reopened.gapOpenAmount, 2900);
   assert.equal(reopened.gapExplainedCount, 0);
@@ -154,7 +169,9 @@ test('无效 key / 空 key 被拒，不落库也不改口径', () => {
   const { reportId } = seedGaps();
   assert.throws(() => setReconGapNote(reportId, 'no-such|key|一对一|1.00', 'explained', '', 1), /差额行不存在/);
   assert.throws(() => setReconGapNote(reportId, '   ', 'explained', '', 1), /缺少差额行标识/);
-  const count = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_recon_note WHERE report_id = ?').get(reportId) as any;
+  const count = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_recon_note WHERE report_id = ?')
+    .get(reportId) as any;
   assert.equal(count.n, 0);
   const recon = getRenewalRecon(reportId);
   assert.equal(recon.gapExplainedAmount, 0);
@@ -164,7 +181,10 @@ test('无效 key / 空 key 被拒，不落库也不改口径', () => {
 test('PUT /analytics/recon/gap-note 保存并返回整份对账；非法入参返回 400', async () => {
   const { reportId, unplannedKey, dupKey } = seedGaps();
   const saved = await request('PUT', '/api/renewal/analytics/recon/gap-note', {
-    reportId, key: unplannedKey, status: 'explained', note: '预存转出，已对流水',
+    reportId,
+    key: unplannedKey,
+    status: 'explained',
+    note: '预存转出，已对流水',
   });
   assert.equal(saved.status, 200, JSON.stringify(saved.body));
   assert.equal(saved.body.recon.gapBreakdown.find((l: any) => l.key === unplannedKey).noteStatus, 'explained');
@@ -173,7 +193,11 @@ test('PUT /analytics/recon/gap-note 保存并返回整份对账；非法入参�
   assert.equal(saved.body.recon.pendingFromPerf, 2900);
 
   // 重复行：只核销第二笔，第一笔仍待确认
-  const dup = await request('PUT', '/api/renewal/analytics/recon/gap-note', { reportId, key: dupKey, status: 'explained' });
+  const dup = await request('PUT', '/api/renewal/analytics/recon/gap-note', {
+    reportId,
+    key: dupKey,
+    status: 'explained',
+  });
   assert.equal(dup.status, 200);
   assert.equal(dup.body.recon.gapExplainedAmount, 1100);
   assert.equal(dup.body.recon.gapExplainedCount, 2);
@@ -184,13 +208,21 @@ test('PUT /analytics/recon/gap-note 保存并返回整份对账；非法入参�
   assert.equal(read.body.recon.gapExplainedAmount, 1100);
   assert.equal(read.body.recon.gapBreakdown.find((l: any) => l.key === unplannedKey).note, '预存转出，已对流水');
 
-  const badStatus = await request('PUT', '/api/renewal/analytics/recon/gap-note', { reportId, key: unplannedKey, status: 'done' });
+  const badStatus = await request('PUT', '/api/renewal/analytics/recon/gap-note', {
+    reportId,
+    key: unplannedKey,
+    status: 'done',
+  });
   assert.equal(badStatus.status, 400);
   assert.match(String(badStatus.body.error), /无效的核销状态/);
   const missingKey = await request('PUT', '/api/renewal/analytics/recon/gap-note', { reportId, status: 'explained' });
   assert.equal(missingKey.status, 400);
   assert.match(String(missingKey.body.error), /缺少差额行标识/);
-  const staleKey = await request('PUT', '/api/renewal/analytics/recon/gap-note', { reportId, key: 'stale', status: 'explained' });
+  const staleKey = await request('PUT', '/api/renewal/analytics/recon/gap-note', {
+    reportId,
+    key: 'stale',
+    status: 'explained',
+  });
   assert.equal(staleKey.status, 400);
   assert.match(String(staleKey.body.error), /差额行不存在/);
 });
@@ -198,11 +230,19 @@ test('PUT /analytics/recon/gap-note 保存并返回整份对账；非法入参�
 test('别人的批次与删除后的批次不会泄漏或残留核销记录', async () => {
   const { reportId, extraKey } = seedGaps();
   setReconGapNote(reportId, extraKey, 'explained', '确认', USER_A);
-  const foreign = await request('PUT', '/api/renewal/analytics/recon/gap-note', {
-    reportId, key: extraKey, status: 'explained', note: '越权',
-  }, USER_B);
+  const foreign = await request(
+    'PUT',
+    '/api/renewal/analytics/recon/gap-note',
+    {
+      reportId,
+      key: extraKey,
+      status: 'explained',
+      note: '越权',
+    },
+    USER_B,
+  );
   assert.equal(foreign.status, 404);
-  assert.equal(getRenewalRecon(reportId).gapBreakdown.find(l => l.key === extraKey)?.note, '确认');
+  assert.equal(getRenewalRecon(reportId).gapBreakdown.find((l) => l.key === extraKey)?.note, '确认');
 
   // 同月批次换新：核销记录按 report 隔离，新批次默认待确认
   const nextReport = seedReport();
@@ -214,6 +254,8 @@ test('别人的批次与删除后的批次不会泄漏或残留核销记录', as
   assert.equal(nextRecon.pendingFromPerf, 1500);
 
   renewalDb.prepare('DELETE FROM renewal_report WHERE id = ?').run(reportId);
-  const left = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_recon_note WHERE report_id = ?').get(reportId) as any;
+  const left = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_recon_note WHERE report_id = ?')
+    .get(reportId) as any;
   assert.equal(left.n, 0);
 });

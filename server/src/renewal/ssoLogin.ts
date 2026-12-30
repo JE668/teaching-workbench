@@ -17,7 +17,8 @@ const LOGIN_BASE = 'https://login.xiaojiaoyu100.com';
  * 少了 UA / Referer 时授权端点会安静地 200 回登录页，什么都不报，所以这几个头必须带。
  */
 const BROWSER_HEADERS: Record<string, string> = {
-  'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+  'User-Agent':
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
   Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,application/json;q=0.8,*/*;q=0.7',
   'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
   Referer: LOGIN_BASE + '/index/user/',
@@ -214,7 +215,10 @@ export function setSsoSendCooldownNowForTests(clock: (() => number) | null): voi
 }
 
 function sendCooldownKey(account: string, twoStepId: string, scope?: SsoDualSystem): string {
-  const normalized = String(account ?? '').normalize('NFKC').trim().toLowerCase();
+  const normalized = String(account ?? '')
+    .normalize('NFKC')
+    .trim()
+    .toLowerCase();
   // BI/Boss 共用一个桶，教学平台另一个桶：同一账号两条腿可以立刻各发一条验证码
   const lane = scope === 'teaching' ? 'teaching' : 'bi_boss';
   return normalized ? lane + ':' + normalized : lane + ':session:' + twoStepId;
@@ -260,7 +264,11 @@ function readTwoStep(body: Record<string, unknown>): { id: string; methods: stri
   return { id, methods, phoneMask };
 }
 
-async function postSso(path: string, jar: CookieJar, body: unknown): Promise<{ status: number; json: Record<string, unknown> | null; text: string }> {
+async function postSso(
+  path: string,
+  jar: CookieJar,
+  body: unknown,
+): Promise<{ status: number; json: Record<string, unknown> | null; text: string }> {
   const res = await fetch(LOGIN_BASE + path, {
     method: 'POST',
     headers: {
@@ -275,7 +283,11 @@ async function postSso(path: string, jar: CookieJar, body: unknown): Promise<{ s
   jar.absorb(res, path);
   const text = await res.text();
   let json: Record<string, unknown> | null = null;
-  try { json = JSON.parse(text) as Record<string, unknown>; } catch { json = null; }
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    json = null;
+  }
   return { status: res.status, json, text };
 }
 
@@ -298,11 +310,16 @@ function maskPhone(phone?: string): string | undefined {
 /** 半登录态下拿用户名与手机号：/v2/user/data 在「身份验证」页面上就是这么取的。 */
 async function ssoProfile(jar: CookieJar): Promise<{ name?: string; phone?: string }> {
   try {
-    const res = await fetch(LOGIN_BASE + '/v2/user/data', { headers: { Cookie: jar.header('/v2/user/data'), Accept: 'application/json' } });
+    const res = await fetch(LOGIN_BASE + '/v2/user/data', {
+      headers: { Cookie: jar.header('/v2/user/data'), Accept: 'application/json' },
+    });
     jar.absorb(res, '/v2/user/data');
     const json = (await res.json()) as { data?: Record<string, unknown> };
     const data = (json?.data ?? {}) as Record<string, unknown>;
-    return { name: pickString(data, ['name', 'username', 'user_name']), phone: pickString(data, ['phone', 'mobile', 'phone_number']) };
+    return {
+      name: pickString(data, ['name', 'username', 'user_name']),
+      phone: pickString(data, ['phone', 'mobile', 'phone_number']),
+    };
   } catch {
     return {};
   }
@@ -346,19 +363,38 @@ interface ExchangeResult {
 async function exchangeBi(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
   const auth = await fetch(LOGIN_BASE + '/oauth2/bi', {
     redirect: 'manual',
-    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fbi', Cookie: jar.header('/oauth2/bi') },
+    headers: {
+      ...BROWSER_HEADERS,
+      Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fbi',
+      Cookie: jar.header('/oauth2/bi'),
+    },
   });
   const location = auth.headers.get('location') ?? '';
   const set = jar.absorb(auth, '/oauth2/bi');
-  note('/oauth2/bi → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  note(
+    '/oauth2/bi → ' +
+      auth.status +
+      (location ? ' → ' + location : '') +
+      (set.length ? '，Set-Cookie ' + set.join(',') : ''),
+  );
   const code = (() => {
-    try { return new URL(location).searchParams.get('code'); } catch { return null; }
+    try {
+      return new URL(location).searchParams.get('code');
+    } catch {
+      return null;
+    }
   })();
   if (!code) {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
-    return { authorized: false, message: 'SSO 没有下发 BI 授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
+    return {
+      authorized: false,
+      message: 'SSO 没有下发 BI 授权码',
+      raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转'),
+    };
   }
-  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), { headers: { ...BROWSER_HEADERS, Cookie: jar.header('/api/v2.0/login') } });
+  const res = await fetch(BI_BASE + '/api/v2.0/login?code=' + encodeURIComponent(code), {
+    headers: { ...BROWSER_HEADERS, Cookie: jar.header('/api/v2.0/login') },
+  });
   jar.absorb(res, '/api/v2.0/login');
   if (!jar.has('token')) return { authorized: false, message: 'BI 未返回 token', raw: 'login HTTP ' + res.status };
   const cookies = jar.list().filter((c) => c.name !== 'SPRING-SESSION-ID' && c.name !== 'acw_tc');
@@ -377,17 +413,34 @@ const BOSS_CALLBACKS = ['/oauth2Callback?code=', '/eduboss/UserController/loginC
 async function exchangeBoss(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
   const auth = await fetch(LOGIN_BASE + '/oauth2/boss', {
     redirect: 'manual',
-    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fboss', Cookie: jar.header('/oauth2/boss') },
+    headers: {
+      ...BROWSER_HEADERS,
+      Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fboss',
+      Cookie: jar.header('/oauth2/boss'),
+    },
   });
   const location = auth.headers.get('location') ?? '';
   const set = jar.absorb(auth, '/oauth2/boss');
-  note('/oauth2/boss → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  note(
+    '/oauth2/boss → ' +
+      auth.status +
+      (location ? ' → ' + location : '') +
+      (set.length ? '，Set-Cookie ' + set.join(',') : ''),
+  );
   const code = (() => {
-    try { return new URL(location).searchParams.get('code'); } catch { return null; }
+    try {
+      return new URL(location).searchParams.get('code');
+    } catch {
+      return null;
+    }
   })();
   if (!code) {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
-    return { authorized: false, message: 'SSO 没有下发 Boss 授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
+    return {
+      authorized: false,
+      message: 'SSO 没有下发 Boss 授权码',
+      raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转'),
+    };
   }
   let last = '';
   for (const callback of BOSS_CALLBACKS) {
@@ -415,17 +468,34 @@ async function exchangeBoss(jar: CookieJar, ownerId: number): Promise<ExchangeRe
 async function exchangeTeaching(jar: CookieJar, ownerId: number): Promise<ExchangeResult> {
   const auth = await fetch(LOGIN_BASE + '/oauth2/teaching', {
     redirect: 'manual',
-    headers: { ...BROWSER_HEADERS, Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fteaching', Cookie: jar.header('/oauth2/teaching') },
+    headers: {
+      ...BROWSER_HEADERS,
+      Referer: LOGIN_BASE + '/index/user/?next=%2Foauth2%2Fteaching',
+      Cookie: jar.header('/oauth2/teaching'),
+    },
   });
   const location = auth.headers.get('location') ?? '';
   const set = jar.absorb(auth, '/oauth2/teaching');
-  note('/oauth2/teaching → ' + auth.status + (location ? ' → ' + location : '') + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
+  note(
+    '/oauth2/teaching → ' +
+      auth.status +
+      (location ? ' → ' + location : '') +
+      (set.length ? '，Set-Cookie ' + set.join(',') : ''),
+  );
   const code = (() => {
-    try { return new URL(location).searchParams.get('code'); } catch { return null; }
+    try {
+      return new URL(location).searchParams.get('code');
+    } catch {
+      return null;
+    }
   })();
   if (!code) {
     if (isMfaLocation(location)) return { authorized: false, needMfa: true, message: 'SSO 要求二次身份验证' };
-    return { authorized: false, message: 'SSO 没有下发教学平台授权码', raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转') };
+    return {
+      authorized: false,
+      message: 'SSO 没有下发教学平台授权码',
+      raw: 'HTTP ' + auth.status + ' → ' + (location || '无跳转'),
+    };
   }
   const callbackPath = '/tea_api/v1/oauth2/callback';
   const res = await fetch(TEACHING_BASE + callbackPath + '?code=' + encodeURIComponent(code), {
@@ -454,7 +524,14 @@ async function openTwoStep(
 ): Promise<SsoLoginNeedTwoStep> {
   const profile = await ssoProfile(jar);
   const twoStepId = opts.id ?? crypto.randomUUID();
-  pending.set(twoStepId, { jar, account, phone: profile.phone, ownerId: opts.ownerId ?? 1, createdAt: Date.now(), scope: opts.scope });
+  pending.set(twoStepId, {
+    jar,
+    account,
+    phone: profile.phone,
+    ownerId: opts.ownerId ?? 1,
+    createdAt: Date.now(),
+    scope: opts.scope,
+  });
   log.info({ account, masked: maskPhone(profile.phone) }, 'SSO 登录需要二次验证');
   return {
     ok: false,
@@ -516,11 +593,16 @@ async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
   try {
     const page = await fetch(LOGIN_BASE + '/index/user/info', {
       redirect: 'manual',
-      headers: { ...BROWSER_HEADERS, ...(jar.header('/index/user/info') ? { Cookie: jar.header('/index/user/info') } : {}) },
+      headers: {
+        ...BROWSER_HEADERS,
+        ...(jar.header('/index/user/info') ? { Cookie: jar.header('/index/user/info') } : {}),
+      },
     });
     const pageSet = jar.absorb(page, '/index/user/info');
     const loc = page.headers.get('location') ?? '';
-    parts.push('页面 ' + page.status + (loc ? ' → ' + loc : '') + (pageSet.length ? '，Set-Cookie ' + pageSet.join(',') : ''));
+    parts.push(
+      '页面 ' + page.status + (loc ? ' → ' + loc : '') + (pageSet.length ? '，Set-Cookie ' + pageSet.join(',') : ''),
+    );
     if (loc) {
       try {
         const followUrl = new URL(loc, LOGIN_BASE);
@@ -552,7 +634,9 @@ async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
       const json = JSON.parse(text) as Record<string, unknown>;
       const data = (json.data ?? json) as Record<string, unknown>;
       name = pickString(data, ['name', 'username', 'user_name']) ?? '';
-    } catch { name = ''; }
+    } catch {
+      name = '';
+    }
     parts.push('/v2/user/info ' + info.status + (name ? '（' + name + '）' : ''));
   } catch (err) {
     parts.push('/v2/user/info 失败：' + (err as Error).message);
@@ -562,12 +646,26 @@ async function ssoSessionProbe(jar: CookieJar): Promise<SessionProbe> {
   return { ok, detail };
 }
 
-async function finish(jar: CookieJar, account: string, session: SessionProbe | undefined, ownerId: number): Promise<SsoLoginResult> {
+async function finish(
+  jar: CookieJar,
+  account: string,
+  session: SessionProbe | undefined,
+  ownerId: number,
+): Promise<SsoLoginResult> {
   // 顺序而不是并发：三个授权共用同一个 SSO 会话，会话里只有一份 redirect_uri，
   // 先把 BI 换完，再让 Boss、教学平台的授权请求逐个覆盖它。
-  const bi = await exchangeBi(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
-  const boss = await exchangeBoss(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
-  const teaching = await exchangeTeaching(jar, ownerId).catch((err: Error): ExchangeResult => ({ authorized: false, message: err.message }));
+  const bi = await exchangeBi(jar, ownerId).catch((err: Error): ExchangeResult => ({
+    authorized: false,
+    message: err.message,
+  }));
+  const boss = await exchangeBoss(jar, ownerId).catch((err: Error): ExchangeResult => ({
+    authorized: false,
+    message: err.message,
+  }));
+  const teaching = await exchangeTeaching(jar, ownerId).catch((err: Error): ExchangeResult => ({
+    authorized: false,
+    message: err.message,
+  }));
   const trace: ExchangeTrace = {
     at: new Date().toISOString(),
     bi: bi.raw ?? (bi.authorized ? 'ok' : 'unknown'),
@@ -584,16 +682,28 @@ async function finish(jar: CookieJar, account: string, session: SessionProbe | u
   // 会话没被 /v2/user/info 认下来时，两侧一定都拿不到授权码，把根因顶到话术最前面，
   // 否则界面只会看到「BI 没有下发授权码 / Boss 没有下发授权码」这种末端症状。
   const unauth = session && !session.ok;
-  const prefix = unauth && session
-    ? 'SSO 没有认可这次登录（' + session.detail + '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
-    : '';
-  log.info({ account, bi: bi.authorized, boss: boss.authorized, teaching: teaching.authorized, trace }, 'SSO 账号登录完成');
+  const prefix =
+    unauth && session
+      ? 'SSO 没有认可这次登录（' +
+        session.detail +
+        '）：可用「粘贴 SSO Cookie」应急——从浏览器 F12 复制 login.xiaojiaoyu100.com 的 Cookie，会话同样是这套链路换出来的。原始报错：'
+      : '';
+  log.info(
+    { account, bi: bi.authorized, boss: boss.authorized, teaching: teaching.authorized, trace },
+    'SSO 账号登录完成',
+  );
   return {
     ok: true,
     account,
     bi: { authorized: bi.authorized, message: bi.authorized ? undefined : prefix + (bi.message ?? 'BI 未授权') },
-    boss: { authorized: boss.authorized, message: boss.authorized ? undefined : prefix + (boss.message ?? 'Boss 未授权') },
-    teaching: { authorized: teaching.authorized, message: teaching.authorized ? undefined : prefix + (teaching.message ?? '教学平台未授权') },
+    boss: {
+      authorized: boss.authorized,
+      message: boss.authorized ? undefined : prefix + (boss.message ?? 'Boss 未授权'),
+    },
+    teaching: {
+      authorized: teaching.authorized,
+      message: teaching.authorized ? undefined : prefix + (teaching.message ?? '教学平台未授权'),
+    },
   };
 }
 
@@ -611,9 +721,21 @@ export async function ssoAccountLogin(account: string, password: string, ownerId
     next: '',
   });
   const body = signin.json ?? {};
-  note('POST /v2/user/signin → ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+  note(
+    'POST /v2/user/signin → ' +
+      signin.status +
+      ' success=' +
+      String(body.success) +
+      (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''),
+  );
   if (body.success === true) {
-    note('Cookie 罐：' + (jar.list().map((c) => c.name + '(' + c.value.length + ')').join(',') || '空'));
+    note(
+      'Cookie 罐：' +
+        (jar
+          .list()
+          .map((c) => c.name + '(' + c.value.length + ')')
+          .join(',') || '空'),
+    );
     const session = await ssoSessionProbe(jar);
     return finish(jar, account, session, ownerId);
   }
@@ -645,16 +767,27 @@ export interface SsoSendCodeResult {
   retryAfter?: number;
 }
 
-export async function ssoSendCode(twoStepId: string, method: 'sms' | 'wx' | 'tts' | string, phone?: string, userId?: number): Promise<SsoSendCodeResult> {
+export async function ssoSendCode(
+  twoStepId: string,
+  method: 'sms' | 'wx' | 'tts' | string,
+  phone?: string,
+  userId?: number,
+): Promise<SsoSendCodeResult> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   return sendPendingCode(twoStepId, item, method, phone);
 }
 
-async function sendPendingCode(twoStepId: string, item: PendingLogin, method: string, phone?: string): Promise<SsoSendCodeResult> {
+async function sendPendingCode(
+  twoStepId: string,
+  item: PendingLogin,
+  method: string,
+  phone?: string,
+): Promise<SsoSendCodeResult> {
   const target = item.phone ?? phone;
   if (method === 'sms' && !target) return { ok: false, message: '没取到 SSO 绑定的手机号，请改用企业微信验证码' };
-  const path = method === 'wx' ? '/v2/oauth2/2step/wxMs' : method === 'tts' ? '/v2/oauth2/2step/tts' : '/v2/oauth2/2step/sms';
+  const path =
+    method === 'wx' ? '/v2/oauth2/2step/wxMs' : method === 'tts' ? '/v2/oauth2/2step/tts' : '/v2/oauth2/2step/sms';
   const body: Record<string, unknown> = method === 'sms' ? { phone: target } : {};
   const now = sendCooldownNow();
   for (const [key, expiresAt] of sendCooldowns) if (expiresAt <= now) sendCooldowns.delete(key);
@@ -691,7 +824,13 @@ async function sendPendingCode(twoStepId: string, item: PendingLogin, method: st
  * 短信：POST /v2/oauth2/2step {code}；企业微信：POST /v2/oauth2/2step/wxMsOAuth {code}。
  * 成功后 SSO 回 {success, redirect_uri}，浏览器就是跳 redirect_uri 才真正登录的，这里照做一次。
  */
-export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sms' | 'wx' | string, phone?: string, userId?: number): Promise<SsoLoginResult> {
+export async function ssoVerifyCode(
+  twoStepId: string,
+  code: string,
+  method: 'sms' | 'wx' | string,
+  phone?: string,
+  userId?: number,
+): Promise<SsoLoginResult> {
   const item = ownPending(twoStepId, userId);
   if (!item) return { ok: false, message: '二次验证已过期，请重新登录' };
   if (item.scope) return { ok: false, message: '这次登录要分别完成两套二次验证，请回登录面板继续' };
@@ -706,7 +845,10 @@ export async function ssoVerifyCode(twoStepId: string, code: string, method: 'sm
   if (redirectUri) {
     try {
       const redirectUrl = new URL(redirectUri);
-      const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(redirectUrl.pathname) } });
+      const followed = await fetch(redirectUri, {
+        redirect: 'follow',
+        headers: { Cookie: item.jar.header(redirectUrl.pathname) },
+      });
       item.jar.absorb(followed, redirectUrl.pathname);
     } catch (err) {
       log.warn({ err: (err as Error).message }, 'SSO 二次验证后的跳转失败，直接继续兑换会话');
@@ -728,7 +870,13 @@ export async function ssoAdoptSsoCookie(cookie: string, ownerId = 1): Promise<Ss
     return { ok: false, message: '这条 Cookie 里没有 SSO 会话，请从 login.xiaojiaoyu100.com 的请求头复制' };
   }
   stepLog = [];
-  note('手工 Cookie：' + jar.list().map((c) => c.name).join(','));
+  note(
+    '手工 Cookie：' +
+      jar
+        .list()
+        .map((c) => c.name)
+        .join(','),
+  );
   const session = await ssoSessionProbe(jar);
   return finish(jar, 'cookie', session, ownerId);
 }
@@ -745,7 +893,18 @@ function deepFindQrPayload(node: unknown, depth = 0): string | undefined {
   }
   if (typeof node !== 'object') return undefined;
   const boxed = node as Record<string, unknown>;
-  const preferred = ['qr_code_url', 'qrCodeUrl', 'qr_url', 'qrcode_url', 'qr_code', 'qrCode', 'qrcode', 'qr', 'url', 'content'];
+  const preferred = [
+    'qr_code_url',
+    'qrCodeUrl',
+    'qr_url',
+    'qrcode_url',
+    'qr_code',
+    'qrCode',
+    'qrcode',
+    'qr',
+    'url',
+    'content',
+  ];
   for (const key of preferred) {
     const found = deepFindQrPayload(boxed[key], depth + 1);
     if (found) return found;
@@ -786,7 +945,11 @@ export async function ssoStartQr(twoStepId: string, userId?: number): Promise<Ss
   const set = item.jar.absorb(res, '/v2/oauth2/2step/wx');
   const text = await res.text();
   let json: Record<string, unknown> | null = null;
-  try { json = JSON.parse(text) as Record<string, unknown>; } catch { json = null; }
+  try {
+    json = JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    json = null;
+  }
   note('GET /v2/oauth2/2step/wx → ' + res.status + (set.length ? '，Set-Cookie ' + set.join(',') : ''));
   if (res.status === 401 || res.status === 419) {
     pending.delete(twoStepId);
@@ -815,7 +978,7 @@ function readQrState(json: Record<string, unknown> | null, status: number, text:
   if (status === 401 || status === 419) return 'expired';
   if (status >= 500) return 'failed';
   const body = json ?? {};
-  const data = (body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : body);
+  const data = body.data && typeof body.data === 'object' ? (body.data as Record<string, unknown>) : body;
   if (body.success === true || data.success === true) return 'confirmed';
   const scanned = data.scanned ?? data.is_scanned ?? data.isScanned ?? body.scanned;
   if (scanned === true) return 'scanned';
@@ -846,7 +1009,10 @@ export async function ssoPollQr(twoStepId: string, userId?: number): Promise<Sso
     if (redirectUri) {
       try {
         const url = new URL(redirectUri);
-        const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(url.pathname) } });
+        const followed = await fetch(redirectUri, {
+          redirect: 'follow',
+          headers: { Cookie: item.jar.header(url.pathname) },
+        });
         item.jar.absorb(followed, url.pathname);
       } catch (err) {
         log.warn({ err: (err as Error).message }, '扫码确认后的跳转失败，直接继续兑换会话');
@@ -929,7 +1095,7 @@ function exchangeFailure(err: unknown): ExchangeResult {
 }
 
 function dualAuthorized(part: ExchangeResult, fallback: string): { authorized: boolean; message?: string } {
-  return { authorized: part.authorized, message: part.authorized ? undefined : part.message ?? fallback };
+  return { authorized: part.authorized, message: part.authorized ? undefined : (part.message ?? fallback) };
 }
 
 function dualTicketView(ticket: DualTicket): SsoDualLoginView {
@@ -961,7 +1127,7 @@ function recordDualTrace(ownerId: number, ticket: DualTicket, prefixSteps: strin
   const biBoss = ticket.lanes.find((lane) => lane.system === 'bi_boss');
   const teaching = ticket.lanes.find((lane) => lane.system === 'teaching');
   const describe = (part: { authorized: boolean; message?: string } | undefined): string =>
-    part ? (part.authorized ? 'ok' : part.message ?? 'unknown') : 'unknown';
+    part ? (part.authorized ? 'ok' : (part.message ?? 'unknown')) : 'unknown';
   lastTraces.set(ownerId, {
     at: new Date().toISOString(),
     bi: describe(biBoss?.bi),
@@ -990,17 +1156,29 @@ async function beginDualBiBossLane(account: string, password: string, ownerId: n
     next: '',
   });
   const body = signin.json ?? {};
-  note('POST /v2/user/signin（BI / BOSS 通道）→ ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+  note(
+    'POST /v2/user/signin（BI / BOSS 通道）→ ' +
+      signin.status +
+      ' success=' +
+      String(body.success) +
+      (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''),
+  );
   if (body.success === true) {
     await ssoSessionProbe(jar);
     const bi = await exchangeBi(jar, ownerId).catch(exchangeFailure);
     if (bi.needMfa) {
-      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', { ownerId, scope: 'bi_boss' });
+      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', {
+        ownerId,
+        scope: 'bi_boss',
+      });
       return { lane: dualChallengeLane('bi_boss', challenge) };
     }
     const boss = await exchangeBoss(jar, ownerId).catch(exchangeFailure);
     if (boss.needMfa) {
-      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', { ownerId, scope: 'bi_boss' });
+      const challenge = await openTwoStep(jar, account, '账号密码正确；BI / BOSS 还需要做一次二次验证', {
+        ownerId,
+        scope: 'bi_boss',
+      });
       return { lane: dualChallengeLane('bi_boss', challenge) };
     }
     return {
@@ -1015,12 +1193,17 @@ async function beginDualBiBossLane(account: string, password: string, ownerId: n
   const two = readTwoStep(body);
   if (two) {
     // 双通道各自 pending：two_step_id 由本机生成，避免两条 lane 撞同一个本地 key
-    const challenge = await openTwoStep(jar, account, typeof body.msg === 'string' && body.msg ? body.msg : 'BI / BOSS 需要二次验证', {
-      methods: two.methods,
-      phoneMask: two.phoneMask,
-      ownerId,
-      scope: 'bi_boss',
-    });
+    const challenge = await openTwoStep(
+      jar,
+      account,
+      typeof body.msg === 'string' && body.msg ? body.msg : 'BI / BOSS 需要二次验证',
+      {
+        methods: two.methods,
+        phoneMask: two.phoneMask,
+        ownerId,
+        scope: 'bi_boss',
+      },
+    );
     return { lane: dualChallengeLane('bi_boss', challenge) };
   }
   return {
@@ -1041,11 +1224,20 @@ async function beginDualTeachingLane(account: string, password: string, ownerId:
       next: '/oauth2/teaching',
     });
     const body = signin.json ?? {};
-    note('POST /v2/user/signin（教学平台通道，next=/oauth2/teaching）→ ' + signin.status + ' success=' + String(body.success) + (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''));
+    note(
+      'POST /v2/user/signin（教学平台通道，next=/oauth2/teaching）→ ' +
+        signin.status +
+        ' success=' +
+        String(body.success) +
+        (typeof body.msg === 'string' && body.msg ? '，' + body.msg : ''),
+    );
     if (body.success === true) {
       const teaching = await exchangeTeaching(jar, ownerId).catch(exchangeFailure);
       if (teaching.needMfa) {
-        const challenge = await openTwoStep(jar, account, '账号密码正确；教学平台还需要做一次二次验证', { ownerId, scope: 'teaching' });
+        const challenge = await openTwoStep(jar, account, '账号密码正确；教学平台还需要做一次二次验证', {
+          ownerId,
+          scope: 'teaching',
+        });
         return dualChallengeLane('teaching', challenge);
       }
       const part = dualAuthorized(teaching, '教学平台未授权');
@@ -1053,15 +1245,21 @@ async function beginDualTeachingLane(account: string, password: string, ownerId:
     }
     const two = readTwoStep(body);
     if (two) {
-      const challenge = await openTwoStep(jar, account, typeof body.msg === 'string' && body.msg ? body.msg : '教学平台需要二次验证', {
-        methods: two.methods,
-        phoneMask: two.phoneMask,
-        ownerId,
-        scope: 'teaching',
-      });
+      const challenge = await openTwoStep(
+        jar,
+        account,
+        typeof body.msg === 'string' && body.msg ? body.msg : '教学平台需要二次验证',
+        {
+          methods: two.methods,
+          phoneMask: two.phoneMask,
+          ownerId,
+          scope: 'teaching',
+        },
+      );
       return dualChallengeLane('teaching', challenge);
     }
-    const message = typeof body.msg === 'string' && body.msg ? body.msg : '教学平台登录失败（HTTP ' + signin.status + '）';
+    const message =
+      typeof body.msg === 'string' && body.msg ? body.msg : '教学平台登录失败（HTTP ' + signin.status + '）';
     return { system: 'teaching', status: 'failed', message, teaching: { authorized: false, message } };
   } catch (err) {
     const message = '教学平台登录请求失败：' + (err as Error).message;
@@ -1131,7 +1329,10 @@ export async function ssoDualVerifyCode(
   const lane = ticket.lanes.find((item) => item.system === system);
   if (!lane) return { ok: false, message: '没有找到这个系统的二次验证' };
   if (lane.status !== 'pending' || !lane.twoStepId) {
-    return { ...dualTicketView(ticket), message: lane.status === 'done' ? '这个系统已经验证过了' : '这个系统不需要二次验证' };
+    return {
+      ...dualTicketView(ticket),
+      message: lane.status === 'done' ? '这个系统已经验证过了' : '这个系统不需要二次验证',
+    };
   }
   const item = ownPending(lane.twoStepId, userId);
   if (!item || item.scope !== system) return { ok: false, message: '二次验证已过期，请重新登录' };
@@ -1152,7 +1353,10 @@ export async function ssoDualVerifyCode(
   if (redirectUri) {
     try {
       const redirectUrl = new URL(redirectUri);
-      const followed = await fetch(redirectUri, { redirect: 'follow', headers: { Cookie: item.jar.header(redirectUrl.pathname) } });
+      const followed = await fetch(redirectUri, {
+        redirect: 'follow',
+        headers: { Cookie: item.jar.header(redirectUrl.pathname) },
+      });
       item.jar.absorb(followed, redirectUrl.pathname);
     } catch (err) {
       log.warn({ err: (err as Error).message }, 'SSO 二次验证后的跳转失败，直接继续兑换会话');

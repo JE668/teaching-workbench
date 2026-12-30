@@ -2,10 +2,7 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import {
-  clearSession,
-  saveSessionFromCookieHeader,
-} from '../renewal/biClient.js';
+import { clearSession, saveSessionFromCookieHeader } from '../renewal/biClient.js';
 import {
   getBiSyncSummary,
   importCookieArray,
@@ -31,18 +28,39 @@ function response(payload: unknown, status = 200) {
 
 function subjectRow(id: string, renewed: '是' | '否') {
   return {
-    student_id: id, student_name: '学生' + id, teacher_name: '丁玉敏', teacher_no: 'X1',
-    study_manager_name: '郑淼林', grade_name: '初三', subject_group_name: '理综组', subject_name: '化学',
-    begin_remain_quantity: 16, consume_stage_name: '12-24小时', subject_status: '在读',
-    consume_product_type_name: '1对1', renew_flag: renewed, renew_product_type_name: '一对一', quantity: '40',
+    student_id: id,
+    student_name: '学生' + id,
+    teacher_name: '丁玉敏',
+    teacher_no: 'X1',
+    study_manager_name: '郑淼林',
+    grade_name: '初三',
+    subject_group_name: '理综组',
+    subject_name: '化学',
+    begin_remain_quantity: 16,
+    consume_stage_name: '12-24小时',
+    subject_status: '在读',
+    consume_product_type_name: '1对1',
+    renew_flag: renewed,
+    renew_product_type_name: '一对一',
+    quantity: '40',
   };
 }
 
 function studentRow(id: string, renewed: '是' | '否') {
   return {
-    student_id: id, student_name: '学生' + id, staff_name: '林碧桃', grade_name: '初一',
-    first_time: '2026-05-14', between_day: 206, weight: '1', consume_flag: '个性化',
-    product_type_name: '1对1', consume_1_flag: '是', consume_2_flag: '否', renew_flag: renewed, renew_time: '-',
+    student_id: id,
+    student_name: '学生' + id,
+    staff_name: '林碧桃',
+    grade_name: '初一',
+    first_time: '2026-05-14',
+    between_day: 206,
+    weight: '1',
+    consume_flag: '个性化',
+    product_type_name: '1对1',
+    consume_1_flag: '是',
+    consume_2_flag: '否',
+    renew_flag: renewed,
+    renew_time: '-',
   };
 }
 
@@ -62,8 +80,12 @@ function restoreFetch(): void {
 }
 
 function detailCounts(reportId: number): { subject: number; student: number } {
-  const subject = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?').get(reportId) as { n: number };
-  const student = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_student_detail WHERE report_id = ?').get(reportId) as { n: number };
+  const subject = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?')
+    .get(reportId) as { n: number };
+  const student = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_student_detail WHERE report_id = ?')
+    .get(reportId) as { n: number };
   return { subject: Number(subject.n), student: Number(student.n) };
 }
 
@@ -81,7 +103,10 @@ test('没有会话时同步返回 auth_expired，并留一条记录', async () =
 test('正常同步写入明细、状态与快照统计，重复同步不产生重复行', async () => {
   saveSessionFromCookieHeader(COOKIE, undefined, 102);
   try {
-    stubReports([subjectRow('STU1', '是'), subjectRow('STU1', '否')], [studentRow('STU1', '是'), studentRow('STU2', '是'), studentRow('STU3', '否')]);
+    stubReports(
+      [subjectRow('STU1', '是'), subjectRow('STU1', '否')],
+      [studentRow('STU1', '是'), studentRow('STU2', '是'), studentRow('STU3', '否')],
+    );
     const first = await runBiSync(102, { sumMonth: 202612 });
     assert.equal(first.status, 'succeeded');
     assert.equal(first.statMonth, '2026-12');
@@ -96,7 +121,9 @@ test('正常同步写入明细、状态与快照统计，重复同步不产生�
 
     const reportId = first.reportId!;
     assert.deepEqual(detailCounts(reportId), { subject: 2, student: 3 });
-    const report = renewalDb.prepare('SELECT status, row_count, note FROM renewal_report WHERE id = ?').get(reportId) as any;
+    const report = renewalDb
+      .prepare('SELECT status, row_count, note FROM renewal_report WHERE id = ?')
+      .get(reportId) as any;
     assert.equal(report.status, 'committed');
     assert.equal(report.row_count, 2);
     assert.match(report.note, /已由 BI 实时同步于/);
@@ -120,7 +147,10 @@ test('正常同步写入明细、状态与快照统计，重复同步不产生�
 test('行数波动超过 35% 拒绝覆盖，库里保留上一版好数据', async () => {
   saveSessionFromCookieHeader(COOKIE, undefined, 103);
   try {
-    stubReports([subjectRow('STU1', '是'), subjectRow('STU2', '否'), subjectRow('STU3', '否'), subjectRow('STU4', '否')], [studentRow('STU1', '是')]);
+    stubReports(
+      [subjectRow('STU1', '是'), subjectRow('STU2', '否'), subjectRow('STU3', '否'), subjectRow('STU4', '否')],
+      [studentRow('STU1', '是')],
+    );
     const ok = await runBiSync(103, { sumMonth: 202612 });
     assert.equal(ok.status, 'succeeded');
     const reportId = ok.reportId!;
@@ -170,9 +200,20 @@ test('BI 会话过期映射成本地授权过期，而不是普通失败', async
 
 test('该月已有 Excel 批次时合并进那一条，业绩与上传时刻不被覆盖', async () => {
   saveSessionFromCookieHeader(COOKIE, undefined, 106);
-  const excel = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_hash, stat_month, center_name, uploaded_by, row_count, status, note, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, 'committed', ?, ?)",
-  ).run('小榄龙山 2026-11', 'excel-hash-11', '2026-11', '小榄龙山学习中心', 106, 99, 'Excel 上传', '2026-11-05 09:00:00');
+  const excel = renewalDb
+    .prepare(
+      "INSERT INTO renewal_report (file_name, file_hash, stat_month, center_name, uploaded_by, row_count, status, note, uploaded_at) VALUES (?, ?, ?, ?, ?, ?, 'committed', ?, ?)",
+    )
+    .run(
+      '小榄龙山 2026-11',
+      'excel-hash-11',
+      '2026-11',
+      '小榄龙山学习中心',
+      106,
+      99,
+      'Excel 上传',
+      '2026-11-05 09:00:00',
+    );
   const reportId = Number(excel.lastInsertRowid);
   try {
     stubReports([subjectRow('STU1', '是')], [studentRow('STU1', '是'), studentRow('STU2', '否')]);
@@ -180,7 +221,9 @@ test('该月已有 Excel 批次时合并进那一条，业绩与上传时刻不�
     assert.equal(result.status, 'succeeded');
     assert.equal(result.reportId, reportId);
     assert.equal(result.mergedIntoExcel, true);
-    const report = renewalDb.prepare('SELECT row_count, uploaded_at, note FROM renewal_report WHERE id = ?').get(reportId) as any;
+    const report = renewalDb
+      .prepare('SELECT row_count, uploaded_at, note FROM renewal_report WHERE id = ?')
+      .get(reportId) as any;
     assert.equal(report.row_count, 99, 'Excel 的 row_count 是业绩口径，不能被科次行数覆盖');
     assert.equal(report.uploaded_at, '2026-11-05 09:00:00');
     assert.match(report.note, /业绩\/业绩明细保留 Excel 原值/);
@@ -214,7 +257,9 @@ test('并发同步按账号与月份隔离：同键合并、不同键各取各�
   saveSessionFromCookieHeader(COOKIE, undefined, 109);
   saveSessionFromCookieHeader(COOKIE, undefined, 110);
   let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let calls = 0;
   (globalThis as any).fetch = async (url: string) => {
     calls += 1;

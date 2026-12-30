@@ -41,8 +41,5 @@ test('W13 前端离线检测：/api/health 不挂鉴权，未登录也返回 200
 
 test('安全响应头：仅当反代声明 https 时下发 HSTS', async () => {
   const res = await req('GET', '/health', { headers: { 'X-Forwarded-Proto': 'https' } });
-  assert.equal(
-    res.headers.get('strict-transport-security'),
-    'max-age=31536000; includeSubDomains'
-  );
+  assert.equal(res.headers.get('strict-transport-security'), 'max-age=31536000; includeSubDomains');
 });

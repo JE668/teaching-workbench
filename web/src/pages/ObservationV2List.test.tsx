@@ -8,7 +8,9 @@ const del = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
-vi.mock('../api/client', () => ({ api: { get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) } }));
+vi.mock('../api/client', () => ({
+  api: { get: (...a: unknown[]) => get(...a), delete: (...a: unknown[]) => del(...a) },
+}));
 vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ success, error }) }));
 
 const row = (over: Record<string, unknown> = {}) => ({

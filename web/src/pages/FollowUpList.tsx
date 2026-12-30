@@ -50,10 +50,11 @@ const masteryLabel = (v: string) => MASTERY_LEVELS.find((m) => m.value === v)?.l
 const moduleBadgeTone = (m: FollowUpModule) =>
   FOLLOWUP_MODULE_GROUPS_BY_VALUE[m] === '非常规类' ? 'violet' : 'neutral';
 /** 覆盖的板块清单（老数据只有单个 module） */
-const followUpModules = (f: FollowUp): FollowUpModule[] =>
-  f.modules?.length ? f.modules : [f.module];
+const followUpModules = (f: FollowUp): FollowUpModule[] => (f.modules?.length ? f.modules : [f.module]);
 const moduleLabel = (f: FollowUp) =>
-  followUpModules(f).map((m) => FOLLOWUP_MODULE_LABELS[m] ?? FOLLOWUP_MODULE_LABELS.class_content).join('、');
+  followUpModules(f)
+    .map((m) => FOLLOWUP_MODULE_LABELS[m] ?? FOLLOWUP_MODULE_LABELS.class_content)
+    .join('、');
 
 export default function FollowUpList() {
   const [items, setItems] = useState<FollowUp[]>([]);
@@ -134,7 +135,11 @@ export default function FollowUpList() {
 
   const handleCopy = async (f: FollowUp) => {
     const ok = await copyText(f.content);
-    ok ? toast.success('已复制回访内容') : toast.error('复制失败，请手动选择文本');
+    if (ok) {
+      toast.success('已复制回访内容');
+    } else {
+      toast.error('复制失败，请手动选择文本');
+    }
   };
 
   /** 生成一张排版好的图片卡片并下载，手机上可直接转发家长 */
@@ -307,7 +312,9 @@ export default function FollowUpList() {
                     <span className="text-xs text-slate-500 dark:text-slate-400">{f.grade}</span>
                   </div>
                   <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">{f.topic}</p>
-                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{f.content}</p>
+                  <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    {f.content}
+                  </p>
                   <div className="mt-2 flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
                     <span className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />
@@ -323,7 +330,7 @@ export default function FollowUpList() {
                       <span
                         className={cn(
                           'inline-block h-1.5 w-1.5 rounded-full',
-                          f.wordCount >= 150 && f.wordCount <= 500 ? 'bg-emerald-400' : 'bg-amber-400'
+                          f.wordCount >= 150 && f.wordCount <= 500 ? 'bg-emerald-400' : 'bg-amber-400',
                         )}
                       />
                       {f.wordCount} 字
@@ -379,8 +386,8 @@ export default function FollowUpList() {
         {!loading && pagination.totalPages > 1 && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 dark:border-slate-700 px-5 py-3.5">
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              第 <span className="font-medium text-slate-600 dark:text-slate-300">{pagination.page}</span> / {pagination.totalPages} 页
-              · 共 {pagination.total} 条
+              第 <span className="font-medium text-slate-600 dark:text-slate-300">{pagination.page}</span> /{' '}
+              {pagination.totalPages} 页 · 共 {pagination.total} 条
             </p>
             <div className="flex items-center gap-2">
               <Button
@@ -417,11 +424,7 @@ export default function FollowUpList() {
               <Button variant="outline" onClick={() => handleCopy(detail)} icon={<Copy className="h-4 w-4" />}>
                 复制内容
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => handleCard(detail)}
-                icon={<ImageIcon className="h-4 w-4" />}
-              >
+              <Button variant="outline" onClick={() => handleCard(detail)} icon={<ImageIcon className="h-4 w-4" />}>
                 图片卡片
               </Button>
               <Button variant="primary" onClick={() => openEdit(detail)} icon={<Pencil className="h-4 w-4" />}>
@@ -445,7 +448,10 @@ export default function FollowUpList() {
                 { label: '课程类型', value: detail.courseType === 'group' ? '小组课' : '1对1' },
                 { label: '涵盖课次', value: detail.sessionCount > 1 ? detail.sessionCount + ' 次课' : '本次课' },
               ].map((x) => (
-                <div key={x.label} className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3.5 py-2.5 ring-1 ring-slate-100 dark:ring-slate-800">
+                <div
+                  key={x.label}
+                  className="rounded-xl bg-slate-50 dark:bg-slate-900/50 px-3.5 py-2.5 ring-1 ring-slate-100 dark:ring-slate-800"
+                >
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">{x.label}</p>
                   <p className="mt-0.5 text-sm font-medium text-slate-700 dark:text-slate-200">{x.value}</p>
                 </div>
@@ -479,7 +485,8 @@ export default function FollowUpList() {
 
             <div>
               <p className="mb-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                回访内容 <span className="ml-1 font-normal text-slate-300 dark:text-slate-500">{detail.wordCount} 字</span>
+                回访内容{' '}
+                <span className="ml-1 font-normal text-slate-300 dark:text-slate-500">{detail.wordCount} 字</span>
               </p>
               <div className="whitespace-pre-wrap rounded-xl bg-slate-50 dark:bg-slate-900/50 px-4 py-3.5 text-sm leading-[1.9] text-slate-700 dark:text-slate-200 ring-1 ring-slate-100 dark:ring-slate-800">
                 {detail.content}
@@ -563,7 +570,7 @@ export default function FollowUpList() {
                       'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all',
                       on
                         ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                     )}
                   >
                     {c.label}
@@ -587,7 +594,7 @@ export default function FollowUpList() {
                       'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all',
                       on
                         ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                     )}
                   >
                     {n} 次课
@@ -624,7 +631,7 @@ export default function FollowUpList() {
                       'rounded-xl py-2.5 text-sm font-medium ring-1 transition-all',
                       on
                         ? 'bg-brand-600 text-white ring-brand-600 shadow-soft'
-                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+                        : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
                     )}
                   >
                     {m.label}
@@ -650,7 +657,7 @@ export default function FollowUpList() {
                     'rounded-full px-2.5 py-0.5 text-xs font-medium ring-1 ring-inset',
                     editWordsOk
                       ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 ring-emerald-200'
-                      : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 ring-amber-200'
+                      : 'bg-amber-50 dark:bg-amber-900/30 text-amber-600 ring-amber-200',
                   )}
                 >
                   {editWords} 字

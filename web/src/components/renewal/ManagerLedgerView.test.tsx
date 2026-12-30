@@ -12,7 +12,9 @@ const { getMock, downloadCsvMock, downloadSheetMock } = vi.hoisted(() => ({
 }));
 vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
 vi.mock('../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
-vi.mock('../../lib/exportImage', () => ({ downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args) }));
+vi.mock('../../lib/exportImage', () => ({
+  downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args),
+}));
 
 function row(overrides: Partial<ManagerLedgerRow> & { manager: string }): ManagerLedgerRow {
   return {
@@ -98,14 +100,38 @@ const LEDGER: ManagerLedger = {
     refund: 6200,
     refundContracts: 14,
   },
-  meta: { snapshotDate: '2026-12-18', couponCount: 2, couponAmount: 500, perfSource: 'actual_perf', consumeMonth: '2026-12', refundMonth: '2026-12', notes: [] },
+  meta: {
+    snapshotDate: '2026-12-18',
+    couponCount: 2,
+    couponAmount: 500,
+    perfSource: 'actual_perf',
+    consumeMonth: '2026-12',
+    refundMonth: '2026-12',
+    notes: [],
+  },
 };
 
 const TURNOVER: SubjectTurnover = {
   rows: [
-    { subject: '数学', group: '数学组', students: 3, remainingHours: 100, pausedHours: 12.5, consumeHours: 30, consumeStudents: 2, turnoverRate: 30 },
+    {
+      subject: '数学',
+      group: '数学组',
+      students: 3,
+      remainingHours: 100,
+      pausedHours: 12.5,
+      consumeHours: 30,
+      consumeStudents: 2,
+      turnoverRate: 30,
+    },
   ],
-  totals: { students: 3, remainingHours: 100, pausedHours: 12.5, consumeHours: 30, consumeStudents: 2, turnoverRate: 30 },
+  totals: {
+    students: 3,
+    remainingHours: 100,
+    pausedHours: 12.5,
+    consumeHours: 30,
+    consumeStudents: 2,
+    turnoverRate: 30,
+  },
   meta: { snapshotDate: '2026-12-18', consumeMonth: '2026-12', note: '' },
 };
 
@@ -126,7 +152,9 @@ describe('学管综合管理台账', () => {
     const user = userEvent.setup();
     renderView();
     expect(await screen.findByText('郑淼林')).toBeInTheDocument();
-    expect(getMock).toHaveBeenCalledWith('/renewal/analytics/manager-ledger?reportId=9&department=' + encodeURIComponent('学习管理部'));
+    expect(getMock).toHaveBeenCalledWith(
+      '/renewal/analytics/manager-ledger?reportId=9&department=' + encodeURIComponent('学习管理部'),
+    );
 
     // 99.0h / ¥1,200 同时出现在 KPI 卡、学管行与合计行，属于同一口径的重复呈现
     expect(screen.getAllByText('99.0h')).toHaveLength(2);
@@ -136,8 +164,22 @@ describe('学管综合管理台账', () => {
     expect(screen.getByText('2 / 3 人已续')).toBeInTheDocument();
 
     // 表头与行单元格必须一一对齐：曾经多出一列「在册学生」把后面所有数字顶错位
-    const header = within(screen.getAllByRole('row')[0]).getAllByRole('columnheader').map(cell => cell.textContent?.replace(/[↓↑]/g, ''));
-    expect(header).toEqual(['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '本月退费', '今日待办']);
+    const header = within(screen.getAllByRole('row')[0])
+      .getAllByRole('columnheader')
+      .map((cell) => cell.textContent?.replace(/[↓↑]/g, ''));
+    expect(header).toEqual([
+      '学管',
+      '剩余课时',
+      '停课课时',
+      '本月课消',
+      '周转率',
+      '在册学生',
+      '续生率',
+      '未支付待收',
+      '续费业绩',
+      '本月退费',
+      '今日待办',
+    ]);
 
     const rows = screen.getAllByRole('row');
     expect(within(rows[1]).getAllByRole('cell')).toHaveLength(11);
@@ -177,7 +219,7 @@ describe('学管综合管理台账', () => {
     const [filename, columns, rows] = downloadCsvMock.mock.calls[0] as [string, unknown[], ManagerLedgerRow[]];
     expect(filename).toBe('学管台账-2026-12-18.csv');
     expect(columns).toHaveLength(20);
-    const flowColumns = (columns as { label: string }[]).slice(15).map(column => column.label);
+    const flowColumns = (columns as { label: string }[]).slice(15).map((column) => column.label);
     expect(flowColumns).toEqual(['停课学生', '停课课时', '本月课消', '课消学生', '周转率(%)']);
     expect(rows).toHaveLength(1);
     expect(rows[0].manager).toBe('郑淼林');
@@ -243,7 +285,12 @@ describe('学管综合管理台账', () => {
     renderView({
       ...LEDGER,
       totals: { ...LEDGER.totals, perf: null, refund: null, refundContracts: 0 },
-      meta: { ...LEDGER.meta, perfSource: 'none', refundMonth: null, notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'] },
+      meta: {
+        ...LEDGER.meta,
+        perfSource: 'none',
+        refundMonth: null,
+        notes: ['这个批次没有业绩表，续费业绩留空而不是填 0'],
+      },
     });
     await screen.findByText('郑淼林');
     expect(screen.getAllByText('这个批次没有业绩表').length).toBeGreaterThanOrEqual(1);
@@ -265,13 +312,13 @@ describe('学管综合管理台账', () => {
     expect(filename).toBe('学管台账-2026-12-18-只看有未续.png');
     expect(sheet.title).toBe('学管综合管理台账');
     expect(sheet.subtitle).toContain('只看有未续');
-    expect(sheet.sections.map(section => section.heading)).toEqual([
+    expect(sheet.sections.map((section) => section.heading)).toEqual([
       '学管台账',
       '合计',
       '科目周转：课时压在哪个科目里',
     ]);
     // 只看有未续：林碧桃没有未续学生，被筛掉，图片与页面同口径
-    expect(sheet.sections[0].rows.map(cells => cells[0])).toEqual(['郑淼林']);
+    expect(sheet.sections[0].rows.map((cells) => cells[0])).toEqual(['郑淼林']);
     expect(sheet.sections[2].rows[0][0]).toBe('数学');
   });
 });

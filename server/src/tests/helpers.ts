@@ -37,7 +37,7 @@ interface JsonResponse {
 export async function req(
   method: string,
   path: string,
-  options: { token?: string; body?: any; raw?: BodyInit; headers?: Record<string, string> } = {}
+  options: { token?: string; body?: any; raw?: BodyInit; headers?: Record<string, string> } = {},
 ): Promise<JsonResponse> {
   const headers: Record<string, string> = { ...(options.headers || {}) };
   let body: BodyInit | undefined;
@@ -74,7 +74,7 @@ export function mediaCookieOf(res: JsonResponse): string {
 /** 注册用户并返回 token + 图片 cookie（图片接口需要 cookie，不能只用 token） */
 export async function createUserSession(
   username: string,
-  password = 'passw0rd'
+  password = 'passw0rd',
 ): Promise<{ token: string; cookie: string }> {
   const res = await req('POST', '/api/auth/register', { body: { username, password } });
   if (res.status !== 200) {

@@ -1,9 +1,9 @@
 /**
  * 数据库迁移运行器
- * 
+ *
  * 使用 PRAGMA user_version 记录当前迁移版本
  * 迁移文件命名：YYYYMMDDHHMMSS_description.ts
- * 
+ *
  * 使用方式：
  *   import { migrateUp } from './migrations/runner.js';
  *   await migrateUp(); // 应用所有未执行的迁移
@@ -18,8 +18,8 @@ import { errMsg } from '../utils/error.js';
  * 迁移接口
  */
 export interface Migration {
-  version: string;      // YYYYMMDDHHMMSS
-  description: string;  // 人类可读的描述
+  version: string; // YYYYMMDDHHMMSS
+  description: string; // 人类可读的描述
   up: (db: Database) => void;
   down?: (db: Database) => void;
   irreversible?: boolean; // 标记不可回滚
@@ -71,14 +71,12 @@ async function loadMigrations(): Promise<Migration[]> {
   const { join } = await import('path');
   const { fileURLToPath } = await import('url');
   const { dirname } = await import('path');
-  
+
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = dirname(__filename);
-  
-  const files = readdirSync(__dirname)
-    .filter(isMigrationFile)
-    .sort(); // 按版本号排序（文件名以时间戳开头）
-  
+
+  const files = readdirSync(__dirname).filter(isMigrationFile).sort(); // 按版本号排序（文件名以时间戳开头）
+
   const migrations: Migration[] = [];
   for (const file of files) {
     const module = await import(join(__dirname, file));
@@ -163,7 +161,7 @@ export async function migrateDown(targetSeq: number): Promise<string[]> {
     }
 
     // 逆序数组里：下标 0 是最新迁移。原始序号 = 总数 - 逆序下标
-    const originalSeq = migrations.length - (migrations.indexOf(migration));
+    const originalSeq = migrations.length - migrations.indexOf(migration);
 
     if (originalSeq <= targetSeq || originalSeq > currentVersion) {
       continue;

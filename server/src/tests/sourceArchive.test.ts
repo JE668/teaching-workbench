@@ -4,10 +4,16 @@ import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
 import { archiveSourceRows, getArchiveRows, listArchiveBatches, scopeOfSelect } from '../operations/sourceArchive.js';
 initRenewalDb();
-function clear() { renewalDb.prepare('DELETE FROM renewal_source_archive_row').run(); renewalDb.prepare('DELETE FROM renewal_source_archive_batch').run(); }
+function clear() {
+  renewalDb.prepare('DELETE FROM renewal_source_archive_row').run();
+  renewalDb.prepare('DELETE FROM renewal_source_archive_batch').run();
+}
 test('原始行按内容归档：相同复用、变化新增历史、可按批读回', () => {
   clear();
-  const rows = [{ student_id: 'S1', name: '甲', note: '原值 0', amount: 12.5 }, { student_id: 'S2', name: '乙' }];
+  const rows = [
+    { student_id: 'S1', name: '甲', note: '原值 0', amount: 12.5 },
+    { student_id: 'S2', name: '乙' },
+  ];
   const first = archiveSourceRows('bi', 'rptTest', 'org_id=O1&month=202612', rows, { kind: 'raw' });
   assert.equal(first.created, true);
   assert.equal(first.rowCount, 2);
@@ -35,7 +41,15 @@ test('归档查询条件稳定排序；来源、数据集、范围隔离；空�
   assert.equal(listArchiveBatches().length, 3);
   assert.equal(listArchiveBatches('boss').length, 1);
   assert.deepEqual(getArchiveRows(bi.id)!.rows, []);
-  const limited = getArchiveRows(archiveSourceRows('bi', 'many', 'a=O1', Array.from({ length: 8 }, (_, i) => ({ i }))).id, 3)!;
+  const limited = getArchiveRows(
+    archiveSourceRows(
+      'bi',
+      'many',
+      'a=O1',
+      Array.from({ length: 8 }, (_, i) => ({ i })),
+    ).id,
+    3,
+  )!;
   assert.equal(limited.rows.length, 3);
   assert.equal(limited.total, 8);
   assert.equal(limited.truncated, true);

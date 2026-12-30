@@ -10,13 +10,17 @@ import { renewalSources } from '../renewal/sources.js';
  * 只读库，所以这里直接写库造状态，不碰外呼。
  */
 
-before(async () => { await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 function seedReport(userId: number, month: string): number {
-  const result = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)',
-  ).run('BI ' + month, 'bi:' + month.replace('-', ''), month, userId);
+  const result = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('BI ' + month, 'bi:' + month.replace('-', ''), month, userId);
   return Number(result.lastInsertRowid);
 }
 
@@ -37,12 +41,16 @@ describe('三源状态', () => {
     const token = await createUser('sources-owner');
     const userId = userIdOf(token);
     const reportId = seedReport(userId, '2026-12');
-    renewalDb.prepare(
-      "INSERT INTO renewal_bi_sync (report_id, uploaded_by, stat_month, status, message, subject_rows, student_rows) VALUES (?, ?, ?, 'succeeded', '', 364, 236)",
-    ).run(reportId, userId, '2026-12');
-    renewalDb.prepare(
-      "INSERT INTO renewal_boss_sync (report_id, uploaded_by, stat_month, status, message, perf_rows, total_amount) VALUES (?, ?, ?, 'succeeded', '', 220, 3597234)",
-    ).run(reportId, userId, '2026-12');
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_bi_sync (report_id, uploaded_by, stat_month, status, message, subject_rows, student_rows) VALUES (?, ?, ?, 'succeeded', '', 364, 236)",
+      )
+      .run(reportId, userId, '2026-12');
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_boss_sync (report_id, uploaded_by, stat_month, status, message, perf_rows, total_amount) VALUES (?, ?, ?, 'succeeded', '', 220, 3597234)",
+      )
+      .run(reportId, userId, '2026-12');
 
     const beforeTeaching = renewalSources(userId, '2026-12');
     assert.equal(beforeTeaching.reportId, reportId);
@@ -56,15 +64,19 @@ describe('三源状态', () => {
     assert.equal(beforeTeaching.complete, false);
 
     // 成功过之后又失败一次，状态仍算有数（否则用户会以为库里那批数没了）
-    renewalDb.prepare(
-      "INSERT INTO renewal_bi_sync (uploaded_by, stat_month, status, message) VALUES (?, '2026-12', 'auth_expired', 'BI 会话已过期')",
-    ).run(userId);
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_bi_sync (uploaded_by, stat_month, status, message) VALUES (?, '2026-12', 'auth_expired', 'BI 会话已过期')",
+      )
+      .run(userId);
     assert.equal(renewalSources(userId, '2026-12').sources[0].state, 'ok');
     assert.equal(renewalSources(userId, '2026-12').sources[0].rows, 364);
 
-    renewalDb.prepare(
-      "INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, value, rows) VALUES (?, 'teaching.feedback', '2026-12', 'uploadRate', 66.6, 521)",
-    ).run(userId);
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_metric_fact (owner_id, report_code, stat_month, metric_key, value, rows) VALUES (?, 'teaching.feedback', '2026-12', 'uploadRate', 66.6, 521)",
+      )
+      .run(userId);
     const complete = renewalSources(userId, '2026-12');
     assert.equal(complete.sources[2].state, 'ok');
     assert.equal(complete.sources[2].rows, 521);
@@ -82,12 +94,16 @@ describe('三源状态', () => {
     const token = await createUser('sources-local-only');
     const userId = userIdOf(token);
     const reportId = seedReport(userId, '2026-12');
-    renewalDb.prepare(
-      'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, subject_renewed) VALUES (?, ?, ?, ?, 1)',
-    ).run(reportId, 'S001', '张三', '数学');
-    renewalDb.prepare(
-      "INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, student, total_amount) VALUES (?, ?, '2026-12', '李四', 500)",
-    ).run(reportId, userId);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, subject_renewed) VALUES (?, ?, ?, ?, 1)',
+      )
+      .run(reportId, 'S001', '张三', '数学');
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_live_perf (report_id, uploaded_by, stat_month, student, total_amount) VALUES (?, ?, '2026-12', '李四', 500)",
+      )
+      .run(reportId, userId);
 
     const state = renewalSources(userId, '2026-12');
     // 自动同步表是空的，状态仍是 empty；但库里有的数必须报出来
@@ -101,9 +117,11 @@ describe('三源状态', () => {
   test('BI 授权过期单独一档，不混成普通失败', async () => {
     const token = await createUser('sources-expired');
     const userId = userIdOf(token);
-    renewalDb.prepare(
-      "INSERT INTO renewal_bi_sync (uploaded_by, stat_month, status, message) VALUES (?, '2026-11', 'auth_expired', 'BI 会话已过期，需要重新授权')",
-    ).run(userId);
+    renewalDb
+      .prepare(
+        "INSERT INTO renewal_bi_sync (uploaded_by, stat_month, status, message) VALUES (?, '2026-11', 'auth_expired', 'BI 会话已过期，需要重新授权')",
+      )
+      .run(userId);
     const state = renewalSources(userId, '2026-11');
     assert.equal(state.sources[0].state, 'auth');
     assert.match(state.sources[0].detail, /过期/);

@@ -5,7 +5,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import ActionListView from './ActionListView';
 import type { ActionListItem } from '../../lib/renewalActionList';
 
-const { fetchActionLogMock, saveActionLogMock, fetchActionListMock, fetchActionLedgerMock, saveActionLedgerMock, dossierMock } = vi.hoisted(() => ({
+const {
+  fetchActionLogMock,
+  saveActionLogMock,
+  fetchActionListMock,
+  fetchActionLedgerMock,
+  saveActionLedgerMock,
+  dossierMock,
+} = vi.hoisted(() => ({
   dossierMock: vi.fn(),
   fetchActionLogMock: vi.fn(),
   saveActionLogMock: vi.fn(),
@@ -46,42 +53,148 @@ function todayKey(): string {
 }
 function makeItem(overrides: Partial<ActionListItem> = {}): ActionListItem {
   return {
-    key: 'hours:id:S1', kind: 'hours', studentKey: 'id:S1', studentName: '张三', studentId: 'S1',
-    owner: '郑淼林', grade: '初二', subject: '数学', remainingHours: 4, planHours: 4, afterHours: 0,
-    studentStatus: '在读', alsoOther: true, rank: 0, riskReason: '本周排完就归零', advice: '立即约谈续费',
+    key: 'hours:id:S1',
+    kind: 'hours',
+    studentKey: 'id:S1',
+    studentName: '张三',
+    studentId: 'S1',
+    owner: '郑淼林',
+    grade: '初二',
+    subject: '数学',
+    remainingHours: 4,
+    planHours: 4,
+    afterHours: 0,
+    studentStatus: '在读',
+    alsoOther: true,
+    rank: 0,
+    riskReason: '本周排完就归零',
+    advice: '立即约谈续费',
     ...overrides,
   };
 }
 const ITEMS: ActionListItem[] = [
   makeItem(),
-  makeItem({ key: 'noPlan:id:S1', kind: 'noPlan', subject: null, remainingHours: 8, planHours: 6, afterHours: null, rank: 1, riskReason: '上周有课、本周未排', advice: '确认本周排课' }),
-  makeItem({ key: 'unrenewed:id:S2', kind: 'unrenewed', studentKey: 'id:S2', studentName: '李四', studentId: 'S2', owner: '林碧桃', grade: '初三', subject: '英语', remainingHours: null, planHours: null, afterHours: null, alsoOther: false, rank: 2, riskReason: '续生率未续', advice: '本周约谈续费' }),
-  makeItem({ key: 'noPlan:id:S3', kind: 'noPlan', studentKey: 'id:S3', studentName: '王五', studentId: 'S3', grade: '初一', subject: '数学', remainingHours: 20, planHours: 8, afterHours: null, alsoOther: false, rank: 1, riskReason: '上周有课、本周未排', advice: '补上本周排课' }),
+  makeItem({
+    key: 'noPlan:id:S1',
+    kind: 'noPlan',
+    subject: null,
+    remainingHours: 8,
+    planHours: 6,
+    afterHours: null,
+    rank: 1,
+    riskReason: '上周有课、本周未排',
+    advice: '确认本周排课',
+  }),
+  makeItem({
+    key: 'unrenewed:id:S2',
+    kind: 'unrenewed',
+    studentKey: 'id:S2',
+    studentName: '李四',
+    studentId: 'S2',
+    owner: '林碧桃',
+    grade: '初三',
+    subject: '英语',
+    remainingHours: null,
+    planHours: null,
+    afterHours: null,
+    alsoOther: false,
+    rank: 2,
+    riskReason: '续生率未续',
+    advice: '本周约谈续费',
+  }),
+  makeItem({
+    key: 'noPlan:id:S3',
+    kind: 'noPlan',
+    studentKey: 'id:S3',
+    studentName: '王五',
+    studentId: 'S3',
+    grade: '初一',
+    subject: '数学',
+    remainingHours: 20,
+    planHours: 8,
+    afterHours: null,
+    alsoOther: false,
+    rank: 1,
+    riskReason: '上周有课、本周未排',
+    advice: '补上本周排课',
+  }),
 ];
 function serverList(items = ITEMS) {
-  return { date: todayKey(), items, stats: { total: items.length, students: 3, urgent: 1, classToday: 0, hours: 1, hoursRunout: 1, unrenewed: 1, noPlan: 2, multiStudents: 1, multiItems: 2 } };
-}
-function ledgerPayload(records: { actionKey: string; studentName: string; status: 'pending' | 'contacted' | 'scheduled' | 'closed'; assignee?: string | null; channel?: string | null; note?: string | null; nextFollowDate?: string | null; autoClosed?: boolean }[] = []) {
-  const closed = records.filter(record => record.status === 'closed').length;
   return {
-    reportId: 7, date: todayKey(),
-    records: records.map(record => ({
-      sourceReportId: 7, actionDate: todayKey(), studentId: 'S1', kind: 'hours', owner: '郑淼林',
-      assignee: null, channel: null, note: null, nextFollowDate: null, lastVerifiedDate: null, lastVerifiedReportId: null,
-      autoClosed: false, closeReason: null, closedAt: null, openedAt: todayKey() + ' 09:00:00', updatedAt: todayKey() + ' 09:00:00',
+    date: todayKey(),
+    items,
+    stats: {
+      total: items.length,
+      students: 3,
+      urgent: 1,
+      classToday: 0,
+      hours: 1,
+      hoursRunout: 1,
+      unrenewed: 1,
+      noPlan: 2,
+      multiStudents: 1,
+      multiItems: 2,
+    },
+  };
+}
+function ledgerPayload(
+  records: {
+    actionKey: string;
+    studentName: string;
+    status: 'pending' | 'contacted' | 'scheduled' | 'closed';
+    assignee?: string | null;
+    channel?: string | null;
+    note?: string | null;
+    nextFollowDate?: string | null;
+    autoClosed?: boolean;
+  }[] = [],
+) {
+  const closed = records.filter((record) => record.status === 'closed').length;
+  return {
+    reportId: 7,
+    date: todayKey(),
+    records: records.map((record) => ({
+      sourceReportId: 7,
+      actionDate: todayKey(),
+      studentId: 'S1',
+      kind: 'hours',
+      owner: '郑淼林',
+      assignee: null,
+      channel: null,
+      note: null,
+      nextFollowDate: null,
+      lastVerifiedDate: null,
+      lastVerifiedReportId: null,
+      autoClosed: false,
+      closeReason: null,
+      closedAt: null,
+      openedAt: todayKey() + ' 09:00:00',
+      updatedAt: todayKey() + ' 09:00:00',
       ...record,
     })),
     summary: {
-      total: records.length, open: records.length - closed, pending: 0, contacted: 0, scheduled: 0, closed,
-      autoClosed: records.filter(record => record.autoClosed).length, overdue: 0, dueToday: 0,
+      total: records.length,
+      open: records.length - closed,
+      pending: 0,
+      contacted: 0,
+      scheduled: 0,
+      closed,
+      autoClosed: records.filter((record) => record.autoClosed).length,
+      overdue: 0,
+      dueToday: 0,
       closureRate: records.length > 0 ? Math.round((closed / records.length) * 1000) / 10 : 0,
-      trackedCurrent: records.length, currentItems: 4,
+      trackedCurrent: records.length,
+      currentItems: 4,
     },
   };
 }
 function renderView(reportId: number | null) {
   // 页面里有一条去教学服务待办的 Link，没有 Router 会直接抛错
-  return render(<MemoryRouter><ActionListView reportId={reportId} freshness="live" /></MemoryRouter>);
+  return render(
+    <MemoryRouter>
+      <ActionListView reportId={reportId} freshness="live" />
+    </MemoryRouter>,
+  );
 }
 function detailRows() {
   return within(screen.getByTestId('action-table')).getAllByRole('row');
@@ -169,11 +282,22 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    fetchActionListMock.mockResolvedValue(serverList([makeItem({
-      key: 'classToday:id:S1', kind: 'classToday', remainingHours: null, planHours: 3.5, afterHours: null,
-      alsoOther: false, rank: 1, subject: '数学、物理', riskReason: '今天有 2 次课，共 3.5h（数学、物理）',
-      advice: '上课前确认到课安排',
-    })]));
+    fetchActionListMock.mockResolvedValue(
+      serverList([
+        makeItem({
+          key: 'classToday:id:S1',
+          kind: 'classToday',
+          remainingHours: null,
+          planHours: 3.5,
+          afterHours: null,
+          alsoOther: false,
+          rank: 1,
+          subject: '数学、物理',
+          riskReason: '今天有 2 次课，共 3.5h（数学、物理）',
+          advice: '上课前确认到课安排',
+        }),
+      ]),
+    );
     renderView(9);
     expect(await screen.findByText('共 0 条 · 0 名学生')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^今天上课 \d+/ })).not.toBeInTheDocument();
@@ -197,14 +321,23 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await screen.findByText('共 4 条 · 3 名学生');
     await user.click(screen.getAllByRole('button', { name: '标记已催 张三' })[0]);
     expect(screen.getByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
-    expect(saveActionLogMock).toHaveBeenCalledWith(expect.objectContaining({ reportId: 7, actionDate: todayKey(), actionKey: 'hours:id:S1', done: true, studentName: '张三', kind: 'hours' }));
+    expect(saveActionLogMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reportId: 7,
+        actionDate: todayKey(),
+        actionKey: 'hours:id:S1',
+        done: true,
+        studentName: '张三',
+        kind: 'hours',
+      }),
+    );
     expect(Object.keys(JSON.parse(window.localStorage.getItem('renewal.action.contacted.v1') ?? '{}'))).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: /只看未催/ }));
     expect(screen.getByText('筛出 3 / 共 4 条')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '清空已催标记' }));
     expect(screen.getByText('筛出 4 / 共 4 条')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: '标记已催 张三' })).toHaveLength(2);
-    expect(saveActionLogMock.mock.calls.some(call => (call[0] as { done: boolean }).done === false)).toBe(true);
+    expect(saveActionLogMock.mock.calls.some((call) => (call[0] as { done: boolean }).done === false)).toBe(true);
     first.unmount();
     const second = renderView(7);
     await screen.findByText('共 4 条 · 3 名学生');
@@ -217,7 +350,21 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
   it('有批次时读取服务端今天的记录，状态行标明同步；无记录时仅本机', async () => {
     const user = userEvent.setup();
     fetchActionListMock.mockResolvedValue(serverList());
-    fetchActionLogMock.mockResolvedValueOnce([{ reportId: 7, actionDate: todayKey(), actionKey: 'hours:id:S1', studentId: 'S1', studentName: '张三', kind: 'hours', owner: '郑淼林', channel: null, note: null, updatedBy: 42, updatedAt: '2026-12-17 09:00:00' }]);
+    fetchActionLogMock.mockResolvedValueOnce([
+      {
+        reportId: 7,
+        actionDate: todayKey(),
+        actionKey: 'hours:id:S1',
+        studentId: 'S1',
+        studentName: '张三',
+        kind: 'hours',
+        owner: '郑淼林',
+        channel: null,
+        note: null,
+        updatedBy: 42,
+        updatedAt: '2026-12-17 09:00:00',
+      },
+    ]);
     const first = renderView(7);
     expect(await screen.findByRole('button', { name: '取消已催标记 张三' })).toBeInTheDocument();
     expect(fetchActionLogMock).toHaveBeenCalledWith(7, todayKey());
@@ -233,10 +380,17 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
   it('闭环台账显示汇总；可在行内登记状态、负责人、渠道、下次跟进与备注，保存后重新读取', async () => {
     const user = userEvent.setup();
     const record = {
-      actionKey: 'hours:id:S1', studentName: '张三', status: 'scheduled' as const,
-      assignee: '王学管', channel: 'wechat', note: '周六面谈', nextFollowDate: '2099-01-01', autoClosed: false,
+      actionKey: 'hours:id:S1',
+      studentName: '张三',
+      status: 'scheduled' as const,
+      assignee: '王学管',
+      channel: 'wechat',
+      note: '周六面谈',
+      nextFollowDate: '2099-01-01',
+      autoClosed: false,
     };
-    fetchActionLedgerMock.mockReset()
+    fetchActionLedgerMock
+      .mockReset()
       .mockResolvedValueOnce(ledgerPayload([]))
       .mockResolvedValueOnce(ledgerPayload([record]));
     saveActionLedgerMock.mockResolvedValueOnce(record);
@@ -254,21 +408,82 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await user.type(within(editor).getByLabelText('下次跟进日期'), '2099-01-01');
     await user.type(within(editor).getByLabelText('跟进备注'), '周六面谈');
     await user.click(within(editor).getByRole('button', { name: '保存跟进' }));
-    expect(saveActionLedgerMock).toHaveBeenCalledWith(expect.objectContaining({ reportId: 7, date: todayKey(), actionKey: 'hours:id:S1', status: 'scheduled', assignee: '王学管', channel: 'wechat', nextFollowDate: '2099-01-01', note: '周六面谈' }));
+    expect(saveActionLedgerMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reportId: 7,
+        date: todayKey(),
+        actionKey: 'hours:id:S1',
+        status: 'scheduled',
+        assignee: '王学管',
+        channel: 'wechat',
+        nextFollowDate: '2099-01-01',
+        note: '周六面谈',
+      }),
+    );
     expect(await screen.findByTestId('ledger-total')).toHaveTextContent('1');
     expect(fetchActionLedgerMock).toHaveBeenCalledTimes(2);
-    expect(screen.getAllByRole('button', { name: '跟进记录 张三' }).some(button => button.textContent?.includes('已约定'))).toBe(true);
+    expect(
+      screen.getAllByRole('button', { name: '跟进记录 张三' }).some((button) => button.textContent?.includes('已约定')),
+    ).toBe(true);
     expect(screen.queryByTestId('action-ledger-editor')).not.toBeInTheDocument();
   });
 
   it('流失科次按学生×科目进入今日行动，沉默与低效可筛选，待核实留在雷达不混入', async () => {
     const user = userEvent.setup();
     const churn = [
-      makeItem({ key: 'churn:silent:id:S4|math', kind: 'churn', studentKey: 'id:S4', studentId: 'S4', studentName: '甲同学', owner: '林碧桃', subject: '数学', remainingHours: 12, planHours: null, afterHours: null, alsoOther: false, rank: 0, riskReason: '连续两个完整周已扣费 0h，且本周、下周均无有效排课', advice: '补排正式课' }),
-      makeItem({ key: 'churn:low:id:S5|english', kind: 'churn', studentKey: 'id:S5', studentId: 'S5', studentName: '乙同学', owner: '郑淼林', subject: '英语', remainingHours: 3, planHours: null, afterHours: null, alsoOther: false, rank: 1, riskReason: '上上周 0h、上周 1h，均低于2h；已排课', advice: '复盘出勤与课消' }),
+      makeItem({
+        key: 'churn:silent:id:S4|math',
+        kind: 'churn',
+        studentKey: 'id:S4',
+        studentId: 'S4',
+        studentName: '甲同学',
+        owner: '林碧桃',
+        subject: '数学',
+        remainingHours: 12,
+        planHours: null,
+        afterHours: null,
+        alsoOther: false,
+        rank: 0,
+        riskReason: '连续两个完整周已扣费 0h，且本周、下周均无有效排课',
+        advice: '补排正式课',
+      }),
+      makeItem({
+        key: 'churn:low:id:S5|english',
+        kind: 'churn',
+        studentKey: 'id:S5',
+        studentId: 'S5',
+        studentName: '乙同学',
+        owner: '郑淼林',
+        subject: '英语',
+        remainingHours: 3,
+        planHours: null,
+        afterHours: null,
+        alsoOther: false,
+        rank: 1,
+        riskReason: '上上周 0h、上周 1h，均低于2h；已排课',
+        advice: '复盘出勤与课消',
+      }),
     ];
-    fetchActionListMock.mockResolvedValueOnce({ date: todayKey(), items: churn, stats: { total: 2, students: 2, urgent: 1, classToday: 0, hours: 0, hoursRunout: 0, unrenewed: 0, noPlan: 0, churn: 2, multiStudents: 0, multiItems: 0 } });
-    fetchActionLedgerMock.mockResolvedValueOnce(ledgerPayload([{ actionKey: churn[0].key, studentName: '甲同学', status: 'closed', autoClosed: true }]).valueOf());
+    fetchActionListMock.mockResolvedValueOnce({
+      date: todayKey(),
+      items: churn,
+      stats: {
+        total: 2,
+        students: 2,
+        urgent: 1,
+        classToday: 0,
+        hours: 0,
+        hoursRunout: 0,
+        unrenewed: 0,
+        noPlan: 0,
+        churn: 2,
+        multiStudents: 0,
+        multiItems: 0,
+      },
+    });
+    fetchActionLedgerMock.mockResolvedValueOnce(
+      ledgerPayload([{ actionKey: churn[0].key, studentName: '甲同学', status: 'closed', autoClosed: true }]).valueOf(),
+    );
     renderView(7);
     await screen.findByText('共 2 条 · 2 名学生');
     expect(screen.getByRole('button', { name: '科次流失 2' })).toBeInTheDocument();
@@ -276,7 +491,9 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     expect(within(summary).getByRole('columnheader', { name: '科次流失' })).toBeInTheDocument();
     expect(within(summary).getByRole('button', { name: '只看林碧桃' }).closest('tr')).toHaveTextContent('1');
     expect(within(screen.getByTestId('action-table')).getAllByText('科次流失')).toHaveLength(2);
-    expect(within(screen.getByTestId('action-table')).getByText('连续两个完整周已扣费 0h，且本周、下周均无有效排课')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('action-table')).getByText('连续两个完整周已扣费 0h，且本周、下周均无有效排课'),
+    ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '科次流失 2' }));
     await user.type(screen.getByPlaceholderText('搜学生 / 学管 / 科目 / 风险'), '英语');
     expect(screen.getByText('筛出 1 / 共 2 条')).toBeInTheDocument();
@@ -310,17 +527,31 @@ describe('ActionListView 今日行动：服务端事实名单与催办', () => {
     await screen.findByTestId('focus-strip');
     await user.click(screen.getByRole('button', { name: '只看郑淼林' }));
     await user.click(screen.getByRole('button', { name: '导出行动图片' }));
-    const [sheet, filename] = downloadPendingSheetPngMock.mock.calls[downloadPendingSheetPngMock.mock.calls.length - 1] as [{
-      title: string; subtitle: string; sections: Array<{ heading: string; rows: string[][] }>; footer: string;
-    }, string];
+    const [sheet, filename] = downloadPendingSheetPngMock.mock.calls[
+      downloadPendingSheetPngMock.mock.calls.length - 1
+    ] as [
+      {
+        title: string;
+        subtitle: string;
+        sections: Array<{ heading: string; rows: string[][] }>;
+        footer: string;
+      },
+      string,
+    ];
     expect(filename).toBe('今日行动-' + todayKey() + '-筛选后.png');
     expect(sheet.title).toBe('今日行动 · ' + todayKey());
     expect(sheet.subtitle).toContain('今日聚焦：每位学管 5 条，其余 2 条留在本周池');
     expect(sheet.subtitle).toContain('学管 郑淼林');
     // 聚焦模式下第一块是总表（一页看完谁没排满），第二块才是这位学管的明细
-    expect(sheet.sections.map(section => section.heading)).toEqual(['今日聚焦总表 · 谁还没排满、几天能排完', '郑淼林']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual([
+      '今日聚焦总表 · 谁还没排满、几天能排完',
+      '郑淼林',
+    ]);
     // 池子排空的人今日配额就写实际条数，「排完还需」写「—」（不是 0 天，也不是 60%）
-    expect(sheet.sections[0].rows).toEqual([['郑淼林', '3', '3', '3', '—', '0'], ['合计', '3', '3', '3', '—', '0']]);
+    expect(sheet.sections[0].rows).toEqual([
+      ['郑淼林', '3', '3', '3', '—', '0'],
+      ['合计', '3', '3', '3', '—', '0'],
+    ]);
     expect(sheet.sections[1].rows[0][1]).toBe('张三');
     expect(sheet.footer).toMatch(/生成于 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
   });

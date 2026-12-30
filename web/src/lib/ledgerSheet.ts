@@ -6,7 +6,19 @@ import type { PendingSheet, PendingSheetSection } from './pendingSheet';
  * 排版数据在这里算好，画图交给 exportImage.ts；分开是因为 jsdom 没有 canvas，纯数据部分才能进单测。
  */
 
-export const LEDGER_HEADERS = ['学管', '剩余课时', '停课课时', '本月课消', '周转率', '在册学生', '续生率', '未支付待收', '续费业绩', '本月退费', '今日待办'];
+export const LEDGER_HEADERS = [
+  '学管',
+  '剩余课时',
+  '停课课时',
+  '本月课消',
+  '周转率',
+  '在册学生',
+  '续生率',
+  '未支付待收',
+  '续费业绩',
+  '本月退费',
+  '今日待办',
+];
 export const LEDGER_NUMERIC = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 /** 周转率是这张表最该被看见的数：低了说明课时压住了 */
 export const LEDGER_EMPHASIS = 4;
@@ -105,7 +117,7 @@ export function buildLedgerSheet(input: {
     sections.push({
       heading: '科目周转：课时压在哪个科目里',
       subheading: (turnover.meta.consumeMonth ?? '无课消数据') + ' · 合计 ' + pct(turnover.totals.turnoverRate),
-      rows: turnover.rows.map(row => [
+      rows: turnover.rows.map((row) => [
         row.subject,
         row.group,
         String(row.students),
@@ -122,16 +134,28 @@ export function buildLedgerSheet(input: {
     });
   }
 
-  const scope = [ledger.meta.snapshotDate ? '快照 ' + ledger.meta.snapshotDate : '无余额快照', input.filterText].filter(Boolean).join(' · ');
+  const scope = [ledger.meta.snapshotDate ? '快照 ' + ledger.meta.snapshotDate : '无余额快照', input.filterText]
+    .filter(Boolean)
+    .join(' · ');
   return {
     title: '学管综合管理台账',
-    subtitle: scope + ' · ' + rows.length + ' 位学管 · 在册 ' + totals.students + ' 人 / ' + totals.hours.toFixed(1) + 'h · 续生率 ' + pct(totals.renewRate),
+    subtitle:
+      scope +
+      ' · ' +
+      rows.length +
+      ' 位学管 · 在册 ' +
+      totals.students +
+      ' 人 / ' +
+      totals.hours.toFixed(1) +
+      'h · 续生率 ' +
+      pct(totals.renewRate),
     headers: LEDGER_HEADERS,
     numericColumns: LEDGER_NUMERIC,
     emphasisColumn: LEDGER_EMPHASIS,
     sections,
     footer:
-      '生成于 ' + (input.generatedAt ?? '') +
+      '生成于 ' +
+      (input.generatedAt ?? '') +
       ' · 停课课时只算状态为「停课」的学生余额，仍计在剩余课时里；周转率 = 本月课消 ÷ 剩余课时，没有课消数据的批次留空。' +
       ' 本月退费 = 个人业绩统计里该学管名下退费合同金额（取绝对值，括号内为合同数），没退过写 0、整批没有业绩表写「—」。' +
       ' 科目周转只加科目余额行，比台账的在册剩余少一截（没落到科目的课时不在表内），停课课时按科目状态算、比整生停课多。',
@@ -140,5 +164,10 @@ export function buildLedgerSheet(input: {
 
 export function ledgerSheetFilename(snapshotDate: string | null, extra?: string): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_');
-  return ['学管台账', snapshotDate ?? '当月', extra].filter(Boolean).map(value => safe(String(value))).join('-') + '.png';
+  return (
+    ['学管台账', snapshotDate ?? '当月', extra]
+      .filter(Boolean)
+      .map((value) => safe(String(value)))
+      .join('-') + '.png'
+  );
 }

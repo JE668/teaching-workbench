@@ -89,9 +89,11 @@ function monthValueOf(key: string, statMonth: string, today: string): string {
 
 /** 「could not find name X in map[a b c]」或 SQL 的未知列报错里取 X；后者没有可选列清单 */
 export function parseNameError(message: string): { name: string; known: string[] } | null {
-  const hit = /could not find name ([\w.\-]+) in map\[([^\]]*)\]/i.exec(message);
+  const hit = /could not find name ([\w.-]+) in map\[([^\]]*)\]/i.exec(message);
   if (hit) return { name: hit[1], known: hit[2].split(/[,\s]+/).filter(Boolean) };
-  const sql = /(?:Unknown column|Column)\s+['`]([\w.]+)['`]\s+(?:in ['`]where clause['`]|cannot be resolved)/i.exec(message);
+  const sql = /(?:Unknown column|Column)\s+['`]([\w.]+)['`]\s+(?:in ['`]where clause['`]|cannot be resolved)/i.exec(
+    message,
+  );
   if (!sql) return null;
   return { name: sql[1].split('.').pop() ?? sql[1], known: [] };
 }
@@ -164,7 +166,8 @@ export function factsOf(columns: BiStructColumn[], rows: Array<Record<string, un
     const values: number[] = [];
     for (const row of rows) {
       const raw = row[column.prop];
-      const value = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN;
+      const value =
+        typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : Number.NaN;
       if (Number.isFinite(value)) values.push(value);
     }
     if (values.length === 0) continue;
@@ -182,8 +185,16 @@ export function factsOf(columns: BiStructColumn[], rows: Array<Record<string, un
 }
 
 /** 覆盖写一个 (报表, 月份) 的全部事实。教学平台落库也用它，口径与 BI 一致。 */
-export function writeFacts(reportId: number | null, code: string, statMonth: string, facts: MetricFactDraft[], ownerId = 1): void {
-  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
+export function writeFacts(
+  reportId: number | null,
+  code: string,
+  statMonth: string,
+  facts: MetricFactDraft[],
+  ownerId = 1,
+): void {
+  const remove = renewalDb.prepare(
+    'DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?',
+  );
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_metric_fact
       (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
@@ -216,13 +227,17 @@ export function writeRaw(
 ): { rows: number; truncated: boolean } {
   const truncated = rows.length > RAW_ROW_LIMIT;
   const kept = truncated ? rows.slice(0, RAW_ROW_LIMIT) : rows;
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_metric_raw (owner_id, report_id, report_code, stat_month, rows, truncated, payload, fetched_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ${SQL_NOW})
     ON CONFLICT(owner_id, report_code, stat_month) DO UPDATE SET
       report_id = excluded.report_id, rows = excluded.rows, truncated = excluded.truncated,
       payload = excluded.payload, fetched_at = ${SQL_NOW}
-  `).run(ownerId, reportId, code, statMonth, rows.length, truncated ? 1 : 0, JSON.stringify(kept));
+  `,
+    )
+    .run(ownerId, reportId, code, statMonth, rows.length, truncated ? 1 : 0, JSON.stringify(kept));
   return { rows: kept.length, truncated };
 }
 
@@ -234,7 +249,9 @@ export function writeFactsByDimension(
   groups: Array<{ dimType: 'total' | 'subjectGroup'; dimValue: string; facts: MetricFactDraft[] }>,
   ownerId = 1,
 ): void {
-  const remove = renewalDb.prepare('DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?');
+  const remove = renewalDb.prepare(
+    'DELETE FROM renewal_metric_fact WHERE owner_id = ? AND report_code = ? AND stat_month = ?',
+  );
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_metric_fact
       (owner_id, report_id, report_code, stat_month, metric_key, metric_label, unit, value, dim_type, dim_value, rows, fetched_at)
@@ -247,30 +264,58 @@ export function writeFactsByDimension(
     remove.run(ownerId, code, statMonth);
     for (const group of groups) {
       for (const fact of group.facts) {
-        insert.run(ownerId, reportId, code, statMonth, fact.key, fact.label, fact.unit, fact.value, group.dimType, group.dimValue, fact.rows);
+        insert.run(
+          ownerId,
+          reportId,
+          code,
+          statMonth,
+          fact.key,
+          fact.label,
+          fact.unit,
+          fact.value,
+          group.dimType,
+          group.dimValue,
+          fact.rows,
+        );
       }
     }
   })();
 }
 
-export interface WeeklyGroupTarget { weekId: number; weekStart: string; weekEnd: string }
+export interface WeeklyGroupTarget {
+  weekId: number;
+  weekStart: string;
+  weekEnd: string;
+}
 export interface WeeklyGroupArchiveEntry {
-  subjectGroupId: string; subjectGroupName: string; rows: Array<Record<string, unknown>>;
+  subjectGroupId: string;
+  subjectGroupName: string;
+  rows: Array<Record<string, unknown>>;
 }
 export interface WeeklyGroupSnapshot {
-  code: string; target: WeeklyGroupTarget; columns: BiStructColumn[];
-  entries: WeeklyGroupArchiveEntry[]; totalRows: number; centralRows: Array<Record<string, unknown>>;
+  code: string;
+  target: WeeklyGroupTarget;
+  columns: BiStructColumn[];
+  entries: WeeklyGroupArchiveEntry[];
+  totalRows: number;
+  centralRows: Array<Record<string, unknown>>;
 }
 
-export const WEEKLY_GROUP_CODES = ['rptXhPersonSubjectGroupSubjectAvgWeek', 'rptXhPersonSubjectGroupStudentAvgWeek'] as const;
+export const WEEKLY_GROUP_CODES = [
+  'rptXhPersonSubjectGroupSubjectAvgWeek',
+  'rptXhPersonSubjectGroupStudentAvgWeek',
+] as const;
 
 /** 只有 confirmation 为 exact 的 id 才是有效筛选；维度列表里的 ALL_ID/NULL_ID 不是具体科组。 */
 function specificGroups(options: Array<{ id: string; name: string }>): Array<{ id: string; name: string }> {
   const seen = new Set<string>();
   return options
-    .map(option => ({ id: String(option.id ?? '').trim(), name: String(option.name ?? '').trim() }))
-    .filter(option => option.id && option.id !== BI_ORG_ALL && option.id !== 'NULL_ID' && !seen.has(option.id) && seen.add(option.id))
-    .map(option => ({ id: option.id, name: option.name || option.id }));
+    .map((option) => ({ id: String(option.id ?? '').trim(), name: String(option.name ?? '').trim() }))
+    .filter(
+      (option) =>
+        option.id && option.id !== BI_ORG_ALL && option.id !== 'NULL_ID' && !seen.has(option.id) && seen.add(option.id),
+    )
+    .map((option) => ({ id: option.id, name: option.name || option.id }));
 }
 
 /** 逐组拉同一周的原始汇总。先校验再落库：筛选未生效、返回错周或混入其他科组都直接失败，不污染旧数据。 */
@@ -280,7 +325,8 @@ export async function fetchWeeklyGroupSnapshot(
   columns: BiStructColumn[],
   target: WeeklyGroupTarget,
 ): Promise<WeeklyGroupSnapshot> {
-  if (!WEEKLY_GROUP_CODES.includes(code as typeof WEEKLY_GROUP_CODES[number])) throw new BiQueryError(code + '：不是科组周报');
+  if (!WEEKLY_GROUP_CODES.includes(code as (typeof WEEKLY_GROUP_CODES)[number]))
+    throw new BiQueryError(code + '：不是科组周报');
   if (!reader.dimensions) throw new BiQueryError(code + '：读取科组周报需要 dimensions 适配器');
   const options = specificGroups(await reader.dimensions('subjectGroup'));
   if (options.length === 0) throw new BiQueryError(code + '：BI 科组维度没有具体科组，不能只保存中心汇总冒充分组结果');
@@ -304,19 +350,33 @@ export async function fetchWeeklyGroupSnapshot(
   const centralRows = await reader.rows(code, base);
   checkWeek(centralRows);
   for (const row of centralRows) {
-    const id = row.subject_group_id === undefined || row.subject_group_id === null ? '' : String(row.subject_group_id).trim();
+    const id =
+      row.subject_group_id === undefined || row.subject_group_id === null ? '' : String(row.subject_group_id).trim();
     if (id && id !== BI_ORG_ALL) throw new BiQueryError(code + '：中心汇总查询混入了科组 ' + id + '，拒绝重复计算');
   }
   const entries: WeeklyGroupArchiveEntry[] = [];
   if (centralRows.length > 0) {
     const first = centralRows[0];
-    entries.push({ subjectGroupId: BI_ORG_ALL, subjectGroupName: typeof first.subject_group_name === 'string' && first.subject_group_name.trim() ? first.subject_group_name.trim() : '全中心', rows: centralRows });
+    entries.push({
+      subjectGroupId: BI_ORG_ALL,
+      subjectGroupName:
+        typeof first.subject_group_name === 'string' && first.subject_group_name.trim()
+          ? first.subject_group_name.trim()
+          : '全中心',
+      rows: centralRows,
+    });
     for (const option of options) {
       const rows = await reader.rows(code, { ...base, subject_group_id: [option.id] });
       checkWeek(rows);
       for (const row of rows) {
-        const id = row.subject_group_id === undefined || row.subject_group_id === null ? '' : String(row.subject_group_id).trim();
-        if (id !== option.id) throw new BiQueryError(code + '：科组筛选未生效（请求 ' + option.id + '，返回 ' + (id || '缺少 subject_group_id') + '）');
+        const id =
+          row.subject_group_id === undefined || row.subject_group_id === null
+            ? ''
+            : String(row.subject_group_id).trim();
+        if (id !== option.id)
+          throw new BiQueryError(
+            code + '：科组筛选未生效（请求 ' + option.id + '，返回 ' + (id || '缺少 subject_group_id') + '）',
+          );
       }
       if (rows.length > 0) entries.push({ subjectGroupId: option.id, subjectGroupName: option.name, rows });
     }
@@ -326,10 +386,20 @@ export async function fetchWeeklyGroupSnapshot(
 }
 
 /** 替换一张周报某一自然周的全部科组归档；payload 保留 BI 返回字段，不改列名。 */
-export function writeWeeklyGroupArchive(reportId: number | null, snapshot: WeeklyGroupSnapshot, fetchedAt = new Date().toISOString(), ownerId = 1): number {
+export function writeWeeklyGroupArchive(
+  reportId: number | null,
+  snapshot: WeeklyGroupSnapshot,
+  fetchedAt = new Date().toISOString(),
+  ownerId = 1,
+): number {
   const first = snapshot.centralRows[0] ?? snapshot.entries[0]?.rows[0] ?? {};
-  const weekName = typeof first.week_name === 'string' && first.week_name.trim() ? first.week_name.trim() : snapshot.target.weekStart + ' ~ ' + snapshot.target.weekEnd;
-  const remove = renewalDb.prepare('DELETE FROM renewal_weekly_group_metric WHERE owner_id = ? AND report_code = ? AND week_id = ?');
+  const weekName =
+    typeof first.week_name === 'string' && first.week_name.trim()
+      ? first.week_name.trim()
+      : snapshot.target.weekStart + ' ~ ' + snapshot.target.weekEnd;
+  const remove = renewalDb.prepare(
+    'DELETE FROM renewal_weekly_group_metric WHERE owner_id = ? AND report_code = ? AND week_id = ?',
+  );
   const insert = renewalDb.prepare(`
     INSERT INTO renewal_weekly_group_metric
       (owner_id, report_id, report_code, week_id, week_name, week_start, week_end, subject_group_id, subject_group_name, rows, payload, fetched_at)
@@ -338,16 +408,34 @@ export function writeWeeklyGroupArchive(reportId: number | null, snapshot: Weekl
   renewalDb.transaction(() => {
     remove.run(ownerId, snapshot.code, snapshot.target.weekId);
     for (const entry of snapshot.entries) {
-      insert.run(ownerId, reportId, snapshot.code, snapshot.target.weekId, weekName, snapshot.target.weekStart, snapshot.target.weekEnd, entry.subjectGroupId, entry.subjectGroupName, entry.rows.length, JSON.stringify(entry.rows), fetchedAt);
+      insert.run(
+        ownerId,
+        reportId,
+        snapshot.code,
+        snapshot.target.weekId,
+        weekName,
+        snapshot.target.weekStart,
+        snapshot.target.weekEnd,
+        entry.subjectGroupId,
+        entry.subjectGroupName,
+        entry.rows.length,
+        JSON.stringify(entry.rows),
+        fetchedAt,
+      );
     }
   })();
   return snapshot.entries.length;
 }
 
 /** 最新周：在一个事务内替换该报表/月份的事实、中心原始行与逐组归档，失败一起回滚。 */
-function persistLatestWeeklyGroup(reportId: number | null, statMonth: string, snapshot: WeeklyGroupSnapshot, ownerId = 1): { facts: number; rawRows: number; archiveRows: number } {
-  const groups = snapshot.entries.map(entry => ({
-    dimType: entry.subjectGroupId === BI_ORG_ALL ? 'total' as const : 'subjectGroup' as const,
+function persistLatestWeeklyGroup(
+  reportId: number | null,
+  statMonth: string,
+  snapshot: WeeklyGroupSnapshot,
+  ownerId = 1,
+): { facts: number; rawRows: number; archiveRows: number } {
+  const groups = snapshot.entries.map((entry) => ({
+    dimType: entry.subjectGroupId === BI_ORG_ALL ? ('total' as const) : ('subjectGroup' as const),
     dimValue: entry.subjectGroupId === BI_ORG_ALL ? '' : entry.subjectGroupName,
     facts: factsOf(snapshot.columns, entry.rows),
   }));
@@ -364,19 +452,31 @@ function persistLatestWeeklyGroup(reportId: number | null, statMonth: string, sn
 }
 
 export interface WeeklyArchiveSyncResult {
-  weekId: number; weekStart: string; weekEnd: string; fetchedAt: string;
-  rows: number; archiveRows: number;
+  weekId: number;
+  weekStart: string;
+  weekEnd: string;
+  fetchedAt: string;
+  rows: number;
+  archiveRows: number;
   reports: Array<{ code: string; rows: number; groups: number; archiveRows: number }>;
 }
 
 /** 指定周的科组汇总归档（供同步中心历史回填）。默认不碰最新月份的指标事实。 */
 export async function syncWeeklyGroupArchive(
   reader: MetricReader,
-  options: { weekStart: string; factMonth?: string | null; reportId?: number | null; reportCodes?: string[]; ownerId?: number },
+  options: {
+    weekStart: string;
+    factMonth?: string | null;
+    reportId?: number | null;
+    reportCodes?: string[];
+    ownerId?: number;
+  },
 ): Promise<WeeklyArchiveSyncResult> {
   const ownerId = options.ownerId ?? 1;
   const target = settledWeekOf(options.weekStart);
-  const codes = (options.reportCodes ?? [...WEEKLY_GROUP_CODES]).filter(code => WEEKLY_GROUP_CODES.includes(code as typeof WEEKLY_GROUP_CODES[number]));
+  const codes = (options.reportCodes ?? [...WEEKLY_GROUP_CODES]).filter((code) =>
+    WEEKLY_GROUP_CODES.includes(code as (typeof WEEKLY_GROUP_CODES)[number]),
+  );
   if (codes.length === 0) throw new BiQueryError('没有可归档的科组周报');
   // 先把所有报表、所有科组取完并校验，再写库；中途授权过期不会留下半套周归档。
   const snapshots: WeeklyGroupSnapshot[] = [];
@@ -388,15 +488,20 @@ export async function syncWeeklyGroupArchive(
     snapshots.push(snapshot);
   }
   const fetchedAt = new Date().toISOString();
-  const reports: WeeklyArchiveSyncResult['reports'] = snapshots.map(snapshot => ({ code: snapshot.code, rows: snapshot.totalRows, groups: Math.max(0, snapshot.entries.length - 1), archiveRows: 0 }));
+  const reports: WeeklyArchiveSyncResult['reports'] = snapshots.map((snapshot) => ({
+    code: snapshot.code,
+    rows: snapshot.totalRows,
+    groups: Math.max(0, snapshot.entries.length - 1),
+    archiveRows: 0,
+  }));
   let archiveRows = 0;
   renewalDb.transaction(() => {
     for (let index = 0; index < snapshots.length; index += 1) {
       const snapshot = snapshots[index];
       archiveRows += writeWeeklyGroupArchive(options.reportId ?? null, snapshot, fetchedAt, ownerId);
       if (options.factMonth) {
-        const groups = snapshot.entries.map(entry => ({
-          dimType: entry.subjectGroupId === BI_ORG_ALL ? 'total' as const : 'subjectGroup' as const,
+        const groups = snapshot.entries.map((entry) => ({
+          dimType: entry.subjectGroupId === BI_ORG_ALL ? ('total' as const) : ('subjectGroup' as const),
           dimValue: entry.subjectGroupId === BI_ORG_ALL ? '' : entry.subjectGroupName,
           facts: factsOf(snapshot.columns, entry.rows),
         }));
@@ -424,15 +529,25 @@ export interface MetricRawResult {
  * 不用再登 BI。
  */
 export function readRaw(code: string, month?: string | null, ownerId = 1): MetricRawResult | null {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT stat_month, rows, truncated, payload, fetched_at
     FROM renewal_metric_raw
     WHERE owner_id = ? AND report_code = ? AND (? IS NULL OR stat_month = ?)
     ORDER BY stat_month DESC
     LIMIT 1
-  `).get(ownerId, code, month ?? null, month ?? null) as {
-    stat_month: string; rows: number; truncated: number; payload: string; fetched_at: string;
-  } | undefined;
+  `,
+    )
+    .get(ownerId, code, month ?? null, month ?? null) as
+    | {
+        stat_month: string;
+        rows: number;
+        truncated: number;
+        payload: string;
+        fetched_at: string;
+      }
+    | undefined;
   if (!row) return null;
   let payload: Array<Record<string, unknown>> = [];
   try {
@@ -451,18 +566,29 @@ export function readRaw(code: string, month?: string | null, ownerId = 1): Metri
 }
 
 function recordSync(result: MetricSyncResult, ownerId = 1): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_metric_sync (report_code, title, status, rows, months, columns_used, missing, message, fetched_at, duration_ms, owner_id)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${SQL_NOW}, ?, ?)
     ON CONFLICT(owner_id, report_code) DO UPDATE SET
       title = excluded.title, status = excluded.status, rows = excluded.rows, months = excluded.months,
       columns_used = excluded.columns_used, missing = excluded.missing, message = excluded.message,
       fetched_at = ${SQL_NOW}, duration_ms = excluded.duration_ms
-  `).run(
-    result.code, result.title, result.status, result.rows,
-    JSON.stringify(result.months), JSON.stringify(result.columnsUsed), JSON.stringify(result.missing),
-    result.message, result.durationMs, ownerId,
-  );
+  `,
+    )
+    .run(
+      result.code,
+      result.title,
+      result.status,
+      result.rows,
+      JSON.stringify(result.months),
+      JSON.stringify(result.columnsUsed),
+      JSON.stringify(result.missing),
+      result.message,
+      result.durationMs,
+      ownerId,
+    );
 }
 
 /**
@@ -478,9 +604,12 @@ function syncCashflowSnapshot(
   const ownerId = options.ownerId ?? 1;
   const snapshot = getOpsCashflow(ownerId);
   const months = options.months.length > 0 ? options.months : [new Date().toISOString().slice(0, 7)];
-  const byMonth = new Map(snapshot.rows.map(row => [row.month, row]));
+  const byMonth = new Map(snapshot.rows.map((row) => [row.month, row]));
   const columnsUsed: Record<string, string> = {
-    new_amount: '新签资金', renewal_amount: '续费资金', total_amount: '现金流实际', target_amount: '现金流月度目标',
+    new_amount: '新签资金',
+    renewal_amount: '续费资金',
+    total_amount: '现金流实际',
+    target_amount: '现金流月度目标',
   };
   const done: string[] = [];
   let rowCount = 0;
@@ -488,13 +617,25 @@ function syncCashflowSnapshot(
   let rawRows = 0;
   for (const statMonth of months) {
     const row = byMonth.get(statMonth);
-    const facts: MetricFactDraft[] = row ? [
-      { key: 'new_amount', label: '新签资金', unit: 'money', value: row.newAmount, rows: 1 },
-      { key: 'renewal_amount', label: '续费资金', unit: 'money', value: row.renewalAmount, rows: 1 },
-      { key: 'total_amount', label: '现金流实际', unit: 'money', value: row.totalAmount, rows: 1 },
-      { key: 'target_amount', label: '现金流月度目标', unit: 'money', value: row.targetAmount, rows: 1 },
-    ] : [];
-    const raw = row ? [{ month: row.month, new_amount: row.newAmount, renewal_amount: row.renewalAmount, total_amount: row.totalAmount, target_amount: row.targetAmount }] : [];
+    const facts: MetricFactDraft[] = row
+      ? [
+          { key: 'new_amount', label: '新签资金', unit: 'money', value: row.newAmount, rows: 1 },
+          { key: 'renewal_amount', label: '续费资金', unit: 'money', value: row.renewalAmount, rows: 1 },
+          { key: 'total_amount', label: '现金流实际', unit: 'money', value: row.totalAmount, rows: 1 },
+          { key: 'target_amount', label: '现金流月度目标', unit: 'money', value: row.targetAmount, rows: 1 },
+        ]
+      : [];
+    const raw = row
+      ? [
+          {
+            month: row.month,
+            new_amount: row.newAmount,
+            renewal_amount: row.renewalAmount,
+            total_amount: row.totalAmount,
+            target_amount: row.targetAmount,
+          },
+        ]
+      : [];
     writeFacts(options.reportId ?? null, def.code, statMonth, facts, ownerId);
     rawRows += writeRaw(options.reportId ?? null, def.code, statMonth, raw, ownerId).rows;
     factCount += facts.length;
@@ -502,11 +643,19 @@ function syncCashflowSnapshot(
     done.push(statMonth);
   }
   const result: MetricSyncResult = {
-    code: def.code, title: def.title, status: rowCount === 0 ? 'empty' : 'succeeded',
-    rows: rowCount, months: done, facts: factCount, rawRows, columnsUsed, missing: [],
-    message: rowCount === 0
-      ? '本地月度现金流快照没有所选月份；先在数据接入页同步，通用指标不再向不返回列定义的 BI 报表取数'
-      : '已复用本地月度现金流快照 ' + rowCount + ' 个月（新签/续费资金与目标）；未重复请求 BI',
+    code: def.code,
+    title: def.title,
+    status: rowCount === 0 ? 'empty' : 'succeeded',
+    rows: rowCount,
+    months: done,
+    facts: factCount,
+    rawRows,
+    columnsUsed,
+    missing: [],
+    message:
+      rowCount === 0
+        ? '本地月度现金流快照没有所选月份；先在数据接入页同步，通用指标不再向不返回列定义的 BI 报表取数'
+        : '已复用本地月度现金流快照 ' + rowCount + ' 个月（新签/续费资金与目标）；未重复请求 BI',
     fetchedAt: rowCount > 0 ? snapshot.fetchedAt : null,
     durationMs: Date.now() - started,
   };
@@ -527,16 +676,34 @@ export async function syncMetricReport(
   const today = options.today ?? new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   if (!def) {
     return {
-      code, title: code, status: 'failed', rows: 0, months: [], facts: 0, rawRows: 0,
-      columnsUsed: {}, missing: [], message: '这张报表不在 3S 清单里（看 metricCatalog.ts）',
-      fetchedAt: null, durationMs: 0,
+      code,
+      title: code,
+      status: 'failed',
+      rows: 0,
+      months: [],
+      facts: 0,
+      rawRows: 0,
+      columnsUsed: {},
+      missing: [],
+      message: '这张报表不在 3S 清单里（看 metricCatalog.ts）',
+      fetchedAt: null,
+      durationMs: 0,
     };
   }
   if (def.source !== 'bi') {
     return {
-      code, title: def.title, status: 'failed', rows: 0, months: [], facts: 0, rawRows: 0,
-      columnsUsed: {}, missing: [], message: '这张表不是 BI 报表，数据来自教学数据提取',
-      fetchedAt: null, durationMs: 0,
+      code,
+      title: def.title,
+      status: 'failed',
+      rows: 0,
+      months: [],
+      facts: 0,
+      rawRows: 0,
+      columnsUsed: {},
+      missing: [],
+      message: '这张表不是 BI 报表，数据来自教学数据提取',
+      fetchedAt: null,
+      durationMs: 0,
     };
   }
 
@@ -603,9 +770,18 @@ export async function syncMetricReport(
     const message = error instanceof Error ? error.message : String(error);
     const status: MetricSyncStatus = error instanceof BiAuthError ? 'auth_expired' : 'failed';
     const result: MetricSyncResult = {
-      code, title: def.title, status, rows: rowCount, months: done, facts: factCount, rawRows,
-      columnsUsed, missing: columns.map(column => column.label).slice(0, 40),
-      message, fetchedAt: null, durationMs: Date.now() - started,
+      code,
+      title: def.title,
+      status,
+      rows: rowCount,
+      months: done,
+      facts: factCount,
+      rawRows,
+      columnsUsed,
+      missing: columns.map((column) => column.label).slice(0, 40),
+      message,
+      fetchedAt: null,
+      durationMs: Date.now() - started,
     };
     recordSync(result, ownerId);
     log.warn({ err: message, code, months: done.length }, '3S 指标同步失败');
@@ -613,7 +789,7 @@ export async function syncMetricReport(
   }
 
   if (done.length === 0) notes.push('一个月份都没取到');
-  const missing = columns.filter(column => !(column.prop in columnsUsed)).map(column => column.label);
+  const missing = columns.filter((column) => !(column.prop in columnsUsed)).map((column) => column.label);
   const result: MetricSyncResult = {
     code,
     title: def.title,
@@ -624,13 +800,31 @@ export async function syncMetricReport(
     rawRows,
     columnsUsed,
     missing,
-    message: (rowCount === 0
-      ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
-      : '拿到 ' + rowCount + ' 行 / ' + Object.keys(columnsUsed).length + ' 个数值列，覆盖 ' +
-        done.join('、') + '；原始行 ' + rawRows + ' 行已入库' +
-        (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : ''))
-      + (periodName ? '；BI 当前统计期：' + periodName + '（非自然月，快照记在 ' + done[0] + '）' : '')
-      + (weekPeriod ? '；BI 最近已结算周：' + weekPeriod + '（周一更新，事实快照记在 ' + done[0] + '；逐科组归档 ' + archiveRows + ' 条，其中 ' + archiveGroups + ' 个具体科组）' : ''),
+    message:
+      (rowCount === 0
+        ? code + '：BI 这个月返回 0 行（筛选条件可能对不上这张报表）'
+        : '拿到 ' +
+          rowCount +
+          ' 行 / ' +
+          Object.keys(columnsUsed).length +
+          ' 个数值列，覆盖 ' +
+          done.join('、') +
+          '；原始行 ' +
+          rawRows +
+          ' 行已入库' +
+          (missing.length > 0 ? '；未取到值的列：' + missing.slice(0, 6).join('、') : '')) +
+      (periodName ? '；BI 当前统计期：' + periodName + '（非自然月，快照记在 ' + done[0] + '）' : '') +
+      (weekPeriod
+        ? '；BI 最近已结算周：' +
+          weekPeriod +
+          '（周一更新，事实快照记在 ' +
+          done[0] +
+          '；逐科组归档 ' +
+          archiveRows +
+          ' 条，其中 ' +
+          archiveGroups +
+          ' 个具体科组）'
+        : ''),
     fetchedAt: new Date().toISOString(),
     durationMs: Date.now() - started,
   };
@@ -645,7 +839,8 @@ export async function syncMetricReports(
   options: { months: string[]; reportId?: number | null; today?: string; ownerId?: number },
 ): Promise<MetricSyncResult[]> {
   const results: MetricSyncResult[] = [];
-  const list = codes.length > 0 ? codes : ALL_METRIC_REPORTS.filter(def => def.source === 'bi').map(def => def.code);
+  const list =
+    codes.length > 0 ? codes : ALL_METRIC_REPORTS.filter((def) => def.source === 'bi').map((def) => def.code);
   for (const code of list) {
     results.push(await syncMetricReport(code, reader, options));
   }

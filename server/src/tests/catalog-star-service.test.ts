@@ -1,5 +1,5 @@
 import './setup.js';
-import { test, before, after, describe } from 'node:test';
+import { test, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { suggestMasteryStars, setStarGenerator, resetStarGenerator } from '../services/catalogStar.js';
 import { STAR_BATCH_SIZE } from '../utils/catalogStar.js';
@@ -78,7 +78,13 @@ describe('suggestMasteryStars 分批定档', () => {
 
   test('超出本批的 id 会被丢弃', async () => {
     setStarGenerator(async (_userId: number) =>
-      JSON.stringify({ results: [{ id: 1, star: 3 }, { id: 99999, star: 5 }, { id: 2, star: 1 }] })
+      JSON.stringify({
+        results: [
+          { id: 1, star: 3 },
+          { id: 99999, star: 5 },
+          { id: 2, star: 1 },
+        ],
+      }),
     );
     const seen: StarDecision[][] = [];
     const r = await suggestMasteryStars(1, courses(2), (_b, _t, decisions) => seen.push(decisions));
@@ -121,10 +127,13 @@ describe('suggestMasteryStars 分批定档', () => {
       const items = Array.from({ length: STAR_BATCH_SIZE }, (_, k) => ({ id: start + k, star: 3 }));
       return JSON.stringify({ results: items });
     });
-    await assert.rejects(suggestMasteryStars(1, courses(STAR_BATCH_SIZE * 2), () => undefined), (e: any) => {
-      assert.equal(e.batch, 2);
-      return true;
-    });
+    await assert.rejects(
+      suggestMasteryStars(1, courses(STAR_BATCH_SIZE * 2), () => undefined),
+      (e: any) => {
+        assert.equal(e.batch, 2);
+        return true;
+      },
+    );
   });
 
   test('提示词带上适用范围的年级 / 学科 / 学期', async () => {

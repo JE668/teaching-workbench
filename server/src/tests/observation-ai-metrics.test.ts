@@ -43,7 +43,8 @@ interface MetricRow {
 before(async () => {
   await initDatabase();
   userId = Number(
-    db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run('observation-ai-metrics', 'x').lastInsertRowid
+    db.prepare('INSERT INTO users (username, password) VALUES (?, ?)').run('observation-ai-metrics', 'x')
+      .lastInsertRowid,
   );
   setSetting('ai.provider', 'fixture-provider', userId);
   setSetting('ai.model', 'fixture-observation-model', userId);
@@ -65,12 +66,14 @@ function metricCount(): number {
 }
 
 function onlyMetric(endpoint: 'observation_once' | 'observation_stream'): MetricRow {
-  const rows = db.prepare(
-    `SELECT user_id, provider, model, endpoint, prompt_tokens, completion_tokens, total_tokens,
+  const rows = db
+    .prepare(
+      `SELECT user_id, provider, model, endpoint, prompt_tokens, completion_tokens, total_tokens,
             latency_ms, status, error_message, retry_count, word_count, word_range_min, word_range_max
        FROM ai_metrics
-      WHERE endpoint = ?`
-  ).all(endpoint) as MetricRow[];
+      WHERE endpoint = ?`,
+    )
+    .all(endpoint) as MetricRow[];
   assert.equal(rows.length, 1, endpoint + ' 应只写入一条指标');
   return rows[0];
 }
@@ -160,7 +163,7 @@ describe('听评课公共入口 AI 指标', () => {
       (async function* () {
         yield '已生成的前半段。';
         throw failure;
-      })()
+      })(),
     );
 
     const stream = runObservationStream(userId, PARAMS);

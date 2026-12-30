@@ -54,35 +54,56 @@ function board(overrides: Partial<MetricBoard> = {}): MetricBoard {
     coverage: { ready: 2, total: 10 },
     groups: [
       {
-        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '',
+        key: 'service',
+        label: 'S2 服务过程',
+        title: 'Service',
+        hint: '',
         reports: [
           report({
-            code: 'teaching.prepare', title: '课前备课（教学平台）', rows: 0,
-            status: 'pending', fetchedAt: null,
+            code: 'teaching.prepare',
+            title: '课前备课（教学平台）',
+            rows: 0,
+            status: 'pending',
+            fetchedAt: null,
           }),
           report({
-            code: 'teaching.feedback', title: '反馈上传（教学平台）',
+            code: 'teaching.feedback',
+            title: '反馈上传（教学平台）',
             metrics: [
               { key: 'uploadNum', label: '已上传', unit: 'count', value: 36, rows: 12, primary: true },
               { key: 'uploadRate', label: '完成率', unit: 'pct', value: 75, rows: 12, primary: true },
             ],
           }),
           report({
-            code: 'teaching.evaluate_analysis', title: '阶段评估（教学平台）', rows: 5,
+            code: 'teaching.evaluate_analysis',
+            title: '阶段评估（教学平台）',
+            rows: 5,
             metrics: [{ key: 'evaluateNum', label: '已评估', unit: 'count', value: 8, rows: 5, primary: true }],
           }),
           report({
-            code: 'teaching.tutorplan', title: '个辅方案（教学平台）', rows: 7,
+            code: 'teaching.tutorplan',
+            title: '个辅方案（教学平台）',
+            rows: 7,
             metrics: [{ key: 'planNum', label: '方案数', unit: 'count', value: 9, rows: 7, primary: true }],
           }),
         ],
       },
       {
-        key: 'study', label: 'S3 学业成果', title: 'Study', hint: '',
-        reports: [report({
-          code: 'cashflowOrgViewMon', title: '现金流（运营视窗·月）', source: 'bi', group: 'study',
-          status: 'pending', rows: 0, fetchedAt: null,
-        })],
+        key: 'study',
+        label: 'S3 学业成果',
+        title: 'Study',
+        hint: '',
+        reports: [
+          report({
+            code: 'cashflowOrgViewMon',
+            title: '现金流（运营视窗·月）',
+            source: 'bi',
+            group: 'study',
+            status: 'pending',
+            rows: 0,
+            fetchedAt: null,
+          }),
+        ],
       },
     ],
     ...overrides,
@@ -90,8 +111,24 @@ function board(overrides: Partial<MetricBoard> = {}): MetricBoard {
 }
 
 const BATCHES = [
-  { batchId: 3, modelType: 'feedback', dept: 'all', startDate: '2026-11-01', endDate: '2026-11-30', rows: 412, createdAt: '2026-12-08T02:10:00.000Z' },
-  { batchId: 4, modelType: 'tutorplan', dept: 'math', startDate: '2026-11-01', endDate: '2026-11-30', rows: 21, createdAt: '2026-12-08T02:20:00.000Z' },
+  {
+    batchId: 3,
+    modelType: 'feedback',
+    dept: 'all',
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    rows: 412,
+    createdAt: '2026-12-08T02:10:00.000Z',
+  },
+  {
+    batchId: 4,
+    modelType: 'tutorplan',
+    dept: 'math',
+    startDate: '2026-11-01',
+    endDate: '2026-11-30',
+    rows: 21,
+    createdAt: '2026-12-08T02:20:00.000Z',
+  },
 ];
 
 const DETAIL: OpsTeachingServiceBoard = {
@@ -99,7 +136,12 @@ const DETAIL: OpsTeachingServiceBoard = {
   hasRows: true,
   groups: [
     {
-      key: '数学组', label: '数学组', rows: 120, must: 491, done: 335, rate: 68.2,
+      key: '数学组',
+      label: '数学组',
+      rows: 120,
+      must: 491,
+      done: 335,
+      rate: 68.2,
       blocks: [
         { code: 'feedback', label: '课堂反馈', must: 265, done: 180, rate: 67.9 },
         { code: 'tutorplan', label: '个辅方案', must: 6, done: 5, rate: 83.3 },
@@ -108,7 +150,12 @@ const DETAIL: OpsTeachingServiceBoard = {
       ],
     },
     {
-      key: '文科组', label: '文科组', rows: 80, must: 300, done: 190, rate: 63.3,
+      key: '文科组',
+      label: '文科组',
+      rows: 80,
+      must: 300,
+      done: 190,
+      rate: 63.3,
       blocks: [
         { code: 'feedback', label: '课堂反馈', must: 150, done: 100, rate: 66.7 },
         { code: 'tutorplan', label: '个辅方案', must: 3, done: 3, rate: 100 },
@@ -136,10 +183,58 @@ const DETAIL: OpsTeachingServiceBoard = {
       { code: 'prepare', label: '课前备课', count: 0, missing: 0 },
     ],
     items: [
-      { model: 'feedback', label: '课堂反馈', group: '数学组', teacher: '许迪麟', student: '张三', subject: '数学', date: '2026-12-03', state: '已上课', must: 2, done: 0, missing: 2 },
-      { model: 'feedback', label: '课堂反馈', group: '文科组', teacher: '郑裕玲', student: '李四', subject: '英语', date: '2026-12-05', state: '已上课', must: 6, done: 0, missing: 6 },
-      { model: 'tutorplan', label: '个辅方案', group: '数学组', teacher: '许迪麟', student: '王五', subject: '数学', date: '2026-12-08', state: '待完成', must: 1, done: 0, missing: 1 },
-      { model: 'evaluate_analysis', label: '阶段评估', group: '数学组', teacher: '许迪麟', student: '赵六', subject: '数学', date: '—', state: '待评估', must: 7, done: 0, missing: 7 },
+      {
+        model: 'feedback',
+        label: '课堂反馈',
+        group: '数学组',
+        teacher: '许迪麟',
+        student: '张三',
+        subject: '数学',
+        date: '2026-12-03',
+        state: '已上课',
+        must: 2,
+        done: 0,
+        missing: 2,
+      },
+      {
+        model: 'feedback',
+        label: '课堂反馈',
+        group: '文科组',
+        teacher: '郑裕玲',
+        student: '李四',
+        subject: '英语',
+        date: '2026-12-05',
+        state: '已上课',
+        must: 6,
+        done: 0,
+        missing: 6,
+      },
+      {
+        model: 'tutorplan',
+        label: '个辅方案',
+        group: '数学组',
+        teacher: '许迪麟',
+        student: '王五',
+        subject: '数学',
+        date: '2026-12-08',
+        state: '待完成',
+        must: 1,
+        done: 0,
+        missing: 1,
+      },
+      {
+        model: 'evaluate_analysis',
+        label: '阶段评估',
+        group: '数学组',
+        teacher: '许迪麟',
+        student: '赵六',
+        subject: '数学',
+        date: '—',
+        state: '待评估',
+        must: 7,
+        done: 0,
+        missing: 7,
+      },
     ],
     truncated: false,
   },
@@ -154,7 +249,13 @@ beforeEach(() => {
   fetchDetail.mockReset();
   syncService.mockResolvedValue({ month: '2026-11', blocks: [] });
   fetchBatches.mockResolvedValue([]);
-  fetchDetail.mockResolvedValue({ ...DETAIL, hasRows: false, groups: [], blocks: [], unfinished: { total: 0, byModel: [], items: [], truncated: false } });
+  fetchDetail.mockResolvedValue({
+    ...DETAIL,
+    hasRows: false,
+    groups: [],
+    blocks: [],
+    unfinished: { total: 0, byModel: [], items: [], truncated: false },
+  });
 });
 
 describe('Service3SView', () => {
@@ -172,18 +273,48 @@ describe('Service3SView', () => {
   });
 
   it('四块缺口按绝对缺口排，合计给出已完成/应完成', async () => {
-    const metric = (key: string, value: number, primary = false) => ({ key, label: key, unit: 'count' as const, value, rows: 1, primary });
-    fetchBoard.mockResolvedValue(board({
-      groups: [{
-        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '',
-        reports: [
-          report({ code: 'teaching.feedback', title: '反馈上传（教学平台）', metrics: [metric('mustUploadNum', 521), metric('uploadNum', 347), metric('uploadRate', 66.6, true)] }),
-          report({ code: 'teaching.tutorplan', title: '个辅方案（教学平台）', metrics: [metric('mustUploadNum', 11), metric('uploadNum', 10), metric('uploadRate', 90.9, true)] }),
-          report({ code: 'teaching.evaluate_analysis', title: '阶段评估（教学平台）', metrics: [metric('mustUploadNum', 416), metric('uploadNum', 179), metric('uploadRate', 43, true)] }),
-          report({ code: 'teaching.prepare', title: '课前备课（教学平台）', metrics: [metric('mustUploadNum', 1318), metric('uploadNum', 625), metric('uploadRate', 47.4, true)] }),
+    const metric = (key: string, value: number, primary = false) => ({
+      key,
+      label: key,
+      unit: 'count' as const,
+      value,
+      rows: 1,
+      primary,
+    });
+    fetchBoard.mockResolvedValue(
+      board({
+        groups: [
+          {
+            key: 'service',
+            label: 'S2 服务过程',
+            title: 'Service',
+            hint: '',
+            reports: [
+              report({
+                code: 'teaching.feedback',
+                title: '反馈上传（教学平台）',
+                metrics: [metric('mustUploadNum', 521), metric('uploadNum', 347), metric('uploadRate', 66.6, true)],
+              }),
+              report({
+                code: 'teaching.tutorplan',
+                title: '个辅方案（教学平台）',
+                metrics: [metric('mustUploadNum', 11), metric('uploadNum', 10), metric('uploadRate', 90.9, true)],
+              }),
+              report({
+                code: 'teaching.evaluate_analysis',
+                title: '阶段评估（教学平台）',
+                metrics: [metric('mustUploadNum', 416), metric('uploadNum', 179), metric('uploadRate', 43, true)],
+              }),
+              report({
+                code: 'teaching.prepare',
+                title: '课前备课（教学平台）',
+                metrics: [metric('mustUploadNum', 1318), metric('uploadNum', 625), metric('uploadRate', 47.4, true)],
+              }),
+            ],
+          },
         ],
-      }],
-    }));
+      }),
+    );
     renderWithProviders(<Service3SView />);
     expect(await screen.findByText('四块缺口 · 先补哪一块')).toBeInTheDocument();
     expect(screen.getByText('1,161')).toBeInTheDocument();
@@ -248,8 +379,8 @@ describe('Service3SView', () => {
     const { container } = renderWithProviders(<Service3SView />);
     await screen.findByText('反馈上传（教学平台）');
     const titles = Array.from(container.querySelectorAll('p.truncate'))
-      .filter(node => node.className.includes('text-sm') && node.className.includes('font-medium'))
-      .map(node => node.textContent);
+      .filter((node) => node.className.includes('text-sm') && node.className.includes('font-medium'))
+      .map((node) => node.textContent);
     expect(titles).toEqual([
       '反馈上传（教学平台）',
       '个辅方案（教学平台）',
@@ -265,10 +396,23 @@ describe('Service3SView', () => {
     const empty = board({
       month: '2026-11',
       months: ['2026-12', '2026-11'],
-      groups: [{
-        key: 'service', label: 'S2 服务过程', title: 'Service', hint: '',
-        reports: [report({ code: 'teaching.feedback', title: '反馈上传（教学平台）', rows: 0, status: 'pending', metrics: [] })],
-      }],
+      groups: [
+        {
+          key: 'service',
+          label: 'S2 服务过程',
+          title: 'Service',
+          hint: '',
+          reports: [
+            report({
+              code: 'teaching.feedback',
+              title: '反馈上传（教学平台）',
+              rows: 0,
+              status: 'pending',
+              metrics: [],
+            }),
+          ],
+        },
+      ],
     });
     fetchBoard
       .mockResolvedValueOnce(board())
@@ -331,9 +475,13 @@ describe('Service3SView', () => {
     fetchBoard.mockResolvedValue(board({ months: [], month: null, groups: [] }));
     fetchBatches.mockResolvedValue(BATCHES);
     fetchRows.mockResolvedValue({
-      batch: BATCHES[0], total: 412,
+      batch: BATCHES[0],
+      total: 412,
       rows: [{ batchId: 3, courseDate: '2026-11-05', studentName: '张三', uploadNum: 2 }],
-      columns: [{ key: 'courseDate', label: '上课日期' }, { key: 'uploadNum', label: '上传数' }],
+      columns: [
+        { key: 'courseDate', label: '上课日期' },
+        { key: 'uploadNum', label: '上传数' },
+      ],
     });
     renderWithProviders(<Service3SView />);
     expect(await screen.findByText('教学数据入库记录')).toBeInTheDocument();

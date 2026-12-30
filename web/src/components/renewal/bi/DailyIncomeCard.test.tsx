@@ -7,8 +7,26 @@ const DAILY: OpsDailyIncomeLive = {
   month: '2026-12',
   fetchedAt: '2026-12-20T08:30:00.000Z',
   rows: [
-    { date: '2026-12-02', cashReceived: 500, cashReversal: 20, actualIncome: 480, discountReceived: 10, discountReversal: 0, promotionIncome: 20, totalIncome: 500 },
-    { date: '2026-12-01', cashReceived: 1000, cashReversal: 100, actualIncome: 900, discountReceived: 60, discountReversal: 10, promotionIncome: 50, totalIncome: 950 },
+    {
+      date: '2026-12-02',
+      cashReceived: 500,
+      cashReversal: 20,
+      actualIncome: 480,
+      discountReceived: 10,
+      discountReversal: 0,
+      promotionIncome: 20,
+      totalIncome: 500,
+    },
+    {
+      date: '2026-12-01',
+      cashReceived: 1000,
+      cashReversal: 100,
+      actualIncome: 900,
+      discountReceived: 60,
+      discountReversal: 10,
+      promotionIncome: 50,
+      totalIncome: 950,
+    },
   ],
 };
 

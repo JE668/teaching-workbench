@@ -101,10 +101,7 @@ describe('downloadObservationCard', () => {
       anchors.push(this);
     });
 
-    downloadObservationCard(
-      { content: REPORT, teacherName: '王老师' },
-      '听评课_王老师_分数的加法.png'
-    );
+    downloadObservationCard({ content: REPORT, teacherName: '王老师' }, '听评课_王老师_分数的加法.png');
 
     expect(anchors).toHaveLength(1);
     expect(anchors[0].download).toBe('听评课_王老师_分数的加法.png');

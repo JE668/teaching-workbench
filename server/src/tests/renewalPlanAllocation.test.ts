@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it, before } from 'node:test';
-import { renewalDb, initRenewalDb } from '../renewal/db.js';
+import { initRenewalDb } from '../renewal/db.js';
 import { parsePlanAllocation, parseXukeDetail } from '../renewal/parser.js';
 import ExcelJS from 'exceljs';
 
@@ -10,15 +10,51 @@ before(() => initRenewalDb());
 async function makePlanWorkbook(rows: unknown[][]): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('续费分配');
-  ws.addRow(['学生', '年级', '学管', '语文', '数学', '英语', '物理', '化学', '生物', '地理', '政治', '历史', '科次', '续费课时', '科均课时', '续个性化金额', '科均产能']);
-  rows.forEach(r => ws.addRow(r));
+  ws.addRow([
+    '学生',
+    '年级',
+    '学管',
+    '语文',
+    '数学',
+    '英语',
+    '物理',
+    '化学',
+    '生物',
+    '地理',
+    '政治',
+    '历史',
+    '科次',
+    '续费课时',
+    '科均课时',
+    '续个性化金额',
+    '科均产能',
+  ]);
+  rows.forEach((r) => ws.addRow(r));
   return wb;
 }
 
 describe('续费分配解析', () => {
   it('学科列里的老师姓名合成 subject/teacher，多科用斜杠连接', async () => {
     const wb = await makePlanWorkbook([
-      ['梁恩旖', '高一', '何欣渝', null, '江浩龙', null, '麦锦聪', '胡冠华', null, null, null, null, 3, 300, 100, 90000, 30000],
+      [
+        '梁恩旖',
+        '高一',
+        '何欣渝',
+        null,
+        '江浩龙',
+        null,
+        '麦锦聪',
+        '胡冠华',
+        null,
+        null,
+        null,
+        null,
+        3,
+        300,
+        100,
+        90000,
+        30000,
+      ],
     ]);
     const rows = parsePlanAllocation(wb);
     assert.equal(rows.length, 1);
@@ -58,9 +94,90 @@ describe('续科率导出解析', () => {
   async function makeXukeWorkbook(): Promise<ExcelJS.Workbook> {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet('续科率(5分钟)-科次明细');
-    ws.addRow(['统计月份', '省区', '分公司', '学习中心', '分公司类别', '老师', '老师工号', '学生', '学生ID', '年级', '学管师', '学管师工号', '大科组', '科组', '科目', '月初科目剩余小时', '剩余小时分段', '上月末科目状态', '课消产品类别', '前1个月是否上课', '前2个月是否上课', '本月是否续科', '续费产品类别', '续费小时', '前2个月上课学习中心', '前6个月上课学习中心']);
-    ws.addRow(['2026-12', '广东', '中山', '小榄龙山', '个性化', '张晋铭', 'T1', '徐悦', 'S001', '高一', '何欣渝', 'X139801', '数学', '初中数学', '数学', 12, '12-24', '在读', '1对1', '是', '是', '否', '未知', 0, '小榄龙山', '小榄龙山']);
-    ws.addRow(['2026-12', '广东', '中山', '小榄龙山', '个性化', '陈嘉敏', 'T2', '徐悦', 'S001', '高一', '何欣渝', 'X139801', '英语', '初中英语', '英语', 8, '0-12', '在读', '1对1', '是', '否', '否', '未知', 0, '小榄龙山', '小榄龙山']);
+    ws.addRow([
+      '统计月份',
+      '省区',
+      '分公司',
+      '学习中心',
+      '分公司类别',
+      '老师',
+      '老师工号',
+      '学生',
+      '学生ID',
+      '年级',
+      '学管师',
+      '学管师工号',
+      '大科组',
+      '科组',
+      '科目',
+      '月初科目剩余小时',
+      '剩余小时分段',
+      '上月末科目状态',
+      '课消产品类别',
+      '前1个月是否上课',
+      '前2个月是否上课',
+      '本月是否续科',
+      '续费产品类别',
+      '续费小时',
+      '前2个月上课学习中心',
+      '前6个月上课学习中心',
+    ]);
+    ws.addRow([
+      '2026-12',
+      '广东',
+      '中山',
+      '小榄龙山',
+      '个性化',
+      '张晋铭',
+      'T1',
+      '徐悦',
+      'S001',
+      '高一',
+      '何欣渝',
+      'X139801',
+      '数学',
+      '初中数学',
+      '数学',
+      12,
+      '12-24',
+      '在读',
+      '1对1',
+      '是',
+      '是',
+      '否',
+      '未知',
+      0,
+      '小榄龙山',
+      '小榄龙山',
+    ]);
+    ws.addRow([
+      '2026-12',
+      '广东',
+      '中山',
+      '小榄龙山',
+      '个性化',
+      '陈嘉敏',
+      'T2',
+      '徐悦',
+      'S001',
+      '高一',
+      '何欣渝',
+      'X139801',
+      '英语',
+      '初中英语',
+      '英语',
+      8,
+      '0-12',
+      '在读',
+      '1对1',
+      '是',
+      '否',
+      '否',
+      '未知',
+      0,
+      '小榄龙山',
+      '小榄龙山',
+    ]);
     return wb;
   }
 
@@ -75,8 +192,11 @@ describe('续科率导出解析', () => {
 
   it('同一学生多科次各自成行，粒度为 学生×科目', async () => {
     const rows = parseXukeDetail(await makeXukeWorkbook());
-    const perStudent = rows.filter(r => r.studentId === 'S001');
+    const perStudent = rows.filter((r) => r.studentId === 'S001');
     assert.equal(perStudent.length, 2);
-    assert.deepEqual(perStudent.map(r => r.subject), ['数学', '英语']);
+    assert.deepEqual(
+      perStudent.map((r) => r.subject),
+      ['数学', '英语'],
+    );
   });
 });

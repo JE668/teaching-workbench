@@ -1,15 +1,7 @@
 import './setup.js';
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createFollowUp,
-  createStudent,
-  createUser,
-  req,
-  startServer,
-  stopServer,
-  userIdOf,
-} from './helpers.js';
+import { createFollowUp, createStudent, createUser, req, startServer, stopServer, userIdOf } from './helpers.js';
 import { createOrUpdateParentView } from '../services/ai/parentSummary.js';
 import { buildParentViewResponse } from '../routes/parentView.js';
 
@@ -97,17 +89,13 @@ describe('家长端视图', () => {
 
   test('月报来源使用 monthly_reports 并可公开读取', async () => {
     const { db } = await import('../config/database.js');
-    const inserted = db.prepare(
-      `INSERT INTO monthly_reports (user_id, student_id, year_month, grade, subject, summary_intro, plan_intro)
-       VALUES (?, ?, '2026-11', '小学五年级', '数学', '本月掌握分数运算', '下月学习小数')`
-    ).run(userId, studentId);
-    const view = await createOrUpdateParentView(
-      userId,
-      'report',
-      Number(inserted.lastInsertRowid),
-      viewData,
-      30
-    );
+    const inserted = db
+      .prepare(
+        `INSERT INTO monthly_reports (user_id, student_id, year_month, grade, subject, summary_intro, plan_intro)
+       VALUES (?, ?, '2026-11', '小学五年级', '数学', '本月掌握分数运算', '下月学习小数')`,
+      )
+      .run(userId, studentId);
+    const view = await createOrUpdateParentView(userId, 'report', Number(inserted.lastInsertRowid), viewData, 30);
     const res = await req('GET', `/api/parent-view/${view.accessToken}`);
     assert.equal(res.status, 200);
     assert.equal(res.body.data.sourceType, 'report');

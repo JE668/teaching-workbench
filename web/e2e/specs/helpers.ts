@@ -64,7 +64,7 @@ export async function loginViaApi(page: Page) {
       localStorage.setItem('token', t as string);
       localStorage.setItem('user', JSON.stringify(u));
     },
-    [token, user] as const
+    [token, user] as const,
   );
 
   // 草稿是账号级的：不清掉的话，上一个用例的残留会被下一个用例恢复出来
@@ -103,7 +103,7 @@ export async function loginAsNewUser(page: Page, username: string, password = 'e
       localStorage.setItem('token', t as string);
       localStorage.setItem('user', JSON.stringify(u));
     },
-    [token, user] as const
+    [token, user] as const,
   );
 
   return token;
@@ -155,7 +155,7 @@ export async function seedFollowUp(page: Page, data: Record<string, unknown>, to
 /** 通过 API 建一份月度报告，返回其 id。同名学生同月已存在时返回那条。 */
 export async function seedReport(
   page: Page,
-  data: { studentId: number; yearMonth: string; term?: string; grade?: string; subject?: string }
+  data: { studentId: number; yearMonth: string; term?: string; grade?: string; subject?: string },
 ): Promise<number> {
   const res = await apiPost(page, '/api/reports', data);
   expect(res.ok(), '创建月度报告失败: ' + res.status() + ' ' + (await res.text())).toBeTruthy();
@@ -166,7 +166,7 @@ export async function seedReport(
 export async function seedReportItem(
   page: Page,
   reportId: number,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
 ): Promise<{ id: number }> {
   const res = await apiPost(page, '/api/reports/' + reportId + '/items', data);
   expect(res.ok(), '添加报告明细失败: ' + res.status() + ' ' + (await res.text())).toBeTruthy();
@@ -229,4 +229,3 @@ export async function importCatalog(page: Page, file: { name: string; buffer: Bu
   expect(res.ok(), '导入课程目录失败: ' + res.status() + ' ' + (await res.text())).toBeTruthy();
   return (await res.json()) as Record<string, unknown>;
 }
-

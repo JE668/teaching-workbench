@@ -76,9 +76,9 @@ export function getRefundTrend(
   userId: number,
   options: { months?: number; department?: string } = {},
 ): RefundTrendOverview {
-  const report = renewalDb.prepare(
-    'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?',
-  ).get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
+  const report = renewalDb
+    .prepare('SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?')
+    .get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
   if (!report) return { months: [], totals: [], byManager: [], byProduct: [], centerName: null };
   const center = (report.center_name ?? '').trim();
   const currentMonth = (report.stat_month ?? '').trim() || monthKeyOf(new Date());
@@ -89,32 +89,53 @@ export function getRefundTrend(
   // 部门归属与 BI 大板同源：人工设定优先，其次岗位/组织；只筛行不改趋势口径。
   const deptCtx = scopedDept ? getBiDepartmentContext(reportId, userId) : null;
 
-  const monthRows = renewalDb.prepare(
-    'SELECT DISTINCT COALESCE(p.stat_month, r.stat_month) AS month'
-    + ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id'
-    + ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) IS NOT NULL'
-    + ' AND COALESCE(p.stat_month, r.stat_month) <= ?' + centerSql
-    + ' ORDER BY month DESC LIMIT ?',
-  ).all(...(center === '' ? [userId, currentMonth, limit] : [userId, currentMonth, center, limit])) as Array<{ month: string }>;
+  const monthRows = renewalDb
+    .prepare(
+      'SELECT DISTINCT COALESCE(p.stat_month, r.stat_month) AS month' +
+        ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id' +
+        ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) IS NOT NULL' +
+        ' AND COALESCE(p.stat_month, r.stat_month) <= ?' +
+        centerSql +
+        ' ORDER BY month DESC LIMIT ?',
+    )
+    .all(...(center === '' ? [userId, currentMonth, limit] : [userId, currentMonth, center, limit])) as Array<{
+    month: string;
+  }>;
   const months = monthRows.map((row) => row.month).reverse();
   if (months.length === 0) {
     return { months: [], totals: [], byManager: [], byProduct: [], centerName: report.center_name ?? null };
   }
 
   const placeholders = months.map(() => '?').join(',');
-  const rows = renewalDb.prepare(
-    "SELECT COALESCE(p.stat_month, r.stat_month) AS month, COALESCE(p.person, '') AS person,"
-    + " COALESCE(p.product_type, '') AS productType, COALESCE(p.contract_type, '') AS contractType,"
-    + " COALESCE(p.refund_amount, 0) AS refundAmount,"
-    + ' COALESCE(p.total_amount, 0) AS totalAmount'
-    + ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id'
-    + ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) IN (' + placeholders + ')' + centerSql,
-  ).all(...(center === '' ? [userId, ...months] : [userId, ...months, center])) as Array<{
-    month: string; person: string; productType: string; contractType: string; refundAmount: number; totalAmount: number;
+  const rows = renewalDb
+    .prepare(
+      "SELECT COALESCE(p.stat_month, r.stat_month) AS month, COALESCE(p.person, '') AS person," +
+        " COALESCE(p.product_type, '') AS productType, COALESCE(p.contract_type, '') AS contractType," +
+        ' COALESCE(p.refund_amount, 0) AS refundAmount,' +
+        ' COALESCE(p.total_amount, 0) AS totalAmount' +
+        ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id' +
+        ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) IN (' +
+        placeholders +
+        ')' +
+        centerSql,
+    )
+    .all(...(center === '' ? [userId, ...months] : [userId, ...months, center])) as Array<{
+    month: string;
+    person: string;
+    productType: string;
+    contractType: string;
+    refundAmount: number;
+    totalAmount: number;
   }>;
 
   type PointMap = Map<string, RefundTrendPoint>;
-  const emptyPoint = (month: string): RefundTrendPoint => ({ month, gross: 0, refund: 0, refundRate: null, contracts: 0 });
+  const emptyPoint = (month: string): RefundTrendPoint => ({
+    month,
+    gross: 0,
+    refund: 0,
+    refundRate: null,
+    contracts: 0,
+  });
   const monthMap = new Map<string, RefundTrendPoint>();
   for (const month of months) monthMap.set(month, emptyPoint(month));
   const managerMap = new Map<string, PointMap>();
@@ -198,26 +219,38 @@ export function getRefundMonthContracts(
     rows: [],
     summary: { refundContracts: 0, monthContracts: 0, refundTotal: 0, grossTotal: 0, refundRate: null },
   });
-  const report = renewalDb.prepare(
-    'SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?',
-  ).get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
+  const report = renewalDb
+    .prepare('SELECT stat_month, center_name FROM renewal_report WHERE id = ? AND uploaded_by = ?')
+    .get(reportId, userId) as { stat_month: string | null; center_name: string | null } | undefined;
   if (!report) return empty(null);
   const center = (report.center_name ?? '').trim();
   const centerSql = center === '' ? '' : " AND COALESCE(r.center_name, '') = ?";
   const deptFilter = (options.department ?? '').trim();
   const scopedDept = deptFilter !== '' && deptFilter !== '全部';
   const deptCtx = scopedDept ? getBiDepartmentContext(reportId, userId) : null;
-  const raw = renewalDb.prepare(
-    "SELECT COALESCE(p.person, '') AS person, p.person_no AS personNo, COALESCE(p.student, '') AS student,"
-    + ' p.grade AS grade, COALESCE(p.contract_type, \'\') AS contractType, COALESCE(p.product_type, \'\') AS productType,'
-    + ' COALESCE(p.new_amount, 0) AS newAmount, COALESCE(p.renew_amount, 0) AS renewAmount,'
-    + ' COALESCE(p.refund_amount, 0) AS refundAmount, COALESCE(p.total_amount, 0) AS totalAmount,'
-    + ' p.sign_staff AS signStaff'
-    + ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id'
-    + ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) = ?' + centerSql,
-  ).all(...(center === '' ? [userId, month] : [userId, month, center])) as Array<{
-    person: string; personNo: string | null; student: string; grade: string | null; contractType: string | null;
-    productType: string; newAmount: number; renewAmount: number; refundAmount: number; totalAmount: number; signStaff: string | null;
+  const raw = renewalDb
+    .prepare(
+      "SELECT COALESCE(p.person, '') AS person, p.person_no AS personNo, COALESCE(p.student, '') AS student," +
+        " p.grade AS grade, COALESCE(p.contract_type, '') AS contractType, COALESCE(p.product_type, '') AS productType," +
+        ' COALESCE(p.new_amount, 0) AS newAmount, COALESCE(p.renew_amount, 0) AS renewAmount,' +
+        ' COALESCE(p.refund_amount, 0) AS refundAmount, COALESCE(p.total_amount, 0) AS totalAmount,' +
+        ' p.sign_staff AS signStaff' +
+        ' FROM renewal_live_perf p JOIN renewal_report r ON r.id = p.report_id' +
+        ' WHERE r.uploaded_by = ? AND COALESCE(p.stat_month, r.stat_month) = ?' +
+        centerSql,
+    )
+    .all(...(center === '' ? [userId, month] : [userId, month, center])) as Array<{
+    person: string;
+    personNo: string | null;
+    student: string;
+    grade: string | null;
+    contractType: string | null;
+    productType: string;
+    newAmount: number;
+    renewAmount: number;
+    refundAmount: number;
+    totalAmount: number;
+    signStaff: string | null;
   }>;
 
   const personFilter = (options.person ?? '').trim();
@@ -257,8 +290,13 @@ export function getRefundMonthContracts(
   }
   const rows = entries
     .filter((entry) => entry.refundSort > 0)
-    .sort((a, b) => b.refundSort - a.refundSort || b.row.totalAmount - a.row.totalAmount
-      || a.row.person.localeCompare(b.row.person, 'zh-Hans-CN') || a.row.student.localeCompare(b.row.student, 'zh-Hans-CN'))
+    .sort(
+      (a, b) =>
+        b.refundSort - a.refundSort ||
+        b.row.totalAmount - a.row.totalAmount ||
+        a.row.person.localeCompare(b.row.person, 'zh-Hans-CN') ||
+        a.row.student.localeCompare(b.row.student, 'zh-Hans-CN'),
+    )
     .map((entry) => entry.row);
   const refundTotal = Math.round(refundRaw * 100) / 100;
   const grossRounded = Math.round(grossTotal * 100) / 100;

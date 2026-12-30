@@ -69,7 +69,9 @@ export function readSession(userId = 1): BiSession | null {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<BiSession>;
     if (!Array.isArray(raw.cookies) || raw.cookies.length === 0) return null;
     return {
-      cookies: raw.cookies.filter((c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string'),
+      cookies: raw.cookies.filter(
+        (c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string',
+      ),
       savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '',
       orgId: typeof raw.orgId === 'string' && raw.orgId ? raw.orgId : DEFAULT_ORG_ID,
       ownerId: userId,
@@ -104,7 +106,10 @@ export function saveSessionFromCookieHeader(cookieHeader: string, orgId = DEFAUL
       const idx = part.indexOf('=');
       if (idx <= 0) return null;
       const name = part.slice(0, idx).trim();
-      const value = part.slice(idx + 1).trim().replace(/^"(.*)"$/, '$1');
+      const value = part
+        .slice(idx + 1)
+        .trim()
+        .replace(/^"(.*)"$/, '$1');
       if (!name || name.toLowerCase() === 'cookie') return null;
       return { name, value };
     })
@@ -127,7 +132,11 @@ export function clearSession(userId = 1): void {
 }
 
 /** 兼容 Playwright 导出的 [{name,value,domain,...}] 数组。 */
-export function saveSessionFromCookieArray(list: Array<{ name?: string; value?: string }>, orgId = DEFAULT_ORG_ID, userId = 1): BiSession {
+export function saveSessionFromCookieArray(
+  list: Array<{ name?: string; value?: string }>,
+  orgId = DEFAULT_ORG_ID,
+  userId = 1,
+): BiSession {
   // name / value 为空串的项拼进请求头会得到「=; 」这种畸形 Cookie，直接丢掉
   const cookies = list
     .filter((c): c is { name: string; value: string } => typeof c?.name === 'string' && typeof c?.value === 'string')
@@ -158,14 +167,10 @@ export interface BiEnvelope<T> {
 
 const REQUEST_TIMEOUT_MS = 25_000;
 
-async function biRequest<T>(
-  session: BiSession,
-  pathAndQuery: string,
-  body?: unknown,
-): Promise<BiEnvelope<T>> {
+async function biRequest<T>(session: BiSession, pathAndQuery: string, body?: unknown): Promise<BiEnvelope<T>> {
   const headers: Record<string, string> = {
     Accept: 'application/json, text/plain, */*',
-    Cookie: cookieHeaderOf(session)
+    Cookie: cookieHeaderOf(session),
   };
   const xsrf = xsrfOf(session);
   if (xsrf) headers['X-XSRF-TOKEN'] = xsrf;
@@ -207,7 +212,10 @@ export async function probeSession(session: BiSession, month: number): Promise<{
     start: 0,
     size: 1,
     select: subjectSelect(month, session.orgId),
-    orderBy: [{ key: 'sum_month', asc: false }, { key: 'org_order', asc: false }],
+    orderBy: [
+      { key: 'sum_month', asc: false },
+      { key: 'org_order', asc: false },
+    ],
   });
   if (probe.msg && probe.msg.trim() && !/^success$/i.test(probe.msg.trim())) {
     throw new BiQueryError('BI 探活失败：' + probe.msg);
@@ -303,7 +311,14 @@ async function fetchAll(
     if (batch.length < DETAIL_PAGE_SIZE) break;
   }
   // 全量行原样归档：这是所有 BI 报表（含旧快照/目标/周报）的共同出口。
-  archiveSourceRows('bi', reportId, scopeOfSelect(select as Record<string, unknown>), collected, {}, session.ownerId ?? 1);
+  archiveSourceRows(
+    'bi',
+    reportId,
+    scopeOfSelect(select as Record<string, unknown>),
+    collected,
+    {},
+    session.ownerId ?? 1,
+  );
   return collected;
 }
 
@@ -607,7 +622,9 @@ export interface BiSubjectStatusRow {
 }
 
 export function mapSubjectStatusRow(raw: Record<string, unknown>, index: number): BiSubjectStatusRow {
-  const dtText = String(raw.dt_name ?? '').trim().replace(/\//g, '-');
+  const dtText = String(raw.dt_name ?? '')
+    .trim()
+    .replace(/\//g, '-');
   return {
     studentId: String(raw.student_id ?? '').trim(),
     studentName: String(raw.student_name ?? '').trim(),
@@ -625,15 +642,10 @@ export function mapSubjectStatusRow(raw: Record<string, unknown>, index: number)
 }
 
 /** 拉某一天的科目级状态 + 当前剩余小时（整校区）。 */
-export async function fetchSubjectStatusLive(
-  session: BiSession,
-  dt = biDt(),
-): Promise<BiSubjectStatusRow[]> {
+export async function fetchSubjectStatusLive(session: BiSession, dt = biDt()): Promise<BiSubjectStatusRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const raw = await fetchAll(session, REPORT_SUBJECT_STATUS_DETAIL, statusDetailSelect(dt, orgId), STATUS_ORDER);
-  return raw
-    .map((row, index) => mapSubjectStatusRow(row, index))
-    .filter((row) => row.studentId);
+  return raw.map((row, index) => mapSubjectStatusRow(row, index)).filter((row) => row.studentId);
 }
 
 /**
@@ -678,7 +690,9 @@ export interface BiRegisterStudentRow {
 }
 
 export function mapRegisterStudentRow(raw: Record<string, unknown>, index: number): BiRegisterStudentRow {
-  const periodText = String(raw.period_name ?? '').trim().replace(/\//g, '-');
+  const periodText = String(raw.period_name ?? '')
+    .trim()
+    .replace(/\//g, '-');
   return {
     studentId: String(raw.src_student_id ?? '').trim(),
     studentName: String(raw.student_name ?? '').trim(),
@@ -699,15 +713,10 @@ export function mapRegisterStudentRow(raw: Record<string, unknown>, index: numbe
 }
 
 /** 拉某一天的在册学生（学校 + 学生级总余额）。 */
-export async function fetchRegisterStudents(
-  session: BiSession,
-  dt = biDt(),
-): Promise<BiRegisterStudentRow[]> {
+export async function fetchRegisterStudents(session: BiSession, dt = biDt()): Promise<BiRegisterStudentRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const raw = await fetchAll(session, REPORT_REGISTER_STUDENT, registerSelect(dt, orgId), STATUS_ORDER);
-  return raw
-    .map((row, index) => mapRegisterStudentRow(row, index))
-    .filter((row) => row.studentId);
+  return raw.map((row, index) => mapRegisterStudentRow(row, index)).filter((row) => row.studentId);
 }
 
 /**
@@ -788,15 +797,10 @@ export function mapConsumeRow(raw: Record<string, unknown>, index: number): BiCo
 }
 
 /** 拉一个统计月的辅导科次明细（学生×科目×老师）。 */
-export async function fetchMonthConsume(
-  session: BiSession,
-  sumMonth = currentSumMonth(),
-): Promise<BiConsumeRow[]> {
+export async function fetchMonthConsume(session: BiSession, sumMonth = currentSumMonth()): Promise<BiConsumeRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const raw = await fetchAll(session, REPORT_MONTH_CONSUME, consumeSelect(sumMonth, orgId), STATUS_ORDER);
-  return raw
-    .map((row, index) => mapConsumeRow(row, index))
-    .filter((row) => row.studentId);
+  return raw.map((row, index) => mapConsumeRow(row, index)).filter((row) => row.studentId);
 }
 
 // ------------------------------------------------------------------ 通用报表读取（3S 指标）
@@ -811,10 +815,7 @@ export interface BiStructColumn {
 }
 
 /** 读报表列定义。401/403 抛 BiAuthError，业务报错抛 BiQueryError。 */
-export async function fetchReportStruct(
-  session: BiSession,
-  reportCode: string,
-): Promise<BiStructColumn[]> {
+export async function fetchReportStruct(session: BiSession, reportCode: string): Promise<BiStructColumn[]> {
   const payload = await biRequest<never>(session, '/struct?reportID=' + encodeURIComponent(reportCode));
   const raw = (payload as unknown as { struct?: unknown }).struct;
   if (!Array.isArray(raw)) return [];
@@ -829,7 +830,11 @@ export async function fetchReportStruct(
   return columns;
 }
 
-export interface BiDimensionOption { id: string; name: string; isDefault: boolean }
+export interface BiDimensionOption {
+  id: string;
+  name: string;
+  isDefault: boolean;
+}
 
 /** 读一个 BI 维度的全部选项（含默认标记）。周报需要逐科组查询，不能只取默认项。 */
 export async function fetchDimensionOptions(session: BiSession, tableId: string): Promise<BiDimensionOption[]> {
@@ -840,9 +845,12 @@ export async function fetchDimensionOptions(session: BiSession, tableId: string)
     throw new BiQueryError('BI 没有返回 ' + tableId + ' 维度选项' + (payload.msg ? '：' + payload.msg : ''));
   }
   return list
-    .map(item => item && typeof item === 'object' ? item as Record<string, unknown> : null)
-    .filter((item): item is Record<string, unknown> => !!item && item.id !== undefined && item.id !== null && String(item.id).trim() !== '')
-    .map(item => ({
+    .map((item) => (item && typeof item === 'object' ? (item as Record<string, unknown>) : null))
+    .filter(
+      (item): item is Record<string, unknown> =>
+        !!item && item.id !== undefined && item.id !== null && String(item.id).trim() !== '',
+    )
+    .map((item) => ({
       id: String(item.id).trim(),
       name: typeof item.name === 'string' && item.name.trim() ? item.name.trim() : String(item.id).trim(),
       isDefault: item.isdefault === true || item.isdefault === 'true',
@@ -850,9 +858,12 @@ export async function fetchDimensionOptions(session: BiSession, tableId: string)
 }
 
 /** 读 BI 维度选项里标了 isdefault 的那一项。返学率等报表按「统计期」筛选，期号不是自然月，不能硬猜。 */
-export async function fetchDimensionDefault(session: BiSession, tableId: string): Promise<{ id: string; name: string }> {
+export async function fetchDimensionDefault(
+  session: BiSession,
+  tableId: string,
+): Promise<{ id: string; name: string }> {
   const options = await fetchDimensionOptions(session, tableId);
-  const chosen = options.find(item => item.isDefault) ?? options[0];
+  const chosen = options.find((item) => item.isDefault) ?? options[0];
   if (!chosen) throw new BiQueryError('BI 的 ' + tableId + ' 维度没有可用选项');
   return { id: chosen.id, name: chosen.name };
 }
@@ -867,16 +878,10 @@ export async function fetchReportRows(
 }
 
 /** 拉一个自然周的排课明细（BI 实时）。 */
-export async function fetchPlanWindow(
-  session: BiSession,
-  startIso: string,
-  endIso: string,
-): Promise<BiPlanRow[]> {
+export async function fetchPlanWindow(session: BiSession, startIso: string, endIso: string): Promise<BiPlanRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const raw = await fetchAll(session, REPORT_PLAN_DETAIL, planSelect(startIso, endIso, orgId), PLAN_ORDER);
-  return raw
-    .map((row, index) => mapPlanRow(row, index))
-    .filter((row) => row.studentId && row.studentName);
+  return raw.map((row, index) => mapPlanRow(row, index)).filter((row) => row.studentId && row.studentName);
 }
 
 // ------------------------------------------------------------------ 激停比明细（停课 / 停课激活事件）
@@ -964,10 +969,7 @@ export function mapActiveStopRow(raw: Record<string, unknown>): BiActiveStopRow 
  * 按月拉激停比明细。months 是 ['2026-10','2026-11'] 这样的区间端点（含），
  * 月报表的 sum_month 只认 '202510$$202611' 这种区间串，传单月会被后端判 401/1002。
  */
-export async function fetchActiveStopDetail(
-  session: BiSession,
-  months: string[],
-): Promise<BiActiveStopRow[]> {
+export async function fetchActiveStopDetail(session: BiSession, months: string[]): Promise<BiActiveStopRow[]> {
   const orgId = session.orgId || DEFAULT_ORG_ID;
   const out: BiActiveStopRow[] = [];
   const seen = new Set<string>();
@@ -999,7 +1001,14 @@ export async function fetchActiveStopDetail(
       const mapped = mapActiveStopRow(row);
       if (!mapped.studentId || !mapped.status) continue;
       // 同一学生同一科次同一天同一状态只会是一条；带上产品与老师防误合。
-      const key = [mapped.studentId, mapped.subject, mapped.productType, mapped.bizDate, mapped.status, mapped.teacher].join('|');
+      const key = [
+        mapped.studentId,
+        mapped.subject,
+        mapped.productType,
+        mapped.bizDate,
+        mapped.status,
+        mapped.teacher,
+      ].join('|');
       if (seen.has(key)) continue;
       seen.add(key);
       out.push(mapped);

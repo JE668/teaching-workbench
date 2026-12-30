@@ -63,7 +63,14 @@ export default function Dashboard() {
     thisMonthStudents: number;
     totalStudents: number;
     subjectCount: number;
-  }>({ totalFollowUps: 0, totalImages: 0, thisMonthFollowUps: 0, thisMonthStudents: 0, totalStudents: 0, subjectCount: 0 });
+  }>({
+    totalFollowUps: 0,
+    totalImages: 0,
+    thisMonthFollowUps: 0,
+    thisMonthStudents: 0,
+    totalStudents: 0,
+    subjectCount: 0,
+  });
   const [pending, setPending] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [statsAnim, setStatsAnim] = useState(false);
@@ -215,7 +222,9 @@ export default function Dashboard() {
             <CardBody className="p-5">
               <div className="flex items-start justify-between">
                 <div>
-                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">{s.label}</p>
+                  <p className="text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    {s.label}
+                  </p>
                   <p className="kpi-number kpi-number-enter mt-2 text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
                     {s.value}
                     <span className="ml-1 text-sm font-medium text-slate-500 dark:text-slate-400">{s.suffix}</span>
@@ -227,7 +236,9 @@ export default function Dashboard() {
                     </p>
                   )}
                 </div>
-                <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${s.gradient} shadow-lg`}>
+                <div
+                  className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ${s.gradient} shadow-lg`}
+                >
                   <s.icon className="h-6 w-6 text-white" />
                 </div>
               </div>
@@ -245,14 +256,18 @@ export default function Dashboard() {
             to={action.href}
             className={cn(
               'group shine-border card-premium relative p-4 rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
-              'animate-slide-up'
+              'animate-slide-up',
             )}
             style={{ animationDelay: `${i * 60}ms` }}
           >
-            <div className={`icon-float flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${action.gradient} text-white shadow-lg`}>
+            <div
+              className={`icon-float flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br ${action.gradient} text-white shadow-lg`}
+            >
               {action.icon}
             </div>
-            <h3 className="mt-3 font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 transition-colors">{action.label}</h3>
+            <h3 className="mt-3 font-semibold text-slate-800 dark:text-slate-100 group-hover:text-brand-600 transition-colors">
+              {action.label}
+            </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{action.description}</p>
             <ExternalLink className="arrow-slide absolute bottom-3 right-3 h-5 w-5 text-neutral-300 group-hover:text-brand-500 transition-colors" />
           </Link>
@@ -276,7 +291,7 @@ export default function Dashboard() {
                       'rounded-lg px-2.5 py-1 text-xs font-medium transition-all',
                       pendingDays === d
                         ? 'bg-brand-600 text-white shadow-sm'
-                        : 'bg-neutral-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-neutral-200 dark:hover:bg-slate-700'
+                        : 'bg-neutral-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:bg-neutral-200 dark:hover:bg-slate-700',
                     )}
                   >
                     {d} 天
@@ -307,18 +322,23 @@ export default function Dashboard() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-slate-800 dark:text-slate-100">{s.name}</p>
-                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">{s.grade} · {s.subject}</p>
+                      <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                        {s.grade} · {s.subject}
+                      </p>
                       {s.lastTask && (
                         <p className="mt-0.5 truncate text-[11px] text-slate-500 dark:text-slate-400">
-                          <span className="text-slate-500 dark:text-slate-400">上次任务：</span>{' '}
-                          {s.lastTask}
+                          <span className="text-slate-500 dark:text-slate-400">上次任务：</span> {s.lastTask}
                         </p>
                       )}
                     </div>
-                    <span className={cn(
-                      'shrink-0 text-xs font-medium px-2 py-1 rounded-full',
-                      s.daysSince === null ? 'bg-red-50 dark:bg-red-900/30 text-red-600' : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300'
-                    )}>
+                    <span
+                      className={cn(
+                        'shrink-0 text-xs font-medium px-2 py-1 rounded-full',
+                        s.daysSince === null
+                          ? 'bg-red-50 dark:bg-red-900/30 text-red-600'
+                          : 'bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300',
+                      )}
+                    >
                       {s.daysSince === null ? '从未回访' : s.daysSince + ' 天前'}
                     </span>
                     <span className="shrink-0 text-xs font-medium text-brand-600">去回访 →</span>
@@ -336,7 +356,10 @@ export default function Dashboard() {
             description="最新生成的课后反馈"
             icon={<Clock className="h-4 w-4" />}
             action={
-              <Link to="/followups/history" className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300">
+              <Link
+                to="/followups/history"
+                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
+              >
                 全部 <ArrowRight className="h-3 w-3" />
               </Link>
             }
@@ -371,7 +394,9 @@ export default function Dashboard() {
                         <p className="truncate font-semibold text-slate-800 dark:text-slate-100">{f.studentName}</p>
                         <Badge tone={masteryTone[f.mastery] || 'neutral'}>{masteryLabel[f.mastery] || f.mastery}</Badge>
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">{f.subject} · {f.topic}</p>
+                      <p className="mt-0.5 truncate text-xs text-slate-500 dark:text-slate-400">
+                        {f.subject} · {f.topic}
+                      </p>
                     </div>
                     <div className="shrink-0 text-right">
                       <p className="text-xs text-slate-500 dark:text-slate-400">{relativeTime(f.createdAt)}</p>
@@ -391,7 +416,10 @@ export default function Dashboard() {
             description="最近添加的学生"
             icon={<Users className="h-4 w-4" />}
             action={
-              <Link to="/students" className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300">
+              <Link
+                to="/students"
+                className="flex items-center gap-1 text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300"
+              >
                 全部 <ArrowRight className="h-3 w-3" />
               </Link>
             }
@@ -404,24 +432,37 @@ export default function Dashboard() {
                 description="先添加学生，再为他们创建回访"
                 action={
                   <Link to="/students">
-                    <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />}>添加学生</Button>
+                    <Button size="sm" icon={<Plus className="h-3.5 w-3.5" />}>
+                      添加学生
+                    </Button>
                   </Link>
                 }
               />
             ) : (
               <div className="space-y-1 p-3">
                 {recentStudents.map((s) => (
-                  <Link key={s.id} to={'/students/' + s.id} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 dark:bg-slate-800 text-sm font-semibold text-slate-500 dark:text-slate-400">{s.name?.charAt(0)}</div>
+                  <Link
+                    key={s.id}
+                    to={'/students/' + s.id}
+                    className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-100 dark:bg-slate-800 text-sm font-semibold text-slate-500 dark:text-slate-400">
+                      {s.name?.charAt(0)}
+                    </div>
                     <div className="min-w-0 flex-1">
                       <p className="truncate font-medium text-slate-800 dark:text-slate-100">{s.name}</p>
-                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{s.grade} · {s.subject}</p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {s.grade} · {s.subject}
+                      </p>
                     </div>
                     <Badge tone="neutral">{formatDate(s.createdAt)}</Badge>
                   </Link>
                 ))}
                 {summary.totalStudents > 6 && (
-                  <Link to="/students" className="block text-center text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300 mt-2">
+                  <Link
+                    to="/students"
+                    className="block text-center text-xs font-medium text-brand-600 hover:text-brand-700 dark:hover:text-brand-300 mt-2"
+                  >
                     查看全部 {summary.totalStudents} 名学生 <ArrowRight className="h-3 w-3 inline" />
                   </Link>
                 )}
@@ -438,7 +479,9 @@ export default function Dashboard() {
           <Card className="card-gradient-brand p-5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-brand-700 dark:text-brand-300 uppercase tracking-wider">本周活跃度</p>
+                <p className="text-xs font-medium text-brand-700 dark:text-brand-300 uppercase tracking-wider">
+                  本周活跃度
+                </p>
                 <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">87%</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">较上周 +12%</p>
               </div>
@@ -451,7 +494,9 @@ export default function Dashboard() {
           <Card className="card-gradient-success p-5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">回访完成率</p>
+                <p className="text-xs font-medium text-emerald-700 dark:text-emerald-300 uppercase tracking-wider">
+                  回访完成率
+                </p>
                 <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">94%</p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">本月目标 90% ✓</p>
               </div>
@@ -464,9 +509,13 @@ export default function Dashboard() {
           <Card className="card-gradient-warning p-5">
             <div className="flex items-start justify-between">
               <div>
-                <p className="text-xs font-medium text-amber-700 dark:text-amber-300 uppercase tracking-wider">需关注学生</p>
+                <p className="text-xs font-medium text-amber-700 dark:text-amber-300 uppercase tracking-wider">
+                  需关注学生
+                </p>
                 <p className="mt-2 text-3xl font-bold text-slate-900 dark:text-white">{pending.length}</p>
-                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{pending.filter(p => p.daysSince === null).length} 名从未回访</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  {pending.filter((p) => p.daysSince === null).length} 名从未回访
+                </p>
               </div>
               <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-amber-100 dark:bg-amber-900/40">
                 <AlertTriangle className="h-6 w-6 text-amber-600" />
@@ -478,4 +527,3 @@ export default function Dashboard() {
     </div>
   );
 }
-

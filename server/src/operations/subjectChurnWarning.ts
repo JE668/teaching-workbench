@@ -108,23 +108,46 @@ export interface SubjectChurnWarnings {
 
 type ReportRow = { id: number; stat_month: string | null };
 type BalanceRow = {
-  student_id: string | null; student_name: string | null; grade: string | null;
-  manager: string | null; manager_no: string | null; subject: string | null;
-  subject_status: string | null; course_product: string | null;
-  remaining_hours: number | null; change_date: string | null; snapshot_dt: string | null;
+  student_id: string | null;
+  student_name: string | null;
+  grade: string | null;
+  manager: string | null;
+  manager_no: string | null;
+  subject: string | null;
+  subject_status: string | null;
+  course_product: string | null;
+  remaining_hours: number | null;
+  change_date: string | null;
+  snapshot_dt: string | null;
 };
 type PlanRow = {
-  week_start: string; week_end: string; student_id: string | null; student_name: string | null;
-  grade: string | null; manager: string | null; teacher: string | null; subject: string | null;
-  product_type: string | null; student_status: string | null;
-  plan_hours: number | null; course_num: number | null;
+  week_start: string;
+  week_end: string;
+  student_id: string | null;
+  student_name: string | null;
+  grade: string | null;
+  manager: string | null;
+  teacher: string | null;
+  subject: string | null;
+  product_type: string | null;
+  student_status: string | null;
+  plan_hours: number | null;
+  course_num: number | null;
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-function pad2(n: number): string { return String(n).padStart(2, '0'); }
-function clean(value: unknown): string { return String(value ?? '').replace(/[\u3000\s]+/g, ' ').trim(); }
-function round2(value: number): number { return Math.round(value * 100) / 100; }
+function pad2(n: number): string {
+  return String(n).padStart(2, '0');
+}
+function clean(value: unknown): string {
+  return String(value ?? '')
+    .replace(/[\u3000\s]+/g, ' ')
+    .trim();
+}
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 /** 北京时间（UTC+8）今天的 YYYY-MM-DD；纯函数，便于测试。 */
 export function beijingToday(nowMs: number = Date.now()): string {
@@ -172,7 +195,10 @@ export function subjectChurnWeeks(asOf: string): { thisWeek: WeekRange; nextWeek
 }
 
 function splitSubjects(value: unknown): string[] {
-  return clean(value).split(SUBJECT_SPLIT).map(item => item.trim()).filter(Boolean);
+  return clean(value)
+    .split(SUBJECT_SPLIT)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function sortStatuses(statuses: string[]): string[] {
@@ -193,27 +219,41 @@ function findReport(ownerId: number, requestedReportId?: number | null): ReportR
   const covered = 'EXISTS (SELECT 1 FROM renewal_plan_balance b WHERE b.report_id = rt.id)';
   if (requestedReportId !== undefined && requestedReportId !== null) {
     if (!Number.isInteger(requestedReportId) || requestedReportId <= 0) return undefined;
-    return renewalDb.prepare(
-      `SELECT rt.id, rt.stat_month FROM renewal_report rt WHERE rt.id = ? AND rt.uploaded_by = ? AND ${covered}`
-    ).get(requestedReportId, ownerId) as ReportRow | undefined;
+    return renewalDb
+      .prepare(
+        `SELECT rt.id, rt.stat_month FROM renewal_report rt WHERE rt.id = ? AND rt.uploaded_by = ? AND ${covered}`,
+      )
+      .get(requestedReportId, ownerId) as ReportRow | undefined;
   }
-  return renewalDb.prepare(
-    `SELECT rt.id, rt.stat_month FROM renewal_report rt WHERE rt.uploaded_by = ? AND ${covered} ORDER BY rt.uploaded_at DESC, rt.id DESC LIMIT 1`
-  ).get(ownerId) as ReportRow | undefined;
+  return renewalDb
+    .prepare(
+      `SELECT rt.id, rt.stat_month FROM renewal_report rt WHERE rt.uploaded_by = ? AND ${covered} ORDER BY rt.uploaded_at DESC, rt.id DESC LIMIT 1`,
+    )
+    .get(ownerId) as ReportRow | undefined;
 }
 
 type BalanceDraft = {
-  studentId: string; studentName: string; grade: string | null;
-  manager: string | null; managerNo: string | null; subject: string;
-  remainingHours: number; statuses: string[]; productTypes: string[];
-  lastChangeDate: string | null; snapshotAt: string | null;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  manager: string | null;
+  managerNo: string | null;
+  subject: string;
+  remainingHours: number;
+  statuses: string[];
+  productTypes: string[];
+  lastChangeDate: string | null;
+  snapshotAt: string | null;
 };
 
 function firstNonEmpty<T extends string | null | undefined>(current: T, next: T): T {
-  return (current !== null && current !== undefined && String(current).trim() !== '') ? current : next;
+  return current !== null && current !== undefined && String(current).trim() !== '' ? current : next;
 }
 
-export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOptions = {}): SubjectChurnWarnings | null {
+export function getSubjectChurnWarnings(
+  ownerId: number,
+  options: SubjectChurnOptions = {},
+): SubjectChurnWarnings | null {
   const report = findReport(ownerId, options.reportId);
   if (!report) return null;
   const reportId = report.id;
@@ -221,20 +261,28 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
   const { thisWeek, nextWeek } = subjectChurnWeeks(asOf);
 
   // 1) 最新科目余额快照（同一批次只保留最新 snapshot_dt，避免跨日残留被重复相加）。
-  const balanceRows = renewalDb.prepare(`
+  const balanceRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, grade, manager, manager_no, subject, subject_status,
            course_product, remaining_hours, change_date, snapshot_dt
     FROM renewal_plan_balance
     WHERE report_id = ? AND snapshot_dt = (SELECT MAX(snapshot_dt) FROM renewal_plan_balance WHERE report_id = ?)
     ORDER BY id
-  `).all(reportId, reportId) as BalanceRow[];
+  `,
+    )
+    .all(reportId, reportId) as BalanceRow[];
 
   // 2) 同批次全部排课快照行（用于活跃排课排除、覆盖范围与本周/下周结课计划）。
-  const planRows = renewalDb.prepare(`
+  const planRows = renewalDb
+    .prepare(
+      `
     SELECT week_start, week_end, student_id, student_name, grade, manager, teacher, subject,
            product_type, student_status, plan_hours, course_num
     FROM renewal_plan_course WHERE report_id = ? ORDER BY week_start, id
-  `).all(reportId) as PlanRow[];
+  `,
+    )
+    .all(reportId) as PlanRow[];
 
   const activeFuturePairs = new Set<string>();
   const planWeekStarts = new Set<string>();
@@ -262,8 +310,17 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
     let draft = drafts.get(key);
     if (!draft) {
       draft = {
-        studentId, studentName: '', grade: null, manager: null, managerNo: null, subject,
-        remainingHours: 0, statuses: [], productTypes: [], lastChangeDate: null, snapshotAt: null,
+        studentId,
+        studentName: '',
+        grade: null,
+        manager: null,
+        managerNo: null,
+        subject,
+        remainingHours: 0,
+        statuses: [],
+        productTypes: [],
+        lastChangeDate: null,
+        snapshotAt: null,
       };
       drafts.set(key, draft);
     }
@@ -288,7 +345,8 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
   // 4) 停课：在读 + 余额 > 0 + 无活跃排课 + 距上次已结算 > 7 天。
   const lastSettled = readLastSettledDates(ownerId);
   const attendanceSettled = readAttendanceSettledDates(ownerId, asOf);
-  for (const [key, date] of attendanceSettled) if (!lastSettled.has(key) || date > lastSettled.get(key)!) lastSettled.set(key, date);
+  for (const [key, date] of attendanceSettled)
+    if (!lastSettled.has(key) || date > lastSettled.get(key)!) lastSettled.set(key, date);
   const stop: SubjectStopWarning[] = [];
   let missingSettlement = 0;
   for (const [key, draft] of drafts) {
@@ -297,7 +355,10 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
     if (activeFuturePairs.has(key)) continue;
     const settled = lastSettled.get(key);
     const days = settled ? daysBetweenIso(settled, asOf) : NaN;
-    if (!settled || !Number.isFinite(days)) { missingSettlement += 1; continue; }
+    if (!settled || !Number.isFinite(days)) {
+      missingSettlement += 1;
+      continue;
+    }
     if (days <= STOP_DAYS) continue;
     const statuses = sortStatuses(draft.statuses);
     const productTypes = uniqueSorted(draft.productTypes);
@@ -321,21 +382,35 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
       snapshotAt: draft.snapshotAt,
     });
   }
-  stop.sort((a, b) => b.daysSinceSettled - a.daysSinceSettled || b.remainingHours - a.remainingHours
-    || a.studentName.localeCompare(b.studentName, 'zh-CN') || a.subject.localeCompare(b.subject, 'zh-CN'));
+  stop.sort(
+    (a, b) =>
+      b.daysSinceSettled - a.daysSinceSettled ||
+      b.remainingHours - a.remainingHours ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-CN'),
+  );
 
   // 5) 结课：本周 / 下周排课快照中 student_status = 结课 的计划行；按学生×科目（周内）合并。
   type FinishDraft = {
-    studentId: string; studentName: string; grade: string | null; manager: string | null;
-    subject: string; teachers: string[]; productTypes: string[];
-    planHours: number; courseNum: number; finishWeek: 'this' | 'next'; weekStart: string; weekEnd: string;
+    studentId: string;
+    studentName: string;
+    grade: string | null;
+    manager: string | null;
+    subject: string;
+    teachers: string[];
+    productTypes: string[];
+    planHours: number;
+    courseNum: number;
+    finishWeek: 'this' | 'next';
+    weekStart: string;
+    weekEnd: string;
   };
   const finishDrafts = new Map<string, FinishDraft>();
   for (const row of planRows) {
     if (clean(row.student_status) !== '结课') continue;
     const weekStart = clean(row.week_start);
-    const finishWeek: 'this' | 'next' | null = weekStart === thisWeek.weekStart ? 'this'
-      : weekStart === nextWeek.weekStart ? 'next' : null;
+    const finishWeek: 'this' | 'next' | null =
+      weekStart === thisWeek.weekStart ? 'this' : weekStart === nextWeek.weekStart ? 'next' : null;
     if (!finishWeek) continue;
     const studentId = clean(row.student_id);
     if (!studentId) continue;
@@ -344,9 +419,17 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
     let draft = finishDrafts.get(key);
     if (!draft) {
       draft = {
-        studentId, studentName: '', grade: null, manager: null, subject,
-        teachers: [], productTypes: [], planHours: 0, courseNum: 0,
-        finishWeek, weekStart,
+        studentId,
+        studentName: '',
+        grade: null,
+        manager: null,
+        subject,
+        teachers: [],
+        productTypes: [],
+        planHours: 0,
+        courseNum: 0,
+        finishWeek,
+        weekStart,
         weekEnd: clean(row.week_end) || (finishWeek === 'this' ? thisWeek.weekEnd : nextWeek.weekEnd),
       };
       finishDrafts.set(key, draft);
@@ -361,7 +444,7 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
     draft.planHours += Number(row.plan_hours ?? 0);
     draft.courseNum += Number(row.course_num ?? 0);
   }
-  const finish: SubjectFinishWarning[] = [...finishDrafts.values()].map(draft => {
+  const finish: SubjectFinishWarning[] = [...finishDrafts.values()].map((draft) => {
     const teachers = uniqueSorted(draft.teachers);
     const productTypes = uniqueSorted(draft.productTypes);
     return {
@@ -381,10 +464,13 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
       weekEnd: draft.weekEnd,
     };
   });
-  finish.sort((a, b) => (a.finishWeek === b.finishWeek ? 0 : a.finishWeek === 'this' ? -1 : 1)
-    || a.weekStart.localeCompare(b.weekStart)
-    || a.studentName.localeCompare(b.studentName, 'zh-CN')
-    || a.subject.localeCompare(b.subject, 'zh-CN'));
+  finish.sort(
+    (a, b) =>
+      (a.finishWeek === b.finishWeek ? 0 : a.finishWeek === 'this' ? -1 : 1) ||
+      a.weekStart.localeCompare(b.weekStart) ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-CN'),
+  );
 
   const stats: SubjectChurnStats = {
     stopPairs: stop.length,
@@ -396,12 +482,42 @@ export function getSubjectChurnWarnings(ownerId: number, options: SubjectChurnOp
 
   const planWeekList = [...planWeekStarts].sort();
   const notes = [
-    '停课预警口径：取该批次最新科目余额快照（' + (balanceSnapshotAt ?? '无') + '），仅看科目状态包含「在读」且剩余课时大于 0 的学生×科目科次；同一学生×科目有多个产品行时合并余额与状态，任一行为在读即纳入候选。学生或科目为空的余额行不参与判定。',
-    '距上次有效课消的授课日按 UTC 自然日差严格大于 ' + STOP_DAYS + ' 天才入名单（第 ' + STOP_DAYS + ' 天不算）。优先取已同步的逐节考勤中已确认考勤且有扣费时间、学时大于 0 的最新课消日（settlementSource=attendance）；缺失时回退旧的已结算课次流水（lesson_session）。两类证据都没有的候选科次不推断停课，不入名单，单独计数 missingSettlement=' + missingSettlement + '。',
-    '无活跃排课的判定：同一批次 renewal_plan_course 中不存在 week_end ≥ ' + asOf + ' 且（plan_hours > 0 或 course_num > 0）的排课行；排课行科目为「数学,语文」等合并值时拆成科目标签逐一匹配，命中任一即视为仍有排课。排课快照覆盖周：' + (planWeekList.join('、') || '无') + '；若 ' + asOf + ' 已超出该范围，请先同步排课快照再解读停课名单。',
-    '结课预警口径：取同一批次排课快照中 week_start 等于本周（' + thisWeek.weekStart + '）或下周（' + nextWeek.weekStart + '）且 student_status=「结课」的计划行；本周为 ' + thisWeek.weekStart + '..' + thisWeek.weekEnd + '，下周为 ' + nextWeek.weekStart + '..' + nextWeek.weekEnd + '。这是计划/状态提示，不是考勤后的结课确认；当周或下周课程实际考勤后是否结课仍需复核。',
+    '停课预警口径：取该批次最新科目余额快照（' +
+      (balanceSnapshotAt ?? '无') +
+      '），仅看科目状态包含「在读」且剩余课时大于 0 的学生×科目科次；同一学生×科目有多个产品行时合并余额与状态，任一行为在读即纳入候选。学生或科目为空的余额行不参与判定。',
+    '距上次有效课消的授课日按 UTC 自然日差严格大于 ' +
+      STOP_DAYS +
+      ' 天才入名单（第 ' +
+      STOP_DAYS +
+      ' 天不算）。优先取已同步的逐节考勤中已确认考勤且有扣费时间、学时大于 0 的最新课消日（settlementSource=attendance）；缺失时回退旧的已结算课次流水（lesson_session）。两类证据都没有的候选科次不推断停课，不入名单，单独计数 missingSettlement=' +
+      missingSettlement +
+      '。',
+    '无活跃排课的判定：同一批次 renewal_plan_course 中不存在 week_end ≥ ' +
+      asOf +
+      ' 且（plan_hours > 0 或 course_num > 0）的排课行；排课行科目为「数学,语文」等合并值时拆成科目标签逐一匹配，命中任一即视为仍有排课。排课快照覆盖周：' +
+      (planWeekList.join('、') || '无') +
+      '；若 ' +
+      asOf +
+      ' 已超出该范围，请先同步排课快照再解读停课名单。',
+    '结课预警口径：取同一批次排课快照中 week_start 等于本周（' +
+      thisWeek.weekStart +
+      '）或下周（' +
+      nextWeek.weekStart +
+      '）且 student_status=「结课」的计划行；本周为 ' +
+      thisWeek.weekStart +
+      '..' +
+      thisWeek.weekEnd +
+      '，下周为 ' +
+      nextWeek.weekStart +
+      '..' +
+      nextWeek.weekEnd +
+      '。这是计划/状态提示，不是考勤后的结课确认；当周或下周课程实际考勤后是否结课仍需复核。',
     '结课明细按学生×科目组合标签在周内合并多行（教师、产品去重合并，计划小时、课次求和）；排课快照的科目字段可能是「数学,语文」等合并值，本看板保留原组合标签为一行，不把整行计划小时摊到单科，避免重复计数。',
-    '未使用 renewal_close_event 判定：该表为月度事件、没有具体授课周；结课提示仅依据排课快照的周状态。余额快照日：' + (balanceSnapshotAt ?? '—') + '；排课快照最晚周结束日：' + (planWeekEnd ?? '—') + '。',
+    '未使用 renewal_close_event 判定：该表为月度事件、没有具体授课周；结课提示仅依据排课快照的周状态。余额快照日：' +
+      (balanceSnapshotAt ?? '—') +
+      '；排课快照最晚周结束日：' +
+      (planWeekEnd ?? '—') +
+      '。',
   ];
 
   return {

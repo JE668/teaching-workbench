@@ -57,7 +57,10 @@ describe('目录智能排课 · 推荐下月该上什么', () => {
     const suggestions = suggestNextCourses(catalog, []);
     const tracks = suggestions.map((s) => s.track);
     assert.equal(tracks[tracks.length - 1], '');
-    assert.deepEqual(tracks.slice(0, -1), ['力学', '光学'].sort((a, b) => a.localeCompare(b, 'zh')));
+    assert.deepEqual(
+      tracks.slice(0, -1),
+      ['力学', '光学'].sort((a, b) => a.localeCompare(b, 'zh')),
+    );
   });
 
   test('seq 相同时按 id 稳定排序，避免顺序抖动', () => {

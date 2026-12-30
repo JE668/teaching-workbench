@@ -85,7 +85,7 @@ let activeRecognition: SpeechRecognitionLike | null = null;
 export function useVoiceInput(
   onFinal: (text: string) => void,
   onInterim: (text: string) => void,
-  lang = 'zh-CN'
+  lang = 'zh-CN',
 ): VoiceInput {
   const [listening, setListening] = useState(false);
   const [interim, setInterim] = useState('');

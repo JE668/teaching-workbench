@@ -17,7 +17,11 @@
     "test:watch": "node --import tsx --import ./src/tests/setup.ts --test --watch src/tests/*.test.ts",
     "typecheck:strict": "bash scripts/check-dead-code.sh",
     "smoke:dist": "bash scripts/smoke-dist.sh",
-    "profiles:build": "tsx src/jobs/buildProfiles.ts"
+    "profiles:build": "tsx src/jobs/buildProfiles.ts",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
@@ -27,6 +31,7 @@
     "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-metrics": "^3.1.2",
     "@opentelemetry/sdk-node": "^0.302.0",
+    "@opentelemetry/sdk-trace": "^3.1.1",
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^13.2.0",
@@ -41,8 +46,7 @@
     "pizzip": "^3.3.0",
     "sharp": "^0.35.6",
     "tesseract.js": "^7.0.0",
-    "zod": "^4.6.6",
-    "@opentelemetry/sdk-trace": "^3.1.1"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -52,9 +56,13 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/multer": "^1.4.12",
     "@types/node": "^26.6.11",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^10.2.0",
     "jszip": "^3.10.2",
+    "prettier": "^3.10.3",
     "tsx": "^4.19.0",
-    "typescript": "^7.0.2"
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.79.0"
   },
   "allowScripts": {
     "better-sqlite3@13.0.3": true,

@@ -20,7 +20,6 @@ test('被测后端是测试实例（/health 带 testEnv 标记）', async ({ req
   const body = await res.json();
   expect(
     body.testEnv,
-    API_PORT + ' 上复用了非测试模式的后端（残留进程？）。' +
-    '先执行: lsof -ti :' + API_PORT + ' | xargs kill 再重跑'
+    API_PORT + ' 上复用了非测试模式的后端（残留进程？）。' + '先执行: lsof -ti :' + API_PORT + ' | xargs kill 再重跑',
   ).toBe(true);
 });

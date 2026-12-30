@@ -74,9 +74,11 @@ describe('家长公开视图', () => {
     await user.type(textarea, '孩子在家会主动复习，谢谢老师。');
     await user.click(screen.getByRole('button', { name: '提交反馈' }));
 
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/parent-view/public-token/feedback', {
-      feedback: '孩子在家会主动复习，谢谢老师。',
-    }));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith('/parent-view/public-token/feedback', {
+        feedback: '孩子在家会主动复习，谢谢老师。',
+      }),
+    );
     expect(await screen.findByText('反馈已提交，老师可以在工作台查看')).toBeInTheDocument();
     expect(screen.getByText('孩子在家会主动复习，谢谢老师。')).toBeInTheDocument();
     expect(screen.queryByLabelText('反馈内容')).not.toBeInTheDocument();

@@ -57,7 +57,7 @@ describe('useRefresh', () => {
 
     // 三帧里 connected 会触发一次，heartbeat 必须被吞掉，data_changed 再触发一次
     expect(onRefresh).toHaveBeenCalledTimes(2);
-    expect(onRefresh.mock.calls.map(call => call[0].type)).toEqual(['connected', 'data_changed']);
+    expect(onRefresh.mock.calls.map((call) => call[0].type)).toEqual(['connected', 'data_changed']);
     expect(result.current.lastEvent).toMatchObject({ type: 'data_changed' });
     // 流读完后按断线处理（等待退避重连），但整个过程不该产生错误
     expect(result.current.error).toBeNull();

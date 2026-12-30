@@ -7,7 +7,9 @@ const post = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
-vi.mock('../api/client', () => ({ api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+vi.mock('../api/client', () => ({
+  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
+}));
 vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ success, error }) }));
 
 beforeEach(() => {
@@ -26,7 +28,7 @@ afterEach(() => {
 describe('VolunteerInfo', () => {
   it('默认停在模拟匹配 tab，五个 tab 按钮齐全', () => {
     render(<VolunteerInfo />);
-    ['模拟匹配', '中职推荐', '分数线', '招生计划', '指标分配'].forEach(label => {
+    ['模拟匹配', '中职推荐', '分数线', '招生计划', '指标分配'].forEach((label) => {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     });
     expect(screen.getByPlaceholderText('如 585.5')).toBeInTheDocument();
@@ -34,7 +36,7 @@ describe('VolunteerInfo', () => {
 
   it('没填总分就点模拟：只提示、不发请求', () => {
     render(<VolunteerInfo />);
-    const btn = screen.getAllByRole('button').find(b => b.textContent === '开始匹配') as HTMLElement;
+    const btn = screen.getAllByRole('button').find((b) => b.textContent === '开始匹配') as HTMLElement;
     fireEvent.click(btn);
     expect(error).toHaveBeenCalledWith('请输入中考总分');
     expect(post).not.toHaveBeenCalled();
@@ -51,7 +53,7 @@ describe('VolunteerInfo', () => {
     });
     render(<VolunteerInfo />);
     fireEvent.change(screen.getByPlaceholderText('如 585.5'), { target: { value: '585.5' } });
-    const btn = screen.getAllByRole('button').find(b => b.textContent === '开始匹配') as HTMLElement;
+    const btn = screen.getAllByRole('button').find((b) => b.textContent === '开始匹配') as HTMLElement;
     fireEvent.click(btn);
 
     await waitFor(() => expect(success).toHaveBeenCalledWith('模拟匹配完成'));
@@ -76,7 +78,7 @@ describe('VolunteerInfo', () => {
     });
     render(<VolunteerInfo />);
     fireEvent.change(screen.getByPlaceholderText('如 585.5'), { target: { value: '500' } });
-    fireEvent.click(screen.getAllByRole('button').find(b => b.textContent === '开始匹配') as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '开始匹配') as HTMLElement);
 
     await waitFor(() => expect(screen.getByText(/等级不达标 \(1\)/)).toBeInTheDocument());
     expect(screen.getByText('第一中学')).toBeInTheDocument();
@@ -87,7 +89,7 @@ describe('VolunteerInfo', () => {
     post.mockRejectedValue(new Error('微服务不可用'));
     render(<VolunteerInfo />);
     fireEvent.change(screen.getByPlaceholderText('如 585.5'), { target: { value: '500' } });
-    fireEvent.click(screen.getAllByRole('button').find(b => b.textContent === '开始匹配') as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '开始匹配') as HTMLElement);
     await waitFor(() => expect(error).toHaveBeenCalledWith('微服务不可用'));
   });
 
@@ -96,9 +98,21 @@ describe('VolunteerInfo', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
     // jsdom 不支持真正的下载导航，anchor.click 会打一条 not-implemented，屏蔽掉保持输出干净
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-    get.mockResolvedValue([{ score_id: 1, school_name: '纪念中学', attr: '公办', batch: '第一批', plan_type: 'A', campus: '本部', min_score: 590, subject_grade_req: 'B+', total_grade_req: 'B' }]);
+    get.mockResolvedValue([
+      {
+        score_id: 1,
+        school_name: '纪念中学',
+        attr: '公办',
+        batch: '第一批',
+        plan_type: 'A',
+        campus: '本部',
+        min_score: 590,
+        subject_grade_req: 'B+',
+        total_grade_req: 'B',
+      },
+    ]);
     render(<VolunteerInfo />);
-    fireEvent.click(screen.getAllByRole('button').find(b => b.textContent === '分数线') as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '分数线') as HTMLElement);
 
     await waitFor(() => expect(get).toHaveBeenCalledWith('/volunteer/scores?year=2026&type=A'));
     expect(await screen.findByText('纪念中学')).toBeInTheDocument();
@@ -111,14 +125,14 @@ describe('VolunteerInfo', () => {
   it('拉取失败时按模块提示，不把错误吞掉', async () => {
     get.mockRejectedValue(new Error('500'));
     render(<VolunteerInfo />);
-    fireEvent.click(screen.getAllByRole('button').find(b => b.textContent === '招生计划') as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '招生计划') as HTMLElement);
     await waitFor(() => expect(error).toHaveBeenCalledWith('加载招生计划失败'));
   });
 
   it('中职推荐：返回裸数组或 {recommendations} 包络都能渲染', async () => {
     post.mockResolvedValue({ recommendations: [{ school_name: '中等职业学校', major: '数控', plan_type: '3+4' }] });
     render(<VolunteerInfo />);
-    fireEvent.click(screen.getAllByRole('button').find(b => b.textContent === '中职推荐') as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent === '中职推荐') as HTMLElement);
     fireEvent.change(screen.getByPlaceholderText('如 450'), { target: { value: '450' } });
     fireEvent.click(screen.getByText('获取推荐'));
     await waitFor(() => expect(screen.getByText(/共 1 条推荐/)).toBeInTheDocument());

@@ -31,23 +31,32 @@ function insertFollowup(
   createdAt: string,
   options: { content?: string; wordCount?: number; images?: string[]; mastery?: string } = {},
 ): number {
-  return Number(db.prepare(
-    `INSERT INTO followups
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO followups
       (user_id, student_id, student_name, grade, subject, topic, performance, mastery, images, content, word_count, created_at)
      VALUES (?, ?, ?, '五年级', '数学', '分数运算', '课堂表现稳定', ?, ?, ?, ?, ?)`,
-  ).run(
-    ownerId,
-    studentId,
-    studentName,
-    options.mastery ?? 'good',
-    JSON.stringify(options.images ?? []),
-    options.content ?? '简短回访',
-    options.wordCount ?? 50,
-    createdAt,
-  ).lastInsertRowid);
+      )
+      .run(
+        ownerId,
+        studentId,
+        studentName,
+        options.mastery ?? 'good',
+        JSON.stringify(options.images ?? []),
+        options.content ?? '简短回访',
+        options.wordCount ?? 50,
+        createdAt,
+      ).lastInsertRowid,
+  );
 }
 
-function insertObservation(ownerId: number, topic: string, observedAt: string | null, status: 'draft' | 'sent' | 'archived'): void {
+function insertObservation(
+  ownerId: number,
+  topic: string,
+  observedAt: string | null,
+  status: 'draft' | 'sent' | 'archived',
+): void {
   db.prepare('INSERT INTO observations (user_id, topic, observed_at, status) VALUES (?, ?, ?, ?)').run(
     ownerId,
     topic,
@@ -57,9 +66,13 @@ function insertObservation(ownerId: number, topic: string, observedAt: string | 
 }
 
 function insertReport(ownerId: number, studentId: number, yearMonth: string): number {
-  return Number(db.prepare(
-    "INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, '秋季', '五年级', '数学')",
-  ).run(ownerId, studentId, yearMonth).lastInsertRowid);
+  return Number(
+    db
+      .prepare(
+        "INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject) VALUES (?, ?, ?, '秋季', '五年级', '数学')",
+      )
+      .run(ownerId, studentId, yearMonth).lastInsertRowid,
+  );
 }
 
 function insertKnowledgePoint(
@@ -69,11 +82,15 @@ function insertKnowledgePoint(
   category: 'concept' | 'skill',
   mastery: number,
 ): number {
-  return Number(db.prepare(
-    `INSERT INTO knowledge_points
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO knowledge_points
       (user_id, student_id, subject, grade, point_name, point_category, mastery_level, evidence_count, last_seen_at)
      VALUES (?, ?, '数学', '五年级', ?, ?, ?, 1, '2026-10-20 10:00:00')`,
-  ).run(ownerId, studentId, pointName, category, mastery).lastInsertRowid);
+      )
+      .run(ownerId, studentId, pointName, category, mastery).lastInsertRowid,
+  );
 }
 
 function insertAiMetric(
@@ -142,8 +159,12 @@ before(async () => {
   });
 
   // 同一回访被引用两次也只能计为一条被引用的回访。
-  db.prepare("INSERT INTO content_references (source_type, source_id, target_type, target_id, ref_role) VALUES ('followup', ?, 'observation', 9001, 'cites')").run(followupA);
-  db.prepare("INSERT INTO content_references (source_type, source_id, target_type, target_id, ref_role) VALUES ('followup', ?, 'observation', 9002, 'cites')").run(followupA);
+  db.prepare(
+    "INSERT INTO content_references (source_type, source_id, target_type, target_id, ref_role) VALUES ('followup', ?, 'observation', 9001, 'cites')",
+  ).run(followupA);
+  db.prepare(
+    "INSERT INTO content_references (source_type, source_id, target_type, target_id, ref_role) VALUES ('followup', ?, 'observation', 9002, 'cites')",
+  ).run(followupA);
   const insertParentView = db.prepare(
     `INSERT INTO parent_views (user_id, source_type, source_id, view_json, access_token, read_at)
      VALUES (?, 'followup', ?, '{}', ?, ?)`,
@@ -170,7 +191,9 @@ before(async () => {
   const pointB1 = insertKnowledgePoint(userId, studentB, '概念乙一', 'concept', 0.4);
   const otherPoint = insertKnowledgePoint(otherUserId, otherStudent, '他人概念', 'concept', 0.95);
 
-  const insertDelta = db.prepare('INSERT INTO report_knowledge_points (report_id, point_id, delta, evidence) VALUES (?, ?, ?, ?)');
+  const insertDelta = db.prepare(
+    'INSERT INTO report_knowledge_points (report_id, point_id, delta, evidence) VALUES (?, ?, ?, ?)',
+  );
   insertDelta.run(octoberReportA, pointA1, 0.1, '甲一进步');
   insertDelta.run(octoberReportA, pointA2, -0.05, '甲二回落');
   insertDelta.run(octoberReportA, pointASkill, 0.3, '技能进步');
@@ -347,7 +370,10 @@ describe('teaching-review 固定数据回归', () => {
       followupCovered: 0,
       followupCoverageRate: 0,
     });
-    assert.equal(res.body.groupComparisons.some((group: any) => group.groupName === '脏 JSON 组'), false);
+    assert.equal(
+      res.body.groupComparisons.some((group: any) => group.groupName === '脏 JSON 组'),
+      false,
+    );
   });
 
   test('followupQuality 统计完整结构、图片、去重引用及家长已读率', async () => {
@@ -377,7 +403,11 @@ describe('teaching-review 固定数据回归', () => {
     assert.equal(res.body.returnedCount, 2);
     assert.equal(res.body.students.length, 2);
     assert.ok(res.body.students.every((student: any) => student.cold && student.followups === 0));
-    assert.deepEqual(res.body.students.map((student: any) => student.studentId), [studentC, studentD], '并列冷学生按 studentId 稳定排序');
+    assert.deepEqual(
+      res.body.students.map((student: any) => student.studentId),
+      [studentC, studentD],
+      '并列冷学生按 studentId 稳定排序',
+    );
   });
 
   test('trend 以 endMonth 为终点，全部反馈状态与月份边界均按同一口径统计', async () => {
@@ -426,9 +456,7 @@ describe('teaching-review 固定数据回归', () => {
     assert.equal(summary.body.quality.aiCalls, 1);
     assert.equal(summary.body.quality.aiSuccessRate, 100);
     assert.equal(summary.body.quality.totalTokens, 777);
-    assert.deepEqual(summary.body.growth, [
-      { category: 'concept', total: 1, solid: 1, weak: 0, avgMastery: 0.95 },
-    ]);
+    assert.deepEqual(summary.body.growth, [{ category: 'concept', total: 1, solid: 1, weak: 0, avgMastery: 0.95 }]);
     assert.deepEqual(summary.body.monthlyKnowledgeDelta, [
       {
         category: 'concept',
@@ -444,7 +472,10 @@ describe('teaching-review 固定数据回归', () => {
     assert.equal(students.body.totalStudents, 1);
     assert.equal(students.body.coveredStudents, 1);
     assert.equal(students.body.coldCount, 0);
-    assert.deepEqual(students.body.students.map((row: any) => row.studentId), [otherStudent]);
+    assert.deepEqual(
+      students.body.students.map((row: any) => row.studentId),
+      [otherStudent],
+    );
 
     const trend = await req('GET', '/api/teaching-review/trend?months=2&endMonth=' + MONTH, { token: otherToken });
     assert.equal(trend.status, 200);
@@ -463,7 +494,14 @@ describe('teaching-review 固定数据回归', () => {
       const deniedAccess = await req('GET', '/api/teaching-review/access', { token: otherToken });
       assert.equal(deniedAccess.body.canViewTeam, false);
       assert.equal((await req('GET', '/api/teaching-review/team?month=' + MONTH, { token: otherToken })).status, 403);
-      assert.equal((await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=' + userId, { token: otherToken })).status, 403);
+      assert.equal(
+        (
+          await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=' + userId, {
+            token: otherToken,
+          })
+        ).status,
+        403,
+      );
 
       const supervisorToken = await createUser('teaching-review-supervisor');
       process.env.TEACHING_SUPERVISOR_USERNAMES = 'teaching-review-supervisor';
@@ -473,21 +511,49 @@ describe('teaching-review 固定数据回归', () => {
       assert.equal(team.status, 200, JSON.stringify(team.body));
       const ownerRow = team.body.teachers.find((row: any) => row.teacherId === userId);
       assert.deepEqual(ownerRow, {
-        teacherId: userId, username: 'teaching-review-owner', students: 4,
-        followups: 2, reports: 2, observations: 3,
-        lessonPlans: 0, aiCalls: 4, aiSuccessRate: 50,
+        teacherId: userId,
+        username: 'teaching-review-owner',
+        students: 4,
+        followups: 2,
+        reports: 2,
+        observations: 3,
+        lessonPlans: 0,
+        aiCalls: 4,
+        aiSuccessRate: 50,
       });
 
-      const summary = await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=' + otherUserId, { token: supervisorToken });
+      const summary = await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=' + otherUserId, {
+        token: supervisorToken,
+      });
       assert.equal(summary.status, 200, JSON.stringify(summary.body));
       assert.equal(summary.body.workload.followups, 1);
       assert.equal(summary.body.quality.totalTokens, 777);
-      const students = await req('GET', '/api/teaching-review/students?month=' + MONTH + '&teacherId=' + otherUserId, { token: supervisorToken });
-      assert.deepEqual(students.body.students.map((row: any) => row.studentId), [otherStudent]);
-      const trend = await req('GET', '/api/teaching-review/trend?months=2&endMonth=' + MONTH + '&teacherId=' + otherUserId, { token: supervisorToken });
+      const students = await req('GET', '/api/teaching-review/students?month=' + MONTH + '&teacherId=' + otherUserId, {
+        token: supervisorToken,
+      });
+      assert.deepEqual(
+        students.body.students.map((row: any) => row.studentId),
+        [otherStudent],
+      );
+      const trend = await req(
+        'GET',
+        '/api/teaching-review/trend?months=2&endMonth=' + MONTH + '&teacherId=' + otherUserId,
+        { token: supervisorToken },
+      );
       assert.equal(trend.body.points[1].aiCalls, 1);
-      assert.equal((await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=bad', { token: supervisorToken })).status, 400);
-      assert.equal((await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=999999', { token: supervisorToken })).status, 404);
+      assert.equal(
+        (await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=bad', { token: supervisorToken }))
+          .status,
+        400,
+      );
+      assert.equal(
+        (
+          await req('GET', '/api/teaching-review/summary?month=' + MONTH + '&teacherId=999999', {
+            token: supervisorToken,
+          })
+        ).status,
+        404,
+      );
     } finally {
       if (previousSupervisors === undefined) delete process.env.TEACHING_SUPERVISOR_USERNAMES;
       else process.env.TEACHING_SUPERVISOR_USERNAMES = previousSupervisors;

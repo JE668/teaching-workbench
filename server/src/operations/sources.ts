@@ -49,8 +49,7 @@ export function opsMonthKey(raw: string | null | undefined): string | null {
 
 function ownerOf(reportId: number): number | null {
   const row = renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as
-    | { owner: number | null }
-    | undefined;
+    { owner: number | null } | undefined;
   return row?.owner ?? null;
 }
 
@@ -73,7 +72,9 @@ interface MonthBucket {
  */
 function biMonths(reportId: number): Map<string, MonthBucket> {
   const owner = ownerOf(reportId);
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT c.report_id AS report_id,
            c.stat_month AS stat_month,
            COUNT(*) AS sessions,
@@ -84,8 +85,14 @@ function biMonths(reportId: number): Map<string, MonthBucket> {
     WHERE (? IS NULL OR r.uploaded_by = ?)
     GROUP BY c.report_id, c.stat_month
     ORDER BY c.report_id ASC
-  `).all(owner, owner) as Array<{
-    report_id: number; stat_month: string | null; sessions: number | null; hours: number | null; snapshot_dt: string | null;
+  `,
+    )
+    .all(owner, owner) as Array<{
+    report_id: number;
+    stat_month: string | null;
+    sessions: number | null;
+    hours: number | null;
+    snapshot_dt: string | null;
   }>;
   const map = new Map<string, MonthBucket>();
   for (const row of rows) {
@@ -104,7 +111,9 @@ function biMonths(reportId: number): Map<string, MonthBucket> {
 
 /** Excel 课次流水：逐节事实，已结算的才算课耗；月份认不出就归到统计月，别丢整批 */
 function lessonMonths(reportId: number): Map<string, MonthBucket> {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT lesson_month AS month,
            COUNT(DISTINCT COALESCE(NULLIF(TRIM(course_id), ''), 'r' || id)) AS sessions,
            COALESCE(SUM(actual_hours), 0) AS hours
@@ -114,7 +123,9 @@ function lessonMonths(reportId: number): Map<string, MonthBucket> {
       AND TRIM(status) IN ('已结算', '已扣费', '结算完成')
       AND lesson_month IS NOT NULL AND TRIM(lesson_month) <> ''
     GROUP BY lesson_month
-  `).all(reportId) as Array<{ month: string | null; sessions: number | null; hours: number | null }>;
+  `,
+    )
+    .all(reportId) as Array<{ month: string | null; sessions: number | null; hours: number | null }>;
   const map = new Map<string, MonthBucket>();
   for (const row of rows) {
     // 月份写法不统一（2026/11、2026-11月）会分成多组，归一后必须相加，不能后写的盖掉前面的
@@ -133,11 +144,15 @@ function lessonMonths(reportId: number): Map<string, MonthBucket> {
 
 /** 月 × 老师聚合（老批次只有这张表）：节数就是会话数 */
 function monthlyMonths(reportId: number): Map<string, MonthBucket> {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT month, SUM(sessions) AS sessions, COALESCE(SUM(actual_hours), 0) AS hours
     FROM renewal_consumption_monthly WHERE report_id = ?
     GROUP BY month
-  `).all(reportId) as Array<{ month: string | null; sessions: number | null; hours: number | null }>;
+  `,
+    )
+    .all(reportId) as Array<{ month: string | null; sessions: number | null; hours: number | null }>;
   const map = new Map<string, MonthBucket>();
   for (const row of rows) {
     const month = opsMonthKey(row.month);
@@ -192,7 +207,9 @@ export function opsMonths(reportId: number): OpsMonthOption[] {
  * 12 月的已辅导在 12 月那份批次里，得跨批次找同一个上传者的最新一份。
  */
 export function biMonthReport(reportId: number, month: string): { reportId: number; snapshotAt: string | null } | null {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT c.report_id AS report_id, MAX(c.snapshot_dt) AS snapshot_dt
     FROM renewal_month_consume c
     JOIN renewal_report r ON r.id = c.report_id
@@ -201,7 +218,9 @@ export function biMonthReport(reportId: number, month: string): { reportId: numb
     GROUP BY c.report_id
     ORDER BY c.report_id DESC
     LIMIT 1
-  `).get(month, reportId) as { report_id: number | null; snapshot_dt: string | null } | undefined;
+  `,
+    )
+    .get(month, reportId) as { report_id: number | null; snapshot_dt: string | null } | undefined;
   if (!row?.report_id) return null;
   return { reportId: row.report_id, snapshotAt: row.snapshot_dt ?? null };
 }
@@ -225,13 +244,16 @@ export function opsHealth(reportId: number): {
   report: { reportId: number; statMonth: string | null; centerName: string | null };
   tables: OpsTableHealth[];
 } {
-  const report = renewalDb.prepare(
-    'SELECT id, stat_month AS statMonth, center_name AS centerName FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { id: number; statMonth: string | null; centerName: string | null } | undefined;
+  const report = renewalDb
+    .prepare('SELECT id, stat_month AS statMonth, center_name AS centerName FROM renewal_report WHERE id = ?')
+    .get(reportId) as { id: number; statMonth: string | null; centerName: string | null } | undefined;
 
-  const count = (sql: string): number => Number((renewalDb.prepare(sql).get(reportId) as { n: number } | undefined)?.n ?? 0);
-  const monthsOf = (sql: string): string[] => (renewalDb.prepare(sql).all(reportId) as Array<{ m: string | null }>)
-    .map(row => opsMonthKey(row.m)).filter((m): m is string => Boolean(m));
+  const count = (sql: string): number =>
+    Number((renewalDb.prepare(sql).get(reportId) as { n: number } | undefined)?.n ?? 0);
+  const monthsOf = (sql: string): string[] =>
+    (renewalDb.prepare(sql).all(reportId) as Array<{ m: string | null }>)
+      .map((row) => opsMonthKey(row.m))
+      .filter((m): m is string => Boolean(m));
 
   const lessonRows = count('SELECT COUNT(*) AS n FROM renewal_lesson_session WHERE report_id = ?');
   const lessonMonthsList = monthsOf(`SELECT DISTINCT lesson_month AS m FROM renewal_lesson_session
@@ -253,20 +275,22 @@ export function opsHealth(reportId: number): {
       label: '课次流水（逐节）',
       rows: lessonRows,
       months: lessonMonthsList,
-      note: lessonRows === 0
-        ? '没有这张表：Excel 里没有「预排课程」sheet，经营总览的课时只能退回 BI 已辅导'
-        : lessonNoMonth > 0
-          ? lessonNoMonth + ' 行没有月份（扣费时间/上课日期都解析不出）——正是「选了月份却合计 0」的原因'
-          : '有月份，可按月拆产品与周排课',
+      note:
+        lessonRows === 0
+          ? '没有这张表：Excel 里没有「预排课程」sheet，经营总览的课时只能退回 BI 已辅导'
+          : lessonNoMonth > 0
+            ? lessonNoMonth + ' 行没有月份（扣费时间/上课日期都解析不出）——正是「选了月份却合计 0」的原因'
+            : '有月份，可按月拆产品与周排课',
     },
     {
       table: 'renewal_month_consume',
       label: 'BI 已辅导快照',
       rows: biRows,
       months: biMonthsList,
-      note: biRows === 0
-        ? '没同步过 BI 已辅导：12 月这类「Excel 还没结算」的月份因此完全空缺'
-        : '当月真值，按月覆盖；统计月与 Excel 课次月可能不同月',
+      note:
+        biRows === 0
+          ? '没同步过 BI 已辅导：12 月这类「Excel 还没结算」的月份因此完全空缺'
+          : '当月真值，按月覆盖；统计月与 Excel 课次月可能不同月',
     },
     {
       table: 'renewal_consumption_monthly',
@@ -274,9 +298,10 @@ export function opsHealth(reportId: number): {
       rows: monthlyRows,
       months: monthsOf(`SELECT DISTINCT month AS m FROM renewal_consumption_monthly
         WHERE report_id = ? AND TRIM(COALESCE(month, '')) <> ''`),
-      note: monthlyRows === 0
-        ? '没有汇总表：课时消耗页的月趋势会空'
-        : '只有月与老师两维，没有产品/科目，按月求和即「累计课时」',
+      note:
+        monthlyRows === 0
+          ? '没有汇总表：课时消耗页的月趋势会空'
+          : '只有月与老师两维，没有产品/科目，按月求和即「累计课时」',
     },
     {
       table: 'renewal_subject_detail',
@@ -284,7 +309,10 @@ export function opsHealth(reportId: number): {
       rows: subjectRows,
       // 这两张表没有月份列，月份就是批次的统计月
       months: subjectRows > 0 && report?.statMonth ? [report.statMonth] : [],
-      note: subjectRows === 0 ? '没有在册科次：课时库存与学管归属都空' : '库存、学科结构、学管名单的来源（月份=批次统计月）',
+      note:
+        subjectRows === 0
+          ? '没有在册科次：课时库存与学管归属都空'
+          : '库存、学科结构、学管名单的来源（月份=批次统计月）',
     },
     {
       table: 'renewal_student_detail',
@@ -310,7 +338,11 @@ export function opsHealth(reportId: number): {
   ];
 
   return {
-    report: { reportId: report?.id ?? reportId, statMonth: report?.statMonth ?? null, centerName: report?.centerName ?? null },
+    report: {
+      reportId: report?.id ?? reportId,
+      statMonth: report?.statMonth ?? null,
+      centerName: report?.centerName ?? null,
+    },
     tables,
   };
 }

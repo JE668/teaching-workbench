@@ -43,7 +43,7 @@ function validateParentOpenId(req: Request, res: Response, next: NextFunction) {
 export async function buildParentViewResponse(
   result: GeneratedParentView,
   parentOpenId?: string,
-  push: typeof sendParentWechatPush = sendParentWechatPush
+  push: typeof sendParentWechatPush = sendParentWechatPush,
 ) {
   const viewUrl = `/parent-view/${result.accessToken}`;
   const recipientOpenId = parentOpenId?.trim();

@@ -70,8 +70,7 @@ const graph: DraftGraph = {
 };
 
 function makeVersion(
-  overrides: Pick<DraftVersion<EditorContent>, 'id' | 'version' | 'content'> &
-    Partial<DraftVersion<EditorContent>>,
+  overrides: Pick<DraftVersion<EditorContent>, 'id' | 'version' | 'content'> & Partial<DraftVersion<EditorContent>>,
 ): DraftVersion<EditorContent> {
   return {
     entity_type: 'report',
@@ -157,9 +156,7 @@ describe('buildThreeWayMerge', () => {
 
 describe('useDraftHistory', () => {
   it('loads current, versions and graph, then saves the main draft with its content', async () => {
-    const { result } = renderHook(() =>
-      useDraftHistory<EditorContent>('report', 42, { title: '编辑器内容' }),
-    );
+    const { result } = renderHook(() => useDraftHistory<EditorContent>('report', 42, { title: '编辑器内容' }));
 
     await waitFor(() => expect(result.current.loading).toBe(false));
     expect(result.current.currentDraft?.version).toBe(2);
@@ -208,9 +205,7 @@ describe('useDraftHistory', () => {
   it('preserves 409 conflicts and submits non-conflicting fields plus every explicit choice', async () => {
     const { result } = renderHook(() => useDraftHistory<EditorContent>('report', 42));
     await waitFor(() => expect(result.current.versions).toHaveLength(3));
-    const conflicts = [
-      { path: 'title', base: '基础标题', current: '当前标题', incoming: '分支标题' },
-    ];
+    const conflicts = [{ path: 'title', base: '基础标题', current: '当前标题', incoming: '分支标题' }];
     fetchMock.mockResolvedValueOnce(jsonResponse(409, { success: false, error: '合并冲突', conflicts }));
 
     let mergeResult: MergeBranchResult<EditorContent>;
@@ -238,10 +233,7 @@ describe('useDraftHistory', () => {
       expect(await result.current.resolveMerge()).toBeNull();
     });
     expect(result.current.error).toContain('请为每个冲突字段');
-    expect(mocks.post).not.toHaveBeenCalledWith(
-      '/unified-drafts/report/42/resolve-merge',
-      expect.anything(),
-    );
+    expect(mocks.post).not.toHaveBeenCalledWith('/unified-drafts/report/42/resolve-merge', expect.anything());
 
     act(() => result.current.chooseConflict('title', 'incoming'));
     let resolved!: Awaited<ReturnType<typeof result.current.resolveMerge>>;
@@ -317,18 +309,9 @@ describe('UnifiedDraftPanel', () => {
 
   it('shows Base / Current / Incoming, resolves a 409 field-by-field and restores the merged result', async () => {
     const onRestore = vi.fn();
-    const conflicts = [
-      { path: 'title', base: '基础标题', current: '当前标题', incoming: '分支标题' },
-    ];
+    const conflicts = [{ path: 'title', base: '基础标题', current: '当前标题', incoming: '分支标题' }];
     fetchMock.mockResolvedValueOnce(jsonResponse(409, { success: false, error: '合并冲突', conflicts }));
-    render(
-      <UnifiedDraftPanel<EditorContent>
-        entityType="report"
-        entityId={42}
-        onRestore={onRestore}
-        mode="panel"
-      />,
-    );
+    render(<UnifiedDraftPanel<EditorContent> entityType="report" entityId={42} onRestore={onRestore} mode="panel" />);
 
     fireEvent.click(await screen.findByRole('button', { name: /v3.*备选分支/ }));
     fireEvent.click(screen.getByRole('button', { name: '三方预览' }));
@@ -389,10 +372,11 @@ describe('UnifiedDraftPanel', () => {
       />,
     );
     await waitFor(
-      () => expect(mocks.post).toHaveBeenCalledWith('/unified-drafts/report/42', {
-        content: { title: '自动保存的新内容' },
-        label: '自动保存',
-      }),
+      () =>
+        expect(mocks.post).toHaveBeenCalledWith('/unified-drafts/report/42', {
+          content: { title: '自动保存的新内容' },
+          label: '自动保存',
+        }),
       { timeout: 1500 },
     );
     expect(mocks.post).toHaveBeenCalledTimes(1);
@@ -409,19 +393,17 @@ describe('UnifiedDraftPanel', () => {
         onRestore={vi.fn()}
       />,
     );
-    expect(screen.queryByText('保存主版本、创建分支、回滚，并以 Base / Current / Incoming 三方预览处理合并冲突。')).toBeNull();
+    expect(
+      screen.queryByText('保存主版本、创建分支、回滚，并以 Base / Current / Incoming 三方预览处理合并冲突。'),
+    ).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '版本与分支' }));
     expect(onOpenChange).toHaveBeenCalledWith(true);
 
     rerender(
-      <UnifiedDraftPanel
-        entityType="followup"
-        entityId="new"
-        open
-        onOpenChange={onOpenChange}
-        onRestore={vi.fn()}
-      />,
+      <UnifiedDraftPanel entityType="followup" entityId="new" open onOpenChange={onOpenChange} onRestore={vi.fn()} />,
     );
-    expect(await screen.findByText('保存主版本、创建分支、回滚，并以 Base / Current / Incoming 三方预览处理合并冲突。')).toBeTruthy();
+    expect(
+      await screen.findByText('保存主版本、创建分支、回滚，并以 Base / Current / Incoming 三方预览处理合并冲突。'),
+    ).toBeTruthy();
   });
 });

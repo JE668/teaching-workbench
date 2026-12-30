@@ -25,7 +25,7 @@ export async function generateOnce(
   userId: number,
   params: FollowUpGenerateParams,
   correction?: string,
-  endpoint = 'followup_once'
+  endpoint = 'followup_once',
 ): Promise<StructuredFollowUpResult> {
   return withUserAiSlot(userId, async () => {
     const config = getAiConfig(userId);
@@ -33,9 +33,7 @@ export async function generateOnce(
     const start = Date.now();
     let response;
     try {
-      response = await ai.chat.completions.create(
-        await buildRequest(config, userId, params, correction, false, true)
-      );
+      response = await ai.chat.completions.create(await buildRequest(config, userId, params, correction, false, true));
       const content = (response.choices[0].message.content || '').trim();
       const structured = parseStructuredOutput(content);
       const text = structured ? structuredToText(structured) : content;
@@ -75,9 +73,11 @@ export async function* streamOnce(
   params: FollowUpGenerateParams,
   correction?: string,
   endpoint = 'followup_stream',
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
 ): AsyncGenerator<string> {
-  await (await import('./gate.js')).acquireAiSlot('interactive', (await import('./gate.js')).AI_QUEUE_TIMEOUT_MS, userId);
+  await (
+    await import('./gate.js')
+  ).acquireAiSlot('interactive', (await import('./gate.js')).AI_QUEUE_TIMEOUT_MS, userId);
   const config = getAiConfig(userId);
   const ai = getClient(userId, config);
   const start = Date.now();
@@ -85,19 +85,16 @@ export async function* streamOnce(
   let recorded = false;
   const watchdog = startStreamWatchdog();
   // 合并内外信号：任一触发即中止。Node 20+ 支持 AbortSignal.any。
-  const mergedSignal = externalSignal
-    ? AbortSignal.any([watchdog.signal, externalSignal])
-    : watchdog.signal;
+  const mergedSignal = externalSignal ? AbortSignal.any([watchdog.signal, externalSignal]) : watchdog.signal;
   try {
     const stream = (await ai.chat.completions.create(
       await buildRequest(config, userId, params, correction, true, true),
-      { signal: mergedSignal }
+      { signal: mergedSignal },
     )) as unknown as AsyncIterable<any>;
     for await (const chunk of stream) {
       watchdog.kick();
-      const delta = chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta
-        ? chunk.choices[0].delta.content
-        : null;
+      const delta =
+        chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta ? chunk.choices[0].delta.content : null;
       if (delta) {
         fullContent += delta;
         yield delta as string;
@@ -146,7 +143,7 @@ type FollowUpStreamer = (userId: number, params: FollowUpGenerateParams) => Asyn
 type OnceGenerator = (
   userId: number,
   params: FollowUpGenerateParams,
-  correction?: string
+  correction?: string,
 ) => Promise<StructuredFollowUpResult>;
 
 let generatorImpl: FollowUpGenerator = generateOnce;
@@ -172,7 +169,10 @@ export function resetFollowUpGenerator(): void {
 }
 
 /** 路由统一入口：非流式（含字数重试） */
-export function runFollowUpGeneration(userId: number, params: FollowUpGenerateParams): Promise<StructuredFollowUpResult> {
+export function runFollowUpGeneration(
+  userId: number,
+  params: FollowUpGenerateParams,
+): Promise<StructuredFollowUpResult> {
   return generatorImpl(userId, params);
 }
 
@@ -181,7 +181,7 @@ export function runFollowUpGeneration(userId: number, params: FollowUpGeneratePa
 export function runStreamGeneration(
   userId: number,
   params: FollowUpGenerateParams,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
 ): AsyncGenerator<string> {
   // 测试注入点保留旧签名；生产实现透传信号
   if (streamerImpl === streamOnce) return streamOnce(userId, params, undefined, 'followup_stream', externalSignal);
@@ -192,7 +192,7 @@ export function runStreamGeneration(
 export function retryGeneration(
   userId: number,
   params: FollowUpGenerateParams,
-  correction: string
+  correction: string,
 ): Promise<StructuredFollowUpResult> {
   return onceImpl(userId, params, correction);
 }

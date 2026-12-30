@@ -67,18 +67,22 @@ export interface SavedCredential {
 }
 
 export function saveCredential(userId: number, account: string, password: string): SavedCredential {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO sso_credential (user_id, account, password_enc, updated_at)
     VALUES (?, ?, ?, datetime('now', '+8 hours'))
     ON CONFLICT(user_id) DO UPDATE SET account = excluded.account, password_enc = excluded.password_enc, updated_at = excluded.updated_at
-  `).run(userId, account, encryptSecret(password));
+  `,
+    )
+    .run(userId, account, encryptSecret(password));
   return { account, hasPassword: true, updatedAt: new Date().toISOString() };
 }
 
 export function readCredential(userId: number): SavedCredential | null {
-  const row = renewalDb.prepare('SELECT account, password_enc, updated_at FROM sso_credential WHERE user_id = ?').get(userId) as
-    | { account: string; password_enc: string; updated_at: string }
-    | undefined;
+  const row = renewalDb
+    .prepare('SELECT account, password_enc, updated_at FROM sso_credential WHERE user_id = ?')
+    .get(userId) as { account: string; password_enc: string; updated_at: string } | undefined;
   if (!row) return null;
   return { account: row.account, hasPassword: Boolean(row.password_enc), updatedAt: row.updated_at };
 }
@@ -86,8 +90,7 @@ export function readCredential(userId: number): SavedCredential | null {
 /** 取出已保存的密码；解不开（密钥换过）时返回 null，让上层退回手输。 */
 export function revealPassword(userId: number): string | null {
   const row = renewalDb.prepare('SELECT password_enc FROM sso_credential WHERE user_id = ?').get(userId) as
-    | { password_enc: string }
-    | undefined;
+    { password_enc: string } | undefined;
   if (!row?.password_enc) return null;
   try {
     return decryptSecret(row.password_enc);

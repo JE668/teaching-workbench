@@ -36,7 +36,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
+    server.close((error) => (error ? reject(error) : resolve()));
   });
 });
 
@@ -50,49 +50,65 @@ beforeEach(() => {
 });
 
 function insertReport(uploadedBy = USER_A): number {
-  const result = renewalDb.prepare(`
+  const result = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report
       (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by)
     VALUES ('manager-targets.xlsx', 100, '2026-11', '中心A', 1, 0, 'committed', ?)
-  `).run(uploadedBy);
+  `,
+    )
+    .run(uploadedBy);
   return Number(result.lastInsertRowid);
 }
 
-function insertManager(reportId: number, options: {
-  managerName?: string;
-  taskAmount?: number | null;
-  cashflowTotal?: number | null;
-  completionRate?: number | null;
-  products?: boolean;
-} = {}): void {
+function insertManager(
+  reportId: number,
+  options: {
+    managerName?: string;
+    taskAmount?: number | null;
+    cashflowTotal?: number | null;
+    completionRate?: number | null;
+    products?: boolean;
+  } = {},
+): void {
   const products = options.products !== false;
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO manager_perf (
       report_id, manager_name,
       renew_1v1, renew_1vN, renew_small, renew_other, renew_total,
       newsign_1v1, newsign_1vN, newsign_small, newsign_other, newsign_total,
       task_amount, cashflow_total, completion_rate, actual_students
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 10)
-  `).run(
-    reportId,
-    options.managerName ?? '王芳',
-    products ? 100 : null,
-    products ? 20 : null,
-    products ? 10 : null,
-    null,
-    products ? 130 : null,
-    products ? 50 : null,
-    null,
-    products ? 5 : null,
-    products ? 7 : null,
-    products ? 62 : null,
-    options.taskAmount === undefined ? 1000 : options.taskAmount,
-    options.cashflowTotal === undefined ? 777 : options.cashflowTotal,
-    options.completionRate === undefined ? 12.34 : options.completionRate,
-  );
+  `,
+    )
+    .run(
+      reportId,
+      options.managerName ?? '王芳',
+      products ? 100 : null,
+      products ? 20 : null,
+      products ? 10 : null,
+      null,
+      products ? 130 : null,
+      products ? 50 : null,
+      null,
+      products ? 5 : null,
+      products ? 7 : null,
+      products ? 62 : null,
+      options.taskAmount === undefined ? 1000 : options.taskAmount,
+      options.cashflowTotal === undefined ? 777 : options.cashflowTotal,
+      options.completionRate === undefined ? 12.34 : options.completionRate,
+    );
 }
 
-async function request(method: string, path: string, body?: unknown, userId = USER_A): Promise<{
+async function request(
+  method: string,
+  path: string,
+  body?: unknown,
+  userId = USER_A,
+): Promise<{
   status: number;
   body: any;
 }> {
@@ -187,7 +203,10 @@ test('PUT 批量持久化覆盖、返回合并行，并支持逐字段与全部�
   assert.equal(partial.status, 200);
   assert.equal(rowOf(partial.body).taskAmount, 2000); // 未传字段保留。
   assert.deepEqual(rowOf(partial.body).productTargets, {
-    one2one: 500, one2many: 0, small: 400, other: null,
+    one2one: 500,
+    one2many: 0,
+    small: 400,
+    other: null,
   });
 
   const resetTotal = await request('PUT', '/api/renewal/analytics/manager-targets', {
@@ -207,12 +226,15 @@ test('PUT 批量持久化覆盖、返回合并行，并支持逐字段与全部�
   assert.equal(resetAll.status, 200);
   assert.equal(rowOf(resetAll.body).taskAmount, 1000);
   assert.deepEqual(rowOf(resetAll.body).productTargets, {
-    one2one: null, one2many: null, small: null, other: null,
+    one2one: null,
+    one2many: null,
+    small: null,
+    other: null,
   });
   assert.equal(rowOf(resetAll.body, '李雷').taskAmount, 500);
-  const remaining = renewalDb.prepare(
-    'SELECT COUNT(*) AS count FROM renewal_manager_target WHERE report_id = ?',
-  ).get(reportId) as { count: number };
+  const remaining = renewalDb
+    .prepare('SELECT COUNT(*) AS count FROM renewal_manager_target WHERE report_id = ?')
+    .get(reportId) as { count: number };
   assert.equal(remaining.count, 0);
 });
 
@@ -228,16 +250,18 @@ test('目标任务按 report+user+manager 隔离，非本人和不存在报表�
   });
   assert.equal(saved.status, 200);
   // 即使库中被写入同报表另一用户的设置，当前用户也只读自己的覆盖。
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_manager_target (report_id, user_id, manager_name, target_amount)
     VALUES (?, ?, '王芳', 9999)
-  `).run(reportA, USER_B);
+  `,
+    )
+    .run(reportA, USER_B);
 
   const own = await request('GET', `/api/renewal/analytics/manager-perf?reportId=${reportA}`);
   assert.equal(rowOf(own.body).taskAmount, 2000);
-  const otherOwn = await request(
-    'GET', `/api/renewal/analytics/manager-perf?reportId=${reportB}`, undefined, USER_B,
-  );
+  const otherOwn = await request('GET', `/api/renewal/analytics/manager-perf?reportId=${reportB}`, undefined, USER_B);
   assert.equal(rowOf(otherOwn.body).taskAmount, 800);
   assert.equal(rowOf(otherOwn.body).productTargets.small, null);
 
@@ -251,10 +275,15 @@ test('目标任务按 report+user+manager 隔离，非本人和不存在报表�
     assert.deepEqual(denied.body, { error: '还没有上传任何续费统计表' });
   }
   for (const reportId of [reportA, 999999]) {
-    const denied = await request('PUT', '/api/renewal/analytics/manager-targets', {
-      reportId,
-      targets: [{ managerName: '王芳', targetAmount: 1 }],
-    }, USER_B);
+    const denied = await request(
+      'PUT',
+      '/api/renewal/analytics/manager-targets',
+      {
+        reportId,
+        targets: [{ managerName: '王芳', targetAmount: 1 }],
+      },
+      USER_B,
+    );
     assert.equal(denied.status, 404);
     assert.deepEqual(denied.body, { error: '报表批次不存在' });
   }
@@ -302,10 +331,13 @@ test('未知学管使整批回滚，坏 reportId、数值、产品键和重复�
     { reportId, targets: [{ managerName: '王芳', productTargets: { unknown: 1 } }] },
     { reportId, targets: [{ managerName: '王芳', productTargets: { one2one: -1 } }] },
     { reportId, targets: [{ managerName: '王芳', productTargets: { small: '0' } }] },
-    { reportId, targets: [
-      { managerName: '王芳', targetAmount: 1 },
-      { managerName: '王芳', targetAmount: 2 },
-    ] },
+    {
+      reportId,
+      targets: [
+        { managerName: '王芳', targetAmount: 1 },
+        { managerName: '王芳', targetAmount: 2 },
+      ],
+    },
     { reportId, targets: [{ managerName: '王芳', targetAmount: 1 }], extra: true },
   ];
   for (const body of invalidBodies) {
@@ -325,13 +357,18 @@ test('未知学管使整批回滚，坏 reportId、数值、产品键和重复�
   assert.equal(rowOf(unchanged.body).taskAmount, 1500);
 });
 
-test('无效用户身份返回 401，未知数据库异常返回固定 500 且不泄露细节', async t => {
+test('无效用户身份返回 401，未知数据库异常返回固定 500 且不泄露细节', async (t) => {
   const reportId = insertReport();
   insertManager(reportId);
-  const unauthenticated = await request('PUT', '/api/renewal/analytics/manager-targets', {
-    reportId,
-    targets: [{ managerName: '王芳', targetAmount: 1 }],
-  }, 0);
+  const unauthenticated = await request(
+    'PUT',
+    '/api/renewal/analytics/manager-targets',
+    {
+      reportId,
+      targets: [{ managerName: '王芳', targetAmount: 1 }],
+    },
+    0,
+  );
   assert.equal(unauthenticated.status, 401);
   assert.deepEqual(unauthenticated.body, { error: '用户身份无效' });
 
@@ -349,13 +386,20 @@ test('无效用户身份返回 401，未知数据库异常返回固定 500 且�
 });
 test('没有 Excel 名册时，BI 续生明细里的学管也能设目标', () => {
   const reportId = insertReport();
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed, source_row)
     VALUES (?, 'S1', '学生甲', '王五', '初三', 1, 1)
-  `).run(reportId);
+  `,
+    )
+    .run(reportId);
 
-  assert.doesNotThrow(() => saveManagerTargets({ reportId, targets: [{ managerName: '王五', targetAmount: 500000 }] }, USER_A));
-  const row = renewalDb.prepare('SELECT target_amount FROM renewal_manager_target WHERE report_id = ? AND manager_name = ?')
+  assert.doesNotThrow(() =>
+    saveManagerTargets({ reportId, targets: [{ managerName: '王五', targetAmount: 500000 }] }, USER_A),
+  );
+  const row = renewalDb
+    .prepare('SELECT target_amount FROM renewal_manager_target WHERE report_id = ? AND manager_name = ?')
     .get(reportId, '王五') as { target_amount: number } | undefined;
   assert.equal(row?.target_amount, 500000);
 });

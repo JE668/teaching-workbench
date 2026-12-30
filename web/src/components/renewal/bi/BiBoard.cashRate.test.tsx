@@ -20,29 +20,83 @@ const downloadMock = vi.mocked(downloadCsv);
  */
 const OVERVIEW = {
   funnel: {
-    base: 7, renewed: 3, rate: 42.857142857142854, classLast1: 5, classLast2: 6,
+    base: 7,
+    renewed: 3,
+    rate: 42.857142857142854,
+    classLast1: 5,
+    classLast2: 6,
     byManager: [{ key: '李学管', base: 4, renewed: 3, rate: 75 }],
     byGrade: [],
   },
   deposit: {
-    coupons: 2, amount: 2000, paidCount: 2, paidAmount: 2000, usedCount: 0, usedAmount: 0,
-    linkedStudents: 2, matchedStudents: 2, matchedRenewed: 1, matchedRate: 50,
-    nonDepositBase: 5, nonDepositRenewed: 2, nonDepositRate: 40,
+    coupons: 2,
+    amount: 2000,
+    paidCount: 2,
+    paidAmount: 2000,
+    usedCount: 0,
+    usedAmount: 0,
+    linkedStudents: 2,
+    matchedStudents: 2,
+    matchedRenewed: 1,
+    matchedRate: 50,
+    nonDepositBase: 5,
+    nonDepositRenewed: 2,
+    nonDepositRate: 40,
   },
   subject: {
-    courses: 4, students: 3, purple: 2, purpleStudents: 2, green: 1, greenStudents: 1, none: 1, unknown: 0,
-    depositCourses: 2, depositRenewed: 1, depositRate: 50,
-    otherCourses: 2, otherRenewed: 1, otherRate: 50,
-    bySubject: [], byGrade: [], byGroup: [],
+    courses: 4,
+    students: 3,
+    purple: 2,
+    purpleStudents: 2,
+    green: 1,
+    greenStudents: 1,
+    none: 1,
+    unknown: 0,
+    depositCourses: 2,
+    depositRenewed: 1,
+    depositRate: 50,
+    otherCourses: 2,
+    otherRenewed: 1,
+    otherRate: 50,
+    bySubject: [],
+    byGrade: [],
+    byGroup: [],
   },
   cashflow: {
-    total: 100000, task: 200000, completion: 50, contracts: 2,
-    renewedStudents: 2, tutored: 4, perStudent: 25000, avgOrder: 50000, personalized: 100000,
+    total: 100000,
+    task: 200000,
+    completion: 50,
+    contracts: 2,
+    renewedStudents: 2,
+    tutored: 4,
+    perStudent: 25000,
+    avgOrder: 50000,
+    personalized: 100000,
     perfSource: 'excel' as const,
     byProduct: [{ product: '一对一', amount: 100000 }],
     byManager: [
-      { manager: '李学管', cashflow: 60000, task: 100000, completion: 60, contracts: 2, renewed: 1, tutored: 2, rate: 50, perStudent: 30000 },
-      { manager: '王学管', cashflow: 40000, task: 100000, completion: 40, contracts: 1, renewed: 1, tutored: 2, rate: 50, perStudent: 20000 },
+      {
+        manager: '李学管',
+        cashflow: 60000,
+        task: 100000,
+        completion: 60,
+        contracts: 2,
+        renewed: 1,
+        tutored: 2,
+        rate: 50,
+        perStudent: 30000,
+      },
+      {
+        manager: '王学管',
+        cashflow: 40000,
+        task: 100000,
+        completion: 40,
+        contracts: 1,
+        renewed: 1,
+        tutored: 2,
+        rate: 50,
+        perStudent: 20000,
+      },
     ],
   },
   heatmap: {
@@ -53,13 +107,90 @@ const OVERVIEW = {
 };
 
 const STUDENTS = [
-  { studentId: 'S1', studentName: '甲', managerName: '李学管', grade: '初二', courseProduct: '1对1', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: true, sourceRow: 2 },
-  { studentId: 'S2', studentName: '乙', managerName: '李学管', grade: '初二', courseProduct: '1对1', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: true, sourceRow: 3 },
-  { studentId: 'S3', studentName: '丙', managerName: '李学管', grade: '初三', courseProduct: '1对1', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: true, sourceRow: 4 },
-  { studentId: 'S4', studentName: '丁', managerName: '李学管', grade: '初三', courseProduct: '1对1', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: false, sourceRow: 5 },
-  { studentId: 'S5', studentName: '戊', managerName: '王学管', grade: '初一', courseProduct: '1对多', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: false, sourceRow: 6 },
-  { studentId: 'S6', studentName: '己', managerName: '王学管', grade: '初一', courseProduct: '1对多', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: false, sourceRow: 7 },
-  { studentId: 'S7', studentName: '庚', managerName: '', grade: '初二', courseProduct: '1对1', enrollDays: 30, classLast1: 2, classLast2: 2, renewed: false, sourceRow: 8 },
+  {
+    studentId: 'S1',
+    studentName: '甲',
+    managerName: '李学管',
+    grade: '初二',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: true,
+    sourceRow: 2,
+  },
+  {
+    studentId: 'S2',
+    studentName: '乙',
+    managerName: '李学管',
+    grade: '初二',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: true,
+    sourceRow: 3,
+  },
+  {
+    studentId: 'S3',
+    studentName: '丙',
+    managerName: '李学管',
+    grade: '初三',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: true,
+    sourceRow: 4,
+  },
+  {
+    studentId: 'S4',
+    studentName: '丁',
+    managerName: '李学管',
+    grade: '初三',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: false,
+    sourceRow: 5,
+  },
+  {
+    studentId: 'S5',
+    studentName: '戊',
+    managerName: '王学管',
+    grade: '初一',
+    courseProduct: '1对多',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: false,
+    sourceRow: 6,
+  },
+  {
+    studentId: 'S6',
+    studentName: '己',
+    managerName: '王学管',
+    grade: '初一',
+    courseProduct: '1对多',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: false,
+    sourceRow: 7,
+  },
+  {
+    studentId: 'S7',
+    studentName: '庚',
+    managerName: '',
+    grade: '初二',
+    courseProduct: '1对1',
+    enrollDays: 30,
+    classLast1: 2,
+    classLast2: 2,
+    renewed: false,
+    sourceRow: 8,
+  },
 ];
 
 function mockBi() {
@@ -84,12 +215,9 @@ describe('续费看板 · 现金流明细的续生率', () => {
     await user.click(screen.getByRole('button', { name: '导出本页明细' }));
 
     const [, columns] = downloadMock.mock.calls[0];
-    expect(columns.map((column) => column.label)).toEqual(expect.arrayContaining([
-      '学管业绩（扣退费净额）',
-      '现金流入（未扣退费）',
-      '退费',
-      '退费率（%）',
-    ]));
+    expect(columns.map((column) => column.label)).toEqual(
+      expect.arrayContaining(['学管业绩（扣退费净额）', '现金流入（未扣退费）', '退费', '退费率（%）']),
+    );
   });
 
   it('明细按续生率-学生明细算，业绩表的续费/带生只做悬停对照', async () => {
@@ -149,8 +277,28 @@ describe('续费看板 · 现金流明细的续生率', () => {
       if (path.includes('/analytics/perf-detail')) {
         return Promise.resolve({
           rows: [
-            { person: '李学管', student: '甲', grade: '初二', contractType: '续费合同', productType: '一对一', newAmount: 0, renewAmount: 10000, refundAmount: 2000, totalAmount: 8000 },
-            { person: '李学管', student: '乙', grade: '初二', contractType: '续费合同', productType: '一对一', newAmount: 0, renewAmount: 5000, refundAmount: 0, totalAmount: 5000 },
+            {
+              person: '李学管',
+              student: '甲',
+              grade: '初二',
+              contractType: '续费合同',
+              productType: '一对一',
+              newAmount: 0,
+              renewAmount: 10000,
+              refundAmount: 2000,
+              totalAmount: 8000,
+            },
+            {
+              person: '李学管',
+              student: '乙',
+              grade: '初二',
+              contractType: '续费合同',
+              productType: '一对一',
+              newAmount: 0,
+              renewAmount: 5000,
+              refundAmount: 0,
+              totalAmount: 5000,
+            },
           ],
         });
       }
@@ -187,26 +335,53 @@ describe('续费看板 · 现金流明细的续生率', () => {
         { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
       ],
       byManager: [
-        { key: '张学管', totalRefund: 500, points: [
-          { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
-          { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
-        ] },
+        {
+          key: '张学管',
+          totalRefund: 500,
+          points: [
+            { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
+            { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+          ],
+        },
       ],
       byProduct: [
-        { key: '1 对 1', totalRefund: 400, points: [
-          { month: '2026-11', gross: 800, refund: 0, refundRate: 0, contracts: 2 },
-          { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
-        ] },
-        { key: '班课', totalRefund: 100, points: [
-          { month: '2026-11', gross: 200, refund: 100, refundRate: 50, contracts: 1 },
-          { month: '2026-12', gross: 0, refund: 0, refundRate: null, contracts: 0 },
-        ] },
+        {
+          key: '1 对 1',
+          totalRefund: 400,
+          points: [
+            { month: '2026-11', gross: 800, refund: 0, refundRate: 0, contracts: 2 },
+            { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+          ],
+        },
+        {
+          key: '班课',
+          totalRefund: 100,
+          points: [
+            { month: '2026-11', gross: 200, refund: 100, refundRate: 50, contracts: 1 },
+            { month: '2026-12', gross: 0, refund: 0, refundRate: null, contracts: 0 },
+          ],
+        },
       ],
       centerName: '中心A',
     };
     const detail = {
-      month: '2026-12', centerName: '中心A',
-      rows: [{ person: '张学管', personNo: 'X1', student: '甲', grade: '初三', contractType: '续费合同', productType: '1 对 1', newAmount: 0, renewAmount: 1000, refundAmount: 400, totalAmount: 600, signStaff: '张学管' }],
+      month: '2026-12',
+      centerName: '中心A',
+      rows: [
+        {
+          person: '张学管',
+          personNo: 'X1',
+          student: '甲',
+          grade: '初三',
+          contractType: '续费合同',
+          productType: '1 对 1',
+          newAmount: 0,
+          renewAmount: 1000,
+          refundAmount: 400,
+          totalAmount: 600,
+          signStaff: '张学管',
+        },
+      ],
       summary: { refundContracts: 1, monthContracts: 2, refundTotal: 400, grossTotal: 300, refundRate: 133.33 },
     };
     get.mockImplementation((path: string) => {
@@ -217,7 +392,8 @@ describe('续费看板 · 现金流明细的续生率', () => {
       if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: [] } });
       return Promise.resolve({});
     });
-    const contractCalls = () => get.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/analytics/refund-trend/contracts?'));
+    const contractCalls = () =>
+      get.mock.calls.map((call) => String(call[0])).filter((url) => url.includes('/analytics/refund-trend/contracts?'));
 
     render(<BiBoard reportId={9} view="manager" />);
     await screen.findByText('学管明细');
@@ -241,7 +417,9 @@ describe('续费看板 · 现金流明细的续生率', () => {
     // 2) 学管线上的圆点 = 当月 + 该学管
     const svg = screen.getByTestId('rate-overlay').closest('svg') as SVGElement;
     const circleByTitle = (title: string) => {
-      const found = Array.from(svg.querySelectorAll('circle')).find((node) => node.querySelector('title')?.textContent === title);
+      const found = Array.from(svg.querySelectorAll('circle')).find(
+        (node) => node.querySelector('title')?.textContent === title,
+      );
       if (!found) throw new Error('missing circle: ' + title);
       return found;
     };

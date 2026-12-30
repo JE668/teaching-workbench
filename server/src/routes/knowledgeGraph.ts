@@ -41,9 +41,8 @@ router.post(
     const { text, images, studentName, subject, grade, context } = parsed.data;
 
     // 校验学生归属
-    const student = db
-      .prepare('SELECT id FROM students WHERE user_id = ? AND name = ?')
-      .get(userId, studentName) as { id: number } | undefined;
+    const student = db.prepare('SELECT id FROM students WHERE user_id = ? AND name = ?').get(userId, studentName) as
+      { id: number } | undefined;
     if (!student) {
       return res.status(404).json({ error: '学生不存在' });
     }
@@ -71,7 +70,7 @@ router.post(
       log.error({ err: errMsg(error), userId }, '知识点抽取失败');
       res.status(500).json({ error: '知识点抽取失败，请稍后重试' });
     }
-  })
+  }),
 );
 
 /**
@@ -101,9 +100,8 @@ router.post(
     }
 
     // 校验学生归属
-    const student = db
-      .prepare('SELECT id FROM students WHERE user_id = ? AND id = ?')
-      .get(userId, studentId) as { id: number } | undefined;
+    const student = db.prepare('SELECT id FROM students WHERE user_id = ? AND id = ?').get(userId, studentId) as
+      { id: number } | undefined;
     if (!student) {
       return res.status(404).json({ error: '学生不存在' });
     }
@@ -115,7 +113,7 @@ router.post(
       log.error({ err: errMsg(error), userId, studentId }, '知识点保存失败');
       res.status(500).json({ error: '知识点保存失败' });
     }
-  })
+  }),
 );
 
 /**
@@ -134,9 +132,8 @@ router.get(
     }
 
     // 校验学生归属
-    const student = db
-      .prepare('SELECT id FROM students WHERE user_id = ? AND id = ?')
-      .get(userId, studentId) as { id: number } | undefined;
+    const student = db.prepare('SELECT id FROM students WHERE user_id = ? AND id = ?').get(userId, studentId) as
+      { id: number } | undefined;
     if (!student) {
       return res.status(404).json({ error: '学生不存在' });
     }
@@ -148,7 +145,7 @@ router.get(
       log.error({ err: errMsg(error), userId, studentId }, '知识雷达获取失败');
       res.status(500).json({ error: '知识雷达获取失败' });
     }
-  })
+  }),
 );
 
 /**
@@ -168,9 +165,8 @@ router.get(
     }
 
     // 校验学生归属
-    const student = db
-      .prepare('SELECT id FROM students WHERE user_id = ? AND id = ?')
-      .get(userId, studentId) as { id: number } | undefined;
+    const student = db.prepare('SELECT id FROM students WHERE user_id = ? AND id = ?').get(userId, studentId) as
+      { id: number } | undefined;
     if (!student) {
       return res.status(404).json({ error: '学生不存在' });
     }
@@ -182,7 +178,7 @@ router.get(
       log.error({ err: errMsg(error), userId, studentId }, '薄弱点获取失败');
       res.status(500).json({ error: '薄弱点获取失败' });
     }
-  })
+  }),
 );
 
 /**
@@ -202,9 +198,8 @@ router.get(
     }
 
     // 校验学生归属
-    const student = db
-      .prepare('SELECT id FROM students WHERE user_id = ? AND id = ?')
-      .get(userId, studentId) as { id: number } | undefined;
+    const student = db.prepare('SELECT id FROM students WHERE user_id = ? AND id = ?').get(userId, studentId) as
+      { id: number } | undefined;
     if (!student) {
       return res.status(404).json({ error: '学生不存在' });
     }
@@ -216,7 +211,7 @@ router.get(
       log.error({ err: errMsg(error), userId, studentId }, '补缺题目推荐失败');
       res.status(500).json({ error: '补缺题目推荐失败' });
     }
-  })
+  }),
 );
 
 export default router;

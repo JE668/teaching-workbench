@@ -17,7 +17,7 @@ interface KeyboardShortcut {
 function parseShortcut(key: string): { keys: string[]; sequence?: string[] } {
   // 支持序列键：'g s' 表示先按 g 再按 s
   if (key.includes(' ')) {
-    return { keys: [], sequence: key.split(' ').map(k => k.trim().toLowerCase()) };
+    return { keys: [], sequence: key.split(' ').map((k) => k.trim().toLowerCase()) };
   }
   return { keys: key.toLowerCase().split('+'), sequence: undefined };
 }
@@ -35,7 +35,7 @@ function matchesShortcut(event: KeyboardEvent, shortcut: { keys: string[]; seque
   if (event.key !== 'Control' && event.key !== 'Shift' && event.key !== 'Alt' && event.key !== 'Meta') {
     pressed.add(event.key.toLowerCase());
   }
-  return shortcut.keys.length === pressed.size && shortcut.keys.every(k => pressed.has(k));
+  return shortcut.keys.length === pressed.size && shortcut.keys.every((k) => pressed.has(k));
 }
 
 /** 全局快捷键注册 Hook
@@ -56,9 +56,10 @@ export function useKeyboardShortcuts(shortcuts: KeyboardShortcut[]) {
 
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
     const activeElement = document.activeElement;
-    const isInput = activeElement instanceof HTMLInputElement ||
-                    activeElement instanceof HTMLTextAreaElement ||
-                    activeElement?.getAttribute('contenteditable') === 'true';
+    const isInput =
+      activeElement instanceof HTMLInputElement ||
+      activeElement instanceof HTMLTextAreaElement ||
+      activeElement?.getAttribute('contenteditable') === 'true';
 
     for (const shortcut of shortcutsRef.current) {
       // 检查是否在输入框中禁用

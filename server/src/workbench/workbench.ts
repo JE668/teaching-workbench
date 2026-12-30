@@ -104,17 +104,19 @@ const TEACHING_COMPLETION = /完成率|覆盖率|按时/;
 export function getWorkbench(userId: number, requested?: string | number | null): WorkbenchDigest {
   const reports = safe(() => listReports(userId), []);
   const wanted = requested == null || String(requested).trim() === '' ? null : Number(requested);
-  const report = (wanted != null && reports.find(item => item.reportId === wanted)) || reports[0] || null;
+  const report = (wanted != null && reports.find((item) => item.reportId === wanted)) || reports[0] || null;
 
   const digest: WorkbenchDigest = {
     today: isoToday(),
-    report: report ? {
-      reportId: report.reportId,
-      statMonth: report.statMonth,
-      centerName: report.centerName,
-      uploadedAt: report.uploadedAt,
-      biSyncedAt: report.biSyncedAt ?? null,
-    } : null,
+    report: report
+      ? {
+          reportId: report.reportId,
+          statMonth: report.statMonth,
+          centerName: report.centerName,
+          uploadedAt: report.uploadedAt,
+          biSyncedAt: report.biSyncedAt ?? null,
+        }
+      : null,
     freshness: { latestSyncAt: null, tables: [], emptyTables: [] },
     renew: null,
     cash: null,
@@ -127,7 +129,12 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   };
 
   if (!report) {
-    digest.alerts.push({ key: 'no-report', text: '还没有这个月的续费数据：到「经营看板」同步 BI 续科率 / 续生率明细后会按自动同步批次出数。', tone: 'warning', href: '/operations' });
+    digest.alerts.push({
+      key: 'no-report',
+      text: '还没有这个月的续费数据：到「经营看板」同步 BI 续科率 / 续生率明细后会按自动同步批次出数。',
+      tone: 'warning',
+      href: '/operations',
+    });
     return digest;
   }
 
@@ -151,14 +158,14 @@ export function getWorkbench(userId: number, requested?: string | number | null)
     };
     // 只留够样本、且率低于 60% 的老师：样本不足的排进去只会制造噪声
     digest.teacherWatch = bi.funnel.byTeacher
-      .filter(row => row.students >= THIN_STUDENTS && row.rate != null && row.rate < 60)
+      .filter((row) => row.students >= THIN_STUDENTS && row.rate != null && row.rate < 60)
       .slice(-3)
       .reverse();
     digest.managerWatch = bi.funnel.byManager
-      .filter(row => row.base >= THIN_STUDENTS && row.rate != null && row.rate < 60)
+      .filter((row) => row.base >= THIN_STUDENTS && row.rate != null && row.rate < 60)
       .slice(-2)
       .reverse()
-      .map(row => ({
+      .map((row) => ({
         teacher: row.key,
         teacherNo: null,
         students: row.base,
@@ -180,17 +187,17 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   const health = safe(() => opsHealth(report.reportId), null);
   if (health) {
     digest.freshness.tables = health.tables;
-    digest.freshness.emptyTables = health.tables.filter(t => t.rows === 0).map(t => t.label);
+    digest.freshness.emptyTables = health.tables.filter((t) => t.rows === 0).map((t) => t.label);
   }
 
   const board = safe(() => getMetricBoard(userId, month), null);
   if (board) {
-    const teachingReports = board.groups.flatMap(group => group.reports).filter(item => item.source === 'teaching');
+    const teachingReports = board.groups.flatMap((group) => group.reports).filter((item) => item.source === 'teaching');
     digest.teaching = {
-      ready: teachingReports.filter(item => item.status === 'succeeded').length,
+      ready: teachingReports.filter((item) => item.status === 'succeeded').length,
       total: teachingReports.length,
-      blocks: teachingReports.map(item => {
-        const completion = item.metrics.find(metric => TEACHING_COMPLETION.test(metric.label));
+      blocks: teachingReports.map((item) => {
+        const completion = item.metrics.find((metric) => TEACHING_COMPLETION.test(metric.label));
         return {
           modelType: item.code.replace('teaching.', ''),
           rows: item.rows,
@@ -202,8 +209,10 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   }
 
   // 新鲜度取所有表里最近的那次 BI/Boss 同步：用户只关心「数是不是今天的」
-  const syncStamps = [report.biSyncedAt ?? null, ...safe(() => listTeachingBatches(userId, 1).map(b => b.createdAt), [])]
-    .filter((item): item is string => Boolean(item));
+  const syncStamps = [
+    report.biSyncedAt ?? null,
+    ...safe(() => listTeachingBatches(userId, 1).map((b) => b.createdAt), []),
+  ].filter((item): item is string => Boolean(item));
   digest.freshness.latestSyncAt = syncStamps.sort().at(-1) ?? null;
 
   const renewLabel = month ? month + ' 续费' : '续费';
@@ -213,7 +222,8 @@ export function getWorkbench(userId: number, requested?: string | number | null)
       digest.todos.push({
         key: 'not-renewed',
         title: renewLabel + '还没续的学生',
-        detail: '共 ' + digest.renew.base + ' 人，已续 ' + digest.renew.renewed + ' 人，剩下 ' + pending + ' 人还没动作',
+        detail:
+          '共 ' + digest.renew.base + ' 人，已续 ' + digest.renew.renewed + ' 人，剩下 ' + pending + ' 人还没动作',
         count: pending,
         href: '/renewal?view=funnel',
         tone: 'warning',
@@ -231,7 +241,7 @@ export function getWorkbench(userId: number, requested?: string | number | null)
         tone: 'danger',
       });
     }
-    const finish = plan.finish.filter(row => row.bucket === 'runout').length;
+    const finish = plan.finish.filter((row) => row.bucket === 'runout').length;
     if (plan.finish.length > 0) {
       digest.todos.push({
         key: 'finish',
@@ -247,7 +257,7 @@ export function getWorkbench(userId: number, requested?: string | number | null)
     digest.todos.push({
       key: 'teacher',
       title: '续生率偏低的老师',
-      detail: digest.teacherWatch.map(row => row.teacher + ' ' + Math.round(row.rate ?? 0) + '%').join(' · '),
+      detail: digest.teacherWatch.map((row) => row.teacher + ' ' + Math.round(row.rate ?? 0) + '%').join(' · '),
       count: digest.teacherWatch.length,
       href: '/renewal?view=funnel',
       tone: 'info',
@@ -257,7 +267,7 @@ export function getWorkbench(userId: number, requested?: string | number | null)
     digest.todos.push({
       key: 'manager',
       title: '续生率偏低的学管',
-      detail: digest.managerWatch.map(row => row.teacher + ' ' + Math.round(row.rate ?? 0) + '%').join(' · '),
+      detail: digest.managerWatch.map((row) => row.teacher + ' ' + Math.round(row.rate ?? 0) + '%').join(' · '),
       count: digest.managerWatch.length,
       href: '/renewal?view=funnel',
       tone: 'info',
@@ -265,7 +275,12 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   }
 
   if (bi && bi.funnel.base === 0 && bi.subject.courses === 0) {
-    digest.alerts.push({ key: 'bi-empty', text: (month ?? '这个月') + ' 没有续科 / 续生明细：BI 明细还没同步到这个批次。', tone: 'warning', href: '/operations' });
+    digest.alerts.push({
+      key: 'bi-empty',
+      text: (month ?? '这个月') + ' 没有续科 / 续生明细：BI 明细还没同步到这个批次。',
+      tone: 'warning',
+      href: '/operations',
+    });
   }
   if (digest.freshness.emptyTables.length > 0) {
     digest.alerts.push({
@@ -278,13 +293,23 @@ export function getWorkbench(userId: number, requested?: string | number | null)
   if (board && board.coverage.ready < board.coverage.total) {
     digest.alerts.push({
       key: 'metrics-pending',
-      text: 'BI 指标还有 ' + (board.coverage.total - board.coverage.ready) + ' / ' + board.coverage.total + ' 张没同步：BI 会话过期后点一次同步就补上。',
+      text:
+        'BI 指标还有 ' +
+        (board.coverage.total - board.coverage.ready) +
+        ' / ' +
+        board.coverage.total +
+        ' 张没同步：BI 会话过期后点一次同步就补上。',
       tone: 'info',
       href: '/operations?view=business#biz-metrics',
     });
   }
   if (plan && !plan.fetchedAt) {
-    digest.alerts.push({ key: 'no-plan', text: '还没有排课快照：断档与结课预警要靠它，去经营总览点「同步排课」。', tone: 'info', href: '/operations?view=business#biz-plan' });
+    digest.alerts.push({
+      key: 'no-plan',
+      text: '还没有排课快照：断档与结课预警要靠它，去经营总览点「同步排课」。',
+      tone: 'info',
+      href: '/operations?view=business#biz-plan',
+    });
   }
 
   return digest;

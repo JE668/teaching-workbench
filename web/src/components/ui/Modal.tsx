@@ -47,7 +47,7 @@ function getFocusableElements(container: HTMLElement) {
     (element) =>
       element.tabIndex >= 0 &&
       element.getAttribute('aria-disabled') !== 'true' &&
-      !element.closest('[hidden], [aria-hidden="true"], [inert]')
+      !element.closest('[hidden], [aria-hidden="true"], [inert]'),
   );
 }
 
@@ -140,7 +140,10 @@ function ModalContent({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className={cn('absolute inset-0 bg-slate-900/50 backdrop-blur-sm', closing ? 'animate-fade-out' : 'animate-fade-in')}
+        className={cn(
+          'absolute inset-0 bg-slate-900/50 backdrop-blur-sm',
+          closing ? 'animate-fade-out' : 'animate-fade-in',
+        )}
         onClick={closeOnOverlayClick ? handleClose : undefined}
         aria-hidden="true"
       />
@@ -155,7 +158,7 @@ function ModalContent({
           'relative flex w-full flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-modal',
           sizeClasses[size],
           'max-h-[calc(100vh-2rem)]',
-          closing ? 'animate-scale-out' : 'animate-scale-in'
+          closing ? 'animate-scale-out' : 'animate-scale-in',
         )}
       >
         {hasHeader && (

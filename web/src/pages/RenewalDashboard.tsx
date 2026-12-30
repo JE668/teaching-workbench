@@ -50,7 +50,7 @@ const VIEWS: { key: View; label: string }[] = [
   { key: 'window', label: '续费窗口' },
 ];
 
-const viewLabel = (key: View): string => VIEWS.find(item => item.key === key)?.label ?? key;
+const viewLabel = (key: View): string => VIEWS.find((item) => item.key === key)?.label ?? key;
 /** 悬停 / 聚焦页签时先起下载，点下去通常分包已经到位。 */
 function prefetchView(key: View): void {
   const loaders: Record<View, () => Promise<unknown>> = {
@@ -67,13 +67,14 @@ function prefetchView(key: View): void {
 }
 /** 三块 BI 大板自己取数、自己导 CSV；页头导出只服务预存与续费窗口；今日行动的导出在组件内部。 */
 const isBiView = (key: View): key is BiView => key === 'funnel' || key === 'subject' || key === 'manager';
-const hidesHeaderExport = (key: View): boolean => isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
+const hidesHeaderExport = (key: View): boolean =>
+  isBiView(key) || key === 'action' || key === 'ledger' || key === 'paused';
 
 /** 视图以 URL 为准：侧栏链接、浏览器前进后退、分享链接都会让 tab 跟着变。 */
 function viewFromQuery(raw: string | null): View {
   // 旧链接兼容：流失预警已由今日行动承接，产能预测拆回续费合同业绩与经营看板。
   const legacy = raw === 'followup' ? 'action' : raw === 'capacity' ? 'manager' : raw;
-  return VIEWS.find(item => item.key === legacy)?.key ?? 'funnel';
+  return VIEWS.find((item) => item.key === legacy)?.key ?? 'funnel';
 }
 
 function messageOf(error: unknown, label: string): string {
@@ -106,7 +107,9 @@ function SectionFailure({ label, message, onRetry }: { label: string; message: s
       <h2 className="text-base font-semibold text-slate-700 dark:text-slate-200">{label}加载失败</h2>
       <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">{message}</p>
       <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">空响应与请求失败分开处理；可单独重试本模块</p>
-      <Button className="mt-4" variant="outline" onClick={onRetry}>重试{label}</Button>
+      <Button className="mt-4" variant="outline" onClick={onRetry}>
+        重试{label}
+      </Button>
     </Card>
   );
 }
@@ -140,12 +143,15 @@ export default function RenewalDashboard() {
   const reportsRequestRef = useRef(0);
   const reportIdRef = useRef<number | null>(null);
 
-  const replaceReportParam = useCallback((id: number | null) => {
-    const next = new URLSearchParams(searchParamsRef.current);
-    if (id === null) next.delete('reportId');
-    else next.set('reportId', String(id));
-    setSearchParams(next, { replace: true });
-  }, [setSearchParams]);
+  const replaceReportParam = useCallback(
+    (id: number | null) => {
+      const next = new URLSearchParams(searchParamsRef.current);
+      if (id === null) next.delete('reportId');
+      else next.set('reportId', String(id));
+      setSearchParams(next, { replace: true });
+    },
+    [setSearchParams],
+  );
 
   const resetReportData = useCallback(() => {
     requestRefs.current.deposit += 1;
@@ -164,34 +170,39 @@ export default function RenewalDashboard() {
     setReportsLoading(true);
     setReportsError(null);
     try {
-      const response = await api.get('/renewal/reports') as { reports?: unknown };
+      const response = (await api.get('/renewal/reports')) as { reports?: unknown };
       if (!Array.isArray(response.reports)) throw new Error('接口响应缺少 reports 数组');
       const available = (response.reports as ReportSummary[]).filter(
-        report => report.status === 'committed' || report.status === 'committed_with_warnings',
+        (report) => report.status === 'committed' || report.status === 'committed_with_warnings',
       );
       if (requestId !== reportsRequestRef.current) return reportIdRef.current;
       const requestedRaw = searchParamsRef.current.get('reportId');
       const requestedId = requestedRaw === null ? null : Number(requestedRaw);
-      const requestedIsValid = requestedId !== null
-        && Number.isInteger(requestedId)
-        && requestedId > 0
-        && available.some(report => report.reportId === requestedId);
+      const requestedIsValid =
+        requestedId !== null &&
+        Number.isInteger(requestedId) &&
+        requestedId > 0 &&
+        available.some((report) => report.reportId === requestedId);
       // 经营总览的现金流卡按月份跳到本页：没有指定批次时按 statMonth 命中对应批次，不退回最新上传。
       const requestedMonth = searchParamsRef.current.get('month');
       const monthMatch = requestedMonth
-        ? available.find(report => report.statMonth === requestedMonth)?.reportId ?? null
+        ? (available.find((report) => report.statMonth === requestedMonth)?.reportId ?? null)
         : null;
       const current = reportIdRef.current;
-      const selected = current !== null && available.some(report => report.reportId === current)
-        ? current
-        : requestedIsValid ? requestedId : monthMatch ?? available[0]?.reportId ?? null;
+      const selected =
+        current !== null && available.some((report) => report.reportId === current)
+          ? current
+          : requestedIsValid
+            ? requestedId
+            : (monthMatch ?? available[0]?.reportId ?? null);
       if (selected !== current) resetReportData();
       setReports(available);
       setReportsLoaded(true);
       reportIdRef.current = selected;
       setReportId(selected);
       const resolvedByMonth = requestedRaw === null && monthMatch !== null && selected === monthMatch;
-      if (((requestedRaw !== null && !requestedIsValid) || resolvedByMonth) && current === null) replaceReportParam(selected);
+      if (((requestedRaw !== null && !requestedIsValid) || resolvedByMonth) && current === null)
+        replaceReportParam(selected);
       return selected;
     } catch (error) {
       if (requestId === reportsRequestRef.current) setReportsError(messageOf(error, '报表列表'));
@@ -203,14 +214,16 @@ export default function RenewalDashboard() {
 
   useEffect(() => {
     void loadReports();
-    return () => { reportsRequestRef.current += 1; };
+    return () => {
+      reportsRequestRef.current += 1;
+    };
   }, [loadReports]);
 
   /** 只加载两个页头带导出的明细视图；BI 大板与今日行动各自取数。 */
   const loadSection = useCallback(async (section: DataSection, id: number, version: number) => {
     const requestId = ++requestRefs.current[section];
-    setPendingSections(previous => new Set(previous).add(section));
-    setErrors(previous => {
+    setPendingSections((previous) => new Set(previous).add(section));
+    setErrors((previous) => {
       const next = { ...previous };
       delete next[section];
       return next;
@@ -227,13 +240,13 @@ export default function RenewalDashboard() {
         setWindowRows(responseRows(response));
         setWindowSource(responseWindowSource(response));
       }
-      setLoadedSections(previous => new Set(previous).add(section));
+      setLoadedSections((previous) => new Set(previous).add(section));
       loadedVersionRef.current[section] = version;
     } catch (error) {
-      if (isCurrent()) setErrors(previous => ({ ...previous, [section]: messageOf(error, viewLabel(section)) }));
+      if (isCurrent()) setErrors((previous) => ({ ...previous, [section]: messageOf(error, viewLabel(section)) }));
     } finally {
       if (requestId === requestRefs.current[section]) {
-        setPendingSections(previous => {
+        setPendingSections((previous) => {
           const next = new Set(previous);
           next.delete(section);
           return next;
@@ -268,7 +281,7 @@ export default function RenewalDashboard() {
     setRefreshing(true);
     try {
       await loadReports();
-      setDataVersion(version => version + 1);
+      setDataVersion((version) => version + 1);
     } finally {
       setRefreshing(false);
     }
@@ -282,7 +295,7 @@ export default function RenewalDashboard() {
     if (window.scrollY > 0) window.scrollTo({ top: 0, left: 0 });
   }, [view]);
 
-  const currentReport = reports.find(report => report.reportId === reportId);
+  const currentReport = reports.find((report) => report.reportId === reportId);
   const toast = useToastManager();
   useAutoRefresh({
     reportId,
@@ -290,7 +303,7 @@ export default function RenewalDashboard() {
     onRefresh: (event: RefreshEvent) => {
       if (event.type === 'data_changed' || event.type === 'report_updated') {
         toast.refresh('数据已更新', '检测到续费数据变更，正在刷新看板…', { duration: 3000 });
-        setDataVersion(version => version + 1);
+        setDataVersion((version) => version + 1);
         void loadReports();
       } else if (event.type === 'connected') {
         toast.success('实时连接已建立', '将自动接收数据更新推送', { duration: 2000 });
@@ -308,13 +321,17 @@ export default function RenewalDashboard() {
     }
     let alive = true;
     fetchBossSyncStatus()
-      .then(summary => {
+      .then((summary) => {
         if (!alive) return;
         const sameBatch = summary.reportId === null || summary.reportId === reportId;
         setBossSyncedAt(summary.status === 'succeeded' && sameBatch ? summary.syncedAt : null);
       })
-      .catch(() => { if (alive) setBossSyncedAt(null); });
-    return () => { alive = false; };
+      .catch(() => {
+        if (alive) setBossSyncedAt(null);
+      });
+    return () => {
+      alive = false;
+    };
   }, [reportId, dataVersion]);
 
   // 数据新鲜度：按当前批次的 uploadedAt 计算（1 小时内 live / 1 天内 recent / 更旧 stale）。
@@ -342,27 +359,39 @@ export default function RenewalDashboard() {
     if (!currentReport || !dataSection) return;
     const prefix = `续费-${currentReport.centerName || '学习中心'}-${currentReport.statMonth || '未识别月份'}-${viewLabel(view)}`;
     if (dataSection === 'deposit') {
-      downloadCsv(prefix, [
-        { label: '建券员工', value: raw => (raw as DepositOverview['rows'][number]).employee },
-        { label: '建券时间', value: raw => (raw as DepositOverview['rows'][number]).createdAt },
-        { label: '金额', value: raw => (raw as DepositOverview['rows'][number]).amount },
-        { label: '支付状态', value: raw => (raw as DepositOverview['rows'][number]).payStatus },
-        { label: '使用状态', value: raw => (raw as DepositOverview['rows'][number]).useStatus },
-        { label: '关联学生', value: raw => (raw as DepositOverview['rows'][number]).studentName },
-        { label: '学生年级', value: raw => (raw as DepositOverview['rows'][number]).grade },
-        { label: '意向使用年级', value: raw => (raw as DepositOverview['rows'][number]).intendedGrade },
-        { label: '关联合同编号', value: raw => (raw as DepositOverview['rows'][number]).contractNo },
-        { label: '备注', value: raw => (raw as DepositOverview['rows'][number]).remark },
-      ], depositOverview?.rows ?? []);
+      downloadCsv(
+        prefix,
+        [
+          { label: '建券员工', value: (raw) => (raw as DepositOverview['rows'][number]).employee },
+          { label: '建券时间', value: (raw) => (raw as DepositOverview['rows'][number]).createdAt },
+          { label: '金额', value: (raw) => (raw as DepositOverview['rows'][number]).amount },
+          { label: '支付状态', value: (raw) => (raw as DepositOverview['rows'][number]).payStatus },
+          { label: '使用状态', value: (raw) => (raw as DepositOverview['rows'][number]).useStatus },
+          { label: '关联学生', value: (raw) => (raw as DepositOverview['rows'][number]).studentName },
+          { label: '学生年级', value: (raw) => (raw as DepositOverview['rows'][number]).grade },
+          { label: '意向使用年级', value: (raw) => (raw as DepositOverview['rows'][number]).intendedGrade },
+          { label: '关联合同编号', value: (raw) => (raw as DepositOverview['rows'][number]).contractNo },
+          { label: '备注', value: (raw) => (raw as DepositOverview['rows'][number]).remark },
+        ],
+        depositOverview?.rows ?? [],
+      );
       return;
     }
-    downloadCsv(prefix, [
-      { label: '学生', value: row => row.studentName }, { label: '学生ID', value: row => row.studentId },
-      { label: '年级', value: row => row.grade }, { label: '在读学校', value: row => row.school },
-      { label: '科目', value: row => row.subject }, { label: '剩余课时', value: row => row.remainingHours },
-      { label: '学生状态', value: row => row.studentStatus }, { label: '科目状态', value: row => row.subjectStatus },
-      { label: '停/结课日期', value: row => row.stopDate },
-    ], windowRows);
+    downloadCsv(
+      prefix,
+      [
+        { label: '学生', value: (row) => row.studentName },
+        { label: '学生ID', value: (row) => row.studentId },
+        { label: '年级', value: (row) => row.grade },
+        { label: '在读学校', value: (row) => row.school },
+        { label: '科目', value: (row) => row.subject },
+        { label: '剩余课时', value: (row) => row.remainingHours },
+        { label: '学生状态', value: (row) => row.studentStatus },
+        { label: '科目状态', value: (row) => row.subjectStatus },
+        { label: '停/结课日期', value: (row) => row.stopDate },
+      ],
+      windowRows,
+    );
   };
 
   if (reportsLoaded && reports.length === 0 && !reportsError) {
@@ -374,7 +403,13 @@ export default function RenewalDashboard() {
             icon={<TrendingUp className="h-7 w-7" />}
             title="还没有这个月的续费数据"
             description="续科率 / 续生率来自 BI，业绩来自 BOSS 个人业绩统计，教学 3S 来自教学平台。在经营看板同步三系统后，这里按月出数。"
-            action={<div className="flex flex-wrap items-center justify-center gap-2"><Link to="/operations"><Button icon={<RefreshCw className="h-4 w-4" />}>去经营看板同步</Button></Link></div>}
+            action={
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <Link to="/operations">
+                  <Button icon={<RefreshCw className="h-4 w-4" />}>去经营看板同步</Button>
+                </Link>
+              </div>
+            }
           />
         </Card>
       </div>
@@ -386,32 +421,46 @@ export default function RenewalDashboard() {
       <EmptyState
         title={`这个月没有${viewLabel(view)}数据`}
         description="三系统里这个月没有对应的表，或该表本身为空；换一个月份，或在经营看板重新同步后再看。"
-        action={<Button variant="outline" onClick={retryCurrent}>重新加载</Button>}
+        action={
+          <Button variant="outline" onClick={retryCurrent}>
+            重新加载
+          </Button>
+        }
       />
     </Card>
   );
 
   const renderCurrentView = () => {
     if (reportId === null) return null;
-    if (isBiView(view)) return <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />;
+    if (isBiView(view))
+      return (
+        <BiBoard reportId={reportId} view={view} refreshKey={dataVersion} onOpenAction={() => selectView('action')} />
+      );
     if (view === 'action') return <ActionListView freshness={dataFreshness} reportId={reportId} />;
-    if (view === 'ledger') return (
-      <ManagerLedgerView
-        freshness={dataFreshness}
-        reportId={reportId}
-        onOpenPaused={manager => {
-          selectView('paused', manager);
-        }}
-      />
-    );
-    if (view === 'paused') return <PausedStudentsView freshness={dataFreshness} reportId={reportId} initialManager={pausedManager} />;
+    if (view === 'ledger')
+      return (
+        <ManagerLedgerView
+          freshness={dataFreshness}
+          reportId={reportId}
+          onOpenPaused={(manager) => {
+            selectView('paused', manager);
+          }}
+        />
+      );
+    if (view === 'paused')
+      return <PausedStudentsView freshness={dataFreshness} reportId={reportId} initialManager={pausedManager} />;
     if (!currentLoaded) {
       if (currentError) return <SectionFailure label={viewLabel(view)} message={currentError} onRetry={retryCurrent} />;
-      return currentPending
-        ? <p role="status" className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">正在加载{viewLabel(view)}…</p>
-        : <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">等待报表数据…</div>;
+      return currentPending ? (
+        <p role="status" className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
+          正在加载{viewLabel(view)}…
+        </p>
+      ) : (
+        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">等待报表数据…</div>
+      );
     }
-    if (view === 'deposit') return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : renderDataEmpty();
+    if (view === 'deposit')
+      return depositOverview ? <DepositView overview={depositOverview} freshness={dataFreshness} /> : renderDataEmpty();
     if (view === 'window') return <WindowView rows={windowRows} freshness={dataFreshness} source={windowSource} />;
     return null;
   };
@@ -420,22 +469,43 @@ export default function RenewalDashboard() {
     <div className="flex flex-wrap items-center gap-2">
       <select
         value={reportId ?? ''}
-        onChange={event => selectReport(Number(event.target.value))}
+        onChange={(event) => selectReport(Number(event.target.value))}
         className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
         aria-label="选择统计月"
       >
         {reportId === null && <option value="">请选择统计月</option>}
-        {reports.map(report => (
+        {reports.map((report) => (
           <option key={report.reportId} value={report.reportId}>
             {(report.statMonth || '未识别月份') + (report.centerName ? ' · ' + report.centerName : '')}
           </option>
         ))}
       </select>
-      <Link to="/operations" className="rounded-lg px-2 py-1.5 text-xs font-medium text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30">经营看板 →</Link>
+      <Link
+        to="/operations"
+        className="rounded-lg px-2 py-1.5 text-xs font-medium text-brand-600 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30"
+      >
+        经营看板 →
+      </Link>
       {!hidesHeaderExport(view) && (
-        <Button variant="outline" size="md" disabled={!currentLoaded || !currentReport} icon={<Download className="h-4 w-4" />} onClick={exportCurrentView}>导出当前视图</Button>
+        <Button
+          variant="outline"
+          size="md"
+          disabled={!currentLoaded || !currentReport}
+          icon={<Download className="h-4 w-4" />}
+          onClick={exportCurrentView}
+        >
+          导出当前视图
+        </Button>
       )}
-      <Button variant="outline" size="md" disabled={refreshing} icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />} onClick={() => void refresh()}>刷新</Button>
+      <Button
+        variant="outline"
+        size="md"
+        disabled={refreshing}
+        icon={<RefreshCw className={cn('h-4 w-4', refreshing && 'animate-spin')} />}
+        onClick={() => void refresh()}
+      >
+        刷新
+      </Button>
     </div>
   );
 
@@ -445,7 +515,9 @@ export default function RenewalDashboard() {
         <AIBudgetAlert />
         {reportsError && <SectionFailure label="报表列表" message={reportsError} onRetry={() => void loadReports()} />}
         {reportId === null && !reportsError && (
-          <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">{reportsLoading ? '加载报表列表…' : '还没有可选月份'}</div>
+          <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
+            {reportsLoading ? '加载报表列表…' : '还没有可选月份'}
+          </div>
         )}
         {reportId !== null && (
           <>
@@ -460,12 +532,23 @@ export default function RenewalDashboard() {
             />
             <SourceStrip month={currentReport?.statMonth ?? null} refreshKey={dataVersion} />
             {currentError && currentLoaded && (
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-900/30" role="alert">
-                <p className="text-sm font-medium text-amber-800 dark:text-amber-300">更新失败，当前保留上次成功数据：{currentError}</p>
-                <Button className="mt-2" size="sm" variant="outline" onClick={retryCurrent}>重试{viewLabel(view)}</Button>
+              <div
+                className="rounded-xl border border-amber-200 bg-amber-50 p-4 dark:border-amber-900/50 dark:bg-amber-900/30"
+                role="alert"
+              >
+                <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
+                  更新失败，当前保留上次成功数据：{currentError}
+                </p>
+                <Button className="mt-2" size="sm" variant="outline" onClick={retryCurrent}>
+                  重试{viewLabel(view)}
+                </Button>
               </div>
             )}
-            {currentLoaded && currentPending && <p className="text-xs text-slate-500 dark:text-slate-400" role="status">正在刷新，当前显示上次成功数据…</p>}
+            {currentLoaded && currentPending && (
+              <p className="text-xs text-slate-500 dark:text-slate-400" role="status">
+                正在刷新，当前显示上次成功数据…
+              </p>
+            )}
             <div id="renewal-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('renewal-view', view)}>
               <Suspense fallback={<ViewLoading label={viewLabel(view)} />}>{renderCurrentView()}</Suspense>
             </div>

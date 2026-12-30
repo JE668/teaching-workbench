@@ -37,15 +37,19 @@ function owner(_text: string): number {
 }
 
 function recordBi(userId: number, statMonth: string, status = 'succeeded'): void {
-  renewalDb.prepare(
-    "INSERT INTO renewal_bi_sync (report_id, uploaded_by, stat_month, status, message, subject_rows, student_rows) VALUES (NULL, ?, ?, ?, 'seed', 12, 20)",
-  ).run(userId, statMonth, status);
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_bi_sync (report_id, uploaded_by, stat_month, status, message, subject_rows, student_rows) VALUES (NULL, ?, ?, ?, 'seed', 12, 20)",
+    )
+    .run(userId, statMonth, status);
 }
 
 function recordBoss(userId: number, statMonth: string, status = 'succeeded'): void {
-  renewalDb.prepare(
-    "INSERT INTO renewal_boss_sync (report_id, uploaded_by, stat_month, status, message, perf_rows, total_amount) VALUES (NULL, ?, ?, ?, 'seed', 8, 1000)",
-  ).run(userId, statMonth, status);
+  renewalDb
+    .prepare(
+      "INSERT INTO renewal_boss_sync (report_id, uploaded_by, stat_month, status, message, perf_rows, total_amount) VALUES (NULL, ?, ?, ?, 'seed', 8, 1000)",
+    )
+    .run(userId, statMonth, status);
 }
 
 test('月份轴：往前推 N 个月，跨年不出 13 月也不出 0 月', () => {
@@ -93,7 +97,10 @@ test('矩阵按月份给最近一次 BI / Boss 结果，没同步过的月份是
   recordBoss(userId, '2026-11');
   recordBi(userId, '2026-10', 'failed');
   const rows = historyMatrix(userId, 3, '2026-12');
-  assert.deepEqual(rows.map(row => row.statMonth), ['2026-10', '2026-11', '2026-12']);
+  assert.deepEqual(
+    rows.map((row) => row.statMonth),
+    ['2026-10', '2026-11', '2026-12'],
+  );
   assert.equal(rows[0].bi?.status, 'failed');
   assert.equal(rows[0].boss, null);
   assert.equal(rows[1].bi?.rows, 12);
@@ -110,12 +117,18 @@ test('已同步成功的月份跳过，一个外呼都不发', async () => {
   const started = startHistorySync(userId, { months: ['2026-10', '2026-11'], wait: async () => {} });
   assert.equal(started.started, true);
   // 后台是异步跑的，等它收尾
-  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
   const job = getHistoryJob(userId);
   assert.equal(job.running, false);
   assert.equal(job.months.length, 2);
-  assert.deepEqual(job.months.map(item => item.bi.status), ['skipped', 'skipped']);
-  assert.deepEqual(job.months.map(item => item.boss.status), ['skipped', 'skipped']);
+  assert.deepEqual(
+    job.months.map((item) => item.bi.status),
+    ['skipped', 'skipped'],
+  );
+  assert.deepEqual(
+    job.months.map((item) => item.boss.status),
+    ['skipped', 'skipped'],
+  );
   assert.equal(job.aborted, false);
 });
 
@@ -124,7 +137,7 @@ test('BI 授权过期就整批停下，后面的月份不再外呼', async () =>
   // 这个用例不留任何会话：runBiSync 会立刻回 auth_expired
   const started = startHistorySync(userId, { months: ['2026-11', '2026-12'], wait: async () => {} });
   assert.equal(started.started, true);
-  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
   const job = getHistoryJob(userId);
   assert.equal(job.running, false);
   assert.equal(job.aborted, true);
@@ -141,7 +154,7 @@ test('Boss 授权过期只停业绩，BI 明细照补，整批不算中止', asy
   recordBi(userId, '2026-12');
   const started = startHistorySync(userId, { months: ['2026-11', '2026-12'], wait: async () => {} });
   assert.equal(started.started, true);
-  for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
   const job = getHistoryJob(userId);
   assert.equal(job.running, false);
   assert.equal(job.aborted, false, 'Boss 挂了不该把整批标成中止');
@@ -149,7 +162,10 @@ test('Boss 授权过期只停业绩，BI 明细照补，整批不算中止', asy
   assert.equal(job.months[0].boss.status, 'auth_expired');
   assert.equal(job.months[1].boss.status, 'skipped');
   assert.match(job.months[1].boss.message, /Boss 未授权/);
-  assert.deepEqual(job.months.map(item => item.bi.status), ['skipped', 'skipped']);
+  assert.deepEqual(
+    job.months.map((item) => item.bi.status),
+    ['skipped', 'skipped'],
+  );
 });
 
 test('早于 2022-09 的月份不查 BI：只补业绩，也不该被当成 BI 过期', async () => {
@@ -157,11 +173,14 @@ test('早于 2022-09 的月份不查 BI：只补业绩，也不该被当成 BI �
   // 这几年 BI 里根本没有续科明细，硬查会返回 0 行还白等一轮；Boss 也没有会话
   const started = startHistorySync(userId, { months: ['2015-01', '2015-02'], wait: async () => {} });
   assert.equal(started.started, true);
-  for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
   const job = getHistoryJob(userId);
   assert.equal(job.running, false);
   assert.equal(job.aborted, false, '早年的月份不该把整批标成中止');
-  assert.deepEqual(job.months.map(item => item.bi.status), ['skipped', 'skipped']);
+  assert.deepEqual(
+    job.months.map((item) => item.bi.status),
+    ['skipped', 'skipped'],
+  );
   assert.match(job.months[0].bi.message, /2022-09/);
   assert.equal(job.months[0].boss.status, 'auth_expired');
   assert.equal(job.months[1].boss.status, 'skipped');
@@ -179,11 +198,11 @@ test('Boss 确认该月无业绩时回填步骤记 empty，不记 failed', async
   try {
     const started = startHistorySync(userId, { months: ['2015-01'], wait: async () => {} });
     assert.equal(started.started, true);
-    for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+    for (let i = 0; i < 100 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
     const job = getHistoryJob(userId);
     assert.equal(job.months[0].boss.status, 'empty');
     assert.match(job.months[0].boss.message, /没有签约业绩/);
-    const matrix = historyMatrix(userId, 144, '2026-12').find(row => row.statMonth === '2015-01');
+    const matrix = historyMatrix(userId, 144, '2026-12').find((row) => row.statMonth === '2015-01');
     assert.equal(matrix?.boss?.status, 'empty');
   } finally {
     (globalThis as any).fetch = realFetch;
@@ -198,5 +217,5 @@ test('回填在跑的时候不再启动第二批', async () => {
   const second = startHistorySync(userId, { months: ['2026-12'], wait: async () => {} });
   assert.equal(second.started, false);
   assert.match(second.message, /已经在跑/);
-  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise(r => setTimeout(r, 10));
+  for (let i = 0; i < 50 && getHistoryJob(userId).running; i++) await new Promise((r) => setTimeout(r, 10));
 });

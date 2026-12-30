@@ -29,7 +29,7 @@ export async function writeExportToWorkbook(sheets: ExportSheet[]): Promise<Exce
     if (sheetData.styles?.header) {
       applyStyle(headerRow, sheetData.styles.header);
     }
-    headerRow.eachCell(cell => {
+    headerRow.eachCell((cell) => {
       cell.border = {
         top: { style: 'thin', color: { argb: 'E2E8F0' } },
         bottom: { style: 'medium', color: { argb: '4F46E5' } },
@@ -45,19 +45,19 @@ export async function writeExportToWorkbook(sheets: ExportSheet[]): Promise<Exce
     for (let i = 0; i < sheetData.rows.length; i++) {
       const rowData = sheetData.rows[i];
       const row = worksheet.addRow(rowData);
-      
+
       if (sheetData.styles?.body) {
         applyStyle(row, sheetData.styles.body);
       }
-      
-      row.eachCell(cell => {
+
+      row.eachCell((cell) => {
         cell.border = {
           top: { style: 'thin', color: { argb: 'E2E8F0' } },
           bottom: { style: 'thin', color: { argb: 'E2E8F0' } },
           left: { style: 'thin', color: { argb: 'E2E8F0' } },
           right: { style: 'thin', color: { argb: 'E2E8F0' } },
         };
-        
+
         // 交替行背景
         if (i % 2 === 1) {
           cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'F8FAFC' } };
@@ -84,8 +84,21 @@ export async function writeExportToWorkbook(sheets: ExportSheet[]): Promise<Exce
   return workbook;
 }
 
-function applyStyle(row: ExcelJS.Row, style: Partial<{ font?: { bold?: boolean; color?: string; size?: number; name?: string }; fill?: { type: 'pattern'; pattern: 'solid'; fgColor: string }; alignment?: { horizontal?: 'left' | 'center' | 'right'; vertical?: 'top' | 'middle' | 'bottom'; wrapText?: boolean }; border?: { top?: any; bottom?: any; left?: any; right?: any }; numFmt?: string }>) {
-  row.eachCell(cell => {
+function applyStyle(
+  row: ExcelJS.Row,
+  style: Partial<{
+    font?: { bold?: boolean; color?: string; size?: number; name?: string };
+    fill?: { type: 'pattern'; pattern: 'solid'; fgColor: string };
+    alignment?: {
+      horizontal?: 'left' | 'center' | 'right';
+      vertical?: 'top' | 'middle' | 'bottom';
+      wrapText?: boolean;
+    };
+    border?: { top?: any; bottom?: any; left?: any; right?: any };
+    numFmt?: string;
+  }>,
+) {
+  row.eachCell((cell) => {
     if (style.font) {
       cell.font = {
         bold: style.font.bold ?? false,
@@ -122,12 +135,16 @@ function applyStyle(row: ExcelJS.Row, style: Partial<{ font?: { bold?: boolean; 
   });
 }
 
-
-
 /**
  * 生成导出文件并返回 Buffer
  */
-export async function generateExportBuffer(options: { reportId: number; userId: number; template?: string; centerName?: string; months?: string[] }): Promise<Buffer> {
+export async function generateExportBuffer(options: {
+  reportId: number;
+  userId: number;
+  template?: string;
+  centerName?: string;
+  months?: string[];
+}): Promise<Buffer> {
   const { buildExport } = await import('./exportService.js');
   const sheets = await buildExport(options as any);
   const workbook = await writeExportToWorkbook(sheets);
@@ -138,8 +155,10 @@ export async function generateExportBuffer(options: { reportId: number; userId: 
 /**
  * 生成导出文件并保存到磁盘
  */
-export async function generateExportFile(options: { reportId: number; userId: number; template?: string; centerName?: string; months?: string[] }, outputPath: string): Promise<void> {
+export async function generateExportFile(
+  options: { reportId: number; userId: number; template?: string; centerName?: string; months?: string[] },
+  outputPath: string,
+): Promise<void> {
   const buffer = await generateExportBuffer(options);
   await fs.promises.writeFile(outputPath, buffer);
 }
-

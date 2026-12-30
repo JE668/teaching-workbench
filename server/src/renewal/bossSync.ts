@@ -55,12 +55,16 @@ function localStamp(iso: string | null): string {
 }
 
 function currentPerfCount(reportId: number): number {
-  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_live_perf WHERE report_id = ?').get(reportId) as { n?: number };
+  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_live_perf WHERE report_id = ?').get(reportId) as {
+    n?: number;
+  };
   return Number(row?.n ?? 0);
 }
 
 function currentDepositCount(reportId: number): number {
-  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_deposit_coupon WHERE report_id = ?').get(reportId) as { n?: number };
+  const row = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_deposit_coupon WHERE report_id = ?')
+    .get(reportId) as { n?: number };
   return Number(row?.n ?? 0);
 }
 
@@ -69,8 +73,15 @@ function assertRowSwing(before: number, after: number): void {
   const delta = Math.abs(after - before) / before;
   if (delta > ROW_SWING_LIMIT) {
     throw new BiQueryError(
-      '业绩行数从 ' + before + ' 变成 ' + after + '（波动 ' + Math.round(delta * 100) + '%），超过 ' +
-        Math.round(ROW_SWING_LIMIT * 100) + '% 阈值，已拒绝覆盖。请先核对 Boss 侧数据是否正常。',
+      '业绩行数从 ' +
+        before +
+        ' 变成 ' +
+        after +
+        '（波动 ' +
+        Math.round(delta * 100) +
+        '%），超过 ' +
+        Math.round(ROW_SWING_LIMIT * 100) +
+        '% 阈值，已拒绝覆盖。请先核对 Boss 侧数据是否正常。',
     );
   }
 }
@@ -112,9 +123,26 @@ function writeMonthData(
     renewalDb.prepare('DELETE FROM renewal_live_perf WHERE report_id = ?').run(reportId);
     for (const r of perf.rows) {
       ins.run(
-        reportId, userId, perf.statMonth, r.person, r.personNo, r.campus, r.signStaff, r.organization,
-        r.student, r.grade, r.contractType, r.productType, r.newAmount, r.renewAmount, r.refundAmount,
-        r.liveIncomeAmount, r.liveRefundAmount, r.totalAmount, r.bonusType, r.sourceRow,
+        reportId,
+        userId,
+        perf.statMonth,
+        r.person,
+        r.personNo,
+        r.campus,
+        r.signStaff,
+        r.organization,
+        r.student,
+        r.grade,
+        r.contractType,
+        r.productType,
+        r.newAmount,
+        r.renewAmount,
+        r.refundAmount,
+        r.liveIncomeAmount,
+        r.liveRefundAmount,
+        r.totalAmount,
+        r.bonusType,
+        r.sourceRow,
         localStamp(perf.fetchedAt),
       );
     }
@@ -123,20 +151,44 @@ function writeMonthData(
     renewalDb.prepare('DELETE FROM renewal_deposit_coupon WHERE report_id = ?').run(reportId);
     for (const r of deposit.rows) {
       insDeposit.run(
-        reportId, r.employee, r.amount, r.createdAt, r.useStatus, r.useRefundAt, r.contractNo,
-        r.payStatus, r.studentId, r.studentName, r.grade, r.intendedGrade, r.remark, r.sourceRow,
+        reportId,
+        r.employee,
+        r.amount,
+        r.createdAt,
+        r.useStatus,
+        r.useRefundAt,
+        r.contractNo,
+        r.payStatus,
+        r.studentId,
+        r.studentName,
+        r.grade,
+        r.intendedGrade,
+        r.remark,
+        r.sourceRow,
       );
     }
-    const note = (mergedIntoExcel ? '续科/续生/其他 sheet 保留 Excel 原值；' : '') +
-      '个人业绩明细已由 Boss 实时同步于 ' + localStamp(perf.fetchedAt) +
-      '；预存定金券 ' + deposit.rows.length + ' 张（建券 ' + deposit.beginDate + '~' + deposit.endDate + '）';
-    renewalDb.prepare(`
+    const note =
+      (mergedIntoExcel ? '续科/续生/其他 sheet 保留 Excel 原值；' : '') +
+      '个人业绩明细已由 Boss 实时同步于 ' +
+      localStamp(perf.fetchedAt) +
+      '；预存定金券 ' +
+      deposit.rows.length +
+      ' 张（建券 ' +
+      deposit.beginDate +
+      '~' +
+      deposit.endDate +
+      '）';
+    renewalDb
+      .prepare(
+        `
       UPDATE renewal_report
       SET status = 'committed', note = ?,
           row_count = CASE WHEN ? THEN row_count ELSE ? END,
           uploaded_at = CASE WHEN ? THEN uploaded_at ELSE (${SQL_NOW}) END
       WHERE id = ?
-    `).run(note, mergedIntoExcel ? 1 : 0, perf.rows.length + deposit.rows.length, mergedIntoExcel ? 1 : 0, reportId);
+    `,
+      )
+      .run(note, mergedIntoExcel ? 1 : 0, perf.rows.length + deposit.rows.length, mergedIntoExcel ? 1 : 0, reportId);
   });
   run();
 }
@@ -153,18 +205,36 @@ function recordSync(
   depositAmount: number,
   durationMs: number,
 ): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_boss_sync
       (report_id, uploaded_by, stat_month, status, message, perf_rows, total_amount,
        deposit_rows, deposit_amount, duration_ms)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(reportId, userId, statMonth, status, message, rows, totalAmount, depositRows, depositAmount, durationMs);
+  `,
+    )
+    .run(reportId, userId, statMonth, status, message, rows, totalAmount, depositRows, depositAmount, durationMs);
 }
 
-function emptyResult(status: BossSyncStatus, statMonth: string | null, message: string, durationMs: number): BossSyncResult {
+function emptyResult(
+  status: BossSyncStatus,
+  statMonth: string | null,
+  message: string,
+  durationMs: number,
+): BossSyncResult {
   return {
-    status, reportId: null, statMonth, perfRows: 0, totalAmount: 0, depositRows: 0, depositAmount: 0,
-    fetchedAt: null, durationMs, message, mergedIntoExcel: false,
+    status,
+    reportId: null,
+    statMonth,
+    perfRows: 0,
+    totalAmount: 0,
+    depositRows: 0,
+    depositAmount: 0,
+    fetchedAt: null,
+    durationMs,
+    message,
+    mergedIntoExcel: false,
   };
 }
 
@@ -190,13 +260,28 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
       const perf = await fetchBossMonth(session, statMonth);
       const deposit = await fetchBossDepositCoupons(session, statMonth);
       // 行数波动拦截、金额过滤之前先完整留档：拿到什么就存什么，规则拒绝覆盖也不影响离线原始数据。
-      archiveSourceRows('boss', 'performance', statMonth, perf.rawRows ?? (perf.rows as unknown as Array<Record<string, unknown>>), { records: perf.records, fetchedAt: perf.fetchedAt }, userId);
-      archiveSourceRows('boss', 'deposit_coupon', statMonth, deposit.rawRows ?? (deposit.rows as unknown as Array<Record<string, unknown>>), { total: deposit.total, beginDate: deposit.beginDate, endDate: deposit.endDate, fetchedAt: deposit.fetchedAt }, userId);
+      archiveSourceRows(
+        'boss',
+        'performance',
+        statMonth,
+        perf.rawRows ?? (perf.rows as unknown as Array<Record<string, unknown>>),
+        { records: perf.records, fetchedAt: perf.fetchedAt },
+        userId,
+      );
+      archiveSourceRows(
+        'boss',
+        'deposit_coupon',
+        statMonth,
+        deposit.rawRows ?? (deposit.rows as unknown as Array<Record<string, unknown>>),
+        { total: deposit.total, beginDate: deposit.beginDate, endDate: deposit.endDate, fetchedAt: deposit.fetchedAt },
+        userId,
+      );
       if (perf.rows.length === 0 && deposit.rows.length === 0) {
         // 0 行不是失败：2015-01 这种更早的月份 Boss 里本来就没签约。
         // 记成 failed 会在月份表里显示红「失败」，用户以为要重授权，实际是没业务。
         const durationMs = Date.now() - startedAt;
-        const emptyMessage = 'Boss 这个月没有签约业绩，也没有预存券（建券 ' + deposit.beginDate + '~' + deposit.endDate + '），不算失败';
+        const emptyMessage =
+          'Boss 这个月没有签约业绩，也没有预存券（建券 ' + deposit.beginDate + '~' + deposit.endDate + '），不算失败';
         recordSync(userId, null, statMonth, 'empty', emptyMessage, 0, 0, 0, 0, durationMs);
         return emptyResult('empty', statMonth, emptyMessage, durationMs);
       }
@@ -219,21 +304,58 @@ export async function runBossSync(userId: number, options: { statMonth?: string 
       const totalAmount = Math.round(perf.rows.reduce((sum, r) => sum + r.totalAmount, 0) * 100) / 100;
       const depositAmount = Math.round(deposit.rows.reduce((sum, r) => sum + r.amount, 0) * 100) / 100;
       const durationMs = Date.now() - startedAt;
-      const message = '已同步 ' + statMonth + '：业绩 ' + perf.rows.length + ' 条 / 合计 ¥' +
-        totalAmount.toLocaleString('zh-CN') + '；预存券 ' + deposit.rows.length + ' 张 / ¥' +
-        depositAmount.toLocaleString('zh-CN') + '（建券 ' + deposit.beginDate + '~' + deposit.endDate + '）';
+      const message =
+        '已同步 ' +
+        statMonth +
+        '：业绩 ' +
+        perf.rows.length +
+        ' 条 / 合计 ¥' +
+        totalAmount.toLocaleString('zh-CN') +
+        '；预存券 ' +
+        deposit.rows.length +
+        ' 张 / ¥' +
+        depositAmount.toLocaleString('zh-CN') +
+        '（建券 ' +
+        deposit.beginDate +
+        '~' +
+        deposit.endDate +
+        '）';
       recordSync(
-        userId, target.reportId, statMonth, 'succeeded', message,
-        perf.rows.length, totalAmount, deposit.rows.length, depositAmount, durationMs,
+        userId,
+        target.reportId,
+        statMonth,
+        'succeeded',
+        message,
+        perf.rows.length,
+        totalAmount,
+        deposit.rows.length,
+        depositAmount,
+        durationMs,
       );
       log.info(
-        { userId, reportId: target.reportId, statMonth, rows: perf.rows.length, totalAmount, depositRows: deposit.rows.length, depositAmount },
+        {
+          userId,
+          reportId: target.reportId,
+          statMonth,
+          rows: perf.rows.length,
+          totalAmount,
+          depositRows: deposit.rows.length,
+          depositAmount,
+        },
         'Boss 业绩与预存券同步完成',
       );
       return {
-        status: 'succeeded', reportId: target.reportId, statMonth, perfRows: perf.rows.length,
-        totalAmount, depositRows: deposit.rows.length, depositAmount,
-        fetchedAt: perf.fetchedAt, durationMs, message, mergedIntoExcel: target.mergedIntoExcel,
+        status: 'succeeded',
+        reportId: target.reportId,
+        statMonth,
+        perfRows: perf.rows.length,
+        totalAmount,
+        depositRows: deposit.rows.length,
+        depositAmount,
+        fetchedAt: perf.fetchedAt,
+        durationMs,
+        message,
+        mergedIntoExcel: target.mergedIntoExcel,
       };
     } catch (error) {
       const durationMs = Date.now() - startedAt;
@@ -270,15 +392,20 @@ export interface BossSyncSummary {
 }
 
 export function getBossSyncSummary(userId: number): BossSyncSummary {
-  const last = renewalDb.prepare(`
+  const last = renewalDb
+    .prepare(
+      `
     SELECT report_id, stat_month, status, message, fetched_at, perf_rows, total_amount,
            deposit_rows, deposit_amount, duration_ms
     FROM renewal_boss_sync WHERE uploaded_by = ? ORDER BY id DESC LIMIT 1
-  `).get(userId) as any;
+  `,
+    )
+    .get(userId) as any;
   const session = readBossSession(userId);
-  const ageMinutes = last?.fetched_at && last.status === 'succeeded'
-    ? Math.max(0, Math.round((Date.now() - parseLocalStamp(last.fetched_at)) / 60000))
-    : null;
+  const ageMinutes =
+    last?.fetched_at && last.status === 'succeeded'
+      ? Math.max(0, Math.round((Date.now() - parseLocalStamp(last.fetched_at)) / 60000))
+      : null;
   return {
     status: (last?.status as BossSyncStatus) ?? 'never',
     message: last?.message ?? '尚未同步过实时业绩',
@@ -314,10 +441,14 @@ export function currentStatMonth(now = new Date()): string {
 /** 登录后自动同步：有会话 + 距上次成功 ≥ 30 分钟才跑。 */
 export function shouldSyncBossOnLogin(userId: number): boolean {
   if (!readBossSession(userId)) return false;
-  const last = renewalDb.prepare(`
+  const last = renewalDb
+    .prepare(
+      `
     SELECT fetched_at FROM renewal_boss_sync
     WHERE uploaded_by = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1
-  `).get(userId) as { fetched_at?: string } | undefined;
+  `,
+    )
+    .get(userId) as { fetched_at?: string } | undefined;
   if (!last?.fetched_at) return true;
   return Date.now() - parseLocalStamp(last.fetched_at) >= 30 * 60 * 1000;
 }

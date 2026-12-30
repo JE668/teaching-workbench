@@ -68,7 +68,9 @@ router.get('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
     return res.status(400).json({ error: '无效的记录 ID' });
   }
 
-  const row = db.prepare('SELECT payload FROM observation_drafts WHERE user_id = ? AND observation_id = ?').get(userId, observationId) as { payload: string } | undefined;
+  const row = db
+    .prepare('SELECT payload FROM observation_drafts WHERE user_id = ? AND observation_id = ?')
+    .get(userId, observationId) as { payload: string } | undefined;
   if (row) {
     // 脏 payload 按「没有草稿」处理，不让单条数据把 GET 打成 500
     try {
@@ -103,12 +105,14 @@ router.put('/:id/draft', (req: AuthenticatedRequest, res: Response) => {
   }
 
   const payloadStr = JSON.stringify(payload);
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO observation_drafts (user_id, observation_id, payload, updated_at)
     VALUES (?, ?, ?, datetime('now', '+8 hours'))
     ON CONFLICT(user_id, observation_id)
     DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at
-  `).run(userId, observationId, payloadStr);
+  `,
+  ).run(userId, observationId, payloadStr);
 
   // 广播给其他在线客户端
   const msg = {
@@ -196,7 +200,9 @@ router.get('/:id/draft/stream', (req: AuthenticatedRequest, res: Response) => {
   callbacks.push(handler);
 
   // 发送初始状态
-  const row = db.prepare('SELECT payload FROM observation_drafts WHERE user_id = ? AND observation_id = ?').get(userId, observationId) as { payload: string } | undefined;
+  const row = db
+    .prepare('SELECT payload FROM observation_drafts WHERE user_id = ? AND observation_id = ?')
+    .get(userId, observationId) as { payload: string } | undefined;
   // 脏 payload 按「没有草稿」处理：这条在 SSE 建流段，裸抛会让请求永挂
   let draft: unknown = null;
   if (row) {

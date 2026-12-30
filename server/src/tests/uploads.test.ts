@@ -235,11 +235,7 @@ describe('图片上传 · 真实尺寸（回归：手机照片 GB 级以下上�
 
   test('8MB 的照片也能上传', async () => {
     const fd = new FormData();
-    fd.append(
-      'images',
-      new Blob([new Uint8Array(sizedPng(8 * 1024 * 1024))], { type: 'image/png' }),
-      'big.png'
-    );
+    fd.append('images', new Blob([new Uint8Array(sizedPng(8 * 1024 * 1024))], { type: 'image/png' }), 'big.png');
 
     const res = await req('POST', '/api/upload', { token, raw: fd });
     assert.equal(res.status, 200, '8MB 应在 10MB 上限内');
@@ -247,11 +243,7 @@ describe('图片上传 · 真实尺寸（回归：手机照片 GB 级以下上�
 
   test('35MB 的大图也能上传（5000 万像素照片的量级）', async () => {
     const fd = new FormData();
-    fd.append(
-      'images',
-      new Blob([new Uint8Array(sizedPng(35 * 1024 * 1024))], { type: 'image/png' }),
-      'huge.png'
-    );
+    fd.append('images', new Blob([new Uint8Array(sizedPng(35 * 1024 * 1024))], { type: 'image/png' }), 'huge.png');
 
     const res = await req('POST', '/api/upload', { token, raw: fd });
     assert.equal(res.status, 200, '应在上限内：' + JSON.stringify(res.body));
@@ -259,11 +251,7 @@ describe('图片上传 · 真实尺寸（回归：手机照片 GB 级以下上�
 
   test('超过 40MB 时返回明确的 JSON 错误', async () => {
     const fd = new FormData();
-    fd.append(
-      'images',
-      new Blob([new Uint8Array(sizedPng(44 * 1024 * 1024))], { type: 'image/png' }),
-      'over.png'
-    );
+    fd.append('images', new Blob([new Uint8Array(sizedPng(44 * 1024 * 1024))], { type: 'image/png' }), 'over.png');
 
     const res = await req('POST', '/api/upload', { token, raw: fd });
 
@@ -360,8 +348,7 @@ describe('图片访问鉴权（多用户隔离）', () => {
 
   test('登出后 cookie 失效', async () => {
     const session = await createUserSession('media-logout-user');
-    const up = await req('POST', '/api/upload', { token: session.token, raw: pngForm() });
-    const p = up.body.paths[0] as string;
+    await req('POST', '/api/upload', { token: session.token, raw: pngForm() });
 
     const out = await req('POST', '/api/auth/logout', { token: session.token });
     assert.equal(out.status, 200);

@@ -21,8 +21,26 @@ const put = api.put as Mock;
 const del = api.delete as Mock;
 
 const STUDENTS = [
-  { id: 1, name: '李小明', grade: '小学五年级', subject: '数学', phone: '13900139000', notes: '计算能力较弱', createdAt: '2026-10-08 10:00:00', updatedAt: '2026-10-08 10:00:00' },
-  { id: 2, name: '王思涵', grade: '小学六年级', subject: '英语', phone: '', notes: '', createdAt: '2026-10-09 10:00:00', updatedAt: '2026-10-09 10:00:00' },
+  {
+    id: 1,
+    name: '李小明',
+    grade: '小学五年级',
+    subject: '数学',
+    phone: '13900139000',
+    notes: '计算能力较弱',
+    createdAt: '2026-10-08 10:00:00',
+    updatedAt: '2026-10-08 10:00:00',
+  },
+  {
+    id: 2,
+    name: '王思涵',
+    grade: '小学六年级',
+    subject: '英语',
+    phone: '',
+    notes: '',
+    createdAt: '2026-10-09 10:00:00',
+    updatedAt: '2026-10-09 10:00:00',
+  },
 ];
 
 function mockApi(list = [...STUDENTS]) {
@@ -34,9 +52,7 @@ function mockApi(list = [...STUDENTS]) {
       // 与后端一致的模糊搜索：姓名/学科/年级
       const kw = decodeURIComponent(path.split('keyword=')[1] || '');
       return Promise.resolve({
-        students: list.filter(
-          (s: any) => s.name.includes(kw) || s.subject.includes(kw) || s.grade.includes(kw)
-        ),
+        students: list.filter((s: any) => s.name.includes(kw) || s.subject.includes(kw) || s.grade.includes(kw)),
       });
     }
     return Promise.reject(new Error('unexpected ' + path));
@@ -54,7 +70,7 @@ function mockApi(list = [...STUDENTS]) {
   put.mockImplementation((path: string, body: any) => {
     if (path.startsWith('/students/')) {
       const id = Number(path.split('/')[2]);
-      const idx = list.findIndex(s => s.id === id);
+      const idx = list.findIndex((s) => s.id === id);
       if (idx >= 0) {
         list[idx] = { ...list[idx], ...body, updatedAt: new Date().toISOString() };
         return Promise.resolve({ student: list[idx] });
@@ -67,7 +83,7 @@ function mockApi(list = [...STUDENTS]) {
     if (path.startsWith('/students/')) {
       const id = Number(path.split('/')[2]);
       const before = list.length;
-      const idx = list.findIndex(s => s.id === id);
+      const idx = list.findIndex((s) => s.id === id);
       if (idx >= 0) list.splice(idx, 1);
       return Promise.resolve({ deleted: list.length !== before ? 1 : 0 });
     }
@@ -145,11 +161,16 @@ describe('学生管理 · 新增', () => {
     await user.selectOptions(screen.getByLabelText(/年级/), '初一');
     await user.selectOptions(screen.getByLabelText(/学科/), '语文');
     await user.click(screen.getByRole('button', { name: '添加' }));
-    await waitFor(() => expect(post).toHaveBeenCalledWith('/students', expect.objectContaining({
-      name: '赵新生',
-      grade: '初一',
-      subject: '语文',
-    })));
+    await waitFor(() =>
+      expect(post).toHaveBeenCalledWith(
+        '/students',
+        expect.objectContaining({
+          name: '赵新生',
+          grade: '初一',
+          subject: '语文',
+        }),
+      ),
+    );
   });
 });
 
@@ -176,9 +197,14 @@ describe('学生管理 · 编辑', () => {
     await user.clear(screen.getByLabelText(/姓名/));
     await user.type(screen.getByLabelText(/姓名/), '李小明(修改)');
     await user.click(screen.getByRole('button', { name: '保存修改' }));
-    await waitFor(() => expect(put).toHaveBeenCalledWith('/students/1', expect.objectContaining({
-      name: '李小明(修改)',
-    })));
+    await waitFor(() =>
+      expect(put).toHaveBeenCalledWith(
+        '/students/1',
+        expect.objectContaining({
+          name: '李小明(修改)',
+        }),
+      ),
+    );
   });
 });
 

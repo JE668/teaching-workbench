@@ -7,7 +7,9 @@ const post = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
-vi.mock('../../api/client', () => ({ api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+vi.mock('../../api/client', () => ({
+  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
+}));
 vi.mock('../../components/ui/Toast', () => ({ useToast: () => ({ success, error }) }));
 
 beforeEach(() => {
@@ -45,7 +47,7 @@ describe('志愿填报改造后的行为', () => {
         planType: 'B',
         totalScore: 500,
         grades: { bio: 'A', geo: 'A', phy: 'A', che: 'A' },
-      })
+      }),
     );
   });
 
@@ -63,10 +65,12 @@ describe('志愿填报改造后的行为', () => {
 
   it('分数线和指标表都能就地搜索，不用整页翻', async () => {
     get.mockImplementation((url: string) =>
-      Promise.resolve([
-        { score_id: 1, school_name: '纪念中学', attr: '公办', batch: '第一批', plan_type: 'A', min_score: 590 },
-        { score_id: 2, school_name: '华侨中学', attr: '公办', batch: '第一批', plan_type: 'A', min_score: 560 },
-      ].filter(() => url.startsWith('/volunteer/scores')))
+      Promise.resolve(
+        [
+          { score_id: 1, school_name: '纪念中学', attr: '公办', batch: '第一批', plan_type: 'A', min_score: 590 },
+          { score_id: 2, school_name: '华侨中学', attr: '公办', batch: '第一批', plan_type: 'A', min_score: 560 },
+        ].filter(() => url.startsWith('/volunteer/scores')),
+      ),
     );
     render(<VolunteerInfo />);
     clickTab('分数线');

@@ -50,7 +50,7 @@ export const defaultGrades = (plan: PlanType): Record<string, string> =>
   Object.fromEntries(SUBJECTS_BY_PLAN[plan].map((s) => [s.key, 'A']));
 
 /** 微服务直接返回裸数组；历史包络 { rows: [] } 兼容保留 */
-export const toRows = (r: unknown): any[] => (Array.isArray(r) ? r : ((r as any)?.rows || []));
+export const toRows = (r: unknown): any[] => (Array.isArray(r) ? r : (r as any)?.rows || []);
 
 /** 分差的正负号文本（+5 / -3 / 0） */
 export const signed = (v: unknown): string => {

@@ -1,16 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Plus,
-  Search,
-  Users,
-  Pencil,
-  Trash2,
-  FolderOpen,
-  Phone,
-  StickyNote,
-  UserPlus,
-} from 'lucide-react';
+import { Plus, Search, Users, Pencil, Trash2, FolderOpen, Phone, StickyNote, UserPlus } from 'lucide-react';
 import { api } from '../api/client';
 import { Student, GRADES, SUBJECTS } from '../types/index';
 import { Card, CardHeader } from '../components/ui/Card';
@@ -61,7 +51,6 @@ export default function Students() {
     }, 300);
     return () => clearTimeout(t);
   }, [keyword]);
-
 
   const load = async (seq?: number) => {
     try {
@@ -210,12 +199,24 @@ export default function Students() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">学生</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">学科</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">联系方式</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">备注</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">建档</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">操作</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    学生
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    学科
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    联系方式
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    备注
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    建档
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    操作
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">

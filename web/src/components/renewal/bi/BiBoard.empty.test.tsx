@@ -10,23 +10,60 @@ import BiBoard from './BiBoard';
 const EMPTY_OVERVIEW = {
   funnel: { base: 0, renewed: 0, rate: null, classLast1: 0, classLast2: 0, byManager: [], byGrade: [] },
   deposit: {
-    coupons: 0, amount: 0, paidCount: 0, paidAmount: 0, usedCount: 0, usedAmount: 0,
-    linkedStudents: 0, matchedStudents: 0, matchedRenewed: 0, matchedRate: null,
-    nonDepositBase: 0, nonDepositRenewed: 0, nonDepositRate: null, byEmployee: [], byIntendedGrade: [],
+    coupons: 0,
+    amount: 0,
+    paidCount: 0,
+    paidAmount: 0,
+    usedCount: 0,
+    usedAmount: 0,
+    linkedStudents: 0,
+    matchedStudents: 0,
+    matchedRenewed: 0,
+    matchedRate: null,
+    nonDepositBase: 0,
+    nonDepositRenewed: 0,
+    nonDepositRate: null,
+    byEmployee: [],
+    byIntendedGrade: [],
   },
   subject: {
-    courses: 0, students: 0, purple: 0, green: 0, none: 0, unknown: 0,
-    purpleStudents: 0, greenStudents: 0,
-    depositCourses: 0, depositRenewed: 0, depositRate: null,
-    otherCourses: 0, otherRenewed: 0, otherRate: null,
-    bySubject: [], byGrade: [], byGroup: [],
+    courses: 0,
+    students: 0,
+    purple: 0,
+    green: 0,
+    none: 0,
+    unknown: 0,
+    purpleStudents: 0,
+    greenStudents: 0,
+    depositCourses: 0,
+    depositRenewed: 0,
+    depositRate: null,
+    otherCourses: 0,
+    otherRenewed: 0,
+    otherRate: null,
+    bySubject: [],
+    byGrade: [],
+    byGroup: [],
   },
   cashflow: {
-    total: 0, task: 0, completion: null, contracts: 0,
-    renewedStudents: 0, tutored: 0, perStudent: null, avgOrder: null, personalized: 0,
-    perfSource: 'none' as const, byProduct: [], byManager: [],
+    total: 0,
+    task: 0,
+    completion: null,
+    contracts: 0,
+    renewedStudents: 0,
+    tutored: 0,
+    perStudent: null,
+    avgOrder: null,
+    personalized: 0,
+    perfSource: 'none' as const,
+    byProduct: [],
+    byManager: [],
   },
-  heatmap: { subject: { rows: [], cols: [], cells: [], rowTotals: [] }, student: { rows: [], cols: [], cells: [], rowTotals: [] }, note: '' },
+  heatmap: {
+    subject: { rows: [], cols: [], cells: [], rowTotals: [] },
+    student: { rows: [], cols: [], cells: [], rowTotals: [] },
+    note: '',
+  },
 };
 
 const get = vi.fn((url: string) => {
@@ -37,7 +74,11 @@ vi.mock('../../../api/client', () => ({ api: { get: (...args: unknown[]) => get(
 
 describe('续费看板 · 早年月份没有 BI 明细', () => {
   it('说清是「系统里没这两张表」，不是「这个月没人续」，并指向经营看板', async () => {
-    render(<MemoryRouter><BiBoard reportId={57} view="funnel" /></MemoryRouter>);
+    render(
+      <MemoryRouter>
+        <BiBoard reportId={57} view="funnel" />
+      </MemoryRouter>,
+    );
     expect(await screen.findByText('这个统计月没有续科 / 续生明细')).toBeInTheDocument();
     expect(screen.getByText(/最早只到 2022-09/)).toBeInTheDocument();
     expect(screen.getByText('去经营看板 →')).toBeInTheDocument();

@@ -1,15 +1,7 @@
 import './setup.js';
 import { after, before, beforeEach, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  createStudent,
-  createUser,
-  req,
-  startServer,
-  stopServer,
-  tinyPngBuffer,
-  userIdOf,
-} from './helpers.js';
+import { createStudent, createUser, req, startServer, stopServer, tinyPngBuffer, userIdOf } from './helpers.js';
 import { env } from '../config/env.js';
 import { db } from '../config/database.js';
 
@@ -29,10 +21,7 @@ interface ExamAnalysisFixture {
   confidence: number;
 }
 
-function questionAnalysis(
-  questionIndex = 1,
-  overrides: Partial<ExamAnalysisFixture> = {}
-): ExamAnalysisFixture {
+function questionAnalysis(questionIndex = 1, overrides: Partial<ExamAnalysisFixture> = {}): ExamAnalysisFixture {
   return {
     question_index: questionIndex,
     question_type: '数学',
@@ -97,7 +86,7 @@ function insertDetail(options: {
     `INSERT INTO exam_analysis_details
       (user_id, student_id, exam_id, question_index, question_type, mistake_tags,
        root_cause, review_actions, confidence, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).run(
     options.userId ?? teacherId,
     options.studentId ?? student.id,
@@ -108,16 +97,18 @@ function insertDetail(options: {
     options.rootCause ?? '受控测试错因',
     JSON.stringify(options.reviewActions ?? ['重做同类题3道']),
     0.9,
-    options.createdAt
+    options.createdAt,
   );
 }
 
 function persistedRows(examId: number, studentId = student.id): any[] {
-  return db.prepare(
-    `SELECT * FROM exam_analysis_details
+  return db
+    .prepare(
+      `SELECT * FROM exam_analysis_details
      WHERE user_id = ? AND student_id = ? AND exam_id = ?
-     ORDER BY question_index, id`
-  ).all(teacherId, studentId, examId) as any[];
+     ORDER BY question_index, id`,
+    )
+    .all(teacherId, studentId, examId) as any[];
 }
 
 before(async () => {
@@ -125,41 +116,38 @@ before(async () => {
 
   // 客户端按用户缓存；用同一个长期包装器拦截 AI URL，避免缓存捕获单次 mock。
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const requestUrl = typeof input === 'string'
-      ? input
-      : input instanceof URL
-        ? input.href
-        : input.url;
+    const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
     if (!requestUrl.startsWith(env.SENSENOVA_BASE_URL)) {
       return originalFetch(input, init);
     }
 
-    const rawBody = typeof init?.body === 'string'
-      ? init.body
-      : input instanceof Request
-        ? await input.clone().text()
-        : '';
+    const rawBody =
+      typeof init?.body === 'string' ? init.body : input instanceof Request ? await input.clone().text() : '';
     aiRequests.push(rawBody ? JSON.parse(rawBody) : {});
-    const content = queuedModelContents.length > 1
-      ? queuedModelContents.shift()!
-      : queuedModelContents[0] ?? modelContent();
+    const content =
+      queuedModelContents.length > 1 ? queuedModelContents.shift()! : (queuedModelContents[0] ?? modelContent());
 
-    return new Response(JSON.stringify({
-      id: 'chatcmpl-exam-analysis-test',
-      object: 'chat.completion',
-      created: 1_700_000_000,
-      model: 'controlled-exam-analysis-model',
-      choices: [{
-        index: 0,
-        message: { role: 'assistant', content, refusal: null },
-        finish_reason: 'stop',
-        logprobs: null,
-      }],
-      usage: { prompt_tokens: 80, completion_tokens: 40, total_tokens: 120 },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return new Response(
+      JSON.stringify({
+        id: 'chatcmpl-exam-analysis-test',
+        object: 'chat.completion',
+        created: 1_700_000_000,
+        model: 'controlled-exam-analysis-model',
+        choices: [
+          {
+            index: 0,
+            message: { role: 'assistant', content, refusal: null },
+            finish_reason: 'stop',
+            logprobs: null,
+          },
+        ],
+        usage: { prompt_tokens: 80, completion_tokens: 40, total_tokens: 120 },
+      }),
+      {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      },
+    );
   }) as typeof fetch;
 
   await startServer();
@@ -230,7 +218,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
     assert.match(
       imageUrl,
       /^data:image\/(?:jpeg|png);base64,[A-Za-z0-9+/=]+$/,
-      '模型收到的是可读取的图片 Data URL，而不是服务器暂存路径'
+      '模型收到的是可读取的图片 Data URL，而不是服务器暂存路径',
     );
     assert.ok(Buffer.from(imageUrl.split(',')[1] ?? '', 'base64').length > 0);
     assert.ok(!imageUrl.includes('_staging/'));
@@ -271,8 +259,11 @@ describe('Task-4 阶测分析、查询与趋势', () => {
 
     const rows = persistedRows(examId);
     assert.equal(rows.length, 2);
-    assert.ok(rows.every(row => row.user_id === teacherId && row.student_id === student.id));
-    assert.ok(rows.every(row => row.question_count === 3), '每条新明细都应同事务保存原试卷总题数');
+    assert.ok(rows.every((row) => row.user_id === teacherId && row.student_id === student.id));
+    assert.ok(
+      rows.every((row) => row.question_count === 3),
+      '每条新明细都应同事务保存原试卷总题数',
+    );
     assert.deepEqual(JSON.parse(rows[0].mistake_tags), analyses[0].mistake_tags);
     assert.deepEqual(JSON.parse(rows[0].review_actions), analyses[0].review_actions);
     assert.equal(rows[0].root_cause, analyses[0].root_cause);
@@ -287,7 +278,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
     assert.equal(
       queried.body.data.summary.total_questions,
       3,
-      '分析响应与查询响应必须保留同一份试卷的总题数，而非用已分析行数替代'
+      '分析响应与查询响应必须保留同一份试卷的总题数，而非用已分析行数替代',
     );
     assert.equal(queried.body.data.summary.analyzed_questions, 2);
   });
@@ -298,10 +289,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
       root_cause: '复析后确认是通分时漏乘分子。',
       review_actions: ['重做错题并完成通分专项3题'],
     });
-    queuedModelContents = [
-      modelContent([questionAnalysis(1), questionAnalysis(2)]),
-      modelContent([replacement]),
-    ];
+    queuedModelContents = [modelContent([questionAnalysis(1), questionAnalysis(2)]), modelContent([replacement])];
     const payload = analyzeBody(examId, {
       questionCount: 2,
       text: '分数运算阶测',
@@ -334,8 +322,11 @@ describe('Task-4 阶测分析、查询与趋势', () => {
 
     const rows = persistedRows(examId);
     assert.equal(rows.length, 2);
-    assert.deepEqual(rows.map(row => row.question_index), [1, 2]);
-    assert.ok(rows.every(row => row.question_count === 2));
+    assert.deepEqual(
+      rows.map((row) => row.question_index),
+      [1, 2],
+    );
+    assert.ok(rows.every((row) => row.question_count === 2));
     const queried = await req('GET', `/api/exam-analysis/${student.id}/${examId}`, { token: teacherToken });
     assert.equal(queried.status, 200);
     assert.deepEqual(queried.body.data.analyses, original);
@@ -353,7 +344,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
 
     assert.ok(
       res.status >= 500 && res.status <= 599,
-      `非法模型结果不得返回 200 空分析，实际：${res.status} ${JSON.stringify(res.body)}`
+      `非法模型结果不得返回 200 空分析，实际：${res.status} ${JSON.stringify(res.body)}`,
     );
     assert.equal(persistedRows(examId).length, 0, '无效模型结果不得持久化');
   });
@@ -395,9 +386,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
 
   test('模型编造白名单外错因标签时拒绝结果且不污染趋势数据', async () => {
     const examId = 4106;
-    queuedModelContents = [modelContent([
-      questionAnalysis(1, { mistake_tags: ['凭空捏造:幻觉标签'] }),
-    ])];
+    queuedModelContents = [modelContent([questionAnalysis(1, { mistake_tags: ['凭空捏造:幻觉标签'] })])];
 
     const res = await req('POST', '/api/exam-analysis/analyze', {
       token: teacherToken,
@@ -406,7 +395,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
 
     assert.ok(
       res.status >= 500 && res.status <= 599,
-      `白名单外标签不得作为成功分析落库，实际：${res.status} ${JSON.stringify(res.body)}`
+      `白名单外标签不得作为成功分析落库，实际：${res.status} ${JSON.stringify(res.body)}`,
     );
     assert.equal(persistedRows(examId).length, 0);
   });
@@ -428,18 +417,38 @@ describe('Task-4 阶测分析、查询与趋势', () => {
     assert.equal(ownAnalyzeOther.status, 404);
     assert.equal(aiRequests.length, 0, '归属校验必须先于模型调用');
 
-    assert.equal((await req('GET', `/api/exam-analysis/${student.id}/${examId}`, {
-      token: otherTeacherToken,
-    })).status, 404);
-    assert.equal((await req('GET', `/api/exam-analysis/${otherStudent.id}/${examId}`, {
-      token: teacherToken,
-    })).status, 404);
-    assert.equal((await req('GET', `/api/exam-analysis/student/${student.id}/trend`, {
-      token: otherTeacherToken,
-    })).status, 404);
-    assert.equal((await req('GET', `/api/exam-analysis/student/${otherStudent.id}/trend`, {
-      token: teacherToken,
-    })).status, 404);
+    assert.equal(
+      (
+        await req('GET', `/api/exam-analysis/${student.id}/${examId}`, {
+          token: otherTeacherToken,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await req('GET', `/api/exam-analysis/${otherStudent.id}/${examId}`, {
+          token: teacherToken,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await req('GET', `/api/exam-analysis/student/${student.id}/trend`, {
+          token: otherTeacherToken,
+        })
+      ).status,
+      404,
+    );
+    assert.equal(
+      (
+        await req('GET', `/api/exam-analysis/student/${otherStudent.id}/trend`, {
+          token: teacherToken,
+        })
+      ).status,
+      404,
+    );
 
     assert.equal((await req('POST', '/api/exam-analysis/analyze', { body: payload })).status, 401);
     assert.equal((await req('GET', `/api/exam-analysis/${student.id}/${examId}`)).status, 401);
@@ -478,14 +487,50 @@ describe('Task-4 阶测分析、查询与趋势', () => {
   });
 
   test('趋势 limit 按最近考试数截取，并保留每份试卷的完整标签分布', async () => {
-    insertDetail({ studentId: trendStudent.id, examId: 4201, questionIndex: 1, tags: ['表达不规范:步骤跳跃'], createdAt: '2026-01-01 09:00:00' });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4201,
+      questionIndex: 1,
+      tags: ['表达不规范:步骤跳跃'],
+      createdAt: '2026-01-01 09:00:00',
+    });
 
-    insertDetail({ studentId: trendStudent.id, examId: 4202, questionIndex: 1, tags: ['技巧缺失:换元思维不到'], createdAt: '2026-02-01 09:00:01' });
-    insertDetail({ studentId: trendStudent.id, examId: 4202, questionIndex: 2, tags: ['审题失误:条件漏读'], createdAt: '2026-02-01 09:00:02' });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4202,
+      questionIndex: 1,
+      tags: ['技巧缺失:换元思维不到'],
+      createdAt: '2026-02-01 09:00:01',
+    });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4202,
+      questionIndex: 2,
+      tags: ['审题失误:条件漏读'],
+      createdAt: '2026-02-01 09:00:02',
+    });
 
-    insertDetail({ studentId: trendStudent.id, examId: 4203, questionIndex: 1, tags: ['概念不清:公式套用错误'], createdAt: '2026-03-01 09:00:01' });
-    insertDetail({ studentId: trendStudent.id, examId: 4203, questionIndex: 2, tags: ['计算粗心:符号漏'], createdAt: '2026-03-01 09:00:02' });
-    insertDetail({ studentId: trendStudent.id, examId: 4203, questionIndex: 3, tags: ['计算粗心:运算失误'], createdAt: '2026-03-01 09:00:03' });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4203,
+      questionIndex: 1,
+      tags: ['概念不清:公式套用错误'],
+      createdAt: '2026-03-01 09:00:01',
+    });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4203,
+      questionIndex: 2,
+      tags: ['计算粗心:符号漏'],
+      createdAt: '2026-03-01 09:00:02',
+    });
+    insertDetail({
+      studentId: trendStudent.id,
+      examId: 4203,
+      questionIndex: 3,
+      tags: ['计算粗心:运算失误'],
+      createdAt: '2026-03-01 09:00:03',
+    });
 
     insertDetail({
       userId: otherTeacherId,
@@ -504,7 +549,7 @@ describe('Task-4 阶测分析、查询与趋势', () => {
     assert.deepEqual(
       res.body.data.map((exam: any) => exam.exam_id),
       [4203, 4202],
-      'limit=2 应返回最近两次考试，而不是最近两条题目明细'
+      'limit=2 应返回最近两次考试，而不是最近两条题目明细',
     );
     assert.deepEqual(res.body.data[0].tag_distribution, { 概念不清: 1, 计算粗心: 2 });
     assert.deepEqual(res.body.data[1].tag_distribution, { 技巧缺失: 1, 审题失误: 1 });

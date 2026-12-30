@@ -78,21 +78,54 @@ export function weeklySheetHeaders(tab: WeeklyTabKey, hoursActual: boolean): str
   const common = ['学生', '年级', '学管师', '科目', '科组', '科目状态', '上次已结算', '上次预排'];
   if (tab === 'A') return [...common, '任课老师', '该科剩余', '学生总剩余', '未分配课时合同'];
   if (tab === 'B') return [...common, '与上周差异', '本周计划', '科次数', '任课老师', '产品类型'];
-  return [...common, '任课老师', hoursActual ? '上上周实际' : '上上周计划', hoursActual ? '上周实际' : '上周计划', '两周平均', '该科剩余'];
+  return [
+    ...common,
+    '任课老师',
+    hoursActual ? '上上周实际' : '上上周计划',
+    hoursActual ? '上周实际' : '上周计划',
+    '两周平均',
+    '该科剩余',
+  ];
 }
 
-export function weeklySheetRowCells(tab: WeeklyTabKey, row: WeeklyUnplannedRow | WeeklyUnlistedRow | WeeklyLowAverageRow): string[] {
-  const head = [row.studentName, row.grade || '—', row.manager || '—', row.subject, groupOf(row), statusOf(row), settledOf(row), lastPlanOf(row)];
+export function weeklySheetRowCells(
+  tab: WeeklyTabKey,
+  row: WeeklyUnplannedRow | WeeklyUnlistedRow | WeeklyLowAverageRow,
+): string[] {
+  const head = [
+    row.studentName,
+    row.grade || '—',
+    row.manager || '—',
+    row.subject,
+    groupOf(row),
+    statusOf(row),
+    settledOf(row),
+    lastPlanOf(row),
+  ];
   if (tab === 'A') {
     const a = row as WeeklyUnplannedRow;
     return [...head, teachersOf(a), hours(a.remainingHours), hours(a.studentRemainingHours), unallocatedOf(a)];
   }
   if (tab === 'B') {
     const b = row as WeeklyUnlistedRow;
-    return [...head, b.reason === 'student' ? '上周无该生' : '新增科目', planOf(b), coursesOf(b), teachersOf(b), b.productTypes.length > 0 ? b.productTypes.join('、') : '—'];
+    return [
+      ...head,
+      b.reason === 'student' ? '上周无该生' : '新增科目',
+      planOf(b),
+      coursesOf(b),
+      teachersOf(b),
+      b.productTypes.length > 0 ? b.productTypes.join('、') : '—',
+    ];
   }
   const c = row as WeeklyLowAverageRow;
-  return [...head, teachersOf(c), hours(c.beforeWeekHours), hours(c.lastWeekHours), hours(c.twoWeekAvg), hours(c.remainingHours)];
+  return [
+    ...head,
+    teachersOf(c),
+    hours(c.beforeWeekHours),
+    hours(c.lastWeekHours),
+    hours(c.twoWeekAvg),
+    hours(c.remainingHours),
+  ];
 }
 
 export function buildWeeklySheet(input: {
@@ -134,8 +167,11 @@ export function buildWeeklySheet(input: {
     dropped += Math.max(0, list.length - take);
     sections.push({
       heading: group,
-      subheading: list.length + ' 个科次' + (list.some(row => remainingOf(row) != null) ? ' · 剩余合计 ' + sumHours(list).toFixed(1) + 'h' : ''),
-      rows: list.slice(0, take).map(row => weeklySheetRowCells(input.tab, row)),
+      subheading:
+        list.length +
+        ' 个科次' +
+        (list.some((row) => remainingOf(row) != null) ? ' · 剩余合计 ' + sumHours(list).toFixed(1) + 'h' : ''),
+      rows: list.slice(0, take).map((row) => weeklySheetRowCells(input.tab, row)),
       overflow: Math.max(0, list.length - take),
       headers,
       numericColumns: input.tab === 'A' ? [9, 10] : input.tab === 'B' ? [9, 10] : [9, 10, 11, 12],
@@ -143,33 +179,44 @@ export function buildWeeklySheet(input: {
     });
   }
 
-  const weekRange = input.tab === 'B'
-    ? input.board.thisWeek.start + ' ~ ' + input.board.thisWeek.end
-    : input.tab === 'A'
-      ? input.board.thisWeek.start + ' ~ ' + input.board.nextWeek.end
-      : (input.board.beforeWeek?.weekStart ?? '—') + ' ~ ' + (input.board.week?.weekEnd ?? '—');
-  const students = new Set(input.rows.map(row => row.studentId || row.studentName)).size;
-  const note = input.tab === 'A'
-    ? '本周与下周排课快照都为 0：先核实是否漏排；已结课的确认是否仍有剩余课时。'
-    : input.tab === 'B'
-      ? '本周有正课时或课次数，但不在上周单科周均明细：核对首次排课或新增科目的统计归属。'
-      : (input.hoursActual ? '按两周逐节考勤已扣费实际小时' : '按两周单科排课计划小时（不是财务确认课消）') + '，阈值严格 ' + (input.tab === 'C' ? '< ' : '≥ ') + '2h。';
+  const weekRange =
+    input.tab === 'B'
+      ? input.board.thisWeek.start + ' ~ ' + input.board.thisWeek.end
+      : input.tab === 'A'
+        ? input.board.thisWeek.start + ' ~ ' + input.board.nextWeek.end
+        : (input.board.beforeWeek?.weekStart ?? '—') + ' ~ ' + (input.board.week?.weekEnd ?? '—');
+  const students = new Set(input.rows.map((row) => row.studentId || row.studentName)).size;
+  const note =
+    input.tab === 'A'
+      ? '本周与下周排课快照都为 0：先核实是否漏排；已结课的确认是否仍有剩余课时。'
+      : input.tab === 'B'
+        ? '本周有正课时或课次数，但不在上周单科周均明细：核对首次排课或新增科目的统计归属。'
+        : (input.hoursActual ? '按两周逐节考勤已扣费实际小时' : '按两周单科排课计划小时（不是财务确认课消）') +
+          '，阈值严格 ' +
+          (input.tab === 'C' ? '< ' : '≥ ') +
+          '2h。';
 
   return {
     title: '单科周均调控 · ' + WEEKLY_TAB_LABEL[input.tab],
-    subtitle: [
-      weekRange,
-      input.rows.length + ' 个科次 / ' + students + ' 名学生',
-      input.filterText,
-    ].filter(Boolean).join(' · '),
+    subtitle: [weekRange, input.rows.length + ' 个科次 / ' + students + ' 名学生', input.filterText]
+      .filter(Boolean)
+      .join(' · '),
     headers,
     numericColumns: input.tab === 'A' ? [9, 10] : input.tab === 'B' ? [9, 10] : [9, 10, 11, 12],
     emphasisColumn: input.tab === 'B' ? 9 : input.tab === 'A' ? 9 : 11,
     sections,
     footer:
-      (dropped > 0 ? '另有 ' + dropped + ' 个科次没画进来（按科组分块，整张图最多 ' + totalLimit + ' 行），完整清单用「导出 CSV」。' : '') +
+      (dropped > 0
+        ? '另有 ' +
+          dropped +
+          ' 个科次没画进来（按科组分块，整张图最多 ' +
+          totalLimit +
+          ' 行），完整清单用「导出 CSV」。'
+        : '') +
       note +
-      ' 科次口径 = 学生 ID + 科目；科组由科目名归并（数学→数学组；语文/英语/政治/历史/地理→文科组；物理/化学/生物/科学→理综组；其余为「未归类科组」）。生成于 ' + (input.generatedAt ?? '') + '。',
+      ' 科次口径 = 学生 ID + 科目；科组由科目名归并（数学→数学组；语文/英语/政治/历史/地理→文科组；物理/化学/生物/科学→理综组；其余为「未归类科组」）。生成于 ' +
+      (input.generatedAt ?? '') +
+      '。',
   };
 }
 
@@ -183,5 +230,10 @@ function sumHours(list: AnyRow[]): number {
 
 export function weeklySheetFilename(tab: WeeklyTabKey, weekStart: string, weekEnd: string, extra?: string): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_');
-  return ['单科周均调控', tab, weekStart + '至' + weekEnd, extra].filter(Boolean).map(value => safe(String(value))).join('-') + '.png';
+  return (
+    ['单科周均调控', tab, weekStart + '至' + weekEnd, extra]
+      .filter(Boolean)
+      .map((value) => safe(String(value)))
+      .join('-') + '.png'
+  );
 }

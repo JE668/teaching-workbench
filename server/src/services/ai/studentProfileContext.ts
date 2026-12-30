@@ -11,7 +11,10 @@ const clean = (value: unknown, maxLength = 240): string =>
 
 const cleanList = (value: unknown): string[] =>
   Array.isArray(value)
-    ? value.map((item) => clean(item, 120)).filter(Boolean).slice(0, 8)
+    ? value
+        .map((item) => clean(item, 120))
+        .filter(Boolean)
+        .slice(0, 8)
     : [];
 
 /**
@@ -34,9 +37,7 @@ export function formatStudentProfileForPrompt(profile?: StudentProfilePromptData
     homework_compliance: clean(profile.homework_compliance, 40),
     parental_involvement: clean(profile.parental_involvement, 40),
     updated_at: clean(profile.updated_at, 40),
-    confidence: Number.isFinite(profile.confidence)
-      ? Math.max(0, Math.min(1, Number(profile.confidence)))
-      : null,
+    confidence: Number.isFinite(profile.confidence) ? Math.max(0, Math.min(1, Number(profile.confidence))) : null,
     source_summary: clean(profile.source_summary, 300),
     teacher_notes: clean(profile.teacher_notes, 500),
     confirmed_by_teacher: profile.confirmed_by_teacher === true,

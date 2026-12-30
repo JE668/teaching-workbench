@@ -99,7 +99,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
 /** 保存草稿并广播到其它设备 */
 router.put('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const { clientId, payload } = req.body || {};
 
     if (!payload || typeof payload !== 'object') {
@@ -113,7 +113,7 @@ router.put('/', (req: AuthenticatedRequest, res) => {
 
     db.prepare(
       `INSERT INTO drafts (user_id, payload, updated_at) VALUES (?, ?, datetime('now','+8 hours'))
-       ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`
+       ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
     ).run(userId, json);
 
     // 记录到历史（自动保存来源）
@@ -131,7 +131,7 @@ router.put('/', (req: AuthenticatedRequest, res) => {
 /** 清空草稿（归档成功后调用），并通知其它设备 */
 router.delete('/', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     db.prepare('DELETE FROM drafts WHERE user_id = ?').run(userId);
 
     broadcast(userId, req.body?.clientId, 'cleared', { from: req.body?.clientId });
@@ -147,7 +147,7 @@ router.delete('/', (req: AuthenticatedRequest, res) => {
  * 事件：ready / draft / cleared / ping
  */
 router.get('/stream', (req: AuthenticatedRequest, res) => {
-  const userId = req.userId!
+  const userId = req.userId!;
   const clientId = String(req.query.clientId || 'unknown');
 
   res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

@@ -69,43 +69,56 @@ export function upsertDraft(input: CreateDraftInput): UnifiedDraft {
   const contentJson = JSON.stringify(content);
   const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-  const previousMain = isBranch ? undefined : db.prepare(
-    `SELECT id, version FROM unified_drafts
+  const previousMain = isBranch
+    ? undefined
+    : (db
+        .prepare(
+          `SELECT id, version FROM unified_drafts
      WHERE user_id = ? AND entity_type = ? AND entity_id IS ? AND is_branch = 0
-     ORDER BY version DESC, id DESC LIMIT 1`
-  ).get(userId, entityType, entityId) as { id: number; version: number } | undefined;
+     ORDER BY version DESC, id DESC LIMIT 1`,
+        )
+        .get(userId, entityType, entityId) as { id: number; version: number } | undefined);
 
   const sourceDraft = forkFrom === undefined ? undefined : getDraftById(forkFrom);
-  if (forkFrom !== undefined && (!sourceDraft
-    || sourceDraft.user_id !== userId
-    || sourceDraft.entity_type !== entityType
-    || sourceDraft.entity_id !== entityId)) {
+  if (
+    forkFrom !== undefined &&
+    (!sourceDraft ||
+      sourceDraft.user_id !== userId ||
+      sourceDraft.entity_type !== entityType ||
+      sourceDraft.entity_id !== entityId)
+  ) {
     throw new Error('分支来源不存在或不属于当前实体');
   }
 
   // 每次保存都追加不可变快照，不能再 UPDATE 覆盖历史版本。
-  const nextVersion = db.prepare(
-    `SELECT COALESCE(MAX(version), 0) + 1 AS version FROM unified_drafts
-     WHERE user_id = ? AND entity_type = ? AND entity_id IS ?`
-  ).get(userId, entityType, entityId) as { version: number };
+  const nextVersion = db
+    .prepare(
+      `SELECT COALESCE(MAX(version), 0) + 1 AS version FROM unified_drafts
+     WHERE user_id = ? AND entity_type = ? AND entity_id IS ?`,
+    )
+    .get(userId, entityType, entityId) as { version: number };
 
-  const result = db.prepare(`
+  const result = db
+    .prepare(
+      `
     INSERT INTO unified_drafts
       (user_id, entity_type, entity_id, version, content_json, base_version, fork_from, is_branch, label, created_at, updated_at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    userId,
-    entityType,
-    entityId,
-    nextVersion.version,
-    contentJson,
-    baseVersion ?? sourceDraft?.version ?? previousMain?.version ?? null,
-    forkFrom ?? previousMain?.id ?? null,
-    isBranch ? 1 : 0,
-    label ?? null,
-    now,
-    now
-  );
+  `,
+    )
+    .run(
+      userId,
+      entityType,
+      entityId,
+      nextVersion.version,
+      contentJson,
+      baseVersion ?? sourceDraft?.version ?? previousMain?.version ?? null,
+      forkFrom ?? previousMain?.id ?? null,
+      isBranch ? 1 : 0,
+      label ?? null,
+      now,
+      now,
+    );
 
   return getDraftById(result.lastInsertRowid as number)!;
 }
@@ -119,12 +132,15 @@ export function createBranch(
   entityId: number | null,
   baseDraftId: number,
   label: string,
-  content: any
+  content: any,
 ): UnifiedDraft {
   const baseDraft = getDraftById(baseDraftId);
-  if (!baseDraft || baseDraft.user_id !== userId
-    || baseDraft.entity_type !== entityType
-    || baseDraft.entity_id !== entityId) {
+  if (
+    !baseDraft ||
+    baseDraft.user_id !== userId ||
+    baseDraft.entity_type !== entityType ||
+    baseDraft.entity_id !== entityId
+  ) {
     throw new Error('基础草稿不存在、无权限或不属于当前实体');
   }
 
@@ -151,34 +167,40 @@ export function getDraftById(id: number): UnifiedDraft | null {
  * 获取实体的当前主版本草稿
  */
 export function getCurrentDraft(userId: number, entityType: EntityType, entityId: number | null): UnifiedDraft | null {
-  return db.prepare(
-    `SELECT * FROM unified_drafts
+  return db
+    .prepare(
+      `SELECT * FROM unified_drafts
      WHERE user_id = ? AND entity_type = ? AND entity_id IS ? AND is_branch = 0
-     ORDER BY version DESC, id DESC LIMIT 1`
-  ).get(userId, entityType, entityId) as UnifiedDraft | null;
+     ORDER BY version DESC, id DESC LIMIT 1`,
+    )
+    .get(userId, entityType, entityId) as UnifiedDraft | null;
 }
 
 /**
  * 获取实体的所有版本历史（含分支）
  */
 export function getDraftVersions(userId: number, entityType: EntityType, entityId: number | null): DraftVersion[] {
-  return db.prepare(
-    `SELECT id, version, content_json, label, is_branch, base_version, fork_from, created_at, updated_at
+  return db
+    .prepare(
+      `SELECT id, version, content_json, label, is_branch, base_version, fork_from, created_at, updated_at
      FROM unified_drafts
      WHERE user_id = ? AND entity_type = ? AND entity_id IS ?
-     ORDER BY created_at ASC, id ASC`
-  ).all(userId, entityType, entityId) as DraftVersion[];
+     ORDER BY created_at ASC, id ASC`,
+    )
+    .all(userId, entityType, entityId) as DraftVersion[];
 }
 
 /**
  * 获取用户的所有草稿（按实体分组）
  */
 export function getUserDrafts(userId: number): Map<EntityType, UnifiedDraft[]> {
-  const rows = db.prepare(
-    `SELECT * FROM unified_drafts
+  const rows = db
+    .prepare(
+      `SELECT * FROM unified_drafts
      WHERE user_id = ?
-     ORDER BY entity_type, entity_id, version DESC`
-  ).all(userId) as UnifiedDraft[];
+     ORDER BY entity_type, entity_id, version DESC`,
+    )
+    .all(userId) as UnifiedDraft[];
 
   const grouped = new Map<EntityType, UnifiedDraft[]>();
   for (const row of rows) {
@@ -193,9 +215,7 @@ export function getUserDrafts(userId: number): Map<EntityType, UnifiedDraft[]> {
  * 删除草稿
  */
 export function deleteDraft(userId: number, draftId: number): boolean {
-  const result = db.prepare(
-    'DELETE FROM unified_drafts WHERE id = ? AND user_id = ?'
-  ).run(draftId, userId);
+  const result = db.prepare('DELETE FROM unified_drafts WHERE id = ? AND user_id = ?').run(draftId, userId);
   return result.changes > 0;
 }
 
@@ -203,9 +223,9 @@ export function deleteDraft(userId: number, draftId: number): boolean {
  * 删除实体的所有草稿（归档时调用）
  */
 export function deleteEntityDrafts(userId: number, entityType: EntityType, entityId: number | null): number {
-  const result = db.prepare(
-    'DELETE FROM unified_drafts WHERE user_id = ? AND entity_type = ? AND entity_id IS ?'
-  ).run(userId, entityType, entityId);
+  const result = db
+    .prepare('DELETE FROM unified_drafts WHERE user_id = ? AND entity_type = ? AND entity_id IS ?')
+    .run(userId, entityType, entityId);
   return result.changes;
 }
 
@@ -213,11 +233,7 @@ export function deleteEntityDrafts(userId: number, entityType: EntityType, entit
  * 简单的三方合并（基于 JSON 对象的字段级合并）
  * 返回合并结果和冲突列表
  */
-export function mergeDrafts(
-  baseContent: any,
-  currentContent: any,
-  incomingContent: any
-): MergeResult {
+export function mergeDrafts(baseContent: any, currentContent: any, incomingContent: any): MergeResult {
   const conflicts: MergeResult['conflicts'] = [];
   const merged: any = {};
 
@@ -234,24 +250,32 @@ export function mergeDrafts(
     const incomingVal = incomingContent?.[key];
 
     // 三方相同或仅 incoming 变更
-    if (JSON.stringify(baseVal) === JSON.stringify(currentVal) &&
-        JSON.stringify(baseVal) !== JSON.stringify(incomingVal)) {
+    if (
+      JSON.stringify(baseVal) === JSON.stringify(currentVal) &&
+      JSON.stringify(baseVal) !== JSON.stringify(incomingVal)
+    ) {
       merged[key] = incomingVal;
     }
     // 仅 current 变更
-    else if (JSON.stringify(baseVal) !== JSON.stringify(currentVal) &&
-             JSON.stringify(baseVal) === JSON.stringify(incomingVal)) {
+    else if (
+      JSON.stringify(baseVal) !== JSON.stringify(currentVal) &&
+      JSON.stringify(baseVal) === JSON.stringify(incomingVal)
+    ) {
       merged[key] = currentVal;
     }
     // 三方都变了且 current === incoming（相同修改）
-    else if (JSON.stringify(currentVal) === JSON.stringify(incomingVal) &&
-             JSON.stringify(baseVal) !== JSON.stringify(currentVal)) {
+    else if (
+      JSON.stringify(currentVal) === JSON.stringify(incomingVal) &&
+      JSON.stringify(baseVal) !== JSON.stringify(currentVal)
+    ) {
       merged[key] = currentVal;
     }
     // 真正的冲突：三方各不相同
-    else if (JSON.stringify(baseVal) !== JSON.stringify(currentVal) &&
-             JSON.stringify(baseVal) !== JSON.stringify(incomingVal) &&
-             JSON.stringify(currentVal) !== JSON.stringify(incomingVal)) {
+    else if (
+      JSON.stringify(baseVal) !== JSON.stringify(currentVal) &&
+      JSON.stringify(baseVal) !== JSON.stringify(incomingVal) &&
+      JSON.stringify(currentVal) !== JSON.stringify(incomingVal)
+    ) {
       conflicts.push({ path: key, base: baseVal, current: currentVal, incoming: incomingVal });
       // 以 current 为准，冲突由前端解决
       merged[key] = currentVal;
@@ -275,7 +299,7 @@ export function mergeDrafts(
 export function mergeBranch(
   userId: number,
   branchDraftId: number,
-  targetEntityId: number | null
+  targetEntityId: number | null,
 ): { success: boolean; draftId?: number; conflicts?: MergeResult['conflicts'] } {
   const branch = getDraftById(branchDraftId);
   if (!branch || branch.user_id !== userId || !branch.is_branch || branch.entity_id !== targetEntityId) {
@@ -320,7 +344,7 @@ export function resolveMerge(
   userId: number,
   branchDraftId: number,
   targetEntityId: number | null,
-  resolvedContent: any
+  resolvedContent: any,
 ): UnifiedDraft {
   const branch = getDraftById(branchDraftId);
   if (!branch || branch.user_id !== userId || !branch.is_branch || branch.entity_id !== targetEntityId) {
@@ -347,10 +371,10 @@ export function rollbackToVersion(
   userId: number,
   entityType: EntityType,
   entityId: number | null,
-  targetVersion: number
+  targetVersion: number,
 ): UnifiedDraft | null {
   const versions = getDraftVersions(userId, entityType, entityId);
-  const target = versions.find(v => v.is_branch === 0 && v.version === targetVersion);
+  const target = versions.find((v) => v.is_branch === 0 && v.version === targetVersion);
   if (!target) return null;
 
   return upsertDraft({
@@ -365,12 +389,23 @@ export function rollbackToVersion(
 /**
  * 获取分支图数据（用于可视化版本树）
  */
-export function getDraftGraph(userId: number, entityType: EntityType, entityId: number | null): {
-  nodes: Array<{ id: number; version: number; label: string | null; isBranch: boolean; forkFrom: number | null; createdAt: string }>;
+export function getDraftGraph(
+  userId: number,
+  entityType: EntityType,
+  entityId: number | null,
+): {
+  nodes: Array<{
+    id: number;
+    version: number;
+    label: string | null;
+    isBranch: boolean;
+    forkFrom: number | null;
+    createdAt: string;
+  }>;
   edges: Array<{ from: number; to: number }>;
 } {
   const versions = getDraftVersions(userId, entityType, entityId);
-  const nodes = versions.map(v => ({
+  const nodes = versions.map((v) => ({
     id: v.id,
     version: v.version,
     label: v.label,
@@ -378,9 +413,7 @@ export function getDraftGraph(userId: number, entityType: EntityType, entityId: 
     forkFrom: v.fork_from,
     createdAt: v.created_at,
   }));
-  const edges = versions
-    .filter(v => v.fork_from)
-    .map(v => ({ from: v.fork_from!, to: v.id }));
+  const edges = versions.filter((v) => v.fork_from).map((v) => ({ from: v.fork_from!, to: v.id }));
 
   return { nodes, edges };
 }

@@ -17,10 +17,7 @@ function isPresentNumber(value: number | null | undefined): value is number {
 }
 
 /** 降序比较；null、undefined 与非有限数始终排在有效数值之后。 */
-export function compareNullableNumberDesc(
-  left: number | null | undefined,
-  right: number | null | undefined,
-): number {
+export function compareNullableNumberDesc(left: number | null | undefined, right: number | null | undefined): number {
   const leftPresent = isPresentNumber(left);
   const rightPresent = isPresentNumber(right);
   if (leftPresent && rightPresent) return right - left;
@@ -40,9 +37,11 @@ export function compareRenewalRanking<T extends RenewalRankingMetrics>(
   getName: (row: T) => string,
 ): number {
   const fields = RANKING_FIELDS[mode];
-  return compareNullableNumberDesc(left[fields.rate], right[fields.rate])
-    || compareNullableNumberDesc(left[fields.count], right[fields.count])
-    || getName(left).localeCompare(getName(right), 'zh-CN');
+  return (
+    compareNullableNumberDesc(left[fields.rate], right[fields.rate]) ||
+    compareNullableNumberDesc(left[fields.count], right[fields.count]) ||
+    getName(left).localeCompare(getName(right), 'zh-CN')
+  );
 }
 
 /** 返回新数组，不修改接口数据；显式索引保证完全同名时顺序稳定。 */
@@ -53,8 +52,6 @@ export function rankByRenewalMetric<T extends RenewalRankingMetrics>(
 ): T[] {
   return rows
     .map((row, index) => ({ row, index }))
-    .sort((left, right) => (
-      compareRenewalRanking(left.row, right.row, mode, getName) || left.index - right.index
-    ))
+    .sort((left, right) => compareRenewalRanking(left.row, right.row, mode, getName) || left.index - right.index)
     .map(({ row }) => row);
 }

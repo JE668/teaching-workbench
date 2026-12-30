@@ -4,8 +4,22 @@ import { db } from '../config/database.js';
 import { log } from '../utils/logger.js';
 import type { AuthenticatedRequest } from '../types/index.js';
 import { authMiddleware } from '../middleware/auth.js';
-import { searchKnowledge, generateWeeklyDigest, getHighQualityExamples, findSimilarStudents, getKnowledgeStats, KnowledgeError } from '../services/knowledge/vectorStore.js';
-import { incrementalIndex, rebuildIndex, deleteSourceIndex, indexFollowup, indexObservation, indexReport } from '../services/knowledge/indexer.js';
+import {
+  searchKnowledge,
+  generateWeeklyDigest,
+  getHighQualityExamples,
+  findSimilarStudents,
+  getKnowledgeStats,
+  KnowledgeError,
+} from '../services/knowledge/vectorStore.js';
+import {
+  incrementalIndex,
+  rebuildIndex,
+  deleteSourceIndex,
+  indexFollowup,
+  indexObservation,
+  indexReport,
+} from '../services/knowledge/indexer.js';
 import { recordChangeEvent } from '../services/content/references.js';
 
 const router = Router();
@@ -32,13 +46,15 @@ function hashJoinCode(joinCode: string): string {
 }
 
 function getGroupSummary(groupId: number, userId: number) {
-  return db.prepare(
-    `SELECT g.id, g.name, g.subject_group, g.created_at, m.role, m.joined_at,
+  return db
+    .prepare(
+      `SELECT g.id, g.name, g.subject_group, g.created_at, m.role, m.joined_at,
             (SELECT COUNT(*) FROM knowledge_group_members all_members WHERE all_members.group_id = g.id) AS member_count
      FROM knowledge_groups g
      JOIN knowledge_group_members m ON m.group_id = g.id AND m.user_id = ?
-     WHERE g.id = ?`
-  ).get(userId, groupId);
+     WHERE g.id = ?`,
+    )
+    .get(userId, groupId);
 }
 
 function parseRouteId(value: string, field: string): number {
@@ -48,9 +64,9 @@ function parseRouteId(value: string, field: string): number {
 }
 
 function requireGroupOwner(groupId: number, userId: number): void {
-  const membership = db.prepare(
-    'SELECT role FROM knowledge_group_members WHERE group_id = ? AND user_id = ?'
-  ).get(groupId, userId) as { role: string } | undefined;
+  const membership = db
+    .prepare('SELECT role FROM knowledge_group_members WHERE group_id = ? AND user_id = ?')
+    .get(groupId, userId) as { role: string } | undefined;
   // 非成员与 member 使用同一响应，避免借此探测其他群组或成员关系。
   if (membership?.role !== 'owner') throw new KnowledgeError('仅教研组 owner 可执行此操作', 403);
 }
@@ -59,18 +75,29 @@ router.post('/groups', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const { name, subjectGroup } = req.body ?? {};
-    if (typeof name !== 'string' || !name.trim() || name.trim().length > 80 ||
-        typeof subjectGroup !== 'string' || !subjectGroup.trim() || subjectGroup.trim().length > 50) {
+    if (
+      typeof name !== 'string' ||
+      !name.trim() ||
+      name.trim().length > 80 ||
+      typeof subjectGroup !== 'string' ||
+      !subjectGroup.trim() ||
+      subjectGroup.trim().length > 50
+    ) {
       return res.status(400).json({ error: '教研组名称和科目必填，且长度需有效' });
     }
     const joinCode = randomBytes(32).toString('base64url');
     const groupId = db.transaction(() => {
-      const inserted = db.prepare(
-        `INSERT INTO knowledge_groups (name, subject_group, created_by, join_code_hash)
-         VALUES (?, ?, ?, ?)`
-      ).run(name.trim(), subjectGroup.trim(), userId, hashJoinCode(joinCode));
+      const inserted = db
+        .prepare(
+          `INSERT INTO knowledge_groups (name, subject_group, created_by, join_code_hash)
+         VALUES (?, ?, ?, ?)`,
+        )
+        .run(name.trim(), subjectGroup.trim(), userId, hashJoinCode(joinCode));
       const id = Number(inserted.lastInsertRowid);
-      db.prepare(`INSERT INTO knowledge_group_members (group_id, user_id, role) VALUES (?, ?, 'owner')`).run(id, userId);
+      db.prepare(`INSERT INTO knowledge_group_members (group_id, user_id, role) VALUES (?, ?, 'owner')`).run(
+        id,
+        userId,
+      );
       return id;
     })();
     return res.status(201).json({
@@ -92,25 +119,27 @@ router.post('/groups/join', (req: AuthenticatedRequest, res: Response) => {
     }
     const codeHash = hashJoinCode(joinCode);
     const outcome = db.transaction(() => {
-      const group = db.prepare(
-        'SELECT id, join_code_used_at FROM knowledge_groups WHERE join_code_hash = ?'
-      ).get(codeHash) as { id: number; join_code_used_at: string | null } | undefined;
+      const group = db
+        .prepare('SELECT id, join_code_used_at FROM knowledge_groups WHERE join_code_hash = ?')
+        .get(codeHash) as { id: number; join_code_used_at: string | null } | undefined;
       if (!group) throw new KnowledgeError('邀请码无效或已使用');
-      const existing = db.prepare(
-        'SELECT 1 FROM knowledge_group_members WHERE group_id = ? AND user_id = ?'
-      ).get(group.id, userId);
+      const existing = db
+        .prepare('SELECT 1 FROM knowledge_group_members WHERE group_id = ? AND user_id = ?')
+        .get(group.id, userId);
       // 已成员重试同一请求保持幂等，也不消耗尚未使用的邀请码。
       if (existing) return { groupId: group.id, alreadyMember: true };
       if (group.join_code_used_at) throw new KnowledgeError('邀请码无效或已使用');
-      const consumed = db.prepare(
-        `UPDATE knowledge_groups
+      const consumed = db
+        .prepare(
+          `UPDATE knowledge_groups
          SET join_code_used_at = datetime('now', '+8 hours'), join_code_used_by = ?
-         WHERE id = ? AND join_code_hash = ? AND join_code_used_at IS NULL`
-      ).run(userId, group.id, codeHash);
+         WHERE id = ? AND join_code_hash = ? AND join_code_used_at IS NULL`,
+        )
+        .run(userId, group.id, codeHash);
       if (consumed.changes !== 1) throw new KnowledgeError('邀请码无效或已使用');
       db.prepare(
         `INSERT INTO knowledge_group_members (group_id, user_id, role)
-         VALUES (?, ?, 'member') ON CONFLICT(group_id, user_id) DO NOTHING`
+         VALUES (?, ?, 'member') ON CONFLICT(group_id, user_id) DO NOTHING`,
       ).run(group.id, userId);
       return { groupId: group.id, alreadyMember: false };
     })();
@@ -124,14 +153,16 @@ router.post('/groups/join', (req: AuthenticatedRequest, res: Response) => {
 });
 
 router.get('/groups', (req: AuthenticatedRequest, res: Response) => {
-  const groups = db.prepare(
-    `SELECT g.id, g.name, g.subject_group, g.created_at, m.role, m.joined_at,
+  const groups = db
+    .prepare(
+      `SELECT g.id, g.name, g.subject_group, g.created_at, m.role, m.joined_at,
             (SELECT COUNT(*) FROM knowledge_group_members all_members WHERE all_members.group_id = g.id) AS member_count
      FROM knowledge_groups g
      JOIN knowledge_group_members m ON m.group_id = g.id
      WHERE m.user_id = ?
-     ORDER BY g.created_at DESC, g.id DESC`
-  ).all(req.userId!);
+     ORDER BY g.created_at DESC, g.id DESC`,
+    )
+    .all(req.userId!);
   return res.json({ groups });
 });
 
@@ -141,13 +172,15 @@ router.get('/groups/:groupId/members', (req: AuthenticatedRequest, res: Response
     const userId = req.userId!;
     const groupId = parseRouteId(String(req.params.groupId), 'groupId');
     requireGroupOwner(groupId, userId);
-    const members = db.prepare(
-      `SELECT m.user_id, u.username, m.role, m.joined_at
+    const members = db
+      .prepare(
+        `SELECT m.user_id, u.username, m.role, m.joined_at
        FROM knowledge_group_members m
        JOIN users u ON u.id = m.user_id
        WHERE m.group_id = ?
-       ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, u.username, m.user_id`
-    ).all(groupId);
+       ORDER BY CASE m.role WHEN 'owner' THEN 0 ELSE 1 END, u.username, m.user_id`,
+      )
+      .all(groupId);
     return res.json({ groupId, members });
   } catch (error: unknown) {
     return respondKnowledgeError(res, error, '[Knowledge] List group members error', '获取教研组成员失败');
@@ -165,7 +198,7 @@ router.post('/groups/:groupId/join-code/rotate', (req: AuthenticatedRequest, res
       db.prepare(
         `UPDATE knowledge_groups
          SET join_code_hash = ?, join_code_used_at = NULL, join_code_used_by = NULL
-         WHERE id = ?`
+         WHERE id = ?`,
       ).run(hashJoinCode(joinCode), groupId);
     })();
     return res.json({
@@ -188,7 +221,7 @@ router.delete('/groups/:groupId/join-code', (req: AuthenticatedRequest, res: Res
       db.prepare(
         `UPDATE knowledge_groups
          SET join_code_hash = NULL, join_code_used_at = NULL, join_code_used_by = NULL
-         WHERE id = ?`
+         WHERE id = ?`,
       ).run(groupId);
     })();
     return res.json({ group: getGroupSummary(groupId, userId), revoked: true });
@@ -204,15 +237,17 @@ router.delete('/groups/:groupId/members/:memberId', (req: AuthenticatedRequest, 
     const memberId = parseRouteId(String(req.params.memberId), 'memberId');
     db.transaction(() => {
       requireGroupOwner(groupId, userId);
-      const target = db.prepare(
-        'SELECT role FROM knowledge_group_members WHERE group_id = ? AND user_id = ?'
-      ).get(groupId, memberId) as { role: string } | undefined;
+      const target = db
+        .prepare('SELECT role FROM knowledge_group_members WHERE group_id = ? AND user_id = ?')
+        .get(groupId, memberId) as { role: string } | undefined;
       if (!target) throw new KnowledgeError('教研组成员不存在', 404);
       if (target.role === 'owner') throw new KnowledgeError('不能移除教研组 owner');
-      const removed = db.prepare(
-        `DELETE FROM knowledge_group_members
-         WHERE group_id = ? AND user_id = ? AND role = 'member'`
-      ).run(groupId, memberId);
+      const removed = db
+        .prepare(
+          `DELETE FROM knowledge_group_members
+         WHERE group_id = ? AND user_id = ? AND role = 'member'`,
+        )
+        .run(groupId, memberId);
       if (removed.changes !== 1) throw new KnowledgeError('成员移除失败', 409);
     })();
     return res.json({ group: getGroupSummary(groupId, userId), removedMemberId: memberId });
@@ -353,7 +388,13 @@ router.post('/index/incremental', async (req: AuthenticatedRequest, res: Respons
     });
 
     // 记录变更事件
-    await recordChangeEvent('knowledge_index', 0, ['incremental_index', JSON.stringify({ subjectGroup, since, types })], 1, req.userId!);
+    await recordChangeEvent(
+      'knowledge_index',
+      0,
+      ['incremental_index', JSON.stringify({ subjectGroup, since, types })],
+      1,
+      req.userId!,
+    );
 
     res.json({ status });
   } catch (error: unknown) {

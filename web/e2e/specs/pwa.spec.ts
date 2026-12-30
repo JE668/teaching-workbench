@@ -38,22 +38,14 @@ test.describe('PWA / Service Worker', () => {
 
   test('Service Worker 能被注册并激活', async ({ page }) => {
     await page.goto('/');
-    await page.waitForFunction(
-      () => !!navigator.serviceWorker.controller,
-      undefined,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 10_000 });
   });
 
   test('清掉缓存后 /api 依然可用，证明业务数据没被缓存', async ({ page }) => {
     await loginViaApi(page);
 
     await page.goto('/');
-    await page.waitForFunction(
-      () => !!navigator.serviceWorker.controller,
-      undefined,
-      { timeout: 10_000 }
-    );
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, { timeout: 10_000 });
     // 让 SW 跑起来后再发一次请求
     await page.goto('/students');
     await expect(page.getByRole('heading', { name: '学生管理', exact: true })).toBeVisible();

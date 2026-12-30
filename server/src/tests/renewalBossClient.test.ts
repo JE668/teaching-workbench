@@ -52,24 +52,27 @@ test('parseBonusStaff 从 bonusStaffId 里拆姓名与工号', () => {
 });
 
 test('normalizeBonusRow：金额、产品、合同类型与总业绩口径', () => {
-  const row = normalizeBonusRow({
-    bonusStaffId: 'USE000000104838_莫乔汐(X103755)',
-    campusId: 'ORG0000000706_小榄龙山学习中心',
-    signStaffName: '黄汉浜',
-    signStaffOrganization: '小榄龙山学习中心',
-    studentId: '王雪晴',
-    gradeName: '初三',
-    contractType: 'RE_CONTRACT',
-    productType: 'ONE_ON_ONE_COURSE',
-    campusAmount_new: 0,
-    campusAmount_re: '12000',
-    refundAmount: 500,
-    liveAmount_income_new: 100,
-    liveAmount_income_renew: 200,
-    liveAmount_refund_new: 50,
-    liveAmount_refund_renew: 0,
-    sub_bonus_type: 'USER_USER',
-  }, 0);
+  const row = normalizeBonusRow(
+    {
+      bonusStaffId: 'USE000000104838_莫乔汐(X103755)',
+      campusId: 'ORG0000000706_小榄龙山学习中心',
+      signStaffName: '黄汉浜',
+      signStaffOrganization: '小榄龙山学习中心',
+      studentId: '王雪晴',
+      gradeName: '初三',
+      contractType: 'RE_CONTRACT',
+      productType: 'ONE_ON_ONE_COURSE',
+      campusAmount_new: 0,
+      campusAmount_re: '12000',
+      refundAmount: 500,
+      liveAmount_income_new: 100,
+      liveAmount_income_renew: 200,
+      liveAmount_refund_new: 50,
+      liveAmount_refund_renew: 0,
+      sub_bonus_type: 'USER_USER',
+    },
+    0,
+  );
   assert.equal(row.person, '莫乔汐');
   assert.equal(row.personNo, 'X103755');
   assert.equal(row.campus, '小榄龙山学习中心');
@@ -89,9 +92,17 @@ test('fetchBossMonth 分页取全量，并带上 USER/blCampusId 这两个必填
   (globalThis as any).fetch = async (url: string) => {
     seen.push(url);
     if (seen.length === 1) {
-      return json({ resultCode: 0, records: 1200, rows: Array.from({ length: 999 }, () => ({ bonusStaffId: 'USE1_张三(X1)' })) });
+      return json({
+        resultCode: 0,
+        records: 1200,
+        rows: Array.from({ length: 999 }, () => ({ bonusStaffId: 'USE1_张三(X1)' })),
+      });
     }
-    return json({ resultCode: 0, records: 1200, rows: Array.from({ length: 201 }, () => ({ bonusStaffId: 'USE1_张三(X1)' })) });
+    return json({
+      resultCode: 0,
+      records: 1200,
+      rows: Array.from({ length: 201 }, () => ({ bonusStaffId: 'USE1_张三(X1)' })),
+    });
   };
   try {
     saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc; session_ac_ex_prd=xyz');
@@ -117,13 +128,23 @@ test('登录空壳 HTML 一律判为授权过期，业务报错判为查询失�
   const session = readBossSession();
   try {
     (globalThis as any).fetch = async () => response('<!DOCTYPE html><html lang="en-us" id="extr-page"></html>');
-    await assert.rejects(() => fetchBossMonth(session!, '2026-12'), (error: unknown) => error instanceof BiAuthError);
+    await assert.rejects(
+      () => fetchBossMonth(session!, '2026-12'),
+      (error: unknown) => error instanceof BiAuthError,
+    );
 
     (globalThis as any).fetch = async () => response('', 401);
-    await assert.rejects(() => fetchBossMonth(session!, '2026-12'), (error: unknown) => error instanceof BiAuthError);
+    await assert.rejects(
+      () => fetchBossMonth(session!, '2026-12'),
+      (error: unknown) => error instanceof BiAuthError,
+    );
 
-    (globalThis as any).fetch = async () => json({ resultCode: 1, resultMessage: '发生系统错误，请联系管理员', rows: [] });
-    await assert.rejects(() => fetchBossMonth(session!, '2026-12'), (error: unknown) => error instanceof BiQueryError);
+    (globalThis as any).fetch = async () =>
+      json({ resultCode: 1, resultMessage: '发生系统错误，请联系管理员', rows: [] });
+    await assert.rejects(
+      () => fetchBossMonth(session!, '2026-12'),
+      (error: unknown) => error instanceof BiQueryError,
+    );
   } finally {
     restoreFetch();
     clearBossSession();
@@ -134,7 +155,8 @@ test('probeBossSession 能拿到 records 即视为授权有效', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
   const session = readBossSession();
   try {
-    (globalThis as any).fetch = async () => json({ resultCode: 0, records: 188, rows: [{ bonusStaffId: 'USE1_张三(X1)' }] });
+    (globalThis as any).fetch = async () =>
+      json({ resultCode: 0, records: 188, rows: [{ bonusStaffId: 'USE1_张三(X1)' }] });
     const probe = await probeBossSession(session!, '2026-12');
     assert.deepEqual(probe, { ok: true, records: 188 });
   } finally {
@@ -157,20 +179,23 @@ test('bossDepositWindow：12 月报告取 10-01~11-30 建的券（北京时间�
 });
 
 test('normalizeDepositRow：状态码翻译成中文，多值学生字段拆开去重', () => {
-  const row = normalizeDepositRow({
-    createUserName: '郑淼林',
-    purchaseOrderAmount: '500',
-    purchaseOrderCreateTime: '2026-11-20 10:00:00',
-    couponStatus: 1,
-    payStatus: 1,
-    finishedTime: '2026-12-03 09:12:00',
-    contractId: 'HT20261120001',
-    assocStudentIds: 'S001,S002,',
-    assocStudentNames: '张三,李四',
-    assocStudentGradeNames: '初三,初二',
-    gradeName: '初三',
-    purchaseOrderRemark: '双十一活动',
-  }, 0);
+  const row = normalizeDepositRow(
+    {
+      createUserName: '郑淼林',
+      purchaseOrderAmount: '500',
+      purchaseOrderCreateTime: '2026-11-20 10:00:00',
+      couponStatus: 1,
+      payStatus: 1,
+      finishedTime: '2026-12-03 09:12:00',
+      contractId: 'HT20261120001',
+      assocStudentIds: 'S001,S002,',
+      assocStudentNames: '张三,李四',
+      assocStudentGradeNames: '初三,初二',
+      gradeName: '初三',
+      purchaseOrderRemark: '双十一活动',
+    },
+    0,
+  );
   assert.equal(row.employee, '郑淼林');
   assert.equal(row.amount, 500);
   assert.equal(row.createdAt, '2026-11-20 10:00:00');
@@ -189,7 +214,16 @@ test('normalizeDepositRow：状态码翻译成中文，多值学生字段拆开�
 
 test('fetchBossDepositCoupons：POST 分页取定金券，带上建券窗口与 expositCoupon', async () => {
   const calls: Array<{ url: string; body: any }> = [];
-  const make = (n: number) => Array.from({ length: n }, (_, i) => ({ createUserName: '郑淼林', purchaseOrderAmount: 500, purchaseOrderCreateTime: '2026-11-01 10:00:00', couponStatus: 0, payStatus: 1, assocStudentIds: 'S' + i, assocStudentNames: '学生' + i }));
+  const make = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      createUserName: '郑淼林',
+      purchaseOrderAmount: 500,
+      purchaseOrderCreateTime: '2026-11-01 10:00:00',
+      couponStatus: 0,
+      payStatus: 1,
+      assocStudentIds: 'S' + i,
+      assocStudentNames: '学生' + i,
+    }));
   (globalThis as any).fetch = async (url: string, init: any) => {
     calls.push({ url, body: JSON.parse(init.body) });
     const pageNum = JSON.parse(init.body).pageNum;
@@ -219,9 +253,14 @@ test('fetchBossDepositCoupons：POST 分页取定金券，带上建券窗口与 
 });
 
 test('fetchBossDepositCoupons：金额 <= 0 的占位券不入库', async () => {
-  (globalThis as any).fetch = async () => json({ resultCode: 0, data: { list: [
-    { purchaseOrderAmount: 500 }, { purchaseOrderAmount: 0 }, { purchaseOrderAmount: -100 },
-  ], total: 3 } });
+  (globalThis as any).fetch = async () =>
+    json({
+      resultCode: 0,
+      data: {
+        list: [{ purchaseOrderAmount: 500 }, { purchaseOrderAmount: 0 }, { purchaseOrderAmount: -100 }],
+        total: 3,
+      },
+    });
   try {
     saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
     const snap = await fetchBossDepositCoupons(readBossSession()!, '2026-12');
@@ -236,7 +275,10 @@ test('fetchBossDepositCoupons：空壳 HTML 也判授权过期', async () => {
   (globalThis as any).fetch = async () => response('<!DOCTYPE html><html></html>');
   try {
     saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc');
-    await assert.rejects(() => fetchBossDepositCoupons(readBossSession()!, '2026-12'), (e: unknown) => e instanceof BiAuthError);
+    await assert.rejects(
+      () => fetchBossDepositCoupons(readBossSession()!, '2026-12'),
+      (e: unknown) => e instanceof BiAuthError,
+    );
   } finally {
     restoreFetch();
     clearBossSession();

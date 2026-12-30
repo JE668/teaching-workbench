@@ -30,7 +30,6 @@ import { cn } from '../lib/utils';
 import { computeTrajectory, summarizeTrajectory, type MonthTrajectory } from '../lib/reportProgress';
 import { MonthlyReport, ReportItem, TERM_OPTIONS, formatYearMonth } from '../types/reports';
 
-
 function StatTile({
   icon,
   label,
@@ -95,7 +94,8 @@ export default function Reports() {
     void loadReports()
       .catch((e) => toast.error(e.message || '加载报告失败'))
       .finally(() => setLoading(false));
-    api.request<{ students: Student[] }>('/students')
+    api
+      .request<{ students: Student[] }>('/students')
       .then((r) => setStudents(r.students))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,19 +148,16 @@ export default function Reports() {
       const nextYM = mo === 12 ? `${y + 1}-01` : `${y}-${String(mo + 1).padStart(2, '0')}`;
 
       // 创建新报告
-      const newReport = await api.request<{ report: MonthlyReport; duplicated: boolean }>(
-        `/reports`,
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            studentId: source.student_id,
-            yearMonth: nextYM,
-            term: source.term,
-            grade: source.grade,
-            subject: source.subject,
-          }),
-        }
-      );
+      const newReport = await api.request<{ report: MonthlyReport; duplicated: boolean }>(`/reports`, {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId: source.student_id,
+          yearMonth: nextYM,
+          term: source.term,
+          grade: source.grade,
+          subject: source.subject,
+        }),
+      });
 
       if (newReport.duplicated) {
         toast.info('该学生该月份已有报告');
@@ -169,9 +166,7 @@ export default function Reports() {
       }
 
       // 获取源报告的明细
-      const sourceData = await api.request<{ items: ReportItem[] }>(
-        `/reports/${source.id}`
-      );
+      const sourceData = await api.request<{ items: ReportItem[] }>(`/reports/${source.id}`);
       const planItems = sourceData.items.filter((i) => i.kind === 'plan');
 
       // 复制规划到新月
@@ -317,7 +312,10 @@ export default function Reports() {
                 </thead>
                 <tbody>
                   {filtered.map((r) => (
-                    <tr key={r.id} className="border-b border-slate-50 dark:border-slate-800 transition hover:bg-brand-50/30">
+                    <tr
+                      key={r.id}
+                      className="border-b border-slate-50 dark:border-slate-800 transition hover:bg-brand-50/30"
+                    >
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           <GraduationCap className="h-4 w-4 text-brand-500" />
@@ -335,12 +333,24 @@ export default function Reports() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-1.5">
-                          <CheckCircle2 className={cn('h-4 w-4', r.summary_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500')} />
-                          <CheckCircle2 className={cn('h-4 w-4', r.plan_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500')} />
+                          <CheckCircle2
+                            className={cn(
+                              'h-4 w-4',
+                              r.summary_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500',
+                            )}
+                          />
+                          <CheckCircle2
+                            className={cn(
+                              'h-4 w-4',
+                              r.plan_enabled ? 'text-emerald-500' : 'text-slate-300 dark:text-slate-500',
+                            )}
+                          />
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{r.item_count}</td>
-                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{(r.updated_at || '').slice(0, 16)}</td>
+                      <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">
+                        {(r.updated_at || '').slice(0, 16)}
+                      </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
                           <Link to={`/reports/${r.id}`}>
@@ -495,12 +505,7 @@ function NewReportModal({
           placeholder="请选择学生"
           options={students.map((s) => ({ value: String(s.id), label: s.name }))}
         />
-        <Input
-          label="月份"
-          type="month"
-          value={yearMonth}
-          onChange={(e) => setYearMonth(e.target.value)}
-        />
+        <Input label="月份" type="month" value={yearMonth} onChange={(e) => setYearMonth(e.target.value)} />
         <Select
           label="学期"
           value={term}
@@ -566,7 +571,7 @@ function StudentProgressModal({
           reports.map(async (r) => {
             const d = await api.request<{ items: ReportItem[] }>(`/reports/${r.id}`);
             return { yearMonth: r.year_month, term: r.term, items: d.items || [] };
-          })
+          }),
         );
         if (!cancelled) setRows(computeTrajectory(months));
       } catch (e) {
@@ -584,7 +589,13 @@ function StudentProgressModal({
   const summary = rows ? summarizeTrajectory(rows) : null;
 
   const rateTone = (rate: number | null) =>
-    rate == null ? 'text-slate-300 dark:text-slate-500' : rate >= 80 ? 'text-emerald-600' : rate >= 50 ? 'text-amber-600' : 'text-red-500';
+    rate == null
+      ? 'text-slate-300 dark:text-slate-500'
+      : rate >= 80
+        ? 'text-emerald-600'
+        : rate >= 50
+          ? 'text-amber-600'
+          : 'text-red-500';
 
   return (
     <Modal open={!!student} onClose={onClose} title={'跨月进度 · ' + (student?.name || '')} size="lg">
@@ -635,7 +646,9 @@ function StudentProgressModal({
                 {rows.map((r) => (
                   <tr key={r.yearMonth} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
                     <td className="whitespace-nowrap px-3 py-2.5">
-                      <div className="font-medium text-slate-800 dark:text-slate-100">{formatYearMonth(r.yearMonth)}</div>
+                      <div className="font-medium text-slate-800 dark:text-slate-100">
+                        {formatYearMonth(r.yearMonth)}
+                      </div>
                       {r.term && <div className="text-xs text-slate-500 dark:text-slate-400">{r.term}</div>}
                     </td>
                     <td className="whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200">
@@ -643,7 +656,9 @@ function StudentProgressModal({
                         <span>
                           {r.completed}/{r.planned}
                           {r.baseMonth && (
-                            <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">（基准 {formatYearMonth(r.baseMonth)}）</span>
+                            <span className="ml-1 text-xs text-slate-500 dark:text-slate-400">
+                              （基准 {formatYearMonth(r.baseMonth)}）
+                            </span>
                           )}
                         </span>
                       ) : (

@@ -250,7 +250,9 @@ export default function AdminUsers() {
 
       <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-200">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" />
-        <p>停用会保留历史数据，可随时重新启用。删除账号不可恢复：会同时清空该账号的全部业务与同步数据，需输入当前管理员密码确认。</p>
+        <p>
+          停用会保留历史数据，可随时重新启用。删除账号不可恢复：会同时清空该账号的全部业务与同步数据，需输入当前管理员密码确认。
+        </p>
       </div>
 
       <Card>
@@ -268,7 +270,9 @@ export default function AdminUsers() {
               </Button>
             </div>
           ) : loading && users.length === 0 ? (
-            <div className="p-8 text-center text-sm text-slate-500" role="status">正在加载账号…</div>
+            <div className="p-8 text-center text-sm text-slate-500" role="status">
+              正在加载账号…
+            </div>
           ) : users.length === 0 ? (
             <div className="p-8 text-center text-sm text-slate-500">暂无账号，点击右上角「新建账号」开始。</div>
           ) : (
@@ -291,7 +295,9 @@ export default function AdminUsers() {
                         <div className="font-medium text-slate-800 dark:text-slate-100">
                           {item.username}
                           {isSelf && (
-                            <span className="ml-2 text-xs font-normal text-brand-600 dark:text-brand-300">当前账号</span>
+                            <span className="ml-2 text-xs font-normal text-brand-600 dark:text-brand-300">
+                              当前账号
+                            </span>
                           )}
                         </div>
                         <div className="mt-0.5 text-xs text-slate-500">ID {item.id}</div>
@@ -308,7 +314,9 @@ export default function AdminUsers() {
                         />
                       </TableCell>
                       <TableCell>
-                        <Badge variant={item.disabled ? 'danger' : 'success'}>{item.disabled ? '已停用' : '正常'}</Badge>
+                        <Badge variant={item.disabled ? 'danger' : 'success'}>
+                          {item.disabled ? '已停用' : '正常'}
+                        </Badge>
                       </TableCell>
                       <TableCell className="whitespace-nowrap text-slate-500 dark:text-slate-400">
                         {formatCreatedAt(item.createdAt)}
@@ -337,7 +345,13 @@ export default function AdminUsers() {
                             size="sm"
                             className="text-red-600 hover:bg-red-50 hover:text-red-700 dark:text-red-400 dark:hover:bg-red-950/30"
                             disabled={isSelf || item.username === '__catalog__'}
-                            title={isSelf ? '不能删除当前登录的账号' : item.username === '__catalog__' ? '系统内置账号不能删除' : undefined}
+                            title={
+                              isSelf
+                                ? '不能删除当前登录的账号'
+                                : item.username === '__catalog__'
+                                  ? '系统内置账号不能删除'
+                                  : undefined
+                            }
                             onClick={() => openDelete(item)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
@@ -356,10 +370,12 @@ export default function AdminUsers() {
 
       <Modal
         open={createOpen}
-        onClose={() => { if (!creating) setCreateOpen(false); }}
+        onClose={() => {
+          if (!creating) setCreateOpen(false);
+        }}
         title="新建账号"
         description="管理员创建账号不受公开注册开关影响。"
-        footer={(
+        footer={
           <>
             <Button variant="outline" onClick={() => setCreateOpen(false)} disabled={creating}>
               取消
@@ -368,11 +384,20 @@ export default function AdminUsers() {
               创建账号
             </Button>
           </>
-        )}
+        }
       >
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleCreate(); }}>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleCreate();
+          }}
+        >
           {createError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300" role="alert">
+            <div
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              role="alert"
+            >
               {createError}
             </div>
           )}
@@ -404,10 +429,14 @@ export default function AdminUsers() {
 
       <Modal
         open={resetTarget !== null}
-        onClose={() => { if (!resetting) setResetTarget(null); }}
+        onClose={() => {
+          if (!resetting) setResetTarget(null);
+        }}
         title="重置密码"
-        description={resetTarget ? `为 ${resetTarget.username} 设置新密码。重置后该账号所有已登录会话会立即失效。` : undefined}
-        footer={(
+        description={
+          resetTarget ? `为 ${resetTarget.username} 设置新密码。重置后该账号所有已登录会话会立即失效。` : undefined
+        }
+        footer={
           <>
             <Button variant="outline" onClick={() => setResetTarget(null)} disabled={resetting}>
               取消
@@ -416,11 +445,20 @@ export default function AdminUsers() {
               确认重置
             </Button>
           </>
-        )}
+        }
       >
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleReset(); }}>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleReset();
+          }}
+        >
           {resetError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300" role="alert">
+            <div
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              role="alert"
+            >
               {resetError}
             </div>
           )}
@@ -458,15 +496,19 @@ export default function AdminUsers() {
         danger={!toggleTarget?.disabled}
         loading={toggling}
         onConfirm={() => void handleToggleDisabled()}
-        onCancel={() => { if (!toggling) setToggleTarget(null); }}
+        onCancel={() => {
+          if (!toggling) setToggleTarget(null);
+        }}
       />
 
       <Modal
         open={deleteTarget !== null}
-        onClose={() => { if (!deleting) setDeleteTarget(null); }}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
         title="删除账号"
         description={deleteTarget ? `将彻底删除 ${deleteTarget.username} 及其全部数据，此操作不可恢复。` : undefined}
-        footer={(
+        footer={
           <>
             <Button variant="outline" onClick={() => setDeleteTarget(null)} disabled={deleting}>
               取消
@@ -475,14 +517,23 @@ export default function AdminUsers() {
               确认删除
             </Button>
           </>
-        )}
+        }
       >
-        <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void handleDelete(); }}>
+        <form
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleDelete();
+          }}
+        >
           <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
             删除后，该账号的同步批次、看板数据、同步登录态与个人设置都会被清空，且不可恢复。其他账号的数据不受影响。
           </div>
           {deleteError && (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300" role="alert">
+            <div
+              className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300"
+              role="alert"
+            >
               {deleteError}
             </div>
           )}

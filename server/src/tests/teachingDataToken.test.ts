@@ -34,7 +34,10 @@ before(async () => {
   await initDatabase();
   initRenewalDb();
   // 会话按账号隔离后，登录/提取都要带工作台自己的登录令牌，且账号必须真实存在。
-  db.prepare("INSERT OR IGNORE INTO users (id, username, password, role) VALUES (?, ?, 'x', 'user')").run(TEST_USER_ID, 'teaching-token-test');
+  db.prepare("INSERT OR IGNORE INTO users (id, username, password, role) VALUES (?, ?, 'x', 'user')").run(
+    TEST_USER_ID,
+    'teaching-token-test',
+  );
   const secret = process.env.JWT_SECRET || env.JWT_SECRET;
   userToken = jwt.sign({ userId: TEST_USER_ID }, secret, { algorithm: 'HS256' });
   clearTeachingSession(TEST_USER_ID);
@@ -42,14 +45,16 @@ before(async () => {
     const url = String(input);
     if (url.includes('/login')) {
       return new Response(JSON.stringify({ token: 'login-token-abcdef' }), {
-        status: 200, headers: { 'Content-Type': 'application/json' },
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
     if (url.includes('/fetch')) {
       const body = JSON.parse(String(init?.body ?? '{}')) as { token?: string };
       seenFetchToken = body.token ?? '';
       return new Response(JSON.stringify({ fetchId: '', data: [], total: 0, warnings: [] }), {
-        status: 200, headers: { 'Content-Type': 'application/json' },
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
       });
     }
     return new Response(JSON.stringify({ rows: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } });
@@ -106,5 +111,9 @@ test('提取请求没带 token 时用共享会话补，带了就顺手更新', a
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
     body: JSON.stringify({ token: 'manual-token-123456', modelType: 'feedback' }),
   });
-  assert.equal(readTeachingSession(TEST_USER_ID)?.token, 'manual-token-123456', '手动贴的 token 没更新当前账号的共享会话');
+  assert.equal(
+    readTeachingSession(TEST_USER_ID)?.token,
+    'manual-token-123456',
+    '手动贴的 token 没更新当前账号的共享会话',
+  );
 });

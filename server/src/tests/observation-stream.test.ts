@@ -2,10 +2,7 @@ import './setup.js';
 import { test, before, after, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, url, createUser, req } from './helpers.js';
-import {
-  setObservationStreamer,
-  resetObservationStreamer,
-} from '../services/observation.js';
+import { setObservationStreamer, resetObservationStreamer } from '../services/observation.js';
 
 let token = '';
 
@@ -20,7 +17,10 @@ beforeEach(() => {
   resetObservationStreamer();
 });
 
-async function collectSse(path: string, body: unknown = {}): Promise<{ status: number; contentType: string | null; events: { event: string; data: any }[]; raw: string }> {
+async function collectSse(
+  path: string,
+  body: unknown = {},
+): Promise<{ status: number; contentType: string | null; events: { event: string; data: any }[]; raw: string }> {
   const res = await fetch(url(path), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
@@ -65,7 +65,7 @@ describe('听评课 SSE 流式生成', () => {
     const id = o.body.observation.id;
 
     setObservationStreamer(() =>
-      streamOf(['【听课人评价】\n', '教学目标：目标明确，贴合课程标准。\n', '四、总体评价等级：良好\n'])()
+      streamOf(['【听课人评价】\n', '教学目标：目标明确，贴合课程标准。\n', '四、总体评价等级：良好\n'])(),
     );
 
     const sse = await collectSse('/api/observations/' + id + '/report/stream');

@@ -2,7 +2,7 @@ import { renewalDb, SQL_NOW } from './db.js';
 import { ownsReport } from './renewalService.js';
 
 export const MANAGER_PRODUCT_KEYS = ['one2one', 'one2many', 'small', 'other'] as const;
-export type ManagerProductKey = typeof MANAGER_PRODUCT_KEYS[number];
+export type ManagerProductKey = (typeof MANAGER_PRODUCT_KEYS)[number];
 export type ManagerProductTargets = Record<ManagerProductKey, number | null>;
 
 const TARGET_COLUMNS: Record<ManagerProductKey, string> = {
@@ -30,7 +30,10 @@ interface ParsedTarget {
 }
 
 export class ManagerTargetError extends Error {
-  constructor(message: string, public readonly statusCode = 400) {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
     super(message);
     this.name = 'ManagerTargetError';
   }
@@ -41,7 +44,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function assertKnownKeys(value: Record<string, unknown>, allowed: readonly string[], label: string): void {
-  const unknown = Object.keys(value).find(key => !allowed.includes(key));
+  const unknown = Object.keys(value).find((key) => !allowed.includes(key));
   if (unknown) throw new ManagerTargetError(`${label}包含未知字段: ${unknown}`);
 }
 
@@ -93,9 +96,7 @@ function parseTarget(value: unknown, index: number): ParsedTarget {
       for (const key of MANAGER_PRODUCT_KEYS) {
         if (!Object.hasOwn(value.productTargets, key)) continue;
         const target = value.productTargets[key];
-        productTargets[key] = target === null
-          ? null
-          : nonNegativeNumber(target, `${label}.productTargets.${key}`);
+        productTargets[key] = target === null ? null : nonNegativeNumber(target, `${label}.productTargets.${key}`);
       }
     }
   }
@@ -136,15 +137,17 @@ export function saveManagerTargets(body: unknown, userId: number): number {
   if (!ownsReport(reportId, userId)) throw new ManagerTargetError('报表批次不存在', 404);
 
   const save = renewalDb.transaction((items: ParsedTarget[]) => {
-    const managerRows = renewalDb.prepare(
-      'SELECT manager_name FROM manager_perf WHERE report_id = ? AND manager_name IS NOT NULL',
-    ).all(reportId) as Array<{ manager_name: string }>;
-    const validManagers = new Set(managerRows.map(row => row.manager_name).filter(name => name !== ''));
+    const managerRows = renewalDb
+      .prepare('SELECT manager_name FROM manager_perf WHERE report_id = ? AND manager_name IS NOT NULL')
+      .all(reportId) as Array<{ manager_name: string }>;
+    const validManagers = new Set(managerRows.map((row) => row.manager_name).filter((name) => name !== ''));
     // Excel 退役后 manager_perf 可能整月为空：BI 续生明细里的学管同样是合法归属人，
     // 否则「设月目标」会被一句「学管 X 不属于该报表」挡死。
-    const studentManagers = renewalDb.prepare(
-      "SELECT DISTINCT manager FROM renewal_student_detail WHERE report_id = ? AND manager IS NOT NULL AND manager <> '' AND manager <> '未分配'",
-    ).all(reportId) as Array<{ manager: string }>;
+    const studentManagers = renewalDb
+      .prepare(
+        "SELECT DISTINCT manager FROM renewal_student_detail WHERE report_id = ? AND manager IS NOT NULL AND manager <> '' AND manager <> '未分配'",
+      )
+      .all(reportId) as Array<{ manager: string }>;
     for (const row of studentManagers) validManagers.add(row.manager);
     for (const item of items) {
       if (!validManagers.has(item.managerName)) {
@@ -176,17 +179,17 @@ export function saveManagerTargets(body: unknown, userId: number): number {
 
     for (const item of items) {
       const existing = select.get(reportId, userId, item.managerName) as TargetOverrideRow | undefined;
-      const targetAmount = item.hasTargetAmount ? item.targetAmount : existing?.target_amount ?? null;
+      const targetAmount = item.hasTargetAmount ? item.targetAmount : (existing?.target_amount ?? null);
       const products = {} as ManagerProductTargets;
       for (const key of MANAGER_PRODUCT_KEYS) {
         products[key] = item.resetProductTargets
           ? null
           : Object.hasOwn(item.productTargets, key)
-            ? item.productTargets[key] ?? null
+            ? (item.productTargets[key] ?? null)
             : overrideOf(existing, key);
       }
-      const values = [targetAmount, ...MANAGER_PRODUCT_KEYS.map(key => products[key])];
-      if (values.every(value => value === null)) {
+      const values = [targetAmount, ...MANAGER_PRODUCT_KEYS.map((key) => products[key])];
+      if (values.every((value) => value === null)) {
         remove.run(reportId, userId, item.managerName);
       } else {
         upsert.run(reportId, userId, item.managerName, ...values);

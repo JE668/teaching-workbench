@@ -14,17 +14,11 @@ import { buildDocxFilename, formatDateForFilename } from '../utils/observationDo
  */
 
 test('文件名 = 标题 + 日期(MM.DD) + 被听课老师', () => {
-  assert.equal(
-    buildDocxFilename('2026-10-17', '周江凌'),
-    '星火个性化教学听评课表 10.17 周江凌.docx',
-  );
+  assert.equal(buildDocxFilename('2026-10-17', '周江凌'), '星火个性化教学听评课表 10.17 周江凌.docx');
 });
 
 test('带时间戳的 observed_at 也能解析出日期', () => {
-  assert.equal(
-    buildDocxFilename('2026-10-17 14:30:00', '周江凌'),
-    '星火个性化教学听评课表 10.17 周江凌.docx',
-  );
+  assert.equal(buildDocxFilename('2026-10-17 14:30:00', '周江凌'), '星火个性化教学听评课表 10.17 周江凌.docx');
 });
 
 test('日期月份/日期补零', () => {
@@ -32,21 +26,12 @@ test('日期月份/日期补零', () => {
 });
 
 test('老师姓名缺省时回落「被听课老师」，不再拿签名顶上', () => {
-  assert.equal(
-    buildDocxFilename('2026-10-17', ''),
-    '星火个性化教学听评课表 10.17 被听课老师.docx',
-  );
-  assert.equal(
-    buildDocxFilename('2026-10-17', '   '),
-    '星火个性化教学听评课表 10.17 被听课老师.docx',
-  );
+  assert.equal(buildDocxFilename('2026-10-17', ''), '星火个性化教学听评课表 10.17 被听课老师.docx');
+  assert.equal(buildDocxFilename('2026-10-17', '   '), '星火个性化教学听评课表 10.17 被听课老师.docx');
 });
 
 test('姓名里的非法文件名字符被清掉（Windows 打不开那种）', () => {
-  assert.equal(
-    buildDocxFilename('2026-10-17', '周/江凌:副*主'),
-    '星火个性化教学听评课表 10.17 周 江凌 副 主.docx',
-  );
+  assert.equal(buildDocxFilename('2026-10-17', '周/江凌:副*主'), '星火个性化教学听评课表 10.17 周 江凌 副 主.docx');
 });
 
 test('日期解析不出来时不硬塞空格', () => {

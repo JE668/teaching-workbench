@@ -53,7 +53,7 @@ function renderWithRoutes() {
           <Route path="/observations/:id" element={<div>编辑页</div>} />
         </Routes>
       </MemoryRouter>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 

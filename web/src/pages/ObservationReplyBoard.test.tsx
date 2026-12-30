@@ -11,7 +11,13 @@ const error = vi.fn();
 vi.mock('../api/client', () => ({ api: { get: (...a: unknown[]) => get(...a), put: (...a: unknown[]) => put(...a) } }));
 vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ success, error }) }));
 
-const base = { id: 7, teacherName: '张三', status: 'draft', overallGrade: 'excellent', updatedAt: new Date().toISOString() };
+const base = {
+  id: 7,
+  teacherName: '张三',
+  status: 'draft',
+  overallGrade: 'excellent',
+  updatedAt: new Date().toISOString(),
+};
 
 beforeEach(() => {
   get.mockReset();

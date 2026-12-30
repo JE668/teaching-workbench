@@ -23,7 +23,9 @@ const CAPACITY = {
 };
 
 describe('ScheduleCapacityCard', () => {
-  beforeEach(() => { vi.mocked(downloadCsv).mockClear(); });
+  beforeEach(() => {
+    vi.mocked(downloadCsv).mockClear();
+  });
 
   it('展示源表区间总计、逐日计划与口径边界说明', () => {
     render(<ScheduleCapacityCard capacity={CAPACITY} />);
@@ -50,7 +52,19 @@ describe('ScheduleCapacityCard', () => {
   });
 
   it('空快照保留标题与口径说明，不显示图表或导出', () => {
-    render(<ScheduleCapacityCard capacity={{ rangeFrom: null, rangeTo: null, rows: [], totalHours: 0, totalTeachers: 0, avgTeacherHours: 0, fetchedAt: null }} />);
+    render(
+      <ScheduleCapacityCard
+        capacity={{
+          rangeFrom: null,
+          rangeTo: null,
+          rows: [],
+          totalHours: 0,
+          totalTeachers: 0,
+          avgTeacherHours: 0,
+          fetchedAt: null,
+        }}
+      />,
+    );
     expect(screen.getByRole('heading', { name: '排课产能监控（已排课计划）' })).toBeTruthy();
     expect(screen.getByText(/暂无未来 30 天排课计划快照/)).toBeTruthy();
     expect(screen.getByText(/排课计划不是实际授课课时/)).toBeTruthy();
@@ -61,8 +75,17 @@ describe('ScheduleCapacityCard', () => {
   it('导出按钮按日期逐日导出排课计划', async () => {
     const user = userEvent.setup();
     render(<ScheduleCapacityCard capacity={CAPACITY} baseName="小榄中心-2026-12" />);
-    expect(SCHEDULE_CAPACITY_COLUMNS.map(column => column.label)).toEqual(['日期', '已排小时', '已排教师', '师均小时']);
+    expect(SCHEDULE_CAPACITY_COLUMNS.map((column) => column.label)).toEqual([
+      '日期',
+      '已排小时',
+      '已排教师',
+      '师均小时',
+    ]);
     await user.click(screen.getByRole('button', { name: '导出排课产能明细' }));
-    expect(downloadCsv).toHaveBeenCalledWith('小榄中心-2026-12-排课产能-2026-12-19', SCHEDULE_CAPACITY_COLUMNS, CAPACITY.rows);
+    expect(downloadCsv).toHaveBeenCalledWith(
+      '小榄中心-2026-12-排课产能-2026-12-19',
+      SCHEDULE_CAPACITY_COLUMNS,
+      CAPACITY.rows,
+    );
   });
 });

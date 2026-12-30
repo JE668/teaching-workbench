@@ -44,7 +44,15 @@ function makeOverview(overrides: Partial<DepositOverview> = {}): DepositOverview
     ],
     rows: [
       makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常' }),
-      makeRow({ id: 2, employee: '赵员工', amount: 1000, payStatus: '未支付', useStatus: '已使用', studentName: '学生乙', intendedGrade: '初三' }),
+      makeRow({
+        id: 2,
+        employee: '赵员工',
+        amount: 1000,
+        payStatus: '未支付',
+        useStatus: '已使用',
+        studentName: '学生乙',
+        intendedGrade: '初三',
+      }),
     ],
     ...overrides,
   };
@@ -134,8 +142,24 @@ describe('DepositView', () => {
     };
     const overview = makeOverview({
       rows: [
-        makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常', createdAt: daysAgo(10) }),
-        makeRow({ id: 2, employee: '赵员工', amount: 1000, payStatus: '未支付', useStatus: '已使用', studentName: '学生乙', intendedGrade: '初三', createdAt: daysAgo(90) }),
+        makeRow({
+          id: 1,
+          employee: '王员工',
+          amount: 500,
+          payStatus: '已支付',
+          useStatus: '正常',
+          createdAt: daysAgo(10),
+        }),
+        makeRow({
+          id: 2,
+          employee: '赵员工',
+          amount: 1000,
+          payStatus: '未支付',
+          useStatus: '已使用',
+          studentName: '学生乙',
+          intendedGrade: '初三',
+          createdAt: daysAgo(90),
+        }),
       ],
     });
     render(<DepositView overview={overview} />);
@@ -243,9 +267,31 @@ describe('DepositView', () => {
     };
     const overview = makeOverview({
       rows: [
-        makeRow({ id: 1, employee: '王员工', amount: 500, payStatus: '已支付', useStatus: '正常', createdAt: daysAgo(3) }),
-        makeRow({ id: 2, employee: '王员工', amount: 800, payStatus: '未支付', studentName: '学生乙', createdAt: daysAgo(5) }),
-        makeRow({ id: 3, employee: '赵员工', amount: 1000, payStatus: '未支付', useStatus: '正常', studentName: '学生丙', createdAt: daysAgo(70) }),
+        makeRow({
+          id: 1,
+          employee: '王员工',
+          amount: 500,
+          payStatus: '已支付',
+          useStatus: '正常',
+          createdAt: daysAgo(3),
+        }),
+        makeRow({
+          id: 2,
+          employee: '王员工',
+          amount: 800,
+          payStatus: '未支付',
+          studentName: '学生乙',
+          createdAt: daysAgo(5),
+        }),
+        makeRow({
+          id: 3,
+          employee: '赵员工',
+          amount: 1000,
+          payStatus: '未支付',
+          useStatus: '正常',
+          studentName: '学生丙',
+          createdAt: daysAgo(70),
+        }),
       ],
     });
     render(<DepositView overview={overview} />);
@@ -263,7 +309,7 @@ describe('DepositView', () => {
     // 列序：员工 / 未支付 / 待收 / 0–7 天 / 8–30 天 / 31–60 天 / 60 天以上 / 最久
     expect(totalCells[1]).toHaveTextContent('2');
     expect(totalCells[3]).toHaveTextContent('1');
-    expect(totalCells.map(cell => cell.textContent).join('|')).toBe('合计|2|¥1,800|1|—|—|1|—');
+    expect(totalCells.map((cell) => cell.textContent).join('|')).toBe('合计|2|¥1,800|1|—|—|1|—');
 
     // 点员工名 → 明细同时筛到「这个人的未支付券」
     await user.click(within(matrix).getByRole('button', { name: '只看 王员工 的未支付券' }));
@@ -276,12 +322,14 @@ describe('DepositView', () => {
 
   it('券明细分页：切每页条数后只渲染当前页，翻页到最后一张，导出仍按筛选全量', async () => {
     const user = userEvent.setup();
-    const many = Array.from({ length: 60 }, (_, i) => makeRow({
-      id: i + 1,
-      employee: '王员工',
-      studentName: '学生' + String(i).padStart(2, '0'),
-      studentId: 'S' + String(i).padStart(3, '0'),
-    }));
+    const many = Array.from({ length: 60 }, (_, i) =>
+      makeRow({
+        id: i + 1,
+        employee: '王员工',
+        studentName: '学生' + String(i).padStart(2, '0'),
+        studentId: 'S' + String(i).padStart(3, '0'),
+      }),
+    );
     render(<DepositView overview={makeOverview({ totalCoupons: 60, rows: many })} />);
 
     expect(screen.getByRole('status')).toHaveTextContent('共 60 张');

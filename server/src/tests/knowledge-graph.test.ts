@@ -40,11 +40,15 @@ after(async () => {
 
 function mockChat(_t: any, content: string, requests: any[] = []) {
   activeChatRequests = requests;
-  chatResponder = () => Response.json({
-    id: 'knowledge-chat-test', object: 'chat.completion', created: 1, model: 'test-chat',
-    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
-    usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 },
-  });
+  chatResponder = () =>
+    Response.json({
+      id: 'knowledge-chat-test',
+      object: 'chat.completion',
+      created: 1,
+      model: 'test-chat',
+      choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 },
+    });
   return requests;
 }
 
@@ -57,24 +61,37 @@ function insertPoint(
   evidenceCount = 1,
   subject = '数学',
 ) {
-  return Number(db.prepare(`INSERT INTO knowledge_points
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO knowledge_points
     (user_id, student_id, subject, grade, point_name, point_category, mastery_level, evidence_count)
-    VALUES (?, ?, ?, '五年级', ?, ?, ?, ?)`)
-    .run(userId, studentId, subject, name, category, mastery, evidenceCount).lastInsertRowid);
+    VALUES (?, ?, ?, '五年级', ?, ?, ?, ?)`,
+      )
+      .run(userId, studentId, subject, name, category, mastery, evidenceCount).lastInsertRowid,
+  );
 }
 
 function insertCourse(userId: number, content: string, band: string, track: string, seq: number, subject = '数学') {
-  return Number(db.prepare(`INSERT INTO course_catalog
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO course_catalog
     (user_id, band, term, grade, subject, track, seq, content)
-    VALUES (?, ?, '上学期', '五年级', ?, ?, ?, ?)`)
-    .run(userId, band, subject, track, seq, content).lastInsertRowid);
+    VALUES (?, ?, '上学期', '五年级', ?, ?, ?, ?)`,
+      )
+      .run(userId, band, subject, track, seq, content).lastInsertRowid,
+  );
 }
 
 test('知识点抽取 prompt 包含学生、材料、图片与结构化约束，缺省材料不伪造内容', () => {
   const prompt = buildKnowledgeExtractionPrompt({
     text: '第3题通分正确，但约分遗漏公因数。',
     images: ['data:image/png;base64,AA', 'data:image/png;base64,BB'],
-    studentName: '李小明', subject: '数学', grade: '五年级', context: '十月月报与订正试卷',
+    studentName: '李小明',
+    subject: '数学',
+    grade: '五年级',
+    context: '十月月报与订正试卷',
   });
   assert.match(prompt, /专业的数学学科教研员/);
   assert.match(prompt, /十月月报与订正试卷/);
@@ -93,13 +110,20 @@ test('知识点抽取 prompt 包含学生、材料、图片与结构化约束，
 
 test('AI 成功抽取时发送严格 schema 和多模态内容，并返回模型知识点及学生上下文', async (t) => {
   const point = {
-    point_name: '分数通分', point_category: 'skill', evidence: '第3题通分正确',
-    confidence: 0.93, mastery_delta: 0.2,
+    point_name: '分数通分',
+    point_category: 'skill',
+    evidence: '第3题通分正确',
+    confidence: 0.93,
+    mastery_delta: 0.2,
   };
   const requests = mockChat(t, '  ' + JSON.stringify({ points: [point] }) + '\n');
   const result = await extractKnowledgePoints({
-    text: '第3题通分正确', images: ['image-A', 'image-B'],
-    studentName: '李小明', subject: '数学', grade: '五年级', context: '订正试卷',
+    text: '第3题通分正确',
+    images: ['image-A', 'image-B'],
+    studentName: '李小明',
+    subject: '数学',
+    grade: '五年级',
+    context: '订正试卷',
   });
   assert.deepEqual(result, { points: [point], student_id: 0, subject: '数学', grade: '五年级' });
   assert.equal(requests.length, 1);
@@ -129,10 +153,11 @@ test('AI 返回坏 JSON 时抽取结果为空且保留学科年级，不抛出�
 
 test('AI 请求失败时保留上游错误并向调用方抛出', async () => {
   activeChatRequests = [];
-  chatResponder = () => Response.json(
-    { error: { message: 'knowledge upstream rejected', type: 'invalid_request_error' } },
-    { status: 400 },
-  );
+  chatResponder = () =>
+    Response.json(
+      { error: { message: 'knowledge upstream rejected', type: 'invalid_request_error' } },
+      { status: 400 },
+    );
   await assert.rejects(
     extractKnowledgePoints({ studentName: '李小明', subject: '数学', grade: '五年级' }),
     /knowledge upstream rejected/,
@@ -149,39 +174,84 @@ test('mastery upsert 过滤低置信度、限制上下限、累计证据并维�
     { point_name: '低置信噪声', point_category: 'concept', evidence: '不应入库', confidence: 0.59, mastery_delta: 1 },
   ]);
   assert.deepEqual(first, { created: 2, updated: 0 });
-  let high = db.prepare('SELECT * FROM knowledge_points WHERE user_id = ? AND point_name = ?').get(userId, '分数通分') as any;
+  let high = db
+    .prepare('SELECT * FROM knowledge_points WHERE user_id = ? AND point_name = ?')
+    .get(userId, '分数通分') as any;
   assert.equal(high.mastery_level, 1);
   assert.equal(high.evidence_count, 1);
   assert.equal(high.grade, '五年级');
   const highId = high.id as number;
-  const boundary = db.prepare('SELECT mastery_level, evidence_count FROM knowledge_points WHERE user_id = ? AND point_name = ?')
+  const boundary = db
+    .prepare('SELECT mastery_level, evidence_count FROM knowledge_points WHERE user_id = ? AND point_name = ?')
     .get(userId, '审题习惯') as any;
   assert.deepEqual(boundary, { mastery_level: 0, evidence_count: 1 });
-  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM knowledge_points WHERE user_id = ?').get(userId) as { count: number }).count, 2);
-  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM report_knowledge_points WHERE point_id = ?').get(highId) as { count: number }).count, 0);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS count FROM knowledge_points WHERE user_id = ?').get(userId) as { count: number })
+      .count,
+    2,
+  );
+  assert.equal(
+    (
+      db.prepare('SELECT COUNT(*) AS count FROM report_knowledge_points WHERE point_id = ?').get(highId) as {
+        count: number;
+      }
+    ).count,
+    0,
+  );
 
-  const second = await upsertKnowledgePoints(userId, student.id, '数学', '五年级', [
-    { point_name: '分数通分', point_category: 'skill', evidence: '第二次暴露薄弱', confidence: 0.9, mastery_delta: -2 },
-    { point_name: '计算检查', point_category: 'habit', evidence: '主动复查', confidence: 0.9, mastery_delta: 0.3 },
-  ], 501);
+  const second = await upsertKnowledgePoints(
+    userId,
+    student.id,
+    '数学',
+    '五年级',
+    [
+      {
+        point_name: '分数通分',
+        point_category: 'skill',
+        evidence: '第二次暴露薄弱',
+        confidence: 0.9,
+        mastery_delta: -2,
+      },
+      { point_name: '计算检查', point_category: 'habit', evidence: '主动复查', confidence: 0.9, mastery_delta: 0.3 },
+    ],
+    501,
+  );
   assert.deepEqual(second, { created: 1, updated: 1 });
   high = db.prepare('SELECT * FROM knowledge_points WHERE id = ?').get(highId) as any;
   assert.equal(high.mastery_level, 0);
   assert.equal(high.evidence_count, 2);
   assert.match(high.last_seen_at, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/);
-  const links = db.prepare(`SELECT report_id, point_id, delta, evidence FROM report_knowledge_points
-    WHERE report_id = 501 ORDER BY point_id`).all() as any[];
+  const links = db
+    .prepare(
+      `SELECT report_id, point_id, delta, evidence FROM report_knowledge_points
+    WHERE report_id = 501 ORDER BY point_id`,
+    )
+    .all() as any[];
   assert.equal(links.length, 2);
-  const highLink = links.find(link => link.point_id === highId);
+  const highLink = links.find((link) => link.point_id === highId);
   assert.deepEqual(highLink, { report_id: 501, point_id: highId, delta: -2, evidence: '第二次暴露薄弱' });
 
-  const third = await upsertKnowledgePoints(userId, student.id, '数学', '五年级', [
-    { point_name: '分数通分', point_category: 'skill', evidence: '第三次有所进步', confidence: 0.9, mastery_delta: 0.25 },
-  ], 502);
+  const third = await upsertKnowledgePoints(
+    userId,
+    student.id,
+    '数学',
+    '五年级',
+    [
+      {
+        point_name: '分数通分',
+        point_category: 'skill',
+        evidence: '第三次有所进步',
+        confidence: 0.9,
+        mastery_delta: 0.25,
+      },
+    ],
+    502,
+  );
   assert.deepEqual(third, { created: 0, updated: 1 });
   high = db.prepare('SELECT mastery_level, evidence_count FROM knowledge_points WHERE id = ?').get(highId) as any;
   assert.deepEqual(high, { mastery_level: 0.25, evidence_count: 3 });
-  const latestLink = db.prepare('SELECT delta, evidence FROM report_knowledge_points WHERE report_id = 502 AND point_id = ?')
+  const latestLink = db
+    .prepare('SELECT delta, evidence FROM report_knowledge_points WHERE report_id = 502 AND point_id = ?')
     .get(highId) as any;
   assert.deepEqual(latestLink, { delta: 0.25, evidence: '第三次有所进步' });
 });
@@ -197,9 +267,15 @@ test('知识雷达每类只保留掌握度 Top8，薄弱点按程度和证据数
   insertPoint(userId, student.id, '历史遗留类别', 'legacy', 0.99);
 
   const radar = await getKnowledgeRadar(userId, student.id, '数学');
-  assert.deepEqual(radar.concept.map(point => point.name), ['概念9', '概念8', '概念7', '概念6', '概念5', '概念4', '概念3', '概念2']);
+  assert.deepEqual(
+    radar.concept.map((point) => point.name),
+    ['概念9', '概念8', '概念7', '概念6', '概念5', '概念4', '概念3', '概念2'],
+  );
   assert.equal(radar.concept[0].mastery, 0.9);
-  assert.equal(radar.concept.some(point => point.name === '概念1'), false);
+  assert.equal(
+    radar.concept.some((point) => point.name === '概念1'),
+    false,
+  );
   assert.deepEqual(radar.skill, [{ name: '计算技能', mastery: 0.7 }]);
   assert.deepEqual(radar.method, [{ name: '错题归纳', mastery: 0.6 }]);
   assert.deepEqual(radar.habit, [{ name: '书写规范', mastery: 0.8 }]);
@@ -211,9 +287,18 @@ test('知识雷达每类只保留掌握度 Top8，薄弱点按程度和证据数
   insertPoint(userId, weakStudent.id, '零证据不列入', 'skill', 0.01, 0);
   insertPoint(userId, weakStudent.id, '其他学科不混入', 'skill', 0.01, 9, '语文');
   const weakest = await getWeakPoints(userId, weakStudent.id, '数学', 2);
-  assert.deepEqual(weakest.map(point => point.point_name), ['最薄弱', '同分证据较多']);
-  assert.deepEqual(weakest.map(point => point.evidence_count), [2, 5]);
-  assert.equal(weakest.every(point => point.evidence_count > 0), true);
+  assert.deepEqual(
+    weakest.map((point) => point.point_name),
+    ['最薄弱', '同分证据较多'],
+  );
+  assert.deepEqual(
+    weakest.map((point) => point.evidence_count),
+    [2, 5],
+  );
+  assert.equal(
+    weakest.every((point) => point.evidence_count > 0),
+    true,
+  );
 });
 
 test('补缺推荐匹配内容、band、track，跨薄弱点去重并遵守 limit 与租户学科边界', async () => {
@@ -231,10 +316,16 @@ test('补缺推荐匹配内容、band、track，跨薄弱点去重并遵守 limi
   insertCourse(userId, '通分与约分综合练习', '约分训练', '分数提升', 1, '语文');
 
   const all = await recommendRemedialExercises(userId, student.id, '数学');
-  assert.deepEqual(all.map(course => course.id), [courseA, courseB, courseC]);
-  assert.equal(new Set(all.map(course => course.id)).size, all.length);
+  assert.deepEqual(
+    all.map((course) => course.id),
+    [courseA, courseB, courseC],
+  );
+  assert.equal(new Set(all.map((course) => course.id)).size, all.length);
   const limited = await recommendRemedialExercises(userId, student.id, '数学', 2);
-  assert.deepEqual(limited.map(course => course.id), [courseA, courseB]);
+  assert.deepEqual(
+    limited.map((course) => course.id),
+    [courseA, courseB],
+  );
   const emptyStudent = await createStudent(teacher, { name: '无薄弱点学生' });
   assert.deepEqual(await recommendRemedialExercises(userId, emptyStudent.id, '数学'), []);
 });
@@ -243,13 +334,21 @@ test('知识抽取 API 校验参数和学生归属，返回真实 student_id 并
   const teacher = await createUser('graph-route-extract-owner');
   const student = await createStudent(teacher, { name: '接口抽取学生' });
   const point = {
-    point_name: '分数约分', point_category: 'skill', evidence: '约分步骤完整',
-    confidence: 0.91, mastery_delta: 0.15,
+    point_name: '分数约分',
+    point_category: 'skill',
+    evidence: '约分步骤完整',
+    confidence: 0.91,
+    mastery_delta: 0.15,
   };
   const requests = mockChat(t, JSON.stringify({ points: [point] }));
   const payload = {
-    reportId: 901, text: '本次约分步骤完整', images: ['route-image'], context: '接口回归',
-    studentName: student.name, subject: '数学', grade: '五年级',
+    reportId: 901,
+    text: '本次约分步骤完整',
+    images: ['route-image'],
+    context: '接口回归',
+    studentName: student.name,
+    subject: '数学',
+    grade: '五年级',
   };
 
   const invalid = await req('POST', '/api/knowledge/extract', { token: teacher, body: {} });
@@ -257,7 +356,8 @@ test('知识抽取 API 校验参数和学生归属，返回真实 student_id 并
   assert.equal(invalid.body.error, '参数错误');
   assert.ok(invalid.body.details.fieldErrors.studentName);
   const missing = await req('POST', '/api/knowledge/extract', {
-    token: teacher, body: { ...payload, studentName: '不存在的学生' },
+    token: teacher,
+    body: { ...payload, studentName: '不存在的学生' },
   });
   assert.deepEqual({ status: missing.status, body: missing.body }, { status: 404, body: { error: '学生不存在' } });
   assert.equal(requests.length, 0);
@@ -269,14 +369,16 @@ test('知识抽取 API 校验参数和学生归属，返回真实 student_id 并
   assert.match(requests[0].messages[1].content[0].text, /接口回归/);
   assert.deepEqual(requests[0].messages[1].content[1], { type: 'image_url', image_url: { url: 'route-image' } });
 
-  chatResponder = () => Response.json(
-    { error: { message: 'route upstream secret', type: 'invalid_request_error' } },
-    { status: 400 },
-  );
+  chatResponder = () =>
+    Response.json({ error: { message: 'route upstream secret', type: 'invalid_request_error' } }, { status: 400 });
   const failed = await req('POST', '/api/knowledge/extract', { token: teacher, body: payload });
-  assert.deepEqual({ status: failed.status, body: failed.body }, {
-    status: 500, body: { error: '知识点抽取失败，请稍后重试' },
-  });
+  assert.deepEqual(
+    { status: failed.status, body: failed.body },
+    {
+      status: 500,
+      body: { error: '知识点抽取失败，请稍后重试' },
+    },
+  );
   assert.equal(JSON.stringify(failed.body).includes('route upstream secret'), false);
 });
 
@@ -287,8 +389,11 @@ test('知识保存 API 校验归属，持久化新增/更新及报告关联并�
   const student = await createStudent(teacher, { name: '接口保存学生' });
   const otherStudent = await createStudent(other, { name: '他人保存学生' });
   const point = {
-    point_name: '单位换算', point_category: 'concept', evidence: '首次换算正确',
-    confidence: 0.9, mastery_delta: 0.1,
+    point_name: '单位换算',
+    point_category: 'concept',
+    evidence: '首次换算正确',
+    confidence: 0.9,
+    mastery_delta: 0.1,
   };
 
   const invalid = await req('POST', '/api/knowledge/save', { token: teacher, body: {} });
@@ -303,25 +408,44 @@ test('知识保存 API 校验归属，持久化新增/更新及报告关联并�
     token: teacher,
     body: { reportId: 902, studentId: student.id, subject: '数学', grade: '五年级', points: [point] },
   });
-  assert.deepEqual({ status: created.status, body: created.body }, {
-    status: 200, body: { created: 1, updated: 0 },
-  });
+  assert.deepEqual(
+    { status: created.status, body: created.body },
+    {
+      status: 200,
+      body: { created: 1, updated: 0 },
+    },
+  );
   const updated = await req('POST', '/api/knowledge/save', {
     token: teacher,
     body: {
-      reportId: 903, studentId: student.id, subject: '数学', grade: '五年级',
+      reportId: 903,
+      studentId: student.id,
+      subject: '数学',
+      grade: '五年级',
       points: [{ ...point, evidence: '再次换算有进步', mastery_delta: 0.2 }],
     },
   });
-  assert.deepEqual({ status: updated.status, body: updated.body }, {
-    status: 200, body: { created: 0, updated: 1 },
-  });
-  const saved = db.prepare(`SELECT id, mastery_level, evidence_count FROM knowledge_points
-    WHERE user_id = ? AND student_id = ? AND point_name = '单位换算'`).get(userId, student.id) as any;
+  assert.deepEqual(
+    { status: updated.status, body: updated.body },
+    {
+      status: 200,
+      body: { created: 0, updated: 1 },
+    },
+  );
+  const saved = db
+    .prepare(
+      `SELECT id, mastery_level, evidence_count FROM knowledge_points
+    WHERE user_id = ? AND student_id = ? AND point_name = '单位换算'`,
+    )
+    .get(userId, student.id) as any;
   assert.ok(Math.abs(saved.mastery_level - 0.3) < 1e-10);
   assert.equal(saved.evidence_count, 2);
-  const reportLinks = db.prepare(`SELECT report_id, evidence FROM report_knowledge_points
-    WHERE point_id = ? ORDER BY report_id`).all(saved.id);
+  const reportLinks = db
+    .prepare(
+      `SELECT report_id, evidence FROM report_knowledge_points
+    WHERE point_id = ? ORDER BY report_id`,
+    )
+    .all(saved.id);
   assert.deepEqual(reportLinks, [
     { report_id: 902, evidence: '首次换算正确' },
     { report_id: 903, evidence: '再次换算有进步' },
@@ -331,11 +455,18 @@ test('知识保存 API 校验归属，持久化新增/更新及报告关联并�
     token: teacher,
     body: { studentId: student.id, subject: '数学', grade: '五年级', points: [null] },
   });
-  assert.deepEqual({ status: malformed.status, body: malformed.body }, {
-    status: 500, body: { error: '知识点保存失败' },
-  });
-  assert.equal((db.prepare('SELECT COUNT(*) AS count FROM knowledge_points WHERE user_id = ?')
-    .get(userId) as { count: number }).count, 1);
+  assert.deepEqual(
+    { status: malformed.status, body: malformed.body },
+    {
+      status: 500,
+      body: { error: '知识点保存失败' },
+    },
+  );
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS count FROM knowledge_points WHERE user_id = ?').get(userId) as { count: number })
+      .count,
+    1,
+  );
 });
 
 test('雷达、薄弱点和补缺 API 返回服务结果，并拒绝非法编号与跨学生访问', async () => {
@@ -352,22 +483,37 @@ test('雷达、薄弱点和补缺 API 返回服务结果，并拒绝非法编号
   const radar = await req('GET', '/api/knowledge/radar/' + student.id + '/' + subject, { token: teacher });
   assert.equal(radar.status, 200);
   assert.deepEqual(radar.body, {
-    concept: [], skill: [{ name: '通分', mastery: 0.25 }], method: [], habit: [],
+    concept: [],
+    skill: [{ name: '通分', mastery: 0.25 }],
+    method: [],
+    habit: [],
   });
-  const weak = await req('GET', '/api/knowledge/weak-points/' + student.id + '/' + subject + '?limit=1', { token: teacher });
+  const weak = await req('GET', '/api/knowledge/weak-points/' + student.id + '/' + subject + '?limit=1', {
+    token: teacher,
+  });
   assert.equal(weak.status, 200);
   assert.deepEqual(weak.body, {
     points: [{ point_name: '通分', point_category: 'skill', mastery_level: 0.25, evidence_count: 4 }],
   });
-  const remedial = await req('GET', '/api/knowledge/remedial/' + student.id + '/' + subject + '?limit=1', { token: teacher });
+  const remedial = await req('GET', '/api/knowledge/remedial/' + student.id + '/' + subject + '?limit=1', {
+    token: teacher,
+  });
   assert.equal(remedial.status, 200);
-  assert.deepEqual(remedial.body.exercises.map((course: any) => course.id), [courseId]);
+  assert.deepEqual(
+    remedial.body.exercises.map((course: any) => course.id),
+    [courseId],
+  );
   assert.equal(remedial.body.exercises[0].content, '通分专项练习');
 
   const invalid = await req('GET', '/api/knowledge/radar/0/' + subject, { token: teacher });
   assert.deepEqual({ status: invalid.status, body: invalid.body }, { status: 400, body: { error: '参数错误' } });
   for (const endpoint of ['radar', 'weak-points', 'remedial']) {
-    const forbidden = await req('GET', '/api/knowledge/' + endpoint + '/' + otherStudent.id + '/' + subject, { token: teacher });
-    assert.deepEqual({ status: forbidden.status, body: forbidden.body }, { status: 404, body: { error: '学生不存在' } });
+    const forbidden = await req('GET', '/api/knowledge/' + endpoint + '/' + otherStudent.id + '/' + subject, {
+      token: teacher,
+    });
+    assert.deepEqual(
+      { status: forbidden.status, body: forbidden.body },
+      { status: 404, body: { error: '学生不存在' } },
+    );
   }
 });

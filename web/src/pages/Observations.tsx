@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Plus, Sparkles, Trash2, ClipboardCheck, BarChart3, MessageSquareText, UserCog } from 'lucide-react';
+import {
+  Eye,
+  EyeOff,
+  Plus,
+  Sparkles,
+  Trash2,
+  ClipboardCheck,
+  BarChart3,
+  MessageSquareText,
+  UserCog,
+} from 'lucide-react';
 import ObservationTeacherManager from '../components/ObservationTeacherManager';
 import { api } from '../api/client';
-import {
-  Observation,
-  LESSON_TYPES,
-  OBSERVATION_STATUS,
-  lessonTypeLabel,
-  overallGradeLabel,
-} from '../types/index';
+import { Observation, LESSON_TYPES, OBSERVATION_STATUS, lessonTypeLabel, overallGradeLabel } from '../types/index';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
@@ -125,7 +129,11 @@ export default function Observations() {
           <Button variant="outline" icon={<UserCog className="h-4 w-4" />} onClick={() => setTeacherManagerOpen(true)}>
             管理老师
           </Button>
-          <Button variant="outline" icon={<BarChart3 className="h-4 w-4" />} onClick={() => navigate('/observations/stats')}>
+          <Button
+            variant="outline"
+            icon={<BarChart3 className="h-4 w-4" />}
+            onClick={() => navigate('/observations/stats')}
+          >
             老师统计
           </Button>
           <Button
@@ -175,7 +183,11 @@ export default function Observations() {
             title="还没有听评课记录"
             description="新建一条听课记录，AI 帮你把评课报告写好"
             action={
-              <Button variant="gradient" icon={<Plus className="h-4 w-4" />} onClick={() => navigate('/observations/new')}>
+              <Button
+                variant="gradient"
+                icon={<Plus className="h-4 w-4" />}
+                onClick={() => navigate('/observations/new')}
+              >
                 新建听课记录
               </Button>
             }
@@ -185,13 +197,27 @@ export default function Observations() {
             <table className="w-full">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">被听课老师</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">课题</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">课型</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">听课时间</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">等级</th>
-                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">状态</th>
-                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">操作</th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    被听课老师
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    课题
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    课型
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    听课时间
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    等级
+                  </th>
+                  <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    状态
+                  </th>
+                  <th className="px-6 py-3 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    操作
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-50 dark:divide-slate-800">
@@ -201,7 +227,10 @@ export default function Observations() {
                       <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{o.teacherName}</p>
                     </td>
                     <td className="px-6 py-4">
-                      <Link to={'/observations/' + o.id} className="text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-brand-600">
+                      <Link
+                        to={'/observations/' + o.id}
+                        className="text-sm font-medium text-slate-700 dark:text-slate-200 hover:text-brand-600"
+                      >
                         {o.topic}
                       </Link>
                       {o.report ? (
@@ -213,7 +242,9 @@ export default function Observations() {
                     <td className="px-6 py-4">
                       <Badge tone="violet">{lessonTypeLabel(o.lessonType)}</Badge>
                     </td>
-                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">{o.observedAt ? formatDate(o.observedAt) : '—'}</td>
+                    <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
+                      {o.observedAt ? formatDate(o.observedAt) : '—'}
+                    </td>
                     <td className="px-6 py-4">
                       {o.overallGrade ? (
                         <Badge tone="brand">{overallGradeLabel(o.overallGrade)}</Badge>
@@ -249,7 +280,12 @@ export default function Observations() {
                 {page < totalPages ? (
                   <tr>
                     <td colSpan={7} className="px-6 py-4 text-center">
-                      <Button size="sm" variant="outline" loading={loadingMore} onClick={() => load(lessonTypeFilter || undefined, page + 1, true)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        loading={loadingMore}
+                        onClick={() => load(lessonTypeFilter || undefined, page + 1, true)}
+                      >
                         加载更多
                       </Button>
                       <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">

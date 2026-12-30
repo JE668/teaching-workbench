@@ -15,11 +15,18 @@ after(async () => {
   await stopServer();
 });
 
-function insertChunk(userId: number, sourceId: number, text: string, subject = '数学', metadata: Record<string, unknown> = {}) {
-  db.prepare(`INSERT INTO group_knowledge_chunks
+function insertChunk(
+  userId: number,
+  sourceId: number,
+  text: string,
+  subject = '数学',
+  metadata: Record<string, unknown> = {},
+) {
+  db.prepare(
+    `INSERT INTO group_knowledge_chunks
     (user_id, subject_group, source_type, source_id, chunk_text, metadata_json, indexed_at)
-    VALUES (?, ?, 'followup', ?, ?, ?, '2026-11-20 08:00:00')`)
-    .run(userId, subject, sourceId, text, JSON.stringify(metadata));
+    VALUES (?, ?, 'followup', ?, ?, ?, '2026-11-20 08:00:00')`,
+  ).run(userId, subject, sourceId, text, JSON.stringify(metadata));
 }
 
 test('知识库接口要求身份，个人统计保持跨用户隔离', async () => {
@@ -54,7 +61,9 @@ test('群组邀请码只存 hash、一次消费且成员重复加入幂等', asy
   assert.ok(joinCode.length >= 40);
   assert.equal(created.body.group.member_count, 1);
 
-  const stored = db.prepare('SELECT join_code_hash, join_code_used_at FROM knowledge_groups WHERE id = ?').get(groupId) as { join_code_hash: string; join_code_used_at: string | null };
+  const stored = db
+    .prepare('SELECT join_code_hash, join_code_used_at FROM knowledge_groups WHERE id = ?')
+    .get(groupId) as { join_code_hash: string; join_code_used_at: string | null };
   assert.equal(stored.join_code_hash, createHash('sha256').update(joinCode).digest('hex'));
   assert.equal(stored.join_code_hash.includes(joinCode), false);
   assert.equal(JSON.stringify(created.body.group).includes('join_code'), false);
@@ -96,7 +105,8 @@ test('仅显式群组成员可共享，同科目、其他群组及注入参数�
   insertChunk(userIdOf(outsider), 303, '租户外私密分块', '数学', { student_id: 303 });
 
   const created = await req('POST', '/api/knowledge/groups', {
-    token: owner, body: { name: '授权共享组', subjectGroup: '数学' },
+    token: owner,
+    body: { name: '授权共享组', subjectGroup: '数学' },
   });
   const groupId = created.body.group.id as number;
   const statsPath = '/api/knowledge/stats?subjectGroup=数学&groupId=' + groupId;
@@ -108,28 +118,53 @@ test('仅显式群组成员可共享，同科目、其他群组及注入参数�
   assert.equal((await req('GET', statsPath, { token: member })).status, 403);
   assert.equal((await req('GET', statsPath, { token: outsider })).status, 403);
 
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: member, body: { joinCode: created.body.joinCode },
-  })).status, 200);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: member,
+        body: { joinCode: created.body.joinCode },
+      })
+    ).status,
+    200,
+  );
   const shared = await req('GET', statsPath, { token: member });
   assert.equal(shared.status, 200);
   assert.equal(shared.body.scope, 'shared');
   assert.equal(shared.body.group_id, groupId);
   assert.equal(shared.body.total_chunks, 2);
   assert.equal(shared.body.unique_students, 2);
-  assert.equal((await req('GET', '/api/knowledge/stats?subjectGroup=语文&groupId=' + groupId, { token: member })).status, 403);
+  assert.equal(
+    (await req('GET', '/api/knowledge/stats?subjectGroup=语文&groupId=' + groupId, { token: member })).status,
+    403,
+  );
 
   const otherGroup = await req('POST', '/api/knowledge/groups', {
-    token: outsider, body: { name: '同科目但不能互通', subjectGroup: '数学' },
+    token: outsider,
+    body: { name: '同科目但不能互通', subjectGroup: '数学' },
   });
-  assert.equal((await req('GET', '/api/knowledge/stats?subjectGroup=数学&groupId=' + otherGroup.body.group.id, { token: member })).status, 403);
-  assert.equal((await req('GET', '/api/knowledge/stats?subjectGroup=数学&groupId=1%20OR%201%3D1', { token: member })).status, 400);
-  const injection = await req('GET', '/api/knowledge/stats?subjectGroup=' + encodeURIComponent("数学' OR 1=1 --"), { token: member });
+  assert.equal(
+    (await req('GET', '/api/knowledge/stats?subjectGroup=数学&groupId=' + otherGroup.body.group.id, { token: member }))
+      .status,
+    403,
+  );
+  assert.equal(
+    (await req('GET', '/api/knowledge/stats?subjectGroup=数学&groupId=1%20OR%201%3D1', { token: member })).status,
+    400,
+  );
+  const injection = await req('GET', '/api/knowledge/stats?subjectGroup=' + encodeURIComponent("数学' OR 1=1 --"), {
+    token: member,
+  });
   assert.equal(injection.status, 200);
   assert.equal(injection.body.total_chunks, 0);
 
   await assert.rejects(
-    generateWeeklyDigest({ userId: userIdOf(outsider), subjectGroup: '数学', startDate: '2026-01-01', endDate: '2026-12-31', groupId }),
+    generateWeeklyDigest({
+      userId: userIdOf(outsider),
+      subjectGroup: '数学',
+      startDate: '2026-01-01',
+      endDate: '2026-12-31',
+      groupId,
+    }),
     (error: any) => error.statusCode === 403,
   );
 });

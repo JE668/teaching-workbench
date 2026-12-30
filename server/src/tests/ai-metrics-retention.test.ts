@@ -27,7 +27,7 @@ test('cleanupAiMetrics 删除超保留期的旧行，保留期内的新行不动
   db.prepare('DELETE FROM ai_metrics').run();
   const insert = db.prepare(
     `INSERT INTO ai_metrics (user_id, provider, model, endpoint, total_tokens, latency_ms, status, created_at)
-     VALUES (1, 'p', 'm', 'e', 10, 50, 'success', datetime('now', '+8 hours', ?))`
+     VALUES (1, 'p', 'm', 'e', 10, 50, 'success', datetime('now', '+8 hours', ?))`,
   );
   // 三条：100 天前（超 90 天保留期）、40 天前、2 小时前（都在保留期内）
   insert.run('-100 days');
@@ -44,7 +44,7 @@ test('cleanupAiMetrics 有最小保留期下限，防止误配成 0 导致全删
   db.prepare('DELETE FROM ai_metrics').run();
   const insert = db.prepare(
     `INSERT INTO ai_metrics (user_id, provider, model, endpoint, total_tokens, latency_ms, status, created_at)
-     VALUES (1, 'p', 'm', 'e', 10, 50, 'success', datetime('now', '+8 hours', '-1 day'))`
+     VALUES (1, 'p', 'm', 'e', 10, 50, 'success', datetime('now', '+8 hours', '-1 day'))`,
   );
   insert.run(); // 1 天前
   // 传 0 或负数应被钳到最小 7 天，1 天前的行仍在保留期内，不该被删
@@ -54,20 +54,22 @@ test('cleanupAiMetrics 有最小保留期下限，防止误配成 0 导致全删
 });
 
 test('created_at 有单列索引，/metrics 的 24h 聚合不走全表扫描', () => {
-  const idx = db.prepare(
-    `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='ai_metrics'`
-  ).all() as Array<{ name: string }>;
+  const idx = db.prepare(`SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='ai_metrics'`).all() as Array<{
+    name: string;
+  }>;
   const names = idx.map((r) => r.name);
   assert.ok(names.includes('idx_ai_metrics_created_at'), '应存在 created_at 单列索引');
 
   // /metrics 用的 24h 聚合查询计划应是 SEARCH（走索引）而非 SCAN（全表）
-  const plan = db.prepare(
-    `EXPLAIN QUERY PLAN
+  const plan = db
+    .prepare(
+      `EXPLAIN QUERY PLAN
      SELECT endpoint, provider, model, status, COUNT(*) AS n
      FROM ai_metrics
      WHERE created_at > datetime('now', '+8 hours', '-24 hours')
-     GROUP BY endpoint, provider, model, status`
-  ).all() as Array<{ detail: string }>;
+     GROUP BY endpoint, provider, model, status`,
+    )
+    .all() as Array<{ detail: string }>;
   const detail = plan.map((r) => r.detail).join(' | ');
   assert.match(detail, /SEARCH ai_metrics/, `24h 聚合应走索引，实际计划: ${detail}`);
   assert.doesNotMatch(detail, /SCAN ai_metrics(?! USING)/, `不应全表扫描，实际计划: ${detail}`);
@@ -84,7 +86,10 @@ test('recordAiMetrics 仍可正常写入（保留策略不破坏写入路径）'
     latencyMs: 100,
     status: 'success',
   });
-  const row = db.prepare('SELECT total_tokens, provider FROM ai_metrics LIMIT 1').get() as { total_tokens: number; provider: string };
+  const row = db.prepare('SELECT total_tokens, provider FROM ai_metrics LIMIT 1').get() as {
+    total_tokens: number;
+    provider: string;
+  };
   assert.equal(row.total_tokens, 42);
   assert.equal(row.provider, 'p');
 });
@@ -95,7 +100,7 @@ test('指定用户清理时只删除该用户的过期指标', () => {
   const userB = Number(insertUser.run('cleanup-scope-b', 'x').lastInsertRowid);
   const insertMetric = db.prepare(
     `INSERT INTO ai_metrics (user_id, provider, model, endpoint, total_tokens, latency_ms, status, created_at)
-     VALUES (?, 'p', 'm', 'e', 1, 1, 'success', datetime('now', '+8 hours', ?))`
+     VALUES (?, 'p', 'm', 'e', 1, 1, 'success', datetime('now', '+8 hours', ?))`,
   );
   insertMetric.run(userA, '-100 days');
   insertMetric.run(userA, '-1 day');
@@ -105,7 +110,10 @@ test('指定用户清理时只删除该用户的过期指标', () => {
   const remaining = db
     .prepare('SELECT user_id FROM ai_metrics WHERE user_id IN (?, ?) ORDER BY user_id')
     .all(userA, userB) as Array<{ user_id: number }>;
-  assert.deepEqual(remaining.map((r) => r.user_id), [userA, userB]);
+  assert.deepEqual(
+    remaining.map((r) => r.user_id),
+    [userA, userB],
+  );
 
   db.prepare('DELETE FROM users WHERE id IN (?, ?)').run(userA, userB);
 });

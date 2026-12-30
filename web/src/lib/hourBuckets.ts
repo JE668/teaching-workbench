@@ -21,9 +21,9 @@ export interface HourBucketCount {
 }
 
 export function hasHourGridStudents(row: Pick<TeacherStatRow, 'students'>): boolean {
-  return row.students.some((student) => HOUR_BUCKETS.some(
-    (bucket) => student.slot >= bucket.minSlot && student.slot <= bucket.maxSlot,
-  ));
+  return row.students.some((student) =>
+    HOUR_BUCKETS.some((bucket) => student.slot >= bucket.minSlot && student.slot <= bucket.maxSlot),
+  );
 }
 
 /** 网格完全缺失且源表并非明确的零基数时保留未知，不把公式缓存缺失当成 0 人。 */

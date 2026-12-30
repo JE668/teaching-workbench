@@ -92,7 +92,7 @@ async function postDownload(path: string): Promise<{ blob: Blob; filename: strin
     throw new Error('网络连接失败，请检查网络后重试');
   }
   if (!response.ok) {
-    const body = await response.json().catch(() => ({} as { error?: string }));
+    const body = await response.json().catch(() => ({}) as { error?: string });
     throw new Error(body.error || '导出 Excel 失败');
   }
   const disposition = response.headers.get('content-disposition') || '';
@@ -156,10 +156,10 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
     try {
       const value = JSON.parse(mappingDraft) as unknown;
       if (
-        !value
-        || typeof value !== 'object'
-        || Array.isArray(value)
-        || Object.values(value).some((item) => typeof item !== 'string')
+        !value ||
+        typeof value !== 'object' ||
+        Array.isArray(value) ||
+        Object.values(value).some((item) => typeof item !== 'string')
       ) {
         return { ok: false as const, message: '映射必须是 JSON 对象，且每个字段路径都必须是字符串' };
       }
@@ -184,10 +184,10 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
     setSelectedCell('');
     setFieldPath('');
     try {
-      const result = await api.post('/reports/excel-templates/inspect', {
+      const result = (await api.post('/reports/excel-templates/inspect', {
         fileBase64: base64,
         ...(requestedSheet ? { sheetName: requestedSheet } : {}),
-      }) as TemplateInspection;
+      })) as TemplateInspection;
       if (sequence !== inspectSequence.current) return;
       if (!Array.isArray(result.sheetNames) || !Array.isArray(result.cells) || !result.sheetName) {
         throw new Error('模板检查接口返回格式不正确');
@@ -367,7 +367,9 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
     return (
       <Card>
         <CardHeader title="Excel 模板" icon={<FileSpreadsheet className="h-3.5 w-3.5" />} />
-        <CardBody><SkeletonText lines={3} /></CardBody>
+        <CardBody>
+          <SkeletonText lines={3} />
+        </CardBody>
       </Card>
     );
   }
@@ -383,9 +385,13 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
         <div className="space-y-4">
           <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700/60 p-4">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">{editingId ? '编辑模板' : '新增模板'}</p>
+              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                {editingId ? '编辑模板' : '新增模板'}
+              </p>
               {editingId ? (
-                <Button variant="ghost" size="sm" onClick={resetEditor}>取消编辑</Button>
+                <Button variant="ghost" size="sm" onClick={resetEditor}>
+                  取消编辑
+                </Button>
               ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -443,14 +449,19 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                         void inspectWorkbook(fileBase64, e.target.value);
                       }}
                     >
-                      {inspection.sheetNames.map((item) => <option key={item} value={item}>{item}</option>)}
+                      {inspection.sheetNames.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
                     </select>
                   </label>
                   <Badge variant={inspection.truncated ? 'warning' : 'default'}>
                     {inspection.truncated ? '已截断' : '未截断'}
                   </Badge>
                   <span className="text-xs text-slate-500 dark:text-slate-400">
-                    原表 {inspection.rowCount} 行 × {inspection.columnCount} 列；预览上限 {previewRows} 行 × {previewColumns} 列
+                    原表 {inspection.rowCount} 行 × {inspection.columnCount} 列；预览上限 {previewRows} 行 ×{' '}
+                    {previewColumns} 列
                   </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -460,9 +471,15 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                   <table className="border-collapse font-mono text-xs" aria-label="Excel 单元格预览网格">
                     <thead className="sticky top-0 z-10 bg-slate-100 dark:bg-slate-800">
                       <tr>
-                        <th className="sticky left-0 z-20 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-slate-500 dark:text-slate-400">行 / 列</th>
+                        <th className="sticky left-0 z-20 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-slate-500 dark:text-slate-400">
+                          行 / 列
+                        </th>
                         {Array.from({ length: previewColumns }, (_, index) => (
-                          <th key={index} scope="col" className="min-w-32 border border-slate-200 dark:border-slate-700/60 px-2 py-1 text-center text-slate-600 dark:text-slate-300">
+                          <th
+                            key={index}
+                            scope="col"
+                            className="min-w-32 border border-slate-200 dark:border-slate-700/60 px-2 py-1 text-center text-slate-600 dark:text-slate-300"
+                          >
                             {columnName(index + 1)}
                           </th>
                         ))}
@@ -471,7 +488,10 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                     <tbody>
                       {Array.from({ length: previewRows }, (_, rowIndex) => (
                         <tr key={rowIndex}>
-                          <th scope="row" className="sticky left-0 z-10 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-center text-slate-600 dark:text-slate-300">
+                          <th
+                            scope="row"
+                            className="sticky left-0 z-10 border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800 px-2 py-1 text-center text-slate-600 dark:text-slate-300"
+                          >
                             {rowIndex + 1}
                           </th>
                           {Array.from({ length: previewColumns }, (_, columnIndex) => {
@@ -488,14 +508,24 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                                   title={mappedPath ? address + ' → ' + mappedPath : text || address}
                                   onClick={() => handleSelectCell(address)}
                                   className={
-                                    'block h-16 w-full min-w-32 max-w-40 px-2 py-1 text-left align-top outline-none transition-colors '
-                                    + (selected ? 'bg-brand-100 dark:bg-brand-900/50 ring-2 ring-inset ring-brand-500 ' : 'hover:bg-brand-50 ')
-                                    + (mappedPath ? 'bg-emerald-50 dark:bg-emerald-900/30' : '')
+                                    'block h-16 w-full min-w-32 max-w-40 px-2 py-1 text-left align-top outline-none transition-colors ' +
+                                    (selected
+                                      ? 'bg-brand-100 dark:bg-brand-900/50 ring-2 ring-inset ring-brand-500 '
+                                      : 'hover:bg-brand-50 ') +
+                                    (mappedPath ? 'bg-emerald-50 dark:bg-emerald-900/30' : '')
                                   }
                                 >
-                                  <span className="mb-0.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{address}</span>
-                                  <span className="block truncate text-slate-800 dark:text-slate-100">{text || '—'}</span>
-                                  {mappedPath ? <span className="mt-0.5 block truncate text-[11px] text-emerald-700 dark:text-emerald-300">{mappedPath}</span> : null}
+                                  <span className="mb-0.5 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                                    {address}
+                                  </span>
+                                  <span className="block truncate text-slate-800 dark:text-slate-100">
+                                    {text || '—'}
+                                  </span>
+                                  {mappedPath ? (
+                                    <span className="mt-0.5 block truncate text-[11px] text-emerald-700 dark:text-emerald-300">
+                                      {mappedPath}
+                                    </span>
+                                  ) : null}
                                 </button>
                               </td>
                             );
@@ -521,7 +551,9 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                     >
                       <option value="">请选择常见字段</option>
                       {COMMON_FIELD_PATHS.map((item) => (
-                        <option key={item.value} value={item.value}>{item.label}（{item.value}）</option>
+                        <option key={item.value} value={item.value}>
+                          {item.label}（{item.value}）
+                        </option>
                       ))}
                     </select>
                   </label>
@@ -536,7 +568,12 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
                   <Button size="sm" onClick={handleWriteMapping} disabled={!selectedCell || !fieldPath.trim()}>
                     写入映射
                   </Button>
-                  <Button size="sm" variant="outline" onClick={handleRemoveMapping} disabled={!selectedCell || !visualMappings[selectedCell]}>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleRemoveMapping}
+                    disabled={!selectedCell || !visualMappings[selectedCell]}
+                  >
                     移除映射
                   </Button>
                 </div>
@@ -557,7 +594,9 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
             {mappingParsed && !mappingParsed.ok ? (
               <p className="mt-1 text-xs text-rose-600">映射 JSON 不合法：{mappingParsed.message}</p>
             ) : null}
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">高级 JSON 可直接编辑，保留 loop: 循环与 if: 条件语法；网格写入会同步到这里。</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              高级 JSON 可直接编辑，保留 loop: 循环与 if: 条件语法；网格写入会同步到这里。
+            </p>
             <p className="mt-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 p-2 font-mono text-xs leading-5 text-slate-500 dark:text-slate-400">
               &#123;"A1":"report.student_name","A3":"loop:report_items[kind=summary]-&gt;content"&#125;
             </p>
@@ -577,13 +616,20 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
 
           <div className="space-y-2">
             {(templates ?? []).length === 0 ? (
-              <p className="text-sm text-slate-500 dark:text-slate-400">还没有模板，上传一个 xlsx 文件就能按组里的格式导出。</p>
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                还没有模板，上传一个 xlsx 文件就能按组里的格式导出。
+              </p>
             ) : (
               (templates ?? []).map((tpl) => (
-                <div key={tpl.id} className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 p-3">
+                <div
+                  key={tpl.id}
+                  className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 dark:border-slate-700/60 p-3"
+                >
                   <span className="text-sm font-medium text-slate-900 dark:text-white">{tpl.name}</span>
                   <Badge variant="default">{tpl.sheetName}</Badge>
-                  <span className="text-xs text-slate-500 dark:text-slate-400">{Object.keys(tpl.fieldMappings ?? {}).length} 个映射</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">
+                    {Object.keys(tpl.fieldMappings ?? {}).length} 个映射
+                  </span>
                   <span className="ml-auto flex flex-wrap items-center gap-1.5">
                     <Button
                       variant="outline"
@@ -631,7 +677,9 @@ export function ExcelTemplatePanel({ reportId }: ExcelTemplatePanelProps) {
               <p className="mb-2 text-xs font-medium text-slate-500 dark:text-slate-400">映射解析结果</p>
               <div className="space-y-1 font-mono text-xs text-slate-600 dark:text-slate-300">
                 {Object.entries(preview).map(([cell, item]) => (
-                  <p key={cell}>{cell} → {item.type} · {item.path}</p>
+                  <p key={cell}>
+                    {cell} → {item.type} · {item.path}
+                  </p>
                 ))}
               </div>
             </div>

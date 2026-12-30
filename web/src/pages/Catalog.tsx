@@ -131,13 +131,7 @@ const BANDS = [
 const GROUP_PAGE_SIZE = 12;
 
 /** 「已上 3 · 计划 1 · 听课 1」小标签：点一下看是哪些学生 */
-function UsageChip({
-  usage,
-  onShow,
-}: {
-  usage: CourseUsage;
-  onShow: () => void;
-}) {
+function UsageChip({ usage, onShow }: { usage: CourseUsage; onShow: () => void }) {
   const parts = [
     usage.taught > 0 ? '已上' + usage.taught : '',
     usage.planned > 0 ? '计划' + usage.planned : '',
@@ -158,7 +152,15 @@ function UsageChip({
 }
 
 /** 一门课的使用明细：哪些学生、哪个月、已上还是计划，还有谁听过这节 */
-function UsageDialog({ course, usage, onClose }: { course: CatalogCourse | null; usage: CourseUsage | undefined; onClose: () => void }) {
+function UsageDialog({
+  course,
+  usage,
+  onClose,
+}: {
+  course: CatalogCourse | null;
+  usage: CourseUsage | undefined;
+  onClose: () => void;
+}) {
   if (!course) return null;
   const u = usage || { course_id: course.id, taught: 0, planned: 0, observed: 0, entries: [] };
   const parts = [
@@ -178,7 +180,9 @@ function UsageDialog({ course, usage, onClose }: { course: CatalogCourse | null;
             >
               <span className="font-medium text-slate-700 dark:text-slate-200">
                 {e.student_name || '未填姓名'}
-                {e.source === 'observation' && <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">（听课）</span>}
+                {e.source === 'observation' && (
+                  <span className="ml-1.5 text-xs font-normal text-slate-500 dark:text-slate-400">（听课）</span>
+                )}
               </span>
               <span className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
                 {e.year_month}
@@ -228,7 +232,9 @@ function ProgressBadge({ progress }: { progress: CourseProgress }) {
       title={label + '：' + progress.months.join('、')}
       className={cn(
         'mt-1 inline-flex max-w-full items-center truncate rounded-full px-1.5 py-0.5 text-[11px] font-medium',
-        taught ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300' : 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300'
+        taught
+          ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-300'
+          : 'bg-sky-50 dark:bg-sky-900/30 text-sky-700 dark:text-sky-300',
       )}
     >
       {label + (progress.months.length ? ' ' + progress.months.join('、') : '')}
@@ -286,24 +292,29 @@ function CourseGroupCard({
           </thead>
           <tbody>
             {list.slice(0, shown).map((c) => (
-              <tr key={c.id} className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40">
+              <tr
+                key={c.id}
+                className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40"
+              >
                 <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 sm:table-cell">{c.seq}</td>
                 <td className="px-3 py-2">
                   <span className="font-medium text-slate-700 dark:text-slate-200">{c.content}</span>
                   {inProgressMode ? (
                     <ProgressBadge progress={progressOf(usage, c.id)} />
                   ) : (
-                    usage[String(c.id)] && (
-                      <UsageChip usage={usage[String(c.id)]!} onShow={() => onShowUsage(c)} />
-                    )
+                    usage[String(c.id)] && <UsageChip usage={usage[String(c.id)]!} onShow={() => onShowUsage(c)} />
                   )}
                 </td>
                 <td className="px-3 py-2">
-                  <Badge tone={c.type === '专题' ? 'brand' : c.type === '预习' ? 'info' : 'neutral'}>{c.type || '—'}</Badge>
+                  <Badge tone={c.type === '专题' ? 'brand' : c.type === '预习' ? 'info' : 'neutral'}>
+                    {c.type || '—'}
+                  </Badge>
                 </td>
                 <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 md:table-cell">{c.score || '—'}</td>
                 <td className="px-3 py-2 text-amber-500">{c.difficulty || '—'}</td>
-                <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 md:table-cell">{c.textbook || '—'}</td>
+                <td className="hidden px-3 py-2 text-slate-500 dark:text-slate-400 md:table-cell">
+                  {c.textbook || '—'}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -335,7 +346,14 @@ export default function Catalog() {
   const [courses, setCourses] = useState<CatalogCourse[]>([]);
   /** 目录超过服务端上限被截断（只拿到前几千条） */
   const [catalogTruncated, setCatalogTruncated] = useState(false);
-  const [facets, setFacets] = useState<Facets>({ grades: [], subjects: [], terms: [], types: [], tracks: [], textbooks: [] });
+  const [facets, setFacets] = useState<Facets>({
+    grades: [],
+    subjects: [],
+    terms: [],
+    types: [],
+    tracks: [],
+    textbooks: [],
+  });
   const [imports, setImports] = useState<CatalogImport[]>([]);
   // 目录 ↔ 报告打通：course_id → 已上/计划次数
   const [usage, setUsage] = useState<Record<string, CourseUsage>>({});
@@ -367,29 +385,26 @@ export default function Catalog() {
           else next.delete(key);
           return next;
         },
-        { replace: true }
+        { replace: true },
       );
     },
-    [setParams]
+    [setParams],
   );
 
   const hasFilter = !!(grade || subject || term || type || track || textbook || q);
   // 清筛选只清筛选：选中的学生属于「看进度模式」，不该被一起清掉
-  const clearFilters = useCallback(
-    () => {
-      setOnlyUnused(false);
-      setParams(
-        (prev) => {
-          const next = new URLSearchParams();
-          const s = prev.get('student');
-          if (s) next.set('student', s);
-          return next;
-        },
-        { replace: true }
-      );
-    },
-    [setParams]
-  );
+  const clearFilters = useCallback(() => {
+    setOnlyUnused(false);
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams();
+        const s = prev.get('student');
+        if (s) next.set('student', s);
+        return next;
+      },
+      { replace: true },
+    );
+  }, [setParams]);
 
   // 导入
   const [importOpen, setImportOpen] = useState(false);
@@ -420,7 +435,7 @@ export default function Catalog() {
     const seq = ++usageSeq.current;
     void api
       .request<{ usage: Record<string, CourseUsage> }>(
-        '/catalog/usage' + (studentId ? '?student_id=' + encodeURIComponent(studentId) : '')
+        '/catalog/usage' + (studentId ? '?student_id=' + encodeURIComponent(studentId) : ''),
       )
       .then((r) => {
         if (seq !== usageSeq.current) return;
@@ -556,7 +571,10 @@ export default function Catalog() {
       }>('/catalog/dedupe', { method: 'POST', body: '{}' });
       if (res.removed > 0) {
         toast.success(
-          '已合并 ' + res.removed + ' 条重复课程' + (res.reassigned ? '，' + res.reassigned + ' 处月度总结/课堂观察已改指' : '')
+          '已合并 ' +
+            res.removed +
+            ' 条重复课程' +
+            (res.reassigned ? '，' + res.reassigned + ' 处月度总结/课堂观察已改指' : ''),
         );
       } else {
         toast.success('没有重复课程，目录已经是干净的');
@@ -691,10 +709,11 @@ export default function Catalog() {
   // 这里显式 pt-5 把那段间距补回来，再用 gap 管块间距，两种版本像素一致。
   return (
     <div className="flex flex-col gap-5 pt-5">
-
       {/* 打印页头：屏幕上看不到 */}
       <div className="print-show hidden border-b-2 border-slate-800 pb-2">
-        <div className="text-lg font-bold text-slate-900 dark:text-white">课程目录{scopeText ? ' · ' + scopeText : ''}</div>
+        <div className="text-lg font-bold text-slate-900 dark:text-white">
+          课程目录{scopeText ? ' · ' + scopeText : ''}
+        </div>
         <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">共 {filtered.length} 课</div>
       </div>
 
@@ -713,11 +732,22 @@ export default function Catalog() {
             <Printer size={15} />
             打印
           </Button>
-          <Button variant="outline" size="sm" onClick={() => void downloadExcel()} disabled={exporting || filtered.length === 0}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void downloadExcel()}
+            disabled={exporting || filtered.length === 0}
+          >
             {exporting ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
             {exporting ? '导出中' : '导出 Excel'}
           </Button>
-          <Button onClick={() => { setImportOpen(true); setImportResult(null); setPickedFile(null); }}>
+          <Button
+            onClick={() => {
+              setImportOpen(true);
+              setImportResult(null);
+              setPickedFile(null);
+            }}
+          >
             <Upload size={16} />
             导入目录
           </Button>
@@ -737,17 +767,16 @@ export default function Catalog() {
               {s.icon}
               <span className="text-xs">{s.label}</span>
             </div>
-            <div className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">{loading ? '—' : s.value}</div>
+            <div className="mt-1 text-xl font-semibold text-slate-800 dark:text-slate-100">
+              {loading ? '—' : s.value}
+            </div>
           </Card>
         ))}
       </div>
 
       {anyImported && (
         <Card className="print-hide">
-          <CardHeader
-            title="筛选"
-            description="全部本地过滤，不用来回请求；条件存在地址栏里，刷新不丢也能分享"
-          />
+          <CardHeader title="筛选" description="全部本地过滤，不用来回请求；条件存在地址栏里，刷新不丢也能分享" />
           {students.length > 0 && (
             <div className="border-b border-slate-100 dark:border-slate-700 bg-slate-50/40 px-4 py-2.5">
               <div className="flex items-center gap-2">
@@ -761,7 +790,8 @@ export default function Catalog() {
                 />
                 {student && activeStudentName ? (
                   <span className="truncate text-xs text-slate-500 dark:text-slate-400">
-                    {activeStudentName} · 已上 {progressCounts?.taught ?? 0} · 计划 {progressCounts?.planned ?? 0} · 未上 {progressCounts?.none ?? 0}
+                    {activeStudentName} · 已上 {progressCounts?.taught ?? 0} · 计划 {progressCounts?.planned ?? 0} ·
+                    未上 {progressCounts?.none ?? 0}
                   </span>
                 ) : null}
               </div>
@@ -844,7 +874,12 @@ export default function Catalog() {
             title="还没有课程目录"
             description="上传「全年课程体系目录」Excel，自动按年级 / 学科 / 学期拆成可查询的课程条目"
             action={
-              <Button onClick={() => { setImportOpen(true); setImportResult(null); }}>
+              <Button
+                onClick={() => {
+                  setImportOpen(true);
+                  setImportResult(null);
+                }}
+              >
                 <Upload size={16} />
                 导入目录
               </Button>
@@ -875,8 +910,7 @@ export default function Catalog() {
               ) : null}
               {progressCounts ? (
                 <span className="ml-1">
-                  ·{' '}
-                  <span className="font-medium text-emerald-600">已上 {progressCounts.taught}</span>
+                  · <span className="font-medium text-emerald-600">已上 {progressCounts.taught}</span>
                   {' · '}
                   <span className="font-medium text-sky-600">计划 {progressCounts.planned}</span>
                   {' · '}
@@ -884,8 +918,7 @@ export default function Catalog() {
                 </span>
               ) : (
                 <span className="ml-1" data-testid="usage-stats">
-                  ·{' '}
-                  <span className="font-medium text-emerald-600">已上过 {usageStats.taught}</span>
+                  · <span className="font-medium text-emerald-600">已上过 {usageStats.taught}</span>
                   {' · '}
                   <span className="font-medium text-sky-600">仅规划/旁听 {usageStats.partial}</span>
                   {' · '}
@@ -1042,12 +1075,7 @@ export default function Catalog() {
       >
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-3">
-            <Select
-              label="学段"
-              value={band}
-              onChange={(e) => setBand(e.target.value)}
-              options={BANDS}
-            />
+            <Select label="学段" value={band} onChange={(e) => setBand(e.target.value)} options={BANDS} />
             <Select
               label="重复课程怎么处理"
               value={onConflict}
@@ -1116,7 +1144,9 @@ export default function Catalog() {
                         <td className="py-1 pr-2 text-slate-500 dark:text-slate-400">{s.courses}</td>
                         <td className="py-1">
                           {s.error ? (
-                            <span title={s.error} className="text-red-400">未解析</span>
+                            <span title={s.error} className="text-red-400">
+                              未解析
+                            </span>
                           ) : (
                             <span className="text-emerald-500">OK</span>
                           )}
@@ -1136,7 +1166,11 @@ export default function Catalog() {
         title="删除这次导入？"
         description={
           deleteTarget
-            ? '将删除「' + deleteTarget.filename + '」导入的 ' + deleteTarget.courses_imported + ' 条课程，删除后不可恢复。'
+            ? '将删除「' +
+              deleteTarget.filename +
+              '」导入的 ' +
+              deleteTarget.courses_imported +
+              ' 条课程，删除后不可恢复。'
             : ''
         }
         confirmText="删除"

@@ -1,14 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  BarChart3,
-  Clock,
-  AlertTriangle,
-  TrendingUp,
-  TrendingDown,
-  RefreshCw,
-  Filter,
-  Zap,
-} from 'lucide-react';
+import { BarChart3, Clock, AlertTriangle, TrendingUp, TrendingDown, RefreshCw, Filter, Zap } from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -110,7 +101,12 @@ const fmtTime = (ms: number | null | undefined) => {
   return (ms / 1000).toFixed(1) + 's';
 };
 
-function Sparkline({ data, color = 'brand', height = 40, metric = 'calls' }: {
+function Sparkline({
+  data,
+  color = 'brand',
+  height = 40,
+  metric = 'calls',
+}: {
   data: TimeSeriesPoint[];
   color?: 'brand' | 'emerald' | 'amber' | 'red';
   height?: number;
@@ -118,13 +114,18 @@ function Sparkline({ data, color = 'brand', height = 40, metric = 'calls' }: {
 }) {
   // 高度是运行时数值，Tailwind 扫不到 `h-${height}` 这类拼接类名，只能用行内样式
   if (!data.length) return <div style={{ height }} className="text-slate-300 dark:text-slate-500" />;
-  const values = data.map(d => {
+  const values = data.map((d) => {
     switch (metric) {
-      case 'tokens': return d.tokens || 0;
-      case 'latency': return d.avgLatencyMs || 0;
-      case 'success_rate': return d.successRate;
-      case 'errors': return d.errorCount;
-      default: return d.calls;
+      case 'tokens':
+        return d.tokens || 0;
+      case 'latency':
+        return d.avgLatencyMs || 0;
+      case 'success_rate':
+        return d.successRate;
+      case 'errors':
+        return d.errorCount;
+      default:
+        return d.calls;
     }
   });
   const max = Math.max(...values);
@@ -150,7 +151,14 @@ function Sparkline({ data, color = 'brand', height = 40, metric = 'calls' }: {
   );
 }
 
-function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle }: {
+function StatCard({
+  label,
+  value,
+  icon,
+  trend,
+  trendColor = 'emerald',
+  subtitle,
+}: {
   label: string;
   value: string | number;
   icon: React.ReactNode;
@@ -162,7 +170,9 @@ function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle 
     <Card className="p-4">
       <div className="flex items-start justify-between">
         <div>
-          <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-medium">{label}</div>
+          <div className="flex items-center gap-1.5 text-slate-500 dark:text-slate-400 text-xs font-medium">
+            {label}
+          </div>
           <div className="mt-1 text-2xl font-bold text-slate-900 dark:text-white">{value}</div>
           {subtitle && <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{subtitle}</div>}
         </div>
@@ -170,12 +180,14 @@ function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle 
       </div>
       {trend && (
         <div className="mt-2 flex items-center gap-1">
-          <span className={cn(
-            'text-xs font-medium',
-            trendColor === 'emerald' && 'text-emerald-600',
-            trendColor === 'amber' && 'text-amber-600',
-            trendColor === 'red' && 'text-red-600'
-          )}>
+          <span
+            className={cn(
+              'text-xs font-medium',
+              trendColor === 'emerald' && 'text-emerald-600',
+              trendColor === 'amber' && 'text-amber-600',
+              trendColor === 'red' && 'text-red-600',
+            )}
+          >
             {trend}
           </span>
           <TrendingUp className="h-3 w-3" />
@@ -185,7 +197,11 @@ function StatCard({ label, value, icon, trend, trendColor = 'emerald', subtitle 
   );
 }
 
-function EndpointRow({ endpoint, stats, onClick }: {
+function EndpointRow({
+  endpoint,
+  stats,
+  onClick,
+}: {
   endpoint: EndpointStats;
   stats: { maxCalls: number; maxTokens: number; maxLatency: number };
   onClick: () => void;
@@ -196,11 +212,18 @@ function EndpointRow({ endpoint, stats, onClick }: {
   const presentation = endpointPresentation(endpoint.endpoint);
 
   return (
-    <tr className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40 cursor-pointer" onClick={onClick}>
+    <tr
+      className="border-b border-slate-50 dark:border-slate-800 last:border-0 hover:bg-slate-50/50 dark:hover:bg-slate-900/40 cursor-pointer"
+      onClick={onClick}
+    >
       <td className="px-3 py-2.5">
-        <div className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">{presentation.label}</div>
+        <div className="font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">
+          {presentation.label}
+        </div>
         <div className="text-xs text-slate-500 dark:text-slate-400">{presentation.description}</div>
-        <div className="text-xs text-slate-500 dark:text-slate-400">最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400">
+          最近：{endpoint.lastCall ? endpoint.lastCall.slice(0, 16) : '—'}
+        </div>
       </td>
       <td className="px-3 py-2.5 text-right text-slate-600 dark:text-slate-300 whitespace-nowrap">
         <div className="flex items-center justify-end gap-1">
@@ -263,53 +286,61 @@ export default function AiMetrics() {
   // 旧批次里的任何一个响应都不得再落 state（否则会出现新 summary + 旧 timeseries 的混合态）
   const reloadSeq = useRef(0);
 
-  const loadSummary = useCallback(async (seq: number) => {
-    try {
-      const res = await api.request<{ summary: AiMetricsSummary[] }>(
-        `/ai-metrics/summary?days=${days}&groupBy=${groupBy}`
-      );
-      if (seq !== reloadSeq.current) return;
-      setSummary(res.summary || []);
-    } catch (e: any) {
-      toast.error(e.message || '加载摘要失败');
-    }
-  }, [days, groupBy]);
+  const loadSummary = useCallback(
+    async (seq: number) => {
+      try {
+        const res = await api.request<{ summary: AiMetricsSummary[] }>(
+          `/ai-metrics/summary?days=${days}&groupBy=${groupBy}`,
+        );
+        if (seq !== reloadSeq.current) return;
+        setSummary(res.summary || []);
+      } catch (e: any) {
+        toast.error(e.message || '加载摘要失败');
+      }
+    },
+    [days, groupBy],
+  );
 
-  const loadTimeseries = useCallback(async (seq: number) => {
-    try {
-      const res = await api.request<{ data: TimeSeriesPoint[] }>(
-        `/ai-metrics/timeseries?days=${days}&interval=${interval}&metric=${metric}`
-      );
-      if (seq !== reloadSeq.current) return;
-      setTimeseries(res.data || []);
-    } catch (e: any) {
-      toast.error(e.message || '加载趋势失败');
-    }
-  }, [days, interval, metric]);
+  const loadTimeseries = useCallback(
+    async (seq: number) => {
+      try {
+        const res = await api.request<{ data: TimeSeriesPoint[] }>(
+          `/ai-metrics/timeseries?days=${days}&interval=${interval}&metric=${metric}`,
+        );
+        if (seq !== reloadSeq.current) return;
+        setTimeseries(res.data || []);
+      } catch (e: any) {
+        toast.error(e.message || '加载趋势失败');
+      }
+    },
+    [days, interval, metric],
+  );
 
-  const loadEndpoints = useCallback(async (seq: number) => {
-    try {
-      const res = await api.request<{ endpoints: EndpointStats[] }>(
-        `/ai-metrics/endpoints?days=${days}`
-      );
-      if (seq !== reloadSeq.current) return;
-      setEndpoints(res.endpoints || []);
-    } catch (e: any) {
-      toast.error(e.message || '加载业务统计失败');
-    }
-  }, [days]);
+  const loadEndpoints = useCallback(
+    async (seq: number) => {
+      try {
+        const res = await api.request<{ endpoints: EndpointStats[] }>(`/ai-metrics/endpoints?days=${days}`);
+        if (seq !== reloadSeq.current) return;
+        setEndpoints(res.endpoints || []);
+      } catch (e: any) {
+        toast.error(e.message || '加载业务统计失败');
+      }
+    },
+    [days],
+  );
 
-  const loadErrors = useCallback(async (seq: number) => {
-    try {
-      const res = await api.request<{ errors: AiError[] }>(
-        `/ai-metrics/errors?limit=50&days=${days}`
-      );
-      if (seq !== reloadSeq.current) return;
-      setErrors(res.errors || []);
-    } catch (e: any) {
-      toast.error(e.message || '加载错误记录失败');
-    }
-  }, [days]);
+  const loadErrors = useCallback(
+    async (seq: number) => {
+      try {
+        const res = await api.request<{ errors: AiError[] }>(`/ai-metrics/errors?limit=50&days=${days}`);
+        if (seq !== reloadSeq.current) return;
+        setErrors(res.errors || []);
+      } catch (e: any) {
+        toast.error(e.message || '加载错误记录失败');
+      }
+    },
+    [days],
+  );
 
   const reload = useCallback(async () => {
     const seq = ++reloadSeq.current;
@@ -321,7 +352,9 @@ export default function AiMetrics() {
     }
   }, [loadSummary, loadTimeseries, loadEndpoints, loadErrors]);
 
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
 
   const totalCalls = summary.reduce((s, r) => s + r.calls, 0);
   const totalSuccess = summary.reduce((s, r) => s + r.success_count, 0);
@@ -332,9 +365,9 @@ export default function AiMetrics() {
     : 0;
   const overallSuccessRate = totalCalls ? Math.round((totalSuccess / totalCalls) * 10000) / 100 : 0;
 
-  const maxCalls = Math.max(...endpoints.map(e => e.calls), 1);
-  const maxTokens = Math.max(...endpoints.map(e => e.totalTokens), 1);
-  const maxLatency = Math.max(...endpoints.map(e => e.avgLatencyMs), 1);
+  const maxCalls = Math.max(...endpoints.map((e) => e.calls), 1);
+  const maxTokens = Math.max(...endpoints.map((e) => e.totalTokens), 1);
+  const maxLatency = Math.max(...endpoints.map((e) => e.avgLatencyMs), 1);
   const firstPeriod = timeseries[0]?.period;
   const lastPeriod = timeseries[timeseries.length - 1]?.period;
 
@@ -364,12 +397,7 @@ export default function AiMetrics() {
 
       {/* 顶部统计卡片 */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatCard
-          label="总调用"
-          value={fmtNum(totalCalls)}
-          icon={<BarChart3 size={18} />}
-          subtitle="所选时间范围"
-        />
+        <StatCard label="总调用" value={fmtNum(totalCalls)} icon={<BarChart3 size={18} />} subtitle="所选时间范围" />
         <StatCard
           label="成功率"
           value={overallSuccessRate.toFixed(1) + '%'}
@@ -388,7 +416,7 @@ export default function AiMetrics() {
           label="总 Token"
           value={fmtNum(totalTokens)}
           icon={<Zap size={18} />}
-          subtitle={"约 $" + (totalTokens / 1000 * 0.002).toFixed(2) + "（按 $0.002/1K tokens 估算）"}
+          subtitle={'约 $' + ((totalTokens / 1000) * 0.002).toFixed(2) + '（按 $0.002/1K tokens 估算）'}
         />
         <StatCard
           label="错误数"
@@ -412,7 +440,7 @@ export default function AiMetrics() {
           { key: 'endpoints', label: '业务对比', icon: <Zap size={14} /> },
           { key: 'timeseries', label: '趋势图', icon: <TrendingUp size={14} /> },
           { key: 'errors', label: '错误记录', icon: <AlertTriangle size={14} /> },
-        ].map(t => (
+        ].map((t) => (
           <button
             key={t.key}
             onClick={() => setActiveTab(t.key as typeof activeTab)}
@@ -420,7 +448,7 @@ export default function AiMetrics() {
               'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-all',
               activeTab === t.key
                 ? 'bg-white dark:bg-slate-900 text-brand-600 shadow-soft'
-                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800',
             )}
           >
             {t.icon} {t.label}
@@ -432,7 +460,7 @@ export default function AiMetrics() {
       <div className="flex flex-wrap items-center gap-2 print-hide">
         <Select
           value={days}
-          onChange={e => setDays(e.target.value)}
+          onChange={(e) => setDays(e.target.value)}
           options={DAYS_OPTIONS}
           className="w-36"
           aria-label="时间范围"
@@ -440,7 +468,7 @@ export default function AiMetrics() {
         {activeTab === 'overview' && (
           <Select
             value={groupBy}
-            onChange={e => setGroupBy(e.target.value)}
+            onChange={(e) => setGroupBy(e.target.value)}
             options={GROUP_BY_OPTIONS}
             className="w-64"
             aria-label="分组方式"
@@ -448,8 +476,20 @@ export default function AiMetrics() {
         )}
         {activeTab === 'timeseries' && (
           <>
-            <Select value={interval} onChange={e => setInterval(e.target.value)} options={INTERVAL_OPTIONS} className="w-28" aria-label="时间粒度" />
-            <Select value={metric} onChange={e => setMetric(e.target.value as 'calls' | 'tokens' | 'latency' | 'success_rate' | 'errors')} options={METRIC_OPTIONS} className="w-36" aria-label="指标" />
+            <Select
+              value={interval}
+              onChange={(e) => setInterval(e.target.value)}
+              options={INTERVAL_OPTIONS}
+              className="w-28"
+              aria-label="时间粒度"
+            />
+            <Select
+              value={metric}
+              onChange={(e) => setMetric(e.target.value as 'calls' | 'tokens' | 'latency' | 'success_rate' | 'errors')}
+              options={METRIC_OPTIONS}
+              className="w-36"
+              aria-label="指标"
+            />
           </>
         )}
       </div>
@@ -458,7 +498,10 @@ export default function AiMetrics() {
         <ListSkeleton />
       ) : activeTab === 'overview' && summary.length ? (
         <Card>
-          <CardHeader title="分组统计" description={`按 ${GROUP_BY_OPTIONS.find(o => o.value === groupBy)?.label} 聚合`} />
+          <CardHeader
+            title="分组统计"
+            description={`按 ${GROUP_BY_OPTIONS.find((o) => o.value === groupBy)?.label} 聚合`}
+          />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -476,20 +519,40 @@ export default function AiMetrics() {
               </thead>
               <tbody>
                 {summary.map((r, i) => (
-                  <tr key={r.group} className={cn('border-b border-slate-50 dark:border-slate-800 last:border-0', i % 2 === 0 ? 'bg-slate-50/30' : '')}>
-                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">{groupBy === 'endpoint' ? endpointPresentation(r.group).label : r.group}</td>
+                  <tr
+                    key={r.group}
+                    className={cn(
+                      'border-b border-slate-50 dark:border-slate-800 last:border-0',
+                      i % 2 === 0 ? 'bg-slate-50/30' : '',
+                    )}
+                  >
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200 truncate max-w-[240px]">
+                      {groupBy === 'endpoint' ? endpointPresentation(r.group).label : r.group}
+                    </td>
                     <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtNum(r.calls)}</td>
                     <td className="px-3 py-2 text-right">
                       <Badge tone={r.successRate >= 95 ? 'success' : r.successRate >= 80 ? 'warning' : 'danger'}>
                         {r.successRate.toFixed(1)}%
                       </Badge>
                     </td>
-                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.errorRate.toFixed(1)}%</td>
-                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.retryRate.toFixed(1)}%</td>
-                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtTime(r.avg_latency_ms)}</td>
-                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">{fmtNum(r.total_tokens)}</td>
-                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{r.avg_word_count ? Math.round(r.avg_word_count) : '—'}</td>
-                    <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-slate-400">{r.last_call.slice(0, 16)}</td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">
+                      {r.errorRate.toFixed(1)}%
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">
+                      {r.retryRate.toFixed(1)}%
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">
+                      {fmtTime(r.avg_latency_ms)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-600 dark:text-slate-300">
+                      {fmtNum(r.total_tokens)}
+                    </td>
+                    <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">
+                      {r.avg_word_count ? Math.round(r.avg_word_count) : '—'}
+                    </td>
+                    <td className="px-3 py-2 text-right text-xs text-slate-500 dark:text-slate-400">
+                      {r.last_call.slice(0, 16)}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -498,11 +561,15 @@ export default function AiMetrics() {
         </Card>
       ) : activeTab === 'endpoints' && endpoints.length ? (
         <Card>
-          <CardHeader title="业务对比" description="哪类 AI 教学服务调用最多、最慢或错误最多" action={
-            <Button variant="outline" size="sm" onClick={() => setActiveTab('timeseries')}>
-              <TrendingUp size={12} /> 看趋势
-            </Button>
-          } />
+          <CardHeader
+            title="业务对比"
+            description="哪类 AI 教学服务调用最多、最慢或错误最多"
+            action={
+              <Button variant="outline" size="sm" onClick={() => setActiveTab('timeseries')}>
+                <TrendingUp size={12} /> 看趋势
+              </Button>
+            }
+          />
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -516,7 +583,7 @@ export default function AiMetrics() {
                 </tr>
               </thead>
               <tbody>
-                {endpoints.map(e => (
+                {endpoints.map((e) => (
                   <EndpointRow
                     key={e.endpoint}
                     endpoint={e}
@@ -534,7 +601,10 @@ export default function AiMetrics() {
         </Card>
       ) : activeTab === 'timeseries' && timeseries.length ? (
         <Card>
-          <CardHeader title="趋势图" description={`按 ${INTERVAL_OPTIONS.find(o => o.value === interval)?.label} · ${METRIC_OPTIONS.find(o => o.value === metric)?.label}`} />
+          <CardHeader
+            title="趋势图"
+            description={`按 ${INTERVAL_OPTIONS.find((o) => o.value === interval)?.label} · ${METRIC_OPTIONS.find((o) => o.value === metric)?.label}`}
+          />
           <div className="h-72">
             <Sparkline data={timeseries} color="brand" height={288} metric={metric} />
           </div>
@@ -545,10 +615,26 @@ export default function AiMetrics() {
             </div>
           )}
           <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <StatCard label="峰值调用" value={fmtNum(Math.max(...timeseries.map(d => d.calls), 0))} icon={<TrendingUp size={18} />} />
-            <StatCard label="峰值 Token" value={fmtNum(Math.max(...timeseries.map(d => d.tokens || 0), 0))} icon={<Zap size={18} />} />
-            <StatCard label="峰值延迟" value={fmtTime(Math.max(...timeseries.map(d => d.avgLatencyMs || 0), 0))} icon={<Clock size={18} />} />
-            <StatCard label="最低成功率" value={(timeseries.length ? Math.min(...timeseries.map(d => d.successRate)) : 0).toFixed(1) + '%'} icon={<AlertTriangle size={18} />} />
+            <StatCard
+              label="峰值调用"
+              value={fmtNum(Math.max(...timeseries.map((d) => d.calls), 0))}
+              icon={<TrendingUp size={18} />}
+            />
+            <StatCard
+              label="峰值 Token"
+              value={fmtNum(Math.max(...timeseries.map((d) => d.tokens || 0), 0))}
+              icon={<Zap size={18} />}
+            />
+            <StatCard
+              label="峰值延迟"
+              value={fmtTime(Math.max(...timeseries.map((d) => d.avgLatencyMs || 0), 0))}
+              icon={<Clock size={18} />}
+            />
+            <StatCard
+              label="最低成功率"
+              value={(timeseries.length ? Math.min(...timeseries.map((d) => d.successRate)) : 0).toFixed(1) + '%'}
+              icon={<AlertTriangle size={18} />}
+            />
           </div>
         </Card>
       ) : activeTab === 'errors' && errors.length ? (
@@ -569,10 +655,21 @@ export default function AiMetrics() {
               <tbody>
                 {errors.map((e, i) => (
                   <tr key={e.created_at + i} className="border-b border-slate-50 dark:border-slate-800 last:border-0">
-                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{e.created_at.slice(0, 19).replace('T', ' ')}</td>
-                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">{endpointPresentation(e.endpoint).label}</td>
-                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">{e.provider}/{e.model}</td>
-                    <td className="px-3 py-2 text-slate-600 dark:text-slate-300 max-w-xs truncate" title={e.error_message}>{e.error_message || '未知错误'}</td>
+                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+                      {e.created_at.slice(0, 19).replace('T', ' ')}
+                    </td>
+                    <td className="px-3 py-2 font-medium text-slate-700 dark:text-slate-200">
+                      {endpointPresentation(e.endpoint).label}
+                    </td>
+                    <td className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+                      {e.provider}/{e.model}
+                    </td>
+                    <td
+                      className="px-3 py-2 text-slate-600 dark:text-slate-300 max-w-xs truncate"
+                      title={e.error_message}
+                    >
+                      {e.error_message || '未知错误'}
+                    </td>
                     <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{e.retry_count}</td>
                     <td className="px-3 py-2 text-right text-slate-500 dark:text-slate-400">{fmtTime(e.latency_ms)}</td>
                   </tr>
@@ -599,7 +696,10 @@ export default function AiMetrics() {
         onCancel={() => setCleanupConfirmOpen(false)}
         onConfirm={async () => {
           try {
-            await api.request('/ai-metrics/cleanup', { method: 'POST', body: JSON.stringify({ days: Number(cleanupDays) }) });
+            await api.request('/ai-metrics/cleanup', {
+              method: 'POST',
+              body: JSON.stringify({ days: Number(cleanupDays) }),
+            });
             toast.success('清理完成');
             setCleanupConfirmOpen(false);
             setCleanupOpen(false);
@@ -620,8 +720,12 @@ export default function AiMetrics() {
         description="删除指定天数前的记录（最小 7 天），不可恢复。指标是运营遥测，不影响业务数据。"
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setCleanupOpen(false)}>取消</Button>
-            <Button variant="danger" size="sm" onClick={() => setCleanupConfirmOpen(true)}>清理…</Button>
+            <Button variant="outline" size="sm" onClick={() => setCleanupOpen(false)}>
+              取消
+            </Button>
+            <Button variant="danger" size="sm" onClick={() => setCleanupConfirmOpen(true)}>
+              清理…
+            </Button>
           </div>
         }
       >
@@ -630,7 +734,7 @@ export default function AiMetrics() {
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">保留天数</label>
             <Select
               value={cleanupDays}
-              onChange={e => setCleanupDays(e.target.value)}
+              onChange={(e) => setCleanupDays(e.target.value)}
               options={[
                 { value: '7', label: '7 天（最小）' },
                 { value: '30', label: '30 天' },
@@ -638,7 +742,9 @@ export default function AiMetrics() {
                 { value: '90', label: '90 天（默认）' },
               ]}
             />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">仅清除 AI 用量统计数据，不影响回访、报告、目录等业务数据</p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              仅清除 AI 用量统计数据，不影响回访、报告、目录等业务数据
+            </p>
           </div>
         </div>
       </Modal>

@@ -129,11 +129,13 @@ describe('VoiceButton', () => {
   });
 
   it('start() 同步抛异常时给出错误，且不会卡在"停止"态', () => {
-    setSpeechRecognition(class extends FakeRec {
-      constructor() {
-        super({ startThrows: new DOMException('Internal error', 'InvalidStateError') });
-      }
-    });
+    setSpeechRecognition(
+      class extends FakeRec {
+        constructor() {
+          super({ startThrows: new DOMException('Internal error', 'InvalidStateError') });
+        }
+      },
+    );
     mountVoice();
     fireEvent.click(screen.getByRole('button', { name: /语音/ }));
 

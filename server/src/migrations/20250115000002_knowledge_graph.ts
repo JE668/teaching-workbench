@@ -50,17 +50,19 @@ const migration = {
     `);
 
     // 索引
-    db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_points_user_student ON knowledge_points(user_id, student_id)");
-    db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_points_subject ON knowledge_points(user_id, subject)");
-    db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_points_mastery ON knowledge_points(mastery_level DESC)");
-    db.exec("CREATE INDEX IF NOT EXISTS idx_report_knowledge_points_report ON report_knowledge_points(report_id)");
-    db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_point_relations_from ON knowledge_point_relations(from_point_id)");
-    db.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_point_relations_to ON knowledge_point_relations(to_point_id)");
+    db.exec('CREATE INDEX IF NOT EXISTS idx_knowledge_points_user_student ON knowledge_points(user_id, student_id)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_knowledge_points_subject ON knowledge_points(user_id, subject)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_knowledge_points_mastery ON knowledge_points(mastery_level DESC)');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_report_knowledge_points_report ON report_knowledge_points(report_id)');
+    db.exec(
+      'CREATE INDEX IF NOT EXISTS idx_knowledge_point_relations_from ON knowledge_point_relations(from_point_id)',
+    );
+    db.exec('CREATE INDEX IF NOT EXISTS idx_knowledge_point_relations_to ON knowledge_point_relations(to_point_id)');
   },
   down: (db: any) => {
-    db.exec("DROP TABLE IF EXISTS knowledge_point_relations");
-    db.exec("DROP TABLE IF EXISTS report_knowledge_points");
-    db.exec("DROP TABLE IF EXISTS knowledge_points");
+    db.exec('DROP TABLE IF EXISTS knowledge_point_relations');
+    db.exec('DROP TABLE IF EXISTS report_knowledge_points');
+    db.exec('DROP TABLE IF EXISTS knowledge_points');
   },
 };
 

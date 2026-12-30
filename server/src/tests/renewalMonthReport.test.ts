@@ -22,19 +22,27 @@ function newOwner(_tag: string): number {
 }
 
 function addReport(userId: number, statMonth: string, fileHash: string | null, fileName = 'seed'): number {
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report
       (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note)
     VALUES (?, ?, 0, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', 'seed')
-  `).run(fileName, fileHash, statMonth, userId);
+  `,
+    )
+    .run(fileName, fileHash, statMonth, userId);
   return Number(inserted.lastInsertRowid);
 }
 
 function addPerf(reportId: number, person: string, student: string): void {
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_actual_perf (report_id, person, student, contract_type, contract_grade, product_type, total_amount)
     VALUES (?, ?, ?, '续费合同', '高二', '一对一', 1000)
-  `).run(reportId, person, student);
+  `,
+    )
+    .run(reportId, person, student);
 }
 
 test('同一月份先有 BI 报告时，Boss 复用它而不是再开一条', () => {
@@ -42,13 +50,17 @@ test('同一月份先有 BI 报告时，Boss 复用它而不是再开一条', ()
   const bi = addReport(owner, '2026-07', 'bi:202607', 'BI 实时同步 2026-07');
 
   const target = resolveMonthReport(owner, '2026-07', {
-    fileName: 'Boss 业绩同步', fileHashPrefix: 'boss', note: 'seed',
+    fileName: 'Boss 业绩同步',
+    fileHashPrefix: 'boss',
+    note: 'seed',
   });
 
   assert.equal(target.reportId, bi);
   assert.equal(target.kind, 'synced');
   assert.equal(target.created, false);
-  const total = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as { n: number };
+  const total = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as {
+    n: number;
+  };
   assert.equal(total.n, 1);
 });
 
@@ -58,7 +70,9 @@ test('有 Excel 上传时，同步写进 Excel 那条并标成 excel', () => {
   addReport(owner, '2026-07', 'bi:202607', 'BI 实时同步 2026-07');
 
   const target = resolveMonthReport(owner, '2026-07', {
-    fileName: 'Boss 业绩同步', fileHashPrefix: 'boss', note: 'seed',
+    fileName: 'Boss 业绩同步',
+    fileHashPrefix: 'boss',
+    note: 'seed',
   });
 
   assert.equal(target.reportId, excel);
@@ -68,14 +82,16 @@ test('有 Excel 上传时，同步写进 Excel 那条并标成 excel', () => {
 test('一个月份完全没有报告时才新建，并记住 file_hash 前缀', () => {
   const owner = newOwner('create');
   const target = resolveMonthReport(owner, '2026-05', {
-    fileName: 'BI 实时同步', fileHashPrefix: 'bi', note: 'seed',
+    fileName: 'BI 实时同步',
+    fileHashPrefix: 'bi',
+    note: 'seed',
   });
 
   assert.equal(target.kind, 'synced');
   assert.equal(target.created, true);
-  const row = renewalDb.prepare('SELECT file_hash, stat_month FROM renewal_report WHERE id = ?').get(target.reportId) as
-    | { file_hash: string; stat_month: string }
-    | undefined;
+  const row = renewalDb
+    .prepare('SELECT file_hash, stat_month FROM renewal_report WHERE id = ?')
+    .get(target.reportId) as { file_hash: string; stat_month: string } | undefined;
   assert.equal(row?.file_hash, 'bi:202605');
   assert.equal(row?.stat_month, '2026-05');
 });
@@ -90,9 +106,12 @@ test('老库合并：同月两条报告并成 Excel 那条，业绩行跟着搬�
 
   assert.ok(result.merged >= 1);
   assert.equal(renewalDb.prepare('SELECT id FROM renewal_report WHERE id = ?').get(boss), undefined);
-  const left = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?').get(owner, '2026-06') as { n: number };
+  const left = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ? AND stat_month = ?')
+    .get(owner, '2026-06') as { n: number };
   assert.equal(left.n, 1);
-  const perf = renewalDb.prepare('SELECT report_id FROM renewal_actual_perf WHERE person = ?').get('郑淼林') as { report_id: number } | undefined;
+  const perf = renewalDb.prepare('SELECT report_id FROM renewal_actual_perf WHERE person = ?').get('郑淼林') as
+    { report_id: number } | undefined;
   assert.equal(Number(perf?.report_id), excel);
 });
 
@@ -101,11 +120,15 @@ test('合并是幂等的：再跑一次不会动已经并好的月份', () => {
   addReport(owner, '2026-04', null, 'xuke.xlsx');
   addReport(owner, '2026-04', 'bi:202604', 'BI 实时同步 2026-04');
   mergeMonthReports();
-  const first = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as { n: number };
+  const first = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as {
+    n: number;
+  };
 
   const again = mergeMonthReports();
 
-  const second = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as { n: number };
+  const second = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(owner) as {
+    n: number;
+  };
   assert.equal(first.n, 1);
   assert.equal(second.n, 1);
   assert.equal(again.merged, 0);

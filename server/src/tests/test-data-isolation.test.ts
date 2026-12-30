@@ -1,7 +1,6 @@
 import './setup.js';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { assertTestDataIsolation } from '../config/testDataIsolation.js';
@@ -35,37 +34,58 @@ test('测试运行器缺少 DATA_DIR 时在打开数据库前失败', () => {
 
 test('显式指向实例默认目录同样被拦截，非测试进程不受影响', () => {
   assert.throws(
-    () => assertTestDataIsolation({ defaultDataDir: '/instance/data', dataDir: '/instance/data', isTestRunner: true, allowedTestRoot: '/tmp' }),
+    () =>
+      assertTestDataIsolation({
+        defaultDataDir: '/instance/data',
+        dataDir: '/instance/data',
+        isTestRunner: true,
+        allowedTestRoot: '/tmp',
+      }),
     /[TEST_ISOLATION].*默认数据目录/,
   );
-  assert.doesNotThrow(
-    () => assertTestDataIsolation({ defaultDataDir: '/instance/data', dataDir: '/instance/data', isTestRunner: false }),
+  assert.doesNotThrow(() =>
+    assertTestDataIsolation({ defaultDataDir: '/instance/data', dataDir: '/instance/data', isTestRunner: false }),
   );
-  assert.doesNotThrow(
-    () => assertTestDataIsolation({ defaultDataDir: '/instance/data', dataDir: '/tmp/tw-test-isolated', isTestRunner: true, allowedTestRoot: '/tmp' }),
+  assert.doesNotThrow(() =>
+    assertTestDataIsolation({
+      defaultDataDir: '/instance/data',
+      dataDir: '/tmp/tw-test-isolated',
+      isTestRunner: true,
+      allowedTestRoot: '/tmp',
+    }),
   );
 });
 
 test('直接执行 src/tests 文件也触发保护，生产环境和非临时目录均被拒绝', () => {
   assert.throws(
-    () => assertTestDataIsolation({
-      defaultDataDir: '/instance/data', dataDir: undefined, allowedTestRoot: '/tmp',
-      entryPath: '/project/server/src/tests/renewalActions.test.ts',
-    }),
+    () =>
+      assertTestDataIsolation({
+        defaultDataDir: '/instance/data',
+        dataDir: undefined,
+        allowedTestRoot: '/tmp',
+        entryPath: '/project/server/src/tests/renewalActions.test.ts',
+      }),
     /TEST_ISOLATION/,
   );
   assert.throws(
-    () => assertTestDataIsolation({
-      defaultDataDir: '/instance/data', dataDir: '/tmp/tw-test-isolated', allowedTestRoot: '/tmp',
-      isTestRunner: true, nodeEnv: 'production',
-    }),
+    () =>
+      assertTestDataIsolation({
+        defaultDataDir: '/instance/data',
+        dataDir: '/tmp/tw-test-isolated',
+        allowedTestRoot: '/tmp',
+        isTestRunner: true,
+        nodeEnv: 'production',
+      }),
     /NODE_ENV=production/,
   );
   assert.throws(
-    () => assertTestDataIsolation({
-      defaultDataDir: '/instance/data', dataDir: '/var/lib/teaching-production', allowedTestRoot: '/tmp',
-      isTestRunner: true,
-    }),
+    () =>
+      assertTestDataIsolation({
+        defaultDataDir: '/instance/data',
+        dataDir: '/var/lib/teaching-production',
+        allowedTestRoot: '/tmp',
+        isTestRunner: true,
+      }),
     /临时目录/,
   );
 });

@@ -31,38 +31,58 @@ export function resolveMonthReport(
   statMonth: string,
   create: { fileName: string; fileHashPrefix: string; note: string; centerName?: string },
 ): MonthReportTarget {
-  const excel = renewalDb.prepare(`
+  const excel = renewalDb
+    .prepare(
+      `
     SELECT id FROM renewal_report
     WHERE uploaded_by = ? AND stat_month = ?
       AND (file_hash IS NULL OR file_hash NOT LIKE 'bi:%' AND file_hash NOT LIKE 'boss:%')
     ORDER BY uploaded_at DESC, id DESC LIMIT 1
-  `).get(userId, statMonth) as { id: number } | undefined;
+  `,
+    )
+    .get(userId, statMonth) as { id: number } | undefined;
   if (excel) return { reportId: Number(excel.id), kind: 'excel', created: false };
 
-  const synced = renewalDb.prepare(`
+  const synced = renewalDb
+    .prepare(
+      `
     SELECT id FROM renewal_report
     WHERE uploaded_by = ? AND stat_month = ? AND file_hash LIKE 'bi:%'
     ORDER BY id ASC LIMIT 1
-  `).get(userId, statMonth) as { id: number } | undefined;
+  `,
+    )
+    .get(userId, statMonth) as { id: number } | undefined;
   if (synced) return { reportId: Number(synced.id), kind: 'synced', created: false };
 
   // 只有 boss: 前缀的那种也要复用，不能在同一个月份再开一条新报告
-  const anyReport = renewalDb.prepare(`
+  const anyReport = renewalDb
+    .prepare(
+      `
     SELECT id FROM renewal_report
     WHERE uploaded_by = ? AND stat_month = ?
     ORDER BY id ASC LIMIT 1
-  `).get(userId, statMonth) as { id: number } | undefined;
+  `,
+    )
+    .get(userId, statMonth) as { id: number } | undefined;
   if (anyReport) return { reportId: Number(anyReport.id), kind: 'synced', created: false };
 
   const fileHash = create.fileHashPrefix + ':' + statMonth.replace('-', '');
-  const inserted = renewalDb.prepare(`
+  const inserted = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report
       (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note)
     VALUES (?, ?, 0, ?, ?, ?, 0, 0, 'processing', ?)
-  `).run(
-    create.fileName + ' ' + statMonth, fileHash, statMonth,
-    create.centerName ?? '小榄龙山学习中心', userId, create.note,
-  );
+  `,
+    )
+    .run(
+      create.fileName + ' ' + statMonth,
+      fileHash,
+      statMonth,
+      create.centerName ?? '小榄龙山学习中心',
+      userId,
+      create.note,
+    );
   return { reportId: Number(inserted.lastInsertRowid), kind: 'synced', created: true };
 }
 
@@ -73,29 +93,45 @@ export function resolveMonthReport(
  * 所以搬迁不会撞约束；这里的 UPDATE 只改归属，不改任何数值。
  */
 export function mergeMonthReports(): { merged: number; reports: number } {
-  const groups = renewalDb.prepare(`
+  const groups = renewalDb
+    .prepare(
+      `
     SELECT uploaded_by AS owner, stat_month AS month, COUNT(*) AS n
     FROM renewal_report
     WHERE uploaded_by IS NOT NULL AND stat_month IS NOT NULL AND TRIM(stat_month) <> ''
     GROUP BY uploaded_by, stat_month HAVING COUNT(*) > 1
-  `).all() as Array<{ owner: number; month: string; n: number }>;
+  `,
+    )
+    .all() as Array<{ owner: number; month: string; n: number }>;
   if (groups.length === 0) return { merged: 0, reports: 0 };
 
-  const tables = (renewalDb.prepare(
-    "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'renewal%' OR name IN ('student_funnel', 'teacher_stats', 'manager_perf', 'grid_students', 'sso_credential'))",
-  ).all() as Array<{ name: string }>)
-    .map(row => row.name)
-    .filter(name => name !== 'renewal_report')
-    .filter(name => (renewalDb.prepare(`PRAGMA table_info(${name})`).all() as Array<{ name: string }>).some(col => col.name === 'report_id'));
+  const tables = (
+    renewalDb
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND (name LIKE 'renewal%' OR name IN ('student_funnel', 'teacher_stats', 'manager_perf', 'grid_students', 'sso_credential'))",
+      )
+      .all() as Array<{ name: string }>
+  )
+    .map((row) => row.name)
+    .filter((name) => name !== 'renewal_report')
+    .filter((name) =>
+      (renewalDb.prepare(`PRAGMA table_info(${name})`).all() as Array<{ name: string }>).some(
+        (col) => col.name === 'report_id',
+      ),
+    );
 
   let merged = 0;
   for (const group of groups) {
-    const reports = renewalDb.prepare(`
+    const reports = renewalDb
+      .prepare(
+        `
       SELECT id, file_hash FROM renewal_report
       WHERE uploaded_by = ? AND stat_month = ? ORDER BY id
-    `).all(group.owner, group.month) as Array<{ id: number; file_hash: string | null }>;
+    `,
+      )
+      .all(group.owner, group.month) as Array<{ id: number; file_hash: string | null }>;
     const isExcel = (hash: string | null): boolean => !hash || !SYNCED_PREFIX.test(hash);
-    const canonical = reports.find(row => isExcel(row.file_hash))?.id ?? reports[0].id;
+    const canonical = reports.find((row) => isExcel(row.file_hash))?.id ?? reports[0].id;
     for (const row of reports) {
       if (row.id === canonical) continue;
       for (const table of tables) {

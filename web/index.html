@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
@@ -6,7 +6,11 @@
     <!--%CSP_META%-->
     <title>1对1教学服务工作台</title>
 
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📚</text></svg>"
+    />
 
     <!-- 可"添加到主屏幕"：独立图标与窗口，切到微信再回来更不容易被系统回收 -->
     <link rel="manifest" href="/manifest.webmanifest" />
@@ -30,7 +34,9 @@
             var parsed = JSON.parse(raw);
             theme = parsed && parsed.state && parsed.state.theme;
           }
-        } catch (e) { /* 解析失败按 system 处理 */ }
+        } catch (e) {
+          /* 解析失败按 system 处理 */
+        }
         var resolved;
         if (theme === 'light' || theme === 'dark') {
           resolved = theme;

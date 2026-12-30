@@ -128,7 +128,10 @@ export function formatObservationReportV2(d: ObservationV2ReportData): string {
   lines.push(String(d.optimize || '').trim());
   lines.push('');
   lines.push('【总分】' + totalScore(d.items));
-  return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return lines
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function escRe(s: string): string {
@@ -154,8 +157,9 @@ export function parseObservationReportV2(text: string): ObservationV2ReportData 
   const raw = String(text || '').replace(/\r\n?/g, '\n');
 
   const tailAt = (() => {
-    const idx = [raw.indexOf(TAIL_HIGHLIGHT), raw.indexOf(TAIL_OPTIMIZE), raw.indexOf(TAIL_TOTAL)]
-      .filter((i) => i >= 0);
+    const idx = [raw.indexOf(TAIL_HIGHLIGHT), raw.indexOf(TAIL_OPTIMIZE), raw.indexOf(TAIL_TOTAL)].filter(
+      (i) => i >= 0,
+    );
     return idx.length ? Math.min(...idx) : raw.length;
   })();
   const head = raw.slice(0, tailAt);

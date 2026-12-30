@@ -36,7 +36,9 @@ export default function VolunteerInfo() {
             <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/80 px-3 py-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100 dark:bg-slate-900/80 dark:text-brand-300 dark:ring-brand-800/50">
               <GraduationCap className="h-3.5 w-3.5" /> 中考志愿填报模拟
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">中考志愿填报模拟系统</h1>
+            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+              中考志愿填报模拟系统
+            </h1>
             <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
               输入分数与等级，自动模拟「冲 / 稳 / 保」匹配，智能推荐中职院校，查询历年分数线与招生计划。
             </p>
@@ -51,7 +53,7 @@ export default function VolunteerInfo() {
                   'rounded-xl px-4 py-2 text-sm font-medium transition-colors',
                   activeTab === tab.key
                     ? 'bg-brand-600 text-white shadow-soft'
-                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-900/50'
+                    : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-900/50',
                 )}
               >
                 <tab.icon className="mr-1.5 inline h-4 w-4" />

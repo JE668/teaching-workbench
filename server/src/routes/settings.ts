@@ -15,7 +15,13 @@ import {
 } from '../config/settings.js';
 import { assertSafeOutboundUrl } from '../utils/outboundUrl.js';
 import { validateBody } from '../utils/validation.js';
-import { settingsPatchSchema, AI_PROVIDERS, EFFORT_LEVELS, AI_TIMEOUT_MIN_MS, AI_TIMEOUT_MAX_MS } from '../utils/schemas.js';
+import {
+  settingsPatchSchema,
+  AI_PROVIDERS,
+  EFFORT_LEVELS,
+  AI_TIMEOUT_MIN_MS,
+  AI_TIMEOUT_MAX_MS,
+} from '../utils/schemas.js';
 import { errMsg, errName } from '../utils/error.js';
 
 const router = Router();
@@ -292,7 +298,7 @@ async function fetchAvailableModels(userId: number): Promise<{
               .filter((id) => {
                 const meta = META_BY_ID.get(id);
                 return !meta || meta.provider === config.provider;
-              })
+              }),
           ),
         ].sort();
 
@@ -300,9 +306,7 @@ async function fetchAvailableModels(userId: number): Promise<{
           // 接口只返回 id；元数据（读图能力/思考等级）用文档目录补全，
           // 文档没收录的新模型给通用兜底
           return {
-            models: ids.map((id) =>
-              toOption(META_BY_ID.get(id) || metaForUnknown(id, config.provider as Provider))
-            ),
+            models: ids.map((id) => toOption(META_BY_ID.get(id) || metaForUnknown(id, config.provider as Provider))),
             source: 'api',
             current: config.model,
           };
@@ -439,7 +443,8 @@ router.put('/', validateBody(settingsPatchSchema), async (req: AuthenticatedRequ
         // 任何拿到 settings_audit 的路径都能直接读出历史 Key。改为只留掩码 + changed 标记。
         if (SECRET_KEYS.includes(key)) {
           auditEntries.push([
-            req.userId!, key,
+            req.userId!,
+            key,
             maskSecret(oldValue || ''),
             value === '' ? '（已清空）' : maskSecret(value),
           ]);
@@ -463,7 +468,7 @@ router.put('/', validateBody(settingsPatchSchema), async (req: AuthenticatedRequ
     if (auditEntries.length > 0) {
       const stmt = db.prepare(
         `INSERT INTO settings_audit (user_id, key, old_value, new_value, changed_at)
-         VALUES (?, ?, ?, ?, datetime('now','+8 hours'))`
+         VALUES (?, ?, ?, ?, datetime('now','+8 hours'))`,
       );
       const tx = db.transaction((entries: Array<[number, string, string | null, string]>) => {
         for (const e of entries) stmt.run(...e);

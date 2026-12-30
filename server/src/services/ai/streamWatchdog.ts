@@ -11,7 +11,11 @@ import { env } from '../../config/env.js';
 
 export class AiStreamIdleError extends Error {
   constructor() {
-    super('AI 流式生成中断：超过 ' + Math.round(env.AI_STREAM_IDLE_TIMEOUT_MS / 1000) + ' 秒没有收到新内容，已中止本次生成。请重试。');
+    super(
+      'AI 流式生成中断：超过 ' +
+        Math.round(env.AI_STREAM_IDLE_TIMEOUT_MS / 1000) +
+        ' 秒没有收到新内容，已中止本次生成。请重试。',
+    );
     this.name = 'AiStreamIdleError';
   }
 }

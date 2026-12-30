@@ -41,7 +41,10 @@ test('users 表有 role/disabled 列；默认管理员为 admin，新注册用�
   const cols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string; dflt_value: string | null }>;
   const roleCol = cols.find((c) => c.name === 'role');
   assert.ok(roleCol, 'users 表应有 role 列');
-  assert.ok(cols.some((c) => c.name === 'disabled'), 'users 表应有 disabled 列');
+  assert.ok(
+    cols.some((c) => c.name === 'disabled'),
+    'users 表应有 disabled 列',
+  );
 
   const adminRow = db.prepare('SELECT id, role, disabled FROM users WHERE id = ?').get(adminId) as {
     id: number;
@@ -68,7 +71,9 @@ test('users 表有 role/disabled 列；默认管理员为 admin，新注册用�
     assert.equal(afterBackfill.role, 'admin', '升级时默认管理员应被回填为 admin');
     const normalAfter = db.prepare('SELECT role FROM users WHERE id = ?').get(normalId) as { role: string };
     assert.equal(normalAfter.role, 'user', '普通用户不应被回填提权');
-    const flag = db.prepare('SELECT 1 AS hit FROM schema_migrations WHERE name = ?').get('users_role_admin_backfill_v1');
+    const flag = db
+      .prepare('SELECT 1 AS hit FROM schema_migrations WHERE name = ?')
+      .get('users_role_admin_backfill_v1');
     assert.ok(flag, '应写入一次性回填标记');
 
     // 回填只跑一次：管理员之后被主动降级，重启不会又悄悄提权。
@@ -231,7 +236,9 @@ test('最后一名可用管理员不能被降级或停用', async () => {
     body: { role: 'user' },
   });
   assert.equal(demoteSecond.status, 200);
-  const activeAdmins = db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND disabled = 0").get() as { count: number };
+  const activeAdmins = db
+    .prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin' AND disabled = 0")
+    .get() as { count: number };
   assert.equal(activeAdmins.count, 1);
 
   const selfDemote = await req('PATCH', '/api/admin/users/' + adminId + '/role', {
@@ -250,7 +257,10 @@ test('最后一名可用管理员不能被降级或停用', async () => {
 
   const stillAdmin = await req('GET', '/api/admin/users', { token: adminToken });
   assert.equal(stillAdmin.status, 200, '被拒绝的降级/停用不应改动账号');
-  const row = db.prepare('SELECT role, disabled FROM users WHERE id = ?').get(adminId) as { role: string; disabled: number };
+  const row = db.prepare('SELECT role, disabled FROM users WHERE id = ?').get(adminId) as {
+    role: string;
+    disabled: number;
+  };
   assert.equal(row.role, 'admin');
   assert.equal(row.disabled, 0);
 });
@@ -422,7 +432,9 @@ test('删除账号需要当前管理员密码，且不能删自己或系统内�
   // 内置课程目录挂在 __catalog__ 名下（不是真人账号），不能被管理员误删。
   let system = db.prepare("SELECT id FROM users WHERE username = '__catalog__'").get() as { id: number } | undefined;
   if (!system) {
-    const inserted = db.prepare("INSERT INTO users (username, password, role) VALUES ('__catalog__', 'x', 'user')").run();
+    const inserted = db
+      .prepare("INSERT INTO users (username, password, role) VALUES ('__catalog__', 'x', 'user')")
+      .run();
     system = { id: Number(inserted.lastInsertRowid) };
   }
   const systemDelete = await req('DELETE', '/api/admin/users/' + system.id, {
@@ -445,22 +457,58 @@ test('删除账号会清掉主库与续费库的归属数据及会话文件，�
   const target = await createAccount('delete-target', 'DeleteTarget123!');
   const control = await createAccount('delete-control', 'DeleteControl123!');
 
-  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(target.id, '待删学生', '初一', '数学');
-  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(control.id, '保留学生', '初一', '数学');
-  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(target.id, 'theme', 'dark');
-  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(control.id, 'theme', 'light');
+  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(
+    target.id,
+    '待删学生',
+    '初一',
+    '数学',
+  );
+  db.prepare('INSERT INTO students (user_id, name, grade, subject) VALUES (?, ?, ?, ?)').run(
+    control.id,
+    '保留学生',
+    '初一',
+    '数学',
+  );
+  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(
+    target.id,
+    'theme',
+    'dark',
+  );
+  db.prepare('INSERT OR REPLACE INTO settings_user (user_id, key, value) VALUES (?, ?, ?)').run(
+    control.id,
+    'theme',
+    'light',
+  );
 
-  const report = renewalDb.prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)').run('delete-me.xlsx', target.id, '2026-12');
+  const report = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)')
+    .run('delete-me.xlsx', target.id, '2026-12');
   const reportId = Number(report.lastInsertRowid);
-  renewalDb.prepare('INSERT INTO renewal_subject_detail (report_id, student_id, student_name) VALUES (?, ?, ?)').run(reportId, 's-del-1', '待删明细');
-  renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(target.id, reportId, 'rpt-del', '2026-12', 'm', 'total', '', 1);
+  renewalDb
+    .prepare('INSERT INTO renewal_subject_detail (report_id, student_id, student_name) VALUES (?, ?, ?)')
+    .run(reportId, 's-del-1', '待删明细');
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(target.id, reportId, 'rpt-del', '2026-12', 'm', 'total', '', 1);
   renewalDb.prepare('INSERT INTO renewal_metric_sync (owner_id, report_code) VALUES (?, ?)').run(target.id, 'rpt-del');
-  renewalDb.prepare('INSERT INTO renewal_ops_target (owner_id, stat_month, target_value) VALUES (?, ?, ?)').run(target.id, '2026-12', 10);
-  renewalDb.prepare('INSERT INTO sso_credential (user_id, account, password_enc) VALUES (?, ?, ?)').run(target.id, 'delete-target', 'enc');
+  renewalDb
+    .prepare('INSERT INTO renewal_ops_target (owner_id, stat_month, target_value) VALUES (?, ?, ?)')
+    .run(target.id, '2026-12', 10);
+  renewalDb
+    .prepare('INSERT INTO sso_credential (user_id, account, password_enc) VALUES (?, ?, ?)')
+    .run(target.id, 'delete-target', 'enc');
 
-  const controlReport = renewalDb.prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)').run('keep-me.xlsx', control.id, '2026-12');
+  const controlReport = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, uploaded_by, stat_month) VALUES (?, ?, ?)')
+    .run('keep-me.xlsx', control.id, '2026-12');
   const controlReportId = Number(controlReport.lastInsertRowid);
-  renewalDb.prepare('INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(control.id, controlReportId, 'rpt-keep', '2026-12', 'm', 'total', '', 1);
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_metric_fact (owner_id, report_id, report_code, stat_month, metric_key, dim_type, dim_value, value) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    )
+    .run(control.id, controlReportId, 'rpt-keep', '2026-12', 'm', 'total', '', 1);
 
   const sessionDir = userSessionDir(target.id);
   fs.mkdirSync(sessionDir, { recursive: true });
@@ -474,20 +522,85 @@ test('删除账号会清掉主库与续费库的归属数据及会话文件，�
   assert.equal(res.body.success, true);
 
   assert.equal(db.prepare('SELECT id FROM users WHERE id = ?').get(target.id), undefined);
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?').get(reportId)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_sync WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_ops_target WHERE owner_id = ?').get(target.id)! as { n: number }).n, 0);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM sso_credential WHERE user_id = ?').get(target.id)! as { n: number }).n, 0);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(target.id)! as { n: number }).n,
+    0,
+  );
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(target.id)! as { n: number }).n,
+    0,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(target.id)! as {
+        n: number;
+      }
+    ).n,
+    0,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_subject_detail WHERE report_id = ?').get(reportId)! as {
+        n: number;
+      }
+    ).n,
+    0,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(target.id)! as {
+        n: number;
+      }
+    ).n,
+    0,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_sync WHERE owner_id = ?').get(target.id)! as {
+        n: number;
+      }
+    ).n,
+    0,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_ops_target WHERE owner_id = ?').get(target.id)! as {
+        n: number;
+      }
+    ).n,
+    0,
+  );
+  assert.equal(
+    (renewalDb.prepare('SELECT COUNT(*) AS n FROM sso_credential WHERE user_id = ?').get(target.id)! as { n: number })
+      .n,
+    0,
+  );
   assert.equal(fs.existsSync(sessionDir), false, '账号会话目录也要删掉');
 
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(control.id)! as { n: number }).n, 1);
-  assert.equal((db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(control.id)! as { n: number }).n, 1);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(control.id)! as { n: number }).n, 1);
-  assert.equal((renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(control.id)! as { n: number }).n, 1);
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(control.id)! as { n: number }).n,
+    1,
+  );
+  assert.equal(
+    (db.prepare('SELECT COUNT(*) AS n FROM settings_user WHERE user_id = ?').get(control.id)! as { n: number }).n,
+    1,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_report WHERE uploaded_by = ?').get(control.id)! as {
+        n: number;
+      }
+    ).n,
+    1,
+  );
+  assert.equal(
+    (
+      renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_metric_fact WHERE owner_id = ?').get(control.id)! as {
+        n: number;
+      }
+    ).n,
+    1,
+  );
 
   const oldTokenAfter = await req('GET', '/api/auth/me', { token: target.token });
   assert.equal(oldTokenAfter.status, 401);

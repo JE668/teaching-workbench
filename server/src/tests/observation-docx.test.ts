@@ -61,7 +61,7 @@ describe('Word 导出模板资产（部署回归）', () => {
     for (const p of patterns) {
       // .dockerignore 是 glob：目录名、或该目录下的所有文件，都会被排除
       const dirOnly = p.replace(/\/\*+$/, '');
-      if (dirOnly && tpl.startsWith(dir + path.sep + dirOnly) || tpl.endsWith(dirOnly)) {
+      if ((dirOnly && tpl.startsWith(dir + path.sep + dirOnly)) || tpl.endsWith(dirOnly)) {
         assert.fail('.dockerignore 排除了模板所在目录：' + p + '（生产镜像将缺失模板，Word 导出 500）');
       }
     }
@@ -79,10 +79,19 @@ describe('Word 导出模板资产（部署回归）', () => {
       }) as any;
 
       await assert.rejects(
-        () => docx.buildObservationDocx({
-          teacher: '王老师', time: '', topic: '', type: '',
-          evals: [], highlight: '', optimize: '', suggest: '', grade: '', signature: '',
-        }),
+        () =>
+          docx.buildObservationDocx({
+            teacher: '王老师',
+            time: '',
+            topic: '',
+            type: '',
+            evals: [],
+            highlight: '',
+            optimize: '',
+            suggest: '',
+            grade: '',
+            signature: '',
+          }),
         /Word 模板缺失/,
       );
     } finally {
@@ -295,10 +304,7 @@ describe('听评课 Word 导出（docx）', () => {
 
     // 全单元格不允许出现连续两个空行（模板里每块下方多两个，多删少删都不对）
     for (let k = 0; k + 1 < paras.length; k++) {
-      assert.ok(
-        !(paras[k].trim() === '' && paras[k + 1].trim() === ''),
-        '综合区第 ' + (k + 1) + ' 段不应出现连续空行'
-      );
+      assert.ok(!(paras[k].trim() === '' && paras[k + 1].trim() === ''), '综合区第 ' + (k + 1) + ' 段不应出现连续空行');
     }
   });
 

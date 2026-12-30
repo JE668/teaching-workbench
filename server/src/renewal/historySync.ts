@@ -74,7 +74,7 @@ function intervalOf(): number {
 }
 
 function sleep(ms: number): Promise<void> {
-  return new Promise(resolve => setTimeout(resolve, ms));
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function stamp(): string {
@@ -84,8 +84,8 @@ function stamp(): string {
 /** YYYY-MM 往前推 n 个月 */
 function shiftMonth(statMonth: string, delta: number): string {
   const [y, m] = statMonth.split('-').map(Number);
-  const index = (y * 12 + (m - 1)) + delta;
-  return String(Math.floor(index / 12)) + '-' + String(index % 12 + 1).padStart(2, '0');
+  const index = y * 12 + (m - 1) + delta;
+  return String(Math.floor(index / 12)) + '-' + String((index % 12) + 1).padStart(2, '0');
 }
 
 /** 最近 count 个月，从旧到新（回填按时间顺序走，进度条读起来是「往前补齐」） */
@@ -121,9 +121,7 @@ export function bossMonthsSinceEarliest(endStatMonth = currentStatMonth()): stri
 /** 只认 YYYY-MM，别的写法一律当没填（避免把 2026/11 打成 401 再算到用户头上） */
 export function normalizeMonths(raw: unknown): string[] | null {
   if (!Array.isArray(raw)) return null;
-  const list = raw
-    .map(item => String(item ?? '').trim())
-    .filter(item => /^\d{4}-\d{2}$/.test(item));
+  const list = raw.map((item) => String(item ?? '').trim()).filter((item) => /^\d{4}-\d{2}$/.test(item));
   if (list.length === 0) return null;
   return Array.from(new Set(list)).sort().slice(0, MAX_MONTHS);
 }
@@ -149,9 +147,13 @@ export interface HistoryMonthRow {
  * 不能只取最后一次：某个月上午成功、下午 Cookie 过期又点了一次，库里最后一条是
  * auth_expired，但数据其实已经在库 —— 只取最后一条会把「有数据」的月报成「需重新授权」。
  */
-export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMonth = currentStatMonth()): HistoryMonthRow[] {
+export function historyMatrix(
+  userId: number,
+  count = DEFAULT_MONTHS,
+  endStatMonth = currentStatMonth(),
+): HistoryMonthRow[] {
   // 窗口不能早于业绩的起点：2012 年那种月份两套系统都没有，列出来只会一排「未同步」。
-  const months = historyMonths(count, endStatMonth).filter(month => month >= BOSS_EARLIEST_STAT_MONTH);
+  const months = historyMonths(count, endStatMonth).filter((month) => month >= BOSS_EARLIEST_STAT_MONTH);
   const biStatement = renewalDb.prepare(`
     SELECT stat_month, status, fetched_at, rows FROM (
       SELECT stat_month, status, fetched_at, subject_rows AS rows,
@@ -168,7 +170,7 @@ export function historyMatrix(userId: number, count = DEFAULT_MONTHS, endStatMon
       ORDER BY rank ASC, id DESC LIMIT 1
     )
   `);
-  return months.map(statMonth => {
+  return months.map((statMonth) => {
     const bi = biStatement.get(userId, statMonth) as SyncRecordRow | undefined;
     const boss = bossStatement.get(userId, statMonth) as SyncRecordRow | undefined;
     return {
@@ -184,14 +186,21 @@ const historyJobs = new Map<number, HistoryJob>();
 
 function idleHistoryJob(): HistoryJob {
   return {
-    running: false, startedAt: null, finishedAt: null,
-    total: 0, done: 0, intervalMs: 0, months: [], message: '', aborted: false,
+    running: false,
+    startedAt: null,
+    finishedAt: null,
+    total: 0,
+    done: 0,
+    intervalMs: 0,
+    months: [],
+    message: '',
+    aborted: false,
   };
 }
 
 export function getHistoryJob(userId: number): HistoryJob {
   const job = historyJobs.get(userId) ?? idleHistoryJob();
-  return { ...job, months: job.months.map(item => ({ ...item })) };
+  return { ...job, months: job.months.map((item) => ({ ...item })) };
 }
 
 /** 0 行不是失败，是「这个月 BI 还没开表」，回填里必须跟真失败分开 */
@@ -200,17 +209,22 @@ function stepOf(result: { status: string; message: string; rows: number }): Hist
   if (result.status === 'auth_expired') return { status: 'auth_expired', rows: 0, message: result.message };
   // Boss 确认该月无业绩时返回的是 empty（消息里是「没有签约业绩」，不带 0 行），
   // 不能掉进 failed：那是在说系统坏了/要重登，和「这个月本来就没业务」是两回事。
-  if (result.status === 'empty' || /返回 0 行|0 行/.test(result.message)) return { status: 'empty', rows: 0, message: result.message };
+  if (result.status === 'empty' || /返回 0 行|0 行/.test(result.message))
+    return { status: 'empty', rows: 0, message: result.message };
   return { status: 'failed', rows: 0, message: result.message };
 }
 
 function syncedBefore(userId: number, statMonth: string): { bi: boolean; boss: boolean } {
-  const bi = renewalDb.prepare(
-    "SELECT 1 AS hit FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
-  ).get(userId, statMonth) as { hit?: number } | undefined;
-  const boss = renewalDb.prepare(
-    "SELECT 1 AS hit FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
-  ).get(userId, statMonth) as { hit?: number } | undefined;
+  const bi = renewalDb
+    .prepare(
+      "SELECT 1 AS hit FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
+    )
+    .get(userId, statMonth) as { hit?: number } | undefined;
+  const boss = renewalDb
+    .prepare(
+      "SELECT 1 AS hit FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' LIMIT 1",
+    )
+    .get(userId, statMonth) as { hit?: number } | undefined;
   return { bi: Boolean(bi), boss: Boolean(boss) };
 }
 
@@ -238,19 +252,27 @@ export interface StartHistoryResult {
 export function startHistorySync(userId: number, options: StartHistoryOptions = {}): StartHistoryResult {
   const existing = historyJobs.get(userId);
   if (existing?.running) return { started: false, message: '回填已经在跑，等这一批结束', job: getHistoryJob(userId) };
-  const months = options.months && options.months.length > 0
-    ? options.months.slice(0, MAX_MONTHS)
-    : options.all === true
-      // 补齐走 Boss 的起点：BI 2022-09 起才有明细，更早的月只有业绩，按月跳过 BI
-      ? bossMonthsSinceEarliest()
-      : historyMonths(options.count ?? DEFAULT_MONTHS);
+  const months =
+    options.months && options.months.length > 0
+      ? options.months.slice(0, MAX_MONTHS)
+      : options.all === true
+        ? // 补齐走 Boss 的起点：BI 2022-09 起才有明细，更早的月只有业绩，按月跳过 BI
+          bossMonthsSinceEarliest()
+        : historyMonths(options.count ?? DEFAULT_MONTHS);
   const intervalMs = intervalOf();
   const wait = options.wait ?? sleep;
   const force = options.force === true;
 
   const current: HistoryJob = {
-    running: true, startedAt: stamp(), finishedAt: null,
-    total: months.length, done: 0, intervalMs, months: [], message: '开始回填 ' + months.length + ' 个月', aborted: false,
+    running: true,
+    startedAt: stamp(),
+    finishedAt: null,
+    total: months.length,
+    done: 0,
+    intervalMs,
+    months: [],
+    message: '开始回填 ' + months.length + ' 个月',
+    aborted: false,
   };
   historyJobs.set(userId, current);
   // BI 和 Boss 是两套会话，一个过期不该拖住另一个：Boss 过期只停 Boss，
@@ -311,8 +333,8 @@ export function startHistorySync(userId: number, options: StartHistoryOptions = 
     current.running = false;
     current.finishedAt = stamp();
     if (!current.aborted) {
-      const biOk = current.months.filter(m => m.bi.status === 'succeeded').length;
-      const bossOk = current.months.filter(m => m.boss.status === 'succeeded').length;
+      const biOk = current.months.filter((m) => m.bi.status === 'succeeded').length;
+      const bossOk = current.months.filter((m) => m.boss.status === 'succeeded').length;
       current.message = '回填完成：' + biOk + ' 个月拿到 BI 明细';
       if (bossBlocked) current.message += '；Boss 未授权，业绩 0 个月补进来';
       else current.message += '，' + bossOk + ' 个月拿到业绩';

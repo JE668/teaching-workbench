@@ -66,16 +66,12 @@ function classify(delta: number): Trend {
 }
 
 export function buildProgression(
-  followups: { id?: number; createdAt: string; topic: string; mastery: string }[]
+  followups: { id?: number; createdAt: string; topic: string; mastery: string }[],
 ): Progression {
   // 同一时刻的多条回访（同一天补录很常见）用 id 兜底排序，
   // 这样无论后端返回顺序如何，"先录的那条"始终被当作更早的一次
   const points: ProgressionPoint[] = [...followups]
-    .sort(
-      (a, b) =>
-        String(a.createdAt).localeCompare(String(b.createdAt)) ||
-        (a.id ?? 0) - (b.id ?? 0)
-    )
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)) || (a.id ?? 0) - (b.id ?? 0))
     .map((f) => ({
       date: f.createdAt,
       topic: f.topic,

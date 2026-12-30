@@ -18,13 +18,16 @@ export interface PrepaidRuleDto {
 }
 
 /** 读某账号某统计月的预存转化面额；没配置时回退默认 500，不往库里写默认行。 */
-export function getPrepaidRule(userId: number | null | undefined, statMonth: string | null | undefined): PrepaidRuleDto {
+export function getPrepaidRule(
+  userId: number | null | undefined,
+  statMonth: string | null | undefined,
+): PrepaidRuleDto {
   const month = String(statMonth ?? '').trim();
   let custom: number | null = null;
   if (userId != null && month !== '') {
-    const row = renewalDb.prepare(
-      'SELECT face_amount FROM renewal_prepaid_rule WHERE user_id = ? AND stat_month = ?',
-    ).get(userId, month) as { face_amount: number } | undefined;
+    const row = renewalDb
+      .prepare('SELECT face_amount FROM renewal_prepaid_rule WHERE user_id = ? AND stat_month = ?')
+      .get(userId, month) as { face_amount: number } | undefined;
     const value = Number(row?.face_amount);
     if (row && Number.isFinite(value) && value > 0) custom = value;
   }
@@ -52,9 +55,8 @@ export function parseFaceAmount(raw: unknown): number {
  * 规则按「批次所属账号 + 统计月」存，同月重导批次不用重配，也不影响别的月份和别的账号。
  */
 export function savePrepaidRule(reportId: number, rawFaceAmount: unknown, userId: number): PrepaidRuleDto {
-  const report = renewalDb.prepare(
-    'SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { stat_month: string | null; uploaded_by: number | null } | undefined;
+  const report = renewalDb.prepare('SELECT stat_month, uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as
+    { stat_month: string | null; uploaded_by: number | null } | undefined;
   if (!report) throw new Error('批次不存在，可能已被删除或更新，请刷新后重试');
   const month = String(report.stat_month ?? '').trim();
   if (!/^\d{4}-\d{2}$/.test(month)) throw new Error('该批次没有统计月份，不能保存月度规则');
@@ -64,13 +66,17 @@ export function savePrepaidRule(reportId: number, rawFaceAmount: unknown, userId
     return getPrepaidRule(owner, month);
   }
   const amount = parseFaceAmount(rawFaceAmount);
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_prepaid_rule (user_id, stat_month, face_amount, updated_by)
     VALUES (?, ?, ?, ?)
     ON CONFLICT(user_id, stat_month) DO UPDATE SET
       face_amount = excluded.face_amount,
       updated_by = excluded.updated_by,
       updated_at = ${SQL_NOW}
-  `).run(owner, month, amount, userId);
+  `,
+    )
+    .run(owner, month, amount, userId);
   return getPrepaidRule(owner, month);
 }

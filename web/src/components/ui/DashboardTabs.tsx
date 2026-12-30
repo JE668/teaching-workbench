@@ -32,7 +32,16 @@ export function dashboardTabId(idPrefix: string, key: string): string {
  * 和 WAI-ARIA tabs pattern 保持一致。
  */
 export default function DashboardTabs<K extends string>({
-  items, value, onChange, ariaLabel, idPrefix, panelId, variant = 'underline', className, trailing, onIntent,
+  items,
+  value,
+  onChange,
+  ariaLabel,
+  idPrefix,
+  panelId,
+  variant = 'underline',
+  className,
+  trailing,
+  onIntent,
 }: DashboardTabsProps<K>) {
   const buttonRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -62,7 +71,9 @@ export default function DashboardTabs<K extends string>({
         return (
           <button
             key={item.key}
-            ref={(node) => { buttonRefs.current[index] = node; }}
+            ref={(node) => {
+              buttonRefs.current[index] = node;
+            }}
             id={dashboardTabId(idPrefix, item.key)}
             type="button"
             role="tab"
@@ -76,16 +87,33 @@ export default function DashboardTabs<K extends string>({
             className={cn(
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50',
               underline
-                ? cn('relative -mb-px rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors', active ? 'text-brand-700 dark:text-brand-300' : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200')
-                : cn('rounded-lg px-3 py-2 text-xs font-semibold transition-colors', active ? 'bg-slate-800 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900' : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'),
+                ? cn(
+                    'relative -mb-px rounded-t-lg px-3.5 py-2 text-sm font-medium transition-colors',
+                    active
+                      ? 'text-brand-700 dark:text-brand-300'
+                      : 'text-slate-500 hover:bg-slate-100/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-slate-800/60 dark:hover:text-slate-200',
+                  )
+                : cn(
+                    'rounded-lg px-3 py-2 text-xs font-semibold transition-colors',
+                    active
+                      ? 'bg-slate-800 text-white shadow-sm dark:bg-slate-100 dark:text-slate-900'
+                      : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800',
+                  ),
             )}
           >
             {underline ? (
               <>
                 <span>{item.label}</span>
-                {active && <span aria-hidden className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400" />}
+                {active && (
+                  <span
+                    aria-hidden
+                    className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-brand-600 dark:bg-brand-400"
+                  />
+                )}
               </>
-            ) : item.label}
+            ) : (
+              item.label
+            )}
           </button>
         );
       })}

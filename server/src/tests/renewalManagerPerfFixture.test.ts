@@ -17,8 +17,14 @@ test('学管业绩只解析真实模板主表，在主表合计处停止', async
     String(worksheet.getRow(index + 5).getCell(1).value),
   );
 
-  assert.deepEqual(rows.map((row) => row.sourceRow), [5, 6, 7, 8, 9, 10]);
-  assert.deepEqual(rows.map((row) => row.managerName), expectedManagerNames);
+  assert.deepEqual(
+    rows.map((row) => row.sourceRow),
+    [5, 6, 7, 8, 9, 10],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.managerName),
+    expectedManagerNames,
+  );
   assert.equal(new Set(rows.map((row) => row.managerName)).size, 6);
   assert.ok(rows.every((row) => !['年级-续生率统计', '学管均单统计', '学管', '按系统数据'].includes(row.managerName)));
 });
@@ -33,6 +39,12 @@ test('学管业绩在学习中心汇总行停止，并跳过主表内空行', ()
 
   const rows = parseManagerPerf(workbook);
 
-  assert.deepEqual(rows.map((row) => row.managerName), ['学管甲', '学管乙']);
-  assert.deepEqual(rows.map((row) => row.sourceRow), [5, 7]);
+  assert.deepEqual(
+    rows.map((row) => row.managerName),
+    ['学管甲', '学管乙'],
+  );
+  assert.deepEqual(
+    rows.map((row) => row.sourceRow),
+    [5, 7],
+  );
 });

@@ -34,7 +34,9 @@ export function securityHeaders(req: Request, res: Response, next: NextFunction)
 
   // 只有确认走了 HTTPS 才发 HSTS：在 HTTP 环境下发 HSTS 会把用户锁死在
   // 无法访问的状态（浏览器后续强制 https，而服务端只有 http）。
-  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+  const proto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim();
   if (req.secure || proto === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }

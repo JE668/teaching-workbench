@@ -18,7 +18,13 @@ function immutableRegex(): RegExp {
 describe('service worker 的静态资源缓存规则', () => {
   it('带哈希的构建产物 / 图标 / manifest 命中缓存优先', () => {
     const re = immutableRegex();
-    for (const path of ['/assets/index-a1b2c3d4.js', '/assets/index-a1b2c3d4.css', '/icon-192.png', '/apple-touch-icon.png', '/manifest.webmanifest']) {
+    for (const path of [
+      '/assets/index-a1b2c3d4.js',
+      '/assets/index-a1b2c3d4.css',
+      '/icon-192.png',
+      '/apple-touch-icon.png',
+      '/manifest.webmanifest',
+    ]) {
       expect(re.test(path), path).toBe(true);
     }
   });

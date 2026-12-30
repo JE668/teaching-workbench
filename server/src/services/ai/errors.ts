@@ -6,10 +6,7 @@ import { getAiConfig } from '../../config/settings.js';
 
 // This file uses getAiConfig which is exported from settings.ts
 
-export function describeAiError(
-  error: any,
-  userId = 0
-): { httpStatus: number; message: string } {
+export function describeAiError(error: any, userId = 0): { httpStatus: number; message: string } {
   const name = error?.name || '';
   const raw = error?.message || '';
   const status = error?.status;
@@ -27,7 +24,8 @@ export function describeAiError(
   if (name === 'APIConnectionTimeoutError' || /timed?\s*out/i.test(raw)) {
     return {
       httpStatus: 504,
-      message: 'AI 生成超时（' +
+      message:
+        'AI 生成超时（' +
         Math.round(getAiConfig(userId).timeoutMs / 1000) +
         '秒）。可稍后重试，或把 reasoning_effort 调为 none 以加快速度。',
     };

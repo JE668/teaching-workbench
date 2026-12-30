@@ -41,14 +41,20 @@ const migration = {
     // 迁移现有 drafts 表数据（如果存在）
     const hasDrafts = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='drafts'").get();
     if (hasDrafts) {
-      const rows = db.prepare('SELECT user_id, payload, updated_at FROM drafts').all() as { user_id: number; payload: string; updated_at: string }[];
+      const rows = db.prepare('SELECT user_id, payload, updated_at FROM drafts').all() as {
+        user_id: number;
+        payload: string;
+        updated_at: string;
+      }[];
       for (const row of rows) {
         try {
           const content = JSON.parse(row.payload);
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO unified_drafts (user_id, entity_type, entity_id, version, content_json, created_at, updated_at)
             VALUES (?, 'followup', NULL, 1, ?, ?, ?)
-          `).run(row.user_id, JSON.stringify(content), row.updated_at, row.updated_at);
+          `,
+          ).run(row.user_id, JSON.stringify(content), row.updated_at, row.updated_at);
         } catch {
           // 忽略脏数据
         }
@@ -56,16 +62,25 @@ const migration = {
     }
 
     // 迁移现有 observation_drafts 表数据（如果存在）
-    const hasObsDrafts = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='observation_drafts'").get();
+    const hasObsDrafts = db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='observation_drafts'")
+      .get();
     if (hasObsDrafts) {
-      const rows = db.prepare('SELECT user_id, observation_id, payload, updated_at FROM observation_drafts').all() as { user_id: number; observation_id: number; payload: string; updated_at: string }[];
+      const rows = db.prepare('SELECT user_id, observation_id, payload, updated_at FROM observation_drafts').all() as {
+        user_id: number;
+        observation_id: number;
+        payload: string;
+        updated_at: string;
+      }[];
       for (const row of rows) {
         try {
           const content = JSON.parse(row.payload);
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO unified_drafts (user_id, entity_type, entity_id, version, content_json, created_at, updated_at)
             VALUES (?, 'observation', ?, 1, ?, ?, ?)
-          `).run(row.user_id, row.observation_id, JSON.stringify(content), row.updated_at, row.updated_at);
+          `,
+          ).run(row.user_id, row.observation_id, JSON.stringify(content), row.updated_at, row.updated_at);
         } catch {
           // 忽略脏数据
         }
@@ -73,33 +88,43 @@ const migration = {
     }
 
     // 迁移现有 draft_history 表数据（如果存在）
-    const hasDraftHistory = db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='draft_history'").get();
+    const hasDraftHistory = db
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='draft_history'")
+      .get();
     if (hasDraftHistory) {
       // 检查 source 和 client_id 列是否存在
       const columns = db.prepare('PRAGMA table_info(draft_history)').all() as { name: string }[];
-      const hasSource = columns.some(c => c.name === 'source');
-      const hasClientId = columns.some(c => c.name === 'client_id');
+      const hasSource = columns.some((c) => c.name === 'source');
+      const hasClientId = columns.some((c) => c.name === 'client_id');
 
       let selectSql = 'SELECT user_id, payload, created_at';
       if (hasSource) selectSql += ', source';
       if (hasClientId) selectSql += ', client_id';
       selectSql += ' FROM draft_history';
 
-      const rows = db.prepare(selectSql).all() as { user_id: number; payload: string; created_at: string; source?: string; client_id?: string | null }[];
+      const rows = db.prepare(selectSql).all() as {
+        user_id: number;
+        payload: string;
+        created_at: string;
+        source?: string;
+        client_id?: string | null;
+      }[];
       for (const row of rows) {
         try {
           const content = JSON.parse(row.payload);
           // 将历史版本作为版本序列写入，entity_type 暂存为 'followup'（旧历史不区分实体类型）
-          db.prepare(`
+          db.prepare(
+            `
             INSERT INTO unified_drafts (user_id, entity_type, entity_id, version, content_json, label, created_at, updated_at)
             VALUES (?, 'followup', NULL, ?, ?, ?, ?, ?)
-          `).run(
+          `,
+          ).run(
             row.user_id,
             1, // 版本号暂时设为 1，实际版本顺序靠 created_at 推断
             JSON.stringify(content),
             row.source || 'history',
             row.created_at,
-            row.created_at
+            row.created_at,
           );
         } catch {
           // 忽略脏数据

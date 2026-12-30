@@ -29,7 +29,9 @@ function clip(ctx: CanvasRenderingContext2D, value: string, width: number): stri
 function columnWidths(ctx: CanvasRenderingContext2D, headers: string[], rows: string[][]): number[] {
   const widths = headers.map(() => 0);
   ctx.font = '600 13px ' + FONT;
-  headers.forEach((header, index) => { widths[index] = ctx.measureText(header).width; });
+  headers.forEach((header, index) => {
+    widths[index] = ctx.measureText(header).width;
+  });
   ctx.font = '13.5px ' + FONT;
   for (const row of rows) {
     row.forEach((cell, index) => {
@@ -94,7 +96,7 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
   measure.font = '12.5px ' + FONT;
   const footerLines = wrapText(measure, sheet.footer, WIDTH - PAD * 2);
   // 先排版再定画布高度：最后一列（风险与建议）折两行，行高跟着长，否则这句最关键的话只剩「重…」
-  const layouts = sheet.sections.map(section => {
+  const layouts = sheet.sections.map((section) => {
     const headers = headersOf(sheet, section);
     const widths = columnWidths(measure, headers, section.rows);
     const last = headers.length - 1;
@@ -108,14 +110,17 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
     });
     const headerRows = headerLines.reduce((max, lines) => Math.max(max, lines.length), 1);
     const sectionHeaderHeight = Math.max(headerHeight, headerRows * 16 + 12);
-    const cellLines = section.rows.map(row => {
+    const cellLines = section.rows.map((row) => {
       measure.font = last === emphasis ? '600 13.5px ' + FONT : '13.5px ' + FONT;
       const lines = wrapText(measure, row[last] ?? '', lastWidth);
       if (lines.length <= WRAP_MAX_LINES) return lines;
       // 超出行数：保留前两行，第三行起压成一行加省略号，行高仍按三行算
-      return [...lines.slice(0, WRAP_MAX_LINES - 1), clip(measure, lines.slice(WRAP_MAX_LINES - 1).join(''), lastWidth)];
+      return [
+        ...lines.slice(0, WRAP_MAX_LINES - 1),
+        clip(measure, lines.slice(WRAP_MAX_LINES - 1).join(''), lastWidth),
+      ];
     });
-    const rowHeights = cellLines.map(lines => Math.max(rowHeight, lines.length * LINE_HEIGHT + 13));
+    const rowHeights = cellLines.map((lines) => Math.max(rowHeight, lines.length * LINE_HEIGHT + 13));
     return { widths, emphasis, headerLines, sectionHeaderHeight, cellLines, rowHeights };
   });
   let height = PAD * 2 + 34 + 22 + 8;
@@ -229,14 +234,19 @@ export function drawPendingSheet(sheet: PendingSheet, scale = 2): HTMLCanvasElem
 
 export function pendingSheetFilename(month: string | null, grouping: PendingGrouping, extra?: string): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_');
-  return ['3S-未完成', month ?? '当月', '按' + GROUPING_LABEL[grouping], extra].filter(Boolean).map(value => safe(String(value))).join('-') + '.png';
+  return (
+    ['3S-未完成', month ?? '当月', '按' + GROUPING_LABEL[grouping], extra]
+      .filter(Boolean)
+      .map((value) => safe(String(value)))
+      .join('-') + '.png'
+  );
 }
 
 /** 画好就直接下载；返回 false 说明当前环境拿不到 2D context（例如服务端渲染）。 */
 export function downloadPendingSheetPng(sheet: PendingSheet, filename: string): boolean {
   const canvas = drawPendingSheet(sheet);
   if (!canvas) return false;
-  canvas.toBlob(blob => {
+  canvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');

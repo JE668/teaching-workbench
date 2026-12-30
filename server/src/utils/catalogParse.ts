@@ -78,10 +78,10 @@ export interface ParseResult {
 // ============ 教材版本归一化 ============
 
 const PUBLISHER_ALIAS: Record<string, string> = {
-  '人教pep版': '人教版',
-  '人教PEP版': '人教版',
-  '人教pep': '人教版',
-  '人教PEP': '人教版',
+  人教pep版: '人教版',
+  人教PEP版: '人教版',
+  人教pep: '人教版',
+  人教PEP: '人教版',
 };
 
 /** "人教版（2024）" / "2024年人教版" / "人教pep版" / "人教版（2017版）" → "人教版" */
@@ -140,7 +140,9 @@ interface MergeModel {
 function mergeModels(ws: ExcelJS.Worksheet): MergeModel[] {
   const raw = (ws as unknown as { _merges?: Record<string, { model: MergeModel }> })._merges;
   if (!raw) return [];
-  return Object.values(raw).map((v) => v.model).filter(Boolean);
+  return Object.values(raw)
+    .map((v) => v.model)
+    .filter(Boolean);
 }
 
 /** A 列起整行合并的跨度；不是这类行返回 0 */
@@ -256,7 +258,10 @@ function buildTracks(ws: ExcelJS.Worksheet, headerRow: number): Track[] {
 /** 数据行的序号一定是数字；不是数字说明这行是插进来的分节标题行 */
 const SEQ_RE = /^\d+$/;
 
-function parseSheet(ws: ExcelJS.Worksheet, band: Band): { courses: ParsedCourse[]; error?: string; trackCount: number } {
+function parseSheet(
+  ws: ExcelJS.Worksheet,
+  band: Band,
+): { courses: ParsedCourse[]; error?: string; trackCount: number } {
   const sheetName = String(ws.name);
   const courses: ParsedCourse[] = [];
   const headerRow = findHeaderRow(ws);

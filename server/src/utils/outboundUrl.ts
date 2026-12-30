@@ -77,7 +77,7 @@ function inCidr(ip: string, base: string, bits: number): boolean {
   const b = ipv4ToInt(base);
   if (a === null || b === null) return false;
   const mask = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
-  return ((a & mask) >>> 0) === ((b & mask) >>> 0);
+  return (a & mask) >>> 0 === (b & mask) >>> 0;
 }
 
 /** IPv4 字面量是否属于不该被服务端主动访问的地址 */
@@ -105,7 +105,10 @@ export function isBlockedIPv6(ip: string): boolean {
 }
 
 function isBlockedHostname(host: string): boolean {
-  const h = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+  const h = host
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
   if (ALWAYS_BLOCKED_HOSTS.has(h)) return true;
   if (h.endsWith('.localhost') || h.endsWith('.local') || h.endsWith('.internal')) return true;
   return false;
@@ -113,7 +116,9 @@ function isBlockedHostname(host: string): boolean {
 
 /** 生产默认不放行私网；开发/测试放行（mock 上游在 127.0.0.1） */
 export function allowPrivateOutbound(): boolean {
-  const flag = String(process.env.AI_BASEURL_ALLOW_PRIVATE || '').trim().toLowerCase();
+  const flag = String(process.env.AI_BASEURL_ALLOW_PRIVATE || '')
+    .trim()
+    .toLowerCase();
   if (flag === '1' || flag === 'true' || flag === 'yes') return true;
   return (process.env.NODE_ENV || 'development') !== 'production';
 }
@@ -151,7 +156,9 @@ export function assertSafeUrlShape(raw: string, opts?: OutboundUrlPolicy): URL {
   if (net.isIPv4(host)) {
     if (ALWAYS_BLOCKED_V4.has(host)) throw new UnsafeUrlError('该地址是云主机元数据服务，禁止访问');
     if (!allow && isBlockedIPv4(host)) {
-      throw new UnsafeUrlError('不允许把接口地址指向内网/回环地址（如需连内网自建网关，请设置 AI_BASEURL_ALLOW_PRIVATE=1）');
+      throw new UnsafeUrlError(
+        '不允许把接口地址指向内网/回环地址（如需连内网自建网关，请设置 AI_BASEURL_ALLOW_PRIVATE=1）',
+      );
     }
   } else if (net.isIPv6(host)) {
     if (!allow && isBlockedIPv6(host)) {
@@ -190,7 +197,9 @@ export async function assertSafeOutboundUrl(raw: string, opts?: OutboundUrlPolic
     if (net.isIPv4(address)) {
       if (ALWAYS_BLOCKED_V4.has(address)) throw new UnsafeUrlError('该地址是云主机元数据服务，禁止访问');
       if (!allow && isBlockedIPv4(address)) {
-        throw new UnsafeUrlError('该域名解析到内网/回环地址，已拒绝（如需连内网自建网关，请设置 AI_BASEURL_ALLOW_PRIVATE=1）');
+        throw new UnsafeUrlError(
+          '该域名解析到内网/回环地址，已拒绝（如需连内网自建网关，请设置 AI_BASEURL_ALLOW_PRIVATE=1）',
+        );
       }
     } else if (net.isIPv6(address) && !allow && isBlockedIPv6(address)) {
       throw new UnsafeUrlError('该域名解析到内网/回环地址，已拒绝');

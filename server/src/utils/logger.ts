@@ -13,6 +13,6 @@ import pino from 'pino';
  *   log.warn({ path }, '图片加载失败');
  *   log.error({ status, err }, 'AI 生成失败');
  */
-const level = process.env.NODE_ENV === 'test' ? 'silent' : (process.env.LOG_LEVEL || 'info');
+const level = process.env.NODE_ENV === 'test' ? 'silent' : process.env.LOG_LEVEL || 'info';
 
 export const log = pino({ level });

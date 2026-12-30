@@ -43,13 +43,22 @@ function tail(input: { filterText?: string; generatedAt?: string }): string {
   return [input.filterText, input.generatedAt ? '生成于 ' + input.generatedAt + '。' : ''].filter(Boolean).join(' ');
 }
 
-interface Carved<T> { heading: string; list: T[]; overflow: number; count: number }
+interface Carved<T> {
+  heading: string;
+  list: T[];
+  overflow: number;
+  count: number;
+}
 
 /** 把行按块切分：每块最多 perSection 行，整张图最多 total 行；块内保留原顺序 */
-function carve<T>(groups: { heading: string; list: T[] }[], perSection: number, total: number): { sections: Carved<T>[]; dropped: number } {
+function carve<T>(
+  groups: { heading: string; list: T[] }[],
+  perSection: number,
+  total: number,
+): { sections: Carved<T>[]; dropped: number } {
   let room = total;
   let dropped = 0;
-  const sections = groups.map(group => {
+  const sections = groups.map((group) => {
     const cap = Math.min(perSection, Math.max(0, room));
     const kept = group.list.slice(0, cap);
     const overflow = group.list.length - kept.length;
@@ -61,7 +70,9 @@ function carve<T>(groups: { heading: string; list: T[] }[], perSection: number, 
 }
 
 function overflowNote(dropped: number, unit: string, scope: string): string {
-  return dropped > 0 ? `另有 ${dropped} ${unit}没画进来（${scope}，整张图最多 ${DRILL_TOTAL_LIMIT} ${unit}），完整清单用「导出 CSV」。` : '';
+  return dropped > 0
+    ? `另有 ${dropped} ${unit}没画进来（${scope}，整张图最多 ${DRILL_TOTAL_LIMIT} ${unit}），完整清单用「导出 CSV」。`
+    : '';
 }
 
 /* ------------------------------- 学管 ------------------------------- */
@@ -79,7 +90,16 @@ export const MANAGER_DRILL_CSV_COLUMNS: CsvColumn<ManagerDrillRow>[] = [
   { label: '带生单产(元)', value: (row) => (row.perStudent == null ? null : round2(row.perStudent)) },
 ];
 
-export const MANAGER_DRILL_PNG_HEADERS = ['学管', '学管业绩', '退费', '退费率', '合同', '续生 / 带生', '续生率', '带生单产'];
+export const MANAGER_DRILL_PNG_HEADERS = [
+  '学管',
+  '学管业绩',
+  '退费',
+  '退费率',
+  '合同',
+  '续生 / 带生',
+  '续生率',
+  '带生单产',
+];
 
 export function buildManagerDrillSheet(input: {
   rows: ManagerDrillRow[];
@@ -90,17 +110,24 @@ export function buildManagerDrillSheet(input: {
   totalLimit?: number;
 }): PendingSheet {
   const { rows } = input;
-  const { sections, dropped } = carve([{ heading: '学管明细', list: rows }], input.rowLimit ?? DRILL_SECTION_LIMIT, input.totalLimit ?? DRILL_TOTAL_LIMIT);
+  const { sections, dropped } = carve(
+    [{ heading: '学管明细', list: rows }],
+    input.rowLimit ?? DRILL_SECTION_LIMIT,
+    input.totalLimit ?? DRILL_TOTAL_LIMIT,
+  );
   const gross = rows.reduce((sum, row) => sum + (row.gross ?? row.cashflow), 0);
   const refund = rows.reduce((sum, row) => sum + (row.refund ?? 0), 0);
   const net = rows.reduce((sum, row) => sum + row.cashflow, 0);
-  const renewRate = rateOf(rows.reduce((sum, row) => sum + row.renewed, 0), rows.reduce((sum, row) => sum + (row.tutored ?? 0), 0));
+  const renewRate = rateOf(
+    rows.reduce((sum, row) => sum + row.renewed, 0),
+    rows.reduce((sum, row) => sum + (row.tutored ?? 0), 0),
+  );
   const contracts = rows.reduce((sum, row) => sum + row.contracts, 0);
-  const sheetSections: PendingSheetSection[] = sections.map(section => ({
+  const sheetSections: PendingSheetSection[] = sections.map((section) => ({
     heading: section.heading,
     subheading: section.count + ' 位学管 · 合同 ' + contracts + ' 份',
     overflow: section.overflow,
-    rows: section.list.map(row => [
+    rows: section.list.map((row) => [
       text(row.manager),
       amountText(row.cashflow),
       amountText(row.refund ?? 0),
@@ -123,7 +150,9 @@ export function buildManagerDrillSheet(input: {
       `合计：学管业绩 ${yuanSmall(net)} · 现金流入 ${yuanSmall(gross)} · 退费 ${yuanSmall(refund)} · 续生率 ${pctText(renewRate)}。`,
       overflowNote(dropped, '位', '学管顺序不变'),
       tail(input),
-    ].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
@@ -163,13 +192,13 @@ export function buildSubjectDrillSheet(input: {
     input.rowLimit ?? DRILL_SECTION_LIMIT,
     input.totalLimit ?? DRILL_TOTAL_LIMIT,
   );
-  const renewed = input.rows.filter(row => row.color === 'purple').length;
-  const whole = input.rows.filter(row => row.color === 'green').length;
-  const sheetSections: PendingSheetSection[] = sections.map(section => ({
+  const renewed = input.rows.filter((row) => row.color === 'purple').length;
+  const whole = input.rows.filter((row) => row.color === 'green').length;
+  const sheetSections: PendingSheetSection[] = sections.map((section) => ({
     heading: section.heading,
-    subheading: section.count + ' 条 · 该科已续 ' + section.list.filter(row => row.color === 'purple').length,
+    subheading: section.count + ' 条 · 该科已续 ' + section.list.filter((row) => row.color === 'purple').length,
     overflow: section.overflow,
-    rows: section.list.map(row => [
+    rows: section.list.map((row) => [
       text(row.studentName),
       text(row.studentId),
       text(row.grade),
@@ -181,7 +210,14 @@ export function buildSubjectDrillSheet(input: {
   }));
   return {
     title: input.title,
-    subtitle: input.rows.length + ' 条科次 / ' + buckets.size + ' 位学管 · 该科已续 ' + renewed + ' · 本科未续·整生已续 ' + whole,
+    subtitle:
+      input.rows.length +
+      ' 条科次 / ' +
+      buckets.size +
+      ' 位学管 · 该科已续 ' +
+      renewed +
+      ' · 本科未续·整生已续 ' +
+      whole,
     headers: SUBJECT_DRILL_PNG_HEADERS,
     numericColumns: [5],
     emphasisColumn: 6,
@@ -190,7 +226,9 @@ export function buildSubjectDrillSheet(input: {
       '该科已续 = 本科次本月续科；本科未续·整生已续 = 科次没续但同一学生续生为是；未续 = 两者都未续。状态口径与续科率表的标色一致。',
       overflowNote(dropped, '条', '按学管分块'),
       tail(input),
-    ].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
@@ -218,13 +256,17 @@ export function buildProductDrillSheet(input: {
   totalLimit?: number;
 }): PendingSheet {
   const { rows } = input;
-  const { sections, dropped } = carve([{ heading: input.product + ' · 学管拆分', list: rows }], input.rowLimit ?? DRILL_SECTION_LIMIT, input.totalLimit ?? DRILL_TOTAL_LIMIT);
+  const { sections, dropped } = carve(
+    [{ heading: input.product + ' · 学管拆分', list: rows }],
+    input.rowLimit ?? DRILL_SECTION_LIMIT,
+    input.totalLimit ?? DRILL_TOTAL_LIMIT,
+  );
   const sum = rows.reduce((acc, row) => acc + row.amount, 0);
-  const sheetSections: PendingSheetSection[] = sections.map(section => ({
+  const sheetSections: PendingSheetSection[] = sections.map((section) => ({
     heading: section.heading,
     subheading: section.count + ' 位学管 · 合计 ' + amountText(sum),
     overflow: section.overflow,
-    rows: section.list.map(row => [
+    rows: section.list.map((row) => [
       text(row.manager),
       amountText(row.amount),
       pctText(rateOf(row.amount, row.total)),
@@ -233,7 +275,13 @@ export function buildProductDrillSheet(input: {
   }));
   return {
     title: input.title,
-    subtitle: rows.length + ' 位学管 · ' + input.product + ' 合计 ' + amountText(sum) + (input.filterText ? ' · ' + input.filterText : ''),
+    subtitle:
+      rows.length +
+      ' 位学管 · ' +
+      input.product +
+      ' 合计 ' +
+      amountText(sum) +
+      (input.filterText ? ' · ' + input.filterText : ''),
     headers: PRODUCT_DRILL_PNG_HEADERS,
     numericColumns: [1, 2, 3],
     emphasisColumn: 1,
@@ -242,7 +290,9 @@ export function buildProductDrillSheet(input: {
       '产品现金流 = 该产品本月的学管业绩（已扣退费）；占其总量 = 产品现金流 ÷ 个人总现金流。',
       overflowNote(dropped, '位', '按现金流从高到低'),
       tail(input),
-    ].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
@@ -274,17 +324,22 @@ export function buildPerfDrillSheet(input: {
   totalLimit?: number;
 }): PendingSheet {
   const { rows } = input;
-  const { sections, dropped } = carve([{ heading: '合同明细', list: rows }], input.rowLimit ?? DRILL_SECTION_LIMIT, input.totalLimit ?? DRILL_TOTAL_LIMIT);
+  const { sections, dropped } = carve(
+    [{ heading: '合同明细', list: rows }],
+    input.rowLimit ?? DRILL_SECTION_LIMIT,
+    input.totalLimit ?? DRILL_TOTAL_LIMIT,
+  );
   const sum = rows.reduce((acc, row) => acc + row.totalAmount, 0);
   const refund = rows.reduce((acc, row) => acc + row.refundAmount, 0);
-  const summaryText = input.summary && input.summary.length > 0
-    ? input.summary.map(item => item.label + ' ' + item.value).join(' · ')
-    : `合同 ${rows.length} 份 · 现金流 ${amountText(sum)}` + (refund !== 0 ? ' · 含退费 ' + amountText(refund) : '');
-  const sheetSections: PendingSheetSection[] = sections.map(section => ({
+  const summaryText =
+    input.summary && input.summary.length > 0
+      ? input.summary.map((item) => item.label + ' ' + item.value).join(' · ')
+      : `合同 ${rows.length} 份 · 现金流 ${amountText(sum)}` + (refund !== 0 ? ' · 含退费 ' + amountText(refund) : '');
+  const sheetSections: PendingSheetSection[] = sections.map((section) => ({
     heading: section.heading,
     subheading: section.count + ' 份合同 · 现金流 ' + amountText(sum),
     overflow: section.overflow,
-    rows: section.list.map(row => [
+    rows: section.list.map((row) => [
       text(row.student),
       text(row.person) + (row.signStaff && row.signStaff !== row.person ? ' / 签 ' + row.signStaff : ''),
       text(row.grade),
@@ -296,7 +351,8 @@ export function buildPerfDrillSheet(input: {
   }));
   return {
     title: input.title,
-    subtitle: '合同 ' + rows.length + ' 份 · 现金流 ' + amountText(sum) + (input.filterText ? ' · ' + input.filterText : ''),
+    subtitle:
+      '合同 ' + rows.length + ' 份 · 现金流 ' + amountText(sum) + (input.filterText ? ' · ' + input.filterText : ''),
     headers: PERF_DRILL_PNG_HEADERS,
     numericColumns: [4, 5, 6],
     emphasisColumn: 6,
@@ -306,6 +362,8 @@ export function buildPerfDrillSheet(input: {
       summaryText + '。',
       overflowNote(dropped, '份', '保持当前顺序'),
       tail(input),
-    ].filter(Boolean).join(' '),
+    ]
+      .filter(Boolean)
+      .join(' '),
   };
 }

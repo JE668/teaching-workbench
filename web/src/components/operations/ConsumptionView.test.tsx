@@ -8,13 +8,71 @@ import type { OpsConsumption, OpsLive } from '../../lib/operations';
 const DATA: OpsConsumption = {
   schoolYearStart: '2026-09',
   months: [
-    { month: '2026-10', sessions: 50, scheduledHours: 110, actualHours: 100, unsettledHours: 10, execution: 83.3, avgSessionHours: 2, partial: false, basis: 'lesson', snapshotAt: null },
-    { month: '2026-11', sessions: 40, scheduledHours: 80, actualHours: 80, unsettledHours: 0, execution: 100, avgSessionHours: 2, partial: false, basis: 'lesson', snapshotAt: null },
-    { month: '2026-12', sessions: 3, scheduledHours: 0, actualHours: 6, unsettledHours: 0, execution: null, avgSessionHours: 2, partial: true, basis: 'bi', snapshotAt: '2026-12-08' },
+    {
+      month: '2026-10',
+      sessions: 50,
+      scheduledHours: 110,
+      actualHours: 100,
+      unsettledHours: 10,
+      execution: 83.3,
+      avgSessionHours: 2,
+      partial: false,
+      basis: 'lesson',
+      snapshotAt: null,
+    },
+    {
+      month: '2026-11',
+      sessions: 40,
+      scheduledHours: 80,
+      actualHours: 80,
+      unsettledHours: 0,
+      execution: 100,
+      avgSessionHours: 2,
+      partial: false,
+      basis: 'lesson',
+      snapshotAt: null,
+    },
+    {
+      month: '2026-12',
+      sessions: 3,
+      scheduledHours: 0,
+      actualHours: 6,
+      unsettledHours: 0,
+      execution: null,
+      avgSessionHours: 2,
+      partial: true,
+      basis: 'bi',
+      snapshotAt: '2026-12-08',
+    },
   ],
-  total: { sessions: 93, scheduledHours: 196, actualHours: 186, unsettledHours: 10, settledHours: 186, execution: 90.3, avgSessionHours: 2, students: 2, hoursPerStudent: 93, lastMonthActual: 80, prevMonthActual: 100, prevMonthSessions: 50, mom: -20, momReliable: true },
+  total: {
+    sessions: 93,
+    scheduledHours: 196,
+    actualHours: 186,
+    unsettledHours: 10,
+    settledHours: 186,
+    execution: 90.3,
+    avgSessionHours: 2,
+    students: 2,
+    hoursPerStudent: 93,
+    lastMonthActual: 80,
+    prevMonthActual: 100,
+    prevMonthSessions: 50,
+    mom: -20,
+    momReliable: true,
+  },
   byTeacher: [
-    { teacher: '张晋铭', sessions: 93, scheduledHours: 196, actualHours: 186, unsettledHours: 10, execution: 90.3, students: 2, hoursPerStudent: 93, share: 100 },
+    {
+      teacher: '张晋铭',
+      sessions: 93,
+      scheduledHours: 196,
+      actualHours: 186,
+      unsettledHours: 10,
+      execution: 90.3,
+      students: 2,
+      hoursPerStudent: 93,
+      share: 100,
+    },
   ],
   inventory: {
     remainingHours: 180,
@@ -99,7 +157,9 @@ describe('ConsumptionView 升级项', () => {
   });
 
   it('不再摆「跨批次课时对照」：一个批次可能跨好几个月，整批合计和单月不可比', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} />);
+    renderWithProviders(
+      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} />,
+    );
     expect(screen.queryByText('跨批次课时对照')).toBeNull();
     // 月度柱图仍然按月把已结算/未结算摊开
     expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
@@ -124,7 +184,9 @@ const LIVE: OpsLive = {
 
 describe('ConsumptionView BI 经营实时快照', () => {
   it('默认展示批次月目标达成，并把去年的实际/目标作同比基期', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(
+      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+    );
     expect(screen.getByText('月度消费目标达成')).toBeInTheDocument();
     expect(screen.getByText(/目标口径：1对1.*快照于 2026-12-18 02:00/)).toBeInTheDocument();
     expect(screen.getByLabelText('消费目标月份')).toHaveValue('2026-12');
@@ -134,14 +196,18 @@ describe('ConsumptionView BI 经营实时快照', () => {
     expect(screen.getByText('2,509 h')).toBeInTheDocument();
     expect(screen.getAllByText('50.8%').length).toBeGreaterThan(0);
     // 1对多另有实际课消但没有目标，只作对账说明，不能把全产品合计算成达成分子。
-    expect(screen.getByText(/全产品课消为 1,395\.7 h：其中 1对多 121 h 在源表未设目标，不计入达成率/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/全产品课消为 1,395\.7 h：其中 1对多 121 h 在源表未设目标，不计入达成率/),
+    ).toBeInTheDocument();
     expect(screen.getByRole('progressbar', { name: '消费目标达成进度' })).toHaveAttribute('aria-valuenow', '50.8');
     expect(screen.getByText(/去年同月 1对1 实际 1,000 h，1对1 目标 2,000 h；实际同比 \+27\.5%/)).toBeInTheDocument();
   });
 
   it('切换月份重算达成率与同比，缺基期时直说不补数', async () => {
     const user = userEvent.setup();
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(
+      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+    );
     await user.selectOptions(screen.getByLabelText('消费目标月份'), '2026-11');
     expect(screen.getAllByText('2,487.5 h').length).toBeGreaterThan(0);
     expect(screen.getAllByText('103.4%').length).toBeGreaterThan(0);
@@ -150,7 +216,9 @@ describe('ConsumptionView BI 经营实时快照', () => {
   });
 
   it('全产品逐日汇总即使下发也不渲染，避免把班课与个性化混在一起', () => {
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(
+      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+    );
     expect(screen.getByText('月度课时消耗')).toBeInTheDocument();
     expect(screen.queryByText('教师逐日课时（校区合计）')).toBeNull();
     expect(screen.queryByText('¥257,486.73')).toBeNull();
@@ -162,17 +230,57 @@ describe('ConsumptionView BI 经营实时快照', () => {
     const teacherConsume = {
       latestMonth: '2026-12',
       note: '学生课消口径；1对多不折算教师课时。',
-      months: [{
-        month: '2026-12', hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, teachers: 1, students: 2, records: 2, fetchedAt: '2026-12-18T02:00:00.000Z',
-        rows: [{ teacher: '张晋铭', teacherNo: 'X120141', groups: ['数学组' as const], subjects: ['数学'], hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, students: 2 }],
-        byGroup: [{ group: '数学组' as const, hours: 10, oneOnOneHours: 8, oneToManyHours: 2, otherHours: 0, share: 100, teachers: 1 }],
-      }],
+      months: [
+        {
+          month: '2026-12',
+          hours: 10,
+          oneOnOneHours: 8,
+          oneToManyHours: 2,
+          otherHours: 0,
+          teachers: 1,
+          students: 2,
+          records: 2,
+          fetchedAt: '2026-12-18T02:00:00.000Z',
+          rows: [
+            {
+              teacher: '张晋铭',
+              teacherNo: 'X120141',
+              groups: ['数学组' as const],
+              subjects: ['数学'],
+              hours: 10,
+              oneOnOneHours: 8,
+              oneToManyHours: 2,
+              otherHours: 0,
+              students: 2,
+            },
+          ],
+          byGroup: [
+            {
+              group: '数学组' as const,
+              hours: 10,
+              oneOnOneHours: 8,
+              oneToManyHours: 2,
+              otherHours: 0,
+              share: 100,
+              teachers: 1,
+            },
+          ],
+        },
+      ],
     };
-    const { unmount } = renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={{ ...LIVE, teacherConsume }} />);
+    const { unmount } = renderWithProviders(
+      <ConsumptionView
+        data={DATA}
+        meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }}
+        live={{ ...LIVE, teacherConsume }}
+      />,
+    );
     expect(screen.getByRole('heading', { name: '教师课消课时（月度明细）' })).toBeInTheDocument();
     expect(screen.getByRole('table', { name: '教师课消明细' })).toBeInTheDocument();
     unmount();
-    renderWithProviders(<ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />);
+    renderWithProviders(
+      <ConsumptionView data={DATA} meta={{ centerName: '小榄龙山学习中心', statMonth: '2026-12' }} live={LIVE} />,
+    );
     expect(screen.queryByRole('heading', { name: '教师课消课时（月度明细）' })).toBeNull();
   });
 });

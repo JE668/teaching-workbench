@@ -38,8 +38,40 @@ const REPORT = {
 };
 
 const ITEMS = [
-  { id: 1, report_id: 100, kind: 'summary', seq: 0, content: '异分母分数加减法', type: 'new', score: '', difficulty: '', scheduled_at: '', attendance: 'normal', notes_done: '✅', mistakes_done: '✅', homework_done: '✅', exam: '', sort: 0 },
-  { id: 2, report_id: 100, kind: 'plan', seq: 1, content: '分数乘除法', type: 'review', score: '', difficulty: 'medium', scheduled_at: '2026-10-15', attendance: '', notes_done: '', mistakes_done: '', homework_done: '', exam: '', sort: 1 },
+  {
+    id: 1,
+    report_id: 100,
+    kind: 'summary',
+    seq: 0,
+    content: '异分母分数加减法',
+    type: 'new',
+    score: '',
+    difficulty: '',
+    scheduled_at: '',
+    attendance: 'normal',
+    notes_done: '✅',
+    mistakes_done: '✅',
+    homework_done: '✅',
+    exam: '',
+    sort: 0,
+  },
+  {
+    id: 2,
+    report_id: 100,
+    kind: 'plan',
+    seq: 1,
+    content: '分数乘除法',
+    type: 'review',
+    score: '',
+    difficulty: 'medium',
+    scheduled_at: '2026-10-15',
+    attendance: '',
+    notes_done: '',
+    mistakes_done: '',
+    homework_done: '',
+    exam: '',
+    sort: 1,
+  },
 ];
 
 /**
@@ -85,7 +117,7 @@ function renderReportEdit() {
           <Route path="/reports" element={<div>列表页</div>} />
         </Routes>
       </MemoryRouter>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 
@@ -131,9 +163,14 @@ describe('月度报告编辑 · 编辑保存', () => {
     // 保存是失焦触发（onBlur → patchText）
     introInput.blur();
 
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/reports/100', expect.objectContaining({
-      method: 'PATCH',
-    })));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith(
+        '/reports/100',
+        expect.objectContaining({
+          method: 'PATCH',
+        }),
+      ),
+    );
     const patchCall = request.mock.calls.find((c) => c[0] === '/reports/100' && c[1]?.method === 'PATCH');
     expect(JSON.parse(patchCall![1].body)).toEqual(expect.objectContaining({ summaryIntro: '修改后的总结前言' }));
   });

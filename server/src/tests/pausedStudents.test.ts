@@ -13,13 +13,17 @@ import { getPausedStudents, PAUSED_SUBJECT_UNKNOWN } from '../renewal/pausedStud
  *   4) 近两周还有课消或还有排课的，标成「先核对」而不是直接催家长。
  */
 
-before(async () => { await startServer(); });
-after(async () => { await stopServer(); });
+before(async () => {
+  await startServer();
+});
+after(async () => {
+  await stopServer();
+});
 
 function seedReport(userId: number, month: string): number {
-  const result = renewalDb.prepare(
-    'INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)',
-  ).run('paused ' + month, 'paused:' + month.replace('-', ''), month, userId);
+  const result = renewalDb
+    .prepare('INSERT INTO renewal_report (file_name, file_hash, stat_month, uploaded_by) VALUES (?, ?, ?, ?)')
+    .run('paused ' + month, 'paused:' + month.replace('-', ''), month, userId);
   return Number(result.lastInsertRowid);
 }
 
@@ -49,13 +53,17 @@ describe('停课复课清单', () => {
     event.run(ownerId, '2026-08', 'S1', '数学', '一对一', '停课激活', '2026-08-17');
     event.run(ownerId, '2026-12', 'S2', '数学', '一对一', '新增停课', '2026-12-10');
 
-    renewalDb.prepare(
-      'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
-    ).run(userIdOf(token), '2026-12', '2026-12-18', '2026-12-18T10:00:00Z', '2026-12-13', 'S2', '数学');
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+      )
+      .run(userIdOf(token), '2026-12', '2026-12-18', '2026-12-18T10:00:00Z', '2026-12-13', 'S2', '数学');
 
-    renewalDb.prepare(
-      'INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, subject, plan_hours) VALUES (?, ?, ?, ?, ?, ?)',
-    ).run(reportId, '2026-12-07', '2026-12-13', 'S2', '数学', 2);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, subject, plan_hours) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(reportId, '2026-12-07', '2026-12-13', 'S2', '数学', 2);
 
     const board = getPausedStudents(reportId);
     assert.equal(board.rows.length, 4);
@@ -65,7 +73,7 @@ describe('停课复课清单', () => {
     assert.equal(board.totals.over30Days, 1);
     assert.equal(board.totals.over30Hours, 259.6);
 
-    const s1 = board.rows.find(row => row.studentId === 'S1');
+    const s1 = board.rows.find((row) => row.studentId === 'S1');
     assert.ok(s1);
     assert.equal(s1.pausedDays, 123);
     assert.equal(s1.tier, 'high');
@@ -75,7 +83,7 @@ describe('停课复课清单', () => {
     assert.equal(s1.conflict, false);
     assert.equal(s1.group, '数学组');
 
-    const s2Math = board.rows.find(row => row.studentId === 'S2' && row.subject === '数学');
+    const s2Math = board.rows.find((row) => row.studentId === 'S2' && row.subject === '数学');
     assert.ok(s2Math);
     assert.equal(s2Math.pausedDays, 8);
     assert.equal(s2Math.tier, 'watch');
@@ -85,14 +93,14 @@ describe('停课复课清单', () => {
     assert.equal(s2Math.lastPlanHours, 2);
     assert.equal(s2Math.conflict, true);
 
-    const s2English = board.rows.find(row => row.studentId === 'S2' && row.subject === '英语');
+    const s2English = board.rows.find((row) => row.studentId === 'S2' && row.subject === '英语');
     assert.ok(s2English);
     // 英语没有停课事件：天数留空，不按快照日期倒推
     assert.equal(s2English.pausedDays, null);
     assert.equal(s2English.tier, 'unknown');
     assert.equal(s2English.stopStartDate, null);
 
-    const s3 = board.rows.find(row => row.studentId === 'S3');
+    const s3 = board.rows.find((row) => row.studentId === 'S3');
     assert.ok(s3);
     assert.equal(s3.pausedSource, 'student');
     assert.equal(s3.subject, PAUSED_SUBJECT_UNKNOWN);
@@ -110,19 +118,27 @@ describe('停课复课清单', () => {
   test('停课天数相对最新一条证据算，快照之后才发生的课消不会被算成负数天', async () => {
     const token = await createUser('paused-fresh');
     const reportId = seedReport(userIdOf(token), '2026-12');
-    renewalDb.prepare(
-      'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, manager, student_status, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '停课', 30);
-    renewalDb.prepare(
-      'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '数学', '停课', 30);
-    renewalDb.prepare(
-      'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
-    ).run(userIdOf(token), '2026-08', 'P1', '数学', '一对一', '停课激活', '2026-08-17');
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_student_register (report_id, snapshot_dt, student_id, student_name, grade, manager, student_status, rest_quantity) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '停课', 30);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_plan_balance (report_id, snapshot_dt, student_id, student_name, grade, manager, subject, subject_status, remaining_hours) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(reportId, '2026-12-18', 'P1', '张三', '高二', '郑淼林', '数学', '停课', 30);
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_active_stop_event (owner_id, stat_month, student_id, subject, product_type, status, biz_date) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      )
+      .run(userIdOf(token), '2026-08', 'P1', '数学', '一对一', '停课激活', '2026-08-17');
     // 余额快照是 12-18，但考勤里已经有 12-20 的课：相对日期要按 12-20 算
-    renewalDb.prepare(
-      'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
-    ).run(userIdOf(token), '2026-12', '2026-12-20', '2026-12-21T10:00:00Z', '2026-12-20', 'P1', '数学');
+    renewalDb
+      .prepare(
+        'INSERT INTO renewal_personal_attendance (owner_id, stat_month, snapshot_dt, fetched_at, course_date, student_id, subject, charged) VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+      )
+      .run(userIdOf(token), '2026-12', '2026-12-20', '2026-12-21T10:00:00Z', '2026-12-20', 'P1', '数学');
 
     const row = getPausedStudents(reportId).rows[0];
     assert.ok(row);

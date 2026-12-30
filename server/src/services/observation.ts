@@ -1,4 +1,13 @@
-import { getSharedClient, withUserAiSlot, acquireAiSlot, releaseAiSlot, describeAiError, startStreamWatchdog, AI_QUEUE_TIMEOUT_MS, countWords } from './ai/index.js';
+import {
+  getSharedClient,
+  withUserAiSlot,
+  acquireAiSlot,
+  releaseAiSlot,
+  describeAiError,
+  startStreamWatchdog,
+  AI_QUEUE_TIMEOUT_MS,
+  countWords,
+} from './ai/index.js';
 import { recordAiMetrics } from './aiMetrics.js';
 import { getAiConfig } from '../config/settings.js';
 import { OVERALL_GRADE_LABELS } from '../utils/mappers.js';
@@ -89,7 +98,6 @@ interface ChatStreamChunk {
   }>;
 }
 
-
 export function buildObservationPrompt(p: ObservationReportParams): string {
   // 注意：学生姓名有意不放进提示词 —— 报告统一称"学生"。
   // 传进去模型很容易顺着写具体名字，尤其报告会被打印进 Word 表。
@@ -102,7 +110,9 @@ export function buildObservationPrompt(p: ObservationReportParams): string {
   if (p.subject) ctx.push('- 科目：' + p.subject);
   if (p.level) ctx.push('- 学生水平：' + p.level);
 
-  const notes = p.classNotes || '（课堂情况记录为空：请依据课题、课型与学生水平，给出与该课型常规情形相符的评价，不要声明信息缺失）';
+  const notes =
+    p.classNotes ||
+    '（课堂情况记录为空：请依据课题、课型与学生水平，给出与该课型常规情形相符的评价，不要声明信息缺失）';
 
   // 用户已在生成前选定总体评价等级时，整份评课的内容口径都要跟它走，
   // 而不是照常让 AI 自行判断、最后只改一行结论。
@@ -201,7 +211,9 @@ export function buildObservationPromptV2(p: ObservationReportParams): string {
   if (p.subject) ctx.push('- 科目：' + p.subject);
   if (p.level) ctx.push('- 学生水平：' + p.level);
 
-  const notes = p.classNotes || '（课堂情况记录为空：请依据课题、课型与学生水平，给出与该课型常规情形相符的评价，不要声明信息缺失）';
+  const notes =
+    p.classNotes ||
+    '（课堂情况记录为空：请依据课题、课型与学生水平，给出与该课型常规情形相符的评价，不要声明信息缺失）';
 
   const gradeLabel = p.overallGrade ? OVERALL_GRADE_LABELS[p.overallGrade] : null;
   const gradeBlock: string[] = gradeLabel
@@ -214,9 +226,7 @@ export function buildObservationPromptV2(p: ObservationReportParams): string {
       ]
     : [];
 
-  const blockLines = OBSERVATION_V2_BLOCKS.map(
-    (b) => b.label + '（满分' + b.full + '）：'
-  );
+  const blockLines = OBSERVATION_V2_BLOCKS.map((b) => b.label + '（满分' + b.full + '）：');
 
   return [
     '# 角色',
@@ -237,7 +247,13 @@ export function buildObservationPromptV2(p: ObservationReportParams): string {
     '# 评分表（8 个板块，满分合计 100，顺序与 Word 表一致）',
     ...OBSERVATION_V2_BLOCKS.map(
       (b, i) =>
-        i + 1 + '、' + b.label + '：满分 ' + b.full + ' 分。' +
+        i +
+        1 +
+        '、' +
+        b.label +
+        '：满分 ' +
+        b.full +
+        ' 分。' +
         (i === 0 ? '看导入是否自然、能否唤起已有经验、是否指向本课目标。' : '') +
         (i === 1 ? '看知识讲解是否准确、结构是否清晰、例题梯度是否合理、有没有讲透。' : '') +
         (i === 2 ? '看是否抓住学生真实卡点做针对性突破，而不是把讲过的再讲一遍。' : '') +
@@ -245,7 +261,7 @@ export function buildObservationPromptV2(p: ObservationReportParams): string {
         (i === 4 ? '看语言是否准确简洁、术语是否规范、语速与停顿是否便于理解。' : '') +
         (i === 5 ? '看课堂气氛是否专注投入、师生互动是否顺畅、学生敢不敢提问。' : '') +
         (i === 6 ? '看板书（含白板/讲义）是否结构清楚、重点突出、可回看。' : '') +
-        (i === 7 ? '看本课在方法或内容设计上的独特之处，是否有可迁移的创新。' : '')
+        (i === 7 ? '看本课在方法或内容设计上的独特之处，是否有可迁移的创新。' : ''),
     ),
     '',
     '# 硬性要求（务必遵守）',
@@ -334,10 +350,7 @@ export async function runObservationGeneration(userId: number, p: ObservationRep
 }
 
 /** 单次真实生成（不落库、不含字数重试——评课报告比回访长，不设字数窗口） */
-export async function generateObservationReport(
-  userId: number,
-  p: ObservationReportParams
-): Promise<string> {
+export async function generateObservationReport(userId: number, p: ObservationReportParams): Promise<string> {
   return withUserAiSlot(userId, async () => {
     const ai = getSharedClient(userId);
     const config = getAiConfig(userId);
@@ -365,10 +378,7 @@ export async function generateObservationReport(
 }
 
 /** 流式生成：逐块产出评课文本增量（SSE 用），不含字数窗口 */
-export async function* streamObservationGeneration(
-  userId: number,
-  p: ObservationReportParams
-): AsyncGenerator<string> {
+export async function* streamObservationGeneration(userId: number, p: ObservationReportParams): AsyncGenerator<string> {
   // 占位直到流读完：一次评课生成可持续几十秒
   await acquireAiSlot('interactive', AI_QUEUE_TIMEOUT_MS, userId);
   // 空闲看门狗：上游中途挂住（不发 chunk 也不关连接）时 for await 会永久挂起、
@@ -416,10 +426,7 @@ export function resetObservationStreamer(): void {
   streamerImpl = streamObservationGeneration;
 }
 /** 路由统一流式入口 */
-export async function* runObservationStream(
-  userId: number,
-  p: ObservationReportParams
-): AsyncGenerator<string> {
+export async function* runObservationStream(userId: number, p: ObservationReportParams): AsyncGenerator<string> {
   const config = getAiConfig(userId);
   const startedAt = Date.now();
   let fullReport = '';

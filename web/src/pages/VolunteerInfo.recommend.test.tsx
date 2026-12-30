@@ -7,7 +7,9 @@ const post = vi.fn();
 const success = vi.fn();
 const error = vi.fn();
 
-vi.mock('../api/client', () => ({ api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) } }));
+vi.mock('../api/client', () => ({
+  api: { get: (...a: unknown[]) => get(...a), post: (...a: unknown[]) => post(...a) },
+}));
 vi.mock('../components/ui/Toast', () => ({ useToast: () => ({ success, error }) }));
 
 beforeEach(() => {
@@ -25,7 +27,7 @@ afterEach(() => {
 });
 
 const clickByText = (text: string) => {
-  const btn = screen.getAllByRole('button').find(b => (b.textContent || '').trim() === text);
+  const btn = screen.getAllByRole('button').find((b) => (b.textContent || '').trim() === text);
   if (!btn) throw new Error('missing button: ' + text);
   fireEvent.click(btn);
 };
@@ -42,8 +44,28 @@ describe('VolunteerInfo recommend/indicators', () => {
   it('recommend: submits score and renders rows with fallback note and empty major', async () => {
     post.mockResolvedValue({
       recommendations: [
-        { school_id: 1, school_name: '市一中专', plan_type: '3+4', batch: '第一批', major_name: '数控技术', min_score: 420, diff: 30, school_avg: 415, fallback_year: 2025 },
-        { school_id: 2, school_name: '第二职校', plan_type: '中职', batch: '第二批', major_name: '', min_score: 380, diff: -10, school_avg: null, fallback_year: null },
+        {
+          school_id: 1,
+          school_name: '市一中专',
+          plan_type: '3+4',
+          batch: '第一批',
+          major_name: '数控技术',
+          min_score: 420,
+          diff: 30,
+          school_avg: 415,
+          fallback_year: 2025,
+        },
+        {
+          school_id: 2,
+          school_name: '第二职校',
+          plan_type: '中职',
+          batch: '第二批',
+          major_name: '',
+          min_score: 380,
+          diff: -10,
+          school_avg: null,
+          fallback_year: null,
+        },
       ],
     });
     render(<VolunteerInfo />);
@@ -60,7 +82,16 @@ describe('VolunteerInfo recommend/indicators', () => {
 
   it('recommend: bare array response still renders', async () => {
     post.mockResolvedValue([
-      { school_id: 9, school_name: '技师学院', plan_type: '中职', batch: '第三批', major_name: '机电', min_score: 350, diff: 40, school_avg: 340 },
+      {
+        school_id: 9,
+        school_name: '技师学院',
+        plan_type: '中职',
+        batch: '第三批',
+        major_name: '机电',
+        min_score: 350,
+        diff: 40,
+        school_avg: 340,
+      },
     ]);
     render(<VolunteerInfo />);
     clickByText('中职推荐');
@@ -83,8 +114,24 @@ describe('VolunteerInfo recommend/indicators', () => {
       if (url.startsWith('/volunteer/indicators')) {
         return Promise.resolve({
           rows: [
-            { indicator_id: 1, school_name: '市一中', attr: '公办', junior_school: '小榄中学', quota: 3, indicator_score: 512, a_score: 500 },
-            { indicator_id: 2, school_name: '市二中', attr: '公办', junior_school: '龙山中学', quota: 2, indicator_score: null, a_score: null },
+            {
+              indicator_id: 1,
+              school_name: '市一中',
+              attr: '公办',
+              junior_school: '小榄中学',
+              quota: 3,
+              indicator_score: 512,
+              a_score: 500,
+            },
+            {
+              indicator_id: 2,
+              school_name: '市二中',
+              attr: '公办',
+              junior_school: '龙山中学',
+              quota: 2,
+              indicator_score: null,
+              a_score: null,
+            },
           ],
         });
       }
@@ -98,7 +145,9 @@ describe('VolunteerInfo recommend/indicators', () => {
   });
 
   it('indicators: failure toasts and does not throw', async () => {
-    get.mockImplementation((url: string) => (url.startsWith('/volunteer/indicators') ? Promise.reject(new Error('boom')) : Promise.resolve([])));
+    get.mockImplementation((url: string) =>
+      url.startsWith('/volunteer/indicators') ? Promise.reject(new Error('boom')) : Promise.resolve([]),
+    );
     render(<VolunteerInfo />);
     clickByText('指标分配');
     await waitFor(() => expect(error).toHaveBeenCalledWith('加载指标分配失败'));

@@ -76,7 +76,7 @@ test.describe('优化功能真实浏览器验收', () => {
     await page.getByLabel('补充要求', { exact: true }).fill(requirements);
 
     const generateResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/lesson-plans/generate') && response.request().method() === 'POST'
+      (response) => response.url().endsWith('/api/lesson-plans/generate') && response.request().method() === 'POST',
     );
     await page.getByRole('button', { name: '生成教案', exact: true }).click();
     const generateResponse = await generateResponsePromise;
@@ -93,13 +93,16 @@ test.describe('优化功能真实浏览器验收', () => {
     expect(generated.plan.weekly_lesson_plans.map((week) => week.week)).toEqual([1, 2]);
 
     // 当前 E2E mock 不产出合法教案 JSON，必须明确展示本地兜底，而不能冒充模型成功。
-    await expect(page.getByText('这份教案来自本地兜底模板，并非模型生成结果，请逐项核对后再用于课堂。', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('这份教案来自本地兜底模板，并非模型生成结果，请逐项核对后再用于课堂。', { exact: true }),
+    ).toBeVisible();
     await page.getByLabel('教案名称', { exact: true }).fill(title);
     const weekTitleInput = page.getByText('本周主题', { exact: true }).locator('..').locator('input');
     await weekTitleInput.fill(firstWeekTitle);
 
     const updateResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/lesson-plans/' + generated.id) && response.request().method() === 'PUT'
+      (response) =>
+        response.url().endsWith('/api/lesson-plans/' + generated.id) && response.request().method() === 'PUT',
     );
     await page.getByRole('button', { name: '确认教案', exact: true }).click();
     const updateResponse = await updateResponsePromise;
@@ -149,21 +152,29 @@ test.describe('优化功能真实浏览器验收', () => {
     const teacherToken = await loginAsNewUser(page, uniqueUsername('optparent'));
     const studentName = '家长学生-' + suffix;
     const studentId = await createStudent(page, teacherToken, studentName);
-    const followupId = await seedFollowUp(page, {
-      studentId,
-      studentName,
-      grade: '小学五年级',
-      subject: '数学',
-      topic: '分数通分验收-' + suffix,
-      content: '【课堂内容】学习分数通分。【课堂表现】能独立完成基础题。【作业情况】按时完成。【后续计划】继续检查错题。【家校沟通】请家长反馈。',
-      mastery: 'good',
-    }, teacherToken);
+    const followupId = await seedFollowUp(
+      page,
+      {
+        studentId,
+        studentName,
+        grade: '小学五年级',
+        subject: '数学',
+        topic: '分数通分验收-' + suffix,
+        content:
+          '【课堂内容】学习分数通分。【课堂表现】能独立完成基础题。【作业情况】按时完成。【后续计划】继续检查错题。【家校沟通】请家长反馈。',
+        mastery: 'good',
+      },
+      teacherToken,
+    );
 
     const shareResponse = await page.request.post('/api/parent-view/followup/' + followupId, {
       headers: auth(teacherToken),
       data: { expiresDays: 7 },
     });
-    expect(shareResponse.ok(), '创建家长链接失败: ' + shareResponse.status() + ' ' + (await shareResponse.text())).toBeTruthy();
+    expect(
+      shareResponse.ok(),
+      '创建家长链接失败: ' + shareResponse.status() + ' ' + (await shareResponse.text()),
+    ).toBeTruthy();
     const share = (await shareResponse.json()).data as {
       accessToken: string;
       viewData: {
@@ -195,7 +206,9 @@ test.describe('优化功能真实浏览器验收', () => {
       localStorage.removeItem('user');
     });
     const readResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/parent-view/' + share.accessToken + '/read') && response.request().method() === 'POST'
+      (response) =>
+        response.url().endsWith('/api/parent-view/' + share.accessToken + '/read') &&
+        response.request().method() === 'POST',
     );
     await page.goto('/parent-view/' + share.accessToken);
     await expect(page.getByRole('heading', { name: studentName + '的学习反馈', exact: true })).toBeVisible();
@@ -222,7 +235,9 @@ test.describe('优化功能真实浏览器验收', () => {
 
     const expectedFeedback = '孩子已按约定整理错题，下周会继续检查。-' + suffix;
     const feedbackResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/parent-view/' + share.accessToken + '/feedback') && response.request().method() === 'POST'
+      (response) =>
+        response.url().endsWith('/api/parent-view/' + share.accessToken + '/feedback') &&
+        response.request().method() === 'POST',
     );
     await page.getByLabel('反馈内容', { exact: true }).fill('  ' + expectedFeedback + '  ');
     await page.getByRole('button', { name: '提交反馈', exact: true }).click();
@@ -267,7 +282,8 @@ test.describe('优化功能真实浏览器验收', () => {
       studentName: coveredName,
       grade: '小学五年级',
       subject: '数学',
-      content: '【课堂内容】分数练习。【课堂表现】已完成课堂反馈。【作业情况】按时完成。【后续计划】巩固。【家校沟通】继续保持。',
+      content:
+        '【课堂内容】分数练习。【课堂表现】已完成课堂反馈。【作业情况】按时完成。【后续计划】巩固。【家校沟通】继续保持。',
     };
     await seedFollowUp(page, { ...common, topic: '良好记录-' + suffix, mastery: 'good' }, token);
     await seedFollowUp(page, { ...common, topic: '需加强记录-' + suffix, mastery: 'needs_improvement' }, token);
@@ -315,7 +331,7 @@ test.describe('优化功能真实浏览器验收', () => {
     await page.getByLabel('新组科目', { exact: true }).selectOption('数学');
 
     const createResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/knowledge/groups') && response.request().method() === 'POST'
+      (response) => response.url().endsWith('/api/knowledge/groups') && response.request().method() === 'POST',
     );
     await page.getByRole('button', { name: '创建教研组', exact: true }).click();
     const createResponse = await createResponsePromise;
@@ -328,7 +344,10 @@ test.describe('优化功能真实浏览器验收', () => {
     expect(created.group.member_count).toBe(1);
     expect(created.notice).toContain('只能由一位新成员使用');
 
-    const codeLocator = page.getByRole('status').filter({ hasText: '一次性邀请码（仅本次显示，请通过安全渠道发送）' }).locator('code');
+    const codeLocator = page
+      .getByRole('status')
+      .filter({ hasText: '一次性邀请码（仅本次显示，请通过安全渠道发送）' })
+      .locator('code');
     await expect(codeLocator).toBeVisible();
     const joinCode = (await codeLocator.textContent())?.trim() || '';
     expect(joinCode.length).toBeGreaterThanOrEqual(20);
@@ -340,7 +359,7 @@ test.describe('优化功能真实浏览器验收', () => {
     await page.goto('/knowledge');
     await page.getByLabel('一次性邀请码', { exact: true }).fill(joinCode);
     const joinResponsePromise = page.waitForResponse(
-      (response) => response.url().endsWith('/api/knowledge/groups/join') && response.request().method() === 'POST'
+      (response) => response.url().endsWith('/api/knowledge/groups/join') && response.request().method() === 'POST',
     );
     await page.getByRole('button', { name: '加入教研组', exact: true }).click();
     const joinResponse = await joinResponsePromise;
@@ -396,7 +415,9 @@ test.describe('优化功能真实浏览器验收', () => {
     const observationId = (await createdResponse.json()).observation.id as number;
 
     try {
-      const summaryResponse = await page.request.get('/api/teaching-review/summary?month=' + month, { headers: auth(token) });
+      const summaryResponse = await page.request.get('/api/teaching-review/summary?month=' + month, {
+        headers: auth(token),
+      });
       expect(summaryResponse.ok()).toBeTruthy();
       expect((await summaryResponse.json()).workload.observations).toBe(1);
 

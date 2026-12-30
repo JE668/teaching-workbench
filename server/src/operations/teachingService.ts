@@ -12,7 +12,13 @@ export const TEACHING_MODELS = [
   { key: 'feedback', label: '课堂反馈', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
   // 教学平台原始明细实际字段是 mustUploadNum / uploadNum（与课堂反馈同名），不是汇总表里的 planNum / finishNum。
   { key: 'tutorplan', label: '个辅方案', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
-  { key: 'evaluate_analysis', label: '阶段评估', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
+  {
+    key: 'evaluate_analysis',
+    label: '阶段评估',
+    mustKey: 'mustUploadNum',
+    doneKey: 'uploadNum',
+    pendingKey: 'notUploadNum',
+  },
   { key: 'prepare', label: '课前备课', mustKey: 'mustUploadNum', doneKey: 'uploadNum', pendingKey: 'notUploadNum' },
 ] as const;
 
@@ -93,14 +99,29 @@ function groupOf(row: Record<string, unknown>): string {
   for (const raw of [text(row['科组']), text(row.departmentName), text(row.subjectGroupName)]) {
     if (raw.includes('数学')) return '数学组';
     if (raw.includes('理综') || raw.includes('物理') || raw.includes('化学') || raw.includes('生物')) return '理综组';
-    if (raw.includes('文科') || raw.includes('语文') || raw.includes('英语') || raw.includes('历史') || raw.includes('政治') || raw.includes('地理')) return '文科组';
+    if (
+      raw.includes('文科') ||
+      raw.includes('语文') ||
+      raw.includes('英语') ||
+      raw.includes('历史') ||
+      raw.includes('政治') ||
+      raw.includes('地理')
+    )
+      return '文科组';
     if (raw && /组|部门/.test(raw) && !/^\d+$/.test(raw)) return raw;
   }
   for (const raw of [text(row.subjectName), text(row['科目']), text(row.bossSubject), text(row.sectionSubjectName)]) {
     if (!raw) continue;
     if (raw.includes('数学')) return '数学组';
     if (raw.includes('物理') || raw.includes('化学') || raw.includes('生物')) return '理综组';
-    if (raw.includes('语文') || raw.includes('英语') || raw.includes('历史') || raw.includes('政治') || raw.includes('地理')) return '文科组';
+    if (
+      raw.includes('语文') ||
+      raw.includes('英语') ||
+      raw.includes('历史') ||
+      raw.includes('政治') ||
+      raw.includes('地理')
+    )
+      return '文科组';
   }
   return '未分组';
 }
@@ -128,35 +149,43 @@ function monthOfRow(row: Record<string, unknown>): string | null {
 }
 
 function latestMonth(ownerId: number): string | null {
-  const row = renewalDb.prepare(
-    "SELECT MAX(stat_month) AS month FROM renewal_metric_fact WHERE owner_id = ? AND report_code LIKE 'teaching.%'",
-  ).get(ownerId) as { month: string | null } | undefined;
+  const row = renewalDb
+    .prepare(
+      "SELECT MAX(stat_month) AS month FROM renewal_metric_fact WHERE owner_id = ? AND report_code LIKE 'teaching.%'",
+    )
+    .get(ownerId) as { month: string | null } | undefined;
   return row?.month ?? null;
 }
 
 function batchFor(model: TeachingModelKey, month: string, ownerId: number): { id: number; rows: number } | null {
   const start = month + '-01';
   const end = month + '-31';
-  const exact = renewalDb.prepare(
-    'SELECT id, rows FROM teaching_fetch_batch WHERE owner_id = ? AND model_type = ?' +
-    " AND (COALESCE(start_date, '') <> '' OR COALESCE(end_date, '') <> '')" +
-    " AND (COALESCE(start_date, '') = '' OR start_date <= ?)" +
-    " AND (COALESCE(end_date, '') = '' OR end_date >= ?)" +
-    ' ORDER BY id DESC LIMIT 1',
-  ).get(ownerId, model, end, start) as { id: number; rows: number } | undefined;
+  const exact = renewalDb
+    .prepare(
+      'SELECT id, rows FROM teaching_fetch_batch WHERE owner_id = ? AND model_type = ?' +
+        " AND (COALESCE(start_date, '') <> '' OR COALESCE(end_date, '') <> '')" +
+        " AND (COALESCE(start_date, '') = '' OR start_date <= ?)" +
+        " AND (COALESCE(end_date, '') = '' OR end_date >= ?)" +
+        ' ORDER BY id DESC LIMIT 1',
+    )
+    .get(ownerId, model, end, start) as { id: number; rows: number } | undefined;
   if (exact) return exact;
   // 阶段评估这类没有日期区间的批次：只在创建月份对得上时兜底。
-  return (renewalDb.prepare(
-    "SELECT id, rows FROM teaching_fetch_batch WHERE owner_id = ? AND model_type = ?" +
-    " AND (COALESCE(start_date, '') = '' AND COALESCE(end_date, '') = '')" +
-    " AND substr(created_at, 1, 7) = ? ORDER BY id DESC LIMIT 1",
-  ).get(ownerId, model, month) as { id: number; rows: number } | undefined) ?? null;
+  return (
+    (renewalDb
+      .prepare(
+        'SELECT id, rows FROM teaching_fetch_batch WHERE owner_id = ? AND model_type = ?' +
+          " AND (COALESCE(start_date, '') = '' AND COALESCE(end_date, '') = '')" +
+          ' AND substr(created_at, 1, 7) = ? ORDER BY id DESC LIMIT 1',
+      )
+      .get(ownerId, model, month) as { id: number; rows: number } | undefined) ?? null
+  );
 }
 
 function rowsOf(batchId: number, month: string): Array<Record<string, unknown>> {
-  const rows = renewalDb.prepare(
-    'SELECT payload FROM teaching_fetch_row WHERE batch_id = ? ORDER BY row_index',
-  ).all(batchId) as Array<{ payload: string }>;
+  const rows = renewalDb
+    .prepare('SELECT payload FROM teaching_fetch_row WHERE batch_id = ? ORDER BY row_index')
+    .all(batchId) as Array<{ payload: string }>;
   const parsed: Array<Record<string, unknown>> = [];
   for (const row of rows) {
     try {
@@ -166,13 +195,17 @@ function rowsOf(batchId: number, month: string): Array<Record<string, unknown>> 
       // 坏行跳过，不让一条 JSON 把整页打空
     }
   }
-  return parsed.filter(row => {
+  return parsed.filter((row) => {
     const rowMonth = monthOfRow(row);
     return rowMonth === null || rowMonth === month;
   });
 }
 
-interface RowMetric { must: number; done: number; missing: number }
+interface RowMetric {
+  must: number;
+  done: number;
+  missing: number;
+}
 
 /** 与 teachingSync.teachingMonthFacts 的 isDone 同口径：按时/已完成/已备课，排除未、逾期、待。 */
 function isDoneState(text: string): boolean {
@@ -194,10 +227,10 @@ function metricOf(row: Record<string, unknown>, model: (typeof TEACHING_MODELS)[
     return { must: 1, done, missing: 1 - done };
   }
   if (model.key === 'feedback' && rawMust === 0) {
-    const done = hasUpload ? rawDone : (isDoneState(text(row.stateName)) ? 1 : 0);
+    const done = hasUpload ? rawDone : isDoneState(text(row.stateName)) ? 1 : 0;
     return { must: 1, done, missing: Math.max(1 - done, 0) };
   }
-  const done = hasUpload ? rawDone : (isDoneState(text(row.stateName)) ? 1 : 0);
+  const done = hasUpload ? rawDone : isDoneState(text(row.stateName)) ? 1 : 0;
   return { must: rawMust, done, missing: Math.max(rawMust - done, 0) };
 }
 
@@ -243,7 +276,7 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
   }
 
   for (const model of TEACHING_MODELS) {
-    const rows = monthRows.filter(entry => entry.model === model.key).map(entry => entry.row);
+    const rows = monthRows.filter((entry) => entry.model === model.key).map((entry) => entry.row);
     if (rows.length === 0) continue;
     for (const row of rows) {
       const group = groupOf(row);
@@ -278,31 +311,42 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
     }
   }
 
-  const groups: TeachingGroup[] = [...groupMap.entries()].map(([group, entry]) => {
-    const blocks = TEACHING_MODELS.map(model => {
-      const metric = entry.metrics.get(model.key);
-      return {
-        code: model.key,
-        label: model.label,
-        must: metric?.must ?? 0,
-        done: metric?.done ?? 0,
-        missing: metric?.missing ?? 0,
-        rate: metric ? rateOf(metric.done, metric.must) : null,
-      };
+  const groups: TeachingGroup[] = [...groupMap.entries()]
+    .map(([group, entry]) => {
+      const blocks = TEACHING_MODELS.map((model) => {
+        const metric = entry.metrics.get(model.key);
+        return {
+          code: model.key,
+          label: model.label,
+          must: metric?.must ?? 0,
+          done: metric?.done ?? 0,
+          missing: metric?.missing ?? 0,
+          rate: metric ? rateOf(metric.done, metric.must) : null,
+        };
+      });
+      const must = blocks.reduce((sum, block) => sum + block.must, 0);
+      const done = blocks.reduce((sum, block) => sum + block.done, 0);
+      return { key: group, label: group, rows: entry.rows, must, done, rate: rateOf(done, must), blocks };
+    })
+    .sort((a, b) => {
+      const ai = GROUP_ORDER.indexOf(a.label);
+      const bi = GROUP_ORDER.indexOf(b.label);
+      return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
     });
-    const must = blocks.reduce((sum, block) => sum + block.must, 0);
-    const done = blocks.reduce((sum, block) => sum + block.done, 0);
-    return { key: group, label: group, rows: entry.rows, must, done, rate: rateOf(done, must), blocks };
-  }).sort((a, b) => {
-    const ai = GROUP_ORDER.indexOf(a.label);
-    const bi = GROUP_ORDER.indexOf(b.label);
-    return (ai === -1 ? 99 : ai) - (bi === -1 ? 99 : bi);
-  });
 
-  const blocks = TEACHING_MODELS.map(model => {
-    const must = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.must ?? 0), 0);
-    const done = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.done ?? 0), 0);
-    const missing = groups.reduce((sum, group) => sum + (group.blocks.find(block => block.code === model.key)?.missing ?? 0), 0);
+  const blocks = TEACHING_MODELS.map((model) => {
+    const must = groups.reduce(
+      (sum, group) => sum + (group.blocks.find((block) => block.code === model.key)?.must ?? 0),
+      0,
+    );
+    const done = groups.reduce(
+      (sum, group) => sum + (group.blocks.find((block) => block.code === model.key)?.done ?? 0),
+      0,
+    );
+    const missing = groups.reduce(
+      (sum, group) => sum + (group.blocks.find((block) => block.code === model.key)?.missing ?? 0),
+      0,
+    );
     return { code: model.key, label: model.label, must, done, missing, rate: rateOf(done, must) };
   });
 
@@ -318,8 +362,8 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
     .sort((a, b) => b.missing - a.missing || b.count - a.count)
     .slice(0, 10);
 
-  const byModel = TEACHING_MODELS.map(model => {
-    const own = items.filter(item => item.model === model.key);
+  const byModel = TEACHING_MODELS.map((model) => {
+    const own = items.filter((item) => item.model === model.key);
     return {
       code: model.key,
       label: model.label,
@@ -341,9 +385,10 @@ export function getTeachingServiceBoard(monthInput: string | null, ownerId: numb
       items,
       truncated: false,
     },
-    note: rowCount === 0
-      ? '这个月只有汇总指标，没有明细行；去「教学数据提取」重跑一次才能拆科组和列出未完成。'
-      : '按教学平台明细行统计：一条明细里应完成 − 已完成 > 0 就算一条未完成；同一学生多节课会分行。',
+    note:
+      rowCount === 0
+        ? '这个月只有汇总指标，没有明细行；去「教学数据提取」重跑一次才能拆科组和列出未完成。'
+        : '按教学平台明细行统计：一条明细里应完成 − 已完成 > 0 就算一条未完成；同一学生多节课会分行。',
   };
 }
 /** 3S 完成率下钻：按所选月份、当前账号、模型和科组返回原始明细行（含已完成项）。 */
@@ -363,11 +408,19 @@ export function getTeachingDetail(
   modelKey: TeachingModelKey,
   group = '校区',
 ): TeachingDetail {
-  const model = TEACHING_MODELS.find(item => item.key === modelKey)!;
+  const model = TEACHING_MODELS.find((item) => item.key === modelKey)!;
   const headers = ['上课日期', '教师', '学生', '科目', '科组', '应完成', '已完成', '未完成', '状态', '完成判定'];
   const batch = batchFor(model.key, month, ownerId);
   if (!batch) {
-    return { model: model.key, label: model.label, month, group, headers, rows: [], note: '这个月当前账号还没有提取' + model.label + '原始明细；先到「教学数据提取」同步后即可核对逐条记录。' };
+    return {
+      model: model.key,
+      label: model.label,
+      month,
+      group,
+      headers,
+      rows: [],
+      note: '这个月当前账号还没有提取' + model.label + '原始明细；先到「教学数据提取」同步后即可核对逐条记录。',
+    };
   }
   const all = rowsOf(batch.id, month);
   const rows: Array<Array<string | number>> = [];
@@ -391,7 +444,19 @@ export function getTeachingDetail(
   }
   const scope = group === '校区' ? '当前账号全部科组' : group;
   return {
-    model: model.key, label: model.label, month, group, headers, rows,
-    note: '来源：教学平台原始明细（批 #' + batch.id + '，' + scope + '，共 ' + rows.length + ' 条）。应完成、已完成、未完成按与完成率相同的口径逐行计算；同一学生多节课会分行。',
+    model: model.key,
+    label: model.label,
+    month,
+    group,
+    headers,
+    rows,
+    note:
+      '来源：教学平台原始明细（批 #' +
+      batch.id +
+      '，' +
+      scope +
+      '，共 ' +
+      rows.length +
+      ' 条）。应完成、已完成、未完成按与完成率相同的口径逐行计算；同一学生多节课会分行。',
   };
 }

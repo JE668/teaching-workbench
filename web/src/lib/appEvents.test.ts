@@ -63,7 +63,8 @@ describe('命令接线守卫（防止再出现「点了没反应」）', () => {
 
   it('每条命令都有页面订阅', () => {
     const pages = FILES.filter((f) => !isBus(f) && !isTest(f));
-    const missing = KEYS.filter((k) => !pages.some((f) => readSource(f).includes("useAppCommand('" + k + "'")));
+    const pattern = (k: string) => new RegExp(`useAppCommand\\s*\\(\\s*['"]${k}['"]`);
+    const missing = KEYS.filter((k) => !pages.some((f) => pattern(k).test(readSource(f))));
     expect(missing).toEqual([]);
   });
 

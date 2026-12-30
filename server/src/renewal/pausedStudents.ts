@@ -44,7 +44,14 @@ export interface PausedUnitRow {
 
 export interface PausedStudentsPayload {
   rows: PausedUnitRow[];
-  totals: { units: number; students: number; hours: number; withStopDate: number; over30Days: number; over30Hours: number };
+  totals: {
+    units: number;
+    students: number;
+    hours: number;
+    withStopDate: number;
+    over30Days: number;
+    over30Hours: number;
+  };
   meta: {
     snapshotDate: string | null;
     balanceSnapshot: string | null;
@@ -78,7 +85,8 @@ function daysBetween(from: string, to: string): number | null {
 }
 
 function latestSnapshot(table: string, reportId: number): string | null {
-  const row = renewalDb.prepare(`SELECT MAX(snapshot_dt) AS dt FROM ${table} WHERE report_id = ?`).get(reportId) as { dt: string | null } | undefined;
+  const row = renewalDb.prepare(`SELECT MAX(snapshot_dt) AS dt FROM ${table} WHERE report_id = ?`).get(reportId) as
+    { dt: string | null } | undefined;
   return row?.dt ?? null;
 }
 
@@ -92,12 +100,20 @@ function isConflicted(chargedDate: string | null, planWeekStart: string | null, 
 }
 
 export function getPausedStudents(reportId: number): PausedStudentsPayload {
-  const ownerId = (renewalDb.prepare('SELECT uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as { uploaded_by: number | null } | undefined)?.uploaded_by ?? 1;
+  const ownerId =
+    (
+      renewalDb.prepare('SELECT uploaded_by FROM renewal_report WHERE id = ?').get(reportId) as
+        { uploaded_by: number | null } | undefined
+    )?.uploaded_by ?? 1;
   const registerSnapshot = latestSnapshot('renewal_student_register', reportId);
   const balanceSnapshot = latestSnapshot('renewal_plan_balance', reportId);
 
   const registers = registerSnapshot
-    ? renewalDb.prepare('SELECT student_id, student_name, grade, manager, manager_no, student_status, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?').all(reportId, registerSnapshot)
+    ? renewalDb
+        .prepare(
+          'SELECT student_id, student_name, grade, manager, manager_no, student_status, rest_quantity FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?',
+        )
+        .all(reportId, registerSnapshot)
     : [];
   const registerByStudent = new Map<string, Record<string, unknown>>();
   for (const row of registers as Record<string, unknown>[]) {
@@ -106,7 +122,11 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   }
 
   const balances = balanceSnapshot
-    ? renewalDb.prepare('SELECT student_id, student_name, grade, manager, manager_no, subject, subject_status, course_product, remaining_hours FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ?').all(reportId, balanceSnapshot)
+    ? renewalDb
+        .prepare(
+          'SELECT student_id, student_name, grade, manager, manager_no, subject, subject_status, course_product, remaining_hours FROM renewal_plan_balance WHERE report_id = ? AND snapshot_dt = ?',
+        )
+        .all(reportId, balanceSnapshot)
     : [];
   const studentHours = new Map<string, number>();
   for (const row of balances as Record<string, unknown>[]) {
@@ -115,9 +135,11 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   }
 
   // 停课事件：只认停课类状态，按 学生+科目 取最早一条作为停课起点
-  const events = renewalDb.prepare(
-    `SELECT student_id, subject, biz_date FROM renewal_active_stop_event WHERE owner_id = ? AND status IN (${STOP_EVENT_STATUSES.map(() => '?').join(',')})`,
-  ).all(ownerId, ...STOP_EVENT_STATUSES) as Record<string, unknown>[];
+  const events = renewalDb
+    .prepare(
+      `SELECT student_id, subject, biz_date FROM renewal_active_stop_event WHERE owner_id = ? AND status IN (${STOP_EVENT_STATUSES.map(() => '?').join(',')})`,
+    )
+    .all(ownerId, ...STOP_EVENT_STATUSES) as Record<string, unknown>[];
   const stopStart = new Map<string, string>();
   // 学生级最早停课日期：整生停课那一行没有科目可对，只能按学生取最早的一条
   const stopStartByStudent = new Map<string, string>();
@@ -134,7 +156,11 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   }
 
   // 最近一次真正扣课时：charged=1 的最大课程日期
-  const charged = renewalDb.prepare('SELECT student_id, MAX(course_date) AS dt FROM renewal_personal_attendance WHERE owner_id = ? AND charged = 1 GROUP BY student_id').all(ownerId) as Record<string, unknown>[];
+  const charged = renewalDb
+    .prepare(
+      'SELECT student_id, MAX(course_date) AS dt FROM renewal_personal_attendance WHERE owner_id = ? AND charged = 1 GROUP BY student_id',
+    )
+    .all(ownerId) as Record<string, unknown>[];
   const lastCharged = new Map<string, string>();
   for (const row of charged) {
     const id = str(row.student_id);
@@ -143,7 +169,11 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   }
 
   // 最近一次还有排课的周：判断是不是「课还在排，只是没来上」
-  const plans = renewalDb.prepare('SELECT student_id, week_start, SUM(plan_hours) AS hours FROM renewal_plan_course WHERE report_id = ? AND plan_hours > 0 GROUP BY student_id, week_start').all(reportId) as Record<string, unknown>[];
+  const plans = renewalDb
+    .prepare(
+      'SELECT student_id, week_start, SUM(plan_hours) AS hours FROM renewal_plan_course WHERE report_id = ? AND plan_hours > 0 GROUP BY student_id, week_start',
+    )
+    .all(reportId) as Record<string, unknown>[];
   const lastPlan = new Map<string, { weekStart: string; hours: number }>();
   for (const row of plans) {
     const id = str(row.student_id);
@@ -157,7 +187,7 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
   const covered = new Set<string>();
   // 「今天」取所有证据里最新的那个日期：余额快照常常比考勤/排课旧几天，
   // 若按旧快照算，快照之后才发生的课消会算成负数天（显示「0 天前」），读起来像今天刚扣过。
-  const asOf = [registerSnapshot, balanceSnapshot, ...lastCharged.values(), ...plans.map(row => str(row.week_start))]
+  const asOf = [registerSnapshot, balanceSnapshot, ...lastCharged.values(), ...plans.map((row) => str(row.week_start))]
     .filter((value): value is string => Boolean(value))
     .reduce<string | null>((latest, value) => (!latest || value > latest ? value : latest), null);
 
@@ -229,18 +259,19 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
     });
   }
 
-  rows.sort((a, b) =>
-    b.remainingHours - a.remainingHours
-    || (b.pausedDays ?? -1) - (a.pausedDays ?? -1)
-    || a.studentName.localeCompare(b.studentName, 'zh-Hans-CN')
-    || a.subject.localeCompare(b.subject, 'zh-Hans-CN'),
+  rows.sort(
+    (a, b) =>
+      b.remainingHours - a.remainingHours ||
+      (b.pausedDays ?? -1) - (a.pausedDays ?? -1) ||
+      a.studentName.localeCompare(b.studentName, 'zh-Hans-CN') ||
+      a.subject.localeCompare(b.subject, 'zh-Hans-CN'),
   );
 
   const hours = round2(rows.reduce((sum, row) => sum + row.remainingHours, 0));
-  const over30 = rows.filter(row => row.tier === 'high');
-  const registerPaused = (registers as Record<string, unknown>[]).filter(row => str(row.student_status) === '停课');
-  const students = new Set(rows.map(row => row.studentId));
-  const withStopDate = rows.filter(row => row.stopStartDate).length;
+  const over30 = rows.filter((row) => row.tier === 'high');
+  const registerPaused = (registers as Record<string, unknown>[]).filter((row) => str(row.student_status) === '停课');
+  const students = new Set(rows.map((row) => row.studentId));
+  const withStopDate = rows.filter((row) => row.stopStartDate).length;
 
   return {
     rows,
@@ -259,9 +290,10 @@ export function getPausedStudents(reportId: number): PausedStudentsPayload {
       lastChargedRows: charged.length,
       registerPausedStudents: registerPaused.length,
       registerPausedHours: round2(registerPaused.reduce((sum, row) => sum + num(row.rest_quantity), 0)),
-      note: withStopDate < rows.length
-        ? `有 ${rows.length - withStopDate} 个停课科次查不到停课事件，停课天数留空而不是按快照日期倒推。`
-        : '',
+      note:
+        withStopDate < rows.length
+          ? `有 ${rows.length - withStopDate} 个停课科次查不到停课事件，停课天数留空而不是按快照日期倒推。`
+          : '',
     },
   };
 }

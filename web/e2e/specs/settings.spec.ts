@@ -74,7 +74,7 @@ test.describe('设置页', () => {
           });
           return (await r.json()).preferences.signature;
         },
-        { timeout: 5000 }
+        { timeout: 5000 },
       )
       .toBe('周江凌');
 
@@ -131,7 +131,10 @@ test.describe('设置页', () => {
     };
 
     const after = await importsOf();
-    expect(after.filter((i) => !i.is_builtin), '不该有任何非内置的导入记录').toEqual([]);
+    expect(
+      after.filter((i) => !i.is_builtin),
+      '不该有任何非内置的导入记录',
+    ).toEqual([]);
     // 至少有一份内置还在，避免「数组是空的」让上面那条空转通过
     expect(after.filter((i) => i.is_builtin).length).toBeGreaterThan(0);
   });

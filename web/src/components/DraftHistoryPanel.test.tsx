@@ -38,13 +38,15 @@ function makeState(over: Partial<DraftHistoryPanelState> = {}): DraftHistoryPane
 describe('DraftHistoryPanel', () => {
   it('关闭时什么都不渲染', () => {
     const { container } = render(
-      <DraftHistoryPanel state={makeState({ open: false })} renderMeta={() => ({ title: 'x', preview: 'y' })} />
+      <DraftHistoryPanel state={makeState({ open: false })} renderMeta={() => ({ title: 'x', preview: 'y' })} />,
     );
     expect(container.firstChild).toBeNull();
   });
 
   it('加载中显示转圈，不显示空态', () => {
-    render(<DraftHistoryPanel state={makeState({ loading: true })} renderMeta={() => ({ title: 'x', preview: 'y' })} />);
+    render(
+      <DraftHistoryPanel state={makeState({ loading: true })} renderMeta={() => ({ title: 'x', preview: 'y' })} />,
+    );
     expect(screen.queryByText('暂无草稿历史')).toBeNull();
   });
 
@@ -66,7 +68,7 @@ describe('DraftHistoryPanel', () => {
           preview: '预览 ' + item.id,
           extra: <span data-testid={'extra-' + item.id}>板块</span>,
         })}
-      />
+      />,
     );
     expect(screen.getByText('草稿 2')).toBeInTheDocument();
     expect(screen.getByText('预览 1')).toBeInTheDocument();

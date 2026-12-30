@@ -4,11 +4,9 @@ import assert from 'node:assert/strict';
 import { startServer, stopServer, req, createUser, createStudent } from './helpers.js';
 import { linkOrphansByName, repairAllUsers } from '../services/linkOrphans.js';
 
-let token = '';
-
 before(async () => {
   await startServer();
-  token = await createUser('orphan-teacher');
+  await createUser('orphan-teacher');
 });
 after(async () => {
   await stopServer();
@@ -23,7 +21,7 @@ async function seedOrphan(userId: number, studentName: string, topic = '历史�
   db.prepare(
     `INSERT INTO followups
        (user_id, student_id, student_name, grade, subject, topic, performance, mastery, session_count, course_type, images, content, word_count)
-     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 1, 'one_on_one', '[]', ?, ?)`
+     VALUES (?, NULL, ?, ?, ?, ?, ?, ?, 1, 'one_on_one', '[]', ?, ?)`,
   ).run(userId, studentName, '小学五年级', '数学', topic, '专注', 'good', '【课堂内容】历史内容。', 20);
 
   return db
@@ -186,7 +184,9 @@ describe('孤儿回访归位 · 改名与存量修复', () => {
     await req('DELETE', '/api/students/' + s.id, { token: t });
 
     const { db } = await import('../config/database.js');
-    let row = db.prepare('SELECT student_id FROM followups WHERE user_id = ? AND topic = ?').get(uid, '重建回访') as any;
+    let row = db
+      .prepare('SELECT student_id FROM followups WHERE user_id = ? AND topic = ?')
+      .get(uid, '重建回访') as any;
     assert.equal(row.student_id, null, '学生删除后回访应变为未关联');
 
     // 重新建档 → 应再次归位
@@ -219,7 +219,9 @@ describe('孤儿回访归位 · 隔离', () => {
     assert.equal(createdA.body.linkedFollowUps, 0, 'A 的操作不应动到 B 的数据');
 
     const { db } = await import('../config/database.js');
-    const row = db.prepare('SELECT student_id FROM followups WHERE user_id = ? AND topic = ?').get(uidB, 'B的回访') as any;
+    const row = db
+      .prepare('SELECT student_id FROM followups WHERE user_id = ? AND topic = ?')
+      .get(uidB, 'B的回访') as any;
     assert.equal(row.student_id, null, 'B 的记录应保持原样');
   });
 });

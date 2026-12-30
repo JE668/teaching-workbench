@@ -41,8 +41,7 @@ function profilePayload(overrides: Record<string, unknown> = {}) {
   };
 }
 
-const renderProfile = () =>
-  renderWithProviders(<StudentProfile />, { route: '/students/6', path: '/students/:id' });
+const renderProfile = () => renderWithProviders(<StudentProfile />, { route: '/students/6', path: '/students/:id' });
 
 beforeEach(() => {
   get.mockReset();
@@ -103,7 +102,7 @@ describe('学生档案 · 渲染', () => {
           grades: [],
           lastFollowUpAt: null,
         },
-      })
+      }),
     );
 
     renderProfile();
@@ -172,7 +171,7 @@ describe('学生档案 · 导出', () => {
           grades: [],
           lastFollowUpAt: null,
         },
-      })
+      }),
     );
 
     renderProfile();
@@ -246,7 +245,6 @@ describe('学生档案 · 掌握程度走势', () => {
 
     // 前一条良好 → 后一条优秀，跨一档：稳步提升
     // 判定文案在头部 Badge 中（data-testid="progression-card" 内的头部区域）
-    const header = card.querySelector('[data-testid="progression-card"] > div:first-child, .border-b') as HTMLElement | null;
     const badgeText = card.textContent || '';
     expect(badgeText).toContain('稳步提升');
     expect(within(card).getAllByTestId('progression-bar')).toHaveLength(2);
@@ -281,7 +279,7 @@ describe('学生档案 · 掌握程度走势', () => {
           makeFollowUp({ id: 1, mastery: '写得很好', createdAt: '2026-09-08 10:00:00' }),
           makeFollowUp({ id: 2, mastery: '还可以', createdAt: '2026-10-08 10:00:00' }),
         ],
-      })
+      }),
     );
 
     renderProfile();
@@ -297,7 +295,7 @@ describe('学生档案 · 掌握程度走势', () => {
           makeFollowUp({ id: 1, mastery: 'excellent', createdAt: '2026-09-08 10:00:00' }),
           makeFollowUp({ id: 2, mastery: 'needs_improvement', createdAt: '2026-10-08 10:00:00' }),
         ],
-      })
+      }),
     );
 
     renderProfile();
@@ -315,7 +313,7 @@ describe('学生档案 · 掌握程度走势', () => {
           makeFollowUp({ id: 2, mastery: 'average', createdAt: '2026-09-22 10:00:00' }),
           makeFollowUp({ id: 3, mastery: 'good', createdAt: '2026-10-06 10:00:00' }),
         ],
-      })
+      }),
     );
 
     renderProfile();
@@ -325,7 +323,9 @@ describe('学生档案 · 掌握程度走势', () => {
     expect(bars).toHaveLength(4);
 
     // 日期标签升序，即使入参是乱序
-    const dates = within(card).getAllByText(/^\d{2}-\d{2}$/).map((el) => el.textContent!.trim());
+    const dates = within(card)
+      .getAllByText(/^\d{2}-\d{2}$/)
+      .map((el) => el.textContent!.trim());
     expect(dates).toEqual(['09-08', '09-22', '10-06', '10-20']);
 
     // 条柱高度随掌握程度递增：1 → 2 → 3 → 4 档

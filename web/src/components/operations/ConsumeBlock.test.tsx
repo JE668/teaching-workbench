@@ -43,8 +43,30 @@ const consume: OpsPlanConsume = {
 const rowsMock = vi.fn(async (_id: number, _group: string, _key?: string | null) => ({
   truncated: false,
   rows: [
-    { studentId: 'A', studentName: '王建颖', school: '中山市三鑫学校', subject: '数学', teacher: '许迪麟', teacherNo: 'T1', manager: '郑淼林', hours: 4, teacherHours: 2, amount: 800 },
-    { studentId: 'B', studentName: '陈思源', school: null, subject: '英语', teacher: '许迪麟', teacherNo: 'T1', manager: '林碧桃', hours: 2, teacherHours: 2, amount: 400 },
+    {
+      studentId: 'A',
+      studentName: '王建颖',
+      school: '中山市三鑫学校',
+      subject: '数学',
+      teacher: '许迪麟',
+      teacherNo: 'T1',
+      manager: '郑淼林',
+      hours: 4,
+      teacherHours: 2,
+      amount: 800,
+    },
+    {
+      studentId: 'B',
+      studentName: '陈思源',
+      school: null,
+      subject: '英语',
+      teacher: '许迪麟',
+      teacherNo: 'T1',
+      manager: '林碧桃',
+      hours: 2,
+      teacherHours: 2,
+      amount: 400,
+    },
   ],
 }));
 

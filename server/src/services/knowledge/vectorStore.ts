@@ -7,7 +7,10 @@ import { errMsg } from '../../utils/error.js';
 export const EMBEDDING_DIM = 1536;
 
 export class KnowledgeError extends Error {
-  constructor(message: string, public readonly statusCode = 400) {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
     super(message);
     this.name = 'KnowledgeError';
   }
@@ -141,12 +144,14 @@ function resolveKnowledgeScope(params: { userId: number; subjectGroup: string; g
     return { mode: 'personal', ownerWhere: 'user_id = ?', ownerParams: [userId] };
   }
   if (!Number.isSafeInteger(groupId) || groupId <= 0) throw new KnowledgeError('groupId 必须是正整数');
-  const membership = db.prepare(
-    `SELECT g.id, g.subject_group
+  const membership = db
+    .prepare(
+      `SELECT g.id, g.subject_group
      FROM knowledge_groups g
      JOIN knowledge_group_members m ON m.group_id = g.id
-     WHERE g.id = ? AND m.user_id = ?`
-  ).get(groupId, userId) as { id: number; subject_group: string } | undefined;
+     WHERE g.id = ? AND m.user_id = ?`,
+    )
+    .get(groupId, userId) as { id: number; subject_group: string } | undefined;
   if (!membership) throw new KnowledgeError('教研组不存在或你不是该组成员', 403);
   if (membership.subject_group !== subjectGroup) throw new KnowledgeError('检索科目与教研组科目不一致', 403);
   return {
@@ -168,9 +173,7 @@ function parseMetadata(value: string | null): Record<string, unknown> {
   if (!value) return {};
   try {
     const parsed: unknown = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? parsed as Record<string, unknown>
-      : {};
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {};
   } catch {
     return {};
   }
@@ -203,11 +206,13 @@ export async function searchKnowledge(params: {
   const { userId, subjectGroup, query, minSimilarity = 0.65 } = params;
   const scope = resolveKnowledgeScope(params);
   const queryEmbedding = await generateEmbedding(query, userId);
-  const rows = db.prepare(
-    `SELECT id, user_id, subject_group, source_type, source_id, chunk_text, embedding, metadata_json, indexed_at
+  const rows = db
+    .prepare(
+      `SELECT id, user_id, subject_group, source_type, source_id, chunk_text, embedding, metadata_json, indexed_at
      FROM group_knowledge_chunks
-     WHERE ${scope.ownerWhere} AND subject_group = ? AND embedding IS NOT NULL`
-  ).all(...scope.ownerParams, subjectGroup) as StoredChunk[];
+     WHERE ${scope.ownerWhere} AND subject_group = ? AND embedding IS NOT NULL`,
+    )
+    .all(...scope.ownerParams, subjectGroup) as StoredChunk[];
 
   const threshold = Number.isFinite(minSimilarity) ? Math.max(-1, Math.min(1, minSimilarity)) : 0.65;
   const results: SearchResult[] = [];
@@ -235,24 +240,33 @@ export async function findSimilarStudents(params: {
 }): Promise<SimilarStudentResult[]> {
   const { userId, subjectGroup, studentId, studentProfile } = params;
   const scope = resolveKnowledgeScope(params);
-  if (!Number.isSafeInteger(studentId) || studentId <= 0 || !studentProfile ||
-      !Array.isArray(studentProfile.weak_points) || !Array.isArray(studentProfile.strong_points) ||
-      typeof studentProfile.learning_style !== 'string') {
+  if (
+    !Number.isSafeInteger(studentId) ||
+    studentId <= 0 ||
+    !studentProfile ||
+    !Array.isArray(studentProfile.weak_points) ||
+    !Array.isArray(studentProfile.strong_points) ||
+    typeof studentProfile.learning_style !== 'string'
+  ) {
     throw new KnowledgeError('studentId 或 studentProfile 格式无效');
   }
   // 群组授权不能用来探测其他教师的学生 ID，目标学生仍须属于本人。
-  const target = db.prepare('SELECT id FROM students WHERE id = ? AND user_id = ? AND subject = ?')
+  const target = db
+    .prepare('SELECT id FROM students WHERE id = ? AND user_id = ? AND subject = ?')
     .get(studentId, userId, subjectGroup);
   if (!target) throw new KnowledgeError('目标学生不存在或不属于当前教师', 404);
 
-  const clean = (values: unknown[]) => values.filter((value): value is string => typeof value === 'string').slice(0, 30);
+  const clean = (values: unknown[]) =>
+    values.filter((value): value is string => typeof value === 'string').slice(0, 30);
   const profileText = `学习风格: ${studentProfile.learning_style.slice(0, 500)}. 强项: ${clean(studentProfile.strong_points).join(', ')}. 弱项: ${clean(studentProfile.weak_points).join(', ')}.`;
   const queryEmbedding = await generateEmbedding(profileText, userId);
-  const rows = db.prepare(
-    `SELECT id, user_id, subject_group, source_type, source_id, chunk_text, embedding, metadata_json, indexed_at
+  const rows = db
+    .prepare(
+      `SELECT id, user_id, subject_group, source_type, source_id, chunk_text, embedding, metadata_json, indexed_at
      FROM group_knowledge_chunks
-     WHERE ${scope.ownerWhere} AND subject_group = ? AND embedding IS NOT NULL`
-  ).all(...scope.ownerParams, subjectGroup) as StoredChunk[];
+     WHERE ${scope.ownerWhere} AND subject_group = ? AND embedding IS NOT NULL`,
+    )
+    .all(...scope.ownerParams, subjectGroup) as StoredChunk[];
 
   type Candidate = { row: StoredChunk; similarity: number };
   const studentMap = new Map<string, { studentId: number; ownerId: number; chunks: Candidate[] }>();
@@ -272,7 +286,8 @@ export async function findSimilarStudents(params: {
   const results: SimilarStudentResult[] = [];
   for (const data of studentMap.values()) {
     if (!data.chunks.length) continue;
-    const student = db.prepare('SELECT id, name, grade FROM students WHERE id = ? AND user_id = ? AND subject = ?')
+    const student = db
+      .prepare('SELECT id, name, grade FROM students WHERE id = ? AND user_id = ? AND subject = ?')
       .get(data.studentId, data.ownerId, subjectGroup) as { id: number; name: string; grade: string } | undefined;
     if (!student) continue;
     const similarity = data.chunks.reduce((sum, item) => sum + item.similarity, 0) / data.chunks.length;
@@ -280,7 +295,7 @@ export async function findSimilarStudents(params: {
     const matching = [...data.chunks]
       .sort((a, b) => b.similarity - a.similarity || a.row.id - b.row.id)
       .slice(0, 3)
-      .map(item => toSearchResult(item.row, item.similarity));
+      .map((item) => toSearchResult(item.row, item.similarity));
     results.push({
       student_id: student.id,
       student_name: student.name,
@@ -296,8 +311,7 @@ export async function findSimilarStudents(params: {
 
 function digestStrings(value: unknown, maximum: number): string[] {
   if (!Array.isArray(value)) throw new KnowledgeError('周报模型返回结构无效', 502);
-  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
-    .slice(0, maximum);
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0).slice(0, maximum);
 }
 
 export function parseWeeklyDigestContent(
@@ -340,14 +354,21 @@ export async function generateWeeklyDigest(params: {
   const scope = resolveKnowledgeScope(params);
 
   // 获取周期内的所有分块
-  const rows = db.prepare(
-    `SELECT chunk_text, metadata_json, source_type, source_id
+  const rows = db
+    .prepare(
+      `SELECT chunk_text, metadata_json, source_type, source_id
      FROM group_knowledge_chunks
      WHERE ${scope.ownerWhere} AND subject_group = ?
        AND indexed_at >= ? AND indexed_at <= ?
      ORDER BY indexed_at DESC
-     LIMIT 200`
-  ).all(...scope.ownerParams, subjectGroup, startDate, endDate) as { chunk_text: string; metadata_json: string | null; source_type: string; source_id: number }[];
+     LIMIT 200`,
+    )
+    .all(...scope.ownerParams, subjectGroup, startDate, endDate) as {
+    chunk_text: string;
+    metadata_json: string | null;
+    source_type: string;
+    source_id: number;
+  }[];
 
   if (rows.length === 0) {
     return {
@@ -361,7 +382,9 @@ export async function generateWeeklyDigest(params: {
   }
 
   // 构建摘要 prompt
-  const chunksText = rows.map((r, i) => `${i + 1}. [${r.source_type}#${r.source_id}] ${r.chunk_text.slice(0, 500)}`).join('\n');
+  const chunksText = rows
+    .map((r, i) => `${i + 1}. [${r.source_type}#${r.source_id}] ${r.chunk_text.slice(0, 500)}`)
+    .join('\n');
 
   const prompt = `你是教研组助手。请基于以下 ${rows.length} 条教学片段（${startDate} 至 ${endDate}），生成一份结构化周报摘要：
 
@@ -390,7 +413,10 @@ export async function generateWeeklyDigest(params: {
       const response = await ai.chat.completions.create({
         model: config.model,
         messages: [
-          { role: 'system', content: '你是专业的教研组助手，擅长从碎片化教学记录中提炼结构化洞察。只输出 JSON，不要任何额外文字。' },
+          {
+            role: 'system',
+            content: '你是专业的教研组助手，擅长从碎片化教学记录中提炼结构化洞察。只输出 JSON，不要任何额外文字。',
+          },
           { role: 'user', content: prompt },
         ],
         response_format: { type: 'json_object' },
@@ -452,9 +478,10 @@ export async function getHighQualityExamples(params: {
   const examples: SearchResult[] = [];
   for (const candidate of candidates) {
     const metadata = parseMetadata(candidate.metadata_json);
-    const qualityScore = typeof metadata.quality_score === 'number' && Number.isFinite(metadata.quality_score)
-      ? metadata.quality_score
-      : null;
+    const qualityScore =
+      typeof metadata.quality_score === 'number' && Number.isFinite(metadata.quality_score)
+        ? metadata.quality_score
+        : null;
     let qualityLabel = '';
     if (metadata.overall_grade === 'excellent') qualityLabel = '听评课总体评价：优秀';
     else if (metadata.quality === 'high') qualityLabel = '显式标记：高质量';
@@ -476,21 +503,27 @@ export async function getHighQualityExamples(params: {
 export function getKnowledgeStats(params: { userId: number; subjectGroup: string; groupId?: number }) {
   const { subjectGroup } = params;
   const scope = resolveKnowledgeScope(params);
-  const total = db.prepare(
-    `SELECT COUNT(*) AS count FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ?`
-  ).get(...scope.ownerParams, subjectGroup) as { count: number };
-  const bySource = db.prepare(
-    `SELECT source_type, COUNT(*) AS count FROM group_knowledge_chunks
-     WHERE ${scope.ownerWhere} AND subject_group = ? GROUP BY source_type`
-  ).all(...scope.ownerParams, subjectGroup) as { source_type: string; count: number }[];
-  const latest = db.prepare(
-    `SELECT MAX(indexed_at) AS latest FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ?`
-  ).get(...scope.ownerParams, subjectGroup) as { latest: string | null };
-  const uniqueStudents = db.prepare(
-    `SELECT COUNT(DISTINCT CASE WHEN json_valid(metadata_json)
+  const total = db
+    .prepare(`SELECT COUNT(*) AS count FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ?`)
+    .get(...scope.ownerParams, subjectGroup) as { count: number };
+  const bySource = db
+    .prepare(
+      `SELECT source_type, COUNT(*) AS count FROM group_knowledge_chunks
+     WHERE ${scope.ownerWhere} AND subject_group = ? GROUP BY source_type`,
+    )
+    .all(...scope.ownerParams, subjectGroup) as { source_type: string; count: number }[];
+  const latest = db
+    .prepare(
+      `SELECT MAX(indexed_at) AS latest FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ?`,
+    )
+    .get(...scope.ownerParams, subjectGroup) as { latest: string | null };
+  const uniqueStudents = db
+    .prepare(
+      `SELECT COUNT(DISTINCT CASE WHEN json_valid(metadata_json)
        THEN json_extract(metadata_json, '$.student_id') END) AS count
-     FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ? AND metadata_json IS NOT NULL`
-  ).get(...scope.ownerParams, subjectGroup) as { count: number };
+     FROM group_knowledge_chunks WHERE ${scope.ownerWhere} AND subject_group = ? AND metadata_json IS NOT NULL`,
+    )
+    .get(...scope.ownerParams, subjectGroup) as { count: number };
   return {
     subject_group: subjectGroup,
     scope: scope.mode,

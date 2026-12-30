@@ -19,7 +19,8 @@ const proxy = {
 // W9: 生产构建时注入 CSP meta 标签（防 XSS 注入的最坏情况）。
 // 长期方案：服务端下 httpOnly cookie + Set-Cookie CSP header。
 // dev 不注入以保留 Vite HMR；build/preview 走这份。
-const CSP_META = '<meta http-equiv="Content-Security-Policy" content="default-src \'self\'; script-src \'self\' \'unsafe-inline\' \'unsafe-eval\'; style-src \'self\' \'unsafe-inline\' data:; img-src \'self\' data: blob:; font-src \'self\' data:; connect-src \'self\'; manifest-src \'self\'; frame-ancestors \'none\'; base-uri \'self\'; form-action \'self\'">';
+const CSP_META =
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline' data:; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'\">";
 const injectCsp = (): Plugin => ({
   name: 'inject-csp-meta',
   apply: 'build',
@@ -51,7 +52,12 @@ export default defineConfig({
         // Vite 8 (rolldown) 只接受函数形式的 manualChunks
         manualChunks(id: string) {
           if (id.includes('node_modules/lucide-react')) return 'icons';
-          if (id.includes('node_modules/react') || id.includes('node_modules/react-dom') || id.includes('node_modules/react-router')) return 'react';
+          if (
+            id.includes('node_modules/react') ||
+            id.includes('node_modules/react-dom') ||
+            id.includes('node_modules/react-router')
+          )
+            return 'react';
         },
       },
     },

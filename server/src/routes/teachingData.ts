@@ -51,29 +51,47 @@ function rememberOnSuccessFor(userId: number) {
 }
 
 /** 健康检查 - 不需要认证 */
-router.get('/health', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/health');
-}));
+router.get(
+  '/health',
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/health');
+  }),
+);
 
 /** 获取配置 - 不需要认证（前端初始化用） */
-router.get('/config', asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/config');
-}));
+router.get(
+  '/config',
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/config');
+  }),
+);
 
 /** 登录 - 不需要认证 */
-router.post('/login', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/login', rememberOnSuccessFor(req.userId!));
-}));
+router.post(
+  '/login',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/login', rememberOnSuccessFor(req.userId!));
+  }),
+);
 
 /** 二次验证发送 - 不需要认证 */
-router.post('/2step/send', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/2step/send');
-}));
+router.post(
+  '/2step/send',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/2step/send');
+  }),
+);
 
 /** 二次验证验证 - 不需要认证 */
-router.post('/2step/verify', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/2step/verify', rememberOnSuccessFor(req.userId!));
-}));
+router.post(
+  '/2step/verify',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/2step/verify', rememberOnSuccessFor(req.userId!));
+  }),
+);
 
 /**
  * 取回全量行（预览只回 7 列，落库要完整字段）。
@@ -97,50 +115,59 @@ async function loadFullRows(fetchId: string, authorization?: string): Promise<Ar
 }
 
 /** 抓取数据 - 需要认证。抓完顺手把全量行与月指标落库（教学服务 3S 读它） */
-router.post('/fetch', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  const ownerId = req.userId!;
-  const params = (req.body ?? {}) as Record<string, unknown>;
-  // 只填了筛选条件、没贴 token：用工作台里保存的那份（数据提取页登录或 3S 贴过都算）。
-  // 上游仍然会验一次 token，过期就回 401，这里不做任何"假装已登录"的兜底。
-  if (typeof params.token !== 'string' || params.token.trim().length < 8) {
-    const saved = readTeachingSession(ownerId);
-    if (saved) req.body = { ...params, token: saved.token };
-  } else {
-    rememberTeachingToken({ token: params.token }, ownerId);
-  }
-  await proxy(req, res, next, '/fetch', {
-    onJson: async info => {
-      if (info.status !== 200) return;
-      const fetchId = typeof (info.body as { fetchId?: unknown })?.fetchId === 'string'
-        ? String((info.body as { fetchId: string }).fetchId)
-        : '';
-      if (!fetchId) return;
-      const rows = await loadFullRows(fetchId, req.headers.authorization);
-      if (!rows || rows.length === 0) return;
-      const text = (key: string): string => (typeof params[key] === 'string' ? String(params[key]) : '');
-      recordTeachingBatch({
-        ownerId,
-        fetchId,
-        modelType: text('modelType'),
-        dept: text('dept'),
-        startDate: text('startDate'),
-        endDate: text('endDate'),
-        schoolYear: text('schoolYear'),
-        term: text('term'),
-        examType: text('examType'),
-        rows,
-        warnings: Array.isArray((info.body as { warnings?: unknown }).warnings)
-          ? ((info.body as { warnings: string[] }).warnings)
-          : [],
-      });
-    },
-  });
-}));
+router.post(
+  '/fetch',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const ownerId = req.userId!;
+    const params = (req.body ?? {}) as Record<string, unknown>;
+    // 只填了筛选条件、没贴 token：用工作台里保存的那份（数据提取页登录或 3S 贴过都算）。
+    // 上游仍然会验一次 token，过期就回 401，这里不做任何"假装已登录"的兜底。
+    if (typeof params.token !== 'string' || params.token.trim().length < 8) {
+      const saved = readTeachingSession(ownerId);
+      if (saved) req.body = { ...params, token: saved.token };
+    } else {
+      rememberTeachingToken({ token: params.token }, ownerId);
+    }
+    await proxy(req, res, next, '/fetch', {
+      onJson: async (info) => {
+        if (info.status !== 200) return;
+        const fetchId =
+          typeof (info.body as { fetchId?: unknown })?.fetchId === 'string'
+            ? String((info.body as { fetchId: string }).fetchId)
+            : '';
+        if (!fetchId) return;
+        const rows = await loadFullRows(fetchId, req.headers.authorization);
+        if (!rows || rows.length === 0) return;
+        const text = (key: string): string => (typeof params[key] === 'string' ? String(params[key]) : '');
+        recordTeachingBatch({
+          ownerId,
+          fetchId,
+          modelType: text('modelType'),
+          dept: text('dept'),
+          startDate: text('startDate'),
+          endDate: text('endDate'),
+          schoolYear: text('schoolYear'),
+          term: text('term'),
+          examType: text('examType'),
+          rows,
+          warnings: Array.isArray((info.body as { warnings?: unknown }).warnings)
+            ? (info.body as { warnings: string[] }).warnings
+            : [],
+        });
+      },
+    });
+  }),
+);
 
 /** 最近的提取入库记录（3S 页脚与教学数据页都能用） */
-router.get('/batches', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  res.json({ batches: listTeachingBatches(req.userId!) });
-}));
+router.get(
+  '/batches',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    res.json({ batches: listTeachingBatches(req.userId!) });
+  }),
+);
 
 /**
  * 某次提取的明细行（3S 页点卡片看明细）。
@@ -148,24 +175,32 @@ router.get('/batches', authMiddleware, asyncHandler(async (req: AuthenticatedReq
  * 只读本地 teaching_fetch_row，不碰微服务：微服务内存 30 分钟就没了，
  * 而「上周那批为什么完成率只有 60%」往往是一周后才问起。
  */
-router.get('/batches/:id/rows', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const batchId = Number(req.params.id);
-  if (!Number.isInteger(batchId) || batchId <= 0) {
-    res.status(400).json({ error: '批次 id 不对' });
-    return;
-  }
-  const limit = Number(req.query.limit ?? 500);
-  const result = listTeachingRows(req.userId!, batchId, Number.isFinite(limit) ? limit : 500);
-  if (!result) {
-    res.status(404).json({ error: '没有这批数据，或者它不是你这个账号提取的' });
-    return;
-  }
-  res.json(result);
-}));
+router.get(
+  '/batches/:id/rows',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const batchId = Number(req.params.id);
+    if (!Number.isInteger(batchId) || batchId <= 0) {
+      res.status(400).json({ error: '批次 id 不对' });
+      return;
+    }
+    const limit = Number(req.query.limit ?? 500);
+    const result = listTeachingRows(req.userId!, batchId, Number.isFinite(limit) ? limit : 500);
+    if (!result) {
+      res.status(404).json({ error: '没有这批数据，或者它不是你这个账号提取的' });
+      return;
+    }
+    res.json(result);
+  }),
+);
 
 /** 导出 Excel - 需要认证（查询参数 fetch_id 经 GET 透传） */
-router.get('/download', authMiddleware, asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
-  await proxy(req, res, next, '/download');
-}));
+router.get(
+  '/download',
+  authMiddleware,
+  asyncHandler(async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    await proxy(req, res, next, '/download');
+  }),
+);
 
 export default router;

@@ -30,34 +30,34 @@ const migration = {
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT o.user_id FROM observations o WHERE o.id = content_references.source_id
-       ) WHERE source_type = 'observation' AND user_id IS NULL`
+       ) WHERE source_type = 'observation' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT f.user_id FROM followups f WHERE f.id = content_references.source_id
-       ) WHERE source_type = 'followup' AND user_id IS NULL`
+       ) WHERE source_type = 'followup' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT r.user_id FROM monthly_reports r WHERE r.id = content_references.source_id
-       ) WHERE source_type = 'report' AND user_id IS NULL`
+       ) WHERE source_type = 'report' AND user_id IS NULL`,
     ).run();
     // student_profile 只按 profile.id 回填；历史 student_id 无法无歧义判断归属，保持 NULL。
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT sp.user_id FROM student_profiles sp
           WHERE sp.id = content_references.source_id
-       ) WHERE source_type = 'student_profile' AND user_id IS NULL`
+       ) WHERE source_type = 'student_profile' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT pv.user_id FROM parent_views pv WHERE pv.id = content_references.source_id
-       ) WHERE source_type = 'parent_view' AND user_id IS NULL`
+       ) WHERE source_type = 'parent_view' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_references SET user_id = (
          SELECT g.user_id FROM group_knowledge_chunks g WHERE g.id = content_references.source_id
-       ) WHERE source_type = 'knowledge_chunk' AND user_id IS NULL`
+       ) WHERE source_type = 'knowledge_chunk' AND user_id IS NULL`,
     ).run();
     // knowledge_index：虚拟实体保持 NULL，不对普通用户展示。
 
@@ -70,33 +70,33 @@ const migration = {
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT o.user_id FROM observations o WHERE o.id = content_change_events.entity_id
-       ) WHERE entity_type = 'observation' AND user_id IS NULL`
+       ) WHERE entity_type = 'observation' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT f.user_id FROM followups f WHERE f.id = content_change_events.entity_id
-       ) WHERE entity_type = 'followup' AND user_id IS NULL`
+       ) WHERE entity_type = 'followup' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT r.user_id FROM monthly_reports r WHERE r.id = content_change_events.entity_id
-       ) WHERE entity_type = 'report' AND user_id IS NULL`
+       ) WHERE entity_type = 'report' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT sp.user_id FROM student_profiles sp
           WHERE sp.id = content_change_events.entity_id
-       ) WHERE entity_type = 'student_profile' AND user_id IS NULL`
+       ) WHERE entity_type = 'student_profile' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT pv.user_id FROM parent_views pv WHERE pv.id = content_change_events.entity_id
-       ) WHERE entity_type = 'parent_view' AND user_id IS NULL`
+       ) WHERE entity_type = 'parent_view' AND user_id IS NULL`,
     ).run();
     db.prepare(
       `UPDATE content_change_events SET user_id = (
          SELECT g.user_id FROM group_knowledge_chunks g WHERE g.id = content_change_events.entity_id
-       ) WHERE entity_type = 'knowledge_chunk' AND user_id IS NULL`
+       ) WHERE entity_type = 'knowledge_chunk' AND user_id IS NULL`,
     ).run();
     // knowledge_index：虚拟实体保持 NULL，不对普通用户展示。
   },

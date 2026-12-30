@@ -67,22 +67,36 @@ after(async () => {
 function makeRes() {
   const cap = { statusCode: 0, json: null as any, sent: null as unknown, headers: new Map<string, string>() };
   const r: any = {
-    status(code: number) { cap.statusCode = code; return r; },
-    setHeader(key: string, value: string) { cap.headers.set(key, value); return r; },
-    json(data: any) { cap.json = data; return r; },
-    send(data: unknown) { cap.sent = data; return r; },
+    status(code: number) {
+      cap.statusCode = code;
+      return r;
+    },
+    setHeader(key: string, value: string) {
+      cap.headers.set(key, value);
+      return r;
+    },
+    json(data: any) {
+      cap.json = data;
+      return r;
+    },
+    send(data: unknown) {
+      cap.sent = data;
+      return r;
+    },
   };
   return { r, cap };
 }
 
 test('GET 透传查询字符串到上游', async () => {
   const { r, cap } = makeRes();
-  const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
+  const next: any = (err: unknown) => {
+    throw new Error('next called: ' + String(err));
+  };
   await echoProxy!(
     { method: 'GET', headers: {}, query: { year: '2026', type: 'all' }, body: {} } as any,
     r,
     next,
-    '/scores'
+    '/scores',
   );
   assert.equal(cap.statusCode, 200);
   assert.match(lastReq.url || '', /\/api\/echo\/scores\?year=2026&type=all/);
@@ -91,7 +105,9 @@ test('GET 透传查询字符串到上游', async () => {
 
 test('POST 透传 JSON body 与 Authorization', async () => {
   const { r, cap } = makeRes();
-  const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
+  const next: any = (err: unknown) => {
+    throw new Error('next called: ' + String(err));
+  };
   await echoProxy!(
     {
       method: 'POST',
@@ -101,7 +117,7 @@ test('POST 透传 JSON body 与 Authorization', async () => {
     } as any,
     r,
     next,
-    '/health'
+    '/health',
   );
   assert.equal(cap.statusCode, 200);
   assert.equal(lastReq.headers?.authorization, 'Bearer test-token');
@@ -112,7 +128,9 @@ test('POST 透传 JSON body 与 Authorization', async () => {
 
 test('上游 500 原样透传状态码与 JSON', async () => {
   const { r, cap } = makeRes();
-  const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
+  const next: any = (err: unknown) => {
+    throw new Error('next called: ' + String(err));
+  };
   await echoProxy!({ method: 'GET', headers: {}, query: {}, body: {} } as any, r, next, '/boom500');
   assert.equal(cap.statusCode, 500);
   assert.equal(cap.json.error, 'boom');
@@ -121,7 +139,9 @@ test('上游 500 原样透传状态码与 JSON', async () => {
 
 test('二进制响应走 arrayBuffer 分支', async () => {
   const { r, cap } = makeRes();
-  const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
+  const next: any = (err: unknown) => {
+    throw new Error('next called: ' + String(err));
+  };
   await echoProxy!({ method: 'GET', headers: {}, query: {}, body: {} } as any, r, next, '/binary');
   assert.equal(cap.statusCode, 200);
   assert.ok(Buffer.isBuffer(cap.sent));
@@ -138,7 +158,10 @@ test('上游不可达（ECONNREFUSED）→ 503 + 中文可操作提示', async (
   });
   const { r, cap } = makeRes();
   let nextCalled = false;
-  const next: any = (err: unknown) => { nextCalled = true; void err; };
+  const next: any = (err: unknown) => {
+    nextCalled = true;
+    void err;
+  };
   await deadProxy({ method: 'GET', headers: {}, query: {}, body: {} } as any, r, next, '/health');
   assert.equal(nextCalled, false, '不可达不应进 next(error)');
   assert.equal(cap.statusCode, 503);
@@ -149,12 +172,14 @@ test('上游不可达（ECONNREFUSED）→ 503 + 中文可操作提示', async (
 
 test('path 已带 query 时不重复附加 req.query', async () => {
   const { r, cap } = makeRes();
-  const next: any = (err: unknown) => { throw new Error('next called: ' + String(err)); };
+  const next: any = (err: unknown) => {
+    throw new Error('next called: ' + String(err));
+  };
   await echoProxy!(
     { method: 'GET', headers: {}, query: { fetch_id: 'abc' }, body: {} } as any,
     r,
     next,
-    '/health?fetch_id=abc'
+    '/health?fetch_id=abc',
   );
   assert.equal(cap.statusCode, 200);
   assert.match(lastReq.url || '', /\/api\/echo\/health\?fetch_id=abc$/);

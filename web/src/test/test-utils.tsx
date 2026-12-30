@@ -28,7 +28,7 @@ export function renderWithProviders(ui: React.ReactElement, options: Options = {
           ui
         )}
       </MemoryRouter>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 

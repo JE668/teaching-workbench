@@ -45,10 +45,7 @@ export interface NextCourseSuggestion {
  *
  * 返回按轨道名排序的推荐列表；finished 的轨道也返回（前端好显示「已上完」）。
  */
-export function suggestNextCourses(
-  catalog: CatalogCourseForNext[],
-  takenCourseIds: number[]
-): NextCourseSuggestion[] {
+export function suggestNextCourses(catalog: CatalogCourseForNext[], takenCourseIds: number[]): NextCourseSuggestion[] {
   const taken = new Set(takenCourseIds.map(Number));
 
   // 按 track 分组

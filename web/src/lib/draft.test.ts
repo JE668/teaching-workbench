@@ -23,13 +23,16 @@ afterEach(() => {
 
 describe('草稿 · 存取', () => {
   it('保存后能原样读回', () => {
-    saveDraft({
-      form: { studentName: '李一一', topic: '分数加减法', performance: '专注度高' },
-      images: ['1/a.png'],
-      selectedIds: [1, 2],
-      content: '【课堂内容】…',
-      draft: '',
-    }, 1);
+    saveDraft(
+      {
+        form: { studentName: '李一一', topic: '分数加减法', performance: '专注度高' },
+        images: ['1/a.png'],
+        selectedIds: [1, 2],
+        content: '【课堂内容】…',
+        draft: '',
+      },
+      1,
+    );
 
     const d = loadDraft(1);
     expect(d).not.toBeNull();
@@ -73,7 +76,10 @@ describe('草稿 · 存取', () => {
   it('字段类型异常时安全降级', () => {
     // 注意带 ownerId：无主草稿现在直接不恢复（见「跨账号隔离」），
     // 这条用例要验的是【字段类型异常时的降级】，所以得先是一份有效归属的草稿。
-    localStorage.setItem(KEY, JSON.stringify({ ownerId: 1, savedAt: Date.now(), images: 'oops', selectedIds: 42, content: 7 }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({ ownerId: 1, savedAt: Date.now(), images: 'oops', selectedIds: 42, content: 7 }),
+    );
     const d = loadDraft(1);
     expect(d!.images).toEqual([]);
     expect(d!.selectedIds).toEqual([]);
@@ -152,11 +158,17 @@ describe('草稿 · 跨账号隔离', () => {
 
   it('旧版本遗留的无主草稿不会被恢复（无法判断归属，宁可让用户重填）', () => {
     // 模拟旧版本写入的、没有 ownerId 的草稿
-    localStorage.setItem(KEY, JSON.stringify({
-      form: { studentName: '李一一', topic: 't', performance: 'p' },
-      images: [], selectedIds: [], content: '旧版本的草稿', draft: '',
-      savedAt: Date.now(),
-    }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        form: { studentName: '李一一', topic: 't', performance: 'p' },
+        images: [],
+        selectedIds: [],
+        content: '旧版本的草稿',
+        draft: '',
+        savedAt: Date.now(),
+      }),
+    );
 
     expect(loadDraft(1)).toBeNull();
   });
@@ -178,10 +190,17 @@ describe('草稿 · 跨账号隔离', () => {
   });
 
   it('退出登录会清掉无主草稿（留着就是风险）', () => {
-    localStorage.setItem(KEY, JSON.stringify({
-      form: {}, images: [], selectedIds: [], content: '旧版本残留', draft: '',
-      savedAt: Date.now(),
-    }));
+    localStorage.setItem(
+      KEY,
+      JSON.stringify({
+        form: {},
+        images: [],
+        selectedIds: [],
+        content: '旧版本残留',
+        draft: '',
+        savedAt: Date.now(),
+      }),
+    );
 
     clearDraft(1);
     expect(localStorage.getItem(KEY)).toBeNull();
@@ -192,4 +211,4 @@ describe('草稿 · 跨账号隔离', () => {
     saveDraft({ ...blank(), content: 'x' }, undefined);
     expect(localStorage.getItem(KEY)).toBeNull();
   });
-})
+});

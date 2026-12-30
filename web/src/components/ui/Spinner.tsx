@@ -28,7 +28,7 @@ export function Spinner({ className, size = 'md', color = 'brand', ...props }: S
         'border-solid',
         sizeClasses[size],
         colorClasses[color],
-        className
+        className,
       )}
       role="status"
       aria-label="加载中"

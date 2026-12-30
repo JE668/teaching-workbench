@@ -31,10 +31,16 @@ export interface OpsTeachLive {
   fetchedAt: string | null;
 }
 
-type Fetcher = (session: BiSession, reportCode: string, select: Record<string, unknown>, orderBy: object[]) => Promise<Array<Record<string, unknown>>>;
+type Fetcher = (
+  session: BiSession,
+  reportCode: string,
+  select: Record<string, unknown>,
+  orderBy: object[],
+) => Promise<Array<Record<string, unknown>>>;
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim());
+const text = (value: unknown) =>
+  typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim();
 function numberValue(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(text(value).replace(/,/g, ''));
   return Number.isFinite(n) ? n : 0;
@@ -53,7 +59,11 @@ function monthOf(value: unknown): string | null {
  * BI 的个别历史月份（如 2026-04）会把完全相同的汇总行返回两次；保留第一条，防止页面重复计数。
  * 源表还会带 2027 的计划行，因此这里严格按 [fromMonth, toMonth] 截断，未完成月份不当成完成率样本。
  */
-export function mapTeachRows(rawRows: Array<Record<string, unknown>>, fromMonth: string, toMonth: string): OpsTeachFlatRow[] {
+export function mapTeachRows(
+  rawRows: Array<Record<string, unknown>>,
+  fromMonth: string,
+  toMonth: string,
+): OpsTeachFlatRow[] {
   const byKey = new Map<string, OpsTeachFlatRow>();
   for (const raw of rawRows) {
     const month = monthOf(raw.sum_month) ?? monthOf(raw.month_name);
@@ -84,12 +94,21 @@ export function mapTeachRows(rawRows: Array<Record<string, unknown>>, fromMonth:
 
 /** 读取最近一次落库的分科教学月报快照。没有同步过时返回空数组，页面据此给空态。 */
 export function getOpsTeach(ownerId = 1): OpsTeachLive {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at
     FROM renewal_ops_teach_month WHERE owner_id = ? ORDER BY stat_month, is_summary DESC, subject_name
-  `).all(ownerId) as Array<{
-    stat_month: string; subject_id: string; subject_name: string; is_summary: number;
-    actual_hours: number; plan_hours: number; fetched_at: string | null;
+  `,
+    )
+    .all(ownerId) as Array<{
+    stat_month: string;
+    subject_id: string;
+    subject_name: string;
+    is_summary: number;
+    actual_hours: number;
+    plan_hours: number;
+    fetched_at: string | null;
   }>;
   const grouped = new Map<string, OpsTeachMonth>();
   let fetchedAt: string | null = null;
@@ -109,7 +128,12 @@ export function getOpsTeach(ownerId = 1): OpsTeachLive {
   }
   const months = [...grouped.values()].sort((a, b) => a.month.localeCompare(b.month));
   for (const month of months) {
-    month.subjects.sort((a, b) => b.actualHours - a.actualHours || b.planHours - a.planHours || a.subjectName.localeCompare(b.subjectName, 'zh-CN'));
+    month.subjects.sort(
+      (a, b) =>
+        b.actualHours - a.actualHours ||
+        b.planHours - a.planHours ||
+        a.subjectName.localeCompare(b.subjectName, 'zh-CN'),
+    );
   }
   return { months, latestMonth: months[months.length - 1]?.month ?? null, fetchedAt };
 }
@@ -127,19 +151,33 @@ export async function syncOpsTeaching(
   const match = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(month);
   if (!match) throw new Error('月份格式应为 YYYY-MM');
   const year = Number(match[1]);
-  const fromMonth = (year - 1) + '-01';
+  const fromMonth = year - 1 + '-01';
   const toMonth = year + '-12';
-  const rawRows = await fetcher(session, OPS_TEACH_REPORT, { org_id: [session.orgId] }, [{ key: 'org_order', asc: true }]);
+  const rawRows = await fetcher(session, OPS_TEACH_REPORT, { org_id: [session.orgId] }, [
+    { key: 'org_order', asc: true },
+  ]);
   const rows = mapTeachRows(rawRows, fromMonth, toMonth);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM renewal_ops_teach_month WHERE owner_id = ? AND stat_month BETWEEN ? AND ?').run(ownerId, fromMonth, toMonth);
+    renewalDb
+      .prepare('DELETE FROM renewal_ops_teach_month WHERE owner_id = ? AND stat_month BETWEEN ? AND ?')
+      .run(ownerId, fromMonth, toMonth);
     const insert = renewalDb.prepare(`
       INSERT INTO renewal_ops_teach_month (owner_id, stat_month, subject_id, subject_name, is_summary, actual_hours, plan_hours, fetched_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     `);
-    for (const row of rows) insert.run(ownerId, row.month, row.subjectId, row.subjectName, row.summary ? 1 : 0, row.actualHours, row.planHours, fetchedAt);
+    for (const row of rows)
+      insert.run(
+        ownerId,
+        row.month,
+        row.subjectId,
+        row.subjectName,
+        row.summary ? 1 : 0,
+        row.actualHours,
+        row.planHours,
+        fetchedAt,
+      );
   });
   save();
-  return { rows: rows.length, months: new Set(rows.map(row => row.month)).size, fetchedAt };
+  return { rows: rows.length, months: new Set(rows.map((row) => row.month)).size, fetchedAt };
 }

@@ -4,13 +4,7 @@ const COMPARABLE_STATUSES = new Set(['committed', 'committed_with_warnings']);
 const TABS = new Set(['incentive', 'stage', 'mentor', 'hours']);
 const FOLLOW_UP_STATUSES = new Set(['pending', 'contacted', 'committed', 'renewed', 'closed']);
 
-const ADDITIVE_METRICS = [
-  'baseCount',
-  'prepaidCount',
-  'renewedCount',
-  'incentiveGap',
-  'studentCount',
-] as const;
+const ADDITIVE_METRICS = ['baseCount', 'prepaidCount', 'renewedCount', 'incentiveGap', 'studentCount'] as const;
 const RATE_METRICS = ['prepaidRate', 'renewRate'] as const;
 const STANDARD_METRICS = [
   'baseCount',
@@ -25,7 +19,10 @@ const STANDARD_METRICS = [
 export type FollowUpStatus = 'pending' | 'contacted' | 'committed' | 'renewed' | 'closed';
 
 export class RenewalActionError extends Error {
-  constructor(message: string, public readonly statusCode = 400) {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
     super(message);
     this.name = 'RenewalActionError';
   }
@@ -211,7 +208,9 @@ export function initRenewalActions(): void {
       PRIMARY KEY (user_id, action_key)
     )
   `);
-  renewalDb.exec('CREATE INDEX IF NOT EXISTS idx_action_followup_status ON renewal_action_followup(user_id, status, next_follow_date)');
+  renewalDb.exec(
+    'CREATE INDEX IF NOT EXISTS idx_action_followup_status ON renewal_action_followup(user_id, status, next_follow_date)',
+  );
 }
 
 function assertReportId(reportId: number, field = 'reportId'): void {
@@ -236,11 +235,15 @@ function toReport(row: ReportRow): RenewalActionReport {
 
 function getReport(reportId: number, userId: number): ReportRow {
   assertReportId(reportId);
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT id, file_name, file_size, stat_month, center_name, row_count,
            error_count, status, uploaded_at
     FROM renewal_report WHERE id = ? AND uploaded_by = ?
-  `).get(reportId, userId) as ReportRow | undefined;
+  `,
+    )
+    .get(reportId, userId) as ReportRow | undefined;
   if (!row) throw new RenewalActionError('报表批次不存在', 404);
   return row;
 }
@@ -277,7 +280,7 @@ function teacherMetrics(row: TeacherRow): TeacherMetrics {
   };
 }
 
-function sumMetric(rows: TeacherRow[], metric: typeof ADDITIVE_METRICS[number]): number | null {
+function sumMetric(rows: TeacherRow[], metric: (typeof ADDITIVE_METRICS)[number]): number | null {
   const column = {
     baseCount: 'base_count',
     prepaidCount: 'prepaid_count',
@@ -299,7 +302,7 @@ function sumMetric(rows: TeacherRow[], metric: typeof ADDITIVE_METRICS[number]):
  * 汇总率沿用教师行里已导入的百分比，以学生基数加权；没有把 NULL 当成 0。
  * 任一相关教师指标为 NULL、无可用权重或所有率为 NULL 时，整体率保持 NULL。
  */
-function weightedRate(rows: TeacherRow[], metric: typeof RATE_METRICS[number]): number | null {
+function weightedRate(rows: TeacherRow[], metric: (typeof RATE_METRICS)[number]): number | null {
   const column = metric === 'prepaidRate' ? 'prepaid_rate' : 'renew_rate';
   let weightTotal = 0;
   let weightedTotal = 0;
@@ -315,8 +318,8 @@ function weightedRate(rows: TeacherRow[], metric: typeof RATE_METRICS[number]): 
 }
 
 function aggregateExtra(rows: TeacherRow[]): Record<string, number | null> {
-  const extras = rows.map(row => parseExtra(row.extra_json));
-  const keys = new Set(extras.flatMap(extra => Object.keys(extra)));
+  const extras = rows.map((row) => parseExtra(row.extra_json));
+  const keys = new Set(extras.flatMap((extra) => Object.keys(extra)));
   const result: Record<string, number | null> = {};
   for (const key of keys) {
     let total = 0;
@@ -356,14 +359,18 @@ function teacherKey(row: TeacherRow): string {
 }
 
 function loadTeacherGroups(reportId: number, tab: string): Map<string, TeacherGroup> {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT id, teacher_name, teacher_no, subject_group,
            base_count, prepaid_count, prepaid_rate, renewed_count, renew_rate,
            incentive_gap, student_count, extra_json, source_row, sort_order
     FROM teacher_stats
     WHERE report_id = ? AND tab = ?
     ORDER BY sort_order, id
-  `).all(reportId, tab) as TeacherRow[];
+  `,
+    )
+    .all(reportId, tab) as TeacherRow[];
   const groups = new Map<string, TeacherGroup>();
   for (const row of rows) {
     const key = teacherKey(row);
@@ -389,10 +396,7 @@ function deltaMetrics(current: TeacherMetrics | null, previous: TeacherMetrics |
   for (const metric of STANDARD_METRICS) {
     delta[metric] = difference(current?.[metric], previous?.[metric]);
   }
-  const extraKeys = new Set([
-    ...Object.keys(current?.extra ?? {}),
-    ...Object.keys(previous?.extra ?? {}),
-  ]);
+  const extraKeys = new Set([...Object.keys(current?.extra ?? {}), ...Object.keys(previous?.extra ?? {})]);
   delta.extra = {};
   for (const key of extraKeys) {
     delta.extra[key] = difference(current?.extra[key], previous?.extra[key]);
@@ -438,8 +442,8 @@ export function compareRenewalReports(
 
   const currentGroups = loadTeacherGroups(reportId, tab);
   const previousGroups = loadTeacherGroups(compareReportId, tab);
-  const currentRows = [...currentGroups.values()].flatMap(group => group.rows);
-  const previousRows = [...previousGroups.values()].flatMap(group => group.rows);
+  const currentRows = [...currentGroups.values()].flatMap((group) => group.rows);
+  const previousRows = [...previousGroups.values()].flatMap((group) => group.rows);
   const keys = new Set([...currentGroups.keys(), ...previousGroups.keys()]);
   const teachers: TeacherComparison[] = [];
 
@@ -459,9 +463,9 @@ export function compareRenewalReports(
       delta: deltaMetrics(currentMetrics, previousMetrics),
     });
   }
-  teachers.sort((a, b) =>
-    (a.teacherName ?? '').localeCompare(b.teacherName ?? '', 'zh-CN') ||
-    a.teacherKey.localeCompare(b.teacherKey)
+  teachers.sort(
+    (a, b) =>
+      (a.teacherName ?? '').localeCompare(b.teacherName ?? '', 'zh-CN') || a.teacherKey.localeCompare(b.teacherKey),
   );
 
   return {
@@ -488,25 +492,33 @@ function toRiskFollowup(row: RiskFollowupRow): RiskFollowup {
 }
 
 function getRiskFollowup(reportId: number, studentKey: string): RiskFollowup {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT report_id, student_key, owner, follow_up_status, next_follow_up_date,
            outcome, updated_by, created_at, updated_at
     FROM renewal_risk_followup
     WHERE report_id = ? AND student_key = ?
-  `).get(reportId, studentKey) as RiskFollowupRow | undefined;
+  `,
+    )
+    .get(reportId, studentKey) as RiskFollowupRow | undefined;
   if (!row) throw new RenewalActionError('跟进记录不存在', 404);
   return toRiskFollowup(row);
 }
 
 export function listRiskFollowups(reportId: number, userId: number): RiskFollowup[] {
   getReport(reportId, userId);
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT report_id, student_key, owner, follow_up_status, next_follow_up_date,
            outcome, updated_by, created_at, updated_at
     FROM renewal_risk_followup
     WHERE report_id = ?
     ORDER BY updated_at DESC, student_key ASC
-  `).all(reportId) as RiskFollowupRow[];
+  `,
+    )
+    .all(reportId) as RiskFollowupRow[];
   return rows.map(toRiskFollowup);
 }
 
@@ -580,25 +592,32 @@ export function upsertRiskFollowup(
   assertReportId(reportId);
   if (typeof rawStudentKey !== 'string') throw new RenewalActionError('studentKey 必填');
   const studentKey = rawStudentKey.trim();
-  if (!studentKey || studentKey.length > 200 || /[\u0000-\u001f\u007f]/.test(studentKey)) {
+  const hasControl = Array.from(studentKey).some((ch) => ch.charCodeAt(0) < 0x20 || ch.charCodeAt(0) === 0x7f);
+  if (!studentKey || studentKey.length > 200 || hasControl) {
     throw new RenewalActionError('studentKey 长度须为 1–200 个字符，且不能包含控制字符');
   }
   const body = parseFollowupBody(input);
 
   return renewalDb.transaction(() => {
     getReport(reportId, userId);
-    const riskStudent = renewalDb.prepare(`
+    const riskStudent = renewalDb
+      .prepare(
+        `
       SELECT 1 FROM student_funnel
       WHERE report_id = ?
         AND COALESCE(student_id, 'source_row:' || source_row) = ?
         AND renewed = 0 AND class_last1 = 0
         AND student_name NOT IN ('小计', '合计')
       LIMIT 1
-    `).get(reportId, studentKey);
+    `,
+      )
+      .get(reportId, studentKey);
     if (!riskStudent) {
       throw new RenewalActionError('学生不属于该批次的待关注清单，请刷新后重试', 404);
     }
-    renewalDb.prepare(`
+    renewalDb
+      .prepare(
+        `
       INSERT INTO renewal_risk_followup
         (report_id, student_key, owner, follow_up_status, next_follow_up_date,
          outcome, updated_by, created_at, updated_at)
@@ -610,15 +629,9 @@ export function upsertRiskFollowup(
         outcome = excluded.outcome,
         updated_by = excluded.updated_by,
         updated_at = ${SQL_NOW}
-    `).run(
-      reportId,
-      studentKey,
-      body.owner,
-      body.followUpStatus,
-      body.nextFollowUpDate,
-      body.outcome,
-      userId,
-    );
+    `,
+      )
+      .run(reportId, studentKey, body.owner, body.followUpStatus, body.nextFollowUpDate, body.outcome, userId);
     return getRiskFollowup(reportId, studentKey);
   })();
 }
@@ -687,13 +700,17 @@ function assertActionDate(value: unknown): string {
 export function listActionLog(reportId: number, userId: number, date: unknown): ActionLogRecord[] {
   const actionDate = assertActionDate(date);
   getReport(reportId, userId);
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT report_id, action_date, action_key, student_id, student_name, kind,
            owner, channel, note, updated_by, updated_at
     FROM renewal_action_log
     WHERE report_id = ? AND action_date = ?
     ORDER BY updated_at DESC, action_key ASC
-  `).all(reportId, actionDate) as ActionLogRow[];
+  `,
+    )
+    .all(reportId, actionDate) as ActionLogRow[];
   return rows.map(toActionLog);
 }
 
@@ -713,11 +730,14 @@ export function saveActionLog(reportId: number, userId: number, input: unknown):
   return renewalDb.transaction(() => {
     getReport(reportId, userId);
     if (!body.done) {
-      renewalDb.prepare(`DELETE FROM renewal_action_log WHERE report_id = ? AND action_date = ? AND action_key = ?`)
+      renewalDb
+        .prepare(`DELETE FROM renewal_action_log WHERE report_id = ? AND action_date = ? AND action_key = ?`)
         .run(reportId, actionDate, actionKey);
       return null;
     }
-    renewalDb.prepare(`
+    renewalDb
+      .prepare(
+        `
       INSERT INTO renewal_action_log
         (report_id, action_date, action_key, student_id, student_name, kind, owner,
          channel, note, updated_by, created_at, updated_at)
@@ -731,14 +751,19 @@ export function saveActionLog(reportId: number, userId: number, input: unknown):
         note = excluded.note,
         updated_by = excluded.updated_by,
         updated_at = ${SQL_NOW}
-    `).run(reportId, actionDate, actionKey, studentId, studentName, kind, owner, channel, note, userId);
-    const row = renewalDb.prepare(`
+    `,
+      )
+      .run(reportId, actionDate, actionKey, studentId, studentName, kind, owner, channel, note, userId);
+    const row = renewalDb
+      .prepare(
+        `
       SELECT report_id, action_date, action_key, student_id, student_name, kind,
              owner, channel, note, updated_by, updated_at
       FROM renewal_action_log
       WHERE report_id = ? AND action_date = ? AND action_key = ?
-    `).get(reportId, actionDate, actionKey) as ActionLogRow | undefined;
+    `,
+      )
+      .get(reportId, actionDate, actionKey) as ActionLogRow | undefined;
     return row ? toActionLog(row) : null;
   })();
 }
-

@@ -8,7 +8,11 @@ export function normalizedPair(studentId: unknown, subject: unknown): string {
 export function readLastSettledDates(ownerId = 1): Map<string, string> {
   const map = new Map<string, string>();
   try {
-    const rows = renewalDb.prepare(`SELECT l.student_id, l.subject, MAX(l.lesson_date) AS last_date FROM renewal_lesson_session l JOIN renewal_report r ON r.id = l.report_id AND r.uploaded_by = ? WHERE TRIM(l.status) = '已结算' AND COALESCE(l.actual_hours, 0) > 0 AND l.student_id IS NOT NULL AND l.subject IS NOT NULL AND l.lesson_date IS NOT NULL GROUP BY l.student_id, l.subject`).all(ownerId) as Array<{ student_id: string; subject: string; last_date: string }>;
+    const rows = renewalDb
+      .prepare(
+        `SELECT l.student_id, l.subject, MAX(l.lesson_date) AS last_date FROM renewal_lesson_session l JOIN renewal_report r ON r.id = l.report_id AND r.uploaded_by = ? WHERE TRIM(l.status) = '已结算' AND COALESCE(l.actual_hours, 0) > 0 AND l.student_id IS NOT NULL AND l.subject IS NOT NULL AND l.lesson_date IS NOT NULL GROUP BY l.student_id, l.subject`,
+      )
+      .all(ownerId) as Array<{ student_id: string; subject: string; last_date: string }>;
     for (const row of rows) {
       const date = String(row.last_date ?? '').trim();
       const key = normalizedPair(row.student_id, row.subject);

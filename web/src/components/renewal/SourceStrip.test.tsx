@@ -18,21 +18,63 @@ function reply(overrides: Partial<{ complete: boolean; teaching: 'ok' | 'empty' 
     reportId: 210,
     complete: overrides.complete ?? teaching === 'ok',
     sources: [
-      { key: 'bi', label: 'BI 续费底表', state: 'ok', status: 'succeeded', syncedAt: new Date(Date.now() - 5 * 60000).toISOString(), rows: 364, detail: '364 科次 / 236 名学生', hasSession: true },
-      { key: 'boss', label: 'BOSS 个人业绩', state: 'ok', status: 'succeeded', syncedAt: new Date(Date.now() - 70 * 60000).toISOString(), rows: 220, detail: '220 条 · ¥3,597,234', hasSession: true },
+      {
+        key: 'bi',
+        label: 'BI 续费底表',
+        state: 'ok',
+        status: 'succeeded',
+        syncedAt: new Date(Date.now() - 5 * 60000).toISOString(),
+        rows: 364,
+        detail: '364 科次 / 236 名学生',
+        hasSession: true,
+      },
+      {
+        key: 'boss',
+        label: 'BOSS 个人业绩',
+        state: 'ok',
+        status: 'succeeded',
+        syncedAt: new Date(Date.now() - 70 * 60000).toISOString(),
+        rows: 220,
+        detail: '220 条 · ¥3,597,234',
+        hasSession: true,
+      },
       teaching === 'ok'
-        ? { key: 'teaching', label: '教学平台 3S', state: 'ok', status: 'succeeded', syncedAt: null, rows: 521, detail: '1 块（课堂反馈 / 个辅方案 / 课前备课 / 阶段评估）', hasSession: true }
-        : { key: 'teaching', label: '教学平台 3S', state: 'empty', status: null, syncedAt: null, rows: 0, detail: '这个月还没同步，去经营看板点「从教学平台同步」', hasSession: false },
+        ? {
+            key: 'teaching',
+            label: '教学平台 3S',
+            state: 'ok',
+            status: 'succeeded',
+            syncedAt: null,
+            rows: 521,
+            detail: '1 块（课堂反馈 / 个辅方案 / 课前备课 / 阶段评估）',
+            hasSession: true,
+          }
+        : {
+            key: 'teaching',
+            label: '教学平台 3S',
+            state: 'empty',
+            status: null,
+            syncedAt: null,
+            rows: 0,
+            detail: '这个月还没同步，去经营看板点「从教学平台同步」',
+            hasSession: false,
+          },
     ],
   };
 }
 
 function renderStrip() {
-  return render(<MemoryRouter><SourceStrip month="2026-12" /></MemoryRouter>);
+  return render(
+    <MemoryRouter>
+      <SourceStrip month="2026-12" />
+    </MemoryRouter>,
+  );
 }
 
 describe('SourceStrip 三源状态', () => {
-  beforeEach(() => { sourcesMock.mockReset(); });
+  beforeEach(() => {
+    sourcesMock.mockReset();
+  });
 
   it('三源齐：三个名字都在，不提示去补', async () => {
     sourcesMock.mockResolvedValue(reply());
@@ -63,7 +105,9 @@ describe('SourceStrip 三源状态', () => {
     const { container } = renderStrip();
     await waitFor(() => expect(sourcesMock).toHaveBeenCalled());
     // 等 catch 分支的状态更新落地，否则会以 act 警告的形式泄漏到别的用例
-    await act(async () => { await Promise.resolve(); });
+    await act(async () => {
+      await Promise.resolve();
+    });
     expect(container.textContent).toBe('');
   });
 });

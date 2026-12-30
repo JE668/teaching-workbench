@@ -65,7 +65,7 @@ describe('Layout 壳层', () => {
   it('渲染主导航分组与出口内容', () => {
     renderAt('/');
     const nav = screen.getByRole('navigation', { name: '主导航' });
-    ['工作台', '教学服务', '教学管理', '政策相关', '系统设置'].forEach(group => {
+    ['工作台', '教学服务', '教学管理', '政策相关', '系统设置'].forEach((group) => {
       expect(nav.textContent).toContain(group);
     });
     expect(screen.getByText('续费分析')).toBeInTheDocument();
@@ -120,7 +120,7 @@ describe('Layout 壳层', () => {
     expect(navigate).toHaveBeenCalledWith('/login');
   });
 
-it('在 /followups/history 只高亮「回访历史」，不把「课后回访」一起点亮', () => {
+  it('在 /followups/history 只高亮「回访历史」，不把「课后回访」一起点亮', () => {
     renderAt('/followups/history');
     const history = screen.getByRole('link', { name: /回访历史/ });
     const followup = screen.getByRole('link', { name: /课后回访/ });
@@ -130,7 +130,7 @@ it('在 /followups/history 只高亮「回访历史」，不把「课后回访�
 
   it('「经营看板」排在「续费分析」后面，两块板挨着', () => {
     renderAt('/');
-    const links = screen.getAllByRole('link').map(link => link.textContent ?? '');
+    const links = screen.getAllByRole('link').map((link) => link.textContent ?? '');
     expect(links.indexOf('经营看板')).toBe(links.indexOf('续费分析') + 1);
   });
 

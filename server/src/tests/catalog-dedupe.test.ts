@@ -2,10 +2,7 @@ import './setup.js';
 import { test, describe, before, after, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { db } from '../config/database.js';
-import {
-  dedupeCourseCatalog,
-  resetCatalogToBuiltIn,
-} from '../utils/catalogDedupe.js';
+import { dedupeCourseCatalog } from '../utils/catalogDedupe.js';
 import { CATALOG_DEDUPE_VERSION } from '../utils/catalogDedupe.js';
 import { startServer, stopServer, req, createUser } from './helpers.js';
 
@@ -17,7 +14,6 @@ import { startServer, stopServer, req, createUser } from './helpers.js';
  * 「内置 3589 条 + 自己导的 3589 条」叠成七千多条。
  */
 
-let token = '';
 let uid = 0;
 let studentId = 0;
 
@@ -26,10 +22,9 @@ function addImport(filename: string, sha: string, isBuiltin = 0): number {
   return db
     .prepare(
       `INSERT INTO catalog_imports (user_id, band, filename, file_sha256, courses_total, courses_imported, courses_duplicated, failed_sheets, is_builtin)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-    .run(uid, '小初', filename, sha, 2, 2, 0, '[]', isBuiltin)
-    .lastInsertRowid as number;
+    .run(uid, '小初', filename, sha, 2, 2, 0, '[]', isBuiltin).lastInsertRowid as number;
 }
 
 /** 直接落库一条课程。默认是「初二物理秋季第 1 课 声现象」，用 over 覆盖 */
@@ -61,10 +56,9 @@ function addCourse(importId: number, over: Record<string, unknown> = {}): number
           type, score, difficulty, impact, textbook, section, sheet, source_row)
        VALUES
          (@user_id, @import_id, @band, @term, @grade, @subject, @track, @seq, @content,
-          @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`
+          @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`,
     )
-    .run(c)
-    .lastInsertRowid as number;
+    .run(c).lastInsertRowid as number;
 }
 
 /** 落库一条指向某门课的月度总结明细，用来验「引用被改指」 */
@@ -72,43 +66,30 @@ function addReportItem(courseId: number): number {
   const reportId = db
     .prepare(
       `INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject)
-       VALUES (?, ?, '2026-10', '秋季', '初二', '物理')`
+       VALUES (?, ?, '2026-10', '秋季', '初二', '物理')`,
     )
-    .run(uid, studentId)
-    .lastInsertRowid as number;
+    .run(uid, studentId).lastInsertRowid as number;
   return db
     .prepare(
       `INSERT INTO report_items (user_id, report_id, kind, seq, content, course_id)
-       VALUES (?, ?, 'summary', 1, '上月已上课程', ?)`
+       VALUES (?, ?, 'summary', 1, '上月已上课程', ?)`,
     )
-    .run(uid, reportId, courseId)
-    .lastInsertRowid as number;
+    .run(uid, reportId, courseId).lastInsertRowid as number;
 }
 
 const count = (sql: string) => (db.prepare(sql).get() as { n: number }).n;
 
 /** 落库一条听评课记录关联到某门课，用来验「课堂观察的引用被改指」 */
-function addObservation(courseId: number): number {
-  return db
-    .prepare(
-      `INSERT INTO observations (user_id, teacher_id, topic, lesson_type, observed_at, grade, subject, course_id)
-       VALUES (?, NULL, '一节物理课', 'one_on_one', '2026-10-20 10:00', '初二', '物理', ?)`
-    )
-    .run(uid, courseId)
-    .lastInsertRowid as number;
-}
-
 before(async () => {
   await startServer();
-  token = await createUser('catalog-dedupe-teacher');
+  await createUser('catalog-dedupe-teacher');
   const row = db.prepare('SELECT id FROM users WHERE username = ?').get('catalog-dedupe-teacher') as {
     id: number;
   };
   uid = row.id;
   studentId = db
     .prepare(`INSERT INTO students (user_id, name, grade, subject) VALUES (?, '去重学生', '初二', '物理')`)
-    .run(uid)
-    .lastInsertRowid as number;
+    .run(uid).lastInsertRowid as number;
 });
 
 /** 目录维护端点已收敛到首启管理员（DEFAULT_ADMIN_USER），拿它的会话调用 */
@@ -142,8 +123,8 @@ describe('dedupeCourseCatalog', () => {
     const builtin = addImport('2026-2027个性化小初全年课程体系目录.xlsx', 'b'.repeat(64), 1);
 
     // 用户的行 id 更小，但保留的应该是内置那份
-    const mineA = addCourse(mine);
-    const mineB = addCourse(mine, { seq: 2, content: '物态变化' });
+    void addCourse(mine);
+    void addCourse(mine, { seq: 2, content: '物态变化' });
     const builtinA = addCourse(builtin, { textbook: '沪科版' });
     const builtinB = addCourse(builtin, { seq: 2, content: '物态变化' });
 
@@ -153,10 +134,7 @@ describe('dedupeCourseCatalog', () => {
     assert.ok(r.removed > 0 || r.groups > 0);
 
     const kept = db.prepare('SELECT id, textbook FROM course_catalog ORDER BY seq').all() as any[];
-    assert.deepEqual(
-      kept.map((k) => k.id).sort(),
-      [builtinA, builtinB].sort()
-    );
+    assert.deepEqual(kept.map((k) => k.id).sort(), [builtinA, builtinB].sort());
     // 保留行带着内置那份的字段（教材版本没被用户的行覆盖）
     assert.equal(kept.find((k) => k.id === builtinA).textbook, '沪科版');
     assert.equal(count('SELECT COUNT(*) AS n FROM course_catalog'), 2);
@@ -190,7 +168,10 @@ describe('dedupeCourseCatalog', () => {
     assert.equal(r.removed, 1);
     // 都不是内置时留最早的（id 最小）
     const kept = db.prepare('SELECT id FROM course_catalog').all() as { id: number }[];
-    assert.deepEqual(kept.map((k) => k.id), [withSpace]);
+    assert.deepEqual(
+      kept.map((k) => k.id),
+      [withSpace],
+    );
   });
 
   test('合并后一条课都不剩的导入记录会被清掉', () => {
@@ -201,10 +182,11 @@ describe('dedupeCourseCatalog', () => {
 
     const r = dedupeCourseCatalog({ force: true });
     assert.equal(r.importsRemoved, 1);
-    const rows = db
-      .prepare('SELECT id FROM catalog_imports WHERE id IN (?, ?)')
-      .all(gone, kept) as { id: number }[];
-    assert.deepEqual(rows.map((x) => x.id), [kept]);
+    const rows = db.prepare('SELECT id FROM catalog_imports WHERE id IN (?, ?)').all(gone, kept) as { id: number }[];
+    assert.deepEqual(
+      rows.map((x) => x.id),
+      [kept],
+    );
   });
 
   test('幂等：跑过一次后按留痕跳过，不再动数据', () => {
@@ -225,10 +207,7 @@ describe('dedupeCourseCatalog', () => {
     assert.ok(skipped.removed === 0 && skipped.groups === 0);
     assert.equal(count('SELECT COUNT(*) AS n FROM course_catalog'), 3, '未传 force 时不该合并');
 
-    assert.ok(
-      db.prepare('SELECT name FROM schema_migrations WHERE name = ?').get(CATALOG_DEDUPE_VERSION),
-      '应该留痕'
-    );
+    assert.ok(db.prepare('SELECT name FROM schema_migrations WHERE name = ?').get(CATALOG_DEDUPE_VERSION), '应该留痕');
   });
 
   test('没有重复时返回全 0', () => {
@@ -236,11 +215,14 @@ describe('dedupeCourseCatalog', () => {
     addCourse(im, { seq: 6, content: '唯一的一门课' });
 
     const r = dedupeCourseCatalog({ force: true });
-    assert.deepEqual({ groups: r.groups, removed: r.removed, reassigned: r.reassigned }, {
-      groups: 0,
-      removed: 0,
-      reassigned: 0,
-    });
+    assert.deepEqual(
+      { groups: r.groups, removed: r.removed, reassigned: r.reassigned },
+      {
+        groups: 0,
+        removed: 0,
+        reassigned: 0,
+      },
+    );
     assert.equal(count('SELECT COUNT(*) AS n FROM course_catalog'), 1);
   });
 
@@ -258,9 +240,7 @@ describe('dedupeCourseCatalog', () => {
     assert.equal(r.removed, 0, '没有重复可合并');
     // 用户的导入有课程，不是空导入；内置导入无课程但它是内置的，都应保留
     assert.equal(r.importsRemoved, 0, '用户导入有课程非空、内置导入虽空但受保护，均不应被清理');
-    const left = db
-      .prepare('SELECT id, is_builtin, courses_imported FROM catalog_imports ORDER BY id')
-      .all() as any[];
+    const left = db.prepare('SELECT id, is_builtin, courses_imported FROM catalog_imports ORDER BY id').all() as any[];
     assert.deepEqual(left.map((x) => x.id).sort(), [mine, builtin].sort());
     assert.equal(left.find((x) => x.id === builtin)!.is_builtin, 1, '内置导入应保留');
     assert.equal(count('SELECT COUNT(*) AS n FROM course_catalog'), 1, '课程本身还在');
@@ -282,14 +262,14 @@ describe('POST /api/catalog/reset-to-builtin', () => {
     assert.equal(res.body.importsRemoved, 1);
     // 线上入口永远顺带重新灌库，小初 + 高中两份全年目录都得回来
     assert.ok(res.body.reseeded > 1000, '应该重新灌回内置目录，实际 ' + res.body.reseeded);
-    const builtinFiles = db
-      .prepare('SELECT filename FROM catalog_imports WHERE is_builtin = 1')
-      .all() as { filename: string }[];
-    for (const f of [
-      '2026-2027个性化小初全年课程体系目录.xlsx',
-      '2026-2027个性化高中全年课程体系目录.xlsx',
-    ]) {
-      assert.ok(builtinFiles.some((x) => x.filename === f), '导入历史里缺 ' + f);
+    const builtinFiles = db.prepare('SELECT filename FROM catalog_imports WHERE is_builtin = 1').all() as {
+      filename: string;
+    }[];
+    for (const f of ['2026-2027个性化小初全年课程体系目录.xlsx', '2026-2027个性化高中全年课程体系目录.xlsx']) {
+      assert.ok(
+        builtinFiles.some((x) => x.filename === f),
+        '导入历史里缺 ' + f,
+      );
     }
   });
 

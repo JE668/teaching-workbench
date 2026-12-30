@@ -15,7 +15,7 @@ export interface IndexJobStatus {
  * 将文本按段落/长度分块
  */
 function chunkText(text: string, maxChunkSize = 1500, overlap = 200): string[] {
-  const paragraphs = text.split(/\n\s*\n/).filter(p => p.trim().length > 0);
+  const paragraphs = text.split(/\n\s*\n/).filter((p) => p.trim().length > 0);
   const chunks: string[] = [];
   let currentChunk = '';
 
@@ -38,7 +38,7 @@ function chunkText(text: string, maxChunkSize = 1500, overlap = 200): string[] {
   }
   if (currentChunk) chunks.push(currentChunk.trim());
 
-  return chunks.filter(c => c.length > 50); // 过滤过短片段
+  return chunks.filter((c) => c.length > 50); // 过滤过短片段
 }
 
 /**
@@ -78,12 +78,15 @@ async function indexSourceItem(params: {
 
   // 同一来源重复索引采用事务替换，避免每次增量任务都追加重复分块。
   db.transaction(() => {
-    db.prepare('DELETE FROM group_knowledge_chunks WHERE user_id = ? AND source_type = ? AND source_id = ?')
-      .run(userId, sourceType, sourceId);
+    db.prepare('DELETE FROM group_knowledge_chunks WHERE user_id = ? AND source_type = ? AND source_id = ?').run(
+      userId,
+      sourceType,
+      sourceId,
+    );
     const insert = db.prepare(
       `INSERT INTO group_knowledge_chunks
        (user_id, subject_group, source_type, source_id, chunk_text, embedding, metadata_json, indexed_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+8 hours'))`
+       VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+8 hours'))`,
     );
     for (const item of pending) {
       insert.run(userId, subjectGroup, sourceType, sourceId, item.text, item.embedding, item.metadataJson);
@@ -96,12 +99,25 @@ async function indexSourceItem(params: {
  * 索引单个回访记录
  */
 export async function indexFollowup(userId: number, followupId: number): Promise<number> {
-  const row = db.prepare(
-    `SELECT f.id, f.user_id, f.student_id, f.content, f.created_at, s.name as student_name, s.subject AS subject_group, s.grade
+  const row = db
+    .prepare(
+      `SELECT f.id, f.user_id, f.student_id, f.content, f.created_at, s.name as student_name, s.subject AS subject_group, s.grade
      FROM followups f
      JOIN students s ON s.id = f.student_id AND s.user_id = f.user_id
-     WHERE f.id = ? AND f.user_id = ?`
-  ).get(followupId, userId) as { id: number; user_id: number; student_id: number; content: string; created_at: string; student_name: string; subject_group: string; grade: string } | undefined;
+     WHERE f.id = ? AND f.user_id = ?`,
+    )
+    .get(followupId, userId) as
+    | {
+        id: number;
+        user_id: number;
+        student_id: number;
+        content: string;
+        created_at: string;
+        student_name: string;
+        subject_group: string;
+        grade: string;
+      }
+    | undefined;
 
   if (!row) return 0;
 
@@ -126,15 +142,28 @@ export async function indexFollowup(userId: number, followupId: number): Promise
  * 索引单个观察记录
  */
 export async function indexObservation(userId: number, observationId: number): Promise<number> {
-  const row = db.prepare(
-    `SELECT o.id, o.user_id, o.student_name, o.subject AS subject_group, o.grade,
+  const row = db
+    .prepare(
+      `SELECT o.id, o.user_id, o.student_name, o.subject AS subject_group, o.grade,
             o.topic, o.class_notes, o.report, o.overall_grade, o.observed_at, o.created_at
      FROM observations o
-     WHERE o.id = ? AND o.user_id = ?`
-  ).get(observationId, userId) as {
-    id: number; user_id: number; student_name: string | null; subject_group: string | null; grade: string | null;
-    topic: string; class_notes: string; report: string; overall_grade: string | null; observed_at: string | null; created_at: string;
-  } | undefined;
+     WHERE o.id = ? AND o.user_id = ?`,
+    )
+    .get(observationId, userId) as
+    | {
+        id: number;
+        user_id: number;
+        student_name: string | null;
+        subject_group: string | null;
+        grade: string | null;
+        topic: string;
+        class_notes: string;
+        report: string;
+        overall_grade: string | null;
+        observed_at: string | null;
+        created_at: string;
+      }
+    | undefined;
 
   if (!row) return 0;
 
@@ -146,7 +175,7 @@ export async function indexObservation(userId: number, observationId: number): P
     observation_created_at: row.observed_at || row.created_at,
   };
   const text = [row.topic, row.class_notes, row.report]
-    .filter(part => typeof part === 'string' && part.trim())
+    .filter((part) => typeof part === 'string' && part.trim())
     .join('\n\n');
 
   return indexSourceItem({
@@ -163,21 +192,33 @@ export async function indexObservation(userId: number, observationId: number): P
  * 索引单个月报
  */
 export async function indexReport(userId: number, reportId: number): Promise<number> {
-  const report = db.prepare(
-    `SELECT r.id, r.user_id, r.student_id, r.year_month, s.name as student_name, s.subject AS subject_group, s.grade
+  const report = db
+    .prepare(
+      `SELECT r.id, r.user_id, r.student_id, r.year_month, s.name as student_name, s.subject AS subject_group, s.grade
      FROM monthly_reports r
      JOIN students s ON s.id = r.student_id AND s.user_id = r.user_id
-     WHERE r.id = ? AND r.user_id = ?`
-  ).get(reportId, userId) as { id: number; user_id: number; student_id: number; year_month: string; student_name: string; subject_group: string; grade: string } | undefined;
+     WHERE r.id = ? AND r.user_id = ?`,
+    )
+    .get(reportId, userId) as
+    | {
+        id: number;
+        user_id: number;
+        student_id: number;
+        year_month: string;
+        student_name: string;
+        subject_group: string;
+        grade: string;
+      }
+    | undefined;
 
   if (!report) return 0;
 
   // 获取报告条目
-  const items = db.prepare(
-    `SELECT kind, content FROM report_items WHERE report_id = ? AND user_id = ?`
-  ).all(reportId, userId) as { kind: string; content: string }[];
+  const items = db
+    .prepare(`SELECT kind, content FROM report_items WHERE report_id = ? AND user_id = ?`)
+    .all(reportId, userId) as { kind: string; content: string }[];
 
-  const fullText = items.map(i => `[${i.kind}] ${i.content}`).join('\n\n');
+  const fullText = items.map((i) => `[${i.kind}] ${i.content}`).join('\n\n');
   if (!fullText.trim()) return 0;
 
   const metadata = {
@@ -227,12 +268,14 @@ export async function incrementalIndex(params: {
   // 索引回访
   if (types.includes('followup')) {
     const filter = filters('f', 'created_at');
-    const followups = db.prepare(
-      `SELECT f.id FROM followups f
+    const followups = db
+      .prepare(
+        `SELECT f.id FROM followups f
        JOIN students s ON s.id = f.student_id AND s.user_id = f.user_id
        WHERE ${filter.where}
-       ORDER BY f.created_at DESC`
-    ).all(...filter.values) as { id: number }[];
+       ORDER BY f.created_at DESC`,
+      )
+      .all(...filter.values) as { id: number }[];
 
     for (const f of followups) {
       try {
@@ -249,11 +292,13 @@ export async function incrementalIndex(params: {
   // 索引观察
   if (types.includes('observation')) {
     const filter = filters('o', 'created_at');
-    const observations = db.prepare(
-      `SELECT o.id FROM observations o
+    const observations = db
+      .prepare(
+        `SELECT o.id FROM observations o
        WHERE ${filter.where}
-       ORDER BY o.created_at DESC`
-    ).all(...filter.values) as { id: number }[];
+       ORDER BY o.created_at DESC`,
+      )
+      .all(...filter.values) as { id: number }[];
 
     for (const o of observations) {
       try {
@@ -270,12 +315,14 @@ export async function incrementalIndex(params: {
   // 索引月报
   if (types.includes('report')) {
     const filter = filters('r', 'created_at');
-    const reports = db.prepare(
-      `SELECT r.id FROM monthly_reports r
+    const reports = db
+      .prepare(
+        `SELECT r.id FROM monthly_reports r
        JOIN students s ON s.id = r.student_id AND s.user_id = r.user_id
        WHERE ${filter.where}
-       ORDER BY r.year_month DESC`
-    ).all(...filter.values) as { id: number }[];
+       ORDER BY r.year_month DESC`,
+      )
+      .all(...filter.values) as { id: number }[];
 
     for (const r of reports) {
       try {
@@ -295,10 +342,7 @@ export async function incrementalIndex(params: {
 /**
  * 全量重建索引（慎用）
  */
-export async function rebuildIndex(params: {
-  userId: number;
-  subjectGroup?: string;
-}): Promise<IndexJobStatus> {
+export async function rebuildIndex(params: { userId: number; subjectGroup?: string }): Promise<IndexJobStatus> {
   const { userId, subjectGroup } = params;
 
   // 先清空该用户/教研组的索引
@@ -314,10 +358,14 @@ export async function rebuildIndex(params: {
 /**
  * 删除特定源的索引（源被删除时调用）
  */
-export async function deleteSourceIndex(userId: number, sourceType: 'followup' | 'report' | 'observation', sourceId: number): Promise<number> {
-  const result = db.prepare(
-    `DELETE FROM group_knowledge_chunks WHERE user_id = ? AND source_type = ? AND source_id = ?`
-  ).run(userId, sourceType, sourceId);
+export async function deleteSourceIndex(
+  userId: number,
+  sourceType: 'followup' | 'report' | 'observation',
+  sourceId: number,
+): Promise<number> {
+  const result = db
+    .prepare(`DELETE FROM group_knowledge_chunks WHERE user_id = ? AND source_type = ? AND source_id = ?`)
+    .run(userId, sourceType, sourceId);
 
   return result.changes;
 }
@@ -325,6 +373,11 @@ export async function deleteSourceIndex(userId: number, sourceType: 'followup' |
 /**
  * 记录索引变更事件
  */
-export async function recordIndexChangeEvent(userId: number, sourceType: 'followup' | 'report' | 'observation', sourceId: number, action: 'created' | 'updated' | 'deleted'): Promise<void> {
+export async function recordIndexChangeEvent(
+  userId: number,
+  sourceType: 'followup' | 'report' | 'observation',
+  sourceId: number,
+  action: 'created' | 'updated' | 'deleted',
+): Promise<void> {
   await recordChangeEvent('knowledge_chunk', 0, [`${action}:${sourceType}:${sourceId}`], 1, userId);
 }

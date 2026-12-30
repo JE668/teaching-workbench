@@ -53,7 +53,10 @@ export interface ReportSummary {
 }
 
 /** 把一行教师统计 + 学生网格入库 */
-function insertTeacherStats(reportId: number, rows: ReturnType<typeof parseTeacherStats>): {
+function insertTeacherStats(
+  reportId: number,
+  rows: ReturnType<typeof parseTeacherStats>,
+): {
   teacherRows: number;
   studentRows: number;
   errors: number;
@@ -92,15 +95,23 @@ function insertTeacherStats(reportId: number, rows: ReturnType<typeof parseTeach
       JSON.stringify(row.extra ?? {}),
       row.students.length,
       idx,
-      row.sourceRow
+      row.sourceRow,
     );
     const teacherStatId = Number(teacherResult.lastInsertRowid);
     teacherRows++;
 
     for (const s of row.students) {
       insStudent.run(
-        reportId, row.tab, row.teacherName || null, row.subjectGroup ?? null,
-        teacherStatId, s.studentId ?? null, s.name, s.status as GridStatus, s.slot, row.sourceRow
+        reportId,
+        row.tab,
+        row.teacherName || null,
+        row.subjectGroup ?? null,
+        teacherStatId,
+        s.studentId ?? null,
+        s.name,
+        s.status as GridStatus,
+        s.slot,
+        row.sourceRow,
       );
       studentRows++;
     }
@@ -120,17 +131,31 @@ function insertManagerPerf(reportId: number, rows: ReturnType<typeof parseManage
     VALUES
       (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.managerName,
-      r.renew.one2one ?? null, r.renew.one2many ?? null, r.renew.small ?? null,
-      r.renew.other ?? null, r.renew.total ?? null,
-      r.newsign.one2one ?? null, r.newsign.one2many ?? null, r.newsign.small ?? null,
-      r.newsign.other ?? null, r.newsign.total ?? null,
-      r.renewedCount ?? null, r.tutoredCount ?? null, r.renewRate ?? null,
-      r.taskAmount ?? null, r.cashflowTotal ?? null, r.completionRate ?? null,
-      r.actualStudents ?? null, r.perStudent ?? null, r.avgOrder ?? null,
-      r.gap80 ?? null, r.sourceRow
+      reportId,
+      r.managerName,
+      r.renew.one2one ?? null,
+      r.renew.one2many ?? null,
+      r.renew.small ?? null,
+      r.renew.other ?? null,
+      r.renew.total ?? null,
+      r.newsign.one2one ?? null,
+      r.newsign.one2many ?? null,
+      r.newsign.small ?? null,
+      r.newsign.other ?? null,
+      r.newsign.total ?? null,
+      r.renewedCount ?? null,
+      r.tutoredCount ?? null,
+      r.renewRate ?? null,
+      r.taskAmount ?? null,
+      r.cashflowTotal ?? null,
+      r.completionRate ?? null,
+      r.actualStudents ?? null,
+      r.perStudent ?? null,
+      r.avgOrder ?? null,
+      r.gap80 ?? null,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -143,12 +168,22 @@ function insertFunnel(reportId: number, rows: ReturnType<typeof parseFunnel>): n
        enroll_days, coef, type, course_product, class_last1, class_last2, renewed, source_row)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.managerName ?? null, r.studentId ?? null, r.studentName,
-      r.grade ?? null, r.firstEnrollDate ?? null, r.enrollDays ?? null,
-      r.coef ?? null, r.type ?? null, r.courseProduct ?? null,
-      r.classLast1 ?? null, r.classLast2 ?? null, r.renewed ?? null, r.sourceRow
+      reportId,
+      r.managerName ?? null,
+      r.studentId ?? null,
+      r.studentName,
+      r.grade ?? null,
+      r.firstEnrollDate ?? null,
+      r.enrollDays ?? null,
+      r.coef ?? null,
+      r.type ?? null,
+      r.courseProduct ?? null,
+      r.classLast1 ?? null,
+      r.classLast2 ?? null,
+      r.renewed ?? null,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -161,10 +196,22 @@ function insertDepositCoupons(reportId: number, rows: ReturnType<typeof parseDep
        pay_status, student_id, student_name, grade, intended_grade, remark, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.employee, r.amount, r.createdAt, r.useStatus, r.useRefundAt, r.contractNo,
-      r.payStatus, r.studentId, r.studentName, r.grade, r.intendedGrade, r.remark, r.sourceRow,
+      reportId,
+      r.employee,
+      r.amount,
+      r.createdAt,
+      r.useStatus,
+      r.useRefundAt,
+      r.contractNo,
+      r.payStatus,
+      r.studentId,
+      r.studentName,
+      r.grade,
+      r.intendedGrade,
+      r.remark,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -176,10 +223,23 @@ function insertPlanAllocations(reportId: number, rows: ReturnType<typeof parsePl
        amount_1v1, amount_1vmany, amount_class, keshi_per_keci, capacity_per_keci, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.studentName, r.grade, r.manager, r.subject, r.teacher, r.keciCount, r.keshi,
-      r.amount, r.amount1v1, r.amount1vMany, r.amountClass, r.keshiPerKeci, r.capacityPerKeci, r.sourceRow,
+      reportId,
+      r.studentName,
+      r.grade,
+      r.manager,
+      r.subject,
+      r.teacher,
+      r.keciCount,
+      r.keshi,
+      r.amount,
+      r.amount1v1,
+      r.amount1vMany,
+      r.amountClass,
+      r.keshiPerKeci,
+      r.capacityPerKeci,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -192,10 +252,19 @@ function insertActualPerfs(reportId: number, rows: ReturnType<typeof parseActual
        new_amount, renew_amount, total_amount, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.person, r.personNo, r.contractType, r.student, r.contractGrade, r.productType,
-      r.newAmount, r.renewAmount, r.totalAmount, r.sourceRow,
+      reportId,
+      r.person,
+      r.personNo,
+      r.contractType,
+      r.student,
+      r.contractGrade,
+      r.productType,
+      r.newAmount,
+      r.renewAmount,
+      r.totalAmount,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -207,9 +276,18 @@ function insertCloseEvents(reportId: number, rows: ReturnType<typeof parseCloseE
       (report_id, student_name, student_id, subject, manager, teacher, month, status, grade, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.studentName, r.studentId, r.subject, r.manager, r.teacher, r.month, r.status, r.grade, r.sourceRow,
+      reportId,
+      r.studentName,
+      r.studentId,
+      r.subject,
+      r.manager,
+      r.teacher,
+      r.month,
+      r.status,
+      r.grade,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -224,12 +302,26 @@ function insertSubjectDetails(reportId: number, rows: ReturnType<typeof parseXuk
        course_product, subject_renewed, renew_product, renew_hours, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.studentId, r.studentName, r.teacher, r.teacherNo, r.manager, r.grade,
-      r.subjectGroup, r.bigSubjectGroup, r.subject, r.remainingHours, r.remainingSegment,
-      r.lastMonthSubjectStatus, r.courseProduct, r.subjectRenewed, r.renewProduct,
-      r.renewHours, r.sourceRow,
+      reportId,
+      r.studentId,
+      r.studentName,
+      r.teacher,
+      r.teacherNo,
+      r.manager,
+      r.grade,
+      r.subjectGroup,
+      r.bigSubjectGroup,
+      r.subject,
+      r.remainingHours,
+      r.remainingSegment,
+      r.lastMonthSubjectStatus,
+      r.courseProduct,
+      r.subjectRenewed,
+      r.renewProduct,
+      r.renewHours,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -243,11 +335,23 @@ function insertStudentDetails(reportId: number, rows: ReturnType<typeof parseStu
        coef, type, course_product, class_last1, class_last2, renewed, renew_time, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.studentId, r.studentName, r.manager, r.grade, r.firstEnrollDate,
-      r.enrollDays, r.coef, r.type, r.courseProduct, r.classLast1, r.classLast2,
-      r.renewed, r.renewTime, r.sourceRow,
+      reportId,
+      r.studentId,
+      r.studentName,
+      r.manager,
+      r.grade,
+      r.firstEnrollDate,
+      r.enrollDays,
+      r.coef,
+      r.type,
+      r.courseProduct,
+      r.classLast1,
+      r.classLast2,
+      r.renewed,
+      r.renewTime,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -260,10 +364,21 @@ function insertRemainingHours(reportId: number, rows: ReturnType<typeof parseRem
        remaining_hours, stop_date, manager, manager_no, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.studentName, r.studentId, r.grade, r.school, r.subject, r.studentStatus, r.subjectStatus,
-      r.remainingHours, r.stopDate, r.manager, r.managerNo, r.sourceRow,
+      reportId,
+      r.studentName,
+      r.studentId,
+      r.grade,
+      r.school,
+      r.subject,
+      r.studentStatus,
+      r.subjectStatus,
+      r.remainingHours,
+      r.stopDate,
+      r.manager,
+      r.managerNo,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -275,7 +390,7 @@ function insertConsumptionMonthly(reportId: number, rows: ReturnType<typeof pars
       (report_id, month, teacher, sessions, scheduled_hours, actual_hours, unsettled, unsettled_hours)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(reportId, r.month, r.teacher, r.sessions, r.scheduledHours, r.actualHours, r.unsettled, r.unsettledHours);
   });
   return rows.length;
@@ -288,11 +403,25 @@ function insertLessonSessions(reportId: number, rows: ReturnType<typeof parseLes
        teacher, subject_group, subject, product_type, scheduled_hours, actual_hours, status, attendance, source_row)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   );
-  rows.forEach(r => {
+  rows.forEach((r) => {
     ins.run(
-      reportId, r.courseId, r.lessonDate, r.lessonMonth, r.studentId, r.studentName, r.grade, r.manager,
-      r.teacher, r.subjectGroup, r.subject, r.productType, r.scheduledHours, r.actualHours,
-      r.status, r.attendance, r.sourceRow,
+      reportId,
+      r.courseId,
+      r.lessonDate,
+      r.lessonMonth,
+      r.studentId,
+      r.studentName,
+      r.grade,
+      r.manager,
+      r.teacher,
+      r.subjectGroup,
+      r.subject,
+      r.productType,
+      r.scheduledHours,
+      r.actualHours,
+      r.status,
+      r.attendance,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -325,12 +454,16 @@ function toReportSummary(row: any, deduplicated = false): ReportSummary {
 }
 
 function findReportByHash(fileHash: string, userId: number): ReportSummary | null {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT * FROM renewal_report
     WHERE file_hash = ? AND uploaded_by = ?
       AND status IN ('committed', 'committed_with_warnings', 'rejected', 'failed')
     ORDER BY id DESC LIMIT 1
-  `).get(fileHash, userId);
+  `,
+    )
+    .get(fileHash, userId);
   return row ? toReportSummary(row, true) : null;
 }
 
@@ -360,8 +493,14 @@ async function runRenewalImport(
   `);
   const insertIssue = (reportId: number, issue: RenewalQualityIssue): void => {
     insError.run(
-      reportId, issue.sheetName, issue.rowNumber, issue.columnNumber, issue.fieldName,
-      issue.errorType, issue.severity, issue.errorMessage,
+      reportId,
+      issue.sheetName,
+      issue.rowNumber,
+      issue.columnNumber,
+      issue.fieldName,
+      issue.errorType,
+      issue.severity,
+      issue.errorMessage,
       issue.details ? JSON.stringify(issue.details) : null,
     );
   };
@@ -370,9 +509,7 @@ async function runRenewalImport(
   const workbook = new ExcelJS.Workbook();
   try {
     // exceljs 与 Node 的 Buffer 类型声明不同，运行时使用同一份 Buffer 字节。
-    await workbook.xlsx.load(
-      buffer as unknown as Parameters<ExcelJS.Xlsx['load']>[0]
-    );
+    await workbook.xlsx.load(buffer as unknown as Parameters<ExcelJS.Xlsx['load']>[0]);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     log.error({ err: msg }, '续费 xlsx 工作簿解析失败');
@@ -382,13 +519,21 @@ async function runRenewalImport(
         const info = insReport.run(fileName, fileSize, fileHash, uploadedBy);
         reportId = Number(info.lastInsertRowid);
         insertIssue(reportId, {
-          errorType: 'xlsx_parse_error', severity: 'error', sheetName: null,
-          rowNumber: null, columnNumber: null, fieldName: null,
+          errorType: 'xlsx_parse_error',
+          severity: 'error',
+          sheetName: null,
+          rowNumber: null,
+          columnNumber: null,
+          fieldName: null,
           errorMessage: publicMessage,
         });
-        renewalDb.prepare(`
+        renewalDb
+          .prepare(
+            `
           UPDATE renewal_report SET status = 'failed', error_count = 1, note = ? WHERE id = ?
-        `).run(publicMessage, reportId);
+        `,
+          )
+          .run(publicMessage, reportId);
       });
       recordFailure();
     } catch (recordErr) {
@@ -416,11 +561,11 @@ async function runRenewalImport(
   // 原始导出表：学生×科目 科次明细 + 学生粒度续生明细（导出值是真值，不含公式）
   const parsedSubjects = parseXukeDetail(workbook);
   const parsedStudentDetails = parseStudentRenewalDetail(workbook);
-  const parsedSubjectsMissing = findSheet(workbook, SHEET_ALIASES.xuke.aliases, SHEET_ALIASES.xuke.fingerprints) === null;
-  const parsedStudentDetailsMissing = findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints) === null;
-  const issues = inspectRenewalWorkbookQuality(
-    workbook, parsedTeachers, parsedPerf, parsedFunnel,
-  );
+  const parsedSubjectsMissing =
+    findSheet(workbook, SHEET_ALIASES.xuke.aliases, SHEET_ALIASES.xuke.fingerprints) === null;
+  const parsedStudentDetailsMissing =
+    findSheet(workbook, SHEET_ALIASES.funnel.aliases, SHEET_ALIASES.funnel.fingerprints) === null;
+  const issues = inspectRenewalWorkbookQuality(workbook, parsedTeachers, parsedPerf, parsedFunnel);
   // 原始导出必须认得出主表；认不出说明 sheet 改名或传错表型，整批为空却标 committed 会误导看板。
   // 注意只判「表在不在」，不判「有没有行」：真实导出存在有表无行的情况，不能因此拒绝。
   if (parsedSubjectsMissing || parsedStudentDetailsMissing) {
@@ -440,14 +585,13 @@ async function runRenewalImport(
   const hasBlockingWarnings = issues.some(
     (issue) => issue.severity === 'warning' && !nonBlockingWarningTypes.has(issue.errorType),
   );
-  const status = hasErrors
-    ? 'rejected'
-    : hasBlockingWarnings ? 'committed_with_warnings' : 'committed';
+  const status = hasErrors ? 'rejected' : hasBlockingWarnings ? 'committed_with_warnings' : 'committed';
 
   const run = renewalDb.transaction(() => {
     const info = insReport.run(fileName, fileSize, fileHash, uploadedBy);
     reportId = Number(info.lastInsertRowid);
-    renewalDb.prepare('UPDATE renewal_report SET stat_month = ?, center_name = ? WHERE id = ?')
+    renewalDb
+      .prepare('UPDATE renewal_report SET stat_month = ?, center_name = ? WHERE id = ?')
       .run(meta.statMonth, meta.centerName, reportId);
 
     let rowCount = 0;
@@ -464,24 +608,54 @@ async function runRenewalImport(
       const lessonRows = insertLessonSessions(reportId, parsedLessons);
       const subjectRows = insertSubjectDetails(reportId, parsedSubjects);
       const studentDetailRows = insertStudentDetails(reportId, parsedStudentDetails);
-      rowCount = teacherRows.teacherRows + teacherRows.studentRows + perfRows + funnelRows + depositRows
-        + planRows + actualRows + closeRows + remainingRows + consumptionRows
-        + subjectRows + studentDetailRows + lessonRows;
-      log.info({
-        reportId, rowCount, teacherRows: teacherRows.teacherRows, perfRows, funnelRows, depositRows,
-        planRows, actualRows, closeRows, remainingRows, consumptionRows,
-        subjectRows, studentDetailRows, lessonRows, meta, status,
-      }, '续费统计表已导入');
+      rowCount =
+        teacherRows.teacherRows +
+        teacherRows.studentRows +
+        perfRows +
+        funnelRows +
+        depositRows +
+        planRows +
+        actualRows +
+        closeRows +
+        remainingRows +
+        consumptionRows +
+        subjectRows +
+        studentDetailRows +
+        lessonRows;
+      log.info(
+        {
+          reportId,
+          rowCount,
+          teacherRows: teacherRows.teacherRows,
+          perfRows,
+          funnelRows,
+          depositRows,
+          planRows,
+          actualRows,
+          closeRows,
+          remainingRows,
+          consumptionRows,
+          subjectRows,
+          studentDetailRows,
+          lessonRows,
+          meta,
+          status,
+        },
+        '续费统计表已导入',
+      );
     }
     for (const issue of issues) insertIssue(reportId, issue);
-    renewalDb.prepare(`
+    renewalDb
+      .prepare(
+        `
       UPDATE renewal_report SET row_count = ?, error_count = ?, status = ? WHERE id = ?
-    `).run(rowCount, issues.length, status, reportId);
+    `,
+      )
+      .run(rowCount, issues.length, status, reportId);
     // 覆盖式上传：同一账号只保留最新一批。旧批次的明细表都挂在 renewal_report(id)
     // 的 FK CASCADE 上，删主行即可整批清空；失败的批次（rejected）也一并清掉，
     // 免得下拉里堆一串同名文件让用户不知道看哪份。
-    renewalDb.prepare('DELETE FROM renewal_report WHERE uploaded_by = ? AND id <> ?')
-      .run(uploadedBy, reportId);
+    renewalDb.prepare('DELETE FROM renewal_report WHERE uploaded_by = ? AND id <> ?').run(uploadedBy, reportId);
   });
   try {
     run();
@@ -501,14 +675,14 @@ export async function importRenewalFile(
   filePath: string,
   fileName: string,
   fileSize: number,
-  uploadedBy: number
+  uploadedBy: number,
 ): Promise<ReportSummary> {
   const buffer = fs.readFileSync(filePath);
   const fileHash = createHash('sha256').update(buffer).digest('hex');
 
   const importKey = `${uploadedBy}:${fileHash}`;
   const active = activeImports.get(importKey);
-  if (active) return { ...await active, deduplicated: true };
+  if (active) return { ...(await active), deduplicated: true };
   const existing = findReportByHash(fileHash, uploadedBy);
   if (existing) return existing;
 
@@ -522,22 +696,31 @@ export async function importRenewalFile(
 }
 
 export function ownsReport(reportId: number, userId: number): boolean {
-  return renewalDb.prepare('SELECT 1 FROM renewal_report WHERE id = ? AND uploaded_by = ?').get(reportId, userId) !== undefined;
+  return (
+    renewalDb.prepare('SELECT 1 FROM renewal_report WHERE id = ? AND uploaded_by = ?').get(reportId, userId) !==
+    undefined
+  );
 }
 
 /** 取当前用户最新一份已提交的报表 id；没有则 null */
 export function latestReportId(userId: number): number | null {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT id FROM renewal_report
     WHERE uploaded_by = ? AND status IN ('committed', 'committed_with_warnings')
     ORDER BY uploaded_at DESC, id DESC LIMIT 1
-  `).get(userId) as { id: number } | undefined;
+  `,
+    )
+    .get(userId) as { id: number } | undefined;
   return row?.id ?? null;
 }
 
 /** 列出当前用户的报表批次（最新在前） */
 export function listReports(userId: number): ReportSummary[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT r.id, r.file_name, r.file_size, r.stat_month, r.center_name, r.row_count,
            r.error_count, r.status, r.uploaded_at,
            (SELECT MAX(s.fetched_at) FROM renewal_bi_sync s
@@ -546,8 +729,10 @@ export function listReports(userId: number): ReportSummary[] {
     -- 按统计月倒序，不是按上传时间：历史月份补进来时「上传时间」全是今天，
     -- 按上传时间排会让下拉框变成 2022-08 → 2015-02 → 2026-12 这种乱序。
     ORDER BY r.stat_month DESC, r.uploaded_at DESC, r.id DESC
-  `).all(userId) as any[];
-  return rows.map(r => ({
+  `,
+    )
+    .all(userId) as any[];
+  return rows.map((r) => ({
     reportId: r.id,
     fileName: r.file_name,
     fileSize: r.file_size,

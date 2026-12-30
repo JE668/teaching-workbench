@@ -60,8 +60,10 @@ async function openPending(account: string): Promise<string> {
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
     return json({});
   });
   const login = await ssoAccountLogin(account, 'pw');
@@ -71,7 +73,9 @@ async function openPending(account: string): Promise<string> {
 
 /** 覆盖三件事：密码不是明文、错误话术透传、成功时两边会话都写进本机。 */
 test('账号登录把密码 RSA 加密后再发，明文不出本机', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   let sent = '';
   stubFetch((_url, init) => {
     sent = String(init?.body ?? '');
@@ -87,7 +91,9 @@ test('账号登录把密码 RSA 加密后再发，明文不出本机', async (t)
 });
 
 test('密码错时透传 SSO 的原话与滑块标记，而不是笼统的登录失败', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch(() => json({ success: false, msg: '用户不存在或密码不正确', should_pass_captcha: true }));
   const result = await ssoAccountLogin('X49763', 'pw');
   assert.equal(result.ok, false);
@@ -96,9 +102,12 @@ test('密码错时透传 SSO 的原话与滑块标记，而不是笼统的登录
 });
 
 test('登录成功后一路换出 BI token 与 Boss 会话，两侧 hasSession 都为真', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
-    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.includes('/v2/user/signin'))
+      return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
     if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
     if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
@@ -117,15 +126,19 @@ test('登录成功后一路换出 BI token 与 Boss 会话，两侧 hasSession �
 
 test('同一套账号登录也换出教学平台 access-token，并只写进当前账号的会话', async (t) => {
   const TEACHING_TOKEN = 'teach-' + 'token-' + '123456';
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   let callback = '';
   stubFetch((url) => {
-    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.includes('/v2/user/signin'))
+      return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
     if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
     if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
     if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
-    if (url.endsWith('/oauth2/teaching')) return redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1');
+    if (url.endsWith('/oauth2/teaching'))
+      return redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1');
     if (url.includes('/tea_api/v1/oauth2/callback')) {
       callback = url;
       return json({ data: { 'access-token': TEACHING_TOKEN } });
@@ -143,14 +156,18 @@ test('同一套账号登录也换出教学平台 access-token，并只写进当�
 });
 
 test('教学平台没换出授权时给出原因，但不能影响已经拿到的 BI / Boss 会话', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
-    if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
+    if (url.includes('/v2/user/signin'))
+      return json({ success: true }, ['sessionac-prd=abc; Path=/; Domain=.xiaojiaoyu100.com']);
     if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
     if (url.endsWith('/oauth2/boss')) return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
     if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
-    if (url.endsWith('/oauth2/teaching')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fteaching');
+    if (url.endsWith('/oauth2/teaching'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fteaching');
     return json({});
   });
   const result = await ssoAccountLogin('X49763', 'pw', 6);
@@ -164,12 +181,15 @@ test('教学平台没换出授权时给出原因，但不能影响已经拿到�
 });
 
 test('只有 BI 换成功时仍算登录成功，把 Boss 的失败原因带出来', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc']);
     if (url.endsWith('/oauth2/bi')) return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t2; Path=/']);
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fboss');
     return json({});
   });
 
@@ -182,11 +202,15 @@ test('只有 BI 换成功时仍算登录成功，把 Boss 的失败原因带出�
 });
 
 test('需要二次验证时交出 twoStepId 与可选方式，而不是报失败', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
-  stubFetch(() => json({
-    success: false,
-    two_step: { two_step_id: 'ts-9', methods: ['sms', 'wx'], phone: '138****8000' },
-  }));
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
+  stubFetch(() =>
+    json({
+      success: false,
+      two_step: { two_step_id: 'ts-9', methods: ['sms', 'wx'], phone: '138****8000' },
+    }),
+  );
   const result = await ssoAccountLogin('X49763', 'pw');
   assert.equal(result.ok, false);
   if (result.ok) return;
@@ -198,9 +222,14 @@ test('需要二次验证时交出 twoStepId 与可选方式，而不是报失败
 });
 
 test('贴来的 Cookie 里没有 SSO 会话时直接说清楚，不去发无用的兑换请求', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   let touched = 0;
-  stubFetch(() => { touched += 1; return json({}); });
+  stubFetch(() => {
+    touched += 1;
+    return json({});
+  });
   const result = await ssoAdoptSsoCookie('SPRING-SESSION-ID=x');
   assert.equal(result.ok, false);
   assert.equal(touched, 0);
@@ -208,12 +237,16 @@ test('贴来的 Cookie 里没有 SSO 会话时直接说清楚，不去发无用�
 
 /** SSO 打回「身份验证」页时不能报成「没下发授权码」：这是半登录态，要接着做二次验证。 */
 test('密码对了但 SSO 要求身份验证时，转成需要二次验证并带上打码手机号', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
     return json({});
   });
 
@@ -228,7 +261,9 @@ test('密码对了但 SSO 要求身份验证时，转成需要二次验证并带
 });
 
 test('半登录态：短信码用 SSO 绑定手机号发送，验证通过后两侧会话都换出来', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   const calls: { url: string; body: string }[] = [];
   let verified = false;
   stubFetch((url, init) => {
@@ -236,15 +271,20 @@ test('半登录态：短信码用 SSO 绑定手机号发送，验证通过后两
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
     if (url.endsWith('/oauth2/bi')) {
-      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+      if (!verified)
+        return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
       return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     }
     if (url.endsWith('/oauth2/boss')) {
-      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+      if (!verified)
+        return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
       return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
     }
     if (url.includes('/v2/oauth2/2step/sms')) return json({ success: true, msg: '验证码已发送' });
-    if (url.endsWith('/v2/oauth2/2step')) { verified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' }); }
+    if (url.endsWith('/v2/oauth2/2step')) {
+      verified = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
+    }
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t9; Path=/']);
     if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s9; Path=/']);
     return json({});
@@ -271,10 +311,11 @@ test('半登录态：短信码用 SSO 绑定手机号发送，验证通过后两
   assert.deepEqual(JSON.parse(verifyCall!.body), { code: '123456' });
 });
 
-
 /** 浏览器登录成功后会跳到 /index/user/info：那一次页面请求（连同 /v2/user/info）才是会话成立的地方。 */
 test('登录成功后先确认 SSO 会话再兑换：预热页 → signin → 会话页 → /v2/user/info', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   const urls: string[] = [];
   stubFetch((url) => {
     urls.push(url);
@@ -301,12 +342,16 @@ test('登录成功后先确认 SSO 会话再兑换：预热页 → signin → �
 });
 
 test('会话没被认下来时，把根因写在话术最前面而不是只说没授权码', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=abc; Path=/']);
-    if (url.endsWith('/v2/user/info')) return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
+    if (url.endsWith('/v2/user/info'))
+      return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
     if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/?next=%2Foauth2%2Fboss');
     return json({});
   });
 
@@ -320,13 +365,18 @@ test('会话没被认下来时，把根因写在话术最前面而不是只说�
 
 /** 企微扫码：取码端点只负责给一张码，确认与否要看轮询端点。 */
 test('取企业微信二维码时从嵌套结构里挖出扫码内容，而不是把整个响应当字符串', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
-    if (url.endsWith('/v2/oauth2/2step/wx')) return json({ success: true, data: { qr_code_url: 'https://open.weixin.qq.com/connect/qrconnect?code=Q1' } });
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/v2/oauth2/2step/wx'))
+      return json({ success: true, data: { qr_code_url: 'https://open.weixin.qq.com/connect/qrconnect?code=Q1' } });
     return json({});
   });
   const login = await ssoAccountLogin('X49763', 'pw');
@@ -338,12 +388,16 @@ test('取企业微信二维码时从嵌套结构里挖出扫码内容，而不�
 });
 
 test('扫码没确认时轮询返回 pending，不会提前宣告登录成功', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr2; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
     if (url.endsWith('/v2/oauth2/2step/wx')) return json({ data: { qr_code: 'QR2' } });
     if (url.endsWith('/v2/oauth2/2step/wxMs')) return json({ success: false, msg: '已扫码，等待确认' });
     return json({});
@@ -357,7 +411,9 @@ test('扫码没确认时轮询返回 pending，不会提前宣告登录成功', 
 });
 
 test('扫码确认后同一次轮询就把 BI token 与 Boss 会话换出来', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   let scanned = false;
   stubFetch((url, init) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr3; Path=/']);
@@ -372,7 +428,8 @@ test('扫码确认后同一次轮询就把 BI token 与 Boss 会话换出来', a
         ? redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO9')
         : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
     }
-    if (url.endsWith('/v2/oauth2/2step/wx')) return json({ data: { qrcode: 'https://open.weixin.qq.com/connect/qrconnect?code=QR3' } });
+    if (url.endsWith('/v2/oauth2/2step/wx'))
+      return json({ data: { qrcode: 'https://open.weixin.qq.com/connect/qrconnect?code=QR3' } });
     if (url.endsWith('/v2/oauth2/2step/wxMs')) {
       scanned = true;
       return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
@@ -394,13 +451,18 @@ test('扫码确认后同一次轮询就把 BI token 与 Boss 会话换出来', a
 });
 
 test('二维码请求被 401 拒掉时清掉待验证会话，让人重新登录而不是一直轮询', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   stubFetch((url) => {
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=qr4; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
-    if (url.endsWith('/v2/oauth2/2step/wx')) return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/v2/oauth2/2step/wx'))
+      return { status: 401, text: async () => '', headers: { get: () => null, getSetCookie: () => [] } } as any;
     return json({});
   });
   const login = await ssoAccountLogin('X49763', 'pw');
@@ -417,7 +479,9 @@ test('二维码请求被 401 拒掉时清掉待验证会话，让人重新登录
  * 用户日常走企微验证码，走错端点就会变成「点了没收到码」。
  */
 test('企业微信验证码：发送与校验各走自己的端点，不落回短信', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   const calls: { url: string; body: string }[] = [];
   let verified = false;
   stubFetch((url, init) => {
@@ -425,11 +489,13 @@ test('企业微信验证码：发送与校验各走自己的端点，不落回�
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13812341111' } });
     if (url.endsWith('/oauth2/bi')) {
-      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+      if (!verified)
+        return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
       return redirect('https://bi.xiaojiaoyu100.com/?code=BI1');
     }
     if (url.endsWith('/oauth2/boss')) {
-      if (!verified) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+      if (!verified)
+        return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
       return redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1');
     }
     if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) {
@@ -449,20 +515,27 @@ test('企业微信验证码：发送与校验各走自己的端点，不落回�
   const sent = await ssoSendCode(login.twoStepId, 'wx');
   assert.equal(sent.ok, true);
   assert.match(sent.message, /企业微信/);
-  const sendCall = calls.find(c => c.url.endsWith('/v2/oauth2/2step/wxMs'));
+  const sendCall = calls.find((c) => c.url.endsWith('/v2/oauth2/2step/wxMs'));
   assert.ok(sendCall, '应该打到企业微信发码端点');
   assert.deepEqual(JSON.parse(sendCall.body), {});
-  assert.equal(calls.some(c => c.url.includes('/2step/sms')), false, '企微验证码不该顺带发短信');
+  assert.equal(
+    calls.some((c) => c.url.includes('/2step/sms')),
+    false,
+    '企微验证码不该顺带发短信',
+  );
 
   const done = await ssoVerifyCode(login.twoStepId, '654321', 'wx');
   assert.equal(done.ok, true);
-  const verifyCall = calls.find(c => c.url.endsWith('/v2/oauth2/2step/wxMsOAuth'));
+  const verifyCall = calls.find((c) => c.url.endsWith('/v2/oauth2/2step/wxMsOAuth'));
   assert.ok(verifyCall, '校验该走 wxMsOAuth');
   assert.deepEqual(JSON.parse(verifyCall.body), { code: '654321' });
 });
 
 test('BI/Boss 发码冷却按规范化账号共享：同账号不同 twoStepId/方式被拦，60 秒后放行', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; resetSsoSendCooldownForTests(); });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+    resetSsoSendCooldownForTests();
+  });
   resetSsoSendCooldownForTests();
   let now = 1_700_000_000_000;
   setSsoSendCooldownNowForTests(() => now);
@@ -507,7 +580,9 @@ test('BI/Boss 发码冷却按规范化账号共享：同账号不同 twoStepId/�
 });
 
 test('BI/Boss 发码上游失败时释放占位，可立即重发', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   resetSsoSendCooldownForTests();
   const id = await openPending('student-retry');
   let fail = true;
@@ -528,11 +603,12 @@ test('BI/Boss 发码上游失败时释放占位，可立即重发', async (t) =>
   assert.equal(count, 2);
 });
 
-
 // ── 双二次验证：一次账号密码，分别起 BI / BOSS 与教学平台两条独立的二次验证通道 ──
 
 test('双二次验证：一次账号密码起两条独立验证，两边都通过才一起登录三个系统', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   const TEACHING_TOKEN = 'teach-' + 'dual-' + '123456';
   const calls: { url: string; body: string }[] = [];
   let biVerified = false;
@@ -541,22 +617,31 @@ test('双二次验证：一次账号密码起两条独立验证，两边都通�
     calls.push({ url, body: String(init?.body ?? '') });
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13800138000' } });
-    if (url.endsWith('/oauth2/bi')) return biVerified
-      ? redirect('https://bi.xiaojiaoyu100.com/?code=BI1')
-      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return biVerified
-      ? redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1')
-      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
-    if (url.endsWith('/oauth2/teaching')) return teachVerified
-      ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1')
-      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+    if (url.endsWith('/oauth2/bi'))
+      return biVerified
+        ? redirect('https://bi.xiaojiaoyu100.com/?code=BI1')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return biVerified
+        ? redirect('https://xhboss.xiaojiaoyu100.com/oauth2Callback?code=BO1')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/teaching'))
+      return teachVerified
+        ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE1')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
     if (url.includes('/tea_api/v1/oauth2/callback')) return json({ data: { 'access-token': TEACHING_TOKEN } });
     if (url.includes('/api/v2.0/login')) return json({}, ['token=t1; Path=/']);
     if (url.includes('loginCallBackNew.do')) return json({}, ['SPRING-SESSION-ID=s1; Path=/']);
     if (url.includes('/v2/oauth2/2step/sms')) return json({ success: true, msg: '验证码已发送' });
-    if (url.includes('/v2/oauth2/2step/wxMsOAuth')) { teachVerified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' }); }
+    if (url.includes('/v2/oauth2/2step/wxMsOAuth')) {
+      teachVerified = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/teaching' });
+    }
     if (url.includes('/v2/oauth2/2step/wxMs')) return json({ success: true, msg: '验证码已发送' });
-    if (url.endsWith('/v2/oauth2/2step')) { biVerified = true; return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' }); }
+    if (url.endsWith('/v2/oauth2/2step')) {
+      biVerified = true;
+      return json({ success: true, redirect_uri: 'https://login.xiaojiaoyu100.com/oauth2/bi' });
+    }
     return json({});
   });
 
@@ -577,7 +662,9 @@ test('双二次验证：一次账号密码起两条独立验证，两边都通�
   assert.notEqual(biLane.twoStepId, teachLane.twoStepId, '两条通道要各有一个待验证会话');
   assert.ok(biLane.phoneMask);
   // 教学通道的 signin 带 next=/oauth2/teaching，BI / BOSS 通道不带 next
-  const signins = calls.filter((c) => c.url.includes('/v2/user/signin')).map((c) => JSON.parse(c.body) as { next?: string });
+  const signins = calls
+    .filter((c) => c.url.includes('/v2/user/signin'))
+    .map((c) => JSON.parse(c.body) as { next?: string });
   assert.equal(signins.length, 2);
   assert.deepEqual(signins.map((s) => s.next ?? '').sort(), ['', '/oauth2/teaching']);
   assert.equal(getBiSyncSummary(OWNER).hasSession, false, '还没过二次验证，不能提前拿到 BI 会话');
@@ -600,7 +687,10 @@ test('双二次验证：一次账号密码起两条独立验证，两边都通�
   assert.equal(sendBi.ok, true);
   const sendTeach = await ssoDualSendCode(ticketId, 'teaching', 'wx', undefined, OWNER);
   assert.equal(sendTeach.ok, true, '一边发过码不应拦住另一边的发送');
-  assert.ok(calls.some((c) => c.url.includes('/v2/oauth2/2step/sms')) && calls.some((c) => c.url.includes('/v2/oauth2/2step/wxMs')));
+  assert.ok(
+    calls.some((c) => c.url.includes('/v2/oauth2/2step/sms')) &&
+      calls.some((c) => c.url.includes('/v2/oauth2/2step/wxMs')),
+  );
 
   const afterBi = await ssoDualVerifyCode(ticketId, 'bi_boss', '111111', 'sms', OWNER);
   assert.equal(afterBi.ok, false);
@@ -627,19 +717,25 @@ test('双二次验证：一次账号密码起两条独立验证，两边都通�
 });
 
 test('双二次验证：一张卡验证码填错只标那一张，仍可重试，另一张通过也不会提前登录', async (t) => {
-  t.after(() => { globalThis.fetch = realFetch; });
+  t.after(() => {
+    globalThis.fetch = realFetch;
+  });
   const calls: string[] = [];
   let teachVerified = false;
   stubFetch((url, init) => {
     calls.push(url);
     if (url.includes('/v2/user/signin')) return json({ success: true }, ['sessionac-prd=half; Path=/']);
     if (url.includes('/v2/user/data')) return json({ data: { name: '张三', phone: '13800138000' } });
-    if (url.endsWith('/oauth2/bi')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
-    if (url.endsWith('/oauth2/boss')) return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
-    if (url.endsWith('/oauth2/teaching')) return teachVerified
-      ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE2')
-      : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
-    if (url.includes('/tea_api/v1/oauth2/callback')) return json({ data: { 'access-token': 'teach-' + 'retry-' + '1' } });
+    if (url.endsWith('/oauth2/bi'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fbi');
+    if (url.endsWith('/oauth2/boss'))
+      return redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fboss');
+    if (url.endsWith('/oauth2/teaching'))
+      return teachVerified
+        ? redirect('https://teaching.xiaojiaoyu100.com/tea_api/v1/oauth2/callback?code=TE2')
+        : redirect('https://login.xiaojiaoyu100.com/index/user/info/authenticate?next=%2Foauth2%2Fteaching');
+    if (url.includes('/tea_api/v1/oauth2/callback'))
+      return json({ data: { 'access-token': 'teach-' + 'retry-' + '1' } });
     if (url.endsWith('/v2/oauth2/2step/wxMsOAuth')) {
       const code = JSON.parse(String(init?.body ?? '{}')).code;
       if (code !== '654321') return json({ success: false, msg: '验证码错误或已过期' });

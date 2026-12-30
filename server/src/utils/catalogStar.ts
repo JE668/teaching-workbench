@@ -193,7 +193,12 @@ export function parseStarResponse(text: string, validIds: Set<number>): StarDeci
   return extractByRegex(String(text || ''), validIds, seen, decisions);
 }
 
-function extractByRegex(text: string, validIds: Set<number>, seen: Set<number>, decisions: StarDecision[]): StarDecision[] {
+function extractByRegex(
+  text: string,
+  validIds: Set<number>,
+  seen: Set<number>,
+  decisions: StarDecision[],
+): StarDecision[] {
   const re = /["']?\bid\b["']?\s*[:=]\s*(\d+)\s*[,}\s]\s*["']?(?:star|mastery|value)\b["']?\s*[:=]\s*(\d+)/gi;
   const re2 = /["']?(?:star|mastery)\b["']?\s*[:=]\s*(\d+)\s*[,}]\s*["']?\bid\b["']?\s*[:=]\s*(\d+)/gi;
   const push = (idRaw: string, starRaw: string): void => {

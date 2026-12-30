@@ -110,7 +110,10 @@ describe('月度报告 · 创建与查询', () => {
     assert.equal(res.body.items.length, 2);
     assert.equal(res.body.items[0].content, '第一课');
     assert.equal(res.body.items[1].content, '第二课');
-    assert.deepEqual(res.body.items.map((i: any) => i.sort), [1, 2]);
+    assert.deepEqual(
+      res.body.items.map((i: any) => i.sort),
+      [1, 2],
+    );
   });
 
   test('查不存在的报告返回 404', async () => {
@@ -151,10 +154,7 @@ describe('月度报告 · 修改', () => {
 
   test('改别人的报告返回 404', async () => {
     const id = report.id;
-    assert.equal(
-      (await req('PATCH', `/api/reports/${id}`, { token: otherToken, body: { term: '春季' } })).status,
-      404
-    );
+    assert.equal((await req('PATCH', `/api/reports/${id}`, { token: otherToken, body: { term: '春季' } })).status, 404);
   });
 });
 
@@ -314,10 +314,7 @@ describe('明细行', () => {
     const id = report.id;
     const list = (await req('GET', `/api/reports/${id}`, { token })).body.items;
     if (!list.length) return;
-    assert.equal(
-      (await req('DELETE', `/api/reports/${id}/items/${list[0].id}`, { token: otherToken })).status,
-      404
-    );
+    assert.equal((await req('DELETE', `/api/reports/${id}/items/${list[0].id}`, { token: otherToken })).status, 404);
   });
 });
 
@@ -410,12 +407,12 @@ describe('阶测安排自动生成', () => {
     assert.equal(res.body.suggestions.length, 1);
     assert.deepEqual(
       res.body.suggestions[0].courses.map((c: any) => c.content),
-      ['整式的加减', '一元一次方程', '二元一次方程组']
+      ['整式的加减', '一元一次方程', '二元一次方程组'],
     );
     assert.equal(res.body.suggestions[0].courseCount, 3);
     assert.equal(
       res.body.suggestions[0].content,
-      '秋季度第一次阶测安排：覆盖整式的加减、一元一次方程、二元一次方程组（共3课）；时间9月29日：'
+      '秋季度第一次阶测安排：覆盖整式的加减、一元一次方程、二元一次方程组（共3课）；时间9月29日：',
     );
 
     // 覆盖写进阶测行文案，Excel 导出的日期解析靠它，不能被覆盖文案挤掉
@@ -532,7 +529,10 @@ describe('导出 Excel', () => {
     assert.equal(ws.getCell(1, 1).text, '一可 秋季初二物理 4月总结');
     const titles: string[] = [];
     for (let n = 1; n <= ws.rowCount; n++) titles.push((ws.getRow(n).getCell(1).text as string) || '');
-    assert.ok(titles.includes('一可 秋季初二物理 5月规划'), '规划块标题应为 5月规划，实际标题: ' + JSON.stringify(titles));
+    assert.ok(
+      titles.includes('一可 秋季初二物理 5月规划'),
+      '规划块标题应为 5月规划，实际标题: ' + JSON.stringify(titles),
+    );
     assert.ok(!titles.some((t) => /5月总结/.test(t)), '总结标题不应被上移的 5 月课带成 5月');
   });
 
@@ -564,7 +564,7 @@ describe('导出 Excel', () => {
     // 规划开关关了，文件名也不能再提规划区块
     assert.equal(
       decodeURIComponent((res.headers.get('content-disposition') || '').split("''")[1]),
-      '一可 秋季初二物理 12月总结.xlsx'
+      '一可 秋季初二物理 12月总结.xlsx',
     );
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(res.buf as unknown as ArrayBuffer);
@@ -591,7 +591,7 @@ describe('导出 Excel', () => {
     assert.equal(res.status, 200);
     assert.equal(
       decodeURIComponent((res.headers.get('content-disposition') || '').split("''")[1]),
-      '一可 寒假初二物理 总结与规划.xlsx'
+      '一可 寒假初二物理 总结与规划.xlsx',
     );
   });
 });
@@ -673,9 +673,23 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
   /** 插一条目录课，返回 id */
   function seedCourse(over: Partial<Record<string, unknown>>): number {
     const c = {
-      user_id: ncUserId, import_id: null, band: '初中', term: '秋季', grade: '初二',
-      subject: '物理', track: '', seq: 0, content: '', type: '同步', score: '',
-      difficulty: '', impact: '', textbook: '', section: '', sheet: '', source_row: 0,
+      user_id: ncUserId,
+      import_id: null,
+      band: '初中',
+      term: '秋季',
+      grade: '初二',
+      subject: '物理',
+      track: '',
+      seq: 0,
+      content: '',
+      type: '同步',
+      score: '',
+      difficulty: '',
+      impact: '',
+      textbook: '',
+      section: '',
+      sheet: '',
+      source_row: 0,
       ...over,
     };
     return db
@@ -685,14 +699,15 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
             type, score, difficulty, impact, textbook, section, sheet, source_row)
          VALUES
            (@user_id, @import_id, @band, @term, @grade, @subject, @track, @seq, @content,
-            @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`
+            @type, @score, @difficulty, @impact, @textbook, @section, @sheet, @source_row)`,
       )
       .run(c).lastInsertRowid as number;
   }
 
   async function ncReport(yearMonth: string) {
     const res = await req('POST', '/api/reports', {
-      token, body: { studentId: ncStudent.id, yearMonth, term: '秋季' },
+      token,
+      body: { studentId: ncStudent.id, yearMonth, term: '秋季' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return res.body.report;
@@ -706,27 +721,47 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
   test('力学轨道上了第 1 门 → 推荐第 2 门；光学轨道没上 → 推荐第 1 门', async () => {
     const m1 = seedCourse({ track: '力学', seq: 1, content: '力的基本概念' });
     const m2 = seedCourse({ track: '力学', seq: 2, content: '牛顿第一定律' });
-    const m3 = seedCourse({ track: '力学', seq: 3, content: '牛顿第二定律' });
+    void seedCourse({ track: '力学', seq: 3, content: '牛顿第二定律' });
     const o1 = seedCourse({ track: '光学', seq: 1, content: '光的反射' });
-    const o2 = seedCourse({ track: '光学', seq: 2, content: '凸透镜成像' });
+    void seedCourse({ track: '光学', seq: 2, content: '凸透镜成像' });
 
     const r = await ncReport('2026-11');
     // 本月总结上了力学第 1 门（course_id 关联目录）
     await req('POST', `/api/reports/${r.id}/items`, {
-      token, body: { kind: 'summary', content: '力的基本概念', courseId: m1 },
+      token,
+      body: { kind: 'summary', content: '力的基本概念', courseId: m1 },
     });
 
     const res = await req('GET', `/api/reports/${r.id}/next-courses`, { token });
     assert.equal(res.status, 200);
-    const byTrack = new Map<string, { track: string; takenCount: number; totalCount: number; course: { id: number; content: string }; finished: boolean }>(res.body.suggestions.map((s: { track: string; takenCount: number; totalCount: number; course: { id: number; content: string }; finished: boolean }) => [s.track, s]));
+    const byTrack = new Map<
+      string,
+      {
+        track: string;
+        takenCount: number;
+        totalCount: number;
+        course: { id: number; content: string };
+        finished: boolean;
+      }
+    >(
+      res.body.suggestions.map(
+        (s: {
+          track: string;
+          takenCount: number;
+          totalCount: number;
+          course: { id: number; content: string };
+          finished: boolean;
+        }) => [s.track, s],
+      ),
+    );
 
-    const mech = byTrack.get('力学')!
+    const mech = byTrack.get('力学')!;
     assert.equal(mech.takenCount, 1);
     assert.equal(mech.totalCount, 3);
     assert.equal(mech.course.id, m2);
     assert.equal(mech.course.content, '牛顿第一定律');
 
-    const opt = byTrack.get('光学')!
+    const opt = byTrack.get('光学')!;
     assert.equal(opt.takenCount, 0);
     assert.equal(opt.course.id, o1);
     assert.equal(opt.course.content, '光的反射');
@@ -736,8 +771,14 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
     const a1 = seedCourse({ track: '声学', seq: 1, content: '声音的产生' });
     const a2 = seedCourse({ track: '声学', seq: 2, content: '声音的传播' });
     const r = await ncReport('2026-12');
-    await req('POST', `/api/reports/${r.id}/items`, { token, body: { kind: 'summary', content: '声音的产生', courseId: a1 } });
-    await req('POST', `/api/reports/${r.id}/items`, { token, body: { kind: 'summary', content: '声音的传播', courseId: a2 } });
+    await req('POST', `/api/reports/${r.id}/items`, {
+      token,
+      body: { kind: 'summary', content: '声音的产生', courseId: a1 },
+    });
+    await req('POST', `/api/reports/${r.id}/items`, {
+      token,
+      body: { kind: 'summary', content: '声音的传播', courseId: a2 },
+    });
 
     const res = await req('GET', `/api/reports/${r.id}/next-courses`, { token });
     const acoustic = res.body.suggestions.find((s: any) => s.track === '声学');
@@ -751,7 +792,15 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
     seedCourse({ term: '寒假', track: '错学期', seq: 1, content: '寒假的课' });
     const r = await ncReport('2027-01');
     const res = await req('GET', `/api/reports/${r.id}/next-courses`, { token });
-    const tracks = res.body.suggestions.map((s: { track: string; takenCount: number; totalCount: number; course: { id: number; content: string }; finished: boolean }) => s.track);
+    const tracks = res.body.suggestions.map(
+      (s: {
+        track: string;
+        takenCount: number;
+        totalCount: number;
+        course: { id: number; content: string };
+        finished: boolean;
+      }) => s.track,
+    );
     assert.ok(!tracks.includes('错年级'));
     assert.ok(!tracks.includes('错学期'));
   });
@@ -760,9 +809,8 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
   // /next-courses 曾经抄了 `WHERE user_id = ?` —— 只有种子目录的播种管理员账号能得到推荐，
   // 其余老师全部恒空。这条用例专门把"属于别人的目录课"喂进来，旧代码必红。
   test('别的账号导入的同年级同学科目录课，也应进入推荐（目录全局共享）', async () => {
-    const other = db
-      .prepare("INSERT INTO users (username, password) VALUES ('nc-other-teacher', 'x')")
-      .run().lastInsertRowid as number;
+    const other = db.prepare("INSERT INTO users (username, password) VALUES ('nc-other-teacher', 'x')").run()
+      .lastInsertRowid as number;
     const foreign = seedCourse({
       user_id: other,
       track: '他账号轨道',
@@ -785,7 +833,10 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
     const h1 = seedCourse({ track: '热学', seq: 1, content: '温度' });
     const h2 = seedCourse({ track: '热学', seq: 2, content: '内能' });
     const lastMonth = await ncReport('2026-09');
-    await req('POST', `/api/reports/${lastMonth.id}/items`, { token, body: { kind: 'summary', content: '温度', courseId: h1 } });
+    await req('POST', `/api/reports/${lastMonth.id}/items`, {
+      token,
+      body: { kind: 'summary', content: '温度', courseId: h1 },
+    });
     const thisMonth = await ncReport('2026-10');
     const res = await req('GET', `/api/reports/${thisMonth.id}/next-courses`, { token });
     const heat = res.body.suggestions.find((s: any) => s.track === '热学');
@@ -796,7 +847,9 @@ describe('目录智能排课 · 按轨道推荐下月该上什么', () => {
 
 describe('班级批量复用 · 一份班级行套用到同班同学', () => {
   // 同班 = 同 grade+subject+term+year_month。用独立学生，避免串到别的用例的报告
-  let s1: any = null, s2: any = null, s3: any = null;
+  let s1: any = null,
+    s2: any = null,
+    s3: any = null;
 
   before(async () => {
     s1 = await createStudent(token, { name: '班长', grade: '初三', subject: '化学' });
@@ -806,7 +859,8 @@ describe('班级批量复用 · 一份班级行套用到同班同学', () => {
 
   async function clsReport(studentId: number, ym = '2026-10') {
     const res = await req('POST', '/api/reports', {
-      token, body: { studentId, yearMonth: ym, term: '秋季' },
+      token,
+      body: { studentId, yearMonth: ym, term: '秋季' },
     });
     assert.equal(res.status, 200, JSON.stringify(res.body));
     return res.body.report;
@@ -836,7 +890,8 @@ describe('班级批量复用 · 一份班级行套用到同班同学', () => {
     const r1 = await clsReport(s1.id, '2026-11');
     // 同学生但不同年级的报告
     const otherGrade = await req('POST', '/api/reports', {
-      token, body: { studentId: s2.id, yearMonth: '2026-11', term: '秋季', grade: '高二', subject: '化学' },
+      token,
+      body: { studentId: s2.id, yearMonth: '2026-11', term: '秋季', grade: '高二', subject: '化学' },
     });
     assert.equal(otherGrade.status, 200);
     const res = await req('GET', `/api/reports/${r1.id}/classmates`, { token });
@@ -853,7 +908,8 @@ describe('班级批量复用 · 一份班级行套用到同班同学', () => {
     await setIntro(r2.id, 'planIntro', '乙自己的规划');
 
     const res = await req('POST', `/api/reports/${r1.id}/apply-to-class`, {
-      token, body: { summary: true },
+      token,
+      body: { summary: true },
     });
     assert.equal(res.status, 200);
     assert.equal(res.body.updated >= 1, true);
@@ -884,7 +940,8 @@ describe('班级批量复用 · 一份班级行套用到同班同学', () => {
     await setIntro(r2.id, 'summaryIntro', '乙已有内容');
 
     const res = await req('POST', `/api/reports/${r1.id}/apply-to-class`, {
-      token, body: { summary: true },
+      token,
+      body: { summary: true },
     });
     assert.equal(res.status, 400, '空总结不该套用');
     const after = await req('GET', `/api/reports/${r2.id}`, { token });

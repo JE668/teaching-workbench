@@ -21,7 +21,10 @@ export function sanitizeErrorMessages(req: Request, res: Response, next: NextFun
   const originalJson = res.json.bind(res);
   res.json = function (body: any) {
     if (res.statusCode >= 500 && body && typeof body === 'object' && body.message) {
-      log.warn({ path: req.path, method: req.method, leakedMessage: body.message }, '500 响应泄露 error.message，已抹除');
+      log.warn(
+        { path: req.path, method: req.method, leakedMessage: body.message },
+        '500 响应泄露 error.message，已抹除',
+      );
       return originalJson({ ...body, message: undefined });
     }
     return originalJson(body);

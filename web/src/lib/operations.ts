@@ -63,7 +63,9 @@ export interface OpsOperatingIncome {
 
 export async function fetchOperatingIncome(month?: string | null): Promise<OpsOperatingIncome> {
   const query = month ? '?month=' + encodeURIComponent(month) : '';
-  const res = await api.get<{ income: OpsOperatingIncome; daily?: OpsDailyIncomeLive; cashflow?: OpsCashflowLive }>('/operations/income' + query);
+  const res = await api.get<{ income: OpsOperatingIncome; daily?: OpsDailyIncomeLive; cashflow?: OpsCashflowLive }>(
+    '/operations/income' + query,
+  );
   return {
     ...res.income,
     ...(res.daily ? { daily: res.daily } : {}),
@@ -73,26 +75,50 @@ export async function fetchOperatingIncome(month?: string | null): Promise<OpsOp
 
 /** 教师营收：BI 实时教师报表。科组是教师归属匹配后的展示分组。 */
 export interface OpsTeacherIncomeRow {
-  teacherId: string; teacherNo: string; teacherName: string;
+  teacherId: string;
+  teacherNo: string;
+  teacherName: string;
   group: string;
   groupSource: 'manual' | 'subject_detail' | 'department' | 'ambiguous' | 'unclassified';
   businessDepartment?: '个性化教学部' | '班课教学部' | '其他';
   businessDepartmentSource?: 'manual' | 'line' | 'missing';
-  workType: string; lineName: string; stationName: string; department: string; campus: string;
-  oneOnOne: number; oneToManyExam: number; oneToManyQuality: number;
-  smallClassExam: number; smallClassQuality: number; eliteClass: number; total: number;
+  workType: string;
+  lineName: string;
+  stationName: string;
+  department: string;
+  campus: string;
+  oneOnOne: number;
+  oneToManyExam: number;
+  oneToManyQuality: number;
+  smallClassExam: number;
+  smallClassQuality: number;
+  eliteClass: number;
+  total: number;
   personalizedRevenue?: number;
   classRevenue?: number;
   otherRevenue?: number;
 }
 export interface OpsTeacherGroup {
-  group: OpsTeacherIncomeRow['group']; total: number; share: number | null; teachers: number;
-  oneOnOne: number; oneToMany: number; smallClass: number; other: number;
+  group: OpsTeacherIncomeRow['group'];
+  total: number;
+  share: number | null;
+  teachers: number;
+  oneOnOne: number;
+  oneToMany: number;
+  smallClass: number;
+  other: number;
 }
 export interface OpsTeacherIncomeOverview {
-  month: string; months: string[]; date: string | null; dates: string[];
-  total: number; teacherCount: number; rows: OpsTeacherIncomeRow[]; byGroup: OpsTeacherGroup[];
-  scopeNote: string; fetchedAt: string | null;
+  month: string;
+  months: string[];
+  date: string | null;
+  dates: string[];
+  total: number;
+  teacherCount: number;
+  rows: OpsTeacherIncomeRow[];
+  byGroup: OpsTeacherGroup[];
+  scopeNote: string;
+  fetchedAt: string | null;
 }
 export async function fetchTeacherIncome(month: string, date?: string | null): Promise<OpsTeacherIncomeOverview> {
   const query = new URLSearchParams({ month });
@@ -101,9 +127,17 @@ export async function fetchTeacherIncome(month: string, date?: string | null): P
   return res.overview;
 }
 
-export interface TeacherAttrInput { department: '' | '个性化教学部' | '班课教学部' | '其他'; subjectGroup: string }
+export interface TeacherAttrInput {
+  department: '' | '个性化教学部' | '班课教学部' | '其他';
+  subjectGroup: string;
+}
 /** 保存人工老师属性（部门、科组）；两个都留空即清除，恢复自动归类。 */
-export async function saveTeacherAttribute(teacherId: string, input: TeacherAttrInput): Promise<{ assignment: { teacherId: string; department: string | null; subjectGroup: string | null; updatedAt: string } }> {
+export async function saveTeacherAttribute(
+  teacherId: string,
+  input: TeacherAttrInput,
+): Promise<{
+  assignment: { teacherId: string; department: string | null; subjectGroup: string | null; updatedAt: string };
+}> {
   return api.put('/operations/teacher-income/attributes/' + encodeURIComponent(teacherId), input);
 }
 export async function clearTeacherAttribute(teacherId: string): Promise<void> {
@@ -173,8 +207,16 @@ export interface OpsTeacherRow {
   share: number | null;
 }
 
-export interface OpsSegment { segment: string; hours: number; students: number }
-export interface OpsSubjectHours { subject: string; hours: number; students: number }
+export interface OpsSegment {
+  segment: string;
+  hours: number;
+  students: number;
+}
+export interface OpsSubjectHours {
+  subject: string;
+  hours: number;
+  students: number;
+}
 
 export interface OpsConsumption {
   months: OpsMonthly[];
@@ -740,7 +782,9 @@ export interface OpsSourcesHealth {
 
 /** 数据来源体检：哪些表有数、覆盖哪几个月、缺什么 */
 export async function fetchOpsSources(reportId: number): Promise<OpsSourcesHealth> {
-  return api.get<OpsSourcesHealth>('/operations/sources?' + new URLSearchParams({ reportId: String(reportId) }).toString());
+  return api.get<OpsSourcesHealth>(
+    '/operations/sources?' + new URLSearchParams({ reportId: String(reportId) }).toString(),
+  );
 }
 
 /** 月度矩阵：与 server/src/operations/monthly.ts 一一对应 */
@@ -765,7 +809,11 @@ export interface OpsMatrixRow {
   cells: Record<OpsMatrixColumn, OpsMatrixCell>;
 }
 
-export interface OpsStructureSlice { label: string; value: number; share: number }
+export interface OpsStructureSlice {
+  label: string;
+  value: number;
+  share: number;
+}
 
 /** 教学平台 3S 的一块：课堂反馈 / 个辅方案 / 阶段评估 / 课前备课 */
 export interface OpsServiceBlock {
@@ -850,7 +898,10 @@ export interface OpsMonthlyBoard {
     stop: number;
     reactivated: number;
     subjects: number;
-    byColumn: Record<OpsMatrixColumn, { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }>;
+    byColumn: Record<
+      OpsMatrixColumn,
+      { rate: number | null; finish: number; stop: number; reactivated: number; subjects: number }
+    >;
   };
   /** 3S 四块：率 + 上次同步结果；从没同步过时 rate 为 null */
   service: {
@@ -904,13 +955,14 @@ export interface OpsMetricDetail {
 }
 
 /** 经营总览下钻：3S / 流失率返回逐条记录，BI 仅汇总的返回对应事实并说明粒度。 */
-export async function fetchMetricDetail(
-  month: string,
-  row: string,
-  column: OpsMatrixColumn,
-): Promise<OpsMetricDetail> {
+export async function fetchMetricDetail(month: string, row: string, column: OpsMatrixColumn): Promise<OpsMetricDetail> {
   const res = await api.get<{ detail: OpsMetricDetail }>(
-    '/operations/monthly/detail?month=' + encodeURIComponent(month) + '&row=' + encodeURIComponent(row) + '&column=' + encodeURIComponent(column),
+    '/operations/monthly/detail?month=' +
+      encodeURIComponent(month) +
+      '&row=' +
+      encodeURIComponent(row) +
+      '&column=' +
+      encodeURIComponent(column),
   );
   return res.detail;
 }
@@ -921,7 +973,9 @@ export async function fetchChurnDetail(
   group?: string,
 ): Promise<OpsChurnDetail> {
   const groupQuery = group ? '&group=' + encodeURIComponent(group) : '';
-  return api.get<OpsChurnDetail>('/operations/monthly/churn?month=' + encodeURIComponent(month) + '&key=' + key + groupQuery);
+  return api.get<OpsChurnDetail>(
+    '/operations/monthly/churn?month=' + encodeURIComponent(month) + '&key=' + key + groupQuery,
+  );
 }
 
 export interface OpsMonthlySyncResult {
@@ -987,8 +1041,7 @@ export interface DataSyncJob {
 
 /** 数据资产目录的业务域；与 server/src/operations/dataInventory.ts 的 INVENTORY_DOMAINS 一一对应。 */
 export type InventoryDomain =
-  | 'renewal' | 'performance' | 'schedule' | 'weekly' | 'metrics'
-  | 'teaching' | 'finance' | 'archive' | 'manual';
+  'renewal' | 'performance' | 'schedule' | 'weekly' | 'metrics' | 'teaching' | 'finance' | 'archive' | 'manual';
 
 export type InventoryCadence = 'month' | 'week' | 'day' | 'snapshot' | 'batch' | 'manual';
 export type InventoryState = 'ok' | 'stale' | 'empty' | 'unknown';
@@ -1029,10 +1082,42 @@ export interface DataInventory {
   generatedAt: string;
 }
 
-export interface MetricDataStatus { code: string; title: string; source: 'bi' | 'teaching'; syncStatus: 'succeeded' | 'empty' | 'failed' | 'auth_expired' | 'never'; lastSyncRows: number; factRows: number; metricCount: number; coveredMonths: string[]; missing: string[]; message: string | null; fetchedAt: string | null; }
-export interface ReadinessAsset { key: string; label: string; source: string; status: 'ok' | 'missing' | 'failed'; rows: number; message: string | null; snapshotDate?: string | null; chargedRows?: number; }
-export interface BoardReadiness { id: string; label: string; state: 'ready' | 'partial' | 'missing' | 'failed'; required: ReadinessAsset[]; missing: string[]; }
-export interface DataReadiness { month: string; metrics: MetricDataStatus[]; boards: BoardReadiness[]; generatedAt: string; }
+export interface MetricDataStatus {
+  code: string;
+  title: string;
+  source: 'bi' | 'teaching';
+  syncStatus: 'succeeded' | 'empty' | 'failed' | 'auth_expired' | 'never';
+  lastSyncRows: number;
+  factRows: number;
+  metricCount: number;
+  coveredMonths: string[];
+  missing: string[];
+  message: string | null;
+  fetchedAt: string | null;
+}
+export interface ReadinessAsset {
+  key: string;
+  label: string;
+  source: string;
+  status: 'ok' | 'missing' | 'failed';
+  rows: number;
+  message: string | null;
+  snapshotDate?: string | null;
+  chargedRows?: number;
+}
+export interface BoardReadiness {
+  id: string;
+  label: string;
+  state: 'ready' | 'partial' | 'missing' | 'failed';
+  required: ReadinessAsset[];
+  missing: string[];
+}
+export interface DataReadiness {
+  month: string;
+  metrics: MetricDataStatus[];
+  boards: BoardReadiness[];
+  generatedAt: string;
+}
 export interface DataHubStatus {
   job: DataSyncJob | null;
   inventory: DataInventory;
@@ -1049,35 +1134,80 @@ export type SyncRunStatus = 'running' | 'interrupted' | 'succeeded' | 'partial' 
 export type SyncSource = 'BI' | 'BOSS' | '教学平台';
 export type SyncCadence = '月度' | '周度' | '实时快照';
 export interface SyncCategoryDef {
-  key: string; label: string; source: SyncSource; cadence: SyncCadence; description: string;
+  key: string;
+  label: string;
+  source: SyncSource;
+  cadence: SyncCadence;
+  description: string;
 }
 export interface SyncTaskDto {
-  id: number; seq: number; category: string; categoryLabel: string; source: SyncSource; cadence: SyncCadence;
-  period: string; status: SyncTaskStatus; attempts: number; rows: number; message: string;
-  checkpoint: unknown; startedAt: string | null; finishedAt: string | null; updatedAt: string;
+  id: number;
+  seq: number;
+  category: string;
+  categoryLabel: string;
+  source: SyncSource;
+  cadence: SyncCadence;
+  period: string;
+  status: SyncTaskStatus;
+  attempts: number;
+  rows: number;
+  message: string;
+  checkpoint: unknown;
+  startedAt: string | null;
+  finishedAt: string | null;
+  updatedAt: string;
 }
 export interface SyncRunDto {
-  id: number; mode: SyncRunMode; status: SyncRunStatus; params: Record<string, unknown>;
-  createdAt: string; startedAt: string | null; finishedAt: string | null; message: string;
-  backupStatus?: SyncBackupStatus; backedUpAt?: string | null; rolledBackAt?: string | null; backupRows?: number;
+  id: number;
+  mode: SyncRunMode;
+  status: SyncRunStatus;
+  params: Record<string, unknown>;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  message: string;
+  backupStatus?: SyncBackupStatus;
+  backedUpAt?: string | null;
+  rolledBackAt?: string | null;
+  backupRows?: number;
   backupTables?: Array<{ table: string; rows: number }>;
   counts: { total: number; succeeded: number; failed: number; skipped: number; pending: number; running: number };
   tasks: SyncTaskDto[];
 }
 export interface SyncFreshnessItem {
-  category: string; categoryLabel: string; source: string; cadence: string; period: string;
-  state: 'ok' | 'missing' | 'failed' | 'running'; lastRunId: number | null; lastStatus: SyncTaskStatus | null;
-  lastAttemptAt: string | null; lastSucceededAt: string | null; rows: number; message: string;
+  category: string;
+  categoryLabel: string;
+  source: string;
+  cadence: string;
+  period: string;
+  state: 'ok' | 'missing' | 'failed' | 'running';
+  lastRunId: number | null;
+  lastStatus: SyncTaskStatus | null;
+  lastAttemptAt: string | null;
+  lastSucceededAt: string | null;
+  rows: number;
+  message: string;
 }
 export interface SyncFreshness {
-  items: SyncFreshnessItem[]; counts: { ok: number; missing: number; failed: number; running: number };
-  missingCategories: string[]; generatedAt: string;
+  items: SyncFreshnessItem[];
+  counts: { ok: number; missing: number; failed: number; running: number };
+  missingCategories: string[];
+  generatedAt: string;
 }
 export interface SyncCenterStatus {
-  activeRunId: number | null; categories: SyncCategoryDef[]; runs: SyncRunDto[]; freshness?: SyncFreshness; generatedAt: string;
+  activeRunId: number | null;
+  categories: SyncCategoryDef[];
+  runs: SyncRunDto[];
+  freshness?: SyncFreshness;
+  generatedAt: string;
 }
 export interface SyncRunInput {
-  mode?: SyncRunMode; categories?: string[]; months?: string[]; monthsBack?: number; weekStarts?: string[]; weekCount?: number;
+  mode?: SyncRunMode;
+  categories?: string[];
+  months?: string[];
+  monthsBack?: number;
+  weekStarts?: string[];
+  weekCount?: number;
   /** overwrite 模式必须显式确认为 true */
   confirmOverwrite?: boolean;
 }
@@ -1086,18 +1216,24 @@ export async function fetchSyncCenterStatus(limit = 5): Promise<SyncCenterStatus
 }
 export async function startSyncCenterRun(input: SyncRunInput): Promise<{ run: SyncRunDto }> {
   return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs', {
-    method: 'POST', body: JSON.stringify(input), timeoutMs: 20_000,
+    method: 'POST',
+    body: JSON.stringify(input),
+    timeoutMs: 20_000,
   });
 }
 export async function retrySyncCenterRun(runId: number, includeSkipped = true): Promise<{ run: SyncRunDto }> {
   return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/retry', {
-    method: 'POST', body: JSON.stringify({ includeSkipped }), timeoutMs: 20_000,
+    method: 'POST',
+    body: JSON.stringify({ includeSkipped }),
+    timeoutMs: 20_000,
   });
 }
 
 export async function rollbackSyncCenterRun(runId: number): Promise<{ run: SyncRunDto }> {
   return api.request<{ run: SyncRunDto }>('/operations/sync-center/runs/' + runId + '/rollback', {
-    method: 'POST', body: JSON.stringify({}), timeoutMs: 30_000,
+    method: 'POST',
+    body: JSON.stringify({}),
+    timeoutMs: 30_000,
   });
 }
 
@@ -1108,7 +1244,9 @@ export interface StartDataSyncOptions {
   reason?: string;
 }
 
-export async function startFullDataSync(options: StartDataSyncOptions = {}): Promise<{ started: boolean; job: DataSyncJob }> {
+export async function startFullDataSync(
+  options: StartDataSyncOptions = {},
+): Promise<{ started: boolean; job: DataSyncJob }> {
   // 这个接口只负责「开始」：五步跑完要几分钟，结果由 /data/status 轮询，不在请求里等
   return api.request<{ started: boolean; job: DataSyncJob }>('/operations/data/sync', {
     method: 'POST',
@@ -1195,13 +1333,28 @@ export interface ManagerLedgerManager {
   avgConsumeHours: number | null;
 }
 export interface ManagerLedgerTotals {
-  students: number; registerStudents: number; balanceStudents: number; consumeStudents: number;
-  subjectCount: number; balanceRows: number; consumeRows: number; pendingSubjects: number;
-  restHours: number; subjectRestHours: number; unallocatedHours: number; consumeHours: number;
+  students: number;
+  registerStudents: number;
+  balanceStudents: number;
+  consumeStudents: number;
+  subjectCount: number;
+  balanceRows: number;
+  consumeRows: number;
+  pendingSubjects: number;
+  restHours: number;
+  subjectRestHours: number;
+  unallocatedHours: number;
+  consumeHours: number;
 }
 export interface ManagerLedger {
-  reportId: number; month: string | null; snapshotAt: string | null; fetchedAt: string | null;
-  managers: ManagerLedgerManager[]; students: ManagerLedgerStudent[]; totals: ManagerLedgerTotals; note: string;
+  reportId: number;
+  month: string | null;
+  snapshotAt: string | null;
+  fetchedAt: string | null;
+  managers: ManagerLedgerManager[];
+  students: ManagerLedgerStudent[];
+  totals: ManagerLedgerTotals;
+  note: string;
 }
 export async function fetchManagerLedger(reportId?: number | null): Promise<ManagerLedger | null> {
   const query = reportId ? '?reportId=' + encodeURIComponent(String(reportId)) : '';
@@ -1211,38 +1364,90 @@ export async function fetchManagerLedger(reportId?: number | null): Promise<Mana
 
 /** 余额排课缺口：学管台账同一批次余额对照本周、下周排课；缺周时 status=waiting。 */
 export interface BalanceGapSubject {
-  subject: string; remainingHours: number; statuses: string[]; productTypes: string[]; lastSettledDate?: string | null; lastBalanceChangeDate?: string | null;
+  subject: string;
+  remainingHours: number;
+  statuses: string[];
+  productTypes: string[];
+  lastSettledDate?: string | null;
+  lastBalanceChangeDate?: string | null;
 }
 export interface BalanceGapStudent {
-  key: string; studentId: string; studentName: string; grade: string | null;
-  managerKey: string; managerNo: string | null; managerName: string | null; status: string;
-  restHours: number | null; unallocatedHours: number; consumeHours: number;
-  positiveSubjectCount: number; missingSubjects: BalanceGapSubject[]; missingSubjectCount: number;
-  missingHours: number; completeMissing: boolean; thisWeekPlanHours: number; nextWeekPlanHours: number;
+  key: string;
+  studentId: string;
+  studentName: string;
+  grade: string | null;
+  managerKey: string;
+  managerNo: string | null;
+  managerName: string | null;
+  status: string;
+  restHours: number | null;
+  unallocatedHours: number;
+  consumeHours: number;
+  positiveSubjectCount: number;
+  missingSubjects: BalanceGapSubject[];
+  missingSubjectCount: number;
+  missingHours: number;
+  completeMissing: boolean;
+  thisWeekPlanHours: number;
+  nextWeekPlanHours: number;
 }
 export interface BalanceGapManager {
-  managerKey: string; managerNo: string | null; managerName: string | null;
-  inClassBalanceStudents: number; inClassMissingStudents: number; inClassCompleteMissingStudents: number;
-  inClassMissingSubjects: number; inClassMissingHours: number; inClassCompleteMissingHours: number;
-  stoppedMissingStudents: number; stoppedMissingSubjects: number; stoppedMissingHours: number;
-  pendingMissingStudents: number; pendingMissingSubjects: number; pendingMissingHours: number;
+  managerKey: string;
+  managerNo: string | null;
+  managerName: string | null;
+  inClassBalanceStudents: number;
+  inClassMissingStudents: number;
+  inClassCompleteMissingStudents: number;
+  inClassMissingSubjects: number;
+  inClassMissingHours: number;
+  inClassCompleteMissingHours: number;
+  stoppedMissingStudents: number;
+  stoppedMissingSubjects: number;
+  stoppedMissingHours: number;
+  pendingMissingStudents: number;
+  pendingMissingSubjects: number;
+  pendingMissingHours: number;
 }
 export interface BalanceGapTotals {
-  studentsWithPositiveBalance: number; positiveSubjects: number; inClassBalanceStudents: number;
-  stoppedBalanceStudents: number; pendingBalanceStudents: number;
-  inClassMissingStudents: number; inClassCompleteMissingStudents: number; inClassMissingSubjects: number;
-  inClassMissingHours: number; inClassCompleteMissingHours: number;
-  stoppedMissingStudents: number; stoppedMissingSubjects: number; stoppedMissingHours: number;
-  pendingMissingStudents: number; pendingMissingSubjects: number; pendingMissingHours: number;
+  studentsWithPositiveBalance: number;
+  positiveSubjects: number;
+  inClassBalanceStudents: number;
+  stoppedBalanceStudents: number;
+  pendingBalanceStudents: number;
+  inClassMissingStudents: number;
+  inClassCompleteMissingStudents: number;
+  inClassMissingSubjects: number;
+  inClassMissingHours: number;
+  inClassCompleteMissingHours: number;
+  stoppedMissingStudents: number;
+  stoppedMissingSubjects: number;
+  stoppedMissingHours: number;
+  pendingMissingStudents: number;
+  pendingMissingSubjects: number;
+  pendingMissingHours: number;
 }
 export interface BalanceGapWeekCoverage {
-  weekStart: string; weekEnd: string; rows: number; activeRows: number; ready: boolean; fetchedAt: string | null;
+  weekStart: string;
+  weekEnd: string;
+  rows: number;
+  activeRows: number;
+  ready: boolean;
+  fetchedAt: string | null;
 }
 export interface BalanceGapBoard {
-  status: 'ready' | 'waiting'; reportId: number; month: string | null; snapshotAt: string | null; today: string;
-  thisWeek: { weekStart: string; weekEnd: string }; nextWeek: { weekStart: string; weekEnd: string };
+  status: 'ready' | 'waiting';
+  reportId: number;
+  month: string | null;
+  snapshotAt: string | null;
+  today: string;
+  thisWeek: { weekStart: string; weekEnd: string };
+  nextWeek: { weekStart: string; weekEnd: string };
   coverage: { thisWeek: BalanceGapWeekCoverage; nextWeek: BalanceGapWeekCoverage };
-  missingWeeks: string[]; totals: BalanceGapTotals; managers: BalanceGapManager[]; students: BalanceGapStudent[]; note: string;
+  missingWeeks: string[];
+  totals: BalanceGapTotals;
+  managers: BalanceGapManager[];
+  students: BalanceGapStudent[];
+  note: string;
 }
 export async function fetchBalanceGapBoard(reportId?: number | null): Promise<BalanceGapBoard | null> {
   const query = reportId ? '?reportId=' + encodeURIComponent(String(reportId)) : '';
@@ -1250,29 +1455,158 @@ export async function fetchBalanceGapBoard(reportId?: number | null): Promise<Ba
   return res.board;
 }
 /** 月度产能预测：任务达成、部门现金流、科组/校区营收与课时同比。 */
-export interface ForecastLine { key: string; label: string; amount: number; sharePct: number | null; lastYearAmount: number | null; yoyPct: number | null }
-export interface DepartmentForecastLine extends ForecastLine { refundAmount: number; netAmount: number; classification: string }
-export interface GroupForecastLine extends ForecastLine { hours: number | null; lastYearHours: number | null; hoursYoyPct: number | null }
-export interface CampusForecastLine extends GroupForecastLine { hoursAsOf: string | null; lastYearHoursAsOf: string | null }
-export interface AttendanceDaily { date: string; weekday: string; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; chargedRows: number; chargedHours: number }
-export interface AttendanceWeek { weekStart: string; weekEnd: string; scheduledHours: number; scheduledToDateHours: number; attendedHours: number; chargedHours: number; chargedRows: number; attendanceConfirmPct: number | null; chargedOverScheduledPct: number | null; priorWeekChargedHours: number | null; days: AttendanceDaily[] }
-export interface AttendanceForecast { status: 'ok' | 'insufficient_window' | 'incomplete_duration'; windowFrom: string; windowTo: string; observedDays: number; windowChargedHours: number; dailyAverageHours: number | null; cumulativeChargedHours: number; remainingDays: number; projectedMonthHours: number | null; targetHours: number | null; projectedCompletionPct: number | null; projectedGapHours: number | null; upcomingScheduledHours: number }
+export interface ForecastLine {
+  key: string;
+  label: string;
+  amount: number;
+  sharePct: number | null;
+  lastYearAmount: number | null;
+  yoyPct: number | null;
+}
+export interface DepartmentForecastLine extends ForecastLine {
+  refundAmount: number;
+  netAmount: number;
+  classification: string;
+}
+export interface GroupForecastLine extends ForecastLine {
+  hours: number | null;
+  lastYearHours: number | null;
+  hoursYoyPct: number | null;
+}
+export interface CampusForecastLine extends GroupForecastLine {
+  hoursAsOf: string | null;
+  lastYearHoursAsOf: string | null;
+}
+export interface AttendanceDaily {
+  date: string;
+  weekday: string;
+  scheduledRows: number;
+  scheduledHours: number;
+  attendedRows: number;
+  attendedHours: number;
+  chargedRows: number;
+  chargedHours: number;
+}
+export interface AttendanceWeek {
+  weekStart: string;
+  weekEnd: string;
+  scheduledHours: number;
+  scheduledToDateHours: number;
+  attendedHours: number;
+  chargedHours: number;
+  chargedRows: number;
+  attendanceConfirmPct: number | null;
+  chargedOverScheduledPct: number | null;
+  priorWeekChargedHours: number | null;
+  days: AttendanceDaily[];
+}
+export interface AttendanceForecast {
+  status: 'ok' | 'insufficient_window' | 'incomplete_duration';
+  windowFrom: string;
+  windowTo: string;
+  observedDays: number;
+  windowChargedHours: number;
+  dailyAverageHours: number | null;
+  cumulativeChargedHours: number;
+  remainingDays: number;
+  projectedMonthHours: number | null;
+  targetHours: number | null;
+  projectedCompletionPct: number | null;
+  projectedGapHours: number | null;
+  upcomingScheduledHours: number;
+}
 export type AttendancePendingState = 'pending_charge' | 'pending_manager_confirm' | 'pending_attendance';
-export interface AttendancePendingRow { id: number; courseId: string | null; courseDate: string; courseTime: string | null; durationHours: number | null; studentId: string | null; studentName: string; subject: string; teacherName: string | null; managerName: string | null; attendStatus: string | null; teacherAttendAt: string | null; managerAuditAt: string | null; paidAt: string | null; state: AttendancePendingState }
-export interface PersonalAttendanceBoard { month: string; snapshotDate: string; fetchedAt: string; asOf: string; rows: number; scheduledRows: number; scheduledHours: number; attendedRows: number; attendedHours: number; unchargedAttendedRows: number; unchargedAttendedHours: number; chargedRows: number; chargedHours: number; missingDurationRows: number; datesWithChargedHours: number; week: AttendanceWeek; forecast: AttendanceForecast; pending: AttendancePendingRow[]; notes: string[] }
+export interface AttendancePendingRow {
+  id: number;
+  courseId: string | null;
+  courseDate: string;
+  courseTime: string | null;
+  durationHours: number | null;
+  studentId: string | null;
+  studentName: string;
+  subject: string;
+  teacherName: string | null;
+  managerName: string | null;
+  attendStatus: string | null;
+  teacherAttendAt: string | null;
+  managerAuditAt: string | null;
+  paidAt: string | null;
+  state: AttendancePendingState;
+}
+export interface PersonalAttendanceBoard {
+  month: string;
+  snapshotDate: string;
+  fetchedAt: string;
+  asOf: string;
+  rows: number;
+  scheduledRows: number;
+  scheduledHours: number;
+  attendedRows: number;
+  attendedHours: number;
+  unchargedAttendedRows: number;
+  unchargedAttendedHours: number;
+  chargedRows: number;
+  chargedHours: number;
+  missingDurationRows: number;
+  datesWithChargedHours: number;
+  week: AttendanceWeek;
+  forecast: AttendanceForecast;
+  pending: AttendancePendingRow[];
+  notes: string[];
+}
 export interface CapacityForecast {
-  month: string; previousYearMonth: string; asOf: string; reportId: number | null;
-  taskAchievement: { newAmount: number; renewAmount: number; achievement: number; refundAmount: number; netAmount: number; targetAmount: number | null; completionPct: number | null; targetSource: string; refundExcluded: true };
-  byDepartment: DepartmentForecastLine[]; byGroup: GroupForecastLine[]; byCampus: CampusForecastLine[];
-  hoursForecast: { actualHours: number; targetHours: number | null; elapsedWorkingDays: number; totalWorkingDays: number; workingProgressPct: number | null; projectedHours: number | null; completionPct: number | null; projectedCompletionPct: number | null; gapHours: number | null; projectedGapHours: number | null; dataAsOf: string | null; progressAsOf: string; thisWeekStart: string; thisWeekPlanHours: number | null; nextWeekPlanHours: number | null; activePlanPairs: number | null; newPlanPairs: number | null };
+  month: string;
+  previousYearMonth: string;
+  asOf: string;
+  reportId: number | null;
+  taskAchievement: {
+    newAmount: number;
+    renewAmount: number;
+    achievement: number;
+    refundAmount: number;
+    netAmount: number;
+    targetAmount: number | null;
+    completionPct: number | null;
+    targetSource: string;
+    refundExcluded: true;
+  };
+  byDepartment: DepartmentForecastLine[];
+  byGroup: GroupForecastLine[];
+  byCampus: CampusForecastLine[];
+  hoursForecast: {
+    actualHours: number;
+    targetHours: number | null;
+    elapsedWorkingDays: number;
+    totalWorkingDays: number;
+    workingProgressPct: number | null;
+    projectedHours: number | null;
+    completionPct: number | null;
+    projectedCompletionPct: number | null;
+    gapHours: number | null;
+    projectedGapHours: number | null;
+    dataAsOf: string | null;
+    progressAsOf: string;
+    thisWeekStart: string;
+    thisWeekPlanHours: number | null;
+    nextWeekPlanHours: number | null;
+    activePlanPairs: number | null;
+    newPlanPairs: number | null;
+  };
   /** 当前周逐日个性化考勤；未同步时为空，月报累计仍只用 hoursForecast。 */
   attendance?: PersonalAttendanceBoard | null;
   notes: string[];
 }
-export async function fetchPersonalAttendance(month?: string | null, asOf?: string | null): Promise<PersonalAttendanceBoard | null> {
-  const params = new URLSearchParams(); if (month) params.set('month', month); if (asOf) params.set('asOf', asOf);
+export async function fetchPersonalAttendance(
+  month?: string | null,
+  asOf?: string | null,
+): Promise<PersonalAttendanceBoard | null> {
+  const params = new URLSearchParams();
+  if (month) params.set('month', month);
+  if (asOf) params.set('asOf', asOf);
   const query = params.toString();
-  const res = await api.get<{ attendance: PersonalAttendanceBoard | null }>('/operations/personal-attendance' + (query ? '?' + query : ''));
+  const res = await api.get<{ attendance: PersonalAttendanceBoard | null }>(
+    '/operations/personal-attendance' + (query ? '?' + query : ''),
+  );
   return res.attendance;
 }
 export async function fetchCapacityForecast(month?: string | null): Promise<CapacityForecast | null> {

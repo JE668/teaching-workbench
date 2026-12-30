@@ -66,7 +66,7 @@ export function usePreferences() {
         setPreferences((cur) => ({ ...cur, ...previousKeys }));
       }
     },
-    [preferences]
+    [preferences],
   );
 
   return { preferences, loaded, update };

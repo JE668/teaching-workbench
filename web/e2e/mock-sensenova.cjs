@@ -88,8 +88,11 @@ function replyFor(payload) {
 
   // W8: 后端 prompt 措辞改动时这里会静默退到 FOLLOWUP_REPLY，断言可能误报。
   // 加防御性日志：CI 里看见这行就该回头更新匹配串。
-  console.warn('[mock-sensenova] replyFor: 未命中已知提示词，回退到 FOLLOWUP_REPLY。' +
-    '若为新增链路，请补充匹配串。prompt 前 200 字：' + prompt.slice(0, 200));
+  console.warn(
+    '[mock-sensenova] replyFor: 未命中已知提示词，回退到 FOLLOWUP_REPLY。' +
+      '若为新增链路，请补充匹配串。prompt 前 200 字：' +
+      prompt.slice(0, 200),
+  );
   return FOLLOWUP_REPLY;
 }
 
@@ -107,7 +110,7 @@ const server = http.createServer((req, res) => {
         status: 'ok',
         followupWords: countWords(FOLLOWUP_REPLY),
         observationWords: countWords(OBSERVATION_REPLY),
-      })
+      }),
     );
     return;
   }
@@ -151,14 +154,26 @@ const server = http.createServer((req, res) => {
         if (i >= chunks.length) {
           clearInterval(timer);
           res.write(
-            'data: ' + JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] }) + '\n\n'
+            'data: ' +
+              JSON.stringify({
+                id: 'mock',
+                object: 'chat.completion.chunk',
+                choices: [{ index: 0, delta: {}, finish_reason: 'stop' }],
+              }) +
+              '\n\n',
           );
           res.write('data: [DONE]\n\n');
           res.end();
           return;
         }
         res.write(
-          'data: ' + JSON.stringify({ id: 'mock', object: 'chat.completion.chunk', choices: [{ index: 0, delta: { content: chunks[i] }, finish_reason: null }] }) + '\n\n'
+          'data: ' +
+            JSON.stringify({
+              id: 'mock',
+              object: 'chat.completion.chunk',
+              choices: [{ index: 0, delta: { content: chunks[i] }, finish_reason: null }],
+            }) +
+            '\n\n',
         );
         i++;
       }, CHUNK_DELAY_MS);
@@ -179,9 +194,7 @@ const server = http.createServer((req, res) => {
       object: 'chat.completion',
       created: Math.floor(Date.now() / 1000),
       model: payload.model || 'mock',
-      choices: [
-        { index: 0, message: { role: 'assistant', content: REPLY }, finish_reason: 'stop' },
-      ],
+      choices: [{ index: 0, message: { role: 'assistant', content: REPLY }, finish_reason: 'stop' }],
       usage: { prompt_tokens: 100, completion_tokens: 200, total_tokens: 300 },
     });
     res.writeHead(200, {
@@ -194,9 +207,20 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log(
-    '[mock-sensenova] listening on 127.0.0.1:' + PORT +
-    ' | 回访回复 ' + countWords(FOLLOWUP_REPLY) + ' 字 / 评课回复 ' + countWords(OBSERVATION_REPLY) + ' 字' +
-    ' / 月度总结 ' + countWords(REPORT_SUMMARY_REPLY) + ' 字 / 月度规划 ' + countWords(REPORT_PLAN_REPLY) + ' 字' +
-    ' | 分片间隔 ' + CHUNK_DELAY_MS + 'ms'
+    '[mock-sensenova] listening on 127.0.0.1:' +
+      PORT +
+      ' | 回访回复 ' +
+      countWords(FOLLOWUP_REPLY) +
+      ' 字 / 评课回复 ' +
+      countWords(OBSERVATION_REPLY) +
+      ' 字' +
+      ' / 月度总结 ' +
+      countWords(REPORT_SUMMARY_REPLY) +
+      ' 字 / 月度规划 ' +
+      countWords(REPORT_PLAN_REPLY) +
+      ' 字' +
+      ' | 分片间隔 ' +
+      CHUNK_DELAY_MS +
+      'ms',
   );
 });

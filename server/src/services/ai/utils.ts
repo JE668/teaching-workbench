@@ -26,17 +26,13 @@ export function resolveOwnedUploadRelPath(relPath: string, userId: number): stri
   }
 
   // 剥掉合法的暂存前缀，剩余部分首段必须是自己的目录
-  const stripped = cleanRel.startsWith(STAGING_DIR_NAME + '/')
-    ? cleanRel.slice(STAGING_DIR_NAME.length + 1)
-    : cleanRel;
+  const stripped = cleanRel.startsWith(STAGING_DIR_NAME + '/') ? cleanRel.slice(STAGING_DIR_NAME.length + 1) : cleanRel;
 
   const firstSeg = stripped.split('/')[0] || '';
   if (!firstSeg) {
     throw new Error('非法的图片路径');
   }
-  const me = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as
-    | { username: string }
-    | undefined;
+  const me = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
   const myUsername = me ? String(me.username || '') : '';
   // 注意不能只写 Number(firstSeg) === userId：账户名会得到 NaN，
   // NaN 比较为 false 会把归属校验整个跳过 —— 等于对用户名目录不设防。
@@ -51,18 +47,19 @@ export function resolveOwnedUploadRelPath(relPath: string, userId: number): stri
 /** 图片转 Base64 Data URL（供 OpenAI vision 输入）。relPath 需归属 userId。 */
 export async function imageToBase64DataUrl(relPath: string, userId?: number): Promise<string> {
   // 归属校验（userId 缺省时退回旧口径：仅穿越保护——内部调用方应始终传 userId）
-  const cleanRel = userId !== undefined ? resolveOwnedUploadRelPath(relPath, userId) : relPath.replace(/\\/g, '/').trim();
+  const cleanRel =
+    userId !== undefined ? resolveOwnedUploadRelPath(relPath, userId) : relPath.replace(/\\/g, '/').trim();
   if (cleanRel.includes('..') || path.isAbsolute(cleanRel)) {
     throw new Error('非法的图片路径');
   }
 
   const absPath = path.resolve(env.UPLOAD_DIR, cleanRel);
-  
+
   // 文件必须存在
   if (!fs.existsSync(absPath)) {
     throw new Error('图片文件不存在');
   }
-  
+
   // 尝试用 sharp 处理（压缩、格式统一为 JPEG）
   try {
     const buffer = await sharp(absPath)
@@ -70,7 +67,7 @@ export async function imageToBase64DataUrl(relPath: string, userId?: number): Pr
       .jpeg({ quality: 85, force: true }) // 统一输出 JPEG
       .toBuffer();
     return 'data:image/jpeg;base64,' + buffer.toString('base64');
-  } catch (err) {
+  } catch {
     // sharp 解不开（非图片或损坏）→ 走 legacyBase64 兜底：原文件内容直接 base64
     // 这是刻意的容错：一张坏图不该让整个 AI 生成请求失败
     const fallback = fs.readFileSync(absPath);

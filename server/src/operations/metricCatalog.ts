@@ -249,7 +249,7 @@ export const TEACHING_REPORTS: MetricReportDef[] = [
 export const ALL_METRIC_REPORTS: MetricReportDef[] = [...METRIC_REPORTS, ...TEACHING_REPORTS];
 
 export function metricReportOf(code: string): MetricReportDef | undefined {
-  return ALL_METRIC_REPORTS.find(item => item.code === code);
+  return ALL_METRIC_REPORTS.find((item) => item.code === code);
 }
 
 /** 数值列的单位猜测：只影响显示格式，不影响值。认不出就按纯数字显示。 */
@@ -266,8 +266,10 @@ export function guessUnit(prop: string, label: string): MetricUnit {
 
 /** 这些列不是指标：ID、工号、排序号、月份。留着只会把卡片塞满。 */
 export function isDimensionNoise(prop: string): boolean {
-  return /(^|_)(id|no|order)$/.test(prop)
-    || /_id$|_no$|_order$/.test(prop)
-    || /^(sum_month|month|dt|period)$/.test(prop)
-    || /order$/.test(prop);
+  return (
+    /(^|_)(id|no|order)$/.test(prop) ||
+    /_id$|_no$|_order$/.test(prop) ||
+    /^(sum_month|month|dt|period)$/.test(prop) ||
+    /order$/.test(prop)
+  );
 }

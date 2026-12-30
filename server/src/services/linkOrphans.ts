@@ -22,15 +22,15 @@ export interface LinkResult {
 export function linkOrphansByName(userId: number, onlyName?: string): LinkResult {
   const names: string[] = onlyName
     ? [String(onlyName)]
-    : (db
-        .prepare(
-          'SELECT DISTINCT student_name FROM followups WHERE user_id = ? AND student_id IS NULL'
-        )
-        .all(userId) as { student_name: string | null }[]).map((r) => String(r.student_name || ''));
+    : (
+        db
+          .prepare('SELECT DISTINCT student_name FROM followups WHERE user_id = ? AND student_id IS NULL')
+          .all(userId) as { student_name: string | null }[]
+      ).map((r) => String(r.student_name || ''));
 
   const findStudents = db.prepare('SELECT id FROM students WHERE user_id = ? AND name = ?');
   const link = db.prepare(
-    'UPDATE followups SET student_id = ? WHERE user_id = ? AND student_name = ? AND student_id IS NULL'
+    'UPDATE followups SET student_id = ? WHERE user_id = ? AND student_name = ? AND student_id IS NULL',
   );
 
   let linked = 0;

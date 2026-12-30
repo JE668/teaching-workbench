@@ -16,9 +16,27 @@ import { rangeFromDays, toQueryString, type RangeKey } from '../lib/dateRange';
 type Bucket = { key: string; title: string; icon: React.ReactNode; hint: string; tone: string };
 
 const BUCKETS: Bucket[] = [
-  { key: 'pending', title: '待反馈', icon: <Clock className="h-4 w-4" />, hint: '评课已生成，还没发给老师', tone: 'text-slate-500 dark:text-slate-400' },
-  { key: 'awaiting', title: '已反馈 · 老师未回', icon: <Send className="h-4 w-4" />, hint: '已发给老师，正在等回应', tone: 'text-amber-500' },
-  { key: 'replied', title: '老师已回', icon: <MessageSquareText className="h-4 w-4" />, hint: '老师已回应，闭环完成', tone: 'text-emerald-500' },
+  {
+    key: 'pending',
+    title: '待反馈',
+    icon: <Clock className="h-4 w-4" />,
+    hint: '评课已生成，还没发给老师',
+    tone: 'text-slate-500 dark:text-slate-400',
+  },
+  {
+    key: 'awaiting',
+    title: '已反馈 · 老师未回',
+    icon: <Send className="h-4 w-4" />,
+    hint: '已发给老师，正在等回应',
+    tone: 'text-amber-500',
+  },
+  {
+    key: 'replied',
+    title: '老师已回',
+    icon: <MessageSquareText className="h-4 w-4" />,
+    hint: '老师已回应，闭环完成',
+    tone: 'text-emerald-500',
+  },
 ];
 
 export default function ObservationReplyBoard() {
@@ -77,12 +95,17 @@ export default function ObservationReplyBoard() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Link
+          to="/observations"
+          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师回复闭环</h1>
-          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">跟踪评课反馈：待反馈 → 已反馈等回应 → 老师已回</p>
+          <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
+            跟踪评课反馈：待反馈 → 已反馈等回应 → 老师已回
+          </p>
         </div>
       </div>
 
@@ -105,9 +128,7 @@ export default function ObservationReplyBoard() {
           icon={<Inbox className="h-7 w-7" />}
           title={filtered ? '该条件下暂无记录' : '还没有听评课记录'}
           description={
-            filtered
-              ? '换一位老师，或把时间范围调大再试试'
-              : '新建听课记录并生成评课报告后，就能在这里跟踪反馈闭环'
+            filtered ? '换一位老师，或把时间范围调大再试试' : '新建听课记录并生成评课报告后，就能在这里跟踪反馈闭环'
           }
           action={
             <Button variant="gradient" onClick={() => navigate('/observations/new')}>
@@ -136,7 +157,10 @@ export default function ObservationReplyBoard() {
                     <p className="py-4 text-center text-xs text-slate-300 dark:text-slate-500">（空）</p>
                   ) : (
                     items.map((o) => (
-                      <div key={o.id} className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/40 p-3">
+                      <div
+                        key={o.id}
+                        className="rounded-xl border border-slate-100 dark:border-slate-700 bg-slate-50/40 p-3"
+                      >
                         <div className="flex items-center justify-between gap-2">
                           <Link
                             to={'/observations/' + o.id}
@@ -162,7 +186,10 @@ export default function ObservationReplyBoard() {
                           </div>
                         ) : null}
                         {b.key === 'awaiting' ? (
-                          <Link to={'/observations/' + o.id} className="mt-2 inline-block text-xs font-medium text-brand-600 hover:underline">
+                          <Link
+                            to={'/observations/' + o.id}
+                            className="mt-2 inline-block text-xs font-medium text-brand-600 hover:underline"
+                          >
                             记录老师回应 →
                           </Link>
                         ) : null}

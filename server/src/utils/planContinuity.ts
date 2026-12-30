@@ -32,23 +32,25 @@ export interface UndeliveredCourse extends ContinuityCourse {
  * 去掉所有空白和常见标点，全角数字字母转半角，转小写。
  */
 export function normalizeCourseText(text: string): string {
-  return String(text || '')
-    .replace(/\s+/g, '')
-    .replace(/，/g, ',')
-    .replace(/。/g, '.')
-    .replace(/、/g, ',')
-    .replace(/（/g, '(')
-    .replace(/）/g, ')')
-    .replace(/：/g, ':')
-    // 全角数字/字母/标点 → 半角（FF01-FF5E → 0021-007E）
-    .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
-    .toLowerCase();
+  return (
+    String(text || '')
+      .replace(/\s+/g, '')
+      .replace(/，/g, ',')
+      .replace(/。/g, '.')
+      .replace(/、/g, ',')
+      .replace(/（/g, '(')
+      .replace(/）/g, ')')
+      .replace(/：/g, ':')
+      // 全角数字/字母/标点 → 半角（FF01-FF5E → 0021-007E）
+      .replace(/[\uFF01-\uFF5E]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
+      .toLowerCase()
+  );
 }
 
 /** 上月规划里有哪些课是本月没上的。保持上月规划的原顺序。 */
 export function diffPlannedVsTaught(
   lastMonthPlan: ContinuityCourse[],
-  thisMonthTaught: ContinuityCourse[]
+  thisMonthTaught: ContinuityCourse[],
 ): UndeliveredCourse[] {
   // 本月已上课的目录 ID 集合 + 归一化文本集合，用来判断「这节上过了」
   const taughtIds = new Set<number>();

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import KnowledgeBase from './KnowledgeBase';
 import { api } from '../api/client';
@@ -64,15 +64,15 @@ describe('KnowledgeBase 显式群组与异常响应防御', () => {
     expect(await screen.findByText(/共享范围：分数教研组/)).toBeInTheDocument();
     expect(screen.getByLabelText('科组')).toBeDisabled();
     expect(screen.getByRole('button', { name: '增量索引' })).toBeDisabled();
-    await waitFor(() => expect(get).toHaveBeenCalledWith(
-      '/knowledge/stats?subjectGroup=%E6%95%B0%E5%AD%A6&groupId=41'
-    ));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith('/knowledge/stats?subjectGroup=%E6%95%B0%E5%AD%A6&groupId=41'),
+    );
 
     await user.type(screen.getByLabelText('检索内容'), '通分讲解');
     await user.click(screen.getByRole('button', { name: '搜索' }));
     expect(await screen.findByText(RESULT.chunk_text)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(
-      '/knowledge/search?subjectGroup=%E6%95%B0%E5%AD%A6&q=%E9%80%9A%E5%88%86%E8%AE%B2%E8%A7%A3&limit=10&groupId=41'
+      '/knowledge/search?subjectGroup=%E6%95%B0%E5%AD%A6&q=%E9%80%9A%E5%88%86%E8%AE%B2%E8%A7%A3&limit=10&groupId=41',
     );
     expect(screen.getByText(/共享组/)).toBeInTheDocument();
   });
@@ -96,9 +96,9 @@ describe('KnowledgeBase 显式群组与异常响应防御', () => {
     expect(await screen.findByText('only-once-code')).toBeInTheDocument();
     expect(screen.getByText('一次性邀请码（仅本次显示，请通过安全渠道发送）')).toBeInTheDocument();
     expect(screen.getByText(/共享范围：新语文组/)).toBeInTheDocument();
-    await waitFor(() => expect(get).toHaveBeenCalledWith(
-      '/knowledge/stats?subjectGroup=%E8%AF%AD%E6%96%87&groupId=42'
-    ));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith('/knowledge/stats?subjectGroup=%E8%AF%AD%E6%96%87&groupId=42'),
+    );
   });
 
   it('可用一次性码加入组，重复成员响应也保持幂等切换', async () => {
@@ -117,21 +117,28 @@ describe('KnowledgeBase 显式群组与异常响应防御', () => {
   it('过滤坏搜索结果、空片段和非法 metadata，并容错统计字段', async () => {
     get.mockImplementation((path: string) => {
       if (path === '/knowledge/groups') return Promise.resolve({ groups: [null, { id: 'bad' }, {}] });
-      if (path.startsWith('/knowledge/stats?')) return Promise.resolve({
-        subject_group: { bad: true },
-        total_chunks: 'many',
-        by_source_type: { bad: true },
-        latest_indexed: { bad: true },
-        unique_students: null,
-      });
-      if (path.startsWith('/knowledge/search?')) return Promise.resolve({
-        results: [
-          null,
-          { ...RESULT, id: 8, chunk_text: '', metadata_json: 'not-json' },
-          { ...RESULT, id: 'bad', chunk_text: '坏 id 不应显示' },
-          { ...RESULT, id: 9, metadata_json: JSON.stringify({ student_name: { bad: true }, student_id: 'bad' }), similarity: {} },
-        ],
-      });
+      if (path.startsWith('/knowledge/stats?'))
+        return Promise.resolve({
+          subject_group: { bad: true },
+          total_chunks: 'many',
+          by_source_type: { bad: true },
+          latest_indexed: { bad: true },
+          unique_students: null,
+        });
+      if (path.startsWith('/knowledge/search?'))
+        return Promise.resolve({
+          results: [
+            null,
+            { ...RESULT, id: 8, chunk_text: '', metadata_json: 'not-json' },
+            { ...RESULT, id: 'bad', chunk_text: '坏 id 不应显示' },
+            {
+              ...RESULT,
+              id: 9,
+              metadata_json: JSON.stringify({ student_name: { bad: true }, student_id: 'bad' }),
+              similarity: {},
+            },
+          ],
+        });
       return Promise.resolve({});
     });
     const user = userEvent.setup();
@@ -151,9 +158,10 @@ describe('KnowledgeBase 显式群组与异常响应防御', () => {
     get.mockImplementation((path: string) => {
       if (path === '/knowledge/groups') return Promise.resolve({ groups: [] });
       if (path.startsWith('/knowledge/stats?')) return Promise.resolve(STATS);
-      if (path.startsWith('/knowledge/weekly-digest?')) return Promise.resolve({
-        digest: { subject_group: '数学', key_topics: 'not-an-array' },
-      });
+      if (path.startsWith('/knowledge/weekly-digest?'))
+        return Promise.resolve({
+          digest: { subject_group: '数学', key_topics: 'not-an-array' },
+        });
       return Promise.resolve({});
     });
     post.mockResolvedValue({

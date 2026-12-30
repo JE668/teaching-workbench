@@ -99,7 +99,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
          FROM ai_metrics
          WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
          GROUP BY ${groupBy}
-         ORDER BY calls DESC`
+         ORDER BY calls DESC`,
       )
       .all(userId, days) as AiMetricAggRow[];
 
@@ -139,9 +139,7 @@ router.get('/timeseries', (req: AuthenticatedRequest, res) => {
       return res.status(400).json({ error: 'metric 必须是 calls|tokens|latency|success_rate|errors 之一' });
     }
 
-    const groupBy = interval === 'hour'
-      ? "strftime('%Y-%m-%d %H:00', created_at)"
-      : "date(created_at)";
+    const groupBy = interval === 'hour' ? "strftime('%Y-%m-%d %H:00', created_at)" : 'date(created_at)';
 
     const rows = db
       .prepare(
@@ -155,7 +153,7 @@ router.get('/timeseries', (req: AuthenticatedRequest, res) => {
          FROM ai_metrics
          WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
          GROUP BY ${groupBy}
-         ORDER BY period ASC`
+         ORDER BY period ASC`,
       )
       .all(userId, days) as AiMetricTrendRow[];
 
@@ -194,7 +192,7 @@ router.get('/errors', (req: AuthenticatedRequest, res) => {
          WHERE user_id = ? AND status = 'error'
            AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
          ORDER BY created_at DESC
-         LIMIT ?`
+         LIMIT ?`,
       )
       .all(userId, days, limit) as AiMetricTrendRow[];
 
@@ -229,7 +227,7 @@ router.get('/endpoints', (req: AuthenticatedRequest, res) => {
          FROM ai_metrics
          WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
          GROUP BY endpoint
-         ORDER BY calls DESC`
+         ORDER BY calls DESC`,
       )
       .all(userId, days) as AiMetricEndpointRow[];
 
@@ -298,7 +296,7 @@ router.get('/spend', (req: AuthenticatedRequest, res) => {
          FROM ai_metrics
          WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
          GROUP BY date(created_at), model
-         ORDER BY day DESC`
+         ORDER BY day DESC`,
       )
       .all(userId, days) as Array<{ day: string; model: string; prompt_tokens: number; completion_tokens: number }>;
 

@@ -58,26 +58,38 @@ describe('Excel 模板 inspect helper', () => {
   });
 
   test('拒绝非法 base64、非 xlsx 和不存在的工作表', async () => {
-    await assert.rejects(() => inspectTemplate('not base64!'), (error) => {
-      assertChineseError(error, /base64 格式不正确/);
-      return true;
-    });
-    await assert.rejects(() => inspectTemplate(Buffer.from('plain text').toString('base64')), (error) => {
-      assertChineseError(error, /有效的 xlsx/);
-      return true;
-    });
-    await assert.rejects(async () => inspectTemplate(await workbookBase64(), '不存在'), (error) => {
-      assertChineseError(error, /未找到工作表：不存在/);
-      return true;
-    });
+    await assert.rejects(
+      () => inspectTemplate('not base64!'),
+      (error) => {
+        assertChineseError(error, /base64 格式不正确/);
+        return true;
+      },
+    );
+    await assert.rejects(
+      () => inspectTemplate(Buffer.from('plain text').toString('base64')),
+      (error) => {
+        assertChineseError(error, /有效的 xlsx/);
+        return true;
+      },
+    );
+    await assert.rejects(
+      async () => inspectTemplate(await workbookBase64(), '不存在'),
+      (error) => {
+        assertChineseError(error, /未找到工作表：不存在/);
+        return true;
+      },
+    );
   });
 
   test('文件超过 10MB 时返回 413，且不会尝试解码整个文件', async () => {
     const oversized = 'A'.repeat(Math.ceil((EXCEL_TEMPLATE_MAX_FILE_BYTES + 1) / 3) * 4);
-    await assert.rejects(() => inspectTemplate(oversized), (error) => {
-      assertChineseError(error, /不能超过 10MB/, 413);
-      return true;
-    });
+    await assert.rejects(
+      () => inspectTemplate(oversized),
+      (error) => {
+        assertChineseError(error, /不能超过 10MB/, 413);
+        return true;
+      },
+    );
   });
 });
 
@@ -211,8 +223,9 @@ describe('Excel 模板 inspect HTTP', () => {
     assert.match(invalidWorkbook.body.error, /有效的 xlsx/);
 
     // 模拟校验前移之前已经存在的历史脏数据，导出仍必须兜底拒绝。
-    db.prepare('UPDATE excel_templates SET field_mappings = ? WHERE id = ? AND user_id = (SELECT id FROM users WHERE username = ?)')
-      .run(JSON.stringify({ A1: 'student.not_a_field' }), templateId, 'excel-template-inspector');
+    db.prepare(
+      'UPDATE excel_templates SET field_mappings = ? WHERE id = ? AND user_id = (SELECT id FROM users WHERE username = ?)',
+    ).run(JSON.stringify({ A1: 'student.not_a_field' }), templateId, 'excel-template-inspector');
     const rejected = await req('POST', `/api/reports/${reportId}/excel-templates/${templateId}/generate`, { token });
     assert.equal(rejected.status, 400);
     assert.match(rejected.body.error, /A1.*未知字段.*student\.not_a_field/);
@@ -229,9 +242,13 @@ describe('Excel 模板 inspect HTTP', () => {
     assert.equal(badLoop.status, 400, JSON.stringify(badLoop.body));
     assert.match(badLoop.body.error, /A1.*未知字段/);
 
-    db.prepare('UPDATE excel_templates SET field_mappings = ? WHERE id = ?')
-      .run(JSON.stringify({ A1: 'loop:report_items->not_a_field' }), templateId);
-    const rejectedLoop = await req('POST', `/api/reports/${reportId}/excel-templates/${templateId}/generate`, { token });
+    db.prepare('UPDATE excel_templates SET field_mappings = ? WHERE id = ?').run(
+      JSON.stringify({ A1: 'loop:report_items->not_a_field' }),
+      templateId,
+    );
+    const rejectedLoop = await req('POST', `/api/reports/${reportId}/excel-templates/${templateId}/generate`, {
+      token,
+    });
     assert.equal(rejectedLoop.status, 400);
     assert.match(rejectedLoop.body.error, /A1.*未知字段.*loop:report_items/);
   });

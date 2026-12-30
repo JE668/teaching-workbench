@@ -76,7 +76,7 @@ export function createServiceProxy(options: ServiceProxyOptions) {
     res: Response,
     next: NextFunction,
     path: string,
-    hooks?: ServiceProxyHooks
+    hooks?: ServiceProxyHooks,
   ): Promise<void> {
     // 每次调用时读取环境变量，便于测试覆盖
     const base = (process.env[envKey] || defaultUrl).replace(/\/+$/, '');
@@ -120,9 +120,16 @@ export function createServiceProxy(options: ServiceProxyOptions) {
             body.hint = hint.replace('｜', '');
           }
           log.error(
-            '[serviceProxy] ' + serviceName + ' 返回 ' + upstream.status + '：' +
-            (body && typeof body === 'object' && typeof body.error === 'string' ? body.error : '（无 error 字段）') +
-            '｜目标 ' + target + '｜userId=' + String((req as { userId?: unknown }).userId ?? '-')
+            '[serviceProxy] ' +
+              serviceName +
+              ' 返回 ' +
+              upstream.status +
+              '：' +
+              (body && typeof body === 'object' && typeof body.error === 'string' ? body.error : '（无 error 字段）') +
+              '｜目标 ' +
+              target +
+              '｜userId=' +
+              String((req as { userId?: unknown }).userId ?? '-'),
           );
         }
         if (hooks?.onJson) {
@@ -156,8 +163,16 @@ export function createServiceProxy(options: ServiceProxyOptions) {
         }
         res.status(503).json({
           error:
-            '上游服务未运行（' + serviceName + '，' + hostPort + '）。本地开发请先运行 npm run dev:services 启动微服务。' +
-            'Upstream service is not running (' + serviceName + ' at ' + hostPort + '). For local development run: npm run dev:services.',
+            '上游服务未运行（' +
+            serviceName +
+            '，' +
+            hostPort +
+            '）。本地开发请先运行 npm run dev:services 启动微服务。' +
+            'Upstream service is not running (' +
+            serviceName +
+            ' at ' +
+            hostPort +
+            '). For local development run: npm run dev:services.',
           service: serviceName,
         });
         return;

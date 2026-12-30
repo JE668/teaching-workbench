@@ -17,7 +17,9 @@ export function EmptyState({ icon, title, description, action, className }: Empt
       {icon && (
         <div className="mb-4 text-neutral-300">
           {typeof icon === 'object' && 'type' in icon
-            ? React.cloneElement(icon as React.ReactElement<{ className?: string }>, { className: 'h-12 w-12 mx-auto text-neutral-300' })
+            ? React.cloneElement(icon as React.ReactElement<{ className?: string }>, {
+                className: 'h-12 w-12 mx-auto text-neutral-300',
+              })
             : icon}
         </div>
       )}

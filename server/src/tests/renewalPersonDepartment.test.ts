@@ -2,7 +2,14 @@ import './setup.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { initRenewalDb, renewalDb } from '../renewal/db.js';
-import { DEPARTMENT_NAMES, departmentForRole, departmentOf, loadManualDepartments, savePersonDepartments, type DepartmentContext } from '../renewal/personDepartment.js';
+import {
+  DEPARTMENT_NAMES,
+  departmentForRole,
+  departmentOf,
+  loadManualDepartments,
+  savePersonDepartments,
+  type DepartmentContext,
+} from '../renewal/personDepartment.js';
 
 initRenewalDb();
 
@@ -11,12 +18,20 @@ const CTX: DepartmentContext = {
   manual: new Map([['甲', '精品课堂部']]),
   managers: new Set(['乙']),
   teachers: new Set(['戊']),
-  organizations: new Map([['甲', '学习管理部'], ['乙', '小榄龙山学习中心'], ['丙', '学习规划部']]),
+  organizations: new Map([
+    ['甲', '学习管理部'],
+    ['乙', '小榄龙山学习中心'],
+    ['丙', '学习规划部'],
+  ]),
 };
 
 test('归属优先级：人工 > 组织名 > 学管/老师岗位 > 默认规划部', () => {
   assert.deepEqual(departmentOf('甲', CTX), { department: '精品课堂部', source: 'manual' });
-  assert.deepEqual(departmentOf('乙', CTX), { department: '学习管理部', source: 'role' }, '学习中心不是部门，继续按学管岗位推断');
+  assert.deepEqual(
+    departmentOf('乙', CTX),
+    { department: '学习管理部', source: 'role' },
+    '学习中心不是部门，继续按学管岗位推断',
+  );
   assert.deepEqual(departmentOf('丙', CTX), { department: '学习规划部', source: 'organization' });
   assert.deepEqual(departmentOf('戊', CTX), { department: '个性化教学部', source: 'role' });
   assert.deepEqual(departmentOf('己', CTX), { department: '学习规划部', source: 'role' });
@@ -44,7 +59,12 @@ test('岗位原文优先于学管/老师集合，运营主任按合同类型分'
     manual: new Map(),
     managers: new Set(),
     teachers: new Set(),
-    roles: new Map([['甲', '学管组长'], ['乙', '授课老师'], ['丙', '班主任'], ['丁', '运营主任']]),
+    roles: new Map([
+      ['甲', '学管组长'],
+      ['乙', '授课老师'],
+      ['丙', '班主任'],
+      ['丁', '运营主任'],
+    ]),
     organizations: new Map([['甲', '小榄龙山学习中心']]),
   };
   assert.deepEqual(departmentOf('甲', ctx), { department: '学习管理部', source: 'role' });
@@ -58,10 +78,13 @@ test('人工设定可保存、清空，并按用户隔离', () => {
   const userA = 99001;
   const userB = 99002;
   renewalDb.prepare('DELETE FROM renewal_person_department WHERE user_id IN (?, ?)').run(userA, userB);
-  assert.equal(savePersonDepartments(userA, [
-    { person: '甲', department: '学习管理部' },
-    { person: '乙', department: null },
-  ]), 2);
+  assert.equal(
+    savePersonDepartments(userA, [
+      { person: '甲', department: '学习管理部' },
+      { person: '乙', department: null },
+    ]),
+    2,
+  );
   const saved = loadManualDepartments(userA);
   assert.equal(saved.get('甲'), '学习管理部');
   assert.equal(saved.has('乙'), false, '空值 = 删除覆盖');

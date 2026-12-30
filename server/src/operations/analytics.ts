@@ -169,7 +169,7 @@ function num(value: unknown): number {
 const PARTIAL_SESSIONS = 20;
 
 function rate(numerator: number, denominator: number): number | null {
-  return denominator > 0 ? numerator / denominator * 100 : null;
+  return denominator > 0 ? (numerator / denominator) * 100 : null;
 }
 
 function round1(value: number): number {
@@ -198,36 +198,60 @@ export function schoolYearStartOf(month: string | null | undefined): string | nu
  * 每个月标清口径——否则「12 月批次」里看不到 12 月，一页同时出现「合计 0」和「累计 7,688h」。
  */
 function monthlyTrend(reportId: number): OpsMonthly[] {
-  const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
+  const owner = (
+    renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as
+      { owner: number | null } | undefined
+  )?.owner;
   const rows = owner == null ? [] : readPersonalizedConsume(owner);
-  const monthly = new Map<string, { hours: number; records: number; students: Set<string>; fetchedAt: string | null }>();
+  const monthly = new Map<
+    string,
+    { hours: number; records: number; students: Set<string>; fetchedAt: string | null }
+  >();
   for (const row of rows) {
     const entry = monthly.get(row.month) ?? { hours: 0, records: 0, students: new Set<string>(), fetchedAt: null };
-    entry.hours += row.hours; entry.records += 1;
+    entry.hours += row.hours;
+    entry.records += 1;
     if (row.studentId) entry.students.add(row.studentId);
     if (row.fetchedAt && (!entry.fetchedAt || row.fetchedAt > entry.fetchedAt)) entry.fetchedAt = row.fetchedAt;
     monthly.set(row.month, entry);
   }
-  return [...monthly.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([month, entry]) => ({
-    month, sessions: entry.records, scheduledHours: 0, actualHours: round1(entry.hours), unsettledHours: 0,
-    execution: null, avgSessionHours: entry.records > 0 ? round1(entry.hours / entry.records) : null,
-    partial: entry.records > 0 && entry.records < PARTIAL_SESSIONS, basis: 'bi' as const, snapshotAt: entry.fetchedAt,
-  }));
+  return [...monthly.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, entry]) => ({
+      month,
+      sessions: entry.records,
+      scheduledHours: 0,
+      actualHours: round1(entry.hours),
+      unsettledHours: 0,
+      execution: null,
+      avgSessionHours: entry.records > 0 ? round1(entry.hours / entry.records) : null,
+      partial: entry.records > 0 && entry.records < PARTIAL_SESSIONS,
+      basis: 'bi' as const,
+      snapshotAt: entry.fetchedAt,
+    }));
 }
 
 /** 课时库存：在册科次剩余课时，用来判断还能撑几个月 */
 function inventory(reportId: number): OpsConsumption['inventory'] {
-  const head = renewalDb.prepare(`
+  const head = renewalDb
+    .prepare(
+      `
     SELECT SUM(remaining_hours) AS hours, COUNT(DISTINCT student_id) AS students
     FROM renewal_subject_detail WHERE report_id = ?
-  `).get(reportId) as { hours: number | null; students: number | null } | undefined;
-  const segments = renewalDb.prepare(`
+  `,
+    )
+    .get(reportId) as { hours: number | null; students: number | null } | undefined;
+  const segments = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(NULLIF(TRIM(remaining_segment), ''), '未知') AS segment,
            SUM(remaining_hours) AS hours,
            COUNT(DISTINCT student_id) AS students
     FROM renewal_subject_detail WHERE report_id = ?
     GROUP BY segment ORDER BY SUM(remaining_hours) DESC
-  `).all(reportId) as Array<{ segment: string; hours: number | null; students: number | null }>;
+  `,
+    )
+    .all(reportId) as Array<{ segment: string; hours: number | null; students: number | null }>;
   const remainingHours = round1(num(head?.hours));
   const students = num(head?.students);
   return {
@@ -235,7 +259,7 @@ function inventory(reportId: number): OpsConsumption['inventory'] {
     students,
     avgPerStudent: students > 0 ? round1(remainingHours / students) : null,
     monthsCover: null,
-    segments: segments.map(row => ({
+    segments: segments.map((row) => ({
       segment: row.segment,
       hours: round1(num(row.hours)),
       students: num(row.students),
@@ -244,14 +268,18 @@ function inventory(reportId: number): OpsConsumption['inventory'] {
 }
 
 function subjectHours(reportId: number): OpsSubjectHours[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(NULLIF(TRIM(subject), ''), '未知科目') AS subject,
            SUM(remaining_hours) AS hours,
            COUNT(DISTINCT student_id) AS students
     FROM renewal_subject_detail WHERE report_id = ?
     GROUP BY subject ORDER BY SUM(remaining_hours) DESC
-  `).all(reportId) as Array<{ subject: string; hours: number | null; students: number | null }>;
-  return rows.map(row => ({ subject: row.subject, hours: round1(num(row.hours)), students: num(row.students) }));
+  `,
+    )
+    .all(reportId) as Array<{ subject: string; hours: number | null; students: number | null }>;
+  return rows.map((row) => ({ subject: row.subject, hours: round1(num(row.hours)), students: num(row.students) }));
 }
 
 function byTeacher(rows: PersonalizedConsumeRow[], totalActual: number, fromMonth: string | null = null): OpsTeacher[] {
@@ -259,54 +287,64 @@ function byTeacher(rows: PersonalizedConsumeRow[], totalActual: number, fromMont
   for (const row of rows) {
     if (!row.teacher || (fromMonth !== null && row.month < fromMonth)) continue;
     const entry = teachers.get(row.teacher) ?? { records: 0, hours: 0, students: new Set<string>() };
-    entry.records += 1; entry.hours += row.hours;
+    entry.records += 1;
+    entry.hours += row.hours;
     if (row.studentId) entry.students.add(row.studentId);
     teachers.set(row.teacher, entry);
   }
-  return [...teachers.entries()].sort(([, a], [, b]) => b.hours - a.hours || a.hours - b.hours).map(([teacher, entry]) => ({
-    teacher, sessions: entry.records, scheduledHours: 0, actualHours: round1(entry.hours), unsettledHours: 0,
-    execution: null, students: entry.students.size,
-    hoursPerStudent: entry.students.size > 0 ? round1(entry.hours / entry.students.size) : null,
-    share: totalActual > 0 ? entry.hours / totalActual * 100 : null,
-  }));
+  return [...teachers.entries()]
+    .sort(([, a], [, b]) => b.hours - a.hours || a.hours - b.hours)
+    .map(([teacher, entry]) => ({
+      teacher,
+      sessions: entry.records,
+      scheduledHours: 0,
+      actualHours: round1(entry.hours),
+      unsettledHours: 0,
+      execution: null,
+      students: entry.students.size,
+      hoursPerStudent: entry.students.size > 0 ? round1(entry.hours / entry.students.size) : null,
+      share: totalActual > 0 ? (entry.hours / totalActual) * 100 : null,
+    }));
 }
 
 export function getConsumption(reportId: number): OpsConsumption {
-  const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
+  const owner = (
+    renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as
+      { owner: number | null } | undefined
+  )?.owner;
   const personalizedRows = owner == null ? [] : readPersonalizedConsume(owner);
   const months = monthlyTrend(reportId);
   // 累计口径从每年 9 月 1 日起算：不把上一学年的课时混进本学年。
   // 月份轴仍保留全部月份（趋势图要看跨学年走势），但 total / 老师榜 / 月均只算本学年。
   const latestMonth = months.length > 0 ? months[months.length - 1].month : null;
   const schoolYearStart = schoolYearStartOf(latestMonth);
-  const cumulativeMonths = schoolYearStart === null
-    ? months
-    : months.filter(item => item.month >= schoolYearStart);
+  const cumulativeMonths = schoolYearStart === null ? months : months.filter((item) => item.month >= schoolYearStart);
   const totalSessions = cumulativeMonths.reduce((sum, item) => sum + item.sessions, 0);
   const totalScheduled = cumulativeMonths.reduce((sum, item) => sum + item.scheduledHours, 0);
   const totalActual = cumulativeMonths.reduce((sum, item) => sum + item.actualHours, 0);
   const totalUnsettled = cumulativeMonths.reduce((sum, item) => sum + item.unsettledHours, 0);
   // 执行率只在有排课小时的月份上算：BI 已辅导月份只有实上课时、没有排课分母，
   // 把它算进分子会把执行率抬到 100% 以上，也和这些月份的分子分母对不上。
-  const executionMonths = cumulativeMonths.filter(item => item.scheduledHours + item.unsettledHours > 0);
+  const executionMonths = cumulativeMonths.filter((item) => item.scheduledHours + item.unsettledHours > 0);
   const executionActual = executionMonths.reduce((sum, item) => sum + item.actualHours, 0);
   const executionDenom = executionMonths.reduce((sum, item) => sum + item.scheduledHours + item.unsettledHours, 0);
   const stock = inventory(reportId);
 
   // 完整的月份才计入「月均课时」，避免当月刚开几天把可支撑月数拉长
-  const fullMonths = cumulativeMonths.filter(item => item.sessions >= PARTIAL_SESSIONS);
-  const avgMonthly = fullMonths.length > 0
-    ? fullMonths.reduce((sum, item) => sum + item.actualHours, 0) / fullMonths.length
-    : null;
+  const fullMonths = cumulativeMonths.filter((item) => item.sessions >= PARTIAL_SESSIONS);
+  const avgMonthly =
+    fullMonths.length > 0 ? fullMonths.reduce((sum, item) => sum + item.actualHours, 0) / fullMonths.length : null;
   stock.monthsCover = avgMonthly && avgMonthly > 0 ? round1(stock.remainingHours / avgMonthly) : null;
 
   const students = stock.students;
   // 环比只比完整月：当月刚开几天就上传时，跟上月比会掉到 -99%，纯属噪音
-  const sorted = cumulativeMonths.filter(item => !item.partial).sort((a, b) => a.month.localeCompare(b.month));
+  const sorted = cumulativeMonths.filter((item) => !item.partial).sort((a, b) => a.month.localeCompare(b.month));
   const last = sorted.length > 0 ? sorted[sorted.length - 1] : null;
   const prev = sorted.length > 1 ? sorted[sorted.length - 2] : null;
   const momReliable = Boolean(prev && (prev.sessions ?? 0) >= PARTIAL_SESSIONS);
-  const personalizedYearRows = personalizedRows.filter(row => schoolYearStart === null || row.month >= schoolYearStart);
+  const personalizedYearRows = personalizedRows.filter(
+    (row) => schoolYearStart === null || row.month >= schoolYearStart,
+  );
   const yearHours = personalizedYearRows.reduce((sum, row) => sum + row.hours, 0);
   const schoolYearTeachers = byTeacher(personalizedYearRows, yearHours);
 
@@ -326,9 +364,10 @@ export function getConsumption(reportId: number): OpsConsumption {
       lastMonthActual: last ? last.actualHours : null,
       prevMonthActual: prev ? prev.actualHours : null,
       prevMonthSessions: prev ? prev.sessions : null,
-      mom: last && prev && momReliable && prev.actualHours > 0
-        ? (last.actualHours - prev.actualHours) / prev.actualHours * 100
-        : null,
+      mom:
+        last && prev && momReliable && prev.actualHours > 0
+          ? ((last.actualHours - prev.actualHours) / prev.actualHours) * 100
+          : null,
       momReliable,
     },
     byTeacher: schoolYearTeachers,
@@ -354,16 +393,19 @@ interface PerfRow {
 }
 
 function liveRows(reportId: number): PerfRow[] {
-  return renewalDb.prepare(`
+  return renewalDb
+    .prepare(
+      `
     SELECT person, person_no, student, grade, contract_type, product_type,
            new_amount, renew_amount, refund_amount, total_amount, fetched_at
     FROM renewal_live_perf WHERE report_id = ? ORDER BY source_row, id
-  `).all(reportId) as PerfRow[];
+  `,
+    )
+    .all(reportId) as PerfRow[];
 }
 
 /** 合同身份走 perfContract.ts 那把共用的尺，经营看板只做字段映射，不自留一份规则 */
-const contractKeyOf = (row: PerfRow): string =>
-  perfContractKey(row.person, row.student, row.grade, row.contract_type);
+const contractKeyOf = (row: PerfRow): string => perfContractKey(row.person, row.student, row.grade, row.contract_type);
 
 function bucket(rows: PerfRow[], key: (row: PerfRow) => string, withStudents = false): OpsRevenueBucket[] {
   const map = new Map<string, { amount: number; keys: Set<string>; rows: number; students: Set<string> }>();
@@ -396,10 +438,16 @@ export function getRevenue(reportId: number): OpsRevenue {
 
   // 学管名单取自在册科次明细，用来把「签单人」拆成「学管」和「其他签单人」
   const managers = new Set(
-    (renewalDb.prepare(`
+    (
+      renewalDb
+        .prepare(
+          `
       SELECT DISTINCT TRIM(manager) AS manager FROM renewal_subject_detail
       WHERE report_id = ? AND TRIM(COALESCE(manager, '')) <> ''
-    `).all(reportId) as Array<{ manager: string }>).map(row => row.manager),
+    `,
+        )
+        .all(reportId) as Array<{ manager: string }>
+    ).map((row) => row.manager),
   );
 
   const newAmount = rows.reduce((sum, row) => sum + num(row.new_amount), 0);
@@ -407,7 +455,7 @@ export function getRevenue(reportId: number): OpsRevenue {
   const refundAmount = rows.reduce((sum, row) => sum + num(row.refund_amount), 0);
   // 合同确认收入不扣退费；退费在页面单列，避免和「现金流/总业绩」混成一个数
   const total = newAmount + renewAmount;
-  const students = new Set(rows.map(row => (row.student ?? '').trim()).filter(Boolean));
+  const students = new Set(rows.map((row) => (row.student ?? '').trim()).filter(Boolean));
 
   const personMap = new Map<string, { amount: number; keys: Set<string>; rows: number; refund: number }>();
   for (const row of rows) {
@@ -438,17 +486,20 @@ export function getRevenue(reportId: number): OpsRevenue {
     const key = contractKeyOf(row);
     amountByKey.set(key, (amountByKey.get(key) ?? 0) + num(row.new_amount) + num(row.renew_amount));
   }
-  const zeroContracts = Array.from(amountByKey.values()).filter(value => Math.round(value * 100) === 0).length;
+  const zeroContracts = Array.from(amountByKey.values()).filter((value) => Math.round(value * 100) === 0).length;
 
-  const byManager = bucket(rows.filter(row => managers.has((row.person ?? '').trim())),
-    row => (row.person ?? '').trim() || '未知', true);
+  const byManager = bucket(
+    rows.filter((row) => managers.has((row.person ?? '').trim())),
+    (row) => (row.person ?? '').trim() || '未知',
+    true,
+  );
 
   const topStudents: OpsRevenueStudent[] = rows
-    .filter(row => num(row.new_amount) + num(row.renew_amount) > 0)
+    .filter((row) => num(row.new_amount) + num(row.renew_amount) > 0)
     .slice()
-    .sort((a, b) => (num(b.new_amount) + num(b.renew_amount)) - (num(a.new_amount) + num(a.renew_amount)))
+    .sort((a, b) => num(b.new_amount) + num(b.renew_amount) - (num(a.new_amount) + num(a.renew_amount)))
     .slice(0, 12)
-    .map(row => ({
+    .map((row) => ({
       student: (row.student ?? '').trim() || '未知',
       grade: (row.grade ?? '').trim() || '未知年级',
       product: (row.product_type ?? '').trim() || '未知产品',
@@ -467,21 +518,23 @@ export function getRevenue(reportId: number): OpsRevenue {
     detailRows: rows.length,
     zeroContracts,
     students: students.size,
-    avgOrder: contractKeys.size > 0 ? Math.round(total / contractKeys.size * 100) / 100 : null,
-    refundRate: total > 0 ? Math.abs(refundAmount) / total * 100 : null,
-    byProduct: bucket(rows, row => (row.product_type ?? '').trim() || '未知产品'),
-    byGrade: bucket(rows, row => (row.grade ?? '').trim() || '未知年级'),
+    avgOrder: contractKeys.size > 0 ? Math.round((total / contractKeys.size) * 100) / 100 : null,
+    refundRate: total > 0 ? (Math.abs(refundAmount) / total) * 100 : null,
+    byProduct: bucket(rows, (row) => (row.product_type ?? '').trim() || '未知产品'),
+    byGrade: bucket(rows, (row) => (row.grade ?? '').trim() || '未知年级'),
     byManager,
-    byContractType: bucket(rows, row => (row.contract_type ?? '').trim() || '未知类型'),
+    byContractType: bucket(rows, (row) => (row.contract_type ?? '').trim() || '未知类型'),
     byPerson,
     topStudents,
   };
 }
 
 export function getOperationsOverview(reportId: number): OperationsOverview {
-  const report = renewalDb.prepare(
-    'SELECT center_name AS centerName, stat_month AS statMonth, uploaded_by AS ownerId FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { centerName: string | null; statMonth: string | null; ownerId: number } | undefined;
+  const report = renewalDb
+    .prepare(
+      'SELECT center_name AS centerName, stat_month AS statMonth, uploaded_by AS ownerId FROM renewal_report WHERE id = ?',
+    )
+    .get(reportId) as { centerName: string | null; statMonth: string | null; ownerId: number } | undefined;
   const ownerId = report?.ownerId ?? 1;
   return {
     meta: {
@@ -490,7 +543,12 @@ export function getOperationsOverview(reportId: number): OperationsOverview {
     },
     consumption: getConsumption(reportId),
     revenue: getRevenue(reportId),
-    live: { ...getOpsLive(ownerId), teaching: getOpsTeach(ownerId), schedule: getOpsCapacity(ownerId), teacherConsume: getOpsTeacherConsume(ownerId) },
+    live: {
+      ...getOpsLive(ownerId),
+      teaching: getOpsTeach(ownerId),
+      schedule: getOpsCapacity(ownerId),
+      teacherConsume: getOpsTeacherConsume(ownerId),
+    },
   };
 }
 
@@ -524,7 +582,7 @@ export interface OperationsTrend {
  */
 export function getOperationsTrend(userId: number): OperationsTrend {
   const reports = listReports(userId)
-    .filter(report => report.status === 'committed' || report.status === 'committed_with_warnings')
+    .filter((report) => report.status === 'committed' || report.status === 'committed_with_warnings')
     .slice()
     .sort((a, b) => b.reportId - a.reportId);
 
@@ -538,13 +596,16 @@ export function getOperationsTrend(userId: number): OperationsTrend {
   for (const [month, reportId] of byMonth.entries()) {
     const consumption = getConsumption(reportId);
     const revenue = getRevenue(reportId);
-    const owner = (renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as { owner: number | null } | undefined)?.owner;
-    const monthRows = readPersonalizedConsume(owner ?? undefined).filter(row => row.month === month);
+    const owner = (
+      renewalDb.prepare('SELECT uploaded_by AS owner FROM renewal_report WHERE id = ?').get(reportId) as
+        { owner: number | null } | undefined
+    )?.owner;
+    const monthRows = readPersonalizedConsume(owner ?? undefined).filter((row) => row.month === month);
     const monthHours = monthRows.reduce((sum, row) => sum + row.hours, 0);
     points.push({
       reportId,
       month,
-      centerName: reports.find(report => report.reportId === reportId)?.centerName ?? null,
+      centerName: reports.find((report) => report.reportId === reportId)?.centerName ?? null,
       sessions: monthRows.length,
       actualHours: round1(monthHours),
       unsettledHours: 0,
@@ -716,8 +777,16 @@ function productKeyOf(raw: string | null | undefined): OpsProductKey {
 
 function productLine(key: OpsProductKey): OpsProductLine {
   return {
-    key, label: PRODUCT_LABEL[key], sessions: 0, students: 0, scheduledHours: 0, actualHours: 0,
-    newAmount: 0, renewAmount: 0, refundAmount: 0, totalAmount: 0,
+    key,
+    label: PRODUCT_LABEL[key],
+    sessions: 0,
+    students: 0,
+    scheduledHours: 0,
+    actualHours: 0,
+    newAmount: 0,
+    renewAmount: 0,
+    refundAmount: 0,
+    totalAmount: 0,
   };
 }
 
@@ -734,10 +803,19 @@ function businessMonths(reportId: number): OpsMonthOption[] {
 }
 
 /** BI 已辅导：学生×科目行，产品维度直接按 product_type 分 */
-function biSplit(reportId: number, month: string): {
-  products: OpsProductLine[]; sessions: number; students: number; scheduledHours: number; actualHours: number;
+function biSplit(
+  reportId: number,
+  month: string,
+): {
+  products: OpsProductLine[];
+  sessions: number;
+  students: number;
+  scheduledHours: number;
+  actualHours: number;
 } {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT product_type AS product,
            COUNT(*) AS sessions,
            COUNT(DISTINCT student_id) AS students,
@@ -745,8 +823,13 @@ function biSplit(reportId: number, month: string): {
     FROM renewal_month_consume
     WHERE report_id = ? AND stat_month = ?
     GROUP BY product_type
-  `).all(reportId, month) as Array<{
-    product: string | null; sessions: number | null; students: number | null; actual_hours: number | null;
+  `,
+    )
+    .all(reportId, month) as Array<{
+    product: string | null;
+    sessions: number | null;
+    students: number | null;
+    actual_hours: number | null;
   }>;
   const products = new Map<OpsProductKey, OpsProductLine>();
   for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
@@ -756,11 +839,13 @@ function biSplit(reportId: number, month: string): {
     line.students += num(row.students);
     line.actualHours += num(row.actual_hours);
   }
-  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  const list = PRODUCT_ORDER.map((key) => products.get(key)!);
   for (const line of list) line.actualHours = round1(line.actualHours);
-  const head = renewalDb.prepare(
-    'SELECT COUNT(DISTINCT student_id) AS students FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?',
-  ).get(reportId, month) as { students: number | null } | undefined;
+  const head = renewalDb
+    .prepare(
+      'SELECT COUNT(DISTINCT student_id) AS students FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?',
+    )
+    .get(reportId, month) as { students: number | null } | undefined;
   return {
     products: list,
     sessions: list.reduce((sum, line) => sum + line.sessions, 0),
@@ -770,10 +855,19 @@ function biSplit(reportId: number, month: string): {
   };
 }
 
-function lessonSplit(reportId: number, month: string): {
-  products: OpsProductLine[]; sessions: number; students: number; scheduledHours: number; actualHours: number;
+function lessonSplit(
+  reportId: number,
+  month: string,
+): {
+  products: OpsProductLine[];
+  sessions: number;
+  students: number;
+  scheduledHours: number;
+  actualHours: number;
 } {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT product_type AS product,
            COUNT(DISTINCT CASE WHEN ${SETTLED_SQL} THEN COALESCE(NULLIF(TRIM(course_id), ''), 'r' || id) END) AS sessions,
            COUNT(DISTINCT CASE WHEN ${SETTLED_SQL}
@@ -783,9 +877,14 @@ function lessonSplit(reportId: number, month: string): {
     FROM renewal_lesson_session
     WHERE report_id = ? AND lesson_month = ?
     GROUP BY product_type
-  `).all(reportId, month) as Array<{
-    product: string | null; sessions: number | null; students: number | null;
-    scheduled_hours: number | null; actual_hours: number | null;
+  `,
+    )
+    .all(reportId, month) as Array<{
+    product: string | null;
+    sessions: number | null;
+    students: number | null;
+    scheduled_hours: number | null;
+    actual_hours: number | null;
   }>;
   const products = new Map<OpsProductKey, OpsProductLine>();
   for (const key of PRODUCT_ORDER) products.set(key, productLine(key));
@@ -797,7 +896,7 @@ function lessonSplit(reportId: number, month: string): {
     line.scheduledHours += num(row.scheduled_hours);
     line.actualHours += num(row.actual_hours);
   }
-  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  const list = PRODUCT_ORDER.map((key) => products.get(key)!);
   for (const line of list) {
     line.scheduledHours = round1(line.scheduledHours);
     line.actualHours = round1(line.actualHours);
@@ -806,11 +905,15 @@ function lessonSplit(reportId: number, month: string): {
   const scheduledHours = round1(list.reduce((sum, line) => sum + line.scheduledHours, 0));
   const actualHours = round1(list.reduce((sum, line) => sum + line.actualHours, 0));
   // 学生去重必须走原表（同一学生在两个产品里会重复计），这里单独查一次
-  const head = renewalDb.prepare(`
+  const head = renewalDb
+    .prepare(
+      `
     SELECT COUNT(DISTINCT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name))) AS students
     FROM renewal_lesson_session
     WHERE report_id = ? AND lesson_month = ? AND ${SETTLED_SQL}
-  `).get(reportId, month) as { students: number | null } | undefined;
+  `,
+    )
+    .get(reportId, month) as { students: number | null } | undefined;
   return { products: list, sessions, students: num(head?.students), scheduledHours, actualHours };
 }
 
@@ -819,8 +922,12 @@ function revenueSplit(reportId: number): {
   syncedAt: string | null;
   month: string | null;
   products: OpsProductLine[];
-  newAmount: number; renewAmount: number; refundAmount: number; totalAmount: number;
-  newPersonal: number; renewPersonal: number;
+  newAmount: number;
+  renewAmount: number;
+  refundAmount: number;
+  totalAmount: number;
+  newPersonal: number;
+  renewPersonal: number;
 } {
   const rows = liveRows(reportId);
   const source: 'live' | 'none' = rows.length > 0 ? 'live' : 'none';
@@ -846,16 +953,16 @@ function revenueSplit(reportId: number): {
     refundAmount += refunded;
     totalAmount += total;
   }
-  const list = PRODUCT_ORDER.map(key => products.get(key)!);
+  const list = PRODUCT_ORDER.map((key) => products.get(key)!);
   for (const line of list) {
     line.newAmount = round2(line.newAmount);
     line.renewAmount = round2(line.renewAmount);
     line.refundAmount = round2(line.refundAmount);
     line.totalAmount = round2(line.totalAmount);
   }
-  const month = renewalDb.prepare(
-    `SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?`,
-  ).get(reportId) as { month: string | null } | undefined;
+  const month = renewalDb
+    .prepare(`SELECT MAX(stat_month) AS month FROM renewal_live_perf WHERE report_id = ?`)
+    .get(reportId) as { month: string | null } | undefined;
   return {
     source,
     syncedAt: source === 'live' && rows.length > 0 ? (rows[0].fetched_at ?? null) : null,
@@ -876,18 +983,29 @@ function round2(value: number): number {
 
 /** 续结比里的年月存成「2026-11月」，统一成 YYYY-MM 再做月份过滤 */
 function churnOf(reportId: number, month: string): OpsChurn {
-  const finishRows = renewalDb.prepare(`
+  const finishRows = renewalDb
+    .prepare(
+      `
     SELECT student_name AS name, student_id AS sid, grade, subject, manager, teacher, month
     FROM renewal_close_event
     WHERE report_id = ? AND status LIKE '%结课%'
       AND SUBSTR(REPLACE(TRIM(month), '年', '-'), 1, 7) = ?
     ORDER BY student_name
-  `).all(reportId, month) as Array<{
-    name: string; sid: string | null; grade: string | null; subject: string | null;
-    manager: string | null; teacher: string | null; month: string | null;
+  `,
+    )
+    .all(reportId, month) as Array<{
+    name: string;
+    sid: string | null;
+    grade: string | null;
+    subject: string | null;
+    manager: string | null;
+    teacher: string | null;
+    month: string | null;
   }>;
   // 停课事件源表里没有，只能取「科目状态=停课 + 停结课日期落在本月」的在册科次
-  const stopRows = renewalDb.prepare(`
+  const stopRows = renewalDb
+    .prepare(
+      `
     -- 在册科次明细没有学管列，manager 给 null（前端空着比瞎猜归属好）
     SELECT student_name AS name, student_id AS sid, grade, subject, NULL AS manager, NULL AS teacher,
            remaining_hours AS hours, stop_date
@@ -895,12 +1013,20 @@ function churnOf(reportId: number, month: string): OpsChurn {
     WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) = '停课'
       AND REPLACE(SUBSTR(TRIM(COALESCE(stop_date, '')), 1, 7), '/', '-') = ?
     ORDER BY stop_date DESC
-  `).all(reportId, month) as Array<{
-    name: string; sid: string | null; grade: string | null; subject: string | null;
-    manager: string | null; teacher: string | null; hours: number | null; stop_date: string | null;
+  `,
+    )
+    .all(reportId, month) as Array<{
+    name: string;
+    sid: string | null;
+    grade: string | null;
+    subject: string | null;
+    manager: string | null;
+    teacher: string | null;
+    hours: number | null;
+    stop_date: string | null;
   }>;
   const items: OpsChurnItem[] = [
-    ...finishRows.map(row => ({
+    ...finishRows.map((row) => ({
       studentName: row.name,
       studentId: row.sid,
       grade: row.grade,
@@ -912,7 +1038,7 @@ function churnOf(reportId: number, month: string): OpsChurn {
       date: month,
       hours: null,
     })),
-    ...stopRows.map(row => ({
+    ...stopRows.map((row) => ({
       studentName: row.name,
       studentId: row.sid,
       grade: row.grade,
@@ -925,22 +1051,31 @@ function churnOf(reportId: number, month: string): OpsChurn {
       hours: row.hours === null ? null : round1(num(row.hours)),
     })),
   ];
-  const finishStudents = new Set(finishRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
-  const stopStudents = new Set(stopRows.map(row => (row.sid ?? '').trim() || row.name.trim())).size;
+  const finishStudents = new Set(finishRows.map((row) => (row.sid ?? '').trim() || row.name.trim())).size;
+  const stopStudents = new Set(stopRows.map((row) => (row.sid ?? '').trim() || row.name.trim())).size;
   // 结课比那两张表通常滞后一个月甚至更久：本月 0 事件时，要能说出最近有数的是哪个月
-  const latestFinish = renewalDb.prepare(`
+  const latestFinish = renewalDb
+    .prepare(
+      `
     SELECT MAX(SUBSTR(REPLACE(TRIM(month), '年', '-'), 1, 7)) AS month
     FROM renewal_close_event WHERE report_id = ? AND status LIKE '%结课%'
-  `).get(reportId) as { month: string | null } | undefined;
-  const latestStop = renewalDb.prepare(`
+  `,
+    )
+    .get(reportId) as { month: string | null } | undefined;
+  const latestStop = renewalDb
+    .prepare(
+      `
     SELECT MAX(REPLACE(SUBSTR(TRIM(COALESCE(stop_date, '')), 1, 7), '/', '-')) AS month
     FROM renewal_remaining_hours WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) = '停课'
-  `).get(reportId) as { month: string | null } | undefined;
-  const latestMonth = [latestFinish?.month ?? '', latestStop?.month ?? '']
-    .map(value => (value ?? '').trim())
-    .filter(value => /^\d{4}-\d{2}$/.test(value))
-    .sort()
-    .pop() ?? null;
+  `,
+    )
+    .get(reportId) as { month: string | null } | undefined;
+  const latestMonth =
+    [latestFinish?.month ?? '', latestStop?.month ?? '']
+      .map((value) => (value ?? '').trim())
+      .filter((value) => /^\d{4}-\d{2}$/.test(value))
+      .sort()
+      .pop() ?? null;
   return {
     month,
     finish: finishRows.length,
@@ -983,10 +1118,12 @@ function shiftDay(day: Date, days: number): Date {
  * 直接比对会把整周当成断档。所以本周取最后一个**完整**自然周，并在 note 里写明口径。
  */
 function lessonWarning(reportId: number): OpsLessonWarning {
-  const head = renewalDb.prepare(
-    `SELECT MAX(lesson_date) AS data_through FROM renewal_lesson_session
+  const head = renewalDb
+    .prepare(
+      `SELECT MAX(lesson_date) AS data_through FROM renewal_lesson_session
      WHERE report_id = ? AND lesson_date IS NOT NULL`,
-  ).get(reportId) as { data_through: string | null } | undefined;
+    )
+    .get(reportId) as { data_through: string | null } | undefined;
   const dataThrough = head?.data_through ?? null;
   if (!dataThrough) {
     return {
@@ -1012,16 +1149,25 @@ function lessonWarning(reportId: number): OpsLessonWarning {
   const live = liveRemaining(reportId);
   const stockMap = live
     ? new Map(Array.from(live.map.entries()).map(([sid, hours]) => [sid, round1(hours)]))
-    : new Map((renewalDb.prepare(`
+    : new Map(
+        (
+          renewalDb
+            .prepare(
+              `
         SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
                SUM(COALESCE(remaining_hours, 0)) AS hours
         FROM renewal_remaining_hours
         WHERE report_id = ? AND TRIM(COALESCE(subject_status, '')) <> '停课'
         GROUP BY sid
-      `).all(reportId) as Array<{ sid: string; hours: number | null }>)
-      .map(row => [row.sid, round1(num(row.hours))]));
+      `,
+            )
+            .all(reportId) as Array<{ sid: string; hours: number | null }>
+        ).map((row) => [row.sid, round1(num(row.hours))]),
+      );
 
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(NULLIF(TRIM(student_id), ''), TRIM(student_name)) AS sid,
            MAX(student_name) AS name, MAX(grade) AS grade, MAX(manager) AS manager,
            SUM(CASE WHEN ${SETTLED_SQL} AND lesson_date BETWEEN ? AND ?
@@ -1033,16 +1179,22 @@ function lessonWarning(reportId: number): OpsLessonWarning {
     WHERE report_id = ?
     GROUP BY sid
     HAVING last_hours > 0 AND this_sessions = 0
-  `).all(lastStart, lastEnd, lastStart, lastEnd, thisStart, thisEnd, reportId) as Array<{
-    sid: string; name: string; grade: string | null; manager: string | null;
-    last_hours: number | null; last_date: string | null; this_sessions: number | null;
+  `,
+    )
+    .all(lastStart, lastEnd, lastStart, lastEnd, thisStart, thisEnd, reportId) as Array<{
+    sid: string;
+    name: string;
+    grade: string | null;
+    manager: string | null;
+    last_hours: number | null;
+    last_date: string | null;
+    this_sessions: number | null;
   }>;
 
-  const items: OpsLessonWarningItem[] = rows.map(row => {
+  const items: OpsLessonWarningItem[] = rows.map((row) => {
     const remaining = stockMap.has(row.sid) ? stockMap.get(row.sid)! : null;
-    const bucket: OpsWarningBucket = remaining === null
-      ? 'unknown'
-      : remaining <= 0.5 ? 'exhausted' : remaining <= 8 ? 'low' : 'idle';
+    const bucket: OpsWarningBucket =
+      remaining === null ? 'unknown' : remaining <= 0.5 ? 'exhausted' : remaining <= 8 ? 'low' : 'idle';
     return {
       studentId: row.sid === row.name ? null : row.sid,
       studentName: row.name,
@@ -1067,29 +1219,31 @@ function lessonWarning(reportId: number): OpsLessonWarning {
     thisWeekComplete: through.getUTCDay() === 0,
     counts,
     items,
-    note: `数据截至 ${dataThrough}；本周取 ${thisStart} ~ ${thisEnd}，上周取 ${lastStart} ~ ${lastEnd}。`
-      + '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时'
-      + (live
-        ? `取 BI「学生科目状态统计」${live.info.snapshot ?? ''} 当日的科目余额（在读）`
-          + '—— 名单按 Excel 那两周、余额是当前数，时点不同'
-        : '按本地在册科次明细汇总（不含停课），跟着 Excel 的导出日')
-      + '。',
+    note:
+      `数据截至 ${dataThrough}；本周取 ${thisStart} ~ ${thisEnd}，上周取 ${lastStart} ~ ${lastEnd}。` +
+      '名单 = 上周有已结算课、本周一节课都没排的学生；剩余课时' +
+      (live
+        ? `取 BI「学生科目状态统计」${live.info.snapshot ?? ''} 当日的科目余额（在读）` +
+          '—— 名单按 Excel 那两周、余额是当前数，时点不同'
+        : '按本地在册科次明细汇总（不含停课），跟着 Excel 的导出日') +
+      '。',
   };
 }
 
 export function getBusiness(reportId: number, month?: string | null): OpsBusiness {
-  const report = renewalDb.prepare(
-    'SELECT center_name AS centerName, stat_month AS statMonth FROM renewal_report WHERE id = ?',
-  ).get(reportId) as { centerName: string | null; statMonth: string | null } | undefined;
+  const report = renewalDb
+    .prepare('SELECT center_name AS centerName, stat_month AS statMonth FROM renewal_report WHERE id = ?')
+    .get(reportId) as { centerName: string | null; statMonth: string | null } | undefined;
   const months = businessMonths(reportId);
-  const requested = month && months.some(item => item.month === month) ? month : null;
+  const requested = month && months.some((item) => item.month === month) ? month : null;
   // 默认月份跟批次走：这份批次是 2026-12，就先看 12 月；
   // 该月没数据才退回「节数够多」的最新月份，全都不够再退回最新月。
-  const preferred = (report?.statMonth ? months.find(item => item.month === report.statMonth) : undefined)
-    ?? months.find(item => item.sessions >= PARTIAL_SESSIONS)
-    ?? months[0];
+  const preferred =
+    (report?.statMonth ? months.find((item) => item.month === report.statMonth) : undefined) ??
+    months.find((item) => item.sessions >= PARTIAL_SESSIONS) ??
+    months[0];
   const selected = requested ?? preferred?.month ?? '';
-  const option = months.find(item => item.month === selected) ?? null;
+  const option = months.find((item) => item.month === selected) ?? null;
 
   /**
    * 课时口径按来源挑：
@@ -1098,9 +1252,7 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
    *  - 流水是空的但「月×老师汇总」有数 → 退回汇总，并在 basis 里说明（不假装有产品维度）。
    */
   let basis: OpsBasis = option?.basis ?? 'lesson';
-  let split = basis === 'bi'
-    ? biSplit(option?.reportId ?? reportId, selected)
-    : lessonSplit(reportId, selected);
+  let split = basis === 'bi' ? biSplit(option?.reportId ?? reportId, selected) : lessonSplit(reportId, selected);
   let settled = basis === 'bi' ? (option?.snapshotAt ?? null) : null;
   if (basis !== 'bi' && split.sessions === 0) {
     const biReport = biMonthReport(reportId, selected);
@@ -1114,7 +1266,7 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
     }
   }
   const revenue = revenueSplit(reportId);
-  const byKey = new Map(split.products.map(line => [line.key, line]));
+  const byKey = new Map(split.products.map((line) => [line.key, line]));
   for (const line of revenue.products) {
     const target = byKey.get(line.key);
     if (!target) continue;
@@ -1128,9 +1280,14 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
     month: selected,
     months,
     // BI 已辅导的「截至」是快照日；Excel 流水看最后一节课
-    dataThrough: settled ?? (renewalDb.prepare(
-      'SELECT MAX(lesson_date) AS d FROM renewal_lesson_session WHERE report_id = ?',
-    ).get(reportId) as { d: string | null } | undefined)?.d ?? null,
+    dataThrough:
+      settled ??
+      (
+        renewalDb
+          .prepare('SELECT MAX(lesson_date) AS d FROM renewal_lesson_session WHERE report_id = ?')
+          .get(reportId) as { d: string | null } | undefined
+      )?.d ??
+      null,
     lessons: {
       sessions: split.sessions,
       students: split.students,
@@ -1160,9 +1317,14 @@ export function getBusiness(reportId: number, month?: string | null): OpsBusines
 
 /** 明细下钻：某月某产品的逐节课次（导出与表格共用同一份行） */
 export function getBusinessLessons(
-  reportId: number, month: string, product?: string | null, limit = 3000,
+  reportId: number,
+  month: string,
+  product?: string | null,
+  limit = 3000,
 ): OpsLessonRow[] {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT lesson_date AS date, student_name AS studentName, student_id AS studentId, grade,
            teacher, manager, subject, product_type AS productType,
            scheduled_hours AS scheduledHours, actual_hours AS actualHours, status
@@ -1170,15 +1332,25 @@ export function getBusinessLessons(
     WHERE report_id = ? AND lesson_month = ?
     ORDER BY lesson_date, student_name, id
     LIMIT ?
-  `).all(reportId, month, limit) as Array<{
-    date: string | null; studentName: string; studentId: string | null; grade: string | null;
-    teacher: string | null; manager: string | null; subject: string | null; productType: string | null;
-    scheduledHours: number | null; actualHours: number | null; status: string | null;
+  `,
+    )
+    .all(reportId, month, limit) as Array<{
+    date: string | null;
+    studentName: string;
+    studentId: string | null;
+    grade: string | null;
+    teacher: string | null;
+    manager: string | null;
+    subject: string | null;
+    productType: string | null;
+    scheduledHours: number | null;
+    actualHours: number | null;
+    status: string | null;
   }>;
   const wanted = product ? productKeyOf(product) : null;
   return rows
-    .filter(row => !wanted || productKeyOf(row.productType) === wanted)
-    .map(row => ({
+    .filter((row) => !wanted || productKeyOf(row.productType) === wanted)
+    .map((row) => ({
       date: row.date,
       studentName: row.studentName,
       studentId: row.studentId,

@@ -12,12 +12,12 @@ import { errMsg } from '../../utils/error.js';
  * 错因标签体系（一级: 二级数组）
  */
 export const MISTAKE_TAG_TAXONOMY = {
-  '概念不清': ['定义记错', '性质混淆', '公式套用错误', '定理条件遗漏'],
-  '技巧缺失': ['解题路径不熟', '辅助线不会加', '换元思维不到', '分类讨论不全'],
-  '审题失误': ['条件漏读', '单位未换', '问法理解偏', '隐含条件未挖掘'],
-  '计算粗心': ['抄写错', '符号漏', '运算失误', '进位/退位错误'],
-  '表达不规范': ['步骤跳跃', '格式不符', '单位缺失', '结论未写明'],
-  '时间管理': ['易题超时', '难题不放', '卷面分配失衡', '检查时间不足'],
+  概念不清: ['定义记错', '性质混淆', '公式套用错误', '定理条件遗漏'],
+  技巧缺失: ['解题路径不熟', '辅助线不会加', '换元思维不到', '分类讨论不全'],
+  审题失误: ['条件漏读', '单位未换', '问法理解偏', '隐含条件未挖掘'],
+  计算粗心: ['抄写错', '符号漏', '运算失误', '进位/退位错误'],
+  表达不规范: ['步骤跳跃', '格式不符', '单位缺失', '结论未写明'],
+  时间管理: ['易题超时', '难题不放', '卷面分配失衡', '检查时间不足'],
 } as const;
 
 export type MistakePrimaryTag = keyof typeof MISTAKE_TAG_TAXONOMY;
@@ -83,17 +83,25 @@ const EXAM_ANALYSIS_SCHEMA = {
   additionalProperties: false,
 };
 
-
-const EXAM_ANALYSIS_RESULT_SCHEMA = z.object({
-  analyses: z.array(z.object({
-    question_index: z.number().int().positive(),
-    question_type: z.string().trim().min(1),
-    mistake_tags: z.array(z.string().trim().min(1)).min(1).max(3),
-    root_cause: z.string().trim().min(1),
-    review_actions: z.array(z.string().trim().min(1)).min(1).max(3),
-    confidence: z.number().finite().min(0).max(1),
-  }).strict()).min(1).max(30),
-}).strict();
+const EXAM_ANALYSIS_RESULT_SCHEMA = z
+  .object({
+    analyses: z
+      .array(
+        z
+          .object({
+            question_index: z.number().int().positive(),
+            question_type: z.string().trim().min(1),
+            mistake_tags: z.array(z.string().trim().min(1)).min(1).max(3),
+            root_cause: z.string().trim().min(1),
+            review_actions: z.array(z.string().trim().min(1)).min(1).max(3),
+            confidence: z.number().finite().min(0).max(1),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(30),
+  })
+  .strict();
 
 /** 图片路径/内容错误属于请求问题；不得把服务器路径交给模型或降级成无图分析。 */
 export class ExamAnalysisImageError extends Error {
@@ -163,7 +171,18 @@ export function buildExamAnalysisPrompt(params: {
 }): string {
   const { studentName, subject, grade, examName, context } = params;
 
-  let prompt = '你是一位资深' + subject + '教研组长，擅长试卷错因诊断。请为学生 ' + studentName + '（' + grade + '，' + subject + '）分析 ' + examName + ' 的错因。\n\n';
+  let prompt =
+    '你是一位资深' +
+    subject +
+    '教研组长，擅长试卷错因诊断。请为学生 ' +
+    studentName +
+    '（' +
+    grade +
+    '，' +
+    subject +
+    '）分析 ' +
+    examName +
+    ' 的错因。\n\n';
 
   if (context) {
     prompt += '【补充背景】\n' + context + '\n\n';
@@ -178,7 +197,8 @@ export function buildExamAnalysisPrompt(params: {
   prompt += '【输出要求】\n';
   prompt += '1. 逐题分析：每道题给出题型、1-3个错因标签、核心错因一句话、1-3条可执行复习动作、置信度\n';
   prompt += '2. 错因标签必须严格从上述体系中选择，不可自造\n';
-  prompt += '3. 复习动作要具体可执行（如："重做同类题3道"、"背诵《二次函数性质》定义5遍"、"错题本标注辅助线构造技巧"），避免泛泛而谈\n';
+  prompt +=
+    '3. 复习动作要具体可执行（如："重做同类题3道"、"背诵《二次函数性质》定义5遍"、"错题本标注辅助线构造技巧"），避免泛泛而谈\n';
   prompt += '4. 题号从1开始，按顺序输出\n';
   prompt += '5. 只输出 JSON，不要任何额外文字\n';
 
@@ -201,7 +221,7 @@ export async function analyzeExam(
     images?: string[];
     text?: string;
     context?: string;
-  }
+  },
 ): Promise<ExamAnalysisResult> {
   const start = Date.now();
   const imageDataUrls: string[] = [];
@@ -250,7 +270,10 @@ export async function analyzeExam(
           { role: 'system', content: '你是资深教研组长，擅长试卷错因诊断。只输出 JSON，不要任何额外文字。' },
           { role: 'user', content: userContent },
         ],
-        response_format: { type: 'json_schema', json_schema: { name: 'exam_analysis', schema: EXAM_ANALYSIS_SCHEMA, strict: true } },
+        response_format: {
+          type: 'json_schema',
+          json_schema: { name: 'exam_analysis', schema: EXAM_ANALYSIS_SCHEMA, strict: true },
+        },
         temperature: 0.2,
         max_tokens: 4000,
       });
@@ -319,15 +342,17 @@ export async function analyzeExam(
 async function saveExamAnalysis(userId: number, result: ExamAnalysisResult): Promise<void> {
   const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
   const replaceExam = db.transaction(() => {
-    db.prepare(
-      'DELETE FROM exam_analysis_details WHERE user_id = ? AND student_id = ? AND exam_id = ?'
-    ).run(userId, result.student_id, result.exam_id);
+    db.prepare('DELETE FROM exam_analysis_details WHERE user_id = ? AND student_id = ? AND exam_id = ?').run(
+      userId,
+      result.student_id,
+      result.exam_id,
+    );
 
     const insert = db.prepare(
       `INSERT INTO exam_analysis_details
        (user_id, student_id, exam_id, question_index, question_type, mistake_tags,
         root_cause, review_actions, confidence, question_count, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
     for (const a of result.analyses) {
       insert.run(
@@ -341,7 +366,7 @@ async function saveExamAnalysis(userId: number, result: ExamAnalysisResult): Pro
         JSON.stringify(a.review_actions),
         a.confidence,
         result.summary.total_questions,
-        now
+        now,
       );
     }
   });
@@ -354,15 +379,17 @@ async function saveExamAnalysis(userId: number, result: ExamAnalysisResult): Pro
 export async function getExamAnalysis(
   userId: number,
   studentId: number,
-  examId: number
+  examId: number,
 ): Promise<ExamAnalysisResult | null> {
-  const rows = db.prepare(
-    `SELECT question_index, question_type, mistake_tags, root_cause, review_actions,
+  const rows = db
+    .prepare(
+      `SELECT question_index, question_type, mistake_tags, root_cause, review_actions,
             confidence, question_count
      FROM exam_analysis_details
      WHERE user_id = ? AND student_id = ? AND exam_id = ?
-     ORDER BY question_index`
-  ).all(userId, studentId, examId) as {
+     ORDER BY question_index`,
+    )
+    .all(userId, studentId, examId) as {
     question_index: number;
     question_type: string;
     mistake_tags: string;
@@ -374,7 +401,7 @@ export async function getExamAnalysis(
 
   if (rows.length === 0) return null;
 
-  const analyses: ExamQuestionAnalysis[] = rows.map(r => ({
+  const analyses: ExamQuestionAnalysis[] = rows.map((r) => ({
     question_index: r.question_index,
     question_type: r.question_type,
     mistake_tags: JSON.parse(r.mistake_tags),
@@ -413,13 +440,12 @@ export async function getExamAnalysis(
 export async function getStudentMistakeTrend(
   userId: number,
   studentId: number,
-  limit = 10
+  limit = 10,
 ): Promise<{ exam_id: number; exam_name: string; tag_distribution: Record<string, number>; date: string }[]> {
-  const examLimit = Number.isFinite(limit) && limit > 0
-    ? Math.min(100, Math.max(1, Math.trunc(limit)))
-    : 10;
-  const rows = db.prepare(
-    `SELECT exam_id, mistake_tags, created_at
+  const examLimit = Number.isFinite(limit) && limit > 0 ? Math.min(100, Math.max(1, Math.trunc(limit))) : 10;
+  const rows = db
+    .prepare(
+      `SELECT exam_id, mistake_tags, created_at
      FROM exam_analysis_details
      WHERE user_id = ? AND student_id = ? AND exam_id IN (
        SELECT exam_id
@@ -429,8 +455,9 @@ export async function getStudentMistakeTrend(
        ORDER BY MAX(created_at) DESC, exam_id DESC
        LIMIT ?
      )
-     ORDER BY created_at DESC, id DESC`
-  ).all(userId, studentId, userId, studentId, examLimit) as {
+     ORDER BY created_at DESC, id DESC`,
+    )
+    .all(userId, studentId, userId, studentId, examLimit) as {
     exam_id: number;
     mistake_tags: string;
     created_at: string;

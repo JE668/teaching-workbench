@@ -64,9 +64,9 @@ function currentStatMonth(now = new Date()): string {
  */
 function pickReportId(list: ReportSummary[], prefer: number | null): number | null {
   if (list.length === 0) return null;
-  if (prefer !== null && list.some(report => report.reportId === prefer)) return prefer;
+  if (prefer !== null && list.some((report) => report.reportId === prefer)) return prefer;
   const month = currentStatMonth();
-  const hit = list.find(report => report.statMonth === month);
+  const hit = list.find((report) => report.statMonth === month);
   if (hit) return hit.reportId;
   return list[0].reportId;
 }
@@ -74,17 +74,45 @@ function pickReportId(list: ReportSummary[], prefer: number | null): number | nu
 const VIEWS: { key: OpsView; label: string; hint: string }[] = [
   { key: 'business', label: '经营总览', hint: '三科组与校区合计的九项月度指标、营收与现金流结构、科次流失' },
   { key: 'consumption', label: '课时与产能', hint: '实际课消、目标预测、教师逐日考勤、带生续科与剩余库存统一在这里看' },
-  { key: 'revenue', label: '收入与回款', hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源' },
+  {
+    key: 'revenue',
+    label: '收入与回款',
+    hint: '财务确认营业收入、实收与优惠构成；财务收入、合同业绩和实际到账是三个口径，分别标注来源',
+  },
   { key: 'service3s', label: '教学服务 3S', hint: '课堂反馈 / 个辅方案 / 阶段评估 / 课前备课，每块都能点开看明细' },
-  { key: 'reconciliation', label: '口径对账', hint: '同口径自动核对月报与其明细、现金流两条落库路径；跨报表课时差额单列待核实，业绩差额按所选续费批次逐条核销' },
-  { key: 'management', label: '学管与排课', hint: '先查学管综合台账，再按口径用余额缺口、单科周均调控与逐节履约地图排优先级；三个名单口径不同，不直接相减' },
+  {
+    key: 'reconciliation',
+    label: '口径对账',
+    hint: '同口径自动核对月报与其明细、现金流两条落库路径；跨报表课时差额单列待核实，业绩差额按所选续费批次逐条核销',
+  },
+  {
+    key: 'management',
+    label: '学管与排课',
+    hint: '先查学管综合台账，再按口径用余额缺口、单科周均调控与逐节履约地图排优先级；三个名单口径不同，不直接相减',
+  },
 ];
 
 const MANAGEMENT_VIEWS: { key: ManagementView; label: string; hint: string }[] = [
-  { key: 'ledger', label: '学管综合台账', hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消' },
-  { key: 'balance-gap', label: '余额排课缺口', hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列' },
-  { key: 'weekly', label: '单科周均调控', hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排（含预排课程明细里最近一次排课周）、B 本周新排未在上周分母、C 连续两周低周均（默认计划小时 < 2h，考勤完整时按已扣费实际小时；两周都是 0 的归 A）、D 周均达标良性对照，可按科组/年级筛选排序，按学管分工赶在周日前核实处理' },
-  { key: 'fulfillment', label: '履约地图', hint: '按学生×科目×自然周看逐节考勤快照：应上的每一节到了哪一步（待上、待考勤、待学管确认、待扣费、已扣费）；只覆盖已排课次，不等同财务月结' },
+  {
+    key: 'ledger',
+    label: '学管综合台账',
+    hint: '学管 → 学生 → 学生×科目三层台账：在册与科目余额、待开课科目、未分配余额、本月课消',
+  },
+  {
+    key: 'balance-gap',
+    label: '余额排课缺口',
+    hint: '把在册余额与同批次本周、下周排课对齐：在读有余额却两周未排的科次优先跟进，停课与待开课有余额单列',
+  },
+  {
+    key: 'weekly',
+    label: '单科周均调控',
+    hint: '对照上周单科周均分母与本周、下周排课快照：A 两周都未排（含预排课程明细里最近一次排课周）、B 本周新排未在上周分母、C 连续两周低周均（默认计划小时 < 2h，考勤完整时按已扣费实际小时；两周都是 0 的归 A）、D 周均达标良性对照，可按科组/年级筛选排序，按学管分工赶在周日前核实处理',
+  },
+  {
+    key: 'fulfillment',
+    label: '履约地图',
+    hint: '按学生×科目×自然周看逐节考勤快照：应上的每一节到了哪一步（待上、待考勤、待学管确认、待扣费、已扣费）；只覆盖已排课次，不等同财务月结',
+  },
 ];
 /** 深链只认这几个追欠口径，别让拼错的 scope 把看板筛成空 */
 function scopeFromQuery(raw: string | null): 'today' | 'week' | 'lastweek' | 'overdue' | null {
@@ -114,7 +142,12 @@ function prefetchManagementView(key: ManagementView): void {
   void loaders[key]?.();
 }
 
-const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = { ledger: 'ledger', 'balance-gap': 'balance-gap', weekly: 'weekly', fulfillment: 'fulfillment' };
+const LEGACY_MANAGEMENT_VIEWS: Record<string, ManagementView> = {
+  ledger: 'ledger',
+  'balance-gap': 'balance-gap',
+  weekly: 'weekly',
+  fulfillment: 'fulfillment',
+};
 
 /** 看板锚定月份只接受 YYYY-MM；非法值不写回地址，也不拖累默认月份。 */
 function isStatMonth(value: string | null | undefined): value is string {
@@ -126,9 +159,9 @@ function parseOpsLocation(params: URLSearchParams): { view: OpsView; managementV
   const raw = params.get('view');
   const legacy = raw ? LEGACY_MANAGEMENT_VIEWS[raw] : undefined;
   if (legacy) return { view: 'management', managementView: legacy };
-  const view = VIEWS.find(item => item.key === raw)?.key ?? 'business';
+  const view = VIEWS.find((item) => item.key === raw)?.key ?? 'business';
   const sub = params.get('sub') as ManagementView | null;
-  return { view, managementView: MANAGEMENT_VIEWS.some(item => item.key === sub) ? sub! : 'ledger' };
+  return { view, managementView: MANAGEMENT_VIEWS.some((item) => item.key === sub) ? sub! : 'ledger' };
 }
 
 export default function OperationsDashboard() {
@@ -142,20 +175,26 @@ export default function OperationsDashboard() {
   /** 跨页签共享的锚定月份；只由用户切月或已加载数据实际月份回写，不从批次名猜。 */
   const monthParam = searchParams.get('month');
   const focusMonth = isStatMonth(monthParam) ? monthParam : null;
-  const rememberMonth = useCallback((month: string) => {
-    if (!isStatMonth(month)) return;
-    setSearchParams(previousParams => {
-      if (previousParams.get('month') === month) return previousParams;
-      const params = new URLSearchParams(previousParams);
-      params.set('month', month);
-      return params;
-    }, { replace: true });
-  }, [setSearchParams]);
+  const rememberMonth = useCallback(
+    (month: string) => {
+      if (!isStatMonth(month)) return;
+      setSearchParams(
+        (previousParams) => {
+          if (previousParams.get('month') === month) return previousParams;
+          const params = new URLSearchParams(previousParams);
+          params.set('month', month);
+          return params;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
   const navigateView = (next: OpsView, monthOverride: string | null = null) => {
     const month = isStatMonth(monthOverride) ? monthOverride : focusMonth;
     if (next === 'consumption' && month) {
       // 进入批次驱动的课时与库存页时，优先把批次切到锚定月份对应的那一份，避免月份条与数据批次各说各话。
-      const hit = reports.find(report => report.statMonth === month);
+      const hit = reports.find((report) => report.statMonth === month);
       if (hit && hit.reportId !== reportId) setReportId(hit.reportId);
     }
     const params = new URLSearchParams(searchParams);
@@ -208,14 +247,14 @@ export default function OperationsDashboard() {
   /** prefer：同步回来的批次 ID；不带就按「当月 → 手选 → 最新」挑 */
   const loadReports = useCallback(async (prefer: number | null = null) => {
     try {
-      const res = await api.get('/renewal/reports') as { reports?: ReportSummary[] };
+      const res = (await api.get('/renewal/reports')) as { reports?: ReportSummary[] };
       const list = Array.isArray(res.reports) ? res.reports : [];
       setReports(list);
-      setReportId(prev => {
+      setReportId((prev) => {
         if (prefer !== null) return pickReportId(list, prefer);
         const anchor = focusMonthRef.current;
         if (anchor) {
-          const hit = list.find(report => report.statMonth === anchor);
+          const hit = list.find((report) => report.statMonth === anchor);
           if (hit) return hit.reportId;
         }
         return pickReportId(list, prev);
@@ -225,7 +264,9 @@ export default function OperationsDashboard() {
     }
   }, []);
 
-  useEffect(() => { void loadReports(); }, [loadReports]);
+  useEffect(() => {
+    void loadReports();
+  }, [loadReports]);
 
   /**
    * 从首页待办点过来时带着 #biz-plan / #biz-metrics 这类锚点。
@@ -275,13 +316,13 @@ export default function OperationsDashboard() {
   const switching = loading && reportId !== null && dataId !== reportId;
 
   const thisMonth = currentStatMonth();
-  const currentReport = reports.find(report => report.reportId === reportId) ?? null;
+  const currentReport = reports.find((report) => report.reportId === reportId) ?? null;
   const biSyncedLabel = formatUploadedAt(currentReport?.biSyncedAt);
-  const monthReport = reports.find(report => report.statMonth === thisMonth) ?? null;
-  const current = VIEWS.find(item => item.key === view)!;
+  const monthReport = reports.find((report) => report.statMonth === thisMonth) ?? null;
+  const current = VIEWS.find((item) => item.key === view)!;
   /** 教学 3S 与学管排课组各自选数据源，不跟业绩批次下拉走。 */
   const batchFree = view === 'service3s' || view === 'management';
-  const activeManagement = MANAGEMENT_VIEWS.find(item => item.key === managementView)!;
+  const activeManagement = MANAGEMENT_VIEWS.find((item) => item.key === managementView)!;
 
   // 换 tab（主 tab 或学管子 tab）都回到页顶；原来只有 pathname 变化才滚顶。
   const previousTabRef = useRef(`${view}:${managementView}`);
@@ -302,7 +343,7 @@ export default function OperationsDashboard() {
       if (needsOverview && reportId !== null) await load(reportId);
     } finally {
       setRefreshing(false);
-      setRefreshVersion(version => version + 1);
+      setRefreshVersion((version) => version + 1);
     }
   };
 
@@ -313,37 +354,39 @@ export default function OperationsDashboard() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {current.hint}
-            <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">续费分析 →</Link>
+            <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">
+              续费分析 →
+            </Link>
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-        {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
-        {!batchFree && (
-          <select
-            value={reportId ?? ''}
-            onChange={event => setReportId(Number(event.target.value))}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
-            aria-label="选择报表批次"
-          >
-            {reports.length === 0 && <option value="">暂无批次</option>}
-            {reports.map(report => (
-              <option key={report.reportId} value={report.reportId}>
-                {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
-                {report.statMonth === thisMonth ? ' · 当月' : ''}
-              </option>
-            ))}
-          </select>
-        )}
-        {/* 整页刷新：清缓存、重取批次列表与当前视图，换 tab 时也能看到最新快照 */}
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={refreshing}
-          onClick={() => void refreshAll()}
-          title="重新取报表列表与当前视图的数据"
-          aria-label="刷新整页数据"
-          icon={<RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
-        />
+          {/* 3S 页只读教学平台落库的四块数据，不吃批次，所以那一页不摆批次下拉与 BI 同步 */}
+          {!batchFree && (
+            <select
+              value={reportId ?? ''}
+              onChange={(event) => setReportId(Number(event.target.value))}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 shadow-sm focus:border-brand-400 focus:outline-none dark:border-slate-700/60 dark:bg-slate-900 dark:text-slate-200"
+              aria-label="选择报表批次"
+            >
+              {reports.length === 0 && <option value="">暂无批次</option>}
+              {reports.map((report) => (
+                <option key={report.reportId} value={report.reportId}>
+                  {(report.centerName || report.fileName) + ' · ' + (report.statMonth || '未识别月份')}
+                  {report.statMonth === thisMonth ? ' · 当月' : ''}
+                </option>
+              ))}
+            </select>
+          )}
+          {/* 整页刷新：清缓存、重取批次列表与当前视图，换 tab 时也能看到最新快照 */}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={refreshing}
+            onClick={() => void refreshAll()}
+            title="重新取报表列表与当前视图的数据"
+            aria-label="刷新整页数据"
+            icon={<RefreshCw className={cn('h-3.5 w-3.5', refreshing && 'animate-spin')} aria-hidden="true" />}
+          />
         </div>
       </div>
 
@@ -352,134 +395,196 @@ export default function OperationsDashboard() {
           <span className="font-medium">{thisMonth} 还没有批次。</span>
           <span>
             现在看的是 {currentReport?.statMonth || '上一次批次'}
-            {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。
-            到 <Link to="/renewal/upload" className="font-medium underline">数据同步中心</Link> 登录并同步 {thisMonth} 的 BI 数据。
+            {currentReport?.uploadedAt ? '（' + currentReport.uploadedAt.slice(5, 10) + ' 上传）' : ''}。 到{' '}
+            <Link to="/renewal/upload" className="font-medium underline">
+              数据同步中心
+            </Link>{' '}
+            登录并同步 {thisMonth} 的 BI 数据。
           </span>
         </div>
       )}
 
       <DashboardTabs
-        items={VIEWS.map(item => ({ key: item.key, label: item.label }))}
+        items={VIEWS.map((item) => ({ key: item.key, label: item.label }))}
         value={view}
-        onChange={next => navigateView(next)}
+        onChange={(next) => navigateView(next)}
         ariaLabel="经营看板视图"
         idPrefix="operations-view"
         panelId="operations-view-panel"
         onIntent={prefetchOpsView}
         className="border-b border-slate-200 dark:border-slate-800"
-        trailing={currentReport && !batchFree ? (
-          <span className="ml-auto pb-2 text-xs text-slate-500 dark:text-slate-400">
-            数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
-            {biSyncedLabel ? ` · BI 同步 ${biSyncedLabel}` : ''}
-          </span>
-        ) : undefined}
+        trailing={
+          currentReport && !batchFree ? (
+            <span className="ml-auto pb-2 text-xs text-slate-500 dark:text-slate-400">
+              数据批次：{currentReport.centerName || currentReport.fileName} · {currentReport.statMonth || '未识别月份'}
+              {biSyncedLabel ? ` · BI 同步 ${biSyncedLabel}` : ''}
+            </span>
+          ) : undefined
+        }
       />
 
-      <div key={refreshVersion} id="operations-view-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-view', view)} className="space-y-4">
-      <div data-testid="ops-period-context" className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300">
-        <span className="font-semibold text-slate-700 dark:text-slate-200">期间上下文</span>
-        {focusMonth ? (
-          <span>锚定月份 <strong className="tabular-nums text-brand-700 dark:text-brand-300">{focusMonth}</strong></span>
-        ) : (
-          <span>尚未锚定月份 · 各模块先按自己的默认月份取数</span>
-        )}
-        {!batchFree && currentReport?.statMonth && (
-          <span>数据批次 <strong className="tabular-nums">{currentReport.statMonth}</strong></span>
-        )}
-        {view === 'consumption' && focusMonth && currentReport?.statMonth && focusMonth !== currentReport.statMonth && (
-          <span className="text-amber-700 dark:text-amber-300">锚定月份与当前批次不同：月度目标按锚定月份，批次库存仍按已选批次展示。</span>
-        )}
-        {batchFree && <span>3S 与学管排课按各自数据快照时点，不跟随业绩批次</span>}
-      </div>
-
-      <Suspense fallback={<ViewLoading label={VIEWS.find(item => item.key === view)?.label} />}>
-      {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
-      {view === 'business' && (
-        <div className="space-y-4">
-          <MonthlyView
-            reportId={reportId}
-            initialMonth={focusMonth}
-            onMonthChange={rememberMonth}
-            onOpenView={openFromOverview}
-            onOpenCashflow={month => navigate('/renewal?view=manager&month=' + encodeURIComponent(month))}
-          />
-          {reportId !== null ? (
-            <PlanPanel reportId={reportId} />
+      <div
+        key={refreshVersion}
+        id="operations-view-panel"
+        role="tabpanel"
+        aria-labelledby={dashboardTabId('operations-view', view)}
+        className="space-y-4"
+      >
+        <div
+          data-testid="ops-period-context"
+          className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-[11px] leading-5 text-slate-600 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-300"
+        >
+          <span className="font-semibold text-slate-700 dark:text-slate-200">期间上下文</span>
+          {focusMonth ? (
+            <span>
+              锚定月份 <strong className="tabular-nums text-brand-700 dark:text-brand-300">{focusMonth}</strong>
+            </span>
           ) : (
-            <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-500">
-              排课与断档要按批次算：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 同步最新一批 BI 数据
+            <span>尚未锚定月份 · 各模块先按自己的默认月份取数</span>
+          )}
+          {!batchFree && currentReport?.statMonth && (
+            <span>
+              数据批次 <strong className="tabular-nums">{currentReport.statMonth}</strong>
+            </span>
+          )}
+          {view === 'consumption' &&
+            focusMonth &&
+            currentReport?.statMonth &&
+            focusMonth !== currentReport.statMonth && (
+              <span className="text-amber-700 dark:text-amber-300">
+                锚定月份与当前批次不同：月度目标按锚定月份，批次库存仍按已选批次展示。
+              </span>
+            )}
+          {batchFree && <span>3S 与学管排课按各自数据快照时点，不跟随业绩批次</span>}
+        </div>
+
+        <Suspense fallback={<ViewLoading label={VIEWS.find((item) => item.key === view)?.label} />}>
+          {/* 经营总览：月度矩阵走 BI/BOSS 落库的数据，没有批次也能看；排课与断档仍按批次算 */}
+          {view === 'business' && (
+            <div className="space-y-4">
+              <MonthlyView
+                reportId={reportId}
+                initialMonth={focusMonth}
+                onMonthChange={rememberMonth}
+                onOpenView={openFromOverview}
+                onOpenCashflow={(month) => navigate('/renewal?view=manager&month=' + encodeURIComponent(month))}
+              />
+              {reportId !== null ? (
+                <PlanPanel reportId={reportId} />
+              ) : (
+                <div className="rounded-2xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500 dark:border-slate-700 dark:text-slate-500">
+                  排课与断档要按批次算：请先到{' '}
+                  <Link to="/renewal/upload" className="font-medium text-brand-600 underline">
+                    数据同步中心
+                  </Link>{' '}
+                  同步最新一批 BI 数据
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {view === 'service3s' && (
-        <Service3SView
-          initialMonth={focusMonth}
-          onMonthChange={rememberMonth}
-          initialModel={searchParams.get('model')}
-          initialScope={scopeFromQuery(searchParams.get('scope'))}
-        />
-      )}
-      {view === 'reconciliation' && <ReconciliationCenterView reportId={reportId} initialMonth={focusMonth} onMonthChange={rememberMonth} />}
-      {view === 'management' && (
-        <section className="space-y-4" aria-label="学管与排课">
-          <DashboardTabs
-            items={MANAGEMENT_VIEWS.map(item => ({ key: item.key, label: item.label }))}
-            value={managementView}
-            onChange={next => openManagementView(next)}
-            ariaLabel="学管与排课视图"
-            idPrefix="operations-management-view"
-            panelId="operations-management-panel"
-            variant="pill"
-            onIntent={prefetchManagementView}
-          />
-          <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
-          <p data-testid="management-scope-note" className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200">
-            口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI 上周单科周均明细」为分母，C 优先用逐节考勤已扣费实际小时。履约地图只统计逐节考勤快照中已经安排的课：缺时长不补零，截至基准日未完结不自动判流失，也不等同财务月结。四张表人数不同源于基线、时点与来源不同，不能直接相减；按学管核实后再决定是否排课、停课或催办。
-          </p>
-          <div id="operations-management-panel" role="tabpanel" aria-labelledby={dashboardTabId('operations-management-view', managementView)}>
-            {/* 内层 Suspense：切换学管子视图时只替换下面的内容，页签与口径提示保持挂载 */}
-            <Suspense fallback={<ViewLoading label={activeManagement.label} />}>
-              {managementView === 'ledger' && <ManagerLedgerView refreshKey={refreshVersion} />}
-              {managementView === 'balance-gap' && <BalanceGapView refreshKey={refreshVersion} />}
-              {managementView === 'weekly' && <WeeklyRiskView refreshKey={refreshVersion} />}
-              {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={refreshVersion} />}
-            </Suspense>
-          </div>
-        </section>
-      )}
-
-      {needsOverview && error && (
-        <div className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20" role="alert">
-          <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
-          {reportId !== null && (
-            <button onClick={() => void load(reportId)} className="mt-2 text-xs font-medium text-red-700 underline dark:text-red-300">重试</button>
+          {view === 'service3s' && (
+            <Service3SView
+              initialMonth={focusMonth}
+              onMonthChange={rememberMonth}
+              initialModel={searchParams.get('model')}
+              initialScope={scopeFromQuery(searchParams.get('scope'))}
+            />
           )}
-        </div>
-      )}
+          {view === 'reconciliation' && (
+            <ReconciliationCenterView reportId={reportId} initialMonth={focusMonth} onMonthChange={rememberMonth} />
+          )}
+          {view === 'management' && (
+            <section className="space-y-4" aria-label="学管与排课">
+              <DashboardTabs
+                items={MANAGEMENT_VIEWS.map((item) => ({ key: item.key, label: item.label }))}
+                value={managementView}
+                onChange={(next) => openManagementView(next)}
+                ariaLabel="学管与排课视图"
+                idPrefix="operations-management-view"
+                panelId="operations-management-panel"
+                variant="pill"
+                onIntent={prefetchManagementView}
+              />
+              <p className="text-xs leading-5 text-slate-500 dark:text-slate-400">{activeManagement.hint}</p>
+              <p
+                data-testid="management-scope-note"
+                className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-xs leading-5 text-sky-800 dark:border-sky-900/50 dark:bg-sky-900/20 dark:text-sky-200"
+              >
+                口径提示：余额排课缺口比较「本地在册余额 + 同批次两周排课」；单科周均调控的 A 以「BI
+                上周单科周均明细」为分母，C
+                优先用逐节考勤已扣费实际小时。履约地图只统计逐节考勤快照中已经安排的课：缺时长不补零，截至基准日未完结不自动判流失，也不等同财务月结。四张表人数不同源于基线、时点与来源不同，不能直接相减；按学管核实后再决定是否排课、停课或催办。
+              </p>
+              <div
+                id="operations-management-panel"
+                role="tabpanel"
+                aria-labelledby={dashboardTabId('operations-management-view', managementView)}
+              >
+                {/* 内层 Suspense：切换学管子视图时只替换下面的内容，页签与口径提示保持挂载 */}
+                <Suspense fallback={<ViewLoading label={activeManagement.label} />}>
+                  {managementView === 'ledger' && <ManagerLedgerView refreshKey={refreshVersion} />}
+                  {managementView === 'balance-gap' && <BalanceGapView refreshKey={refreshVersion} />}
+                  {managementView === 'weekly' && <WeeklyRiskView refreshKey={refreshVersion} />}
+                  {managementView === 'fulfillment' && <FulfillmentMapView refreshKey={refreshVersion} />}
+                </Suspense>
+              </div>
+            </section>
+          )}
 
-      {needsOverview && !error && switching && (
-        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
-          正在读取 {(currentReport?.statMonth || '当前批次')} 的课时与业绩数据…
-        </div>
-      )}
+          {needsOverview && error && (
+            <div
+              className="rounded-xl border border-red-200 bg-red-50 p-4 dark:border-red-900/50 dark:bg-red-900/20"
+              role="alert"
+            >
+              <p className="text-sm text-red-700 dark:text-red-300">{error}</p>
+              {reportId !== null && (
+                <button
+                  onClick={() => void load(reportId)}
+                  className="mt-2 text-xs font-medium text-red-700 underline dark:text-red-300"
+                >
+                  重试
+                </button>
+              )}
+            </div>
+          )}
 
-      {needsOverview && !error && !loading && reports.length === 0 && (
-        <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
-          还没有可用的批次：请先到 <Link to="/renewal/upload" className="font-medium text-brand-600 underline">数据同步中心</Link> 登录并同步 BI 数据
-        </div>
-      )}
+          {needsOverview && !error && switching && (
+            <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400" role="status">
+              正在读取 {currentReport?.statMonth || '当前批次'} 的课时与业绩数据…
+            </div>
+          )}
 
-      {needsOverview && shown && view === 'consumption' && (
-        <div className="space-y-4">
-          <ConsumptionView data={shown.consumption} meta={shown.meta} live={shown.live} preferredMonth={focusMonth ?? shown.meta.statMonth} />
-          <CapacityForecastPanel month={focusMonth ?? shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)} />
-          <TeacherCapacityCard reportId={reportId} />
-        </div>
-      )}
-      {view === 'revenue' && <OperatingRevenueView initialMonth={focusMonth ?? currentReport?.statMonth ?? null} onMonthChange={rememberMonth} />}
-      </Suspense>
+          {needsOverview && !error && !loading && reports.length === 0 && (
+            <div className="py-16 text-center text-sm text-slate-500 dark:text-slate-400">
+              还没有可用的批次：请先到{' '}
+              <Link to="/renewal/upload" className="font-medium text-brand-600 underline">
+                数据同步中心
+              </Link>{' '}
+              登录并同步 BI 数据
+            </div>
+          )}
+
+          {needsOverview && shown && view === 'consumption' && (
+            <div className="space-y-4">
+              <ConsumptionView
+                data={shown.consumption}
+                meta={shown.meta}
+                live={shown.live}
+                preferredMonth={focusMonth ?? shown.meta.statMonth}
+              />
+              <CapacityForecastPanel
+                month={focusMonth ?? shown.meta.statMonth ?? new Date().toISOString().slice(0, 7)}
+              />
+              <TeacherCapacityCard reportId={reportId} />
+            </div>
+          )}
+          {view === 'revenue' && (
+            <OperatingRevenueView
+              initialMonth={focusMonth ?? currentReport?.statMonth ?? null}
+              onMonthChange={rememberMonth}
+            />
+          )}
+        </Suspense>
       </div>
     </div>
   );

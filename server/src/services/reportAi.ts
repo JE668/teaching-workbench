@@ -1,7 +1,12 @@
 import { runChatOnce, runChatStream, type ChatMessage, type ChatOptions } from './ai/index.js';
 import { deriveNickname } from '../utils/nickname.js';
 import { monthLabel, nextYearMonth } from '../utils/reportMonth.js';
-import { SUMMARY_SECTION_TITLES, PLAN_SECTION_TITLES, SUMMARY_WORD_RANGE, planWordRange } from '../shared/reportTemplate.js';
+import {
+  SUMMARY_SECTION_TITLES,
+  PLAN_SECTION_TITLES,
+  SUMMARY_WORD_RANGE,
+  planWordRange,
+} from '../shared/reportTemplate.js';
 import { COMMON_RULES } from '../shared/promptTemplates.js';
 import { recordAiMetrics } from './aiMetrics.js';
 import type { StudentProfilePromptData } from './ai/studentProfileContext.js';
@@ -98,7 +103,7 @@ function courseLines(courses: ReportAiCourse[]): string {
   return rows
     .map((c, i) => {
       const attrs = [c.type, c.difficulty].map((v) => (v || '').trim()).filter(Boolean);
-      return (i + 1) + '. ' + c.content + (attrs.length ? '（' + attrs.join('，') + '）' : '');
+      return i + 1 + '. ' + c.content + (attrs.length ? '（' + attrs.join('，') + '）' : '');
     })
     .join('\n');
 }
@@ -259,11 +264,7 @@ export function buildReportSummaryMessages(p: ReportAiParams): ChatMessage[] {
     '# ' + (month || '本月') + '上过的内容',
     courseLines(p.summaryCourses),
     ...(factLines.length
-      ? [
-          '',
-          '# 已核实的课堂事实（代码从课程明细统计而来，务必照用，不要改动数字，也不要自己重新数）',
-          ...factLines,
-        ]
+      ? ['', '# 已核实的课堂事实（代码从课程明细统计而来，务必照用，不要改动数字，也不要自己重新数）', ...factLines]
       : []),
     '',
     '# 这个学生最近的课后回访（收获 / 进步 / 不足的素材）',
@@ -280,7 +281,11 @@ export function buildReportSummaryMessages(p: ReportAiParams): ChatMessage[] {
     '1. 全程中文，纯文本。**禁止**任何 Markdown 标记（#、*、-、>、反引号）、代码块、表格。emoji 只用在段落开头的小标题上。',
     ...COMMON_RULES,
     '',
-    '# 输出格式（务必按此排版，正好 7 行，每行一个段落，总长 ' + SUMMARY_WORD_RANGE.min + '-' + SUMMARY_WORD_RANGE.max + ' 字）',
+    '# 输出格式（务必按此排版，正好 7 行，每行一个段落，总长 ' +
+      SUMMARY_WORD_RANGE.min +
+      '-' +
+      SUMMARY_WORD_RANGE.max +
+      ' 字）',
     ...SUMMARY_SECTION_TITLES,
   ].join('\n');
 
@@ -299,7 +304,7 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
 
   // 收集回访中的图片路径（用于 OCR/图片理解素材）
   const followUpImages = p.followUps
-    .flatMap(f => f.images || [])
+    .flatMap((f) => f.images || [])
     .filter((img): img is string => Boolean(img && img.trim()));
 
   // 规划侧的事实预聚合：规划最该针对的是「上月有请假、进度可能落下」。
@@ -308,7 +313,10 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
   //   区分不了「没做」和「不适用」，硬算会是伪信号。）
   const summaryFacts = aggregateReportFacts(p.summaryCourses);
   const gaps: string[] = [];
-  if (summaryFacts.leave > 0) gaps.push(`本月请假 ${summaryFacts.leave} 次${summaryFacts.makeup > 0 ? `（已补 ${summaryFacts.makeup} 次）` : ''}，下月需留意进度衔接`);
+  if (summaryFacts.leave > 0)
+    gaps.push(
+      `本月请假 ${summaryFacts.leave} 次${summaryFacts.makeup > 0 ? `（已补 ${summaryFacts.makeup} 次）` : ''}，下月需留意进度衔接`,
+    );
 
   const user = [
     '请写这一块报告的课程规划说明。',
@@ -328,11 +336,7 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
         : '（本月还没有内容）',
     '',
     ...(gaps.length
-      ? [
-          '# 已核实的本月完成度缺口（代码统计而来，下月规划务必针对性安排，不要改动数字）',
-          ...gaps,
-          '',
-        ]
+      ? ['# 已核实的本月完成度缺口（代码统计而来，下月规划务必针对性安排，不要改动数字）', ...gaps, '']
       : []),
     // 趋势用进规划：规划不只针对本月不足，还针对「近几个月反复出现的不足」
     // 给更有针对性的安排（比如独立性连续三个月不足，下月就该安排独立性训练）
@@ -341,22 +345,24 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
     '# 这个学生当月的听评课记录（课堂细节素材，规划时可参考）',
     observationsLines(p.observations),
     '',
-    followUpImages.length > 0 ? [
-      '# 本月回访中的图片素材（作业、试卷、练习本等，供针对性规划参考）',
-      followUpImages.map((img, i) => `${i + 1}. ${img}`).join('\n'),
-      '',
-    ].join('\n') : '',
+    followUpImages.length > 0
+      ? [
+          '# 本月回访中的图片素材（作业、试卷、练习本等，供针对性规划参考）',
+          followUpImages.map((img, i) => `${i + 1}. ${img}`).join('\n'),
+          '',
+        ].join('\n')
+      : '',
     ...(formatStudentProfileForPrompt(p.studentProfile) ? [formatStudentProfileForPrompt(p.studentProfile), ''] : []),
     '# 硬性要求',
     '1. 全程中文，纯文本。**禁止**任何 Markdown 标记（#、*、-、>、反引号）、代码块、表格，也**不要用 emoji**。',
     '2. 必须针对上月「不足/建议」给出本月的具体教学安排，不能只罗列课程名称。',
     '3. 每条内容要写清「要让孩子会什么、练到什么程度」，拒绝空泛表述。',
     ...(p.recentSummaries && p.recentSummaries.some((r) => (r.text || '').trim())
-      ? ['4. 上面「近几个月的报告总结」里若有反复出现的不足，下月规划要针对它给具体的改进安排（如安排专项练习、调整教学节奏），不要只重复本月内容。']
+      ? [
+          '4. 上面「近几个月的报告总结」里若有反复出现的不足，下月规划要针对它给具体的改进安排（如安排专项练习、调整教学节奏），不要只重复本月内容。',
+        ]
       : []),
-    followUpImages.length > 0
-      ? '5. 若图片素材中可见具体题型/错题/薄弱点，请在规划中针对性安排对应练习或讲解。'
-      : '',
+    followUpImages.length > 0 ? '5. 若图片素材中可见具体题型/错题/薄弱点，请在规划中针对性安排对应练习或讲解。' : '',
     ...COMMON_RULES,
     '',
     '# 输出格式（务必按此排版，总长 ' + wordRange.min + '-' + wordRange.max + ' 字）',
@@ -364,7 +370,9 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
     '   1. [课程1] —— 让孩子会什么、练到什么程度',
     '   2. [课程2] —— ……',
     '（只有 1 点时不要加序号，直接写内容）',
-  ].filter(Boolean).join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   return [
     { role: 'system', content: '你是一位1对1教育培训机构的教学顾问，写给家长的课程规划要简短、可执行、有针对性。' },
@@ -373,8 +381,7 @@ export function buildReportPlanMessages(p: ReportAiParams): ChatMessage[] {
 }
 
 export function buildReportAiMessages(p: ReportAiParams, correction?: string): ChatMessage[] {
-  const msgs =
-    p.field === 'plan' ? buildReportPlanMessages(p) : buildReportSummaryMessages(p);
+  const msgs = p.field === 'plan' ? buildReportPlanMessages(p) : buildReportSummaryMessages(p);
   // 字数纠偏：追加为一条 user 消息，让模型在原素材基础上补/删，而不是重写
   if (correction && correction.trim()) {
     msgs.push({ role: 'user', content: correction });
@@ -386,8 +393,7 @@ export function buildReportAiMessages(p: ReportAiParams, correction?: string): C
 // 规划是前瞻建议，允许多一点表达弹性。之前两者共用 0.7。
 const SUMMARY_OPTIONS: ChatOptions = { temperature: 0.5, maxTokens: 1400 };
 const PLAN_OPTIONS: ChatOptions = { temperature: 0.75, maxTokens: 1400 };
-const optionsFor = (field: ReportAiField): ChatOptions =>
-  field === 'plan' ? PLAN_OPTIONS : SUMMARY_OPTIONS;
+const optionsFor = (field: ReportAiField): ChatOptions => (field === 'plan' ? PLAN_OPTIONS : SUMMARY_OPTIONS);
 
 /**
  * 字数区间，与 buildReport*Messages 里 prompt 的「总长 240-340 字 / 90-160 字」一致。
@@ -417,7 +423,11 @@ export function isWordCountOk(n: number, min: number, max: number): boolean {
 
 /** 流式产出总结 / 规划的正文增量。
  *  @param externalSignal 客户端断开时由路由层传入的 abort 信号，透传给底层 streamChat。 */
-export async function* streamReportAi(userId: number, p: ReportAiParams, externalSignal?: AbortSignal): AsyncGenerator<string> {
+export async function* streamReportAi(
+  userId: number,
+  p: ReportAiParams,
+  externalSignal?: AbortSignal,
+): AsyncGenerator<string> {
   const endpoint = p.field === 'plan' ? 'report_plan_stream' : 'report_summary_stream';
   const { getAiConfig, countWords } = await import('./ai/index.js');
   const config = getAiConfig(userId);
@@ -456,11 +466,7 @@ export async function* streamReportAi(userId: number, p: ReportAiParams, externa
 }
 
 /** 非流式，供单测与兜底。correction 为字数纠偏指令（重试时用，追加为一条 user 消息） */
-export async function generateReportAiOnce(
-  userId: number,
-  p: ReportAiParams,
-  correction?: string
-): Promise<string> {
+export async function generateReportAiOnce(userId: number, p: ReportAiParams, correction?: string): Promise<string> {
   const endpoint = p.field === 'plan' ? 'report_plan_once' : 'report_summary_once';
   const { getAiConfig, countWords } = await import('./ai/index.js');
   const config = getAiConfig(userId);

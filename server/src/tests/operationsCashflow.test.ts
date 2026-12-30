@@ -14,7 +14,13 @@ test('月度现金流同步落库并整表替换，保留新签/续费/实际/�
   const fetcher = async (_session: BiSession, code: string, select: Record<string, unknown>, order: object[]) => {
     calls.push({ code, select, order });
     return [
-      { sum_month: 202611, funds_amount_new: '100.10', funds_amount_re: '200.20', funds_amount_real: '300.30', target_value: 400 },
+      {
+        sum_month: 202611,
+        funds_amount_new: '100.10',
+        funds_amount_re: '200.20',
+        funds_amount_real: '300.30',
+        target_value: 400,
+      },
       { sum_month: 202612, funds_amount_new: 300, funds_amount_re: 500, funds_amount_real: 800, target_value: 600 },
       { sum_month: 202612, funds_amount_new: 100, funds_amount_re: 200, funds_amount_real: 300, target_value: 120 },
       { sum_month: 202613, funds_amount_real: 999 },
@@ -42,15 +48,29 @@ test('月度现金流同步落库并整表替换，保留新签/续费/实际/�
 
 test('现金流月报请求失败保留旧快照', async () => {
   const before = getOpsCashflow();
-  await assert.rejects(() => syncOpsCashflow(session, async () => { throw new Error('现金流月表超时'); }), /现金流月表超时/);
+  await assert.rejects(
+    () =>
+      syncOpsCashflow(session, async () => {
+        throw new Error('现金流月表超时');
+      }),
+    /现金流月表超时/,
+  );
   assert.deepEqual(getOpsCashflow(), before);
 });
 
 test('现金流映射兼容数值文本，非法月份丢弃，缺目标保留为零', () => {
   const rows = mapCashflowRows([
-    { sum_month: '202610', funds_amount_new: '1,000.10', funds_amount_re: '2,000.20', funds_amount_real: '3,000.30', target_value: '4,500' },
+    {
+      sum_month: '202610',
+      funds_amount_new: '1,000.10',
+      funds_amount_re: '2,000.20',
+      funds_amount_real: '3,000.30',
+      target_value: '4,500',
+    },
     { sum_month: 202610, funds_amount_new: 0.05, funds_amount_re: null, funds_amount_real: 0.05 },
     { sum_month: '', funds_amount_real: 8 },
   ]);
-  assert.deepEqual(rows, [{ month: '2026-10', newAmount: 1000.15, renewalAmount: 2000.2, totalAmount: 3000.35, targetAmount: 4500 }]);
+  assert.deepEqual(rows, [
+    { month: '2026-10', newAmount: 1000.15, renewalAmount: 2000.2, totalAmount: 3000.35, targetAmount: 4500 },
+  ]);
 });

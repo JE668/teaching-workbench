@@ -17,22 +17,49 @@ describe('TableSort 共享排序工具', () => {
       { name: '李老师', hours: null },
       { name: '陈老师', hours: 4 },
     ];
-    const getters = { name: (row: typeof rows[number]) => row.name, hours: (row: typeof rows[number]) => row.hours };
-    expect(sortTableRows(rows, { key: 'hours', dir: 'desc' }, getters).map(row => row.name)).toEqual(['张老师', '陈老师', '李老师']);
-    expect(sortTableRows(rows, { key: 'hours', dir: 'asc' }, getters).map(row => row.name)).toEqual(['陈老师', '张老师', '李老师']);
-    const byName = sortTableRows(rows, { key: 'name', dir: 'asc' }, getters).map(row => row.name);
+    const getters = {
+      name: (row: (typeof rows)[number]) => row.name,
+      hours: (row: (typeof rows)[number]) => row.hours,
+    };
+    expect(sortTableRows(rows, { key: 'hours', dir: 'desc' }, getters).map((row) => row.name)).toEqual([
+      '张老师',
+      '陈老师',
+      '李老师',
+    ]);
+    expect(sortTableRows(rows, { key: 'hours', dir: 'asc' }, getters).map((row) => row.name)).toEqual([
+      '陈老师',
+      '张老师',
+      '李老师',
+    ]);
+    const byName = sortTableRows(rows, { key: 'name', dir: 'asc' }, getters).map((row) => row.name);
     expect(byName[2]).toBe('张老师');
-    expect(rows.map(row => row.name)).toEqual(['张老师', '李老师', '陈老师']);
+    expect(rows.map((row) => row.name)).toEqual(['张老师', '李老师', '陈老师']);
   });
 
   it('表头按钮带 aria-sort，点击后在升序与降序之间切换', async () => {
     const user = userEvent.setup();
     function Harness() {
       const [sort, setSort] = useState<SortState<'name' | 'hours'> | null>(null);
-      return <table><thead><tr>
-        <SortHeader label="老师" sortKey="name" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'asc'))} />
-        <SortHeader label="课时" sortKey="hours" sort={sort} onSort={key => setSort(prev => nextSort(prev, key, 'desc'))} />
-      </tr></thead></table>;
+      return (
+        <table>
+          <thead>
+            <tr>
+              <SortHeader
+                label="老师"
+                sortKey="name"
+                sort={sort}
+                onSort={(key) => setSort((prev) => nextSort(prev, key, 'asc'))}
+              />
+              <SortHeader
+                label="课时"
+                sortKey="hours"
+                sort={sort}
+                onSort={(key) => setSort((prev) => nextSort(prev, key, 'desc'))}
+              />
+            </tr>
+          </thead>
+        </table>
+      );
     }
     render(<Harness />);
     const hours = screen.getByRole('columnheader', { name: /课时/ });

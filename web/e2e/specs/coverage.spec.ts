@@ -36,8 +36,8 @@ test.describe('听课覆盖率', () => {
     const fresh = await makeTeacher('e2e覆盖-近期', '数学');
     const stale = await makeTeacher('e2e覆盖-陈旧', '语文');
     const none = await makeTeacher('e2e覆盖-从未');
-    await makeObs(fresh, 2);    // 窗内
-    await makeObs(stale, 400);  // 窗外
+    await makeObs(fresh, 2); // 窗内
+    await makeObs(stale, 400); // 窗外
 
     await page.goto('/observations/stats');
 

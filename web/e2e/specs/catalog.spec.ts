@@ -107,8 +107,10 @@ test.describe('课程目录导入', () => {
     // 同一组 14 条 + 独占的教材版本：既测分页，又能把搜索范围精确锁在这批课上，
     // 不受同一后端里其它用例留下的数据干扰
     const TEXTBOOK = '北师大版（查找浏览专用）';
-    const rows = Array.from({ length: 14 }, (_, i) =>
-      [i + 1, '查找浏览课 ' + (i + 1), i % 2 === 0 ? '同步' : '专题', '★★'] as [number, string, string, string]
+    const rows = Array.from(
+      { length: 14 },
+      (_, i) =>
+        [i + 1, '查找浏览课 ' + (i + 1), i % 2 === 0 ? '同步' : '专题', '★★'] as [number, string, string, string],
     );
     const fixture = await buildCatalogFixture({
       sheet: '初二物理',
@@ -177,8 +179,8 @@ test.describe('课程目录导入', () => {
     const res = await page.request.get('/api/catalog/courses?limit=20000', {
       headers: { Authorization: 'Bearer ' + token },
     });
-    const hits = ((await res.json()) as any).courses.filter((c: any) =>
-      fixture.titles.includes(c.content) && c.grade === '初二' && c.subject === '物理'
+    const hits = ((await res.json()) as any).courses.filter(
+      (c: any) => fixture.titles.includes(c.content) && c.grade === '初二' && c.subject === '物理',
     );
     expect(hits.length).toBe(5);
   });
@@ -313,7 +315,13 @@ test.describe('批量删除导入', () => {
     const courseId = (courseList.courses.find((c: any) => c.content === marker + '甲') || {}).id as number;
 
     const sid = await seedStudent(page, '使用分析同学', { grade: '初二', subject: '历史' });
-    const rid = await seedReport(page, { studentId: sid, yearMonth: '2026-09', term: '秋季', grade: '初二', subject: '历史' });
+    const rid = await seedReport(page, {
+      studentId: sid,
+      yearMonth: '2026-09',
+      term: '秋季',
+      grade: '初二',
+      subject: '历史',
+    });
     await seedReportItem(page, rid, { kind: 'summary', seq: 1, content: marker + '甲', courseId, attendance: '✅️' });
 
     // 重新进目录页（拉新的使用数据），再开「只看未使用」：

@@ -39,7 +39,9 @@ async function makePhoto(width: number, height: number, file: string): Promise<{
       buf[i + 2] = Math.min(255, 240 - line - n);
     }
   }
-  await sharp(buf, { raw: { width, height, channels: 3 } }).jpeg({ quality: 96 }).toFile(full);
+  await sharp(buf, { raw: { width, height, channels: 3 } })
+    .jpeg({ quality: 96 })
+    .toFile(full);
   return { path: full, bytes: fs.statSync(full).size };
 }
 
@@ -53,7 +55,9 @@ async function makePng(file: string): Promise<string> {
     buf[i + 2] = 200;
     buf[i + 3] = 255;
   }
-  await sharp(buf, { raw: { width: 300, height: 200, channels: 4 } }).png().toFile(full);
+  await sharp(buf, { raw: { width: 300, height: 200, channels: 4 } })
+    .png()
+    .toFile(full);
   return full;
 }
 
@@ -66,7 +70,10 @@ describe('AI 图片压缩（第 4 项）', () => {
     const decoded = Buffer.from(dataUrl, 'base64');
 
     // 原图远大于压缩结果
-    assert.ok(decoded.length < bytes / 4, `压缩后 ${(decoded.length / 1024).toFixed(0)}KB 应远小于原图 ${(bytes / 1024).toFixed(0)}KB`);
+    assert.ok(
+      decoded.length < bytes / 4,
+      `压缩后 ${(decoded.length / 1024).toFixed(0)}KB 应远小于原图 ${(bytes / 1024).toFixed(0)}KB`,
+    );
 
     // 降采样后的分辨率：长边应为 1600，短边等比
     const meta = await sharp(Buffer.from(decoded)).metadata();
@@ -82,7 +89,9 @@ describe('AI 图片压缩（第 4 项）', () => {
       buf[i + 2] = 180;
     }
     const full = path.join(uploadSubDir, 'small.jpg');
-    await sharp(buf, { raw: { width: 640, height: 480, channels: 3 } }).jpeg({ quality: 90 }).toFile(full);
+    await sharp(buf, { raw: { width: 640, height: 480, channels: 3 } })
+      .jpeg({ quality: 90 })
+      .toFile(full);
 
     const url = await imageToBase64DataUrl('u/1/small.jpg');
     const meta = await sharp(Buffer.from(url.slice('data:image/jpeg;base64,'.length), 'base64')).metadata();
@@ -114,6 +123,9 @@ describe('AI 图片压缩（第 4 项）', () => {
     const url = await imageToBase64DataUrl('u/1/broken.jpg');
     assert.ok(url.startsWith('data:image/jpeg;base64,'));
     // 兜底路径按原文件内容编码，不丢字
-    assert.equal(Buffer.from(url.slice('data:image/jpeg;base64,'.length), 'base64').toString('utf8'), 'this is not a real jpeg image at all');
+    assert.equal(
+      Buffer.from(url.slice('data:image/jpeg;base64,'.length), 'base64').toString('utf8'),
+      'this is not a real jpeg image at all',
+    );
   });
 });

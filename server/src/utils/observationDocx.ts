@@ -36,9 +36,10 @@ function loadTemplateBuffer(): Buffer {
     const p = templatePath();
     if (!fs.existsSync(p)) {
       throw new Error(
-        'Word 模板缺失：' + p +
+        'Word 模板缺失：' +
+          p +
           '。请确认部署产物包含 server/templates/ 目录' +
-          '（Dockerfile 需要 COPY --from=build /app/templates ./templates 这一步）。'
+          '（Dockerfile 需要 COPY --from=build /app/templates ./templates 这一步）。',
       );
     }
     cachedTemplate = fs.readFileSync(p);
@@ -57,7 +58,10 @@ function pad2(n: number): string {
  * 按位置切、不强依赖完整格式（库里偶有只写日期的老记录）。
  */
 function splitDate(raw: string): { y: number; m: number; d: number } | null {
-  const m = String(raw || '').trim().split(/\s+/)[0].match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const m = String(raw || '')
+    .trim()
+    .split(/\s+/)[0]
+    .match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
   if (!m) return null;
   const y = parseInt(m[1], 10);
   const mo = parseInt(m[2], 10);
@@ -98,7 +102,9 @@ export function buildDocxFilename(observedAt: string, teacherName: string): stri
 
 /** 压成一行（8 项评价、签名这类单行内容用） */
 function norm(s: string): string {
-  return String(s || '').replace(/\s+/g, ' ').trim();
+  return String(s || '')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /** 保留段落换行：行内压空白，行与行之间保留，空行丢弃 */
@@ -144,8 +150,7 @@ export function parseObservationReport(report: string): ParsedObservationReport 
     const afterName = start + dim.length;
     const cFull = head.indexOf('：', afterName);
     const cHalf = head.indexOf(':', afterName);
-    const colon =
-      cFull < 0 ? cHalf : cHalf < 0 ? cFull : Math.min(cFull, cHalf);
+    const colon = cFull < 0 ? cHalf : cHalf < 0 ? cFull : Math.min(cFull, cHalf);
     const valueStart = colon >= 0 ? colon + 1 : afterName;
     const nextDim = i + 1 < dims.length ? head.indexOf(dims[i + 1]) : -1;
     const valueEnd = nextDim >= 0 ? nextDim : head.length;
@@ -205,14 +210,8 @@ export interface ObservationDocxData {
  * 之前以符合 rPr 子元素顺序；不动 rFonts，所以字体保持模板原样。 */
 function forceSize(rpr: string): string {
   const sz = '<w:sz w:val="' + SMALL_FIVE + '"/><w:szCs w:val="' + SMALL_FIVE + '"/>';
-  const stripped = rpr
-    .replace(/<w:szCs w:val="\d+"\/>/g, '')
-    .replace(/<w:sz w:val="\d+"\/>/g, '');
-  const at = Math.min(
-    stripped.indexOf('<w:u '),
-    stripped.indexOf('<w:lang'),
-    stripped.indexOf('<w:vertAlign')
-  );
+  const stripped = rpr.replace(/<w:szCs w:val="\d+"\/>/g, '').replace(/<w:sz w:val="\d+"\/>/g, '');
+  const at = Math.min(stripped.indexOf('<w:u '), stripped.indexOf('<w:lang'), stripped.indexOf('<w:vertAlign'));
   return at < 0 ? stripped + sz : stripped.slice(0, at) + sz + stripped.slice(at);
 }
 
@@ -285,12 +284,9 @@ function injectParagraph(out: string, tag: string, lines: string[]): string {
     const run = out.slice(r.s, r.e);
     const rprMatch = run.match(/<w:rPr\b[^>]*>[\s\S]*?<\/w:rPr>|<w:rPr\b[^>]*\/>/);
     const head = (rprMatch && rprMatch[0].match(/^<w:rPr\b[^>]*>/)) || ['<w:rPr>'];
-    const rprInner = rprMatch
-      ? rprMatch[0].replace(/^<w:rPr\b[^>]*>/, '').replace(/<\/w:rPr>$/, '')
-      : '';
+    const rprInner = rprMatch ? rprMatch[0].replace(/^<w:rPr\b[^>]*>/, '').replace(/<\/w:rPr>$/, '') : '';
     const runXml = (text: string) =>
-      '<w:r>' + head[0] + forceSize(rprInner) + '</w:rPr>' +
-      '<w:t xml:space="preserve">' + esc(text) + '</w:t></w:r>';
+      '<w:r>' + head[0] + forceSize(rprInner) + '</w:rPr>' + '<w:t xml:space="preserve">' + esc(text) + '</w:t></w:r>';
 
     const ppr = paraProps(out.slice(p.s, p.e));
     const paras = lines.length
@@ -346,7 +342,7 @@ function dropAdjacentEmptyParagraphs(
   out: string,
   marker: string,
   side: 'before' | 'after',
-  keepEmpty: boolean = false
+  keepEmpty: boolean = false,
 ): string {
   const at = out.indexOf(marker);
   if (at < 0) return out;

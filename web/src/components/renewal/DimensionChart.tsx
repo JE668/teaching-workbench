@@ -36,31 +36,38 @@ function formatCount(value: number | null): string {
 export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; tab: string }) {
   const isHourView = tab === 'hours';
   const definitions = tab === 'stage' ? STAGE_DIMENSIONS : isHourView ? [] : null;
-  const data = useMemo(() => isHourView
-    ? HOUR_BUCKETS.map(bucket => ({ label: bucket.label, ...summarizeHourBucket(rows, bucket) }))
-    : definitions?.map(item => ({
-      ...item,
-      enrolled: sumExtra(rows, item.enrolledKey),
-      prepaid: sumExtra(rows, item.prepaidKey),
-    })) ?? [], [definitions, isHourView, rows]);
+  const data = useMemo(
+    () =>
+      isHourView
+        ? HOUR_BUCKETS.map((bucket) => ({ label: bucket.label, ...summarizeHourBucket(rows, bucket) }))
+        : (definitions?.map((item) => ({
+            ...item,
+            enrolled: sumExtra(rows, item.enrolledKey),
+            prepaid: sumExtra(rows, item.prepaidKey),
+          })) ?? []),
+    [definitions, isHourView, rows],
+  );
 
   if (!definitions) return null;
   const title = tab === 'stage' ? '学段学生与预存分布' : '课时学生与预存分布';
-  const rawMax = Math.max(...data.map(item => Math.max(item.enrolled ?? 0, item.prepaid ?? 0)), 1);
+  const rawMax = Math.max(...data.map((item) => Math.max(item.enrolled ?? 0, item.prepaid ?? 0)), 1);
   // 刻度取整到「好读的数」，让网格线落在 50/100/150 这类整数上，而不是 242 这种原始最大值
   const step = rawMax <= 50 ? 10 : rawMax <= 120 ? 20 : rawMax <= 300 ? 50 : rawMax <= 1200 ? 200 : 500;
   const axisMax = Math.ceil(rawMax / step) * step;
   const ticks = Array.from({ length: Math.round(axisMax / step) + 1 }, (_, i) => i * step);
-  const hasData = data.some(item => item.enrolled !== null || item.prepaid !== null);
+  const hasData = data.some((item) => item.enrolled !== null || item.prepaid !== null);
   const missingHourTeachers = isHourView
-    ? rows.filter(row => hourBucketCounts(row, HOUR_BUCKETS[0]).enrolled === null).length
+    ? rows.filter((row) => hourBucketCounts(row, HOUR_BUCKETS[0]).enrolled === null).length
     : 0;
 
   return (
     <section className="glass-surface glass-hover rounded-2xl border p-5" aria-labelledby="dimension-chart-title">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 id="dimension-chart-title" className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100">
+          <h3
+            id="dimension-chart-title"
+            className="flex items-center gap-2 text-base font-semibold text-slate-800 dark:text-slate-100"
+          >
             <BarChart3 className="h-4 w-4 text-brand-600" aria-hidden="true" />
             {title}
           </h3>
@@ -71,8 +78,14 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
           </p>
         </div>
         <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400" aria-label="图例">
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />在读人数</span>
-          <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-violet-500" />预存人数</span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-600" />
+            在读人数
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full bg-violet-500" />
+            预存人数
+          </span>
         </div>
       </div>
       {hasData ? (
@@ -81,7 +94,7 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
           <div className="grid gap-2 sm:grid-cols-[96px_1fr_104px]">
             <div />
             <div className="relative hidden h-4 sm:block" aria-hidden>
-              {ticks.map(tick => (
+              {ticks.map((tick) => (
                 <span
                   key={tick}
                   className="absolute -translate-x-1/2 text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
@@ -91,45 +104,74 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
                 </span>
               ))}
             </div>
-            <div className="hidden text-right text-[11px] uppercase tracking-wide text-slate-500 sm:block dark:text-slate-500">预存率</div>
+            <div className="hidden text-right text-[11px] uppercase tracking-wide text-slate-500 sm:block dark:text-slate-500">
+              预存率
+            </div>
           </div>
-          {data.map(item => {
-            const ratio = item.enrolled && item.prepaid !== null && item.enrolled > 0
-              ? Math.round((item.prepaid / item.enrolled) * 1000) / 10
-              : null;
+          {data.map((item) => {
+            const ratio =
+              item.enrolled && item.prepaid !== null && item.enrolled > 0
+                ? Math.round((item.prepaid / item.enrolled) * 1000) / 10
+                : null;
             return (
               <div
                 key={item.label}
                 className="grid gap-2 sm:grid-cols-[96px_1fr_104px] sm:items-center"
                 role="img"
-                aria-label={item.label + '：在读 ' + formatCount(item.enrolled) + ' 人，预存 ' + formatCount(item.prepaid) + ' 人' + (ratio === null ? '' : '，预存率 ' + ratio + '%')}
+                aria-label={
+                  item.label +
+                  '：在读 ' +
+                  formatCount(item.enrolled) +
+                  ' 人，预存 ' +
+                  formatCount(item.prepaid) +
+                  ' 人' +
+                  (ratio === null ? '' : '，预存率 ' + ratio + '%')
+                }
               >
                 <div className="text-sm font-medium text-slate-700 dark:text-slate-200">{item.label}</div>
                 <div className="space-y-2">
                   <div className="relative">
                     <div className="pointer-events-none absolute inset-0" aria-hidden>
-                      {ticks.map(tick => (
-                        <span key={tick} className="absolute inset-y-0 w-px bg-slate-100 dark:bg-slate-800" style={{ left: (tick / axisMax) * 100 + '%' }} />
+                      {ticks.map((tick) => (
+                        <span
+                          key={tick}
+                          className="absolute inset-y-0 w-px bg-slate-100 dark:bg-slate-800"
+                          style={{ left: (tick / axisMax) * 100 + '%' }}
+                        />
                       ))}
                     </div>
                     <div className="space-y-2">
                       <div className="flex items-center gap-3">
                         <div className="h-3 flex-1 overflow-hidden rounded-full">
-                          <div className="chart-bar-x h-full rounded-full bg-slate-300 dark:bg-slate-600" style={{ width: ((item.enrolled ?? 0) / axisMax * 100) + '%' }} />
+                          <div
+                            className="chart-bar-x h-full rounded-full bg-slate-300 dark:bg-slate-600"
+                            style={{ width: ((item.enrolled ?? 0) / axisMax) * 100 + '%' }}
+                          />
                         </div>
-                        <span className="w-14 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">{formatCount(item.enrolled)}</span>
+                        <span className="w-14 text-right text-xs tabular-nums text-slate-600 dark:text-slate-300">
+                          {formatCount(item.enrolled)}
+                        </span>
                       </div>
                       <div className="flex items-center gap-3">
                         <div className="h-3 flex-1 overflow-hidden rounded-full">
-                          <div className="chart-bar-x h-full rounded-full bg-violet-500" style={{ width: ((item.prepaid ?? 0) / axisMax * 100) + '%', animationDelay: '90ms' }} />
+                          <div
+                            className="chart-bar-x h-full rounded-full bg-violet-500"
+                            style={{ width: ((item.prepaid ?? 0) / axisMax) * 100 + '%', animationDelay: '90ms' }}
+                          />
                         </div>
-                        <span className="w-14 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">{formatCount(item.prepaid)}</span>
+                        <span className="w-14 text-right text-xs font-medium tabular-nums text-violet-700 dark:text-violet-300">
+                          {formatCount(item.prepaid)}
+                        </span>
                       </div>
                     </div>
                   </div>
                 </div>
                 <div className="text-right text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  {ratio === null ? '—' : <span className="font-semibold text-slate-700 dark:text-slate-200">{ratio.toFixed(1)}%</span>}
+                  {ratio === null ? (
+                    '—'
+                  ) : (
+                    <span className="font-semibold text-slate-700 dark:text-slate-200">{ratio.toFixed(1)}%</span>
+                  )}
                 </div>
               </div>
             );
@@ -141,7 +183,10 @@ export default function DimensionChart({ rows, tab }: { rows: TeacherStatRow[]; 
         </p>
       )}
       {isHourView && hasData && missingHourTeachers > 0 && (
-        <p role="note" className="mt-4 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300">
+        <p
+          role="note"
+          className="mt-4 rounded-lg bg-amber-50 dark:bg-amber-900/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-300"
+        >
           另有 {missingHourTeachers} 位教师缺少可识别的课时学生网格，未按 0 人计入。
         </p>
       )}

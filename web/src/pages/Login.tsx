@@ -1,16 +1,7 @@
 import React, { useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { safeLoginRedirect } from '../lib/authRedirect';
-import {
-  GraduationCap,
-  User,
-  Lock,
-  Sparkles,
-  ImageIcon,
-  FileText,
-  ShieldCheck,
-  ArrowRight,
-} from 'lucide-react';
+import { GraduationCap, User, Lock, Sparkles, ImageIcon, FileText, ShieldCheck, ArrowRight } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Field';
@@ -153,7 +144,7 @@ export default function Login() {
                   'flex-1 rounded-lg py-2 text-sm font-medium transition-all duration-200',
                   isRegister === tab.value
                     ? 'bg-white dark:bg-slate-900 text-brand-700 dark:text-brand-300 shadow-soft'
-                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'
+                    : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200',
                 )}
               >
                 {tab.label}

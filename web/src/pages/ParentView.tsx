@@ -39,7 +39,10 @@ interface ParentViewPayload {
 
 function cleanItems(value: unknown): string[] {
   return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string').map((item) => item.trim()).filter(Boolean)
+    ? value
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter(Boolean)
     : [];
 }
 
@@ -73,7 +76,9 @@ export default function ParentView() {
     }
     setLoading(true);
     try {
-      const response = await api.request<{ success: boolean; data: ParentViewPayload }>('/parent-view/' + encodeURIComponent(token));
+      const response = await api.request<{ success: boolean; data: ParentViewPayload }>(
+        '/parent-view/' + encodeURIComponent(token),
+      );
       if (!response?.data || typeof response.data !== 'object') {
         throw new Error('家长视图响应格式不完整');
       }
@@ -99,16 +104,19 @@ export default function ParentView() {
     if (!token || !view || view.readAt || readRequested.current === token) return;
     readRequested.current = token;
     let active = true;
-    void api.post('/parent-view/' + encodeURIComponent(token) + '/read', {})
+    void api
+      .post('/parent-view/' + encodeURIComponent(token) + '/read', {})
       .then(() => {
         if (active) {
-          setView((current) => current ? { ...current, readAt: new Date().toISOString() } : current);
+          setView((current) => (current ? { ...current, readAt: new Date().toISOString() } : current));
         }
       })
       .catch(() => {
         // 阅读记录是辅助功能，网络异常时保留页面内容。
       });
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [token, view]);
 
   const progress = useMemo(() => cleanItems(view?.viewData?.key_progress), [view]);
@@ -126,7 +134,7 @@ export default function ParentView() {
     setFeedbackError('');
     try {
       await api.post('/parent-view/' + encodeURIComponent(token) + '/feedback', { feedback: feedback.trim() });
-      setView((current) => current ? { ...current, parentFeedback: feedback.trim() } : current);
+      setView((current) => (current ? { ...current, parentFeedback: feedback.trim() } : current));
       setFeedback('');
     } catch (error) {
       setFeedbackError(error instanceof Error ? error.message : '提交失败，请稍后重试');
@@ -137,7 +145,11 @@ export default function ParentView() {
 
   if (loading) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900/50 px-6" aria-busy="true" aria-live="polite">
+      <main
+        className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900/50 px-6"
+        aria-busy="true"
+        aria-live="polite"
+      >
         <div className="text-center">
           <Loader2 className="mx-auto h-9 w-9 animate-spin text-brand-600" />
           <p className="mt-4 text-sm font-medium text-slate-600 dark:text-slate-300">正在打开学习反馈…</p>
@@ -150,7 +162,9 @@ export default function ParentView() {
     return (
       <main className="flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-900/50 px-5 py-12">
         <section className="w-full max-w-md rounded-3xl bg-white dark:bg-slate-900 p-8 text-center shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
-          <div className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${loadError?.unavailable ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-red-50 dark:bg-red-900/30 text-red-500'}`}>
+          <div
+            className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl ${loadError?.unavailable ? 'bg-amber-50 dark:bg-amber-900/30 text-amber-600' : 'bg-red-50 dark:bg-red-900/30 text-red-500'}`}
+          >
             {loadError?.unavailable ? <Clock3 className="h-7 w-7" /> : <AlertCircle className="h-7 w-7" />}
           </div>
           <h1 className="mt-5 text-xl font-semibold text-slate-800 dark:text-slate-100">
@@ -199,7 +213,9 @@ export default function ParentView() {
           <section className="rounded-3xl bg-white dark:bg-slate-900 px-6 py-12 text-center shadow-soft ring-1 ring-slate-100 dark:ring-slate-800">
             <FileText className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-500" />
             <h2 className="mt-4 text-lg font-semibold text-slate-700 dark:text-slate-200">老师暂未填写学习反馈</h2>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">内容整理后会展示在这里，您也可以先在下方给老师留言。</p>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              内容整理后会展示在这里，您也可以先在下方给老师留言。
+            </p>
           </section>
         )}
 
@@ -217,14 +233,21 @@ export default function ParentView() {
             {progress.length > 0 ? (
               <ul className="mt-5 space-y-3">
                 {progress.map((item, index) => (
-                  <li key={`progress-${index}`} className="flex items-start gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3.5">
+                  <li
+                    key={`progress-${index}`}
+                    className="flex items-start gap-3 rounded-2xl bg-emerald-50/60 px-4 py-3.5"
+                  >
                     <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" />
-                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</span>
+                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
+                      {item}
+                    </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">暂无关键进展记录</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">
+                暂无关键进展记录
+              </p>
             )}
           </section>
         )}
@@ -243,14 +266,21 @@ export default function ParentView() {
             {focusAreas.length > 0 ? (
               <ul className="mt-5 space-y-3">
                 {focusAreas.map((item, index) => (
-                  <li key={`focus-${index}`} className="flex items-start gap-3 border-b border-slate-100 dark:border-slate-700 pb-3 last:border-0 last:pb-0">
+                  <li
+                    key={`focus-${index}`}
+                    className="flex items-start gap-3 border-b border-slate-100 dark:border-slate-700 pb-3 last:border-0 last:pb-0"
+                  >
                     <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
-                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{item}</span>
+                    <span className="whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
+                      {item}
+                    </span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">暂无重点关注事项</p>
+              <p className="mt-5 rounded-2xl bg-slate-50 dark:bg-slate-900/50 px-4 py-4 text-sm text-slate-500 dark:text-slate-400">
+                暂无重点关注事项
+              </p>
             )}
           </section>
         )}
@@ -261,7 +291,9 @@ export default function ParentView() {
               <Lightbulb className="h-5 w-5 text-brand-600" />
               <h2 className="text-lg font-semibold">下周关注与家庭行动</h2>
             </div>
-            <p className="whitespace-pre-wrap px-5 py-6 text-sm leading-7 text-slate-700 dark:text-slate-200 sm:px-7">{actionForParent}</p>
+            <p className="whitespace-pre-wrap px-5 py-6 text-sm leading-7 text-slate-700 dark:text-slate-200 sm:px-7">
+              {actionForParent}
+            </p>
           </section>
         )}
 
@@ -271,7 +303,9 @@ export default function ParentView() {
               <Sparkles className="h-5 w-5" />
               <h2 className="font-semibold">老师寄语</h2>
             </div>
-            <blockquote className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-200">{teacherNote}</blockquote>
+            <blockquote className="mt-4 whitespace-pre-wrap text-sm leading-7 text-slate-700 dark:text-slate-200">
+              {teacherNote}
+            </blockquote>
           </section>
         )}
 
@@ -287,19 +321,29 @@ export default function ParentView() {
           </div>
 
           {view.parentFeedback ? (
-            <div className="mt-5 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 p-4 ring-1 ring-emerald-100 dark:ring-emerald-900/50" role="status">
+            <div
+              className="mt-5 rounded-2xl bg-emerald-50 dark:bg-emerald-900/30 p-4 ring-1 ring-emerald-100 dark:ring-emerald-900/50"
+              role="status"
+            >
               <p className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-300">
                 <Check className="h-4 w-4" /> 反馈已提交，老师可以在工作台查看
               </p>
-              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">{view.parentFeedback}</p>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-700 dark:text-slate-200">
+                {view.parentFeedback}
+              </p>
             </div>
           ) : (
             <form className="mt-5" onSubmit={(event) => void submitFeedback(event)}>
-              <label htmlFor="parent-feedback" className="sr-only">反馈内容</label>
+              <label htmlFor="parent-feedback" className="sr-only">
+                反馈内容
+              </label>
               <textarea
                 id="parent-feedback"
                 value={feedback}
-                onChange={(event) => { setFeedback(event.target.value); setFeedbackError(''); }}
+                onChange={(event) => {
+                  setFeedback(event.target.value);
+                  setFeedbackError('');
+                }}
                 maxLength={1000}
                 rows={4}
                 placeholder="例如：孩子最近在家练习时……"
@@ -317,7 +361,10 @@ export default function ParentView() {
                 </button>
               </div>
               {feedbackError && (
-                <p className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 dark:bg-red-900/30 px-3 py-2.5 text-xs leading-5 text-red-600" role="alert">
+                <p
+                  className="mt-3 flex items-start gap-2 rounded-xl bg-red-50 dark:bg-red-900/30 px-3 py-2.5 text-xs leading-5 text-red-600"
+                  role="alert"
+                >
                   <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {feedbackError}
                 </p>
               )}

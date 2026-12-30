@@ -60,7 +60,7 @@ test('BI 没授权时 /metrics/sync 回 409 并说清要做什么', async () => 
     body: JSON.stringify({ monthCount: 3 }),
   });
   assert.equal(res.status, 409);
-  const body = await res.json() as { error?: string; code?: string };
+  const body = (await res.json()) as { error?: string; code?: string };
   assert.equal(body.code, 'auth_expired');
   assert.match(body.error ?? '', /BI 会话已过期/);
 });
@@ -91,22 +91,29 @@ test('同步把 BI 月报落成事实，/metrics 按 3S 分组读回来', async 
     body: JSON.stringify({ monthCount: 2 }),
   });
   assert.equal(syncRes.status, 200);
-  const synced = await syncRes.json() as { results?: Array<{ code: string; status: string }>; board?: { months: string[] } };
+  const synced = (await syncRes.json()) as {
+    results?: Array<{ code: string; status: string }>;
+    board?: { months: string[] };
+  };
   assert.ok((synced.results ?? []).length >= 7, '七张 BI 报表都要跑过一遍');
   assert.ok((synced.board?.months ?? []).length > 0);
 
   const res = await realFetch(baseUrl + '/api/operations/metrics');
-  const body = await res.json() as {
+  const body = (await res.json()) as {
     board: {
       months: string[];
-      groups: Array<{ key: string; reports: Array<{ code: string; metrics: Array<{ key: string; value: number; unit: string }> }> }>;
+      groups: Array<{
+        key: string;
+        reports: Array<{ code: string; metrics: Array<{ key: string; value: number; unit: string }> }>;
+      }>;
       coverage: { ready: number; total: number };
     };
   };
   assert.equal(body.board.groups.length, 3);
   const income = body.board.groups
-    .find(group => group.key === 'study')?.reports.find(report => report.code === 'rptXhIncomeCampusMon');
-  const total = income?.metrics.find(metric => metric.key === 'income_total');
+    .find((group) => group.key === 'study')
+    ?.reports.find((report) => report.code === 'rptXhIncomeCampusMon');
+  const total = income?.metrics.find((metric) => metric.key === 'income_total');
   assert.equal(total?.value, 12000);
   assert.equal(total?.unit, 'money');
   assert.ok(body.board.coverage.ready >= 1);

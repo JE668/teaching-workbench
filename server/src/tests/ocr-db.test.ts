@@ -42,13 +42,27 @@ describe('OCR 结果入库与读取', () => {
     saveOcrResults(userId, [{ path: 'u1/c.png', text: '第一版' }]);
     saveOcrResults(userId, [{ path: 'u1/c.png', text: '第二版' }]);
     assert.equal(getOcrText(userId, ['u1/c.png'])['u1/c.png'], '第二版');
-    const n = (db.prepare('SELECT COUNT(*) AS n FROM image_ocr WHERE user_id = ? AND image_path = ?').get(userId, 'u1/c.png') as { n: number }).n;
+    const n = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM image_ocr WHERE user_id = ? AND image_path = ?')
+        .get(userId, 'u1/c.png') as { n: number }
+    ).n;
     assert.equal(n, 1, '主键冲突应走 UPSERT，不能插出第二行');
   });
 
   test('多用户隔离：读不到别人的 OCR 结果', () => {
-    const otherId = (db.prepare('SELECT id FROM users WHERE username != ? LIMIT 1').get('ocr-db-teacher') as { id: number } | undefined)?.id
-      ?? Number(db.prepare("INSERT INTO users (username, password, created_at) VALUES ('ocr-db-other', 'x', datetime('now','+8 hours'))").run().lastInsertRowid);
+    const otherId =
+      (
+        db.prepare('SELECT id FROM users WHERE username != ? LIMIT 1').get('ocr-db-teacher') as
+          { id: number } | undefined
+      )?.id ??
+      Number(
+        db
+          .prepare(
+            "INSERT INTO users (username, password, created_at) VALUES ('ocr-db-other', 'x', datetime('now','+8 hours'))",
+          )
+          .run().lastInsertRowid,
+      );
     saveOcrResults(otherId, [{ path: 'u1/2026-10/a.png', text: '别人的文本' }]);
     assert.equal(getOcrText(userId, ['u1/2026-10/a.png'])['u1/2026-10/a.png'], '  通分练习第12页  ');
     assert.equal(getOcrText(otherId, ['u1/2026-10/a.png'])['u1/2026-10/a.png'], '别人的文本');

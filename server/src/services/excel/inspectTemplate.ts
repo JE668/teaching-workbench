@@ -21,7 +21,10 @@ export interface ExcelTemplateInspection {
 }
 
 export class ExcelTemplateInspectError extends Error {
-  constructor(message: string, public readonly statusCode = 400) {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
     super(message);
     this.name = 'ExcelTemplateInspectError';
   }
@@ -34,9 +37,9 @@ function decodeFileBase64(input: unknown): Buffer {
   }
   const normalized = input.replace(/\s/g, '');
   if (
-    normalized.length % 4 === 1
-    || !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized)
-    || (normalized.includes('=') && normalized.length % 4 !== 0)
+    normalized.length % 4 === 1 ||
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(normalized) ||
+    (normalized.includes('=') && normalized.length % 4 !== 0)
   ) {
     throw new ExcelTemplateInspectError('Excel 文件的 base64 格式不正确');
   }
@@ -56,10 +59,7 @@ function decodeFileBase64(input: unknown): Buffer {
 }
 
 /** 读取工作簿结构与可视化编辑所需的有限单元格，避免大表撑爆响应。 */
-export async function inspectTemplate(
-  fileBase64: unknown,
-  sheetName?: unknown,
-): Promise<ExcelTemplateInspection> {
+export async function inspectTemplate(fileBase64: unknown, sheetName?: unknown): Promise<ExcelTemplateInspection> {
   const file = decodeFileBase64(fileBase64);
   if (file.length < 2 || file[0] !== 0x50 || file[1] !== 0x4b) {
     throw new ExcelTemplateInspectError('无法读取 Excel 文件，请上传有效的 xlsx 文件');

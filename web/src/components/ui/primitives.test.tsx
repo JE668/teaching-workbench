@@ -129,7 +129,10 @@ describe('Input / Textarea / Select / Label', () => {
       <Select
         label="月份"
         placeholder="请选择"
-        options={[{ value: '2026-10', label: '2026-10' }, { value: '2026-11', label: '2026-11' }]}
+        options={[
+          { value: '2026-10', label: '2026-10' },
+          { value: '2026-11', label: '2026-11' },
+        ]}
         value="2026-11"
         onChange={() => {}}
       />,

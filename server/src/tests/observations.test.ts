@@ -2,10 +2,7 @@ import './setup.js';
 import { test, before, after, describe, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, stopServer, req, createUser } from './helpers.js';
-import {
-  setObservationGenerator,
-  resetObservationGenerator,
-} from '../services/observation.js';
+import { setObservationGenerator, resetObservationGenerator } from '../services/observation.js';
 
 let token = '';
 let otherToken = '';

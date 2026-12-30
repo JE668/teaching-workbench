@@ -90,10 +90,12 @@ export function openSse(req: Request, res: Response, streamId: string) {
 /** 创建有归属和保留期的流会话；最终事件与分片分开保存。 */
 export function createStreamSession(streamId: string, userId: number): void {
   const now = Date.now();
-  db.prepare(`
+  db.prepare(
+    `
     INSERT INTO ai_stream_sessions (stream_id, user_id, status, expires_at)
     VALUES (?, ?, 'running', ?)
-  `).run(streamId, userId, now + STREAM_RETENTION_MS);
+  `,
+  ).run(streamId, userId, now + STREAM_RETENTION_MS);
 }
 
 /** 保存终态，供断线后的只读重放使用。 */
@@ -102,28 +104,30 @@ export function finishStreamSession(
   status: Exclude<StreamSessionStatus, 'running'>,
   terminal: StreamTerminalEvent,
 ): void {
-  db.prepare(`
+  db.prepare(
+    `
     UPDATE ai_stream_sessions
     SET status = ?, terminal_event = ?, terminal_data = ?,
         updated_at = strftime('%s', 'now'), expires_at = ?
     WHERE stream_id = ?
-  `).run(status, terminal.event, JSON.stringify(terminal.data), Date.now() + STREAM_RETENTION_MS, streamId);
+  `,
+  ).run(status, terminal.event, JSON.stringify(terminal.data), Date.now() + STREAM_RETENTION_MS, streamId);
 }
 
 /**
  * 按用户读取续传内容。查询本身带 user_id，避免把 streamId 当作访问凭证。
  * 过期时同时删除会话和分片；不存在与跨用户统一返回 not_found。
  */
-export function loadStreamForResume(
-  streamId: string,
-  userId: number,
-  lastEventId: number,
-): ResumeStreamResult {
-  const session = db.prepare(`
+export function loadStreamForResume(streamId: string, userId: number, lastEventId: number): ResumeStreamResult {
+  const session = db
+    .prepare(
+      `
     SELECT stream_id, user_id, status, terminal_event, terminal_data, expires_at
     FROM ai_stream_sessions
     WHERE stream_id = ? AND user_id = ?
-  `).get(streamId, userId) as StreamSessionRow | undefined;
+  `,
+    )
+    .get(streamId, userId) as StreamSessionRow | undefined;
 
   if (!session) return { kind: 'not_found' };
   if (session.expires_at <= Date.now()) {
@@ -132,11 +136,15 @@ export function loadStreamForResume(
   }
   if (session.status === 'running') return { kind: 'running' };
 
-  const chunks = db.prepare(`
+  const chunks = db
+    .prepare(
+      `
     SELECT seq, delta, phase FROM ai_stream_chunks
     WHERE stream_id = ? AND seq > ?
     ORDER BY seq ASC
-  `).all(streamId, lastEventId) as StreamChunk[];
+  `,
+    )
+    .all(streamId, lastEventId) as StreamChunk[];
 
   let terminal: StreamTerminalEvent | null = null;
   if (session.terminal_event) {
@@ -151,10 +159,12 @@ export function loadStreamForResume(
 /** 先持久化再尝试写 socket，确保断线瞬间已交付的上游分片仍可补发。 */
 export function persistChunk(streamId: string, seq: number, delta: string, phase: string): void {
   try {
-    db.prepare(`
+    db.prepare(
+      `
       INSERT OR IGNORE INTO ai_stream_chunks (stream_id, seq, delta, phase)
       VALUES (?, ?, ?, ?)
-    `).run(streamId, seq, delta, phase);
+    `,
+    ).run(streamId, seq, delta, phase);
   } catch (error: unknown) {
     log.error({ streamId, seq, error: errMsg(error) }, 'SSE 续传：持久化 chunk 失败');
   }

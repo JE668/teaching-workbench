@@ -100,10 +100,7 @@ describe('老师统计：老师 / 时间窗过滤', () => {
     await makeObs({ teacherId: t, observedAt: '2026-01-05' });
 
     const r = await req('GET', '/api/observations/teacher-stats?from=2026-10-01&to=2026-10-31', { token });
-    assert.ok(
-      !(r.body.teachers as any[]).some((x) => x.teacherId === t),
-      '窗口内没听课的老师不应占一行零记录'
-    );
+    assert.ok(!(r.body.teachers as any[]).some((x) => x.teacherId === t), '窗口内没听课的老师不应占一行零记录');
   });
 
   test('不传任何过滤时保持原行为（含零次老师）', async () => {
@@ -132,11 +129,7 @@ describe('回复闭环待办汇总', () => {
     assert.equal(delta('awaiting'), 2);
     assert.equal(delta('replied'), 2);
     assert.equal(delta('total'), 5);
-    assert.equal(
-      delta('pending') + delta('awaiting') + delta('replied'),
-      delta('total'),
-      '三桶互斥且相加等于总数'
-    );
+    assert.equal(delta('pending') + delta('awaiting') + delta('replied'), delta('total'), '三桶互斥且相加等于总数');
   });
 
   test('数据隔离：他人记录不计入', async () => {

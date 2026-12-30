@@ -56,7 +56,10 @@ test('翻页：第 2 页返回剩余 5 条，且与第 1 页不重叠', async ()
   assert.equal(second.length, 5);
   assert.equal(new Set(first.concat(second)).size, 25);
   assert.equal(new Set(first).size, 20);
-  assert.deepEqual(second.sort((a, b) => a - b), ids.slice(0, 5).sort((a, b) => a - b));
+  assert.deepEqual(
+    second.sort((a, b) => a - b),
+    ids.slice(0, 5).sort((a, b) => a - b),
+  );
 });
 
 test('排序：observed_at 倒序，未填日期的排在最后', async () => {

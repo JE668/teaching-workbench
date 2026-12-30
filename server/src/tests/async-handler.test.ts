@@ -76,10 +76,7 @@ describe('asyncHandler：把 async rejection 转成确定的失败响应', () =>
 
     assert.equal(res.destroyed, true, '应销毁连接，让客户端立刻感知中断');
     assert.equal(res.statusCode, 200, '不应再改状态码（头已发出）');
-    assert.ok(
-      !calls.some((c) => c.method === 'json'),
-      '头已发出时再 json() 会产生 ERR_HTTP_HEADERS_SENT'
-    );
+    assert.ok(!calls.some((c) => c.method === 'json'), '头已发出时再 json() 会产生 ERR_HTTP_HEADERS_SENT');
   });
 
   test('正常返回不触发任何错误分支', async () => {

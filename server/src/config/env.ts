@@ -79,12 +79,14 @@ function resolveJwtSecret(): string {
     fs.writeFileSync(SECRET_FILE, generated, { mode: 0o600 });
     console.warn(
       '[SECURITY] 未检测到 JWT_SECRET，已自动生成强随机密钥并保存到 data/.jwt_secret。\n' +
-      '           如需自行管理，请在 .env 中设置 JWT_SECRET（openssl rand -hex 32）。'
+        '           如需自行管理，请在 .env 中设置 JWT_SECRET（openssl rand -hex 32）。',
     );
   } catch (err: unknown) {
     console.warn(
-      '[SECURITY] 已为本次进程生成临时密钥，但持久化失败: ' + errMsg(err) + '\n' +
-      '           容器重启后登录状态会失效，建议显式设置 JWT_SECRET。'
+      '[SECURITY] 已为本次进程生成临时密钥，但持久化失败: ' +
+        errMsg(err) +
+        '\n' +
+        '           容器重启后登录状态会失效，建议显式设置 JWT_SECRET。',
     );
     return generated;
   }
@@ -106,8 +108,7 @@ function resolveReasoningEffort(): string {
   }
   if (raw) {
     console.warn(
-      '[AI] SENSENOVA_REASONING_EFFORT 取值无效: "' + raw + '"，可选 ' +
-        REASONING_EFFORTS.join('/') + '，已回退为 low'
+      '[AI] SENSENOVA_REASONING_EFFORT 取值无效: "' + raw + '"，可选 ' + REASONING_EFFORTS.join('/') + '，已回退为 low',
     );
   }
   return 'low';
@@ -119,7 +120,9 @@ const DEFAULT_ADMIN_PASS = process.env.DEFAULT_ADMIN_PASS || '123456';
 // 默认弱口令等于公网裸奔（可被外部直接登录），宁可不启动也不能带着它上线。
 if (['123456', 'password', 'admin', ''].includes(DEFAULT_ADMIN_PASS)) {
   if (process.env.NODE_ENV === 'production') {
-    console.error('[SECURITY] 生产环境禁止使用默认弱口令：请在 .env 中设置 DEFAULT_ADMIN_PASS（openssl rand -hex 16）后重启');
+    console.error(
+      '[SECURITY] 生产环境禁止使用默认弱口令：请在 .env 中设置 DEFAULT_ADMIN_PASS（openssl rand -hex 16）后重启',
+    );
     process.exit(1);
   }
   console.warn('[SECURITY] 管理员密码仍为弱口令，请尽快在 .env 中修改 DEFAULT_ADMIN_PASS');

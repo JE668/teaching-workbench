@@ -25,7 +25,7 @@ function renderWithProvider() {
       <AuthProvider>
         <Probe />
       </AuthProvider>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 
@@ -97,7 +97,7 @@ describe('AuthContext 登录/登出', () => {
         <AuthProvider>
           <Capture />
         </AuthProvider>
-      </ToastProvider>
+      </ToastProvider>,
     );
 
     expect(screen.getByTestId('authed')).toHaveTextContent('true');

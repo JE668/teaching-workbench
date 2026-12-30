@@ -56,7 +56,10 @@ test('直方图 le 桶累计不减且 +Inf 等于总数', async () => {
     const v = Number(m[2]);
     assert.ok(v >= cumulative, 'le 桶必须累计不减');
     cumulative = v;
-    if (m[1] === '+Inf') { sawInf = true; assert.equal(v, total); }
+    if (m[1] === '+Inf') {
+      sawInf = true;
+      assert.equal(v, total);
+    }
   }
   assert.ok(sawInf, '应有 +Inf 桶');
 });
@@ -112,9 +115,7 @@ test('路由基数封顶：超限后折叠进 __other__，计数不丢、Map 不
   }
   const rendered = renderPrometheus('test');
   // 直方图键数封顶：MAX_HTTP_ROUTE_KEYS(200) + __other__(1) = 201
-  const pathLabels = new Set(
-    [...rendered.matchAll(/path="([^"]+)"/g)].map((m) => m[1])
-  );
+  const pathLabels = new Set([...rendered.matchAll(/path="([^"]+)"/g)].map((m) => m[1]));
   assert.ok(!pathLabels.has('/api/images/7/photo-199.png'), '超限路由不应各自成键');
   assert.ok(pathLabels.has('__other__'), '超限路由应折叠进 __other__ 桶');
   assert.ok(pathLabels.size <= 202, `键数应封顶，实际 ${pathLabels.size}`);

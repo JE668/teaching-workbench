@@ -1,7 +1,7 @@
 import './setup.js';
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, stopServer, req, url, createUser, createStudent, createFollowUp } from './helpers.js';
+import { startServer, stopServer, url, createUser, createStudent, createFollowUp } from './helpers.js';
 import { toMarkdown, toCsv, contentDisposition } from '../services/export.js';
 
 let token = '';
@@ -85,11 +85,7 @@ describe('导出接口', () => {
       headers: { Authorization: 'Bearer ' + token },
     });
     const bytes = new Uint8Array(await raw.arrayBuffer());
-    assert.deepEqual(
-      [bytes[0], bytes[1], bytes[2]],
-      [0xef, 0xbb, 0xbf],
-      '应带 UTF-8 BOM 以便 Excel 正确识别中文'
-    );
+    assert.deepEqual([bytes[0], bytes[1], bytes[2]], [0xef, 0xbb, 0xbf], '应带 UTF-8 BOM 以便 Excel 正确识别中文');
 
     assert.match(r.text, /学生姓名,年级,学科,课程主题/);
     assert.match(r.text, /"含,逗号"/, '含逗号的字段应被引号包裹');

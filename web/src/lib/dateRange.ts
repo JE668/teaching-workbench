@@ -23,10 +23,7 @@ export function isoDate(d: Date = new Date()): string {
 }
 
 /** 时间范围 → from/to；全部时间返回空对象 */
-export function rangeFromDays(
-  key: RangeKey,
-  today: Date = new Date()
-): { from?: string; to?: string } {
+export function rangeFromDays(key: RangeKey, today: Date = new Date()): { from?: string; to?: string } {
   const days = Number(key);
   if (!key || !Number.isFinite(days) || days <= 0) return {};
   const from = new Date(today);

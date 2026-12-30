@@ -119,7 +119,7 @@ describe('草稿 · 多用户隔离', () => {
 async function subscribe(
   token: string,
   clientId: string,
-  opts: { until: (events: any[]) => boolean; timeoutMs?: number; onReady?: () => Promise<void> }
+  opts: { until: (events: any[]) => boolean; timeoutMs?: number; onReady?: () => Promise<void> },
 ) {
   const controller = new AbortController();
   const events: any[] = [];
@@ -140,7 +140,7 @@ async function subscribe(
       const { done, value } = await Promise.race([
         reader.read(),
         new Promise<{ done: boolean; value?: Uint8Array }>((r) =>
-          setTimeout(() => r({ done: false, value: undefined }), 150)
+          setTimeout(() => r({ done: false, value: undefined }), 150),
         ),
       ]);
 
@@ -251,7 +251,10 @@ describe('草稿 · 实时同步（SSE）', () => {
       },
     });
 
-    assert.ok(events.some((e) => e.event === 'cleared'), '应收到 cleared 事件');
+    assert.ok(
+      events.some((e) => e.event === 'cleared'),
+      '应收到 cleared 事件',
+    );
   });
 
   test('在线设备列表包含自己', async () => {

@@ -104,8 +104,8 @@ export function useRefresh({
       // 一帧可能有多行（event:/id:/data:），只取 data
       const dataLine = frame
         .split('\n')
-        .filter(line => line.startsWith('data:'))
-        .map(line => line.slice(5).trim())
+        .filter((line) => line.startsWith('data:'))
+        .map((line) => line.slice(5).trim())
         .join('');
       if (!dataLine) return;
       try {
@@ -128,9 +128,7 @@ export function useRefresh({
         });
 
         if (!response.ok) {
-          throw new Error(
-            response.status === 401 ? '实时连接需要重新登录' : '实时连接失败（' + response.status + '）',
-          );
+          throw new Error(response.status === 401 ? '实时连接需要重新登录' : '实时连接失败（' + response.status + '）');
         }
         if (!response.body) throw new Error('实时连接不可用：当前浏览器不支持流式响应');
 
@@ -258,9 +256,7 @@ export function usePolling({
     try {
       // 走 api client：轮询原先用裸 fetch，没带 Authorization，每次都是 401，
       // 于是「SSE 失败 → 轮询兜底」这条链路整条都拿不到数据。
-      const data = await api.request<Record<string, unknown>>(
-        '/renewal/analytics/rate-overview?reportId=' + reportId,
-      );
+      const data = await api.request<Record<string, unknown>>('/renewal/analytics/rate-overview?reportId=' + reportId);
       const hash = JSON.stringify(data);
 
       if (lastHashRef.current && hash !== lastHashRef.current) {
@@ -356,12 +352,14 @@ export function useAutoRefresh({
   const refresh = useCallback(() => {
     // 手动触发刷新：同样走 api client，裸 fetch 会因缺 Authorization 被拒
     if (reportId) {
-      api.request('/renewal/refresh/trigger', {
-        method: 'POST',
-        body: JSON.stringify({ reportId }),
-      }).catch(() => {
-        // 触发失败不该打断页面：SSE / 轮询仍会带来下一次数据
-      });
+      api
+        .request('/renewal/refresh/trigger', {
+          method: 'POST',
+          body: JSON.stringify({ reportId }),
+        })
+        .catch(() => {
+          // 触发失败不该打断页面：SSE / 轮询仍会带来下一次数据
+        });
     }
   }, [reportId]);
 

@@ -34,15 +34,17 @@ const migration = {
       const homework_assign = parts[2] || '';
       const next_plan = parts[3] || '';
       const teacher_remark = parts[4] || '';
-      const blocks = JSON.stringify([
-        { title: '学生收获', content: knowledge_gain, order: 0 },
-        { title: '课堂表现', content: class_performance, order: 1 },
-        { title: '作业布置', content: homework_assign, order: 2 },
-        { title: '下步计划', content: next_plan, order: 3 },
-        { title: '教师评价', content: teacher_remark, order: 4 },
-      ].filter(b => b.content));
+      const blocks = JSON.stringify(
+        [
+          { title: '学生收获', content: knowledge_gain, order: 0 },
+          { title: '课堂表现', content: class_performance, order: 1 },
+          { title: '作业布置', content: homework_assign, order: 2 },
+          { title: '下步计划', content: next_plan, order: 3 },
+          { title: '教师评价', content: teacher_remark, order: 4 },
+        ].filter((b) => b.content),
+      );
       db.prepare(
-        "UPDATE followups SET knowledge_gain=?, class_performance=?, homework_assign=?, next_plan=?, teacher_remark=?, blocks=? WHERE id=?"
+        'UPDATE followups SET knowledge_gain=?, class_performance=?, homework_assign=?, next_plan=?, teacher_remark=?, blocks=? WHERE id=?',
       ).run(knowledge_gain, class_performance, homework_assign, next_plan, teacher_remark, blocks, row.id);
     }
   },

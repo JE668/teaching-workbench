@@ -35,11 +35,25 @@ function coverageFor(days: number): CoverageData {
     unobservedCount: 2,
     coverage: 1 / 3,
     observed: [
-      { teacherId: 1, teacherName: '王老师', subject: '数学', windowCount: 2, lastObservedAt: '2026-10-14', daysSince: 3 },
+      {
+        teacherId: 1,
+        teacherName: '王老师',
+        subject: '数学',
+        windowCount: 2,
+        lastObservedAt: '2026-10-14',
+        daysSince: 3,
+      },
     ],
     unobserved: [
       { teacherId: 3, teacherName: '张老师', subject: null, windowCount: 0, lastObservedAt: null, daysSince: null },
-      { teacherId: 2, teacherName: '李老师', subject: '语文', windowCount: 0, lastObservedAt: '2025-04-01', daysSince: 200 },
+      {
+        teacherId: 2,
+        teacherName: '李老师',
+        subject: '语文',
+        windowCount: 0,
+        lastObservedAt: '2025-04-01',
+        daysSince: 200,
+      },
     ],
   };
 }
@@ -75,9 +89,7 @@ describe('听课覆盖率', () => {
 
     // 未听课名单：从未听过的排最前，且标出"从未"
     // （限定在名单容器内 —— 老师名字在上方筛选下拉里也会出现）
-    const list = within(
-      screen.getByText('这些老师近 90 天还没被听过').parentElement as HTMLElement
-    );
+    const list = within(screen.getByText('这些老师近 90 天还没被听过').parentElement as HTMLElement);
     expect(list.getByText('张老师')).toBeInTheDocument();
     expect(list.getByText('从未')).toBeInTheDocument();
     // 有过历史的标出具体天数，好判断该从谁补起

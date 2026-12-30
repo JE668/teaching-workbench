@@ -50,7 +50,6 @@ const MAX_CELL_LEN = 2000;
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
-
 function sha256(buffer: Uint8Array): string {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
@@ -75,7 +74,7 @@ async function loadWorkbook(buffer: Uint8Array): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   // exceljs 与新版 @types/node 的 Buffer 泛型定义不一致，这里直接跳过类型检查
   // exceljs 声明要 Buffer（无泛型），@types/node@26 的 Buffer 带泛型导致 variance 不匹配；
-// 运行时就是同一块内存，这里收窄为 exceljs 自己的读入类型
+  // 运行时就是同一块内存，这里收窄为 exceljs 自己的读入类型
   await wb.xlsx.load(buffer as unknown as Parameters<ExcelJS.Xlsx['load']>[0]);
   return wb;
 }
@@ -116,15 +115,15 @@ router.post('/import', (req: AuthenticatedRequest, res) => {
       // S11: 内容侧限制（防 xlsx zip 炸弹）
       if (parsed.courses.length > MAX_COURSES_PER_IMPORT) {
         return res.status(413).json({
-          error: `课程行数超过上限（${parsed.courses.length} > ${MAX_COURSES_PER_IMPORT}），请检查文件是否损坏`
+          error: `课程行数超过上限（${parsed.courses.length} > ${MAX_COURSES_PER_IMPORT}），请检查文件是否损坏`,
         });
       }
-      const oversizedCell = parsed.courses.find(c =>
-        [c.content, c.textbook, c.section, c.type].some(v => (v || '').length > MAX_CELL_LEN)
+      const oversizedCell = parsed.courses.find((c) =>
+        [c.content, c.textbook, c.section, c.type].some((v) => (v || '').length > MAX_CELL_LEN),
       );
       if (oversizedCell) {
         return res.status(413).json({
-          error: `单元格内容过长（> ${MAX_CELL_LEN} 字符），可能是恶意文件`
+          error: `单元格内容过长（> ${MAX_CELL_LEN} 字符），可能是恶意文件`,
         });
       }
 
@@ -194,7 +193,8 @@ router.post('/import', (req: AuthenticatedRequest, res) => {
 
       const tx = db.transaction(() => {
         for (const c of parsed.courses) {
-          const exists = findExisting.get(c.band, c.grade, c.subject, c.track, c.term, c.seq, c.content) as { id: number } | undefined;
+          const exists = findExisting.get(c.band, c.grade, c.subject, c.track, c.term, c.seq, c.content) as
+            { id: number } | undefined;
           if (exists) {
             if (onConflict === 'update') {
               updateCourse.run({
@@ -238,8 +238,9 @@ router.post('/import', (req: AuthenticatedRequest, res) => {
       });
       tx();
 
-      db.prepare('UPDATE catalog_imports SET courses_imported = ?, courses_duplicated = ?, courses_updated = ? WHERE id = ?')
-        .run(imported, duplicated, updated, importId);
+      db.prepare(
+        'UPDATE catalog_imports SET courses_imported = ?, courses_duplicated = ?, courses_updated = ? WHERE id = ?',
+      ).run(imported, duplicated, updated, importId);
 
       res.json({
         importId,
@@ -270,7 +271,7 @@ router.get('/imports', (req: AuthenticatedRequest, res) => {
         `SELECT i.*, u.username AS importer
          FROM catalog_imports i
          LEFT JOIN users u ON u.id = i.user_id
-         ORDER BY i.id DESC`
+         ORDER BY i.id DESC`,
       )
       .all() as CatalogImportRow[];
     res.json({
@@ -307,21 +308,14 @@ router.delete('/imports/batch', (req: AuthenticatedRequest, res) => {
     if (!Array.isArray(raw) || raw.length === 0 || raw.length > 200) {
       return res.status(400).json({ error: '请传 1-200 个导入 id 的数组' });
     }
-    const ids = [
-      ...new Set(
-        raw
-          .map((v) => Number(v))
-          .filter((v) => Number.isInteger(v) && v > 0),
-      ),
-    ];
+    const ids = [...new Set(raw.map((v) => Number(v)).filter((v) => Number.isInteger(v) && v > 0))];
     if (ids.length === 0) return res.status(400).json({ error: '没有有效的导入 id' });
 
     const skipped: { id: number; reason: string }[] = [];
     const removedIds: number[] = [];
     for (const id of ids) {
-      const row = db
-        .prepare('SELECT is_builtin FROM catalog_imports WHERE id = ?')
-        .get(id) as { is_builtin: number } | undefined;
+      const row = db.prepare('SELECT is_builtin FROM catalog_imports WHERE id = ?').get(id) as
+        { is_builtin: number } | undefined;
       if (!row) {
         skipped.push({ id, reason: '已不存在' });
         continue;
@@ -339,12 +333,8 @@ router.delete('/imports/batch', (req: AuthenticatedRequest, res) => {
         // 之前是 for 循环逐条 DELETE，同一份代码里下面的 catalog_imports 已用 IN，
         // 这里是无意遗留——一次多值删除更快，也少几次语句编译。
         const qs = removedIds.map(() => '?').join(',');
-        deleted = db
-          .prepare('DELETE FROM course_catalog WHERE import_id IN (' + qs + ')')
-          .run(...removedIds).changes;
-        db.prepare(
-          'DELETE FROM catalog_imports WHERE id IN (' + qs + ')',
-        ).run(...removedIds);
+        deleted = db.prepare('DELETE FROM course_catalog WHERE import_id IN (' + qs + ')').run(...removedIds).changes;
+        db.prepare('DELETE FROM catalog_imports WHERE id IN (' + qs + ')').run(...removedIds);
       }
     })();
 
@@ -364,9 +354,8 @@ router.delete('/imports/:id', (req: AuthenticatedRequest, res) => {
     const id = Number(req.params.id);
     if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: '非法的导入 id' });
 
-    const imp = db
-      .prepare('SELECT is_builtin FROM catalog_imports WHERE id = ?')
-      .get(id) as { is_builtin: number } | undefined;
+    const imp = db.prepare('SELECT is_builtin FROM catalog_imports WHERE id = ?').get(id) as
+      { is_builtin: number } | undefined;
     if (imp && Number(imp.is_builtin) === 1) {
       return res.status(403).json({ error: '内置课程目录随镜像发版，不能删除' });
     }

@@ -1,14 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import {
-  DEFAULT_CAMPUS, DEPARTMENTS, FETCH_MAX, FETCH_TTL_MS, MAX_PAGES, MAX_WORKERS,
-  PAGE_SIZE, PREVIEW_MAPPING, RETRY_BACKOFF_MS, RETRY_TIMES, URL_CONFIG,
+  DEFAULT_CAMPUS,
+  DEPARTMENTS,
+  FETCH_MAX,
+  FETCH_TTL_MS,
+  MAX_PAGES,
+  MAX_WORKERS,
+  PAGE_SIZE,
+  PREVIEW_MAPPING,
+  RETRY_BACKOFF_MS,
+  RETRY_TIMES,
+  URL_CONFIG,
 } from './constants.js';
 import { TeachingDataError, TokenInvalidError } from './errors.js';
 import { externalRequest, parseObject } from './http.js';
 import { TtlLruStore } from './store.js';
 import type {
-  DepartmentKey, FetchSuccess, StoredFetch, TeachingCell,
-  TeachingFilters, TeachingRow, TeachingStats,
+  DepartmentKey,
+  FetchSuccess,
+  StoredFetch,
+  TeachingCell,
+  TeachingFilters,
+  TeachingRow,
+  TeachingStats,
 } from './types.js';
 
 const fetchResults = new TtlLruStore<StoredFetch>(FETCH_MAX, FETCH_TTL_MS);
@@ -36,13 +50,12 @@ function defaultColType(filters: TeachingFilters): string {
 }
 
 function jobsFor(filters: TeachingFilters): Job[] {
-  const departments = filters.dept === 'all'
-    ? (['math', 'science', 'arts'] as const)
-    : [filters.dept];
+  const departments = filters.dept === 'all' ? (['math', 'science', 'arts'] as const) : [filters.dept];
   const baseColType = defaultColType(filters);
-  const colTypes = filters.modelType === 'evaluate_analysis' && baseColType === 'both'
-    ? ['must_upload_num', 'total_must_upload_num']
-    : [baseColType];
+  const colTypes =
+    filters.modelType === 'evaluate_analysis' && baseColType === 'both'
+      ? ['must_upload_num', 'total_must_upload_num']
+      : [baseColType];
   const jobs: Job[] = [];
   for (const colType of colTypes) {
     for (const department of departments) {
@@ -54,9 +67,14 @@ function jobsFor(filters: TeachingFilters): Job[] {
 }
 
 function requestPayload(filters: TeachingFilters, job: Job, page: number): Record<string, unknown> {
-  const campus = { ...DEFAULT_CAMPUS, ...Object.fromEntries(
-    Object.entries(filters).filter(([key, value]) => ['branchId', 'branchName', 'campusId', 'campusName'].includes(key) && value !== undefined),
-  ) };
+  const campus = {
+    ...DEFAULT_CAMPUS,
+    ...Object.fromEntries(
+      Object.entries(filters).filter(
+        ([key, value]) => ['branchId', 'branchName', 'campusId', 'campusName'].includes(key) && value !== undefined,
+      ),
+    ),
+  };
   const payload: Record<string, unknown> = {
     ...campus,
     modelType: filters.modelType,
@@ -125,7 +143,12 @@ function abortDelay(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
-async function readPage(filters: TeachingFilters, job: Job, page: number, signal: AbortSignal): Promise<{ rows: TeachingRow[]; totalPage: number }> {
+async function readPage(
+  filters: TeachingFilters,
+  job: Job,
+  page: number,
+  signal: AbortSignal,
+): Promise<{ rows: TeachingRow[]; totalPage: number }> {
   let lastError: unknown;
   for (let attempt = 0; attempt < RETRY_TIMES; attempt += 1) {
     try {
@@ -226,9 +249,7 @@ export async function fetchAndStore(filters: TeachingFilters, ownerId: number): 
     }
     if (tokenFailure) throw tokenFailure;
   };
-  const settled = await Promise.allSettled(
-    Array.from({ length: Math.min(MAX_WORKERS, jobs.length) }, () => worker()),
-  );
+  const settled = await Promise.allSettled(Array.from({ length: Math.min(MAX_WORKERS, jobs.length) }, () => worker()));
   if (tokenFailure) throw tokenFailure;
   const failed = settled.find((item): item is PromiseRejectedResult => item.status === 'rejected');
   if (failed) throw failed.reason;
@@ -259,6 +280,7 @@ export async function fetchAndStore(filters: TeachingFilters, ownerId: number): 
 export function getStoredFetch(fetchId: string, ownerId: number): StoredFetch {
   const result = fetchResults.getOwned(fetchId, ownerId);
   if (result.status === 'forbidden') throw new TeachingDataError(403, '无权下载其他用户的数据。', 'forbidden');
-  if (result.status === 'missing') throw new TeachingDataError(404, '下载结果不存在或已过期，请重新提取。', 'fetch_not_found');
+  if (result.status === 'missing')
+    throw new TeachingDataError(404, '下载结果不存在或已过期，请重新提取。', 'fetch_not_found');
   return result.value;
 }

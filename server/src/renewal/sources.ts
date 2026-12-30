@@ -69,86 +69,118 @@ export function currentStatMonth(now = new Date()): string {
 export function renewalSources(userId: number, monthInput?: string): RenewalSources {
   const month = monthInput && /^\d{4}-(0[1-9]|1[0-2])$/.test(monthInput) ? monthInput : currentStatMonth();
 
-  const report = renewalDb.prepare(
-    'SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1',
-  ).get(userId, month) as { id: number } | undefined;
+  const report = renewalDb
+    .prepare('SELECT id FROM renewal_report WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1')
+    .get(userId, month) as { id: number } | undefined;
 
   // 自动同步表只记「这个月跑没跑过」，Excel 上传与更早批次的数只落在明细表里，两边要分开报
   const biLocal = countLocal(
     `SELECT COUNT(*) AS n FROM renewal_subject_detail d
        JOIN renewal_report r ON r.id = d.report_id
       WHERE r.uploaded_by = ? AND r.stat_month = ?`,
-    userId, month,
+    userId,
+    month,
   );
   const bossLocal = countLocal(
     `SELECT COUNT(*) AS n FROM renewal_live_perf p
        JOIN renewal_report r ON r.id = p.report_id
       WHERE r.uploaded_by = ? AND p.stat_month = ?`,
-    userId, month,
+    userId,
+    month,
   );
 
   // 有成功过就以成功那一次为准：之后再失败一次不该把已有数字说成「没有」
-  const biOk = renewalDb.prepare(
-    "SELECT status, message, fetched_at, subject_rows, student_rows FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1",
-  ).get(userId, month) as any;
-  const biLast = renewalDb.prepare(
-    'SELECT status, message, fetched_at, subject_rows, student_rows FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1',
-  ).get(userId, month) as any;
+  const biOk = renewalDb
+    .prepare(
+      "SELECT status, message, fetched_at, subject_rows, student_rows FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1",
+    )
+    .get(userId, month) as any;
+  const biLast = renewalDb
+    .prepare(
+      'SELECT status, message, fetched_at, subject_rows, student_rows FROM renewal_bi_sync WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1',
+    )
+    .get(userId, month) as any;
   const bi = biOk ?? biLast;
   const biSummary = getBiSyncSummary(userId);
   const biState: SourceState = bi
     ? {
         key: 'bi',
         label: 'BI 续费底表',
-        state: bi.status === 'succeeded' ? freshness('ok', bi.fetched_at) : bi.status === 'auth_expired' ? 'auth' : 'failed',
+        state:
+          bi.status === 'succeeded' ? freshness('ok', bi.fetched_at) : bi.status === 'auth_expired' ? 'auth' : 'failed',
         status: bi.status ?? null,
         syncedAt: bi.fetched_at ?? null,
         rows: Number(bi.subject_rows ?? 0),
         localRows: biLocal,
-        detail: bi.status === 'succeeded'
-          ? `${Number(bi.subject_rows ?? 0)} 科次 / ${Number(bi.student_rows ?? 0)} 名学生`
-          : String(bi.message ?? '同步失败'),
+        detail:
+          bi.status === 'succeeded'
+            ? `${Number(bi.subject_rows ?? 0)} 科次 / ${Number(bi.student_rows ?? 0)} 名学生`
+            : String(bi.message ?? '同步失败'),
         hasSession: biSummary.hasSession,
       }
     : {
-        key: 'bi', label: 'BI 续费底表', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: biLocal,
+        key: 'bi',
+        label: 'BI 续费底表',
+        state: 'empty',
+        status: null,
+        syncedAt: null,
+        rows: 0,
+        localRows: biLocal,
         detail: biSummary.hasSession ? '这个月还没同步' : 'BI 登录态已失效，需要在经营看板重新授权',
         hasSession: biSummary.hasSession,
       };
 
-  const bossOk = renewalDb.prepare(
-    "SELECT status, message, fetched_at, perf_rows, total_amount, deposit_rows, deposit_amount FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1",
-  ).get(userId, month) as any;
-  const bossLast = renewalDb.prepare(
-    'SELECT status, message, fetched_at, perf_rows, total_amount, deposit_rows, deposit_amount FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1',
-  ).get(userId, month) as any;
+  const bossOk = renewalDb
+    .prepare(
+      "SELECT status, message, fetched_at, perf_rows, total_amount, deposit_rows, deposit_amount FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? AND status = 'succeeded' ORDER BY id DESC LIMIT 1",
+    )
+    .get(userId, month) as any;
+  const bossLast = renewalDb
+    .prepare(
+      'SELECT status, message, fetched_at, perf_rows, total_amount, deposit_rows, deposit_amount FROM renewal_boss_sync WHERE uploaded_by = ? AND stat_month = ? ORDER BY id DESC LIMIT 1',
+    )
+    .get(userId, month) as any;
   const boss = bossOk ?? bossLast;
   const bossSummary = getBossSyncSummary(userId);
   const bossState: SourceState = boss
     ? {
         key: 'boss',
         label: 'BOSS 个人业绩',
-        state: boss.status === 'succeeded' ? freshness('ok', boss.fetched_at) : boss.status === 'auth_expired' ? 'auth' : 'failed',
+        state:
+          boss.status === 'succeeded'
+            ? freshness('ok', boss.fetched_at)
+            : boss.status === 'auth_expired'
+              ? 'auth'
+              : 'failed',
         status: boss.status ?? null,
         syncedAt: boss.fetched_at ?? null,
         rows: Number(boss.perf_rows ?? 0),
         localRows: bossLocal,
-        detail: boss.status === 'succeeded'
-          ? `${Number(boss.perf_rows ?? 0)} 条 · ¥${Math.round(Number(boss.total_amount ?? 0)).toLocaleString('zh-CN')}` +
-            (Number(boss.deposit_rows ?? 0) > 0 ? ` · 预存 ${Number(boss.deposit_rows)} 张` : '')
-          : String(boss.message ?? '同步失败'),
+        detail:
+          boss.status === 'succeeded'
+            ? `${Number(boss.perf_rows ?? 0)} 条 · ¥${Math.round(Number(boss.total_amount ?? 0)).toLocaleString('zh-CN')}` +
+              (Number(boss.deposit_rows ?? 0) > 0 ? ` · 预存 ${Number(boss.deposit_rows)} 张` : '')
+            : String(boss.message ?? '同步失败'),
         hasSession: bossSummary.hasSession,
       }
     : {
-        key: 'boss', label: 'BOSS 个人业绩', state: 'empty', status: null, syncedAt: null, rows: 0, localRows: bossLocal,
+        key: 'boss',
+        label: 'BOSS 个人业绩',
+        state: 'empty',
+        status: null,
+        syncedAt: null,
+        rows: 0,
+        localRows: bossLocal,
         detail: bossSummary.hasSession ? '这个月还没同步' : 'BOSS 登录态已失效，需要在经营看板重新授权',
         hasSession: bossSummary.hasSession,
       };
 
   // teaching 按月落在 renewal_metric_fact（四块 fact 各自带 fetched_at），sync 表只留最后一次，不能拿来判月份
-  const teaching = renewalDb.prepare(
-    "SELECT COUNT(DISTINCT report_code) AS blocks, MAX(fetched_at) AS synced_at, SUM(rows) AS rows FROM renewal_metric_fact WHERE owner_id = ? AND stat_month = ? AND report_code LIKE 'teaching.%'",
-  ).get(userId, month) as any;
+  const teaching = renewalDb
+    .prepare(
+      "SELECT COUNT(DISTINCT report_code) AS blocks, MAX(fetched_at) AS synced_at, SUM(rows) AS rows FROM renewal_metric_fact WHERE owner_id = ? AND stat_month = ? AND report_code LIKE 'teaching.%'",
+    )
+    .get(userId, month) as any;
   const teachingBlocks = Number(teaching?.blocks ?? 0);
   const teachingRows = Number(teaching?.rows ?? 0);
   const teachingState: SourceState = {
@@ -159,9 +191,10 @@ export function renewalSources(userId: number, monthInput?: string): RenewalSour
     syncedAt: teaching?.synced_at ?? null,
     rows: teachingRows,
     localRows: teachingRows,
-    detail: teachingBlocks > 0
-      ? teachingBlocks + ' 块（课堂反馈 / 个辅方案 / 课前备课 / 阶段评估）'
-      : '这个月还没同步，去经营看板点「从教学平台同步」',
+    detail:
+      teachingBlocks > 0
+        ? teachingBlocks + ' 块（课堂反馈 / 个辅方案 / 课前备课 / 阶段评估）'
+        : '这个月还没同步，去经营看板点「从教学平台同步」',
     hasSession: !!readTeachingSession(userId),
   };
 

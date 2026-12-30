@@ -67,7 +67,10 @@ async function fetchApi(input: RequestInfo | URL, init?: RequestInit): Promise<R
  * @param external 调用方传入的 signal（可能为 undefined）
  * @param timeoutMs 请求超时毫秒数；0 或 falsy 表示不限时
  */
-function withTimeout(external: AbortSignal | null | undefined, timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
+function withTimeout(
+  external: AbortSignal | null | undefined,
+  timeoutMs: number,
+): { signal: AbortSignal; cleanup: () => void } {
   if (!timeoutMs) {
     if (!external) return { signal: new AbortController().signal, cleanup: () => {} };
     // 仅外部信号：原样返回即可（fetch 接受任意 AbortSignal）
@@ -177,11 +180,13 @@ class ApiClient {
 
   /** 判断是否需要记录 token 用量（AI 生成相关接口） */
   private shouldTrackTokens(path: string): boolean {
-    return path.startsWith('/followups/generate') ||
-           path.startsWith('/reports/') ||
-           path.startsWith('/observations/') ||
-           path.startsWith('/lesson-plans/') ||
-           path.startsWith('/ai/');
+    return (
+      path.startsWith('/followups/generate') ||
+      path.startsWith('/reports/') ||
+      path.startsWith('/observations/') ||
+      path.startsWith('/lesson-plans/') ||
+      path.startsWith('/ai/')
+    );
   }
 
   /** 记录 token 使用到预算 store */
@@ -218,39 +223,39 @@ class ApiClient {
     const { timeoutMs = DEFAULT_TIMEOUTS.request, ...fetchOptions } = options;
     const { signal: mergedSignal, cleanup } = withTimeout(options.signal, timeoutMs);
     try {
-    const response = await fetchApi(BASE_URL + path, {
-      ...fetchOptions,
-      headers,
-      signal: mergedSignal,
-    });
-
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({})) as Record<string, unknown>;
-      if (response.status === 401) {
-        this.handleUnauthorized(path, !!this.token);
-      }
-      throw new ApiError((errorData.error as string) || '请求失败', {
-        status: response.status,
-        retryAfter: parseRetryAfter(errorData, response),
-        data: errorData,
+      const response = await fetchApi(BASE_URL + path, {
+        ...fetchOptions,
+        headers,
+        signal: mergedSignal,
       });
-    }
 
-    // 204 / 无 Content-Length 的成功响应没有 JSON body，
-    // 一律 response.json() 会抛 "Unexpected end of JSON input" 而不是拿到成功。
-    if (response.status === 204) return undefined as T;
-    const len = response.headers.get('content-length');
-    if (len === '0') return undefined as T;
-    const data = await response.json() as T;
+      if (!response.ok) {
+        const errorData = (await response.json().catch(() => ({}))) as Record<string, unknown>;
+        if (response.status === 401) {
+          this.handleUnauthorized(path, !!this.token);
+        }
+        throw new ApiError((errorData.error as string) || '请求失败', {
+          status: response.status,
+          retryAfter: parseRetryAfter(errorData, response),
+          data: errorData,
+        });
+      }
 
-    // 记录 token 使用（仅 AI 生成相关接口）
-    if (this.shouldTrackTokens(path)) {
-      const promptTokens = estimateTokens(JSON.stringify(options.body || ''));
-      const completionTokens = estimateTokens(JSON.stringify(data));
-      this.recordTokenUsage(promptTokens, completionTokens);
-    }
+      // 204 / 无 Content-Length 的成功响应没有 JSON body，
+      // 一律 response.json() 会抛 "Unexpected end of JSON input" 而不是拿到成功。
+      if (response.status === 204) return undefined as T;
+      const len = response.headers.get('content-length');
+      if (len === '0') return undefined as T;
+      const data = (await response.json()) as T;
 
-    return data;
+      // 记录 token 使用（仅 AI 生成相关接口）
+      if (this.shouldTrackTokens(path)) {
+        const promptTokens = estimateTokens(JSON.stringify(options.body || ''));
+        const completionTokens = estimateTokens(JSON.stringify(data));
+        this.recordTokenUsage(promptTokens, completionTokens);
+      }
+
+      return data;
     } finally {
       cleanup();
     }
@@ -264,12 +269,12 @@ class ApiClient {
     const { signal: mergedSignal, cleanup } = withTimeout(signal, DEFAULT_TIMEOUTS.upload);
     let response: Response;
     try {
-    response = await fetchApi(BASE_URL + path, {
-      method: 'POST',
-      headers,
-      body: formData,
-      signal: mergedSignal,
-    });
+      response = await fetchApi(BASE_URL + path, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: mergedSignal,
+      });
     } finally {
       // 注意：upload 在拿到 response 后还要读 body（json），不能立即 cleanup；
       // 但 abort 只影响 fetch 阶段，body 读取不受 signal 控制，这里立即 cleanup 是安全的。
@@ -279,7 +284,7 @@ class ApiClient {
       // 注意：反向代理层（nginx / Lucky 等）拒绝时返回的是 HTML 错误页，
       // 解析 JSON 会失败。此时必须把 HTTP 状态带出来，
       // 否则用户只看到笼统的"上传失败"，无从排查。
-      const errorData = await response.json().catch(() => ({} as Record<string, unknown>));
+      const errorData = await response.json().catch(() => ({}) as Record<string, unknown>);
 
       if (response.status === 401) {
         this.handleUnauthorized(path, !!this.token);
@@ -304,7 +309,7 @@ class ApiClient {
   async streamGet(
     path: string,
     handlers: { onEvent?: (event: string, data: any) => void; onOpen?: () => void },
-    signal?: AbortSignal
+    signal?: AbortSignal,
   ): Promise<void> {
     const headers: Record<string, string> = { Accept: 'text/event-stream' };
     if (this.token) headers['Authorization'] = 'Bearer ' + this.token;
@@ -378,7 +383,7 @@ class ApiClient {
       onDone?: (payload: { content: string; wordCount: number; regenerated: boolean }) => void;
       onError?: (message: string, error?: { status?: number; detail?: unknown }) => void;
     },
-    signal?: AbortSignal
+    signal?: AbortSignal,
   ): Promise<void> {
     const resumeEnabled = path === '/followups/generate/stream';
     const maxResumeAttempts = 3;
@@ -412,7 +417,10 @@ class ApiClient {
             window.removeEventListener('online', onOnline);
             signal?.removeEventListener('abort', onAbort);
           };
-          const onOnline = () => { cleanup(); resolve(); };
+          const onOnline = () => {
+            cleanup();
+            resolve();
+          };
           const onAbort = () => {
             cleanup();
             const error = new Error('Aborted');
@@ -460,9 +468,12 @@ class ApiClient {
       }
 
       if (!res.ok) {
-        const err = await res.json().catch(() => ({} as Record<string, unknown>));
+        const err = await res.json().catch(() => ({}) as Record<string, unknown>);
         if (
-          resumeEnabled && streamId && res.status === 409 && err.code === 'STREAM_IN_PROGRESS' &&
+          resumeEnabled &&
+          streamId &&
+          res.status === 409 &&
+          err.code === 'STREAM_IN_PROGRESS' &&
           resumeAttempts < maxResumeAttempts
         ) {
           await waitBeforeResume();
@@ -568,7 +579,7 @@ class ApiClient {
     path: string,
     body: unknown,
     handlers: { onEvent?: (event: string, data: any) => void; onOpen?: () => void },
-    signal?: AbortSignal
+    signal?: AbortSignal,
   ): Promise<void> {
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
@@ -584,7 +595,7 @@ class ApiClient {
     });
 
     if (!res.ok) {
-      const err = await res.json().catch(() => ({} as Record<string, unknown>));
+      const err = await res.json().catch(() => ({}) as Record<string, unknown>);
       if (res.status === 401) {
         this.handleUnauthorized(path, !!this.token);
       }
@@ -651,7 +662,7 @@ class ApiClient {
 
     const res = await fetchApi(BASE_URL + path, { headers });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({} as Record<string, unknown>));
+      const err = await res.json().catch(() => ({}) as Record<string, unknown>);
       if (res.status === 401) {
         this.handleUnauthorized(path, !!this.token);
       }
@@ -689,7 +700,10 @@ class ApiClient {
     return this.request(`/draft/history${params}`);
   }
 
-  async restoreDraftHistory(id: number, clientId?: string): Promise<{ success: boolean; payload: Record<string, any> }> {
+  async restoreDraftHistory(
+    id: number,
+    clientId?: string,
+  ): Promise<{ success: boolean; payload: Record<string, any> }> {
     return this.post(`/draft/history/${id}/restore`, { clientId });
   }
 

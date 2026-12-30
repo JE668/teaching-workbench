@@ -13,26 +13,40 @@ const TREND = {
     { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
   ],
   byManager: [
-    { key: '张学管', totalRefund: 500, points: [
-      { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
-      { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
-    ] },
+    {
+      key: '张学管',
+      totalRefund: 500,
+      points: [
+        { month: '2026-11', gross: 1000, refund: 100, refundRate: 10, contracts: 3 },
+        { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+      ],
+    },
   ],
   byProduct: [
-    { key: '1 对 1', totalRefund: 400, points: [
-      { month: '2026-11', gross: 800, refund: 0, refundRate: 0, contracts: 2 },
-      { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
-    ] },
-    { key: '班课', totalRefund: 100, points: [
-      { month: '2026-11', gross: 200, refund: 100, refundRate: 50, contracts: 1 },
-      { month: '2026-12', gross: 0, refund: 0, refundRate: null, contracts: 0 },
-    ] },
+    {
+      key: '1 对 1',
+      totalRefund: 400,
+      points: [
+        { month: '2026-11', gross: 800, refund: 0, refundRate: 0, contracts: 2 },
+        { month: '2026-12', gross: 300, refund: 400, refundRate: 133.33, contracts: 2 },
+      ],
+    },
+    {
+      key: '班课',
+      totalRefund: 100,
+      points: [
+        { month: '2026-11', gross: 200, refund: 100, refundRate: 50, contracts: 1 },
+        { month: '2026-12', gross: 0, refund: 0, refundRate: null, contracts: 0 },
+      ],
+    },
   ],
   centerName: '中心A',
 };
 
 describe('RefundTrendCard', () => {
-  beforeEach(() => { get.mockReset(); });
+  beforeEach(() => {
+    get.mockReset();
+  });
 
   it('按学管画趋势，期间退费率与最新月退费率分开算', async () => {
     get.mockResolvedValue({ trend: TREND });
@@ -150,7 +164,9 @@ describe('RefundTrendCard', () => {
 
     const svg = screen.getByTestId('rate-overlay').closest('svg') as SVGElement;
     const circleByTitle = (title: string) => {
-      const found = Array.from(svg.querySelectorAll('circle')).find((node) => node.querySelector('title')?.textContent === title);
+      const found = Array.from(svg.querySelectorAll('circle')).find(
+        (node) => node.querySelector('title')?.textContent === title,
+      );
       if (!found) throw new Error('missing circle: ' + title);
       return found;
     };
@@ -180,7 +196,11 @@ describe('RefundTrendCard', () => {
     render(<RefundTrendCard reportId={7} onPick={onPick} onMonthPick={onMonthPick} />);
     await screen.findByText('退费合计');
     await user.selectOptions(screen.getByRole('combobox', { name: '按部门筛选退费' }), '学习管理部');
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/renewal/analytics/refund-trend?reportId=7&months=6&department=' + encodeURIComponent('学习管理部')));
+    await waitFor(() =>
+      expect(get).toHaveBeenCalledWith(
+        '/renewal/analytics/refund-trend?reportId=7&months=6&department=' + encodeURIComponent('学习管理部'),
+      ),
+    );
     await user.click(screen.getByRole('button', { name: /张学管/ }));
     expect(onPick).toHaveBeenLastCalledWith('manager', '张学管', '学习管理部');
     await user.click(screen.getByRole('button', { name: '看 2026-11 的退费合同' }));
@@ -188,8 +208,14 @@ describe('RefundTrendCard', () => {
   });
 
   it('学管档保留零退费人员，默认画前 6 位，可展开显示全部', async () => {
-    const zero = (i: number) => ({ key: '零退费' + i, totalRefund: 0, points: TREND.months.map((month) => ({ month, gross: 0, refund: 0, refundRate: 0, contracts: 0 })) });
-    get.mockResolvedValue({ trend: { ...TREND, byManager: [...TREND.byManager, ...Array.from({ length: 6 }, (_, i) => zero(i + 1))] } });
+    const zero = (i: number) => ({
+      key: '零退费' + i,
+      totalRefund: 0,
+      points: TREND.months.map((month) => ({ month, gross: 0, refund: 0, refundRate: 0, contracts: 0 })),
+    });
+    get.mockResolvedValue({
+      trend: { ...TREND, byManager: [...TREND.byManager, ...Array.from({ length: 6 }, (_, i) => zero(i + 1))] },
+    });
     const user = userEvent.setup();
     render(<RefundTrendCard reportId={7} />);
     await screen.findByText('退费合计');

@@ -124,7 +124,7 @@ export function generateExamScheduleWithCourses(
   term: string,
   startDate: string,
   endDate: string,
-  courses: PlanCourse[]
+  courses: PlanCourse[],
 ): ExamSuggestion[] {
   const startD = parseISO(startDate);
   const endD = parseISO(endDate);
@@ -142,7 +142,9 @@ export function generateExamScheduleWithCourses(
       const t = parseISO(String(c.date || ''));
       return t == null ? null : { date: toISO(new Date(t)), content: String(c.content || '').trim(), day: days(t) };
     })
-    .filter((c): c is { date: string; content: string; day: number } => !!c && !!c.content && c.day >= 0 && c.day <= total)
+    .filter(
+      (c): c is { date: string; content: string; day: number } => !!c && !!c.content && c.day >= 0 && c.day <= total,
+    )
     .sort((a, b) => a.day - b.day);
 
   const prefix = examPrefix(term);

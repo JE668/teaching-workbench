@@ -78,7 +78,7 @@ export interface ReportItem {
 // 映射语法解析结果
 interface ParsedMapping {
   type: 'static' | 'loop' | 'conditional';
-  path: string;           // 数据路径，如 "report.student_name" 或 "report_items[kind=summary]->content"
+  path: string; // 数据路径，如 "report.student_name" 或 "report_items[kind=summary]->content"
   filter?: {
     key: string;
     value: string;
@@ -86,10 +86,10 @@ interface ParsedMapping {
   truePath?: string;
   falsePath?: string;
   loopConfig?: {
-    sourcePath: string;   // 循环源，如 "report_items"
+    sourcePath: string; // 循环源，如 "report_items"
     filter?: { key: string; value: string };
-    itemPath: string;     // 单项路径，如 "content"
-    startCell: string;    // 起始单元格，如 "A3"
+    itemPath: string; // 单项路径，如 "content"
+    startCell: string; // 起始单元格，如 "A3"
     direction: 'down' | 'right'; // 扩展方向
   };
 }
@@ -172,13 +172,17 @@ function getValueByPath(data: Record<string, unknown>, path: string): unknown {
 /**
  * 获取循环源数组
  */
-function getLoopSource(data: Record<string, unknown>, sourcePath: string, filter?: { key: string; value: string }): unknown[] {
+function getLoopSource(
+  data: Record<string, unknown>,
+  sourcePath: string,
+  filter?: { key: string; value: string },
+): unknown[] {
   const source = getValueByPath(data, sourcePath);
   if (!Array.isArray(source)) return [];
 
   if (!filter) return source;
 
-  return source.filter(item => {
+  return source.filter((item) => {
     const itemObj = item as Record<string, unknown>;
     return String(itemObj[filter.key] ?? '') === filter.value;
   });
@@ -273,9 +277,9 @@ export class TemplateEngine {
    * 准备数据上下文，扁平化便于路径访问
    */
   private prepareDataContext(reportData: ReportData): Record<string, unknown> {
-    const summaryItems = reportData.items.filter(i => i.kind === 'summary');
-    const planItems = reportData.items.filter(i => i.kind === 'plan');
-    const examItems = reportData.items.filter(i => i.kind === 'exam');
+    const summaryItems = reportData.items.filter((i) => i.kind === 'summary');
+    const planItems = reportData.items.filter((i) => i.kind === 'plan');
+    const examItems = reportData.items.filter((i) => i.kind === 'exam');
 
     return {
       report: {
@@ -301,7 +305,7 @@ export class TemplateEngine {
         phone: reportData.student.phone,
         notes: reportData.student.notes,
       },
-      report_items: reportData.items.map(item => ({
+      report_items: reportData.items.map((item) => ({
         id: item.id,
         kind: item.kind,
         seq: item.seq,
@@ -345,7 +349,7 @@ export function createExcelTemplate(
   name: string,
   fileBlob: Buffer,
   fieldMappings: FieldMappings,
-  sheetName: string = 'Sheet1'
+  sheetName: string = 'Sheet1',
 ): number {
   const stmt = db.prepare(`
     INSERT INTO excel_templates (user_id, name, file_blob, field_mappings, sheet_name)
@@ -368,7 +372,7 @@ export function getExcelTemplates(userId: number): ExcelTemplate[] {
     ORDER BY updated_at DESC
   `);
   const rows = stmt.all(userId) as any[];
-  return rows.map(row => ({
+  return rows.map((row) => ({
     ...row,
     fileBlob: row.fileBlob as Buffer,
     fieldMappings: JSON.parse(row.fieldMappings),
@@ -401,7 +405,7 @@ export function getExcelTemplateById(id: number, userId: number): ExcelTemplate 
 export function updateExcelTemplate(
   id: number,
   userId: number,
-  updates: Partial<Pick<ExcelTemplate, 'name' | 'fileBlob' | 'fieldMappings' | 'sheetName'>>
+  updates: Partial<Pick<ExcelTemplate, 'name' | 'fileBlob' | 'fieldMappings' | 'sheetName'>>,
 ): boolean {
   const fields: string[] = [];
   const values: any[] = [];

@@ -28,7 +28,9 @@ describe('scrollToHash', () => {
 
   it('不带 # 也认，方便调用方直接传 location.hash 或写死的 id', () => {
     let hit = '';
-    proto.scrollIntoView = function stub(this: Element) { hit = this.id; };
+    proto.scrollIntoView = function stub(this: Element) {
+      hit = this.id;
+    };
     const block = document.createElement('div');
     block.id = 'biz-metrics';
     document.body.appendChild(block);
@@ -38,12 +40,16 @@ describe('scrollToHash', () => {
   });
 
   it('块还没画出来时安静返回 false，不抛错', () => {
-    proto.scrollIntoView = function stub() { throw new Error('不该被调用'); };
+    proto.scrollIntoView = function stub() {
+      throw new Error('不该被调用');
+    };
     expect(scrollToHash('#biz-plan')).toBe(false);
   });
 
   it('空锚点什么都不做', () => {
-    proto.scrollIntoView = function stub() { throw new Error('不该被调用'); };
+    proto.scrollIntoView = function stub() {
+      throw new Error('不该被调用');
+    };
     expect(scrollToHash('')).toBe(false);
     expect(scrollToHash('#')).toBe(false);
   });

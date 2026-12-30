@@ -21,33 +21,44 @@ function respondInternalError(res: Response, error: unknown, publicMessage: stri
   res.status(500).json({ error: publicMessage });
 }
 
-const generateSchema = z.object({
-  studentId: z.number().int().positive().nullish(),
-  courseId: z.number().int().positive().nullish(),
-  month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
-  durationMinutes: z.number().int().min(15).max(240).optional(),
-  weekCount: z.number().int().min(1).max(8).optional(),
-  requirements: z.string().trim().max(2000).optional(),
-}).strict();
+const generateSchema = z
+  .object({
+    studentId: z.number().int().positive().nullish(),
+    courseId: z.number().int().positive().nullish(),
+    month: z
+      .string()
+      .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+      .optional(),
+    durationMinutes: z.number().int().min(15).max(240).optional(),
+    weekCount: z.number().int().min(1).max(8).optional(),
+    requirements: z.string().trim().max(2000).optional(),
+  })
+  .strict();
 
-const cloneSchema = z.object({
-  studentId: z.number().int().positive().nullish(),
-}).strict();
+const cloneSchema = z
+  .object({
+    studentId: z.number().int().positive().nullish(),
+  })
+  .strict();
 
-const listSchema = z.object({
-  studentId: z.coerce.number().int().positive().optional(),
-  courseId: z.coerce.number().int().positive().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(50),
-  scope: z.enum(['mine', 'group']).default('mine'),
-}).strict();
+const listSchema = z
+  .object({
+    studentId: z.coerce.number().int().positive().optional(),
+    courseId: z.coerce.number().int().positive().optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(50),
+    scope: z.enum(['mine', 'group']).default('mine'),
+  })
+  .strict();
 
-const updateSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  durationMinutes: z.number().int().min(15).max(240).optional(),
-  requirements: z.string().trim().max(2000).optional(),
-  status: z.enum(['draft', 'confirmed']).optional(),
-  plan: z.unknown(),
-}).strict();
+const updateSchema = z
+  .object({
+    title: z.string().trim().min(1).max(200).optional(),
+    durationMinutes: z.number().int().min(15).max(240).optional(),
+    requirements: z.string().trim().max(2000).optional(),
+    status: z.enum(['draft', 'confirmed']).optional(),
+    plan: z.unknown(),
+  })
+  .strict();
 
 function numericId(value: string): number | null {
   const id = Number(value);

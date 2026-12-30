@@ -40,31 +40,37 @@ const isBlank = (v: string | number) => String(v).trim() === '';
  */
 export const settingsPatchSchema = z
   .object({
-    'ai.provider': scalar.optional().refine(
-      (v) => v === undefined || isBlank(v) || (AI_PROVIDERS as readonly string[]).includes(String(v).trim()),
-      { message: '未知的 AI 服务商' }
+    'ai.provider': scalar
+      .optional()
+      .refine((v) => v === undefined || isBlank(v) || (AI_PROVIDERS as readonly string[]).includes(String(v).trim()), {
+        message: '未知的 AI 服务商',
+      }),
+    'ai.reasoningEffort': scalar
+      .optional()
+      .refine((v) => v === undefined || isBlank(v) || (EFFORT_LEVELS as readonly string[]).includes(String(v).trim()), {
+        message: '不支持的思考等级',
+      }),
+    'ai.timeoutMs': scalar.optional().refine(
+      (v) => {
+        if (v === undefined || isBlank(v)) return true;
+        const ms = Number(String(v).trim());
+        return Number.isFinite(ms) && ms >= AI_TIMEOUT_MIN_MS && ms <= AI_TIMEOUT_MAX_MS;
+      },
+      { message: '超时时间需在 5-300 秒之间' },
     ),
-    'ai.reasoningEffort': scalar.optional().refine(
-      (v) => v === undefined || isBlank(v) || (EFFORT_LEVELS as readonly string[]).includes(String(v).trim()),
-      { message: '不支持的思考等级' }
-    ),
-    'ai.timeoutMs': scalar.optional().refine((v) => {
-      if (v === undefined || isBlank(v)) return true;
-      const ms = Number(String(v).trim());
-      return Number.isFinite(ms) && ms >= AI_TIMEOUT_MIN_MS && ms <= AI_TIMEOUT_MAX_MS;
-    }, { message: '超时时间需在 5-300 秒之间' }),
-    'ai.model': scalar.optional().refine(
-      (v) => v === undefined || isBlank(v) || String(v).trim().length <= AI_MODEL_MAX_LEN,
-      { message: '模型名过长' }
-    ),
-    'ai.geminiProxy.model': scalar.optional().refine(
-      (v) => v === undefined || isBlank(v) || String(v).trim().length <= AI_MODEL_MAX_LEN,
-      { message: '模型名过长' }
-    ),
-    'ai.prompt.style': scalar.optional().refine(
-      (v) => v === undefined || String(v).length <= AI_PROMPT_STYLE_MAX_LEN,
-      { message: '风格偏好不超过 500 字' }
-    ),
+    'ai.model': scalar
+      .optional()
+      .refine((v) => v === undefined || isBlank(v) || String(v).trim().length <= AI_MODEL_MAX_LEN, {
+        message: '模型名过长',
+      }),
+    'ai.geminiProxy.model': scalar
+      .optional()
+      .refine((v) => v === undefined || isBlank(v) || String(v).trim().length <= AI_MODEL_MAX_LEN, {
+        message: '模型名过长',
+      }),
+    'ai.prompt.style': scalar.optional().refine((v) => v === undefined || String(v).length <= AI_PROMPT_STYLE_MAX_LEN, {
+      message: '风格偏好不超过 500 字',
+    }),
   })
   .catchall(z.unknown());
 

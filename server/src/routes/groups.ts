@@ -86,7 +86,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
 /** 新建分组 */
 router.post('/', validateBody(groupCreateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const name = String(req.body?.name || '').trim();
     const ids = parseIds(JSON.stringify(req.body?.studentIds || []));
 
@@ -117,9 +117,10 @@ router.post('/', validateBody(groupCreateSchema), (req: AuthenticatedRequest, re
 /** 更新分组（改名或改成员） */
 router.put('/:id', validateBody(groupUpdateSchema), (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const groupId = parseInt(String(req.params.id), 10);
-    const existing = db.prepare('SELECT * FROM groups WHERE id = ? AND user_id = ?').get(groupId, userId) as GroupRow | undefined;
+    const existing = db.prepare('SELECT * FROM groups WHERE id = ? AND user_id = ?').get(groupId, userId) as
+      GroupRow | undefined;
     if (!existing) return res.status(404).json({ error: '分组不存在' });
 
     let name = existing.name;
@@ -145,7 +146,7 @@ router.put('/:id', validateBody(groupUpdateSchema), (req: AuthenticatedRequest, 
       name,
       JSON.stringify(ids),
       groupId,
-      userId
+      userId,
     );
 
     const row = db.prepare('SELECT * FROM groups WHERE id = ?').get(groupId) as GroupRow | undefined;

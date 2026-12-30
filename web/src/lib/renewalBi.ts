@@ -105,7 +105,9 @@ export async function triggerBiSync(sumMonth?: number): Promise<BiSyncResult> {
   return api.post<BiSyncResult>('/renewal/bi/sync', sumMonth ? { sumMonth } : {});
 }
 
-export async function saveBiSessionCookie(cookie: string): Promise<{ ok: boolean; probe?: { total?: number; error?: string }; summary: BiSyncSummary }> {
+export async function saveBiSessionCookie(
+  cookie: string,
+): Promise<{ ok: boolean; probe?: { total?: number; error?: string }; summary: BiSyncSummary }> {
   return api.post('/renewal/bi/session', { cookie });
 }
 
@@ -159,7 +161,9 @@ export async function triggerBossSync(statMonth?: string): Promise<BossSyncResul
   return api.post<BossSyncResult>('/renewal/boss/sync', statMonth ? { statMonth } : {});
 }
 
-export async function saveBossSessionCookie(cookie: string): Promise<{ ok: boolean; probe?: { records?: number; message?: string }; summary: BossSyncSummary }> {
+export async function saveBossSessionCookie(
+  cookie: string,
+): Promise<{ ok: boolean; probe?: { records?: number; message?: string }; summary: BossSyncSummary }> {
   return api.post('/renewal/boss/session', { cookie });
 }
 
@@ -258,8 +262,6 @@ export async function ssoDualVerifyCode(
   return api.post<SsoDualResponse>('/renewal/sso/dual/verify', { ticketId, system, code, method });
 }
 
-
-
 export interface SsoCredential {
   account: string;
   hasPassword: boolean;
@@ -333,6 +335,8 @@ export async function fetchHistoryStatus(count = 12): Promise<HistoryStatus> {
   return api.get<HistoryStatus>('/renewal/history/status?count=' + count);
 }
 
-export async function triggerHistorySync(options: { months?: string[]; count?: number; all?: boolean; force?: boolean } = {}): Promise<{ started: boolean; message: string; job: HistoryJob }> {
+export async function triggerHistorySync(
+  options: { months?: string[]; count?: number; all?: boolean; force?: boolean } = {},
+): Promise<{ started: boolean; message: string; job: HistoryJob }> {
   return api.post('/renewal/history/sync', options);
 }

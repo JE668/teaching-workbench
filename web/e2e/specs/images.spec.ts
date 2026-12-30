@@ -4,7 +4,7 @@ import { getToken, loginViaApi, seedStudent } from './helpers';
 /** 1x1 PNG */
 const TINY_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
-  'base64'
+  'base64',
 );
 
 /** 通过 API 上传一张真实图片，返回相对路径 */
@@ -86,7 +86,9 @@ test.describe('图片链路', () => {
     await expect(page.getByRole('heading', { name: '回访详情' })).toBeVisible();
     await expect(page.getByText('课堂图片')).toBeVisible();
 
-    const modal = page.getByRole('heading', { name: '回访详情' }).locator('xpath=ancestor::div[contains(@class,"relative")][1]');
+    const modal = page
+      .getByRole('heading', { name: '回访详情' })
+      .locator('xpath=ancestor::div[contains(@class,"relative")][1]');
     await expectImageLoaded(page, modal);
   });
 

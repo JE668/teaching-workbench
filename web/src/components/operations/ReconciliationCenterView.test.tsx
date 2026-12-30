@@ -12,8 +12,15 @@ const putMock = api.put as unknown as Mock;
 
 function hourSource(key: HourConcept['key'], label: string, value: number | null, progress: string): HourConcept {
   return {
-    key, label, value, unit: 'h', source: '本地只读库 · ' + label, scope: '个性化 · 指定月',
-    definition: label + ' 的口径说明', asOf: '2026-12-23', range: { from: '2026-12-01', to: '2026-12-23' },
+    key,
+    label,
+    value,
+    unit: 'h',
+    source: '本地只读库 · ' + label,
+    scope: '个性化 · 指定月',
+    definition: label + ' 的口径说明',
+    asOf: '2026-12-23',
+    range: { from: '2026-12-01', to: '2026-12-23' },
     detail: '读取截至 2026-12-23 · ' + progress,
   };
 }
@@ -25,19 +32,33 @@ function center(month: string): ReconciliationCenter {
     generatedAt: '2026-12-24T09:00:00+08:00',
     checks: [
       {
-        key: 'cashflow_facts', title: '现金流月表 ↔ 月度指标事实', question: '两条落库路径金额是否一致？',
-        status: 'matched', summary: '现金流四项金额全部对上，只说明两条落库路径一致。',
+        key: 'cashflow_facts',
+        title: '现金流月表 ↔ 月度指标事实',
+        question: '两条落库路径金额是否一致？',
+        status: 'matched',
+        summary: '现金流四项金额全部对上，只说明两条落库路径一致。',
         left: { label: '本地现金流月表', source: 'renewal_ops_cashflow_month', asOf: '2026-12-20' },
         right: { label: '月度指标事实', source: 'rptXhCashflowOrgViewMon', asOf: '2026-12-20T10:00:00Z' },
         metrics: [
-          { key: 'total', label: '现金流合计', unit: '元', left: 3827743, right: 3827743.01, delta: -0.01, state: 'matched' },
+          {
+            key: 'total',
+            label: '现金流合计',
+            unit: '元',
+            left: 3827743,
+            right: 3827743.01,
+            delta: -0.01,
+            state: 'matched',
+          },
           { key: 'target', label: '目标金额', unit: '元', left: 4560000, right: 4560000, delta: 0, state: 'matched' },
         ],
         caveats: ['容差 0.01 元内视为对上；仅核对当前已入库快照。'],
       },
       {
-        key: 'consume_counts', title: '月报人数、科次 ↔ 消费明细行', question: '月报汇总数与明细计数一致吗？',
-        status: 'different', summary: '人数一致，科次多出 11 个，等待核实。',
+        key: 'consume_counts',
+        title: '月报人数、科次 ↔ 消费明细行',
+        question: '月报汇总数与明细计数一致吗？',
+        status: 'different',
+        summary: '人数一致，科次多出 11 个，等待核实。',
         left: { label: '月报汇总', source: 'rptXhPersonConsumeSubjectMon', asOf: '2026-12-19' },
         right: { label: '消费明细', source: 'renewal_month_consume', asOf: '2026-12-19' },
         metrics: [
@@ -48,13 +69,24 @@ function center(month: string): ReconciliationCenter {
         caveats: ['明细中的空学生 ID 不计人数、科次，但小时仍照常汇总。'],
       },
       {
-        key: 'teaching_detail_sum', title: '教学月报分科 ↔ 汇总行', question: '同一张表的明细合计能否还原汇总行？',
-        status: 'incomplete', summary: '教学月报尚无计划课时汇总，缺的一侧不补零。',
+        key: 'teaching_detail_sum',
+        title: '教学月报分科 ↔ 汇总行',
+        question: '同一张表的明细合计能否还原汇总行？',
+        status: 'incomplete',
+        summary: '教学月报尚无计划课时汇总，缺的一侧不补零。',
         left: { label: '分科明细', source: 'renewal_ops_teach_month · is_summary=0', asOf: '2026-12-22' },
         right: { label: '汇总行', source: 'renewal_ops_teach_month · is_summary=1', asOf: '2026-12-22' },
         metrics: [
           { key: 'actual_hours', label: '实际课时', unit: '课时', left: 1213, right: 1213, delta: 0, state: 'matched' },
-          { key: 'plan_hours', label: '计划课时', unit: '课时', left: 88, right: null, delta: null, state: 'incomplete' },
+          {
+            key: 'plan_hours',
+            label: '计划课时',
+            unit: '课时',
+            left: 88,
+            right: null,
+            delta: null,
+            state: 'incomplete',
+          },
         ],
         caveats: ['缺汇总行时标为缺数据，0 课时只有明确记录时才按真值处理。'],
       },
@@ -67,7 +99,10 @@ function center(month: string): ReconciliationCenter {
         hourSource('attendance_charged', '逐节考勤已扣费', 1910.5, '959 节'),
       ],
       monthlyComparison: {
-        left: 1274.68, right: 1213, delta: 61.68, status: 'different',
+        left: 1274.68,
+        right: 1213,
+        delta: 61.68,
+        status: 'different',
         message: '差额 61.68 h 待核实：两份月报的统计范围和截止时间不同，不据此改写任何一方。',
       },
     },
@@ -77,14 +112,31 @@ function center(month: string): ReconciliationCenter {
 
 function perfRecon(reportId: number, student: string): RenewalRecon {
   return {
-    reportId, perfTotal: 100000, subjectRenewedHours: 0,
+    reportId,
+    perfTotal: 100000,
+    subjectRenewedHours: 0,
     lines: [
-      { tier: 'strict', label: '业绩合计（续费合同业绩）', amount: 100000, evidence: ['个人业绩统计 20 行 · 全额计入 KPI'] },
+      {
+        tier: 'strict',
+        label: '业绩合计（续费合同业绩）',
+        amount: 100000,
+        evidence: ['个人业绩统计 20 行 · 全额计入 KPI'],
+      },
       { tier: 'explained', label: '预存转化', amount: 6000, evidence: ['上月预存转续费 12 笔 × 500 元'] },
       { tier: 'pending', label: '待确认差额', amount: 94000, evidence: ['不并入任一口径，等人工核对'] },
     ],
-    pending: 94000, pendingFromPerf: 94000,
-    gapBreakdown: [{ kind: 'extra_product', student, person: '林碧桃', productType: '小班', amount: 7080, reason: '小班不在个性化计划内，属额外签约' }],
+    pending: 94000,
+    pendingFromPerf: 94000,
+    gapBreakdown: [
+      {
+        kind: 'extra_product',
+        student,
+        person: '林碧桃',
+        productType: '小班',
+        amount: 7080,
+        reason: '小班不在个性化计划内，属额外签约',
+      },
+    ],
     byProduct: [{ productType: '一对一', amount: 90000, contracts: 15 }],
     byPerson: [{ person: '郑淼林', personNo: 'X49763', amount: 90000, contracts: 15 }],
   };
@@ -101,7 +153,9 @@ describe('口径对账中心', () => {
     render(<ReconciliationCenterView reportId={null} initialMonth="2026-11" />);
     expect(screen.getByRole('status')).toHaveTextContent('正在核对已落库月报与快照');
 
-    expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent('3 项自动核对：1 项对得上 · 1 项有差异 · 1 项缺数据');
+    expect(await screen.findByTestId('recon-status-counts')).toHaveTextContent(
+      '3 项自动核对：1 项对得上 · 1 项有差异 · 1 项缺数据',
+    );
     const root = screen.getByTestId('reconciliation-center');
     expect(getMock).toHaveBeenCalledWith('/operations/reconciliation-center?month=2026-11');
 
@@ -137,14 +191,17 @@ describe('口径对账中心', () => {
     expect(root).toHaveTextContent('不写回来源表');
 
     expect(within(root).getByTestId('reconciliation-performance')).toHaveTextContent('还没有可用的续费批次');
-    expect(getMock.mock.calls.some(call => String(call[0]).startsWith('/renewal/analytics/recon'))).toBe(false);
+    expect(getMock.mock.calls.some((call) => String(call[0]).startsWith('/renewal/analytics/recon'))).toBe(false);
   });
 
   it('切月重新读取并回写，刷新失败保留上次结果，重试恢复', async () => {
     const user = userEvent.setup();
     const onMonthChange = vi.fn();
-    getMock.mockResolvedValueOnce(center('2026-11')).mockResolvedValueOnce(center('2026-12'))
-      .mockRejectedValueOnce(new Error('数据库忙')).mockResolvedValueOnce(center('2026-12'));
+    getMock
+      .mockResolvedValueOnce(center('2026-11'))
+      .mockResolvedValueOnce(center('2026-12'))
+      .mockRejectedValueOnce(new Error('数据库忙'))
+      .mockResolvedValueOnce(center('2026-12'));
     render(<ReconciliationCenterView reportId={null} initialMonth="2026-11" onMonthChange={onMonthChange} />);
     await screen.findByText('对账月份 2026-11');
     expect(onMonthChange).toHaveBeenLastCalledWith('2026-11');
@@ -181,7 +238,9 @@ describe('口径对账中心', () => {
       if (path.startsWith('/operations/reconciliation-center')) return Promise.resolve(center('2026-12'));
       if (path === '/renewal/analytics/recon?reportId=210' || path === '/renewal/analytics/recon?reportId=211') {
         if (failFirst) return Promise.reject(new Error('业绩库忙'));
-        return Promise.resolve({ recon: perfRecon(path.endsWith('210') ? 210 : 211, path.endsWith('210') ? '学生甲210' : '学生乙211') });
+        return Promise.resolve({
+          recon: perfRecon(path.endsWith('210') ? 210 : 211, path.endsWith('210') ? '学生甲210' : '学生乙211'),
+        });
       }
       return Promise.reject(new Error('unexpected: ' + path));
     });
@@ -201,6 +260,10 @@ describe('口径对账中心', () => {
     expect(getMock).toHaveBeenCalledWith('/renewal/analytics/recon?reportId=211');
     expect(screen.queryByText('学生甲210')).not.toBeInTheDocument();
     // 批次切换只影响业绩区，不重拉已选月份的自动核对。
-    await waitFor(() => expect(getMock.mock.calls.filter(call => String(call[0]).startsWith('/operations/reconciliation-center'))).toHaveLength(1));
+    await waitFor(() =>
+      expect(
+        getMock.mock.calls.filter((call) => String(call[0]).startsWith('/operations/reconciliation-center')),
+      ).toHaveLength(1),
+    );
   });
 });

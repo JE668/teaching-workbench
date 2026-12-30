@@ -38,10 +38,7 @@ const DEFAULT_MODELS = {
   current: 'sensenova-6.8-flash-lite',
 };
 
-function mockSettings(
-  overrides: Record<string, any> = {},
-  models: any = DEFAULT_MODELS
-) {
+function mockSettings(overrides: Record<string, any> = {}, models: any = DEFAULT_MODELS) {
   get.mockImplementation((path: string) => {
     if (String(path) === '/settings/models') return Promise.resolve(models);
     return Promise.resolve({
@@ -111,7 +108,7 @@ describe('设置页 · AI 设置', () => {
     await waitFor(() => {
       expect(put).toHaveBeenCalledWith(
         '/settings',
-        expect.objectContaining({ 'ai.model': 'model-a', 'ai.reasoningEffort': 'high' })
+        expect.objectContaining({ 'ai.model': 'model-a', 'ai.reasoningEffort': 'high' }),
       );
     });
     expect(await screen.findByText(/AI 设置已保存/)).toBeInTheDocument();
@@ -154,10 +151,7 @@ describe('设置页 · AI 设置', () => {
     await user.click(screen.getByRole('button', { name: /保存 AI 设置/ }));
 
     await waitFor(() => {
-      expect(put).toHaveBeenCalledWith(
-        '/settings',
-        expect.objectContaining({ 'ai.model': 'brand-new-model' })
-      );
+      expect(put).toHaveBeenCalledWith('/settings', expect.objectContaining({ 'ai.model': 'brand-new-model' }));
     });
 
     // 返回下拉选择
@@ -167,10 +161,7 @@ describe('设置页 · AI 设置', () => {
   });
 
   it('当前配置的模型不在平台列表中时，自动进入自定义模式', async () => {
-    mockSettings(
-      { 'ai.model': 'my-own-model' },
-      { ...DEFAULT_MODELS, current: 'my-own-model' }
-    );
+    mockSettings({ 'ai.model': 'my-own-model' }, { ...DEFAULT_MODELS, current: 'my-own-model' });
     renderWithProviders(<Settings />);
 
     // 直接出现文本输入框，值为当前配置
@@ -206,7 +197,7 @@ describe('设置页 · AI 设置', () => {
         ],
         source: 'api',
         current: 'sensenova-6.8-flash-lite',
-      }
+      },
     );
     renderWithProviders(<Settings />);
 
@@ -238,7 +229,7 @@ describe('设置页 · AI 设置', () => {
         ],
         source: 'api',
         current: 'sensenova-6.8-flash-lite',
-      }
+      },
     );
     renderWithProviders(<Settings />);
     await screen.findByLabelText('模型');
@@ -271,7 +262,7 @@ describe('设置页 · AI 设置', () => {
         ],
         source: 'api',
         current: 'sensenova-6.8-flash-lite',
-      }
+      },
     );
     renderWithProviders(<Settings />);
 
@@ -478,17 +469,13 @@ describe('设置页 · 防止 .env 出厂值被冻结', () => {
     });
 
     renderWithProviders(<Settings />);
-    expect(((await screen.findByLabelText('接口地址')) as HTMLInputElement).value).toBe(
-      factory['ai.baseUrl']
-    );
+    expect(((await screen.findByLabelText('接口地址')) as HTMLInputElement).value).toBe(factory['ai.baseUrl']);
 
     await user.selectOptions(screen.getByLabelText('AI 服务商'), 'gemini-proxy');
 
     // 接口地址立刻变成代理地址（不用等保存，也不依赖 .env 里有没有配）
     await waitFor(() => {
-      expect((screen.getByLabelText('接口地址') as HTMLInputElement).value).toBe(
-        factory['ai.geminiProxy.baseUrl']
-      );
+      expect((screen.getByLabelText('接口地址') as HTMLInputElement).value).toBe(factory['ai.geminiProxy.baseUrl']);
     });
     // 共用字段（思考等级、风格偏好）跟着账号走，切换时不丢
     expect((screen.getByLabelText('思考等级') as HTMLSelectElement).value).toBe('medium');
@@ -497,9 +484,7 @@ describe('设置页 · 防止 .env 出厂值被冻结', () => {
     // 切回：地址回到 SenseNova 的出厂值
     await user.selectOptions(screen.getByLabelText('AI 服务商'), 'sensenova');
     await waitFor(() => {
-      expect((screen.getByLabelText('接口地址') as HTMLInputElement).value).toBe(
-        factory['ai.baseUrl']
-      );
+      expect((screen.getByLabelText('接口地址') as HTMLInputElement).value).toBe(factory['ai.baseUrl']);
     });
   });
 
@@ -566,7 +551,7 @@ describe('设置页 · 防止 .env 出厂值被冻结', () => {
     await user.click(screen.getByRole('button', { name: /保存 AI 设置/ }));
     await waitFor(() => {
       expect(bodyOf(put.mock.calls.length - 1)).toEqual(
-        expect.objectContaining({ 'ai.geminiProxy.apiKey': 'gemini-own-key-456' })
+        expect.objectContaining({ 'ai.geminiProxy.apiKey': 'gemini-own-key-456' }),
       );
     });
     expect(Object.keys(bodyOf(put.mock.calls.length - 1))).not.toContain('ai.apiKey');
@@ -636,7 +621,6 @@ describe('设置页 · 防止 .env 出厂值被冻结', () => {
   });
 });
 
-
 describe('设置页 · 快捷键', () => {
   it('默认关闭 G + 字母导航键，并提交开启偏好', async () => {
     const user = userEvent.setup();
@@ -651,10 +635,7 @@ describe('设置页 · 快捷键', () => {
     await user.click(toggle);
 
     await waitFor(() => {
-      expect(put).toHaveBeenCalledWith(
-        '/auth/preferences',
-        expect.objectContaining({ navShortcutsEnabled: true })
-      );
+      expect(put).toHaveBeenCalledWith('/auth/preferences', expect.objectContaining({ navShortcutsEnabled: true }));
     });
     expect(await screen.findByText(/已开启。命令面板/)).toBeInTheDocument();
   });
@@ -672,10 +653,7 @@ describe('设置页 · 快捷键', () => {
     await user.click(toggle);
 
     await waitFor(() => {
-      expect(put).toHaveBeenCalledWith(
-        '/auth/preferences',
-        expect.objectContaining({ navShortcutsEnabled: false })
-      );
+      expect(put).toHaveBeenCalledWith('/auth/preferences', expect.objectContaining({ navShortcutsEnabled: false }));
     });
     expect(await screen.findByText(/普通输入不会再误跳页面/)).toBeInTheDocument();
   });
@@ -775,9 +753,7 @@ describe('设置页 · 课程目录维护', () => {
     await user.click(screen.getByRole('button', { name: '清除，只保留系统内置' }));
 
     await waitFor(() => expect(post).toHaveBeenCalledWith('/catalog/reset-to-builtin', {}));
-    expect(
-      await screen.findByText(/已清除 3589 条已导入课程、2 条导入记录/)
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/已清除 3589 条已导入课程、2 条导入记录/)).toBeInTheDocument();
     expect(screen.getByText(/7 处月度总结\/课堂观察的课时来源已改指/)).toBeInTheDocument();
     expect(screen.getByText(/收尾又合并掉 18 条重复课程/)).toBeInTheDocument();
     // 确认框关掉了

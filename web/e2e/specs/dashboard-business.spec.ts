@@ -8,14 +8,27 @@ function username(prefix: string): string {
 
 async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Promise<void> {
   const teacher = {
-    tab: 'incentive', teacherName: '张明', teacherNo: 'T001', subjectGroup: '理科',
-    baseCount: 20, prepaidCount: 8, prepaidRate: 40, renewedCount: 14, renewRate: 70, incentiveGap: 3,
+    tab: 'incentive',
+    teacherName: '张明',
+    teacherNo: 'T001',
+    subjectGroup: '理科',
+    baseCount: 20,
+    prepaidCount: 8,
+    prepaidRate: 40,
+    renewedCount: 14,
+    renewRate: 70,
+    incentiveGap: 3,
     extra: {
-      enroll_nongrad: 12, prepaid_nongrad: 5,
-      enroll_g9: 4, prepaid_g9: 2,
-      enroll_g12: 4, prepaid_g12: 1,
-      enroll_0_80: 11, prepaid_0_80: 6,
-      enroll_80p: 9, prepaid_80p: 2,
+      enroll_nongrad: 12,
+      prepaid_nongrad: 5,
+      enroll_g9: 4,
+      prepaid_g9: 2,
+      enroll_g12: 4,
+      prepaid_g12: 1,
+      enroll_0_80: 11,
+      prepaid_0_80: 6,
+      enroll_80p: 9,
+      prepaid_80p: 2,
     },
     studentCount: 3,
     students: [
@@ -26,12 +39,27 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
   };
   const stageTeacher = {
     ...teacher,
-    tab: 'stage', baseCount: 306, prepaidCount: 226, prepaidRate: 73.9,
-    renewedCount: null, renewRate: null, incentiveGap: null,
-    extra: { ...teacher.extra, enroll_nongrad: 221, prepaid_nongrad: 160, enroll_g9: 64, prepaid_g9: 55, enroll_g12: 21, prepaid_g12: 11 },
+    tab: 'stage',
+    baseCount: 306,
+    prepaidCount: 226,
+    prepaidRate: 73.9,
+    renewedCount: null,
+    renewRate: null,
+    incentiveGap: null,
+    extra: {
+      ...teacher.extra,
+      enroll_nongrad: 221,
+      prepaid_nongrad: 160,
+      enroll_g9: 64,
+      prepaid_g9: 55,
+      enroll_g12: 21,
+      prepaid_g12: 11,
+    },
   };
   const hourTeacher = {
-    ...teacher, tab: 'hours', studentCount: 10,
+    ...teacher,
+    tab: 'hours',
+    studentCount: 10,
     students: [
       { name: '李小四', status: 'renewed', slot: 1 },
       { name: '王小明', status: 'closed', slot: 2 },
@@ -46,53 +74,103 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     ],
   };
   const followUps: Array<Record<string, unknown>> = [];
-  let managerRows: Array<Record<string, unknown>> = [{
-    managerName: '郑淼林',
-    renew: { one2one: 40, one2many: 10, small: 2, other: 0, total: 52 },
-    newsign: { one2one: 18, one2many: 4, small: 0, other: 0, total: 22 },
-    renewedCount: 26, tutoredCount: 34, renewRate: 76.5,
-    taskAmount: 100, importedTaskAmount: 100,
-    productTargets: { one2one: 50, one2many: 10, small: 2, other: null },
-    productCashflow: { one2one: 58, one2many: 14, small: 2, other: 0, total: 74 },
-    cashflowTotal: 74, completionRate: 74, actualStudents: 31,
-    perStudent: 74 / 31, avgOrder: 8.9, gap80: 6,
-  }];
+  let managerRows: Array<Record<string, unknown>> = [
+    {
+      managerName: '郑淼林',
+      renew: { one2one: 40, one2many: 10, small: 2, other: 0, total: 52 },
+      newsign: { one2one: 18, one2many: 4, small: 0, other: 0, total: 22 },
+      renewedCount: 26,
+      tutoredCount: 34,
+      renewRate: 76.5,
+      taskAmount: 100,
+      importedTaskAmount: 100,
+      productTargets: { one2one: 50, one2many: 10, small: 2, other: null },
+      productCashflow: { one2one: 58, one2many: 14, small: 2, other: 0, total: 74 },
+      cashflowTotal: 74,
+      completionRate: 74,
+      actualStudents: 31,
+      perStudent: 74 / 31,
+      avgOrder: 8.9,
+      gap80: 6,
+    },
+  ];
   const riskCount = options.riskCount ?? 1;
   const riskRows = Array.from({ length: riskCount }, (_, index) => ({
-    studentKey: `S${String(index + 1).padStart(3, '0')}`, sourceRow: 7 + index,
-    managerName: '郑淼林', studentId: `S${String(index + 1).padStart(3, '0')}`,
+    studentKey: `S${String(index + 1).padStart(3, '0')}`,
+    sourceRow: 7 + index,
+    managerName: '郑淼林',
+    studentId: `S${String(index + 1).padStart(3, '0')}`,
     studentName: riskCount === 1 ? '测试学生' : `测试学生 ${index + 1}`,
-    grade: '五年级', courseProduct: '数学一对一', enrollDays: 90 + index,
-    coef: 1, type: '在读', classLast2: 0, classLast1: 0,
+    grade: '五年级',
+    courseProduct: '数学一对一',
+    enrollDays: 90 + index,
+    coef: 1,
+    type: '在读',
+    classLast2: 0,
+    classLast1: 0,
   }));
   const comparison = (current: number | null, previous: number | null) => ({
-    current, previous, delta: current === null || previous === null ? null : current - previous,
+    current,
+    previous,
+    delta: current === null || previous === null ? null : current - previous,
   });
   const teacherMetrics = (baseCount: number, prepaidCount: number, renewedCount: number | null) => ({
-    baseCount, prepaidCount, prepaidRate: Number((prepaidCount / baseCount * 100).toFixed(1)),
-    renewedCount, renewRate: renewedCount === null ? null : Number((renewedCount / baseCount * 100).toFixed(1)),
-    incentiveGap: null, studentCount: 3, extra: {},
+    baseCount,
+    prepaidCount,
+    prepaidRate: Number(((prepaidCount / baseCount) * 100).toFixed(1)),
+    renewedCount,
+    renewRate: renewedCount === null ? null : Number(((renewedCount / baseCount) * 100).toFixed(1)),
+    incentiveGap: null,
+    studentCount: 3,
+    extra: {},
   });
   // BI 大板三个接口：一份 overview 供应漏斗带与三块面板，名单与科次明细另走两个接口
   const biOverview = {
     funnel: {
-      base: 40, renewed: 22, rate: 55, classLast1: 33, classLast2: 38,
+      base: 40,
+      renewed: 22,
+      rate: 55,
+      classLast1: 33,
+      classLast2: 38,
       byManager: [{ key: '郑淼林', base: 40, renewed: 22, rate: 55 }],
-      byGrade: [{ key: '六年级', base: 20, renewed: 12, rate: 60 }, { key: '初三', base: 20, renewed: 10, rate: 50 }],
+      byGrade: [
+        { key: '六年级', base: 20, renewed: 12, rate: 60 },
+        { key: '初三', base: 20, renewed: 10, rate: 50 },
+      ],
     },
     deposit: {
-      coupons: 22, amount: 110000, paidCount: 15, paidAmount: 75000, usedCount: 3, usedAmount: 15000,
-      linkedStudents: 20, matchedStudents: 12, matchedRenewed: 9, matchedRate: 75,
+      coupons: 22,
+      amount: 110000,
+      paidCount: 15,
+      paidAmount: 75000,
+      usedCount: 3,
+      usedAmount: 15000,
+      linkedStudents: 20,
+      matchedStudents: 12,
+      matchedRenewed: 9,
+      matchedRate: 75,
       matchedIds: ['S001', 'S003'],
-      nonDepositBase: 28, nonDepositRenewed: 13, nonDepositRate: 46.4,
+      nonDepositBase: 28,
+      nonDepositRenewed: 13,
+      nonDepositRate: 46.4,
       byEmployee: [{ employee: '郑淼林', coupons: 22, amount: 110000, paid: 15, used: 3 }],
       byIntendedGrade: [{ grade: '六年级', coupons: 12, amount: 60000 }],
     },
     subject: {
-      courses: 45, students: 30, purple: 18, green: 5, none: 22, unknown: 0,
-      purpleStudents: 12, greenStudents: 4,
-      depositCourses: 30, depositRenewed: 20, depositRate: 66.7,
-      otherCourses: 15, otherRenewed: 3, otherRate: 20,
+      courses: 45,
+      students: 30,
+      purple: 18,
+      green: 5,
+      none: 22,
+      unknown: 0,
+      purpleStudents: 12,
+      greenStudents: 4,
+      depositCourses: 30,
+      depositRenewed: 20,
+      depositRate: 66.7,
+      otherCourses: 15,
+      otherRenewed: 3,
+      otherRate: 20,
       bySubject: [
         { subject: '数学', courses: 20, purple: 9, green: 3, none: 8 },
         { subject: '英语', courses: 25, purple: 9, green: 2, none: 14 },
@@ -100,16 +178,38 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
       byGrade: [{ grade: '六年级', courses: 45, purple: 18, green: 5, none: 22 }],
     },
     cashflow: {
-      total: 300000, task: 400000, completion: 75, contracts: 18, renewedStudents: 22,
-      gross: 320000, refund: 20000, refundRate: 6.25,
-      tutored: 40, perStudent: 7500, avgOrder: 16666.7,
-      byProduct: [{ product: '一对一', amount: 240000 }, { product: '一对多', amount: 60000 }],
-      byManager: [{
-        manager: '郑淼林', cashflow: 300000, task: 400000, completion: 75, contracts: 18, renewed: 22,
-        gross: 320000, refund: 20000, refundRate: 6.25,
-        tutored: 40, rate: 55, perStudent: 7500,
-        productCashflow: { one2one: 240000, one2many: 60000, small: 0, other: 0 },
-      }],
+      total: 300000,
+      task: 400000,
+      completion: 75,
+      contracts: 18,
+      renewedStudents: 22,
+      gross: 320000,
+      refund: 20000,
+      refundRate: 6.25,
+      tutored: 40,
+      perStudent: 7500,
+      avgOrder: 16666.7,
+      byProduct: [
+        { product: '一对一', amount: 240000 },
+        { product: '一对多', amount: 60000 },
+      ],
+      byManager: [
+        {
+          manager: '郑淼林',
+          cashflow: 300000,
+          task: 400000,
+          completion: 75,
+          contracts: 18,
+          renewed: 22,
+          gross: 320000,
+          refund: 20000,
+          refundRate: 6.25,
+          tutored: 40,
+          rate: 55,
+          perStudent: 7500,
+          productCashflow: { one2one: 240000, one2many: 60000, small: 0, other: 0 },
+        },
+      ],
     },
     heatmap: {
       subject: {
@@ -159,19 +259,123 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     },
   };
   const biStudents = [
-    { studentId: 'S001', studentName: '李小四', managerName: '郑淼林', grade: '六年级', courseProduct: '数学一对一', enrollDays: 120, classLast1: 8, classLast2: 16, renewed: true, sourceRow: 2 },
-    { studentId: 'S002', studentName: '王小明', managerName: '郑淼林', grade: '六年级', courseProduct: '英语一对一', enrollDays: 90, classLast1: 0, classLast2: 4, renewed: false, sourceRow: 3 },
-    { studentId: 'S003', studentName: '赵小华', managerName: '林家琪', grade: '初三', courseProduct: '数学小班', enrollDays: null, classLast1: 2, classLast2: 6, renewed: false, sourceRow: 4 },
+    {
+      studentId: 'S001',
+      studentName: '李小四',
+      managerName: '郑淼林',
+      grade: '六年级',
+      courseProduct: '数学一对一',
+      enrollDays: 120,
+      classLast1: 8,
+      classLast2: 16,
+      renewed: true,
+      sourceRow: 2,
+    },
+    {
+      studentId: 'S002',
+      studentName: '王小明',
+      managerName: '郑淼林',
+      grade: '六年级',
+      courseProduct: '英语一对一',
+      enrollDays: 90,
+      classLast1: 0,
+      classLast2: 4,
+      renewed: false,
+      sourceRow: 3,
+    },
+    {
+      studentId: 'S003',
+      studentName: '赵小华',
+      managerName: '林家琪',
+      grade: '初三',
+      courseProduct: '数学小班',
+      enrollDays: null,
+      classLast1: 2,
+      classLast2: 6,
+      renewed: false,
+      sourceRow: 4,
+    },
   ];
   const biSubjectRows = [
-    { studentId: 'S001', studentName: '孙小科', teacher: '张明', teacherNo: 'T001', manager: '郑淼林', grade: '六年级', subjectGroup: '理科', subject: '数学', remainingHours: 12, remainingSegment: '0-12', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: '1对1', renewHours: 40, color: 'purple' as const, nameColor: 'purple' as const, matchedStudent: true, sourceRow: 2 },
-    { studentId: 'S002', studentName: '周小英', teacher: '李华', teacherNo: 'T002', manager: '林家琪', grade: '初三', subjectGroup: '文科', subject: '英语', remainingHours: 30, remainingSegment: '24-40', lastMonthSubjectStatus: '结课', courseProduct: '1对多', subjectRenewed: 0, studentRenewed: 1, renewProduct: null, renewHours: 0, color: 'green' as const, nameColor: 'green' as const, matchedStudent: true, sourceRow: 3 },
-    { studentId: 'S003', studentName: '吴小未', teacher: '王强', teacherNo: 'T003', manager: '何欣渝', grade: '初三', subjectGroup: '理科', subject: '物理', remainingHours: 6, remainingSegment: '0-12', lastMonthSubjectStatus: '停课', courseProduct: '1对1', subjectRenewed: 0, studentRenewed: 0, renewProduct: null, renewHours: 0, color: 'none' as const, nameColor: 'none' as const, matchedStudent: false, sourceRow: 4 },
+    {
+      studentId: 'S001',
+      studentName: '孙小科',
+      teacher: '张明',
+      teacherNo: 'T001',
+      manager: '郑淼林',
+      grade: '六年级',
+      subjectGroup: '理科',
+      subject: '数学',
+      remainingHours: 12,
+      remainingSegment: '0-12',
+      lastMonthSubjectStatus: '在读',
+      courseProduct: '1对1',
+      subjectRenewed: 1,
+      studentRenewed: 1,
+      renewProduct: '1对1',
+      renewHours: 40,
+      color: 'purple' as const,
+      nameColor: 'purple' as const,
+      matchedStudent: true,
+      sourceRow: 2,
+    },
+    {
+      studentId: 'S002',
+      studentName: '周小英',
+      teacher: '李华',
+      teacherNo: 'T002',
+      manager: '林家琪',
+      grade: '初三',
+      subjectGroup: '文科',
+      subject: '英语',
+      remainingHours: 30,
+      remainingSegment: '24-40',
+      lastMonthSubjectStatus: '结课',
+      courseProduct: '1对多',
+      subjectRenewed: 0,
+      studentRenewed: 1,
+      renewProduct: null,
+      renewHours: 0,
+      color: 'green' as const,
+      nameColor: 'green' as const,
+      matchedStudent: true,
+      sourceRow: 3,
+    },
+    {
+      studentId: 'S003',
+      studentName: '吴小未',
+      teacher: '王强',
+      teacherNo: 'T003',
+      manager: '何欣渝',
+      grade: '初三',
+      subjectGroup: '理科',
+      subject: '物理',
+      remainingHours: 6,
+      remainingSegment: '0-12',
+      lastMonthSubjectStatus: '停课',
+      courseProduct: '1对1',
+      subjectRenewed: 0,
+      studentRenewed: 0,
+      renewProduct: null,
+      renewHours: 0,
+      color: 'none' as const,
+      nameColor: 'none' as const,
+      matchedStudent: false,
+      sourceRow: 4,
+    },
   ];
   const biSubjectSummary = {
-    rows: biSubjectRows.length, students: 3, multiSubjectStudents: 0,
-    purpleRows: 1, purpleStudents: 1, greenRows: 1, greenStudents: 1,
-    noneRows: 1, unknownRows: 0, renewedStudents: 2, matchedStudents: 2,
+    rows: biSubjectRows.length,
+    students: 3,
+    multiSubjectStudents: 0,
+    purpleRows: 1,
+    purpleStudents: 1,
+    greenRows: 1,
+    greenStudents: 1,
+    noneRows: 1,
+    unknownRows: 0,
+    renewedStudents: 2,
+    matchedStudents: 2,
   };
   await page.route('**/api/renewal/**', async (route) => {
     const requestUrl = new URL(route.request().url());
@@ -182,81 +386,251 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     } else if (path.endsWith('/analytics/rate-students')) {
       body = { reportId: 1, rows: biStudents };
     } else if (path.endsWith('/analytics/subject-renewal')) {
-      body = { overview: { reportId: 1, rows: biSubjectRows, summary: biSubjectSummary, bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }] } };
+      body = {
+        overview: {
+          reportId: 1,
+          rows: biSubjectRows,
+          summary: biSubjectSummary,
+          bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }],
+        },
+      };
     } else if (path.includes('/multi-period')) {
-      body = { comparison: { periods: [
-        { reportId: 1, statMonth: '2026-11', centerName: '小榄龙山学习中心', uploadedAt: '2026-11-18 20:00:00', totalStudents: 40, prepaidCount: 15, renewedCount: 22, prepaidRate: 37.5, renewedRate: 55, incentiveGap: 3, teacherCount: 1 },
-        { reportId: 2, statMonth: '2026-10', centerName: '小榄龙山学习中心', uploadedAt: '2026-10-18 20:00:00', totalStudents: 36, prepaidCount: 12, renewedCount: 18, prepaidRate: 33.3, renewedRate: 50, incentiveGap: 4, teacherCount: 1 },
-      ] } };
+      body = {
+        comparison: {
+          periods: [
+            {
+              reportId: 1,
+              statMonth: '2026-11',
+              centerName: '小榄龙山学习中心',
+              uploadedAt: '2026-11-18 20:00:00',
+              totalStudents: 40,
+              prepaidCount: 15,
+              renewedCount: 22,
+              prepaidRate: 37.5,
+              renewedRate: 55,
+              incentiveGap: 3,
+              teacherCount: 1,
+            },
+            {
+              reportId: 2,
+              statMonth: '2026-10',
+              centerName: '小榄龙山学习中心',
+              uploadedAt: '2026-10-18 20:00:00',
+              totalStudents: 36,
+              prepaidCount: 12,
+              renewedCount: 18,
+              prepaidRate: 33.3,
+              renewedRate: 50,
+              incentiveGap: 4,
+              teacherCount: 1,
+            },
+          ],
+        },
+      };
     } else if (path === '/api/renewal/reports') {
-      body = { reports: [{
-        reportId: 1, fileName: '2026年秋寒续费统计.xlsx', fileSize: 2403891,
-        statMonth: '2026-11', centerName: '小榄龙山学习中心', rowCount: 547,
-        errorCount: 0, status: 'committed', uploadedAt: '2026-11-18 20:00:00',
-      }, {
-        reportId: 2, fileName: '2026年秋季续费统计.xlsx', fileSize: 2300000,
-        statMonth: '2026-10', centerName: '小榄龙山学习中心', rowCount: 540,
-        errorCount: 0, status: 'committed', uploadedAt: '2026-10-18 20:00:00',
-      }] };
+      body = {
+        reports: [
+          {
+            reportId: 1,
+            fileName: '2026年秋寒续费统计.xlsx',
+            fileSize: 2403891,
+            statMonth: '2026-11',
+            centerName: '小榄龙山学习中心',
+            rowCount: 547,
+            errorCount: 0,
+            status: 'committed',
+            uploadedAt: '2026-11-18 20:00:00',
+          },
+          {
+            reportId: 2,
+            fileName: '2026年秋季续费统计.xlsx',
+            fileSize: 2300000,
+            statMonth: '2026-10',
+            centerName: '小榄龙山学习中心',
+            rowCount: 540,
+            errorCount: 0,
+            status: 'committed',
+            uploadedAt: '2026-10-18 20:00:00',
+          },
+        ],
+      };
     } else if (path.includes('/teacher-stats')) {
       const tab = requestUrl.searchParams.get('tab') || 'stage';
       const reportId = Number(requestUrl.searchParams.get('reportId') || 1);
-      body = { tab, reportId, rows: [tab === 'stage'
-        ? { ...stageTeacher, baseCount: reportId === 2 ? 300 : 306, prepaidCount: reportId === 2 ? 220 : 226 }
-        : tab === 'hours' ? hourTeacher : { ...teacher, tab }] };
+      body = {
+        tab,
+        reportId,
+        rows: [
+          tab === 'stage'
+            ? { ...stageTeacher, baseCount: reportId === 2 ? 300 : 306, prepaidCount: reportId === 2 ? 220 : 226 }
+            : tab === 'hours'
+              ? hourTeacher
+              : { ...teacher, tab },
+        ],
+      };
     } else if (path.includes('/mentor-matrix')) {
-      body = { matrix: {
-        teachers: ['张明'], managers: ['郑淼林', '林家琪', '李厚旺', '林碧桃', '何欣渝', '李文梅'], totalStudents: 20, totalPrepaid: 8, totalRenewed: 14,
-        cells: [{ teacherName: '张明', managerName: '郑淼林', studentCount: 20, prepaidCount: 8, renewedCount: 14, prepaidRate: 40, renewRate: 70, students: [] }],
-      } };
+      body = {
+        matrix: {
+          teachers: ['张明'],
+          managers: ['郑淼林', '林家琪', '李厚旺', '林碧桃', '何欣渝', '李文梅'],
+          totalStudents: 20,
+          totalPrepaid: 8,
+          totalRenewed: 14,
+          cells: [
+            {
+              teacherName: '张明',
+              managerName: '郑淼林',
+              studentCount: 20,
+              prepaidCount: 8,
+              renewedCount: 14,
+              prepaidRate: 40,
+              renewRate: 70,
+              students: [],
+            },
+          ],
+        },
+      };
     } else if (path.includes('/teacher-grade-matrix')) {
-      body = { matrix: {
-        teachers: ['张明'], grades: ['初三'], totalStudents: 4, totalPrepaid: 2, totalRenewed: 3,
-        cells: [{ teacherName: '张明', grade: '初三', studentCount: 4, prepaidCount: 2, renewedCount: 3, prepaidRate: 50, renewRate: 75, students: [] }],
-      } };
+      body = {
+        matrix: {
+          teachers: ['张明'],
+          grades: ['初三'],
+          totalStudents: 4,
+          totalPrepaid: 2,
+          totalRenewed: 3,
+          cells: [
+            {
+              teacherName: '张明',
+              grade: '初三',
+              studentCount: 4,
+              prepaidCount: 2,
+              renewedCount: 3,
+              prepaidRate: 50,
+              renewRate: 75,
+              students: [],
+            },
+          ],
+        },
+      };
     } else if (path.includes('/group-grade-matrix')) {
-      body = { matrix: { subjectGroups: ['理科'], grades: ['初三'], cells: [], totalStudents: 0, totalPrepaid: 0, totalRenewed: 0 } };
+      body = {
+        matrix: {
+          subjectGroups: ['理科'],
+          grades: ['初三'],
+          cells: [],
+          totalStudents: 0,
+          totalPrepaid: 0,
+          totalRenewed: 0,
+        },
+      };
     } else if (path.includes('/rate-overview')) {
-      body = { overview: {
-        byManager: [{ managerName: '郑淼林', prepaidRate: 40, renewRate: 70 }],
-        byGroup: [{ subjectGroup: '理科', prepaidRate: 40, renewRate: 70 }],
-      } };
+      body = {
+        overview: {
+          byManager: [{ managerName: '郑淼林', prepaidRate: 40, renewRate: 70 }],
+          byGroup: [{ subjectGroup: '理科', prepaidRate: 40, renewRate: 70 }],
+        },
+      };
     } else if (path.includes('/student-status')) {
-      body = { reportId: 1, rows: [{ status: 'renewed', count: 14 }, { status: 'prepaid', count: 8 }, { status: 'closed', count: 1 }] };
+      body = {
+        reportId: 1,
+        rows: [
+          { status: 'renewed', count: 14 },
+          { status: 'prepaid', count: 8 },
+          { status: 'closed', count: 1 },
+        ],
+      };
     } else if (path.includes('/compare')) {
       body = {
         tab: 'stage',
-        currentReport: { reportId: 1, fileName: 'current.xlsx', fileSize: 1, statMonth: '2026-11', centerName: '小榄龙山学习中心', rowCount: 1, errorCount: 0, status: 'committed', uploadedAt: '2026-11-18 20:00:00' },
-        previousReport: { reportId: 2, fileName: 'previous.xlsx', fileSize: 1, statMonth: '2026-10', centerName: '小榄龙山学习中心', rowCount: 1, errorCount: 0, status: 'committed', uploadedAt: '2026-10-18 20:00:00' },
-        summary: {
-          baseCount: comparison(306, 300), prepaidCount: comparison(226, 220), prepaidRate: comparison(73.9, 73.3),
-          renewedCount: comparison(null, null), renewRate: comparison(null, null), incentiveGap: comparison(null, null),
-          studentCount: comparison(3, 3), extra: { prepaid_nongrad: comparison(160, 155) },
+        currentReport: {
+          reportId: 1,
+          fileName: 'current.xlsx',
+          fileSize: 1,
+          statMonth: '2026-11',
+          centerName: '小榄龙山学习中心',
+          rowCount: 1,
+          errorCount: 0,
+          status: 'committed',
+          uploadedAt: '2026-11-18 20:00:00',
         },
-        teachers: [{ teacherKey: 'no:T001', teacherName: '张明', teacherNo: 'T001', subjectGroup: '理科', current: teacherMetrics(306, 226, null), previous: teacherMetrics(300, 220, null), delta: { ...teacherMetrics(6, 6, null), baseCount: 6, prepaidCount: 6, prepaidRate: 0.6, renewedCount: null, renewRate: null, incentiveGap: null, studentCount: 0, extra: {} } }],
+        previousReport: {
+          reportId: 2,
+          fileName: 'previous.xlsx',
+          fileSize: 1,
+          statMonth: '2026-10',
+          centerName: '小榄龙山学习中心',
+          rowCount: 1,
+          errorCount: 0,
+          status: 'committed',
+          uploadedAt: '2026-10-18 20:00:00',
+        },
+        summary: {
+          baseCount: comparison(306, 300),
+          prepaidCount: comparison(226, 220),
+          prepaidRate: comparison(73.9, 73.3),
+          renewedCount: comparison(null, null),
+          renewRate: comparison(null, null),
+          incentiveGap: comparison(null, null),
+          studentCount: comparison(3, 3),
+          extra: { prepaid_nongrad: comparison(160, 155) },
+        },
+        teachers: [
+          {
+            teacherKey: 'no:T001',
+            teacherName: '张明',
+            teacherNo: 'T001',
+            subjectGroup: '理科',
+            current: teacherMetrics(306, 226, null),
+            previous: teacherMetrics(300, 220, null),
+            delta: {
+              ...teacherMetrics(6, 6, null),
+              baseCount: 6,
+              prepaidCount: 6,
+              prepaidRate: 0.6,
+              renewedCount: null,
+              renewRate: null,
+              incentiveGap: null,
+              studentCount: 0,
+              extra: {},
+            },
+          },
+        ],
       };
     } else if (path.includes('/risk-followups/') && route.request().method() === 'PUT') {
       const input = route.request().postDataJSON() as Record<string, unknown>;
       const studentKey = decodeURIComponent(path.split('/').pop() || '');
-      const record = { reportId: Number(requestUrl.searchParams.get('reportId')), studentKey, ...input, updatedBy: 1, createdAt: '2026-11-23 09:00:00', updatedAt: '2026-11-23 09:00:00' };
-      const existing = followUps.findIndex(item => item.studentKey === studentKey);
+      const record = {
+        reportId: Number(requestUrl.searchParams.get('reportId')),
+        studentKey,
+        ...input,
+        updatedBy: 1,
+        createdAt: '2026-11-23 09:00:00',
+        updatedAt: '2026-11-23 09:00:00',
+      };
+      const existing = followUps.findIndex((item) => item.studentKey === studentKey);
       if (existing >= 0) followUps[existing] = record;
       else followUps.push(record);
       body = { record };
     } else if (path.endsWith('/risk-followups')) {
       body = { reportId: Number(requestUrl.searchParams.get('reportId')), records: followUps };
     } else if (path.includes('/manager-targets') && route.request().method() === 'PUT') {
-      const payload = route.request().postDataJSON() as { targets: Array<{ managerName: string; targetAmount: number | null; productTargets: Record<string, number | null> | null }> };
+      const payload = route.request().postDataJSON() as {
+        targets: Array<{
+          managerName: string;
+          targetAmount: number | null;
+          productTargets: Record<string, number | null> | null;
+        }>;
+      };
       const target = payload.targets[0];
-      managerRows = managerRows.map(row => {
+      managerRows = managerRows.map((row) => {
         if (row.managerName !== target.managerName) return row;
-        const taskAmount = target.targetAmount ?? row.importedTaskAmount as number;
+        const taskAmount = target.targetAmount ?? (row.importedTaskAmount as number);
         const cashflowTotal = row.cashflowTotal as number;
         return {
           ...row,
           taskAmount,
           productTargets: target.productTargets ?? { one2one: null, one2many: null, small: null, other: null },
-          completionRate: taskAmount > 0 ? cashflowTotal / taskAmount * 100 : null,
+          completionRate: taskAmount > 0 ? (cashflowTotal / taskAmount) * 100 : null,
           gap80: taskAmount * 0.8 - cashflowTotal,
         };
       });
@@ -266,14 +640,19 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
     } else if (path.includes('/group-compare')) {
       body = { reportId: 1, rows: [] };
     } else if (path.includes('/funnel')) {
-      body = { reportId: 1, rows: [{ managerName: '郑淼林', students: 20, classedLast2: 18, classedLast1: 15, renewed: 14 }] };
+      body = {
+        reportId: 1,
+        rows: [{ managerName: '郑淼林', students: 20, classedLast2: 18, classedLast1: 15, renewed: 14 }],
+      };
     } else if (path.includes('/risk-list')) {
       const pageNumber = Math.max(1, Number(requestUrl.searchParams.get('page')) || 1);
       const pageSize = Math.max(1, Number(requestUrl.searchParams.get('pageSize')) || 50);
       body = {
         reportId: 1,
         rows: riskRows.slice((pageNumber - 1) * pageSize, pageNumber * pageSize),
-        total: riskRows.length, page: pageNumber, pageSize,
+        total: riskRows.length,
+        page: pageNumber,
+        pageSize,
         totalPages: Math.ceil(riskRows.length / pageSize),
         hasMore: pageNumber * pageSize < riskRows.length,
       };
@@ -287,10 +666,24 @@ async function mockRenewal(page: Page, options: { riskCount?: number } = {}): Pr
 
 const reviewSummary = {
   month: '2026-11',
-  workload: { followups: 2, reports: 1, observations: 1, lessonPlans: 3, lessonPlansConfirmed: 2, students: 3, total: 7 },
+  workload: {
+    followups: 2,
+    reports: 1,
+    observations: 1,
+    lessonPlans: 3,
+    lessonPlansConfirmed: 2,
+    students: 3,
+    total: 7,
+  },
   quality: {
-    aiCalls: 4, aiSuccessRate: 50, aiErrorCount: 1, aiRetryCount: 2, aiRetryRate: 50,
-    retryAttempts: 3, totalTokens: 170, avgLatencyMs: 200,
+    aiCalls: 4,
+    aiSuccessRate: 50,
+    aiErrorCount: 1,
+    aiRetryCount: 2,
+    aiRetryRate: 50,
+    retryAttempts: 3,
+    totalTokens: 170,
+    avgLatencyMs: 200,
     wordTarget: { measured: 2, inRange: 1, rate: 50 },
     funnel: [
       { key: 'calls', label: '发起调用', value: 4 },
@@ -308,9 +701,36 @@ const reviewSummary = {
   dailyActivity: [{ day: '2026-11-03', n: 2 }],
   growth: [{ category: 'concept', total: 3, solid: 1, weak: 1, avgMastery: 0.6 }],
   growthSemantics: 'current_snapshot_student_weighted',
-  monthlyKnowledgeDelta: [{ category: 'concept', delta: 0.3, evidenceCount: 2, semantics: 'sum_of_report_deltas_not_historical_mastery' }],
-  followupQuality: { total: 2, avgWordCount: 150, structured: 2, structuredRate: 100, withImages: 1, imageRecordRate: 50, referenced: 1, historicalReferenceRate: 50, parentShared: 1, parentRead: 1, parentReadRate: 100 },
-  groupComparisons: [{ groupId: 1, groupName: '五年级小组', studentCount: 2, masteryStudentCount: 2, avgMastery: 0.6, deltaStudentCount: 2, avgMasteryDelta: 0.15, deltaEvidenceCount: 2, followupCovered: 1, followupCoverageRate: 50 }],
+  monthlyKnowledgeDelta: [
+    { category: 'concept', delta: 0.3, evidenceCount: 2, semantics: 'sum_of_report_deltas_not_historical_mastery' },
+  ],
+  followupQuality: {
+    total: 2,
+    avgWordCount: 150,
+    structured: 2,
+    structuredRate: 100,
+    withImages: 1,
+    imageRecordRate: 50,
+    referenced: 1,
+    historicalReferenceRate: 50,
+    parentShared: 1,
+    parentRead: 1,
+    parentReadRate: 100,
+  },
+  groupComparisons: [
+    {
+      groupId: 1,
+      groupName: '五年级小组',
+      studentCount: 2,
+      masteryStudentCount: 2,
+      avgMastery: 0.6,
+      deltaStudentCount: 2,
+      avgMasteryDelta: 0.15,
+      deltaEvidenceCount: 2,
+      followupCovered: 1,
+      followupCoverageRate: 50,
+    },
+  ],
   attendance: { sessions: 0, present: 0, rate: null },
   limitations: ['成长雷达是当前知识快照，不是所选月末的历史掌握度。'],
 };
@@ -323,18 +743,44 @@ async function mockReview(page: Page): Promise<void> {
     } else if (path.endsWith('/summary')) {
       await route.fulfill({ json: reviewSummary });
     } else if (path.endsWith('/trend')) {
-      await route.fulfill({ json: { months: 6, points: [
-        { month: '2026-10', followups: 1, reports: 0, observations: 0, aiCalls: 2, aiSuccessRate: 80 },
-        { month: '2026-11', followups: 2, reports: 1, observations: 1, aiCalls: 4, aiSuccessRate: 50 },
-      ] } });
+      await route.fulfill({
+        json: {
+          months: 6,
+          points: [
+            { month: '2026-10', followups: 1, reports: 0, observations: 0, aiCalls: 2, aiSuccessRate: 80 },
+            { month: '2026-11', followups: 2, reports: 1, observations: 1, aiCalls: 4, aiSuccessRate: 50 },
+          ],
+        },
+      });
     } else if (path.endsWith('/students')) {
-      await route.fulfill({ json: {
-        totalStudents: 3, coveredStudents: 1, coldCount: 2, returnedCount: 3,
-        students: [
-          { studentId: 2, studentName: '未回访学生', grade: '五年级', subject: '数学', followups: 0, lastFollowupAt: null, cold: true },
-          { studentId: 1, studentName: '已回访学生', grade: '五年级', subject: '数学', followups: 2, lastFollowupAt: '2026-11-03', cold: false },
-        ],
-      } });
+      await route.fulfill({
+        json: {
+          totalStudents: 3,
+          coveredStudents: 1,
+          coldCount: 2,
+          returnedCount: 3,
+          students: [
+            {
+              studentId: 2,
+              studentName: '未回访学生',
+              grade: '五年级',
+              subject: '数学',
+              followups: 0,
+              lastFollowupAt: null,
+              cold: true,
+            },
+            {
+              studentId: 1,
+              studentName: '已回访学生',
+              grade: '五年级',
+              subject: '数学',
+              followups: 2,
+              lastFollowupAt: '2026-11-03',
+              cold: false,
+            },
+          ],
+        },
+      });
     } else {
       await route.fulfill({ status: 404, json: { error: 'unexpected browser mock: ' + path } });
     }
@@ -348,17 +794,32 @@ test.describe('看板业务表达浏览器验收', () => {
     const errors: string[] = [];
     const riskRequests: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
-    page.on('request', (request) => { if (request.url().includes('/risk-list')) riskRequests.push(request.url()); });
+    page.on('request', (request) => {
+      if (request.url().includes('/risk-list')) riskRequests.push(request.url());
+    });
     await page.goto('/renewal');
 
     await expect(page.getByRole('heading', { name: '续费分析', exact: true })).toBeVisible();
-    await expect(page.getByRole('tab')).toHaveText(['今日行动', '续生率', '续科率', '续费合同业绩', '学管台账', '停课复课', '预存', '续费窗口']);
+    await expect(page.getByRole('tab')).toHaveText([
+      '今日行动',
+      '续生率',
+      '续科率',
+      '续费合同业绩',
+      '学管台账',
+      '停课复课',
+      '预存',
+      '续费窗口',
+    ]);
     await expect(page.getByText('12 / 40 名学生已预存', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('已支付券面额 7.50 万 · 15 张已支付 · 建券 22 张', { exact: true })).toBeVisible();
     await expect(page.getByText('22 / 40 人', { exact: true })).toBeVisible();
     await expect(page.getByText('18 / 45 科次', { exact: true }).first()).toBeVisible();
     await expect(page.getByText('扣退费净业绩 30.00 万 · 达成 75.00%', { exact: true })).toBeVisible();
-    await expect(page.getByText('目标 40.00 万 · 退费 2.00 万（退费率 6.25%，分母为未扣退费现金流入） · 18 份合同', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('目标 40.00 万 · 退费 2.00 万（退费率 6.25%，分母为未扣退费现金流入） · 18 份合同', {
+        exact: true,
+      }),
+    ).toBeVisible();
     await expect(page.getByText(/已支付券覆盖 12 人，续费 9 人/)).toBeVisible();
     await expect(page.getByText(/未覆盖 28 人，续费 13 人/)).toBeVisible();
 
@@ -382,7 +843,11 @@ test.describe('看板业务表达浏览器验收', () => {
     await rateList.getByPlaceholder('搜学生 / 学生ID').fill('S003');
     await expect(rateList.getByText('赵小华', { exact: true })).toBeVisible();
 
-    await page.screenshot({ path: testInfo.outputPath('renewal-bi-funnel.png'), fullPage: true, animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('renewal-bi-funnel.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
     expect(riskRequests).toEqual([]);
     expect(errors).toEqual([]);
   });
@@ -428,7 +893,11 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByRole('row', { name: /周小英/ })).toContainText('本科未续·整生已续');
     await expect(page.getByRole('row', { name: /吴小未/ })).toContainText('未续');
 
-    await page.screenshot({ path: testInfo.outputPath('renewal-bi-subject.png'), fullPage: true, animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('renewal-bi-subject.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
     expect(errors).toEqual([]);
   });
 
@@ -467,7 +936,11 @@ test.describe('看板业务表达浏览器验收', () => {
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toContain('现金流');
 
-    await page.screenshot({ path: testInfo.outputPath('renewal-bi-cashflow.png'), fullPage: true, animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('renewal-bi-cashflow.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
     expect(errors).toEqual([]);
   });
 
@@ -504,7 +977,11 @@ test.describe('看板业务表达浏览器验收', () => {
     await expect(page.getByText('数据接入', { exact: true })).toHaveCount(0);
     await expect(page.locator('input[type=file]')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /粘贴个人业绩|上传续费表/ })).toHaveCount(0);
-    await page.screenshot({ path: testInfo.outputPath('renewal-no-excel.png'), fullPage: true, animations: 'disabled' });
+    await page.screenshot({
+      path: testInfo.outputPath('renewal-no-excel.png'),
+      fullPage: true,
+      animations: 'disabled',
+    });
 
     await page.goto('/renewal/upload');
     await expect(page).toHaveURL(/\/renewal\/upload$/);
@@ -535,22 +1012,100 @@ test.describe('看板业务表达浏览器验收', () => {
       const path = new URL(route.request().url()).pathname;
       let body: unknown;
       if (path.endsWith('/summary')) {
-        body = { summary: [
-          { group: 'followup_stream', calls: 8, success_count: 8, error_count: 0, retry_count: 1, avg_latency_ms: 1200, min_latency_ms: 900, max_latency_ms: 1500, total_tokens: 8000, prompt_tokens: 5000, completion_tokens: 3000, avg_word_count: 420, last_call: '2026-11-22T10:00:00', successRate: 100, errorRate: 0, retryRate: 12.5 },
-          { group: 'followup_once', calls: 4, success_count: 3, error_count: 1, retry_count: 0, avg_latency_ms: 1800, min_latency_ms: 1300, max_latency_ms: 2300, total_tokens: 4000, prompt_tokens: 2500, completion_tokens: 1500, avg_word_count: 460, last_call: '2026-11-22T11:00:00', successRate: 75, errorRate: 25, retryRate: 0 },
-        ] };
+        body = {
+          summary: [
+            {
+              group: 'followup_stream',
+              calls: 8,
+              success_count: 8,
+              error_count: 0,
+              retry_count: 1,
+              avg_latency_ms: 1200,
+              min_latency_ms: 900,
+              max_latency_ms: 1500,
+              total_tokens: 8000,
+              prompt_tokens: 5000,
+              completion_tokens: 3000,
+              avg_word_count: 420,
+              last_call: '2026-11-22T10:00:00',
+              successRate: 100,
+              errorRate: 0,
+              retryRate: 12.5,
+            },
+            {
+              group: 'followup_once',
+              calls: 4,
+              success_count: 3,
+              error_count: 1,
+              retry_count: 0,
+              avg_latency_ms: 1800,
+              min_latency_ms: 1300,
+              max_latency_ms: 2300,
+              total_tokens: 4000,
+              prompt_tokens: 2500,
+              completion_tokens: 1500,
+              avg_word_count: 460,
+              last_call: '2026-11-22T11:00:00',
+              successRate: 75,
+              errorRate: 25,
+              retryRate: 0,
+            },
+          ],
+        };
       } else if (path.endsWith('/timeseries')) {
         body = { data: [] };
       } else if (path.endsWith('/endpoints')) {
-        body = { endpoints: [
-          { endpoint: 'followup_stream', calls: 8, successRate: 100, errorRate: 0, avgLatencyMs: 1200, totalTokens: 8000, promptTokens: 5000, completionTokens: 3000, avgWordCount: 420, lastCall: '2026-11-22T10:00:00' },
-          { endpoint: 'followup_once', calls: 4, successRate: 75, errorRate: 25, avgLatencyMs: 1800, totalTokens: 4000, promptTokens: 2500, completionTokens: 1500, avgWordCount: 460, lastCall: '2026-11-22T11:00:00' },
-        ] };
+        body = {
+          endpoints: [
+            {
+              endpoint: 'followup_stream',
+              calls: 8,
+              successRate: 100,
+              errorRate: 0,
+              avgLatencyMs: 1200,
+              totalTokens: 8000,
+              promptTokens: 5000,
+              completionTokens: 3000,
+              avgWordCount: 420,
+              lastCall: '2026-11-22T10:00:00',
+            },
+            {
+              endpoint: 'followup_once',
+              calls: 4,
+              successRate: 75,
+              errorRate: 25,
+              avgLatencyMs: 1800,
+              totalTokens: 4000,
+              promptTokens: 2500,
+              completionTokens: 1500,
+              avgWordCount: 460,
+              lastCall: '2026-11-22T11:00:00',
+            },
+          ],
+        };
       } else if (path.endsWith('/errors')) {
-        body = { errors: [
-          { provider: 'fixture', model: 'model-a', endpoint: 'followup_stream', error_message: 'fixture stream error', retry_count: 1, latency_ms: 1200, created_at: '2026-11-22T10:00:00' },
-          { provider: 'fixture', model: 'model-b', endpoint: 'followup_once', error_message: 'fixture once error', retry_count: 0, latency_ms: 1800, created_at: '2026-11-22T11:00:00' },
-        ] };
+        body = {
+          errors: [
+            {
+              provider: 'fixture',
+              model: 'model-a',
+              endpoint: 'followup_stream',
+              error_message: 'fixture stream error',
+              retry_count: 1,
+              latency_ms: 1200,
+              created_at: '2026-11-22T10:00:00',
+            },
+            {
+              provider: 'fixture',
+              model: 'model-b',
+              endpoint: 'followup_once',
+              error_message: 'fixture once error',
+              retry_count: 0,
+              latency_ms: 1800,
+              created_at: '2026-11-22T11:00:00',
+            },
+          ],
+        };
       } else {
         await route.fulfill({ status: 404, json: { error: 'unexpected browser mock: ' + path } });
         return;

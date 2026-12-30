@@ -115,11 +115,9 @@ router.post('/users', validateBody(adminCreateUserSchema), async (req: Authentic
 
     // bcrypt 故意设计得慢；同登录/注册，走异步版本，避免阻塞事件循环。
     const hashedPassword = await bcrypt.hash(password, 10);
-    const result = db.prepare('INSERT INTO users (username, password, role) VALUES (?, ?, ?)').run(
-      username,
-      hashedPassword,
-      role
-    );
+    const result = db
+      .prepare('INSERT INTO users (username, password, role) VALUES (?, ?, ?)')
+      .run(username, hashedPassword, role);
     const row = findUser(Number(result.lastInsertRowid));
     if (!row) return res.status(500).json({ error: '创建用户失败' });
     res.status(201).json({ user: mapAdminUser(row) });
@@ -161,24 +159,28 @@ router.patch('/users/:id/role', validateBody(adminSetRoleSchema), (req: Authenti
 // POST /api/admin/users/:id/reset-password —— 管理员重置密码。
 // 重置后立即吊销该账号所有旧令牌（包括当前被重置者已登录的会话）；
 // 重置自己也可以，但当前管理员随后需要重新登录。
-router.post('/users/:id/reset-password', validateBody(adminResetPasswordSchema), async (req: AuthenticatedRequest, res) => {
-  try {
-    const id = parseUserId(req.params.id);
-    if (id === null) return res.status(400).json({ error: '无效的用户 ID' });
-    const target = findUser(id);
-    if (!target) return res.status(404).json({ error: '用户不存在' });
+router.post(
+  '/users/:id/reset-password',
+  validateBody(adminResetPasswordSchema),
+  async (req: AuthenticatedRequest, res) => {
+    try {
+      const id = parseUserId(req.params.id);
+      if (id === null) return res.status(400).json({ error: '无效的用户 ID' });
+      const target = findUser(id);
+      if (!target) return res.status(404).json({ error: '用户不存在' });
 
-    const hashedPassword = await bcrypt.hash(String(req.body.newPassword), 10);
-    db.prepare('UPDATE users SET password = ?, token_valid_after = ? WHERE id = ?').run(
-      hashedPassword,
-      nextRevocationTime(),
-      id
-    );
-    res.json({ success: true });
-  } catch (error: unknown) {
-    res.status(500).json({ error: '重置密码失败', message: errMsg(error) });
-  }
-});
+      const hashedPassword = await bcrypt.hash(String(req.body.newPassword), 10);
+      db.prepare('UPDATE users SET password = ?, token_valid_after = ? WHERE id = ?').run(
+        hashedPassword,
+        nextRevocationTime(),
+        id,
+      );
+      res.json({ success: true });
+    } catch (error: unknown) {
+      res.status(500).json({ error: '重置密码失败', message: errMsg(error) });
+    }
+  },
+);
 
 // PATCH /api/admin/users/:id/disabled —— 停用 / 重新启用账号。
 // 停用同时吊销旧令牌：即使之后重新启用，旧令牌也必须重新登录。
@@ -192,11 +194,7 @@ router.patch('/users/:id/disabled', validateBody(adminSetDisabledSchema), (req: 
 
     const disabled = req.body.disabled === true;
     if (disabled) {
-      if (
-        target.role === 'admin' &&
-        Number(target.disabled) === 0 &&
-        countActiveAdmins() <= 1
-      ) {
+      if (target.role === 'admin' && Number(target.disabled) === 0 && countActiveAdmins() <= 1) {
         return res.status(400).json({ error: '至少需要保留一名可用的管理员' });
       }
       if (target.id === req.userId) {
@@ -239,7 +237,8 @@ router.delete('/users/:id', validateBody(adminDeleteUserSchema), async (req: Aut
       return res.status(400).json({ error: '至少需要保留一名可用的管理员' });
     }
 
-    const admin = db.prepare('SELECT password FROM users WHERE id = ?').get(req.userId) as { password: string } | undefined;
+    const admin = db.prepare('SELECT password FROM users WHERE id = ?').get(req.userId) as
+      { password: string } | undefined;
     if (!admin) return res.status(401).json({ error: '当前管理员账号不存在' });
     const passwordOk = await bcrypt.compare(String(req.body.password), admin.password);
     if (!passwordOk) return res.status(400).json({ error: '当前管理员密码不正确' });

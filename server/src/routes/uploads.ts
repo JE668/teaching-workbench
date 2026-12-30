@@ -7,11 +7,7 @@ import { db } from '../config/database.js';
 import { AuthenticatedRequest } from '../types/index.js';
 import { log } from '../utils/logger.js';
 import { rateLimit } from '../middleware/rateLimit.js';
-import {
-  stagingDirFor,
-  discardStagedImage,
-  STAGING_DIR_NAME,
-} from '../services/imageLifecycle.js';
+import { stagingDirFor, discardStagedImage, STAGING_DIR_NAME } from '../services/imageLifecycle.js';
 import { saveOcrResults, ocrImage } from '../services/ocr.js';
 import { resolveOwnedUploadRelPath } from '../services/ai/utils.js';
 import { errMsg } from '../utils/error.js';
@@ -115,8 +111,7 @@ const upload = multer({
 router.post('/upload', uploadLimiter, (req: AuthenticatedRequest, res) => {
   upload.array('images', 5)(req, res, (err) => {
     if (err) {
-      const message =
-        err.code === 'LIMIT_FILE_SIZE' ? '图片过大，单张不能超过 40MB' : err.message;
+      const message = err.code === 'LIMIT_FILE_SIZE' ? '图片过大，单张不能超过 40MB' : err.message;
       return res.status(400).json({ error: message });
     }
     if (!req.files || req.files.length === 0) {
@@ -245,7 +240,8 @@ router.get('/images/:userId/:filename', (req: AuthenticatedRequest, res) => {
 
   // 关键：只能读自己目录下的文件，否则 B 能读 A 的学生照片
   const myUsername = String(
-    ((db.prepare('SELECT username FROM users WHERE id = ?').get(req.userId) as { username: string } | undefined)?.username || '')
+    (db.prepare('SELECT username FROM users WHERE id = ?').get(req.userId) as { username: string } | undefined)
+      ?.username || '',
   );
   const mine = ownerParam === String(req.userId) || (myUsername !== '' && ownerParam === myUsername);
   if (!mine) {

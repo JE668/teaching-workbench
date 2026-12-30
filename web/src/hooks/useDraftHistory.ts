@@ -21,8 +21,7 @@ export interface UnifiedDraft<TContent extends object = DraftContent> {
   updated_at: string;
 }
 
-export interface DraftVersion<TContent extends object = DraftContent>
-  extends UnifiedDraft<TContent> {
+export interface DraftVersion<TContent extends object = DraftContent> extends UnifiedDraft<TContent> {
   content: TContent;
   is_branch: boolean;
   base_version: number | null;
@@ -230,11 +229,7 @@ export interface UseDraftHistoryResult<TContent extends object = DraftContent> {
   load: () => Promise<DraftSnapshot<TContent> | null>;
   clearError: () => void;
   saveMain: (content?: TContent, label?: string) => Promise<UnifiedDraft<TContent> | null>;
-  createBranch: (
-    baseDraftId: number,
-    label: string,
-    content?: TContent,
-  ) => Promise<UnifiedDraft<TContent> | null>;
+  createBranch: (baseDraftId: number, label: string, content?: TContent) => Promise<UnifiedDraft<TContent> | null>;
   rollback: (targetVersion: number) => Promise<UnifiedDraft<TContent> | null>;
   previewMerge: (branchDraftId: number) => Promise<ThreeWayMergePreview<TContent> | null>;
   mergeBranch: (branchDraftId: number) => Promise<MergeBranchResult<TContent>>;
@@ -326,7 +321,10 @@ export function useDraftHistory<TContent extends object = DraftContent>(
       setPendingAction('save');
       setError(null);
       try {
-        const response = (await api.post(path, { content, ...(label !== undefined ? { label } : {}) })) as DraftResponse<TContent>;
+        const response = (await api.post(path, {
+          content,
+          ...(label !== undefined ? { label } : {}),
+        })) as DraftResponse<TContent>;
         const draft = { ...response.draft, content };
         setCurrentDraft(draft);
         await load();

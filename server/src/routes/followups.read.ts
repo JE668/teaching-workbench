@@ -1,8 +1,14 @@
 import { Router, Response } from 'express';
 import { db } from '../config/database.js';
 import { AuthenticatedRequest } from '../types/index.js';
-import { mapFollowUp, mapFollowUps, parseImages, normalizeSessionCount, normalizeCourseType,
-  normalizeFollowUpModule } from '../utils/mappers.js';
+import {
+  mapFollowUp,
+  mapFollowUps,
+  parseImages,
+  normalizeSessionCount,
+  normalizeCourseType,
+  normalizeFollowUpModule,
+} from '../utils/mappers.js';
 import { errMsg } from '../utils/error.js';
 
 /**
@@ -116,9 +122,10 @@ router.get('/stats', (req: AuthenticatedRequest, res: Response) => {
     const userId = req.userId!;
 
     // 仅取需要的列，避免把全文都拉出来
-    const rows = db
-      .prepare('SELECT images, subject FROM followups WHERE user_id = ?')
-      .all(userId) as { images: string | null; subject: string }[];
+    const rows = db.prepare('SELECT images, subject FROM followups WHERE user_id = ?').all(userId) as {
+      images: string | null;
+      subject: string;
+    }[];
 
     const totalImages = rows.reduce((sum, r) => sum + parseImages(r.images).length, 0);
 
@@ -147,7 +154,7 @@ router.get('/suggestions', (req: AuthenticatedRequest, res: Response) => {
     const scoped = studentId
       ? (db
           .prepare(
-            'SELECT topic, performance FROM followups WHERE user_id = ? AND student_id = ? ORDER BY created_at DESC LIMIT 100'
+            'SELECT topic, performance FROM followups WHERE user_id = ? AND student_id = ? ORDER BY created_at DESC LIMIT 100',
           )
           .all(userId, studentId) as SuggestionRow[])
       : [];
@@ -205,7 +212,7 @@ router.get('/last', (req: AuthenticatedRequest, res: Response) => {
       .prepare(
         `SELECT id, topic, performance, mastery, session_count, course_type, module, subject, grade, word_count, created_at
          FROM followups WHERE user_id = ? AND student_id = ?
-         ORDER BY created_at DESC, id DESC LIMIT 1`
+         ORDER BY created_at DESC, id DESC LIMIT 1`,
       )
       .get(userId, studentId) as LastFollowUpRow | undefined;
 
@@ -241,9 +248,8 @@ router.get('/:id/batch', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const followupId = parseInt(String(req.params.id), 10);
-    const f = db
-      .prepare('SELECT id, batch_id FROM followups WHERE id = ? AND user_id = ?')
-      .get(followupId, userId) as BatchIdRow | undefined;
+    const f = db.prepare('SELECT id, batch_id FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as
+      BatchIdRow | undefined;
 
     if (!f) {
       return res.status(404).json({ error: '回访记录不存在' });
@@ -273,7 +279,8 @@ router.get('/:id', (req: AuthenticatedRequest, res: Response) => {
   try {
     const userId = req.userId!;
     const followupId = parseInt(String(req.params.id), 10);
-    const row = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as FollowUpRow | undefined;
+    const row = db.prepare('SELECT * FROM followups WHERE id = ? AND user_id = ?').get(followupId, userId) as
+      FollowUpRow | undefined;
     if (!row) {
       return res.status(404).json({ error: '回访记录不存在' });
     }

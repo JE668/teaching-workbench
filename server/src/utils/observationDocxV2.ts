@@ -2,12 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import PizZip from 'pizzip';
-import {
-  OBSERVATION_V2_BLOCKS,
-  parseObservationReportV2,
-  totalScore,
-  oneLine,
-} from '../shared/observationV2.js';
+import { OBSERVATION_V2_BLOCKS, parseObservationReportV2, totalScore, oneLine } from '../shared/observationV2.js';
 
 /**
  * 听评课表 v2（A4 横向 13 行）的 Word 生成。
@@ -49,9 +44,10 @@ function loadTemplateBufferV2(): Buffer {
     const p = templatePathV2();
     if (!fs.existsSync(p)) {
       throw new Error(
-        '听评课表 v2 模板缺失：' + p +
+        '听评课表 v2 模板缺失：' +
+          p +
           '。请确认部署产物包含 server/templates/ 目录' +
-          '（Dockerfile 需要 COPY --from=build /app/templates ./templates 这一步）。'
+          '（Dockerfile 需要 COPY --from=build /app/templates ./templates 这一步）。',
       );
     }
     cachedTemplateV2 = fs.readFileSync(p);
@@ -141,9 +137,7 @@ export async function buildObservationDocxV2(d: ObservationDocxV2Data): Promise<
   });
   // 总分按传入得分重算，不用调用方给的数 —— 手改单格后总分必然跟着对
   singles.total = String(
-    totalScore(
-      OBSERVATION_V2_BLOCKS.map((_, i) => ({ score: d.scores[i] ?? null, comment: '' }))
-    )
+    totalScore(OBSERVATION_V2_BLOCKS.map((_, i) => ({ score: d.scores[i] ?? null, comment: '' }))),
   );
 
   for (const [tag, value] of Object.entries(singles)) {
@@ -160,7 +154,7 @@ export async function buildObservationDocxV2(d: ObservationDocxV2Data): Promise<
  */
 export async function buildObservationDocxV2FromReport(
   meta: Omit<ObservationDocxV2Data, 'scores' | 'highlight' | 'optimize'>,
-  report: string
+  report: string,
 ): Promise<Buffer> {
   const parsed = parseObservationReportV2(report);
   return buildObservationDocxV2({

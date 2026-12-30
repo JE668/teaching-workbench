@@ -36,7 +36,7 @@ export function VoiceButton({ onText, lang = 'zh-CN' }: VoiceButtonProps) {
           'inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium ring-1 transition-colors',
           active
             ? 'bg-red-50 dark:bg-red-900/30 text-red-600 ring-red-200'
-            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            : 'bg-slate-50 dark:bg-slate-900/50 text-slate-500 dark:text-slate-400 ring-slate-200 dark:ring-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800',
         )}
         aria-pressed={active}
       >

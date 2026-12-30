@@ -14,7 +14,7 @@ const stripComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 /** 取 @layer 之前（全局层）的 @import 语句 */
 const topLevelImports = (css: string): string[] => {
   const head = stripComments(css).split('@layer')[0];
-  return [...head.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
+  return [...head.matchAll(/@import\s+['"]([^'"]+)['"]/g)].map((m) => m[1]);
 };
 
 /** 取配置里某一段（boxShadow / borderRadius）的源码文本，按花括号配平 */
@@ -35,7 +35,7 @@ function section(name: string): string {
 
 /** 从某一段里取某个键的字符串值 */
 function valueIn(sec: string, key: string): string | null {
-  const m = new RegExp('(?:^|[{,\\s])\'?' + key + '\'?:\\s*\'([^\']+)\'').exec(sec);
+  const m = new RegExp("(?:^|[{,\\s])'?" + key + "'?:\\s*'([^']+)'").exec(sec);
   return m ? m[1] : null;
 }
 
@@ -45,7 +45,7 @@ const radii = section('borderRadius');
 /** design-tokens.css 里所有声明（去掉注释后），形如 [变量名, 值] */
 function tokenDecls(): Array<[string, string]> {
   return [...stripComments(tokensCss).matchAll(/(--[a-z0-9-]+)\s*:\s*([^;]+);/g)].map(
-    m => [m[1], m[2].trim()] as [string, string],
+    (m) => [m[1], m[2].trim()] as [string, string],
   );
 }
 
@@ -73,7 +73,7 @@ describe('Tailwind 4 迁移的护栏', () => {
     // 高对比度块是"覆盖"，允许同名二次声明；这里只查同一块内部有没有重复。
     const rootBlock = /:root\s*\{([\s\S]*?)\n\}/.exec(stripComments(tokensCss));
     expect(rootBlock).toBeTruthy();
-    const names = [...(rootBlock?.[1] ?? '').matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m => m[1]);
+    const names = [...(rootBlock?.[1] ?? '').matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]);
     const dup = names.filter((n, i) => names.indexOf(n) !== i);
     expect(dup).toEqual([]);
   });
@@ -113,9 +113,9 @@ describe('Tailwind 4 迁移的护栏', () => {
   it('index.css 自带 :root 令牌块，补齐 v3 从未落地的运行时变量（72 个中声明 70 个）', () => {
     // 背景：v3 的 design-tokens.css 被 PostCSS 丢弃，index.css 里二十多条活规则引用的变量
     // 一直解析为空。补声明是「让已有样式恢复生效」，不是新增设计。
-    const rootBlock = /@layer base\s*\{[\s\S]*?:root\s*\{([\s\S]*?)\n  \}/.exec(stripComments(indexCss));
+    const rootBlock = /@layer base\s*\{[\s\S]*?:root\s*\{([\s\S]*?)\n {2}\}/.exec(stripComments(indexCss));
     expect(rootBlock).toBeTruthy();
-    const names = new Set([...(rootBlock?.[1] ?? '').matchAll(/(--[a-z0-9-]+)\s*:/g)].map(m => m[1]));
+    const names = new Set([...(rootBlock?.[1] ?? '').matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]));
     // 每类抽一个代表：文字 / 背景 / 字号 / 间距 / 动效 / 层级 / 组件尺寸 / 布局 / 渐变 / 阴影
     for (const name of [
       '--text-primary',
@@ -138,7 +138,7 @@ describe('Tailwind 4 迁移的护栏', () => {
   });
 
   it(':root 令牌块不碰 Tailwind 的保留命名空间（--color-* / --radius-sm 至 xl / --line-height-*）', () => {
-    const rootBlock = /@layer base\s*\{[\s\S]*?:root\s*\{([\s\S]*?)\n  \}/.exec(stripComments(indexCss));
+    const rootBlock = /@layer base\s*\{[\s\S]*?:root\s*\{([\s\S]*?)\n {2}\}/.exec(stripComments(indexCss));
     const body = rootBlock?.[1] ?? '';
     // --color-* 由 tailwind.config.js 的 colors 提供，再声明一份就是两套值。
     expect(body).not.toMatch(/--color-[a-z0-9-]+\s*:/);
@@ -163,7 +163,7 @@ describe('Tailwind 4 迁移的护栏', () => {
   });
 
   it('.dark 里重定义了同一批语义令牌（否则遗留的深色组件规则会读到浅色值）', () => {
-    const darkBlock = /\.dark\s*\{([\s\S]*?)\n  \}/.exec(stripComments(indexCss));
+    const darkBlock = /\.dark\s*\{([\s\S]*?)\n {2}\}/.exec(stripComments(indexCss));
     expect(darkBlock).toBeTruthy();
     const body = darkBlock?.[1] ?? '';
     expect(body).toMatch(/--text-primary:\s*#f1f5f9/);

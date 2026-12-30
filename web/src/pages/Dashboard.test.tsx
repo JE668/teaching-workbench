@@ -38,7 +38,7 @@ function mockApi(
   students: unknown[],
   stats: Record<string, unknown>,
   pending: unknown[] = [],
-  summaryOverride?: { total: number; subjects: number; recent: unknown[] }
+  summaryOverride?: { total: number; subjects: number; recent: unknown[] },
 ) {
   get.mockImplementation((path: string) => {
     if (path === '/students/summary') {
@@ -65,7 +65,7 @@ describe('工作台 · 统计', () => {
     mockApi(
       [makeStudent({ id: 1, subject: '数学' }), makeStudent({ id: 2, subject: '英语' })],
       // 故意让 stats 的数量大于列表长度，验证确实用了统计接口
-      { totalFollowUps: 137, totalImages: 42, subjects: 5, recent: [] }
+      { totalFollowUps: 137, totalImages: 42, subjects: 5, recent: [] },
     );
 
     renderWithProviders(<Dashboard />);
@@ -89,7 +89,7 @@ describe('工作台 · 统计', () => {
         makeStudent({ id: 2, subject: '数学' }),
         makeStudent({ id: 3, subject: '英语' }),
       ],
-      { totalFollowUps: 0, totalImages: 0, subjects: 0, recent: [] }
+      { totalFollowUps: 0, totalImages: 0, subjects: 0, recent: [] },
     );
 
     renderWithProviders(<Dashboard />);
@@ -105,7 +105,7 @@ describe('工作台 · 统计', () => {
       { totalFollowUps: 0, totalImages: 0, subjects: 0, recent: [] },
       [],
       // 故意与列表不一致：验证组件用的是聚合返回值，而不是本地数组
-      { total: 99, subjects: 7, recent: [] }
+      { total: 99, subjects: 7, recent: [] },
     );
 
     renderWithProviders(<Dashboard />);

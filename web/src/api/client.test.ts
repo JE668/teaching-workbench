@@ -126,7 +126,11 @@ describe('ApiClient', () => {
         headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
       });
       let caught: unknown;
-      try { await api.post('/teaching-data/2step/send', {}); } catch (err) { caught = err; }
+      try {
+        await api.post('/teaching-data/2step/send', {});
+      } catch (err) {
+        caught = err;
+      }
       expect(caught).toBeInstanceOf(ApiError);
       expect((caught as ApiError).message).toBe('验证码发送过于频繁，请 12 秒后再试');
       expect((caught as ApiError).status).toBe(429);
@@ -140,7 +144,11 @@ describe('ApiClient', () => {
         headers: { get: (name: string) => (name === 'Retry-After' ? '30' : null) },
       });
       let fromHeader: unknown;
-      try { await api.post('/test', {}); } catch (err) { fromHeader = err; }
+      try {
+        await api.post('/test', {});
+      } catch (err) {
+        fromHeader = err;
+      }
       expect((fromHeader as ApiError).retryAfter).toBe(30);
       expect(readRetryAfter(fromHeader)).toBe(30);
       expect(readRetryAfter(new Error('普通错误'))).toBeUndefined();
@@ -151,7 +159,8 @@ describe('ApiClient', () => {
     it('发送正确的 headers', async () => {
       api.setToken('test-token');
       const mockReader = {
-        read: vi.fn()
+        read: vi
+          .fn()
           .mockResolvedValueOnce({ done: false, value: new TextEncoder().encode('data: {"text":"hello"}\n\n') })
           .mockResolvedValueOnce({ done: true, value: undefined }),
         releaseLock: vi.fn(),

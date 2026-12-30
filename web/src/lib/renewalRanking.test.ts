@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  compareNullableNumberDesc,
-  rankByRenewalMetric,
-  type RenewalRankingMetrics,
-} from './renewalRanking';
+import { compareNullableNumberDesc, rankByRenewalMetric, type RenewalRankingMetrics } from './renewalRanking';
 
 interface Row extends RenewalRankingMetrics {
   name: string;
@@ -21,7 +17,7 @@ function row(name: string, overrides: Partial<Row> = {}): Row {
 }
 
 const byName = (item: Row) => item.name;
-const names = (items: Row[]) => items.map(item => item.name);
+const names = (items: Row[]) => items.map((item) => item.name);
 
 describe('renewalRanking', () => {
   it('预存模式按预存率、预存人数降序，空率最后且名称打破平局', () => {

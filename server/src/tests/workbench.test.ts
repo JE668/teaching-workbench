@@ -32,29 +32,43 @@ let wbServer: Server;
 let wbBase = '';
 
 function wbReport(month: string): number {
-  const inserted = renewalDb.prepare(
-    "INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at) " +
-    "VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')",
-  ).run('wb-' + month, month, WB_USER);
+  const inserted = renewalDb
+    .prepare(
+      'INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at) ' +
+        "VALUES (?, NULL, 1, ?, '小榄龙山学习中心', ?, 0, 0, 'committed', '', '2026-12-07 09:00:00')",
+    )
+    .run('wb-' + month, month, WB_USER);
   return Number(inserted.lastInsertRowid);
 }
 
 function wbStudent(reportId: number, studentId: string, renewed: number): void {
-  renewalDb.prepare('INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, 1)')
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_student_detail (report_id, student_id, student_name, manager, grade, renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, 1)',
+    )
     .run(reportId, studentId, '学生' + studentId, '郑淼林', '初二', renewed);
 }
 
 function wbSubject(reportId: number, studentId: string, subject: string, renewed: number | null): void {
-  renewalDb.prepare('INSERT INTO renewal_subject_detail (report_id, student_id, student_name, teacher, manager, grade, subject, subject_renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)')
+  renewalDb
+    .prepare(
+      'INSERT INTO renewal_subject_detail (report_id, student_id, student_name, teacher, manager, grade, subject, subject_renewed, source_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)',
+    )
     .run(reportId, studentId, '学生' + studentId, '刘永棒', '郑淼林', '初二', subject, renewed);
 }
 
 function wbManager(reportId: number, cashflow: number, task: number): void {
-  renewalDb.prepare('INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)')
+  renewalDb
+    .prepare(
+      'INSERT OR REPLACE INTO renewal_manager_target (report_id, user_id, manager_name, target_amount) VALUES (?, ?, ?, ?)',
+    )
     .run(reportId, WB_USER, '郑淼林', task);
-  renewalDb.prepare(`INSERT INTO renewal_live_perf
+  renewalDb
+    .prepare(
+      `INSERT INTO renewal_live_perf
     (report_id, uploaded_by, person, student, grade, contract_type, product_type, new_amount, renew_amount, refund_amount, total_amount, source_row)
-    VALUES (?, ?, '郑淼林', '首页学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`)
+    VALUES (?, ?, '郑淼林', '首页学生', '初二', '续费合同', '一对一', 0, ?, 0, ?, 1)`,
+    )
     .run(reportId, WB_USER, cashflow, cashflow);
 }
 
@@ -69,7 +83,9 @@ before(async () => {
 });
 
 after(async () => {
-  await new Promise<void>((resolve, reject) => { wbServer.close(error => (error ? reject(error) : resolve())); });
+  await new Promise<void>((resolve, reject) => {
+    wbServer.close((error) => (error ? reject(error) : resolve()));
+  });
 });
 
 test('一个批次都没有：首页给上传提示，不摆一排 0', () => {

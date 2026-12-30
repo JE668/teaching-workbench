@@ -116,12 +116,17 @@ export default function AIBudgetAlert() {
             <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{message}</p>
 
             {/* 进度条 */}
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准</p>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              花费按 token 用量估算（/ai-metrics/spend），实际以服务商账单为准
+            </p>
             <div className="mt-3 space-y-3">
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                   <span>本月预算</span>
-                  <span>¥{currentMonthSpent.toFixed(2)} / ¥{monthlyBudget.toFixed(2)} ({Math.round(monthlyUsagePercent * 100)}%)</span>
+                  <span>
+                    ¥{currentMonthSpent.toFixed(2)} / ¥{monthlyBudget.toFixed(2)} (
+                    {Math.round(monthlyUsagePercent * 100)}%)
+                  </span>
                 </div>
                 <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div
@@ -136,7 +141,9 @@ export default function AIBudgetAlert() {
               <div>
                 <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
                   <span>今日预算</span>
-                  <span>¥{currentDaySpent.toFixed(2)} / ¥{dailyBudget.toFixed(2)} ({Math.round(dailyUsagePercent * 100)}%)</span>
+                  <span>
+                    ¥{currentDaySpent.toFixed(2)} / ¥{dailyBudget.toFixed(2)} ({Math.round(dailyUsagePercent * 100)}%)
+                  </span>
                 </div>
                 <div className="h-2 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
                   <div

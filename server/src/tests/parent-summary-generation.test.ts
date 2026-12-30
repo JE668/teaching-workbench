@@ -32,23 +32,40 @@ after(async () => {
 
 function mockChat(content: string) {
   requests = [];
-  responder = () => Response.json({
-    id: 'parent-view-chat', object: 'chat.completion', created: 1, model: 'test-chat',
-    choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
-    usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
-  });
+  responder = () =>
+    Response.json({
+      id: 'parent-view-chat',
+      object: 'chat.completion',
+      created: 1,
+      model: 'test-chat',
+      choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+      usage: { prompt_tokens: 20, completion_tokens: 10, total_tokens: 30 },
+    });
 }
 
 function insertFollowup(userId: number, student: any) {
-  return Number(db.prepare(`INSERT INTO followups
+  return Number(
+    db
+      .prepare(
+        `INSERT INTO followups
     (user_id, student_id, student_name, grade, subject, topic, performance, mastery, content,
      knowledge_gain, class_performance, homework_assign, next_plan, teacher_remark, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, '分数复习', '主动参与', 'good', ?, ?, ?, ?, ?, ?, '2026-04-01 08:00:00', '2026-04-01 08:00:00')`)
-    .run(
-      userId, student.id, student.name, student.grade, student.subject,
-      '原始回访：订正第3题通分，仍需每天检查约分。',
-      '已能说明通分依据', '能主动订正错题', '完成分数练习并复查', '下周巩固约分', '继续保持主动提问',
-    ).lastInsertRowid);
+    VALUES (?, ?, ?, ?, ?, '分数复习', '主动参与', 'good', ?, ?, ?, ?, ?, ?, '2026-04-01 08:00:00', '2026-04-01 08:00:00')`,
+      )
+      .run(
+        userId,
+        student.id,
+        student.name,
+        student.grade,
+        student.subject,
+        '原始回访：订正第3题通分，仍需每天检查约分。',
+        '已能说明通分依据',
+        '能主动订正错题',
+        '完成分数练习并复查',
+        '下周巩固约分',
+        '继续保持主动提问',
+      ).lastInsertRowid,
+  );
 }
 
 test('回访生成家长视图时携带结构化板块，返回严格的三条进展和两条配合事项', async () => {
@@ -81,11 +98,18 @@ test('月报汇总 summary、plan、exam 条目，坏 JSON 时返回完整兜底
   const teacher = await createUser('parent-generation-report');
   const userId = userIdOf(teacher);
   const student = await createStudent(teacher, { name: '月报摘要学生', subject: '数学' });
-  const reportId = Number(db.prepare(`INSERT INTO monthly_reports
+  const reportId = Number(
+    db
+      .prepare(
+        `INSERT INTO monthly_reports
     (user_id, student_id, year_month, grade, subject, created_at)
-    VALUES (?, ?, '2026-04', '五年级', '数学', '2026-04-30 08:00:00')`)
-    .run(userId, student.id).lastInsertRowid);
-  const addItem = db.prepare('INSERT INTO report_items (user_id, report_id, kind, content, sort, seq) VALUES (?, ?, ?, ?, ?, ?)');
+    VALUES (?, ?, '2026-04', '五年级', '数学', '2026-04-30 08:00:00')`,
+      )
+      .run(userId, student.id).lastInsertRowid,
+  );
+  const addItem = db.prepare(
+    'INSERT INTO report_items (user_id, report_id, kind, content, sort, seq) VALUES (?, ?, ?, ?, ?, ?)',
+  );
   addItem.run(userId, reportId, 'summary', '本月掌握异分母分数加减。', 1, 1);
   addItem.run(userId, reportId, 'plan', '下月重点练习应用题建模。', 2, 1);
   addItem.run(userId, reportId, 'exam', '阶测中约分步骤仍有遗漏。', 3, 1);
@@ -114,10 +138,8 @@ test('缺失或跨租户来源拒绝生成，上游错误保留给调用方并�
   await assert.rejects(generateParentView(userIdOf(other), 'followup', followupId), /Source data not found/);
   assert.equal(requests.length, 0);
 
-  responder = () => Response.json(
-    { error: { message: 'parent upstream rejected', type: 'server_error' } },
-    { status: 500 },
-  );
+  responder = () =>
+    Response.json({ error: { message: 'parent upstream rejected', type: 'server_error' } }, { status: 500 });
   await assert.rejects(generateParentView(userId, 'followup', followupId), /parent upstream rejected/);
   // OpenAI SDK 可对 500 自动重试；关键是确实走了上游失败路径，而非写死重试次数。
   assert.ok(requests.length >= 1);

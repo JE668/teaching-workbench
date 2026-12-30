@@ -39,11 +39,9 @@ const TEMPLATE = {
   updatedAt: '2026-11-01 10:00:00',
 };
 
-const XLSX_FILE = new File(
-  ['excel-template'],
-  '季度月报.xlsx',
-  { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }
-);
+const XLSX_FILE = new File(['excel-template'], '季度月报.xlsx', {
+  type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+});
 
 const INSPECTION = {
   sheetNames: ['Sheet1', '秋季'],
@@ -118,9 +116,7 @@ describe('Excel 月报模板面板', () => {
     });
     expect(await screen.findByText('模板已保存')).toBeInTheDocument();
     expect(screen.getByLabelText('模板名称')).toHaveValue('');
-    expect(
-      screen.getByLabelText('单元格映射（JSON 对象，键为单元格地址，值为字段路径）')
-    ).toHaveValue('');
+    expect(screen.getByLabelText('单元格映射（JSON 对象，键为单元格地址，值为字段路径）')).toHaveValue('');
     expect(screen.queryByText('季度月报.xlsx')).not.toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
     expect(get).toHaveBeenNthCalledWith(2, '/reports/excel-templates');

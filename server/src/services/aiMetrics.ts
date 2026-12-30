@@ -17,7 +17,7 @@ export interface AiMetricsRecord {
   userId: number;
   provider: string;
   model: string;
-  endpoint: string;           // 如 followup_stream, report_summary, report_plan
+  endpoint: string; // 如 followup_stream, report_summary, report_plan
   promptTokens?: number;
   completionTokens?: number;
   totalTokens?: number;
@@ -40,7 +40,7 @@ export async function recordAiMetrics(record: AiMetricsRecord): Promise<void> {
       `INSERT INTO ai_metrics
          (user_id, provider, model, endpoint, prompt_tokens, completion_tokens, total_tokens,
           latency_ms, status, error_message, retry_count, word_count, word_range_min, word_range_max, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','+8 hours'))`
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now','+8 hours'))`,
     );
     stmt.run(
       record.userId,
@@ -56,7 +56,7 @@ export async function recordAiMetrics(record: AiMetricsRecord): Promise<void> {
       record.retryCount ?? 0,
       record.wordCount ?? null,
       record.wordRangeMin ?? null,
-      record.wordRangeMax ?? null
+      record.wordRangeMax ?? null,
     );
   } catch (error: unknown) {
     log.warn({ err: errMsg(error) }, 'AI 指标记录失败');
@@ -68,8 +68,9 @@ export async function recordAiMetrics(record: AiMetricsRecord): Promise<void> {
  */
 export function getAiMetricsSummary(userId: number, days = 30): any {
   try {
-    return db.prepare(
-      `SELECT
+    return db
+      .prepare(
+        `SELECT
          provider,
          model,
          endpoint,
@@ -83,8 +84,9 @@ export function getAiMetricsSummary(userId: number, days = 30): any {
        FROM ai_metrics
        WHERE user_id = ? AND created_at >= datetime('now', '-' || ? || ' days', '+8 hours')
        GROUP BY provider, model, endpoint
-       ORDER BY last_call DESC`
-    ).all(userId, days);
+       ORDER BY last_call DESC`,
+      )
+      .all(userId, days);
   } catch (error: unknown) {
     log.warn({ err: errMsg(error) }, '获取 AI 指标统计失败');
     return [];
@@ -96,13 +98,15 @@ export function getAiMetricsSummary(userId: number, days = 30): any {
  */
 export function getRecentAiErrors(userId: number, limit = 20): any {
   try {
-    return db.prepare(
-      `SELECT provider, model, endpoint, error_message, retry_count, latency_ms, created_at
+    return db
+      .prepare(
+        `SELECT provider, model, endpoint, error_message, retry_count, latency_ms, created_at
        FROM ai_metrics
        WHERE user_id = ? AND status = 'error'
        ORDER BY created_at DESC
-       LIMIT ?`
-    ).all(userId, limit);
+       LIMIT ?`,
+      )
+      .all(userId, limit);
   } catch (error: unknown) {
     log.warn({ err: errMsg(error) }, '获取 AI 错误记录失败');
     return [];
@@ -123,11 +127,13 @@ export function getRecentAiErrors(userId: number, limit = 20): any {
 export function cleanupAiMetrics(retainDays = 90, userId?: number): number {
   const days = Math.max(7, Math.floor(retainDays));
   try {
-    const info = db.prepare(
-      `DELETE FROM ai_metrics
+    const info = db
+      .prepare(
+        `DELETE FROM ai_metrics
        WHERE created_at < datetime('now', '-' || ? || ' days', '+8 hours')
-         ${userId === undefined ? '' : 'AND user_id = ?'}`
-    ).run(...(userId === undefined ? [days] : [days, userId]));
+         ${userId === undefined ? '' : 'AND user_id = ?'}`,
+      )
+      .run(...(userId === undefined ? [days] : [days, userId]));
     return info.changes;
   } catch (error: unknown) {
     log.warn({ err: errMsg(error) }, '清理 AI 指标失败');

@@ -3,24 +3,51 @@ import type { RenewalRecon } from './renewal';
 
 export type ReconciliationStatus = 'matched' | 'different' | 'incomplete';
 export interface ReconciliationMetric {
-  key: string; label: string; unit: '元' | '人' | '科次' | '课时';
-  left: number | null; right: number | null; delta: number | null; state: ReconciliationStatus;
+  key: string;
+  label: string;
+  unit: '元' | '人' | '科次' | '课时';
+  left: number | null;
+  right: number | null;
+  delta: number | null;
+  state: ReconciliationStatus;
 }
 export interface ReconciliationCheck {
-  key: string; title: string; question: string; status: ReconciliationStatus; summary: string;
+  key: string;
+  title: string;
+  question: string;
+  status: ReconciliationStatus;
+  summary: string;
   left: { label: string; source: string; asOf: string | null };
   right: { label: string; source: string; asOf: string | null };
-  metrics: ReconciliationMetric[]; caveats: string[];
+  metrics: ReconciliationMetric[];
+  caveats: string[];
 }
 export interface HourConcept {
-  key: string; label: string; value: number | null; unit: 'h'; source: string; scope: string; definition: string;
-  asOf: string | null; range: { from: string; to: string } | null; detail: string;
+  key: string;
+  label: string;
+  value: number | null;
+  unit: 'h';
+  source: string;
+  scope: string;
+  definition: string;
+  asOf: string | null;
+  range: { from: string; to: string } | null;
+  detail: string;
 }
 export interface ReconciliationCenter {
-  month: string; months: string[]; generatedAt: string; checks: ReconciliationCheck[];
+  month: string;
+  months: string[];
+  generatedAt: string;
+  checks: ReconciliationCheck[];
   hours: {
     sources: HourConcept[];
-    monthlyComparison: { left: number | null; right: number | null; delta: number | null; status: ReconciliationStatus; message: string };
+    monthlyComparison: {
+      left: number | null;
+      right: number | null;
+      delta: number | null;
+      status: ReconciliationStatus;
+      message: string;
+    };
   };
   notes: string[];
 }

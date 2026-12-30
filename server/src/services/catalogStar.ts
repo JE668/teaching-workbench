@@ -33,11 +33,7 @@ export interface StarSuggestProgress {
 }
 
 /** 每批完成后回调：decisions 是该批有效决策，供上层立即落库 */
-export type StarBatchCallback = (
-  batch: number,
-  totalBatches: number,
-  decisions: StarDecision[]
-) => void;
+export type StarBatchCallback = (batch: number, totalBatches: number, decisions: StarDecision[]) => void;
 
 type StarGenerator = (userId: number, prompt: string) => Promise<string>;
 
@@ -84,7 +80,7 @@ export async function suggestMasteryStars(
   userId: number,
   courses: StarCourseInput[],
   onBatch: StarBatchCallback,
-  scope: StarScope = {}
+  scope: StarScope = {},
 ): Promise<StarSuggestResult> {
   const model = getAiConfig(userId).model;
   if (!courses.length) {
@@ -115,7 +111,7 @@ export async function suggestMasteryStars(
 
     log.info(
       { batch: i + 1, totalBatches: groups.length, groupSize: group.length, decisions: decisions.length },
-      '掌握星级第 ' + (i + 1) + ' 批完成'
+      '掌握星级第 ' + (i + 1) + ' 批完成',
     );
   }
 

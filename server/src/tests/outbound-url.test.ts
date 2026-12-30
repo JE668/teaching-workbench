@@ -23,7 +23,10 @@ describe('出站地址校验 · 协议与形状', () => {
   });
 
   test('拒绝 URL 内嵌用户名密码', () => {
-    assert.throws(() => assertSafeUrlShape('https://user:pass@api.example.com/v1', { allowPrivate: true }), /用户名或密码/);
+    assert.throws(
+      () => assertSafeUrlShape('https://user:pass@api.example.com/v1', { allowPrivate: true }),
+      /用户名或密码/,
+    );
   });
 
   test('拒绝空地址与残缺地址', () => {
@@ -69,7 +72,16 @@ describe('出站地址校验 · 内网与回环', () => {
   });
 
   test('IPv4 / IPv6 判定覆盖保留段', () => {
-    for (const ip of ['0.0.0.0', '127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.169.254', '224.0.0.1', '255.255.255.255']) {
+    for (const ip of [
+      '0.0.0.0',
+      '127.0.0.1',
+      '10.0.0.1',
+      '172.16.0.1',
+      '192.168.1.1',
+      '169.254.169.254',
+      '224.0.0.1',
+      '255.255.255.255',
+    ]) {
       assert.equal(isBlockedIPv4(ip), true, ip + ' 应被判为内网/保留');
     }
     assert.equal(isBlockedIPv4('8.8.8.8'), false);
@@ -87,7 +99,7 @@ describe('出站地址校验 · DNS 解析', () => {
     // 直接用字面量走不到 DNS 分支，这里用 localhost 的别名形式触发解析。
     await assert.rejects(
       assertSafeOutboundUrl('http://localhost.localdomain:3000/v1', { allowPrivate: false }),
-      /内网|本机|无法解析/
+      /内网|本机|无法解析/,
     );
   });
 

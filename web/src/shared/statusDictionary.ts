@@ -7,46 +7,46 @@ export type StandardStatus = 'prepaid' | 'expired' | 'renewed' | 'lost';
 
 export const STATUS_MAP: Record<string, StandardStatus> = {
   // 预交/预存/已支付变体
-  'prepaid': 'prepaid',
-  '预交': 'prepaid',
-  '预存': 'prepaid',
-  '已预交': 'prepaid',
-  'paid': 'prepaid',
-  'payed': 'prepaid',
-  'deposit': 'prepaid',
-  '预付': 'prepaid',
-  '已付': 'prepaid',
+  prepaid: 'prepaid',
+  预交: 'prepaid',
+  预存: 'prepaid',
+  已预交: 'prepaid',
+  paid: 'prepaid',
+  payed: 'prepaid',
+  deposit: 'prepaid',
+  预付: 'prepaid',
+  已付: 'prepaid',
 
   // 到期未续/过期变体
-  'expired': 'expired',
-  '到期未续': 'expired',
-  '到期': 'expired',
-  '过期': 'expired',
-  'overdue': 'expired',
-  '未续费': 'expired',
+  expired: 'expired',
+  到期未续: 'expired',
+  到期: 'expired',
+  过期: 'expired',
+  overdue: 'expired',
+  未续费: 'expired',
 
   // 已续费/续科/转化变体
-  'renewed': 'renewed',
-  '已续费': 'renewed',
-  '续科': 'renewed',
-  '续费': 'renewed',
-  'converted': 'renewed',
-  'conversion': 'renewed',
-  'renew': 'renewed',
-  'success': 'renewed',
-  '成交': 'renewed',
+  renewed: 'renewed',
+  已续费: 'renewed',
+  续科: 'renewed',
+  续费: 'renewed',
+  converted: 'renewed',
+  conversion: 'renewed',
+  renew: 'renewed',
+  success: 'renewed',
+  成交: 'renewed',
 
   // 流失/退费/放弃变体
-  'lost': 'lost',
-  '流失': 'lost',
-  '退费': 'lost',
-  'dropped': 'lost',
-  'drop': 'lost',
-  '放弃': 'lost',
-  'cancelled': 'lost',
-  'canceled': 'lost',
-  '退学': 'lost',
-  '流失生': 'lost',
+  lost: 'lost',
+  流失: 'lost',
+  退费: 'lost',
+  dropped: 'lost',
+  drop: 'lost',
+  放弃: 'lost',
+  cancelled: 'lost',
+  canceled: 'lost',
+  退学: 'lost',
+  流失生: 'lost',
 };
 
 /**
@@ -65,7 +65,12 @@ export function normalizeStatus(raw: string | null | undefined): StandardStatus 
  * 用于 getRateOverview 等聚合统计。
  */
 export function countByStatus(rawStatuses: (string | null | undefined)[]): Record<StandardStatus, number> {
-  const counts: Record<StandardStatus, number> = { prepaid: 0, expired: 0, renewed: 0, lost: 0 };
+  const counts: Record<StandardStatus, number> = {
+    prepaid: 0,
+    expired: 0,
+    renewed: 0,
+    lost: 0,
+  };
   for (const s of rawStatuses) {
     counts[normalizeStatus(s)]++;
   }
@@ -101,10 +106,10 @@ export const STATUS_LABEL: Record<StandardStatus, string> = {
  * 获取状态的语义色值（Tailwind 色板），用于前端 Badge/热力图/图表。
  */
 export const STATUS_COLOR: Record<StandardStatus, string> = {
-  prepaid: 'emerald-500',   // #10B981
-  expired: 'amber-500',     // #F59E0B
-  renewed: 'blue-500',      // #3B82F6
-  lost: 'red-500',          // #EF4444
+  prepaid: 'emerald-500', // #10B981
+  expired: 'amber-500', // #F59E0B
+  renewed: 'blue-500', // #3B82F6
+  lost: 'red-500', // #EF4444
 };
 
 /**

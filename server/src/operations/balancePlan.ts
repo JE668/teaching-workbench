@@ -109,12 +109,24 @@ export interface BalanceGapBoard {
   note: string;
 }
 
-type PlanRow = { student_id: string | null; subject: string | null; week_start: string; plan_hours: number | null; course_num: number | null };
+type PlanRow = {
+  student_id: string | null;
+  subject: string | null;
+  week_start: string;
+  plan_hours: number | null;
+  course_num: number | null;
+};
 type CoverageRow = { rows: number; active_rows: number | null; fetched_at: string | null };
 
-function pad(n: number): string { return String(n).padStart(2, '0'); }
-function localIsoDate(now: Date): string { return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate()); }
-function isoOfUtc(date: Date): string { return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate()); }
+function pad(n: number): string {
+  return String(n).padStart(2, '0');
+}
+function localIsoDate(now: Date): string {
+  return now.getFullYear() + '-' + pad(now.getMonth() + 1) + '-' + pad(now.getDate());
+}
+function isoOfUtc(date: Date): string {
+  return date.getUTCFullYear() + '-' + pad(date.getUTCMonth() + 1) + '-' + pad(date.getUTCDate());
+}
 function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
@@ -123,7 +135,10 @@ function addDaysIso(iso: string, days: number): string {
 }
 
 /** 以周一为一周起点；today 为本地自然日 YYYY-MM-DD。 */
-export function balanceGapWeeks(today = localIsoDate(new Date())): { thisWeek: { weekStart: string; weekEnd: string }; nextWeek: { weekStart: string; weekEnd: string } } {
+export function balanceGapWeeks(today = localIsoDate(new Date())): {
+  thisWeek: { weekStart: string; weekEnd: string };
+  nextWeek: { weekStart: string; weekEnd: string };
+} {
   const [y, m, d] = today.split('-').map(Number);
   const date = new Date(Date.UTC(y, m - 1, d));
   const weekday = date.getUTCDay();
@@ -137,61 +152,119 @@ export function balanceGapWeeks(today = localIsoDate(new Date())): { thisWeek: {
   };
 }
 
-function norm(value: string | null | undefined): string { return (value ?? '').trim(); }
-function splitSubjects(value: string | null | undefined): string[] {
-  return norm(value).split(SUBJECT_SPLIT).map(item => item.trim()).filter(Boolean);
+function norm(value: string | null | undefined): string {
+  return (value ?? '').trim();
 }
-function round2(value: number): number { return Math.round(value * 100) / 100; }
+function splitSubjects(value: string | null | undefined): string[] {
+  return norm(value)
+    .split(SUBJECT_SPLIT)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
 
 function emptyTotals(): BalanceGapTotals {
   return {
-    studentsWithPositiveBalance: 0, positiveSubjects: 0, inClassBalanceStudents: 0, stoppedBalanceStudents: 0, pendingBalanceStudents: 0,
-    inClassMissingStudents: 0, inClassCompleteMissingStudents: 0, inClassMissingSubjects: 0, inClassMissingHours: 0, inClassCompleteMissingHours: 0,
-    stoppedMissingStudents: 0, stoppedMissingSubjects: 0, stoppedMissingHours: 0,
-    pendingMissingStudents: 0, pendingMissingSubjects: 0, pendingMissingHours: 0,
+    studentsWithPositiveBalance: 0,
+    positiveSubjects: 0,
+    inClassBalanceStudents: 0,
+    stoppedBalanceStudents: 0,
+    pendingBalanceStudents: 0,
+    inClassMissingStudents: 0,
+    inClassCompleteMissingStudents: 0,
+    inClassMissingSubjects: 0,
+    inClassMissingHours: 0,
+    inClassCompleteMissingHours: 0,
+    stoppedMissingStudents: 0,
+    stoppedMissingSubjects: 0,
+    stoppedMissingHours: 0,
+    pendingMissingStudents: 0,
+    pendingMissingSubjects: 0,
+    pendingMissingHours: 0,
   };
 }
 
 function emptyManager(row: ManagerLedgerStudent): BalanceGapManager {
   return {
-    managerKey: row.managerKey, managerNo: row.managerNo, managerName: row.managerName,
-    inClassBalanceStudents: 0, inClassMissingStudents: 0, inClassCompleteMissingStudents: 0, inClassMissingSubjects: 0, inClassMissingHours: 0, inClassCompleteMissingHours: 0,
-    stoppedMissingStudents: 0, stoppedMissingSubjects: 0, stoppedMissingHours: 0,
-    pendingMissingStudents: 0, pendingMissingSubjects: 0, pendingMissingHours: 0,
+    managerKey: row.managerKey,
+    managerNo: row.managerNo,
+    managerName: row.managerName,
+    inClassBalanceStudents: 0,
+    inClassMissingStudents: 0,
+    inClassCompleteMissingStudents: 0,
+    inClassMissingSubjects: 0,
+    inClassMissingHours: 0,
+    inClassCompleteMissingHours: 0,
+    stoppedMissingStudents: 0,
+    stoppedMissingSubjects: 0,
+    stoppedMissingHours: 0,
+    pendingMissingStudents: 0,
+    pendingMissingSubjects: 0,
+    pendingMissingHours: 0,
   };
 }
 
 function coverageOf(reportId: number, week: { weekStart: string; weekEnd: string }): BalanceGapWeekCoverage {
-  const row = renewalDb.prepare(`
+  const row = renewalDb
+    .prepare(
+      `
     SELECT COUNT(*) AS rows,
            SUM(CASE WHEN COALESCE(plan_hours, 0) > 0 OR COALESCE(course_num, 0) > 0 THEN 1 ELSE 0 END) AS active_rows,
            MAX(fetched_at) AS fetched_at
     FROM renewal_plan_course WHERE report_id = ? AND week_start = ?
-  `).get(reportId, week.weekStart) as CoverageRow | undefined;
+  `,
+    )
+    .get(reportId, week.weekStart) as CoverageRow | undefined;
   const rows = Number(row?.rows ?? 0);
-  return { ...week, rows, activeRows: Number(row?.active_rows ?? 0), ready: rows > 0, fetchedAt: row?.fetched_at ?? null };
+  return {
+    ...week,
+    rows,
+    activeRows: Number(row?.active_rows ?? 0),
+    ready: rows > 0,
+    fetchedAt: row?.fetched_at ?? null,
+  };
 }
 
-const NOTE = '口径：余额取学管台账同一批次（学生×科已聚合），只核对剩余小时大于 0 的科次；排课取同一批次本周、下周活跃行（计划小时或课次大于 0）。同一排课行的学科字段可能是「物理,数学」等多科合并值，本看板拆成科目标签判断是否已排；该行计划小时只按排课行合计到学生，不拆分到单科。停课与待开课单独归类；缺任一周排课快照时不作缺口判断。上次已结算日期取已结算且实际课消小时大于 0 的最近授课日，无记录显示「—」，不拿排课计划或余额变动日代替。';
+const NOTE =
+  '口径：余额取学管台账同一批次（学生×科已聚合），只核对剩余小时大于 0 的科次；排课取同一批次本周、下周活跃行（计划小时或课次大于 0）。同一排课行的学科字段可能是「物理,数学」等多科合并值，本看板拆成科目标签判断是否已排；该行计划小时只按排课行合计到学生，不拆分到单科。停课与待开课单独归类；缺任一周排课快照时不作缺口判断。上次已结算日期取已结算且实际课消小时大于 0 的最近授课日，无记录显示「—」，不拿排课计划或余额变动日代替。';
 
-function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, weeks: ReturnType<typeof balanceGapWeeks>, ownerId: number): BalanceGapBoard {
+function assembleBoard(
+  ledger: ManagerLedger,
+  reportId: number,
+  today: string,
+  weeks: ReturnType<typeof balanceGapWeeks>,
+  ownerId: number,
+): BalanceGapBoard {
   const coverageThis = coverageOf(reportId, weeks.thisWeek);
   const coverageNext = coverageOf(reportId, weeks.nextWeek);
-  const missingWeeks = [coverageThis, coverageNext].filter(item => !item.ready).map(item => item.weekStart);
+  const missingWeeks = [coverageThis, coverageNext].filter((item) => !item.ready).map((item) => item.weekStart);
   const base = {
-    reportId, month: ledger.month, snapshotAt: ledger.snapshotAt, today, thisWeek: weeks.thisWeek, nextWeek: weeks.nextWeek,
-    coverage: { thisWeek: coverageThis, nextWeek: coverageNext }, missingWeeks, note: NOTE,
+    reportId,
+    month: ledger.month,
+    snapshotAt: ledger.snapshotAt,
+    today,
+    thisWeek: weeks.thisWeek,
+    nextWeek: weeks.nextWeek,
+    coverage: { thisWeek: coverageThis, nextWeek: coverageNext },
+    missingWeeks,
+    note: NOTE,
   };
   if (missingWeeks.length > 0) {
     return { ...base, status: 'waiting', totals: emptyTotals(), managers: [], students: [] };
   }
 
-  const planRows = renewalDb.prepare(`
+  const planRows = renewalDb
+    .prepare(
+      `
     SELECT student_id, subject, week_start, plan_hours, course_num
     FROM renewal_plan_course
     WHERE report_id = ? AND week_start IN (?, ?)
       AND (COALESCE(plan_hours, 0) > 0 OR COALESCE(course_num, 0) > 0)
-  `).all(reportId, weeks.thisWeek.weekStart, weeks.nextWeek.weekStart) as PlanRow[];
+  `,
+    )
+    .all(reportId, weeks.thisWeek.weekStart, weeks.nextWeek.weekStart) as PlanRow[];
 
   const pairScheduled = new Map<string, { thisWeek: boolean; nextWeek: boolean }>();
   const studentPlanHours = new Map<string, { thisWeek: number; nextWeek: number }>();
@@ -200,12 +273,14 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
     if (!studentId) continue;
     const isThis = row.week_start === weeks.thisWeek.weekStart;
     const hours = studentPlanHours.get(studentId) ?? { thisWeek: 0, nextWeek: 0 };
-    if (isThis) hours.thisWeek += Number(row.plan_hours ?? 0); else hours.nextWeek += Number(row.plan_hours ?? 0);
+    if (isThis) hours.thisWeek += Number(row.plan_hours ?? 0);
+    else hours.nextWeek += Number(row.plan_hours ?? 0);
     studentPlanHours.set(studentId, hours);
     for (const subject of splitSubjects(row.subject)) {
       const key = studentId + '\u0001' + subject;
       const flags = pairScheduled.get(key) ?? { thisWeek: false, nextWeek: false };
-      if (isThis) flags.thisWeek = true; else flags.nextWeek = true;
+      if (isThis) flags.thisWeek = true;
+      else flags.nextWeek = true;
       pairScheduled.set(key, flags);
     }
   }
@@ -223,42 +298,54 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
   };
 
   for (const row of ledger.students) {
-    const positive = row.subjects.filter(subject => subject.remainingHours !== null && subject.remainingHours > 0);
+    const positive = row.subjects.filter((subject) => subject.remainingHours !== null && subject.remainingHours > 0);
     if (positive.length === 0) continue;
     totals.studentsWithPositiveBalance++;
     totals.positiveSubjects += positive.length;
     const manager = managerFor(row);
-    if (row.status === '在读') { totals.inClassBalanceStudents++; manager.inClassBalanceStudents++; }
-    else if (row.status === '停课') totals.stoppedBalanceStudents++;
+    if (row.status === '在读') {
+      totals.inClassBalanceStudents++;
+      manager.inClassBalanceStudents++;
+    } else if (row.status === '停课') totals.stoppedBalanceStudents++;
     else if (row.status === '待开课') totals.pendingBalanceStudents++;
 
-    const missing = positive.filter(subject => {
-      const flags = pairScheduled.get(norm(row.studentId) + '\u0001' + norm(subject.subject));
-      return !(flags && (flags.thisWeek || flags.nextWeek));
-    }).map(subject => ({
-      subject: norm(subject.subject) || '（未填科目）',
-      remainingHours: Number(subject.remainingHours),
-      statuses: subject.statuses,
-      productTypes: subject.productTypes,
-      lastSettledDate: lastSettled.get(normalizedPair(row.studentId, subject.subject)) ?? null,
-      lastBalanceChangeDate: subject.lastChangeDate ?? null,
-    })).sort((a, b) => b.remainingHours - a.remainingHours || a.subject.localeCompare(b.subject, 'zh-CN'));
+    const missing = positive
+      .filter((subject) => {
+        const flags = pairScheduled.get(norm(row.studentId) + '\u0001' + norm(subject.subject));
+        return !(flags && (flags.thisWeek || flags.nextWeek));
+      })
+      .map((subject) => ({
+        subject: norm(subject.subject) || '（未填科目）',
+        remainingHours: Number(subject.remainingHours),
+        statuses: subject.statuses,
+        productTypes: subject.productTypes,
+        lastSettledDate: lastSettled.get(normalizedPair(row.studentId, subject.subject)) ?? null,
+        lastBalanceChangeDate: subject.lastChangeDate ?? null,
+      }))
+      .sort((a, b) => b.remainingHours - a.remainingHours || a.subject.localeCompare(b.subject, 'zh-CN'));
     if (missing.length === 0) continue;
     const missingHours = round2(missing.reduce((sum, subject) => sum + subject.remainingHours, 0));
     const complete = missing.length === positive.length;
     const plan = studentPlanHours.get(norm(row.studentId)) ?? { thisWeek: 0, nextWeek: 0 };
-    const missingStudents = (row.status === '在读' || row.status === '停课' || row.status === '待开课') ? missing.length : 0;
+    const missingStudents =
+      row.status === '在读' || row.status === '停课' || row.status === '待开课' ? missing.length : 0;
     if (missingStudents === 0) continue;
 
     if (row.status === '在读') {
       totals.inClassMissingStudents++;
       totals.inClassMissingSubjects += missing.length;
       totals.inClassMissingHours = round2(totals.inClassMissingHours + missingHours);
-      if (complete) { totals.inClassCompleteMissingStudents++; totals.inClassCompleteMissingHours = round2(totals.inClassCompleteMissingHours + missingHours); }
+      if (complete) {
+        totals.inClassCompleteMissingStudents++;
+        totals.inClassCompleteMissingHours = round2(totals.inClassCompleteMissingHours + missingHours);
+      }
       manager.inClassMissingStudents++;
       manager.inClassMissingSubjects += missing.length;
       manager.inClassMissingHours = round2(manager.inClassMissingHours + missingHours);
-      if (complete) { manager.inClassCompleteMissingStudents++; manager.inClassCompleteMissingHours = round2(manager.inClassCompleteMissingHours + missingHours); }
+      if (complete) {
+        manager.inClassCompleteMissingStudents++;
+        manager.inClassCompleteMissingHours = round2(manager.inClassCompleteMissingHours + missingHours);
+      }
     } else if (row.status === '停课') {
       totals.stoppedMissingStudents++;
       totals.stoppedMissingSubjects += missing.length;
@@ -276,23 +363,53 @@ function assembleBoard(ledger: ManagerLedger, reportId: number, today: string, w
     }
 
     students.push({
-      key: row.key, studentId: row.studentId, studentName: row.studentName, grade: row.grade,
-      managerKey: row.managerKey, managerNo: row.managerNo, managerName: row.managerName, status: row.status,
-      restHours: row.restHours, unallocatedHours: row.unallocatedHours, consumeHours: row.consumeHours,
-      positiveSubjectCount: positive.length, missingSubjects: missing, missingSubjectCount: missing.length,
-      missingHours, completeMissing: complete, thisWeekPlanHours: round2(plan.thisWeek), nextWeekPlanHours: round2(plan.nextWeek),
+      key: row.key,
+      studentId: row.studentId,
+      studentName: row.studentName,
+      grade: row.grade,
+      managerKey: row.managerKey,
+      managerNo: row.managerNo,
+      managerName: row.managerName,
+      status: row.status,
+      restHours: row.restHours,
+      unallocatedHours: row.unallocatedHours,
+      consumeHours: row.consumeHours,
+      positiveSubjectCount: positive.length,
+      missingSubjects: missing,
+      missingSubjectCount: missing.length,
+      missingHours,
+      completeMissing: complete,
+      thisWeekPlanHours: round2(plan.thisWeek),
+      nextWeekPlanHours: round2(plan.nextWeek),
     });
   }
 
-  const statusOrder: Record<string, number> = { '在读': 0, '停课': 1, '待开课': 2 };
-  students.sort((a, b) => (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9) || b.missingHours - a.missingHours || a.studentName.localeCompare(b.studentName, 'zh-CN'));
-  const managers = [...managerMap.values()].filter(item => item.inClassMissingStudents + item.stoppedMissingStudents + item.pendingMissingStudents > 0)
-    .sort((a, b) => b.inClassMissingHours - a.inClassMissingHours || b.inClassMissingSubjects - a.inClassMissingSubjects || b.stoppedMissingHours - a.stoppedMissingHours || b.pendingMissingHours - a.pendingMissingHours || (a.managerName || '未分配学管').localeCompare(b.managerName || '未分配学管', 'zh-CN'));
+  const statusOrder: Record<string, number> = { 在读: 0, 停课: 1, 待开课: 2 };
+  students.sort(
+    (a, b) =>
+      (statusOrder[a.status] ?? 9) - (statusOrder[b.status] ?? 9) ||
+      b.missingHours - a.missingHours ||
+      a.studentName.localeCompare(b.studentName, 'zh-CN'),
+  );
+  const managers = [...managerMap.values()]
+    .filter((item) => item.inClassMissingStudents + item.stoppedMissingStudents + item.pendingMissingStudents > 0)
+    .sort(
+      (a, b) =>
+        b.inClassMissingHours - a.inClassMissingHours ||
+        b.inClassMissingSubjects - a.inClassMissingSubjects ||
+        b.stoppedMissingHours - a.stoppedMissingHours ||
+        b.pendingMissingHours - a.pendingMissingHours ||
+        (a.managerName || '未分配学管').localeCompare(b.managerName || '未分配学管', 'zh-CN'),
+    );
 
   return { ...base, status: 'ready', totals, managers, students };
 }
 
-export function getBalanceGapBoard(userId: number, requestedReportId?: number | null, today?: string): BalanceGapBoard | null {
+export function getBalanceGapBoard(
+  userId: number,
+  requestedReportId?: number | null,
+  today?: string,
+): BalanceGapBoard | null {
   const ledger = getManagerLedger(userId, requestedReportId);
   if (!ledger) return null;
   const day = today ?? localIsoDate(new Date());

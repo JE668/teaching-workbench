@@ -58,10 +58,7 @@ function configure(provider: string, values: Record<string, string>) {
 describe('extractMultimodalObservations · 配置错误', () => {
   test('未配 apiKey 时报出 KEY 名称', async () => {
     configure('sensenova', { 'ai.apiKey': '' });
-    await assert.rejects(
-      () => multimodal.extractMultimodalObservations(userId, params()),
-      /未配置 SENSENOVA_API_KEY/
-    );
+    await assert.rejects(() => multimodal.extractMultimodalObservations(userId, params()), /未配置 SENSENOVA_API_KEY/);
   });
 
   test('配置错误不在并发槽上泄漏：连续多次失败后仍能立刻进入下一轮', async () => {
@@ -72,7 +69,7 @@ describe('extractMultimodalObservations · 配置错误', () => {
       await assert.rejects(
         () => multimodal.extractMultimodalObservations(userId, params()),
         /未配置 SENSENOVA_API_KEY/,
-        '第 ' + (i + 1) + ' 次调用应仍报「未配置 KEY」而不是排队超时'
+        '第 ' + (i + 1) + ' 次调用应仍报「未配置 KEY」而不是排队超时',
       );
     }
   });
@@ -84,7 +81,7 @@ describe('extractMultimodalObservations · 配置错误', () => {
     });
     await assert.rejects(
       () => multimodal.extractMultimodalObservations(userId, params()),
-      /未配置|GEMINI_PROXY_API_KEY/
+      /未配置|GEMINI_PROXY_API_KEY/,
     );
   });
 });
@@ -94,7 +91,7 @@ describe('对外导出', () => {
     assert.equal(typeof aiIndex.parseMultimodalObservations, 'function');
     assert.equal(aiIndex.MULTIMODAL_RESPONSE_FORMAT.type, 'json_schema');
     const parsed = aiIndex.parseMultimodalObservations(
-      JSON.stringify({ observations: [{ type: 'other', detail: '板书清楚', evidence_image_index: 0 }] })
+      JSON.stringify({ observations: [{ type: 'other', detail: '板书清楚', evidence_image_index: 0 }] }),
     );
     assert.equal(parsed?.observations.length, 1);
   });

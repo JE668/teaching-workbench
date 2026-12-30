@@ -2,9 +2,21 @@ import type { ReactNode } from 'react';
 import DashboardTabs from '../ui/DashboardTabs';
 
 export type DashboardViewKey = 'action' | 'funnel' | 'subject' | 'manager' | 'ledger' | 'paused' | 'deposit' | 'window';
-export interface ViewNavItem { key: DashboardViewKey; label: string }
+export interface ViewNavItem {
+  key: DashboardViewKey;
+  label: string;
+}
 /** 决策视图直接读 BI / BOSS 同步数据；教师统计、对账、计划等旧 Excel 视图已退役。 */
-export const MAIN_VIEWS: DashboardViewKey[] = ['action', 'funnel', 'subject', 'manager', 'ledger', 'paused', 'deposit', 'window'];
+export const MAIN_VIEWS: DashboardViewKey[] = [
+  'action',
+  'funnel',
+  'subject',
+  'manager',
+  'ledger',
+  'paused',
+  'deposit',
+  'window',
+];
 const VIEW_HINT: Record<DashboardViewKey, string> = {
   action: '每日行动清单：未续生、续费窗口与预存券跟进共用服务端闭环台账',
   manager: '来自 BOSS 的续费合同业绩与学管目标完成率；不等同于财务确认营收或实际到账',
@@ -24,7 +36,17 @@ export function formatUploadedAt(raw: string | undefined | null): string | null 
   if (!Number.isFinite(t)) return null;
   const d = new Date(t + 8 * 3600 * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');
-  return pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()) + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' · 周' + WEEKDAY[d.getUTCDay()];
+  return (
+    pad(d.getUTCMonth() + 1) +
+    '-' +
+    pad(d.getUTCDate()) +
+    ' ' +
+    pad(d.getUTCHours()) +
+    ':' +
+    pad(d.getUTCMinutes()) +
+    ' · 周' +
+    WEEKDAY[d.getUTCDay()]
+  );
 }
 interface Props {
   view: DashboardViewKey;
@@ -36,7 +58,15 @@ interface Props {
   /** 悬停 / 聚焦页签时预取对应视图的分包。 */
   onIntent?: (view: DashboardViewKey) => void;
 }
-export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedAt, bossSyncedAt, actions, onIntent }: Props) {
+export default function DashboardHeader({
+  view,
+  onViewChange,
+  labelOf,
+  biSyncedAt,
+  bossSyncedAt,
+  actions,
+  onIntent,
+}: Props) {
   const biLabel = formatUploadedAt(biSyncedAt);
   const bossLabel = formatUploadedAt(bossSyncedAt);
   return (
@@ -45,12 +75,24 @@ export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedA
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费分析</h1>
-            {biLabel && <span title="续科率 / 续生率明细最近一次从 BI 同步的时刻（北京时间）" className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-100 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900/60">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-sky-500" />BI 同步 {biLabel}
-            </span>}
-            {bossLabel && <span title="业绩最近一次从 BOSS 同步的时刻（北京时间）" className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 ring-1 ring-violet-100 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900/60">
-              <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-violet-500" />业绩同步 {bossLabel}
-            </span>}
+            {biLabel && (
+              <span
+                title="续科率 / 续生率明细最近一次从 BI 同步的时刻（北京时间）"
+                className="inline-flex items-center gap-1.5 rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-700 ring-1 ring-sky-100 dark:bg-sky-950/40 dark:text-sky-300 dark:ring-sky-900/60"
+              >
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-sky-500" />
+                BI 同步 {biLabel}
+              </span>
+            )}
+            {bossLabel && (
+              <span
+                title="业绩最近一次从 BOSS 同步的时刻（北京时间）"
+                className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 ring-1 ring-violet-100 dark:bg-violet-950/40 dark:text-violet-300 dark:ring-violet-900/60"
+              >
+                <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-violet-500" />
+                业绩同步 {bossLabel}
+              </span>
+            )}
           </div>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{VIEW_HINT[view]}</p>
         </div>
@@ -58,7 +100,7 @@ export default function DashboardHeader({ view, onViewChange, labelOf, biSyncedA
       </div>
       <div className="flex flex-wrap items-end justify-between gap-2 border-b border-slate-200/80 dark:border-slate-800">
         <DashboardTabs
-          items={MAIN_VIEWS.map(key => ({ key, label: labelOf(key) }))}
+          items={MAIN_VIEWS.map((key) => ({ key, label: labelOf(key) }))}
           value={view}
           onChange={onViewChange}
           ariaLabel="看板视图"

@@ -109,10 +109,7 @@ export function clearDraft(ownerId?: number | null): void {
       if (raw) {
         const parsed = JSON.parse(raw) as FollowUpDraft;
         const belongsToSomeoneElse =
-          parsed &&
-          typeof parsed === 'object' &&
-          typeof parsed.ownerId === 'number' &&
-          parsed.ownerId !== ownerId;
+          parsed && typeof parsed === 'object' && typeof parsed.ownerId === 'number' && parsed.ownerId !== ownerId;
         if (belongsToSomeoneElse) return;
       }
     }

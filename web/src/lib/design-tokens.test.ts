@@ -41,17 +41,17 @@ describe('design-tokens', () => {
   });
 
   it('字号是合法 CSS 长度，行高与字重是合理数值', () => {
-    Object.values(typography.fontSize).forEach(v => expect(v).toMatch(/^(\d+(\.\d+)?)(rem|px)$/));
-    Object.values(typography.lineHeight).forEach(v => expect(Number(v)).toBeGreaterThan(1));
-    Object.values(typography.fontWeight).forEach(v => expect(Number(v)).toBeGreaterThanOrEqual(400));
+    Object.values(typography.fontSize).forEach((v) => expect(v).toMatch(/^(\d+(\.\d+)?)(rem|px)$/));
+    Object.values(typography.lineHeight).forEach((v) => expect(Number(v)).toBeGreaterThan(1));
+    Object.values(typography.fontWeight).forEach((v) => expect(Number(v)).toBeGreaterThanOrEqual(400));
   });
 
   it('动画时长全部带 ms 单位，缓动是可用的 linear 或 cubic-bezier', () => {
-    Object.values(animation.duration).forEach(v => expect(v).toMatch(/^\d+ms$/));
+    Object.values(animation.duration).forEach((v) => expect(v).toMatch(/^\d+ms$/));
     expect(animation.duration.instant).toBe('0ms');
-    Object.values(animation.easing).forEach(v => expect(v === 'linear' || /^cubic-bezier\(/.test(v)).toBe(true));
+    Object.values(animation.easing).forEach((v) => expect(v === 'linear' || /^cubic-bezier\(/.test(v)).toBe(true));
     // transitions 组合里的时长必须能在 duration 里找到，避免手写 400ms 这种野值
-    Object.values(animation.transitions).forEach(v => {
+    Object.values(animation.transitions).forEach((v) => {
       const ms = v.split(' ')[0];
       expect(Object.values(animation.duration)).toContain(ms);
     });
@@ -73,7 +73,7 @@ describe('design-tokens', () => {
   });
 
   it('按钮五档高度递增、字号递增；网格 12 列、容器 1400px', () => {
-    const buttons = Object.values(componentSizes.button).map(b => px(b.height));
+    const buttons = Object.values(componentSizes.button).map((b) => px(b.height));
     expect(buttons).toEqual([...buttons].sort((a, b) => a - b));
     expect(Object.keys(componentSizes.button)).toEqual(['xs', 'sm', 'md', 'lg', 'xl']);
     expect(grid.columns).toBe(12);

@@ -111,10 +111,20 @@ describe('听评课表 v2 模板资产（部署回归）', () => {
       await assert.rejects(
         () =>
           mod.buildObservationDocxV2({
-            campus: '', teacher: '', subject: '', type: '', group: '', student: '',
-            topic: '', observerTime: '', scores: [], highlight: '', optimize: '', signature: '',
+            campus: '',
+            teacher: '',
+            subject: '',
+            type: '',
+            group: '',
+            student: '',
+            topic: '',
+            observerTime: '',
+            scores: [],
+            highlight: '',
+            optimize: '',
+            signature: '',
           }),
-        /听评课表 v2 模板缺失/
+        /听评课表 v2 模板缺失/,
       );
     } finally {
       fs.existsSync = realExists as any;
@@ -139,7 +149,10 @@ describe('observationV2 编解码（纯函数）', () => {
   test('format → parse 往返不丢分、不丢依据', () => {
     const text = formatObservationReportV2(REPORT_DATA);
     const back = parseObservationReportV2(text);
-    assert.deepEqual(back.items.map((it) => it.score), EXPECTED_SCORES);
+    assert.deepEqual(
+      back.items.map((it) => it.score),
+      EXPECTED_SCORES,
+    );
     assert.equal(back.total, EXPECTED_TOTAL);
     assert.match(back.highlight, /超市小票/);
     assert.match(back.optimize, /逆向题/);
@@ -214,7 +227,11 @@ describe('buildObservationDocxV2（结构断言）', () => {
       signature: '王老师',
     });
     const xml = await readDocumentXml(buf);
-    assert.equal(xml.includes('{{'), false, '仍有未替换的占位符：' + (xml.match(/\{\{[a-z0-9_]+\}\}/g) || []).join(','));
+    assert.equal(
+      xml.includes('{{'),
+      false,
+      '仍有未替换的占位符：' + (xml.match(/\{\{[a-z0-9_]+\}\}/g) || []).join(','),
+    );
     for (const b of OBSERVATION_V2_BLOCKS) assert.ok(!xml.includes('{{' + b.key + '}}'));
   });
 
@@ -311,8 +328,18 @@ describe('buildObservationDocxV2（结构断言）', () => {
 
   test('亮点/待优化写成多段也压成一行', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '', teacher: '', subject: '', type: '', group: '', student: '',
-      topic: '', observerTime: '', scores: [], highlight: '甲\n乙\n丙', optimize: '丁\n戊', signature: '',
+      campus: '',
+      teacher: '',
+      subject: '',
+      type: '',
+      group: '',
+      student: '',
+      topic: '',
+      observerTime: '',
+      scores: [],
+      highlight: '甲\n乙\n丙',
+      optimize: '丁\n戊',
+      signature: '',
     });
     const text = textOf(await readDocumentXml(buf));
     assert.ok(text.includes('甲；乙；丙'), '亮点未压成一行：' + text.slice(0, 80));
@@ -321,8 +348,18 @@ describe('buildObservationDocxV2（结构断言）', () => {
 
   test('没打分留空格，不写 0', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '', teacher: '', subject: '', type: '', group: '', student: '',
-      topic: '', observerTime: '', scores: [null, 30], highlight: '', optimize: '', signature: '',
+      campus: '',
+      teacher: '',
+      subject: '',
+      type: '',
+      group: '',
+      student: '',
+      topic: '',
+      observerTime: '',
+      scores: [null, 30],
+      highlight: '',
+      optimize: '',
+      signature: '',
     });
     const rows = rowsOf(await readDocumentXml(buf));
     assert.equal(textOf(cellsOf(rows[4])[2]).trim(), '', '未打分格必须为空');
@@ -343,7 +380,7 @@ describe('buildObservationDocxV2（结构断言）', () => {
         observerTime: '张老师 26.12.05',
         signature: '王老师',
       },
-      formatObservationReportV2(REPORT_DATA)
+      formatObservationReportV2(REPORT_DATA),
     );
     const xml = await readDocumentXml(buf);
     const rows = rowsOf(xml);
@@ -355,8 +392,18 @@ describe('buildObservationDocxV2（结构断言）', () => {
 
   test('XML 特殊字符被转义', async () => {
     const buf = await buildObservationDocxV2({
-      campus: '', teacher: '<A&B>', subject: '', type: '', group: '', student: '',
-      topic: '', observerTime: '', scores: [], highlight: '', optimize: '', signature: '',
+      campus: '',
+      teacher: '<A&B>',
+      subject: '',
+      type: '',
+      group: '',
+      student: '',
+      topic: '',
+      observerTime: '',
+      scores: [],
+      highlight: '',
+      optimize: '',
+      signature: '',
     });
     const xml = await readDocumentXml(buf);
     assert.ok(xml.includes('&lt;A&amp;B&gt;'));

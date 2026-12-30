@@ -55,7 +55,7 @@ function pad2(n: number): string {
 
 /** 解析 'YYYY-MM'，非法返回 null */
 function parseMonth(raw: unknown): { year: number; month: number } | null {
-  const s = String(Array.isArray(raw) ? raw[0] : raw ?? '').trim();
+  const s = String(Array.isArray(raw) ? raw[0] : (raw ?? '')).trim();
   const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(s);
   if (!m) return null;
   return { year: parseInt(m[1], 10), month: parseInt(m[2], 10) };
@@ -71,7 +71,9 @@ function recentMonths(n: number, endMonth?: string): string[] {
   const out: string[] = [];
   const parsedEnd = endMonth ? parseMonth(endMonth) : null;
   const nowParts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric',
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: 'numeric',
   }).formatToParts(new Date());
   const currentYear = Number(nowParts.find((part) => part.type === 'year')?.value);
   const currentMonth = Number(nowParts.find((part) => part.type === 'month')?.value);
@@ -140,25 +142,33 @@ function hasCompleteStructuredBlocks(content: string): boolean {
 }
 
 function getFollowupQuality(userId: number, monthStart: string, monthEnd: string) {
-  const rows = db.prepare(
-    'SELECT id, content, word_count AS wordCount, images FROM followups WHERE user_id = ? AND created_at >= ? AND created_at < ?'
-  ).all(userId, monthStart, monthEnd) as Array<{ id: number; content: string; wordCount: number; images: string }>;
+  const rows = db
+    .prepare(
+      'SELECT id, content, word_count AS wordCount, images FROM followups WHERE user_id = ? AND created_at >= ? AND created_at < ?',
+    )
+    .all(userId, monthStart, monthEnd) as Array<{ id: number; content: string; wordCount: number; images: string }>;
   const total = rows.length;
   const structured = rows.filter((row) => hasCompleteStructuredBlocks(row.content || '')).length;
   const withImages = rows.filter((row) => parseJsonArray(row.images).some((path) => path.trim().length > 0)).length;
   const avgWordCount = total ? Math.round(rows.reduce((sum, row) => sum + (row.wordCount || 0), 0) / total) : null;
-  const referenced = (db.prepare(
-    `SELECT COUNT(DISTINCT f.id) AS n FROM followups f
+  const referenced = (
+    db
+      .prepare(
+        `SELECT COUNT(DISTINCT f.id) AS n FROM followups f
      JOIN content_references cr ON cr.source_type = 'followup' AND cr.source_id = f.id
-     WHERE f.user_id = ? AND f.created_at >= ? AND f.created_at < ?`
-  ).get(userId, monthStart, monthEnd) as CountRow).n;
-  const parent = db.prepare(
-    `SELECT COUNT(*) AS shared,
+     WHERE f.user_id = ? AND f.created_at >= ? AND f.created_at < ?`,
+      )
+      .get(userId, monthStart, monthEnd) as CountRow
+  ).n;
+  const parent = db
+    .prepare(
+      `SELECT COUNT(*) AS shared,
        SUM(CASE WHEN pv.read_at IS NOT NULL THEN 1 ELSE 0 END) AS read
      FROM parent_views pv
      JOIN followups f ON f.id = pv.source_id AND f.user_id = pv.user_id
-     WHERE pv.user_id = ? AND pv.source_type = 'followup' AND f.created_at >= ? AND f.created_at < ?`
-  ).get(userId, monthStart, monthEnd) as { shared: number; read: number | null };
+     WHERE pv.user_id = ? AND pv.source_type = 'followup' AND f.created_at >= ? AND f.created_at < ?`,
+    )
+    .get(userId, monthStart, monthEnd) as { shared: number; read: number | null };
   return {
     total,
     avgWordCount,
@@ -175,71 +185,115 @@ function getFollowupQuality(userId: number, monthStart: string, monthEnd: string
 }
 
 function getGroupComparisons(userId: number, month: string, monthStart: string, monthEnd: string) {
-  const groups = db.prepare('SELECT id, name, student_ids AS studentIds FROM groups WHERE user_id = ? ORDER BY id').all(userId) as Array<{
-    id: number; name: string; studentIds: string;
+  const groups = db
+    .prepare('SELECT id, name, student_ids AS studentIds FROM groups WHERE user_id = ? ORDER BY id')
+    .all(userId) as Array<{
+    id: number;
+    name: string;
+    studentIds: string;
   }>;
-  return groups.map((group) => {
-    let rawIds: unknown[] = [];
-    try {
-      const parsed = JSON.parse(group.studentIds || '[]');
-      if (Array.isArray(parsed)) rawIds = parsed;
-    } catch {
-      // 损坏的分组定义没有可验证的样本，不能伪装成 0 人小组进入对标。
-      return null;
-    }
-    const requestedIds = [...new Set(rawIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
-    if (!requestedIds.length) {
-      return { groupId: group.id, groupName: group.name, studentCount: 0, masteryStudentCount: 0, deltaStudentCount: 0, avgMastery: null, avgMasteryDelta: null, deltaEvidenceCount: 0, followupCovered: 0, followupCoverageRate: null };
-    }
-    const placeholders = requestedIds.map(() => '?').join(',');
-    const students = db.prepare(`SELECT id FROM students WHERE user_id = ? AND id IN (${placeholders})`).all(userId, ...requestedIds) as Array<{ id: number }>;
-    const ids = students.map((student) => student.id);
-    if (!ids.length) {
-      return { groupId: group.id, groupName: group.name, studentCount: 0, masteryStudentCount: 0, deltaStudentCount: 0, avgMastery: null, avgMasteryDelta: null, deltaEvidenceCount: 0, followupCovered: 0, followupCoverageRate: null };
-    }
-    const ownPlaceholders = ids.map(() => '?').join(',');
-    const mastery = db.prepare(
-      `SELECT COUNT(*) AS studentCount, AVG(studentAvg) AS value FROM (
+  return groups
+    .map((group) => {
+      let rawIds: unknown[] = [];
+      try {
+        const parsed = JSON.parse(group.studentIds || '[]');
+        if (Array.isArray(parsed)) rawIds = parsed;
+      } catch {
+        // 损坏的分组定义没有可验证的样本，不能伪装成 0 人小组进入对标。
+        return null;
+      }
+      const requestedIds = [...new Set(rawIds.map(Number).filter((id) => Number.isSafeInteger(id) && id > 0))];
+      if (!requestedIds.length) {
+        return {
+          groupId: group.id,
+          groupName: group.name,
+          studentCount: 0,
+          masteryStudentCount: 0,
+          deltaStudentCount: 0,
+          avgMastery: null,
+          avgMasteryDelta: null,
+          deltaEvidenceCount: 0,
+          followupCovered: 0,
+          followupCoverageRate: null,
+        };
+      }
+      const placeholders = requestedIds.map(() => '?').join(',');
+      const students = db
+        .prepare(`SELECT id FROM students WHERE user_id = ? AND id IN (${placeholders})`)
+        .all(userId, ...requestedIds) as Array<{ id: number }>;
+      const ids = students.map((student) => student.id);
+      if (!ids.length) {
+        return {
+          groupId: group.id,
+          groupName: group.name,
+          studentCount: 0,
+          masteryStudentCount: 0,
+          deltaStudentCount: 0,
+          avgMastery: null,
+          avgMasteryDelta: null,
+          deltaEvidenceCount: 0,
+          followupCovered: 0,
+          followupCoverageRate: null,
+        };
+      }
+      const ownPlaceholders = ids.map(() => '?').join(',');
+      const mastery = db
+        .prepare(
+          `SELECT COUNT(*) AS studentCount, AVG(studentAvg) AS value FROM (
          SELECT student_id, AVG(mastery_level) AS studentAvg FROM knowledge_points
          WHERE user_id = ? AND student_id IN (${ownPlaceholders}) GROUP BY student_id
-       )`
-    ).get(userId, ...ids) as { studentCount: number; value: number | null };
-    const delta = db.prepare(
-      `SELECT COUNT(rkp.point_id) AS evidenceCount,
+       )`,
+        )
+        .get(userId, ...ids) as { studentCount: number; value: number | null };
+      const delta = db
+        .prepare(
+          `SELECT COUNT(rkp.point_id) AS evidenceCount,
         COUNT(DISTINCT kp.student_id) AS studentCount,
         COALESCE(SUM(rkp.delta), 0) AS totalDelta
        FROM monthly_reports r
        JOIN report_knowledge_points rkp ON rkp.report_id = r.id
        JOIN knowledge_points kp ON kp.id = rkp.point_id AND kp.user_id = r.user_id
-       WHERE r.user_id = ? AND r.year_month = ? AND kp.student_id IN (${ownPlaceholders})`
-    ).get(userId, month, ...ids) as { evidenceCount: number; studentCount: number; totalDelta: number };
-    const covered = (db.prepare(
-      `SELECT COUNT(DISTINCT student_id) AS n FROM followups
-       WHERE user_id = ? AND created_at >= ? AND created_at < ? AND student_id IN (${ownPlaceholders})`
-    ).get(userId, monthStart, monthEnd, ...ids) as CountRow).n;
-    return {
-      groupId: group.id,
-      groupName: group.name,
-      studentCount: ids.length,
-      masteryStudentCount: mastery.studentCount,
-      deltaStudentCount: delta.studentCount,
-      avgMastery: mastery.value == null ? null : round2(mastery.value),
-      // 无月报 delta 的学生是“无记录”，不是 0；只在有证据的学生内平均。
-      avgMasteryDelta: delta.studentCount ? round2(delta.totalDelta / delta.studentCount) : null,
-      deltaEvidenceCount: delta.evidenceCount,
-      followupCovered: covered,
-      followupCoverageRate: nullablePct(covered, ids.length),
-    };
-  }).filter((group) => group !== null);
+       WHERE r.user_id = ? AND r.year_month = ? AND kp.student_id IN (${ownPlaceholders})`,
+        )
+        .get(userId, month, ...ids) as { evidenceCount: number; studentCount: number; totalDelta: number };
+      const covered = (
+        db
+          .prepare(
+            `SELECT COUNT(DISTINCT student_id) AS n FROM followups
+       WHERE user_id = ? AND created_at >= ? AND created_at < ? AND student_id IN (${ownPlaceholders})`,
+          )
+          .get(userId, monthStart, monthEnd, ...ids) as CountRow
+      ).n;
+      return {
+        groupId: group.id,
+        groupName: group.name,
+        studentCount: ids.length,
+        masteryStudentCount: mastery.studentCount,
+        deltaStudentCount: delta.studentCount,
+        avgMastery: mastery.value == null ? null : round2(mastery.value),
+        // 无月报 delta 的学生是“无记录”，不是 0；只在有证据的学生内平均。
+        avgMasteryDelta: delta.studentCount ? round2(delta.totalDelta / delta.studentCount) : null,
+        deltaEvidenceCount: delta.evidenceCount,
+        followupCovered: covered,
+        followupCoverageRate: nullablePct(covered, ids.length),
+      };
+    })
+    .filter((group) => group !== null);
 }
-
 
 /** 教学主管账号白名单；ADMIN_USERNAMES 作为兼容回退。未配置时不开放任何跨教师读取。 */
 function isTeachingSupervisor(userId: number): boolean {
   const configured = (process.env.TEACHING_SUPERVISOR_USERNAMES || process.env.ADMIN_USERNAMES || '').trim();
   if (!configured) return false;
   const row = db.prepare('SELECT username FROM users WHERE id = ?').get(userId) as { username: string } | undefined;
-  return !!row && configured.split(',').map((name) => name.trim()).filter(Boolean).includes(row.username);
+  return (
+    !!row &&
+    configured
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean)
+      .includes(row.username)
+  );
 }
 
 /** 本人始终只能看自己；主管可用 teacherId 下钻，且目标必须是实际存在的教师账户。 */
@@ -277,7 +331,10 @@ router.get('/team', (req: AuthenticatedRequest, res) => {
   const month = parsed.year + '-' + pad2(parsed.month);
   const monthStart = month + '-01';
   const monthEnd = nextMonth(parsed.year, parsed.month) + '-01';
-  const teachers = (db.prepare(`
+  const teachers = (
+    db
+      .prepare(
+        `
     SELECT u.id, u.username,
       (SELECT COUNT(*) FROM students s WHERE s.user_id = u.id) AS students,
       (SELECT COUNT(*) FROM followups f WHERE f.user_id = u.id AND f.created_at >= ? AND f.created_at < ?) AS followups,
@@ -287,7 +344,21 @@ router.get('/team', (req: AuthenticatedRequest, res) => {
       (SELECT COUNT(*) FROM ai_metrics a WHERE a.user_id = u.id AND a.created_at >= ? AND a.created_at < ?) AS aiCalls,
       (SELECT COUNT(*) FROM ai_metrics a WHERE a.user_id = u.id AND a.created_at >= ? AND a.created_at < ? AND a.status = 'success') AS aiSuccessCalls
     FROM users u ORDER BY u.username COLLATE NOCASE ASC, u.id ASC
-  `).all(monthStart, monthEnd, month, monthStart, monthEnd, month, monthStart, monthEnd, monthStart, monthEnd) as Array<Record<string, any>>).map((teacher) => ({
+  `,
+      )
+      .all(
+        monthStart,
+        monthEnd,
+        month,
+        monthStart,
+        monthEnd,
+        month,
+        monthStart,
+        monthEnd,
+        monthStart,
+        monthEnd,
+      ) as Array<Record<string, any>>
+  ).map((teacher) => ({
     teacherId: Number(teacher.id),
     username: String(teacher.username),
     students: Number(teacher.students),
@@ -325,7 +396,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
       .prepare('SELECT COUNT(*) AS n FROM monthly_reports WHERE user_id = ? AND year_month = ?')
       .get(userId, month) as CountRow;
     const observationRow = db
-      .prepare("SELECT COUNT(*) AS n FROM observations WHERE user_id = ? AND observed_at >= ? AND observed_at < ?")
+      .prepare('SELECT COUNT(*) AS n FROM observations WHERE user_id = ? AND observed_at >= ? AND observed_at < ?')
       .get(userId, monthStart, monthEnd) as CountRow;
     const lessonPlanRow = db
       .prepare('SELECT COUNT(*) AS n FROM lesson_plans WHERE user_id = ? AND month = ?')
@@ -333,9 +404,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
     const confirmedLessonPlanRow = db
       .prepare("SELECT COUNT(*) AS n FROM lesson_plans WHERE user_id = ? AND month = ? AND status = 'confirmed'")
       .get(userId, month) as CountRow;
-    const studentRow = db
-      .prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?')
-      .get(userId) as CountRow;
+    const studentRow = db.prepare('SELECT COUNT(*) AS n FROM students WHERE user_id = ?').get(userId) as CountRow;
 
     const workload = {
       followups: followupRow.n,
@@ -358,13 +427,14 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
           ' AVG(latency_ms) AS avgLatencyMs' +
           ' FROM ai_metrics' +
           ' WHERE user_id = ? AND created_at >= ? AND created_at < ?' +
-          ' GROUP BY endpoint ORDER BY calls DESC'
+          ' GROUP BY endpoint ORDER BY calls DESC',
       )
       .all(userId, monthStart, monthEnd) as EndpointAggRow[];
 
     // 总计直接聚合原始行，避免按 endpoint 的平均值再次加权时把重试/空延迟算错。
-    const aiTotals = db.prepare(
-      `SELECT COUNT(*) AS calls,
+    const aiTotals = db
+      .prepare(
+        `SELECT COUNT(*) AS calls,
         SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successCalls,
         SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) AS errorCalls,
         SUM(CASE WHEN status = 'retry' OR retry_count > 0 THEN 1 ELSE 0 END) AS retryCalls,
@@ -376,21 +446,30 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
         SUM(CASE WHEN status = 'success' AND word_count IS NOT NULL
           AND word_range_min IS NOT NULL AND word_range_max IS NOT NULL
           AND word_count >= word_range_min AND word_count <= word_range_max THEN 1 ELSE 0 END) AS wordInRange
-       FROM ai_metrics WHERE user_id = ? AND created_at >= ? AND created_at < ?`
-    ).get(userId, monthStart, monthEnd) as {
-      calls: number; successCalls: number; errorCalls: number; retryCalls: number;
-      retryAttempts: number; totalTokens: number; avgLatencyMs: number | null;
-      wordMeasured: number; wordInRange: number;
+       FROM ai_metrics WHERE user_id = ? AND created_at >= ? AND created_at < ?`,
+      )
+      .get(userId, monthStart, monthEnd) as {
+      calls: number;
+      successCalls: number;
+      errorCalls: number;
+      retryCalls: number;
+      retryAttempts: number;
+      totalTokens: number;
+      avgLatencyMs: number | null;
+      wordMeasured: number;
+      wordInRange: number;
     };
     const aiCalls = aiTotals.calls || 0;
     const wordMeasured = aiTotals.wordMeasured || 0;
-    const latencyWordCount = db.prepare(
-      `SELECT endpoint, latency_ms AS latencyMs, word_count AS wordCount
+    const latencyWordCount = db
+      .prepare(
+        `SELECT endpoint, latency_ms AS latencyMs, word_count AS wordCount
        FROM ai_metrics
        WHERE user_id = ? AND created_at >= ? AND created_at < ?
          AND status = 'success' AND word_count IS NOT NULL
-       ORDER BY created_at DESC, id DESC LIMIT 200`
-    ).all(userId, monthStart, monthEnd);
+       ORDER BY created_at DESC, id DESC LIMIT 200`,
+      )
+      .all(userId, monthStart, monthEnd);
 
     const quality = {
       aiCalls,
@@ -427,9 +506,9 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
     // ---- 质量：掌握程度分布（枚举，不是分数）----
     const masteryRows = db
       .prepare(
-        "SELECT mastery AS k, COUNT(*) AS n FROM followups" +
+        'SELECT mastery AS k, COUNT(*) AS n FROM followups' +
           " WHERE user_id = ? AND created_at >= ? AND created_at < ? AND COALESCE(mastery, '') <> ''" +
-          ' GROUP BY mastery'
+          ' GROUP BY mastery',
       )
       .all(userId, monthStart, monthEnd) as Array<{ k: string; n: number }>;
     const masteryTotal = masteryRows.reduce((s, row) => s + row.n, 0);
@@ -447,7 +526,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
       .prepare(
         'SELECT substr(created_at, 1, 10) AS day, COUNT(*) AS n FROM followups' +
           ' WHERE user_id = ? AND created_at >= ? AND created_at < ?' +
-          ' GROUP BY day ORDER BY day'
+          ' GROUP BY day ORDER BY day',
       )
       .all(userId, monthStart, monthEnd) as Array<{ day: string; n: number }>;
 
@@ -465,7 +544,7 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
              AVG(mastery_level) AS studentAvgMastery
            FROM knowledge_points WHERE user_id = ?
            GROUP BY student_id, point_category
-         ) GROUP BY category`
+         ) GROUP BY category`,
       )
       .all(userId) as Array<{
       category: string;
@@ -482,21 +561,23 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
       weak: row.weak || 0,
       avgMastery: row.avgMastery != null ? Math.round(row.avgMastery * 10000) / 10000 : 0,
     }));
-    const monthlyKnowledgeDelta = db.prepare(
-      `SELECT kp.point_category AS category, SUM(rkp.delta) AS delta, COUNT(*) AS evidenceCount
+    const monthlyKnowledgeDelta = db
+      .prepare(
+        `SELECT kp.point_category AS category, SUM(rkp.delta) AS delta, COUNT(*) AS evidenceCount
        FROM report_knowledge_points rkp
        JOIN monthly_reports r ON r.id = rkp.report_id AND r.user_id = ?
        JOIN knowledge_points kp ON kp.id = rkp.point_id AND kp.user_id = r.user_id
-       WHERE r.year_month = ? GROUP BY kp.point_category`
-    ).all(userId, month) as Array<{ category: string; delta: number; evidenceCount: number }>;
+       WHERE r.year_month = ? GROUP BY kp.point_category`,
+      )
+      .all(userId, month) as Array<{ category: string; delta: number; evidenceCount: number }>;
 
     // ---- 出勤：report_items.attendance ----
     const attendRows = db
       .prepare(
-        "SELECT ri.attendance AS k, COUNT(*) AS n FROM report_items ri" +
+        'SELECT ri.attendance AS k, COUNT(*) AS n FROM report_items ri' +
           ' JOIN monthly_reports r ON r.id = ri.report_id AND r.user_id = ri.user_id' +
           " WHERE ri.user_id = ? AND r.year_month = ? AND COALESCE(ri.attendance, '') <> ''" +
-          ' GROUP BY ri.attendance'
+          ' GROUP BY ri.attendance',
       )
       .all(userId, month) as Array<{ k: string; n: number }>;
     let sessionsTotal = 0;
@@ -561,7 +642,6 @@ router.get('/summary', (req: AuthenticatedRequest, res) => {
   }
 });
 
-
 /**
  * GET /api/teaching-review/students?month=YYYY-MM&limit=20
  * 学生覆盖度：本月写了几个学生、谁被冷落了、谁在连续多月缺席。
@@ -591,7 +671,7 @@ router.get('/students', (req: AuthenticatedRequest, res) => {
           ' WHERE s.user_id = ?' +
           ' GROUP BY s.id' +
           ' ORDER BY cnt ASC, last_at ASC, s.id ASC' +
-          ' LIMIT ?'
+          ' LIMIT ?',
       )
       .all(monthStart, monthEnd, userId, limit) as Array<{
       student_id: number;
@@ -602,14 +682,16 @@ router.get('/students', (req: AuthenticatedRequest, res) => {
       last_at: string | null;
     }>;
 
-    const coverage = db.prepare(
-      `SELECT COUNT(*) AS totalStudents,
+    const coverage = db
+      .prepare(
+        `SELECT COUNT(*) AS totalStudents,
         SUM(CASE WHEN EXISTS (
           SELECT 1 FROM followups f WHERE f.user_id = s.user_id AND f.student_id = s.id
             AND f.created_at >= ? AND f.created_at < ?
         ) THEN 1 ELSE 0 END) AS coveredStudents
-       FROM students s WHERE s.user_id = ?`
-    ).get(monthStart, monthEnd, userId) as { totalStudents: number; coveredStudents: number | null };
+       FROM students s WHERE s.user_id = ?`,
+      )
+      .get(monthStart, monthEnd, userId) as { totalStudents: number; coveredStudents: number | null };
     const coveredStudents = coverage.coveredStudents || 0;
 
     res.json({
@@ -644,7 +726,8 @@ router.get('/trend', (req: AuthenticatedRequest, res) => {
     if (userId === null) return;
     const monthsRaw = Number(req.query.months);
     const months = Number.isFinite(monthsRaw) ? Math.min(Math.max(Math.floor(monthsRaw), 2), 24) : 6;
-    const endMonthRaw = req.query.endMonth == null || req.query.endMonth === '' ? undefined : String(req.query.endMonth);
+    const endMonthRaw =
+      req.query.endMonth == null || req.query.endMonth === '' ? undefined : String(req.query.endMonth);
     if (endMonthRaw && !parseMonth(endMonthRaw)) {
       return res.status(400).json({ error: 'endMonth 必须为 YYYY-MM 格式' });
     }
@@ -667,14 +750,14 @@ router.get('/trend', (req: AuthenticatedRequest, res) => {
       ).n;
       const observations = (
         db
-          .prepare("SELECT COUNT(*) AS n FROM observations WHERE user_id = ? AND observed_at >= ? AND observed_at < ?")
+          .prepare('SELECT COUNT(*) AS n FROM observations WHERE user_id = ? AND observed_at >= ? AND observed_at < ?')
           .get(userId, start, end) as CountRow
       ).n;
       const ai = db
         .prepare(
           'SELECT COUNT(*) AS calls,' +
             " SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successCalls" +
-            ' FROM ai_metrics WHERE user_id = ? AND created_at >= ? AND created_at < ?'
+            ' FROM ai_metrics WHERE user_id = ? AND created_at >= ? AND created_at < ?',
         )
         .get(userId, start, end) as { calls: number; successCalls: number };
 

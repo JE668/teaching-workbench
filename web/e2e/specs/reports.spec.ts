@@ -1,6 +1,15 @@
 import { test, expect } from '@playwright/test';
 import ExcelJS from 'exceljs';
-import { loginViaApi, getToken, seedStudent, seedReport, seedReportItem, clearAllReports, latestStudentId, importCatalog } from './helpers';
+import {
+  loginViaApi,
+  getToken,
+  seedStudent,
+  seedReport,
+  seedReportItem,
+  clearAllReports,
+  latestStudentId,
+  importCatalog,
+} from './helpers';
 import { buildCatalogFixture } from './catalog-fixture';
 
 /**
@@ -64,9 +73,7 @@ async function readRow(buf: Uint8Array, n: number): Promise<string[]> {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(buf as any);
   const ws = wb.getWorksheet(1)!;
-  return Array.from({ length: 10 }, (_, i) => ((ws.getRow(n).getCell(i + 1).text as string) || '')).filter(
-    (t) => t
-  );
+  return Array.from({ length: 10 }, (_, i) => (ws.getRow(n).getCell(i + 1).text as string) || '').filter((t) => t);
 }
 
 async function downloadReportExcel(page: any) {
@@ -114,7 +121,10 @@ test.describe('月度总结与课程规划', () => {
     });
 
     // 列表里能翻到这份报告——按 href 定位，别按学生名撞车
-    const row = page.locator('tr').filter({ has: page.locator('a[href="/reports/' + reportId + '"]') }).first();
+    const row = page
+      .locator('tr')
+      .filter({ has: page.locator('a[href="/reports/' + reportId + '"]') })
+      .first();
     await expect(row.getByRole('button', { name: '打开' })).toBeVisible();
     await row.getByRole('button', { name: '打开' }).click();
     await expect(page.getByRole('heading', { name: '报告同学', exact: true })).toBeVisible();
@@ -204,7 +214,10 @@ test.describe('月度总结与课程规划', () => {
     const titles = await readFirstColumn(buf);
     expect(titles).toContain('报告同学 秋季初三化学 9月总结');
     expect(titles).toContain('报告同学 秋季初三化学 10月规划');
-    expect(titles.some((t) => /9月规划|10月总结/.test(t)), '总结月与规划月不应串位').toBe(false);
+    expect(
+      titles.some((t) => /9月规划|10月总结/.test(t)),
+      '总结月与规划月不应串位',
+    ).toBe(false);
 
     // 明细写在第 2 列，得把整张表的文字都读出来才能验到
     const allText = await readAllText(buf);
@@ -239,7 +252,12 @@ test.describe('月度总结与课程规划', () => {
     const plannedRow = page.locator('tr', { hasText: '金属活动性' }).first();
     await expect(plannedRow.getByRole('button', { name: '计划1' })).toBeVisible();
     // 没被取过课的目录条目不带标签
-    await expect(page.locator('tr', { hasText: '水' }).first().getByRole('button', { name: /已上|计划/ })).toHaveCount(0);
+    await expect(
+      page
+        .locator('tr', { hasText: '水' })
+        .first()
+        .getByRole('button', { name: /已上|计划/ }),
+    ).toHaveCount(0);
 
     await usedRow.getByRole('button', { name: '已上1' }).click();
     // 弹窗断言要圈在弹窗里：页面上的「看谁进度」下拉也有同名 <option>，会撞 strict mode
@@ -257,7 +275,12 @@ test.describe('月度总结与课程规划', () => {
     await page.getByLabel('按学生查看课程进度').selectOption(String(reportStudentId));
     await expect(usedRow.getByText('已上 2026-09')).toBeVisible();
     await expect(plannedRow.getByText('计划 2026-09')).toBeVisible();
-    await expect(page.locator('tr', { hasText: '水' }).first().getByRole('button', { name: /已上|计划/ })).toHaveCount(0);
+    await expect(
+      page
+        .locator('tr', { hasText: '水' })
+        .first()
+        .getByRole('button', { name: /已上|计划/ }),
+    ).toHaveCount(0);
     await expect(page.locator('tr', { hasText: '水' }).first().getByText('未上')).toBeVisible();
     // 汇总行给出三类各几门（exact：「已上 2」不能被行内的「已上 2026-09」误中）
     await expect(page.getByText('已上 2', { exact: true }).first()).toBeVisible();
@@ -330,7 +353,10 @@ test.describe('月度总结与课程规划', () => {
     const titles = await readFirstColumn(buf);
     expect(titles[0]).toBe('排序回归同学 秋季初三化学 4月总结');
     expect(titles).toContain('排序回归同学 秋季初三化学 5月规划');
-    expect(titles.some((t) => /5月总结/.test(t)), '总结标题不应被上移的 5 月课带跑').toBe(false);
+    expect(
+      titles.some((t) => /5月总结/.test(t)),
+      '总结标题不应被上移的 5 月课带跑',
+    ).toBe(false);
 
     // 明细本身顺序确实变了（证明上面不是"什么也没发生"）
     const allText = await readAllText(buf);
@@ -397,20 +423,38 @@ test.describe('月度总结与课程规划', () => {
 
     // 从目录里查出「金属活动性」的 id：规划/总结都带 id，走 course_id 匹配路径
     const token = await getToken(page);
-    const coursesRes = await page.request.get(
-      '/api/catalog/courses?q=' + encodeURIComponent('金属活动性'),
-      { headers: { Authorization: 'Bearer ' + token } }
-    );
+    const coursesRes = await page.request.get('/api/catalog/courses?q=' + encodeURIComponent('金属活动性'), {
+      headers: { Authorization: 'Bearer ' + token },
+    });
     const courseList = await coursesRes.json();
     const courseId = (courseList.courses.find((c: any) => c.content === '金属活动性') || {}).id as number;
 
     // 8 月报告：规划两门——一门从目录取（带 id），一门手输（走文本匹配路径）
-    const aug = await seedReport(page, { studentId, yearMonth: '2026-08', term: '春季', grade: '初三', subject: '化学' });
+    const aug = await seedReport(page, {
+      studentId,
+      yearMonth: '2026-08',
+      term: '春季',
+      grade: '初三',
+      subject: '化学',
+    });
     await seedReportItem(page, aug, { kind: 'plan', seq: 1, content: '金属活动性', type: '专题', courseId });
     await seedReportItem(page, aug, { kind: 'plan', seq: 2, content: '手输规划课' });
     // 9 月报告：只上了「金属活动性」，另补了一门计划外的「氧气」，还排了一次阶测
-    const sep = await seedReport(page, { studentId, yearMonth: '2026-09', term: '秋季', grade: '初三', subject: '化学' });
-    await seedReportItem(page, sep, { kind: 'summary', seq: 1, content: '金属活动性', type: '专题', courseId, attendance: '✅️' });
+    const sep = await seedReport(page, {
+      studentId,
+      yearMonth: '2026-09',
+      term: '秋季',
+      grade: '初三',
+      subject: '化学',
+    });
+    await seedReportItem(page, sep, {
+      kind: 'summary',
+      seq: 1,
+      content: '金属活动性',
+      type: '专题',
+      courseId,
+      attendance: '✅️',
+    });
     await seedReportItem(page, sep, { kind: 'summary', seq: 2, content: '氧气' });
     await seedReportItem(page, sep, { kind: 'exam', seq: 1, content: '阶测安排：第一次月考' });
 

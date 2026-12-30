@@ -4,7 +4,16 @@ import { CompareBars, Donut, Gauge, Heatmap, StackedColumns, TrendLines } from '
 
 describe('BI 图表基元', () => {
   it('环形图在图例里给出绝对值与占比，中心显示主指标', () => {
-    render(<Donut data={[{ label: '已续费', value: 129, color: '#8b5cf6' }, { label: '未续费', value: 103, color: '#cbd5e1' }]} centerValue="55.6%" centerLabel="续生率" />);
+    render(
+      <Donut
+        data={[
+          { label: '已续费', value: 129, color: '#8b5cf6' },
+          { label: '未续费', value: 103, color: '#cbd5e1' },
+        ]}
+        centerValue="55.6%"
+        centerLabel="续生率"
+      />,
+    );
     expect(screen.getByText('55.6%')).toBeInTheDocument();
     expect(screen.getByText('129')).toBeInTheDocument();
     expect(screen.getByText('56%')).toBeInTheDocument();
@@ -21,8 +30,20 @@ describe('BI 图表基元', () => {
     render(
       <StackedColumns
         items={[
-          { label: '数学', segments: [{ label: '已续', value: 12, color: '#8b5cf6' }, { label: '未续', value: 13, color: '#cbd5e1' }] },
-          { label: '英语', segments: [{ label: '已续', value: 6, color: '#8b5cf6' }, { label: '未续', value: 14, color: '#cbd5e1' }] },
+          {
+            label: '数学',
+            segments: [
+              { label: '已续', value: 12, color: '#8b5cf6' },
+              { label: '未续', value: 13, color: '#cbd5e1' },
+            ],
+          },
+          {
+            label: '英语',
+            segments: [
+              { label: '已续', value: 6, color: '#8b5cf6' },
+              { label: '未续', value: 14, color: '#cbd5e1' },
+            ],
+          },
         ]}
         topLabels={['48%', '30%']}
       />,
@@ -37,7 +58,13 @@ describe('BI 图表基元', () => {
     const view = render(
       <StackedColumns
         items={[
-          { label: '12月', segments: [{ label: '个性化课时', value: 634, color: '#0ea5e9' }, { label: '其他', value: 66, color: '#8b5cf6' }] },
+          {
+            label: '12月',
+            segments: [
+              { label: '个性化课时', value: 634, color: '#0ea5e9' },
+              { label: '其他', value: 66, color: '#8b5cf6' },
+            ],
+          },
           { label: '11月', segments: [{ label: '个性化课时', value: 300, color: '#0ea5e9' }] },
         ]}
         unit="小时"
@@ -107,7 +134,15 @@ describe('热力图', () => {
   ];
 
   it('每格给比率与样本量，行尾给合计', () => {
-    render(<Heatmap rows={['初三', '初二']} cols={['0-24 小时', '40 小时以上']} cells={cells} rowTotals={rowTotals} unit="科次" />);
+    render(
+      <Heatmap
+        rows={['初三', '初二']}
+        cols={['0-24 小时', '40 小时以上']}
+        cells={cells}
+        rowTotals={rowTotals}
+        unit="科次"
+      />,
+    );
     expect(screen.getByText('65%')).toBeInTheDocument();
     expect(screen.getByText('20 科次')).toBeInTheDocument();
     expect(screen.getByText('59%')).toBeInTheDocument();
@@ -143,7 +178,15 @@ describe('热力图', () => {
     expect(screen.getByRole('img', { name: '退费月度趋势' })).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     view.unmount();
-    render(<TrendLines {...base} ariaLabel="累计续生趋势" legendTotal="last" unit=" 人" overlay={{ key: '比率', color: '#f59e0b', values: [20, null], formatValue: value => value.toFixed(1) + '%' }} />);
+    render(
+      <TrendLines
+        {...base}
+        ariaLabel="累计续生趋势"
+        legendTotal="last"
+        unit=" 人"
+        overlay={{ key: '比率', color: '#f59e0b', values: [20, null], formatValue: (value) => value.toFixed(1) + '%' }}
+      />,
+    );
     expect(screen.getByRole('img', { name: '累计续生趋势' })).toBeInTheDocument();
     expect(screen.getByText('2 人')).toBeInTheDocument();
     // 副轴空值不画点，只在非空那天画出带标题的圆点
@@ -153,7 +196,9 @@ describe('热力图', () => {
   });
 
   it('折线图 legendTotal=none 时图例不显示数字', () => {
-    const view = render(<TrendLines labels={['01']} series={[{ key: '人数', color: '#8b5cf6', values: [7] }]} legendTotal="none" />);
+    const view = render(
+      <TrendLines labels={['01']} series={[{ key: '人数', color: '#8b5cf6', values: [7] }]} legendTotal="none" />,
+    );
     // 图例是图表下方的 div；左轴刻度里的 7 不是图例数字
     const legend = view.getByTestId('trend-legend');
     expect(legend?.textContent).toBe('人数');
@@ -166,7 +211,12 @@ describe('热力图', () => {
       <TrendLines
         labels={['01', '02']}
         series={[{ key: '累计续费人数', color: '#8b5cf6', values: [1, 2] }]}
-        overlay={{ key: '累计续生率', color: '#f59e0b', values: [20, null], formatValue: (value) => value.toFixed(1) + '%' }}
+        overlay={{
+          key: '累计续生率',
+          color: '#f59e0b',
+          values: [20, null],
+          formatValue: (value) => value.toFixed(1) + '%',
+        }}
         unit=" 人"
         hoverLabel={(label) => '2026-11-' + label}
       />,

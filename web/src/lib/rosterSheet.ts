@@ -39,7 +39,11 @@ function isFlagged(row: StudentRosterRow): boolean {
   return row.note !== '' && row.note !== '未续费';
 }
 
-interface RosterBlock { heading: string; subheading: string; list: StudentRosterRow[] }
+interface RosterBlock {
+  heading: string;
+  subheading: string;
+  list: StudentRosterRow[];
+}
 
 /** 按学管分块：块顺序跟着 rows 首次出现顺序（rows 已按矩阵的学管顺序排好），不重新按人数排 */
 function blocksByManager(rows: StudentRosterRow[]): { blocks: RosterBlock[]; unit: string } {
@@ -49,12 +53,15 @@ function blocksByManager(rows: StudentRosterRow[]): { blocks: RosterBlock[]; uni
     const manager = row.manager || MANAGER_UNKNOWN;
     const list = groups.get(manager);
     if (list) list.push(row);
-    else { groups.set(manager, [row]); order.push(manager); }
+    else {
+      groups.set(manager, [row]);
+      order.push(manager);
+    }
   }
-  const blocks = order.map(manager => {
+  const blocks = order.map((manager) => {
     const list = groups.get(manager) ?? [];
     const flagged = list.filter(isFlagged).length;
-    const unrenewed = list.filter(row => !row.renewed).length;
+    const unrenewed = list.filter((row) => !row.renewed).length;
     const facts = [list.length + ' 人']
       .concat(unrenewed > 0 ? ['未续费 ' + unrenewed] : [])
       .concat(flagged > 0 ? ['有备注 ' + flagged] : []);
@@ -68,13 +75,16 @@ function blocksByDate(rows: StudentRosterRow[]): { blocks: RosterBlock[]; unit: 
   const groups = new Map<string, StudentRosterRow[]>();
   const undated: StudentRosterRow[] = [];
   for (const row of rows) {
-    if (!row.date) { undated.push(row); continue; }
+    if (!row.date) {
+      undated.push(row);
+      continue;
+    }
     const list = groups.get(row.date);
     if (list) list.push(row);
     else groups.set(row.date, [row]);
   }
   const dates = [...groups.keys()].sort((a, b) => a.localeCompare(b));
-  const blocks: RosterBlock[] = dates.map(date => {
+  const blocks: RosterBlock[] = dates.map((date) => {
     const list = groups.get(date) ?? [];
     const first = list[0];
     const heading = first.weekday ? date + ' ' + first.weekday : date;
@@ -135,13 +145,14 @@ export function buildRosterSheet(input: {
   }
 
   const flagged = rows.filter(isFlagged).length;
-  const undated = rows.filter(row => !row.date).length;
-  const summary = groupBy === 'date'
-    ? [
-      rows.length + ' 人 / ' + blocks.length + ' ' + unit + (undated > 0 ? ' / 未归日 ' + undated : ''),
-      flagged > 0 ? '有备注 ' + flagged : '',
-    ]
-    : [rows.length + ' 人 / ' + blocks.length + ' 位学管' + (flagged > 0 ? ' / 有备注 ' + flagged : '')];
+  const undated = rows.filter((row) => !row.date).length;
+  const summary =
+    groupBy === 'date'
+      ? [
+          rows.length + ' 人 / ' + blocks.length + ' ' + unit + (undated > 0 ? ' / 未归日 ' + undated : ''),
+          flagged > 0 ? '有备注 ' + flagged : '',
+        ]
+      : [rows.length + ' 人 / ' + blocks.length + ' 位学管' + (flagged > 0 ? ' / 有备注 ' + flagged : '')];
   const scopeLabel = groupBy === 'date' ? '按日期分块' : '按学管分块';
   return {
     title: input.title,
@@ -151,16 +162,34 @@ export function buildRosterSheet(input: {
     emphasisColumn: ROSTER_EMPHASIS,
     sections,
     footer:
-      (dropped > 0 ? '另有 ' + dropped + ' 人没画进来（' + scopeLabel + '，整张图最多 ' + totalLimit + ' 行），完整名单用「导出 CSV」。' : '') +
+      (dropped > 0
+        ? '另有 ' +
+          dropped +
+          ' 人没画进来（' +
+          scopeLabel +
+          '，整张图最多 ' +
+          totalLimit +
+          ' 行），完整名单用「导出 CSV」。'
+        : '') +
       (groupBy === 'date' ? ' 有归属日的按日期升序成块；' : '') +
-      ' 归属日 = 续费时间落到统计月的日期；没有续费时间、无法识别或不在本月的不会硬塞进某一天，备注里写明原因。生成于 ' + (input.generatedAt ?? '') + '。',
+      ' 归属日 = 续费时间落到统计月的日期；没有续费时间、无法识别或不在本月的不会硬塞进某一天，备注里写明原因。生成于 ' +
+      (input.generatedAt ?? '') +
+      '。',
   };
 }
 
 /** 导出图片文件名：当月已续名单-2026-12-郑淼林.png；按日期分块时带「按日期」；非法字符替换成下划线。 */
-export function rosterSheetFilename(month: string, manager?: string | null, groupBy: RosterGrouping = 'manager'): string {
+export function rosterSheetFilename(
+  month: string,
+  manager?: string | null,
+  groupBy: RosterGrouping = 'manager',
+): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_').trim();
-  return ['当月已续名单', groupBy === 'date' ? '按日期' : '', safe(month), manager ? safe(manager) : ''].filter(Boolean).join('-') + '.png';
+  return (
+    ['当月已续名单', groupBy === 'date' ? '按日期' : '', safe(month), manager ? safe(manager) : '']
+      .filter(Boolean)
+      .join('-') + '.png'
+  );
 }
 
 /* ------------------------- 未续费催办清单（图片） ------------------------- */
@@ -187,7 +216,10 @@ export function unrenewedRowCells(row: RateStudentRow): string[] {
  * 催办清单排序：先按页面上的学管顺序（名单人数降序，未分配垫底），
  * 块内「上 1 月课消」从少到多（0 排最前）→ 在读天数从多到少（老生优先）→ 姓名。
  */
-function sortUnrenewed(rows: RateStudentRow[], managerOrder?: string[]): { order: string[]; groups: Map<string, RateStudentRow[]> } {
+function sortUnrenewed(
+  rows: RateStudentRow[],
+  managerOrder?: string[],
+): { order: string[]; groups: Map<string, RateStudentRow[]> } {
   const groups = new Map<string, RateStudentRow[]>();
   for (const row of rows) {
     const manager = managerKeyOf(row);
@@ -196,12 +228,15 @@ function sortUnrenewed(rows: RateStudentRow[], managerOrder?: string[]): { order
     else groups.set(manager, [row]);
   }
   for (const list of groups.values()) {
-    list.sort((a, b) => (a.classLast1 ?? 0) - (b.classLast1 ?? 0)
-      || (b.enrollDays ?? -1) - (a.enrollDays ?? -1)
-      || a.studentName.localeCompare(b.studentName, 'zh-CN'));
+    list.sort(
+      (a, b) =>
+        (a.classLast1 ?? 0) - (b.classLast1 ?? 0) ||
+        (b.enrollDays ?? -1) - (a.enrollDays ?? -1) ||
+        a.studentName.localeCompare(b.studentName, 'zh-CN'),
+    );
   }
-  const known = (managerOrder ?? []).filter(manager => groups.has(manager));
-  const rest = [...groups.keys()].filter(manager => !known.includes(manager));
+  const known = (managerOrder ?? []).filter((manager) => groups.has(manager));
+  const rest = [...groups.keys()].filter((manager) => !known.includes(manager));
   return { order: [...known, ...rest], groups };
 }
 
@@ -225,11 +260,14 @@ export function buildUnrenewedSheet(input: {
   for (const manager of order) {
     const list = groups.get(manager) ?? [];
     const room = totalLimit - drawn;
-    if (room <= 0) { dropped += list.length; continue; }
+    if (room <= 0) {
+      dropped += list.length;
+      continue;
+    }
     const take = Math.min(list.length, limit, room);
     drawn += take;
     dropped += list.length - take;
-    const zero = list.filter(row => (row.classLast1 ?? 0) === 0).length;
+    const zero = list.filter((row) => (row.classLast1 ?? 0) === 0).length;
     const facts = [list.length + ' 人'].concat(zero > 0 ? ['上1月未消 ' + zero] : []);
     sections.push({
       heading: manager,
@@ -241,20 +279,30 @@ export function buildUnrenewedSheet(input: {
       emphasisColumn: UNRENEWED_EMPHASIS,
     });
   }
-  const zeroTotal = input.rows.filter(row => (row.classLast1 ?? 0) === 0).length;
+  const zeroTotal = input.rows.filter((row) => (row.classLast1 ?? 0) === 0).length;
   return {
     title: input.title,
     subtitle: [
       input.rows.length + ' 人 / ' + order.length + ' 位学管' + (zeroTotal > 0 ? ' / 上1月未消 ' + zeroTotal : ''),
       input.filterText,
-    ].filter(Boolean).join(' · '),
+    ]
+      .filter(Boolean)
+      .join(' · '),
     headers: UNRENEWED_SHEET_HEADERS,
     numericColumns: UNRENEWED_NUMERIC,
     emphasisColumn: UNRENEWED_EMPHASIS,
     sections,
     footer:
-      (dropped > 0 ? '另有 ' + dropped + ' 人没画进来（按学管分块，整张图最多 ' + totalLimit + ' 行），完整名单用「导出已续名单 CSV」反向核对或用抽屉导出。' : '') +
-      ' 名单 = 当前学管范围内续生为否的学生；块内「上 1 月课消」从少到多（0 排最前）、同档在读天数从多到少。只作催办参考，不含联系方式。生成于 ' + (input.generatedAt ?? '') + '。',
+      (dropped > 0
+        ? '另有 ' +
+          dropped +
+          ' 人没画进来（按学管分块，整张图最多 ' +
+          totalLimit +
+          ' 行），完整名单用「导出已续名单 CSV」反向核对或用抽屉导出。'
+        : '') +
+      ' 名单 = 当前学管范围内续生为否的学生；块内「上 1 月课消」从少到多（0 排最前）、同档在读天数从多到少。只作催办参考，不含联系方式。生成于 ' +
+      (input.generatedAt ?? '') +
+      '。',
   };
 }
 

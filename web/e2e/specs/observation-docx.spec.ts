@@ -117,7 +117,7 @@ test.describe('听评课导出文件名', () => {
     // 听课人手工把亮点换成自己现场看到的那一句
     const edited = report.replace(
       '用数轴和图形演示通分，把抽象的分数单位讲得直观可感。',
-      '老师用苹果分块演示通分，学生一眼看懂。'
+      '老师用苹果分块演示通分，学生一眼看懂。',
     );
     expect(edited, '用例里的替换必须生效').not.toBe(report);
     await box.fill(edited);

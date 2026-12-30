@@ -84,7 +84,7 @@ export function useDraftHistoryPanel({
         toast.error('恢复失败：' + (err instanceof Error ? err.message : String(err)));
       }
     },
-    [applyRestored, formatTime, toast]
+    [applyRestored, formatTime, toast],
   );
 
   const remove = useCallback(
@@ -99,7 +99,7 @@ export function useDraftHistoryPanel({
         toast.error('删除失败：' + (err instanceof Error ? err.message : String(err)));
       }
     },
-    [toast]
+    [toast],
   );
 
   const clearAll = useCallback(async () => {

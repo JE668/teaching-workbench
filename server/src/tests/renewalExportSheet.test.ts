@@ -26,12 +26,36 @@ function buildExportWorkbook(): ExcelJS.Workbook {
   // ===== 续科率(5分钟)-科次明细：26 列，本月是否续科在第 22 列 =====
   const wsX = wb.addWorksheet('续科率(5分钟)-科次明细');
   const xukeHeader = [
-    '统计月份', '省区', '分公司', '学习中心', '分公司类别', '老师', '老师工号', '学生', '学生ID',
-    '年级', '学管师', '学管师工号', '大科组', '科组', '科目', '月初科目剩余小时', '剩余小时分段',
-    '上月末科目状态', '课消产品类别', '前1个月是否上课', '前2个月是否上课', '本月是否续科',
-    '续费产品类别', '续费小时', '前2个月上课学习中心', '前6个月上课学习中心',
+    '统计月份',
+    '省区',
+    '分公司',
+    '学习中心',
+    '分公司类别',
+    '老师',
+    '老师工号',
+    '学生',
+    '学生ID',
+    '年级',
+    '学管师',
+    '学管师工号',
+    '大科组',
+    '科组',
+    '科目',
+    '月初科目剩余小时',
+    '剩余小时分段',
+    '上月末科目状态',
+    '课消产品类别',
+    '前1个月是否上课',
+    '前2个月是否上课',
+    '本月是否续科',
+    '续费产品类别',
+    '续费小时',
+    '前2个月上课学习中心',
+    '前6个月上课学习中心',
   ];
-  xukeHeader.forEach((text, i) => { wsX.getCell(1, i + 1).value = text; });
+  xukeHeader.forEach((text, i) => {
+    wsX.getCell(1, i + 1).value = text;
+  });
   const xukeRows = [
     ['STU001', '张一', '数学', '是', 12],
     ['STU001', '张一', '英语', '否', 8],
@@ -55,11 +79,32 @@ function buildExportWorkbook(): ExcelJS.Workbook {
   // ===== 续生率-学生明细(实时)：学生编号唯一，本月是否续费在第 19 列 =====
   const wsR = wb.addWorksheet('续生率-学生明细(实时)');
   const funnelHeader = [
-    '月份', '省区', '分公司', '学习中心', '学管师', '工号', '人事主岗位', '学生编号', '学生',
-    '年级', '首次报读个性化日期', '报读时长', '系数', '类型', '课消产品', '上1个月是否有课消',
-    '上2个月是否有课消', '续生来源', '本月是否续费', '前2月上课学习中心', '续费时间', '续费产品',
+    '月份',
+    '省区',
+    '分公司',
+    '学习中心',
+    '学管师',
+    '工号',
+    '人事主岗位',
+    '学生编号',
+    '学生',
+    '年级',
+    '首次报读个性化日期',
+    '报读时长',
+    '系数',
+    '类型',
+    '课消产品',
+    '上1个月是否有课消',
+    '上2个月是否有课消',
+    '续生来源',
+    '本月是否续费',
+    '前2月上课学习中心',
+    '续费时间',
+    '续费产品',
   ];
-  funnelHeader.forEach((text, i) => { wsR.getCell(1, i + 1).value = text; });
+  funnelHeader.forEach((text, i) => {
+    wsR.getCell(1, i + 1).value = text;
+  });
   const funnelRows = [
     ['STU001', '张一', '是'],
     ['STU002', '李二', '是'],
@@ -93,8 +138,14 @@ test('导出表的 sheet 名带后缀，仍能被别名与表头指纹认出', (
 test('续科率导出逐科次解析，学生ID 每条都在', () => {
   const rows = parseXukeDetail(buildExportWorkbook());
   assert.equal(rows.length, 4);
-  assert.deepEqual(rows.map((r) => r.studentId), ['STU001', 'STU001', 'STU002', 'STU003']);
-  assert.deepEqual(rows.map((r) => r.subject), ['数学', '英语', '数学', '语文']);
+  assert.deepEqual(
+    rows.map((r) => r.studentId),
+    ['STU001', 'STU001', 'STU002', 'STU003'],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.subject),
+    ['数学', '英语', '数学', '语文'],
+  );
   assert.equal(rows[0].subjectRenewed, 1, '数学这一科标了是');
   assert.equal(rows[1].subjectRenewed, 0, '英语这一科标了否');
   assert.equal(rows[0].manager, '郑淼林');
@@ -104,8 +155,14 @@ test('续科率导出逐科次解析，学生ID 每条都在', () => {
 test('续生率导出按学生编号解析，本月是否续费留得住', () => {
   const rows = parseStudentRenewalDetail(buildExportWorkbook());
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map((r) => r.studentId), ['STU001', 'STU002', 'STU003']);
-  assert.deepEqual(rows.map((r) => r.renewed), [1, 1, 0]);
+  assert.deepEqual(
+    rows.map((r) => r.studentId),
+    ['STU001', 'STU002', 'STU003'],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.renewed),
+    [1, 1, 0],
+  );
 });
 
 test('同一学生这科续那科没续：续的科紫、未续的科绿，不是整生一个色', () => {
@@ -121,8 +178,14 @@ test('按学生ID联表：数学紫、英语绿、整体未续无色', () => {
   const wb = buildExportWorkbook();
   const joined = joinSubjectColors(parseXukeDetail(wb), parseStudentRenewalDetail(wb));
   assert.equal(joined.length, 4);
-  assert.deepEqual(joined.map((j) => j.color), ['purple', 'green', 'green', 'none']);
-  assert.deepEqual(joined.map((j) => j.matchedStudent), [true, true, true, true]);
+  assert.deepEqual(
+    joined.map((j) => j.color),
+    ['purple', 'green', 'green', 'none'],
+  );
+  assert.deepEqual(
+    joined.map((j) => j.matchedStudent),
+    [true, true, true, true],
+  );
 });
 
 test('公式无缓存结果回哨兵值，不当空值', () => {

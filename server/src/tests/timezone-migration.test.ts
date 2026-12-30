@@ -11,10 +11,6 @@ function toMs(s: string): number {
   return Date.parse(s.replace(' ', 'T') + 'Z');
 }
 
-function utcNowStr(): string {
-  return new Date().toISOString().replace('T', ' ').slice(0, 19);
-}
-
 function resetMarker() {
   db.prepare('DELETE FROM schema_migrations WHERE name = ?').run(MARKER);
 }
@@ -31,21 +27,17 @@ function resetMarker() {
  *  - 所以先「抹平」全库时间戳，再单独写探针 —— 不依赖任何执行时序或列默认值。
  */
 function makeDbUtcBased() {
-  db.prepare(
-    "INSERT OR REPLACE INTO users (username, password) VALUES ('tz-probe', 'x')"
-  ).run();
+  db.prepare("INSERT OR REPLACE INTO users (username, password) VALUES ('tz-probe', 'x')").run();
 
   // 抹平：所有服务端时间戳都压到 2000-01-01（远早于「此刻」，不会成为 MAX 干扰项）
   for (const [table, column] of SERVER_GENERATED_TIMES) {
     db.prepare(
-      "UPDATE " + table + " SET " + column + " = '2000-01-01 00:00:00' WHERE " + column + " IS NOT NULL"
+      'UPDATE ' + table + ' SET ' + column + " = '2000-01-01 00:00:00' WHERE " + column + ' IS NOT NULL',
     ).run();
   }
 
   // 探针 = 此刻的 UTC 墙钟，即「旧版 UTC 容器」会写进库里的那种值
-  db.prepare(
-    "UPDATE users SET created_at = datetime('now') WHERE username = 'tz-probe'"
-  ).run();
+  db.prepare("UPDATE users SET created_at = datetime('now') WHERE username = 'tz-probe'").run();
 
   resetMarker();
 }
@@ -105,7 +97,10 @@ describe('时区迁移（UTC → 北京时间）', () => {
 
   test('observed_at 是用户手填的日期，绝不参与订正', () => {
     const uid = seedUser('tz-observed');
-    db.prepare("INSERT INTO observations (user_id, topic, observed_at) VALUES (?, ?, '2026-10-17')").run(uid, '时区探针');
+    db.prepare("INSERT INTO observations (user_id, topic, observed_at) VALUES (?, ?, '2026-10-17')").run(
+      uid,
+      '时区探针',
+    );
     makeDbUtcBased();
 
     migrateTimestampsUtcToLocal();
@@ -131,7 +126,7 @@ describe('时区迁移（UTC → 北京时间）', () => {
   test('MIGRATE_TZ_FORCE=1 强制订正（数据太旧无法判定时兜底）', () => {
     const uid = seedUser('tz-force');
     // 手工写一条 30 天前的 UTC 时间：skew 远超 12 小时，自动判定会跳过
-    db.prepare('UPDATE users SET created_at = datetime(created_at, \'-8 hours\', \'-30 days\') WHERE id = ?').run(uid);
+    db.prepare("UPDATE users SET created_at = datetime(created_at, '-8 hours', '-30 days') WHERE id = ?").run(uid);
     const before = (db.prepare('SELECT created_at FROM users WHERE id = ?').get(uid) as any).created_at;
     resetMarker();
 
@@ -160,8 +155,10 @@ describe('新增时间戳的时区正确性', () => {
     // 用「当 UTC 解析」而不是「按本地解析」，因为后者结果随 runner 时区变化
     // —— CI 跑在 UTC 上，本地跑在东八区，只有前者在两边都成立。
     const drift = toMs(stored) - Date.now();
-    assert.ok(Math.abs(drift - 8 * HOUR) < 60 * 1000,
-      '按 UTC 解析应超前 8 小时（即北京时间），实际超前 ' + Math.round(drift / HOUR) + ' 小时');
+    assert.ok(
+      Math.abs(drift - 8 * HOUR) < 60 * 1000,
+      '按 UTC 解析应超前 8 小时（即北京时间），实际超前 ' + Math.round(drift / HOUR) + ' 小时',
+    );
   });
 
   test('datetime 多修饰符写法仍然可用（待回访的天数窗口）', () => {

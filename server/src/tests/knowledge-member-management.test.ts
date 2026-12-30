@@ -27,22 +27,37 @@ test('成员枚举仅限 owner，返回真实成员字段且不泄露其他组�
   });
   assert.equal(created.status, 201);
   const groupId = created.body.group.id as number;
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: member, body: { joinCode: created.body.joinCode },
-  })).status, 200);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: member,
+        body: { joinCode: created.body.joinCode },
+      })
+    ).status,
+    200,
+  );
 
   const foreignGroup = await req('POST', '/api/knowledge/groups', {
     token: foreignOwner,
     body: { name: '不应出现的其他组', subjectGroup: '数学' },
   });
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: foreignMember, body: { joinCode: foreignGroup.body.joinCode },
-  })).status, 200);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: foreignMember,
+        body: { joinCode: foreignGroup.body.joinCode },
+      })
+    ).status,
+    200,
+  );
 
   const path = `/api/knowledge/groups/${groupId}/members`;
   assert.equal((await req('GET', path, { token: member })).status, 403);
   assert.equal((await req('GET', path, { token: outsider })).status, 403);
-  assert.equal((await req('GET', `/api/knowledge/groups/${foreignGroup.body.group.id}/members`, { token: owner })).status, 403);
+  assert.equal(
+    (await req('GET', `/api/knowledge/groups/${foreignGroup.body.group.id}/members`, { token: owner })).status,
+    403,
+  );
   assert.equal((await req('GET', '/api/knowledge/groups/not-a-number/members', { token: owner })).status, 400);
 
   const listed = await req('GET', path, { token: owner });
@@ -62,7 +77,11 @@ test('成员枚举仅限 owner，返回真实成员字段且不泄露其他组�
       joined_at: listed.body.members[1].joined_at,
     },
   ]);
-  assert.ok(listed.body.members.every((row: { joined_at: string }) => typeof row.joined_at === 'string' && row.joined_at.length > 0));
+  assert.ok(
+    listed.body.members.every(
+      (row: { joined_at: string }) => typeof row.joined_at === 'string' && row.joined_at.length > 0,
+    ),
+  );
   const serialized = JSON.stringify(listed.body);
   assert.equal(serialized.includes('member-list-foreign'), false);
   assert.equal(serialized.includes('password'), false);
@@ -85,9 +104,15 @@ test('owner 完成轮换、撤销和移除闭环，普通成员及组外用户�
   });
   const groupId = created.body.group.id as number;
   const oldCode = created.body.joinCode as string;
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: member, body: { joinCode: oldCode },
-  })).status, 200);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: member,
+        body: { joinCode: oldCode },
+      })
+    ).status,
+    200,
+  );
 
   const rotatePath = `/api/knowledge/groups/${groupId}/join-code/rotate`;
   assert.equal((await req('POST', rotatePath, { token: member })).status, 403);
@@ -97,17 +122,32 @@ test('owner 完成轮换、撤销和移除闭环，普通成员及组外用户�
   assert.ok(rotated.body.joinCode.length >= 40);
   assert.notEqual(rotated.body.joinCode, oldCode);
   assert.match(rotated.body.notice, /旧邀请码已失效/);
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: outsider, body: { joinCode: oldCode },
-  })).status, 400);
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: secondMember, body: { joinCode: rotated.body.joinCode },
-  })).status, 200);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: outsider,
+        body: { joinCode: oldCode },
+      })
+    ).status,
+    400,
+  );
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: secondMember,
+        body: { joinCode: rotated.body.joinCode },
+      })
+    ).status,
+    200,
+  );
 
   const removePath = `/api/knowledge/groups/${groupId}/members/${memberId}`;
   assert.equal((await req('DELETE', removePath, { token: member })).status, 403);
   assert.equal((await req('DELETE', removePath, { token: outsider })).status, 403);
-  assert.equal((await req('DELETE', `/api/knowledge/groups/${groupId}/members/${ownerId}`, { token: owner })).status, 400);
+  assert.equal(
+    (await req('DELETE', `/api/knowledge/groups/${groupId}/members/${ownerId}`, { token: owner })).status,
+    400,
+  );
   const removed = await req('DELETE', removePath, { token: owner });
   assert.equal(removed.status, 200);
   assert.equal(removed.body.removedMemberId, memberId);
@@ -115,7 +155,10 @@ test('owner 完成轮换、撤销和移除闭环，普通成员及组外用户�
   assert.deepEqual((await req('GET', '/api/knowledge/groups', { token: member })).body.groups, []);
 
   const listed = await req('GET', `/api/knowledge/groups/${groupId}/members`, { token: owner });
-  assert.deepEqual(listed.body.members.map((row: { user_id: number }) => row.user_id), [ownerId, userIdOf(secondMember)]);
+  assert.deepEqual(
+    listed.body.members.map((row: { user_id: number }) => row.user_id),
+    [ownerId, userIdOf(secondMember)],
+  );
 
   const unusedCode = await req('POST', rotatePath, { token: owner });
   const revokePath = `/api/knowledge/groups/${groupId}/join-code`;
@@ -124,7 +167,13 @@ test('owner 完成轮换、撤销和移除闭环，普通成员及组外用户�
   const revoked = await req('DELETE', revokePath, { token: owner });
   assert.equal(revoked.status, 200);
   assert.equal(revoked.body.revoked, true);
-  assert.equal((await req('POST', '/api/knowledge/groups/join', {
-    token: lateMember, body: { joinCode: unusedCode.body.joinCode },
-  })).status, 400);
+  assert.equal(
+    (
+      await req('POST', '/api/knowledge/groups/join', {
+        token: lateMember,
+        body: { joinCode: unusedCode.body.joinCode },
+      })
+    ).status,
+    400,
+  );
 });

@@ -21,7 +21,12 @@ vi.mock('../api/client', () => ({
 
 // 草稿同步走 SSE，单测里没有服务端可连：换成空实现，其余逻辑照常跑
 vi.mock('../hooks/useObservationDraftSync', () => ({
-  useObservationDraftSync: () => ({ connected: true, peerCount: 0, markLocalEdit: () => undefined, clearRemote: () => undefined }),
+  useObservationDraftSync: () => ({
+    connected: true,
+    peerCount: 0,
+    markLocalEdit: () => undefined,
+    clearRemote: () => undefined,
+  }),
 }));
 
 const get = api.get as Mock;
@@ -29,7 +34,6 @@ const post = api.post as Mock;
 const put = api.put as Mock;
 const patch = api.patch as Mock;
 const streamPost = api.streamPost as Mock;
-const downloadFile = api.downloadFile as Mock;
 
 const RECORD = {
   id: 5,
@@ -73,7 +77,9 @@ function renderExisting() {
 beforeEach(() => {
   localStorage.clear();
   vi.clearAllMocks();
-  get.mockImplementation(async (path: string) => (path === '/teachers' ? { teachers: [{ id: 3, name: '王老师' }] } : { observation: RECORD }));
+  get.mockImplementation(async (path: string) =>
+    path === '/teachers' ? { teachers: [{ id: 3, name: '王老师' }] } : { observation: RECORD },
+  );
   post.mockResolvedValue({ observation: { id: 9 } });
   put.mockResolvedValue({ observation: { id: 5 } });
   patch.mockResolvedValue({ observation: { id: 5 } });
@@ -84,7 +90,16 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     renderNew();
     await screen.findByText('评分表');
     expect((screen.getByDisplayValue('小榄龙山学习中心') as HTMLInputElement).value).toBe('小榄龙山学习中心');
-    for (const label of ['课堂导入', '指导建构 · 知识精讲', '指导建构 · 精准突破', '内化新知', '教学语言', '课堂氛围', '板书设计', '教学创新']) {
+    for (const label of [
+      '课堂导入',
+      '指导建构 · 知识精讲',
+      '指导建构 · 精准突破',
+      '内化新知',
+      '教学语言',
+      '课堂氛围',
+      '板书设计',
+      '教学创新',
+    ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
     expect(screen.getByText('满分 35')).toBeInTheDocument();
@@ -131,7 +146,12 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     expect(body.campus).toBe('小榄龙山学习中心');
     expect(body.scoreItems[1].score).toBe(33);
     expect(body.scoreItems[2].score).toBeNull();
-    await waitFor(() => expect(patch).toHaveBeenCalledWith('/observations/9/report', expect.objectContaining({ report: expect.stringContaining('知识精讲（满分35）：33分') })));
+    await waitFor(() =>
+      expect(patch).toHaveBeenCalledWith(
+        '/observations/9/report',
+        expect.objectContaining({ report: expect.stringContaining('知识精讲（满分35）：33分') }),
+      ),
+    );
   });
 
   it('载入既有记录：有结构化分数时以结构为准，正文只取两块长文本', async () => {
@@ -148,11 +168,16 @@ describe('ObservationV2Edit：评分表即事实源', () => {
 
   it('改授课老师：界面跟着新老师走，保存的 teacherId 也是新老师', async () => {
     const user = userEvent.setup();
-    get.mockImplementation(async (path: string) => (
+    get.mockImplementation(async (path: string) =>
       path === '/teachers'
-        ? { teachers: [{ id: 3, name: '王老师' }, { id: 4, name: '李老师' }] }
-        : { observation: RECORD }
-    ));
+        ? {
+            teachers: [
+              { id: 3, name: '王老师' },
+              { id: 4, name: '李老师' },
+            ],
+          }
+        : { observation: RECORD },
+    );
     renderExisting();
     await screen.findByText('评分表');
     const select = screen.getByLabelText('授课教师') as HTMLSelectElement;
@@ -178,12 +203,12 @@ describe('ObservationV2Edit：评分表即事实源', () => {
     await waitFor(() =>
       expect(patch).toHaveBeenCalledWith(
         '/observations/5/report',
-        expect.objectContaining({ report: expect.stringContaining('导入改成错题复盘') })
-      )
+        expect.objectContaining({ report: expect.stringContaining('导入改成错题复盘') }),
+      ),
     );
     expect(patch).toHaveBeenCalledWith(
       '/observations/5/report',
-      expect.objectContaining({ report: expect.stringContaining('内化时间加三分钟') })
+      expect.objectContaining({ report: expect.stringContaining('内化时间加三分钟') }),
     );
   });
 
@@ -199,7 +224,9 @@ describe('ObservationV2Edit：评分表即事实源', () => {
   it('AI 生成后直接用后端返回的 scoreItems 回填打分表，不从正文二次猜', async () => {
     const user = userEvent.setup();
     const filledItems = emptyObservationV2Items().map((it, i) => ({ ...it, score: [10, 33, 14, 14, 5, 4, 4, 9][i] }));
-    get.mockImplementation(async (path: string) => (path === '/teachers' ? { teachers: [{ id: 3, name: '王老师' }] } : { observation: RECORD }));
+    get.mockImplementation(async (path: string) =>
+      path === '/teachers' ? { teachers: [{ id: 3, name: '王老师' }] } : { observation: RECORD },
+    );
     put.mockResolvedValue({ observation: { id: 5 } });
     streamPost.mockImplementation(async (_p: string, _b: any, handlers: any) => {
       handlers.onDone?.({ report: RECORD.report, scoreItems: filledItems, totalScore: 93, overallGrade: 'excellent' });

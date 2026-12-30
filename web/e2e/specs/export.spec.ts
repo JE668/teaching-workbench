@@ -7,9 +7,7 @@ test.describe('数据导出', () => {
 
     await loginViaApi(page);
     await page.goto('/students/' + studentId);
-    await expect(
-      page.locator('main').getByRole('heading', { name: '导出测试', exact: true })
-    ).toBeVisible();
+    await expect(page.locator('main').getByRole('heading', { name: '导出测试', exact: true })).toBeVisible();
 
     // 该学生还没有回访，导出按钮应禁用
     await expect(page.getByRole('button', { name: '导出档案' })).toBeDisabled();

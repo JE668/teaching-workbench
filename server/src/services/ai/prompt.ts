@@ -84,16 +84,15 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
   // 亲切称呼：李一一 → 一一
   const nickname = params.nickname || (params.studentName ? params.studentName.slice(-2) : '学生');
 
-  const call = isGroup ? '孩子们' : (nickname || '学生');
+  const call = isGroup ? '孩子们' : nickname || '学生';
 
   const grade = params.grade || '';
   const subject = params.subject || '';
   const topic = params.topic || '';
 
   // 选中的板块（支持多选）
-  const selectedMods = (params.modules && params.modules.length > 0
-    ? params.modules
-    : [params.module || 'class_content']
+  const selectedMods = (
+    params.modules && params.modules.length > 0 ? params.modules : [params.module || 'class_content']
   ) as FollowUpModule[];
 
   const multiBlock = selectedMods.length > 1;
@@ -113,9 +112,15 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
     call,
     multiRecap: multi ? '，体现知识之间的递进关系' : '',
     gainsDefault: isGroup
-      ? '结合课堂表现与掌握程度（' + masteryLabel + '），描述同学们在' + scopePhrase +
+      ? '结合课堂表现与掌握程度（' +
+        masteryLabel +
+        '），描述同学们在' +
+        scopePhrase +
         '的整体进步与亮点（理解力、专注度、解题能力等），并给出对全班的整体评价'
-      : '结合课堂表现与掌握程度（' + masteryLabel + '），描述' + call +
+      : '结合课堂表现与掌握程度（' +
+        masteryLabel +
+        '），描述' +
+        call +
         (multi
           ? '在这 ' + sessionCount + ' 次课中的进步轨迹与当前'
           : '本节课的进步与亮点，体现理解力、专注度、解题能力等具体表现，并反映其当前'),
@@ -151,18 +156,26 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
     // 课次数自适应：多次课要按「一个阶段」整体反馈，而不是逐次罗列流水账。
     // 单次课不加这句——「作为一个阶段」对单次课是噪音。
     multi
-      ? '- 本次回访**涵盖' + scope + '**，请把这几次课作为一个阶段来整体反馈，体现内容的递进关系与学生的阶段性变化，而不是逐次罗列流水账。'
+      ? '- 本次回访**涵盖' +
+          scope +
+          '**，请把这几次课作为一个阶段来整体反馈，体现内容的递进关系与学生的阶段性变化，而不是逐次罗列流水账。'
       : '',
     '- 涵盖课次：' + (multi ? scope : '本次课'),
     // 打卡类型定位：先让模型知道「这次要覆盖哪块」，再决定怎么写
     multiBlock
-      ? '- 覆盖板块（' + selectedMods.length + ' 个，都要写进内容）：' +
-        selectedMods.map((m) => MODULE_GUIDANCE[m].label).join('、')
+      ? '- 覆盖板块（' +
+          selectedMods.length +
+          ' 个，都要写进内容）：' +
+          selectedMods.map((m) => MODULE_GUIDANCE[m].label).join('、')
       : '- 打卡类型：' + mod.group + ' · ' + mod.label,
     '',
     // 1对1 时给出亲切称呼；小组课不给任何姓名信息
     !isGroup && nickname
-      ? '- 对学生的称呼：' + nickname + '（行文中请用这个亲切的称呼，不要反复使用全名「' + (params.studentName || '学生') + '」）'
+      ? '- 对学生的称呼：' +
+          nickname +
+          '（行文中请用这个亲切的称呼，不要反复使用全名「' +
+          (params.studentName || '学生') +
+          '」）'
       : !isGroup && params.studentName
         ? '- 学生姓名：' + params.studentName
         : '',
@@ -179,10 +192,7 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
           '  但必须落到本次课信息里真实发生的事，不要泛泛地写"比上次有进步"',
           '- 历史记录里出现但本次课信息里没有再次出现的具体题目、数字、细节，一律不要写',
           '',
-          ...history.map(
-            (h) =>
-              '【' + h.when + (h.topic ? ' · ' + h.topic : '') + '】\n' + h.content.trim()
-          ),
+          ...history.map((h) => '【' + h.when + (h.topic ? ' · ' + h.topic : '') + '】\n' + h.content.trim()),
         ].join('\n'),
     '',
     '# 使用场景（很重要）',
@@ -193,15 +203,15 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
     '# 关于课堂照片（务必注意）',
     (params.images?.length ?? 0) > 0
       ? '你会看到课堂照片。照片是给老师看的，**家长看不到这些照片** —— ' +
-        '因此【严禁】出现"图中""图片中""如图所示""照片里""图中的题目"这类指代图片的字眼。' +
-        '需要传达的信息，请直接用文字描述出来（例如写"第 3 题漏乘了分子"，而不要写"图中第 3 题"）。'
+          '因此【严禁】出现"图中""图片中""如图所示""照片里""图中的题目"这类指代图片的字眼。' +
+          '需要传达的信息，请直接用文字描述出来（例如写"第 3 题漏乘了分子"，而不要写"图中第 3 题"）。'
       : '（本次没有课堂照片，直接依据文字信息撰写即可。）',
     '',
     '# 语气与表情',
     '语气亲切自然，像老师和家长聊天，可以适度使用 emoji 让表达更温暖',
     '（如 ✨📚💪🌟👍），全文用 2-4 个即可，放在句子或段落末尾；',
     '不要每句都加，不要堆砌，也不要使用与学习场景无关的表情。',
-    ''
+    '',
   );
 
   // 小组课最高优先级要求：分别私发给多位家长，绝不出现个性化细节
@@ -213,7 +223,7 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
       '- 【严禁】描述只有某个孩子才有的个性化细节（如"某某做错了第 3 题"）',
       '- 统一使用「孩子们」「同学们」「孩子」这类通用称呼',
       '- 内容写成对全班都适用的通用反馈，让每位家长读起来都自然贴切',
-      ''
+      '',
     );
   }
 
@@ -230,9 +240,9 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
       : '# 本次打卡类型：' + mod.group + ' · ' + mod.label,
     multiBlock
       ? selectedMods.map((m) => MODULE_GUIDANCE[m].label).join('、') +
-        '（每个板块都要单独成一段，具体写法见下文「输出格式」）'
+          '（每个板块都要单独成一段，具体写法见下文「输出格式」）'
       : mod.label + '：' + mod.scene,
-    ''
+    '',
   );
 
   // 内容结构由覆盖的板块决定：多选时每个板块单独成段，末尾再接两段收尾
@@ -249,7 +259,7 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
       '- 各板块写自己教学环节里的事：作业批改板块写批改时发现了什么，错题专练板块写这次专练练了什么、' +
         '与批改发现是两件事，其余板块同理——围绕本板块的教学动作组织内容，不要往里硬塞素材',
       '- 若素材只够支撑少数板块，其余板块按常规教学流程如实撰写，宁简勿凑',
-      ''
+      '',
     );
     selectedMods.forEach((m) => {
       lines.push('【' + MODULE_GUIDANCE[m].label + '】', fill(MODULE_GUIDANCE[m].point), '');
@@ -268,13 +278,16 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
       '',
       '【课后任务】',
       fill(useGroupSections ? mod.groupSections!.homework : mod.sections.homework),
-      ''
+      '',
     );
   }
 
   lines.push(
     '# 硬性要求（学校流程打卡标准）',
-    '1. 全文总字数必须控制在 ' + wordRange.min + '-' + wordRange.max +
+    '1. 全文总字数必须控制在 ' +
+      wordRange.min +
+      '-' +
+      wordRange.max +
       ' 字之间（中文字符计，不含标点与空白）' +
       (multiBlock
         ? '—— 板块多时上下限已按板块数放宽，但每段仍然要写具体，不要为了塞进字数就写空话'
@@ -288,15 +301,16 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
     '6. 无错误：不出现错别字，句子读起来通顺，标点使用正确',
     '7. 全程使用中文',
     '8. 直接输出正文，不要任何前言、总结或额外说明',
-    '9. ' + (multiBlock
-      ? '段标题必须原样写成 ' +
-        selectedMods.map((m) => '【' + MODULE_GUIDANCE[m].label + '】').join('') +
-        '、【学生收获】、【课后任务】，' + selectedMods.length + ' 个板块一段都不能少，不得改用 # 号或其他符号'
-      : '三个段标题必须写成【课堂内容】【学生收获】【课后任务】，不得改用 # 号或其他符号'),
+    '9. ' +
+      (multiBlock
+        ? '段标题必须原样写成 ' +
+          selectedMods.map((m) => '【' + MODULE_GUIDANCE[m].label + '】').join('') +
+          '、【学生收获】、【课后任务】，' +
+          selectedMods.length +
+          ' 个板块一段都不能少，不得改用 # 号或其他符号'
+        : '三个段标题必须写成【课堂内容】【学生收获】【课后任务】，不得改用 # 号或其他符号'),
     '10. 【严禁】出现"图中""图片中""如图所示""照片里"这类指代图片的字眼',
-    isGroup
-      ? '11. 【严禁】出现任何学生姓名、昵称，一律使用通用称呼'
-      : '11. 行文使用亲切称呼，不要反复使用学生全名'
+    isGroup ? '11. 【严禁】出现任何学生姓名、昵称，一律使用通用称呼' : '11. 行文使用亲切称呼，不要反复使用学生全名',
   );
 
   // 板块专属要求：追加在通用硬性要求之外，不动通用条目的序号。
@@ -322,14 +336,26 @@ export function buildPrompt(params: FollowUpGenerateParams, correction?: string,
 
 /** 结构化回访输出的 5 个标准板块 */
 export const STRUCTURED_BLOCKS = [
-  { key: 'knowledge_gain', label: '学生收获', description: '结合本次课内容，具体写掌握了什么、还有哪里跟不上，能写出哪怕一道题的细节。' },
-  { key: 'class_performance', label: '课堂表现', description: '描述课堂上的专注度、互动情况、解题过程、答题状态等具体表现。' },
-  { key: 'homework_assign', label: '作业布置', description: '针对上面提到的薄弱点或卡点，安排配套练习。写明做什么、大概花多久。' },
+  {
+    key: 'knowledge_gain',
+    label: '学生收获',
+    description: '结合本次课内容，具体写掌握了什么、还有哪里跟不上，能写出哪怕一道题的细节。',
+  },
+  {
+    key: 'class_performance',
+    label: '课堂表现',
+    description: '描述课堂上的专注度、互动情况、解题过程、答题状态等具体表现。',
+  },
+  {
+    key: 'homework_assign',
+    label: '作业布置',
+    description: '针对上面提到的薄弱点或卡点，安排配套练习。写明做什么、大概花多久。',
+  },
   { key: 'next_plan', label: '下步计划', description: '基于本次课掌握情况，规划下一步教学重点、进度、专项强化方向。' },
   { key: 'teacher_remark', label: '教师评价', description: '教师的综合鼓励、建议、对家长的配合提醒等整体性话术。' },
 ] as const;
 
-export type StructuredBlockKey = typeof STRUCTURED_BLOCKS[number]['key'];
+export type StructuredBlockKey = (typeof STRUCTURED_BLOCKS)[number]['key'];
 
 /** JSON Schema for structured followup output */
 export const STRUCTURED_FOLLOWUP_SCHEMA = {
@@ -364,7 +390,7 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
   const scope = multi ? '最近 ' + sessionCount + ' 次课' : '本次课';
 
   const nickname = params.nickname || (params.studentName ? params.studentName.slice(-2) : '学生');
-  const call = isGroup ? '孩子们' : (nickname || '学生');
+  const call = isGroup ? '孩子们' : nickname || '学生';
 
   const grade = params.grade || '';
   const subject = params.subject || '';
@@ -403,12 +429,18 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
     '课次数：' + (params.sessionCount || 1) + ' 节',
     '课程类型：' + (isGroup ? '小组课' : '1 对 1'),
     multi
-      ? '- 本次回访**涵盖' + scope + '**，请把这几次课作为一个阶段来整体反馈，体现内容的递进关系与学生的阶段性变化，而不是逐次罗列流水账。'
+      ? '- 本次回访**涵盖' +
+          scope +
+          '**，请把这几次课作为一个阶段来整体反馈，体现内容的递进关系与学生的阶段性变化，而不是逐次罗列流水账。'
       : '',
     '- 涵盖课次：' + (multi ? scope : '本次课'),
     // 称呼
     !isGroup && nickname
-      ? '- 对学生的称呼：' + nickname + '（行文中请用这个亲切的称呼，不要反复使用全名「' + (params.studentName || '学生') + '」）'
+      ? '- 对学生的称呼：' +
+          nickname +
+          '（行文中请用这个亲切的称呼，不要反复使用全名「' +
+          (params.studentName || '学生') +
+          '」）'
       : !isGroup && params.studentName
         ? '- 学生姓名：' + params.studentName
         : '',
@@ -422,16 +454,14 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
           '- 如果本次课在某个方面确有进展或改善，【可以】用一句话呼应它（例如"上次提到的漏乘分子问题这次已经掌握"），但必须落到本次课信息里真实发生的事',
           '- 历史记录里出现但本次课信息里没有再次出现的具体题目、数字、细节，一律不要写',
           '',
-          ...history.map(
-            (h) => '【' + h.when + (h.topic ? ' · ' + h.topic : '') + '】\n' + h.content.trim()
-          ),
+          ...history.map((h) => '【' + h.when + (h.topic ? ' · ' + h.topic : '') + '】\n' + h.content.trim()),
         ].join('\n'),
     '',
     '# 关于课堂照片（务必注意）',
     (params.images?.length ?? 0) > 0
       ? '你会看到课堂照片。照片是给老师看的，**家长看不到这些照片** —— ' +
-        '因此【严禁】出现"图中""图片中""如图所示""照片里""图中的题目"这类指代图片的字眼。' +
-        '需要传达的信息，请直接用文字描述出来（例如写"第 3 题漏乘了分子"，而不要写"图中第 3 题"）。'
+          '因此【严禁】出现"图中""图片中""如图所示""照片里""图中的题目"这类指代图片的字眼。' +
+          '需要传达的信息，请直接用文字描述出来（例如写"第 3 题漏乘了分子"，而不要写"图中第 3 题"）。'
       : '（本次没有课堂照片，直接依据文字信息撰写即可。）',
     '',
     '# 语气与表情',
@@ -440,11 +470,31 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
     '# 硬性要求',
     '1. 全文总字数必须控制在 ' + totalMin + '-' + totalMax + ' 字之间（中文字符计，不含标点与空白）',
     '2. 各字段字数建议范围：' +
-      'knowledge_gain ' + perBlockRange.knowledge_gain.min + '-' + perBlockRange.knowledge_gain.max + ' 字，' +
-      'class_performance ' + perBlockRange.class_performance.min + '-' + perBlockRange.class_performance.max + ' 字，' +
-      'homework_assign ' + perBlockRange.homework_assign.min + '-' + perBlockRange.homework_assign.max + ' 字，' +
-      'next_plan ' + perBlockRange.next_plan.min + '-' + perBlockRange.next_plan.max + ' 字，' +
-      'teacher_remark ' + perBlockRange.teacher_remark.min + '-' + perBlockRange.teacher_remark.max + ' 字',
+      'knowledge_gain ' +
+      perBlockRange.knowledge_gain.min +
+      '-' +
+      perBlockRange.knowledge_gain.max +
+      ' 字，' +
+      'class_performance ' +
+      perBlockRange.class_performance.min +
+      '-' +
+      perBlockRange.class_performance.max +
+      ' 字，' +
+      'homework_assign ' +
+      perBlockRange.homework_assign.min +
+      '-' +
+      perBlockRange.homework_assign.max +
+      ' 字，' +
+      'next_plan ' +
+      perBlockRange.next_plan.min +
+      '-' +
+      perBlockRange.next_plan.max +
+      ' 字，' +
+      'teacher_remark ' +
+      perBlockRange.teacher_remark.min +
+      '-' +
+      perBlockRange.teacher_remark.max +
+      ' 字',
     '3. 语气专业、温和、以鼓励为主',
     '4. 通俗易懂：用家长日常能听懂的话写，不用学科术语和教研行话；确需保留的术语（如"通分""异分母"）紧跟一句大白话解释',
     '5. 真实：只写老师提供的课堂情况里出现的事实，严禁编造分数、排名、成绩、未布置的作业或未发生的事',
@@ -468,7 +518,7 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
       '- 【严禁】描述只有某个孩子才有的个性化细节（如"某某做错了第 3 题"）',
       '- 统一使用「孩子们」「同学们」「孩子」这类通用称呼',
       '- 内容写成对全班都适用的通用反馈，让每位家长读起来都自然贴切',
-      ''
+      '',
     );
   }
 
@@ -491,7 +541,9 @@ export function buildStructuredPrompt(params: FollowUpGenerateParams, correction
 
 /** 将结构化 JSON 结果转换为兼容旧格式的纯文本（用于向后兼容/显示） */
 export function structuredToText(result: Record<StructuredBlockKey, string>): string {
-  const blocks = STRUCTURED_BLOCKS.map(b => '【' + b.label + '】\n' + (result[b.key] || '').trim()).filter(b => b.includes('】') && b.split('】')[1].trim());
+  const blocks = STRUCTURED_BLOCKS.map((b) => '【' + b.label + '】\n' + (result[b.key] || '').trim()).filter(
+    (b) => b.includes('】') && b.split('】')[1].trim(),
+  );
   return blocks.join('\n\n');
 }
 
@@ -517,7 +569,10 @@ export const MULTIMODAL_OBSERVATIONS_SCHEMA = {
       items: {
         type: 'object',
         properties: {
-          type: { type: 'string', enum: ['question_type', 'mistake', 'teacher_mark', 'handwriting', 'key_info', 'other'] },
+          type: {
+            type: 'string',
+            enum: ['question_type', 'mistake', 'teacher_mark', 'handwriting', 'key_info', 'other'],
+          },
           detail: { type: 'string' },
           evidence_image_index: { type: 'integer', minimum: 0 },
         },
@@ -545,7 +600,7 @@ export function buildMultimodalPrompt(params: FollowUpGenerateParams): string {
   const isGroup = params.courseType === 'group';
 
   const nickname = params.nickname || (params.studentName ? params.studentName.slice(-2) : '学生');
-  const call = isGroup ? '孩子们' : (nickname || '学生');
+  const call = isGroup ? '孩子们' : nickname || '学生';
 
   const grade = params.grade || '';
   const subject = params.subject || '';
@@ -602,7 +657,7 @@ export function buildMultimodalPrompt(params: FollowUpGenerateParams): string {
       '- 【严禁】描述只有某个孩子才有的个性化细节（如"某某做错了第 3 题"）',
       '- 统一使用「孩子们」「同学们」「孩子」这类通用称呼',
       '- 内容写成对全班都适用的通用反馈，让每位家长读起来都自然贴切',
-      ''
+      '',
     );
   }
 

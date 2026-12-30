@@ -1,10 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  fetchOpportunityWindows,
-  type OpsOpportunityBoard,
-  type OpportunityTone,
-} from '../../lib/operations';
+import { fetchOpportunityWindows, type OpsOpportunityBoard, type OpportunityTone } from '../../lib/operations';
 
 const TONE: Record<OpportunityTone, { frame: string; badge: string; value: string }> = {
   urgent: {
@@ -48,9 +44,15 @@ export default function OpportunityWindowsCard({
   useEffect(() => {
     let alive = true;
     fetchOpportunityWindows()
-      .then(next => { if (alive && Array.isArray(next.hints)) setBoard(next); })
-      .catch(() => { /* 提醒是非关键区块：取不到不挡住下面的月度看板 */ });
-    return () => { alive = false; };
+      .then((next) => {
+        if (alive && Array.isArray(next.hints)) setBoard(next);
+      })
+      .catch(() => {
+        /* 提醒是非关键区块：取不到不挡住下面的月度看板 */
+      });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   if (!board || board.hints.length === 0) return null;
@@ -70,7 +72,7 @@ export default function OpportunityWindowsCard({
       </div>
 
       <div className="mt-3 grid gap-2 md:grid-cols-2">
-        {board.hints.map(hint => {
+        {board.hints.map((hint) => {
           const tone = TONE[hint.tone] ?? TONE.normal;
           return (
             <article

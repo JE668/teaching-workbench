@@ -46,10 +46,7 @@ test('找不到 .git 时返回 null：容器里 /app 不是 work tree', () => {
 test('仓库里跑本地服务：默认数据目录搬到用户目录', () => {
   const { appRoot } = makeRepo();
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-test-home-'));
-  assert.equal(
-    resolveDefaultDataDir({ appRoot, homeDir: home }),
-    path.join(home, '.teaching-workbench', 'data'),
-  );
+  assert.equal(resolveDefaultDataDir({ appRoot, homeDir: home }), path.join(home, '.teaching-workbench', 'data'));
 });
 
 test('容器里跑：仍是应用根下的 data，compose 的挂载点不变', () => {

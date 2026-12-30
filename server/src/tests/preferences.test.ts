@@ -69,11 +69,7 @@ describe('用户偏好', () => {
     for (const [input, expected] of cases) {
       await req('PUT', '/api/auth/preferences', { token, body: { pendingDays: input } });
       const read = await req('GET', '/api/auth/preferences', { token });
-      assert.equal(
-        read.body.preferences.pendingDays,
-        expected,
-        '输入 ' + String(input) + ' 应归一为 ' + expected
-      );
+      assert.equal(read.body.preferences.pendingDays, expected, '输入 ' + String(input) + ' 应归一为 ' + expected);
     }
   });
 

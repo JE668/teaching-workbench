@@ -9,8 +9,16 @@ vi.mock('../../../api/client', () => ({ api: { get: (...args: unknown[]) => get(
 /** 续生率学生明细：老师列不在这张表里，师生关系只能靠续科率的科次明细 */
 function student(id: string, name: string, renewed: boolean, sourceRow: number) {
   return {
-    studentId: id, studentName: name, managerName: '李学管', grade: '初二',
-    courseProduct: '1对1', enrollDays: 200, classLast1: 1, classLast2: 1, renewed, sourceRow,
+    studentId: id,
+    studentName: name,
+    managerName: '李学管',
+    grade: '初二',
+    courseProduct: '1对1',
+    enrollDays: 200,
+    classLast1: 1,
+    classLast2: 1,
+    renewed,
+    sourceRow,
   };
 }
 
@@ -26,38 +34,110 @@ const STUDENTS = [
 /** 科次明细：老师续科率榜从这里取老师与科次 */
 function course(studentId: string, teacher: string, teacherNo: string, sourceRow: number) {
   return {
-    studentId, studentName: '学生' + studentId, teacher, teacherNo, manager: '李学管', grade: '初二',
-    subjectGroup: '数学组', subject: '数学', remainingHours: 10, remainingSegment: '0-12',
-    lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1,
-    renewProduct: '未知', renewHours: 0, color: 'purple' as const, nameColor: 'purple' as const, matchedStudent: true, sourceRow,
+    studentId,
+    studentName: '学生' + studentId,
+    teacher,
+    teacherNo,
+    manager: '李学管',
+    grade: '初二',
+    subjectGroup: '数学组',
+    subject: '数学',
+    remainingHours: 10,
+    remainingSegment: '0-12',
+    lastMonthSubjectStatus: '在读',
+    courseProduct: '1对1',
+    subjectRenewed: 1,
+    renewProduct: '未知',
+    renewHours: 0,
+    color: 'purple' as const,
+    nameColor: 'purple' as const,
+    matchedStudent: true,
+    sourceRow,
   };
 }
 
 const OVERVIEW = {
   funnel: {
-    base: 6, renewed: 3, rate: 50, classLast1: 6, classLast2: 6,
-    byManager: [{ key: '李学管', base: 6, renewed: 3, rate: 50 }], byGrade: [],
+    base: 6,
+    renewed: 3,
+    rate: 50,
+    classLast1: 6,
+    classLast2: 6,
+    byManager: [{ key: '李学管', base: 6, renewed: 3, rate: 50 }],
+    byGrade: [],
     byTeacher: [
-      { teacher: '张老师', teacherNo: 'T1', students: 6, renewed: 3, pending: 3, courses: 8, rate: 50, remainingHours: 80 },
-      { teacher: '李老师', teacherNo: 'T2', students: 2, renewed: 2, pending: 0, courses: 2, rate: 100, remainingHours: 20 },
+      {
+        teacher: '张老师',
+        teacherNo: 'T1',
+        students: 6,
+        renewed: 3,
+        pending: 3,
+        courses: 8,
+        rate: 50,
+        remainingHours: 80,
+      },
+      {
+        teacher: '李老师',
+        teacherNo: 'T2',
+        students: 2,
+        renewed: 2,
+        pending: 0,
+        courses: 2,
+        rate: 100,
+        remainingHours: 20,
+      },
     ],
   },
   deposit: {
-    coupons: 0, amount: 0, paidCount: 0, paidAmount: 0, usedCount: 0, usedAmount: 0,
-    linkedStudents: 0, matchedStudents: 0, matchedRenewed: 0, matchedRate: null,
-    nonDepositBase: 6, nonDepositRenewed: 3, nonDepositRate: 50,
-    byEmployee: [], byIntendedGrade: [],
+    coupons: 0,
+    amount: 0,
+    paidCount: 0,
+    paidAmount: 0,
+    usedCount: 0,
+    usedAmount: 0,
+    linkedStudents: 0,
+    matchedStudents: 0,
+    matchedRenewed: 0,
+    matchedRate: null,
+    nonDepositBase: 6,
+    nonDepositRenewed: 3,
+    nonDepositRate: 50,
+    byEmployee: [],
+    byIntendedGrade: [],
   },
   subject: {
-    courses: 10, students: 6, purple: 10, purpleStudents: 6, green: 0, greenStudents: 0,
-    none: 0, unknown: 0, depositCourses: 0, depositRenewed: 0, depositRate: null,
-    otherCourses: 10, otherRenewed: 10, otherRate: 100,
-    bySubject: [], byGrade: [], byGroup: [], byTeacher: [],
+    courses: 10,
+    students: 6,
+    purple: 10,
+    purpleStudents: 6,
+    green: 0,
+    greenStudents: 0,
+    none: 0,
+    unknown: 0,
+    depositCourses: 0,
+    depositRenewed: 0,
+    depositRate: null,
+    otherCourses: 10,
+    otherRenewed: 10,
+    otherRate: 100,
+    bySubject: [],
+    byGrade: [],
+    byGroup: [],
+    byTeacher: [],
   },
   cashflow: {
-    total: 0, task: 0, completion: null, contracts: 0, renewedStudents: 3, tutored: 6,
-    perStudent: 0, avgOrder: null, personalized: 0, perfSource: 'live' as const,
-    byProduct: [], byManager: [],
+    total: 0,
+    task: 0,
+    completion: null,
+    contracts: 0,
+    renewedStudents: 3,
+    tutored: 6,
+    perStudent: 0,
+    avgOrder: null,
+    personalized: 0,
+    perfSource: 'live' as const,
+    byProduct: [],
+    byManager: [],
   },
   heatmap: {
     subject: { rows: [], cols: [], cells: [], rowTotals: [] },
@@ -94,7 +174,8 @@ describe('续费看板 · 续生率榜只剩学管口径', () => {
     expect(await screen.findByText('学管续生榜')).toBeInTheDocument();
     expect(screen.queryByText('老师续生率榜')).toBeNull();
     // 学管姓名也会出现在明细和筛选里，这里只要榜单里的那一行
-    const manager = screen.getAllByText('李学管')
+    const manager = screen
+      .getAllByText('李学管')
       .map((element) => element.closest('[role="button"]'))
       .find((element): element is HTMLElement => element !== null)!;
     // 学管榜仍是学生人数口径：3 / 6 人，不是科次
@@ -106,7 +187,8 @@ describe('续费看板 · 续生率榜只剩学管口径', () => {
     mockAll();
     render(<BiBoard reportId={7} view="funnel" />);
     await screen.findByText('学管续生榜');
-    const manager = screen.getAllByText('李学管')
+    const manager = screen
+      .getAllByText('李学管')
       .map((element) => element.closest('[role="button"]'))
       .find((element): element is HTMLElement => element !== null)!;
     await userEvent.click(manager);
@@ -119,15 +201,38 @@ describe('续费看板 · 续生率榜只剩学管口径', () => {
 
 describe('续费看板 · 续生已续但续科未录', () => {
   const MISSING = [
-    { studentId: 'S9', studentName: '待补录甲', grade: '初三', manager: '李学管', subject: '物理', teacher: '王老师', teacherNo: 'T9', remainingHours: 12, subjectStatus: '在读', campus: '东城' },
-    { studentId: 'S10', studentName: '待补录乙', grade: '初二', manager: '', subject: '', teacher: '', teacherNo: null, remainingHours: null, subjectStatus: null, campus: null },
+    {
+      studentId: 'S9',
+      studentName: '待补录甲',
+      grade: '初三',
+      manager: '李学管',
+      subject: '物理',
+      teacher: '王老师',
+      teacherNo: 'T9',
+      remainingHours: 12,
+      subjectStatus: '在读',
+      campus: '东城',
+    },
+    {
+      studentId: 'S10',
+      studentName: '待补录乙',
+      grade: '初二',
+      manager: '',
+      subject: '',
+      teacher: '',
+      teacherNo: null,
+      remainingHours: null,
+      subjectStatus: null,
+      campus: null,
+    },
   ];
 
   it('续科率页列出续生已续但续科率表还没有的学生、科目、老师与剩余课时', async () => {
     get.mockImplementation((path: string) => {
       if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW, compare: null });
       if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
-      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: MISSING });
+      if (path.includes('/analytics/subject-renewal'))
+        return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: MISSING });
       return Promise.resolve({});
     });
     render(<BiBoard reportId={7} view="subject" />);
@@ -152,7 +257,8 @@ describe('续费看板 · 续生已续但续科未录', () => {
     get.mockImplementation((path: string) => {
       if (path.includes('/analytics/bi')) return Promise.resolve({ overview: OVERVIEW, compare: null });
       if (path.includes('/analytics/rate-students')) return Promise.resolve({ rows: STUDENTS });
-      if (path.includes('/analytics/subject-renewal')) return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: [] });
+      if (path.includes('/analytics/subject-renewal'))
+        return Promise.resolve({ overview: { rows: SUBJECT_ROWS }, missingRenewed: [] });
       return Promise.resolve({});
     });
     render(<BiBoard reportId={7} view="subject" />);

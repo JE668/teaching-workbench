@@ -18,9 +18,7 @@
 export { getAiConfig } from '../../config/settings.js';
 
 // ============ 并发闸门 + 优先级队列 (gate.ts) ============
-export type {
-  AiTaskPriority,
-} from './gate.js';
+export type { AiTaskPriority } from './gate.js';
 export {
   MAX_CONCURRENT_AI,
   MAX_CONCURRENT_AI_GLOBAL,
@@ -37,24 +35,13 @@ export {
 } from './gate.js';
 
 // ============ 流式空闲看门狗 (streamWatchdog.ts) ============
-export {
-  AiStreamIdleError,
-  startStreamWatchdog,
-  type StreamWatchdog,
-} from './streamWatchdog.js';
+export { AiStreamIdleError, startStreamWatchdog, type StreamWatchdog } from './streamWatchdog.js';
 
 // ============ 提示词构建 (promptBuilder.ts) ============
-export {
-  buildUserContent,
-  buildRequest,
-  buildChatRequest,
-} from './promptBuilder.js';
+export { buildUserContent, buildRequest, buildChatRequest } from './promptBuilder.js';
 
 // ============ 通用聊天能力 (chat.ts) ============
-export type {
-  ChatMessage,
-  ChatOptions,
-} from './chat.js';
+export type { ChatMessage, ChatOptions } from './chat.js';
 export {
   generateChatOnce,
   streamChat,
@@ -66,10 +53,7 @@ export {
 } from './chat.js';
 
 // ============ 多模态观察提取 (multimodal.ts) ============
-export type {
-  MultimodalObservation,
-  MultimodalObservationsResult,
-} from './multimodal.js';
+export type { MultimodalObservation, MultimodalObservationsResult } from './multimodal.js';
 export {
   extractMultimodalObservations,
   parseMultimodalObservations,
@@ -110,13 +94,7 @@ export {
 } from './prompt.js';
 
 // ============ 从 utils.ts 导出的工具 ============
-export {
-  countWords,
-  imageToBase64DataUrl,
-  correctionText,
-  MIN_WORDS,
-  MAX_WORDS,
-} from './utils.js';
+export { countWords, imageToBase64DataUrl, correctionText, MIN_WORDS, MAX_WORDS } from './utils.js';
 
 export { getSharedClient, getClient } from './client.js';
 export { recordAiMetrics } from '../aiMetrics.js';

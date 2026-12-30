@@ -73,11 +73,7 @@ export function drawObservationCard(canvas: HTMLCanvasElement, input: Observatio
   const maxWidth = CARD_WIDTH - PAD * 2;
 
   const titleLine = [input.title ?? '听评课报告', input.teacherName].filter(Boolean).join(' · ');
-  const metaParts = [
-    input.dateLabel,
-    input.topic,
-    input.gradeLabel ? '等级 ' + input.gradeLabel : '',
-  ].filter(Boolean);
+  const metaParts = [input.dateLabel, input.topic, input.gradeLabel ? '等级 ' + input.gradeLabel : ''].filter(Boolean);
 
   // 顶部占位镜像下方实际绘制
   let topHeight = RULE_BEFORE + RULE_AFTER;
@@ -151,10 +147,7 @@ export function renderObservationCardToDataUrl(input: ObservationCardInput): str
 }
 
 /** 直接触发浏览器下载 */
-export function downloadObservationCard(
-  input: ObservationCardInput,
-  filename = '听评课_报告.png'
-): void {
+export function downloadObservationCard(input: ObservationCardInput, filename = '听评课_报告.png'): void {
   const url = renderObservationCardToDataUrl(input);
   const a = document.createElement('a');
   a.href = url;

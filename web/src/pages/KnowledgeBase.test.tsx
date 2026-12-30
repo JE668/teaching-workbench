@@ -51,7 +51,9 @@ function mockGroupApi(group = OWNER_GROUP) {
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
-  const promise = new Promise<T>((res) => { resolve = res; });
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
   return { promise, resolve };
 }
 
@@ -99,7 +101,7 @@ describe('教研组知识库', () => {
     expect(screen.getByText('87%')).toBeInTheDocument();
     expect(screen.getByText(/检索于 .* · 科组 语文/)).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(
-      '/knowledge/search?subjectGroup=%E8%AF%AD%E6%96%87&q=%E5%88%86%E6%95%B0%E9%80%9A%E5%88%86&limit=10'
+      '/knowledge/search?subjectGroup=%E8%AF%AD%E6%96%87&q=%E5%88%86%E6%95%B0%E9%80%9A%E5%88%86&limit=10',
     );
   });
 
@@ -118,12 +120,10 @@ describe('教研组知识库', () => {
     await user.click(screen.getByRole('button', { name: '搜索' }));
 
     expect(await screen.findByText('向量服务暂不可用')).toBeInTheDocument();
-    expect(
-      screen.getByText('没有达到相似度阈值的片段。可以先点下方「增量索引」把最新内容入库。')
-    ).toBeInTheDocument();
+    expect(screen.getByText('没有达到相似度阈值的片段。可以先点下方「增量索引」把最新内容入库。')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '搜索' })).toBeEnabled();
     expect(get).toHaveBeenCalledWith(
-      '/knowledge/search?subjectGroup=%E6%95%B0%E5%AD%A6&q=%E9%80%9A%E5%88%86%E8%AE%B2%E8%A7%A3&limit=10'
+      '/knowledge/search?subjectGroup=%E6%95%B0%E5%AD%A6&q=%E9%80%9A%E5%88%86%E8%AE%B2%E8%A7%A3&limit=10',
     );
   });
 
@@ -206,7 +206,7 @@ describe('教研组知识库', () => {
     expect(screen.getByText('下次课增加三分钟错题回访')).toBeInTheDocument();
     expect(screen.getByText('周报摘要已生成')).toBeInTheDocument();
     expect(get).toHaveBeenCalledWith(
-      '/knowledge/weekly-digest?subjectGroup=%E6%95%B0%E5%AD%A6&startDate=2026-11-01&endDate=2026-11-20%2023%3A59%3A59'
+      '/knowledge/weekly-digest?subjectGroup=%E6%95%B0%E5%AD%A6&startDate=2026-11-01&endDate=2026-11-20%2023%3A59%3A59',
     );
   });
 });

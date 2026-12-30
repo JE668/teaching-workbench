@@ -86,9 +86,7 @@ export function useImageUpload(ownerId: number | null): UseImageUploadResult {
     if (list.length === 0) {
       // 关键：不能静默失败。用户拖了图却什么都没发生，会以为是坏了。
       toast.error(
-        source === 'drop'
-          ? '没有从拖拽中识别到图片，请改用「点击上传」或直接粘贴（Ctrl/⌘+V）'
-          : '没有识别到图片'
+        source === 'drop' ? '没有从拖拽中识别到图片，请改用「点击上传」或直接粘贴（Ctrl/⌘+V）' : '没有识别到图片',
       );
       return;
     }
@@ -143,15 +141,22 @@ export function useImageUpload(ownerId: number | null): UseImageUploadResult {
 
         if (oversized.length) {
           toast.error(
-            '有 ' + oversized.length + ' 张图片超过 ' + formatBytes(MAX_UPLOAD_BYTES) +
-            '，已跳过：' + oversized.join('、') + '。请先裁剪或压缩后再上传。'
+            '有 ' +
+              oversized.length +
+              ' 张图片超过 ' +
+              formatBytes(MAX_UPLOAD_BYTES) +
+              '，已跳过：' +
+              oversized.join('、') +
+              '。请先裁剪或压缩后再上传。',
           );
         }
 
         if (rejected.length) {
           toast.error(
-            '有 ' + rejected.length + ' 个文件不是支持的图片格式（JPG/PNG/WebP/GIF/HEIC），已跳过：' +
-            rejected.join('、')
+            '有 ' +
+              rejected.length +
+              ' 个文件不是支持的图片格式（JPG/PNG/WebP/GIF/HEIC），已跳过：' +
+              rejected.join('、'),
           );
         }
 

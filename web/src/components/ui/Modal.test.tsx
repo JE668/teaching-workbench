@@ -24,7 +24,7 @@ describe('Modal 可访问性', () => {
     const { rerender } = render(
       <Modal open onClose={() => {}} title="编辑资料" description="更新基础信息">
         正文
-      </Modal>
+      </Modal>,
     );
 
     const dialog = screen.getByRole('dialog', { name: '编辑资料' });
@@ -38,7 +38,11 @@ describe('Modal 可访问性', () => {
     expect(description.id).not.toBe('');
     expect(screen.getByRole('button', { name: '关闭' })).toHaveAttribute('aria-label', '关闭');
 
-    rerender(<Modal open onClose={() => {}}>正文</Modal>);
+    rerender(
+      <Modal open onClose={() => {}}>
+        正文
+      </Modal>,
+    );
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-labelledby');
     expect(screen.getByRole('dialog')).not.toHaveAttribute('aria-describedby');
   });
@@ -49,7 +53,7 @@ describe('Modal 可访问性', () => {
         <input aria-label="不可用" disabled />
         <input aria-label="名称" />
         <button type="button">保存</button>
-      </Modal>
+      </Modal>,
     );
 
     expect(screen.getByRole('textbox', { name: '名称' })).toHaveFocus();
@@ -60,7 +64,7 @@ describe('Modal 可访问性', () => {
     render(
       <Modal open onClose={() => {}}>
         <p>只读内容</p>
-      </Modal>
+      </Modal>,
     );
 
     const dialog = screen.getByRole('dialog');
@@ -82,7 +86,7 @@ describe('Modal 可访问性', () => {
           <button type="button">第一项</button>
           <button type="button">第二项</button>
         </Modal>
-      </>
+      </>,
     );
 
     const closeButton = screen.getByRole('button', { name: '关闭' });
@@ -125,14 +129,14 @@ describe('Modal 可访问性', () => {
       const { rerender } = render(
         <Modal open onClose={() => {}} title="滚动测试">
           正文
-        </Modal>
+        </Modal>,
       );
       expect(document.body.style.overflow).toBe('hidden');
 
       rerender(
         <Modal open={false} onClose={() => {}} title="滚动测试">
           正文
-        </Modal>
+        </Modal>,
       );
       await waitFor(() => expect(document.body.style.overflow).toBe('scroll'));
     } finally {

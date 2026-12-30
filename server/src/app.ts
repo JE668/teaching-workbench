@@ -96,7 +96,7 @@ export async function createApp() {
         // 注意：这里绝不能抛错，否则浏览器同源 POST 带上 Origin 时会直接 500。
         callback(null, false);
       },
-    })
+    }),
   );
 
   // ========== 指标采集（/metrics 数据源）==========
@@ -131,7 +131,7 @@ export async function createApp() {
         if (status < 400 && method === 'GET' && !slow) return;
         log.info(
           { status, method, url, durationMs, ip: req.ip, ...(slow ? { slow: true } : {}) },
-          slow ? '慢请求' : 'HTTP 请求'
+          slow ? '慢请求' : 'HTTP 请求',
         );
       });
 
@@ -195,7 +195,7 @@ export async function createApp() {
     name: string,
     envKey: string,
     defaultUrl: string,
-    healthPath: string
+    healthPath: string,
   ): Promise<boolean> => {
     try {
       const base = (process.env[envKey] || defaultUrl).replace(/\/+$/, '');

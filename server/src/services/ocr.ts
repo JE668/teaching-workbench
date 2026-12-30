@@ -88,7 +88,7 @@ export async function ocrImages(imagePaths: string[]): Promise<Array<{ path: str
     imagePaths.map(async (p) => ({
       path: p,
       text: await withOcrSlot(() => ocrImage(p)),
-    }))
+    })),
   );
   return results;
 }
@@ -111,7 +111,7 @@ export async function saveOcrResults(userId: number, results: Array<{ path: stri
   const stmt = db.prepare(
     `INSERT INTO image_ocr (user_id, image_path, text, created_at)
      VALUES (?, ?, ?, datetime('now','+8 hours'))
-     ON CONFLICT(user_id, image_path) DO UPDATE SET text = excluded.text, created_at = excluded.created_at`
+     ON CONFLICT(user_id, image_path) DO UPDATE SET text = excluded.text, created_at = excluded.created_at`,
   );
   const tx = db.transaction((entries: Array<[number, string, string]>) => {
     for (const [uid, path, text] of entries) stmt.run(uid, path, text);

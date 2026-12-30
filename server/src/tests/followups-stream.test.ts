@@ -36,7 +36,7 @@ const VALID_BODY = {
 /** 收集 SSE 事件 */
 async function collectSse(
   body: any,
-  tk = token
+  tk = token,
 ): Promise<{ status: number; contentType: string | null; events: { event: string; data: any }[]; raw: string }> {
   const res = await fetch(url('/api/followups/generate/stream'), {
     method: 'POST',
@@ -126,8 +126,10 @@ describe('流式生成接口', () => {
     // 注意：必须真的落在 MIN_WORDS-MAX_WORDS 区间内，否则路由会正确判定其不合格
     // （这里曾经写长过——200 上限收紧后 201 字就超出区间了）
     const structuredGood = {
-      knowledge_gain: '李小明本节课专注度较高，能够主动举手回答问题，对通分方法的理解比较到位，独立完成基础题型时准确率良好，计算速度还有提升空间，建议通过限时练习逐步改善。',
-      class_performance: '本节课重点讲解异分母分数加减法的通分原理与步骤，通过数轴与图形直观演示，帮助学生理解分数单位统一的数学本质，并结合生活情境设计练习。',
+      knowledge_gain:
+        '李小明本节课专注度较高，能够主动举手回答问题，对通分方法的理解比较到位，独立完成基础题型时准确率良好，计算速度还有提升空间，建议通过限时练习逐步改善。',
+      class_performance:
+        '本节课重点讲解异分母分数加减法的通分原理与步骤，通过数轴与图形直观演示，帮助学生理解分数单位统一的数学本质，并结合生活情境设计练习。',
       homework_assign: '完成练习册第12页第1到8题，重点巩固通分步骤；每天用5分钟做10道口算，提升计算速度与准确率。',
       next_plan: '下节课重点练习异分母分数加减法，巩固通分技能。',
       teacher_remark: '小明表现很好，建议家长配合监督每日口算练习。',
@@ -147,7 +149,11 @@ describe('流式生成接口', () => {
     // 首次返回无法解析为结构化的文本，触发重试
     setFollowUpStreamer(streamOf([tooShort]));
     // 重试返回结构化结果
-    setFollowUpGenerator(async () => ({ structured: structuredGood, text: textGood, wordCount: textGood.replace(/[\s\p{P}\p{S}]/gu, '').length }));
+    setFollowUpGenerator(async () => ({
+      structured: structuredGood,
+      text: textGood,
+      wordCount: textGood.replace(/[\s\p{P}\p{S}]/gu, '').length,
+    }));
 
     const res = await collectSse(VALID_BODY);
     assert.equal(res.status, 200);
@@ -165,7 +171,7 @@ describe('流式生成接口', () => {
     assert.equal(done.data.wordCount, expectedWords);
     assert.ok(
       expectedWords >= MIN_WORDS && expectedWords <= MAX_WORDS,
-      '测试数据本身应落在区间内，当前 ' + expectedWords + ' 字'
+      '测试数据本身应落在区间内，当前 ' + expectedWords + ' 字',
     );
   });
 
@@ -183,6 +189,7 @@ describe('流式生成接口', () => {
   });
 
   test('超时错误映射为可读提示', async () => {
+    // eslint-disable-next-line require-yield -- 该生成器只抛错不产出值，但需要 AsyncGenerator 签名
     setFollowUpStreamer(async function* () {
       throw Object.assign(new Error('Request timed out.'), { name: 'APIConnectionTimeoutError' });
     });

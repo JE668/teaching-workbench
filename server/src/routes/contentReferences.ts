@@ -32,14 +32,17 @@ const router = Router();
 function isAdminUser(username: string | undefined): boolean {
   const list = (process.env.ADMIN_USERNAMES || '').trim();
   if (!list || !username) return false;
-  return list.split(',').map(s => s.trim()).filter(Boolean).includes(username);
+  return list
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .includes(username);
 }
 
 /** 取当前请求的账户名（用于管理员判定）。 */
 function usernameOf(req: AuthenticatedRequest): string | undefined {
   const row = db.prepare('SELECT username FROM users WHERE id = ?').get(req.userId!) as
-    | { username: string }
-    | undefined;
+    { username: string } | undefined;
   return row?.username;
 }
 
@@ -50,7 +53,13 @@ function usernameOf(req: AuthenticatedRequest): string | undefined {
  */
 router.post('/', (req: AuthenticatedRequest, res: Response) => {
   try {
-    const { sourceType, sourceId, targetType, targetId, refRole = 'cites' } = req.body as {
+    const {
+      sourceType,
+      sourceId,
+      targetType,
+      targetId,
+      refRole = 'cites',
+    } = req.body as {
       sourceType: EntityType;
       sourceId: number;
       targetType: EntityType;
@@ -62,8 +71,7 @@ router.post('/', (req: AuthenticatedRequest, res: Response) => {
       return res.status(400).json({ error: 'sourceType, sourceId, targetType, targetId 必填' });
     }
 
-    if (!ownsEntity(req.userId!, sourceType, sourceId) ||
-        !ownsEntity(req.userId!, targetType, targetId)) {
+    if (!ownsEntity(req.userId!, sourceType, sourceId) || !ownsEntity(req.userId!, targetType, targetId)) {
       return res.status(403).json({ error: '无权操作该实体' });
     }
 
@@ -88,7 +96,13 @@ router.post('/', (req: AuthenticatedRequest, res: Response) => {
 router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
   try {
     const { refs } = req.body as {
-      refs: Array<{ sourceType: EntityType; sourceId: number; targetType: EntityType; targetId: number; refRole?: RefRole }>;
+      refs: Array<{
+        sourceType: EntityType;
+        sourceId: number;
+        targetType: EntityType;
+        targetId: number;
+        refRole?: RefRole;
+      }>;
     };
 
     if (!refs || !Array.isArray(refs) || refs.length === 0) {
@@ -96,8 +110,10 @@ router.post('/batch', (req: AuthenticatedRequest, res: Response) => {
     }
 
     for (const ref of refs) {
-      if (!ownsEntity(req.userId!, ref.sourceType, ref.sourceId) ||
-          !ownsEntity(req.userId!, ref.targetType, ref.targetId)) {
+      if (
+        !ownsEntity(req.userId!, ref.sourceType, ref.sourceId) ||
+        !ownsEntity(req.userId!, ref.targetType, ref.targetId)
+      ) {
         return res.status(403).json({ error: '无权操作某实体' });
       }
     }
@@ -128,11 +144,13 @@ router.get('/outgoing/:entityType/:entityId', async (req: AuthenticatedRequest, 
     }
 
     const refs = getOutgoingReferences(entityType, entityId);
-    const enriched = await Promise.all(refs.map(async (ref) => {
-      const target = await getEntitySummary(ref.target_type, ref.target_id);
-      const pendingEvents = getPendingReferenceChanges(ref.id, req.userId!);
-      return { ...ref, target, pendingEvents };
-    }));
+    const enriched = await Promise.all(
+      refs.map(async (ref) => {
+        const target = await getEntitySummary(ref.target_type, ref.target_id);
+        const pendingEvents = getPendingReferenceChanges(ref.id, req.userId!);
+        return { ...ref, target, pendingEvents };
+      }),
+    );
 
     res.json({ references: enriched });
   } catch (error: unknown) {
@@ -185,10 +203,12 @@ router.get('/incoming/:entityType/:entityId', async (req: AuthenticatedRequest, 
     }
 
     const refs = getIncomingReferences(entityType, entityId);
-    const enriched = await Promise.all(refs.map(async (ref) => {
-      const source = await getEntitySummary(ref.source_type, ref.source_id);
-      return { ...ref, source };
-    }));
+    const enriched = await Promise.all(
+      refs.map(async (ref) => {
+        const source = await getEntitySummary(ref.source_type, ref.source_id);
+        return { ...ref, source };
+      }),
+    );
 
     res.json({ references: enriched });
   } catch (error: unknown) {
@@ -262,7 +282,7 @@ router.post('/change-events/mark-notified', (req: AuthenticatedRequest, res: Res
     if (eventIds.length > 500) {
       return res.status(400).json({ error: 'eventIds 最多 500 个' });
     }
-    const ids = eventIds.map(Number).filter(n => Number.isInteger(n) && n > 0);
+    const ids = eventIds.map(Number).filter((n) => Number.isInteger(n) && n > 0);
     if (ids.length === 0) {
       return res.status(400).json({ error: 'eventIds 必须是正整数数组' });
     }
@@ -342,7 +362,10 @@ router.get('/stats', (req: AuthenticatedRequest, res: Response) => {
  * 获取实体摘要信息（用于丰富引用显示）。
  * 仅在 ownsEntity 校验通过后被调用，这里不再额外按 user 过滤。
  */
-async function getEntitySummary(entityType: EntityType, entityId: number): Promise<{ id: number; title: string; created_at: string } | null> {
+async function getEntitySummary(
+  entityType: EntityType,
+  entityId: number,
+): Promise<{ id: number; title: string; created_at: string } | null> {
   const tableMap: Record<EntityType, { table: string; titleCol: string }> = {
     observation: { table: 'observations', titleCol: 'topic' },
     followup: { table: 'followups', titleCol: 'topic' },
@@ -357,7 +380,9 @@ async function getEntitySummary(entityType: EntityType, entityId: number): Promi
   if (!config || !config.table) return null;
 
   try {
-    const row = db.prepare(`SELECT id, ${config.titleCol} as title, created_at FROM ${config.table} WHERE id = ?`).get(entityId) as { id: number; title: string; created_at: string } | undefined;
+    const row = db
+      .prepare(`SELECT id, ${config.titleCol} as title, created_at FROM ${config.table} WHERE id = ?`)
+      .get(entityId) as { id: number; title: string; created_at: string } | undefined;
     return row || null;
   } catch {
     // knowledge_index 等表可能不存在，静默返回 null

@@ -2,10 +2,7 @@ export interface OwnedValue {
   ownerId: number;
 }
 
-export type OwnerLookup<V> =
-  | { status: 'ok'; value: V }
-  | { status: 'missing' }
-  | { status: 'forbidden' };
+export type OwnerLookup<V> = { status: 'ok'; value: V } | { status: 'missing' } | { status: 'forbidden' };
 
 interface Entry<V> {
   value: V;

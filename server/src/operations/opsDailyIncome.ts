@@ -32,10 +32,16 @@ export interface OpsDailyIncomeLive {
   fetchedAt: string | null;
 }
 
-type Fetcher = (session: BiSession, reportCode: string, select: Record<string, unknown>, orderBy: object[]) => Promise<Array<Record<string, unknown>>>;
+type Fetcher = (
+  session: BiSession,
+  reportCode: string,
+  select: Record<string, unknown>,
+  orderBy: object[],
+) => Promise<Array<Record<string, unknown>>>;
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim());
+const text = (value: unknown) =>
+  typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim();
 function numberValue(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(text(value).replace(/,/g, ''));
   return Number.isFinite(n) ? n : 0;
@@ -43,8 +49,11 @@ function numberValue(value: unknown): number {
 function dateOf(value: unknown): string | null {
   const raw = text(value).replace(/\D/g, '');
   if (!/^\d{8}$/.test(raw)) return null;
-  const month = Number(raw.slice(4, 6)); const day = Number(raw.slice(6, 8));
-  return month >= 1 && month <= 12 && day >= 1 && day <= 31 ? raw.slice(0, 4) + '-' + raw.slice(4, 6) + '-' + raw.slice(6, 8) : null;
+  const month = Number(raw.slice(4, 6));
+  const day = Number(raw.slice(6, 8));
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31
+    ? raw.slice(0, 4) + '-' + raw.slice(4, 6) + '-' + raw.slice(6, 8)
+    : null;
 }
 
 /** 逐日财务字段映射。同一天多行时相加，非所选月或非法日期直接丢弃。 */
@@ -54,8 +63,14 @@ export function mapDailyIncomeRows(rawRows: Array<Record<string, unknown>>, mont
     const date = dateOf(raw.dt);
     if (!date || date.slice(0, 7) !== month) continue;
     const current = byDate.get(date) ?? {
-      date, cashReceived: 0, cashReversal: 0, actualIncome: 0,
-      discountReceived: 0, discountReversal: 0, promotionIncome: 0, totalIncome: 0,
+      date,
+      cashReceived: 0,
+      cashReversal: 0,
+      actualIncome: 0,
+      discountReceived: 0,
+      discountReversal: 0,
+      promotionIncome: 0,
+      totalIncome: 0,
     };
     current.cashReceived += numberValue(raw.total_real_amount);
     current.cashReversal += numberValue(raw.total_real_wash_amount);
@@ -68,7 +83,7 @@ export function mapDailyIncomeRows(rawRows: Array<Record<string, unknown>>, mont
   }
   return [...byDate.values()]
     .sort((a, b) => a.date.localeCompare(b.date))
-    .map(row => ({
+    .map((row) => ({
       date: row.date,
       cashReceived: round2(row.cashReceived),
       cashReversal: round2(row.cashReversal),
@@ -82,15 +97,26 @@ export function mapDailyIncomeRows(rawRows: Array<Record<string, unknown>>, mont
 
 /** 读取某月财务日表快照；不传月份时使用库里最新有数据的月份。 */
 export function getOpsDailyIncome(month?: string | null, ownerId = 1): OpsDailyIncomeLive {
-  const targetMonth = month ?? (renewalDb.prepare('SELECT stat_month FROM renewal_ops_daily_income WHERE owner_id = ? ORDER BY stat_date DESC LIMIT 1').get(ownerId) as { stat_month: string } | undefined)?.stat_month ?? null;
+  const targetMonth =
+    month ??
+    (
+      renewalDb
+        .prepare('SELECT stat_month FROM renewal_ops_daily_income WHERE owner_id = ? ORDER BY stat_date DESC LIMIT 1')
+        .get(ownerId) as { stat_month: string } | undefined
+    )?.stat_month ??
+    null;
   if (!targetMonth) return { month: null, rows: [], fetchedAt: null };
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT stat_date, cash_received, cash_reversal, actual_income, discount_received, discount_reversal, promotion_income, total_income, fetched_at
     FROM renewal_ops_daily_income WHERE owner_id = ? AND stat_month = ? ORDER BY stat_date
-  `).all(ownerId, targetMonth) as Array<Record<string, unknown>>;
+  `,
+    )
+    .all(ownerId, targetMonth) as Array<Record<string, unknown>>;
   return {
     month: targetMonth,
-    rows: rows.map(row => ({
+    rows: rows.map((row) => ({
       date: String(row.stat_date),
       cashReceived: round2(numberValue(row.cash_received)),
       cashReversal: round2(numberValue(row.cash_reversal)),
@@ -100,7 +126,11 @@ export function getOpsDailyIncome(month?: string | null, ownerId = 1): OpsDailyI
       promotionIncome: round2(numberValue(row.promotion_income)),
       totalIncome: round2(numberValue(row.total_income)),
     })),
-    fetchedAt: rows.reduce<string | null>((latest, row) => row.fetched_at && (!latest || String(row.fetched_at) > latest) ? String(row.fetched_at) : latest, null),
+    fetchedAt: rows.reduce<string | null>(
+      (latest, row) =>
+        row.fetched_at && (!latest || String(row.fetched_at) > latest) ? String(row.fetched_at) : latest,
+      null,
+    ),
   };
 }
 
@@ -117,11 +147,18 @@ export async function syncOpsDailyIncome(
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) throw new Error('月份格式应为 YYYY-MM');
   const compact = month.replace('-', '');
   const filter = {
-    org_id: [session.orgId], branch_tag_id0: ['ALL_ID'], branch_tag_id_list: ['ALL_ID'],
-    grade_id0: ['ALL_ID'], grade_id_list: ['ALL_ID'],
-    dt_f: [compact + '01'], dt_t: [compact + '31'],
+    org_id: [session.orgId],
+    branch_tag_id0: ['ALL_ID'],
+    branch_tag_id_list: ['ALL_ID'],
+    grade_id0: ['ALL_ID'],
+    grade_id_list: ['ALL_ID'],
+    dt_f: [compact + '01'],
+    dt_t: [compact + '31'],
   };
-  const raw = await fetcher(session, OPS_DAILY_INCOME_REPORT, filter, [{ key: 'dt', asc: true }, { key: 'org_order', asc: true }]);
+  const raw = await fetcher(session, OPS_DAILY_INCOME_REPORT, filter, [
+    { key: 'dt', asc: true },
+    { key: 'org_order', asc: true },
+  ]);
   const rows = mapDailyIncomeRows(raw, month);
   const fetchedAt = new Date().toISOString();
   const save = renewalDb.transaction(() => {
@@ -132,7 +169,19 @@ export async function syncOpsDailyIncome(
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const row of rows) {
-      insert.run(ownerId, row.date, month, row.cashReceived, row.cashReversal, row.actualIncome, row.discountReceived, row.discountReversal, row.promotionIncome, row.totalIncome, fetchedAt);
+      insert.run(
+        ownerId,
+        row.date,
+        month,
+        row.cashReceived,
+        row.cashReversal,
+        row.actualIncome,
+        row.discountReceived,
+        row.discountReversal,
+        row.promotionIncome,
+        row.totalIncome,
+        fetchedAt,
+      );
     }
   });
   save();

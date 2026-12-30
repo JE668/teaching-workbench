@@ -31,14 +31,23 @@ test.describe('月度总结 / 课程规划 · AI 编写', () => {
     // 总结和规划各有一个「AI 编写」按钮，按位置取；输入框用 textbox 角色，
     // 不然 getByLabel 会把按钮的 aria-label（"AI 编写本月总结"）也一起匹配进来
     const area = page.getByRole('textbox', { name: '本月总结' });
-    await page.getByRole('button', { name: /AI 编写/ }).first().click();
+    await page
+      .getByRole('button', { name: /AI 编写/ })
+      .first()
+      .click();
 
     // 逐步增长而不是一次性到位
     const lengths: number[] = [];
     for (let i = 0; i < 50; i++) {
       lengths.push((await area.textContent())?.length ?? 0);
       await page.waitForTimeout(100);
-      if (await page.getByText('AI 编写完成').isVisible().catch(() => false)) break;
+      if (
+        await page
+          .getByText('AI 编写完成')
+          .isVisible()
+          .catch(() => false)
+      )
+        break;
     }
     expect([...new Set(lengths.filter((n) => n > 0))].length).toBeGreaterThanOrEqual(3);
 
@@ -71,7 +80,10 @@ test.describe('月度总结 / 课程规划 · AI 编写', () => {
     await expect(page.getByRole('heading', { name: '规划AI同学', exact: true })).toBeVisible();
 
     const area = page.getByRole('textbox', { name: '本月规划' });
-    await page.getByRole('button', { name: /AI 编写/ }).nth(1).click();
+    await page
+      .getByRole('button', { name: /AI 编写/ })
+      .nth(1)
+      .click();
 
     await expect(area).toContainText('本月计划完成', { timeout: 15_000 });
     await expect(area).toContainText('1. 异分母分数加减法练习巩固');

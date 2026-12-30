@@ -12,7 +12,9 @@ const { getMock, downloadCsvMock, downloadSheetMock } = vi.hoisted(() => ({
 }));
 vi.mock('../../api/client', () => ({ api: { get: (...args: unknown[]) => getMock(...args) } }));
 vi.mock('../../lib/exportCsv', () => ({ downloadCsv: (...args: unknown[]) => downloadCsvMock(...args) }));
-vi.mock('../../lib/exportImage', () => ({ downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args) }));
+vi.mock('../../lib/exportImage', () => ({
+  downloadPendingSheetPng: (...args: unknown[]) => downloadSheetMock(...args),
+}));
 
 function unit(overrides: Partial<PausedUnitRow> & { key: string; studentName: string }): PausedUnitRow {
   return {
@@ -119,8 +121,23 @@ describe('停课复课清单', () => {
     expect(screen.getByText('336.6h · 最该先打')).toBeInTheDocument();
 
     const table = screen.getByRole('table', { name: '停课复课清单' });
-    expect(within(table).getAllByRole('columnheader').map(cell => cell.textContent)).toEqual([
-      '学生', '年级', '学管', '科目', '科组', '停课开始', '停课天数', '该科剩余', '学生总剩余', '最近课消', '最近排课', '备注',
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual([
+      '学生',
+      '年级',
+      '学管',
+      '科目',
+      '科组',
+      '停课开始',
+      '停课天数',
+      '该科剩余',
+      '学生总剩余',
+      '最近课消',
+      '最近排课',
+      '备注',
     ]);
     expect(screen.getByText('123 天')).toBeInTheDocument();
     expect(screen.getAllByText('259.6h').length).toBeGreaterThanOrEqual(2);
@@ -185,7 +202,7 @@ describe('停课复课清单', () => {
     const [sheet, filename] = downloadSheetMock.mock.calls[0] as [PendingSheet, string];
     expect(filename).toBe('停课复课清单-2026-12-18-只看需核对.png');
     expect(sheet.title).toBe('停课复课清单');
-    expect(sheet.sections.map(section => section.heading)).toEqual(['郑淼林']);
+    expect(sheet.sections.map((section) => section.heading)).toEqual(['郑淼林']);
     // 只看需核对：只有近两周还有课的李梓霖留在图里，与页面同口径
     expect(sheet.sections[0].rows[0][0]).toBe('李梓霖');
     expect(sheet.sections[0].rows[0][8]).toBe('近两周有课');

@@ -1,5 +1,16 @@
 import { useEffect, useState, useRef } from 'react';
-import { Sliders, KeyRound, Save, ShieldCheck, Sparkles, AlertCircle, PenLine, BookOpen, Trash2, Keyboard } from 'lucide-react';
+import {
+  Sliders,
+  KeyRound,
+  Save,
+  ShieldCheck,
+  Sparkles,
+  AlertCircle,
+  PenLine,
+  BookOpen,
+  Trash2,
+  Keyboard,
+} from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardHeader } from '../components/ui/Card';
 import { Button } from '../components/ui/Button';
@@ -109,9 +120,7 @@ export default function Settings() {
     try {
       const r = await api.post('/catalog/reset-to-builtin', {});
       setResetOpen(false);
-      toast.success(
-        `已清除 ${r.removed} 条已导入课程、${r.importsRemoved} 条导入记录，目录现在剩 ${r.remaining} 条`
-      );
+      toast.success(`已清除 ${r.removed} 条已导入课程、${r.importsRemoved} 条导入记录，目录现在剩 ${r.remaining} 条`);
       if (r.reseeded > 0) {
         toast.info(`重新灌库补回了 ${r.reseeded} 条系统内置课程`);
       }
@@ -166,9 +175,7 @@ export default function Settings() {
     // 对齐到该模型支持的档位，避免下拉显示与实际提交值不一致
     const meta = m.models.find((x: any) => x.id === m.current);
     if (meta?.efforts && !meta.efforts.includes(savedEffort)) {
-      const snapped = meta.efforts.includes('low')
-        ? 'low'
-        : meta.efforts.find((e: string) => e !== 'none') || 'none';
+      const snapped = meta.efforts.includes('low') ? 'low' : meta.efforts.find((e: string) => e !== 'none') || 'none';
       setForm((prev) => ({ ...prev, reasoningEffort: snapped }));
     }
   };
@@ -224,8 +231,7 @@ export default function Settings() {
       //   · 值 == 出厂值但之前改过 → 写空串清掉覆盖，才能真回到 .env
       //   · 值 == 出厂值且没改过 → 跳过（本来就没覆盖，写也白写）
       const patch: Record<string, string> = {};
-      const dirty = (key: string, value: string) =>
-        String(value ?? '') !== String(defaults[key] ?? '');
+      const dirty = (key: string, value: string) => String(value ?? '') !== String(defaults[key] ?? '');
       const fields: Record<string, string> = {
         'ai.provider': form.provider,
         [keys.model]: form.model,
@@ -241,7 +247,7 @@ export default function Settings() {
         const defaultValue = String(defaults[key] ?? '');
         const isDefaultValue = value === defaultValue;
         const isOverridden = overridden.includes(key);
-        
+
         // 情况1：值等于出厂值且未被覆盖 → 跳过（没改过，本来就没覆盖）
         // 情况2：值等于出厂值但已被覆盖 → 写空串清掉覆盖（恢复出厂）
         // 情况3：值不等于出厂值 → 进入 dirty 检查（这是用户真正的自定义）
@@ -382,7 +388,6 @@ export default function Settings() {
     }
   };
 
-
   if (loading) {
     return (
       <div className="space-y-6 animate-fade-up">
@@ -399,7 +404,8 @@ export default function Settings() {
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          这里的修改保存在数据库中，立即生效，无需重启容器；留空则沿用 .env 的配置。设置跟随账号：每个账号独立保存，互不影响
+          这里的修改保存在数据库中，立即生效，无需重启容器；留空则沿用 .env
+          的配置。设置跟随账号：每个账号独立保存，互不影响
         </p>
       </div>
 
@@ -441,8 +447,7 @@ export default function Settings() {
                   const next = e.target.value;
                   // 各模型支持的档位不同：切换后若当前档位不被支持，回落到 low
                   const meta = modelOptions.find((m) => m.id === next);
-                  const effortStillOk =
-                    !meta?.efforts || meta.efforts.includes(form.reasoningEffort);
+                  const effortStillOk = !meta?.efforts || meta.efforts.includes(form.reasoningEffort);
                   setForm({
                     ...form,
                     model: next,
@@ -477,10 +482,10 @@ export default function Settings() {
               {modelsFailed
                 ? '⚠ 没能获取到模型列表，已切换为手动输入'
                 : modelSource === 'api'
-                ? '列表来自平台实时查询（当前 Key 可用的全部模型）'
-                : modelError
-                ? '无法连接模型服务（' + modelError + '），先显示已知模型，填好 API Key 后刷新即可获取完整列表'
-                : '填好 API Key 后会自动获取可用模型列表；这里也可手动填写'}
+                  ? '列表来自平台实时查询（当前 Key 可用的全部模型）'
+                  : modelError
+                    ? '无法连接模型服务（' + modelError + '），先显示已知模型，填好 API Key 后刷新即可获取完整列表'
+                    : '填好 API Key 后会自动获取可用模型列表；这里也可手动填写'}
             </p>
 
             {modelsFailed && (
@@ -516,9 +521,8 @@ export default function Settings() {
             <div className="flex items-start gap-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 p-3.5 ring-1 ring-amber-200">
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
               <p className="text-xs leading-relaxed text-amber-700 dark:text-amber-300">
-                「{selectedModel.name}」不支持读取图片 ——
-                上传课堂作业照片时，AI 将无法参考照片内容，只能依据文字描述生成。
-                建议选择带"多模态"字样的模型。
+                「{selectedModel.name}」不支持读取图片 —— 上传课堂作业照片时，AI
+                将无法参考照片内容，只能依据文字描述生成。 建议选择带"多模态"字样的模型。
               </p>
             </div>
           )}
@@ -528,7 +532,11 @@ export default function Settings() {
               label="接口地址"
               value={form.baseUrl}
               onChange={(e) => setForm({ ...form, baseUrl: e.target.value })}
-              placeholder={form.provider === 'gemini-proxy' ? 'https://your-gemini-proxy.example.com/v1' : 'https://token.sensenova.cn/v1'}
+              placeholder={
+                form.provider === 'gemini-proxy'
+                  ? 'https://your-gemini-proxy.example.com/v1'
+                  : 'https://token.sensenova.cn/v1'
+              }
             />
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {overridden.includes(form.provider === 'gemini-proxy' ? 'ai.geminiProxy.baseUrl' : 'ai.baseUrl')
@@ -638,7 +646,8 @@ export default function Settings() {
           </p>
           <div className="rounded-xl bg-slate-50 dark:bg-slate-900/50 p-3.5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             <span className="font-medium text-slate-600 dark:text-slate-300">会清除：</span>
-            所有你自己导入的课程条目与导入记录（系统内置那份不受影响）<br />
+            所有你自己导入的课程条目与导入记录（系统内置那份不受影响）
+            <br />
             <span className="font-medium text-slate-600 dark:text-slate-300">会保留：</span>
             月度总结与课堂观察本身不动，它们指向被删课程的课时来源会自动改指到内置同名课
           </div>
@@ -728,11 +737,7 @@ export default function Settings() {
 
       {/* ===== 修改密码 ===== */}
       <Card className="lg:max-w-3xl">
-        <CardHeader
-          title="修改密码"
-          description="修改后其它设备需要重新登录"
-          icon={<Sliders className="h-4 w-4" />}
-        />
+        <CardHeader title="修改密码" description="修改后其它设备需要重新登录" icon={<Sliders className="h-4 w-4" />} />
         <div className="space-y-4 p-5">
           <Input
             label="当前密码"

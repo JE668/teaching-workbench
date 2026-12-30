@@ -1,4 +1,16 @@
-import { getTeacherStats, getGroupComparison, getManagerPerf, getFunnel, getRiskStudentsPage, getStudentStatusSummary, getMentorMatrix, getTeacherGradeMatrix, getGroupGradeMatrix, getRateOverview, getMultiPeriodComparison } from './analytics.js';
+import {
+  getTeacherStats,
+  getGroupComparison,
+  getManagerPerf,
+  getFunnel,
+  getRiskStudentsPage,
+  getStudentStatusSummary,
+  getMentorMatrix,
+  getTeacherGradeMatrix,
+  getGroupGradeMatrix,
+  getRateOverview,
+  getMultiPeriodComparison,
+} from './analytics.js';
 
 /**
  * 导出数据结构定义
@@ -33,7 +45,10 @@ export interface ConditionalFormat {
   range: string; // e.g., 'C2:C100'
   operator?: 'greaterThan' | 'lessThan' | 'between' | 'equal';
   formula?: string[];
-  colorScale?: { min: { color: string; type: 'num' | 'percent'; value: number }; max: { color: string; type: 'num' | 'percent'; value: number } };
+  colorScale?: {
+    min: { color: string; type: 'num' | 'percent'; value: number };
+    max: { color: string; type: 'num' | 'percent'; value: number };
+  };
   dataBar?: { color: string; showValue: boolean };
 }
 
@@ -71,14 +86,24 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
       ['流失率', overview.lostRate ? overview.lostRate.toFixed(1) + '%' : '—'],
       ['', ''],
       ['按学管分布', ''],
-      ...overview.byManager.map(m => [m.managerName, `基数:${m.baseCount} 预存:${m.prepaidCount} 续费:${m.renewedCount} 预存率:${m.prepaidRate?.toFixed(1) ?? '—'}% 续费率:${m.renewRate?.toFixed(1) ?? '—'}%`]),
+      ...overview.byManager.map((m) => [
+        m.managerName,
+        `基数:${m.baseCount} 预存:${m.prepaidCount} 续费:${m.renewedCount} 预存率:${m.prepaidRate?.toFixed(1) ?? '—'}% 续费率:${m.renewRate?.toFixed(1) ?? '—'}%`,
+      ]),
       ['', ''],
       ['按科组分布', ''],
-      ...overview.byGroup.map(g => [g.subjectGroup, `基数:${g.baseCount} 预存:${g.prepaidCount} 续费:${g.renewedCount} 预存率:${g.prepaidRate?.toFixed(1) ?? '—'}% 续费率:${g.renewRate?.toFixed(1) ?? '—'}%`]),
+      ...overview.byGroup.map((g) => [
+        g.subjectGroup,
+        `基数:${g.baseCount} 预存:${g.prepaidCount} 续费:${g.renewedCount} 预存率:${g.prepaidRate?.toFixed(1) ?? '—'}% 续费率:${g.renewRate?.toFixed(1) ?? '—'}%`,
+      ]),
     ],
     columnWidths: [30, 80],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'left' } },
     },
   });
@@ -92,7 +117,7 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
     sheets.push({
       name: `教师统计-${tabLabels[tab]}`,
       headers: ['教师', '工号', '科组', '基数', '预存人数', '预存率', '续费人数', '续费率', '激励差额', '学生数'],
-      rows: rows.map(r => [
+      rows: rows.map((r) => [
         r.teacherName || '—',
         r.teacherNo || '—',
         r.subjectGroup || '—',
@@ -106,11 +131,29 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
       ]),
       columnWidths: [18, 12, 15, 10, 12, 12, 12, 12, 12, 10],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
         conditional: [
-          { type: 'colorScale', range: `F2:F${rows.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
-          { type: 'colorScale', range: `H2:H${rows.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
+          {
+            type: 'colorScale',
+            range: `F2:F${rows.length + 1}`,
+            colorScale: {
+              min: { color: 'FEF3C7', type: 'num', value: 0 },
+              max: { color: '10B981', type: 'num', value: 100 },
+            },
+          },
+          {
+            type: 'colorScale',
+            range: `H2:H${rows.length + 1}`,
+            colorScale: {
+              min: { color: 'FEF3C7', type: 'num', value: 0 },
+              max: { color: '10B981', type: 'num', value: 100 },
+            },
+          },
         ],
       },
     });
@@ -121,7 +164,7 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
   sheets.push({
     name: '科组对比',
     headers: ['科组', '教师数', '基数', '预存人数', '续费人数', '预存率', '续费率', '激励差额'],
-    rows: groupRows.map(r => [
+    rows: groupRows.map((r) => [
       r.subjectGroup,
       r.teacherCount,
       r.baseCount,
@@ -133,11 +176,29 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
     ]),
     columnWidths: [20, 10, 10, 12, 12, 12, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
       conditional: [
-        { type: 'colorScale', range: `F2:F${groupRows.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: 'A855F7', type: 'num', value: 100 } } },
-        { type: 'colorScale', range: `G2:G${groupRows.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: 'A855F7', type: 'num', value: 100 } } },
+        {
+          type: 'colorScale',
+          range: `F2:F${groupRows.length + 1}`,
+          colorScale: {
+            min: { color: 'FEF3C7', type: 'num', value: 0 },
+            max: { color: 'A855F7', type: 'num', value: 100 },
+          },
+        },
+        {
+          type: 'colorScale',
+          range: `G2:G${groupRows.length + 1}`,
+          colorScale: {
+            min: { color: 'FEF3C7', type: 'num', value: 0 },
+            max: { color: 'A855F7', type: 'num', value: 100 },
+          },
+        },
       ],
     },
   });
@@ -146,8 +207,22 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
   const managerRows = getManagerPerf(reportId, userId);
   sheets.push({
     name: '学管业绩',
-    headers: ['学管', '续费1v1', '续费1vN', '续费小班', '续费其他', '续费合计', '新签合计', '现金流合计', '任务额', '完成率', '人均', '单价', '差距80%'],
-    rows: managerRows.map(r => [
+    headers: [
+      '学管',
+      '续费1v1',
+      '续费1vN',
+      '续费小班',
+      '续费其他',
+      '续费合计',
+      '新签合计',
+      '现金流合计',
+      '任务额',
+      '完成率',
+      '人均',
+      '单价',
+      '差距80%',
+    ],
+    rows: managerRows.map((r) => [
       r.managerName,
       r.renew.one2one ?? '—',
       r.renew.one2many ?? '—',
@@ -164,10 +239,21 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
     ]),
     columnWidths: [15, 12, 12, 12, 12, 12, 12, 15, 15, 12, 12, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: 'EA580C' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: 'EA580C' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
       conditional: [
-        { type: 'colorScale', range: `J2:J${managerRows.length + 1}`, colorScale: { min: { color: 'FEF2F2', type: 'num', value: 0 }, max: { color: 'EF4444', type: 'num', value: 100 } } },
+        {
+          type: 'colorScale',
+          range: `J2:J${managerRows.length + 1}`,
+          colorScale: {
+            min: { color: 'FEF2F2', type: 'num', value: 0 },
+            max: { color: 'EF4444', type: 'num', value: 100 },
+          },
+        },
       ],
     },
   });
@@ -177,7 +263,7 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
   sheets.push({
     name: '续生漏斗',
     headers: ['学管', '学生总数', '上2月课消', '上1月课消', '已续费', '续生率'],
-    rows: funnelRows.map(r => [
+    rows: funnelRows.map((r) => [
       r.managerName,
       r.students,
       r.classedLast1,
@@ -187,7 +273,11 @@ export async function buildStandardExport(reportId: number, userId: number): Pro
     ]),
     columnWidths: [15, 12, 12, 12, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '0891B2' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '0891B2' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
     },
   });
@@ -208,7 +298,7 @@ export async function buildDetailedExport(reportId: number, userId: number): Pro
   for (const tab of tabs) {
     const rows = getTeacherStats(reportId, tab);
     const studentRows: (string | number | null)[][] = [];
-    
+
     for (const teacher of rows) {
       for (const student of teacher.students) {
         studentRows.push([
@@ -229,7 +319,11 @@ export async function buildDetailedExport(reportId: number, userId: number): Pro
         rows: studentRows,
         columnWidths: [18, 15, 18, 12, 8, 15],
         styles: {
-          header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' }, alignment: { horizontal: 'center' } },
+          header: {
+            font: { bold: true, color: 'FFFFFF', size: 11 },
+            fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' },
+            alignment: { horizontal: 'center' },
+          },
           body: { alignment: { horizontal: 'left' } },
         },
       });
@@ -257,7 +351,11 @@ export async function buildDetailedExport(reportId: number, userId: number): Pro
       rows: matrixRows,
       columnWidths: [18, 18, 10, 12, 12, 12, 12],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
       },
     });
@@ -293,11 +391,29 @@ export async function buildMatrixExport(reportId: number): Promise<ExportSheet[]
       rows: matrixRows,
       columnWidths: [20, 20, 10, 12, 12, 12, 12],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: '059669' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
         conditional: [
-          { type: 'colorScale', range: `F2:F${mentorMatrix.cells.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
-          { type: 'colorScale', range: `G2:G${mentorMatrix.cells.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
+          {
+            type: 'colorScale',
+            range: `F2:F${mentorMatrix.cells.length + 1}`,
+            colorScale: {
+              min: { color: 'FEF3C7', type: 'num', value: 0 },
+              max: { color: '10B981', type: 'num', value: 100 },
+            },
+          },
+          {
+            type: 'colorScale',
+            range: `G2:G${mentorMatrix.cells.length + 1}`,
+            colorScale: {
+              min: { color: 'FEF3C7', type: 'num', value: 0 },
+              max: { color: '10B981', type: 'num', value: 100 },
+            },
+          },
         ],
       },
     });
@@ -324,7 +440,11 @@ export async function buildMatrixExport(reportId: number): Promise<ExportSheet[]
       rows: matrixRows,
       columnWidths: [20, 12, 10, 12, 12, 12, 12],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
       },
     });
@@ -351,7 +471,11 @@ export async function buildMatrixExport(reportId: number): Promise<ExportSheet[]
       rows: matrixRows,
       columnWidths: [20, 12, 10, 12, 12, 12, 12],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: 'EA580C' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: 'EA580C' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
       },
     });
@@ -370,7 +494,7 @@ export async function buildFunnelExport(reportId: number): Promise<ExportSheet[]
   sheets.push({
     name: '整体漏斗',
     headers: ['学管', '学生总数', '上2月课消', '上1月课消', '已续费', '续生率'],
-    rows: funnelRows.map(r => [
+    rows: funnelRows.map((r) => [
       r.managerName,
       r.students,
       r.classedLast1,
@@ -380,7 +504,11 @@ export async function buildFunnelExport(reportId: number): Promise<ExportSheet[]
     ]),
     columnWidths: [15, 12, 12, 12, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '0891B2' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '0891B2' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
     },
   });
@@ -390,10 +518,14 @@ export async function buildFunnelExport(reportId: number): Promise<ExportSheet[]
   sheets.push({
     name: '学生状态分布',
     headers: ['状态', '人数'],
-    rows: statusRows.map(r => [r.status, r.count]),
+    rows: statusRows.map((r) => [r.status, r.count]),
     columnWidths: [15, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
     },
   });
@@ -411,7 +543,7 @@ export async function buildRiskExport(reportId: number): Promise<ExportSheet[]> 
   sheets.push({
     name: '风险学生清单',
     headers: ['学管', '学生编号', '学生姓名', '年级', '在读天数', '系数', '产品类型', '上月课消', '上上月课消'],
-    rows: riskPage.rows.map(r => [
+    rows: riskPage.rows.map((r) => [
       r.managerName || '—',
       r.studentId || '—',
       r.studentName,
@@ -424,11 +556,29 @@ export async function buildRiskExport(reportId: number): Promise<ExportSheet[]> 
     ]),
     columnWidths: [15, 15, 18, 10, 12, 10, 15, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: 'DC2626' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: 'DC2626' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
       conditional: [
-        { type: 'colorScale', range: `H2:H${riskPage.rows.length + 1}`, colorScale: { min: { color: 'FEE2E2', type: 'num', value: 0 }, max: { color: '22C55E', type: 'num', value: 100 } } },
-        { type: 'colorScale', range: `I2:I${riskPage.rows.length + 1}`, colorScale: { min: { color: 'FEE2E2', type: 'num', value: 0 }, max: { color: '22C55E', type: 'num', value: 100 } } },
+        {
+          type: 'colorScale',
+          range: `H2:H${riskPage.rows.length + 1}`,
+          colorScale: {
+            min: { color: 'FEE2E2', type: 'num', value: 0 },
+            max: { color: '22C55E', type: 'num', value: 100 },
+          },
+        },
+        {
+          type: 'colorScale',
+          range: `I2:I${riskPage.rows.length + 1}`,
+          colorScale: {
+            min: { color: 'FEE2E2', type: 'num', value: 0 },
+            max: { color: '22C55E', type: 'num', value: 100 },
+          },
+        },
       ],
     },
   });
@@ -439,14 +589,30 @@ export async function buildRiskExport(reportId: number): Promise<ExportSheet[]> 
 /**
  * 多期对比导出模板
  */
-export async function buildMultiPeriodExport(userId: number, centerName?: string, months?: string[]): Promise<ExportSheet[]> {
+export async function buildMultiPeriodExport(
+  userId: number,
+  centerName?: string,
+  months?: string[],
+): Promise<ExportSheet[]> {
   const comparison = getMultiPeriodComparison({ userId, centerName, limit: months?.length || 12, months });
   const sheets: ExportSheet[] = [];
 
   sheets.push({
     name: '多期对比-概览',
-    headers: ['统计月', '校区', '学生总数', '预存人数', '到期人数', '续费人数', '流失人数', '预存率', '到期率', '续费率', '流失率'],
-    rows: comparison.periods.map(p => [
+    headers: [
+      '统计月',
+      '校区',
+      '学生总数',
+      '预存人数',
+      '到期人数',
+      '续费人数',
+      '流失人数',
+      '预存率',
+      '到期率',
+      '续费率',
+      '流失率',
+    ],
+    rows: comparison.periods.map((p) => [
       p.statMonth,
       p.centerName,
       p.totalStudents,
@@ -461,24 +627,45 @@ export async function buildMultiPeriodExport(userId: number, centerName?: string
     ]),
     columnWidths: [12, 15, 12, 12, 12, 12, 12, 12, 12, 12, 12],
     styles: {
-      header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' }, alignment: { horizontal: 'center' } },
+      header: {
+        font: { bold: true, color: 'FFFFFF', size: 11 },
+        fill: { type: 'pattern', pattern: 'solid', fgColor: '4F46E5' },
+        alignment: { horizontal: 'center' },
+      },
       body: { alignment: { horizontal: 'center' } },
       conditional: [
-        { type: 'colorScale', range: `H2:H${comparison.periods.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
-        { type: 'colorScale', range: `J2:J${comparison.periods.length + 1}`, colorScale: { min: { color: 'FEF3C7', type: 'num', value: 0 }, max: { color: '10B981', type: 'num', value: 100 } } },
+        {
+          type: 'colorScale',
+          range: `H2:H${comparison.periods.length + 1}`,
+          colorScale: {
+            min: { color: 'FEF3C7', type: 'num', value: 0 },
+            max: { color: '10B981', type: 'num', value: 100 },
+          },
+        },
+        {
+          type: 'colorScale',
+          range: `J2:J${comparison.periods.length + 1}`,
+          colorScale: {
+            min: { color: 'FEF3C7', type: 'num', value: 0 },
+            max: { color: '10B981', type: 'num', value: 100 },
+          },
+        },
       ],
     },
   });
 
   // 按学管多期
   if (comparison.periods.length > 0 && comparison.periods[0].byManager.length > 0) {
-    const managers = comparison.periods[0].byManager.map(m => m.managerName);
-    const headers = ['学管', ...comparison.periods.flatMap(p => [`${p.statMonth}-预存率`, `${p.statMonth}-续费率`])];
-    const rows = managers.map(manager => {
+    const managers = comparison.periods[0].byManager.map((m) => m.managerName);
+    const headers = ['学管', ...comparison.periods.flatMap((p) => [`${p.statMonth}-预存率`, `${p.statMonth}-续费率`])];
+    const rows = managers.map((manager) => {
       const row: (string | number)[] = [manager];
       for (const period of comparison.periods) {
-        const m = period.byManager.find(x => x.managerName === manager);
-        row.push(m?.prepaidRate !== undefined ? m.prepaidRate.toFixed(1) + '%' : '—', m?.renewRate !== undefined ? m.renewRate.toFixed(1) + '%' : '—');
+        const m = period.byManager.find((x) => x.managerName === manager);
+        row.push(
+          m?.prepaidRate !== undefined ? m.prepaidRate.toFixed(1) + '%' : '—',
+          m?.renewRate !== undefined ? m.renewRate.toFixed(1) + '%' : '—',
+        );
       }
       return row;
     });
@@ -488,7 +675,11 @@ export async function buildMultiPeriodExport(userId: number, centerName?: string
       rows,
       columnWidths: [15, ...Array(comparison.periods.length * 2).fill(12)],
       styles: {
-        header: { font: { bold: true, color: 'FFFFFF', size: 11 }, fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' }, alignment: { horizontal: 'center' } },
+        header: {
+          font: { bold: true, color: 'FFFFFF', size: 11 },
+          fill: { type: 'pattern', pattern: 'solid', fgColor: '7C3AED' },
+          alignment: { horizontal: 'center' },
+        },
         body: { alignment: { horizontal: 'center' } },
       },
     });
@@ -514,14 +705,30 @@ export async function buildExport(options: ExportOptions): Promise<ExportSheet[]
       return buildFunnelExport(reportId);
     case 'risk':
       return buildRiskExport(reportId);
-    case 'executive':
+    case 'executive': {
       // 高管视图：只包含概览、学管业绩、多期对比
       const standardSheets = await buildStandardExport(reportId, userId);
       const multiPeriodSheets = await buildMultiPeriodExport(userId);
       return [...standardSheets.slice(0, 2), ...standardSheets.slice(-2), ...multiPeriodSheets];
+    }
     default:
       return buildStandardExport(reportId, userId);
   }
 }
 
-export { getTeacherStats, getGroupComparison, getManagerPerf, getFunnel, getRiskStudentsPage, getStudentStatusSummary, getMentorMatrix, getTeacherGradeMatrix, getGroupGradeMatrix, getRateOverview, getMultiPeriodComparison, getAvailableStatMonths, getAvailableCenters, getCellDetail } from './analytics.js';
+export {
+  getTeacherStats,
+  getGroupComparison,
+  getManagerPerf,
+  getFunnel,
+  getRiskStudentsPage,
+  getStudentStatusSummary,
+  getMentorMatrix,
+  getTeacherGradeMatrix,
+  getGroupGradeMatrix,
+  getRateOverview,
+  getMultiPeriodComparison,
+  getAvailableStatMonths,
+  getAvailableCenters,
+  getCellDetail,
+} from './analytics.js';

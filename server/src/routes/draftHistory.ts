@@ -26,7 +26,8 @@ const router = Router();
 // CREATE INDEX IF NOT EXISTS idx_draft_history_user_created ON draft_history(user_id, created_at DESC);
 
 function initHistoryTable() {
-  db.prepare(`
+  db.prepare(
+    `
     CREATE TABLE IF NOT EXISTS draft_history (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL,
@@ -35,12 +36,15 @@ function initHistoryTable() {
       source TEXT,
       client_id TEXT
     )
-  `).run();
+  `,
+  ).run();
 
-  db.prepare(`
+  db.prepare(
+    `
     CREATE INDEX IF NOT EXISTS idx_draft_history_user_created
     ON draft_history(user_id, created_at DESC)
-  `).run();
+  `,
+  ).run();
 }
 
 // 初始化表
@@ -53,13 +57,13 @@ export function recordDraftHistory(
   userId: number,
   payload: any,
   source: 'auto' | 'manual' | 'ai' | 'import' = 'auto',
-  clientId?: string
+  clientId?: string,
 ) {
   try {
     const json = JSON.stringify(payload);
     db.prepare(
       `INSERT INTO draft_history (user_id, payload, source, client_id)
-       VALUES (?, ?, ?, ?)`
+       VALUES (?, ?, ?, ?)`,
     ).run(userId, json, source, clientId || null);
 
     // 清理旧记录，只保留最近 MAX_HISTORY 条
@@ -71,7 +75,7 @@ export function recordDraftHistory(
            WHERE user_id = ?
            ORDER BY created_at DESC
            LIMIT ?
-         )`
+         )`,
     ).run(userId, userId, MAX_HISTORY);
   } catch (error) {
     // 历史记录失败不应阻塞主流程
@@ -82,16 +86,18 @@ export function recordDraftHistory(
 /** 获取草稿历史列表 */
 router.get('/history', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const limit = Math.min(parseInt(req.query.limit as string) || MAX_HISTORY, 50);
 
-    const rows = db.prepare(
-      `SELECT id, payload, created_at, source, client_id
+    const rows = db
+      .prepare(
+        `SELECT id, payload, created_at, source, client_id
        FROM draft_history
        WHERE user_id = ?
        ORDER BY created_at DESC
-       LIMIT ?`
-    ).all(userId, limit) as DraftHistoryRow[];
+       LIMIT ?`,
+      )
+      .all(userId, limit) as DraftHistoryRow[];
 
     // 单条脏 payload 不该炸掉整个历史列表（看不了也删不掉，功能被一条数据卡死）：
     // 解析失败的行跳过。同文件 restore 处的裸 parse 由外层 try 兜底为 404/500，可接受。
@@ -119,13 +125,12 @@ router.get('/history', (req: AuthenticatedRequest, res) => {
 /** 回滚到指定历史版本 */
 router.post('/history/:id/restore', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const historyId = parseInt(String(req.params.id), 10);
     const clientId = req.body?.clientId;
 
-    const row = db.prepare(
-      `SELECT payload FROM draft_history WHERE id = ? AND user_id = ?`
-    ).get(historyId, userId) as DraftHistoryRow | undefined;
+    const row = db.prepare(`SELECT payload FROM draft_history WHERE id = ? AND user_id = ?`).get(historyId, userId) as
+      DraftHistoryRow | undefined;
 
     if (!row) {
       return res.status(404).json({ error: '历史版本不存在' });
@@ -136,7 +141,7 @@ router.post('/history/:id/restore', (req: AuthenticatedRequest, res) => {
     // 将回滚后的内容写入当前草稿
     db.prepare(
       `INSERT INTO drafts (user_id, payload, updated_at) VALUES (?, ?, datetime('now','+8 hours'))
-       ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`
+       ON CONFLICT(user_id) DO UPDATE SET payload = excluded.payload, updated_at = excluded.updated_at`,
     ).run(userId, JSON.stringify(payload));
 
     // 记录这次回滚操作本身也算作一次历史
@@ -151,12 +156,10 @@ router.post('/history/:id/restore', (req: AuthenticatedRequest, res) => {
 /** 删除指定历史版本 */
 router.delete('/history/:id', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
     const historyId = parseInt(String(req.params.id), 10);
 
-    db.prepare(
-      `DELETE FROM draft_history WHERE id = ? AND user_id = ?`
-    ).run(historyId, userId);
+    db.prepare(`DELETE FROM draft_history WHERE id = ? AND user_id = ?`).run(historyId, userId);
 
     res.json({ success: true });
   } catch (error: unknown) {
@@ -167,11 +170,9 @@ router.delete('/history/:id', (req: AuthenticatedRequest, res) => {
 /** 清空所有历史 */
 router.delete('/history', (req: AuthenticatedRequest, res) => {
   try {
-    const userId = req.userId!
+    const userId = req.userId!;
 
-    db.prepare(
-      `DELETE FROM draft_history WHERE user_id = ?`
-    ).run(userId);
+    db.prepare(`DELETE FROM draft_history WHERE user_id = ?`).run(userId);
 
     res.json({ success: true });
   } catch (error: unknown) {

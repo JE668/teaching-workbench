@@ -45,8 +45,22 @@ const baseSummary = {
   running: false,
 };
 
-const biLanePending = { system: 'bi_boss', label: 'BI / BOSS', status: 'pending', twoStepId: 'ts-bi', methods: ['sms', 'wx'], phoneMask: '138****8000' };
-const teachLanePending = { system: 'teaching', label: '教学平台', status: 'pending', twoStepId: 'ts-teach', methods: ['sms', 'wx'], phoneMask: '138****8000' };
+const biLanePending = {
+  system: 'bi_boss',
+  label: 'BI / BOSS',
+  status: 'pending',
+  twoStepId: 'ts-bi',
+  methods: ['sms', 'wx'],
+  phoneMask: '138****8000',
+};
+const teachLanePending = {
+  system: 'teaching',
+  label: '教学平台',
+  status: 'pending',
+  twoStepId: 'ts-teach',
+  methods: ['sms', 'wx'],
+  phoneMask: '138****8000',
+};
 const dualPending = (ticketId = 'ticket-1') => ({
   ok: false,
   needTwoStep: true,
@@ -85,8 +99,24 @@ beforeEach(() => {
   statusMock.mockResolvedValue(baseSummary);
   fetchCredMock.mockResolvedValue(null);
   bossStatusMock.mockResolvedValue({ ...baseSummary, perfRows: 149, totalAmount: 3401000 });
-  bossSyncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', perfRows: 149, totalAmount: 3401000, durationMs: 500 });
-  syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
+  bossSyncMock.mockResolvedValue({
+    status: 'succeeded',
+    message: '',
+    reportId: 3,
+    statMonth: '2026-12',
+    perfRows: 149,
+    totalAmount: 3401000,
+    durationMs: 500,
+  });
+  syncMock.mockResolvedValue({
+    status: 'succeeded',
+    message: '',
+    reportId: 3,
+    statMonth: '2026-12',
+    subjectRows: 352,
+    studentRows: 233,
+    durationMs: 700,
+  });
 });
 
 describe('BiSyncButton', () => {
@@ -107,7 +137,15 @@ describe('BiSyncButton', () => {
   });
 
   it('同步成功后回报行数并通知页面重新取数', async () => {
-    syncMock.mockResolvedValue({ status: 'succeeded', message: '', reportId: 3, statMonth: '2026-12', subjectRows: 352, studentRows: 233, durationMs: 700 });
+    syncMock.mockResolvedValue({
+      status: 'succeeded',
+      message: '',
+      reportId: 3,
+      statMonth: '2026-12',
+      subjectRows: 352,
+      studentRows: 233,
+      durationMs: 700,
+    });
     const onSynced = vi.fn();
     render(<BiSyncButton onSynced={onSynced} />);
     await screen.findByText(/续科\/续生 12 分钟前/);
@@ -117,14 +155,21 @@ describe('BiSyncButton', () => {
   });
 
   it('授权过期时把同步错误摆出来并弹出 Cookie 面板', async () => {
-    syncMock.mockResolvedValue({ status: 'auth_expired', message: 'BI 会话已过期，需要重新授权', reportId: null, statMonth: null, subjectRows: 0, studentRows: 0, durationMs: 5 });
+    syncMock.mockResolvedValue({
+      status: 'auth_expired',
+      message: 'BI 会话已过期，需要重新授权',
+      reportId: null,
+      statMonth: null,
+      subjectRows: 0,
+      studentRows: 0,
+      durationMs: 5,
+    });
     render(<BiSyncButton />);
     await screen.findByText(/续科\/续生 12 分钟前/);
     await userEvent.click(screen.getByRole('button', { name: /同步数据/ }));
     expect(await screen.findByRole('button', { name: '登录并同步' })).toBeInTheDocument();
   });
 });
-
 
 describe('BiSyncButton 账号直登 · 双二次验证', () => {
   async function openAndLogin() {
@@ -178,10 +223,7 @@ describe('BiSyncButton 账号直登 · 双二次验证', () => {
           ok: false,
           needTwoStep: true,
           ticketId: 'ticket-1',
-          lanes: [
-            { system: 'bi_boss', label: 'BI / BOSS', status: 'done' },
-            teachLanePending,
-          ],
+          lanes: [{ system: 'bi_boss', label: 'BI / BOSS', status: 'done' }, teachLanePending],
           message: '两边都通过后一起完成登录',
         });
       }
@@ -328,9 +370,11 @@ describe('BiSyncButton 账号直登 · 双二次验证', () => {
   it('发码返回 429 retryAfter 时只有那一张卡按服务端秒数倒计时，结束后恢复可发', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     ssoDualLoginMock.mockResolvedValue(dualPending());
-    ssoDualSendCodeMock.mockImplementation((_ticket: string, system: string) => (system === 'bi_boss'
-      ? Promise.resolve({ ok: false, message: '验证码发送过于频繁，请 2 秒后再试', retryAfter: 2 })
-      : Promise.resolve({ ok: true, message: '验证码已发送', retryAfter: 60 })));
+    ssoDualSendCodeMock.mockImplementation((_ticket: string, system: string) =>
+      system === 'bi_boss'
+        ? Promise.resolve({ ok: false, message: '验证码发送过于频繁，请 2 秒后再试', retryAfter: 2 })
+        : Promise.resolve({ ok: true, message: '验证码已发送', retryAfter: 60 }),
+    );
     render(<BiSyncButton />);
     await openAndLogin();
     await screen.findByTestId('dual-lane-bi_boss');
@@ -355,7 +399,9 @@ describe('BiSyncButton 账号直登 · 双二次验证', () => {
   it('发码遇到 api 层抛出的 429 异常时也按 retryAfter 倒计时', async () => {
     statusMock.mockResolvedValue({ ...baseSummary, hasSession: false });
     ssoDualLoginMock.mockResolvedValue(dualPending());
-    ssoDualSendCodeMock.mockImplementationOnce(() => Promise.reject(Object.assign(new Error('验证码发送过于频繁，请 3 秒后再试'), { status: 429, retryAfter: 3 })));
+    ssoDualSendCodeMock.mockImplementationOnce(() =>
+      Promise.reject(Object.assign(new Error('验证码发送过于频繁，请 3 秒后再试'), { status: 429, retryAfter: 3 })),
+    );
     render(<BiSyncButton />);
     await openAndLogin();
     const biCard = await screen.findByTestId('dual-lane-bi_boss');

@@ -78,7 +78,7 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
   const kw = q.trim();
   const hit = (s: string) => !kw || s.includes(kw);
   const shown = courses.filter(
-    (c) => hit(c.content) || hit(c.section) || hit(c.grade) || hit(c.subject) || hit(c.term) || hit(c.type)
+    (c) => hit(c.content) || hit(c.section) || hit(c.grade) || hit(c.subject) || hit(c.term) || hit(c.type),
   );
 
   return (
@@ -137,7 +137,9 @@ function CourseLinkField({ value, onChange }: { value: string; onChange: (v: str
             </ul>
           )}
           {shown.length > 50 ? (
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">匹配 {shown.length} 门，继续输入缩小范围</p>
+            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              匹配 {shown.length} 门，继续输入缩小范围
+            </p>
           ) : null}
         </>
       )}
@@ -224,30 +226,32 @@ export default function ObservationEdit() {
     reportAt,
   };
 
-  const applyRemote = useCallback(
-    (remote: ObservationDraftPayload, skipFields: string[]) => {
-      // 应用远端的 form 字段（跳过正在编辑的）
-      if (remote.form) {
-        setForm((prev) => {
-          const next = { ...prev };
-          Object.keys(remote.form).forEach((k) => {
-            if (!skipFields.includes(k)) {
-              next[k as keyof typeof next] = remote.form[k];
-            }
-          });
-          return next;
+  const applyRemote = useCallback((remote: ObservationDraftPayload, skipFields: string[]) => {
+    // 应用远端的 form 字段（跳过正在编辑的）
+    if (remote.form) {
+      setForm((prev) => {
+        const next = { ...prev };
+        Object.keys(remote.form).forEach((k) => {
+          if (!skipFields.includes(k)) {
+            next[k as keyof typeof next] = remote.form[k];
+          }
         });
-      }
-      // 应用远端的 report 字段
-      if (skipFields.indexOf('report') === -1) {
-        setReport(remote.report);
-        setReportAt(remote.reportAt);
-      }
-    },
-    []
-  );
+        return next;
+      });
+    }
+    // 应用远端的 report 字段
+    if (skipFields.indexOf('report') === -1) {
+      setReport(remote.report);
+      setReportAt(remote.reportAt);
+    }
+  }, []);
 
-  const { connected: syncConnected, peerCount, markLocalEdit, clearRemote } = useObservationDraftSync({
+  const {
+    connected: syncConnected,
+    peerCount,
+    markLocalEdit,
+    clearRemote,
+  } = useObservationDraftSync({
     state: draftPayload,
     observationId: targetId ?? 0,
     applyRemote,
@@ -391,20 +395,24 @@ export default function ObservationEdit() {
       setReport(''); // 清空旧报告，开始流式
       setSavedReport('');
       // 生成前选定的等级一并下发：AI 据此写整份评课，而不只是改一行结论
-      await api.streamPost('/observations/' + tid + '/report/stream', { overallGrade: form.overallGrade || undefined }, {
-        onDelta: (text) => setReport((prev) => prev + text),
-        onDone: (payload: any) => {
-          if (payload?.report) {
-            setReport(payload.report);
-            setSavedReport(payload.report);
-          }
-          setReportAt(localNowISO());
-          const grade = payload?.suggestedGrade || payload?.overallGrade;
-          if (grade) setForm((f) => ({ ...f, overallGrade: f.overallGrade || grade }));
-          toast.success('评课报告已生成');
+      await api.streamPost(
+        '/observations/' + tid + '/report/stream',
+        { overallGrade: form.overallGrade || undefined },
+        {
+          onDelta: (text) => setReport((prev) => prev + text),
+          onDone: (payload: any) => {
+            if (payload?.report) {
+              setReport(payload.report);
+              setSavedReport(payload.report);
+            }
+            setReportAt(localNowISO());
+            const grade = payload?.suggestedGrade || payload?.overallGrade;
+            if (grade) setForm((f) => ({ ...f, overallGrade: f.overallGrade || grade }));
+            toast.success('评课报告已生成');
+          },
+          onError: (msg: string) => toast.error('生成失败：' + msg),
         },
-        onError: (msg: string) => toast.error('生成失败：' + msg),
-      });
+      );
     } catch (err: any) {
       toast.error('生成失败：' + err.message);
     } finally {
@@ -491,21 +499,28 @@ export default function ObservationEdit() {
         dateLabel: form.observedAt || undefined,
         gradeLabel: overallGradeLabel(form.overallGrade) || undefined,
       },
-      buildReportFilename(display, form.observedAt, 'png')
+      buildReportFilename(display, form.observedAt, 'png'),
     );
     toast.success('已导出图片卡片');
   };
 
   const doCopy = async (text: string, label: string) => {
     const ok = await copyText(text);
-    ok ? toast.success('已复制' + label) : toast.error('复制失败，请手动选择文本');
+    if (ok) {
+      toast.success('已复制' + label);
+    } else {
+      toast.error('复制失败，请手动选择文本');
+    }
   };
 
   return (
     <div className="space-y-6 animate-fade-up">
       {/* 头部 */}
       <div className="flex items-center gap-3">
-        <Link to="/observations" className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+        <Link
+          to="/observations"
+          className="rounded-lg p-2 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+        >
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="flex-1">
@@ -605,7 +620,10 @@ export default function ObservationEdit() {
                 required
                 data-sync-field="topic"
                 value={form.topic}
-                onChange={(e) => { markLocalEdit('topic'); set('topic', e.target.value); }}
+                onChange={(e) => {
+                  markLocalEdit('topic');
+                  set('topic', e.target.value);
+                }}
                 placeholder="如：分数加减法运算"
               />
               <Select
@@ -668,13 +686,12 @@ export default function ObservationEdit() {
                 rows={6}
                 data-sync-field="classNotes"
                 value={form.classNotes}
-                onChange={(e) => { markLocalEdit('classNotes'); set('classNotes', e.target.value); }}
+                onChange={(e) => {
+                  markLocalEdit('classNotes');
+                  set('classNotes', e.target.value);
+                }}
                 placeholder="如：导入用生活实例引入分数加减法，讲解通分时结合图形演示，学生主动回应三次，练习环节节奏偏快…"
-                hint={
-                  <VoiceButton
-                    onText={(t) => setForm((f) => ({ ...f, classNotes: f.classNotes + t }))}
-                  />
-                }
+                hint={<VoiceButton onText={(t) => setForm((f) => ({ ...f, classNotes: f.classNotes + t }))} />}
               />
             </div>
           </Card>
@@ -698,13 +715,25 @@ export default function ObservationEdit() {
                       onClick={() => set('overallGrade', on ? '' : g.value)}
                       className={
                         'rounded-xl px-3 py-2.5 text-left ring-1 transition-colors ' +
-                        (on ? 'bg-brand-50 ring-brand-300 dark:ring-brand-800/60' : 'bg-white dark:bg-slate-900 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50')
+                        (on
+                          ? 'bg-brand-50 ring-brand-300 dark:ring-brand-800/60'
+                          : 'bg-white dark:bg-slate-900 ring-slate-200 dark:ring-slate-700 hover:bg-slate-50 dark:hover:bg-slate-900/50')
                       }
                     >
-                      <span className={'block text-sm font-semibold ' + (on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')}>
+                      <span
+                        className={
+                          'block text-sm font-semibold ' +
+                          (on ? 'text-brand-700 dark:text-brand-300' : 'text-slate-700 dark:text-slate-200')
+                        }
+                      >
                         {g.label}
                       </span>
-                      <span className={'block text-xs leading-tight ' + (on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')}>
+                      <span
+                        className={
+                          'block text-xs leading-tight ' +
+                          (on ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400')
+                        }
+                      >
                         {GRADE_HINTS[g.value]}
                       </span>
                     </button>
@@ -747,7 +776,12 @@ export default function ObservationEdit() {
                     </Button>
                   ) : null}
                   {report ? (
-                    <Button variant="outline" size="sm" icon={<Download className="h-3.5 w-3.5" />} onClick={downloadTxt}>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      icon={<Download className="h-3.5 w-3.5" />}
+                      onClick={downloadTxt}
+                    >
                       下载 .txt
                     </Button>
                   ) : null}
@@ -781,7 +815,10 @@ export default function ObservationEdit() {
                 {/* 报告正文：可编辑，改完保存/导出即生效 */}
                 <textarea
                   value={report}
-                  onChange={(e) => { markLocalEdit('report'); setReport(e.target.value); }}
+                  onChange={(e) => {
+                    markLocalEdit('report');
+                    setReport(e.target.value);
+                  }}
                   rows={16}
                   disabled={generating}
                   spellCheck={false}
@@ -842,11 +879,7 @@ export default function ObservationEdit() {
           {/* 双向引用面板：已保存的评课记录才有 ID 可建立引用 */}
           {targetId && (
             <div className="mt-6">
-              <ReferencePanel
-                entityType="observation"
-                entityId={targetId}
-                currentEntityLabel="本评课记录"
-              />
+              <ReferencePanel entityType="observation" entityId={targetId} currentEntityLabel="本评课记录" />
             </div>
           )}
 

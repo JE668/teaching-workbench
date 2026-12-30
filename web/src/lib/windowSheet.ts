@@ -22,7 +22,7 @@ const TIERS: Array<{ max: number; heading: string }> = [
 const MANAGER_UNKNOWN = '未分配学管';
 
 function tierOf(hours: number): number {
-  const index = TIERS.findIndex(tier => hours <= tier.max);
+  const index = TIERS.findIndex((tier) => hours <= tier.max);
   return index < 0 ? TIERS.length - 1 : index;
 }
 
@@ -67,7 +67,9 @@ export function buildWindowSheet(input: {
     const list = buckets[index];
     if (list.length === 0) continue;
     // 档内按剩余课时升序：最紧的排第一行
-    const sorted = [...list].sort((a, b) => a.remainingHours - b.remainingHours || a.studentName.localeCompare(b.studentName, 'zh-Hans-CN'));
+    const sorted = [...list].sort(
+      (a, b) => a.remainingHours - b.remainingHours || a.studentName.localeCompare(b.studentName, 'zh-Hans-CN'),
+    );
     const room = totalLimit - drawn;
     if (room <= 0) {
       dropped += sorted.length;
@@ -76,10 +78,15 @@ export function buildWindowSheet(input: {
     const take = Math.min(limit, room);
     drawn += Math.min(take, sorted.length);
     dropped += Math.max(0, sorted.length - take);
-    const students = new Set(sorted.map(row => row.studentId || row.studentName)).size;
+    const students = new Set(sorted.map((row) => row.studentId || row.studentName)).size;
     sections.push({
       heading: TIERS[index].heading,
-      subheading: sorted.length + ' 个科次 · ' + students + ' 名学生 · 合计 ' + hoursText(sorted.reduce((sum, row) => sum + row.remainingHours, 0)),
+      subheading:
+        sorted.length +
+        ' 个科次 · ' +
+        students +
+        ' 名学生 · 合计 ' +
+        hoursText(sorted.reduce((sum, row) => sum + row.remainingHours, 0)),
       rows: sorted.slice(0, take).map(windowRowCells),
       overflow: Math.max(0, sorted.length - take),
       headers: WINDOW_SHEET_HEADERS,
@@ -88,24 +95,34 @@ export function buildWindowSheet(input: {
     });
   }
 
-  const students = new Set(input.rows.map(row => row.studentId || row.studentName)).size;
+  const students = new Set(input.rows.map((row) => row.studentId || row.studentName)).size;
   return {
     title: '续费窗口 · 剩余课时分档' + (input.month ? ' · ' + input.month : ''),
-    subtitle: [
-      input.rows.length + ' 个科次 / ' + students + ' 名学生',
-      input.filterText,
-    ].filter(Boolean).join(' · '),
+    subtitle: [input.rows.length + ' 个科次 / ' + students + ' 名学生', input.filterText].filter(Boolean).join(' · '),
     headers: WINDOW_SHEET_HEADERS,
     numericColumns: WINDOW_NUMERIC,
     emphasisColumn: WINDOW_EMPHASIS,
     sections,
     footer:
-      (dropped > 0 ? '另有 ' + dropped + ' 个科次没画进来（按剩余课时分档，整张图最多 ' + totalLimit + ' 行），完整清单用「导出 CSV」。' : '') +
-      ' 口径：本批次最新 BI 科目余额快照，一行 = 学生 × 科目，剩余课时按单科计；档内升序，最紧的在最上面。生成于 ' + (input.generatedAt ?? '') + '。',
+      (dropped > 0
+        ? '另有 ' +
+          dropped +
+          ' 个科次没画进来（按剩余课时分档，整张图最多 ' +
+          totalLimit +
+          ' 行），完整清单用「导出 CSV」。'
+        : '') +
+      ' 口径：本批次最新 BI 科目余额快照，一行 = 学生 × 科目，剩余课时按单科计；档内升序，最紧的在最上面。生成于 ' +
+      (input.generatedAt ?? '') +
+      '。',
   };
 }
 
 export function windowSheetFilename(month: string | null | undefined, extra?: string): string {
   const safe = (value: string) => value.replace(/[\\/:*?"<>|]/g, '_');
-  return ['续费窗口', month, extra].filter(Boolean).map(value => safe(String(value))).join('-') + '.png';
+  return (
+    ['续费窗口', month, extra]
+      .filter(Boolean)
+      .map((value) => safe(String(value)))
+      .join('-') + '.png'
+  );
 }

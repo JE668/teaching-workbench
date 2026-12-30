@@ -74,12 +74,16 @@ function restoreFetch(): void {
 }
 
 function liveCount(reportId: number): number {
-  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_live_perf WHERE report_id = ?').get(reportId) as { n: number };
+  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_live_perf WHERE report_id = ?').get(reportId) as {
+    n: number;
+  };
   return Number(row.n);
 }
 
 function depositCount(reportId: number): number {
-  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_deposit_coupon WHERE report_id = ?').get(reportId) as { n: number };
+  const row = renewalDb
+    .prepare('SELECT COUNT(*) AS n FROM renewal_deposit_coupon WHERE report_id = ?')
+    .get(reportId) as { n: number };
   return Number(row.n);
 }
 
@@ -108,7 +112,9 @@ test('正常同步写入实时业绩，重复同步不产生重复行', async ()
     assert.equal(again.reportId, first.reportId, '同月复用同一条报告');
     assert.equal(liveCount(first.reportId!), 2, '删后插，不叠加');
 
-    const note = renewalDb.prepare('SELECT note FROM renewal_report WHERE id = ?').get(first.reportId!) as { note: string };
+    const note = renewalDb.prepare('SELECT note FROM renewal_report WHERE id = ?').get(first.reportId!) as {
+      note: string;
+    };
     assert.match(note.note, /Boss 实时同步于/);
   } finally {
     restoreFetch();
@@ -153,7 +159,7 @@ test('0 行记「无业绩」而不是失败，也不洗掉已有数据', async 
 test('BI 401 映射成 auth_expired，本地会话保留', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 205);
   try {
-    (globalThis as any).fetch = async () => ({ status: 401, text: async () => '' } as any);
+    (globalThis as any).fetch = async () => ({ status: 401, text: async () => '' }) as any;
     const result = await runBossSync(205, { statMonth: '2026-12' });
     assert.equal(result.status, 'auth_expired');
     assert.equal(getBossSyncSummary(205).hasSession, true);
@@ -166,17 +172,23 @@ test('BI 401 映射成 auth_expired，本地会话保留', async () => {
 test('当月已有 Excel 报告时并入那份报告，且不改 row_count / uploaded_at', async () => {
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 206);
   try {
-    const inserted = renewalDb.prepare(`
+    const inserted = renewalDb
+      .prepare(
+        `
       INSERT INTO renewal_report (file_name, file_hash, file_size, stat_month, center_name, uploaded_by, row_count, error_count, status, note, uploaded_at)
       VALUES ('手工上传.xlsx', NULL, 1024, '2026-12', '小榄龙山学习中心', 206, 99, 0, 'committed', 'excel', '2026-12-01 09:00:00')
-    `).run();
+    `,
+      )
+      .run();
     const excelId = Number(inserted.lastInsertRowid);
     stub([bonusRow('郑淼林', 5000)]);
     const result = await runBossSync(206, { statMonth: '2026-12' });
     assert.equal(result.status, 'succeeded');
     assert.equal(result.reportId, excelId);
     assert.equal(result.mergedIntoExcel, true);
-    const row = renewalDb.prepare('SELECT row_count, uploaded_at, note FROM renewal_report WHERE id = ?').get(excelId) as any;
+    const row = renewalDb
+      .prepare('SELECT row_count, uploaded_at, note FROM renewal_report WHERE id = ?')
+      .get(excelId) as any;
     assert.equal(row.row_count, 99);
     assert.equal(row.uploaded_at, '2026-12-01 09:00:00');
     assert.match(row.note, /保留 Excel 原值/);
@@ -254,7 +266,9 @@ test('并发同步按账号与月份隔离：同键合并，不同键各自完�
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 221);
   saveBossSessionFromCookieHeader('SPRING-SESSION-ID=abc', undefined, 222);
   let release!: () => void;
-  const gate = new Promise<void>(resolve => { release = resolve; });
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
   let calls = 0;
   (globalThis as any).fetch = async (url: string) => {
     calls += 1;

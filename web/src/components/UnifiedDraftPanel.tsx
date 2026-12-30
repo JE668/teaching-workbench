@@ -155,9 +155,12 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
     if (!contentSnapshot) return;
     // 先推进基线，避免保存过程中 React 状态刷新造成重复快照；失败会由面板显示错误。
     autoSaveBaselineRef.current = serializedCurrentContent;
-    const timer = window.setTimeout(() => {
-      void history.saveMain(contentSnapshot, '自动保存');
-    }, Math.max(200, autoSaveDelayMs));
+    const timer = window.setTimeout(
+      () => {
+        void history.saveMain(contentSnapshot, '自动保存');
+      },
+      Math.max(200, autoSaveDelayMs),
+    );
     return () => window.clearTimeout(timer);
   }, [autoSave, autoSaveDelayMs, disabled, history.pendingAction, history.saveMain, serializedCurrentContent]);
 
@@ -198,56 +201,45 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
   };
 
   const createBranch = () =>
-    runAction(
-      async () => {
-        if (!selectedVersion) return false;
-        const draft = await history.createBranch(selectedVersion.id, branchLabel, selectedVersion.content);
-        if (draft) {
-          setBranchLabel('');
-          setBranchFormOpen(false);
-          return true;
-        }
-        return false;
-      },
-      '分支已创建',
-    );
+    runAction(async () => {
+      if (!selectedVersion) return false;
+      const draft = await history.createBranch(selectedVersion.id, branchLabel, selectedVersion.content);
+      if (draft) {
+        setBranchLabel('');
+        setBranchFormOpen(false);
+        return true;
+      }
+      return false;
+    }, '分支已创建');
 
   const rollback = () =>
-    runAction(
-      async () => {
-        if (!selectedVersion) return false;
-        const draft = await history.rollback(selectedVersion.version);
-        if (!draft) return false;
-        onRestore(selectedVersion.content);
-        return true;
-      },
-      `已回滚到 v${selectedVersion?.version}，内容已交给编辑器`,
-    );
+    runAction(async () => {
+      if (!selectedVersion) return false;
+      const draft = await history.rollback(selectedVersion.version);
+      if (!draft) return false;
+      onRestore(selectedVersion.content);
+      return true;
+    }, `已回滚到 v${selectedVersion?.version}，内容已交给编辑器`);
 
   const merge = () =>
-    runAction(
-      async () => {
-        if (!selectedVersion) return false;
-        const result = await history.mergeBranch(selectedVersion.id);
-        if (result.status === 'merged') {
-          onRestore(result.content);
-          setNotice('分支已合并到主版本，内容已交给编辑器');
-          return true;
-        }
-        return false;
-      },
-    );
+    runAction(async () => {
+      if (!selectedVersion) return false;
+      const result = await history.mergeBranch(selectedVersion.id);
+      if (result.status === 'merged') {
+        onRestore(result.content);
+        setNotice('分支已合并到主版本，内容已交给编辑器');
+        return true;
+      }
+      return false;
+    });
 
   const resolve = () =>
-    runAction(
-      async () => {
-        const draft = await history.resolveMerge();
-        if (!draft?.content) return false;
-        onRestore(draft.content);
-        return true;
-      },
-      '冲突已解决并合并，内容已交给编辑器',
-    );
+    runAction(async () => {
+      const draft = await history.resolveMerge();
+      if (!draft?.content) return false;
+      onRestore(draft.content);
+      return true;
+    }, '冲突已解决并合并，内容已交给编辑器');
 
   const allConflictsResolved =
     history.conflicts.length > 0 && history.conflicts.every((conflict) => Boolean(history.resolutions[conflict.path]));
@@ -291,14 +283,22 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       </div>
 
       {history.error && (
-        <div className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm text-red-700 dark:text-red-300" role="alert">
+        <div
+          className="flex items-start gap-2 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-900/30 px-3 py-2 text-sm text-red-700 dark:text-red-300"
+          role="alert"
+        >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="flex-1">{history.error}</span>
-          <button type="button" className="text-xs underline" onClick={history.clearError}>关闭</button>
+          <button type="button" className="text-xs underline" onClick={history.clearError}>
+            关闭
+          </button>
         </div>
       )}
       {notice && (
-        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300" role="status">
+        <div
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 dark:border-emerald-900/50 bg-emerald-50 dark:bg-emerald-900/30 px-3 py-2 text-sm text-emerald-700 dark:text-emerald-300"
+          role="status"
+        >
           <Check className="h-4 w-4" />
           {notice}
         </div>
@@ -310,7 +310,9 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
         <EmptyState
           icon={<History className="h-7 w-7" />}
           title="还没有版本记录"
-          description={currentContent ? '保存当前内容后，即可创建分支、回滚和合并。' : '这个实体还没有已保存的草稿版本。'}
+          description={
+            currentContent ? '保存当前内容后，即可创建分支、回滚和合并。' : '这个实体还没有已保存的草稿版本。'
+          }
         />
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(240px,0.85fr)_minmax(0,1.4fr)]">
@@ -326,7 +328,10 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                 const parent = history.versions.find((candidate) => candidate.id === parentId);
                 const isCurrent = history.currentDraft?.id === version.id && !isBranch;
                 return (
-                  <li key={version.id} className={cn(isBranch && 'ml-5 border-l border-violet-200 dark:border-violet-900/40 pl-3')}>
+                  <li
+                    key={version.id}
+                    className={cn(isBranch && 'ml-5 border-l border-violet-200 dark:border-violet-900/40 pl-3')}
+                  >
                     <button
                       type="button"
                       aria-label={`v${version.version} ${isBranch ? version.label || '未命名分支' : '主版本'}`}
@@ -340,17 +345,25 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                       )}
                     >
                       <span className="flex flex-wrap items-center gap-1.5">
-                        {isBranch ? <GitBranch className="h-3.5 w-3.5 text-violet-600" /> : <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />}
+                        {isBranch ? (
+                          <GitBranch className="h-3.5 w-3.5 text-violet-600" />
+                        ) : (
+                          <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+                        )}
                         <span className="font-medium text-slate-800 dark:text-slate-100">v{version.version}</span>
-                        <Badge variant={isBranch ? 'brand' : 'default'}>{isBranch ? version.label || '未命名分支' : '主版本'}</Badge>
+                        <Badge variant={isBranch ? 'brand' : 'default'}>
+                          {isBranch ? version.label || '未命名分支' : '主版本'}
+                        </Badge>
                         {isCurrent && <Badge variant="success">当前</Badge>}
                       </span>
                       <span className="mt-1 block truncate text-xs text-slate-500 dark:text-slate-400">
-                        {version.label && !isBranch ? `${version.label} · ` : ''}{formatTime(version.updated_at)}
+                        {version.label && !isBranch ? `${version.label} · ` : ''}
+                        {formatTime(version.updated_at)}
                       </span>
                       {parent && (
                         <span className="mt-1 block text-xs text-violet-600">
-                          {isBranch ? '从' : '基于'} #{parent.id} · v{parent.version}{isBranch ? ' 分叉' : ''}
+                          {isBranch ? '从' : '基于'} #{parent.id} · v{parent.version}
+                          {isBranch ? ' 分叉' : ''}
                         </span>
                       )}
                     </button>
@@ -360,7 +373,10 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             </ol>
           </section>
 
-          <section className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-900/50 p-4" aria-label="版本详情">
+          <section
+            className="min-w-0 rounded-2xl border border-slate-200 dark:border-slate-700/60 bg-slate-50/60 dark:bg-slate-900/50 p-4"
+            aria-label="版本详情"
+          >
             {!selectedVersion ? (
               <div className="flex h-full min-h-40 items-center justify-center text-center text-sm text-slate-500 dark:text-slate-400">
                 选择左侧版本以查看真实内容，或创建分支、回滚、合并。
@@ -370,9 +386,12 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h3 className="font-semibold text-slate-800 dark:text-slate-100">
-                      v{selectedVersion.version} · {selectedVersion.label || (selectedVersion.is_branch ? '分支' : '主版本')}
+                      v{selectedVersion.version} ·{' '}
+                      {selectedVersion.label || (selectedVersion.is_branch ? '分支' : '主版本')}
                     </h3>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">草稿 #{selectedVersion.id} · {formatTime(selectedVersion.updated_at)}</p>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      草稿 #{selectedVersion.id} · {formatTime(selectedVersion.updated_at)}
+                    </p>
                   </div>
                   <Badge variant={selectedVersion.is_branch ? 'brand' : 'default'}>
                     {selectedVersion.is_branch ? 'Incoming 分支' : '主版本节点'}
@@ -382,8 +401,15 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                   {formatValue(selectedVersion.content)}
                 </pre>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => setBranchFormOpen((value) => !value)}>
-                    <GitFork className="mr-1 h-4 w-4" />基于此版本创建分支
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => setBranchFormOpen((value) => !value)}
+                  >
+                    <GitFork className="mr-1 h-4 w-4" />
+                    基于此版本创建分支
                   </Button>
                   <Button
                     type="button"
@@ -393,7 +419,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                     disabled={busy}
                     onClick={() => void rollback()}
                   >
-                    <RotateCcw className="mr-1 h-4 w-4" />回滚到此版本
+                    <RotateCcw className="mr-1 h-4 w-4" />
+                    回滚到此版本
                   </Button>
                   {Boolean(selectedVersion.is_branch) && (
                     <>
@@ -413,7 +440,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                         disabled={busy}
                         onClick={() => void merge()}
                       >
-                        <GitMerge className="mr-1 h-4 w-4" />合并到主版本
+                        <GitMerge className="mr-1 h-4 w-4" />
+                        合并到主版本
                       </Button>
                     </>
                   )}
@@ -438,7 +466,12 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
                         className="mt-1 h-9 w-full rounded-lg border border-violet-200 dark:border-violet-900/40 bg-white dark:bg-slate-900 px-3 text-sm text-slate-800 dark:text-slate-100 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 dark:focus:ring-violet-900/40"
                       />
                     </label>
-                    <Button type="submit" size="sm" loading={history.pendingAction === 'branch'} disabled={busy || !branchLabel.trim()}>
+                    <Button
+                      type="submit"
+                      size="sm"
+                      loading={history.pendingAction === 'branch'}
+                      disabled={busy || !branchLabel.trim()}
+                    >
                       创建分支
                     </Button>
                   </form>
@@ -450,13 +483,18 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       )}
 
       {history.mergePreview && (
-        <section className="space-y-3 rounded-2xl border border-sky-200 dark:border-sky-900/50 bg-sky-50/40 p-4" aria-label="三方合并预览">
+        <section
+          className="space-y-3 rounded-2xl border border-sky-200 dark:border-sky-900/50 bg-sky-50/40 p-4"
+          aria-label="三方合并预览"
+        >
           <div>
             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
-              <GitMerge className="h-4 w-4 text-sky-600" />三方合并预览
+              <GitMerge className="h-4 w-4 text-sky-600" />
+              三方合并预览
             </h3>
             <p className="mt-1 text-xs leading-5 text-slate-500 dark:text-slate-400">
-              以下均来自已加载的服务端版本；Base 为分叉点，Current 为当前主版本，Incoming 为选中分支。自动合并结果以服务端响应为准。
+              以下均来自已加载的服务端版本；Base 为分叉点，Current 为当前主版本，Incoming
+              为选中分支。自动合并结果以服务端响应为准。
             </p>
           </div>
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
@@ -488,11 +526,18 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
         <section className="space-y-3 rounded-2xl border border-amber-300 bg-amber-50/60 p-4" aria-label="合并冲突列表">
           <div>
             <h3 className="text-sm font-semibold text-amber-900">服务端返回 {history.conflicts.length} 个合并冲突</h3>
-            <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">逐字段明确选择一项；未选择的字段不会提交。</p>
+            <p className="mt-1 text-xs text-amber-800 dark:text-amber-300">
+              逐字段明确选择一项；未选择的字段不会提交。
+            </p>
           </div>
           {history.conflicts.map((conflict, index) => (
-            <fieldset key={conflict.path} className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-white dark:bg-slate-900 p-3">
-              <legend className="px-1 font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">冲突字段：{conflict.path}</legend>
+            <fieldset
+              key={conflict.path}
+              className="rounded-xl border border-amber-200 dark:border-amber-900/50 bg-white dark:bg-slate-900 p-3"
+            >
+              <legend className="px-1 font-mono text-xs font-semibold text-slate-800 dark:text-slate-100">
+                冲突字段：{conflict.path}
+              </legend>
               <div className="grid gap-2 md:grid-cols-3">
                 {choiceLabels.map((choice) => (
                   <label
@@ -528,7 +573,13 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
             <span className="text-xs text-amber-800 dark:text-amber-300">
               {allConflictsResolved ? '所有冲突均已选择，可以提交。' : '请为每个字段选择 Base、Current 或 Incoming。'}
             </span>
-            <Button type="button" size="sm" loading={history.pendingAction === 'resolve'} disabled={busy || !allConflictsResolved} onClick={() => void resolve()}>
+            <Button
+              type="button"
+              size="sm"
+              loading={history.pendingAction === 'resolve'}
+              disabled={busy || !allConflictsResolved}
+              onClick={() => void resolve()}
+            >
               提交选择并完成合并
             </Button>
           </div>
@@ -537,7 +588,8 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
 
       {busy && (
         <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400" role="status">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />正在处理版本操作，请勿重复提交…
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          正在处理版本操作，请勿重复提交…
         </div>
       )}
     </div>
@@ -561,7 +613,9 @@ export function UnifiedDraftPanel<TContent extends object = DraftContent>({
       )}
       <Modal
         open={actualOpen}
-        onClose={() => { if (!busy) setOpen(false); }}
+        onClose={() => {
+          if (!busy) setOpen(false);
+        }}
         title="草稿版本与分支"
         description="保存主版本、创建分支、回滚，并以 Base / Current / Incoming 三方预览处理合并冲突。"
         size="xl"

@@ -44,7 +44,12 @@ export function Progress({
         <span className="text-xs font-medium text-slate-600 dark:text-slate-300">{label}</span>
         {showLabel && <span className="text-xs font-mono text-slate-500 dark:text-slate-400">{percentageString}</span>}
       </div>
-      <div className={cn('relative w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-slate-700', sizeClasses[size])}>
+      <div
+        className={cn(
+          'relative w-full overflow-hidden rounded-full bg-neutral-200 dark:bg-slate-700',
+          sizeClasses[size],
+        )}
+      >
         <div
           className={cn('h-full rounded-full transition-all duration-500 ease-out', variantClasses[variant])}
           style={{ width: `${percentageString}` }}

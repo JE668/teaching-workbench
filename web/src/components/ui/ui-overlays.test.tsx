@@ -28,7 +28,11 @@ describe('CommandPalette', () => {
     expect(screen.getByText('导航')).toBeInTheDocument();
     expect(screen.getByText('操作')).toBeInTheDocument();
     const options = screen.getAllByRole('option');
-    expect(options.map(o => o.querySelector('.font-medium')?.textContent)).toEqual(['续费看板', '学生档案', '导出 CSV']);
+    expect(options.map((o) => o.querySelector('.font-medium')?.textContent)).toEqual([
+      '续费看板',
+      '学生档案',
+      '导出 CSV',
+    ]);
     expect(options[0]).toHaveAttribute('aria-selected', 'true');
     expect(options[1]).toHaveAttribute('aria-selected', 'false');
   });
@@ -102,7 +106,13 @@ describe('CommandPalette', () => {
   });
 
   it('快捷键展示做了格式化（mod+k → ⌘K）', () => {
-    render(<CommandPalette isOpen onClose={vi.fn()} items={[{ id: 'x', label: '打开', shortcut: 'mod+k', onSelect: vi.fn() }]} />);
+    render(
+      <CommandPalette
+        isOpen
+        onClose={vi.fn()}
+        items={[{ id: 'x', label: '打开', shortcut: 'mod+k', onSelect: vi.fn() }]}
+      />,
+    );
     // 底部提示里也有一个 ⌘K，取第一处（选项右侧的快捷键徽标）
     expect(screen.getAllByText('⌘K')[0]).toBeInTheDocument();
   });
@@ -152,7 +162,9 @@ describe('DropdownMenu', () => {
   it('菜单项支持图标、快捷键与危险样式', () => {
     render(
       <DropdownMenu trigger={<span>操作</span>}>
-        <DropdownMenuItem icon={<svg data-testid="icon" />} shortcut="⌘D" destructive>删除批次</DropdownMenuItem>
+        <DropdownMenuItem icon={<svg data-testid="icon" />} shortcut="⌘D" destructive>
+          删除批次
+        </DropdownMenuItem>
       </DropdownMenu>,
     );
     fireEvent.click(screen.getByText('操作'));

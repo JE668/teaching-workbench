@@ -33,7 +33,12 @@ export interface RefundMonthScope {
   key: string;
 }
 
-export function RefundTrendCard({ reportId, refreshKey = 0, onPick, onMonthPick }: {
+export function RefundTrendCard({
+  reportId,
+  refreshKey = 0,
+  onPick,
+  onMonthPick,
+}: {
   reportId: number;
   /** 部门归属/目标等设置保存后由上层自增，立即按新归属重取趋势 */
   refreshKey?: number;
@@ -55,11 +60,22 @@ export function RefundTrendCard({ reportId, refreshKey = 0, onPick, onMonthPick 
     setLoading(true);
     setError(null);
     const deptQuery = department === '全部' ? '' : '&department=' + encodeURIComponent(department);
-    api.get<{ trend: RenewalRefundTrend }>('/renewal/analytics/refund-trend?reportId=' + reportId + '&months=' + months + deptQuery)
-      .then((res) => { if (alive) setTrend(res.trend); })
-      .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败'); })
-      .finally(() => { if (alive) setLoading(false); });
-    return () => { alive = false; };
+    api
+      .get<{ trend: RenewalRefundTrend }>(
+        '/renewal/analytics/refund-trend?reportId=' + reportId + '&months=' + months + deptQuery,
+      )
+      .then((res) => {
+        if (alive) setTrend(res.trend);
+      })
+      .catch((err: unknown) => {
+        if (alive) setError(err instanceof Error ? err.message : '退费趋势加载失败');
+      })
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
   }, [reportId, months, department, refreshKey]);
 
   const series = useMemo(() => {
@@ -91,103 +107,177 @@ export function RefundTrendCard({ reportId, refreshKey = 0, onPick, onMonthPick 
   const latest = totals[totals.length - 1];
   const allSeries = trend ? (dimension === 'manager' ? trend.byManager : trend.byProduct) : [];
   const hidden = Math.max(0, allSeries.length - series.length);
-  const departmentArg = department === '全部' ? [] as const : [department] as const;
+  const departmentArg = department === '全部' ? ([] as const) : ([department] as const);
 
   return (
     <Card>
-      <PanelTitle title="退费趋势" description="近几个月退费金额怎么走 · 退费率 = 退费 ÷ 现金流入（不扣退费）；人员档含全部业绩人员，零退费也在" />
+      <PanelTitle
+        title="退费趋势"
+        description="近几个月退费金额怎么走 · 退费率 = 退费 ÷ 现金流入（不扣退费）；人员档含全部业绩人员，零退费也在"
+      />
       <CardBody className="px-5 pb-4 pt-2">
         <div className="mb-3 flex flex-wrap items-center gap-2">
           {(['manager', 'product'] as const).map((key) => (
-            <button key={key} type="button" onClick={() => setDimension(key)} aria-pressed={dimension === key}
-              className={'rounded-full border px-3 py-1 text-[11px] transition-colors ' + (dimension === key
-                ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-                : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400')}>
+            <button
+              key={key}
+              type="button"
+              onClick={() => setDimension(key)}
+              aria-pressed={dimension === key}
+              className={
+                'rounded-full border px-3 py-1 text-[11px] transition-colors ' +
+                (dimension === key
+                  ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                  : 'border-slate-200 text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400')
+              }
+            >
               {key === 'manager' ? '按学管' : '按产品'}
             </button>
           ))}
           <span className="ml-auto flex items-center gap-1">
             {[3, 6, 12].map((value) => (
-              <button key={value} type="button" onClick={() => setMonths(value)} aria-pressed={months === value}
-                className={'rounded-full px-2 py-0.5 text-[11px] transition-colors ' + (months === value
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800')}>
+              <button
+                key={value}
+                type="button"
+                onClick={() => setMonths(value)}
+                aria-pressed={months === value}
+                className={
+                  'rounded-full px-2 py-0.5 text-[11px] transition-colors ' +
+                  (months === value
+                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-700 dark:text-slate-500 dark:hover:bg-slate-800')
+                }
+              >
                 近 {value} 个月
               </button>
             ))}
           </span>
-          <select aria-label="按部门筛选退费" value={department}
-            onChange={(event) => { setDepartment(event.target.value); setShowAllPeople(false); }}
-            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 outline-none transition-colors focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
-            {DEPARTMENTS.map((name) => <option key={name} value={name}>{name === '全部' ? '全部部门' : name}</option>)}
+          <select
+            aria-label="按部门筛选退费"
+            value={department}
+            onChange={(event) => {
+              setDepartment(event.target.value);
+              setShowAllPeople(false);
+            }}
+            className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600 outline-none transition-colors focus:border-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+          >
+            {DEPARTMENTS.map((name) => (
+              <option key={name} value={name}>
+                {name === '全部' ? '全部部门' : name}
+              </option>
+            ))}
           </select>
           <span className="basis-full text-[11px] text-slate-500 dark:text-slate-400 sm:basis-auto">
-            {trend ? (trend.centerName ? trend.centerName + ' · ' : '') + trend.months.length + ' 个月' + (department === '全部' ? ' · 全部部门' : ' · ' + department) : ''}
+            {trend
+              ? (trend.centerName ? trend.centerName + ' · ' : '') +
+                trend.months.length +
+                ' 个月' +
+                (department === '全部' ? ' · 全部部门' : ' · ' + department)
+              : ''}
           </span>
         </div>
 
         {loading && <p className="py-8 text-center text-xs text-slate-500">加载退费趋势…</p>}
         {!loading && error && <p className="py-8 text-center text-xs text-rose-500">{error}</p>}
         {!loading && !error && trend && totals.length === 0 && (
-          <p className="py-8 text-center text-xs text-slate-500">这个批次还没有可用的实时业绩快照，导一次 BOSS 业绩后这里会出现趋势。</p>
+          <p className="py-8 text-center text-xs text-slate-500">
+            这个批次还没有可用的实时业绩快照，导一次 BOSS 业绩后这里会出现趋势。
+          </p>
         )}
         {!loading && !error && trend && totals.length > 0 && (
           <>
             <div className="mb-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
               <div className="rounded-lg bg-rose-50 px-3 py-2 dark:bg-rose-500/10">
                 <div className="text-[11px] text-rose-600 dark:text-rose-300">退费合计</div>
-                <div className="text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-200">{money(totalRefund)}</div>
+                <div className="text-sm font-semibold tabular-nums text-rose-700 dark:text-rose-200">
+                  {money(totalRefund)}
+                </div>
               </div>
               <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">现金流入合计</div>
-                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{money(totalGross)}</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                  {money(totalGross)}
+                </div>
               </div>
               <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">期间退费率</div>
-                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{pct(totalGross > 0 ? (totalRefund / totalGross) * 100 : null)}</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                  {pct(totalGross > 0 ? (totalRefund / totalGross) * 100 : null)}
+                </div>
               </div>
               <div className="rounded-lg bg-slate-50 px-3 py-2 dark:bg-slate-800/60">
                 <div className="text-[11px] text-slate-500 dark:text-slate-400">最新月退费率</div>
-                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">{pct(latest?.refundRate ?? null)}</div>
+                <div className="text-sm font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+                  {pct(latest?.refundRate ?? null)}
+                </div>
               </div>
             </div>
-            <TrendLines labels={trend.months.map((month) => month.slice(5) + ' 月')} series={series} formatValue={money}
+            <TrendLines
+              labels={trend.months.map((month) => month.slice(5) + ' 月')}
+              series={series}
+              formatValue={money}
               overlay={rateOverlay}
               onSeriesClick={onPick ? (key) => onPick(dimension, key, ...departmentArg) : undefined}
-              onPointClick={onMonthPick ? (index, seriesKey) => {
-                const month = trend.months[index];
-                if (!month) return;
-                if (seriesKey !== undefined) onMonthPick(month, { dimension, key: seriesKey }, ...departmentArg);
-                else if (department === '全部') onMonthPick(month);
-                else onMonthPick(month, undefined, department);
-              } : undefined} />
+              onPointClick={
+                onMonthPick
+                  ? (index, seriesKey) => {
+                      const month = trend.months[index];
+                      if (!month) return;
+                      if (seriesKey !== undefined) onMonthPick(month, { dimension, key: seriesKey }, ...departmentArg);
+                      else if (department === '全部') onMonthPick(month);
+                      else onMonthPick(month, undefined, department);
+                    }
+                  : undefined
+              }
+            />
             {dimension === 'manager' && allSeries.length > 6 && (
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px]">
-                <button type="button" aria-pressed={showAllPeople}
+                <button
+                  type="button"
+                  aria-pressed={showAllPeople}
                   onClick={() => setShowAllPeople((value) => !value)}
-                  className={'rounded-full border px-2.5 py-1 transition-colors ' + (showAllPeople
-                    ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
-                    : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300')}>
+                  className={
+                    'rounded-full border px-2.5 py-1 transition-colors ' +
+                    (showAllPeople
+                      ? 'border-slate-900 bg-slate-900 text-white dark:border-slate-100 dark:bg-slate-100 dark:text-slate-900'
+                      : 'border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300')
+                  }
+                >
                   {showAllPeople ? '只看前 6 位' : '显示全部 ' + allSeries.length + ' 位人员'}
                 </button>
-                <span className="text-slate-500 dark:text-slate-400">{allSeries.length} 位业绩人员 · {allSeries.filter((item) => item.totalRefund > 0).length} 位有退费</span>
+                <span className="text-slate-500 dark:text-slate-400">
+                  {allSeries.length} 位业绩人员 · {allSeries.filter((item) => item.totalRefund > 0).length} 位有退费
+                </span>
               </div>
             )}
             {onMonthPick && (
               <div data-testid="month-drill" className="mt-2 flex flex-wrap items-center gap-1.5">
                 <span className="text-[11px] text-slate-500 dark:text-slate-400">看某月退费合同：</span>
                 {trend.months.map((month) => (
-                  <button key={month} type="button" onClick={() => { if (department === '全部') onMonthPick(month); else onMonthPick(month, undefined, department); }}
+                  <button
+                    key={month}
+                    type="button"
+                    onClick={() => {
+                      if (department === '全部') onMonthPick(month);
+                      else onMonthPick(month, undefined, department);
+                    }}
                     aria-label={'看 ' + month + ' 的退费合同'}
                     title={'看 ' + month + ' 当月全部退费合同'}
-                    className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200">
+                    className="rounded-full border border-slate-200 px-2 py-0.5 text-[11px] text-slate-500 transition-colors hover:border-slate-300 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:border-slate-500 dark:hover:text-slate-200"
+                  >
                     {month.slice(5)} 月
                   </button>
                 ))}
               </div>
             )}
             <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
-              按退费合计降序{hidden > 0 ? '，只画前 6 名（另有 ' + hidden + ' 个未显示，可点上面「显示全部」）' : dimension === 'manager' ? '，已画全部 ' + allSeries.length + ' 位人员' : ''}；{onMonthPick ? '点圆点看这条线当月退过的合同，点上面月份看当月全部' : '点折线圆点看当月金额'}{onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
+              按退费合计降序
+              {hidden > 0
+                ? '，只画前 6 名（另有 ' + hidden + ' 个未显示，可点上面「显示全部」）'
+                : dimension === 'manager'
+                  ? '，已画全部 ' + allSeries.length + ' 位人员'
+                  : ''}
+              ；{onMonthPick ? '点圆点看这条线当月退过的合同，点上面月份看当月全部' : '点折线圆点看当月金额'}
+              {onPick ? '，点图例看这个' + (dimension === 'manager' ? '学管' : '产品') + '的退费合同' : ''}。
               虚线是整体退费率，看右轴；没有现金流入的月份不画点。
             </p>
           </>

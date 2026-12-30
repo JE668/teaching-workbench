@@ -108,7 +108,7 @@ describe('目录全局共享后的去重口径', () => {
     fd.append(
       'file',
       new Blob([bytes as any], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-      '2026-2027个性化小初全年课程体系目录.xlsx'
+      '2026-2027个性化小初全年课程体系目录.xlsx',
     );
     fd.append('band', '小初');
 
@@ -151,7 +151,10 @@ describe('目录排序口径', () => {
 
     // 前端年级下拉直接照抄这份顺序，所以「一年级 → 高三」的教学顺序必须由服务端保证：
     // 返回结果应该是 GRADE_ORDER 的子序列，且不含排序表之外的年级
-    assert.deepEqual(res.body.grades, GRADE_ORDER.filter((g) => res.body.grades.includes(g)));
+    assert.deepEqual(
+      res.body.grades,
+      GRADE_ORDER.filter((g) => res.body.grades.includes(g)),
+    );
     for (const g of res.body.grades) {
       assert.ok(GRADE_ORDER.includes(g), '年级不在教学排序表里: ' + g);
     }
@@ -171,7 +174,7 @@ describe('目录排序口径', () => {
 
     // 同一 (年级, 学科, 学期, 教案版本) 分组内按序号升序
     const group = courses.filter(
-      (c: any) => c.grade === '初一' && c.subject === '数学' && c.term === '暑假' && c.track === '基础'
+      (c: any) => c.grade === '初一' && c.subject === '数学' && c.term === '暑假' && c.track === '基础',
     );
     assert.ok(group.length > 0);
     for (let i = 1; i < group.length; i++) {
@@ -213,17 +216,21 @@ async function miniCatalog(worksheet: string, content: string): Promise<Uint8Arr
   set(6, 4, '专题');
   set(6, 5, '★★★');
   set(6, 6, '★★★★');
-  return await wb.xlsx.writeBuffer() as any;
+  return (await wb.xlsx.writeBuffer()) as any;
 }
 
-async function uploadMini(tokenStr: string, worksheet: string, content: string): Promise<{ id: number; courses: number }> {
+async function uploadMini(
+  tokenStr: string,
+  worksheet: string,
+  content: string,
+): Promise<{ id: number; courses: number }> {
   const fd = new FormData();
   fd.append(
     'file',
-    new Blob([await miniCatalog(worksheet, content) as any], {
+    new Blob([(await miniCatalog(worksheet, content)) as any], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }),
-    'mini.xlsx'
+    'mini.xlsx',
   );
   fd.append('band', '高中');
   const res = await req('POST', '/api/catalog/import', { token: tokenStr, raw: fd });

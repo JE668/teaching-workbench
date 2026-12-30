@@ -13,9 +13,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 if (process.env.E2E_FRESH_DB === '1' && process.env.NODE_ENV === 'test') {
-  const dir = process.env.DATA_DIR
-    ? path.resolve(process.env.DATA_DIR)
-    : path.resolve(process.cwd(), 'data');
+  const dir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.resolve(process.cwd(), 'data');
   // 防呆：绝不清理看似真实数据的目录
   if (path.basename(dir) === '.e2e-data' || path.basename(dir).startsWith('tw-test-')) {
     fs.rmSync(dir, { recursive: true, force: true });

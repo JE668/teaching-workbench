@@ -17,16 +17,36 @@ initRenewalDb();
 initRenewalActions();
 
 function seedReport(userId = ME): number {
-  const result = renewalDb.prepare(`INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('ledger.xlsx', 100, '2026-12', '中心A', 1, 0, 'committed', ?)`).run(userId);
+  const result = renewalDb
+    .prepare(
+      `INSERT INTO renewal_report (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by) VALUES ('ledger.xlsx', 100, '2026-12', '中心A', 1, 0, 'committed', ?)`,
+    )
+    .run(userId);
   return Number(result.lastInsertRowid);
 }
 
-function seedPlan(reportId: number, weekStart: string, weekEnd: string, studentId: string, studentName: string, manager: string, hours: number): void {
-  renewalDb.prepare(`INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, student_name, grade, manager, subject, student_status, course_num, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, '初二', ?, '数学', '在读', 1, ?, '2026-12-17T08:00:00Z')`).run(reportId, weekStart, weekEnd, studentId, studentName, manager, hours);
+function seedPlan(
+  reportId: number,
+  weekStart: string,
+  weekEnd: string,
+  studentId: string,
+  studentName: string,
+  manager: string,
+  hours: number,
+): void {
+  renewalDb
+    .prepare(
+      `INSERT INTO renewal_plan_course (report_id, week_start, week_end, student_id, student_name, grade, manager, subject, student_status, course_num, plan_hours, fetched_at) VALUES (?, ?, ?, ?, ?, '初二', ?, '数学', '在读', 1, ?, '2026-12-17T08:00:00Z')`,
+    )
+    .run(reportId, weekStart, weekEnd, studentId, studentName, manager, hours);
 }
 
 function seedRemaining(reportId: number, studentId: string, studentName: string, hours: number): void {
-  renewalDb.prepare(`INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, remaining_hours, last_month_subject_status) VALUES (?, ?, ?, '数学', ?, '在读')`).run(reportId, studentId, studentName, hours);
+  renewalDb
+    .prepare(
+      `INSERT INTO renewal_subject_detail (report_id, student_id, student_name, subject, remaining_hours, last_month_subject_status) VALUES (?, ?, ?, '数学', ?, '在读')`,
+    )
+    .run(reportId, studentId, studentName, hours);
 }
 
 function seedBase(): number {
@@ -39,14 +59,22 @@ function seedBase(): number {
 }
 
 beforeEach(() => {
-  renewalDb.exec('DELETE FROM renewal_action_followup; DELETE FROM renewal_action_log; DELETE FROM renewal_plan_course; DELETE FROM renewal_subject_detail; DELETE FROM renewal_report;');
+  renewalDb.exec(
+    'DELETE FROM renewal_action_followup; DELETE FROM renewal_action_log; DELETE FROM renewal_plan_course; DELETE FROM renewal_subject_detail; DELETE FROM renewal_report;',
+  );
 });
 
 test('台账保存指派人、状态、备注与下次跟进；逾期与闭环率按当前日期计算', () => {
   const reportId = seedBase();
   const saved = saveActionLedger(reportId, ME, {
-    reportId, date: DATE, actionKey: 'hours:id:S1', status: 'contacted',
-    assignee: '李学管', channel: 'phone', note: '家长考虑周末面谈', nextFollowDate: '2026-12-16',
+    reportId,
+    date: DATE,
+    actionKey: 'hours:id:S1',
+    status: 'contacted',
+    assignee: '李学管',
+    channel: 'phone',
+    note: '家长考虑周末面谈',
+    nextFollowDate: '2026-12-16',
   });
   assert.equal(saved.studentName, '张三');
   assert.equal(saved.status, 'contacted');
@@ -62,7 +90,7 @@ test('台账保存指派人、状态、备注与下次跟进；逾期与闭环�
   assert.equal(ledger.summary.closed, 1);
   assert.equal(ledger.summary.overdue, 1);
   assert.equal(ledger.summary.closureRate, 50);
-  const closed = ledger.records.find(record => record.actionKey === 'noPlan:id:S2')!;
+  const closed = ledger.records.find((record) => record.actionKey === 'noPlan:id:S2')!;
   assert.equal(closed.closeReason, 'manual_closed');
   assert.equal(closed.nextFollowDate, null);
   assert.ok(closed.closedAt);
@@ -70,7 +98,13 @@ test('台账保存指派人、状态、备注与下次跟进；逾期与闭环�
 
 test('下一周期数据到位且风险点消失才自动闭环；来源缺数时保留未闭环', () => {
   const reportId = seedBase();
-  saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'contacted', nextFollowDate: '2026-12-18' });
+  saveActionLedger(reportId, ME, {
+    reportId,
+    date: DATE,
+    actionKey: 'hours:id:S1',
+    status: 'contacted',
+    nextFollowDate: '2026-12-18',
+  });
 
   const emptyReport = seedReport();
   const noData = getActionLedger(emptyReport, ME, '2026-12-24');
@@ -80,7 +114,7 @@ test('下一周期数据到位且风险点消失才自动闭环；来源缺数�
   // 下一周：S3 在本周有排课（说明本周排课来源已加载），但 S1 已不在「即将结课」名单里
   seedPlan(reportId, NEXT_WEEK, '2026-12-27', 'S3', '王五', '李学管', 10);
   const next = getActionLedger(reportId, ME, '2026-12-24');
-  const record = next.records.find(item => item.actionKey === 'hours:id:S1')!;
+  const record = next.records.find((item) => item.actionKey === 'hours:id:S1')!;
   assert.equal(record.status, 'closed');
   assert.equal(record.autoClosed, true);
   assert.equal(record.closeReason, 'next_cycle_absent');
@@ -94,20 +128,51 @@ test('下一周期数据到位且风险点消失才自动闭环；来源缺数�
 
 test('同一天同一批次不自动闭环；账号隔离且别的账号不能读写本账号报表', () => {
   const reportId = seedBase();
-  saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'scheduled', nextFollowDate: '2026-12-17' });
+  saveActionLedger(reportId, ME, {
+    reportId,
+    date: DATE,
+    actionKey: 'hours:id:S1',
+    status: 'scheduled',
+    nextFollowDate: '2026-12-17',
+  });
   assert.equal(getActionLedger(reportId, ME, DATE).records[0].status, 'scheduled');
   assert.equal(getActionLedger(reportId, ME, DATE).summary.dueToday, 1);
 
-  assert.throws(() => getActionLedger(reportId, OTHER, DATE), (error: unknown) => error instanceof RenewalActionError && error.statusCode === 404);
-  assert.throws(() => saveActionLedger(reportId, OTHER, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'contacted' }), (error: unknown) => error instanceof RenewalActionError && error.statusCode === 404);
+  assert.throws(
+    () => getActionLedger(reportId, OTHER, DATE),
+    (error: unknown) => error instanceof RenewalActionError && error.statusCode === 404,
+  );
+  assert.throws(
+    () => saveActionLedger(reportId, OTHER, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'contacted' }),
+    (error: unknown) => error instanceof RenewalActionError && error.statusCode === 404,
+  );
   const otherReport = seedReport(OTHER);
   assert.equal(getActionLedger(otherReport, OTHER, DATE).records.length, 0);
 });
 
 test('非法状态、日期、超长备注与不在当前清单的行动会被拒绝', () => {
   const reportId = seedBase();
-  assert.throws(() => saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'done' }), /status/);
-  assert.throws(() => saveActionLedger(reportId, ME, { reportId, date: '2026-02-30', actionKey: 'hours:id:S1', status: 'pending' }), /date/);
-  assert.throws(() => saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'pending', note: 'x'.repeat(1001) }), /note/);
-  assert.throws(() => saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:NOT_THERE', status: 'pending' }), (error: unknown) => error instanceof RenewalActionError && error.statusCode === 409);
+  assert.throws(
+    () => saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:S1', status: 'done' }),
+    /status/,
+  );
+  assert.throws(
+    () => saveActionLedger(reportId, ME, { reportId, date: '2026-02-30', actionKey: 'hours:id:S1', status: 'pending' }),
+    /date/,
+  );
+  assert.throws(
+    () =>
+      saveActionLedger(reportId, ME, {
+        reportId,
+        date: DATE,
+        actionKey: 'hours:id:S1',
+        status: 'pending',
+        note: 'x'.repeat(1001),
+      }),
+    /note/,
+  );
+  assert.throws(
+    () => saveActionLedger(reportId, ME, { reportId, date: DATE, actionKey: 'hours:id:NOT_THERE', status: 'pending' }),
+    (error: unknown) => error instanceof RenewalActionError && error.statusCode === 409,
+  );
 });

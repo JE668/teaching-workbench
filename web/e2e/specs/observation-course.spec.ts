@@ -66,7 +66,7 @@ test.describe('听评课接目录', () => {
     // 拿这门课的 id，直接在库里补一条旁听记录（UI 那条已在上面一个用例验过）
     const list = await page.request.get('/api/catalog/courses?limit=5000', { headers: auth });
     const course = ((await list.json()) as any).courses.find(
-      (c: any) => c.textbook === FIXTURE.textbook && c.content === '整式的加减'
+      (c: any) => c.textbook === FIXTURE.textbook && c.content === '整式的加减',
     );
     expect(course, '专属课程应导入成功').toBeTruthy();
 

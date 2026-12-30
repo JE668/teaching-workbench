@@ -91,9 +91,7 @@ describe('AdminUsers 账号管理页', () => {
         role: 'admin',
       }),
     );
-    await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: '修改 newteacher 的角色' })).toHaveValue('admin'),
-    );
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '修改 newteacher 的角色' })).toHaveValue('admin'));
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
@@ -167,9 +165,7 @@ describe('AdminUsers 账号管理页', () => {
     expect(within(dialog).getByText(/将无法登录/)).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: '确认停用' }));
 
-    await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith('/admin/users/2/disabled', { disabled: true }),
-    );
+    await waitFor(() => expect(api.patch).toHaveBeenCalledWith('/admin/users/2/disabled', { disabled: true }));
     await waitFor(() => expect(within(teacherRow()).getByText('已停用')).toBeInTheDocument());
     expect(within(teacherRow()).getByRole('button', { name: '启用' })).toBeInTheDocument();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();

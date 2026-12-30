@@ -30,36 +30,22 @@ describe('splitReport', () => {
 
 describe('buildReportFilename', () => {
   it('统一格式：星火个性化教学听评课表 {MM.DD} {被听课老师}.{ext}', () => {
-    expect(buildReportFilename('周江凌', '2026-10-17')).toBe(
-      '星火个性化教学听评课表 10.17 周江凌.txt'
-    );
-    expect(buildReportFilename('周江凌', '2026-10-17', 'png')).toBe(
-      '星火个性化教学听评课表 10.17 周江凌.png'
-    );
-    expect(buildReportFilename('周江凌', '2026-10-17', 'docx')).toBe(
-      '星火个性化教学听评课表 10.17 周江凌.docx'
-    );
+    expect(buildReportFilename('周江凌', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 周江凌.txt');
+    expect(buildReportFilename('周江凌', '2026-10-17', 'png')).toBe('星火个性化教学听评课表 10.17 周江凌.png');
+    expect(buildReportFilename('周江凌', '2026-10-17', 'docx')).toBe('星火个性化教学听评课表 10.17 周江凌.docx');
   });
 
   it('与后端 buildDocxFilename 口径一致（docx 兜底用）', () => {
-    expect(buildReportFilename('王丽', '2026-03-05', 'docx')).toBe(
-      '星火个性化教学听评课表 03.05 王丽.docx'
-    );
+    expect(buildReportFilename('王丽', '2026-03-05', 'docx')).toBe('星火个性化教学听评课表 03.05 王丽.docx');
   });
 
   it('清洗文件名非法字符，空格压成一个', () => {
-    expect(buildReportFilename('周/江凌:副*主', '2026-10-17')).toBe(
-      '星火个性化教学听评课表 10.17 周 江凌 副 主.txt'
-    );
+    expect(buildReportFilename('周/江凌:副*主', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 周 江凌 副 主.txt');
   });
 
   it('缺老师名回退「被听课老师」，不是评课人签名', () => {
-    expect(buildReportFilename('', '2026-10-17')).toBe(
-      '星火个性化教学听评课表 10.17 被听课老师.txt'
-    );
-    expect(buildReportFilename('   ', '2026-10-17')).toBe(
-      '星火个性化教学听评课表 10.17 被听课老师.txt'
-    );
+    expect(buildReportFilename('', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 被听课老师.txt');
+    expect(buildReportFilename('   ', '2026-10-17')).toBe('星火个性化教学听评课表 10.17 被听课老师.txt');
   });
 
   it('没填日期时不硬塞空格，也不编一个日期', () => {
@@ -69,9 +55,7 @@ describe('buildReportFilename', () => {
   });
 
   it('带时间戳的日期也能取到 MM.DD', () => {
-    expect(buildReportFilename('周江凌', '2026-10-17 14:30:00')).toBe(
-      '星火个性化教学听评课表 10.17 周江凌.txt'
-    );
+    expect(buildReportFilename('周江凌', '2026-10-17 14:30:00')).toBe('星火个性化教学听评课表 10.17 周江凌.txt');
   });
 });
 
@@ -113,12 +97,7 @@ describe('parseObservationBlocks', () => {
     const blocks = parseObservationBlocks(REPORT);
     expect(blocks.map((b) => b.heading)).toEqual(['听课人评价', '综合评价与建议']);
     expect(blocks[0].items.map((i) => i.label)).toEqual([...OBSERVATION_DIMENSIONS]);
-    expect(blocks[1].items.map((i) => i.label)).toEqual([
-      '本节课亮点',
-      '有待优化',
-      '教学建议',
-      '总体评价等级',
-    ]);
+    expect(blocks[1].items.map((i) => i.label)).toEqual(['本节课亮点', '有待优化', '教学建议', '总体评价等级']);
 
     const valueOf = (heading: string, label: string) =>
       blocks.find((b) => b.heading === heading)?.items.find((i) => i.label === label)?.value;
@@ -181,7 +160,9 @@ describe('parseObservationBlocks', () => {
   });
 
   it('兼容半角冒号', () => {
-    const blocks = parseObservationBlocks('【听课人评价】\n一、教学目标:清晰\n【综合评价与建议】\n一、本节课亮点:节奏好');
+    const blocks = parseObservationBlocks(
+      '【听课人评价】\n一、教学目标:清晰\n【综合评价与建议】\n一、本节课亮点:节奏好',
+    );
     expect(blocks[0].items[0].value).toBe('清晰');
     expect(blocks[1].items[0].value).toBe('节奏好');
   });

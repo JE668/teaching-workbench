@@ -142,11 +142,15 @@ function mergedBand(ws: ExcelJS.Worksheet, row: ExcelJS.Row, text: string, style
 
 /** 表头：序号列绿底加粗，其余列浅黄，表头文字自动换行 */
 function writeHeader(ws: ExcelJS.Worksheet, row: ExcelJS.Row): void {
-  paintRow(row, {
-    font: { name: FONT_NAME, size: BODY_SIZE },
-    fill: solidFill(YELLOW),
-    alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
-  }, REPORT_HEIGHTS.header);
+  paintRow(
+    row,
+    {
+      font: { name: FONT_NAME, size: BODY_SIZE },
+      fill: solidFill(YELLOW),
+      alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
+    },
+    REPORT_HEIGHTS.header,
+  );
   REPORT_COLUMNS.forEach((label, i) => {
     const cell = row.getCell(i + 1);
     cell.value = label;
@@ -161,11 +165,15 @@ function writeHeader(ws: ExcelJS.Worksheet, row: ExcelJS.Row): void {
 /** 摘要行：左对齐顶格、自动换行 */
 function writeIntro(ws: ExcelJS.Worksheet, row: ExcelJS.Row, text: string): void {
   const trimmed = (text || '').trim();
-  paintRow(row, {
-    font: { name: FONT_NAME, size: BODY_SIZE },
-    fill: solidFill(PURPLE),
-    alignment: { horizontal: 'left', vertical: 'top', wrapText: true },
-  }, trimmed ? estimateWrapHeight(trimmed) : 24);
+  paintRow(
+    row,
+    {
+      font: { name: FONT_NAME, size: BODY_SIZE },
+      fill: solidFill(PURPLE),
+      alignment: { horizontal: 'left', vertical: 'top', wrapText: true },
+    },
+    trimmed ? estimateWrapHeight(trimmed) : 24,
+  );
   ws.getCell(row.number, 1).value = trimmed;
   ws.mergeCells(row.number, 1, row.number, COLS);
 }
@@ -181,22 +189,32 @@ export function estimateWrapHeight(text: string): number {
 }
 
 /** 课程明细行。withDetails=false 时清空出勤~考试情况那 5 列（规划块模板里是空的） */
-function writeCourse(ws: ExcelJS.Worksheet, row: ExcelJS.Row, seq: number, item: ReportExcelItem, withDetails: boolean): void {
-  paintRow(row, {
-    font: { name: FONT_NAME, size: BODY_SIZE },
-    alignment: { horizontal: 'center', vertical: 'middle' },
-  }, REPORT_HEIGHTS.body);
+function writeCourse(
+  ws: ExcelJS.Worksheet,
+  row: ExcelJS.Row,
+  seq: number,
+  item: ReportExcelItem,
+  withDetails: boolean,
+): void {
+  paintRow(
+    row,
+    {
+      font: { name: FONT_NAME, size: BODY_SIZE },
+      alignment: { horizontal: 'center', vertical: 'middle' },
+    },
+    REPORT_HEIGHTS.body,
+  );
   const values = [
     seq,
     item.content ?? '',
     item.type ?? '',
     item.score ?? '',
     item.difficulty ?? '',
-    withDetails ? item.attendance ?? '' : '',
-    withDetails ? item.notesDone ?? '' : '',
-    withDetails ? item.mistakesDone ?? '' : '',
-    withDetails ? item.homeworkDone ?? '' : '',
-    withDetails ? item.exam ?? '' : '',
+    withDetails ? (item.attendance ?? '') : '',
+    withDetails ? (item.notesDone ?? '') : '',
+    withDetails ? (item.mistakesDone ?? '') : '',
+    withDetails ? (item.homeworkDone ?? '') : '',
+    withDetails ? (item.exam ?? '') : '',
   ];
   values.forEach((v, i) => {
     ws.getCell(row.number, i + 1).value = v;
@@ -205,11 +223,17 @@ function writeCourse(ws: ExcelJS.Worksheet, row: ExcelJS.Row, seq: number, item:
 
 /** 阶测行：浅紫底红字加粗，整行合并 */
 function writeExamRow(ws: ExcelJS.Worksheet, row: ExcelJS.Row, text: string): void {
-  mergedBand(ws, row, text, {
-    font: { name: FONT_NAME, size: HEADING_SIZE, bold: true, color: { argb: EXAM_FONT } },
-    fill: solidFill(EXAM_FILL),
-    alignment: { horizontal: 'center', vertical: 'middle' },
-  }, REPORT_HEIGHTS.exam);
+  mergedBand(
+    ws,
+    row,
+    text,
+    {
+      font: { name: FONT_NAME, size: HEADING_SIZE, bold: true, color: { argb: EXAM_FONT } },
+      fill: solidFill(EXAM_FILL),
+      alignment: { horizontal: 'center', vertical: 'middle' },
+    },
+    REPORT_HEIGHTS.exam,
+  );
 }
 
 /** '2026-10-07' → '10月7日'；空值返回空串 */
@@ -240,7 +264,7 @@ export function examText(item: ReportExcelItem): string {
  */
 export function mergePlanSequence(
   courses: ReportExcelItem[],
-  exams: ReportExcelItem[]
+  exams: ReportExcelItem[],
 ): { kind: 'course' | 'exam'; item: ReportExcelItem }[] {
   return [
     ...courses.map((item) => ({ kind: 'course' as const, item })),
@@ -266,13 +290,8 @@ export function buildReportFilename(input: ReportExcelInput): string {
   const parts = [input.studentName, core].filter(Boolean);
   const sm = input.summaryMonth ?? '';
   const pm = input.planMonth ?? '';
-  const tail = sm && pm
-    ? `${sm}总结与${pm}规划.xlsx`
-    : sm
-      ? `${sm}总结.xlsx`
-      : pm
-        ? `${pm}规划.xlsx`
-        : '总结与规划.xlsx';
+  const tail =
+    sm && pm ? `${sm}总结与${pm}规划.xlsx` : sm ? `${sm}总结.xlsx` : pm ? `${pm}规划.xlsx` : '总结与规划.xlsx';
   parts.push(tail);
   return parts.join(' ');
 }
@@ -340,11 +359,17 @@ export async function buildReportXlsx(input: ReportExcelInput): Promise<Buffer> 
   const farewell = (input.farewell || '').trim();
   if (farewell) {
     const row = ws.addRow([]);
-    mergedBand(ws, row, farewell, {
-      font: { name: FONT_NAME, size: BODY_SIZE },
-      fill: solidFill(MINT),
-      alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
-    }, Math.max(30, estimateWrapHeight(farewell)));
+    mergedBand(
+      ws,
+      row,
+      farewell,
+      {
+        font: { name: FONT_NAME, size: BODY_SIZE },
+        fill: solidFill(MINT),
+        alignment: { horizontal: 'center', vertical: 'middle', wrapText: true },
+      },
+      Math.max(30, estimateWrapHeight(farewell)),
+    );
   }
 
   return Buffer.from(await wb.xlsx.writeBuffer());

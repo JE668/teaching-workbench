@@ -58,7 +58,8 @@ describe('路由内部错误响应脱敏', () => {
       path: '/api/reports',
       sqlMarker: 'FROM monthly_reports r',
       publicMessage: '获取月度报告失败',
-      internalMessage: 'SQLITE_ERROR: no such table: monthly_reports; SELECT secret_columns FROM monthly_reports; /private/server/teaching.sqlite',
+      internalMessage:
+        'SQLITE_ERROR: no such table: monthly_reports; SELECT secret_columns FROM monthly_reports; /private/server/teaching.sqlite',
       privateDetails: ['SQLITE_ERROR', 'secret_columns', 'monthly_reports', '/private/server'],
     });
   });
@@ -69,7 +70,8 @@ describe('路由内部错误响应脱敏', () => {
       path: '/api/reports/excel-templates',
       sqlMarker: 'FROM excel_templates',
       publicMessage: '获取模板列表失败',
-      internalMessage: 'Failed to read worksheet "内部薪酬" from xl/worksheets/sheet1.xml in /private/templates/secret.xlsx',
+      internalMessage:
+        'Failed to read worksheet "内部薪酬" from xl/worksheets/sheet1.xml in /private/templates/secret.xlsx',
       privateDetails: ['内部薪酬', 'xl/worksheets', '/private/templates', 'secret.xlsx'],
     });
   });
@@ -130,7 +132,8 @@ describe('路由内部错误响应脱敏', () => {
       body: { targetField: 'summary_intro', sourceField: 'report' },
       sqlMarker: 'SELECT * FROM content_references',
       publicMessage: '同步引用内容失败',
-      internalMessage: 'SQLITE_ERROR: SELECT private_payload FROM content_references; worksheet "内部同步"; /private/content.sqlite',
+      internalMessage:
+        'SQLITE_ERROR: SELECT private_payload FROM content_references; worksheet "内部同步"; /private/content.sqlite',
       privateDetails: ['SQLITE_ERROR', 'private_payload', 'content_references', '内部同步', '/private/content.sqlite'],
     });
   });
@@ -165,7 +168,8 @@ describe('路由内部错误响应脱敏', () => {
       body: {},
       sqlMarker: 'FROM sqlite_master',
       publicMessage: '生成教案失败',
-      internalMessage: 'SQLITE_BUSY: secret_schema FROM sqlite_master; worksheet "私有教案"; /private/lesson-generate.sqlite',
+      internalMessage:
+        'SQLITE_BUSY: secret_schema FROM sqlite_master; worksheet "私有教案"; /private/lesson-generate.sqlite',
       privateDetails: ['SQLITE_BUSY', 'secret_schema', 'sqlite_master', '私有教案', '/private/lesson-generate.sqlite'],
     });
   });

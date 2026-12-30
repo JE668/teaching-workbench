@@ -4,8 +4,7 @@ import { parseSections, hasAllSections } from '../utils/sections.js';
 
 describe('parseSections', () => {
   test('解析标准三段', () => {
-    const content =
-      '【课堂内容】本节课讲了通分。\n【学生收获】小明专注度高。\n【课后任务】完成第12页练习。';
+    const content = '【课堂内容】本节课讲了通分。\n【学生收获】小明专注度高。\n【课后任务】完成第12页练习。';
     const s = parseSections(content);
     assert.equal(s.content, '本节课讲了通分。');
     assert.equal(s.gains, '小明专注度高。');

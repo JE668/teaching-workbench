@@ -10,11 +10,31 @@ import { cn } from '../../lib/utils';
  * 混成一个灯，出问题时用户不知道该去哪儿重新登录。
  */
 const TONE: Record<RenewalSourceState['state'], { dot: string; text: string; ring: string }> = {
-  ok: { dot: 'bg-emerald-500', text: 'text-emerald-700 dark:text-emerald-300', ring: 'border-emerald-200/70 dark:border-emerald-800/60' },
-  stale: { dot: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-300', ring: 'border-amber-200/70 dark:border-amber-800/60' },
-  auth: { dot: 'bg-rose-500', text: 'text-rose-700 dark:text-rose-300', ring: 'border-rose-200/70 dark:border-rose-800/60' },
-  failed: { dot: 'bg-rose-500', text: 'text-rose-700 dark:text-rose-300', ring: 'border-rose-200/70 dark:border-rose-800/60' },
-  empty: { dot: 'bg-slate-300 dark:bg-slate-600', text: 'text-slate-500 dark:text-slate-400', ring: 'border-slate-200 dark:border-slate-700' },
+  ok: {
+    dot: 'bg-emerald-500',
+    text: 'text-emerald-700 dark:text-emerald-300',
+    ring: 'border-emerald-200/70 dark:border-emerald-800/60',
+  },
+  stale: {
+    dot: 'bg-amber-500',
+    text: 'text-amber-700 dark:text-amber-300',
+    ring: 'border-amber-200/70 dark:border-amber-800/60',
+  },
+  auth: {
+    dot: 'bg-rose-500',
+    text: 'text-rose-700 dark:text-rose-300',
+    ring: 'border-rose-200/70 dark:border-rose-800/60',
+  },
+  failed: {
+    dot: 'bg-rose-500',
+    text: 'text-rose-700 dark:text-rose-300',
+    ring: 'border-rose-200/70 dark:border-rose-800/60',
+  },
+  empty: {
+    dot: 'bg-slate-300 dark:bg-slate-600',
+    text: 'text-slate-500 dark:text-slate-400',
+    ring: 'border-slate-200 dark:border-slate-700',
+  },
 };
 
 function ago(stamp: string | null): string {
@@ -39,10 +59,16 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
     let alive = true;
     setFailed(false);
     fetchRenewalSources(month ?? undefined)
-      .then((result) => { if (alive) setData(result); })
-      .catch(() => { if (alive) setFailed(true); })
-      .finally(() => { });
-    return () => { alive = false; };
+      .then((result) => {
+        if (alive) setData(result);
+      })
+      .catch(() => {
+        if (alive) setFailed(true);
+      })
+      .finally(() => {});
+    return () => {
+      alive = false;
+    };
   }, [month, refreshKey]);
 
   if (failed) return null;
@@ -60,13 +86,18 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
           : localRows > 0
             ? '库里 ' + localRows.toLocaleString('zh-CN') + ' 行'
             : source.detail;
-        const title = localRows > 0 && source.rows === 0
-          ? source.detail + '；库里已有 ' + localRows.toLocaleString('zh-CN') + ' 行'
-          : source.detail;
+        const title =
+          localRows > 0 && source.rows === 0
+            ? source.detail + '；库里已有 ' + localRows.toLocaleString('zh-CN') + ' 行'
+            : source.detail;
         return (
           <span
             key={source.key}
-            className={cn('inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]', tone.ring, tone.text)}
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px]',
+              tone.ring,
+              tone.text,
+            )}
             title={title}
           >
             <span className={cn('h-1.5 w-1.5 rounded-full', tone.dot)} />
@@ -76,7 +107,10 @@ export default function SourceStrip({ month, refreshKey }: { month: string | nul
         );
       })}
       {!data.complete && (
-        <Link to="/renewal/upload" className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300">
+        <Link
+          to="/renewal/upload"
+          className="text-[11px] font-medium text-brand-600 hover:underline dark:text-brand-300"
+        >
           去数据同步中心 →
         </Link>
       )}

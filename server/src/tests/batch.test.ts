@@ -13,10 +13,7 @@ const GROUP_BODY = (over: Record<string, any> = {}) => ({
   topic: '分数加减法',
   performance: '整体专注度高',
   mastery: 'good',
-  content:
-    '【课堂内容】本节课讲了分数加减法。' +
-    '【学生收获】同学们整体进步明显。' +
-    '【课后任务】完成练习册第10页。',
+  content: '【课堂内容】本节课讲了分数加减法。' + '【学生收获】同学们整体进步明显。' + '【课后任务】完成练习册第10页。',
   courseType: 'group',
   studentIds: [s1.id, s2.id],
   images: [],

@@ -3,7 +3,12 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import ManagerLedgerView, { LEDGER_CSV_COLUMNS } from './ManagerLedgerView';
 import { downloadCsv } from '../../lib/exportCsv';
-import { fetchManagerLedger, type ManagerLedger, type ManagerLedgerSubject, type ManagerLedgerStudent } from '../../lib/operations';
+import {
+  fetchManagerLedger,
+  type ManagerLedger,
+  type ManagerLedgerSubject,
+  type ManagerLedgerStudent,
+} from '../../lib/operations';
 
 vi.mock('../../lib/exportCsv', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../lib/exportCsv')>();
@@ -19,32 +24,194 @@ function tableBodyRows(table: HTMLElement): HTMLTableRowElement[] {
 }
 
 const LEDGER: ManagerLedger = {
-  reportId: 210, month: '2026-12', snapshotAt: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.000Z',
+  reportId: 210,
+  month: '2026-12',
+  snapshotAt: '2026-12-18',
+  fetchedAt: '2026-12-18T10:54:48.000Z',
   note: '本地快照口径：余额按学生×科聚合，不把同科不同产品的行重复相加。',
-  totals: { students: 4, registerStudents: 3, balanceStudents: 3, consumeStudents: 3, subjectCount: 4, balanceRows: 5, consumeRows: 4, pendingSubjects: 1, restHours: 24, subjectRestHours: 23, unallocatedHours: 1, consumeHours: 7.5 },
+  totals: {
+    students: 4,
+    registerStudents: 3,
+    balanceStudents: 3,
+    consumeStudents: 3,
+    subjectCount: 4,
+    balanceRows: 5,
+    consumeRows: 4,
+    pendingSubjects: 1,
+    restHours: 24,
+    subjectRestHours: 23,
+    unallocatedHours: 1,
+    consumeHours: 7.5,
+  },
   managers: [
-    { managerKey: 'no:X1', managerNo: 'X1', managerName: '林学管', students: 2, inClassStudents: 1, stopStudents: 1, pendingStudents: 0, unknownStatusStudents: 0, subjectCount: 2, pendingSubjects: 0, restHours: 16, subjectRestHours: 15, unallocatedHours: 1, consumeHours: 4, consumeStudents: 1, consumeSubjectCount: 1, avgConsumeHours: 2 },
-    { managerKey: 'unassigned', managerNo: null, managerName: null, students: 2, inClassStudents: 1, stopStudents: 0, pendingStudents: 1, unknownStatusStudents: 1, subjectCount: 2, pendingSubjects: 1, restHours: 8, subjectRestHours: 8, unallocatedHours: 0, consumeHours: 3.5, consumeStudents: 2, consumeSubjectCount: 2, avgConsumeHours: 1.75 },
+    {
+      managerKey: 'no:X1',
+      managerNo: 'X1',
+      managerName: '林学管',
+      students: 2,
+      inClassStudents: 1,
+      stopStudents: 1,
+      pendingStudents: 0,
+      unknownStatusStudents: 0,
+      subjectCount: 2,
+      pendingSubjects: 0,
+      restHours: 16,
+      subjectRestHours: 15,
+      unallocatedHours: 1,
+      consumeHours: 4,
+      consumeStudents: 1,
+      consumeSubjectCount: 1,
+      avgConsumeHours: 2,
+    },
+    {
+      managerKey: 'unassigned',
+      managerNo: null,
+      managerName: null,
+      students: 2,
+      inClassStudents: 1,
+      stopStudents: 0,
+      pendingStudents: 1,
+      unknownStatusStudents: 1,
+      subjectCount: 2,
+      pendingSubjects: 1,
+      restHours: 8,
+      subjectRestHours: 8,
+      unallocatedHours: 0,
+      consumeHours: 3.5,
+      consumeStudents: 2,
+      consumeSubjectCount: 2,
+      avgConsumeHours: 1.75,
+    },
   ],
   students: [
-    { key: 'S1', studentId: 'STU001', studentName: '张三', grade: '初二', managerKey: 'no:X1', managerNo: 'X1', managerName: '林学管', status: '在读', restHours: 10, restHoursSource: 'register', subjectRestHours: 9, unallocatedHours: 1, subjectCount: 2, consumeHours: 4, consumeSubjectCount: 1, subjects: [
-      { subject: '数学', remainingHours: 8, statuses: ['停课', '在读'], productTypes: ['1对1', '1对多'], lastChangeDate: '2026-12-01', consumeHours: 4 },
-      { subject: '英语', remainingHours: 1, statuses: ['在读'], productTypes: ['1对1'], lastChangeDate: '2026-12-05', consumeHours: 0 },
-    ] },
-    { key: 'S2', studentId: 'STU002', studentName: '李四', grade: '初一', managerKey: 'no:X1', managerNo: 'X1', managerName: '林学管', status: '停课', restHours: 6, restHoursSource: 'subject-sum', subjectRestHours: 6, unallocatedHours: 0, subjectCount: 1, consumeHours: 0, consumeSubjectCount: 0, subjects: [
-      { subject: '数学', remainingHours: 6, statuses: ['停课'], productTypes: ['1对1'], lastChangeDate: '2026-11-20', consumeHours: 0 },
-    ] },
-    { key: 'S3', studentId: 'STU003', studentName: '王五', grade: '初三', managerKey: 'unassigned', managerNo: null, managerName: null, status: '待开课', restHours: 8, restHoursSource: 'register', subjectRestHours: 8, unallocatedHours: 0, subjectCount: 1, consumeHours: 2, consumeSubjectCount: 1, subjects: [
-      { subject: '物理', remainingHours: 8, statuses: ['待开课'], productTypes: ['1对1'], lastChangeDate: '2026-12-10', consumeHours: 2 },
-    ] },
-    { key: 'S4', studentId: 'STU004', studentName: '赵六', grade: '初三', managerKey: 'unassigned', managerNo: null, managerName: null, status: '未知', restHours: null, restHoursSource: 'none', subjectRestHours: 0, unallocatedHours: 0, subjectCount: 0, consumeHours: 1.5, consumeSubjectCount: 1, subjects: [
-      { subject: '化学', remainingHours: null, statuses: [], productTypes: [], lastChangeDate: null, consumeHours: 1.5 },
-    ] },
+    {
+      key: 'S1',
+      studentId: 'STU001',
+      studentName: '张三',
+      grade: '初二',
+      managerKey: 'no:X1',
+      managerNo: 'X1',
+      managerName: '林学管',
+      status: '在读',
+      restHours: 10,
+      restHoursSource: 'register',
+      subjectRestHours: 9,
+      unallocatedHours: 1,
+      subjectCount: 2,
+      consumeHours: 4,
+      consumeSubjectCount: 1,
+      subjects: [
+        {
+          subject: '数学',
+          remainingHours: 8,
+          statuses: ['停课', '在读'],
+          productTypes: ['1对1', '1对多'],
+          lastChangeDate: '2026-12-01',
+          consumeHours: 4,
+        },
+        {
+          subject: '英语',
+          remainingHours: 1,
+          statuses: ['在读'],
+          productTypes: ['1对1'],
+          lastChangeDate: '2026-12-05',
+          consumeHours: 0,
+        },
+      ],
+    },
+    {
+      key: 'S2',
+      studentId: 'STU002',
+      studentName: '李四',
+      grade: '初一',
+      managerKey: 'no:X1',
+      managerNo: 'X1',
+      managerName: '林学管',
+      status: '停课',
+      restHours: 6,
+      restHoursSource: 'subject-sum',
+      subjectRestHours: 6,
+      unallocatedHours: 0,
+      subjectCount: 1,
+      consumeHours: 0,
+      consumeSubjectCount: 0,
+      subjects: [
+        {
+          subject: '数学',
+          remainingHours: 6,
+          statuses: ['停课'],
+          productTypes: ['1对1'],
+          lastChangeDate: '2026-11-20',
+          consumeHours: 0,
+        },
+      ],
+    },
+    {
+      key: 'S3',
+      studentId: 'STU003',
+      studentName: '王五',
+      grade: '初三',
+      managerKey: 'unassigned',
+      managerNo: null,
+      managerName: null,
+      status: '待开课',
+      restHours: 8,
+      restHoursSource: 'register',
+      subjectRestHours: 8,
+      unallocatedHours: 0,
+      subjectCount: 1,
+      consumeHours: 2,
+      consumeSubjectCount: 1,
+      subjects: [
+        {
+          subject: '物理',
+          remainingHours: 8,
+          statuses: ['待开课'],
+          productTypes: ['1对1'],
+          lastChangeDate: '2026-12-10',
+          consumeHours: 2,
+        },
+      ],
+    },
+    {
+      key: 'S4',
+      studentId: 'STU004',
+      studentName: '赵六',
+      grade: '初三',
+      managerKey: 'unassigned',
+      managerNo: null,
+      managerName: null,
+      status: '未知',
+      restHours: null,
+      restHoursSource: 'none',
+      subjectRestHours: 0,
+      unallocatedHours: 0,
+      subjectCount: 0,
+      consumeHours: 1.5,
+      consumeSubjectCount: 1,
+      subjects: [
+        {
+          subject: '化学',
+          remainingHours: null,
+          statuses: [],
+          productTypes: [],
+          lastChangeDate: null,
+          consumeHours: 1.5,
+        },
+      ],
+    },
   ],
 };
 
 /** 真实库 reportId=210 的形态：399 名学生、12 名学管，科目字段均为已聚合的数组；含只有月课消/只有在册快照的学生。 */
-const REAL_SUBJECT: ManagerLedgerSubject = { subject: '数学', remainingHours: 106, statuses: ['在读'], productTypes: ['1对1'], lastChangeDate: '20260614', consumeHours: 4 };
+const REAL_SUBJECT: ManagerLedgerSubject = {
+  subject: '数学',
+  remainingHours: 106,
+  statuses: ['在读'],
+  productTypes: ['1对1'],
+  lastChangeDate: '20260614',
+  consumeHours: 4,
+};
 
 function makeRealLedger(): ManagerLedger {
   const students: ManagerLedgerStudent[] = Array.from({ length: 399 }, (_, index) => {
@@ -52,25 +219,75 @@ function makeRealLedger(): ManagerLedger {
     const studentId = 'STU2605' + no + '0698';
     const registerOnly = index === 398;
     return {
-      key: studentId, studentId, studentName: '学生' + no, grade: '六年级',
-      managerKey: 'no:X139801', managerNo: 'X139801', managerName: '何欣渝', status: '在读',
-      restHours: registerOnly ? 60 : 106, restHoursSource: 'register',
-      subjectRestHours: registerOnly ? 0 : 106, unallocatedHours: registerOnly ? 60 : 0,
-      subjectCount: registerOnly ? 0 : 1, consumeHours: registerOnly ? 0 : 4, consumeSubjectCount: registerOnly ? 0 : 1,
+      key: studentId,
+      studentId,
+      studentName: '学生' + no,
+      grade: '六年级',
+      managerKey: 'no:X139801',
+      managerNo: 'X139801',
+      managerName: '何欣渝',
+      status: '在读',
+      restHours: registerOnly ? 60 : 106,
+      restHoursSource: 'register',
+      subjectRestHours: registerOnly ? 0 : 106,
+      unallocatedHours: registerOnly ? 60 : 0,
+      subjectCount: registerOnly ? 0 : 1,
+      consumeHours: registerOnly ? 0 : 4,
+      consumeSubjectCount: registerOnly ? 0 : 1,
       subjects: registerOnly ? [] : [{ ...REAL_SUBJECT }],
     };
   });
   return {
-    reportId: 210, month: '2026-12', snapshotAt: '2026-12-03 13:22:52', fetchedAt: '2026-12-03 13:22:52',
+    reportId: 210,
+    month: '2026-12',
+    snapshotAt: '2026-12-03 13:22:52',
+    fetchedAt: '2026-12-03 13:22:52',
     note: '学生剩余课时取自在册学生快照；科目余额取排课余额快照并按学生×科目聚合（同一科目不同产品合并展示）；课消取当月实际课消。',
-    managers: [{ managerKey: 'no:X139801', managerNo: 'X139801', managerName: '何欣渝', students: 399, inClassStudents: 399, stopStudents: 0, pendingStudents: 0, unknownStatusStudents: 0, subjectCount: 398, pendingSubjects: 0, restHours: 398 * 106 + 60, subjectRestHours: 398 * 106, unallocatedHours: 60, consumeHours: 398 * 4, consumeStudents: 398, consumeSubjectCount: 398, avgConsumeHours: 4 }],
+    managers: [
+      {
+        managerKey: 'no:X139801',
+        managerNo: 'X139801',
+        managerName: '何欣渝',
+        students: 399,
+        inClassStudents: 399,
+        stopStudents: 0,
+        pendingStudents: 0,
+        unknownStatusStudents: 0,
+        subjectCount: 398,
+        pendingSubjects: 0,
+        restHours: 398 * 106 + 60,
+        subjectRestHours: 398 * 106,
+        unallocatedHours: 60,
+        consumeHours: 398 * 4,
+        consumeStudents: 398,
+        consumeSubjectCount: 398,
+        avgConsumeHours: 4,
+      },
+    ],
     students,
-    totals: { students: 399, registerStudents: 399, balanceStudents: 398, consumeStudents: 398, subjectCount: 398, balanceRows: 398, consumeRows: 398, pendingSubjects: 0, restHours: 398 * 106 + 60, subjectRestHours: 398 * 106, unallocatedHours: 60, consumeHours: 398 * 4 },
+    totals: {
+      students: 399,
+      registerStudents: 399,
+      balanceStudents: 398,
+      consumeStudents: 398,
+      subjectCount: 398,
+      balanceRows: 398,
+      consumeRows: 398,
+      pendingSubjects: 0,
+      restHours: 398 * 106 + 60,
+      subjectRestHours: 398 * 106,
+      unallocatedHours: 60,
+      consumeHours: 398 * 4,
+    },
   };
 }
 
 describe('ManagerLedgerView 学管综合台账', () => {
-  beforeEach(() => { vi.mocked(downloadCsv).mockClear(); vi.mocked(fetchManagerLedger).mockReset(); vi.mocked(fetchManagerLedger).mockResolvedValue(LEDGER); });
+  beforeEach(() => {
+    vi.mocked(downloadCsv).mockClear();
+    vi.mocked(fetchManagerLedger).mockReset();
+    vi.mocked(fetchManagerLedger).mockResolvedValue(LEDGER);
+  });
 
   it('三层数据完整：KPI、学管汇总、学生明细与本地口径说明', async () => {
     render(<ManagerLedgerView />);
@@ -86,7 +303,9 @@ describe('ManagerLedgerView 学管综合台账', () => {
     expect(screen.getByText(/本地快照口径/)).toBeTruthy();
     expect(screen.getByText(/统计月份 2026-12 · 余额快照 2026-12-18/)).toBeTruthy();
     const managers = screen.getByRole('table', { name: '学管汇总' });
-    const managerRow = within(managers).getByRole('button', { name: /^按学管筛选 林学管/ }).closest('tr')!;
+    const managerRow = within(managers)
+      .getByRole('button', { name: /^按学管筛选 林学管/ })
+      .closest('tr')!;
     expect(managerRow.textContent).toContain('X1');
     expect(managerRow.textContent).toContain('16.0h');
     expect(managerRow.textContent).toContain('2.0h');
@@ -155,9 +374,13 @@ describe('ManagerLedgerView 学管综合台账', () => {
     await user.type(screen.getByRole('searchbox', { name: '搜索学管台账学生' }), '李四');
     expect(screen.getByTestId('ledger-filter-summary').textContent).toContain('筛出 1 / 共 4 名学生');
     await user.click(screen.getByRole('button', { name: '导出当前学生（1）' }));
-    expect(downloadCsv).toHaveBeenLastCalledWith('学管综合台账-2026-12-筛选结果', LEDGER_CSV_COLUMNS, [LEDGER.students[1]]);
-    expect(LEDGER_CSV_COLUMNS.find(column => column.label === '余额来源')!.value(LEDGER.students[1])).toBe('科目余额合计');
-    expect(LEDGER_CSV_COLUMNS.find(column => column.label === '未分配余额(小时)')!.value(LEDGER.students[0])).toBe(1);
+    expect(downloadCsv).toHaveBeenLastCalledWith('学管综合台账-2026-12-筛选结果', LEDGER_CSV_COLUMNS, [
+      LEDGER.students[1],
+    ]);
+    expect(LEDGER_CSV_COLUMNS.find((column) => column.label === '余额来源')!.value(LEDGER.students[1])).toBe(
+      '科目余额合计',
+    );
+    expect(LEDGER_CSV_COLUMNS.find((column) => column.label === '未分配余额(小时)')!.value(LEDGER.students[0])).toBe(1);
     await user.click(screen.getByRole('button', { name: '清空筛选' }));
     await user.click(screen.getByRole('button', { name: '导出当前学生（4）' }));
     expect(downloadCsv).toHaveBeenLastCalledWith('学管综合台账-2026-12', LEDGER_CSV_COLUMNS, LEDGER.students);

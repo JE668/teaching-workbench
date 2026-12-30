@@ -31,7 +31,14 @@ const TONES = {
  * - 支持区域填充 + 关键点标记
  * - 自动归一化数据到画布范围
  */
-export default function Sparkline({ data, tone = 'brand', width = 120, height = 32, showDots = false, className }: SparklineProps) {
+export default function Sparkline({
+  data,
+  tone = 'brand',
+  width = 120,
+  height = 32,
+  showDots = false,
+  className,
+}: SparklineProps) {
   if (!data || data.length < 2) {
     return <div className={cn('w-full h-8 opacity-30', className)} aria-hidden="true" />;
   }
@@ -53,22 +60,24 @@ export default function Sparkline({ data, tone = 'brand', width = 120, height = 
   });
 
   // 生成平滑曲线路径（Catmull-Rom 简化版）
-  const pathData = points.map((p, i) => {
-    if (i === 0) return `M${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-    const prev = points[i - 1];
-    const next = points[i + 1];
-    if (!next) return `L${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-    const cp1x = prev.x + (p.x - prev.x) / 2;
-    const cp1y = prev.y;
-    const cp2x = p.x - (next.x - p.x) / 2;
-    const cp2y = p.y;
-    return `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
-  }).join(' ');
+  const pathData = points
+    .map((p, i) => {
+      if (i === 0) return `M${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      const prev = points[i - 1];
+      const next = points[i + 1];
+      if (!next) return `L${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+      const cp1x = prev.x + (p.x - prev.x) / 2;
+      const cp1y = prev.y;
+      const cp2x = p.x - (next.x - p.x) / 2;
+      const cp2y = p.y;
+      return `C${cp1x.toFixed(1)},${cp1y.toFixed(1)} ${cp2x.toFixed(1)},${cp2y.toFixed(1)} ${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+    })
+    .join(' ');
 
   // 区域填充路径
   const areaPath = [
     `M${points[0].x},${height - padding}`,
-    ...points.map(p => `L${p.x},${p.y}`),
+    ...points.map((p) => `L${p.x},${p.y}`),
     `L${points[points.length - 1].x},${height - padding}`,
     'Z',
   ].join(' ');
@@ -89,7 +98,14 @@ export default function Sparkline({ data, tone = 'brand', width = 120, height = 
         {/* 区域填充 */}
         <path d={areaPath} fill={`url(#sparkline-gradient-${tone})`} />
         {/* 曲线 */}
-        <path d={pathData} fill="none" stroke={colors.stroke} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d={pathData}
+          fill="none"
+          stroke={colors.stroke}
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
         {/* 端点标记 */}
         {showDots && (
           <>
@@ -99,7 +115,9 @@ export default function Sparkline({ data, tone = 'brand', width = 120, height = 
         )}
       </svg>
       <div className="flex flex-col items-end text-right min-w-0">
-        <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">{data[data.length - 1]}</span>
+        <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">
+          {data[data.length - 1]}
+        </span>
         <span className={`text-[11px] font-medium ${change >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
           {change >= 0 ? '▲' : '▼'} {Math.abs(change).toFixed(1)}%
         </span>

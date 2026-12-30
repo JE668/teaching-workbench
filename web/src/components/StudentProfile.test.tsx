@@ -84,9 +84,7 @@ beforeEach(() => {
 
 describe('学生画像面板', () => {
   it('加载已有画像后显示真实标题、维度值和强弱项，不泄露字面插值占位符', async () => {
-    const { container } = renderWithProviders(
-      <StudentProfilePanel studentId={12} studentName="陈晨" />
-    );
+    const { container } = renderWithProviders(<StudentProfilePanel studentId={12} studentName="陈晨" />);
 
     expect(await screen.findByText('陈晨 的学生画像')).toBeInTheDocument();
     expect(screen.getByText('综合 6 次回访与 2 份月报生成')).toBeInTheDocument();
@@ -107,22 +105,20 @@ describe('学生画像面板', () => {
   });
 
   it('将有效 generatedAt 格式化为可读时间，两个时间位置均无 Invalid Date', async () => {
-    const { container } = renderWithProviders(
-      <StudentProfilePanel studentId={12} studentName="陈晨" />
-    );
+    const { container } = renderWithProviders(<StudentProfilePanel studentId={12} studentName="陈晨" />);
     await screen.findByText('几何直观清晰');
 
     const formatted = new Date(GENERATED_AT).toLocaleString();
     expect(
       screen.getByText(
-        (_content, element) => element?.tagName === 'SPAN' && element.textContent === '生成于 ' + formatted
-      )
+        (_content, element) => element?.tagName === 'SPAN' && element.textContent === '生成于 ' + formatted,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
         (_content, element) =>
-          element?.tagName === 'P' && element.textContent === '画像更新于 ' + formatted + ' · 已由教师确认'
-      )
+          element?.tagName === 'P' && element.textContent === '画像更新于 ' + formatted + ' · 已由教师确认',
+      ),
     ).toBeInTheDocument();
     expect(container.textContent).not.toContain('Invalid Date');
   });
@@ -139,14 +135,7 @@ describe('学生画像面板', () => {
       return Promise.reject(new Error('未 mock 的 POST：' + path));
     });
     const user = userEvent.setup();
-    renderWithProviders(
-      <StudentProfilePanel
-        studentId={12}
-        studentName="陈晨"
-        entityType="report"
-        entityId={42}
-      />
-    );
+    renderWithProviders(<StudentProfilePanel studentId={12} studentName="陈晨" entityType="report" entityId={42} />);
 
     await user.click(await screen.findByRole('button', { name: '生成学生画像' }));
 

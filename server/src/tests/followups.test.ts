@@ -208,7 +208,11 @@ describe('AI 生成（注入桩实现，不打真实 API）', () => {
       '\n\n【教师评价】\n' +
       structuredFake.teacher_remark;
 
-    setFollowUpGenerator(async () => ({ structured: structuredFake, text: textFake, wordCount: textFake.replace(/[\s\p{P}\p{S}]/gu, '').length }));
+    setFollowUpGenerator(async () => ({
+      structured: structuredFake,
+      text: textFake,
+      wordCount: textFake.replace(/[\s\p{P}\p{S}]/gu, '').length,
+    }));
 
     const res = await req('POST', '/api/followups/generate', { token, body: VALID_BODY });
     assert.equal(res.status, 200);

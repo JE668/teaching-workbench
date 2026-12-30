@@ -1,6 +1,14 @@
 import { db } from '../../config/database.js';
 import { log } from '../../utils/logger.js';
-import { withAiSlot, AiTaskPriority, getClient, getAiConfig, recordAiMetrics, countWords, imageToBase64DataUrl } from '../ai/index.js';
+import {
+  withAiSlot,
+  AiTaskPriority,
+  getClient,
+  getAiConfig,
+  recordAiMetrics,
+  countWords,
+  imageToBase64DataUrl,
+} from '../ai/index.js';
 import { getOcrText } from '../ocr.js';
 import { errMsg } from '../../utils/error.js';
 
@@ -104,10 +112,7 @@ interface ParsedProfileSourceData {
 /**
  * 聚合某学生的所有数据源
  */
-export async function gatherProfileSourceData(
-  userId: number,
-  studentId: number
-): Promise<ParsedProfileSourceData> {
+export async function gatherProfileSourceData(userId: number, studentId: number): Promise<ParsedProfileSourceData> {
   const [followups, reports, observations, knowledgePoints, examAnalyses] = await Promise.all([
     // 回访记录（最近 6 个月）
     db
@@ -116,7 +121,7 @@ export async function gatherProfileSourceData(
            FROM followups
           WHERE user_id = ? AND student_id = ?
             AND created_at >= datetime('now', '-6 months', '+8 hours')
-          ORDER BY created_at DESC`
+          ORDER BY created_at DESC`,
       )
       .all(userId, studentId) as RawProfileSourceData['followups'],
     // 月报（最近 6 个月）
@@ -137,7 +142,7 @@ export async function gatherProfileSourceData(
             WHERE r.user_id = ? AND r.student_id = ?
               AND r.year_month >= strftime('%Y-%m', date('now', '-6 months'))
             GROUP BY r.id
-            ORDER BY r.year_month DESC`
+            ORDER BY r.year_month DESC`,
       )
       .all(userId, studentId) as RawProfileSourceData['reports'],
     // 听评课记录（最近 6 个月）
@@ -149,7 +154,7 @@ export async function gatherProfileSourceData(
             SELECT name FROM students WHERE id = ? AND user_id = ?
           )
             AND observed_at >= date('now', '-6 months')
-          ORDER BY observed_at DESC`
+          ORDER BY observed_at DESC`,
       )
       .all(userId, studentId, userId) as RawProfileSourceData['observations'],
     // 知识图谱点
@@ -158,7 +163,7 @@ export async function gatherProfileSourceData(
         `SELECT point_name, point_category, mastery_level, evidence_count, last_seen_at
            FROM knowledge_points
           WHERE user_id = ? AND student_id = ?
-          ORDER BY mastery_level ASC, evidence_count DESC`
+          ORDER BY mastery_level ASC, evidence_count DESC`,
       )
       .all(userId, studentId) as RawProfileSourceData['knowledge_points'],
     // 阶测错因分析（最近 6 个月）
@@ -168,7 +173,7 @@ export async function gatherProfileSourceData(
            FROM exam_analysis_details
           WHERE user_id = ? AND student_id = ?
             AND created_at >= date('now', '-6 months')
-          ORDER BY created_at DESC`
+          ORDER BY created_at DESC`,
       )
       .all(userId, studentId) as RawProfileSourceData['exam_analyses'],
   ]);
@@ -228,8 +233,9 @@ function buildProfilePrompt(data: ParsedProfileSourceData, studentName: string):
 
   const reportText = data.reports
     .slice(0, 10)
-    .map((r) =>
-      `[月报 ${r.year_month}] 总结: ${r.summary_items.map((i) => i.content).join('; ')}; 规划: ${r.plan_items.map((i) => i.content).join('; ')}`
+    .map(
+      (r) =>
+        `[月报 ${r.year_month}] 总结: ${r.summary_items.map((i) => i.content).join('; ')}; 规划: ${r.plan_items.map((i) => i.content).join('; ')}`,
     )
     .join('\n');
 
@@ -240,12 +246,18 @@ function buildProfilePrompt(data: ParsedProfileSourceData, studentName: string):
 
   const knowledgeText = data.knowledge_points
     .slice(0, 30)
-    .map((k) => `${k.point_name} (${k.point_category}): mastery=${(k.mastery_level * 100).toFixed(0)}%, count=${k.evidence_count}`)
+    .map(
+      (k) =>
+        `${k.point_name} (${k.point_category}): mastery=${(k.mastery_level * 100).toFixed(0)}%, count=${k.evidence_count}`,
+    )
     .join('\n');
 
   const examText = data.exam_analyses
     .slice(0, 30)
-    .map((e) => `[错题 ${e.question_index}] ${e.root_cause} | 标签: ${e.mistake_tags.join(', ')} | 建议: ${e.review_actions.join('; ')}`)
+    .map(
+      (e) =>
+        `[错题 ${e.question_index}] ${e.root_cause} | 标签: ${e.mistake_tags.join(', ')} | 建议: ${e.review_actions.join('; ')}`,
+    )
     .join('\n');
 
   return `你是一位资深教育心理分析师。请基于以下学生 ${studentName} 的多模态长时序教学数据，生成结构化的学生画像。
@@ -314,7 +326,10 @@ export async function buildProfileUserContent(userId: number, prompt: string, im
     .filter(([, text]) => text.trim())
     .map(([imagePath, text]) => `--- ${imagePath} OCR ---\n${text}`);
   if (ocrLines.length) {
-    content.push({ type: 'text', text: '历史回访图片的 OCR 参考（可能有误，需与图片和文字证据交叉核对）：\n' + ocrLines.join('\n') });
+    content.push({
+      type: 'text',
+      text: '历史回访图片的 OCR 参考（可能有误，需与图片和文字证据交叉核对）：\n' + ocrLines.join('\n'),
+    });
   }
 
   for (const imagePath of boundedPaths) {
@@ -344,8 +359,11 @@ async function callProfileLLM(userId: number, prompt: string, imagePaths: string
   const response = await ai.chat.completions.create({
     model: config.model,
     messages: [
-      { role: 'system', content: '你是一位资深教育心理分析师，擅长从多模态教学数据中提炼学生画像。严格输出 JSON，不添加任何解释。' },
-      { role: 'user', content: userContent }
+      {
+        role: 'system',
+        content: '你是一位资深教育心理分析师，擅长从多模态教学数据中提炼学生画像。严格输出 JSON，不添加任何解释。',
+      },
+      { role: 'user', content: userContent },
     ],
     temperature: 0.2,
     max_tokens: 1500,
@@ -410,7 +428,7 @@ async function callProfileLLM(userId: number, prompt: string, imagePaths: string
 export async function buildStudentProfile(
   userId: number,
   studentId: number,
-  studentName: string
+  studentName: string,
 ): Promise<{ profile: StudentProfile; sourceSummary: string }> {
   // 聚合数据源
   const sourceData = await gatherProfileSourceData(userId, studentId);
@@ -424,7 +442,7 @@ export async function buildStudentProfile(
   const profile = await withAiSlot(
     async () => callProfileLLM(userId, prompt, imagePaths),
     'background' as AiTaskPriority,
-    userId
+    userId,
   );
 
   // 保存到数据库
@@ -451,10 +469,17 @@ export async function buildStudentProfile(
 /**
  * 获取已保存的学生画像
  */
-export function getStudentProfile(userId: number, studentId: number): (StudentProfile & { id: number; source_summary: string; confirmed_by_teacher: boolean; teacher_notes: string }) | null {
+export function getStudentProfile(
+  userId: number,
+  studentId: number,
+):
+  | (StudentProfile & { id: number; source_summary: string; confirmed_by_teacher: boolean; teacher_notes: string })
+  | null {
   const row = db
     .prepare('SELECT * FROM student_profiles WHERE user_id = ? AND student_id = ?')
-    .get(userId, studentId) as { profile_json: string; source_summary: string; confirmed_by_teacher: number; teacher_notes: string; id: number } | undefined;
+    .get(userId, studentId) as
+    | { profile_json: string; source_summary: string; confirmed_by_teacher: number; teacher_notes: string; id: number }
+    | undefined;
 
   if (!row) return null;
   const profile = JSON.parse(row.profile_json) as StudentProfile;
@@ -470,7 +495,10 @@ export function getStudentProfile(userId: number, studentId: number): (StudentPr
 /**
  * 生成主流程使用的容错画像读取：历史脏 JSON 或迁移异常不应阻断回访/月报生成。
  */
-export function getStudentProfileForGeneration(userId: number, studentId: number): ReturnType<typeof getStudentProfile> {
+export function getStudentProfileForGeneration(
+  userId: number,
+  studentId: number,
+): ReturnType<typeof getStudentProfile> {
   try {
     return getStudentProfile(userId, studentId);
   } catch (error: unknown) {
@@ -485,30 +513,39 @@ export function getStudentProfileForGeneration(userId: number, studentId: number
 export function updateStudentProfile(
   userId: number,
   studentId: number,
-  patch: Partial<StudentProfile> & { confirmed_by_teacher?: boolean; teacher_notes?: string }
+  patch: Partial<StudentProfile> & { confirmed_by_teacher?: boolean; teacher_notes?: string },
 ): boolean {
   const existing = getStudentProfile(userId, studentId);
   if (!existing) return false;
 
   const merged = { ...existing, ...patch, updated_at: new Date().toISOString() };
-  const { id, source_summary, confirmed_by_teacher, teacher_notes, ...profileFields } = merged;
+  const { id: _id, source_summary: _sourceSummary, ...profileFields } = merged;
 
   const stmt = db.prepare(`
     UPDATE student_profiles
     SET profile_json = ?, confirmed_by_teacher = ?, teacher_notes = ?
     WHERE user_id = ? AND student_id = ?
   `);
-  const result = stmt.run(JSON.stringify(profileFields), (patch.confirmed_by_teacher ?? existing.confirmed_by_teacher) ? 1 : 0, patch.teacher_notes ?? existing.teacher_notes, userId, studentId);
+  const result = stmt.run(
+    JSON.stringify(profileFields),
+    (patch.confirmed_by_teacher ?? existing.confirmed_by_teacher) ? 1 : 0,
+    patch.teacher_notes ?? existing.teacher_notes,
+    userId,
+    studentId,
+  );
   return result.changes > 0;
 }
 
 /**
  * 批量为用户的所有学生生成画像（后台任务入口）
  */
-export async function buildAllStudentProfiles(userId: number): Promise<Array<{ studentId: number; studentName: string; success: boolean; error?: string }>> {
-  const students = db
-    .prepare('SELECT id, name FROM students WHERE user_id = ?')
-    .all(userId) as Array<{ id: number; name: string }>;
+export async function buildAllStudentProfiles(
+  userId: number,
+): Promise<Array<{ studentId: number; studentName: string; success: boolean; error?: string }>> {
+  const students = db.prepare('SELECT id, name FROM students WHERE user_id = ?').all(userId) as Array<{
+    id: number;
+    name: string;
+  }>;
 
   const results = [];
   for (const s of students) {

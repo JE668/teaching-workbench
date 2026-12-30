@@ -78,7 +78,9 @@ function readSessionFile(userId: number): BossSession | null {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<BossSession>;
     if (!Array.isArray(raw.cookies) || raw.cookies.length === 0) return null;
     return {
-      cookies: raw.cookies.filter((c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string'),
+      cookies: raw.cookies.filter(
+        (c): c is BiCookie => !!c && typeof c.name === 'string' && typeof c.value === 'string',
+      ),
       savedAt: typeof raw.savedAt === 'string' ? raw.savedAt : '',
       orgId: typeof raw.orgId === 'string' && raw.orgId ? raw.orgId : DEFAULT_ORG_ID,
     };
@@ -112,7 +114,10 @@ function parseCookiePairs(input: string): BiCookie[] {
       const idx = part.indexOf('=');
       if (idx <= 0) return null;
       const name = part.slice(0, idx).trim();
-      const value = part.slice(idx + 1).trim().replace(/^"(.*)"$/, '$1');
+      const value = part
+        .slice(idx + 1)
+        .trim()
+        .replace(/^"(.*)"$/, '$1');
       if (!name || name.toLowerCase() === 'cookie') return null;
       return { name, value };
     })
@@ -308,37 +313,18 @@ function buildQuery(params: Record<string, string>): string {
 }
 
 /** 探活：拉当天 1 行，能拿到 rows 且 resultCode=0 即视为会话有效。 */
-export async function probeBossSession(session: BossSession, statMonth: string): Promise<{ ok: true; records: number }> {
+export async function probeBossSession(
+  session: BossSession,
+  statMonth: string,
+): Promise<{ ok: true; records: number }> {
   const range = statMonthToRange(statMonth);
-  const payload = await bossRequest(session, buildQuery({
-    startDate: range.startDate,
-    endDate: range.endDate,
-    page: '1',
-    rows: '1',
-    sidx: 'countTotal',
-    sord: 'desc',
-    basicOperationQueryLevelType: 'USER',
-    blCampusId: session.orgId,
-    contractType: '',
-    productType: '',
-    conTypeOrProType: '1',
-    bonusStaffId: '',
-    contractSignStaffId: '',
-  }));
-  return { ok: true, records: payload.records ?? 0 };
-}
-
-/** 拉整月明细（自动翻页，rows=999/页）。 */
-export async function fetchBossMonth(session: BossSession, statMonth: string): Promise<BossPerfSnapshot> {
-  const range = statMonthToRange(statMonth);
-  const collected: Array<Record<string, unknown>> = [];
-  let records = 0;
-  for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const payload = await bossRequest(session, buildQuery({
+  const payload = await bossRequest(
+    session,
+    buildQuery({
       startDate: range.startDate,
       endDate: range.endDate,
-      page: String(page),
-      rows: String(PAGE_SIZE),
+      page: '1',
+      rows: '1',
       sidx: 'countTotal',
       sord: 'desc',
       basicOperationQueryLevelType: 'USER',
@@ -348,7 +334,35 @@ export async function fetchBossMonth(session: BossSession, statMonth: string): P
       conTypeOrProType: '1',
       bonusStaffId: '',
       contractSignStaffId: '',
-    }));
+    }),
+  );
+  return { ok: true, records: payload.records ?? 0 };
+}
+
+/** 拉整月明细（自动翻页，rows=999/页）。 */
+export async function fetchBossMonth(session: BossSession, statMonth: string): Promise<BossPerfSnapshot> {
+  const range = statMonthToRange(statMonth);
+  const collected: Array<Record<string, unknown>> = [];
+  let records = 0;
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const payload = await bossRequest(
+      session,
+      buildQuery({
+        startDate: range.startDate,
+        endDate: range.endDate,
+        page: String(page),
+        rows: String(PAGE_SIZE),
+        sidx: 'countTotal',
+        sord: 'desc',
+        basicOperationQueryLevelType: 'USER',
+        blCampusId: session.orgId,
+        contractType: '',
+        productType: '',
+        conTypeOrProType: '1',
+        bonusStaffId: '',
+        contractSignStaffId: '',
+      }),
+    );
     const rows = payload.rows ?? [];
     records = payload.records ?? rows.length;
     collected.push(...rows);
@@ -489,10 +503,7 @@ interface DepositEnvelope {
  * 拉统计月对应的预存定金券（BOSS - 优惠方案 - 代金券使用 - 定金券）。
  * 走的是 BOSS 自己的 POST 接口，参数与前端 DepositCoupon 页面逐字一致。
  */
-export async function fetchBossDepositCoupons(
-  session: BossSession,
-  statMonth: string,
-): Promise<BossDepositSnapshot> {
+export async function fetchBossDepositCoupons(session: BossSession, statMonth: string): Promise<BossDepositSnapshot> {
   const window = bossDepositWindow(statMonth);
   const collected: Array<Record<string, unknown>> = [];
   let total = 0;
@@ -524,9 +535,7 @@ export async function fetchBossDepositCoupons(
     if (list.length < DEPOSIT_PAGE_SIZE) break;
   }
   // Excel 解析里金额 <= 0 的券不入库（占位/测试数据），这里保持同一口径
-  const rows = collected
-    .map((raw, index) => normalizeDepositRow(raw, index))
-    .filter((row) => row.amount > 0);
+  const rows = collected.map((raw, index) => normalizeDepositRow(raw, index)).filter((row) => row.amount > 0);
   return {
     statMonth,
     orgId: session.orgId,

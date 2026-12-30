@@ -13,12 +13,15 @@ const source = {
 
 describe('家长摘要规则校验', () => {
   it('清理空白并严格保留三条进步、两条配合和一条下周关注', () => {
-    const result = normalizeParentViewData({
-      key_progress: [' 已掌握通分 ', '能独立约分', '计算正确率提升', '多余条目'],
-      focus_areas: [' 每日口算 ', '主动检查', '多余条目'],
-      action_for_parent: ' 下周检查错题整理 ',
-      teacher_note: ' 继续保持主动提问 ',
-    }, source);
+    const result = normalizeParentViewData(
+      {
+        key_progress: [' 已掌握通分 ', '能独立约分', '计算正确率提升', '多余条目'],
+        focus_areas: [' 每日口算 ', '主动检查', '多余条目'],
+        action_for_parent: ' 下周检查错题整理 ',
+        teacher_note: ' 继续保持主动提问 ',
+      },
+      source,
+    );
 
     assert.deepEqual(result, {
       key_progress: ['已掌握通分', '能独立约分', '计算正确率提升'],
@@ -31,8 +34,18 @@ describe('家长摘要规则校验', () => {
   it('模型漏项或返回空内容时使用完整兜底摘要', () => {
     for (const invalid of [
       null,
-      { key_progress: ['只有一条'], focus_areas: ['配合一', '配合二'], action_for_parent: '下周关注', teacher_note: '加油' },
-      { key_progress: ['一', '二', '三'], focus_areas: ['配合一', '配合二'], action_for_parent: '   ', teacher_note: '加油' },
+      {
+        key_progress: ['只有一条'],
+        focus_areas: ['配合一', '配合二'],
+        action_for_parent: '下周关注',
+        teacher_note: '加油',
+      },
+      {
+        key_progress: ['一', '二', '三'],
+        focus_areas: ['配合一', '配合二'],
+        action_for_parent: '   ',
+        teacher_note: '加油',
+      },
       { key_progress: ['一', '二', '三'], focus_areas: ['配合一', '配合二'], action_for_parent: '下周关注' },
     ]) {
       const result = normalizeParentViewData(invalid, source);

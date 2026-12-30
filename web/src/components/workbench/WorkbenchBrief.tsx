@@ -36,17 +36,7 @@ const TONE_BG: Record<WorkbenchTone, string> = {
   info: 'bg-slate-100 dark:bg-slate-800',
 };
 
-function Metric({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint: string;
-}) {
+function Metric({ icon, label, value, hint }: { icon: React.ReactNode; label: string; value: string; hint: string }) {
   return (
     <div className="shine-border card-premium rounded-xl border border-neutral-100 dark:border-slate-800 px-4 py-3 transition-colors hover:border-neutral-200 dark:hover:border-slate-700">
       <div className="flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -132,7 +122,9 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
             icon={<Users className="h-4 w-4" />}
             label="本月辅导"
             value={data.consume ? data.consume.sessions + ' 节' : '—'}
-            hint={data.consume ? data.consume.students + ' 人 · ' + data.consume.hours.toFixed(1) + ' h' : '没有课次明细'}
+            hint={
+              data.consume ? data.consume.students + ' 人 · ' + data.consume.hours.toFixed(1) + ' h' : '没有课次明细'
+            }
           />
           <Metric
             icon={<BookOpenCheck className="h-4 w-4" />}
@@ -171,7 +163,11 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
               ) : (
                 <div
                   key={alert.key}
-                  className={cn('flex items-start gap-2 rounded-xl px-3 py-2 text-xs leading-5', TONE_BG[alert.tone], TONE_TEXT[alert.tone])}
+                  className={cn(
+                    'flex items-start gap-2 rounded-xl px-3 py-2 text-xs leading-5',
+                    TONE_BG[alert.tone],
+                    TONE_TEXT[alert.tone],
+                  )}
                 >
                   {body}
                 </div>
@@ -203,7 +199,9 @@ export default function WorkbenchBrief({ reportId }: { reportId?: number | null 
                       {todo.count}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">{todo.title}</span>
+                      <span className="block truncate text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {todo.title}
+                      </span>
                       <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{todo.detail}</span>
                     </span>
                     <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" />

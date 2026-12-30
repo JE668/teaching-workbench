@@ -9,9 +9,7 @@ import type { ZodType } from 'zod';
  *
  * 约束只有一份（shared/schemas.ts），两边的边界值和中文文案天然一致。
  */
-export type ValidationResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; message: string; field?: string };
+export type ValidationResult<T> = { ok: true; data: T } | { ok: false; message: string; field?: string };
 
 export function validatePayload<T>(schema: ZodType<T>, value: unknown): ValidationResult<T> {
   const result = schema.safeParse(value ?? {});

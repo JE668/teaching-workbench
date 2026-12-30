@@ -9,7 +9,6 @@ import { env } from './env.js';
  * 改完立即生效，不必改 .env 再重启容器。
  */
 
-
 /** 各设置的兜底来源（.env / 内置默认） */
 const FALLBACK: Record<string, () => string> = {
   // AI 服务商：sensenova（默认，键沿用 ai.model/baseUrl/apiKey）| gemini-proxy（自建 Gemini 转发代理）
@@ -26,9 +25,9 @@ const FALLBACK: Record<string, () => string> = {
   // 回访 prompt 的风格补充。留空 = 用内置默认语气，不追加任何内容。
   'ai.prompt.style': () => '',
   // AI 生成质量守护
-  'ai.quality.maxRetries': () => '2',           // 字数/内容不达标时最多重试次数
-  'ai.quality.dedupThreshold': () => '0.7',     // 与历史内容相似度阈值（0-1），超阈值触发重写
-  'ai.quality.enableFactCheck': () => 'true',   // 规划生成后是否做事实核对钩子
+  'ai.quality.maxRetries': () => '2', // 字数/内容不达标时最多重试次数
+  'ai.quality.dedupThreshold': () => '0.7', // 与历史内容相似度阈值（0-1），超阈值触发重写
+  'ai.quality.enableFactCheck': () => 'true', // 规划生成后是否做事实核对钩子
 };
 
 /** 前端不允许写入的键（防止写入任意内容） */
@@ -83,9 +82,8 @@ export function getOverrides(userId: number): Record<string, string> {
 /** 供内部使用：读取原始值（用于审计对比） */
 export function readRaw(key: string, userId: number): string | null {
   try {
-    const row = db
-      .prepare('SELECT value FROM settings_user WHERE user_id = ? AND key = ?')
-      .get(userId, key) as { value: string } | undefined;
+    const row = db.prepare('SELECT value FROM settings_user WHERE user_id = ? AND key = ?').get(userId, key) as
+      { value: string } | undefined;
     return row ? String(row.value) : null;
   } catch {
     return null;
@@ -107,7 +105,7 @@ export function setSetting(key: string, value: string, userId: number): void {
 
   db.prepare(
     `INSERT INTO settings_user (user_id, key, value, updated_at) VALUES (?, ?, ?, datetime('now','+8 hours'))
-     ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+     ON CONFLICT(user_id, key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
   ).run(userId, key, value);
 }
 

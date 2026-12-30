@@ -64,7 +64,7 @@ class WechatRequestError extends Error {
   constructor(
     public readonly reason: 'http_error' | 'wechat_error' | 'invalid_response' | 'timeout' | 'network_error',
     message: string,
-    public readonly errcode?: number
+    public readonly errcode?: number,
   ) {
     super(message);
     this.name = 'WechatRequestError';
@@ -83,7 +83,7 @@ export function clearWechatAccessTokenCache(): void {
  */
 export async function sendParentWechatPush(
   input: ParentWechatPushInput,
-  options: WechatPushOptions = {}
+  options: WechatPushOptions = {},
 ): Promise<WechatPushResult> {
   const env = options.env ?? process.env;
   const config = resolveConfig(env);
@@ -133,7 +133,7 @@ export async function sendParentWechatPush(
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
       },
-      context
+      context,
     );
 
     return {
@@ -154,7 +154,9 @@ export async function sendParentWechatPush(
   }
 }
 
-function resolveConfig(env: NodeJS.ProcessEnv): ResolvedConfig | Array<'WECHAT_APP_ID' | 'WECHAT_APP_SECRET' | 'WECHAT_PARENT_TEMPLATE_ID'> {
+function resolveConfig(
+  env: NodeJS.ProcessEnv,
+): ResolvedConfig | Array<'WECHAT_APP_ID' | 'WECHAT_APP_SECRET' | 'WECHAT_PARENT_TEMPLATE_ID'> {
   const appId = env.WECHAT_APP_ID?.trim() || '';
   const appSecret = env.WECHAT_APP_SECRET?.trim() || '';
   const templateId = env.WECHAT_PARENT_TEMPLATE_ID?.trim() || '';
@@ -199,11 +201,7 @@ function normalizeTimeout(timeoutMs: number | undefined): number {
     : DEFAULT_TIMEOUT_MS;
 }
 
-async function getAccessToken(
-  config: ResolvedConfig,
-  context: RequestContext,
-  now: () => number
-): Promise<string> {
+async function getAccessToken(config: ResolvedConfig, context: RequestContext, now: () => number): Promise<string> {
   if (
     accessTokenCache &&
     accessTokenCache.appId === config.appId &&
@@ -224,9 +222,8 @@ async function getAccessToken(
   }
 
   const accessToken = response.access_token.trim();
-  const expiresInSeconds = typeof response.expires_in === 'number' && response.expires_in > 0
-    ? response.expires_in
-    : 7200;
+  const expiresInSeconds =
+    typeof response.expires_in === 'number' && response.expires_in > 0 ? response.expires_in : 7200;
   accessTokenCache = {
     appId: config.appId,
     appSecret: config.appSecret,
@@ -240,7 +237,7 @@ async function getAccessToken(
 async function requestWechatJson(
   url: string,
   init: RequestInit,
-  context: RequestContext
+  context: RequestContext,
 ): Promise<Record<string, unknown>> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), context.timeoutMs);
@@ -274,7 +271,7 @@ async function requestWechatJson(
   if (typeof body.errcode === 'number' && body.errcode !== 0) {
     const detail = redactSecrets(
       typeof body.errmsg === 'string' && body.errmsg.trim() ? body.errmsg.trim() : '未知微信错误',
-      context.sensitiveValues
+      context.sensitiveValues,
     );
     throw new WechatRequestError('wechat_error', `微信接口错误 ${body.errcode}：${detail}`, body.errcode);
   }

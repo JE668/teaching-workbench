@@ -36,19 +36,56 @@ export interface MatchResult {
 }
 
 const BANDS = [
-  { key: 'rush', label: '冲', range: '-10 ≤ 分差 ≤ 0', bar: 'bg-rose-500', text: 'text-rose-600 dark:text-rose-400', ring: 'ring-rose-100 dark:ring-rose-900/40', bg: 'bg-rose-50/60 dark:bg-rose-950/20' },
-  { key: 'stable', label: '稳', range: '0 < 分差 ≤ 15', bar: 'bg-emerald-500', text: 'text-emerald-600 dark:text-emerald-400', ring: 'ring-emerald-100 dark:ring-emerald-900/40', bg: 'bg-emerald-50/60 dark:bg-emerald-950/20' },
-  { key: 'backup', label: '保', range: '分差 > 15', bar: 'bg-sky-500', text: 'text-sky-600 dark:text-sky-400', ring: 'ring-sky-100 dark:ring-sky-900/40', bg: 'bg-sky-50/60 dark:bg-sky-950/20' },
+  {
+    key: 'rush',
+    label: '冲',
+    range: '-10 ≤ 分差 ≤ 0',
+    bar: 'bg-rose-500',
+    text: 'text-rose-600 dark:text-rose-400',
+    ring: 'ring-rose-100 dark:ring-rose-900/40',
+    bg: 'bg-rose-50/60 dark:bg-rose-950/20',
+  },
+  {
+    key: 'stable',
+    label: '稳',
+    range: '0 < 分差 ≤ 15',
+    bar: 'bg-emerald-500',
+    text: 'text-emerald-600 dark:text-emerald-400',
+    ring: 'ring-emerald-100 dark:ring-emerald-900/40',
+    bg: 'bg-emerald-50/60 dark:bg-emerald-950/20',
+  },
+  {
+    key: 'backup',
+    label: '保',
+    range: '分差 > 15',
+    bar: 'bg-sky-500',
+    text: 'text-sky-600 dark:text-sky-400',
+    ring: 'ring-sky-100 dark:ring-sky-900/40',
+    bg: 'bg-sky-50/60 dark:bg-sky-950/20',
+  },
 ] as const;
 
 function matchColumns(): Column<MatchRow>[] {
   return [
-    { key: 'school', label: '学校', sortValue: (r) => r.school_name, render: (r) => <span className="font-medium text-slate-700 dark:text-slate-200">{r.school_name}</span> },
+    {
+      key: 'school',
+      label: '学校',
+      sortValue: (r) => r.school_name,
+      render: (r) => <span className="font-medium text-slate-700 dark:text-slate-200">{r.school_name}</span>,
+    },
     { key: 'batch', label: '批次', sortValue: (r) => r.batch ?? '', render: (r) => dash(r.batch) },
     { key: 'plan', label: '计划类型', sortValue: (r) => r.plan_type ?? '', render: (r) => dash(r.plan_type) },
     { key: 'boarding', label: '住宿', render: (r) => dash(r.boarding_type) },
     { key: 'fee', label: '收费', render: (r) => dash(r.fee_type) },
-    { key: 'min', label: '最低分', align: 'right', sortValue: (r) => (typeof r.min_score === 'number' ? r.min_score : -1), render: (r) => <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{dash(r.min_score)}</span> },
+    {
+      key: 'min',
+      label: '最低分',
+      align: 'right',
+      sortValue: (r) => (typeof r.min_score === 'number' ? r.min_score : -1),
+      render: (r) => (
+        <span className="font-semibold tabular-nums text-slate-800 dark:text-slate-100">{dash(r.min_score)}</span>
+      ),
+    },
     {
       key: 'diff',
       label: '分差',
@@ -64,7 +101,10 @@ function matchColumns(): Column<MatchRow>[] {
       render: (r) => (
         <div className="flex items-center justify-end gap-2">
           <div className="h-1.5 w-16 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-            <div className="h-full rounded-full bg-brand-500" style={{ width: Math.max(2, Math.min(100, Math.round(r.prob))) + '%' }} />
+            <div
+              className="h-full rounded-full bg-brand-500"
+              style={{ width: Math.max(2, Math.min(100, Math.round(r.prob))) + '%' }}
+            />
           </div>
           <span className="w-10 tabular-nums text-slate-600 dark:text-slate-300">{Math.round(r.prob)}%</span>
         </div>
@@ -135,15 +175,27 @@ export function MatchPanel() {
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
               年份
-              <select value={year} onChange={(e) => setYear(e.target.value)} className={selectCls + ' w-full'} aria-label="匹配年份">
+              <select
+                value={year}
+                onChange={(e) => setYear(e.target.value)}
+                className={selectCls + ' w-full'}
+                aria-label="匹配年份"
+              >
                 {YEARS.map((y) => (
-                  <option key={y} value={y}>{y} 年</option>
+                  <option key={y} value={y}>
+                    {y} 年
+                  </option>
                 ))}
               </select>
             </label>
             <label className="space-y-1 text-xs text-slate-500 dark:text-slate-400">
               计划类型
-              <select value={planType} onChange={(e) => changePlan(e.target.value as 'A' | 'B')} className={selectCls + ' w-full'} aria-label="计划类型">
+              <select
+                value={planType}
+                onChange={(e) => changePlan(e.target.value as 'A' | 'B')}
+                className={selectCls + ' w-full'}
+                aria-label="计划类型"
+              >
                 <option value="A">A 类计划（普高）</option>
                 <option value="B">B 类计划（含物理 / 化学）</option>
               </select>
@@ -175,7 +227,9 @@ export function MatchPanel() {
                     aria-label={s.label + '等级'}
                   >
                     {GRADE_OPTIONS.map((g) => (
-                      <option key={g} value={g}>{g}</option>
+                      <option key={g} value={g}>
+                        {g}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -187,7 +241,9 @@ export function MatchPanel() {
             <Button onClick={run} disabled={matching} icon={matching ? undefined : <Search className="h-4 w-4" />}>
               {matching ? '匹配中...' : '开始匹配'}
             </Button>
-            <span className="text-xs text-slate-500 dark:text-slate-400">冲 / 稳 / 保按分差自动分档，结果全量列出，不再截断前 10 行</span>
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              冲 / 稳 / 保按分差自动分档，结果全量列出，不再截断前 10 行
+            </span>
           </div>
         </CardBody>
       </Card>
@@ -208,7 +264,10 @@ export function MatchPanel() {
                     <span className="ml-1 text-xs font-normal text-slate-500 dark:text-slate-400">所</span>
                   </p>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/70 dark:bg-slate-900/60">
-                    <div className={'h-full rounded-full ' + band.bar} style={{ width: totalHits === 0 ? '0%' : Math.round((n / totalHits) * 100) + '%' }} />
+                    <div
+                      className={'h-full rounded-full ' + band.bar}
+                      style={{ width: totalHits === 0 ? '0%' : Math.round((n / totalHits) * 100) + '%' }}
+                    />
                   </div>
                 </div>
               );
@@ -216,8 +275,10 @@ export function MatchPanel() {
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            共匹配到 <span className="font-semibold text-slate-700 dark:text-slate-200">{totalHits}</span> 所可填报学校（总分 {score}），
-            另有 <span className="font-semibold text-slate-700 dark:text-slate-200">{result.grade_failed.length}</span> 所因等级不达标被排除。
+            共匹配到 <span className="font-semibold text-slate-700 dark:text-slate-200">{totalHits}</span>{' '}
+            所可填报学校（总分 {score}）， 另有{' '}
+            <span className="font-semibold text-slate-700 dark:text-slate-200">{result.grade_failed.length}</span>{' '}
+            所因等级不达标被排除。
           </p>
 
           {result.grade_failed.length > 0 ? (
@@ -287,7 +348,8 @@ export function MatchPanel() {
       ) : (
         <Card>
           <CardBody className="p-6 text-sm text-slate-500 dark:text-slate-400">
-            还没有匹配结果。填好总分与各科等级后点「开始匹配」，会按冲（-10 ≤ 分差 ≤ 0）、稳（0 &lt; 分差 ≤ 15）、保（分差 &gt; 15）三档给出全部可填报学校。
+            还没有匹配结果。填好总分与各科等级后点「开始匹配」，会按冲（-10 ≤ 分差 ≤ 0）、稳（0 &lt; 分差 ≤
+            15）、保（分差 &gt; 15）三档给出全部可填报学校。
           </CardBody>
         </Card>
       )}

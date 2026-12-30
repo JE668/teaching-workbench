@@ -6,11 +6,7 @@ import { acquireAiSlot, releaseAiSlot, AI_QUEUE_TIMEOUT_MS } from './gate.js';
 import { buildUserContent } from './promptBuilder.js';
 import { getClient, getAiConfig } from './client.js';
 import { recordAiMetrics } from '../aiMetrics.js';
-import {
-  buildMultimodalPrompt,
-  parseMultimodalObservations,
-  MULTIMODAL_RESPONSE_FORMAT,
-} from './prompt.js';
+import { buildMultimodalPrompt, parseMultimodalObservations, MULTIMODAL_RESPONSE_FORMAT } from './prompt.js';
 import { FollowUpGenerateParams } from './prompt.js';
 import { errMsg } from '../../utils/error.js';
 
@@ -33,7 +29,7 @@ export interface MultimodalObservationsResult {
 export async function extractMultimodalObservations(
   userId: number,
   params: FollowUpGenerateParams,
-  endpoint = 'multimodal_observations'
+  endpoint = 'multimodal_observations',
 ): Promise<MultimodalObservationsResult> {
   await acquireAiSlot('interactive', AI_QUEUE_TIMEOUT_MS, userId);
   const start = Date.now();
@@ -97,4 +93,9 @@ export async function extractMultimodalObservations(
   }
 }
 
-export { parseMultimodalObservations, multimodalObservationsToText, MULTIMODAL_RESPONSE_FORMAT, MULTIMODAL_OBSERVATIONS_SCHEMA } from './prompt.js';
+export {
+  parseMultimodalObservations,
+  multimodalObservationsToText,
+  MULTIMODAL_RESPONSE_FORMAT,
+  MULTIMODAL_OBSERVATIONS_SCHEMA,
+} from './prompt.js';

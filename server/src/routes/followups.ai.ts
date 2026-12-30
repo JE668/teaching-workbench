@@ -16,7 +16,12 @@ import {
 } from '../services/ai/index.js';
 import { parseStructuredOutput } from '../services/ai/prompt.js';
 import { correctionText } from '../services/ai/utils.js';
-import { normalizeCourseType, normalizeSessionCount, normalizeFollowUpModule, normalizeFollowUpModules } from '../utils/mappers.js';
+import {
+  normalizeCourseType,
+  normalizeSessionCount,
+  normalizeFollowUpModule,
+  normalizeFollowUpModules,
+} from '../utils/mappers.js';
 import { log } from '../utils/logger.js';
 import { validateBody } from '../utils/validation.js';
 import {
@@ -50,7 +55,7 @@ const MAX_AI_IMAGES = 4;
 export function fetchFollowUpHistory(
   userId: number,
   studentId: number | string | undefined,
-  studentName: string
+  studentName: string,
 ): FollowUpHistoryItem[] {
   const id = Number(studentId);
   const name = (studentName || '').trim();
@@ -63,7 +68,7 @@ export function fetchFollowUpHistory(
          AND course_type = 'one_on_one'
          AND (? = 0 OR student_id = ?)
        ORDER BY created_at DESC, id DESC
-       LIMIT 5`
+       LIMIT 5`,
     )
     .all(userId, name, id, id) as { topic: string; content: string; created_at: string }[];
 
@@ -101,9 +106,10 @@ export function buildGenerateParams(userId: number, body: any): FollowUpGenerate
     nickname: body.nickname,
     images: (body.images || []).slice(0, MAX_AI_IMAGES),
     history,
-    studentProfile: courseType === 'group' || !Number.isInteger(Number(body.studentId)) || Number(body.studentId) <= 0
-      ? undefined
-      : getStudentProfileForGeneration(userId, Number(body.studentId)) ?? undefined,
+    studentProfile:
+      courseType === 'group' || !Number.isInteger(Number(body.studentId)) || Number(body.studentId) <= 0
+        ? undefined
+        : (getStudentProfileForGeneration(userId, Number(body.studentId)) ?? undefined),
   };
 }
 
@@ -119,21 +125,25 @@ function validateGenerateInput(body: any): string | null {
 
 // 包装 asyncHandler：buildGenerateParams 若抛错（数据异常/权限/IO），不包会变
 // unhandledRejection —— Express 4 不会自动捕获，进程活但请求永不响应。
-router.post('/generate', validateBody(followUpGenerateSchema), asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const error = validateGenerateInput(req.body);
-  if (error) return res.status(400).json({ error });
+router.post(
+  '/generate',
+  validateBody(followUpGenerateSchema),
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const error = validateGenerateInput(req.body);
+    if (error) return res.status(400).json({ error });
 
-  try {
-    const params = buildGenerateParams(req.userId!, req.body);
-    const { structured, text, wordCount } = await runFollowUpGeneration(req.userId!, params);
+    try {
+      const params = buildGenerateParams(req.userId!, req.body);
+      const { structured, text, wordCount } = await runFollowUpGeneration(req.userId!, params);
 
-    res.json({ structured, content: text, wordCount });
-  } catch (error: unknown) {
-    const { httpStatus, message } = describeAiError(error);
-    log.error({ httpStatus, error: message }, 'AI 生成失败');
-    res.status(httpStatus).json({ error: message });
-  }
-}));
+      res.json({ structured, content: text, wordCount });
+    } catch (error: unknown) {
+      const { httpStatus, message } = describeAiError(error);
+      log.error({ httpStatus, error: message }, 'AI 生成失败');
+      res.status(httpStatus).json({ error: message });
+    }
+  }),
+);
 
 /**
  * AI 生成（SSE 流式）。
@@ -142,142 +152,150 @@ router.post('/generate', validateBody(followUpGenerateSchema), asyncHandler(asyn
  */
 // 包装 asyncHandler：buildGenerateParams 若抛错会变 unhandledRejection；
 // SSE headers 已发出时 asyncHandler 会走 res.destroy() 兜底。
-router.post('/generate/stream', validateBody(followUpGenerateSchema), asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const error = validateGenerateInput(req.body);
-  if (error) return res.status(400).json({ error });
+router.post(
+  '/generate/stream',
+  validateBody(followUpGenerateSchema),
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const error = validateGenerateInput(req.body);
+    if (error) return res.status(400).json({ error });
 
-  const streamIdHeader = req.headers['x-stream-id'];
-  const lastEventIdHeader = req.headers['last-event-id'];
-  const requestedStreamId = Array.isArray(streamIdHeader) ? streamIdHeader[0] : streamIdHeader;
-  const lastEventId = Array.isArray(lastEventIdHeader) ? lastEventIdHeader[0] : lastEventIdHeader;
+    const streamIdHeader = req.headers['x-stream-id'];
+    const lastEventIdHeader = req.headers['last-event-id'];
+    const requestedStreamId = Array.isArray(streamIdHeader) ? streamIdHeader[0] : streamIdHeader;
+    const lastEventId = Array.isArray(lastEventIdHeader) ? lastEventIdHeader[0] : lastEventIdHeader;
 
-  // 续传是只读操作：校验归属后补发缺失分片与终态，绝不重启上游生成。
-  if (requestedStreamId !== undefined || lastEventId !== undefined) {
-    if (!requestedStreamId || requestedStreamId.length > 200 || !lastEventId || !/^\d+$/.test(lastEventId)) {
-      return res.status(400).json({
-        error: '续传必须同时提供有效的 X-Stream-ID 与非负整数 Last-Event-ID',
-        code: 'INVALID_RESUME_CURSOR',
-      });
-    }
-    const resume = loadStreamForResume(requestedStreamId, req.userId!, Number(lastEventId));
-    if (resume.kind !== 'ready') {
-      if (resume.kind === 'not_found') {
-        return res.status(404).json({ error: '流会话不存在', code: 'STREAM_NOT_FOUND' });
+    // 续传是只读操作：校验归属后补发缺失分片与终态，绝不重启上游生成。
+    if (requestedStreamId !== undefined || lastEventId !== undefined) {
+      if (!requestedStreamId || requestedStreamId.length > 200 || !lastEventId || !/^\d+$/.test(lastEventId)) {
+        return res.status(400).json({
+          error: '续传必须同时提供有效的 X-Stream-ID 与非负整数 Last-Event-ID',
+          code: 'INVALID_RESUME_CURSOR',
+        });
       }
-      if (resume.kind === 'expired') {
-        return res.status(410).json({ error: '流会话已过期，请重新生成', code: 'STREAM_EXPIRED' });
-      }
-      return res.status(409).json({ error: '流仍在生成中，请稍后重连', code: 'STREAM_IN_PROGRESS' });
-    }
-
-    const sse = openSse(req, res, requestedStreamId);
-    for (const chunk of resume.chunks) {
-      sse.send('delta', { text: chunk.delta }, { id: String(chunk.seq) });
-    }
-    if (resume.terminal) sse.send(resume.terminal.event, resume.terminal.data);
-    sse.end();
-    return;
-  }
-
-  const params = buildGenerateParams(req.userId!, req.body);
-  const streamId = `followup-${req.userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-  createStreamSession(streamId, req.userId!);
-
-  const sse = openSse(req, res, streamId);
-  const { send } = sse;
-  // 网络断开不等于取消生成：继续消费上游并持久化，重连后才能无感补全最终 done。
-  // AbortController 仅在生成收尾时兜底释放资源，不绑定 res.close。
-  const abort = new AbortController();
-
-  const markInterrupted = () => {
-    const terminal: StreamTerminalEvent = {
-      event: 'error',
-      data: { error: '上游生成已随断线中止，请重新生成', code: 'STREAM_INTERRUPTED' },
-    };
-    finishStreamSession(streamId, 'interrupted', terminal);
-    send(terminal.event, terminal.data);
-  };
-
-  try {
-    let full = '';
-    let phase = 'generating';
-    let seq = 0;
-    send('phase', { phase, message: '开始生成结构化回访内容...' }, { id: 'phase-generating' });
-
-    for await (const delta of runStreamGeneration(req.userId!, params, abort.signal)) {
-      full += delta;
-      seq++;
-      // 不因 socket 已关闭而跳过持久化：上游在 abort 前交付的缓冲分片仍须可续传。
-      persistChunk(streamId, seq, delta, phase);
-      send('delta', { text: delta }, { id: String(seq) });
-    }
-
-    phase = 'checking';
-    send('phase', { phase, message: '检查结构化输出...' }, { id: 'phase-checking' });
-
-    let structured = parseStructuredOutput(full.trim());
-    if (!structured) {
-      log.warn({ content: full.slice(0, 200) }, '结构化输出解析失败，回退纯文本');
-      phase = 'regenerating';
-      send('phase', { phase, message: '结构化解析失败，尝试重试...' }, { id: 'phase-regenerating' });
-      try {
-        const retryResult = await retryGeneration(
-          req.userId!,
-          params,
-          correctionText(full.trim().length, followUpWordRangeForParams(params))
-        );
-        if (retryResult.structured) {
-          structured = retryResult.structured;
-          full = retryResult.text;
+      const resume = loadStreamForResume(requestedStreamId, req.userId!, Number(lastEventId));
+      if (resume.kind !== 'ready') {
+        if (resume.kind === 'not_found') {
+          return res.status(404).json({ error: '流会话不存在', code: 'STREAM_NOT_FOUND' });
         }
-      } catch (retryError: unknown) {
-        log.warn({ err: errMsg(retryError) }, '结构化重试失败');
+        if (resume.kind === 'expired') {
+          return res.status(410).json({ error: '流会话已过期，请重新生成', code: 'STREAM_EXPIRED' });
+        }
+        return res.status(409).json({ error: '流仍在生成中，请稍后重连', code: 'STREAM_IN_PROGRESS' });
       }
-    }
 
-    const text = structured ? structuredToText(structured) : full.trim();
-    const wordCount = countWords(text);
-    const donePayload = { structured, content: text, wordCount };
-
-    phase = 'done';
-    send('phase', { phase, message: '生成完成' }, { id: 'phase-done' });
-    finishStreamSession(streamId, 'done', { event: 'done', data: donePayload });
-    send('done', donePayload);
-  } catch (error: unknown) {
-    if (sse.isGone() || abort.signal.aborted || errName(error) === 'AbortError') {
-      markInterrupted();
+      const sse = openSse(req, res, requestedStreamId);
+      for (const chunk of resume.chunks) {
+        sse.send('delta', { text: chunk.delta }, { id: String(chunk.seq) });
+      }
+      if (resume.terminal) sse.send(resume.terminal.event, resume.terminal.data);
+      sse.end();
       return;
     }
-    const { message } = describeAiError(error);
-    log.error({ error: message }, 'AI 流式生成失败');
-    const terminal: StreamTerminalEvent = { event: 'error', data: { error: message } };
-    finishStreamSession(streamId, 'error', terminal);
-    send(terminal.event, terminal.data);
-  } finally {
-    abort.abort();
-    sse.end();
-  }
-}));
+
+    const params = buildGenerateParams(req.userId!, req.body);
+    const streamId = `followup-${req.userId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    createStreamSession(streamId, req.userId!);
+
+    const sse = openSse(req, res, streamId);
+    const { send } = sse;
+    // 网络断开不等于取消生成：继续消费上游并持久化，重连后才能无感补全最终 done。
+    // AbortController 仅在生成收尾时兜底释放资源，不绑定 res.close。
+    const abort = new AbortController();
+
+    const markInterrupted = () => {
+      const terminal: StreamTerminalEvent = {
+        event: 'error',
+        data: { error: '上游生成已随断线中止，请重新生成', code: 'STREAM_INTERRUPTED' },
+      };
+      finishStreamSession(streamId, 'interrupted', terminal);
+      send(terminal.event, terminal.data);
+    };
+
+    try {
+      let full = '';
+      let phase = 'generating';
+      let seq = 0;
+      send('phase', { phase, message: '开始生成结构化回访内容...' }, { id: 'phase-generating' });
+
+      for await (const delta of runStreamGeneration(req.userId!, params, abort.signal)) {
+        full += delta;
+        seq++;
+        // 不因 socket 已关闭而跳过持久化：上游在 abort 前交付的缓冲分片仍须可续传。
+        persistChunk(streamId, seq, delta, phase);
+        send('delta', { text: delta }, { id: String(seq) });
+      }
+
+      phase = 'checking';
+      send('phase', { phase, message: '检查结构化输出...' }, { id: 'phase-checking' });
+
+      let structured = parseStructuredOutput(full.trim());
+      if (!structured) {
+        log.warn({ content: full.slice(0, 200) }, '结构化输出解析失败，回退纯文本');
+        phase = 'regenerating';
+        send('phase', { phase, message: '结构化解析失败，尝试重试...' }, { id: 'phase-regenerating' });
+        try {
+          const retryResult = await retryGeneration(
+            req.userId!,
+            params,
+            correctionText(full.trim().length, followUpWordRangeForParams(params)),
+          );
+          if (retryResult.structured) {
+            structured = retryResult.structured;
+            full = retryResult.text;
+          }
+        } catch (retryError: unknown) {
+          log.warn({ err: errMsg(retryError) }, '结构化重试失败');
+        }
+      }
+
+      const text = structured ? structuredToText(structured) : full.trim();
+      const wordCount = countWords(text);
+      const donePayload = { structured, content: text, wordCount };
+
+      phase = 'done';
+      send('phase', { phase, message: '生成完成' }, { id: 'phase-done' });
+      finishStreamSession(streamId, 'done', { event: 'done', data: donePayload });
+      send('done', donePayload);
+    } catch (error: unknown) {
+      if (sse.isGone() || abort.signal.aborted || errName(error) === 'AbortError') {
+        markInterrupted();
+        return;
+      }
+      const { message } = describeAiError(error);
+      log.error({ error: message }, 'AI 流式生成失败');
+      const terminal: StreamTerminalEvent = { event: 'error', data: { error: message } };
+      finishStreamSession(streamId, 'error', terminal);
+      send(terminal.event, terminal.data);
+    } finally {
+      abort.abort();
+      sse.end();
+    }
+  }),
+);
 
 /**
  * 多模态观察提取（图片直传 + 结构化输出）。
  * 仅提取观察 JSON，不生成回访文本。供前端预览/编辑后再传给回访生成。
  */
-router.post('/extract-observations', validateBody(followUpGenerateSchema), asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
-  const error = validateGenerateInput(req.body);
-  if (error) return res.status(400).json({ error });
+router.post(
+  '/extract-observations',
+  validateBody(followUpGenerateSchema),
+  asyncHandler(async (req: AuthenticatedRequest, res: Response) => {
+    const error = validateGenerateInput(req.body);
+    if (error) return res.status(400).json({ error });
 
-  try {
-    const params = buildGenerateParams(req.userId!, req.body);
-    const observations = await extractMultimodalObservations(req.userId!, params);
-    const observationText = multimodalObservationsToText(observations);
+    try {
+      const params = buildGenerateParams(req.userId!, req.body);
+      const observations = await extractMultimodalObservations(req.userId!, params);
+      const observationText = multimodalObservationsToText(observations);
 
-    res.json({ observations, observationText });
-  } catch (error: unknown) {
-    const { httpStatus, message } = describeAiError(error);
-    log.error({ httpStatus, error: message }, '多模态观察提取失败');
-    res.status(httpStatus).json({ error: message });
-  }
-}));
+      res.json({ observations, observationText });
+    } catch (error: unknown) {
+      const { httpStatus, message } = describeAiError(error);
+      log.error({ httpStatus, error: message }, '多模态观察提取失败');
+      res.status(httpStatus).json({ error: message });
+    }
+  }),
+);
 
 export default router;

@@ -59,8 +59,11 @@ describe('版本化迁移运行器', () => {
     const status = await getMigrationStatus();
     assert.equal(status.currentVersion > 0, true, 'currentVersion 应为正');
     for (let i = 0; i < status.migrations.length; i++) {
-      assert.equal(status.migrations[i].applied, i + 1 <= status.currentVersion,
-        `${status.migrations[i].version} 的 applied 标记应与 currentVersion 一致`);
+      assert.equal(
+        status.migrations[i].applied,
+        i + 1 <= status.currentVersion,
+        `${status.migrations[i].version} 的 applied 标记应与 currentVersion 一致`,
+      );
     }
   });
 });
@@ -77,7 +80,7 @@ describe('迁移文件过滤器 isMigrationFile', () => {
   test('开发形态 .ts 与生产形态 .js 都要被加载', () => {
     assert.equal(isMigrationFile('20240101000000_initial_schema.ts'), true);
     assert.equal(isMigrationFile('20240101000000_initial_schema.js'), true);
-    assert.equal(isMigrationFile('catalogDedupe.ts'), true);   // 被多份迁移共用的工具
+    assert.equal(isMigrationFile('catalogDedupe.ts'), true); // 被多份迁移共用的工具
     assert.equal(isMigrationFile('catalogDedupe.js'), true);
   });
 
@@ -103,7 +106,9 @@ describe('迁移文件过滤器 isMigrationFile', () => {
       '20240101000000_initial_schema.ts',
       '20240101020000_settings_per_user.ts',
       '20240101010000_timezone_fix.ts',
-    ].filter(isMigrationFile).sort();
+    ]
+      .filter(isMigrationFile)
+      .sort();
     assert.deepEqual(names, [
       '20240101000000_initial_schema.ts',
       '20240101010000_timezone_fix.ts',

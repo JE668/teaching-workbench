@@ -17,7 +17,10 @@ export class TokenInvalidError extends Error {
   }
 }
 
-export function asTeachingDataError(error: unknown, fallback = '上游教学平台暂时不可用，请稍后重试。'): TeachingDataError {
+export function asTeachingDataError(
+  error: unknown,
+  fallback = '上游教学平台暂时不可用，请稍后重试。',
+): TeachingDataError {
   if (error instanceof TeachingDataError) return error;
   if (error instanceof TokenInvalidError) {
     return new TeachingDataError(422, 'Token 已过期或无效，请重新登录获取。', 'token_invalid');

@@ -217,7 +217,7 @@ router.get('/', (req: AuthenticatedRequest, res) => {
          LEFT JOIN report_items i ON i.report_id = r.id
          WHERE ${where.join(' AND ')}
          GROUP BY r.id
-         ORDER BY s.name, r.year_month DESC`
+         ORDER BY s.name, r.year_month DESC`,
       )
       .all(...params) as ReportRow[];
     res.json({ reports: rows.map(mapReport) });
@@ -234,9 +234,8 @@ router.post('/', (req: AuthenticatedRequest, res) => {
     if (!Number.isInteger(studentId) || studentId <= 0) {
       return res.status(400).json({ error: '请选择学生' });
     }
-    const student = db
-      .prepare('SELECT * FROM students WHERE id = ? AND user_id = ?')
-      .get(studentId, userId) as StudentRow | undefined;
+    const student = db.prepare('SELECT * FROM students WHERE id = ? AND user_id = ?').get(studentId, userId) as
+      StudentRow | undefined;
     if (!student) return res.status(404).json({ error: '学生不存在' });
 
     const yearMonth = String(req.body?.yearMonth || '').trim();
@@ -259,7 +258,7 @@ router.post('/', (req: AuthenticatedRequest, res) => {
     const id = db
       .prepare(
         `INSERT INTO monthly_reports (user_id, student_id, year_month, term, grade, subject)
-         VALUES (?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(userId, studentId, yearMonth, term, grade, subject).lastInsertRowid as number;
 
@@ -289,7 +288,7 @@ router.get('/:id', (req: AuthenticatedRequest, res, next) => {
       .prepare(
         `SELECT r.*, s.name AS student_name FROM monthly_reports r
          JOIN students s ON s.id = r.student_id AND s.user_id = r.user_id
-         WHERE r.id = ? AND r.user_id = ?`
+         WHERE r.id = ? AND r.user_id = ?`,
       )
       .get(id, req.userId!) as ReportRow | undefined;
     if (!row) return res.status(404).json({ error: '月度报告不存在' });
@@ -327,7 +326,7 @@ router.get('/:id/undelivered', (req: AuthenticatedRequest, res) => {
       .prepare(
         `SELECT id FROM monthly_reports
          WHERE user_id = ? AND student_id = ? AND year_month < ?
-         ORDER BY year_month DESC LIMIT 1`
+         ORDER BY year_month DESC LIMIT 1`,
       )
       .get(userId, cur.student_id, String(cur.year_month || '')) as ReportRow | undefined;
     if (!prev) return res.json({ prevReportId: null, undelivered: [] });
@@ -336,12 +335,16 @@ router.get('/:id/undelivered', (req: AuthenticatedRequest, res) => {
     // 带上 type/difficulty：顺延漏上的课到本月总结时，保留原类型/难度，
     // 老师不用再手动补（以前只取 content+course_id，顺延后类型难度全丢）。
     const prevItems = db
-      .prepare('SELECT content, course_id, type, difficulty FROM report_items WHERE report_id = ? AND user_id = ? AND kind = ? ORDER BY seq, id')
-      .all(prev.id, userId, "plan") as ReportItemRow[];
+      .prepare(
+        'SELECT content, course_id, type, difficulty FROM report_items WHERE report_id = ? AND user_id = ? AND kind = ? ORDER BY seq, id',
+      )
+      .all(prev.id, userId, 'plan') as ReportItemRow[];
     // 本月已上课 = 本报告里 kind=summary 的行（比对用，只需 content+course_id）
     const curItems = db
-      .prepare('SELECT content, course_id FROM report_items WHERE report_id = ? AND user_id = ? AND kind = ? ORDER BY seq, id')
-      .all(id, userId, "summary") as ReportItemRow[];
+      .prepare(
+        'SELECT content, course_id FROM report_items WHERE report_id = ? AND user_id = ? AND kind = ? ORDER BY seq, id',
+      )
+      .all(id, userId, 'summary') as ReportItemRow[];
 
     const toContinuity = (rows: any[]): ContinuityCourse[] =>
       rows.map((r) => ({
@@ -390,7 +393,7 @@ router.get('/:id/next-courses', (req: AuthenticatedRequest, res) => {
         `SELECT DISTINCT ri.course_id FROM report_items ri
          JOIN monthly_reports r ON r.id = ri.report_id AND r.user_id = ri.user_id
          WHERE ri.user_id = ? AND r.student_id = ? AND ri.kind = 'summary'
-           AND ri.course_id IS NOT NULL AND r.term = ?`
+           AND ri.course_id IS NOT NULL AND r.term = ?`,
       )
       .all(userId, report.student_id, term) as { course_id: number }[];
     const takenCourseIds = takenRows.map((r) => Number(r.course_id));
@@ -401,7 +404,7 @@ router.get('/:id/next-courses', (req: AuthenticatedRequest, res) => {
     const catalogRows = db
       .prepare(
         `SELECT id, track, seq, content, type, difficulty FROM course_catalog
-         WHERE grade = ? AND subject = ? AND term = ?`
+         WHERE grade = ? AND subject = ? AND term = ?`,
       )
       .all(grade, subject, term) as ReportRow[];
 
@@ -446,12 +449,15 @@ router.get('/:id/classmates', (req: AuthenticatedRequest, res) => {
          WHERE r.user_id = ? AND r.id != ?
            AND COALESCE(r.grade, '') = ? AND COALESCE(r.subject, '') = ?
            AND COALESCE(r.term, '') = ? AND r.year_month = ?
-         ORDER BY s.name`
+         ORDER BY s.name`,
       )
       .all(
-        userId, id,
-        String(report.grade || ''), String(report.subject || ''),
-        String(report.term || ''), String(report.year_month || '')
+        userId,
+        id,
+        String(report.grade || ''),
+        String(report.subject || ''),
+        String(report.term || ''),
+        String(report.year_month || ''),
       ) as ReportRow[];
 
     const classmates = rows.map((r) => ({
@@ -503,60 +509,73 @@ router.post('/:id/apply-to-class', (req: AuthenticatedRequest, res) => {
 
     // 同班同学：同 grade+subject+term+year_month，排除自己
     const where = [
-      'user_id = ?', 'id != ?',
-      "COALESCE(grade, '') = ?", "COALESCE(subject, '') = ?",
-      "COALESCE(term, '') = ?", 'year_month = ?',
+      'user_id = ?',
+      'id != ?',
+      "COALESCE(grade, '') = ?",
+      "COALESCE(subject, '') = ?",
+      "COALESCE(term, '') = ?",
+      'year_month = ?',
     ];
     const params: unknown[] = [
-      userId, id,
-      String(report.grade || ''), String(report.subject || ''),
-      String(report.term || ''), String(report.year_month || ''),
+      userId,
+      id,
+      String(report.grade || ''),
+      String(report.subject || ''),
+      String(report.term || ''),
+      String(report.year_month || ''),
     ];
-    if (copySummary) { where.push("summary_intro != ''"); }
-    if (copyPlan) { where.push("plan_intro != ''"); }
+    if (copySummary) {
+      where.push("summary_intro != ''");
+    }
+    if (copyPlan) {
+      where.push("plan_intro != ''");
+    }
 
-    const targets = db
-      .prepare(`SELECT id FROM monthly_reports WHERE ${where.join(' AND ')}`)
-      .all(...params) as { id: number }[];
+    const targets = db.prepare(`SELECT id FROM monthly_reports WHERE ${where.join(' AND ')}`).all(...params) as {
+      id: number;
+    }[];
 
     let updated = 0;
     if (targets.length > 0) {
-      
       // 使用单条 SQL 批量更新，避免 N+1 查询
       // 使用 CASE WHEN 保持未选字段的原值
       const setClauses = [];
       const values = [];
-      
+
       if (copySummary) {
         setClauses.push('summary_intro = ?');
         values.push(summaryText);
       } else {
         // 保留原值：CASE id WHEN ? THEN (SELECT summary_intro FROM monthly_reports WHERE id = ?) ...
-        const caseParts = targets.map(() => 'WHEN ? THEN (SELECT summary_intro FROM monthly_reports WHERE id = ?)').join(' ');
-        const caseValues = targets.flatMap(t => [t.id, t.id]);
+        const caseParts = targets
+          .map(() => 'WHEN ? THEN (SELECT summary_intro FROM monthly_reports WHERE id = ?)')
+          .join(' ');
+        const caseValues = targets.flatMap((t) => [t.id, t.id]);
         setClauses.push('summary_intro = CASE id ' + caseParts + ' ELSE summary_intro END');
         values.push(...caseValues);
       }
-      
+
       if (copyPlan) {
         setClauses.push('plan_intro = ?');
         values.push(planText);
       } else {
-        const caseParts = targets.map((t, i) => 'WHEN ? THEN (SELECT plan_intro FROM monthly_reports WHERE id = ?)').join(' ');
-        const caseValues = targets.flatMap(t => [t.id, t.id]);
+        const caseParts = targets
+          .map((t, i) => 'WHEN ? THEN (SELECT plan_intro FROM monthly_reports WHERE id = ?)')
+          .join(' ');
+        const caseValues = targets.flatMap((t) => [t.id, t.id]);
         setClauses.push('plan_intro = CASE id ' + caseParts + ' ELSE plan_intro END');
         values.push(...caseValues);
       }
-      
+
       setClauses.push("updated_at = datetime('now', '+8 hours')");
-      
+
       const whereIn = targets.map(() => '?').join(',');
-      values.push(...targets.map(t => t.id)); // for WHERE IN
+      values.push(...targets.map((t) => t.id)); // for WHERE IN
       values.push(userId);
-      
-      updated = db.prepare(
-        `UPDATE monthly_reports SET ${setClauses.join(', ')} WHERE id IN (${whereIn}) AND user_id = ?`
-      ).run(...values).changes;
+
+      updated = db
+        .prepare(`UPDATE monthly_reports SET ${setClauses.join(', ')} WHERE id IN (${whereIn}) AND user_id = ?`)
+        .run(...values).changes;
     }
 
     // 记录批量更新的变更事件
@@ -614,7 +633,7 @@ router.get('/:id/xlsx', async (req: AuthenticatedRequest, res) => {
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename*=UTF-8''${encodeURIComponent(buildReportFilename(input))}`
+      `attachment; filename*=UTF-8''${encodeURIComponent(buildReportFilename(input))}`,
     );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
@@ -753,14 +772,37 @@ router.delete('/excel-templates/:id', (req: AuthenticatedRequest, res) => {
 });
 
 const EXCEL_REPORT_FIELDS = new Set([
-  'id', 'student_name', 'year_month', 'term', 'grade', 'subject',
-  'summary_enabled', 'plan_enabled', 'summary_intro', 'plan_intro',
-  'farewell', 'created_at', 'updated_at',
+  'id',
+  'student_name',
+  'year_month',
+  'term',
+  'grade',
+  'subject',
+  'summary_enabled',
+  'plan_enabled',
+  'summary_intro',
+  'plan_intro',
+  'farewell',
+  'created_at',
+  'updated_at',
 ]);
 const EXCEL_STUDENT_FIELDS = new Set(['id', 'name', 'grade', 'subject', 'phone', 'notes']);
 const EXCEL_ITEM_FIELDS = new Set([
-  'id', 'kind', 'seq', 'content', 'type', 'score', 'difficulty', 'scheduled_at',
-  'attendance', 'notes_done', 'mistakes_done', 'homework_done', 'exam', 'sort', 'course_id',
+  'id',
+  'kind',
+  'seq',
+  'content',
+  'type',
+  'score',
+  'difficulty',
+  'scheduled_at',
+  'attendance',
+  'notes_done',
+  'mistakes_done',
+  'homework_done',
+  'exam',
+  'sort',
+  'course_id',
 ]);
 const EXCEL_LOOP_SOURCES = new Set(['report_items', 'summary_items', 'plan_items', 'exam_items']);
 
@@ -783,16 +825,16 @@ function isValidExcelMapping(mapping: string): boolean {
   const loopMatch = mapping.match(/^loop:(right:)?(\w+)(?:\[(\w+)=([^\]]+)\])?->(.+)$/);
   if (loopMatch) {
     const [, , source, filterKey, , itemPath] = loopMatch;
-    return EXCEL_LOOP_SOURCES.has(source)
-      && (!filterKey || isKnownExcelItemPath(source, filterKey))
-      && isKnownExcelItemPath(source, itemPath);
+    return (
+      EXCEL_LOOP_SOURCES.has(source) &&
+      (!filterKey || isKnownExcelItemPath(source, filterKey)) &&
+      isKnownExcelItemPath(source, itemPath)
+    );
   }
   const conditionalMatch = mapping.match(/^if:([\w.]+)=(.*?)->([^:]+)(?::(.*))?$/);
   if (conditionalMatch) {
     const [, conditionPath, , truePath, falsePath] = conditionalMatch;
-    return isKnownExcelPath(conditionPath)
-      && isKnownExcelPath(truePath)
-      && (!falsePath || isKnownExcelPath(falsePath));
+    return isKnownExcelPath(conditionPath) && isKnownExcelPath(truePath) && (!falsePath || isKnownExcelPath(falsePath));
   }
   return !mapping.startsWith('loop:') && !mapping.startsWith('if:') && isKnownExcelPath(mapping);
 }
@@ -838,7 +880,8 @@ router.post('/:reportId/excel-templates/:templateId/generate', async (req: Authe
       }
     }
 
-    const student = db.prepare('SELECT phone, notes FROM students WHERE id = ? AND user_id = ?')
+    const student = db
+      .prepare('SELECT phone, notes FROM students WHERE id = ? AND user_id = ?')
       .get(report.student_id, userId) as { phone: string | null; notes: string | null } | undefined;
     if (!student) return res.status(404).json({ error: '学生不存在' });
 
@@ -895,7 +938,10 @@ router.post('/:reportId/excel-templates/:templateId/generate', async (req: Authe
     const buf = await engine.generate(reportData);
 
     res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${report.student_name}_${report.year_month}_${template.name}.xlsx`)}`);
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename*=UTF-8''${encodeURIComponent(`${report.student_name}_${report.year_month}_${template.name}.xlsx`)}`,
+    );
     res.setHeader('Cache-Control', 'no-store');
     res.send(buf);
   } catch (error: unknown) {
@@ -918,13 +964,18 @@ router.post('/excel-templates/:id/preview', (req: AuthenticatedRequest, res) => 
     for (const [cellAddr, mappingStr] of Object.entries(mappings)) {
       // 简单解析用于预览
       let type = 'static';
-      let path = mappingStr;
+      const path = mappingStr;
       let details: any = {};
       if (mappingStr.startsWith('loop:')) {
         type = 'loop';
         const match = mappingStr.match(/^loop:(right:)?(\w+)(?:\[(\w+)=([^\]]+)\])?->(.+)$/);
         if (match) {
-          details = { direction: match[1] ? 'right' : 'down', source: match[2], filter: match[3] ? { key: match[3], value: match[4] } : null, itemPath: match[5] };
+          details = {
+            direction: match[1] ? 'right' : 'down',
+            source: match[2],
+            filter: match[3] ? { key: match[3], value: match[4] } : null,
+            itemPath: match[5],
+          };
         }
       } else if (mappingStr.startsWith('if:')) {
         type = 'conditional';
@@ -996,7 +1047,7 @@ router.post('/:id/exams', (req: AuthenticatedRequest, res) => {
       .prepare(
         `SELECT content, scheduled_at FROM report_items
          WHERE report_id = ? AND user_id = ? AND kind = 'plan'
-         ORDER BY sort, id`
+         ORDER BY sort, id`,
       )
       .all(id, userId) as ReportItemRow[];
 
@@ -1015,26 +1066,25 @@ router.post('/:id/exams', (req: AuthenticatedRequest, res) => {
       String(report.term || ''),
       span.startDate,
       span.endDate,
-      planRows.map((r) => ({ date: String(r.scheduled_at || ''), content: String(r.content || '') }))
+      planRows.map((r) => ({ date: String(r.scheduled_at || ''), content: String(r.content || '') })),
     );
     if (!suggestions.length) {
       return res.status(422).json({
         error: '这个月的排课跨度不够一次阶测',
-        message: `间隔 ${(Number(intervalPreview(String(report.term || ''))) / 7)} 周，本跨度内安排不下`,
+        message: `间隔 ${Number(intervalPreview(String(report.term || ''))) / 7} 周，本跨度内安排不下`,
       });
     }
 
     let inserted = 0;
     if (req.body?.insert) {
-      const maxSort = db
-        .prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM report_items WHERE report_id = ?')
-        .get(id) as { m: number } | undefined;
+      const maxSort = db.prepare('SELECT COALESCE(MAX(sort), 0) AS m FROM report_items WHERE report_id = ?').get(id) as
+        { m: number } | undefined;
       let base = Number(maxSort?.m || 0);
       // prepare 必须在循环外：better-sqlite3 的 prepare 每次都要解析 SQL 并生成
       // 语句对象，放在循环里等于「一行一次编译」，几百行就是几百次无谓开销。
       const insertStmt = db.prepare(
         `INSERT INTO report_items (user_id, report_id, kind, content, scheduled_at, sort)
-         VALUES (?, ?, 'exam', ?, ?, ?)`
+         VALUES (?, ?, 'exam', ?, ?, ?)`,
       );
       db.transaction(() => {
         for (const s of suggestions) {
@@ -1076,7 +1126,7 @@ router.post('/:id/items/move', (req: AuthenticatedRequest, res) => {
       const a = items[idx];
       const b = items[swap];
       const updateStmt = db.prepare(
-        "UPDATE report_items SET sort = ?, updated_at = datetime('now', '+8 hours') WHERE id = ?"
+        "UPDATE report_items SET sort = ?, updated_at = datetime('now', '+8 hours') WHERE id = ?",
       );
       updateStmt.run(b.sort, a.id);
       updateStmt.run(a.sort, b.id);
@@ -1113,7 +1163,7 @@ router.post('/:id/items', (req: AuthenticatedRequest, res) => {
       .prepare(
         `INSERT INTO report_items (user_id, report_id, kind, seq, content, type, score, difficulty,
           scheduled_at, attendance, notes_done, mistakes_done, homework_done, exam, course_id, sort)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         userId,
@@ -1131,7 +1181,7 @@ router.post('/:id/items', (req: AuthenticatedRequest, res) => {
         str(body.homework_done),
         str(body.exam),
         numOrNull(body.course_id),
-        Number(maxSort?.m || 0) + 1
+        Number(maxSort?.m || 0) + 1,
       ).lastInsertRowid as number;
 
     db.prepare("UPDATE monthly_reports SET updated_at = datetime('now', '+8 hours') WHERE id = ?").run(reportId);
@@ -1139,7 +1189,9 @@ router.post('/:id/items', (req: AuthenticatedRequest, res) => {
     // 记录变更事件
     recordChangeEvent('report', reportId, ['updated'], 2, req.userId!);
 
-    res.json({ item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(id) as ReportItemRow | undefined) });
+    res.json({
+      item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(id) as ReportItemRow | undefined),
+    });
   } catch (error: unknown) {
     respondInternalError(res, error, '新增明细失败');
   }
@@ -1191,7 +1243,9 @@ router.patch('/:id/items/:itemId', (req: AuthenticatedRequest, res) => {
     // 记录变更事件
     recordChangeEvent('report', reportId, ['updated'], 2, req.userId!);
 
-    res.json({ item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(itemId) as ReportItemRow | undefined) });
+    res.json({
+      item: mapItem(db.prepare('SELECT * FROM report_items WHERE id = ?').get(itemId) as ReportItemRow | undefined),
+    });
   } catch (error: unknown) {
     respondInternalError(res, error, '更新明细失败');
   }
@@ -1257,7 +1311,7 @@ function loadReport(id: number, userId: number): any | null {
       .prepare(
         `SELECT r.*, s.name AS student_name FROM monthly_reports r
          JOIN students s ON s.id = r.student_id AND s.user_id = r.user_id
-         WHERE r.id = ? AND r.user_id = ?`
+         WHERE r.id = ? AND r.user_id = ?`,
       )
       .get(id, userId) ?? null
   );

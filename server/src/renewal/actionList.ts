@@ -151,7 +151,11 @@ export function buildFocusPlan(items: ActionListItem[], quotaInput?: number): Ac
  * 今日行动清单（服务端统一口径）。
  * date 只决定排课看板的自然周锚点；不传 or 非法时按北京时间今天。
  */
-export function getActionList(reportId: number, dateInput?: string, options: { focusQuota?: number } = {}): ActionListPayload {
+export function getActionList(
+  reportId: number,
+  dateInput?: string,
+  options: { focusQuota?: number } = {},
+): ActionListPayload {
   const date = validDate(dateInput) ?? isoToday();
   const board = getPlanBoard(reportId, date);
   const rateStudents = getRateStudents(reportId);
@@ -160,13 +164,31 @@ export function getActionList(reportId: number, dateInput?: string, options: { f
   // 0) 今日上课：以指定日期的整日快照为准，同一学生多科/多次课合并展示
   const daySnapshot = getPlanDaySnapshot(reportId, date);
   if (daySnapshot) {
-    const classes = new Map<string, { name: string; id: string | null; owner: string; grade: string | null; status: string | null; subjects: string[]; count: number; hours: number }>();
+    const classes = new Map<
+      string,
+      {
+        name: string;
+        id: string | null;
+        owner: string;
+        grade: string | null;
+        status: string | null;
+        subjects: string[];
+        count: number;
+        hours: number;
+      }
+    >();
     for (const row of daySnapshot.rows) {
       const studentKey = studentKeyOf(row.studentName, row.studentId);
       if (!studentKey) continue;
       const current = classes.get(studentKey) ?? {
-        name: row.studentName.trim(), id: row.studentId || null, owner: ownerOf(row.manager),
-        grade: row.grade, status: row.studentStatus, subjects: [], count: 0, hours: 0,
+        name: row.studentName.trim(),
+        id: row.studentId || null,
+        owner: ownerOf(row.manager),
+        grade: row.grade,
+        status: row.studentStatus,
+        subjects: [],
+        count: 0,
+        hours: 0,
       };
       if (row.subject && !current.subjects.includes(row.subject)) current.subjects.push(row.subject);
       current.count += row.courseNum && row.courseNum > 0 ? row.courseNum : 1;
@@ -175,12 +197,26 @@ export function getActionList(reportId: number, dateInput?: string, options: { f
     }
     for (const [studentKey, row] of classes) {
       items.push({
-        key: 'classToday:' + studentKey, kind: 'classToday', studentKey,
-        studentName: row.name || '未填学生', studentId: row.id, owner: row.owner, grade: row.grade,
+        key: 'classToday:' + studentKey,
+        kind: 'classToday',
+        studentKey,
+        studentName: row.name || '未填学生',
+        studentId: row.id,
+        owner: row.owner,
+        grade: row.grade,
         subject: row.subjects.length > 0 ? row.subjects.join('、') : null,
-        remainingHours: null, planHours: row.hours, afterHours: null, studentStatus: row.status,
-        alsoOther: false, rank: 1,
-        riskReason: '今天有 ' + row.count + ' 次课，共 ' + fmtHours(row.hours) + 'h' +
+        remainingHours: null,
+        planHours: row.hours,
+        afterHours: null,
+        studentStatus: row.status,
+        alsoOther: false,
+        rank: 1,
+        riskReason:
+          '今天有 ' +
+          row.count +
+          ' 次课，共 ' +
+          fmtHours(row.hours) +
+          'h' +
           (row.subjects.length > 0 ? '（' + row.subjects.join('、') + '）' : ''),
         advice: '上课前确认到课安排，课后及时向家长反馈学习情况',
       });
@@ -224,18 +260,21 @@ export function getActionList(reportId: number, dateInput?: string, options: { f
     const studentKey = studentKeyOf(row.studentName, row.studentId);
     if (!studentKey) continue;
     const remaining = row.remainingHours;
-    const bucket: 'idle' | 'low' | 'unknown' = row.bucket === 'idle' ? 'idle' : row.bucket === 'low' ? 'low' : 'unknown';
+    const bucket: 'idle' | 'low' | 'unknown' =
+      row.bucket === 'idle' ? 'idle' : row.bucket === 'low' ? 'low' : 'unknown';
     const base = '上周排课 ' + fmtHours(row.hours) + 'h，本周未排课';
-    const riskReason = bucket === 'idle'
-      ? base + '；仍有剩余 ' + fmtHours(remaining ?? 0) + 'h'
-      : bucket === 'low'
-        ? base + '；剩余仅 ' + fmtHours(remaining ?? 0) + 'h，断档易流失'
-        : base + '；剩余课时未知';
-    const advice = bucket === 'idle'
-      ? '今天联系家长确认排课时间，补上本周排课'
-      : bucket === 'low'
-        ? '先约谈续费，同时确认本周补排时间'
-        : '核对剩余课时并确认本周排课安排';
+    const riskReason =
+      bucket === 'idle'
+        ? base + '；仍有剩余 ' + fmtHours(remaining ?? 0) + 'h'
+        : bucket === 'low'
+          ? base + '；剩余仅 ' + fmtHours(remaining ?? 0) + 'h，断档易流失'
+          : base + '；剩余课时未知';
+    const advice =
+      bucket === 'idle'
+        ? '今天联系家长确认排课时间，补上本周排课'
+        : bucket === 'low'
+          ? '先约谈续费，同时确认本周补排时间'
+          : '核对剩余课时并确认本周排课安排';
     items.push({
       key: 'noPlan:' + studentKey,
       kind: 'noPlan',
@@ -266,11 +305,12 @@ export function getActionList(reportId: number, dateInput?: string, options: { f
     const last1 = Number.isFinite(row.classLast1) ? row.classLast1 : 0;
     const enroll = row.enrollDays === null ? '' : '，入学 ' + row.enrollDays + ' 天';
     const riskReason = '续生率未续，上月课消 ' + last1 + ' 节' + enroll;
-    const advice = last1 <= 0
-      ? '今天联系家长，了解停课原因并安排复课或续费'
-      : row.enrollDays !== null && row.enrollDays <= 30
-        ? '本周约谈家长，新签学生尽快确认续费意向'
-        : '本周约谈续费，确认续费意向与方案';
+    const advice =
+      last1 <= 0
+        ? '今天联系家长，了解停课原因并安排复课或续费'
+        : row.enrollDays !== null && row.enrollDays <= 30
+          ? '本周约谈家长，新签学生尽快确认续费意向'
+          : '本周约谈续费，确认续费意向与方案';
     items.push({
       key: 'unrenewed:' + studentKey,
       kind: 'unrenewed',

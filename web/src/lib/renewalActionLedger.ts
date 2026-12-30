@@ -80,7 +80,9 @@ export interface ActionLedgerInput {
 }
 
 export async function fetchActionLedger(reportId: number, date: string): Promise<ActionLedgerPayload> {
-  return api.get<ActionLedgerPayload>('/renewal/action-ledger?reportId=' + reportId + '&date=' + encodeURIComponent(date));
+  return api.get<ActionLedgerPayload>(
+    '/renewal/action-ledger?reportId=' + reportId + '&date=' + encodeURIComponent(date),
+  );
 }
 
 export async function saveActionLedger(input: ActionLedgerInput): Promise<ActionLedgerRecord> {

@@ -55,7 +55,9 @@ export function renewDateOf(student: Pick<RateStudentRow, 'renewTime'>): string 
   return m[1] + '-' + mm + '-' + dd;
 }
 
-function pad2(n: number): string { return n < 10 ? '0' + n : String(n); }
+function pad2(n: number): string {
+  return n < 10 ? '0' + n : String(n);
+}
 
 const WEEKDAY = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
 
@@ -120,7 +122,8 @@ export function buildDailyRenewal(
   students.forEach((student) => {
     const key = managerKeyOf(student);
     const list = groups.get(key);
-    if (list) list.push(student); else groups.set(key, [student]);
+    if (list) list.push(student);
+    else groups.set(key, [student]);
   });
   const noDate: RateStudentRow[] = [];
   const outOfMonth: RateStudentRow[] = [];
@@ -128,8 +131,14 @@ export function buildDailyRenewal(
   students.forEach((student) => {
     if (!student.renewed) return;
     const date = renewDateOf(student);
-    if (!date) { noDate.push(student); return; }
-    if (!month || !date.startsWith(prefix)) { outOfMonth.push(student); return; }
+    if (!date) {
+      noDate.push(student);
+      return;
+    }
+    if (!month || !date.startsWith(prefix)) {
+      outOfMonth.push(student);
+      return;
+    }
     dailyDate.set(student, date);
   });
 
@@ -193,10 +202,7 @@ function round2(value: number | null): number | null {
  * - 累计续生率始终来自完整日期序列，不会因为隐藏了某些日期把累计算错。
  * - 不追加合计行：合计会把各行相加翻倍，且筛选到单个学管时「合计」与那行完全重复。
  */
-export function buildDailyRenewalExport(
-  matrix: DailyRenewalMatrix,
-  visibleDates?: string[],
-): DailyRenewalExportRow[] {
+export function buildDailyRenewalExport(matrix: DailyRenewalMatrix, visibleDates?: string[]): DailyRenewalExportRow[] {
   const keep = visibleDates ? new Set(visibleDates) : null;
   const out: DailyRenewalExportRow[] = [];
   for (const row of matrix.rows) {
@@ -278,7 +284,9 @@ export function buildStudentRoster(
       .map(([manager]) => manager);
   }
   const rank = new Map<string, number>();
-  order.forEach((manager, index) => { if (!rank.has(manager)) rank.set(manager, index); });
+  order.forEach((manager, index) => {
+    if (!rank.has(manager)) rank.set(manager, index);
+  });
   const managerRank = (manager: string): number => rank.get(manager) ?? order.length;
   const out: StudentRosterRow[] = [];
   for (const student of students) {
@@ -324,8 +332,8 @@ export function buildDailyRenewalRoster(
   month: string | null | undefined,
   managerOrder?: string[],
 ): DailyRenewalRosterRow[] {
-  return buildStudentRoster(students, month, { onlyRenewed: true, managerOrder, strictMonth: true })
-    .map((row): DailyRenewalRosterRow => ({
+  return buildStudentRoster(students, month, { onlyRenewed: true, managerOrder, strictMonth: true }).map(
+    (row): DailyRenewalRosterRow => ({
       manager: row.manager,
       studentName: row.studentName,
       studentId: row.studentId,
@@ -334,7 +342,8 @@ export function buildDailyRenewalRoster(
       date: row.date,
       weekday: row.weekday,
       note: row.note === '未续费' ? '' : row.note,
-    }));
+    }),
+  );
 }
 /** 某学管某一天续费的学生（用于点格子下钻） */
 /** 某学管某一天续费的学生（用于点格子下钻） */
@@ -348,12 +357,19 @@ export function studentsRenewedOn(students: RateStudentRow[], manager: string, d
 export function studentsRenewedOnDate(students: RateStudentRow[], date: string): RateStudentRow[] {
   return students
     .filter((student) => student.renewed && renewDateOf(student) === date)
-    .sort((a, b) => managerKeyOf(a).localeCompare(managerKeyOf(b), 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN'));
+    .sort(
+      (a, b) =>
+        managerKeyOf(a).localeCompare(managerKeyOf(b), 'zh-CN') || a.studentName.localeCompare(b.studentName, 'zh-CN'),
+    );
 }
 
 /** 某学管整月已续的学生（用于点学管名或合计列下钻） */
 export function studentsRenewedBy(students: RateStudentRow[], manager: string): RateStudentRow[] {
   return students
     .filter((student) => student.renewed && managerKeyOf(student) === manager)
-    .sort((a, b) => (renewDateOf(a) ?? '9999').localeCompare(renewDateOf(b) ?? '9999') || a.studentName.localeCompare(b.studentName, 'zh-CN'));
+    .sort(
+      (a, b) =>
+        (renewDateOf(a) ?? '9999').localeCompare(renewDateOf(b) ?? '9999') ||
+        a.studentName.localeCompare(b.studentName, 'zh-CN'),
+    );
 }

@@ -71,16 +71,31 @@ const navGroups = [
   },
   {
     label: '教学服务',
-    items: ['/students', '/followups', '/followups/history', '/catalog', '/reports', '/lesson-planner', '/knowledge']
-      .map(byPath), // 学生管理、课后回访、回访历史、课程目录、月度总结规划、AI 备课助手、教研知识库
+    items: [
+      '/students',
+      '/followups',
+      '/followups/history',
+      '/catalog',
+      '/reports',
+      '/lesson-planner',
+      '/knowledge',
+    ].map(byPath), // 学生管理、课后回访、回访历史、课程目录、月度总结规划、AI 备课助手、教研知识库
   },
   {
     label: '教学管理',
     // 续费分析放到首位：它是运营每天开的第一块板（续生率/续科率/现金流），
     // 名称也从「续费看板」改成「续费分析」，避免和「经营看板」两个「看板」打架。
     // 经营看板紧跟续费分析：两块板是同一个月的两张脸（谁续了 / 收了多少钱），挨着放省得来回跳。
-    items: ['/renewal/upload', '/renewal', '/operations', '/observations', '/observations-v2', '/review', '/teaching-data', '/ai-metrics']
-      .map(byPath), // 续费分析、经营看板、听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板
+    items: [
+      '/renewal/upload',
+      '/renewal',
+      '/operations',
+      '/observations',
+      '/observations-v2',
+      '/review',
+      '/teaching-data',
+      '/ai-metrics',
+    ].map(byPath), // 续费分析、经营看板、听评课、听评课（新版表）、教学复盘、教学数据提取、AI 指标看板
   },
   {
     label: '政策相关',
@@ -126,7 +141,7 @@ function Layout() {
   // 仅管理员能看到「账号管理」。普通用户的导航分组保持原样，不能靠直接输入 URL 进页（App 的 AdminRoute 也会拦）。
   const visibleNavGroups = isAdmin
     ? navGroups.map((group) =>
-        group.label === '系统设置' ? { ...group, items: [...group.items, byPath('/admin/users')] } : group
+        group.label === '系统设置' ? { ...group, items: [...group.items, byPath('/admin/users')] } : group,
       )
     : navGroups;
 
@@ -178,7 +193,7 @@ function Layout() {
           className={cn(
             'flex h-8 w-8 shrink-0 items-center justify-center rounded-xl transition-colors',
             'text-slate-500 dark:text-slate-400 hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-600 dark:hover:text-slate-300',
-            sidebarCollapsed && 'rotate-180'
+            sidebarCollapsed && 'rotate-180',
           )}
           aria-label={sidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'}
         >
@@ -206,7 +221,7 @@ function Layout() {
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2',
                     isActive
                       ? 'nav-shine-active bg-gradient-to-r from-brand-50 dark:from-brand-950/40 to-violet-50 dark:to-violet-950/30 text-brand-700 dark:text-brand-300 shadow-sm'
-                      : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-800 dark:hover:text-slate-100',
                   )
                 }
                 title={sidebarCollapsed ? label : undefined}
@@ -219,7 +234,9 @@ function Layout() {
                     <Icon
                       className={cn(
                         'h-[18px] w-[18px] shrink-0 transition-colors',
-                        isActive ? 'text-brand-600' : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300'
+                        isActive
+                          ? 'text-brand-600'
+                          : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300',
                       )}
                       aria-hidden="true"
                     />
@@ -250,16 +267,22 @@ function Layout() {
         )}
 
         <div className="flex items-center gap-3 rounded-xl px-2 py-2">
-          <div className={cn(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-soft',
-            sidebarCollapsed && 'mx-auto'
-          )}>
+          <div
+            className={cn(
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-500 to-violet-600 text-sm font-semibold text-white shadow-soft',
+              sidebarCollapsed && 'mx-auto',
+            )}
+          >
             {initial}
           </div>
           {!sidebarCollapsed && (
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">{user?.username || '用户'}</p>
-              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">{isAdmin ? '管理员' : '教师账号'}</p>
+              <p className="truncate text-sm font-medium text-slate-700 dark:text-slate-200">
+                {user?.username || '用户'}
+              </p>
+              <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                {isAdmin ? '管理员' : '教师账号'}
+              </p>
             </div>
           )}
           <button
@@ -268,7 +291,7 @@ function Layout() {
             className={cn(
               'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors',
               'text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-900/30 hover:text-red-500',
-              sidebarCollapsed && 'mx-auto'
+              sidebarCollapsed && 'mx-auto',
             )}
             aria-label="退出登录"
           >
@@ -326,7 +349,7 @@ function Layout() {
         className={cn(
           'glass-nav fixed inset-y-0 left-0 z-30 border-r border-white/60 transition-all duration-300 ease-in-out dark:border-white/5',
           'hidden lg:block',
-          sidebarCollapsed ? 'w-16' : 'w-64'
+          sidebarCollapsed ? 'w-16' : 'w-64',
         )}
         aria-label="主导航"
       >
@@ -371,16 +394,31 @@ function Layout() {
 
           {/* 用户菜单 */}
           <div className="ml-2">
-            <DropdownMenu trigger={
-              <button className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800" aria-label="用户菜单">
-                {userAvatar}
-                <span className="text-sm font-medium text-slate-700 dark:text-slate-200 hidden sm:block">{user?.username}</span>
-                <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-              </button>
-            }>
-              <DropdownMenuLabel>{user?.username || '用户'} · {isAdmin ? '管理员' : '教师账号'}</DropdownMenuLabel>
+            <DropdownMenu
+              trigger={
+                <button
+                  className="flex items-center gap-2 rounded-xl px-3 py-2 transition-colors hover:bg-neutral-50 dark:hover:bg-slate-800"
+                  aria-label="用户菜单"
+                >
+                  {userAvatar}
+                  <span className="text-sm font-medium text-slate-700 dark:text-slate-200 hidden sm:block">
+                    {user?.username}
+                  </span>
+                  <ChevronDown className="h-4 w-4 text-slate-500 dark:text-slate-400" />
+                </button>
+              }
+            >
+              <DropdownMenuLabel>
+                {user?.username || '用户'} · {isAdmin ? '管理员' : '教师账号'}
+              </DropdownMenuLabel>
               <DropdownMenuSeparator />
-              <DropdownMenuItem icon={<SettingsIcon className="h-4 w-4" />} onClick={() => { setDrawerOpen(false); navigate('/settings'); }}>
+              <DropdownMenuItem
+                icon={<SettingsIcon className="h-4 w-4" />}
+                onClick={() => {
+                  setDrawerOpen(false);
+                  navigate('/settings');
+                }}
+              >
                 系统设置
               </DropdownMenuItem>
               <DropdownMenuItem destructive icon={<LogOut className="h-4 w-4" />} onClick={handleLogout}>
@@ -395,7 +433,7 @@ function Layout() {
       <main
         className={cn(
           'relative z-10 min-h-screen bg-transparent transition-all duration-300',
-          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64'
+          sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-64',
         )}
       >
         {/* 原来这里是 .container：max-width 1400px + 居中 + 左右 32px。

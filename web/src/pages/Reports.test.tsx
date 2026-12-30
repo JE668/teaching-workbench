@@ -96,7 +96,7 @@ function renderReportsWithRoutes() {
           <Route path="/reports/:id" element={<div>编辑页</div>} />
         </Routes>
       </MemoryRouter>
-    </ToastProvider>
+    </ToastProvider>,
   );
 }
 
@@ -162,7 +162,9 @@ describe('月度总结规划 · 删除报表', () => {
     expect(screen.getByText('删除这块报告？')).toBeInTheDocument();
     const confirmBtn = screen.getAllByRole('button', { name: '删除' }).slice(-1)[0];
     await user.click(confirmBtn);
-    await waitFor(() => expect(request).toHaveBeenCalledWith('/reports/100', expect.objectContaining({ method: 'DELETE' })));
+    await waitFor(() =>
+      expect(request).toHaveBeenCalledWith('/reports/100', expect.objectContaining({ method: 'DELETE' })),
+    );
   });
 
   it('取消确认不删除', async () => {

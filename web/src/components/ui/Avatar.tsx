@@ -32,15 +32,7 @@ const DEFAULT_AVATAR_SVG = (
   </svg>
 );
 
-export function Avatar({
-  className,
-  src,
-  alt,
-  fallback,
-  size = 'md',
-  shape = 'circle',
-  ...props
-}: AvatarProps) {
+export function Avatar({ className, src, alt, fallback, size = 'md', shape = 'circle', ...props }: AvatarProps) {
   const [imageError, setImageError] = React.useState(false);
 
   return (
@@ -49,17 +41,12 @@ export function Avatar({
         'inline-flex shrink-0 items-center justify-center overflow-hidden bg-neutral-100 dark:bg-slate-800',
         shapeClasses[shape],
         sizeClasses[size],
-        className
+        className,
       )}
       {...props}
     >
       {src && !imageError ? (
-        <img
-          src={src}
-          alt={alt}
-          className="h-full w-full object-cover"
-          onError={() => setImageError(true)}
-        />
+        <img src={src} alt={alt} className="h-full w-full object-cover" onError={() => setImageError(true)} />
       ) : (
         fallback || DEFAULT_AVATAR_SVG
       )}
@@ -72,13 +59,7 @@ export interface AvatarGroupProps extends React.HTMLAttributes<HTMLDivElement> {
   size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 }
 
-export function AvatarGroup({
-  className,
-  children,
-  max = 5,
-  size = 'md',
-  ...props
-}: AvatarGroupProps) {
+export function AvatarGroup({ className, children, max = 5, size = 'md', ...props }: AvatarGroupProps) {
   const childrenArray = React.Children.toArray(children);
   const visibleChildren = childrenArray.slice(0, max);
   const remainingCount = childrenArray.length - max;
@@ -98,7 +79,7 @@ export function AvatarGroup({
             'flex items-center justify-center border-2 border-white',
             shapeClasses.circle,
             sizeClasses[size as 'xs' | 'sm' | 'md' | 'lg' | 'xl' | '2xl'],
-            'bg-white dark:bg-slate-900 font-medium text-neutral-600'
+            'bg-white dark:bg-slate-900 font-medium text-neutral-600',
           )}
         >
           +{remainingCount}
@@ -107,4 +88,3 @@ export function AvatarGroup({
     </div>
   );
 }
-

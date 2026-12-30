@@ -5,7 +5,6 @@ import { env } from '../config/env.js';
 import { parseImages } from '../utils/mappers.js';
 import { log } from '../utils/logger.js';
 
-
 /** users 表精简投影 */
 interface UserIdNameRow {
   id: number;
@@ -59,7 +58,7 @@ export function safeFolderName(username: string): string {
   if (n === '.' || n === '..' || n === STAGING_DIR_NAME) return '';
   if (n.includes('/') || n.includes('\\') || n.includes('..')) return '';
   // 控制字符一律拒绝
-  if (/[\u0000-\u001f]/.test(n)) return '';
+  if (Array.from(n).some((ch) => ch.charCodeAt(0) < 0x20)) return '';
   return n;
 }
 
@@ -189,26 +188,30 @@ export function migrateLegacyFolders(): { movedFiles: number; renamedDirs: numbe
     }
 
     // 2) 改写数据库引用（followups.images 为 JSON 数组）
-    const rows = db.prepare('SELECT id, images FROM followups WHERE user_id = ?').all(u.id) as { id: number; images: string | null }[];
+    const rows = db.prepare('SELECT id, images FROM followups WHERE user_id = ?').all(u.id) as {
+      id: number;
+      images: string | null;
+    }[];
     const update = db.prepare('UPDATE followups SET images = ? WHERE id = ?');
     for (const r of rows) {
       const imgs = parseImages(r.images).map((p) =>
-        p.startsWith(legacyPrefix) ? newPrefix + p.slice(legacyPrefix.length) : p
+        p.startsWith(legacyPrefix) ? newPrefix + p.slice(legacyPrefix.length) : p,
       );
       update.run(JSON.stringify(imgs), r.id);
     }
 
     // 3) 改写草稿里的引用
-    const drafts = db.prepare('SELECT user_id, payload FROM drafts WHERE user_id = ?').all(u.id) as { user_id: number; payload: string }[];
+    const drafts = db.prepare('SELECT user_id, payload FROM drafts WHERE user_id = ?').all(u.id) as {
+      user_id: number;
+      payload: string;
+    }[];
     const updateDraft = db.prepare('UPDATE drafts SET payload = ? WHERE user_id = ?');
     for (const d of drafts) {
       try {
         const payload = JSON.parse(d.payload);
         if (Array.isArray(payload?.images)) {
           payload.images = payload.images.map((p: string) =>
-            typeof p === 'string' && p.startsWith(legacyPrefix)
-              ? newPrefix + p.slice(legacyPrefix.length)
-              : p
+            typeof p === 'string' && p.startsWith(legacyPrefix) ? newPrefix + p.slice(legacyPrefix.length) : p,
           );
           updateDraft.run(JSON.stringify(payload), u.id);
         }

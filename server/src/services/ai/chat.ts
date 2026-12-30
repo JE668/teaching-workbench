@@ -21,7 +21,7 @@ export interface ChatOptions {
 export async function generateChatOnce(
   userId: number,
   messages: ChatMessage[],
-  opts: ChatOptions = {}
+  opts: ChatOptions = {},
 ): Promise<string> {
   return withUserAiSlot(userId, async () => {
     const client = getSharedClient(userId);
@@ -36,24 +36,20 @@ export async function* streamChat(
   userId: number,
   messages: ChatMessage[],
   opts: ChatOptions = {},
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
 ): AsyncGenerator<string> {
   await acquireAiSlot('interactive', AI_QUEUE_TIMEOUT_MS, userId);
   const watchdog = startStreamWatchdog();
-  const mergedSignal = externalSignal
-    ? AbortSignal.any([watchdog.signal, externalSignal])
-    : watchdog.signal;
+  const mergedSignal = externalSignal ? AbortSignal.any([watchdog.signal, externalSignal]) : watchdog.signal;
   try {
     const client = getSharedClient(userId);
-    const stream = (await client.chat.completions.create(
-      buildChatRequest(userId, messages, opts, true),
-      { signal: mergedSignal }
-    )) as unknown as AsyncIterable<any>;
+    const stream = (await client.chat.completions.create(buildChatRequest(userId, messages, opts, true), {
+      signal: mergedSignal,
+    })) as unknown as AsyncIterable<any>;
     for await (const chunk of stream) {
       watchdog.kick();
-      const delta = chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta
-        ? chunk.choices[0].delta.content
-        : null;
+      const delta =
+        chunk && chunk.choices && chunk.choices[0] && chunk.choices[0].delta ? chunk.choices[0].delta.content : null;
       if (delta) yield delta as string;
     }
   } finally {
@@ -64,11 +60,7 @@ export async function* streamChat(
 
 /** 测试注入点 */
 type ChatGenerator = (userId: number, messages: ChatMessage[], opts: ChatOptions) => Promise<string>;
-type ChatStreamer = (
-  userId: number,
-  messages: ChatMessage[],
-  opts: ChatOptions
-) => AsyncGenerator<string>;
+type ChatStreamer = (userId: number, messages: ChatMessage[], opts: ChatOptions) => AsyncGenerator<string>;
 
 let chatOnceImpl: ChatGenerator = generateChatOnce;
 let chatStreamImpl: ChatStreamer = streamChat;
@@ -90,11 +82,7 @@ export function resetChatGenerator(): void {
 }
 
 /** 路由统一入口：通用非流式 */
-export function runChatOnce(
-  userId: number,
-  messages: ChatMessage[],
-  opts: ChatOptions = {}
-): Promise<string> {
+export function runChatOnce(userId: number, messages: ChatMessage[], opts: ChatOptions = {}): Promise<string> {
   return chatOnceImpl(userId, messages, opts);
 }
 
@@ -104,7 +92,7 @@ export function runChatStream(
   userId: number,
   messages: ChatMessage[],
   opts: ChatOptions = {},
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
 ): AsyncGenerator<string> {
   // 生产实现透传信号；测试注入点保留旧签名
   if (chatStreamImpl === streamChat) return streamChat(userId, messages, opts, externalSignal);

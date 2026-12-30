@@ -24,14 +24,7 @@ interface FilterBarProps {
  *
  * 老师统计 / 回复闭环两个看板共用，避免各写一套样式与选项。
  */
-export function FilterBar({
-  teachers,
-  teacherId,
-  onTeacherChange,
-  range,
-  onRangeChange,
-  right,
-}: FilterBarProps) {
+export function FilterBar({ teachers, teacherId, onTeacherChange, range, onRangeChange, right }: FilterBarProps) {
   const teacherOptions = teachers.map((t) => ({
     value: String(t.id),
     label: t.subject ? t.name + '（' + t.subject + '）' : t.name,

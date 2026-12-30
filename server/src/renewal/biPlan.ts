@@ -67,8 +67,7 @@ export function planWindows(anchorIso = isoToday()): PlanWindow[] {
 
 export function writeWindow(reportId: number, win: PlanWindow, rows: BiPlanRow[]): number {
   const fetchedAt = new Date().toISOString();
-  renewalDb.prepare('DELETE FROM renewal_plan_course WHERE report_id = ? AND week_start = ?')
-    .run(reportId, win.start);
+  renewalDb.prepare('DELETE FROM renewal_plan_course WHERE report_id = ? AND week_start = ?').run(reportId, win.start);
   const ins = renewalDb.prepare(`
     INSERT INTO renewal_plan_course
       (report_id, week_start, week_end, plan_date, student_id, student_name, grade, manager, teacher,
@@ -76,13 +75,28 @@ export function writeWindow(reportId: number, win: PlanWindow, rows: BiPlanRow[]
        fetched_at, source_row)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
-  rows.forEach(r => {
+  rows.forEach((r) => {
     // BI 的 dt 是具体排课日；周窗口查询偶有越界/空值，只保留落在这个窗口内的，避免把别周日期当「上次预排」。
     const planDate = r.planDate && r.planDate >= win.start && r.planDate <= win.end ? r.planDate : null;
     ins.run(
-      reportId, win.start, win.end, planDate, r.studentId, r.studentName, r.grade, r.manager, r.teacher,
-      r.subject, r.productType, r.studentStatus, r.chargeStatus, r.periodName, r.courseNum,
-      r.planHours, fetchedAt, r.sourceRow,
+      reportId,
+      win.start,
+      win.end,
+      planDate,
+      r.studentId,
+      r.studentName,
+      r.grade,
+      r.manager,
+      r.teacher,
+      r.subject,
+      r.productType,
+      r.studentStatus,
+      r.chargeStatus,
+      r.periodName,
+      r.courseNum,
+      r.planHours,
+      fetchedAt,
+      r.sourceRow,
     );
   });
   return rows.length;
@@ -93,7 +107,7 @@ export type PlanSyncStatus = 'succeeded' | 'auth_expired' | 'failed';
 /** 整日快照：替换明细并写入同步头；零行是真实的「当天没排课」，与「尚未同步」区分。 */
 export function writePlanDay(reportId: number, planDate: string, rows: BiPlanRow[]): number {
   const fetchedAt = new Date().toISOString();
-  const invalid = rows.find(r => r.planDate !== planDate);
+  const invalid = rows.find((r) => r.planDate !== planDate);
   if (invalid) {
     throw new Error('排课日快照日期不符：期望 ' + planDate + '，BI 返回 ' + (invalid.planDate ?? '空'));
   }
@@ -106,13 +120,33 @@ export function writePlanDay(reportId: number, planDate: string, rows: BiPlanRow
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const r of rows) {
-      ins.run(reportId, planDate, r.studentId, r.studentName, r.grade, r.manager, r.teacher, r.subject,
-        r.productType, r.studentStatus, r.chargeStatus, r.periodName, r.courseNum, r.planHours, fetchedAt, r.sourceRow);
+      ins.run(
+        reportId,
+        planDate,
+        r.studentId,
+        r.studentName,
+        r.grade,
+        r.manager,
+        r.teacher,
+        r.subject,
+        r.productType,
+        r.studentStatus,
+        r.chargeStatus,
+        r.periodName,
+        r.courseNum,
+        r.planHours,
+        fetchedAt,
+        r.sourceRow,
+      );
     }
-    renewalDb.prepare(`
+    renewalDb
+      .prepare(
+        `
       INSERT INTO renewal_plan_day_sync (report_id, plan_date, row_count, fetched_at) VALUES (?, ?, ?, ?)
       ON CONFLICT(report_id, plan_date) DO UPDATE SET row_count = excluded.row_count, fetched_at = excluded.fetched_at
-    `).run(reportId, planDate, rows.length, fetchedAt);
+    `,
+      )
+      .run(reportId, planDate, rows.length, fetchedAt);
   });
   replace();
   return rows.length;
@@ -135,15 +169,20 @@ export interface PlanDaySnapshot {
 
 /** 某天的完整排课快照；没有同步头返回 null，不能用周表或空数组替代。 */
 export function getPlanDaySnapshot(reportId: number, date: string): PlanDaySnapshot | null {
-  const head = renewalDb.prepare('SELECT fetched_at FROM renewal_plan_day_sync WHERE report_id = ? AND plan_date = ?')
+  const head = renewalDb
+    .prepare('SELECT fetched_at FROM renewal_plan_day_sync WHERE report_id = ? AND plan_date = ?')
     .get(reportId, date) as { fetched_at: string } | undefined;
   if (!head) return null;
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id AS studentId, student_name AS studentName, grade, manager, subject,
            student_status AS studentStatus, course_num AS courseNum, plan_hours AS planHours
     FROM renewal_plan_day WHERE report_id = ? AND plan_date = ?
     ORDER BY manager, student_id, id
-  `).all(reportId, date) as PlanDaySnapshot['rows'];
+  `,
+    )
+    .all(reportId, date) as PlanDaySnapshot['rows'];
   return { date, fetchedAt: head.fetched_at, rows };
 }
 
@@ -200,16 +239,23 @@ export async function runPlanSync(
   const session = readSession(options.userId);
   if (!session) {
     return {
-      status: 'auth_expired', reportId, anchor,
-      windows: wins.map(w => ({ ...w, rows: 0 })),
-      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, dayRows: 0, consumeMonth,
+      status: 'auth_expired',
+      reportId,
+      anchor,
+      windows: wins.map((w) => ({ ...w, rows: 0 })),
+      snapshot: dt,
+      balanceRows: 0,
+      registerRows: 0,
+      consumeRows: 0,
+      dayRows: 0,
+      consumeMonth,
       fetchedAt: null,
       message: '还没有保存 BI 会话，请先在 BI 登录后把 Cookie 粘进设置里',
     };
   }
   try {
     const [fetched, todayPlan, balance, register, consume] = await Promise.all([
-      Promise.all(wins.map(w => fetchPlanWindow(session, w.start, w.end))),
+      Promise.all(wins.map((w) => fetchPlanWindow(session, w.start, w.end))),
       fetchPlanWindow(session, anchor, anchor),
       fetchSubjectStatusLive(session, dt),
       fetchRegisterStudents(session, dt),
@@ -229,14 +275,35 @@ export async function runPlanSync(
     if (registerRows === 0) notes.push('在册学生 0 行，学校信息沿用上次');
     if (consumeRows === 0) notes.push('本月辅导 0 行，沿用上次');
     return {
-      status: 'succeeded', reportId, anchor, windows: counts,
-      snapshot: dt, balanceRows, registerRows, consumeRows, dayRows, consumeMonth,
+      status: 'succeeded',
+      reportId,
+      anchor,
+      windows: counts,
+      snapshot: dt,
+      balanceRows,
+      registerRows,
+      consumeRows,
+      dayRows,
+      consumeMonth,
       fetchedAt: new Date().toISOString(),
-      message: '已同步排课：本周 ' + (counts.find(w => w.key === 'this')?.rows ?? 0) + ' 行 / 下周 ' +
-        (counts.find(w => w.key === 'next')?.rows ?? 0) + ' 行；' + dt + ' 科目余额 ' +
-        (balanceRows > 0 ? balanceRows + ' 行' : '沿用旧值') + '；在册 ' +
-        (registerRows > 0 ? registerRows + ' 人' : '沿用旧值') + '；' +
-        consumeMonth + ' 辅导 ' + (consumeRows > 0 ? consumeRows + ' 行' : '沿用旧值') + '；今日排课 ' + dayRows + ' 行' +
+      message:
+        '已同步排课：本周 ' +
+        (counts.find((w) => w.key === 'this')?.rows ?? 0) +
+        ' 行 / 下周 ' +
+        (counts.find((w) => w.key === 'next')?.rows ?? 0) +
+        ' 行；' +
+        dt +
+        ' 科目余额 ' +
+        (balanceRows > 0 ? balanceRows + ' 行' : '沿用旧值') +
+        '；在册 ' +
+        (registerRows > 0 ? registerRows + ' 人' : '沿用旧值') +
+        '；' +
+        consumeMonth +
+        ' 辅导 ' +
+        (consumeRows > 0 ? consumeRows + ' 行' : '沿用旧值') +
+        '；今日排课 ' +
+        dayRows +
+        ' 行' +
         (notes.length > 0 ? '（' + notes.join('；') + '）' : ''),
     };
   } catch (error) {
@@ -244,10 +311,18 @@ export async function runPlanSync(
     const status: PlanSyncStatus = error instanceof BiAuthError ? 'auth_expired' : 'failed';
     log.warn({ err: message, reportId, anchor, status }, 'BI 排课同步失败');
     return {
-      status, reportId, anchor,
-      windows: wins.map(w => ({ ...w, rows: 0 })),
-      snapshot: dt, balanceRows: 0, registerRows: 0, consumeRows: 0, dayRows: 0, consumeMonth,
-      fetchedAt: null, message,
+      status,
+      reportId,
+      anchor,
+      windows: wins.map((w) => ({ ...w, rows: 0 })),
+      snapshot: dt,
+      balanceRows: 0,
+      registerRows: 0,
+      consumeRows: 0,
+      dayRows: 0,
+      consumeMonth,
+      fetchedAt: null,
+      message,
     };
   }
 }
@@ -411,7 +486,8 @@ export type ConsumeGroup = keyof typeof CONSUME_GROUPS;
 
 /** 学生级余额：一个学生多科次要加起来；subjects 记的是科次行数，不是人数 */
 function sumByStudent(rows: Array<{ id: string | null; hours: number | null }>): {
-  map: Map<string, number>; subjects: number;
+  map: Map<string, number>;
+  subjects: number;
 } {
   const map = new Map<string, number>();
   let subjects = 0;
@@ -426,29 +502,44 @@ function sumByStudent(rows: Array<{ id: string | null; hours: number | null }>):
 
 /** Excel 那版（续科率科次明细，跟着上传那份导出走） */
 function excelRemaining(reportId: number): { map: Map<string, number>; subjects: number } {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id AS id, COALESCE(remaining_hours, 0) AS hours
     FROM renewal_subject_detail
     WHERE report_id = ? AND ${IN_STUDY}
-  `).all(reportId) as Array<{ id: string | null; hours: number | null }>;
+  `,
+    )
+    .all(reportId) as Array<{ id: string | null; hours: number | null }>;
   return sumByStudent(rows);
 }
 
 /** BI 科目余额：取最新快照日，避免跨日残留两天的数被加在一起 */
 function biRemaining(reportId: number): {
-  map: Map<string, number>; snapshot: string | null; fetchedAt: string | null; subjects: number;
+  map: Map<string, number>;
+  snapshot: string | null;
+  fetchedAt: string | null;
+  subjects: number;
 } | null {
-  const head = renewalDb.prepare(`
+  const head = renewalDb
+    .prepare(
+      `
     SELECT MAX(snapshot_dt) AS dt, MAX(fetched_at) AS at
     FROM renewal_plan_balance WHERE report_id = ?
-  `).get(reportId) as { dt: string | null; at: string | null } | undefined;
+  `,
+    )
+    .get(reportId) as { dt: string | null; at: string | null } | undefined;
   const snapshot = head?.dt ?? null;
   if (!snapshot) return null;
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id AS id, COALESCE(remaining_hours, 0) AS hours
     FROM renewal_plan_balance
     WHERE report_id = ? AND snapshot_dt = ? AND ${IN_STUDY_LIVE}
-  `).all(reportId, snapshot) as Array<{ id: string | null; hours: number | null }>;
+  `,
+    )
+    .all(reportId, snapshot) as Array<{ id: string | null; hours: number | null }>;
   const { map, subjects } = sumByStudent(rows);
   return { map, snapshot, fetchedAt: head?.at ?? null, subjects };
 }
@@ -459,9 +550,7 @@ function biRemaining(reportId: number): {
  * 优先 BI 科目状态快照（科目级真余额）：Excel 那份导出停在数据截止日，隔一周就整月
  * 不动；BI 拉不到（没会话 / 还没同步过）才退回 Excel，并在页面上标出来源。
  */
-export function liveRemaining(
-  reportId: number,
-): { map: Map<string, number>; info: PlanRemainingInfo } | null {
+export function liveRemaining(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } | null {
   const live = biRemaining(reportId);
   if (!live || live.subjects === 0) return null;
   return {
@@ -475,9 +564,7 @@ export function liveRemaining(
   };
 }
 
-export function remainingOf(
-  reportId: number,
-): { map: Map<string, number>; info: PlanRemainingInfo } {
+export function remainingOf(reportId: number): { map: Map<string, number>; info: PlanRemainingInfo } {
   const live = liveRemaining(reportId);
   if (live) return live;
   const excel = excelRemaining(reportId);
@@ -502,19 +589,31 @@ export interface RegisterSnapshot {
 }
 
 function registerOf(reportId: number): RegisterSnapshot {
-  const head = renewalDb.prepare(`
+  const head = renewalDb
+    .prepare(
+      `
     SELECT MAX(snapshot_dt) AS dt, MAX(fetched_at) AS at
     FROM renewal_student_register WHERE report_id = ?
-  `).get(reportId) as { dt: string | null; at: string | null } | undefined;
+  `,
+    )
+    .get(reportId) as { dt: string | null; at: string | null } | undefined;
   const snapshot = head?.dt ?? null;
   const empty: RegisterSnapshot = {
-    school: new Map(), rest: new Map(), snapshot: null, fetchedAt: null, students: 0,
+    school: new Map(),
+    rest: new Map(),
+    snapshot: null,
+    fetchedAt: null,
+    students: 0,
   };
   if (!snapshot) return empty;
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT student_id AS id, school, rest_quantity
     FROM renewal_student_register WHERE report_id = ? AND snapshot_dt = ?
-  `).all(reportId, snapshot) as Array<{ id: string | null; school: string | null; rest_quantity: number | null }>;
+  `,
+    )
+    .all(reportId, snapshot) as Array<{ id: string | null; school: string | null; rest_quantity: number | null }>;
   const school = new Map<string, string>();
   const rest = new Map<string, number>();
   for (const row of rows) {
@@ -534,13 +633,19 @@ export function schoolOf(reportId: number): Map<string, string> {
 
 /** 本月实际辅导汇总（取最新统计月） */
 export function consumeSummary(reportId: number): PlanConsumeInfo | null {
-  const head = renewalDb.prepare(`
+  const head = renewalDb
+    .prepare(
+      `
     SELECT MAX(stat_month) AS month, MAX(snapshot_dt) AS dt, MAX(fetched_at) AS at
     FROM renewal_month_consume WHERE report_id = ?
-  `).get(reportId) as { month: string | null; dt: string | null; at: string | null } | undefined;
+  `,
+    )
+    .get(reportId) as { month: string | null; dt: string | null; at: string | null } | undefined;
   const month = head?.month ?? null;
   if (!month) return null;
-  const agg = renewalDb.prepare(`
+  const agg = renewalDb
+    .prepare(
+      `
     SELECT COUNT(*) AS rows, COUNT(DISTINCT student_id) AS students,
            SUM(COALESCE(consume_hours, 0)) AS hours,
            SUM(COALESCE(real_amount, 0)) AS amount,
@@ -548,10 +653,19 @@ export function consumeSummary(reportId: number): PlanConsumeInfo | null {
            ${MULTI_HOURS_SQL} AS multiHours,
            ${MULTI_COUNT_SQL} AS multiCourses
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
-  `).get(reportId, month) as {
-    rows: number; students: number; hours: number | null; amount: number | null;
-    teacherHours: number | null; multiHours: number | null; multiCourses: number | null;
-  } | undefined;
+  `,
+    )
+    .get(reportId, month) as
+    | {
+        rows: number;
+        students: number;
+        hours: number | null;
+        amount: number | null;
+        teacherHours: number | null;
+        multiHours: number | null;
+        multiCourses: number | null;
+      }
+    | undefined;
   const totalRows = Number(agg?.rows ?? 0);
   return {
     month,
@@ -586,8 +700,7 @@ const MULTI_HOURS_SQL =
   "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) <> '1对1' THEN COALESCE(consume_hours, 0) ELSE 0 END)";
 
 /** 折不动的那部分：1对多 科次数 */
-const MULTI_COUNT_SQL =
-  "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) <> '1对1' THEN 1 ELSE 0 END)";
+const MULTI_COUNT_SQL = "SUM(CASE WHEN TRIM(COALESCE(product_type, '')) <> '1对1' THEN 1 ELSE 0 END)";
 
 function round2(value: number | null | undefined): number {
   const num = Number(value ?? 0);
@@ -595,15 +708,17 @@ function round2(value: number | null | undefined): number {
 }
 
 /**
-* 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT。
-*
-* 排序按课时降序，不按科次：科次在老师这一层几乎没有区分度（实测前五名都是 11–14 科次），
+ * 本月辅导按某一维分组小计；同一学生在多科目出现，人数取 DISTINCT。
+ *
+ * 排序按课时降序，不按科次：科次在老师这一层几乎没有区分度（实测前五名都是 11–14 科次），
  * 学管要判断「谁的课重」看的是课时；1对多学生课时会因班额被放大，所以老师、科组、
  * 科目都优先按教师课时（可折算的 1对1 部分）降序，再按学生课时、科次兜底，顺序稳定。
-*/
+ */
 function consumeGroup(reportId: number, month: string, group: ConsumeGroup): ConsumeBucket[] {
   const spec = CONSUME_GROUPS[group];
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT COALESCE(NULLIF(TRIM(${spec.column}), ''), ?) AS label,
            COUNT(*) AS courseNum,
            COUNT(DISTINCT student_id) AS students,
@@ -614,11 +729,19 @@ function consumeGroup(reportId: number, month: string, group: ConsumeGroup): Con
            ${MULTI_COUNT_SQL} AS multiCourses
     FROM renewal_month_consume WHERE report_id = ? AND stat_month = ?
     GROUP BY label ORDER BY teacherHours DESC, hours DESC, courseNum DESC, label ASC
-  `).all(spec.empty, reportId, month) as Array<{
-    label: string; courseNum: number; students: number; hours: number | null; amount: number | null;
-    teacherHours: number | null; multiHours: number | null; multiCourses: number | null;
+  `,
+    )
+    .all(spec.empty, reportId, month) as Array<{
+    label: string;
+    courseNum: number;
+    students: number;
+    hours: number | null;
+    amount: number | null;
+    teacherHours: number | null;
+    multiHours: number | null;
+    multiCourses: number | null;
   }>;
-  return rows.map(row => ({
+  return rows.map((row) => ({
     key: row.label,
     label: row.label,
     courseNum: Number(row.courseNum ?? 0),
@@ -641,9 +764,12 @@ export function getConsumeRows(
   reportId: number,
   opts: { group?: ConsumeGroup | 'all'; key?: string; limit?: number } = {},
 ): { rows: ConsumeRow[]; truncated: boolean } {
-  const month = (renewalDb.prepare(
-    'SELECT MAX(stat_month) AS month FROM renewal_month_consume WHERE report_id = ?',
-  ).get(reportId) as { month: string | null } | undefined)?.month ?? null;
+  const month =
+    (
+      renewalDb
+        .prepare('SELECT MAX(stat_month) AS month FROM renewal_month_consume WHERE report_id = ?')
+        .get(reportId) as { month: string | null } | undefined
+    )?.month ?? null;
   if (!month) return { rows: [], truncated: false };
 
   const limit = Math.min(Math.max(opts.limit ?? 3000, 1), 5000);
@@ -657,23 +783,33 @@ export function getConsumeRows(
   }
 
   const school = schoolOf(reportId);
-  const fetched = renewalDb.prepare(`
+  const fetched = renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, subject, teacher, teacher_no, manager,
            COALESCE(consume_hours, 0) AS hours, COALESCE(real_amount, 0) AS amount,
            CASE WHEN TRIM(COALESCE(product_type, '')) = '1对1'
                 THEN COALESCE(consume_hours, 0) END AS teacherHours
     FROM renewal_month_consume WHERE ${where.join(' AND ')}
     ORDER BY COALESCE(consume_hours, 0) DESC LIMIT ?
-  `).all(...params, limit + 1) as Array<{
-    student_id: string; student_name: string | null; subject: string | null;
-    teacher: string | null; teacher_no: string | null; manager: string | null;
-    hours: number; amount: number; teacherHours: number | null;
+  `,
+    )
+    .all(...params, limit + 1) as Array<{
+    student_id: string;
+    student_name: string | null;
+    subject: string | null;
+    teacher: string | null;
+    teacher_no: string | null;
+    manager: string | null;
+    hours: number;
+    amount: number;
+    teacherHours: number | null;
   }>;
 
   const truncated = fetched.length > limit;
   return {
     truncated,
-    rows: fetched.slice(0, limit).map(row => ({
+    rows: fetched.slice(0, limit).map((row) => ({
       studentId: String(row.student_id),
       studentName: row.student_name ?? String(row.student_id),
       school: school.get(String(row.student_id)) ?? null,
@@ -697,7 +833,7 @@ const BALANCE_STATUSES = new Set(['在读', '停课', '待开课', '']);
 
 /** 科目余额整份换掉（只留最新快照日，不按日堆积） */
 function writeBalance(reportId: number, snapshotDt: string, rows: BiSubjectStatusRow[]): number {
-  const kept = rows.filter(row => BALANCE_STATUSES.has((row.subjectStatus ?? '').trim()));
+  const kept = rows.filter((row) => BALANCE_STATUSES.has((row.subjectStatus ?? '').trim()));
   const fetchedAt = new Date().toISOString();
   renewalDb.prepare('DELETE FROM renewal_plan_balance WHERE report_id = ?').run(reportId);
   const ins = renewalDb.prepare(`
@@ -708,9 +844,20 @@ function writeBalance(reportId: number, snapshotDt: string, rows: BiSubjectStatu
   `);
   for (const row of kept) {
     ins.run(
-      reportId, snapshotDt, row.studentId, row.studentName, row.grade, row.manager, row.managerNo,
-      row.subject, row.subjectStatus, row.courseProduct, row.remainingHours, row.changeDate,
-      fetchedAt, row.sourceRow,
+      reportId,
+      snapshotDt,
+      row.studentId,
+      row.studentName,
+      row.grade,
+      row.manager,
+      row.managerNo,
+      row.subject,
+      row.subjectStatus,
+      row.courseProduct,
+      row.remainingHours,
+      row.changeDate,
+      fetchedAt,
+      row.sourceRow,
     );
   }
   return kept.length;
@@ -729,21 +876,30 @@ function writeRegister(reportId: number, snapshotDt: string, rows: BiRegisterStu
   `);
   for (const row of rows) {
     ins.run(
-      reportId, snapshotDt, row.studentId, row.studentName, row.grade, row.manager, row.managerNo,
-      row.school, row.studentStatus, row.oooStatus, row.otmStatus, row.restQuantity, row.oooRest,
-      row.otmRest, row.ottRest, fetchedAt, row.sourceRow,
+      reportId,
+      snapshotDt,
+      row.studentId,
+      row.studentName,
+      row.grade,
+      row.manager,
+      row.managerNo,
+      row.school,
+      row.studentStatus,
+      row.oooStatus,
+      row.otmStatus,
+      row.restQuantity,
+      row.oooRest,
+      row.otmRest,
+      row.ottRest,
+      fetchedAt,
+      row.sourceRow,
     );
   }
   return rows.length;
 }
 
 /** 本月辅导科次整份换掉（只留最新统计月） */
-function writeConsume(
-  reportId: number,
-  statMonth: string,
-  snapshotDt: string,
-  rows: BiConsumeRow[],
-): number {
+function writeConsume(reportId: number, statMonth: string, snapshotDt: string, rows: BiConsumeRow[]): number {
   const fetchedAt = new Date().toISOString();
   renewalDb.prepare('DELETE FROM renewal_month_consume WHERE report_id = ?').run(reportId);
   const ins = renewalDb.prepare(`
@@ -755,26 +911,52 @@ function writeConsume(
   `);
   for (const row of rows) {
     ins.run(
-      reportId, statMonth, snapshotDt, row.studentId, row.studentName, row.grade, row.manager,
-      row.managerNo, row.subject, row.teacher, row.teacherNo, row.productCharacter, row.productType,
-      row.consumeHours, row.realAmount, row.totalAmount, row.promotionAmount, fetchedAt, row.sourceRow,
+      reportId,
+      statMonth,
+      snapshotDt,
+      row.studentId,
+      row.studentName,
+      row.grade,
+      row.manager,
+      row.managerNo,
+      row.subject,
+      row.teacher,
+      row.teacherNo,
+      row.productCharacter,
+      row.productType,
+      row.consumeHours,
+      row.realAmount,
+      row.totalAmount,
+      row.promotionAmount,
+      fetchedAt,
+      row.sourceRow,
     );
   }
   return rows.length;
 }
 
 interface PlanRawRow {
-  student_id: string; student_name: string; grade: string | null; manager: string | null;
-  subject: string | null; product_type: string | null; student_status: string | null;
-  course_num: number | null; plan_hours: number | null;
+  student_id: string;
+  student_name: string;
+  grade: string | null;
+  manager: string | null;
+  subject: string | null;
+  product_type: string | null;
+  student_status: string | null;
+  course_num: number | null;
+  plan_hours: number | null;
 }
 
 function rowsOf(reportId: number, start: string): PlanRawRow[] {
-  return renewalDb.prepare(`
+  return renewalDb
+    .prepare(
+      `
     SELECT student_id, student_name, grade, manager, subject, product_type, student_status,
            course_num, plan_hours
     FROM renewal_plan_course WHERE report_id = ? AND week_start = ?
-  `).all(reportId, start) as PlanRawRow[];
+  `,
+    )
+    .all(reportId, start) as PlanRawRow[];
 }
 
 function foldStudents(rows: PlanRawRow[]): PlanStudentRow[] {
@@ -813,9 +995,9 @@ function bucketOf(remaining: number | null, hours: number): PlanStudentBucket {
 
 export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
   const wins = planWindows(anchor);
-  const thisWin = wins.find(w => w.key === 'this')!;
-  const lastWin = wins.find(w => w.key === 'last')!;
-  const nextWin = wins.find(w => w.key === 'next')!;
+  const thisWin = wins.find((w) => w.key === 'this')!;
+  const lastWin = wins.find((w) => w.key === 'last')!;
+  const nextWin = wins.find((w) => w.key === 'next')!;
 
   const thisRows = rowsOf(reportId, thisWin.start);
   const lastRows = rowsOf(reportId, lastWin.start);
@@ -826,12 +1008,12 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
   const thisStudents = foldStudents(thisRows);
   const lastStudents = foldStudents(lastRows);
   const nextStudents = foldStudents(nextRows);
-  const thisIds = new Set(thisStudents.map(s => s.studentId));
+  const thisIds = new Set(thisStudents.map((s) => s.studentId));
 
   // 断档：上周排了、本周一行都没有
   const gap: PlanGapRow[] = lastStudents
-    .filter(s => !thisIds.has(s.studentId))
-    .map(s => {
+    .filter((s) => !thisIds.has(s.studentId))
+    .map((s) => {
       const rem = remaining.has(s.studentId) ? remaining.get(s.studentId)! : null;
       return {
         ...s,
@@ -844,7 +1026,7 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
 
   // 结课预警：本周还在上课，但这周上完就没了 / 两周内没了
   const finish: PlanFinishRow[] = thisStudents
-    .map(s => {
+    .map((s) => {
       const rem = remaining.has(s.studentId) ? remaining.get(s.studentId)! : null;
       const after = rem === null ? null : Math.max(0, rem - s.hours);
       const bucket: PlanFinishBucket = rem !== null && rem <= s.hours + 0.5 ? 'runout' : 'soon';
@@ -856,7 +1038,7 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
         bucket,
       };
     })
-    .filter(s => s.remainingHours !== null && s.remainingHours <= s.hours * 2 + 0.5)
+    .filter((s) => s.remainingHours !== null && s.remainingHours <= s.hours * 2 + 0.5)
     .sort((a, b) => (a.remainingHours ?? 1e9) - (b.remainingHours ?? 1e9));
 
   const byManager = new Map<string, { key: string; students: Set<string>; hours: number }>();
@@ -876,9 +1058,11 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
     bySubject.set(key, item);
   }
 
-  const fetchedAt = (renewalDb.prepare(
-    'SELECT MAX(fetched_at) AS at FROM renewal_plan_course WHERE report_id = ?',
-  ).get(reportId) as { at: string | null } | undefined)?.at ?? null;
+  const fetchedAt =
+    (
+      renewalDb.prepare('SELECT MAX(fetched_at) AS at FROM renewal_plan_course WHERE report_id = ?').get(reportId) as
+        { at: string | null } | undefined
+    )?.at ?? null;
 
   const consume = consumeSummary(reportId);
   const counts = { exhausted: 0, low: 0, idle: 0, unknown: 0, total: gap.length };
@@ -896,10 +1080,10 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
       courseNum: thisRows.reduce((sum, r) => sum + Number(r.course_num ?? 0), 0),
       hours: thisRows.reduce((sum, r) => sum + Number(r.plan_hours ?? 0), 0),
       byManager: Array.from(byManager.values())
-        .map(p => ({ key: p.key, label: p.key, students: p.students.size, hours: p.hours }))
+        .map((p) => ({ key: p.key, label: p.key, students: p.students.size, hours: p.hours }))
         .sort((a, b) => b.hours - a.hours),
       bySubject: Array.from(bySubject.values())
-        .map(p => ({ subject: p.subject, students: p.students.size, hours: p.hours }))
+        .map((p) => ({ subject: p.subject, students: p.students.size, hours: p.hours }))
         .sort((a, b) => b.hours - a.hours),
       nextWeekStudents: nextStudents.length,
       nextWeekHours: nextRows.reduce((sum, r) => sum + Number(r.plan_hours ?? 0), 0),
@@ -909,20 +1093,23 @@ export function getPlanBoard(reportId: number, anchor = isoToday()): PlanBoard {
     finish,
     remaining: remainingInfo,
     consume,
-    note: '排课口径：自然周（周一起，含已上完和还没上的课）。上周排了课、本周一行都没有的学生单独列出；' +
-      '剩余课时取 ' + (remainingInfo.source === 'bi'
+    note:
+      '排课口径：自然周（周一起，含已上完和还没上的课）。上周排了课、本周一行都没有的学生单独列出；' +
+      '剩余课时取 ' +
+      (remainingInfo.source === 'bi'
         ? 'BI「学生科目状态统计」' + (remainingInfo.snapshot ?? '') + ' 当日的科目余额（在读科次，不含停课/结课）'
         : remainingInfo.source === 'excel'
           ? 'Excel 导出的月初剩余（BI 未取到，数字跟着数据截止日）'
           : '在册科次（这批还没有课时数据）') +
-      '；学校取 BI 在册学生 ' + (register.snapshot ?? '（还没同步）') + ' 那天的在读学校。',
+      '；学校取 BI 在册学生 ' +
+      (register.snapshot ?? '（还没同步）') +
+      ' 那天的在读学校。',
   };
 }
 
 /** 该批次是否已有排课快照（决定页面走 BI 还是回退到 Excel 课次） */
 export function hasPlanSnapshot(reportId: number): boolean {
-  const row = renewalDb.prepare(
-    'SELECT COUNT(*) AS n FROM renewal_plan_course WHERE report_id = ?',
-  ).get(reportId) as { n: number } | undefined;
+  const row = renewalDb.prepare('SELECT COUNT(*) AS n FROM renewal_plan_course WHERE report_id = ?').get(reportId) as
+    { n: number } | undefined;
   return Number(row?.n ?? 0) > 0;
 }

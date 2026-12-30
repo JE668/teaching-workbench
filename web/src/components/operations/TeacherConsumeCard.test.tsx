@@ -15,11 +15,38 @@ const DATA: OpsTeacherConsumeLive = {
   note: 'BI 个性化辅导科次明细 · 仅统计 1对1 与 1对多，其他产品（含班课）不计入。1对1 的学生课时等于教师实际授课时长，1对多未提供班额，不能折算教师课时。科目组按科目归并，不是教师组织架构。',
   months: [
     {
-      month: '2026-12', hours: 13.5, oneOnOneHours: 6.5, oneToManyHours: 7, otherHours: 0,
-      teachers: 2, students: 3, records: 5, fetchedAt: '2026-12-18T10:00:00.000Z',
+      month: '2026-12',
+      hours: 13.5,
+      oneOnOneHours: 6.5,
+      oneToManyHours: 7,
+      otherHours: 0,
+      teachers: 2,
+      students: 3,
+      records: 5,
+      fetchedAt: '2026-12-18T10:00:00.000Z',
       rows: [
-        { teacher: '张老师', teacherNo: 'T1', groups: ['数学组', '文科组'], subjects: ['数学', '英语'], hours: 9.5, oneOnOneHours: 5.5, oneToManyHours: 4, otherHours: 0, students: 2 },
-        { teacher: '李老师', teacherNo: 'T2', groups: ['理综组'], subjects: ['物理', '化学'], hours: 4, oneOnOneHours: 1, oneToManyHours: 3, otherHours: 0, students: 1 },
+        {
+          teacher: '张老师',
+          teacherNo: 'T1',
+          groups: ['数学组', '文科组'],
+          subjects: ['数学', '英语'],
+          hours: 9.5,
+          oneOnOneHours: 5.5,
+          oneToManyHours: 4,
+          otherHours: 0,
+          students: 2,
+        },
+        {
+          teacher: '李老师',
+          teacherNo: 'T2',
+          groups: ['理综组'],
+          subjects: ['物理', '化学'],
+          hours: 4,
+          oneOnOneHours: 1,
+          oneToManyHours: 3,
+          otherHours: 0,
+          students: 1,
+        },
       ],
       byGroup: [
         { group: '数学组', hours: 5.5, oneOnOneHours: 5.5, oneToManyHours: 0, otherHours: 0, share: 40.7, teachers: 1 },
@@ -28,18 +55,39 @@ const DATA: OpsTeacherConsumeLive = {
       ],
     },
     {
-      month: '2026-11', hours: 8, oneOnOneHours: 8, oneToManyHours: 0, otherHours: 0,
-      teachers: 1, students: 2, records: 2, fetchedAt: '2026-12-12T00:00:00.000Z',
+      month: '2026-11',
+      hours: 8,
+      oneOnOneHours: 8,
+      oneToManyHours: 0,
+      otherHours: 0,
+      teachers: 1,
+      students: 2,
+      records: 2,
+      fetchedAt: '2026-12-12T00:00:00.000Z',
       rows: [
-        { teacher: '陈老师', teacherNo: 'T9', groups: ['数学组'], subjects: ['数学'], hours: 8, oneOnOneHours: 8, oneToManyHours: 0, otherHours: 0, students: 2 },
+        {
+          teacher: '陈老师',
+          teacherNo: 'T9',
+          groups: ['数学组'],
+          subjects: ['数学'],
+          hours: 8,
+          oneOnOneHours: 8,
+          oneToManyHours: 0,
+          otherHours: 0,
+          students: 2,
+        },
       ],
-      byGroup: [{ group: '数学组', hours: 8, oneOnOneHours: 8, oneToManyHours: 0, otherHours: 0, share: 100, teachers: 1 }],
+      byGroup: [
+        { group: '数学组', hours: 8, oneOnOneHours: 8, oneToManyHours: 0, otherHours: 0, share: 100, teachers: 1 },
+      ],
     },
   ],
 };
 
 describe('TeacherConsumeCard', () => {
-  beforeEach(() => { vi.mocked(downloadCsv).mockClear(); });
+  beforeEach(() => {
+    vi.mocked(downloadCsv).mockClear();
+  });
 
   it('默认展示最新月、个性化口径 KPI、科目归组与教师明细，不再显示其他产品', () => {
     render(<TeacherConsumeCard teacherConsume={DATA} />);
@@ -93,8 +141,16 @@ describe('TeacherConsumeCard', () => {
   it('导出当前月的教师明细并携带月份列', async () => {
     const user = userEvent.setup();
     render(<TeacherConsumeCard teacherConsume={DATA} baseName="小榄中心-2026-12" />);
-    expect(TEACHER_CONSUME_COLUMNS.map(column => column.label)).toEqual([
-      '月份', '教师', '工号', '归并科目组', '涉及科目', '学生课消课时', '其中1对1课时', '其中1对多学生课时', '覆盖学生数',
+    expect(TEACHER_CONSUME_COLUMNS.map((column) => column.label)).toEqual([
+      '月份',
+      '教师',
+      '工号',
+      '归并科目组',
+      '涉及科目',
+      '学生课消课时',
+      '其中1对1课时',
+      '其中1对多学生课时',
+      '覆盖学生数',
     ]);
     await user.click(screen.getByRole('button', { name: '导出教师课消明细' }));
     expect(downloadCsv).toHaveBeenLastCalledWith('小榄中心-2026-12-教师课消-2026-12', TEACHER_CONSUME_COLUMNS, [

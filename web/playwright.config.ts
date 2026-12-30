@@ -43,9 +43,7 @@ export default defineConfig({
     // 复用系统 Chrome，不下载 Playwright 自带浏览器
     // （macOS 13 已不被新版 Playwright 支持；CI 的 ubuntu runner 自带 Chrome）
     // E2E_CHROME_PATH：本地/沙箱没有系统 Chrome 时，指向 Chrome for Testing 的可执行文件
-    ...(process.env.E2E_CHROME_PATH
-      ? { executablePath: process.env.E2E_CHROME_PATH }
-      : { channel: 'chrome' as const }),
+    ...(process.env.E2E_CHROME_PATH ? { executablePath: process.env.E2E_CHROME_PATH } : { channel: 'chrome' as const }),
     locale: 'zh-CN',
     timezoneId: 'Asia/Shanghai',
     trace: 'retain-on-failure',
@@ -101,7 +99,12 @@ export default defineConfig({
     },
     // 志愿填报微服务（静态 JSON 数据，2023-2026 中山数据）
     {
-      command: 'bash -c "' + VENV_BOOTSTRAP + '; cd ../server/microservices/volunteer-info && PORT=' + VOLUNTEER_PORT + ' ../.venv/bin/python app.py"',
+      command:
+        'bash -c "' +
+        VENV_BOOTSTRAP +
+        '; cd ../server/microservices/volunteer-info && PORT=' +
+        VOLUNTEER_PORT +
+        ' ../.venv/bin/python app.py"',
       url: 'http://127.0.0.1:' + VOLUNTEER_PORT + '/api/volunteer/health',
       reuseExistingServer: false,
       stdout: 'ignore',
@@ -109,7 +112,12 @@ export default defineConfig({
     },
     // 教学数据微服务（pandas 重依赖，venv 自举较慢时首次 e2e 会多花一两分钟）
     {
-      command: 'bash -c "' + VENV_BOOTSTRAP + '; cd ../server/microservices/teaching-data-tool && PORT=' + TEACHING_DATA_PORT + ' ../.venv/bin/python data_tool.py"',
+      command:
+        'bash -c "' +
+        VENV_BOOTSTRAP +
+        '; cd ../server/microservices/teaching-data-tool && PORT=' +
+        TEACHING_DATA_PORT +
+        ' ../.venv/bin/python data_tool.py"',
       url: 'http://127.0.0.1:' + TEACHING_DATA_PORT + '/api/teaching-data/health',
       reuseExistingServer: false,
       stdout: 'ignore',

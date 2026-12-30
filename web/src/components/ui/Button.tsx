@@ -14,13 +14,16 @@ const buttonVariants = cva(
         primary: 'bg-brand-600 text-white hover:bg-brand-700 shadow-sm btn-sheen btn-glow-primary',
         destructive: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
         danger: 'bg-red-600 text-white hover:bg-red-700 shadow-sm',
-        outline: 'border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white',
-        secondary: 'bg-neutral-100 dark:bg-slate-800 text-slate-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-slate-700',
+        outline:
+          'border border-neutral-300 dark:border-slate-600 bg-white dark:bg-slate-900 hover:bg-neutral-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white',
+        secondary:
+          'bg-neutral-100 dark:bg-slate-800 text-slate-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-slate-700',
         ghost: 'hover:bg-neutral-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white',
         link: 'text-brand-600 underline-offset-4 hover:underline',
         success: 'bg-emerald-600 text-white hover:bg-emerald-700',
         warning: 'bg-amber-600 text-white hover:bg-amber-700',
-        gradient: 'bg-gradient-to-r from-brand-600 to-violet-600 text-white shadow-lg hover:from-brand-700 hover:to-violet-700 btn-sheen btn-glow-primary',
+        gradient:
+          'bg-gradient-to-r from-brand-600 to-violet-600 text-white shadow-lg hover:from-brand-700 hover:to-violet-700 btn-sheen btn-glow-primary',
       },
       size: {
         default: 'h-10 px-4 py-2',
@@ -37,14 +40,13 @@ const buttonVariants = cva(
       variant: 'default',
       size: 'default',
     },
-  }
+  },
 );
 
 type ButtonVariant = VariantProps<typeof buttonVariants>['variant'];
 type ButtonSize = VariantProps<typeof buttonVariants>['size'];
 
-export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   asChild?: boolean;
   loading?: boolean;
   variant?: ButtonVariant;
@@ -65,7 +67,12 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       >
         {loading ? (
           <>
-            <svg className="mr-2 h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <svg
+              className="mr-2 h-4 w-4 animate-spin"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
               <path className="opacity-75" fill="currentColor" d="M12 2a10 10 0 0 1 10 10" />
             </svg>
@@ -79,7 +86,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         )}
       </Comp>
     );
-  }
+  },
 );
 Button.displayName = 'Button';
 

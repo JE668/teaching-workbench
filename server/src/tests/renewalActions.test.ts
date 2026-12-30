@@ -38,7 +38,7 @@ before(async () => {
 
 after(async () => {
   await new Promise<void>((resolve, reject) => {
-    server.close(error => error ? reject(error) : resolve());
+    server.close((error) => (error ? reject(error) : resolve()));
   });
 });
 
@@ -61,51 +61,62 @@ function insertReport(options: {
   centerName?: string | null;
   uploadedBy?: number | null;
 }): number {
-  const result = renewalDb.prepare(`
+  const result = renewalDb
+    .prepare(
+      `
     INSERT INTO renewal_report
       (file_name, file_size, stat_month, center_name, row_count, error_count, status, uploaded_by)
     VALUES (?, 100, '2026-11', ?, 1, 0, ?, ?)
-  `).run(
-    options.fileName,
-    options.centerName === undefined ? '中心A' : options.centerName,
-    options.status ?? 'committed',
-    options.uploadedBy === undefined ? DEFAULT_USER_ID : options.uploadedBy,
-  );
+  `,
+    )
+    .run(
+      options.fileName,
+      options.centerName === undefined ? '中心A' : options.centerName,
+      options.status ?? 'committed',
+      options.uploadedBy === undefined ? DEFAULT_USER_ID : options.uploadedBy,
+    );
   return Number(result.lastInsertRowid);
 }
 
-function insertTeacher(reportId: number, options: {
-  teacherName?: string | null;
-  teacherNo?: string | null;
-  baseCount?: number | null;
-  prepaidCount?: number | null;
-  prepaidRate?: number | null;
-  renewedCount?: number | null;
-  renewRate?: number | null;
-  incentiveGap?: number | null;
-  studentCount?: number | null;
-  extra?: Record<string, number | null>;
-  sourceRow?: number | null;
-}): void {
-  renewalDb.prepare(`
+function insertTeacher(
+  reportId: number,
+  options: {
+    teacherName?: string | null;
+    teacherNo?: string | null;
+    baseCount?: number | null;
+    prepaidCount?: number | null;
+    prepaidRate?: number | null;
+    renewedCount?: number | null;
+    renewRate?: number | null;
+    incentiveGap?: number | null;
+    studentCount?: number | null;
+    extra?: Record<string, number | null>;
+    sourceRow?: number | null;
+  },
+): void {
+  renewalDb
+    .prepare(
+      `
     INSERT INTO teacher_stats
       (report_id, tab, teacher_name, teacher_no, base_count, prepaid_count, prepaid_rate,
        renewed_count, renew_rate, incentive_gap, student_count, extra_json, source_row)
     VALUES (?, 'stage', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    reportId,
-    options.teacherName ?? null,
-    options.teacherNo ?? null,
-    options.baseCount ?? null,
-    options.prepaidCount ?? null,
-    options.prepaidRate ?? null,
-    options.renewedCount ?? null,
-    options.renewRate ?? null,
-    options.incentiveGap ?? null,
-    options.studentCount ?? null,
-    JSON.stringify(options.extra ?? {}),
-    options.sourceRow ?? null,
-  );
+  `,
+    )
+    .run(
+      reportId,
+      options.teacherName ?? null,
+      options.teacherNo ?? null,
+      options.baseCount ?? null,
+      options.prepaidCount ?? null,
+      options.prepaidRate ?? null,
+      options.renewedCount ?? null,
+      options.renewRate ?? null,
+      options.incentiveGap ?? null,
+      options.studentCount ?? null,
+      JSON.stringify(options.extra ?? {}),
+      options.sourceRow ?? null,
+    );
 }
 
 async function request(
@@ -124,11 +135,15 @@ async function request(
 }
 
 function put(path: string, body: unknown, userId = DEFAULT_USER_ID) {
-  return request(path, {
-    method: 'PUT',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  }, userId);
+  return request(
+    path,
+    {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    },
+    userId,
+  );
 }
 
 test('compare 限制同中心和已提交状态', async () => {
@@ -142,9 +157,7 @@ test('compare 限制同中心和已提交状态', async () => {
   assert.equal(crossCenter.status, 400);
   assert.match(crossCenter.body.error, /同一中心/);
 
-  const uncommitted = await request(
-    `/api/renewal/actions/compare?reportId=${current}&compareReportId=${draft}`,
-  );
+  const uncommitted = await request(`/api/renewal/actions/compare?reportId=${current}&compareReportId=${draft}`);
   assert.equal(uncommitted.status, 400);
   assert.match(uncommitted.body.error, /committed/);
 
@@ -158,24 +171,52 @@ test('compare 返回汇总和教师差值，NULL 不当作 0', async () => {
   const current = insertReport({ fileName: 'current.xlsx', status: 'committed_with_warnings' });
 
   insertTeacher(previous, {
-    teacherName: '教师甲', teacherNo: 'T01', baseCount: 100, prepaidCount: 50,
-    prepaidRate: 50, renewedCount: 50, renewRate: 50, incentiveGap: 15,
-    studentCount: 5, extra: { enrolledCount: 6 },
+    teacherName: '教师甲',
+    teacherNo: 'T01',
+    baseCount: 100,
+    prepaidCount: 50,
+    prepaidRate: 50,
+    renewedCount: 50,
+    renewRate: 50,
+    incentiveGap: 15,
+    studentCount: 5,
+    extra: { enrolledCount: 6 },
   });
   insertTeacher(previous, {
-    teacherName: '教师乙', teacherNo: 'T02', baseCount: 80, prepaidCount: 40,
-    prepaidRate: 50, renewedCount: 40, renewRate: 50, incentiveGap: 5,
-    studentCount: 4, extra: { enrolledCount: 7 },
+    teacherName: '教师乙',
+    teacherNo: 'T02',
+    baseCount: 80,
+    prepaidCount: 40,
+    prepaidRate: 50,
+    renewedCount: 40,
+    renewRate: 50,
+    incentiveGap: 5,
+    studentCount: 4,
+    extra: { enrolledCount: 7 },
   });
   insertTeacher(current, {
-    teacherName: '教师甲', teacherNo: 'T01', baseCount: 120, prepaidCount: null,
-    prepaidRate: null, renewedCount: 72, renewRate: 60, incentiveGap: 20,
-    studentCount: 6, extra: { enrolledCount: 8 },
+    teacherName: '教师甲',
+    teacherNo: 'T01',
+    baseCount: 120,
+    prepaidCount: null,
+    prepaidRate: null,
+    renewedCount: 72,
+    renewRate: 60,
+    incentiveGap: 20,
+    studentCount: 6,
+    extra: { enrolledCount: 8 },
   });
   insertTeacher(current, {
-    teacherName: '教师乙', teacherNo: 'T02', baseCount: 80, prepaidCount: 32,
-    prepaidRate: 40, renewedCount: 20, renewRate: 25, incentiveGap: 10,
-    studentCount: 4, extra: { enrolledCount: 5 },
+    teacherName: '教师乙',
+    teacherNo: 'T02',
+    baseCount: 80,
+    prepaidCount: 32,
+    prepaidRate: 40,
+    renewedCount: 20,
+    renewRate: 25,
+    incentiveGap: 10,
+    studentCount: 4,
+    extra: { enrolledCount: 5 },
   });
 
   const response = await request(
@@ -205,13 +246,15 @@ test('compare 教师仅存在一侧时保留 NULL，并可用 source_row 稳定�
   const previous = insertReport({ fileName: 'previous.xlsx' });
   const current = insertReport({ fileName: 'current.xlsx' });
   insertTeacher(previous, {
-    teacherName: null, teacherNo: null, sourceRow: 88,
-    baseCount: 5, prepaidCount: null, renewedCount: 2,
+    teacherName: null,
+    teacherNo: null,
+    sourceRow: 88,
+    baseCount: 5,
+    prepaidCount: null,
+    renewedCount: 2,
   });
 
-  const response = await request(
-    `/api/renewal/actions/compare?reportId=${current}&compareReportId=${previous}`,
-  );
+  const response = await request(`/api/renewal/actions/compare?reportId=${current}&compareReportId=${previous}`);
   assert.equal(response.status, 200);
   assert.equal(response.body.teachers.length, 1);
   const teacher = response.body.teachers[0];
@@ -247,12 +290,16 @@ test('compare 没有工号时按源行保守匹配，不合并同名教师', asy
 test('risk-followups upsert、稳定学生键、批次隔离和级联删除', async () => {
   const current = insertReport({ fileName: 'current.xlsx' });
   const other = insertReport({ fileName: 'other.xlsx' });
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO student_funnel
       (report_id, student_id, student_name, source_row, renewed, class_last1)
     VALUES (?, ?, '学生甲', 7, 0, 0), (?, NULL, '学生乙', 17, 0, 0),
            (?, ?, '其他学生', 7, 0, 0)
-  `).run(current, STUDENT_KEY, current, other, STUDENT_KEY);
+  `,
+    )
+    .run(current, STUDENT_KEY, current, other, STUDENT_KEY);
 
   const created = await put(
     `/api/renewal/actions/risk-followups/${encodeURIComponent(STUDENT_KEY)}?reportId=${current}`,
@@ -274,10 +321,12 @@ test('risk-followups upsert、稳定学生键、批次隔离和级联删除', as
   assert.equal(updated.body.record.outcome, null);
   assert.equal(updated.body.record.createdAt, created.body.record.createdAt);
 
-  const sourceRowRecord = await put(
-    `/api/renewal/actions/risk-followups/source_row%3A17?reportId=${current}`,
-    { owner: '王老师', followUpStatus: 'renewed', nextFollowUpDate: null, outcome: '已续费' },
-  );
+  const sourceRowRecord = await put(`/api/renewal/actions/risk-followups/source_row%3A17?reportId=${current}`, {
+    owner: '王老师',
+    followUpStatus: 'renewed',
+    nextFollowUpDate: null,
+    outcome: '已续费',
+  });
   assert.equal(sourceRowRecord.status, 200);
   assert.equal(sourceRowRecord.body.record.studentKey, 'source_row:17');
 
@@ -295,19 +344,23 @@ test('risk-followups upsert、稳定学生键、批次隔离和级联删除', as
   assert.equal(otherList.body.records[0].owner, '其他中心');
 
   renewalDb.prepare('DELETE FROM renewal_report WHERE id = ?').run(other);
-  const remaining = renewalDb.prepare(
-    'SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?',
-  ).get(other) as { count: number };
+  const remaining = renewalDb
+    .prepare('SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?')
+    .get(other) as { count: number };
   assert.equal(remaining.count, 0);
 });
 
 test('risk-followups 只允许保存该批次真实待关注学生', async () => {
   const current = insertReport({ fileName: 'current.xlsx' });
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO student_funnel
       (report_id, student_id, student_name, source_row, renewed, class_last1)
     VALUES (?, 'NOT-RISK', '已续费学生', 27, 1, 1)
-  `).run(current);
+  `,
+    )
+    .run(current);
   const body = { owner: '王老师', followUpStatus: 'contacted', nextFollowUpDate: null, outcome: null };
   for (const studentKey of ['UNKNOWN', 'NOT-RISK', 'source_row:999']) {
     const response = await put(
@@ -317,9 +370,9 @@ test('risk-followups 只允许保存该批次真实待关注学生', async () =>
     assert.equal(response.status, 404);
     assert.match(response.body.error, /待关注清单/);
   }
-  const count = renewalDb.prepare(
-    'SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?',
-  ).get(current) as { count: number };
+  const count = renewalDb
+    .prepare('SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?')
+    .get(current) as { count: number };
   assert.equal(count.count, 0);
 });
 
@@ -341,13 +394,13 @@ test('risk-followups 校验字段、枚举、长度和真实日期', async () =>
     assert.equal(response.status, 400, JSON.stringify(body));
     assert.equal(typeof response.body.error, 'string');
   }
-  const count = renewalDb.prepare(
-    'SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?',
-  ).get(current) as { count: number };
+  const count = renewalDb
+    .prepare('SELECT COUNT(*) AS count FROM renewal_risk_followup WHERE report_id = ?')
+    .get(current) as { count: number };
   assert.equal(count.count, 0);
 });
 
-test('未知内部异常不会泄露 error.message', async t => {
+test('未知内部异常不会泄露 error.message', async (t) => {
   t.mock.method(log, 'error', () => {});
   t.mock.method(renewalDb, 'prepare', () => {
     throw new Error('sensitive database detail');
@@ -376,23 +429,30 @@ test('compare 两个批次均强制当前用户归属，非本人与不存在统
     assert.deepEqual(response.body, { error: '报表批次不存在' });
     responses.push(response.body);
   }
-  assert(responses.every(body => JSON.stringify(body) === JSON.stringify(responses[0])));
+  assert(responses.every((body) => JSON.stringify(body) === JSON.stringify(responses[0])));
 });
 
 test('risk-followups 双用户读写隔离并保留 updatedBy 审计', async () => {
   const userAReport = insertReport({ fileName: 'user-a.xlsx' });
   const userBReport = insertReport({ fileName: 'user-b.xlsx', uploadedBy: OTHER_USER_ID });
-  renewalDb.prepare(`
+  renewalDb
+    .prepare(
+      `
     INSERT INTO student_funnel
       (report_id, student_id, student_name, source_row, renewed, class_last1)
     VALUES (?, ?, '测试学生', 7, 0, 0), (?, ?, '测试学生', 7, 0, 0)
-  `).run(userAReport, STUDENT_KEY, userBReport, STUDENT_KEY);
+  `,
+    )
+    .run(userAReport, STUDENT_KEY, userBReport, STUDENT_KEY);
 
   const userAPath = `/api/renewal/actions/risk-followups/${encodeURIComponent(STUDENT_KEY)}?reportId=${userAReport}`;
   const userBPath = `/api/renewal/actions/risk-followups/${encodeURIComponent(STUDENT_KEY)}?reportId=${userBReport}`;
   const missingPath = `/api/renewal/actions/risk-followups/${encodeURIComponent(STUDENT_KEY)}?reportId=999999`;
   const created = await put(userAPath, {
-    owner: 'user-a', followUpStatus: 'pending', nextFollowUpDate: null, outcome: 'original',
+    owner: 'user-a',
+    followUpStatus: 'pending',
+    nextFollowUpDate: null,
+    outcome: 'original',
   });
   assert.equal(created.status, 200);
   assert.equal(created.body.record.updatedBy, DEFAULT_USER_ID);
@@ -402,36 +462,57 @@ test('risk-followups 双用户读写隔离并保留 updatedBy 审计', async () 
     undefined,
     OTHER_USER_ID,
   );
-  const missingRead = await request(
-    '/api/renewal/actions/risk-followups?reportId=999999',
-    undefined,
-    OTHER_USER_ID,
-  );
+  const missingRead = await request('/api/renewal/actions/risk-followups?reportId=999999', undefined, OTHER_USER_ID);
   assert.equal(foreignRead.status, 404);
   assert.equal(missingRead.status, 404);
   assert.deepEqual(foreignRead.body, { error: '报表批次不存在' });
   assert.deepEqual(foreignRead.body, missingRead.body);
 
-  const foreignWrite = await put(userAPath, {
-    owner: 'user-b', followUpStatus: 'closed', nextFollowUpDate: null, outcome: 'overwritten',
-  }, OTHER_USER_ID);
-  const missingWrite = await put(missingPath, {
-    owner: 'user-b', followUpStatus: 'closed', nextFollowUpDate: null, outcome: 'overwritten',
-  }, OTHER_USER_ID);
+  const foreignWrite = await put(
+    userAPath,
+    {
+      owner: 'user-b',
+      followUpStatus: 'closed',
+      nextFollowUpDate: null,
+      outcome: 'overwritten',
+    },
+    OTHER_USER_ID,
+  );
+  const missingWrite = await put(
+    missingPath,
+    {
+      owner: 'user-b',
+      followUpStatus: 'closed',
+      nextFollowUpDate: null,
+      outcome: 'overwritten',
+    },
+    OTHER_USER_ID,
+  );
   assert.equal(foreignWrite.status, 404);
   assert.equal(missingWrite.status, 404);
   assert.deepEqual(foreignWrite.body, { error: '报表批次不存在' });
   assert.deepEqual(foreignWrite.body, missingWrite.body);
 
-  const unchanged = renewalDb.prepare(`
+  const unchanged = renewalDb
+    .prepare(
+      `
     SELECT owner, updated_by FROM renewal_risk_followup WHERE report_id = ? AND student_key = ?
-  `).get(userAReport, STUDENT_KEY) as { owner: string; updated_by: number };
+  `,
+    )
+    .get(userAReport, STUDENT_KEY) as { owner: string; updated_by: number };
   assert.equal(unchanged.owner, 'user-a');
   assert.equal(unchanged.updated_by, DEFAULT_USER_ID);
 
-  const ownWrite = await put(userBPath, {
-    owner: 'user-b', followUpStatus: 'contacted', nextFollowUpDate: null, outcome: null,
-  }, OTHER_USER_ID);
+  const ownWrite = await put(
+    userBPath,
+    {
+      owner: 'user-b',
+      followUpStatus: 'contacted',
+      nextFollowUpDate: null,
+      outcome: null,
+    },
+    OTHER_USER_ID,
+  );
   assert.equal(ownWrite.status, 200);
   assert.equal(ownWrite.body.record.updatedBy, OTHER_USER_ID);
 

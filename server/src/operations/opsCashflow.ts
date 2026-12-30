@@ -25,10 +25,16 @@ export interface OpsCashflowLive {
   fetchedAt: string | null;
 }
 
-type Fetcher = (session: BiSession, reportCode: string, select: Record<string, unknown>, orderBy: object[]) => Promise<Array<Record<string, unknown>>>;
+type Fetcher = (
+  session: BiSession,
+  reportCode: string,
+  select: Record<string, unknown>,
+  orderBy: object[],
+) => Promise<Array<Record<string, unknown>>>;
 
 const round2 = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
-const text = (value: unknown) => (typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim());
+const text = (value: unknown) =>
+  typeof value === 'string' ? value.trim() : value === null || value === undefined ? '' : String(value).trim();
 function numberValue(value: unknown): number {
   const n = typeof value === 'number' ? value : Number(text(value).replace(/,/g, ''));
   return Number.isFinite(n) ? n : 0;
@@ -55,7 +61,7 @@ export function mapCashflowRows(rawRows: Array<Record<string, unknown>>): OpsCas
   }
   return [...byMonth.values()]
     .sort((a, b) => a.month.localeCompare(b.month))
-    .map(row => ({
+    .map((row) => ({
       month: row.month,
       newAmount: round2(row.newAmount),
       renewalAmount: round2(row.renewalAmount),
@@ -66,19 +72,27 @@ export function mapCashflowRows(rawRows: Array<Record<string, unknown>>): OpsCas
 
 /** 读取已落库的月度现金流快照；无数据时返回空数组，不拿其他报表兜底。 */
 export function getOpsCashflow(ownerId = 1): OpsCashflowLive {
-  const rows = renewalDb.prepare(`
+  const rows = renewalDb
+    .prepare(
+      `
     SELECT stat_month, new_amount, renewal_amount, total_amount, target_amount, fetched_at
     FROM renewal_ops_cashflow_month WHERE owner_id = ? ORDER BY stat_month
-  `).all(ownerId) as Array<Record<string, unknown>>;
+  `,
+    )
+    .all(ownerId) as Array<Record<string, unknown>>;
   return {
-    rows: rows.map(row => ({
+    rows: rows.map((row) => ({
       month: String(row.stat_month),
       newAmount: round2(numberValue(row.new_amount)),
       renewalAmount: round2(numberValue(row.renewal_amount)),
       totalAmount: round2(numberValue(row.total_amount)),
       targetAmount: round2(numberValue(row.target_amount)),
     })),
-    fetchedAt: rows.reduce<string | null>((latest, row) => row.fetched_at && (!latest || String(row.fetched_at) > latest) ? String(row.fetched_at) : latest, null),
+    fetchedAt: rows.reduce<string | null>(
+      (latest, row) =>
+        row.fetched_at && (!latest || String(row.fetched_at) > latest) ? String(row.fetched_at) : latest,
+      null,
+    ),
   };
 }
 

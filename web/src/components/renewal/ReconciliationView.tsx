@@ -54,7 +54,7 @@ function TierRow({ line, total }: { line: ReconLineDto; total: number }) {
   const meta = RECON_TIER_META[line.tier];
   const pct = total > 0 ? Math.min(100, Math.max(0, (line.amount / total) * 100)) : 0;
   return (
-    <div className="space-y-1.5" data-testid={"tier-" + line.tier}>
+    <div className="space-y-1.5" data-testid={'tier-' + line.tier}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200">
           <span aria-hidden className={'h-2 w-2 rounded-full ' + meta.className} />
@@ -63,13 +63,17 @@ function TierRow({ line, total }: { line: ReconLineDto; total: number }) {
             {meta.label}
           </Badge>
         </span>
-        <span className="tabular-nums text-sm font-semibold text-slate-800 dark:text-slate-100">{fmtMoney(line.amount)}</span>
+        <span className="tabular-nums text-sm font-semibold text-slate-800 dark:text-slate-100">
+          {fmtMoney(line.amount)}
+        </span>
       </div>
       <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
         <div className={'h-2 ' + meta.className} style={{ width: pct + '%' }} />
       </div>
       <ul className="space-y-0.5 text-xs text-slate-500 dark:text-slate-400">
-        {line.evidence.map(item => <li key={item}>{item}</li>)}
+        {line.evidence.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
       </ul>
     </div>
   );
@@ -95,7 +99,7 @@ function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowPr
   const explained = line.noteStatus === 'explained';
   const noteDirty = draft.trim() !== (line.note ?? '').trim();
   return (
-    <tr data-testid={"gap-" + line.kind}>
+    <tr data-testid={'gap-' + line.kind}>
       <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{line.student}</td>
       <td className="py-2 text-slate-500 dark:text-slate-400">{line.person || '—'}</td>
       <td className="py-2 text-slate-500 dark:text-slate-400">{line.productType || '—'}</td>
@@ -112,9 +116,17 @@ function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowPr
       <td className="py-2 pr-2">
         <div className="flex items-center gap-1.5">
           <span
-            className={'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ' + (explained ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300' : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300')}
+            className={
+              'inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium ' +
+              (explained
+                ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300'
+                : 'bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-300')
+            }
           >
-            <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + (explained ? 'bg-emerald-500' : 'bg-amber-500')} />
+            <span
+              aria-hidden
+              className={'h-1.5 w-1.5 rounded-full ' + (explained ? 'bg-emerald-500' : 'bg-amber-500')}
+            />
             {explained ? '已解释' : '待确认'}
           </span>
           <button
@@ -137,8 +149,8 @@ function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowPr
             maxLength={500}
             placeholder="备注（可选）"
             aria-label={'备注 ' + line.student}
-            onChange={e => onDraft(e.target.value)}
-            onKeyDown={e => {
+            onChange={(e) => onDraft(e.target.value)}
+            onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
                 onSaveNote();
@@ -163,25 +175,8 @@ function GapRow({ line, draft, saving, onToggle, onDraft, onSaveNote }: GapRowPr
 }
 
 export default function ReconciliationView({ recon, freshness, onUpdated }: Props) {
-  const hasData = recon.byPerson.length > 0 || recon.perfTotal !== 0 || recon.subjectRenewedHours !== 0;
-
-  if (!hasData) {
-    return (
-      <Card className="h-full">
-        <CardHeader title="业绩对账" description="业绩 ↔ 续课 三档" icon={<Receipt className="h-5 w-5" />} />
-        <CardBody className="p-4">
-          <EmptyState
-            icon={<Receipt className="h-7 w-7" />}
-            title="本批次没有可用于对账的业绩或科次数据"
-            description="这个统计月的批次里没有可对账的业绩与续科记录：个人业绩与续科率两侧至少要有金额或课时。先确认该月批次已导入。"
-          />
-        </CardBody>
-      </Card>
-    );
-  }
-
   const total = recon.perfTotal || 0;
-  const pendingLine = recon.lines.find(l => l.tier === 'pending');
+  const pendingLine = recon.lines.find((l) => l.tier === 'pending');
   const gapBreakdown = recon.gapBreakdown ?? [];
   const gapTotal = gapBreakdown.reduce((sum, line) => sum + line.amount, 0);
   const [kindFilter, setKindFilter] = useState<ReconGapLine['kind'] | 'all'>('all');
@@ -211,7 +206,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
   }, [recon.reportId]);
 
   // 核销进度从当前拆解直接算，和行内状态徽标始终同源；总额口径（pending / perfTotal）不参与
-  const explainedLines = gapBreakdown.filter(line => line.noteStatus === 'explained');
+  const explainedLines = gapBreakdown.filter((line) => line.noteStatus === 'explained');
   const explainedCount = explainedLines.length;
   const openCount = gapBreakdown.length - explainedCount;
   const explainedAmount = explainedLines.reduce((sum, line) => sum + line.amount, 0);
@@ -232,7 +227,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
       });
       if (data?.recon) {
         // 落库成功后丢弃这行草稿，输入框回落到服务端返回的备注；页面用新对账整体替换
-        setDrafts(prev => {
+        setDrafts((prev) => {
           if (!(draftKey in prev)) return prev;
           const next = { ...prev };
           delete next[draftKey];
@@ -258,10 +253,11 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
   }, [gapBreakdown]);
 
   const shownGaps = useMemo(() => {
-    const list = gapBreakdown.filter(line =>
-      (kindFilter === 'all' || line.kind === kindFilter)
-      && (personFilter === 'all' || barePerson(line.person) === personFilter)
-      && (statusFilter === 'all' || (line.noteStatus ?? 'open') === statusFilter),
+    const list = gapBreakdown.filter(
+      (line) =>
+        (kindFilter === 'all' || line.kind === kindFilter) &&
+        (personFilter === 'all' || barePerson(line.person) === personFilter) &&
+        (statusFilter === 'all' || (line.noteStatus ?? 'open') === statusFilter),
     );
     return [...list].sort((a, b) =>
       gapSort === 'student'
@@ -279,7 +275,10 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
     return map;
   }, [gapBreakdown]);
   const gapPersons = useMemo(
-    () => Array.from(new Set(gapBreakdown.map(line => barePerson(line.person)))).sort((a, b) => a.localeCompare(b, 'zh-Hans-CN')),
+    () =>
+      Array.from(new Set(gapBreakdown.map((line) => barePerson(line.person)))).sort((a, b) =>
+        a.localeCompare(b, 'zh-Hans-CN'),
+      ),
     [gapBreakdown],
   );
 
@@ -333,16 +332,36 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
 
   function exportGaps() {
     if (shownGaps.length === 0) return;
-    downloadCsv('续费差额拆解-' + shownGaps.length + '条.csv', [
-      { label: '学生', value: (line: ReconGapLine) => line.student },
-      { label: '归人', value: (line: ReconGapLine) => line.person },
-      { label: '产品', value: (line: ReconGapLine) => line.productType },
-      { label: '成因', value: (line: ReconGapLine) => RECON_GAP_KIND_META[line.kind].label },
-      { label: '金额', value: (line: ReconGapLine) => line.amount },
-      { label: '说明', value: (line: ReconGapLine) => line.reason },
-      { label: '核销状态', value: (line: ReconGapLine) => (line.noteStatus === 'explained' ? '已解释' : '待确认') },
-      { label: '备注', value: (line: ReconGapLine) => line.note ?? '' },
-    ], shownGaps);
+    downloadCsv(
+      '续费差额拆解-' + shownGaps.length + '条.csv',
+      [
+        { label: '学生', value: (line: ReconGapLine) => line.student },
+        { label: '归人', value: (line: ReconGapLine) => line.person },
+        { label: '产品', value: (line: ReconGapLine) => line.productType },
+        { label: '成因', value: (line: ReconGapLine) => RECON_GAP_KIND_META[line.kind].label },
+        { label: '金额', value: (line: ReconGapLine) => line.amount },
+        { label: '说明', value: (line: ReconGapLine) => line.reason },
+        { label: '核销状态', value: (line: ReconGapLine) => (line.noteStatus === 'explained' ? '已解释' : '待确认') },
+        { label: '备注', value: (line: ReconGapLine) => line.note ?? '' },
+      ],
+      shownGaps,
+    );
+  }
+
+  const hasData = recon.byPerson.length > 0 || recon.perfTotal !== 0 || recon.subjectRenewedHours !== 0;
+  if (!hasData) {
+    return (
+      <Card className="h-full">
+        <CardHeader title="业绩对账" description="业绩 ↔ 续课 三档" icon={<Receipt className="h-5 w-5" />} />
+        <CardBody className="p-4">
+          <EmptyState
+            icon={<Receipt className="h-7 w-7" />}
+            title="本批次没有可用于对账的业绩或科次数据"
+            description="这个统计月的批次里没有可对账的业绩与续科记录：个人业绩与续科率两侧至少要有金额或课时。先确认该月批次已导入。"
+          />
+        </CardBody>
+      </Card>
+    );
   }
 
   return (
@@ -370,13 +389,15 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
           tone="amber"
           freshness={freshness}
           icon={<CircleHelp className="h-4 w-4" />}
-          hint={explainedCount > 0
-            ? `${explainedCount} 条已解释 ${fmtMoney(explainedAmount)} · 尚未核 ${fmtMoney(openAmount)}`
-            : '不进任何 KPI，等人工核对'}
+          hint={
+            explainedCount > 0
+              ? `${explainedCount} 条已解释 ${fmtMoney(explainedAmount)} · 尚未核 ${fmtMoney(openAmount)}`
+              : '不进任何 KPI，等人工核对'
+          }
         />
         <KpiCard
           label="可解释差额"
-          value={fmtMoney(recon.lines.find(l => l.tier === 'explained')?.amount ?? 0)}
+          value={fmtMoney(recon.lines.find((l) => l.tier === 'explained')?.amount ?? 0)}
           tone="emerald"
           freshness={freshness}
           icon={<Receipt className="h-4 w-4" />}
@@ -391,7 +412,9 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
           icon={<Receipt className="h-5 w-5" />}
         />
         <CardBody className="space-y-5 p-4">
-          {recon.lines.map(line => <TierRow key={line.tier} line={line} total={total} />)}
+          {recon.lines.map((line) => (
+            <TierRow key={line.tier} line={line} total={total} />
+          ))}
           {rule && rule.statMonth !== '' && (
             <div
               data-testid="prepaid-rule"
@@ -419,12 +442,12 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                   aria-label="预存转化面额"
                   value={ruleDraft}
                   disabled={ruleSaving}
-                  onChange={e => {
+                  onChange={(e) => {
                     setRuleDraft(e.target.value);
                     setRuleError(null);
                     setRuleMessage(null);
                   }}
-                  onKeyDown={e => {
+                  onKeyDown={(e) => {
                     if (e.key === 'Enter') {
                       e.preventDefault();
                       submitRule();
@@ -437,7 +460,11 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                   onClick={submitRule}
                   disabled={ruleSaving || ruleDraft.trim() === String(rule.faceAmount)}
                   aria-label="保存预存转化规则"
-                  title={ruleDraft.trim() === String(rule.faceAmount) ? '面额没有改动' : '保存后这个月的对账按新面额重新识别预存转化，不改业绩金额'}
+                  title={
+                    ruleDraft.trim() === String(rule.faceAmount)
+                      ? '面额没有改动'
+                      : '保存后这个月的对账按新面额重新识别预存转化，不改业绩金额'
+                  }
                   className="h-8 rounded-lg bg-slate-800 px-3 text-xs font-medium text-white hover:bg-slate-700 disabled:opacity-40 dark:bg-slate-200 dark:text-slate-900 dark:hover:bg-white"
                 >
                   {ruleSaving ? '保存中…' : '保存规则'}
@@ -445,7 +472,9 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 {!rule.isDefault && (
                   <button
                     type="button"
-                    onClick={() => { void persistRule(null); }}
+                    onClick={() => {
+                      void persistRule(null);
+                    }}
                     disabled={ruleSaving}
                     aria-label="恢复默认面额"
                     title={'删掉本月自定义规则，回到默认 ' + rule.defaultAmount + ' 元'}
@@ -455,10 +484,14 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                   </button>
                 )}
                 {ruleError && (
-                  <span role="alert" className="text-xs text-rose-600 dark:text-rose-400">保存失败：{ruleError}</span>
+                  <span role="alert" className="text-xs text-rose-600 dark:text-rose-400">
+                    保存失败：{ruleError}
+                  </span>
                 )}
                 {ruleMessage && (
-                  <span aria-live="polite" className="text-xs text-emerald-700 dark:text-emerald-300">{ruleMessage}</span>
+                  <span aria-live="polite" className="text-xs text-emerald-700 dark:text-emerald-300">
+                    {ruleMessage}
+                  </span>
                 )}
               </div>
             </div>
@@ -478,7 +511,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
             title="差额拆解 · 学生级"
             description={`${gapBreakdown.length} 条 · 合计 ${fmtMoney(gapTotal)} · 每条都能落到具体学生 · 已解释 ${explainedCount} / 待确认 ${openCount}`}
             icon={<CircleHelp className="h-5 w-5" />}
-            action={(
+            action={
               <button
                 type="button"
                 onClick={exportGaps}
@@ -489,7 +522,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 导出 {shownGaps.length} 条
               </button>
-            )}
+            }
           />
           <CardBody className="space-y-3 p-4">
             <div className="flex flex-wrap items-center gap-2">
@@ -497,11 +530,16 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 type="button"
                 onClick={() => setKindFilter('all')}
                 aria-pressed={kindFilter === 'all'}
-                className={'rounded-full px-2.5 py-1 text-xs ' + (kindFilter === 'all' ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                className={
+                  'rounded-full px-2.5 py-1 text-xs ' +
+                  (kindFilter === 'all'
+                    ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')
+                }
               >
                 全部 {gapBreakdown.length}
               </button>
-              {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map(kind => {
+              {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map((kind) => {
                 const stat = kindCounts.get(kind);
                 if (!stat) return null;
                 const active = kindFilter === kind;
@@ -512,7 +550,12 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                     onClick={() => setKindFilter(active ? 'all' : kind)}
                     aria-pressed={active}
                     title={RECON_GAP_KIND_META[kind].hint + ' · 合计 ' + fmtMoney(stat.amount)}
-                    className={'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                    className={
+                      'flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs ' +
+                      (active
+                        ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')
+                    }
                   >
                     <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + RECON_GAP_KIND_META[kind].className} />
                     {RECON_GAP_KIND_META[kind].label} {stat.count}
@@ -520,11 +563,13 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 );
               })}
               <span className="flex items-center gap-1.5" role="group" aria-label="按核销状态筛选">
-                {([
-                  ['all', `全部状态 ${gapBreakdown.length}`],
-                  ['open', `待确认 ${openCount}`],
-                  ['explained', `已解释 ${explainedCount}`],
-                ] as const).map(([value, label]) => {
+                {(
+                  [
+                    ['all', `全部状态 ${gapBreakdown.length}`],
+                    ['open', `待确认 ${openCount}`],
+                    ['explained', `已解释 ${explainedCount}`],
+                  ] as const
+                ).map(([value, label]) => {
                   const active = statusFilter === value;
                   return (
                     <button
@@ -532,7 +577,12 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                       type="button"
                       onClick={() => setStatusFilter(value)}
                       aria-pressed={active}
-                      className={'rounded-full px-2.5 py-1 text-xs ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                      className={
+                        'rounded-full px-2.5 py-1 text-xs ' +
+                        (active
+                          ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')
+                      }
                     >
                       {label}
                     </button>
@@ -542,7 +592,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
               <select
                 aria-label="拆解排序"
                 value={gapSort}
-                onChange={e => setGapSort(e.target.value as typeof gapSort)}
+                onChange={(e) => setGapSort(e.target.value as typeof gapSort)}
                 className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 <option value="amount-desc">金额从大到小</option>
@@ -552,11 +602,15 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
               <select
                 aria-label="按归人筛选"
                 value={personFilter}
-                onChange={e => setPersonFilter(e.target.value)}
+                onChange={(e) => setPersonFilter(e.target.value)}
                 className="ml-auto rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
               >
                 <option value="all">全部归人</option>
-                {gapPersons.map(person => <option key={person} value={person}>{person}</option>)}
+                {gapPersons.map((person) => (
+                  <option key={person} value={person}>
+                    {person}
+                  </option>
+                ))}
               </select>
               {personFilter !== 'all' && (
                 <button
@@ -572,7 +626,10 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
               筛出 {shownGaps.length} / 共 {gapBreakdown.length} 条 · 合计 {fmtMoney(shownGapTotal)}
             </p>
             {noteError && (
-              <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300">
+              <p
+                role="alert"
+                className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700 dark:bg-rose-950/30 dark:text-rose-300"
+              >
                 保存失败：{noteError}
               </p>
             )}
@@ -595,7 +652,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {shownGaps.map(line => {
+                  {shownGaps.map((line) => {
                     const key = gapLineKey(line);
                     const draftKey = recon.reportId + '::' + key;
                     const explained = line.noteStatus === 'explained';
@@ -607,7 +664,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                         draft={currentNote}
                         saving={savingKey === key}
                         onToggle={() => persistLine(line, explained ? 'open' : 'explained', currentNote)}
-                        onDraft={value => setDrafts(prev => ({ ...prev, [draftKey]: value }))}
+                        onDraft={(value) => setDrafts((prev) => ({ ...prev, [draftKey]: value }))}
                         onSaveNote={() => persistLine(line, line.noteStatus ?? 'open', currentNote)}
                       />
                     );
@@ -622,7 +679,9 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 </tbody>
                 <tfoot>
                   <tr className="border-t border-slate-200 dark:border-slate-700/60">
-                    <td className="py-2 text-xs text-slate-500 dark:text-slate-400" colSpan={4}>合计</td>
+                    <td className="py-2 text-xs text-slate-500 dark:text-slate-400" colSpan={4}>
+                      合计
+                    </td>
                     <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
                       {fmtMoney(shownGapTotal)}
                     </td>
@@ -632,7 +691,7 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
               </table>
             </div>
             <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-              {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map(kind => (
+              {(Object.keys(RECON_GAP_KIND_META) as ReconGapLine['kind'][]).map((kind) => (
                 <li key={kind} className="flex items-center gap-1.5">
                   <span aria-hidden className={'h-1.5 w-1.5 rounded-full ' + RECON_GAP_KIND_META[kind].className} />
                   {RECON_GAP_KIND_META[kind].label}：{RECON_GAP_KIND_META[kind].hint}
@@ -649,22 +708,28 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
             title="按业绩人员"
             description="合同明细里的续费金额合计"
             icon={<Banknote className="h-5 w-5" />}
-            action={(
+            action={
               <button
                 type="button"
-                onClick={() => downloadCsv('续费对账-按业绩人员.csv', [
-                  { label: '业绩人员', value: (row: RenewalRecon['byPerson'][number]) => row.person },
-                  { label: '工号', value: (row: RenewalRecon['byPerson'][number]) => row.personNo },
-                  { label: '合同数', value: (row: RenewalRecon['byPerson'][number]) => row.contracts },
-                  { label: '续费金额', value: (row: RenewalRecon['byPerson'][number]) => row.amount },
-                ], recon.byPerson)}
+                onClick={() =>
+                  downloadCsv(
+                    '续费对账-按业绩人员.csv',
+                    [
+                      { label: '业绩人员', value: (row: RenewalRecon['byPerson'][number]) => row.person },
+                      { label: '工号', value: (row: RenewalRecon['byPerson'][number]) => row.personNo },
+                      { label: '合同数', value: (row: RenewalRecon['byPerson'][number]) => row.contracts },
+                      { label: '续费金额', value: (row: RenewalRecon['byPerson'][number]) => row.amount },
+                    ],
+                    recon.byPerson,
+                  )
+                }
                 disabled={recon.byPerson.length === 0}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-40 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden />
                 导出
               </button>
-            )}
+            }
           />
           <CardBody className="p-4">
             <table className="w-full text-left text-sm">
@@ -678,12 +743,16 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {recon.byPerson.map(row => (
+                {recon.byPerson.map((row) => (
                   <tr key={row.person + '|' + (row.personNo ?? '')}>
                     <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{row.person}</td>
-                    <td className="py-2 tabular-nums text-xs text-slate-500 dark:text-slate-400">{row.personNo || '—'}</td>
+                    <td className="py-2 tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                      {row.personNo || '—'}
+                    </td>
                     <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                    <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{fmtMoney(row.amount)}</td>
+                    <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
+                      {fmtMoney(row.amount)}
+                    </td>
                     <td className="py-2 text-right">
                       {(() => {
                         const person = barePerson(row.person);
@@ -697,7 +766,12 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                             aria-pressed={active}
                             aria-label={'看差额 ' + person}
                             title={'把上面的差额拆解筛到 ' + person}
-                            className={'rounded-full px-2 py-0.5 text-xs tabular-nums ' + (active ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900' : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')}
+                            className={
+                              'rounded-full px-2 py-0.5 text-xs tabular-nums ' +
+                              (active
+                                ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900'
+                                : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300')
+                            }
                           >
                             {count} 条
                           </button>
@@ -712,7 +786,11 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
         </Card>
 
         <Card>
-          <CardHeader title="按产品类型" description="同一份明细按产品拆分" icon={<FileSpreadsheet className="h-5 w-5" />} />
+          <CardHeader
+            title="按产品类型"
+            description="同一份明细按产品拆分"
+            icon={<FileSpreadsheet className="h-5 w-5" />}
+          />
           <CardBody className="p-4">
             <table className="w-full text-left text-sm">
               <thead className="text-xs text-slate-500 dark:text-slate-400">
@@ -723,11 +801,13 @@ export default function ReconciliationView({ recon, freshness, onUpdated }: Prop
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {recon.byProduct.map(row => (
+                {recon.byProduct.map((row) => (
                   <tr key={row.productType}>
                     <td className="py-2 font-medium text-slate-700 dark:text-slate-200">{row.productType}</td>
                     <td className="py-2 text-right tabular-nums text-slate-500 dark:text-slate-400">{row.contracts}</td>
-                    <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">{fmtMoney(row.amount)}</td>
+                    <td className="py-2 text-right tabular-nums font-semibold text-slate-800 dark:text-slate-100">
+                      {fmtMoney(row.amount)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

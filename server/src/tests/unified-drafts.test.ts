@@ -26,8 +26,20 @@ after(async () => {
 
 test('主版本保存追加不可变历史，回滚生成新主版本', async () => {
   const userId = userIdOf(await createUser('draft-history'));
-  const first = upsertDraft({ userId, entityType: 'followup', entityId: 9101, content: { text: '原始', keep: true }, label: '初稿' });
-  const second = upsertDraft({ userId, entityType: 'followup', entityId: 9101, content: { text: '修改', keep: true }, label: '第二版' });
+  const first = upsertDraft({
+    userId,
+    entityType: 'followup',
+    entityId: 9101,
+    content: { text: '原始', keep: true },
+    label: '初稿',
+  });
+  const second = upsertDraft({
+    userId,
+    entityType: 'followup',
+    entityId: 9101,
+    content: { text: '修改', keep: true },
+    label: '第二版',
+  });
 
   assert.notEqual(second.id, first.id);
   assert.equal(first.version, 1);
@@ -47,7 +59,12 @@ test('主版本保存追加不可变历史，回滚生成新主版本', async ()
 
 test('分支不会覆盖主版本，无冲突合并保留完整版本图', async () => {
   const userId = userIdOf(await createUser('draft-branch'));
-  const main = upsertDraft({ userId, entityType: 'report', entityId: 9201, content: { summary: '原始', keep: '不变' } });
+  const main = upsertDraft({
+    userId,
+    entityType: 'report',
+    entityId: 9201,
+    content: { summary: '原始', keep: '不变' },
+  });
   const branch = createBranch(userId, 'report', 9201, main.id, '家长版', { summary: '分支补充', keep: '不变' });
 
   assert.equal(branch.is_branch, 1);
@@ -64,14 +81,19 @@ test('分支不会覆盖主版本，无冲突合并保留完整版本图', async
   assert.ok(getDraftById(branch.id), '合并后仍保留分支历史');
 
   const graph = getDraftGraph(userId, 'report', 9201);
-  assert.ok(graph.nodes.some(node => node.id === branch.id && node.isBranch));
-  assert.ok(graph.edges.some(edge => edge.from === main.id && edge.to === branch.id));
-  assert.ok(graph.edges.some(edge => edge.from === branch.id && edge.to === mergedMain.id));
+  assert.ok(graph.nodes.some((node) => node.id === branch.id && node.isBranch));
+  assert.ok(graph.edges.some((edge) => edge.from === main.id && edge.to === branch.id));
+  assert.ok(graph.edges.some((edge) => edge.from === branch.id && edge.to === mergedMain.id));
 });
 
 test('三方合并返回字段冲突并允许人工解决', async () => {
   const userId = userIdOf(await createUser('draft-conflict'));
-  const base = upsertDraft({ userId, entityType: 'observation', entityId: 9301, content: { summary: '原始', keep: '不变' } });
+  const base = upsertDraft({
+    userId,
+    entityType: 'observation',
+    entityId: 9301,
+    content: { summary: '原始', keep: '不变' },
+  });
   const branch = createBranch(userId, 'observation', 9301, base.id, '评课文案', { summary: '分支', keep: '不变' });
   upsertDraft({ userId, entityType: 'observation', entityId: 9301, content: { summary: '主线', keep: '不变' } });
 

@@ -22,7 +22,7 @@ vi.mock('../api/client', () => ({
     request: vi.fn((path: string) =>
       path.includes('/ai-metrics/spend')
         ? Promise.resolve({ monthSpentCny: 0, todaySpentCny: 0 })
-        : Promise.reject(new Error('unexpected request: ' + path))
+        : Promise.reject(new Error('unexpected request: ' + path)),
     ),
   },
 }));
@@ -88,9 +88,51 @@ const BI_OVERVIEW = {
       { grade: '初二', courses: 15, purple: 4, green: 2, none: 9 },
     ],
     byTeacher: [
-      { teacher: '张老师', teacherNo: 'T001', courses: 25, purple: 12, green: 3, none: 10, unknown: 0, students: 20, renewedStudents: 11, rate: 48, studentRate: 55, remainingHours: 300, renewHours: 120 },
-      { teacher: '王老师', teacherNo: 'T002', courses: 20, purple: 6, green: 2, none: 12, unknown: 0, students: 12, renewedStudents: 5, rate: 30, studentRate: 41.7, remainingHours: 180, renewHours: 40 },
-      { teacher: '赵老师', teacherNo: 'T003', courses: 2, purple: 2, green: 0, none: 0, unknown: 0, students: 2, renewedStudents: 2, rate: 100, studentRate: 100, remainingHours: 24, renewHours: 12 },
+      {
+        teacher: '张老师',
+        teacherNo: 'T001',
+        courses: 25,
+        purple: 12,
+        green: 3,
+        none: 10,
+        unknown: 0,
+        students: 20,
+        renewedStudents: 11,
+        rate: 48,
+        studentRate: 55,
+        remainingHours: 300,
+        renewHours: 120,
+      },
+      {
+        teacher: '王老师',
+        teacherNo: 'T002',
+        courses: 20,
+        purple: 6,
+        green: 2,
+        none: 12,
+        unknown: 0,
+        students: 12,
+        renewedStudents: 5,
+        rate: 30,
+        studentRate: 41.7,
+        remainingHours: 180,
+        renewHours: 40,
+      },
+      {
+        teacher: '赵老师',
+        teacherNo: 'T003',
+        courses: 2,
+        purple: 2,
+        green: 0,
+        none: 0,
+        unknown: 0,
+        students: 2,
+        renewedStudents: 2,
+        rate: 100,
+        studentRate: 100,
+        remainingHours: 24,
+        renewHours: 12,
+      },
     ],
   },
   cashflow: {
@@ -108,8 +150,24 @@ const BI_OVERVIEW = {
       { product: '一对多', amount: 60000 },
     ],
     byManager: [
-      { manager: '李学管', cashflow: 200000, task: 240000, completion: 83.3, contracts: 12, renewed: 16, perStudent: 8000 },
-      { manager: '王学管', cashflow: 100000, task: 160000, completion: 62.5, contracts: 6, renewed: 6, perStudent: 6666.7 },
+      {
+        manager: '李学管',
+        cashflow: 200000,
+        task: 240000,
+        completion: 83.3,
+        contracts: 12,
+        renewed: 16,
+        perStudent: 8000,
+      },
+      {
+        manager: '王学管',
+        cashflow: 100000,
+        task: 160000,
+        completion: 62.5,
+        contracts: 6,
+        renewed: 6,
+        perStudent: 6666.7,
+      },
     ],
   },
   heatmap: {
@@ -159,20 +217,110 @@ const BI_OVERVIEW = {
 
 const RATE_STUDENTS = {
   rows: [
-    { studentId: 'S001', studentName: '学生甲', managerName: '李学管', grade: '初二', courseProduct: '1对1', enrollDays: 120, classLast1: 4, classLast2: 6, renewed: true, sourceRow: 2 },
-    { studentId: 'S002', studentName: '学生乙', managerName: '李学管', grade: '初三', courseProduct: '1对1', enrollDays: 60, classLast1: 0, classLast2: 2, renewed: false, sourceRow: 3 },
-    { studentId: 'S003', studentName: '学生丙', managerName: '王学管', grade: '初一', courseProduct: '1对多', enrollDays: 30, classLast1: 3, classLast2: 3, renewed: false, sourceRow: 4 },
+    {
+      studentId: 'S001',
+      studentName: '学生甲',
+      managerName: '李学管',
+      grade: '初二',
+      courseProduct: '1对1',
+      enrollDays: 120,
+      classLast1: 4,
+      classLast2: 6,
+      renewed: true,
+      sourceRow: 2,
+    },
+    {
+      studentId: 'S002',
+      studentName: '学生乙',
+      managerName: '李学管',
+      grade: '初三',
+      courseProduct: '1对1',
+      enrollDays: 60,
+      classLast1: 0,
+      classLast2: 2,
+      renewed: false,
+      sourceRow: 3,
+    },
+    {
+      studentId: 'S003',
+      studentName: '学生丙',
+      managerName: '王学管',
+      grade: '初一',
+      courseProduct: '1对多',
+      enrollDays: 30,
+      classLast1: 3,
+      classLast2: 3,
+      renewed: false,
+      sourceRow: 4,
+    },
   ],
 };
 
 const SUBJECT_OVERVIEW = {
   reportId: 1,
   rows: [
-    { studentId: 'S001', studentName: '学生甲', teacher: '张老师', teacherNo: 'T001', manager: '李学管', grade: '初二', subjectGroup: '数学组', subject: '数学', remainingHours: 12, remainingSegment: '12-24', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 1, studentRenewed: 1, renewProduct: '1对1', renewHours: 20, color: 'purple', nameColor: 'purple', matchedStudent: true, sourceRow: 2 },
-    { studentId: 'S002', studentName: '学生乙', teacher: '王老师', teacherNo: 'T002', manager: '李学管', grade: '初三', subjectGroup: '英语组', subject: '英语', remainingHours: 0, remainingSegment: '0-12', lastMonthSubjectStatus: '在读', courseProduct: '1对1', subjectRenewed: 0, studentRenewed: 1, renewProduct: '未知', renewHours: 0, color: 'green', nameColor: 'green', matchedStudent: true, sourceRow: 3 },
+    {
+      studentId: 'S001',
+      studentName: '学生甲',
+      teacher: '张老师',
+      teacherNo: 'T001',
+      manager: '李学管',
+      grade: '初二',
+      subjectGroup: '数学组',
+      subject: '数学',
+      remainingHours: 12,
+      remainingSegment: '12-24',
+      lastMonthSubjectStatus: '在读',
+      courseProduct: '1对1',
+      subjectRenewed: 1,
+      studentRenewed: 1,
+      renewProduct: '1对1',
+      renewHours: 20,
+      color: 'purple',
+      nameColor: 'purple',
+      matchedStudent: true,
+      sourceRow: 2,
+    },
+    {
+      studentId: 'S002',
+      studentName: '学生乙',
+      teacher: '王老师',
+      teacherNo: 'T002',
+      manager: '李学管',
+      grade: '初三',
+      subjectGroup: '英语组',
+      subject: '英语',
+      remainingHours: 0,
+      remainingSegment: '0-12',
+      lastMonthSubjectStatus: '在读',
+      courseProduct: '1对1',
+      subjectRenewed: 0,
+      studentRenewed: 1,
+      renewProduct: '未知',
+      renewHours: 0,
+      color: 'green',
+      nameColor: 'green',
+      matchedStudent: true,
+      sourceRow: 3,
+    },
   ],
-  summary: { rows: 2, students: 2, multiSubjectStudents: 0, purpleRows: 1, purpleStudents: 1, greenRows: 1, greenStudents: 1, noneRows: 0, unknownRows: 0, renewedStudents: 2, matchedStudents: 2 },
-  bySubject: [{ subject: '数学', rows: 1, purple: 1, green: 0, none: 0 }, { subject: '英语', rows: 1, purple: 0, green: 1, none: 0 }],
+  summary: {
+    rows: 2,
+    students: 2,
+    multiSubjectStudents: 0,
+    purpleRows: 1,
+    purpleStudents: 1,
+    greenRows: 1,
+    greenStudents: 1,
+    noneRows: 0,
+    unknownRows: 0,
+    renewedStudents: 2,
+    matchedStudents: 2,
+  },
+  bySubject: [
+    { subject: '数学', rows: 1, purple: 1, green: 0, none: 0 },
+    { subject: '英语', rows: 1, purple: 0, green: 1, none: 0 },
+  ],
 };
 
 const DEPOSIT_OVERVIEW = {
@@ -186,11 +334,23 @@ const DEPOSIT_OVERVIEW = {
   linkedStudents: 1,
   byIntendedGrade: [{ grade: '初二', count: 1, amount: 500 }],
   byPayStatus: [{ payStatus: '已支付', count: 1, amount: 500 }],
-  rows: [{
-    id: 1, employee: '王员工', amount: 500, createdAt: '2026-11-01', useStatus: '正常',
-    useRefundAt: null, contractNo: null, payStatus: '已支付', studentId: 'S001',
-    studentName: '学生甲', grade: '初一', intendedGrade: '初二', remark: null,
-  }],
+  rows: [
+    {
+      id: 1,
+      employee: '王员工',
+      amount: 500,
+      createdAt: '2026-11-01',
+      useStatus: '正常',
+      useRefundAt: null,
+      contractNo: null,
+      payStatus: '已支付',
+      studentId: 'S001',
+      studentName: '学生甲',
+      grade: '初一',
+      intendedGrade: '初二',
+      remark: null,
+    },
+  ],
 };
 
 function mockApi() {
@@ -198,7 +358,17 @@ function mockApi() {
     if (path === '/renewal/reports') {
       return Promise.resolve({
         reports: [
-          { reportId: 1, fileName: 'test.xlsx', fileSize: 1000, statMonth: '2026-12', centerName: '测试中心', rowCount: 100, errorCount: 0, status: 'committed', uploadedAt: '2026-12-01T10:00:00Z' },
+          {
+            reportId: 1,
+            fileName: 'test.xlsx',
+            fileSize: 1000,
+            statMonth: '2026-12',
+            centerName: '测试中心',
+            rowCount: 100,
+            errorCount: 0,
+            status: 'committed',
+            uploadedAt: '2026-12-01T10:00:00Z',
+          },
         ],
       });
     }
@@ -227,8 +397,32 @@ function mockApi() {
       return Promise.resolve({
         comparison: {
           periods: [
-            { reportId: 2, statMonth: '2026-11', centerName: '测试中心', uploadedAt: '2026-12-01T10:00:00Z', totalStudents: 38, prepaidCount: 20, renewedCount: 14, prepaidRate: 52.6, renewedRate: 36.8, teacherCount: 5, incentiveGap: 4 },
-            { reportId: 1, statMonth: '2026-12', centerName: '测试中心', uploadedAt: '2026-12-02T10:00:00Z', totalStudents: 40, prepaidCount: 24, renewedCount: 22, prepaidRate: 60, renewedRate: 55, teacherCount: 5, incentiveGap: 6 },
+            {
+              reportId: 2,
+              statMonth: '2026-11',
+              centerName: '测试中心',
+              uploadedAt: '2026-12-01T10:00:00Z',
+              totalStudents: 38,
+              prepaidCount: 20,
+              renewedCount: 14,
+              prepaidRate: 52.6,
+              renewedRate: 36.8,
+              teacherCount: 5,
+              incentiveGap: 4,
+            },
+            {
+              reportId: 1,
+              statMonth: '2026-12',
+              centerName: '测试中心',
+              uploadedAt: '2026-12-02T10:00:00Z',
+              totalStudents: 40,
+              prepaidCount: 24,
+              renewedCount: 22,
+              prepaidRate: 60,
+              renewedRate: 55,
+              teacherCount: 5,
+              incentiveGap: 6,
+            },
           ],
           trends: { totalStudents: [38, 40], prepaidRate: [52.6, 60], renewedRate: [36.8, 55], lostRate: [0, 0] },
         },
@@ -257,7 +451,7 @@ describe('续费看板 · BI 大板骨架', () => {
   it('导航收敛为七个决策视图：行动、续生、续科、续费合同业绩、学管台账、预存与续费窗口', async () => {
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
-    const tabs = screen.getAllByRole('tab').map(tab => tab.textContent);
+    const tabs = screen.getAllByRole('tab').map((tab) => tab.textContent);
     expect(tabs).toEqual(['今日行动', '续生率', '续科率', '续费合同业绩', '学管台账', '停课复课', '预存', '续费窗口']);
     // 预存不再是独立 tab，它作为漏斗首段出现在带子里
     expect(screen.getAllByText('01').length).toBeGreaterThan(0);
@@ -334,15 +528,24 @@ describe('续费看板 · 续科率', () => {
   it('接口缺 nameColor 时按「未续」渲染，不把整页打白', async () => {
     const user = userEvent.setup();
     const base = get.getMockImplementation()!;
-    get.mockImplementation((path: string) => path.includes('/analytics/subject-renewal')
-      ? Promise.resolve({
-          overview: {
-            ...SUBJECT_OVERVIEW,
-            rows: [{ ...SUBJECT_OVERVIEW.rows[0], nameColor: undefined }],
-            summary: { ...SUBJECT_OVERVIEW.summary, rows: 1, students: 1, greenRows: 0, greenStudents: 0, noneRows: 1 },
-          },
-        })
-      : base(path));
+    get.mockImplementation((path: string) =>
+      path.includes('/analytics/subject-renewal')
+        ? Promise.resolve({
+            overview: {
+              ...SUBJECT_OVERVIEW,
+              rows: [{ ...SUBJECT_OVERVIEW.rows[0], nameColor: undefined }],
+              summary: {
+                ...SUBJECT_OVERVIEW.summary,
+                rows: 1,
+                students: 1,
+                greenRows: 0,
+                greenStudents: 0,
+                noneRows: 1,
+              },
+            },
+          })
+        : base(path),
+    );
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
     await user.click(screen.getByRole('tab', { name: '续科率' }));
@@ -414,7 +617,7 @@ describe('续费看板 · 多期对比', () => {
     await expectPipelineReady();
     expect(screen.queryAllByRole('button', { name: /多期趋势/ })).toHaveLength(0);
     expect(screen.queryByRole('region', { name: '多期趋势对比' })).toBeNull();
-    const call = get.mock.calls.map(entry => String(entry[0])).find(path => path.includes('multi-period'));
+    const call = get.mock.calls.map((entry) => String(entry[0])).find((path) => path.includes('multi-period'));
     expect(call).toBeUndefined();
   });
 });
@@ -444,7 +647,9 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     await waitFor(() => expect(screen.getByRole('tab', { name: '今日行动' })).toHaveAttribute('aria-selected', 'true'));
     first.unmount();
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=capacity' });
-    await waitFor(() => expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true'));
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true'),
+    );
   });
 
   it('URL 带 view=deposit 时不会被白名单打回续生率，直接落在预存', async () => {
@@ -467,11 +672,22 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     get.mockImplementation((path: string) => {
       if (path.includes('/renewal/analytics/window')) {
         return Promise.resolve({
-          rows: [{
-            studentName: '张三', studentId: 'S001', grade: '初一', school: '一中', subject: '数学',
-            studentStatus: '在读', subjectStatus: '在读', manager: '王学管', managerNo: 'X001',
-            remainingHours: 4, stopDate: null, firstEnrollDate: '2025-03-01',
-          }],
+          rows: [
+            {
+              studentName: '张三',
+              studentId: 'S001',
+              grade: '初一',
+              school: '一中',
+              subject: '数学',
+              studentStatus: '在读',
+              subjectStatus: '在读',
+              manager: '王学管',
+              managerNo: 'X001',
+              remainingHours: 4,
+              stopDate: null,
+              firstEnrollDate: '2025-03-01',
+            },
+          ],
           source: { kind: 'bi', snapshotDate: '2026-12-18', fetchedAt: '2026-12-18T10:54:48.050Z' },
         });
       }
@@ -486,11 +702,22 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     get.mockImplementation((path: string) => {
       if (path.includes('/renewal/analytics/window')) {
         return Promise.resolve({
-          rows: [{
-            studentName: '张三', studentId: 'S001', grade: '初一', school: '一中', subject: '数学',
-            studentStatus: '在读', subjectStatus: '在读', manager: '王学管', managerNo: 'X001',
-            remainingHours: 4, stopDate: null, firstEnrollDate: null,
-          }],
+          rows: [
+            {
+              studentName: '张三',
+              studentId: 'S001',
+              grade: '初一',
+              school: '一中',
+              subject: '数学',
+              studentStatus: '在读',
+              subjectStatus: '在读',
+              manager: '王学管',
+              managerNo: 'X001',
+              remainingHours: 4,
+              stopDate: null,
+              firstEnrollDate: null,
+            },
+          ],
           source: { kind: 'excel', snapshotDate: null, fetchedAt: null },
         });
       }
@@ -506,9 +733,9 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=deposit' });
     expect(await screen.findByText('券面值总额')).toBeInTheDocument();
     await waitFor(() => expect(get).toHaveBeenCalledWith('/renewal/analytics/deposit-overview?reportId=1'));
-    const paths = get.mock.calls.map(entry => String(entry[0]));
-    expect(paths.some(path => path.includes('/analytics/window'))).toBe(false);
-    expect(paths.some(path => path.includes('/analytics/bi'))).toBe(false);
+    const paths = get.mock.calls.map((entry) => String(entry[0]));
+    expect(paths.some((path) => path.includes('/analytics/window'))).toBe(false);
+    expect(paths.some((path) => path.includes('/analytics/bi'))).toBe(false);
   });
 
   it('预存加载失败单独提示，点重试只重拉这一块', async () => {
@@ -534,8 +761,8 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     await expectPipelineReady();
 
     const legacy = get.mock.calls
-      .map(entry => String(entry[0]))
-      .filter(path => /teacher-stats|group-compare|manager-perf|analytics\/funnel|student-status/.test(path));
+      .map((entry) => String(entry[0]))
+      .filter((path) => /teacher-stats|group-compare|manager-perf|analytics\/funnel|student-status/.test(path));
     // 这五段是旧 tab 的取数，BI 三视图一个都不渲染它们，白拉约 54KB
     expect(legacy).toEqual([]);
   });
@@ -544,18 +771,44 @@ describe('续费看板 · 视图入 URL 与取数收敛', () => {
     const base = get.getMockImplementation()!;
     get.mockImplementation((path: string) => {
       if (path.startsWith('/renewal/reports')) {
-        return Promise.resolve({ reports: [
-          { reportId: 9, fileName: '续费统计-11月.xlsx', fileSize: 1000, statMonth: '2026-11', centerName: '测试中心', rowCount: 100, errorCount: 0, status: 'committed', uploadedAt: '2026-12-08T10:00:00Z' },
-          { reportId: 1, fileName: '续费统计-12月.xlsx', fileSize: 1000, statMonth: '2026-12', centerName: '测试中心', rowCount: 100, errorCount: 0, status: 'committed', uploadedAt: '2026-12-01T10:00:00Z' },
-        ] });
+        return Promise.resolve({
+          reports: [
+            {
+              reportId: 9,
+              fileName: '续费统计-11月.xlsx',
+              fileSize: 1000,
+              statMonth: '2026-11',
+              centerName: '测试中心',
+              rowCount: 100,
+              errorCount: 0,
+              status: 'committed',
+              uploadedAt: '2026-12-08T10:00:00Z',
+            },
+            {
+              reportId: 1,
+              fileName: '续费统计-12月.xlsx',
+              fileSize: 1000,
+              statMonth: '2026-12',
+              centerName: '测试中心',
+              rowCount: 100,
+              errorCount: 0,
+              status: 'committed',
+              uploadedAt: '2026-12-01T10:00:00Z',
+            },
+          ],
+        });
       }
       return base(path);
     });
     renderWithProviders(<RenewalDashboard />, { route: '/renewal?view=manager&month=2026-11' });
     await expectPipelineReady();
     expect(reportSelect()).toHaveValue('9');
-    await waitFor(() => expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=9'))).toBe(true));
-    expect(get.mock.calls.some(entry => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=1'))).toBe(false);
+    await waitFor(() =>
+      expect(get.mock.calls.some((entry) => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=9'))).toBe(
+        true,
+      ),
+    );
+    expect(get.mock.calls.some((entry) => String(entry[0]).startsWith('/renewal/analytics/bi?reportId=1'))).toBe(false);
     expect(screen.getByRole('tab', { name: '续费合同业绩' })).toHaveAttribute('aria-selected', 'true');
   });
 });
@@ -564,15 +817,25 @@ function RenewalHistoryProbe() {
   const navigate = useNavigate();
   return (
     <div>
-      <button type="button" onClick={() => navigate('/renewal?view=deposit')}>去预存</button>
-      <button type="button" onClick={() => navigate(-1)}>返回上一视图</button>
+      <button type="button" onClick={() => navigate('/renewal?view=deposit')}>
+        去预存
+      </button>
+      <button type="button" onClick={() => navigate(-1)}>
+        返回上一视图
+      </button>
     </div>
   );
 }
 
 describe('续费看板 · 页签由 URL 驱动', () => {
   it('已在续费窗口时点侧栏「续费分析」（同 pathname 清空 query），回到默认的续生率页签', async () => {
-    renderWithProviders(<><RenewalDashboard /><Link to="/renewal">侧栏·续费分析</Link></>, { route: '/renewal?view=window' });
+    renderWithProviders(
+      <>
+        <RenewalDashboard />
+        <Link to="/renewal">侧栏·续费分析</Link>
+      </>,
+      { route: '/renewal?view=window' },
+    );
     expect(await screen.findByRole('tab', { name: '续费窗口' })).toHaveAttribute('aria-selected', 'true');
     await userEvent.click(screen.getByRole('link', { name: '侧栏·续费分析' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'true'));
@@ -580,7 +843,13 @@ describe('续费看板 · 页签由 URL 驱动', () => {
   });
 
   it('浏览器后退回到续生率时，页签跟着 URL 走，不停留在上一视图', async () => {
-    renderWithProviders(<><RenewalDashboard /><RenewalHistoryProbe /></>, { route: '/renewal' });
+    renderWithProviders(
+      <>
+        <RenewalDashboard />
+        <RenewalHistoryProbe />
+      </>,
+      { route: '/renewal' },
+    );
     expect(await screen.findByRole('tab', { name: '续生率' })).toHaveAttribute('aria-selected', 'true');
     await userEvent.click(screen.getByRole('button', { name: '去预存' }));
     await waitFor(() => expect(screen.getByRole('tab', { name: '预存' })).toHaveAttribute('aria-selected', 'true'));

@@ -30,7 +30,7 @@ const TabsRoot = React.forwardRef<HTMLDivElement, TabsProps>(
 
     const contextValue = React.useMemo(
       () => ({ value: currentValue, onValueChange: handleValueChange }),
-      [currentValue]
+      [currentValue],
     );
 
     return (
@@ -40,7 +40,7 @@ const TabsRoot = React.forwardRef<HTMLDivElement, TabsProps>(
         </div>
       </TabsContext.Provider>
     );
-  }
+  },
 );
 TabsRoot.displayName = 'Tabs';
 
@@ -52,35 +52,36 @@ function useTabsContext() {
   return context;
 }
 
-interface TabsListProps extends React.HTMLAttributes<HTMLDivElement> {}
+type TabsListProps = React.HTMLAttributes<HTMLDivElement>;
 
-const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(
-  ({ children, className, ...props }, ref) => {
-    return (
-      <div
-        ref={ref}
-        className={cn('inline-flex h-10 items-center justify-center rounded-xl bg-neutral-100 dark:bg-slate-800 p-1', className)}
-        role="tablist"
-        aria-orientation="horizontal"
-        {...props}
-      >
-        {React.Children.map(children, (child) =>
-          React.isValidElement(child)
-            ? React.cloneElement(child as React.ReactElement<{ className?: string }>, {
-                className: cn(
-                  'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
-                  'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
-                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
-                  'data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-brand-600 dark:data-[state=active]:text-brand-300 data-[state=active]:shadow-sm',
-                  (child.props as { className?: string } | undefined)?.className
-                )
-              })
-            : child
-        )}
-      </div>
-    );
-  }
-);
+const TabsList = React.forwardRef<HTMLDivElement, TabsListProps>(({ children, className, ...props }, ref) => {
+  return (
+    <div
+      ref={ref}
+      className={cn(
+        'inline-flex h-10 items-center justify-center rounded-xl bg-neutral-100 dark:bg-slate-800 p-1',
+        className,
+      )}
+      role="tablist"
+      aria-orientation="horizontal"
+      {...props}
+    >
+      {React.Children.map(children, (child) =>
+        React.isValidElement(child)
+          ? React.cloneElement(child as React.ReactElement<{ className?: string }>, {
+              className: cn(
+                'relative flex h-8 w-max items-center justify-center rounded-lg px-4 text-sm font-medium transition-all duration-200',
+                'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+                'data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-brand-600 dark:data-[state=active]:text-brand-300 data-[state=active]:shadow-sm',
+                (child.props as { className?: string } | undefined)?.className,
+              ),
+            })
+          : child,
+      )}
+    </div>
+  );
+});
 TabsList.displayName = 'TabsList';
 
 interface TabsTriggerProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
@@ -105,7 +106,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
           'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-white dark:hover:bg-slate-900',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
           'data-[state=active]:bg-white dark:data-[state=active]:bg-slate-900 data-[state=active]:text-brand-600 dark:data-[state=active]:text-brand-300 data-[state=active]:shadow-sm',
-          className
+          className,
         )}
         {...props}
         onClick={() => onValueChange(value)}
@@ -113,7 +114,7 @@ const TabsTrigger = React.forwardRef<HTMLButtonElement, TabsTriggerProps>(
         {children}
       </button>
     );
-  }
+  },
 );
 TabsTrigger.displayName = 'TabsTrigger';
 
@@ -134,7 +135,7 @@ const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
         className={cn(
           'mt-4 ring-1 ring-neutral-200 dark:ring-slate-700 rounded-xl bg-white dark:bg-slate-900 p-4',
           'animate-fade-in',
-          className
+          className,
         )}
         role="tabpanel"
         tabIndex={0}
@@ -143,7 +144,7 @@ const TabsContent = React.forwardRef<HTMLDivElement, TabsContentProps>(
         {children}
       </div>
     );
-  }
+  },
 );
 TabsContent.displayName = 'TabsContent';
 

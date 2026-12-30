@@ -135,14 +135,20 @@ export function migrateLegacyDataDir(options: MigrateLegacyDataDirOptions): stri
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.cpSync(legacy, target, { recursive: true });
   } catch (err) {
-    return '[DATA] 老数据目录复制失败，服务按空库启动：' + legacy + ' -> ' + target
-      + '；' + (err instanceof Error ? err.message : String(err));
+    return (
+      '[DATA] 老数据目录复制失败，服务按空库启动：' +
+      legacy +
+      ' -> ' +
+      target +
+      '；' +
+      (err instanceof Error ? err.message : String(err))
+    );
   }
 
   return [
     '[DATA] 数据目录默认值已移出仓库，已把老位置的数据复制过来：',
     '       从 ' + legacy,
     '       到 ' + target,
-    '       确认新目录里的库能正常打开后，可以删掉老目录 —— 它就在 git 仓库里。'
+    '       确认新目录里的库能正常打开后，可以删掉老目录 —— 它就在 git 仓库里。',
   ].join('\n');
 }
