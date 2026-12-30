@@ -65,7 +65,7 @@ function ensureTable(): void {
       ' (' +
       'report_id INTEGER NOT NULL REFERENCES renewal_report(id) ON DELETE CASCADE, ' +
       'student_key TEXT NOT NULL, teacher_key TEXT NOT NULL, weight REAL NOT NULL, ' +
-      "updated_by INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')), " +
+      "updated_by INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now','+8 hours')), " +
       'PRIMARY KEY(report_id, student_key, teacher_key))',
   );
 }
