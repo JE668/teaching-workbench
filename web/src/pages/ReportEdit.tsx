@@ -20,8 +20,7 @@ import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
-import { copyText, saveBlob } from '../lib/utils';
-import { downloadReportCard, type ReportCardBlock, type ReportCardInput } from '../lib/reportCard';
+import { copyText } from '../lib/utils';
 import { getSummaryPlaceholder, getPlanPlaceholder } from '../shared/reportTemplate';
 import {
   Classmate,
@@ -37,14 +36,7 @@ import {
   StudentMistakeTrendItem,
 } from '../types/reports';
 
-import {
-  CARRY_OVER_MARKER,
-  SUMMARY_DEFAULTS,
-  monthLabel,
-  nextYearMonth,
-  type CellKey,
-  yearMonthText,
-} from './report-edit/reportConstants';
+import { CARRY_OVER_MARKER } from './report-edit/reportConstants';
 import { Panel, nextSeq } from './report-edit/ReportEditPanels';
 import { KnowledgeRadarPanel } from './report-edit/KnowledgeRadarPanel';
 import { ExamAnalysisPanel } from './report-edit/ExamAnalysisPanel';
@@ -56,6 +48,9 @@ import { CoursePicker } from './report-edit/CoursePicker';
 import { FooterPanels } from './report-edit/FooterPanels';
 import { ConfirmDialogs } from './report-edit/ConfirmDialogs';
 import { HistoryPanel } from './report-edit/HistoryPanel';
+import { useReportExport } from './report-edit/useReportExport';
+import { useReportItems } from './report-edit/useReportItems';
+import { useReportAi } from './report-edit/useReportAi';
 
 export default function ReportEdit() {
   const { id } = useParams<{ id: string }>();
@@ -69,14 +64,14 @@ export default function ReportEdit() {
   const [savingText, setSavingText] = useState(false);
   const [creatingParentView, setCreatingParentView] = useState(false);
   const [generatingLessonPlans, setGeneratingLessonPlans] = useState(false);
-  const [aiField, setAiField] = useState<'summary' | 'plan' | null>(null);
-  const aiAbort = useRef<AbortController | null>(null);
 
   // 命令面板「当前页」动作的落点（下面几个都是函数声明，会提升，不受书写顺序影响）
   useAppCommand('exportExcel', () => {
     void downloadExcel();
   });
-  useAppCommand('exportCard', downloadCard);
+  useAppCommand('exportCard', () => {
+    downloadCard();
+  });
   useAppCommand('aiSummary', () => {
     void runAi('summary');
   });
@@ -88,7 +83,6 @@ export default function ReportEdit() {
   });
 
   // 未保存改动离开守卫：正文保存中 / AI 正在写时刷新或关标签会真丢内容
-  useUnsavedGuard(savingText || aiField !== null);
   const [showPicker, setShowPicker] = useState<'summary' | 'plan' | null>(null);
   const [showImportLastMonth, setShowImportLastMonth] = useState(false);
   const [importingLastMonth, setImportingLastMonth] = useState(false);
@@ -108,7 +102,6 @@ export default function ReportEdit() {
   const [applyingClass, setApplyingClass] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [exporting, setExporting] = useState(false);
   // 知识图谱（知识雷达）
   const [knowledgeRadar, setKnowledgeRadar] = useState<KnowledgeRadarData | null>(null);
   const [weakPoints, setWeakPoints] = useState<WeakPoint[]>([]);
@@ -141,9 +134,6 @@ export default function ReportEdit() {
     },
     formatTime: (createdAt) => new Date(createdAt).toLocaleString('zh-CN'),
   });
-
-  type AiErrorDetail = { error?: string; message?: string; [key: string]: unknown };
-  const [aiError, setAiError] = useState<{ status?: number; detail?: AiErrorDetail; message: string } | null>(null);
 
   // 请求序号：切换报告 id 时旧响应可能后到，必须丢弃（否则 B 页显示 A 的内容）
   const reloadSeq = useRef(0);
@@ -284,120 +274,19 @@ export default function ReportEdit() {
   }, [items, showPicker]);
   const examItems = useMemo(() => items.filter((i) => i.kind === 'exam'), [items]);
 
-  /**
-   * 两个区块的月份标题，跟服务端导出 Excel 的算法保持一致。
-   * 都以报告自己的 year_month 为准，不从明细取日期 —— 明细排序可手动上移，
-   * 取首条会把「9月总结」变成「10月总结」，导出的 Excel 和报告文字会一起错。
-   */
-  const summaryMonth = useMemo(() => monthLabel(report?.year_month ?? ''), [report?.year_month]);
-  const planMonth = useMemo(() => monthLabel(nextYearMonth(report?.year_month ?? '')), [report?.year_month]);
+  const { exporting, downloadExcel, downloadCard } = useReportExport(report, summaryItems, planItems, examItems);
 
-  /** 图片卡片输入：关掉哪个开关就不出哪一块 */
-  const cardInput = useMemo<ReportCardInput>(() => {
-    if (!report) return { blocks: [] };
-    const courseEntry = (i: ReportItem) => ({ text: i.content });
-    const blocks: ReportCardBlock[] = [];
-    if (report.summary_enabled) {
-      blocks.push({
-        heading: summaryMonth + '总结',
-        intro: report.summary_intro,
-        entries: summaryItems.map(courseEntry),
-      });
-    }
-    if (report.plan_enabled) {
-      blocks.push({
-        heading: planMonth + '规划',
-        intro: report.plan_intro,
-        // 课程在前、阶测在后，跟页面上的排列一致
-        entries: [...planItems.map(courseEntry), ...examItems.map((i) => ({ ...courseEntry(i), highlight: true }))],
-      });
-    }
-    const core = [report.term ?? '', report.grade ?? '', report.subject ?? ''].filter(Boolean).join('');
-    return {
-      title: report.student_name,
-      meta: [core, yearMonthText(report.year_month)].filter(Boolean).join(' · '),
-      blocks,
-      farewell: report.farewell,
-      watermark: '星火个性化教学 · 月度总结与课程规划',
-    };
-  }, [report, summaryItems, planItems, examItems, summaryMonth, planMonth]);
+  const { patchReport, patchText, setIntro, appendIntro, addItem, patchItem, removeItem, moveItem } = useReportItems(
+    report,
+    setReport,
+    setItems,
+    setSavingText,
+  );
 
-  async function downloadExcel() {
-    if (!report) return;
-    setExporting(true);
-    try {
-      const { blob, filename } = await api.downloadFile(`/reports/${report.id}/xlsx`);
-      saveBlob(blob, filename);
-      toast.success('已导出 Excel');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '导出 Excel 失败');
-    } finally {
-      setExporting(false);
-    }
-  }
+  const { runAi, aiField, aiError } = useReportAi(report, summaryItems, planItems, setIntro, appendIntro, patchText);
 
-  function downloadCard() {
-    if (!report) return;
-    const filename = `${report.student_name} ${monthLabel(report.year_month)}月度报告.png`;
-    downloadReportCard(cardInput, filename);
-    toast.success('已导出图片');
-  }
+  useUnsavedGuard(savingText || aiField !== null);
 
-  async function patchReport(fields: Record<string, unknown>) {
-    if (!report) return;
-    try {
-      const data = await api.request<{ report: MonthlyReport }>(`/reports/${report.id}`, {
-        method: 'PATCH',
-        body: JSON.stringify(fields),
-      });
-      setReport(data.report);
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败');
-    }
-  }
-
-  async function patchText(field: 'summary_intro' | 'plan_intro' | 'farewell', value: string) {
-    if (!report) return;
-    const key = field === 'summary_intro' ? 'summaryIntro' : field === 'plan_intro' ? 'planIntro' : 'farewell';
-    setSavingText(true);
-    try {
-      await patchReport({ [key]: value });
-    } finally {
-      setSavingText(false);
-    }
-  }
-
-  /** 只改本地：AI 流式写输入框时用，避免 PATCH 回写把已流出的文字冲掉 */
-  function setIntro(field: 'summary_intro' | 'plan_intro', value: string) {
-    setReport((prev) => (prev ? ({ ...prev, [field]: value } as MonthlyReport) : prev));
-  }
-
-  function appendIntro(field: 'summary_intro' | 'plan_intro', text: string) {
-    setReport((prev) => (prev ? ({ ...prev, [field]: (prev[field] || '') + text } as MonthlyReport) : prev));
-  }
-
-  async function addItem(kind: 'summary' | 'plan' | 'exam', body: Record<string, unknown> = {}) {
-    if (!report) return;
-    try {
-      // 总结块的课一进来就把出勤/笔记/错题/作业记成 ✅、考试情况记成「/」，
-      // 老师只在真的请假、补课、有考试时才改回来
-      const base = kind === 'summary' ? { kind, ...SUMMARY_DEFAULTS } : { kind };
-      const data = await api.request<{ item: ReportItem }>(`/reports/${report.id}/items`, {
-        method: 'POST',
-        body: JSON.stringify({ ...base, ...body }),
-      });
-      setItems((prev) => [...prev, data.item]);
-      return data.item;
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '添加失败');
-      return null;
-    }
-  }
-
-  /**
-   * 从上月规划导入到本月总结。
-   * 上月规划里的课程默认都是已上的，所以导入到总结后自动标记出勤/笔记/作业完成。
-   */
   async function importFromLastMonth() {
     if (!report || !report.student_id) return;
     setImportingLastMonth(true);
@@ -447,11 +336,6 @@ export default function ReportEdit() {
     }
   }
 
-  /**
-   * 方向 B：把「上月规划了、本月却没上」的课一键顺延到本月总结。
-   * 只顺延后端比对出的漏上课（不是无脑导入全部规划），并保持课程目录关联，
-   * 让老师不用再对着两张表人工核对哪些课漏了。
-   */
   async function carryOverUndelivered() {
     if (!report || undelivered.length === 0) return;
     setImportingUndelivered(true);
@@ -556,113 +440,6 @@ export default function ReportEdit() {
       toast.error(e instanceof Error ? e.message : '套用失败');
     } finally {
       setApplyingClass(false);
-    }
-  }
-
-  async function patchItem(itemId: number, field: CellKey, value: string) {
-    if (!report) return;
-    try {
-      const data = await api.request<{ item: ReportItem }>(`/reports/${report.id}/items/${itemId}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ [field]: value === '' ? null : value }),
-      });
-      setItems((prev) => prev.map((i) => (i.id === itemId ? data.item : i)));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '保存失败');
-    }
-  }
-
-  async function removeItem(itemId: number) {
-    if (!report) return;
-    try {
-      await api.request(`/reports/${report.id}/items/${itemId}`, { method: 'DELETE' });
-      setItems((prev) => prev.filter((i) => i.id !== itemId));
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '删除失败');
-    }
-  }
-
-  async function moveItem(itemId: number, dir: 'up' | 'down') {
-    if (!report) return;
-    try {
-      const data = await api.request<{ items: ReportItem[]; moved: boolean }>(`/reports/${report.id}/items/move`, {
-        method: 'POST',
-        body: JSON.stringify({ itemId, dir }),
-      });
-      setItems(data.items);
-      if (!data.moved) toast.info('已经到顶了');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : '排序失败');
-    }
-  }
-
-  /**
-   * AI 编写「本月总结」或「本月规划」，流式写进对应输入框。
-   * 材料是这块报告自己的课程明细 + 该学生最近的课后回访，所以两段不会雷同。
-   * 已有内容先问一句，免得老师手写的稿子被冲掉；流完立刻落库，不用等失焦。
-   */
-  async function runAi(field: 'summary' | 'plan') {
-    if (!report) return;
-    const introKey = field === 'summary' ? 'summary_intro' : 'plan_intro';
-    const courses = field === 'summary' ? summaryItems : planItems;
-    if (courses.length === 0) {
-      toast.error((field === 'summary' ? '总结' : '规划') + '里还没有课程内容，先添加课程再让 AI 写');
-      return;
-    }
-    if ((report[introKey] || '').trim() && !window.confirm('要用 AI 生成的内容替换现在这段文字，继续吗？')) return;
-
-    const controller = new AbortController();
-    aiAbort.current = controller;
-    setAiField(field);
-    setAiError(null); // 清除之前的错误
-    setIntro(introKey, '');
-
-    try {
-      await api.streamPost(
-        `/reports/${report.id}/ai/stream`,
-        { field },
-        {
-          onDelta: (text) => appendIntro(introKey, text),
-          onRegenerating: () => toast.info('字数不达标，正在重新生成一次……'),
-          onDone: ({ content }) => {
-            if (!content) {
-              toast.error('AI 未返回任何内容，请检查模型配置后重试');
-              return;
-            }
-            void patchText(introKey, content);
-            toast.success('AI 编写完成，可以直接改');
-          },
-          onError: (msg, err) => {
-            const status = err?.status;
-            // detail 来自服务端 SSE 事件（动态形状），按错误详情结构断言
-            const detail = err?.detail as AiErrorDetail | undefined;
-            setAiError({
-              status,
-              detail,
-              message: msg,
-            });
-            toast.error(msg);
-          },
-        },
-        controller.signal,
-      );
-    } catch (e) {
-      if ((e as Error)?.name !== 'AbortError') {
-        const err = e as { status?: number; detail?: AiErrorDetail };
-        const status = err?.status;
-        const detail = err?.detail;
-        setAiError({
-          status,
-          detail,
-          message: e instanceof Error ? e.message : 'AI 编写失败',
-        });
-        toast.error(e instanceof Error ? e.message : 'AI 编写失败');
-      }
-    } finally {
-      if (aiAbort.current === controller) {
-        aiAbort.current = null;
-        setAiField(null);
-      }
     }
   }
 
