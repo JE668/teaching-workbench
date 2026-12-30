@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import BiBoard, { buildCashSummary, type BiOverview } from './BiBoard';
+import BiBoard, { type BiOverview } from './BiBoard';
+import { buildCashSummary } from './BiCashflowPanel';
 import type { RateStudentRow } from '../../../lib/renewal';
 
 const get = vi.fn();
