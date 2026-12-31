@@ -250,7 +250,7 @@ test('退役的 Excel 个人业绩与粘贴分配即使还留在库里，也不�
   assert.equal(cash.byManager.find((m) => m.manager === '张三')?.cashflow, 0);
 });
 
-test('现金流拆成毛额与净额：退费单列，学管业绩扣退费', () => {
+test('现金流拆成毛额与净额：退费单列，达成率按未扣退费毛额算', () => {
   const reportId = newReport();
   insertManagerPerf(reportId, '张三', 999, 2000, 10, 20);
   insertLive(reportId, '张三', { renew: 1000, refund: 200 });
@@ -260,7 +260,7 @@ test('现金流拆成毛额与净额：退费单列，学管业绩扣退费', ()
   assert.equal(cash.gross, 1000, '现金流入不扣退费（新签 + 续费）');
   assert.equal(cash.refund, 200, '退费取正数');
   assert.equal(cash.refundRate, 20, '退费率 = 退费 ÷ 现金流入');
-  assert.equal(cash.completion, 40, '达成率仍按扣退费净额算');
+  assert.equal(cash.completion, 50, '达成率按未扣退费毛额算：1000/2000');
 
   const row = cash.byManager.find((m) => m.manager === '张三');
   assert.equal(row?.cashflow, 800);

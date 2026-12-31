@@ -218,31 +218,9 @@ export function StackedColumns({
   const max = Math.max(1, ...totals);
   const tickStep = Math.ceil(max / maxTicks / 5) * 5;
   const [hoverIndex, setHoverIndex] = useState<number | null>(null);
-  const hoveredIndex = hoverIndex !== null && hoverIndex < items.length ? hoverIndex : null;
-  const hovered = hoveredIndex === null ? null : items[hoveredIndex];
 
   return (
     <div className="relative">
-      {hovered && (
-        <div
-          data-testid="stacked-hover"
-          role="status"
-          className="pointer-events-none absolute left-1/2 top-0 z-20 w-max max-w-[min(20rem,92%)] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] leading-5 text-slate-600 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300"
-        >
-          <div className="font-semibold text-slate-800 dark:text-slate-100">
-            {hovered.label} · 合计 {formatValue ? formatValue(totals[hoveredIndex!]) : totals[hoveredIndex!]} {unit}
-          </div>
-          {hovered.segments.map((seg) => (
-            <div key={seg.label} className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
-              <span>{seg.label}</span>
-              <span className="ml-auto pl-4 tabular-nums">
-                {formatValue ? formatValue(seg.value) : seg.value} {unit}
-              </span>
-            </div>
-          ))}
-        </div>
-      )}
       <div className="flex items-end gap-2">
         <div
           className="flex flex-col justify-between text-[11px] tabular-nums text-slate-500 dark:text-slate-400"
@@ -285,7 +263,7 @@ export function StackedColumns({
                     : undefined
                 }
                 className={cn(
-                  'group flex h-full min-w-0 flex-1 flex-col justify-end rounded-md',
+                  'group relative flex h-full min-w-0 flex-1 flex-col justify-end rounded-md',
                   onPick && 'cursor-pointer transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/50',
                 )}
                 title={
@@ -297,6 +275,26 @@ export function StackedColumns({
                   (onPick ? ' · 点击看明细' : '')
                 }
               >
+                {hoverIndex === index && (
+                  <div
+                    data-testid="stacked-hover"
+                    role="status"
+                    className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[min(20rem,92%)] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] leading-5 text-slate-600 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300"
+                  >
+                    <div className="font-semibold text-slate-800 dark:text-slate-100">
+                      {item.label} · 合计 {formatValue ? formatValue(total) : total} {unit}
+                    </div>
+                    {item.segments.map((seg) => (
+                      <div key={seg.label} className="flex items-center gap-1.5 whitespace-nowrap">
+                        <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: seg.color }} />
+                        <span>{seg.label}</span>
+                        <span className="ml-auto pl-4 tabular-nums">
+                          {formatValue ? formatValue(seg.value) : seg.value} {unit}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 {topLabel && (
                   <span className="mb-1 text-center text-[11px] font-medium tabular-nums text-slate-500 dark:text-slate-400">
                     {topLabel}

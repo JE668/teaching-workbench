@@ -234,7 +234,8 @@ class ApiClient {
         if (response.status === 401) {
           this.handleUnauthorized(path, !!this.token);
         }
-        throw new ApiError((errorData.error as string) || '请求失败', {
+        const serverMessage = (errorData.error as string) || (errorData.message as string) || '';
+        throw new ApiError(serverMessage || '请求失败', {
           status: response.status,
           retryAfter: parseRetryAfter(errorData, response),
           data: errorData,

@@ -4545,7 +4545,8 @@ export function getBiOverview(reportId: number, userId: number, opts: { departme
       refund,
       refundRate: hit && gross > 0 ? (refund / gross) * 100 : null,
       task,
-      completion: hit && task > 0 ? Math.round((cashflow / task) * 10000) / 100 : null,
+      // 现金流完成率按「未扣退费」口径算：完成率是考核指标，退费不应冲减（gross = cash + refund）。
+      completion: hit && task > 0 ? Math.round((hit.gross / task) * 10000) / 100 : null,
       contracts: hit ? hit.contracts : 0,
       renewed: m.renewedCount ?? 0,
       tutored: m.tutoredCount ?? 0,
@@ -4698,7 +4699,8 @@ export function getBiOverview(reportId: number, userId: number, opts: { departme
       refund: live ? live.refund : 0,
       refundRate: live && live.gross > 0 ? (live.refund / live.gross) * 100 : null,
       task: totalTask,
-      completion: managerScope && live && totalTask > 0 ? (totalCash / totalTask) * 100 : null,
+      // 现金流完成率按未扣退费口径（gross），退费不冲减完成率。
+      completion: managerScope && live && totalTask > 0 ? (live.gross / totalTask) * 100 : null,
       contracts: totalContracts,
       renewedStudents,
       tutored,

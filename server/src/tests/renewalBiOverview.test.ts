@@ -152,6 +152,7 @@ function addActualPerf(
     grade?: string;
     product?: string;
     contractType?: string;
+    refund?: number;
   },
 ): void {
   renewalDb
@@ -160,7 +161,7 @@ function addActualPerf(
     INSERT INTO renewal_live_perf (
       report_id, uploaded_by, person, contract_type, student, grade, product_type,
       new_amount, renew_amount, refund_amount, total_amount, source_row
-    ) VALUES (?, 1, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?)
+    ) VALUES (?, 1, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)
   `,
     )
     .run(
@@ -171,10 +172,36 @@ function addActualPerf(
       row.grade ?? '初二',
       row.product ?? '一对一',
       row.amount,
+      row.refund ?? 0,
       row.amount,
       row.sourceRow,
     );
 }
+
+test('现金流完成率按未扣退费口径：退费不冲减完成率（gross 做分子）', () => {
+  const id = freshReport();
+  addStudent(id, 'S1', 1);
+  addManager(id, { manager: '郑淼林(X49763)', cashflow: 52500, task: 100000, renewed: 2, tutored: 10, sourceRow: 2 });
+  // 同一笔续费有退费：total = 52500（BOSS 已扣退费），refund = 7500 → gross = 60000
+  addActualPerf(id, {
+    person: '郑淼林(X49763)',
+    student: '学生甲',
+    amount: 52500,
+    refund: 7500,
+    sourceRow: 2,
+    product: '一对一',
+  });
+
+  const bi = getBiOverview(id, 1);
+  assert.equal(bi.cashflow.total, 52500, 'cash 仍是扣退费后的净额');
+  assert.equal(bi.cashflow.gross, 60000, 'gross = cash + refund');
+  assert.equal(bi.cashflow.refund, 7500);
+  // 完成率用 gross：60000 / 100000 = 60%，而不是 52500 / 100000 = 52.5%
+  assert.equal(Math.round((bi.cashflow.completion ?? 0) * 100) / 100, 60);
+  const first = bi.cashflow.byManager.find((row) => row.manager === '郑淼林(X49763)');
+  assert.ok(first);
+  assert.equal(Math.round((first.completion ?? 0) * 100) / 100, 60);
+});
 
 test('预存分期：已支付券覆盖的学生单独算一段，未支付券不进分母', () => {
   const id = freshReport();
