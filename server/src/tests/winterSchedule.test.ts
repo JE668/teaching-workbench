@@ -8,6 +8,8 @@ import './setup.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { explainKdocsCliFailure, parseWinterSchedule, resolveKdocsCli } from '../renewal/winterSchedule.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
@@ -123,10 +125,34 @@ describe('parseWinterSchedule', () => {
 });
 
 describe('resolveKdocsCli', () => {
-  test('返回存在的可执行 kdocs-cli 路径（默认或候选）', () => {
-    const cli = resolveKdocsCli();
-    assert.ok(cli.length > 0, '应解析出非空路径');
-    assert.ok(fs.existsSync(cli), '解析路径应存在：' + cli);
+  test('候选列表里第一个存在的可执行文件胜出', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kdocs-cli-test-'));
+    const cliPath = path.join(dir, 'kdocs-cli');
+    fs.writeFileSync(cliPath, '#!/bin/sh\nexit 0\n');
+    fs.chmodSync(cliPath, 0o755);
+    try {
+      const cli = resolveKdocsCli([path.join(dir, 'missing'), cliPath]);
+      assert.equal(cli, cliPath);
+      assert.ok(fs.existsSync(cli), '解析路径应存在：' + cli);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('没有任何候选存在时抛清晰的中文错误', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kdocs-cli-test-'));
+    const missing = path.join(dir, 'kdocs-cli');
+    try {
+      assert.throws(
+        () => resolveKdocsCli([missing]),
+        (err: unknown) => {
+          const message = err instanceof Error ? err.message : String(err);
+          return message.includes('kdocs-cli 不存在') && message.includes(missing);
+        },
+      );
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

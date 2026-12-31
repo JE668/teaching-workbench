@@ -41,6 +41,19 @@ let baseUrl = '';
 const realFetch = globalThis.fetch;
 let mode: 'ok' | 'auth';
 
+/**
+ * 测试里的「本月」取北京时间当前月。
+ * plan/sync 不带 sumMonth 时消费行落在当月（currentSumMonth），写死 2026-12
+ * 会在跨月后的任何一天（包括 UTC 与北京时间不同日时）整片失败。
+ */
+function beijingMonth(): string {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 7);
+}
+/** BI 报表的 month_name 格式：YYYY-MM月。 */
+function beijingMonthLabel(): string {
+  return beijingMonth() + '月';
+}
+
 function planReport(name: string, owner = PLAN_USER): number {
   const inserted = renewalDb
     .prepare(
@@ -229,7 +242,7 @@ beforeEach(() => {
           teacher_name: '许迪麟',
           consume_hours: 4,
           real_consume_amount: 800,
-          month_name: '2026-12月',
+          month_name: beijingMonthLabel(),
         },
         {
           student_id: 'B',
@@ -238,7 +251,7 @@ beforeEach(() => {
           teacher_name: '许迪麟',
           consume_hours: 2,
           real_consume_amount: 400,
-          month_name: '2026-12月',
+          month_name: beijingMonthLabel(),
         },
       ]);
     }
@@ -284,8 +297,8 @@ test('POST /plan/sync 一趟拉齐排课 + 余额 + 在册 + 本月辅导，再 
   assert.ok(Array.isArray(body.plan.gap) && Array.isArray(body.plan.finish));
   assert.equal(body.plan.remaining.source, 'bi');
   assert.equal(body.plan.remaining.subjects, 3);
-  assert.match(body.plan.remaining.snapshot, /^2026-\d{2}-\d{2}$/);
-  assert.equal(body.plan.consume.month, '2026-12');
+  assert.match(body.plan.remaining.snapshot, /^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(body.plan.consume.month, beijingMonth());
   assert.equal(body.plan.consume.courseNum, 2);
   assert.equal(body.plan.consume.hours, 6);
   assert.equal(body.plan.consume.amount, 1200);
@@ -437,14 +450,14 @@ test('GET /sources 一次给出月份轴与七张表的行数，缺表能被点�
   assert.equal(body.tables.length, 7, '七张表要全部列出来，空表也是信息');
   const consumeTable = body.tables.find((table: any) => table.table === 'renewal_month_consume');
   assert.equal(consumeTable.rows, 2);
-  assert.deepEqual(consumeTable.months, ['2026-12']);
+  assert.deepEqual(consumeTable.months, [beijingMonth()]);
   const lessonTable = body.tables.find((table: any) => table.table === 'renewal_lesson_session');
   assert.equal(lessonTable.rows, 0, '这份批次没有 Excel 课次流水，要如实报 0');
   assert.match(lessonTable.note, /没有这张表|没有进库|缺/);
 
   // 月份轴把 BI 的当月快照算进来，但没有排课计划就不该编一个出来
-  const month = body.months.find((item: any) => item.month === '2026-12');
-  assert.ok(month, '12 月要出现在月份轴上');
+  const month = body.months.find((item: any) => item.month === beijingMonth());
+  assert.ok(month, '当月要出现在月份轴上');
   assert.equal(month.basis, 'bi');
   assert.ok(month.sessions >= 2);
 });

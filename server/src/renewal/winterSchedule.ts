@@ -54,17 +54,26 @@ const DEFAULT_CONFIGS: WinterStageConfig[] = [
   },
 ];
 
-const KDOCS_CLI = process.env.KDOCS_CLI_PATH || '/Users/je/.local/bin/kdocs-cli';
-const KDOCS_CLI_CANDIDATES = [
-  process.env.KDOCS_CLI_PATH || '',
-  '/usr/local/bin/kdocs-cli',
-  '/Users/je/.local/bin/kdocs-cli',
-  '/Users/je/Library/Application Support/office-raccoon/connectors/cli-bin/kdocs-cli',
-].filter(Boolean);
+const DEFAULT_KDOCS_CLI = '/Users/je/.local/bin/kdocs-cli';
 
-/** 解析可用的 kdocs-cli 路径：显式 > 容器内置 > .local > 小浣熊 wrapper；都不在则抛清晰错误。 */
-export function resolveKdocsCli(): string {
-  for (const candidate of KDOCS_CLI_CANDIDATES) {
+/** 候选路径：显式 > 容器内置 > .local > 小浣熊 wrapper；每次调用时读取 env，便于测试与运行时覆盖。 */
+function kdocsCliCandidates(): string[] {
+  return [
+    process.env.KDOCS_CLI_PATH || '',
+    '/usr/local/bin/kdocs-cli',
+    DEFAULT_KDOCS_CLI,
+    '/Users/je/Library/Application Support/office-raccoon/connectors/cli-bin/kdocs-cli',
+  ].filter(Boolean);
+}
+
+/**
+ * 解析可用的 kdocs-cli 路径。
+ *
+ * candidates 仅供测试注入；不传时按候选列表找本机可执行文件。
+ * 都不在时抛清晰错误，而不是让 execFile 抛裸 ENOENT。
+ */
+export function resolveKdocsCli(candidates: string[] = kdocsCliCandidates()): string {
+  for (const candidate of candidates) {
     try {
       if (fs.existsSync(candidate)) {
         fs.accessSync(candidate, fs.constants.X_OK);
@@ -74,11 +83,12 @@ export function resolveKdocsCli(): string {
       // 候选不可执行则试下一个
     }
   }
+  const display = process.env.KDOCS_CLI_PATH || DEFAULT_KDOCS_CLI;
   throw new Error(
     'kdocs-cli 不存在：' +
-      KDOCS_CLI +
+      display +
       '（可用 KDOCS_CLI_PATH 指定，或重新安装；Docker 镜像内置 /usr/local/bin/kdocs-cli；已尝试：' +
-      KDOCS_CLI_CANDIDATES.join(', ') +
+      candidates.join(', ') +
       '）',
   );
 }
