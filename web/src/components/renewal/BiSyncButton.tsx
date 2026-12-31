@@ -733,7 +733,7 @@ export default function BiSyncButton({ onSynced, className, inline = false, onAl
         <div
           className={cn(
             'z-[1200] mt-2 max-h-[70vh] overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 text-xs shadow-modal dark:border-slate-700 dark:bg-slate-900',
-            inline ? 'w-full' : 'absolute right-0 top-full w-[400px]',
+            inline ? 'absolute left-0 right-0 top-full w-full' : 'absolute right-0 top-full w-[400px]',
           )}
         >
           <div className="flex items-center gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800">
