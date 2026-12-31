@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { renewalDb } from './db.js';
@@ -201,6 +202,9 @@ async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> 
     range: { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 },
     response_mode: 'display',
   });
+  if (!fs.existsSync(KDOCS_CLI)) {
+    throw new Error('kdocs-cli 不存在：' + KDOCS_CLI + '（可用 KDOCS_CLI_PATH 指定，或重新安装）');
+  }
   const { stdout } = await execFileAsync(KDOCS_CLI, ['sheet', 'get-range-data', params], {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
