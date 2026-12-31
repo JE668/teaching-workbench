@@ -5007,15 +5007,11 @@ function biTeacherStats(rows: ReadonlyArray<Omit<SubjectRenewalDto, 'nameColor'>
         };
       })
       // 样本 < 5 科次的排后面：1 科次 100% 不该压在 16 科次 75% 上面
+      // 学生口径：续科率 = 系统续科学生数 ÷ 去重学生数，样本数量不作为弱化依据（用户指定）
       .sort((a, b) => {
-        const thinA = a.courses < 5 ? 1 : 0;
-        const thinB = b.courses < 5 ? 1 : 0;
-        return (
-          thinA - thinB ||
-          (b.rate ?? -1) - (a.rate ?? -1) ||
-          b.courses - a.courses ||
-          a.teacher.localeCompare(b.teacher, 'zh-Hans-CN')
-        );
+        const sa = a.studentRate ?? -1;
+        const sb = b.studentRate ?? -1;
+        return sb - sa || b.students - a.students || a.teacher.localeCompare(b.teacher, 'zh-Hans-CN');
       })
   );
 }

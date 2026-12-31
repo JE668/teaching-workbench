@@ -25,6 +25,12 @@ export interface CommissionStudentRow {
   studentName: string;
   grade: string;
   manager: string;
+  /** 续费合同的产品类型 */
+  product: string;
+  /** 该合同对应的剩余课时参考（来自课时台账，非合同签约课时） */
+  hours: number;
+  /** 关联科目 */
+  subjects: string[];
   eligibleRenewAmount: number;
   allocations: CommissionAllocation[];
   unassigned: CommissionUnassigned | null;
@@ -153,11 +159,26 @@ interface PerfAcc {
   grade: string;
   managers: Set<string>;
   amount: number;
+  /** 续费合同的产品类型（一对一/一对多/小班/其他） */
+  product: string;
+  /** 该生该产品的剩余课时合计（renewal_plan_balance，课时参考） */
+  hours: number;
+  /** 关联科目（balance 中该生该产品的科目标签） */
+  subjects: Set<string>;
 }
+
+/** BOSS 产品标签 → 课时台账产品标签 */
+function productToBalanceLabel(product: string): string {
+  if (product === '一对一') return '1对1';
+  if (product === '一对多') return '1对多';
+  return '';
+}
+
+/** 按「续费合同」拆解：一个 (学生, 产品) 组合即一个合同条目；同产品多行合并金额。 */
 function readPerformance(reportId: number, month: string): PerfAcc[] {
   const raw = renewalDb
     .prepare(
-      'SELECT student, grade, person, renew_amount FROM renewal_live_perf ' +
+      'SELECT student, grade, person, product_type, renew_amount FROM renewal_live_perf ' +
         "WHERE report_id = ? AND stat_month = ? AND TRIM(COALESCE(bonus_type, '')) = 'USER_USER' " +
         "AND TRIM(COALESCE(contract_type, '')) = '续费合同' AND COALESCE(renew_amount, 0) > 0 ORDER BY id",
     )
@@ -165,21 +186,71 @@ function readPerformance(reportId: number, month: string): PerfAcc[] {
     student: string | null;
     grade: string | null;
     person: string | null;
+    product_type: string | null;
     renew_amount: number;
   }>;
+  // 该批次的课时台账（学生名+产品 → 剩余课时/科目），只取本批次快照
+  const balance = renewalDb
+    .prepare(
+      'SELECT student_name, grade, subject, course_product, remaining_hours FROM renewal_plan_balance ' +
+        'WHERE report_id = ? ORDER BY id',
+    )
+    .all(reportId) as Array<{
+    student_name: string | null;
+    grade: string | null;
+    subject: string | null;
+    course_product: string | null;
+    remaining_hours: number | null;
+  }>;
+  const hoursByKey = new Map<string, { hours: number; subjects: Set<string> }>();
+  for (const b of balance) {
+    const name = norm(b.student_name);
+    if (!name) continue;
+    const product = norm(b.course_product);
+    if (!product) continue;
+    const key = name + '\u001f' + product;
+    const acc = hoursByKey.get(key) ?? { hours: 0, subjects: new Set<string>() };
+    acc.hours = round2(acc.hours + Number(b.remaining_hours || 0));
+    const subject = norm(b.subject);
+    if (subject) acc.subjects.add(subject);
+    hoursByKey.set(key, acc);
+  }
   const groups = new Map<string, PerfAcc>();
   for (const row of raw) {
     const name = norm(row.student);
     const grade = norm(row.grade);
-    const key = grade + '\u001f' + name;
-    const acc = groups.get(key) ?? { name, grade, managers: new Set<string>(), amount: 0 };
+    const product = norm(row.product_type) || '其他';
+    // 合同条目键：学生 + 产品（同一学生续不同产品 = 不同合同）
+    const key = grade + '\u001f' + name + '\u001f' + product;
+    const acc = groups.get(key) ?? {
+      name,
+      grade,
+      managers: new Set<string>(),
+      amount: 0,
+      product,
+      hours: 0,
+      subjects: new Set<string>(),
+    };
     const person = norm(row.person);
     if (person) acc.managers.add(person);
     acc.amount = round2(acc.amount + Number(row.renew_amount || 0));
+    // 课时参考：按 学生名+产品 映射 balance（小班/其他无对应课时台账，记为 0）
+    const balanceLabel = productToBalanceLabel(product);
+    if (balanceLabel) {
+      const ref = hoursByKey.get(name + '\u001f' + balanceLabel);
+      if (ref) {
+        acc.hours = ref.hours;
+        for (const s of ref.subjects) acc.subjects.add(s);
+      }
+    }
     groups.set(key, acc);
   }
   return [...groups.values()].sort(
-    (a, b) => b.amount - a.amount || a.grade.localeCompare(b.grade, 'zh') || a.name.localeCompare(b.name, 'zh'),
+    (a, b) =>
+      b.amount - a.amount ||
+      a.grade.localeCompare(b.grade, 'zh') ||
+      a.name.localeCompare(b.name, 'zh') ||
+      a.product.localeCompare(b.product, 'zh'),
   );
 }
 
@@ -232,9 +303,16 @@ function aggregateTeachers(item: StudentIndex, targetMonth: string): TeacherAcc[
       if (month === targetMonth) acc.current += hours;
       teachers.set(key, acc);
     }
+  // 参与资格：历史累计正课时 > 0 即可参与（当月无正课时的老师不再直接排除，避免奖金落空）；
+  // 排序：当月在教的优先，其次累计课时。
   return [...teachers.values()]
-    .filter((t) => t.current > 0 && t.cumulative > 0)
-    .sort((a, b) => b.cumulative - a.cumulative || a.name.localeCompare(b.name, 'zh'));
+    .filter((t) => t.cumulative > 0)
+    .sort(
+      (a, b) =>
+        (b.current > 0 ? 1 : 0) - (a.current > 0 ? 1 : 0) ||
+        b.cumulative - a.cumulative ||
+        a.name.localeCompare(b.name, 'zh'),
+    );
 }
 
 function storedWeights(reportId: number): Map<string, Map<string, number>> {
@@ -267,7 +345,7 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
   const overrides = storedWeights(reportId);
   const rows: CommissionStudentRow[] = [];
   for (const perf of performance) {
-    const studentKey = perf.grade + '\u001f' + perf.name;
+    const studentKey = perf.grade + '\u001f' + perf.name + '\u001f' + perf.product;
     const candidates = perf.name ? index.get(perf.name) : undefined;
     let unassigned: CommissionUnassigned | null = null;
     let item: StudentIndex | null = null;
@@ -285,7 +363,10 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
     }
     const teachers = item ? aggregateTeachers(item, month) : [];
     if (!unassigned && teachers.length === 0)
-      unassigned = { reason: 'no_current_teachers', message: '当月没有带正课时的个性化授课老师' };
+      unassigned = {
+        reason: 'no_current_teachers',
+        message: '授课明细中找不到这位学生的个性化授课老师（累计无正课时）',
+      };
     const saved = overrides.get(studentKey);
     let weights: number[] | null = null;
     let source: 'default' | 'ratio' = 'default';
@@ -296,8 +377,9 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
         source = 'ratio';
       }
     }
-    const totalWeight = weights ? weights.reduce((a, b) => a + b, 0) : teachers.length;
+    // 默认均分：参与资格已由 aggregateTeachers 放宽（累计正课时 > 0 即可），权重不做课时加权
     if (!weights) weights = teachers.map(() => 1);
+    const totalWeight = weights.reduce((a, b) => a + b, 0);
     let assignedCents = 0;
     let commissionCentsUsed = 0;
     const amountCents = Math.round(perf.amount * 100);
@@ -327,6 +409,9 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
       studentName: perf.name || '（学生姓名缺失）',
       grade: perf.grade,
       manager: [...perf.managers].join('、'),
+      product: perf.product,
+      hours: round2(perf.hours),
+      subjects: [...perf.subjects],
       eligibleRenewAmount: perf.amount,
       allocations,
       unassigned,
@@ -376,7 +461,7 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
       assignedStudents,
       unassignedStudents: rows.length - assignedStudents,
     },
-    note: '分配基数：BOSS 本月个人业绩（USER_USER）中续费合同的正向续费额，+ 机构/校区行不参与；已同步字段没有电子账户专项标识，暂以个人业绩行作为非机构业绩基数。退费单独成行且没有合同/学生键，不按学生冲减，因此这里是分配参考额，不作为薪酬结算依据。教师按本月实际有个性化课时的授课老师确认，累计课时取各月最新批次快照、从3月或9月至本月；明细没有代课标记，无法自动剔除代课老师。跨表只有学生姓名与年级，同名同年级多个学号会留在未分配。比例由本系统保存，不改 BOSS 原业绩。',
+    note: '分配基数：BOSS 本月个人业绩（USER_USER）中续费合同的正向续费额，+ 机构/校区行不参与。按「学生 × 产品」拆成合同条目（同一学生续不同产品 = 不同合同）。课时列为该生该产品剩余课时参考（来自课时台账，非签约课时）；BOSS 明细未提供实收/尾款，需线下核对。教师按本月实际有个性化课时的授课老师确认，累计课时取各月最新批次快照、从3月或9月至本月；明细没有代课标记，无法自动剔除代课老师。跨表只有学生姓名与年级，同名同年级多个学号会留在未分配。比例由本系统保存，不改 BOSS 原业绩。',
   };
 }
 

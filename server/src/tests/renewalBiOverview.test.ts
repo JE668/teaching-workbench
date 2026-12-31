@@ -298,12 +298,18 @@ test('老师个人续科率：绿不计分子、未知计入分母、样本不�
   const bi = getBiOverview(id, 1);
   const rows = bi.subject.byTeacher;
   assert.equal(rows.length, 4, '一个老师一行');
-  assert.equal(rows[0].teacher, '张老师', '样本 ≥ 5 且率高的排第一，1 科次 100% 排后面');
+  // 学生口径：续科率 = 系统续科学生数 ÷ 去重学生数，样本数量不作弱化。
+  // 张老师 1 个学生（S1 有科续）→ 100%；李老师 1 个学生（S1 有科续）→ 100%；同率按学生数、再按名字排。
+  assert.equal(rows[0].studentRate, 100, '学生口径 100% 排第一（不看样本 ≥ 5）');
+  assert.equal(rows[0].teacher, '李老师', '同 100% 按名字 zh 排序：李 < 张');
   const zhang = rows.find((row) => row.teacher === '张老师');
   assert.ok(zhang);
   assert.equal(zhang.courses, 5);
   assert.equal(zhang.purple, 4);
   assert.equal(zhang.rate, 80);
+  assert.equal(zhang.students, 1, '5 科次都在同一个学生 S1 名下，去重 1 人');
+  assert.equal(zhang.renewedStudents, 1);
+  assert.equal(zhang.studentRate, 100, '学生口径 = 1/1 = 100%，不受科次样本影响');
   assert.equal(zhang.teacherNo, 'T1');
   const wang = rows.find((row) => row.teacher === '王老师');
   assert.ok(wang);

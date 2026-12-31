@@ -189,10 +189,10 @@ test('教师续费提成只采用当前账号批次的授课快照，不串用�
   perf(reportId, '学生甲', '初三', 1000);
   consume(reportId, '2026-12', 'id-a', '学生甲', '初三', '老师A', 'T1', '数学', 10);
   const before = getTeacherCommission(reportId, 'sep');
-  assert.deepEqual(
-    before.rows[0].allocations.map((a) => a.teacherName),
-    ['老师A'],
-  );
+  // 参与资格已放宽：当月无正课时但历史累计 > 0 的老师仍参与。
+  // 同一账号 11 月快照（老师B 20h）来自上一批次，计入累计 → 老师B 也参与分成。
+  assert.deepEqual(before.rows[0].allocations.map((a) => a.teacherName).sort(), ['老师A', '老师B']);
+  assert.equal(before.rows[0].allocations.find((a) => a.teacherName === '老师A')!.currentMonthHours, 10);
   // 其他账号在同一个月份有更新的快照、不同的老师与课时，不能影响当前账号的分成依据。
   const otherReport = newReport(USER + 1);
   consume(otherReport, '2026-12', 'id-a', '学生甲', '初三', '其他老师', 'T9', '数学', 99, {

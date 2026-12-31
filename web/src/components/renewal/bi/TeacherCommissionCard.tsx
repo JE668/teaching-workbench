@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../../api/client';
 import { Card, CardBody } from '../../ui/Card';
 import Modal from '../../ui/Modal';
+import { downloadCsv, type CsvColumn } from '../../../lib/exportCsv';
 
 type Since = 'sep' | 'mar';
 interface Allocation {
@@ -20,6 +21,9 @@ interface CommissionRow {
   studentName: string;
   grade: string;
   manager: string;
+  product: string;
+  hours: number;
+  subjects: string[];
   eligibleRenewAmount: number;
   allocations: Allocation[];
   unassigned: { reason: string; message: string } | null;
@@ -158,6 +162,60 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
       }, 0)
     : 0;
 
+  /** 导出：按续费合同拆解的学生分配明细 */
+  function exportContracts() {
+    if (!board) return;
+    const contractRows: Array<CommissionRow & { teacherText: string; shareText: string; commissionText: string }> = [];
+    for (const row of rows) {
+      if (row.allocations.length === 0) {
+        contractRows.push({
+          ...row,
+          teacherText: row.unassigned?.message ?? '未分配',
+          shareText: '',
+          commissionText: '',
+        });
+      } else {
+        for (const a of row.allocations) {
+          contractRows.push({
+            ...row,
+            teacherText: a.teacherName + (a.teacherNo ? '（' + a.teacherNo + '）' : ''),
+            shareText: shareText(a.share),
+            commissionText: a.commission.toLocaleString('zh-CN', {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }),
+          });
+        }
+      }
+    }
+    const columns: CsvColumn<(typeof contractRows)[number]>[] = [
+      { label: '学生', value: (r) => r.studentName },
+      { label: '年级', value: (r) => r.grade },
+      { label: '学管', value: (r) => r.manager },
+      { label: '续费产品', value: (r) => r.product },
+      { label: '剩余课时参考', value: (r) => r.hours },
+      { label: '科目', value: (r) => r.subjects.join('、') },
+      { label: '合同续费金额', value: (r) => r.eligibleRenewAmount },
+      { label: '上课老师', value: (r) => r.teacherText },
+      { label: '分配比例', value: (r) => r.shareText },
+      { label: '老师提成', value: (r) => r.commissionText },
+    ];
+    downloadCsv('教师续费提成-按合同-' + board.month, columns, contractRows);
+  }
+
+  /** 导出：老师本月提成汇总 */
+  function exportTeachers() {
+    if (!board) return;
+    const columns: CsvColumn<TeacherRow>[] = [
+      { label: '老师', value: (t) => t.teacherName },
+      { label: '工号', value: (t) => t.teacherNo },
+      { label: '关联学生', value: (t) => t.students },
+      { label: '分配业绩', value: (t) => t.allocatedAmount },
+      { label: '续费提成', value: (t) => t.commission },
+    ];
+    downloadCsv('教师续费提成-汇总-' + board.month, columns, board.teachers);
+  }
+
   return (
     <Card>
       <CardBody>
@@ -227,14 +285,23 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               <h4 className="text-base font-semibold text-slate-800 dark:text-slate-100">
                 {board.month} · 学生分配明细
               </h4>
-              <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={onlyUnassigned}
-                  onChange={(event) => setOnlyUnassigned(event.target.checked)}
-                />
-                只看待人工核对
-              </label>
+              <div className="flex items-center gap-2">
+                <label className="flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={onlyUnassigned}
+                    onChange={(event) => setOnlyUnassigned(event.target.checked)}
+                  />
+                  只看待人工核对
+                </label>
+                <button
+                  type="button"
+                  onClick={exportContracts}
+                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                >
+                  导出合同明细
+                </button>
+              </div>
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
               教师按<b>当月实际正课时</b>匹配，累计课时从 {board.sinceMonth} 至 {board.month}
@@ -242,14 +309,15 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               {board.since === 'sep' ? '3–8 月记录不参与 9 月方案。' : '方案可切到 9 月。'}
             </p>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[1020px] text-left text-xs" aria-label="学生续费分配明细">
+              <table className="w-full min-w-[1120px] text-left text-xs" aria-label="学生续费分配明细">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
-                    <th className="py-2 pr-3">学生</th>
+                    <th className="py-2 pr-3">学生 / 产品</th>
                     <th className="py-2 pr-3">学管</th>
-                    <th className="py-2 pr-3 text-right">续费业绩</th>
-                    <th className="py-2 pr-3">上课老师</th>
+                    <th className="py-2 pr-3 text-right">合同续费</th>
+                    <th className="py-2 pr-3 text-right">课时参考</th>
                     <th className="py-2 pr-3">科目</th>
+                    <th className="py-2 pr-3">上课老师</th>
                     <th className="py-2 pr-3 text-right">本月 / 累计课时</th>
                     <th className="py-2 pr-3 text-right">比例</th>
                     <th className="py-2 pr-3 text-right">分配业绩</th>
@@ -265,27 +333,29 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                         <td className="py-2.5 pr-3">
                           <div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div>
                           <div className="text-[11px] text-slate-500">{row.grade || '年级未填'}</div>
+                          <div className="mt-0.5 inline-block rounded bg-brand-50 px-1 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
+                            {row.product}
+                          </div>
                         </td>
                         <td className="py-2.5 pr-3">{row.manager || '—'}</td>
                         <td className="py-2.5 pr-3 text-right tabular-nums">{yuan(row.eligibleRenewAmount)}</td>
                         {missing ? (
-                          <td colSpan={6} className="py-2.5 pr-3 text-amber-700 dark:text-amber-300">
+                          <td colSpan={7} className="py-2.5 pr-3 text-amber-700 dark:text-amber-300">
                             <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px]">未分配</span>
                             {row.unassigned?.message ?? '暂无归属老师'}
                           </td>
                         ) : (
                           <>
+                            <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
+                              {row.hours > 0 ? row.hours + ' h' : '—'}
+                            </td>
+                            <td className="py-2.5 pr-3">{row.subjects.length > 0 ? row.subjects.join('、') : '—'}</td>
                             <td className="py-2.5 pr-3">
                               {row.allocations.map((a) => (
                                 <div key={a.teacherKey}>
                                   {a.teacherName}
                                   {a.teacherNo ? '（' + a.teacherNo + '）' : ''}
                                 </div>
-                              ))}
-                            </td>
-                            <td className="py-2.5 pr-3">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>{a.subjects.join('、') || '—'}</div>
                               ))}
                             </td>
                             <td className="py-2.5 pr-3 text-right tabular-nums">
@@ -357,7 +427,16 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                 本月所有可分配续费业绩均已匹配到上课老师。
               </p>
             )}
-            <h4 className="mt-6 text-base font-semibold text-slate-800 dark:text-slate-100">老师本月提成汇总</h4>
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+              <h4 className="text-base font-semibold text-slate-800 dark:text-slate-100">老师本月提成汇总</h4>
+              <button
+                type="button"
+                onClick={exportTeachers}
+                className="rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                导出老师汇总
+              </button>
+            </div>
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-xs" aria-label="老师续费提成汇总">
                 <thead>

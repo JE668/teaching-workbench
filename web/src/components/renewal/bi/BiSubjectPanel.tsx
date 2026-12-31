@@ -39,7 +39,6 @@ import {
   PURPLE,
   SKY,
   GROUP_TONE,
-  BiTeacherRow,
   MissingSubjectRenewalRow,
   PAGE_SIZE,
 } from './biShared';
@@ -253,24 +252,19 @@ export function SubjectPanel({
       ],
     }));
 
-  /** 老师榜：默认按续科率降序，样本 < 5 科次的排后面且不强调，避免 1 科次 100% 霸榜 */
+  /** 老师榜：按学生口径——系统续科学生数 ÷ 去重学生数，样本数量不弱化（用户指定） */
   const teacherRows = subject.byTeacher ?? [];
-  /** 老师续科率的分母统一为名下科次总数，含未知：紫色数 ÷ 科次数，与整体续科率同口径 */
-  const teacherBase = (item: BiTeacherRow) => item.courses;
   const centerRate = rate;
-  const strongTeachers = teacherRows.filter(
-    (item) => teacherBase(item) >= 5 && (item.rate ?? -1) >= (centerRate ?? 0),
-  ).length;
-  const thinTeachers = teacherRows.filter((item) => teacherBase(item) < 5).length;
+  const strongTeachers = teacherRows.filter((item) => (item.studentRate ?? -1) >= (centerRate ?? 0)).length;
   const sortedTeachers = useMemo(() => {
     const list = [...(subject.byTeacher ?? [])];
-    const score = (item: BiTeacherRow) => (item.courses >= 5 ? 1 : 0);
-    if (teacherSort === 'courses') list.sort((a, b) => b.courses - a.courses || (b.rate ?? -1) - (a.rate ?? -1));
-    else if (teacherSort === 'leak') list.sort((a, b) => b.green - a.green || b.courses - a.courses);
-    else list.sort((a, b) => score(b) - score(a) || (b.rate ?? -1) - (a.rate ?? -1) || b.courses - a.courses);
+    if (teacherSort === 'courses')
+      list.sort((a, b) => b.students - a.students || (b.studentRate ?? -1) - (a.studentRate ?? -1));
+    else if (teacherSort === 'leak') list.sort((a, b) => b.green - a.green || b.students - a.students);
+    else list.sort((a, b) => (b.studentRate ?? -1) - (a.studentRate ?? -1) || b.students - a.students);
     return list;
   }, [subject.byTeacher, teacherSort]);
-  const maxTeacherRate = Math.max(1, ...teacherRows.map((item) => item.rate ?? 0));
+  const maxTeacherRate = Math.max(1, ...teacherRows.map((item) => item.studentRate ?? 0));
 
   function drillTeacher(name: string) {
     onDrill({
@@ -804,32 +798,23 @@ export function SubjectPanel({
       <Card>
         <PanelTitle
           title="老师续科率榜"
-          description={
-            '共 ' +
-            teacherRows.length +
-            ' 名老师 · 科次续科率 = 紫科次 ÷ 科次总数（含未知）· 合带的科次每位老师各计 1 · 点一行看科次'
-          }
+          description={'共 ' + teacherRows.length + ' 名老师 · 学生续科率 = 系统续科学生 ÷ 去重学生 · 点一行看科次'}
           icon={<Users className="h-5 w-5 text-slate-500" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
-          <div className="mb-3 grid gap-2 sm:grid-cols-3">
+          <div className="mb-3 grid gap-2 sm:grid-cols-2">
             <BiStat
               label="高于中心续科率"
               value={count(strongTeachers) + ' 人'}
-              hint={'中心 ' + pctOrDash(centerRate) + ' · 只算样本 ≥ 5 科次'}
-            />
-            <BiStat
-              label="样本不足 5 科次"
-              value={count(thinTeachers) + ' 人'}
-              hint="不上强调色，免得 1 科次 100% 霸榜"
+              hint={'中心 ' + pctOrDash(centerRate) + ' · 按学生口径'}
             />
             <BiStat label="绿色漏科" value={count(subject.green)} hint="本科没续但整生已续 · 不计入老师分子" />
           </div>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             {(
               [
-                ['rate', '按续科率'],
-                ['courses', '按科次量'],
+                ['rate', '按学生续科率'],
+                ['courses', '按学生量'],
                 ['leak', '按漏科数'],
               ] as const
             ).map(([key, label]) => (
@@ -847,7 +832,6 @@ export function SubjectPanel({
                 {label}
               </button>
             ))}
-            <span className="ml-auto text-[11px] text-slate-500 dark:text-slate-400">虚线框 = 样本不足，仅参考</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -858,15 +842,13 @@ export function SubjectPanel({
                   <th className="py-2 pr-3 text-right font-medium">紫 · 该科已续</th>
                   <th className="py-2 pr-3 text-right font-medium">绿 · 漏科</th>
                   <th className="py-2 pr-3 text-right font-medium">未续</th>
-                  <th className="py-2 pr-3 font-medium">科次续科率</th>
-                  <th className="py-2 text-right font-medium">名下学生</th>
+                  <th className="py-2 pr-3 font-medium">学生续科率</th>
+                  <th className="py-2 text-right font-medium">续科学生 / 学生</th>
                 </tr>
               </thead>
               <tbody>
                 {sortedTeachers.map((item) => {
-                  const base = teacherBase(item);
-                  const thin = base < 5;
-                  const wide = ((item.rate ?? 0) / maxTeacherRate) * 100;
+                  const wide = ((item.studentRate ?? 0) / maxTeacherRate) * 100;
                   return (
                     <tr
                       key={item.teacher}
@@ -877,11 +859,6 @@ export function SubjectPanel({
                         {item.teacher}
                         {item.teacherNo && (
                           <span className="ml-1 text-[11px] font-normal text-slate-500">{item.teacherNo}</span>
-                        )}
-                        {thin && (
-                          <span className="ml-1 rounded border border-dashed border-slate-300 px-1 text-[11px] font-normal text-slate-500 dark:border-slate-600">
-                            样本少
-                          </span>
                         )}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">
@@ -902,30 +879,14 @@ export function SubjectPanel({
                       </td>
                       <td className="py-2 pr-3">
                         <div className="flex items-center gap-2">
-                          <div
-                            className={
-                              'h-1.5 w-24 overflow-hidden rounded-full ' +
-                              (thin
-                                ? 'border border-dashed border-slate-300 dark:border-slate-600'
-                                : 'bg-slate-100 dark:bg-slate-800')
-                            }
-                          >
-                            {!thin && (
-                              <div
-                                className="h-full rounded-full"
-                                style={{ width: wide + '%', backgroundColor: PURPLE }}
-                              />
-                            )}
+                          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                            <div
+                              className="h-full rounded-full"
+                              style={{ width: wide + '%', backgroundColor: PURPLE }}
+                            />
                           </div>
-                          <span
-                            className={
-                              'tabular-nums ' +
-                              (thin
-                                ? 'text-slate-500 dark:text-slate-400'
-                                : 'font-medium text-slate-700 dark:text-slate-200')
-                            }
-                          >
-                            {pctOrDash(item.rate)}
+                          <span className="tabular-nums font-medium text-slate-700 dark:text-slate-200">
+                            {pctOrDash(item.studentRate)}
                           </span>
                         </div>
                       </td>
@@ -946,8 +907,7 @@ export function SubjectPanel({
             </table>
           </div>
           <p className="mt-3 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
-            紫色是这名老师自己那一科续了；绿色是「科没续、但学生整体续了」，说明该科被漏掉，所以绿不计进分子。
-            「未知」仍计入科次基数（与页面整体续科率同口径），但不算进紫、绿或未续；读数时请对照科次数一起看。
+            学生续科率 = 系统续科学生 ÷ 去重学生，不看样本数量。紫/绿为科次口径参考，绿不计入分子。
           </p>
         </CardBody>
       </Card>

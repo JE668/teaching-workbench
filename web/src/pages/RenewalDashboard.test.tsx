@@ -555,7 +555,7 @@ describe('续费看板 · 续科率', () => {
     expect(screen.getAllByText('未续').length).toBeGreaterThan(0);
   });
 
-  it('续科率视图给出老师个人续科率，样本不足的老师不上强调色', async () => {
+  it('续科率视图按学生口径给老师个人续科率，不看样本数量', async () => {
     const user = userEvent.setup();
     renderWithProviders(<RenewalDashboard />);
     await expectPipelineReady();
@@ -564,10 +564,13 @@ describe('续费看板 · 续科率', () => {
     // 老师行能点开看科次，且工号跟着名字出现
     expect(screen.getAllByText('张老师').length).toBeGreaterThan(0);
     expect(screen.getByText('T001')).toBeInTheDocument();
-    expect(screen.getAllByText(/^48\.00%$/).length).toBeGreaterThan(0);
-    // 2 科次 100% 的赵老师必须被标成样本少，而不是排在榜首当第一
-    expect(screen.getByText('样本少')).toBeInTheDocument();
-    expect(screen.getByText(/只算样本 ≥ 5 科次/)).toBeInTheDocument();
+    // 学生口径：张老师 11/20 = 55.00%（不是科次口径的 48.00%）
+    expect(screen.getAllByText(/^55\.00%$/).length).toBeGreaterThan(0);
+    // 2 科次 100% 的赵老师按学生口径 2/2=100% 且样本不弱化，应排榜首
+    expect(screen.getAllByText(/^100\.00%$/).length).toBeGreaterThan(0);
+    // 新口径不显示「样本少」/「只算样本≥5」提示
+    expect(screen.queryByText('样本少')).not.toBeInTheDocument();
+    expect(screen.queryByText(/只算样本/)).not.toBeInTheDocument();
   });
 });
 
