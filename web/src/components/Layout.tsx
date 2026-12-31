@@ -236,9 +236,9 @@ function Layout() {
                     )}
                     <Icon
                       className={cn(
-                        'h-[18px] w-[18px] shrink-0 transition-colors',
+                        'h-[18px] w-[18px] shrink-0 transition-all duration-200 group-hover:scale-110',
                         isActive
-                          ? 'text-brand-600'
+                          ? 'text-brand-600 drop-shadow-[0_0_6px_rgba(99,102,241,0.35)]'
                           : 'text-slate-500 dark:text-slate-400 group-hover:text-slate-600 dark:group-hover:text-slate-300',
                       )}
                       aria-hidden="true"
@@ -446,11 +446,13 @@ function Layout() {
         <div className="animate-fade-in px-4 pb-12 pt-6 sm:px-5 lg:px-6 xl:px-8">
           <OfflineBanner />
           {/* 页面分包在壳层内部等待：切页时侧边栏和顶栏不闪，只换内容区 */}
-          <RouteErrorBoundary key={location.pathname}>
-            <Suspense fallback={<RouteContentFallback />}>
-              <Outlet />
-            </Suspense>
-          </RouteErrorBoundary>
+          <div key={location.pathname} className="animate-fade-in">
+            <RouteErrorBoundary>
+              <Suspense fallback={<RouteContentFallback />}>
+                <Outlet />
+              </Suspense>
+            </RouteErrorBoundary>
+          </div>
         </div>
         <BackToTop />
       </main>
