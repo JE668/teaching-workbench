@@ -13,7 +13,13 @@ const Table = React.forwardRef<HTMLTableElement, TableProps>(({ className, ...pr
 Table.displayName = 'Table';
 
 const TableHeader = React.forwardRef<HTMLTableSectionElement, React.HTMLAttributes<HTMLTableSectionElement>>(
-  ({ className, ...props }, ref) => <thead ref={ref} className={cn('[&_tr]:border-b', className)} {...props} />,
+  ({ className, ...props }, ref) => (
+    <thead
+      ref={ref}
+      className={cn('[&_tr]:border-b [&_tr]:border-neutral-200/80 dark:[&_tr]:border-slate-700/60', className)}
+      {...props}
+    />
+  ),
 );
 TableHeader.displayName = 'TableHeader';
 
@@ -40,7 +46,7 @@ const TableRow = React.forwardRef<HTMLTableRowElement, React.HTMLAttributes<HTML
     <tr
       ref={ref}
       className={cn(
-        'border-b border-neutral-200 dark:border-slate-700/60 transition-colors hover:bg-neutral-50/50 data-[state=selected]:bg-brand-50',
+        'border-b border-neutral-200/70 dark:border-slate-700/60 transition-colors hover:bg-brand-50/40 dark:hover:bg-slate-700/25 data-[state=selected]:bg-brand-50',
         className,
       )}
       {...props}
@@ -54,7 +60,7 @@ const TableHead = React.forwardRef<HTMLTableCellElement, React.ThHTMLAttributes<
     <th
       ref={ref}
       className={cn(
-        'h-12 px-4 text-left align-middle font-semibold text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider bg-neutral-50/50',
+        'h-12 px-4 text-left align-middle text-xs font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider bg-gradient-to-b from-neutral-50 to-neutral-100/80 dark:from-slate-800/80 dark:to-slate-800/60 border-b border-neutral-200/80 dark:border-slate-700/60',
         className,
       )}
       {...props}

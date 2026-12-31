@@ -193,7 +193,7 @@ export default function TeacherConsumeCard({
               )}
             </div>
             <div className="mt-2 max-h-96 overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
-              <table aria-label="教师课消明细" className="w-full min-w-[720px] text-left text-xs">
+              <table aria-label="教师课消明细" className="table-enhance w-full min-w-[720px] text-left text-xs">
                 <thead className="sticky top-0 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                   <tr>
                     <SortHeader

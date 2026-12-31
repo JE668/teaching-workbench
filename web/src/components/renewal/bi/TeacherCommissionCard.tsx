@@ -328,7 +328,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               {board.since === 'sep' ? '3–8 月记录不参与 9 月方案。' : '方案可切到 9 月。'}
             </p>
             <div className="mt-3 overflow-x-auto">
-              <table className="w-full min-w-[1120px] text-left text-xs" aria-label="学生续费分配明细">
+              <table className="w-full min-w-[1120px] text-left text-xs table-enhance" aria-label="学生续费分配明细">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     <th className="py-2 pr-3">学生 / 产品</th>
@@ -558,7 +558,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               </button>
             </div>
             <div className="mt-2 overflow-x-auto">
-              <table className="w-full min-w-[620px] text-left text-xs" aria-label="老师续费提成汇总">
+              <table className="w-full min-w-[620px] text-left text-xs table-enhance" aria-label="老师续费提成汇总">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     <th className="py-2 pr-3">老师</th>

@@ -2120,6 +2120,51 @@
   }
 
   /* 按压微交互：可点卡片 / 按钮点按时轻微下压回弹 */
+
+  /* --- data-table enhancement: gradient header + zebra + row hover --- */
+  .table-enhance {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  .table-enhance thead th {
+    background: linear-gradient(180deg, rgba(250, 250, 252, 0.9) 0%, rgba(244, 244, 248, 0.85) 100%);
+    color: rgb(71 85 105); /* slate-600 */
+    border-bottom: 1px solid rgb(228 228 231 / 0.8); /* zinc-200/80 */
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    font-size: 0.75rem;
+    white-space: nowrap;
+  }
+  .dark .table-enhance thead th {
+    background: linear-gradient(180deg, rgba(30, 41, 59, 0.85) 0%, rgba(30, 41, 59, 0.6) 100%);
+    color: rgb(203 213 225); /* slate-300 */
+    border-bottom: 1px solid rgb(51 65 85 / 0.6); /* slate-700/60 */
+  }
+  .table-enhance tbody tr {
+    transition: background-color 160ms ease;
+    border-bottom: 1px solid rgb(244 244 245 / 0.9); /* zinc-100 */
+  }
+  .dark .table-enhance tbody tr {
+    border-bottom: 1px solid rgb(30 41 59 / 0.6); /* slate-800/60 */
+  }
+  .table-enhance tbody tr:nth-child(even) {
+    background: rgba(250, 250, 252, 0.55);
+  }
+  .dark .table-enhance tbody tr:nth-child(even) {
+    background: rgba(15, 23, 42, 0.35);
+  }
+  .table-enhance tbody tr:hover {
+    background: rgba(238, 242, 255, 0.75); /* indigo-50 */
+  }
+  .dark .table-enhance tbody tr:hover {
+    background: rgba(51, 65, 85, 0.35); /* slate-700/35 */
+  }
+  .table-enhance td {
+    padding-top: 0.5rem;
+    padding-bottom: 0.5rem;
+  }
+
   .press-scale {
     transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }

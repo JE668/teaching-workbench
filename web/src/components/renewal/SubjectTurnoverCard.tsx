@@ -68,7 +68,7 @@ export default function SubjectTurnoverCard({ reportId }: { reportId: number }) 
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[860px] text-sm" aria-label="科目周转">
+            <table className="w-full min-w-[860px] text-sm table-enhance" aria-label="科目周转">
               <thead>
                 <tr className="border-b border-slate-100 text-left text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-500">
                   <th className="px-5 py-2 font-medium">科目</th>

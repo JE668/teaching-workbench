@@ -276,7 +276,10 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
                 业务线自动归类，不改原始营收数据。
               </p>
               <div className="mt-2 overflow-x-auto">
-                <table data-testid="teacher-business-table" className="w-full min-w-[540px] text-left text-xs">
+                <table
+                  data-testid="teacher-business-table"
+                  className="table-enhance w-full min-w-[540px] text-left text-xs"
+                >
                   <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     <tr>
                       <th className="px-2 py-2 font-medium">业务部门</th>
@@ -391,7 +394,10 @@ export default function TeacherIncomeBoard({ month }: { month: string }) {
                   教师归属明细优先；缺失才按部门名称归类，冲突单列，不靠猜。
                 </p>
                 <div className="mt-3 overflow-x-auto">
-                  <table data-testid="teacher-group-table" className="w-full min-w-[420px] text-left text-xs">
+                  <table
+                    data-testid="teacher-group-table"
+                    className="table-enhance w-full min-w-[420px] text-left text-xs"
+                  >
                     <thead className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                       <tr>
                         <SortHeader
@@ -555,7 +561,7 @@ function TeacherTable({ rows, onEdit }: { rows: OpsTeacherIncomeRow[]; onEdit: (
         )}
       </div>
       <div className="mt-2 overflow-auto max-h-[560px] rounded-lg border border-slate-100 dark:border-slate-800">
-        <table aria-label="教师营收明细" className="w-full min-w-[760px] text-left text-xs">
+        <table aria-label="教师营收明细" className="table-enhance w-full min-w-[760px] text-left text-xs">
           <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-slate-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-400">
             <tr>
               <SortHeader

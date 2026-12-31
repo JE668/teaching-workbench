@@ -1098,7 +1098,7 @@ export default function WeeklyRiskView({ refreshKey = 0 }: { refreshKey?: number
                 )}
 
                 <div className="max-h-[72vh] overflow-auto rounded-xl border border-slate-100 dark:border-slate-800">
-                  <table className="w-full min-w-[1360px] text-left text-xs" aria-label={tableName}>
+                  <table className="w-full min-w-[1360px] text-left text-xs table-enhance" aria-label={tableName}>
                     <thead className="sticky top-0 z-10 bg-slate-50 text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                       <tr>
                         {active === 'A' && (

@@ -421,7 +421,7 @@ export default function MonthlyView({
         {error && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{error}</p>}
 
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[720px] border-collapse text-sm">
+          <table className="w-full min-w-[720px] border-collapse text-sm table-enhance">
             <thead>
               <tr className="border-b border-slate-200 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                 <th className="py-2 pr-3 text-left font-medium">指标</th>

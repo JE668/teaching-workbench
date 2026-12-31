@@ -336,7 +336,7 @@ export default function ScheduleView() {
             <div className="py-16 text-center text-sm text-slate-500">暂无课表数据</div>
           ) : (
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left text-xs" aria-label="课表明细">
+              <table className="w-full min-w-[800px] text-left text-xs table-enhance" aria-label="课表明细">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
                     <th className="py-2 pr-3">老师</th>

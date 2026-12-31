@@ -196,7 +196,7 @@ export default function Students() {
           />
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <table className="w-full table-enhance">
               <thead>
                 <tr className="border-b border-slate-100 dark:border-slate-700 text-left">
                   <th className="px-6 py-3 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
