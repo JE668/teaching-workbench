@@ -1327,9 +1327,9 @@ router.post(
     const body = (req.body ?? {}) as { stage?: string };
     const stage = (body.stage ?? (req.query.stage as string | undefined)) || undefined;
     const result = await runWinterScheduleSync(req.userId!, stage);
-    if (result.status === 'succeeded') return res.json(result);
-    const status = result.status === 'empty' ? 400 : 502;
-    return res.status(status).json({ ...result, code: result.status });
+    // 业务失败（kdocs 认证过期/文档读取失败/阶段未配置）返回 200 + status:failed，
+    // 让前端读到真实 message；不要用 5xx（全局 sanitize 会抹掉 message，前端只见「请求失败」）。
+    return res.json({ ...result, code: result.status });
   }),
 );
 
