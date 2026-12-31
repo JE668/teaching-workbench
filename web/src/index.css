@@ -2098,7 +2098,7 @@
       border-color 280ms ease;
   }
   .card-premium:hover {
-    transform: scale(1.005);
+    transform: none;
     box-shadow:
       0 2px 6px rgb(15 23 42 / 0.06),
       0 28px 56px -28px rgb(15 23 42 / 0.25),

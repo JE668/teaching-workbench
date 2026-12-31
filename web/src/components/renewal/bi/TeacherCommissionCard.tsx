@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { api } from '../../../api/client';
 import { Card, CardBody } from '../../ui/Card';
 import Modal from '../../ui/Modal';
@@ -28,6 +28,7 @@ interface CommissionRow {
   manager: string;
   product: string;
   hours: number;
+  subject: string;
   subjects: string[];
   eligibleRenewAmount: number;
   allocations: Allocation[];
@@ -435,106 +436,190 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((row) => {
-                    const missing = row.allocations.length === 0;
-                    return (
-                      <tr key={row.studentKey} className="border-b border-slate-100 align-top dark:border-slate-800">
-                        <td className="py-2.5 pr-3">
-                          <div className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</div>
-                          <div className="text-[11px] text-slate-500">{row.grade || '年级未填'}</div>
-                          <div className="mt-0.5 inline-block rounded bg-brand-50 px-1 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
-                            {row.product}
-                          </div>
-                        </td>
-                        <td className="py-2.5 pr-3">{row.manager || '—'}</td>
-                        <td className="py-2.5 pr-3 text-right tabular-nums">{yuan(row.eligibleRenewAmount)}</td>
-                        {missing ? (
-                          <td colSpan={7} className="py-2.5 pr-3 text-amber-700 dark:text-amber-300">
-                            <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px]">未分配</span>
-                            {row.unassigned?.message ?? '暂无归属老师'}
-                            {row.nonPersonal ? '（小班/其他合同不参与奖金分配）' : ''}
-                          </td>
-                        ) : (
-                          <>
+                  {(() => {
+                    // 按「学生&合同」分组：后端已按科目拆行，这里把同合同多科目行聚合成组
+                    const groups: Array<{
+                      key: string;
+                      name: string;
+                      grade: string;
+                      manager: string;
+                      product: string;
+                      hours: number;
+                      total: number;
+                      rows: typeof rows;
+                    }> = [];
+                    const byKey = new Map<string, (typeof rows)[number][]>();
+                    for (const row of rows) {
+                      const key = row.grade + '\u001f' + row.studentName + '\u001f' + row.product;
+                      const arr = byKey.get(key) ?? [];
+                      arr.push(row);
+                      byKey.set(key, arr);
+                    }
+                    for (const [key, arr] of byKey) {
+                      groups.push({
+                        key,
+                        name: arr[0].studentName,
+                        grade: arr[0].grade,
+                        manager: arr[0].manager,
+                        product: arr[0].product,
+                        hours: arr[0].hours,
+                        total: arr.reduce((s, r) => s + r.eligibleRenewAmount, 0),
+                        rows: arr,
+                      });
+                    }
+                    return groups.map((group) => {
+                      const assignedSubjects = group.rows.filter((r) => r.allocations.length > 0);
+                      const missingRows = group.rows.filter((r) => r.allocations.length === 0);
+                      const teacherCount = new Set(
+                        assignedSubjects.flatMap((r) => r.allocations.map((a) => a.teacherKey)),
+                      ).size;
+                      return (
+                        <Fragment key={group.key}>
+                          {/* 合同主行：学生 & 合同概览 */}
+                          <tr className="border-b border-slate-200 bg-slate-50/60 dark:border-slate-700 dark:bg-slate-900/40">
+                            <td className="py-2.5 pr-3" colSpan={2}>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <span className="font-medium text-slate-800 dark:text-slate-100">{group.name}</span>
+                                <span className="text-[11px] text-slate-500">{group.grade || '年级未填'}</span>
+                                <span className="rounded bg-brand-50 px-1 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
+                                  {group.product}
+                                </span>
+                                <span className="text-[11px] text-slate-500">学管：{group.manager || '—'}</span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-3 text-right font-medium tabular-nums">{yuan(group.total)}</td>
                             <td className="py-2.5 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
-                              {row.hours > 0 ? row.hours + ' h' : '—'}
+                              {group.hours > 0 ? group.hours + ' h' : '—'}
                             </td>
-                            <td className="py-2.5 pr-3">{row.subjects.length > 0 ? row.subjects.join('、') : '—'}</td>
-                            <td className="py-2.5 pr-3">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>
-                                  {a.teacherName}
-                                  {a.teacherNo ? '（' + a.teacherNo + '）' : ''}
-                                  {a.isSubstitute ? (
-                                    <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
-                                      代课
-                                    </span>
-                                  ) : (
-                                    <span className="ml-1 text-[10px] text-slate-400">
-                                      秋{Math.round(a.autumnShare * 100)}%·寒{Math.round(a.winterShare * 100)}%
-                                    </span>
-                                  )}
-                                </div>
-                              ))}
-                            </td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>
-                                  {a.currentMonthHours} / {a.cumulativeHours} h
-                                  <span className="text-[10px] text-slate-400">
-                                    秋{a.autumnHours}h·寒{a.winterHours}h
+                            <td className="py-2.5 pr-3" colSpan={7}>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                                <span>
+                                  {group.rows.length} 个科目 · {assignedSubjects.length} 个已分配
+                                  {teacherCount > 0 ? ' · ' + teacherCount + ' 位老师' : ''}
+                                </span>
+                                {missingRows.length > 0 && (
+                                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">
+                                    {missingRows.length} 个科目待人工核对
                                   </span>
-                                </div>
-                              ))}
+                                )}
+                              </div>
                             </td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>{shareText(a.share)}</div>
-                              ))}
-                            </td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>{yuan(a.allocatedAmount)}</div>
-                              ))}
-                            </td>
-                            <td className="py-2.5 pr-3 text-right tabular-nums">
-                              {row.allocations.map((a) => (
-                                <div key={a.teacherKey}>{yuan(a.commission)}</div>
-                              ))}
-                            </td>
-                          </>
-                        )}
-                        <td className="py-2.5">
-                          {row.allocations.length > 0 && (
-                            <div className="flex flex-wrap gap-1">
-                              <button
-                                type="button"
-                                onClick={() => openSplit(row)}
-                                className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                          </tr>
+                          {/* 学科子行：每科目一行 */}
+                          {group.rows.map((row) => {
+                            const missing = row.allocations.length === 0;
+                            return (
+                              <tr
+                                key={row.studentKey}
+                                className="border-b border-slate-100 align-top dark:border-slate-800"
                               >
-                                {row.splitSource === 'ratio' ? '修改比例' : '调整比例'}
-                              </button>
-                              {row.splitSource === 'ratio' && (
-                                <button
-                                  type="button"
-                                  disabled={saving}
-                                  onClick={() => {
-                                    void resetSplit(row);
-                                  }}
-                                  className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50"
-                                >
-                                  恢复均分
-                                </button>
-                              )}
-                            </div>
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })}
+                                <td className="py-2 pr-3" colSpan={4} />
+                                <td className="py-2 pr-3">
+                                  <span className="font-medium text-slate-700 dark:text-slate-200">
+                                    {row.subject || '—'}
+                                  </span>
+                                </td>
+                                {missing ? (
+                                  <td colSpan={5} className="py-2 pr-3 text-amber-700 dark:text-amber-300">
+                                    <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px]">
+                                      未分配
+                                    </span>
+                                    {row.unassigned?.message ?? '暂无归属老师'}
+                                    <span className="ml-1.5 text-[11px] text-amber-600/80">
+                                      {yuan(row.eligibleRenewAmount)}
+                                      {group.total > 0
+                                        ? '（占合同 ' + shareText(row.eligibleRenewAmount / group.total) + '）'
+                                        : ''}
+                                    </span>
+                                  </td>
+                                ) : (
+                                  <>
+                                    <td className="py-2 pr-3">
+                                      {row.allocations.map((a) => (
+                                        <div key={a.teacherKey}>
+                                          {a.teacherName}
+                                          {a.teacherNo ? '（' + a.teacherNo + '）' : ''}
+                                          {a.isSubstitute ? (
+                                            <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
+                                              代课
+                                            </span>
+                                          ) : (
+                                            <span className="ml-1 text-[10px] text-slate-400">
+                                              秋{Math.round(a.autumnShare * 100)}%·寒{Math.round(a.winterShare * 100)}%
+                                            </span>
+                                          )}
+                                        </div>
+                                      ))}
+                                    </td>
+                                    <td className="py-2 pr-3 text-right tabular-nums">
+                                      {row.allocations.map((a) => (
+                                        <div key={a.teacherKey}>
+                                          {a.currentMonthHours} / {a.cumulativeHours} h
+                                          <span className="text-[10px] text-slate-400">
+                                            秋{a.autumnHours}h·寒{a.winterHours}h
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </td>
+                                    <td className="py-2 pr-3 text-right tabular-nums">
+                                      <div className="font-medium">
+                                        {group.total > 0 ? shareText(row.eligibleRenewAmount / group.total) : '—'}
+                                      </div>
+                                      {row.allocations.length > 1 && (
+                                        <div className="text-[10px] text-slate-400">
+                                          {row.allocations
+                                            .map((a) => a.teacherName.replace(/（.*/, '') + ' ' + shareText(a.share))
+                                            .join(' · ')}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-2 pr-3 text-right tabular-nums">
+                                      {row.allocations.map((a) => (
+                                        <div key={a.teacherKey}>{yuan(a.allocatedAmount)}</div>
+                                      ))}
+                                    </td>
+                                    <td className="py-2 pr-3 text-right tabular-nums">
+                                      {row.allocations.map((a) => (
+                                        <div key={a.teacherKey}>{yuan(a.commission)}</div>
+                                      ))}
+                                    </td>
+                                  </>
+                                )}
+                                <td className="py-2">
+                                  {row.allocations.length > 0 && (
+                                    <div className="flex flex-wrap gap-1">
+                                      <button
+                                        type="button"
+                                        onClick={() => openSplit(row)}
+                                        className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300"
+                                      >
+                                        {row.splitSource === 'ratio' ? '修改比例' : '调整比例'}
+                                      </button>
+                                      {row.splitSource === 'ratio' && (
+                                        <button
+                                          type="button"
+                                          disabled={saving}
+                                          onClick={() => {
+                                            void resetSplit(row);
+                                          }}
+                                          className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                                        >
+                                          恢复均分
+                                        </button>
+                                      )}
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </Fragment>
+                      );
+                    });
+                  })()}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={10} className="py-8 text-center text-slate-500">
+                      <td colSpan={11} className="py-8 text-center text-slate-500">
                         {board.rows.length === 0
                           ? '本月没有符合条件的 BOSS 非电子个人续费业绩'
                           : '本月没有待人工核对的记录'}
