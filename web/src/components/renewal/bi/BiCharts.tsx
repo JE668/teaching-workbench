@@ -279,7 +279,7 @@ export function StackedColumns({
                   <div
                     data-testid="stacked-hover"
                     role="status"
-                    className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[min(20rem,92%)] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] leading-5 text-slate-600 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300"
+                    className="pointer-events-none absolute bottom-full left-1/2 z-20 mb-1 w-max max-w-[20rem] -translate-x-1/2 rounded-xl border border-slate-200 bg-white/95 px-3 py-2 text-[11px] leading-5 text-slate-600 shadow-lg backdrop-blur dark:border-slate-700 dark:bg-slate-900/95 dark:text-slate-300"
                   >
                     <div className="font-semibold text-slate-800 dark:text-slate-100">
                       {item.label} · 合计 {formatValue ? formatValue(total) : total} {unit}
