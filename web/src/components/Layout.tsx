@@ -40,6 +40,7 @@ import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuLabe
 import { RouteErrorBoundary } from './RouteErrorBoundary';
 import { BackToTop } from './BackToTop';
 
+const TODAY = new Date().toLocaleDateString('zh-CN', { month: 'long', day: 'numeric', weekday: 'long' });
 const navItems = [
   { to: '/', label: '工作台', icon: LayoutDashboard, end: true },
   { to: '/students', label: '学生管理', icon: Users },
@@ -380,7 +381,10 @@ function Layout() {
 
       {/* 顶部工具栏 - 桌面端 */}
       <header className="glass-nav hidden lg:sticky lg:top-0 lg:z-20 lg:flex lg:items-center lg:gap-4 lg:border-b lg:border-white/60 lg:px-6 lg:py-3 dark:lg:border-white/5">
-        <div className="flex-1" />
+        <div className="flex-1">
+          <p className="text-sm font-medium text-slate-700 dark:text-slate-200">今日数据</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">{TODAY}</p>
+        </div>
         <div className="flex items-center gap-2">
           {/* 主题切换 */}
           {themeButton}
