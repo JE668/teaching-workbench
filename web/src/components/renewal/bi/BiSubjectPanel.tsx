@@ -366,7 +366,7 @@ export function SubjectPanel({
           data-testid="subject-backfill-hint"
           className="flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs leading-relaxed text-slate-600 dark:border-slate-700 dark:bg-slate-900/60 dark:text-slate-300"
         >
-          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500" />
+          <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
           <span>
             本月续科明细还没回填：0 / {count(subject.courses)}{' '}
             科次为「是」，紫色暂时为空，不代表没续。等公司系统里操作完、重新导出这张表再上传，紫标会自动出现。
@@ -417,7 +417,7 @@ export function SubjectPanel({
               ) : (
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
+                    <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                       <tr>
                         <SortHeader
                           label="学生"
@@ -474,7 +474,9 @@ export function SubjectPanel({
                             <span className="font-medium text-slate-700 dark:text-slate-200">
                               {row.studentName || row.studentId}
                             </span>
-                            {row.grade ? <span className="ml-1.5 text-[11px] text-slate-500">{row.grade}</span> : null}
+                            {row.grade ? (
+                              <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">{row.grade}</span>
+                            ) : null}
                           </td>
                           <td className="py-2 pr-3 text-slate-600 dark:text-slate-300">
                             {row.subject || (
@@ -564,7 +566,7 @@ export function SubjectPanel({
           <PanelTitle
             title="按科目"
             description="柱高 = 科次数，柱内拆紫 / 绿 / 未续 · 点柱看科次"
-            icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
+            icon={<CalendarClock className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             {bySubject.length === 0 ? (
@@ -703,7 +705,7 @@ export function SubjectPanel({
         <PanelTitle
           title="年级 × 剩余课时"
           description="格内是该年级这个课时段的续科率 + 科次数，行尾是该年级整体 · 点一格看科次"
-          icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
+          icon={<CalendarClock className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
@@ -729,7 +731,7 @@ export function SubjectPanel({
           <PanelTitle
             title="科组 × 剩余课时"
             description="续科率按紫科次 ÷ 科次数，行尾是科组合计 · 点一格看科次"
-            icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
+            icon={<CalendarClock className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             <Heatmap
@@ -747,7 +749,7 @@ export function SubjectPanel({
           <PanelTitle
             title="科组 × 年级"
             description="按年级拆科组 · 行尾是科组合计 · 点一格看科次"
-            icon={<GraduationCap className="h-5 w-5 text-slate-500" />}
+            icon={<GraduationCap className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             <Heatmap
@@ -767,7 +769,7 @@ export function SubjectPanel({
         <PanelTitle
           title="校区汇总"
           description="把科次按校区汇总，再拆到科组 · 行尾是该校区合计 · 点一格看科次"
-          icon={<MapPin className="h-5 w-5 text-slate-500" />}
+          icon={<MapPin className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           {campusGroupHeat.rows.length === 0 ? (
@@ -799,7 +801,7 @@ export function SubjectPanel({
         <PanelTitle
           title="老师续科率榜"
           description={'共 ' + teacherRows.length + ' 名老师 · 学生续科率 = 系统续科学生 ÷ 去重学生 · 点一行看科次'}
-          icon={<Users className="h-5 w-5 text-slate-500" />}
+          icon={<Users className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <div className="mb-3 grid gap-2 sm:grid-cols-2">
@@ -858,7 +860,9 @@ export function SubjectPanel({
                       <td className="py-2 pr-3 font-medium text-slate-700 dark:text-slate-200">
                         {item.teacher}
                         {item.teacherNo && (
-                          <span className="ml-1 text-[11px] font-normal text-slate-500">{item.teacherNo}</span>
+                          <span className="ml-1 text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                            {item.teacherNo}
+                          </span>
                         )}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">
@@ -873,7 +877,7 @@ export function SubjectPanel({
                       >
                         {item.green}
                       </td>
-                      <td className="py-2 pr-3 text-right tabular-nums text-slate-500">
+                      <td className="py-2 pr-3 text-right tabular-nums text-slate-500 dark:text-slate-400">
                         {item.none}
                         {item.unknown > 0 ? ' / 未知 ' + item.unknown : ''}
                       </td>
@@ -1054,7 +1058,9 @@ export function SubjectPanel({
                           </td>
                           <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                             {row.subject ?? '—'}
-                            <span className="ml-1 text-[11px] text-slate-500">{row.subjectGroup}</span>
+                            <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
+                              {row.subjectGroup}
+                            </span>
                           </td>
                           <td className="whitespace-nowrap py-2 pr-3 text-slate-500 dark:text-slate-400">
                             {row.teacher}

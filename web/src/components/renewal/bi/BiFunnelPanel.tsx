@@ -423,7 +423,7 @@ export function FunnelPanel({
           <PanelTitle
             title="年级分布"
             description="每根柱 = 该年级学生数，柱内拆已续 / 未续 · 点柱看名单"
-            icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
+            icon={<CalendarClock className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             {gradeItems.length === 0 ? (
@@ -506,7 +506,7 @@ export function FunnelPanel({
         <PanelTitle
           title="年级 × 剩余课时"
           description="格内是续生率 + 学生数，行尾是该年级整体 · 点一格看这批学生"
-          icon={<CalendarClock className="h-5 w-5 text-slate-500" />}
+          icon={<CalendarClock className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
         />
         <CardBody className="px-5 pb-4 pt-2">
           <Heatmap
@@ -532,7 +532,7 @@ export function FunnelPanel({
           <PanelTitle
             title="学管 × 剩余课时"
             description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生"
-            icon={<Users className="h-5 w-5 text-slate-500" />}
+            icon={<Users className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             <Heatmap
@@ -550,7 +550,7 @@ export function FunnelPanel({
           <PanelTitle
             title="学管 × 年级"
             description="格内是续生率 + 学生数，行尾是该学管合计 · 点一格看学生"
-            icon={<GraduationCap className="h-5 w-5 text-slate-500" />}
+            icon={<GraduationCap className="h-5 w-5 text-slate-500 dark:text-slate-400" />}
           />
           <CardBody className="px-5 pb-4 pt-2">
             <Heatmap
@@ -574,7 +574,7 @@ export function FunnelPanel({
         />
         <CardBody className="px-5 pb-4 pt-2">
           {renewedWithHours.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-500">已续生学生暂时没有正余额课时</p>
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">已续生学生暂时没有正余额课时</p>
           ) : (
             <>
               <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -596,11 +596,11 @@ export function FunnelPanel({
                 </span>
               </div>
               {balanceRows.length === 0 ? (
-                <p className="py-6 text-center text-xs text-slate-500">没有符合条件的学生</p>
+                <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">没有符合条件的学生</p>
               ) : (
                 <div className="max-h-80 overflow-auto">
                   <table className="w-full text-left text-xs">
-                    <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900">
+                    <thead className="sticky top-0 bg-white text-[11px] text-slate-500 dark:bg-slate-900 dark:text-slate-400">
                       <tr>
                         <SortHeader
                           label="学生"
@@ -648,8 +648,10 @@ export function FunnelPanel({
                               {student.studentName}
                             </button>
                           </td>
-                          <td className="py-2 pr-3 text-slate-500">{student.managerName || '未分配'}</td>
-                          <td className="py-2 pr-3 text-slate-500">{student.grade ?? '—'}</td>
+                          <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
+                            {student.managerName || '未分配'}
+                          </td>
+                          <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{student.grade ?? '—'}</td>
                           <td className="py-2 text-right font-medium tabular-nums">
                             {count(studentHours.get(student.studentId ?? '') ?? 0)} h
                           </td>
@@ -771,7 +773,9 @@ export function FunnelPanel({
                       >
                         <td className="py-2 pr-3">
                           <span className="font-medium text-slate-700 dark:text-slate-200">{student.studentName}</span>
-                          <span className="ml-1.5 text-[11px] text-slate-500">{student.studentId}</span>
+                          <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            {student.studentId}
+                          </span>
                         </td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{student.managerName}</td>
                         <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{student.grade ?? '—'}</td>

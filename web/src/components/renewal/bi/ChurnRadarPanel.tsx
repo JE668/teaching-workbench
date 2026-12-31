@@ -129,7 +129,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
     return (
       <Card>
         <CardBody>
-          <p role="status" className="py-7 text-center text-sm text-slate-500">
+          <p role="status" className="py-7 text-center text-sm text-slate-500 dark:text-slate-400">
             正在计算科次流失风险…
           </p>
         </CardBody>
@@ -230,7 +230,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">{item.label}</p>
                     <p className={cn('mt-1 text-2xl font-semibold tabular-nums', item.tone)}>
                       {item.value}
-                      <span className="ml-1 text-xs font-normal text-slate-500">{item.unit}</span>
+                      <span className="ml-1 text-xs font-normal text-slate-500 dark:text-slate-400">{item.unit}</span>
                     </p>
                     <p className="mt-1 text-[11px] leading-4 text-slate-500 dark:text-slate-400">{item.hint}</p>
                   </div>
@@ -308,7 +308,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                 )}
               </div>
               {visible.length === 0 ? (
-                <p role="status" className="py-7 text-center text-sm text-slate-500">
+                <p role="status" className="py-7 text-center text-sm text-slate-500 dark:text-slate-400">
                   当前筛选下没有科次
                 </p>
               ) : (
@@ -408,7 +408,9 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                           </td>
                           <td className="whitespace-nowrap py-2.5 pr-3">
                             <span className="font-medium text-slate-800 dark:text-slate-100">{row.studentName}</span>
-                            <span className="block text-[11px] text-slate-500">{row.grade || '年级未填'}</span>
+                            <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                              {row.grade || '年级未填'}
+                            </span>
                             <button
                               type="button"
                               onClick={() => setDossierStudent({ id: row.studentId, name: row.studentName })}
@@ -463,7 +465,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                           >
                             {scheduleText(row.scheduledNextWeek)}
                           </td>
-                          <td className="whitespace-nowrap py-2.5 pr-3 text-xs tabular-nums text-slate-500">
+                          <td className="whitespace-nowrap py-2.5 pr-3 text-xs tabular-nums text-slate-500 dark:text-slate-400">
                             {row.lastChargedDate || '无扣费记录'}
                           </td>
                           <td className="min-w-[280px] py-2.5 text-xs text-slate-600 dark:text-slate-300">
@@ -479,7 +481,7 @@ export default function ChurnRadarPanel({ reportId, onOpenAction }: { reportId: 
                       ))}
                     </tbody>
                   </table>
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
                     当前 {visible.length} / 共 {rows.length}{' '}
                     科次。沉默与低效已进入续费分析「今日行动」，可分配负责人、登记渠道/备注/下次跟进；下一周期重新排课或实际扣费恢复后自动闭环。
                   </p>

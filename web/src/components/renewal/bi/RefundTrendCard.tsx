@@ -176,10 +176,10 @@ export function RefundTrendCard({
           </span>
         </div>
 
-        {loading && <p className="py-8 text-center text-xs text-slate-500">加载退费趋势…</p>}
+        {loading && <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">加载退费趋势…</p>}
         {!loading && error && <p className="py-8 text-center text-xs text-rose-500">{error}</p>}
         {!loading && !error && trend && totals.length === 0 && (
-          <p className="py-8 text-center text-xs text-slate-500">
+          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
             这个批次还没有可用的实时业绩快照，导一次 BOSS 业绩后这里会出现趋势。
           </p>
         )}

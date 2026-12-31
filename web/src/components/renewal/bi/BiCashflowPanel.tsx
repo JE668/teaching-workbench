@@ -1007,7 +1007,9 @@ export function CashflowPanel({
               </label>
             ))}
           {managerRows.length === 0 && (
-            <p className="py-6 text-center text-xs text-slate-500">没有学管明细，先同步 BI 续生率</p>
+            <p className="py-6 text-center text-xs text-slate-500 dark:text-slate-400">
+              没有学管明细，先同步 BI 续生率
+            </p>
           )}
           {targetError !== null && <p className="pt-1 text-xs text-red-600 dark:text-red-400">{targetError}</p>}
         </div>

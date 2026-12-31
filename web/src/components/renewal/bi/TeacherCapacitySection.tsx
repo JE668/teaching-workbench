@@ -76,7 +76,9 @@ export default function TeacherCapacitySection({ teacher }: { teacher: TeacherCa
                   <td className="py-1.5 pr-3">
                     <span className="font-medium text-slate-800 dark:text-slate-100">{row.teacher}</span>
                     {row.teacherNo && (
-                      <span className="ml-1 font-mono text-[11px] text-slate-500">{row.teacherNo}</span>
+                      <span className="ml-1 font-mono text-[11px] text-slate-500 dark:text-slate-400">
+                        {row.teacherNo}
+                      </span>
                     )}
                   </td>
                   <td className="py-1.5 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">

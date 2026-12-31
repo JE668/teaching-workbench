@@ -7,7 +7,7 @@ const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElemen
   <div
     ref={ref}
     className={cn(
-      'glass-surface glass-hover shine-border card-premium press-scale rounded-2xl border transition-all duration-300',
+      'glass-surface glass-hover shine-border card-premium press-scale group rounded-2xl border transition-all duration-300',
       className,
     )}
     {...props}
@@ -24,12 +24,12 @@ interface CardHeaderProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'ti
 
 const CardHeader = React.forwardRef<HTMLDivElement, CardHeaderProps>(
   ({ className, title, description, icon, action, ...props }, ref) => (
-    <div ref={ref} className={cn('flex flex-col space-y-1.5 p-6', className)} {...props}>
+    <div ref={ref} className={cn('group flex flex-col space-y-1.5 p-6', className)} {...props}>
       {/* 手机上标题和右侧操作各占一行：右侧那组按钮（月份 + 刷新 + 同步）有 300 多像素，
           跟标题挤在一行会把卡片顶宽，整页横向滚动。 */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
-          {icon && <div className="flex-shrink-0">{icon}</div>}
+          {icon && <div className="icon-float flex-shrink-0">{icon}</div>}
           <div className="min-w-0">
             {title && (
               <h2 className="text-base font-semibold tracking-tight text-slate-900 dark:text-white">{title}</h2>

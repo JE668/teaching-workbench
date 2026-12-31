@@ -234,7 +234,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">教师续费提成</h3>
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               BOSS 个人续费合同业绩 · 按本月实际授课老师分配 · 提成参考比例 {board?.rate ?? 2}%
             </p>
           </div>
@@ -267,11 +267,13 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
           <>
             <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
               <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-900">
-                <div className="text-[11px] text-slate-500">可分配续费业绩</div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400">可分配续费业绩</div>
                 <div className="mt-1 text-base font-semibold tabular-nums">
                   {yuan(board.totals.eligibleRenewAmount)}
                 </div>
-                <div className="mt-1 text-[11px] text-slate-500">{board.totals.students} 名学生</div>
+                <div className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                  {board.totals.students} 名学生
+                </div>
               </div>
               <div className="rounded-xl bg-indigo-50 p-3 dark:bg-indigo-950/40">
                 <div className="text-[11px] text-indigo-600">已分配到老师</div>
@@ -286,7 +288,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                   {yuan(board.totals.unassignedAmount)}
                 </div>
                 <div className="mt-1 text-[11px] text-amber-600">{board.totals.unassignedStudents} 名学生未匹配</div>
-                <div className="mt-0.5 text-[11px] text-slate-500">
+                <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
                   非个性化合同（不参与分配）：{yuan(board.totals.nonPersonalAmount)}
                 </div>
               </div>
@@ -320,7 +322,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                 </button>
               </div>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               教师按<b>当月实际正课时</b>匹配，累计课时从 {board.sinceMonth} 至 {board.month}
               ；多老师默认均分，可按权重调整。
               {board.since === 'sep' ? '3–8 月记录不参与 9 月方案。' : '方案可切到 9 月。'}
@@ -328,7 +330,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
             <div className="mt-3 overflow-x-auto">
               <table className="w-full min-w-[1120px] text-left text-xs" aria-label="学生续费分配明细">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     <th className="py-2 pr-3">学生 / 产品</th>
                     <th className="py-2 pr-3">学管</th>
                     <th className="py-2 pr-3 text-right">合同续费</th>
@@ -387,11 +389,15 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                             <td className="py-2.5 pr-3" colSpan={2}>
                               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                                 <span className="font-medium text-slate-800 dark:text-slate-100">{group.name}</span>
-                                <span className="text-[11px] text-slate-500">{group.grade || '年级未填'}</span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  {group.grade || '年级未填'}
+                                </span>
                                 <span className="rounded bg-brand-50 px-1 py-0.5 text-[11px] font-medium text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
                                   {group.product}
                                 </span>
-                                <span className="text-[11px] text-slate-500">学管：{group.manager || '—'}</span>
+                                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                                  学管：{group.manager || '—'}
+                                </span>
                               </div>
                             </td>
                             <td className="py-2.5 pr-3 text-right font-medium tabular-nums">{yuan(group.total)}</td>
@@ -399,7 +405,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                               {group.hours > 0 ? group.hours + ' h' : '—'}
                             </td>
                             <td className="py-2.5 pr-3" colSpan={7}>
-                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400">
                                 <span>
                                   {group.rows.length} 个科目 · {assignedSubjects.length} 个已分配
                                   {teacherCount > 0 ? ' · ' + teacherCount + ' 位老师' : ''}
@@ -451,7 +457,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                                               代课
                                             </span>
                                           ) : (
-                                            <span className="ml-1 text-[10px] text-slate-400">
+                                            <span className="ml-1 text-[10px] text-slate-400 dark:text-slate-400">
                                               秋{Math.round(a.autumnShare * 100)}%·寒{Math.round(a.winterShare * 100)}%
                                             </span>
                                           )}
@@ -462,7 +468,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                                       {row.allocations.map((a) => (
                                         <div key={a.teacherKey}>
                                           {a.currentMonthHours} / {a.cumulativeHours} h
-                                          <span className="text-[10px] text-slate-400">
+                                          <span className="text-[10px] text-slate-400 dark:text-slate-400">
                                             秋{a.autumnHours}h·寒{a.winterHours}h
                                           </span>
                                         </div>
@@ -473,7 +479,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                                         {group.total > 0 ? shareText(row.eligibleRenewAmount / group.total) : '—'}
                                       </div>
                                       {row.allocations.length > 1 && (
-                                        <div className="text-[10px] text-slate-400">
+                                        <div className="text-[10px] text-slate-400 dark:text-slate-400">
                                           {row.allocations
                                             .map((a) => a.teacherName.replace(/（.*/, '') + ' ' + shareText(a.share))
                                             .join(' · ')}
@@ -509,7 +515,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                                           onClick={() => {
                                             void resetSplit(row);
                                           }}
-                                          className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50"
+                                          className="rounded px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50 disabled:opacity-50 dark:text-slate-400"
                                         >
                                           恢复均分
                                         </button>
@@ -526,7 +532,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                   })()}
                   {rows.length === 0 && (
                     <tr>
-                      <td colSpan={11} className="py-8 text-center text-slate-500">
+                      <td colSpan={11} className="py-8 text-center text-slate-500 dark:text-slate-400">
                         {board.rows.length === 0
                           ? '本月没有符合条件的 BOSS 非电子个人续费业绩'
                           : '本月没有待人工核对的记录'}
@@ -554,7 +560,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
             <div className="mt-2 overflow-x-auto">
               <table className="w-full min-w-[620px] text-left text-xs" aria-label="老师续费提成汇总">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700">
+                  <tr className="border-b border-slate-200 text-slate-500 dark:border-slate-700 dark:text-slate-400">
                     <th className="py-2 pr-3">老师</th>
                     <th className="py-2 pr-3">工号</th>
                     <th className="py-2 pr-3 text-right">关联学生</th>
@@ -578,14 +584,16 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               </table>
             </div>
             {board.teachers.length === 0 && (
-              <p className="mt-2 text-xs text-slate-500">还没有匹配到有当月个性化课时的老师。</p>
+              <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">还没有匹配到有当月个性化课时的老师。</p>
             )}
-            <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-900">
+            <p className="mt-4 rounded-lg bg-slate-50 px-3 py-2 text-[11px] leading-relaxed text-slate-500 dark:bg-slate-900 dark:text-slate-400">
               {board.note}
             </p>
           </>
         )}
-        {loading && !board && <p className="py-8 text-center text-xs text-slate-500">正在计算老师课时与续费提成…</p>}
+        {loading && !board && (
+          <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">正在计算老师课时与续费提成…</p>
+        )}
         {error && (
           <div
             role="alert"
@@ -631,12 +639,14 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
       >
         {editing && (
           <div className="space-y-3">
-            <div className="text-xs text-slate-500">可分配续费业绩：{yuan(editing.eligibleRenewAmount)}</div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              可分配续费业绩：{yuan(editing.eligibleRenewAmount)}
+            </div>
             {editing.allocations.map((a) => (
               <label key={a.teacherKey} className="flex items-center justify-between gap-3 text-xs">
                 <span>
                   {a.teacherName}{' '}
-                  <span className="text-slate-500">
+                  <span className="text-slate-500 dark:text-slate-400">
                     · 本月 {a.currentMonthHours}h · 累计 {a.cumulativeHours}h
                   </span>
                 </span>
@@ -654,7 +664,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                 </span>
               </label>
             ))}
-            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-900">
+            <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-500 dark:bg-slate-900 dark:text-slate-400">
               权重合计 {totalDraft}；
               {editing.allocations
                 .map((a) => {

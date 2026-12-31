@@ -367,7 +367,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
           <button
             type="button"
             onClick={handleClose}
-            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200 dark:text-slate-400"
           >
             <X className="h-4 w-4" />
           </button>
@@ -482,7 +482,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               <tbody>
                 {visibleStudents.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
+                    <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
                       这一格没有数据
                     </td>
                   </tr>
@@ -494,7 +494,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                   >
                     <td className="py-2 pr-3">
                       <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
-                      <span className="ml-1.5 text-[11px] text-slate-500">{row.studentId}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">{row.studentId}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.managerName}</td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
@@ -573,7 +573,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               <tbody>
                 {visibleSubjects.length === 0 && (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-slate-500">
+                    <td colSpan={6} className="py-10 text-center text-slate-500 dark:text-slate-400">
                       这一格没有数据
                     </td>
                   </tr>
@@ -585,11 +585,11 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                   >
                     <td className="py-2 pr-3">
                       <span className="font-medium text-slate-700 dark:text-slate-200">{row.studentName}</span>
-                      <span className="ml-1.5 text-[11px] text-slate-500">{row.studentId}</span>
+                      <span className="ml-1.5 text-[11px] text-slate-500 dark:text-slate-400">{row.studentId}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                       {row.subject ?? '—'}
-                      <span className="ml-1 text-[11px] text-slate-500">{row.subjectGroup}</span>
+                      <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">{row.subjectGroup}</span>
                     </td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.teacher}</td>
                     <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
@@ -697,7 +697,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 <tbody>
                   {visibleManagers.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-slate-500">
+                      <td colSpan={8} className="py-10 text-center text-slate-500 dark:text-slate-400">
                         没有匹配的学管
                       </td>
                     </tr>
@@ -766,7 +766,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
               <tbody>
                 {visibleProducts.length === 0 && (
                   <tr>
-                    <td colSpan={4} className="py-10 text-center text-slate-500">
+                    <td colSpan={4} className="py-10 text-center text-slate-500 dark:text-slate-400">
                       该产品本月没有现金流
                     </td>
                   </tr>
@@ -881,7 +881,7 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                 <tbody>
                   {visiblePerf.length === 0 && (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-slate-500">
+                      <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
                         {payload.rows.length === 0 && payload.summary ? '这个月没有退费合同' : '没有匹配的合同'}
                       </td>
                     </tr>
@@ -895,14 +895,18 @@ export default function DrillDrawer({ payload, onClose }: { payload: DrillPayloa
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                         {row.person}
                         {row.signStaff && row.signStaff !== row.person && (
-                          <span className="ml-1 text-[11px] text-slate-500">签 {row.signStaff}</span>
+                          <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            签 {row.signStaff}
+                          </span>
                         )}
                       </td>
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">{row.grade ?? '—'}</td>
                       <td className="py-2 pr-3 text-slate-500 dark:text-slate-400">
                         {row.productType}
                         {row.contractType && (
-                          <span className="ml-1 text-[11px] text-slate-500">{row.contractType}</span>
+                          <span className="ml-1 text-[11px] text-slate-500 dark:text-slate-400">
+                            {row.contractType}
+                          </span>
                         )}
                       </td>
                       <td className="py-2 pr-3 text-right tabular-nums text-slate-600 dark:text-slate-300">
