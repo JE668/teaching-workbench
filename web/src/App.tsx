@@ -52,6 +52,7 @@ const Reports = lazy(() => import('./pages/Reports'));
 const ReportEdit = lazy(() => import('./pages/ReportEdit'));
 const AiMetrics = lazy(() => import('./pages/AiMetrics'));
 const RenewalDashboard = lazy(() => import('./pages/RenewalDashboard'));
+const ScheduleView = lazy(() => import('./pages/ScheduleView'));
 const DataSync = lazy(() => import('./pages/DataSync'));
 const OperationsDashboard = lazy(() => import('./pages/OperationsDashboard'));
 const LessonPlanner = lazy(() => import('./pages/LessonPlanner'));
@@ -154,6 +155,7 @@ function AppRoutes() {
           <Route path="ai-metrics" element={<AiMetrics />} />
           <Route path="renewal" element={<RenewalDashboard />} />
           <Route path="renewal/upload" element={<DataSync />} />
+          <Route path="schedule" element={<ScheduleView />} />
           <Route path="operations" element={<OperationsDashboard />} />
           <Route
             path="admin/users"
