@@ -83,6 +83,8 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [onlyUnassigned, setOnlyUnassigned] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -163,6 +165,27 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
       setSaving(false);
     }
   }
+  async function syncWinter() {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const res = await api.post<{ status: string; rows: number; teachers: number; students: number; message: string }>(
+        '/renewal/analytics/winter-schedule/sync',
+        {},
+      );
+      if (res.status === 'succeeded') {
+        setSyncMsg(`同步成功：\${res.rows} 条课时安排 / \${res.teachers} 位老师 / \${res.students} 位学生`);
+        setRetry((v) => v + 1);
+      } else {
+        setSyncMsg(`同步结果：\${res.message ?? res.status}`);
+      }
+    } catch (err) {
+      setSyncMsg(err instanceof Error ? err.message : '同步失败，请检查本机 kdocs-cli 认证');
+    } finally {
+      setSyncing(false);
+    }
+  }
   const rows = board ? board.rows.filter((row) => !onlyUnassigned || row.allocations.length === 0) : [];
   const totalDraft = editing
     ? editing.allocations.reduce((sum, a) => {
@@ -237,11 +260,21 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
               BOSS 个人续费合同业绩 · 按本月实际授课老师分配 · 提成参考比例 {board?.rate ?? 2}%
             </p>
           </div>
-          <div
-            role="group"
-            aria-label="累计课时起算月份"
-            className="flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-700"
-          >
+          <div className="flex items-center gap-2">
+            {syncMsg && <span className="text-xs text-slate-500">{syncMsg}</span>}
+            <button
+              type="button"
+              onClick={syncWinter}
+              disabled={syncing}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              {syncing ? '同步中…' : '同步寒假课表'}
+            </button>
+            <div
+              role="group"
+              aria-label="累计课时起算月份"
+              className="flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-700"
+            >
             {(['sep', 'mar'] as const).map((value) => (
               <button
                 key={value}
@@ -258,6 +291,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                 {value === 'sep' ? '9 月起累计' : '3 月起累计'}
               </button>
             ))}
+            </div>
           </div>
         </div>
         {board && !loading && !error && (

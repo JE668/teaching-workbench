@@ -31,8 +31,8 @@ export interface WinterScheduleRow {
 }
 
 const KDOCS_CLI = process.env.KDOCS_CLI_PATH || '/Users/je/.local/bin/kdocs-cli';
-const WINTER_FILE_ID = 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB';
-const WINTER_SHEET_ID = 1;
+const WINTER_FILE_ID = process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB';
+const WINTER_SHEET_ID = Number(process.env.WINTER_SHEET_ID || 1);
 
 const execFileAsync = promisify(execFile);
 
