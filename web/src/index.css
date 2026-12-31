@@ -2130,6 +2130,14 @@
     transform: translateX(4px);
   }
 
+  /* 按压微交互：可点卡片 / 按钮点按时轻微下压回弹 */
+  .press-scale {
+    transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .press-scale:active {
+    transform: scale(0.975);
+  }
+
   /* 数字滚动（count-up）KPI 数字入场 */
   .kpi-number {
     display: inline-block;
@@ -2238,6 +2246,7 @@
     .btn-sheen::after,
     .icon-float,
     .arrow-slide,
+    .press-scale,
     .kpi-number-enter,
     .stagger-enter,
     .nav-shine-active::after {

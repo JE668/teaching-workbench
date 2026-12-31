@@ -255,7 +255,7 @@ export default function Dashboard() {
             key={action.label}
             to={action.href}
             className={cn(
-              'group shine-border card-premium relative p-4 rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
+              'group shine-border card-premium press-scale relative p-4 rounded-2xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 transition-all duration-300 hover:border-brand-300 hover:shadow-lg',
               'animate-slide-up',
             )}
             style={{ animationDelay: `${i * 60}ms` }}
