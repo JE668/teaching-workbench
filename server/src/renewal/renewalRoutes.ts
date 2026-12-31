@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalSources } from './sources.js';
 import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
 import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from './teacherCommission.js';
+import { runWinterScheduleSync, getWinterSchedule } from './winterSchedule.js';
 import { getActionList } from './actionList.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getPausedStudents } from './pausedStudents.js';
@@ -1309,5 +1310,26 @@ router.get('/export/templates', (req: AuthenticatedRequest, res) => {
     ],
   });
 });
+
+// ---------------------------------------------------------------- 寒假课表（金山文档同步）
+
+/** 手动同步寒假课表（写 winter_schedule，整表替换）。 */
+router.post(
+  '/analytics/winter-schedule/sync',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const result = await runWinterScheduleSync(req.userId!);
+    if (result.status === 'succeeded') return res.json(result);
+    const status = result.status === 'empty' ? 400 : 502;
+    return res.status(status).json({ ...result, code: result.status });
+  }),
+);
+
+/** 读取当前用户寒假课表（最新一版）。 */
+router.get(
+  '/analytics/winter-schedule',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    res.json(getWinterSchedule(req.userId!));
+  }),
+);
 
 export default router;

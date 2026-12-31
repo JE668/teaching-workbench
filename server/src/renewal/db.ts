@@ -561,6 +561,24 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   CREATE INDEX IF NOT EXISTS idx_student_detail_report ON renewal_student_detail(report_id);
   CREATE INDEX IF NOT EXISTS idx_student_detail_student ON renewal_student_detail(report_id, student_id);
   CREATE INDEX IF NOT EXISTS idx_student_detail_renewed ON renewal_student_detail(report_id, renewed);
+  -- 寒假排课表（金山文档同步快照）：一行 = (老师, 科目, 学生) 三元组。
+  -- 不绑定 renewal_report：课表是教学部一次性排课，同步时整表替换。
+  -- 供奖金分配（阶段老师归属）与看板复用。
+  CREATE TABLE IF NOT EXISTS winter_schedule (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    subject TEXT NOT NULL,
+    teacher TEXT NOT NULL,
+    student TEXT NOT NULL,
+    class_type TEXT,
+    time_slot TEXT,
+    source_file_id TEXT,
+    fetched_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours')),
+    UNIQUE(owner_id, subject, teacher, student)
+  );
+  CREATE INDEX IF NOT EXISTS idx_winter_schedule_owner ON winter_schedule(owner_id);
+  CREATE INDEX IF NOT EXISTS idx_winter_schedule_student ON winter_schedule(owner_id, student, subject);
+
 
   -- 导入错误明细
   CREATE TABLE IF NOT EXISTS renewal_import_error (

@@ -1,0 +1,122 @@
+/**
+ * winterSchedule 解析算法的单元测试。
+ *
+ * 覆盖：明确科目行 / 科目组行 / 理综班型行回退主科 / + 拆名 / 班级占位过滤 /
+ * 多老师并存 / 去重键（老师|科目|学生）。
+ */
+import './setup.js';
+import { test, describe } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseWinterSchedule } from '../renewal/winterSchedule.js';
+
+/** 构造行：空 grid，指定 (row, col) 赋值。 */
+function makeGrid(rows: Record<string, string>): string[][] {
+  const grid: string[][] = [];
+  for (const [key, value] of Object.entries(rows)) {
+    const [r, col] = key.split(':').map(Number);
+    if (!grid[r]) grid[r] = [];
+    grid[r][col] = value;
+  }
+  return grid;
+}
+
+describe('parseWinterSchedule', () => {
+  test('明确科目行使用该科目', () => {
+    const grid = makeGrid({
+      '6:10': '数学 罗锋',
+      '6:11': '高三数学',
+      '6:0': '张三',
+      '7:10': '数学 罗锋',
+      '7:11': '190-190',
+      '7:0': '李四',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.equal(rows.length, 2);
+    assert.deepEqual(rows.map((r) => r.subject).sort(), ['数学', '数学']);
+    assert.equal(rows[0].teacher, '数学 罗锋');
+  });
+
+  test('科目组行（数学组）使用科目组', () => {
+    const grid = makeGrid({
+      '6:10': '数学 张伟',
+      '6:11': '数学组',
+      '6:0': '王五',
+      '7:10': '数学 张伟',
+      '7:11': 'VIP 11',
+      '7:0': '赵六',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => r.subject === '数学'));
+  });
+
+  test('理综班型行回退老师主科（物理）', () => {
+    const grid = makeGrid({
+      '6:10': '物理 许迪麟',
+      '6:11': '高二物理',
+      '6:0': '学生A',
+      '7:10': '物理 许迪麟',
+      '7:11': 'X129208',
+      '7:0': '学生B',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.equal(rows.length, 2);
+    assert.ok(rows.every((r) => r.subject === '物理'));
+  });
+
+  test('一对二组名按 + 拆成多个学生', () => {
+    const grid = makeGrid({
+      '6:10': '数学 周嘉丽',
+      '6:11': '高三数学',
+      '6:0': '一对二 甲+乙',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.deepEqual(rows.map((r) => r.student).sort(), ['乙', '甲']);
+  });
+
+  test('班级占位名被过滤', () => {
+    const grid = makeGrid({
+      '6:10': '数学 周嘉丽',
+      '6:11': '高三数学',
+      '6:0': '三-数学-基础',
+      '6:2': '学生A',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.deepEqual(
+      rows.map((r) => r.student),
+      ['学生A'],
+    );
+  });
+
+  test('同老师同科目同学生去重', () => {
+    const grid = makeGrid({
+      '6:10': '物理 许迪麟',
+      '6:11': '高二物理',
+      '6:0': '学生A',
+      '7:10': '物理 许迪麟',
+      '7:11': '高二物理',
+      '7:0': '学生A',
+    });
+    const rows = parseWinterSchedule(grid);
+    assert.equal(rows.length, 1);
+  });
+
+  test('老师主科取众数（跨块合并）', () => {
+    const grid = makeGrid({
+      '6:10': '物理 麦锦聪',
+      '6:11': '高二物理',
+      '6:0': '学生A',
+      '7:10': '物理 麦锦聪',
+      '7:11': '高一化学',
+      '7:0': '学生B',
+      '8:10': '物理 麦锦聪',
+      '8:11': 'X144357',
+      '8:0': '学生C',
+    });
+    const rows = parseWinterSchedule(grid);
+    // 学生C 在班型行 → 回退主科；主科 = 众数（物理 vs 化学 1:1，sort 后物理第一）
+    const c = rows.find((r) => r.student === '学生C');
+    assert.ok(c);
+    assert.ok(['物理', '化学'].includes(c.subject), '班型行回退主科应取众数，实际: ' + c.subject);
+  });
+});
