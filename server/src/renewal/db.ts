@@ -578,7 +578,20 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   );
   CREATE INDEX IF NOT EXISTS idx_winter_schedule_owner ON winter_schedule(owner_id);
   CREATE INDEX IF NOT EXISTS idx_winter_schedule_student ON winter_schedule(owner_id, student, subject);
-
+  -- 多阶段课表配置（秋季/寒假等）：阶段 → 金山文档 file_id/sheet_id/链接。
+  CREATE TABLE IF NOT EXISTS winter_schedule_config (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL DEFAULT 1,
+    stage TEXT NOT NULL,
+    name TEXT NOT NULL,
+    file_id TEXT NOT NULL,
+    sheet_id INTEGER NOT NULL DEFAULT 1,
+    doc_url TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours')),
+    updated_at TEXT NOT NULL DEFAULT (datetime('now', '+8 hours')),
+    UNIQUE(owner_id, stage)
+  );
 
   -- 导入错误明细
   CREATE TABLE IF NOT EXISTS renewal_import_error (
@@ -1091,6 +1104,8 @@ export function initRenewalDb(database: Database.Database = renewalDb): void {
   ensureColumn('renewal_boss_sync', 'deposit_amount', 'REAL NOT NULL DEFAULT 0');
   ensureColumn('renewal_plan_allocation', 'keshi_per_keci', 'REAL');
   ensureColumn('renewal_plan_allocation', 'capacity_per_keci', 'REAL');
+  // 多阶段课表：winter_schedule 加 stage 列区分阶段（默认 winter）。
+  ensureColumn('winter_schedule', 'stage', "TEXT NOT NULL DEFAULT 'winter'");
   // BI 排课数据总览每行带具体上课日 dt；周窗口快照里保留下来，页面才能给出「上次预排」到日。
   ensureColumn('renewal_plan_course', 'plan_date', 'TEXT');
   // 单科周平均（周）：中心周汇总值，用来展示连续两周趋势；明细只有科次行，不重复存汇总指标。

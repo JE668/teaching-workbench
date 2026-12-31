@@ -6,7 +6,14 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { renewalSources } from './sources.js';
 import { getRefundMonthContracts, getRefundTrend } from './refundTrend.js';
 import { getTeacherCommission, saveCommissionSplit, clearCommissionSplit } from './teacherCommission.js';
-import { runWinterScheduleSync, getWinterSchedule } from './winterSchedule.js';
+import {
+  runWinterScheduleSync,
+  getWinterSchedule,
+  getWinterConfigs,
+  saveWinterConfigs,
+  getWinterStages,
+} from './winterSchedule.js';
+import type { WinterStageConfig } from './winterSchedule.js';
 import { getActionList } from './actionList.js';
 import { getManagerLedger } from './managerLedger.js';
 import { getPausedStudents } from './pausedStudents.js';
@@ -1311,24 +1318,59 @@ router.get('/export/templates', (req: AuthenticatedRequest, res) => {
   });
 });
 
-// ---------------------------------------------------------------- 寒假课表（金山文档同步）
+// ---------------------------------------------------------------- 课表（金山文档同步，多阶段配置）
 
-/** 手动同步寒假课表（写 winter_schedule，整表替换）。 */
+/** 手动同步某阶段课表（写 winter_schedule，仅替换该阶段）。body: { stage? } 或 query: stage。 */
 router.post(
   '/analytics/winter-schedule/sync',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    const result = await runWinterScheduleSync(req.userId!);
+    const body = (req.body ?? {}) as { stage?: string };
+    const stage = (body.stage ?? (req.query.stage as string | undefined)) || undefined;
+    const result = await runWinterScheduleSync(req.userId!, stage);
     if (result.status === 'succeeded') return res.json(result);
     const status = result.status === 'empty' ? 400 : 502;
     return res.status(status).json({ ...result, code: result.status });
   }),
 );
 
-/** 读取当前用户寒假课表（最新一版）。 */
+/** 读取当前用户课表（query.stage 指定阶段，缺省全部）。 */
 router.get(
   '/analytics/winter-schedule',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    res.json(getWinterSchedule(req.userId!));
+    const stage = (req.query.stage as string | undefined) || undefined;
+    res.json(getWinterSchedule(req.userId!, stage));
+  }),
+);
+
+/** 读取阶段配置列表。 */
+router.get(
+  '/analytics/winter-schedule/config',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    res.json({ configs: getWinterConfigs(req.userId!) });
+  }),
+);
+
+/** 保存阶段配置（整表替换）。 */
+router.put(
+  '/analytics/winter-schedule/config',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const body = (req.body ?? {}) as { configs?: WinterStageConfig[] };
+    if (!Array.isArray(body.configs))
+      return res.status(400).json({ code: 'bad_request', message: '缺少 configs 数组' });
+    try {
+      const configs = saveWinterConfigs(req.userId!, body.configs);
+      res.json({ configs });
+    } catch (error) {
+      res.status(400).json({ code: 'bad_request', message: (error as Error).message });
+    }
+  }),
+);
+
+/** 返回全部已配置阶段。 */
+router.get(
+  '/analytics/winter-schedule/stages',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    res.json({ stages: getWinterStages(req.userId!) });
   }),
 );
 

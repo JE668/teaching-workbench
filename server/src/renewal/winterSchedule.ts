@@ -28,11 +28,34 @@ export interface WinterScheduleRow {
   student: string;
   timeSlot?: string;
   classType?: string;
+  stage?: string;
 }
 
+export interface WinterStageConfig {
+  stage: string;
+  name: string;
+  fileId: string;
+  sheetId: number;
+  docUrl?: string;
+  enabled: boolean;
+}
+
+/** 默认阶段配置（env 回退，未建 config 时使用）。 */
+const DEFAULT_STAGE = 'winter';
+const DEFAULT_CONFIGS: WinterStageConfig[] = [
+  {
+    stage: DEFAULT_STAGE,
+    name: '寒假课表',
+    fileId: process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB',
+    sheetId: Number(process.env.WINTER_SHEET_ID || 1),
+    docUrl: process.env.WINTER_DOC_URL || 'https://www.kdocs.cn/l/csta3jRoj1Zv',
+    enabled: true,
+  },
+];
+
 const KDOCS_CLI = process.env.KDOCS_CLI_PATH || '/Users/je/.local/bin/kdocs-cli';
+// WINTER_FILE_ID 已并入 DEFAULT_CONFIGS（见上）；source_file_id 沿用该值便于追溯。
 const WINTER_FILE_ID = process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB';
-const WINTER_SHEET_ID = Number(process.env.WINTER_SHEET_ID || 1);
 
 const execFileAsync = promisify(execFile);
 
@@ -171,10 +194,10 @@ interface KdocsRangeData {
 }
 
 /** 调 kdocs-cli 读全表。 */
-async function fetchWinterGrid(): Promise<RangeCell[]> {
+async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> {
   const params = JSON.stringify({
-    file_id: WINTER_FILE_ID,
-    worksheet_id: WINTER_SHEET_ID,
+    file_id: fileId,
+    worksheet_id: sheetId,
     range: { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 },
     response_mode: 'display',
   });
@@ -197,17 +220,18 @@ async function fetchWinterGrid(): Promise<RangeCell[]> {
 }
 
 /** 写库：事务删旧插新（owner_id 分区）。 */
-function writeWinterSchedule(userId: number, rows: WinterScheduleRow[], fetchedAt: string): void {
+function writeWinterSchedule(userId: number, stage: string, rows: WinterScheduleRow[], fetchedAt: string): void {
   const ins = renewalDb.prepare(`
     INSERT INTO winter_schedule
-      (owner_id, subject, teacher, student, class_type, time_slot, source_file_id, fetched_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      (owner_id, stage, subject, teacher, student, class_type, time_slot, source_file_id, fetched_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   const run = renewalDb.transaction(() => {
-    renewalDb.prepare('DELETE FROM winter_schedule WHERE owner_id = ?').run(userId);
+    renewalDb.prepare('DELETE FROM winter_schedule WHERE owner_id = ? AND stage = ?').run(userId, stage);
     for (const r of rows) {
       ins.run(
         userId,
+        stage,
         r.subject,
         r.teacher,
         r.student,
@@ -225,34 +249,107 @@ function emptyResult(status: WinterSyncStatus, message: string, durationMs: numb
   return { status, rows: 0, teachers: 0, students: 0, fetchedAt: null, durationMs, message };
 }
 
-export async function runWinterScheduleSync(userId: number): Promise<WinterSyncResult> {
-  const flightKey = userId + ':winter';
+interface StageConfigRow {
+  stage: string;
+  name: string;
+  file_id: string;
+  sheet_id: number;
+  doc_url: string | null;
+  enabled: number;
+}
+
+/** 读当前用户全部阶段配置；无记录时返回默认配置。 */
+export function getWinterConfigs(userId: number): WinterStageConfig[] {
+  const rows = renewalDb
+    .prepare(
+      'SELECT stage, name, file_id, sheet_id, doc_url, enabled FROM winter_schedule_config WHERE owner_id = ? ORDER BY stage',
+    )
+    .all(userId) as StageConfigRow[];
+  if (rows.length === 0) return DEFAULT_CONFIGS.map((c) => ({ ...c }));
+  return rows.map((r) => ({
+    stage: r.stage,
+    name: r.name,
+    fileId: r.file_id,
+    sheetId: Number(r.sheet_id),
+    docUrl: r.doc_url ?? undefined,
+    enabled: r.enabled === 1,
+  }));
+}
+
+/** 保存（整表替换）阶段配置。校验 stage/fileId/sheetId 合法性。 */
+export function saveWinterConfigs(userId: number, configs: WinterStageConfig[]): WinterStageConfig[] {
+  if (!Array.isArray(configs) || configs.length === 0) throw new Error('至少配置一个阶段');
+  const seen = new Set<string>();
+  for (const c of configs) {
+    if (!c.stage || !/^[a-z0-9_-]+$/.test(c.stage)) throw new Error('阶段标识只允许小写字母/数字/下划线/中划线');
+    if (seen.has(c.stage)) throw new Error('阶段标识重复：' + c.stage);
+    seen.add(c.stage);
+    if (!c.name) throw new Error('阶段名称不能为空');
+    if (!c.fileId) throw new Error(c.stage + ' 的 file_id 不能为空');
+    if (!Number.isInteger(c.sheetId) || c.sheetId < 1) throw new Error(c.stage + ' 的 sheet_id 必须为正整数');
+  }
+  const upsert = renewalDb.prepare(`
+    INSERT INTO winter_schedule_config (owner_id, stage, name, file_id, sheet_id, doc_url, enabled, updated_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, datetime('now', '+8 hours'))
+    ON CONFLICT(owner_id, stage) DO UPDATE SET
+      name = excluded.name,
+      file_id = excluded.file_id,
+      sheet_id = excluded.sheet_id,
+      doc_url = excluded.doc_url,
+      enabled = excluded.enabled,
+      updated_at = excluded.updated_at
+  `);
+  const run = renewalDb.transaction(() => {
+    renewalDb.prepare('DELETE FROM winter_schedule_config WHERE owner_id = ?').run(userId);
+    for (const c of configs) {
+      upsert.run(userId, c.stage, c.name, c.fileId, c.sheetId, c.docUrl ?? null, c.enabled ? 1 : 0);
+    }
+  });
+  run();
+  return getWinterConfigs(userId);
+}
+
+/** 找某阶段配置；无则回退默认。 */
+function configFor(stage: string, configs: WinterStageConfig[]): WinterStageConfig {
+  const hit = configs.find((c) => c.stage === stage && c.enabled);
+  if (hit) return hit;
+  const def = DEFAULT_CONFIGS.find((c) => c.stage === stage);
+  if (def) return def;
+  throw new Error('未找到启用的阶段配置：' + stage);
+}
+
+export async function runWinterScheduleSync(userId: number, stage?: string): Promise<WinterSyncResult> {
+  const cfg = stage ?? DEFAULT_STAGE;
+  const flightKey = userId + ':winter:' + cfg;
   const existing = inFlight.get(flightKey);
   if (existing) return existing;
   const pending = (async (): Promise<WinterSyncResult> => {
     const startedAt = Date.now();
     try {
-      const rangeData = await fetchWinterGrid();
+      const configs = getWinterConfigs(userId);
+      const config = configFor(cfg, configs);
+      const rangeData = await fetchGrid(config.fileId, config.sheetId);
       const grid = buildGrid(rangeData);
       const rows = parseWinterSchedule(grid);
       if (rows.length === 0) {
         const durationMs = Date.now() - startedAt;
-        const message = '寒假课表解析出 0 条排课记录，请检查文档结构与列位置';
-        log.warn({ userId, message }, '寒假课表同步失败');
+        const message = config.name + '解析出 0 条排课记录，请检查文档结构与列位置';
+        log.warn({ userId, message }, config.name + '同步失败');
         return emptyResult('empty', message, durationMs);
       }
       const fetchedAt = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 19).replace('T', ' ');
-      writeWinterSchedule(userId, rows, fetchedAt);
+      writeWinterSchedule(userId, cfg, rows, fetchedAt);
       const durationMs = Date.now() - startedAt;
       const teachers = new Set(rows.map((r) => r.teacher)).size;
       const students = new Set(rows.map((r) => r.student)).size;
-      const message = '已同步寒假课表：' + rows.length + ' 条（' + teachers + ' 位老师 / ' + students + ' 名学生）';
-      log.info({ userId, rows: rows.length, teachers, students }, '寒假课表同步完成');
+      const message =
+        '已同步' + config.name + '：' + rows.length + ' 条（' + teachers + ' 位老师 / ' + students + ' 名学生）';
+      log.info({ userId, stage: cfg, rows: rows.length, teachers, students }, config.name + '同步完成');
       return { status: 'succeeded', rows: rows.length, teachers, students, fetchedAt, durationMs, message };
     } catch (error) {
       const durationMs = Date.now() - startedAt;
       const message = (error as Error).message || '同步失败';
-      log.warn({ userId, err: message }, '寒假课表同步失败');
+      log.warn({ userId, stage: cfg, err: message }, config_name_or(cfg) + '同步失败');
       return emptyResult('failed', message, durationMs);
     }
   })();
@@ -264,18 +361,34 @@ export async function runWinterScheduleSync(userId: number): Promise<WinterSyncR
   return pending;
 }
 
-/** 读当前用户课表（最新一版）。 */
-export function getWinterSchedule(userId: number): { rows: WinterScheduleRow[]; fetchedAt: string | null } {
+function config_name_or(stage: string): string {
+  try {
+    return configFor(stage, getWinterConfigs(1)).name;
+  } catch {
+    return stage + '课表';
+  }
+}
+
+/** 读当前用户课表（最新一版）；stage 缺省返回全部阶段，stage 指定则只返回该阶段。 */
+export function getWinterSchedule(
+  userId: number,
+  stage?: string,
+): { rows: WinterScheduleRow[]; fetchedAt: string | null } {
+  const where = stage ? 'WHERE owner_id = ? AND stage = ?' : 'WHERE owner_id = ?';
+  const params: (string | number)[] = stage ? [userId, stage] : [userId];
   const rows = renewalDb
     .prepare(
-      'SELECT subject, teacher, student, class_type AS classType, time_slot AS timeSlot, fetched_at AS fetchedAt FROM winter_schedule WHERE owner_id = ? ORDER BY teacher, subject, student',
+      'SELECT subject, teacher, student, class_type AS classType, time_slot AS timeSlot, stage, fetched_at AS fetchedAt FROM winter_schedule ' +
+        where +
+        ' ORDER BY stage, teacher, subject, student',
     )
-    .all(userId) as Array<{
+    .all(...params) as Array<{
     subject: string;
     teacher: string;
     student: string;
     classType: string | null;
     timeSlot: string | null;
+    stage: string;
     fetchedAt: string;
   }>;
   const fetchedAt = rows.length > 0 ? rows[0].fetchedAt : null;
@@ -286,7 +399,13 @@ export function getWinterSchedule(userId: number): { rows: WinterScheduleRow[]; 
       student: r.student,
       classType: r.classType ?? undefined,
       timeSlot: r.timeSlot ?? undefined,
+      stage: r.stage,
     })),
     fetchedAt,
   };
+}
+
+/** 返回全部已配置阶段（含 default 兜底）。 */
+export function getWinterStages(userId: number): { stage: string; name: string; enabled: boolean }[] {
+  return getWinterConfigs(userId).map((c) => ({ stage: c.stage, name: c.name, enabled: c.enabled }));
 }

@@ -633,7 +633,7 @@ export function getTeacherCommission(reportId: number, sinceInput: unknown = 'se
   const index = indexStudents(byMonth);
   const performance = readPerformance(reportId, month);
   const overrides = storedWeights(reportId);
-  const winter = getWinterSchedule(report.uploaded_by ?? 1);
+  const winter = getWinterSchedule(report.uploaded_by ?? 1, 'winter');
   const winterRows = winter.rows.map((r) => ({
     student: norm(r.student),
     subject: norm(r.subject),
