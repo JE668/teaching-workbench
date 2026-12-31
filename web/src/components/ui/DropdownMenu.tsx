@@ -62,7 +62,7 @@ const DropdownMenu = ({ children, trigger }: DropdownMenuProps) => {
         pos &&
         ReactDOM.createPortal(
           <div
-            className="fixed z-50 min-w-[160px] rounded-xl border border-neutral-200 dark:border-slate-700/60 bg-white dark:bg-slate-900 py-1 shadow-lg animate-scale-in"
+            className="fixed z-50 min-w-[160px] rounded-xl border border-neutral-200/70 dark:border-slate-700/60 bg-white/85 dark:bg-slate-900/85 backdrop-blur-xl py-1 shadow-lg animate-scale-in"
             style={{ top: pos.top, right: pos.right }}
           >
             {children}

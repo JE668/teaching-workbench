@@ -13,9 +13,9 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon, title, description, action, className }: EmptyStateProps): React.ReactElement {
   return (
-    <div className={cn('flex flex-col items-center justify-center py-12 px-6 text-center', className)}>
+    <div className={cn('flex flex-col items-center justify-center py-14 px-6 text-center', className)}>
       {icon && (
-        <div className="mb-4 text-neutral-300">
+        <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl border border-neutral-200/60 bg-neutral-50/60 dark:border-slate-700/40 dark:bg-slate-800/40 text-neutral-400 dark:text-slate-500 shadow-sm">
           {typeof icon === 'object' && 'type' in icon
             ? React.cloneElement(icon as React.ReactElement<{ className?: string }>, {
                 className: 'h-12 w-12 mx-auto text-neutral-300',
