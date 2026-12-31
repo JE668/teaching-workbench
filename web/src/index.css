@@ -425,7 +425,7 @@
   }
 
   .card-hover:hover {
-    transform: translateY(-2px);
+    transform: none;
     box-shadow: var(--shadow-card-hover);
   }
 
@@ -777,7 +777,6 @@
   .btn-primary:hover:not(:disabled) {
     background: var(--gradient-brand-hover);
     box-shadow: var(--shadow-card-hover);
-    transform: translateY(-1px);
   }
 
   .btn-primary:active:not(:disabled) {
@@ -812,7 +811,6 @@
 
   .btn-danger:hover:not(:disabled) {
     box-shadow: var(--shadow-glow-danger);
-    transform: translateY(-1px);
   }
 
   .btn-success {
@@ -822,7 +820,6 @@
 
   .btn-success:hover:not(:disabled) {
     box-shadow: var(--shadow-glow-success);
-    transform: translateY(-1px);
   }
 
   .btn-outline {
@@ -1530,7 +1527,7 @@
   }
 
   .hover-lift:hover {
-    transform: translateY(-4px);
+    transform: none;
     box-shadow: var(--shadow-lg);
   }
 
@@ -1840,7 +1837,7 @@
       border-color 220ms ease;
   }
   .glass-hover:hover {
-    transform: translateY(-2px);
+    transform: none;
     border-color: rgba(255, 255, 255, 0.92);
     box-shadow:
       0 2px 4px rgba(15, 23, 42, 0.04),
@@ -2101,7 +2098,7 @@
       border-color 280ms ease;
   }
   .card-premium:hover {
-    transform: translateY(-4px) scale(1.005);
+    transform: scale(1.005);
     box-shadow:
       0 2px 6px rgb(15 23 42 / 0.06),
       0 28px 56px -28px rgb(15 23 42 / 0.25),
@@ -2135,7 +2132,7 @@
     transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .press-scale:active {
-    transform: scale(0.975);
+    transform: scale(0.99);
   }
 
   /* 数字滚动（count-up）KPI 数字入场 */
@@ -2253,6 +2250,10 @@
       animation: none !important;
     }
     .card-premium:hover {
+      transform: none;
+    }
+    .press-scale:active,
+    .glass-hover:hover {
       transform: none;
     }
   }

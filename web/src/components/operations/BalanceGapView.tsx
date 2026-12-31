@@ -120,7 +120,7 @@ function GapKpi({
       aria-pressed={active}
       title="点击只看这一类"
       className={cn(
-        'rounded-2xl border p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
+        'rounded-2xl border p-4 text-left shadow-sm transition hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500',
         theme.card,
         active && theme.active,
       )}

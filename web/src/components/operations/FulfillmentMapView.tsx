@@ -158,7 +158,7 @@ function KpiButton({
       aria-pressed={active}
       title="点击只看这一类（再点恢复全部）"
       className={cn(
-        'rounded-2xl border bg-gradient-to-br to-white p-4 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:to-slate-900',
+        'rounded-2xl border bg-gradient-to-br to-white p-4 text-left shadow-sm transition hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:to-slate-900',
         tones[tone],
         active && 'ring-2 ring-brand-500 ring-offset-1 dark:ring-offset-slate-950',
       )}
