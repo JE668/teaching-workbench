@@ -161,26 +161,30 @@ test('教师续费提成：3月/9月起累计、只认最新授课快照、学�
 test('规则①首次课程12月前+累计>6h；规则③30%阈值；规则⑤阶段均分+寒假排课表归属', () => {
   const reportId = newReport();
   perf(reportId, '学生庚', '高三', 2000);
-  // 老师X：9月 4h（首次9月，但9月占比=4/(4+10)=28.6% <30% 且后续10/11月没上）→ 应被 30% 阈值剔除
-  // 老师Y：9月 10h（9月占比 71.4% ≥30%）+ 12月 10h → 保留
-  consume(reportId, '2026-09', 'id-g', '学生庚', '高三', '老师X', 'T1', '数学', 7);
+  // 老师X：9月4h+10月3h（2个月，非代课；秋累计7h，占比7/27=25.9%<30%）→ 应被 30% 阈值剔除
+  // 老师Y：9月20h+12月10h（秋20h，占比74%≥30%）→ 保留
+  consume(reportId, '2026-09', 'id-g', '学生庚', '高三', '老师X', 'T1', '数学', 4);
+  consume(reportId, '2026-10', 'id-g', '学生庚', '高三', '老师X', 'T1', '数学', 3);
   consume(reportId, '2026-09', 'id-g', '学生庚', '高三', '老师Y', 'T2', '数学', 20);
   consume(reportId, '2026-12', 'id-g', '学生庚', '高三', '老师Y', 'T2', '数学', 10);
   // 寒假排课表：学生庚数学由老师Y带（归属）
   winterSeed([{ student: '学生庚', subject: '数学', teacher: '老师Y' }]);
   const board = getTeacherCommission(reportId, 'sep');
   const row = board.rows.find((r) => r.studentName === '学生庚' && r.subject === '数学')!;
-  assert.equal(row.allocations.length, 1);
+  assert.equal(row.allocations.length, 2);
   assert.equal(row.allocations[0].teacherName, '老师Y');
   assert.equal(row.allocations[0].share, 1);
-  // 老师X 被 30% 阈值剔除（9月占比 28.6% <30% 且后续未上）
-  assert.equal(
-    row.allocations.some((a) => a.teacherName === '老师X'),
-    false,
-  );
+  // 老师X 9月占比 <30% → 不参与（用户本意：占比低者出局），保留显示 0%
+  const xAlloc = row.allocations.find((a) => a.teacherName === '老师X');
+  assert.ok(xAlloc, '老师X 应保留显示');
+  assert.equal(xAlloc.excludedByThreshold, true);
+  assert.equal(xAlloc.share, 0);
+  assert.equal(xAlloc.allocatedAmount, 0);
   // 阶段拆分：老师Y 秋季 10h / 寒假 10h（排课归属 1）
   assert.equal(row.allocations[0].autumnHours, 20);
   assert.equal(row.allocations[0].winterHours, 10);
+  assert.equal(xAlloc.autumnHours, 7);
+  assert.equal(xAlloc.winterHours, 0);
   assert.ok(Math.abs(row.allocations[0].autumnShare - 1) < 1e-9);
   assert.ok(Math.abs(row.allocations[0].winterShare - 1) < 1e-9);
   // 总提成 = 2000 * 2% = 40
@@ -216,40 +220,38 @@ test('规则⑤寒假排课表多老师均分 + 规则④代课单列', () => {
 test('比例保存按当前老师校验，归一化后更新金额与提成，恢复默认回到均分', () => {
   const reportId = newReport();
   perf(reportId, '学生己', '初三', 1000);
-  consume(reportId, '2026-11', 'id-e', '学生己', '初三', '老师A', 'T1', '数学', 5);
+  consume(reportId, '2026-11', 'id-e', '学生己', '初三', '老师A', 'T1', '数学', 20);
   consume(reportId, '2026-12', 'id-e', '学生己', '初三', '老师A', 'T1', '数学', 10);
-  consume(reportId, '2026-11', 'id-e', '学生己', '初三', '老师B', 'T2', '数学', 10);
+  consume(reportId, '2026-11', 'id-e', '学生己', '初三', '老师B', 'T2', '数学', 40);
   consume(reportId, '2026-12', 'id-e', '学生己', '初三', '老师B', 'T2', '数学', 20);
-  consume(reportId, '2026-11', 'id-e', '学生己', '初三', '老师C', 'T3', '数学', 15);
-  consume(reportId, '2026-12', 'id-e', '学生己', '初三', '老师C', 'T3', '数学', 30);
   let board = getTeacherCommission(reportId, 'sep');
   const row = board.rows[0];
   assert.equal(row.subject, '数学');
   assert.deepEqual(
     row.allocations.map((a) => a.allocatedAmount),
-    [250, 333.33, 416.67],
+    [416.67, 583.33],
   );
   assert.deepEqual(
     row.allocations.map((a) => a.commission),
-    [5, 6.67, 8.33],
+    [8.33, 11.67],
   );
   assert.equal(board.totals.commission, 20);
   const weights = row.allocations.map((a) => ({
     teacherKey: a.teacherKey,
-    weight: a.teacherName === '老师A' ? 10 : a.teacherName === '老师B' ? 20 : 70,
+    weight: a.teacherName === '老师A' ? 30 : 70,
   }));
   board = saveCommissionSplit(reportId, USER, row.studentKey, weights, 'mar');
   assert.equal(board.since, 'mar');
   assert.equal(board.rows[0].splitSource, 'ratio');
   assert.deepEqual(
     Object.fromEntries(board.rows[0].allocations.map((a) => [a.teacherName, [a.allocatedAmount, a.commission]])),
-    { 老师A: [100, 2], 老师B: [200, 4], 老师C: [700, 14] },
+    { 老师A: [300, 6], 老师B: [700, 14] },
   );
   assert.equal(
-    getTeacherCommission(reportId).rows[0].allocations.find((a) => a.teacherName === '老师C')?.allocatedAmount,
+    getTeacherCommission(reportId).rows[0].allocations.find((a) => a.teacherName === '老师B')?.allocatedAmount,
     700,
   );
-  assert.throws(() => saveCommissionSplit(reportId, USER, row.studentKey, weights.slice(0, 2)), /每位上课老师/);
+  assert.throws(() => saveCommissionSplit(reportId, USER, row.studentKey, weights.slice(0, 1)), /每位上课老师/);
   assert.throws(
     () =>
       saveCommissionSplit(

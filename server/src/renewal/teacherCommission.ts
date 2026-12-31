@@ -29,6 +29,8 @@ export interface CommissionAllocation {
   commission: number;
   /** 代课（>6h 且单月少课）单列，默认不进自动均分 */
   isSubstitute: boolean;
+  /** 规则③：同科 9 月课时占比 <30% → 不参与（保留显示 0%） */
+  excludedByThreshold: boolean;
 }
 export interface CommissionUnassigned {
   reason:
@@ -411,21 +413,19 @@ function allocateSubject(
 
   const firstAllowedMonth = '2026-11'; // 12 月前 = ≤ 11 月
   // 规则①：累计 >6h 且首次课程在 12 月前
-  let eligible = [...teachers.values()].filter((t) => {
+  const eligible = [...teachers.values()].filter((t) => {
     const total = t.autumnHours + t.winterHours;
     t.totalHours = total;
     return total > 6 && t.firstMonth <= firstAllowedMonth;
   });
-  // 规则③：30% 阈值（≥2 位老师且某老师 9 月占比 <30% 且后续没再上 → 剔除）
+  // 规则③：同科老师秋季（9-11月）累计课时占比 <30% → 不参与（用户本意：占比低者出局），保留显示 0%
+  const thresholdExcluded = new Set<string>();
   if (eligible.length >= 2) {
-    const sepMonth = '2026-09';
-    const sepTotal = eligible.reduce((s, t) => s + (t.hoursByMonth.get(sepMonth) || 0), 0);
-    if (sepTotal > 0) {
-      eligible = eligible.filter((t) => {
-        const share = (t.hoursByMonth.get(sepMonth) || 0) / sepTotal;
-        const afterSep = [...t.months].some((mo) => mo > sepMonth);
-        return !(share < 0.3 && !afterSep);
-      });
+    const autumnTotalAll = eligible.reduce((s, t) => s + t.autumnHours, 0);
+    if (autumnTotalAll > 0) {
+      for (const t of eligible) {
+        if (t.autumnHours > 0 && t.autumnHours / autumnTotalAll < 0.3) thresholdExcluded.add(t.key);
+      }
     }
   }
   if (eligible.length === 0) {
@@ -454,15 +454,23 @@ function allocateSubject(
     };
   }
 
-  // 主带 = 累计课时最多
-  const main = [...eligible].sort((a, b) => b.totalHours - a.totalHours)[0];
+  // 规则③：占比 <30% 的老师不参与（用户本意），保留显示 0%
+  const participating = eligible.filter((t) => !thresholdExcluded.has(t.key));
+  // 主带 = 参与老师中累计课时最多
+  const main = participating.length > 0 ? [...participating].sort((a, b) => b.totalHours - a.totalHours)[0] : null;
   const auto: TeacherAcc[] = [];
   const substitutes: TeacherAcc[] = [];
+  const excluded: TeacherAcc[] = [];
   for (const t of eligible) {
-    if (isSubstituteTeacher(t, main)) substitutes.push(t);
-    else auto.push(t);
+    if (main && isSubstituteTeacher(t, main)) {
+      substitutes.push(t);
+    } else if (thresholdExcluded.has(t.key)) {
+      excluded.push(t);
+    } else {
+      auto.push(t);
+    }
   }
-  if (auto.length === 0) auto.push(main);
+  if (auto.length === 0 && main) auto.push(main);
 
   // 寒假排课表归属
   const winterTeachers = winterRows
@@ -525,6 +533,7 @@ function allocateSubject(
       allocatedAmount: cents / 100,
       commission: commissionCents / 100,
       isSubstitute: false,
+      excludedByThreshold: false,
     });
   });
   for (const st of substitutes) {
@@ -543,6 +552,26 @@ function allocateSubject(
       allocatedAmount: 0,
       commission: 0,
       isSubstitute: true,
+      excludedByThreshold: false,
+    });
+  }
+  for (const ex of excluded) {
+    allocations.push({
+      teacherKey: ex.key,
+      teacherName: ex.name,
+      teacherNo: ex.no,
+      subjects: [subject],
+      currentMonthHours: round2(ex.hoursByMonth.get('2026-12') || 0),
+      cumulativeHours: round2(ex.totalHours),
+      autumnHours: round2(ex.autumnHours),
+      winterHours: round2(ex.winterHours),
+      autumnShare: 0,
+      winterShare: 0,
+      share: 0,
+      allocatedAmount: 0,
+      commission: 0,
+      isSubstitute: false,
+      excludedByThreshold: true,
     });
   }
 
