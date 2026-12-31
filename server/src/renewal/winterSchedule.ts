@@ -55,6 +55,32 @@ const DEFAULT_CONFIGS: WinterStageConfig[] = [
 ];
 
 const KDOCS_CLI = process.env.KDOCS_CLI_PATH || '/Users/je/.local/bin/kdocs-cli';
+const KDOCS_CLI_CANDIDATES = [
+  process.env.KDOCS_CLI_PATH || '',
+  '/Users/je/.local/bin/kdocs-cli',
+  '/Users/je/Library/Application Support/office-raccoon/connectors/cli-bin/kdocs-cli',
+].filter(Boolean);
+
+/** 解析可用的 kdocs-cli 路径：显式 > .local > 小浣熊 wrapper；都不在则抛清晰错误。 */
+export function resolveKdocsCli(): string {
+  for (const candidate of KDOCS_CLI_CANDIDATES) {
+    try {
+      if (fs.existsSync(candidate)) {
+        fs.accessSync(candidate, fs.constants.X_OK);
+        return candidate;
+      }
+    } catch {
+      // 候选不可执行则试下一个
+    }
+  }
+  throw new Error(
+    'kdocs-cli 不存在：' +
+      KDOCS_CLI +
+      '（可用 KDOCS_CLI_PATH 指定，或重新安装；已尝试：' +
+      KDOCS_CLI_CANDIDATES.join(', ') +
+      '）',
+  );
+}
 // WINTER_FILE_ID 已并入 DEFAULT_CONFIGS（见上）；source_file_id 沿用该值便于追溯。
 const WINTER_FILE_ID = process.env.WINTER_FILE_ID || 'mpJPGd2AxrMSV8pnXfqArxa63NvTaGSUB';
 
@@ -202,10 +228,8 @@ async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> 
     range: { rowFrom: 0, rowTo: 322, colFrom: 0, colTo: 63 },
     response_mode: 'display',
   });
-  if (!fs.existsSync(KDOCS_CLI)) {
-    throw new Error('kdocs-cli 不存在：' + KDOCS_CLI + '（可用 KDOCS_CLI_PATH 指定，或重新安装）');
-  }
-  const { stdout } = await execFileAsync(KDOCS_CLI, ['sheet', 'get-range-data', params], {
+  const cli = resolveKdocsCli();
+  const { stdout } = await execFileAsync(cli, ['sheet', 'get-range-data', params], {
     encoding: 'utf8',
     maxBuffer: 16 * 1024 * 1024,
   });

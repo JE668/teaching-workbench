@@ -7,7 +7,8 @@
 import './setup.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseWinterSchedule } from '../renewal/winterSchedule.js';
+import fs from 'node:fs';
+import { parseWinterSchedule, resolveKdocsCli } from '../renewal/winterSchedule.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
 function makeGrid(rows: Record<string, string>): string[][] {
@@ -118,5 +119,13 @@ describe('parseWinterSchedule', () => {
     const c = rows.find((r) => r.student === '学生C');
     assert.ok(c);
     assert.ok(['物理', '化学'].includes(c.subject), '班型行回退主科应取众数，实际: ' + c.subject);
+  });
+});
+
+describe('resolveKdocsCli', () => {
+  test('返回存在的可执行 kdocs-cli 路径（默认或候选）', () => {
+    const cli = resolveKdocsCli();
+    assert.ok(cli.length > 0, '应解析出非空路径');
+    assert.ok(fs.existsSync(cli), '解析路径应存在：' + cli);
   });
 });
