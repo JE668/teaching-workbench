@@ -12,9 +12,14 @@ interface Allocation {
   subjects: string[];
   currentMonthHours: number;
   cumulativeHours: number;
+  autumnHours: number;
+  winterHours: number;
+  autumnShare: number;
+  winterShare: number;
   share: number;
   allocatedAmount: number;
   commission: number;
+  isSubstitute: boolean;
 }
 interface CommissionRow {
   studentKey: string;
@@ -28,6 +33,9 @@ interface CommissionRow {
   allocations: Allocation[];
   unassigned: { reason: string; message: string } | null;
   splitSource: 'default' | 'ratio';
+  nonPersonal: boolean;
+  autumnTotalHours: number;
+  winterTotalHours: number;
 }
 interface TeacherRow {
   teacherKey: string;
@@ -53,6 +61,7 @@ export interface TeacherCommissionBoard {
     students: number;
     assignedStudents: number;
     unassignedStudents: number;
+    nonPersonalAmount: number;
   };
   note: string;
 }
@@ -272,6 +281,9 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                   {yuan(board.totals.unassignedAmount)}
                 </div>
                 <div className="mt-1 text-[11px] text-amber-600">{board.totals.unassignedStudents} 名学生未匹配</div>
+                <div className="mt-0.5 text-[11px] text-slate-500">
+                  非个性化合同（不参与分配）：{yuan(board.totals.nonPersonalAmount)}
+                </div>
               </div>
               <div className="rounded-xl bg-emerald-50 p-3 dark:bg-emerald-950/30">
                 <div className="text-[11px] text-emerald-700">教师续费提成合计</div>
@@ -343,6 +355,7 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                           <td colSpan={7} className="py-2.5 pr-3 text-amber-700 dark:text-amber-300">
                             <span className="mr-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px]">未分配</span>
                             {row.unassigned?.message ?? '暂无归属老师'}
+                            {row.nonPersonal ? '（小班/其他合同不参与奖金分配）' : ''}
                           </td>
                         ) : (
                           <>
@@ -355,6 +368,15 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                                 <div key={a.teacherKey}>
                                   {a.teacherName}
                                   {a.teacherNo ? '（' + a.teacherNo + '）' : ''}
+                                  {a.isSubstitute ? (
+                                    <span className="ml-1 rounded bg-violet-100 px-1 py-0.5 text-[10px] font-medium text-violet-700 dark:bg-violet-900/40 dark:text-violet-300">
+                                      代课
+                                    </span>
+                                  ) : (
+                                    <span className="ml-1 text-[10px] text-slate-400">
+                                      秋{Math.round(a.autumnShare * 100)}%·寒{Math.round(a.winterShare * 100)}%
+                                    </span>
+                                  )}
                                 </div>
                               ))}
                             </td>
@@ -362,6 +384,9 @@ export function TeacherCommissionCard({ reportId, refreshKey = 0 }: { reportId: 
                               {row.allocations.map((a) => (
                                 <div key={a.teacherKey}>
                                   {a.currentMonthHours} / {a.cumulativeHours} h
+                                  <span className="text-[10px] text-slate-400">
+                                    秋{a.autumnHours}h·寒{a.winterHours}h
+                                  </span>
                                 </div>
                               ))}
                             </td>
