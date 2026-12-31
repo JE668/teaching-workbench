@@ -1531,14 +1531,6 @@
     box-shadow: var(--shadow-lg);
   }
 
-  .hover-scale {
-    transition: transform var(--transition-fast);
-  }
-
-  .hover-scale:hover {
-    transform: scale(1.02);
-  }
-
   /* 文本截断（truncate-2/3 已并入 components 层，仅保留 truncate-1） */
   .truncate-1 {
     display: -webkit-box;

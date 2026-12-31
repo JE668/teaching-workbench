@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarRange, Download, ExternalLink, RefreshCw, Search } from 'lucide-react';
+import { CalendarRange, Download, ExternalLink, RefreshCw, Search, Settings } from 'lucide-react';
 import { api } from '../api/client';
 import { Card, CardBody } from '../components/ui/Card';
+import Modal from '../components/ui/Modal';
 import { downloadCsv, type CsvColumn } from '../lib/exportCsv';
 
 interface ScheduleRow {
@@ -22,7 +23,15 @@ interface ScheduleResponse {
   fetchedAt: string | null;
 }
 interface ConfigResponse {
-  configs: { stage: string; name: string; fileId: string; sheetId: number; docUrl?: string; enabled: boolean }[];
+  configs: WinterStageConfig[];
+}
+interface WinterStageConfig {
+  stage: string;
+  name: string;
+  fileId: string;
+  sheetId: number;
+  docUrl?: string;
+  enabled: boolean;
 }
 
 export default function ScheduleView() {
@@ -36,6 +45,13 @@ export default function ScheduleView() {
   const [teacher, setTeacher] = useState<string>('');
   const [search, setSearch] = useState<string>('');
   const [docUrl, setDocUrl] = useState<string>('');
+  const [syncing, setSyncing] = useState(false);
+  const [syncMsg, setSyncMsg] = useState<string | null>(null);
+  const [stageConfigs, setStageConfigs] = useState<WinterStageConfig[]>([]);
+  const [showConfig, setShowConfig] = useState(false);
+  const [configMsg, setConfigMsg] = useState<string | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
+  const [configDraft, setConfigDraft] = useState<WinterStageConfig[]>([]);
 
   const load = async () => {
     setLoading(true);
@@ -52,6 +68,69 @@ export default function ScheduleView() {
       setLoading(false);
     }
   };
+
+  async function loadConfigs() {
+    try {
+      const res = await api.get<ConfigResponse>('/renewal/analytics/winter-schedule/config');
+      setStageConfigs(res.configs);
+      setConfigDraft(res.configs.map((c) => ({ ...c })));
+    } catch (err) {
+      setConfigMsg(err instanceof Error ? err.message : '读取阶段配置失败');
+    }
+  }
+  function openConfig() {
+    setShowConfig(true);
+    setConfigMsg(null);
+    void loadConfigs();
+  }
+  async function saveConfigs() {
+    if (savingConfig) return;
+    setSavingConfig(true);
+    setConfigMsg(null);
+    try {
+      const res = await api.put<ConfigResponse>('/renewal/analytics/winter-schedule/config', {
+        configs: configDraft,
+      });
+      setStageConfigs(res.configs);
+      setConfigDraft(res.configs.map((c) => ({ ...c })));
+      setConfigMsg('配置已保存');
+      await load();
+    } catch (err) {
+      setConfigMsg(err instanceof Error ? err.message : '保存配置失败');
+    } finally {
+      setSavingConfig(false);
+    }
+  }
+  async function syncWinter() {
+    if (syncing) return;
+    setSyncing(true);
+    setSyncMsg(null);
+    try {
+      const stages = stageConfigs.length > 0 ? stageConfigs.filter((c) => c.enabled) : [];
+      const targets = stages.length > 0 ? stages : [{ stage: 'winter', name: '寒假课表' }];
+      const results: string[] = [];
+      for (const s of targets) {
+        const res = await api.post<{
+          status: string;
+          rows: number;
+          teachers: number;
+          students: number;
+          message: string;
+        }>('/renewal/analytics/winter-schedule/sync', { stage: s.stage });
+        if (res.status === 'succeeded') {
+          results.push(res.message || s.name + ' 同步成功');
+        } else {
+          results.push((res.message ?? res.status) || s.name + ' 同步失败');
+        }
+      }
+      setSyncMsg(results.join('；'));
+      await load();
+    } catch (err) {
+      setSyncMsg(err instanceof Error ? err.message : '同步失败，请检查本机 kdocs-cli 认证');
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -142,7 +221,7 @@ export default function ScheduleView() {
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">课表</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300">
               由金山文档课表同步而来（{stages.map((s) => s.name).join('、') || '各阶段'}）。
-              {fetchedAt ? '最近同步：' + fetchedAt : '尚未同步课表，可到教师提成页点击「同步课表」。'}
+              {fetchedAt ? '最近同步：' + fetchedAt : '尚未同步课表，点击上方「同步课表」拉取最新金山文档。'}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <div className="flex overflow-hidden rounded-lg border border-slate-200 text-xs dark:border-slate-700">
@@ -173,6 +252,22 @@ export default function ScheduleView() {
                   <ExternalLink className="h-3.5 w-3.5" /> 打开原文档
                 </a>
               )}
+              {syncMsg && <span className="text-xs text-slate-500">{syncMsg}</span>}
+              <button
+                type="button"
+                onClick={() => void syncWinter()}
+                disabled={syncing}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <RefreshCw className="h-3.5 w-3.5" /> {syncing ? '同步中…' : '同步课表'}
+              </button>
+              <button
+                type="button"
+                onClick={openConfig}
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                <Settings className="h-3.5 w-3.5" /> 管理配置
+              </button>
               <button
                 type="button"
                 onClick={() => void load()}
@@ -303,6 +398,122 @@ export default function ScheduleView() {
           )}
         </CardBody>
       </Card>
+      <Modal open={showConfig} onClose={() => setShowConfig(false)} title="课表阶段配置">
+        <div className="space-y-3">
+          <p className="text-xs text-slate-500">
+            每个阶段对应一张金山课表。同步时按启用阶段逐一拉取并写入 winter_schedule（仅替换该阶段）。
+          </p>
+          <div className="space-y-2">
+            {configDraft.map((cfg, i) => (
+              <div key={cfg.stage} className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <label className="text-xs text-slate-600 dark:text-slate-300">
+                    阶段标识
+                    <input
+                      type="text"
+                      value={cfg.stage}
+                      onChange={(e) => {
+                        const next = configDraft.map((c, j) => (j === i ? { ...c, stage: e.target.value } : c));
+                        setConfigDraft(next);
+                      }}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-600 dark:text-slate-300">
+                    名称
+                    <input
+                      type="text"
+                      value={cfg.name}
+                      onChange={(e) => {
+                        const next = configDraft.map((c, j) => (j === i ? { ...c, name: e.target.value } : c));
+                        setConfigDraft(next);
+                      }}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-600 dark:text-slate-300">
+                    file_id
+                    <input
+                      type="text"
+                      value={cfg.fileId}
+                      onChange={(e) => {
+                        const next = configDraft.map((c, j) => (j === i ? { ...c, fileId: e.target.value } : c));
+                        setConfigDraft(next);
+                      }}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-600 dark:text-slate-300">
+                    sheet_id
+                    <input
+                      type="number"
+                      value={cfg.sheetId}
+                      onChange={(e) => {
+                        const next = configDraft.map((c, j) =>
+                          j === i ? { ...c, sheetId: Number(e.target.value) } : c,
+                        );
+                        setConfigDraft(next);
+                      }}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                    />
+                  </label>
+                  <label className="text-xs text-slate-600 dark:text-slate-300 sm:col-span-2">
+                    文档链接
+                    <input
+                      type="text"
+                      value={cfg.docUrl ?? ''}
+                      onChange={(e) => {
+                        const next = configDraft.map((c, j) => (j === i ? { ...c, docUrl: e.target.value } : c));
+                        setConfigDraft(next);
+                      }}
+                      className="mt-1 w-full rounded-md border border-slate-300 px-2 py-1 text-sm dark:border-slate-600 dark:bg-slate-900"
+                    />
+                  </label>
+                </div>
+                <label className="mt-2 flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <input
+                    type="checkbox"
+                    checked={cfg.enabled}
+                    onChange={(e) => {
+                      const next = configDraft.map((c, j) => (j === i ? { ...c, enabled: e.target.checked } : c));
+                      setConfigDraft(next);
+                    }}
+                  />
+                  启用该阶段
+                </label>
+              </div>
+            ))}
+          </div>
+          {configMsg && <p className="text-xs text-slate-500">{configMsg}</p>}
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setShowConfig(false)}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              关闭
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const next = [...configDraft, { stage: '', name: '', fileId: '', sheetId: 1, enabled: true }];
+                setConfigDraft(next);
+              }}
+              className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+            >
+              新增阶段
+            </button>
+            <button
+              type="button"
+              onClick={() => void saveConfigs()}
+              disabled={savingConfig}
+              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-slate-100 dark:text-slate-900"
+            >
+              {savingConfig ? '保存中…' : '保存配置'}
+            </button>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
