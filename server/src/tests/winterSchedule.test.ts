@@ -8,7 +8,7 @@ import './setup.js';
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseWinterSchedule, resolveKdocsCli } from '../renewal/winterSchedule.js';
+import { explainKdocsCliFailure, parseWinterSchedule, resolveKdocsCli } from '../renewal/winterSchedule.js';
 
 /** 构造行：空 grid，指定 (row, col) 赋值。 */
 function makeGrid(rows: Record<string, string>): string[][] {
@@ -127,5 +127,25 @@ describe('resolveKdocsCli', () => {
     const cli = resolveKdocsCli();
     assert.ok(cli.length > 0, '应解析出非空路径');
     assert.ok(fs.existsSync(cli), '解析路径应存在：' + cli);
+  });
+});
+
+describe('explainKdocsCliFailure', () => {
+  test('401 未授权：stderr 里的 JSON 被解析成可操作的中文提示', () => {
+    const err = {
+      stderr: '{"code":401,"message":"Unauthorized","http_status":401,"tool":"sheet.get_range_data"}\n',
+      stdout: '',
+    };
+    const msg = explainKdocsCliFailure(err);
+    assert.ok(msg.includes('未授权'), msg);
+    assert.ok(msg.includes('401'), msg);
+    assert.ok(msg.includes('KINGSOFT_DOCS_TOKEN'), msg);
+    assert.ok(msg.includes('kdocs.cn/latest'), msg);
+  });
+
+  test('非 401 失败：保留原始输出便于排查', () => {
+    const msg = explainKdocsCliFailure({ stderr: 'boom: something odd', stdout: '' });
+    assert.ok(msg.includes('kdocs-cli 调用失败'), msg);
+    assert.ok(msg.includes('boom'), msg);
   });
 });

@@ -58,6 +58,27 @@ COPY --from=build /app/seed ./seed
 # worker 创建失败被 catch 吞掉 → OCR 静默无结果（AI 上下文缺料但一切"看起来正常"）。
 COPY --from=build /app/chi_sim.traineddata /app/eng.traineddata /app/tessdata/
 ENV TESSDATA_PREFIX=/app/tessdata
+
+# 金山文档同步用的 kdocs-cli（Linux 二进制，官方 CDN 下载并校验 sha256）。
+# 本地开发机上这个工具装在 ~/.local/bin（macOS 二进制），NAS 容器里没有，
+# 曾导致「寒假课表同步」报 kdocs-cli 不存在。容器内没有系统钥匙串，
+# 认证只能走 KINGSOFT_DOCS_TOKEN 环境变量（由 compose 从 .env 传入）。
+# 版本固定，升级时改 KDOCS_CLI_VERSION 即可。
+ARG KDOCS_CLI_VERSION=2.10.7
+ARG TARGETARCH=amd64
+RUN set -eux; \
+    case "${TARGETARCH}" in amd64|arm64) arch="${TARGETARCH}" ;; *) echo "unsupported TARGETARCH: ${TARGETARCH}" >&2; exit 1 ;; esac; \
+    base="https://wpsai.wpscdn.cn/skillhub/pro/v${KDOCS_CLI_VERSION}/releases"; \
+    file="kdocs-cli-${KDOCS_CLI_VERSION}-linux-${arch}.tar.gz"; \
+    wget -qO "/tmp/${file}" "${base}/${file}"; \
+    wget -qO /tmp/kdocs-checksums.txt "${base}/checksums.txt"; \
+    expected="$(awk -v f="${file}" '$2 == f { print $1; exit }' /tmp/kdocs-checksums.txt)"; \
+    test -n "${expected}"; \
+    echo "${expected}  /tmp/${file}" | sha256sum -c -; \
+    tar -xzf "/tmp/${file}" -C /tmp; \
+    install -m 0755 /tmp/kdocs-cli /usr/local/bin/kdocs-cli; \
+    rm -f "/tmp/${file}" /tmp/kdocs-checksums.txt /tmp/kdocs-cli; \
+    kdocs-cli version
 COPY --from=build /app/package.json ./package.json
 COPY --from=build /app/tsconfig.json ./tsconfig.json
 

@@ -118,6 +118,11 @@ services:
       - METRICS_TOKEN=${METRICS_TOKEN:-}
       - AI_METRICS_RETAIN_DAYS=${AI_METRICS_RETAIN_DAYS:-90}
       - AI_STREAM_IDLE_TIMEOUT_MS=${AI_STREAM_IDLE_TIMEOUT_MS:-60000}
+      # 金山文档同步（寒假课表）认证。镜像内置 kdocs-cli，容器里没有系统钥匙串，
+      # 必须用 KINGSOFT_DOCS_TOKEN 传入 WPS 个人账号 Token；留空则同步会报未授权。
+      - KINGSOFT_DOCS_TOKEN=${KINGSOFT_DOCS_TOKEN:-}
+      # 可选：覆盖容器内 kdocs-cli 路径（默认 /usr/local/bin/kdocs-cli）。
+      - KDOCS_CLI_PATH=${KDOCS_CLI_PATH:-}
       - TEACHING_DATA_SERVICE_URL=http://teaching-workbench-teaching-data:5931
       - VOLUNTEER_SERVICE_URL=http://teaching-workbench-volunteer-info:5932
     user: "${PUID:-1001}:${PGID:-1001}"

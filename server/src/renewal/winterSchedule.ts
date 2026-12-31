@@ -57,11 +57,12 @@ const DEFAULT_CONFIGS: WinterStageConfig[] = [
 const KDOCS_CLI = process.env.KDOCS_CLI_PATH || '/Users/je/.local/bin/kdocs-cli';
 const KDOCS_CLI_CANDIDATES = [
   process.env.KDOCS_CLI_PATH || '',
+  '/usr/local/bin/kdocs-cli',
   '/Users/je/.local/bin/kdocs-cli',
   '/Users/je/Library/Application Support/office-raccoon/connectors/cli-bin/kdocs-cli',
 ].filter(Boolean);
 
-/** 解析可用的 kdocs-cli 路径：显式 > .local > 小浣熊 wrapper；都不在则抛清晰错误。 */
+/** 解析可用的 kdocs-cli 路径：显式 > 容器内置 > .local > 小浣熊 wrapper；都不在则抛清晰错误。 */
 export function resolveKdocsCli(): string {
   for (const candidate of KDOCS_CLI_CANDIDATES) {
     try {
@@ -76,7 +77,7 @@ export function resolveKdocsCli(): string {
   throw new Error(
     'kdocs-cli 不存在：' +
       KDOCS_CLI +
-      '（可用 KDOCS_CLI_PATH 指定，或重新安装；已尝试：' +
+      '（可用 KDOCS_CLI_PATH 指定，或重新安装；Docker 镜像内置 /usr/local/bin/kdocs-cli；已尝试：' +
       KDOCS_CLI_CANDIDATES.join(', ') +
       '）',
   );
@@ -220,6 +221,51 @@ interface KdocsRangeData {
   detail?: { rangeData?: RangeCell[] };
 }
 
+/**
+ * 把 kdocs-cli 的失败翻译成能直接照着做的中文提示。
+ * 无 token 时 CLI 以 exit 1 结束并在 stderr 打印 JSON（如
+ * {"code":401,"message":"Unauthorized","http_status":401,"tool":"sheet.get_range_data"}）；
+ * 容器里没有系统钥匙串，必须配 KINGSOFT_DOCS_TOKEN。
+ */
+export function explainKdocsCliFailure(err: unknown): string {
+  const e = err as { stderr?: unknown; stdout?: unknown; message?: unknown };
+  const raw = [e?.stderr, e?.stdout]
+    .map((v) => (typeof v === 'string' ? v : ''))
+    .join(' ')
+    .trim();
+  let detail = '';
+  let code = 0;
+  let message = '';
+  for (const chunk of [raw, typeof e?.message === 'string' ? e.message : '']) {
+    const start = chunk.indexOf('{');
+    const end = chunk.lastIndexOf('}');
+    if (start < 0 || end <= start) continue;
+    try {
+      const parsed = JSON.parse(chunk.slice(start, end + 1)) as {
+        code?: unknown;
+        message?: unknown;
+        http_status?: unknown;
+      };
+      code = Number(parsed.code ?? parsed.http_status ?? 0) || code;
+      message = typeof parsed.message === 'string' ? parsed.message : message;
+      detail = JSON.stringify(parsed);
+      break;
+    } catch {
+      // 不是 JSON，继续尝试下一段
+    }
+  }
+  if (code === 401 || /unauthorized/i.test(message) || /unauthorized/i.test(raw)) {
+    return (
+      '金山文档未授权：kdocs-cli 返回 401 Unauthorized。' +
+      'NAS/Docker 部署请在 .env 设置 KINGSOFT_DOCS_TOKEN（浏览器登录 kdocs.cn/latest → ' +
+      '头像旁「金山文档Skill」→ 复制 Token）后重启容器；本地可执行 kdocs-cli auth set-token。' +
+      (detail ? '详情：' + detail : '')
+    );
+  }
+  const tail = detail || raw.slice(0, 300) || (typeof e?.message === 'string' ? e.message : String(err));
+  return 'kdocs-cli 调用失败：' + tail;
+}
+
 /** 调 kdocs-cli 读全表。 */
 async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> {
   const params = JSON.stringify({
@@ -229,10 +275,16 @@ async function fetchGrid(fileId: string, sheetId: number): Promise<RangeCell[]> 
     response_mode: 'display',
   });
   const cli = resolveKdocsCli();
-  const { stdout } = await execFileAsync(cli, ['sheet', 'get-range-data', params], {
-    encoding: 'utf8',
-    maxBuffer: 16 * 1024 * 1024,
-  });
+  let stdout: string;
+  try {
+    const result = await execFileAsync(cli, ['sheet', 'get-range-data', params], {
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    stdout = result.stdout;
+  } catch (err) {
+    throw new Error(explainKdocsCliFailure(err));
+  }
   const text = stdout.trim();
   if (!text) throw new Error('kdocs-cli 返回空输出');
   let payload: KdocsRangeData;
