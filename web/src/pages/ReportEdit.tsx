@@ -1,42 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import {
-  ArrowLeft,
-  CalendarDays,
-  ClipboardList,
-  ListPlus,
-  PencilLine,
-  Plus,
-  Sparkles,
-  AlertCircle,
-  Target,
-} from 'lucide-react';
-import { Button } from '../components/ui/Button';
+import { ArrowLeft } from 'lucide-react';
 import { Card } from '../components/ui/Card';
-import { Textarea } from '../components/ui/Field';
 import { useToast } from '../components/ui/Toast';
 import { useUnsavedGuard } from '../hooks/useUnsavedGuard';
 import { ExcelTemplatePanel } from '../components/ExcelTemplatePanel';
 import { useDraftHistoryPanel } from '../hooks/useDraftHistoryPanel';
 import { useAppCommand } from '../hooks/useAppCommand';
-import { getSummaryPlaceholder, getPlanPlaceholder } from '../shared/reportTemplate';
 import {
   MonthlyReport,
   ReportItem,
   // 阶测错因分析
 } from '../types/reports';
 
-import { Panel, nextSeq } from './report-edit/ReportEditPanels';
-import { KnowledgeRadarPanel } from './report-edit/KnowledgeRadarPanel';
-import { ExamAnalysisPanel } from './report-edit/ExamAnalysisPanel';
-import { MonthlySummaryBody } from './report-edit/MonthlySummaryBody';
-import { CoursePlanBody } from './report-edit/CoursePlanBody';
 import { ReportEditHeader } from './report-edit/ReportEditHeader';
+import { nextSeq } from './report-edit/ReportEditPanels';
 import { ApplyClassModal } from './report-edit/ApplyClassModal';
 import { CoursePicker } from './report-edit/CoursePicker';
 import { FooterPanels } from './report-edit/FooterPanels';
 import { ConfirmDialogs } from './report-edit/ConfirmDialogs';
 import { HistoryPanel } from './report-edit/HistoryPanel';
+import { UndeliveredBanner } from './report-edit/UndeliveredBanner';
+import { SummaryPanel } from './report-edit/SummaryPanel';
+import { PlanPanel } from './report-edit/PlanPanel';
+import { RadarPanel } from './report-edit/RadarPanel';
+import { ExamPanel } from './report-edit/ExamPanel';
 import { useReportExport } from './report-edit/useReportExport';
 import { useReportItems } from './report-edit/useReportItems';
 import { useReportData } from './report-edit/useReportData';
@@ -256,209 +244,61 @@ export default function ReportEdit() {
 
       {report.id ? <ExcelTemplatePanel reportId={report.id} /> : null}
 
-      {/* 方向 B：上月规划了、本月却没上的课，提示老师一键顺延，省去人工核对两张表 */}
-      {undelivered.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-900/30 px-4 py-3">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-600" />
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-amber-800 dark:text-amber-300">
-              上月规划了 {undelivered.length} 门课本月没上
-            </p>
-            <p className="mt-0.5 truncate text-xs text-amber-700 dark:text-amber-300">
-              {undelivered.map((c) => c.content).join('、')}
-            </p>
-          </div>
-          <Button
-            size="sm"
-            icon={<ListPlus className="h-4 w-4" />}
-            loading={importingUndelivered}
-            onClick={() => void carryOverUndelivered()}
-            title="把这批漏上的课顺延到本月总结，保持课程目录关联"
-          >
-            顺延到本月
-          </Button>
-        </div>
-      )}
+      <UndeliveredBanner
+        undelivered={undelivered}
+        importingUndelivered={importingUndelivered}
+        onCarryOver={() => void carryOverUndelivered()}
+      />
 
       {savingText && <div className="text-xs text-slate-500 dark:text-slate-400">正在保存…</div>}
 
-      <Panel
-        title="月度总结"
-        icon={<ClipboardList className="h-4 w-4" />}
-        enabled={report.summary_enabled}
+      <SummaryPanel
+        report={report}
+        summaryItems={summaryItems}
+        aiField={aiField}
+        aiError={aiError}
+        importingLastMonth={importingLastMonth}
         onToggle={(v) => void patchReport({ summaryEnabled: v })}
-        empty={summaryItems.length === 0}
-        action={
-          report.summary_enabled && (
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<ListPlus className="h-4 w-4" />}
-                onClick={() => void addItem('summary', { seq: nextSeq(summaryItems) })}
-              >
-                加空行
-              </Button>
-              <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setShowPicker('summary')}>
-                从课程目录添加
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<CalendarDays className="h-4 w-4" />}
-                loading={importingLastMonth}
-                onClick={() => setShowImportLastMonth(true)}
-                title="从上月规划导入到本月总结"
-              >
-                从上月导入
-              </Button>
-            </div>
-          )
-        }
-        intro={
-          <Textarea
-            label="本月总结"
-            hint={
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Sparkles className="h-3.5 w-3.5" />}
-                loading={aiField === 'summary'}
-                disabled={summaryItems.length === 0 || aiField !== null}
-                title={summaryItems.length === 0 ? '先添加本月的课程内容' : '按课程明细和最近的回访生成'}
-                aria-label="AI 编写本月总结"
-                onClick={() => void runAi('summary')}
-              >
-                AI 编写
-              </Button>
-            }
-            placeholder={getSummaryPlaceholder()}
-            value={report.summary_intro}
-            onChange={(e) => setReport({ ...report, summary_intro: e.target.value })}
-            onBlur={(e) => void patchText('summary_intro', e.target.value)}
-            rows={6}
-          />
-        }
-        body={
-          <MonthlySummaryBody
-            aiError={aiError}
-            aiField={aiField}
-            summaryItems={summaryItems}
-            onPatch={patchItem}
-            onRemove={removeItem}
-            onMove={moveItem}
-          />
-        }
+        onPatch={patchItem}
+        onRemove={removeItem}
+        onMove={moveItem}
+        onAddEmpty={() => void addItem('summary', { seq: nextSeq(summaryItems) })}
+        onOpenPicker={() => setShowPicker('summary')}
+        onOpenImport={() => setShowImportLastMonth(true)}
+        onRunAi={() => void runAi('summary')}
+        onIntroChange={(v) => setReport({ ...report, summary_intro: v })}
+        onIntroBlur={(v) => void patchText('summary_intro', v)}
       />
-
-      <Panel
-        title="课程规划"
-        icon={<PencilLine className="h-4 w-4" />}
-        enabled={report.plan_enabled}
+      <PlanPanel
+        report={report}
+        planItems={planItems}
+        examItems={examItems}
+        nextCourses={nextCourses}
+        addingNext={addingNext}
+        loadingNextCourses={loadingNextCourses}
+        aiField={aiField}
+        aiError={aiError}
         onToggle={(v) => void patchReport({ planEnabled: v })}
-        empty={planItems.length === 0 && examItems.length === 0}
-        action={
-          report.plan_enabled && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<ListPlus className="h-4 w-4" />}
-                onClick={() => void addItem('plan', { seq: nextSeq(planItems) })}
-              >
-                加空行
-              </Button>
-              <Button size="sm" icon={<Plus className="h-4 w-4" />} onClick={() => setShowPicker('plan')}>
-                从课程目录添加
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                icon={<Sparkles className="h-4 w-4" />}
-                loading={loadingNextCourses}
-                onClick={() => void loadNextCourses()}
-                title="按课程体系的轨道顺序，推荐每条轨道下一门该上的课"
-              >
-                推荐下一门
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<CalendarDays className="h-4 w-4" />}
-                onClick={() => void addItem('exam', { content: '阶测安排' })}
-              >
-                手动加阶测
-              </Button>
-            </div>
-          )
-        }
-        intro={
-          <Textarea
-            label="本月规划"
-            hint={
-              <Button
-                variant="ghost"
-                size="sm"
-                icon={<Sparkles className="h-3.5 w-3.5" />}
-                loading={aiField === 'plan'}
-                disabled={planItems.length === 0 || aiField !== null}
-                title={planItems.length === 0 ? '先添加下月的课程内容' : '按课程明细和总结里的收获生成'}
-                aria-label="AI 编写本月规划"
-                onClick={() => void runAi('plan')}
-              >
-                AI 编写
-              </Button>
-            }
-            placeholder={getPlanPlaceholder()}
-            value={report.plan_intro}
-            onChange={(e) => setReport({ ...report, plan_intro: e.target.value })}
-            onBlur={(e) => void patchText('plan_intro', e.target.value)}
-            rows={3}
-          />
-        }
-        body={
-          <CoursePlanBody
-            aiError={aiError}
-            aiField={aiField}
-            planItems={planItems}
-            nextCourses={nextCourses}
-            addingNext={addingNext}
-            examItems={examItems}
-            onPatch={patchItem}
-            onRemove={removeItem}
-            onMove={moveItem}
-            onAddNext={addNextToPlan}
-          />
-        }
+        onPatch={patchItem}
+        onRemove={removeItem}
+        onMove={moveItem}
+        onAddEmpty={() => void addItem('plan', { seq: nextSeq(planItems) })}
+        onOpenPicker={() => setShowPicker('plan')}
+        onLoadNext={() => void loadNextCourses()}
+        onAddExam={() => void addItem('exam', { content: '阶测安排' })}
+        onRunAi={() => void runAi('plan')}
+        onIntroChange={(v) => setReport({ ...report, plan_intro: v })}
+        onIntroBlur={(v) => void patchText('plan_intro', v)}
+        onAddNext={(course) => void addNextToPlan(course)}
+      />
+      <RadarPanel
+        data={knowledgeRadar}
+        loading={loadingKnowledge}
+        weakPoints={weakPoints}
+        remedialExercises={remedialExercises}
       />
 
-      {/* 知识雷达 */}
-      <Panel
-        title="知识雷达"
-        icon={<Target className="h-4 w-4" />}
-        enabled={true}
-        onToggle={() => {}}
-        empty={!knowledgeRadar && !loadingKnowledge}
-        body={
-          <KnowledgeRadarPanel
-            data={knowledgeRadar}
-            loading={loadingKnowledge}
-            weakPoints={weakPoints}
-            remedialExercises={remedialExercises}
-          />
-        }
-      />
-
-      {/* 阶测错因分析 */}
-      <Panel
-        title="阶测错因分析"
-        icon={<AlertCircle className="h-4 w-4" />}
-        enabled={true}
-        onToggle={() => {}}
-        empty={!examAnalysis && !loadingExamAnalysis && !examTrend.length}
-        body={<ExamAnalysisPanel analysis={examAnalysis} loading={loadingExamAnalysis} trend={examTrend} />}
-      />
-
+      <ExamPanel analysis={examAnalysis} loading={loadingExamAnalysis} trend={examTrend} />
       <FooterPanels
         report={report}
         onFarewellChange={(value) => setReport((previous) => (previous ? { ...previous, farewell: value } : previous))}
