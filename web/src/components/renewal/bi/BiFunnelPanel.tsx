@@ -417,6 +417,19 @@ export function FunnelPanel({
         </Card>
       </div>
 
+      <div>
+        <DailyRenewalCard
+          students={students}
+          month={data.month ?? null}
+          managerFilter={manager}
+          onClearManagerFilter={() => {
+            setManager('all');
+            setPage(0);
+          }}
+          onDrill={onDrill}
+        />
+      </div>
+
       <SectionHead index="02" title="结构拆解" hint="年级与课时厚度，先看差异，再落到名单" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
@@ -840,19 +853,6 @@ export function FunnelPanel({
           )}
         </CardBody>
       </Card>
-
-      <div className="mt-5">
-        <DailyRenewalCard
-          students={students}
-          month={data.month ?? null}
-          managerFilter={manager}
-          onClearManagerFilter={() => {
-            setManager('all');
-            setPage(0);
-          }}
-          onDrill={onDrill}
-        />
-      </div>
     </div>
   );
 }

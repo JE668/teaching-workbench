@@ -725,7 +725,7 @@ export function SubjectPanel({
         </CardBody>
       </Card>
 
-      <SectionHead index="03" title="科组交叉分析" hint="科组 × 课时厚度 / 年级 · 点格看科次 · 行尾为科组合计" />
+      <SectionHead index="04" title="科组交叉分析" hint="科组 × 课时厚度 / 年级 · 点格看科次 · 行尾为科组合计" />
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card data-testid="group-hours-matrix">
           <PanelTitle
@@ -796,7 +796,7 @@ export function SubjectPanel({
         </CardBody>
       </Card>
 
-      <SectionHead index="04" title="老师个人续科率" hint="每个老师名下的科次续没续 · 点一行看他的科次" />
+      <SectionHead index="05" title="老师个人续科率" hint="每个老师名下的科次续没续 · 点一行看他的科次" />
       <Card>
         <PanelTitle
           title="老师续科率榜"
@@ -916,7 +916,7 @@ export function SubjectPanel({
         </CardBody>
       </Card>
 
-      <SectionHead index="05" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
+      <SectionHead index="06" title="明细清单" hint="每一科次都能追到学生、老师和学管" />
       <Card>
         <PanelTitle
           title="科次明细"
