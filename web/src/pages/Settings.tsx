@@ -391,7 +391,7 @@ export default function Settings() {
   if (loading) {
     return (
       <div className="space-y-6 animate-fade-up">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
+        <h1 className="text-2xl font-bold tracking-tight heading-gradient">设置</h1>
         <Card className="p-5">
           <p className="text-sm text-slate-500 dark:text-slate-400">加载中…</p>
         </Card>
@@ -402,7 +402,7 @@ export default function Settings() {
   return (
     <div className="space-y-6 animate-fade-up">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">设置</h1>
+        <h1 className="text-2xl font-bold tracking-tight heading-gradient">设置</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           这里的修改保存在数据库中，立即生效，无需重启容器；留空则沿用 .env
           的配置。设置跟随账号：每个账号独立保存，互不影响

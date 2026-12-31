@@ -74,7 +74,7 @@ export default function DashboardHeader({
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">续费分析</h1>
+            <h1 className="text-2xl font-bold tracking-tight heading-gradient">续费分析</h1>
             {biLabel && (
               <span
                 title="续科率 / 续生率明细最近一次从 BI 同步的时刻（北京时间）"

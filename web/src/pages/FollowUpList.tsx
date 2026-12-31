@@ -228,7 +228,7 @@ export default function FollowUpList() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">回访历史</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">回访历史</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {pagination.total} 条回访记录</p>
         </div>
         <Link to="/followups">

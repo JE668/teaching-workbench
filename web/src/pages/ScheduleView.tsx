@@ -218,7 +218,7 @@ export default function ScheduleView() {
             <CalendarRange className="h-5 w-5" />
           </span>
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">课表</h1>
+            <h1 className="text-2xl font-bold tracking-tight heading-gradient">课表</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300">
               由金山文档课表同步而来（{stages.map((s) => s.name).join('、') || '各阶段'}）。
               {fetchedAt ? '最近同步：' + fetchedAt : '尚未同步课表，点击上方「同步课表」拉取最新金山文档。'}

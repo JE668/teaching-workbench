@@ -102,7 +102,7 @@ export default function ObservationReplyBoard() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师回复闭环</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">老师回复闭环</h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
             跟踪评课反馈：待反馈 → 已反馈等回应 → 老师已回
           </p>

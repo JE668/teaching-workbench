@@ -195,7 +195,7 @@ export default function ParentView() {
             <HeartHandshake className="h-5 w-5" />
             <span>家校共育 · 学习反馈</span>
           </div>
-          <h1 className="mt-7 text-2xl font-semibold tracking-tight sm:text-3xl">
+          <h1 className="mt-7 text-2xl font-semibold tracking-tight sm:text-3xl heading-gradient">
             {view.studentName || '同学'}的学习反馈
           </h1>
           <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-white/80">

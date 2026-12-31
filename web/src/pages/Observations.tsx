@@ -120,7 +120,7 @@ export default function Observations() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">听评课</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">听评课</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             旁听 1对1 课堂 · 记录实录 · AI 生成评课报告 · 复制进「听评课表」
           </p>

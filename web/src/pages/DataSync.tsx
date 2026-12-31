@@ -11,7 +11,7 @@ export default function DataSync() {
             <Database className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">数据同步中心</h1>
+            <h1 className="text-2xl font-bold tracking-tight heading-gradient">数据同步中心</h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-slate-600 dark:text-slate-300">
               BI、BOSS
               与教学平台统一在这里登录、更新和回填。登录哪个平台，只自动更新该平台对应的数据；续费分析与经营看板只展示已同步结果。

@@ -229,7 +229,7 @@ export default function AdminUsers() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
+          <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight heading-gradient">
             <ShieldCheck className="text-brand-500" size={22} />
             账号管理
           </h1>

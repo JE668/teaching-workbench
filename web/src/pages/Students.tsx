@@ -151,7 +151,7 @@ export default function Students() {
       {/* 头部 */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">学生管理</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">学生管理</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">共 {students.length} 名学生</p>
         </div>
         <Button variant="gradient" icon={<UserPlus className="h-4 w-4" />} onClick={openCreate}>

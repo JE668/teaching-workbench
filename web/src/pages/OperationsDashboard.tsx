@@ -351,7 +351,7 @@ export default function OperationsDashboard() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">经营看板</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">经营看板</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {current.hint}
             <Link to="/renewal" className="ml-3 text-xs font-medium text-brand-600 hover:underline dark:text-brand-300">

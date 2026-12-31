@@ -100,7 +100,7 @@ export default function ObservationStats() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">老师统计</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">老师统计</h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">按被听课老师看听课次数与评价等级分布</p>
         </div>
       </div>

@@ -103,7 +103,7 @@ export default function ObservationV2List() {
     <div className="space-y-6 animate-fade-up">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">听评课（新版表）</h1>
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">听评课（新版表）</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             8 板块打分制 · A4 横向 13 行表 · 一页纸听完一节课
           </p>

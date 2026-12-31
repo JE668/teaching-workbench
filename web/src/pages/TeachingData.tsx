@@ -133,9 +133,7 @@ export default function TeachingData() {
             <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-white/80 dark:bg-slate-900/80 px-3 py-1 text-xs font-semibold text-brand-700 dark:text-brand-300 ring-1 ring-brand-100 dark:ring-brand-800/50">
               <DatabaseZap className="h-3.5 w-3.5" /> 教学运营工具
             </div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-              教学数据提取
-            </h1>
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl heading-gradient">教学数据提取</h1>
             <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-slate-300 sm:text-base">
               连接晓教育平台，提取课堂反馈、个辅方案、阶段评估和课前备课明细，预览后导出完整 Excel。
             </p>

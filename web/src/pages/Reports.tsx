@@ -201,7 +201,7 @@ export default function Reports() {
     <div className="space-y-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-slate-800 dark:text-slate-100">月度总结与课程规划</h1>
+          <h1 className="text-2xl font-semibold heading-gradient">月度总结与课程规划</h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">按学生按月出总结与规划，阶测安排可自动推算</p>
         </div>
         <Button icon={<Plus className="h-4 w-4" />} onClick={() => setShowNew(true)}>

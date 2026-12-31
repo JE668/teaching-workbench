@@ -223,7 +223,7 @@ export default function StudentProfile() {
               {student.name?.charAt(0)}
             </div>
             <div>
-              <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">{student.name}</h1>
+              <h1 className="text-2xl font-bold tracking-tight heading-gradient">{student.name}</h1>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
                 <span>{student.grade}</span>
                 <span className="text-slate-300 dark:text-slate-500">·</span>

@@ -524,7 +524,7 @@ export default function ObservationEdit() {
           <ArrowLeft className="h-5 w-5" />
         </Link>
         <div className="flex-1">
-          <h1 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
+          <h1 className="text-2xl font-bold tracking-tight heading-gradient">
             {isNew ? '新建听课记录' : '听课记录详情'}
           </h1>
           <p className="mt-0.5 text-sm text-slate-500 dark:text-slate-400">
